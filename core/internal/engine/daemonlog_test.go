@@ -13,13 +13,12 @@ func TestTheDaemonsLogKeepsOnePreviousFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = log.Close() }()
+	capped := cappedLog{path: path, next: 6}
 	for _, line := range []string{"one\n", "two\n", "three\n"} {
 		if _, err := log.WriteString(line); err != nil {
 			t.Fatal(err)
 		}
-		if err := capLog(path, 6); err != nil {
-			t.Fatal(err)
-		}
+		capped.wrote()
 	}
 	if _, err := log.WriteString("four\n"); err != nil {
 		t.Fatal(err)

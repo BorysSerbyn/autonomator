@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -27,43 +25,6 @@ func notLoaded() *problem.Problem {
 type saver interface {
 	saved() any
 	restore(s atomicfile.States, key string) error
-}
-
-type ownedHook struct {
-	hook     *Hook
-	gathers  bool
-	severity problem.Severity
-}
-
-func (n ownedHook) Name() string           { return n.hook.Name }
-func (ownedHook) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (ownedHook) Below() []statustree.Node { return nil }
-func (n ownedHook) ownHook() *Hook         { return n.hook }
-func (n ownedHook) unread() bool           { return n.gathers && n.hook.LastRun() == nil }
-func (ownedHook) Notifies() bool           { return false }
-
-func (n ownedHook) Kind() runstatus.Kind {
-	if n.gathers {
-		return runstatus.KindGatherer
-	}
-	return runstatus.KindChore
-}
-
-func (n ownedHook) Problems() []problem.Problem {
-	if run := n.hook.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		return []problem.Problem{{What: said.T("can't " + n.hook.Name + ": " + run.Reason), Severity: cmp.Or(n.severity, problem.Attention)}}
-	}
-	return nil
-}
-
-type hooked interface {
-	statustree.Node
-	ownHook() *Hook
-}
-
-type hookOwner interface {
-	hooked
-	unread() bool
 }
 
 type edge struct {
@@ -155,8 +116,13 @@ func (g *graph) hold(n statustree.Node) statustree.Node {
 }
 
 func (g *graph) defineAll() {
-	for _, o := range allKept[object](g) {
-		o.define(g)
+	all := allKept[object](g)
+	for _, linksOut := range []bool{true, false} {
+		for _, o := range all {
+			if _, ok := o.(linked); ok == linksOut {
+				o.define(g)
+			}
+		}
 	}
 }
 

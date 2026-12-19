@@ -24,14 +24,15 @@ var graphWords = map[runstatus.Kind]runstatus.GraphKind{
 	runstatus.KindAutomation:    {Title: edge.Title, Icon: edge.IconClock},
 	runstatus.KindStream:        {Title: "Stream", Icon: edge.IconWave},
 	runstatus.KindGatherer:      {Title: "Gatherer", Icon: edge.IconSearch},
-	runstatus.KindChore:         {Title: "Chore", Icon: edge.IconGear},
-	runstatus.KindReactor:       {Title: "Reactor", Icon: edge.IconEye},
+	runstatus.KindStatusReactor: {Title: "Status reactor", Icon: edge.IconEye},
 	runstatus.KindSignIn:        {Title: "Sign-in", Icon: edge.IconKey},
 	runstatus.KindPlugin:        {Title: "Plugin", Icon: edge.IconPlug},
 	runstatus.KindPermission:    {Title: "Permission", Icon: edge.IconLock},
 	runstatus.KindApp:           {Title: "App", Icon: edge.IconWindow},
 	runstatus.KindRemote:        {Title: "Remote", Icon: edge.IconServer},
 	runstatus.KindMCPConnection: {Title: "MCP connection", Icon: edge.IconLink},
+	runstatus.KindUpdate:        {Title: "Update", Icon: edge.IconGear},
+	runstatus.KindHistory:       {Title: "Run history", Icon: edge.IconHistory},
 }
 
 func graphKind(n runstatus.Node) runstatus.GraphKind {

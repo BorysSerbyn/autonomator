@@ -357,7 +357,8 @@
             "lock",
             "window",
             "server",
-            "link"
+            "link",
+            "history"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },
@@ -631,7 +632,8 @@
             "lock",
             "window",
             "server",
-            "link"
+            "link",
+            "history"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },
@@ -651,7 +653,7 @@
       "properties": {
         "key": {
           "type": "string",
-          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection)."
+          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection, update, history)."
         },
         "kind": {
           "type": "string",
@@ -660,16 +662,17 @@
             "automation",
             "stream",
             "gatherer",
-            "chore",
             "reactor",
             "sign-in",
             "plugin",
             "permission",
             "app",
             "remote",
-            "mcp connection"
+            "mcp connection",
+            "update",
+            "history"
           ],
-          "description": "Kind is what it is: core (the app), automation, stream, gatherer, chore,\nreactor, sign-in, plugin, permission, app (another app one needs),\nremote or mcp connection."
+          "description": "Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds), remote, mcp connection, update (the app's own) or history (of runs)."
         },
         "name": {
           "type": "string"

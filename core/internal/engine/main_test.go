@@ -57,7 +57,7 @@ func TestMain(m *testing.M) {
 	updateCommand = func(*App, []string) (*exec.Cmd, error) { return nil, errors.New("tests never install updates") }
 	checkPermission = func(string) permissions.Status { return permissions.Unsupported }
 	canRequestPermission = func(string) (bool, string) { return false, "tests don't ask the OS" }
-	requestPermission = func(string) {}
+	askTheOSFor = func(string) {}
 	code := m.Run()
 	undo()
 	_ = os.RemoveAll(home)

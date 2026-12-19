@@ -110,9 +110,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		}
 	}
 	set("routines.standup.enabled", "false")
-	k := &appKeeper{}
-	now := time.Now()
-	_ = k.keep(context.Background(), a.reloaded(t), now)
+	keepAppOpen(a.reloaded(t), "bridge-app")
 	if n := starts(log); n != 0 {
 		t.Fatalf("opened for a routine that's off: %d", n)
 	}
@@ -123,12 +121,13 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	touch(t, broken)
-	_ = k.keep(context.Background(), a, now)
-	_ = k.keep(context.Background(), a, now.Add(time.Minute))
+	keepAppOpen(a, "bridge-app")
+	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != 1 {
 		t.Fatalf("started %d times, or tried again at once", n)
 	}
-	_ = k.keep(context.Background(), a, now.Add(appRetry))
+	retryingAppsAtOnce(t)
+	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != 2 {
 		t.Fatalf("didn't try again: %d", n)
 	}
@@ -136,7 +135,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		t.Fatal("an app that couldn't be kept open isn't a problem")
 	}
 	set("apps.keep-open", "false")
-	_ = k.keep(context.Background(), a.reloaded(t), now.Add(3*appRetry))
+	keepAppOpen(a.reloaded(t), "bridge-app")
 	if n := starts(log); n != 2 {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
@@ -185,7 +184,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		if err := readAppRunning(context.Background(), a, a.graph.externalApp("cal-app")); err != nil {
+		if err := readApp(context.Background(), a, a.graph.externalApp("cal-app")); err != nil {
 			t.Fatal(err)
 		}
 		ps := a.Assess(hook).Problems()
@@ -219,7 +218,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := statustree.Unmet([]statustree.Node{keep(a.graph, &ExternalApp{name: "nowhere"})}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := statustree.Unmet([]statustree.Node{keep(a.graph, newExternalApp("nowhere"))}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -235,7 +234,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := blocking(keep(a.graph, &ExternalApp{name: "imcp"})); p != nil {
+	if p := blocking(keep(a.graph, newExternalApp("imcp"))); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if _, err := a.graph.externalApp("imcp").resolve(context.Background(), a, false, claim{}); err != nil {
@@ -390,5 +389,36 @@ func TestAnAppNotLoadedYetIsntTrustedOrAsked(t *testing.T) {
 	}
 	if v := ok(a.StreamView("late-stream"))(t); v.Trusted || problemSaying(v.Problems, "the stream late-stream isn't loaded yet") == nil {
 		t.Fatalf("a stream the daemon hasn't loaded is shown as trusted: %+v", v)
+	}
+}
+
+func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
+	a := testApp(t)
+	shortAppWait(t)
+	log := filepath.Join(t.TempDir(), "started")
+	addApp(t, a, "notes-app", "[ -e '"+log+"' ]\n", "echo >> '"+log+"'\n", true)
+	addApp(t, a, "other-app", "false\n", "true\n", true)
+	src := t.TempDir()
+	writeExe(t, src, "prog", "true\n")
+	desc := filepath.Join(src, "routine.yaml")
+	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nschedule: \"0 2 * * *\"\nneeds: [notes-app]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storeAdd(a, "backup", desc, false); err != nil {
+		t.Fatal(err)
+	}
+	backup, _ := a.Runnable("backup")
+	if err := a.Trust(backup); err != nil {
+		t.Fatal(err)
+	}
+	setEnabled(t, a, "backup", true)
+	startDaemon(t, a, "backup")
+	waitUntil(t, "the app it keeps open opened", func() bool { return starts(log) == 1 })
+	time.Sleep(200 * time.Millisecond)
+	if n := starts(log); n != 1 {
+		t.Fatalf("opened %d times", n)
+	}
+	if r := a.graph.externalApp("other-app").keeping.LastRun(); r != nil {
+		t.Fatalf("an app nothing keeps open had a run: %+v", r)
 	}
 }

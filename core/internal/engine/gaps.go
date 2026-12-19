@@ -259,26 +259,6 @@ func (c *dismissedGaps) Apply(g *graph) error {
 	return nil
 }
 
-type backfilled struct {
-	Name string
-	At   []time.Time
-}
-
-func (c *backfilled) Apply(g *graph) error {
-	n, err := g.automationNamed(c.Name)
-	if err != nil {
-		return err
-	}
-	m := n.marked().with(gapMarks{Backfilled: c.At})
-	n.marks.Store(&m)
-	n.changeGaps(func(open *gaps.Open) {
-		for _, at := range c.At {
-			open.Due(at, occurrence.Backfill)
-		}
-	})
-	return nil
-}
-
 type cameDue struct {
 	Name string
 	At   []time.Time
@@ -302,17 +282,4 @@ func (g *graph) changeGaps(name string, change func(open *gaps.Open)) error {
 
 func (a *App) CatchingUp(name string, c *runstatus.CatchingUp) error {
 	return a.change(&catchingUp{Name: name, CatchingUp: c})
-}
-
-type catchingUp struct {
-	Name       string
-	CatchingUp *runstatus.CatchingUp
-}
-
-func (c *catchingUp) Apply(g *graph) error {
-	n, err := g.automationNamed(c.Name)
-	if err == nil {
-		n.catchingUp.Store(c.CatchingUp)
-	}
-	return err
 }

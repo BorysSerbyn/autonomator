@@ -2544,6 +2544,7 @@ components:
             - window
             - server
             - link
+            - history
           type: string
         label:
           description: |-
@@ -2797,6 +2798,7 @@ components:
             - window
             - server
             - link
+            - history
           type: string
         title:
           description: Title names the kind ("Routine", "Sign-in").
@@ -2836,19 +2838,18 @@ components:
           description: |-
             Key names it in the tree, unique there: its kind and name
             ("automation:standup", "sign-in:google"), or its kind alone for one
-            of a kind (core for the app, mcp connection).
+            of a kind (core for the app, mcp connection, update, history).
           type: string
         kind:
           description: |-
-            Kind is what it is: core (the app), automation, stream, gatherer, chore,
-            reactor, sign-in, plugin, permission, app (another app one needs),
-            remote or mcp connection.
+            Kind is what it is: core (the app), automation, stream, gatherer, reactor
+            (a status reactor), sign-in, plugin, permission, app (another app one
+            needs), remote, mcp connection, update (the app's own) or history (of runs).
           enum:
             - core
             - automation
             - stream
             - gatherer
-            - chore
             - reactor
             - sign-in
             - plugin
@@ -2856,6 +2857,8 @@ components:
             - app
             - remote
             - mcp connection
+            - update
+            - history
           type: string
         name:
           type: string

@@ -55,7 +55,7 @@ func (g *graph) tops() (whole, own *topNode) {
 			own.below = append(own.below, n)
 		}
 	}
-	for _, n := range app.owned {
+	for _, n := range installed[appsOwnNode](g) {
 		own.below = append(own.below, n)
 	}
 	for _, e := range g.closedApps() {
@@ -79,7 +79,7 @@ func (g *graph) status(now time.Time, v StatusQuery) (*runstatus.Status, error) 
 func (g *graph) statuses(now time.Time, qs ...StatusQuery) (out []*runstatus.Status, err error) {
 	err = g.judged(func(whole, own *topNode) error {
 		t := statustree.NewTree(now)
-		gathering := slices.ContainsFunc(whole.owned, hookOwner.unread)
+		gathering := slices.ContainsFunc(installed[*gatherer](g), (*gatherer).unread)
 		for _, q := range qs {
 			top := whole
 			if q.Own {

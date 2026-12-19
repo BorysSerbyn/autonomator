@@ -25,7 +25,7 @@ type graph struct {
 	written     []byte
 	refused     error
 	unreadable  []string
-	afterChange func()
+	afterChange func(changed []string, same bool)
 	told        func(ctx context.Context) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 	streams     atomic.Pointer[streams.Runner]

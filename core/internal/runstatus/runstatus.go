@@ -97,7 +97,7 @@ type Graph struct {
 }
 
 type GraphKind struct {
-	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=eye,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=link" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
+	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=eye,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=link,enum=history" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
 	Title string `json:"title" desc:"Title names the kind (\"Routine\", \"Sign-in\")."`
 }
 
@@ -141,22 +141,23 @@ const (
 	KindAutomation    Kind = "automation"
 	KindStream        Kind = "stream"
 	KindGatherer      Kind = "gatherer"
-	KindChore         Kind = "chore"
-	KindReactor       Kind = "reactor"
+	KindStatusReactor Kind = "reactor"
 	KindSignIn        Kind = "sign-in"
 	KindPlugin        Kind = "plugin"
 	KindPermission    Kind = "permission"
 	KindApp           Kind = "app"
 	KindRemote        Kind = "remote"
 	KindMCPConnection Kind = "mcp connection"
+	KindUpdate        Kind = "update"
+	KindHistory       Kind = "history"
 )
 
-var Kinds = []Kind{KindCore, KindAutomation, KindStream, KindGatherer, KindChore, KindReactor, KindSignIn, KindPlugin,
-	KindPermission, KindApp, KindRemote, KindMCPConnection}
+var Kinds = []Kind{KindCore, KindAutomation, KindStream, KindGatherer, KindStatusReactor, KindSignIn, KindPlugin,
+	KindPermission, KindApp, KindRemote, KindMCPConnection, KindUpdate, KindHistory}
 
 type Node struct {
-	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection)."`
-	Kind     Kind     `json:"kind" jsonschema:"enum=core,enum=automation,enum=stream,enum=gatherer,enum=chore,enum=reactor,enum=sign-in,enum=plugin,enum=permission,enum=app,enum=remote,enum=mcp connection" desc:"Kind is what it is: core (the app), automation, stream, gatherer, chore,\nreactor, sign-in, plugin, permission, app (another app one needs),\nremote or mcp connection."`
+	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection, update, history)."`
+	Kind     Kind     `json:"kind" jsonschema:"enum=core,enum=automation,enum=stream,enum=gatherer,enum=reactor,enum=sign-in,enum=plugin,enum=permission,enum=app,enum=remote,enum=mcp connection,enum=update,enum=history" desc:"Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds), remote, mcp connection, update (the app's own) or history (of runs)."`
 	Name     string   `json:"name"`
 	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it."`
 	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`

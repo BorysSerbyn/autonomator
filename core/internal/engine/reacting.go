@@ -12,9 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reactors"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -24,17 +22,14 @@ const watchingTheStatus = "watch the status"
 func (g *graph) reacting(statuses streams.Lines) *graph {
 	top := g.top()
 	top.streams = append(top.streams, ownStream(watchingTheStatus, statuses))
-	for _, r := range installed[*reactor](g) {
-		top.owned = append(top.owned, r)
-	}
 	return g
 }
 
 const failureNotificationsSetting = "runs.failure-notifications"
 
 func (g *graph) holdReactors() {
-	g.hold(newReactor("log status changes", reactors.Logging))
-	notifying := g.hold(newReactor("notify of status changes", reactors.Notifying)).(*reactor)
+	g.hold(newStatusReactor("log status changes", reactors.Logging))
+	notifying := g.hold(newStatusReactor("notify of status changes", reactors.Notifying)).(*statusReactor)
 	var shown []edge
 	if vals, err := g.current().Settings(); err == nil && vals.Bool(failureNotificationsSetting) {
 		shown = append(shown, edge{to: g.permission("notifications")})
@@ -42,33 +37,33 @@ func (g *graph) holdReactors() {
 	notifying.link(shown)
 }
 
-type reactor struct {
-	ownedHook
+type statusReactor struct {
+	appsOwn
 	links
 	react  reactors.Reactor
 	memory atomic.Pointer[reactors.Memory]
 }
 
-func (n *reactor) Below() []statustree.Node { return n.links.Below() }
-
-func newReactor(name string, react reactors.Reactor) *reactor {
-	n := &reactor{react: react}
-	n.hook = newHook(name, Trigger{On: &hooks.On{Stream: watchingTheStatus}, Newest: true, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, reacting{n}, false)
+func newStatusReactor(name string, react reactors.Reactor) *statusReactor {
+	n := &statusReactor{react: react}
+	n.hook = newReactor(name, watchingTheStatus, reacting{n})
 	return n
 }
 
-func (*reactor) Kind() runstatus.Kind { return runstatus.KindReactor }
+func (n *statusReactor) Name() string             { return n.hook.Name }
+func (*statusReactor) Kind() runstatus.Kind       { return runstatus.KindStatusReactor }
+func (n *statusReactor) Below() []statustree.Node { return n.links.Below() }
 
-func (n *reactor) remembered() reactors.Memory {
+func (n *statusReactor) remembered() reactors.Memory {
 	if m := n.memory.Load(); m != nil {
 		return *m
 	}
 	return nil
 }
 
-func (n *reactor) saved() any { return n.remembered() }
+func (n *statusReactor) saved() any { return n.remembered() }
 
-func (n *reactor) restore(s atomicfile.States, key string) error {
+func (n *statusReactor) restore(s atomicfile.States, key string) error {
 	m := reactors.Memory{}
 	var err error
 	if _, ok := s[key]; ok {
@@ -78,7 +73,7 @@ func (n *reactor) restore(s atomicfile.States, key string) error {
 	return err
 }
 
-type reacting struct{ n *reactor }
+type reacting struct{ n *statusReactor }
 
 func (r reacting) Run(_ context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
 	started := time.Now()
@@ -126,7 +121,7 @@ type remembered struct {
 }
 
 func (c *remembered) Apply(g *graph) error {
-	for _, r := range installed[*reactor](g) {
+	for _, r := range installed[*statusReactor](g) {
 		if r.hook.Name == c.Name {
 			r.memory.Store(&c.Memory)
 			return nil

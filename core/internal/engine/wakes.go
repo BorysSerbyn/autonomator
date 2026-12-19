@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -22,10 +20,6 @@ func watchingWakes() streams.Run {
 			return events.Emit("woke", map[string]string{"asleep": asleep.Round(time.Second).String()})
 		})
 	})
-}
-
-func catchingUpAfterWaking(wakes streams.Run) *Hook {
-	return newHook("catch up after waking", Trigger{On: &hooks.On{Stream: wakes.Stream.Name}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}, wakeHeard{}, false)
 }
 
 type wakeHeard struct{}

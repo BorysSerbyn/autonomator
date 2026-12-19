@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -30,11 +29,9 @@ type appNode struct {
 	folder  atomic.Pointer[folderReading]
 	backend atomic.Pointer[backendReading]
 	usage   atomic.Pointer[usage.Report]
-	release atomic.Pointer[update.Reading]
 	woke    atomic.Pointer[time.Time]
 	spent   atomic.Pointer[[]spend]
 	coreNotes
-	owned   []hookOwner
 	streams []streams.Run
 }
 
@@ -59,7 +56,6 @@ type folderReading struct {
 
 const (
 	savingState   = "what the daemon keeps can't be saved to state.json, so it's lost when the daemon stops: "
-	savingHistory = "a run's history can't be saved: "
 	savingStreams = "what the streams have read can't be saved, so events may be acted on again after a restart: "
 )
 

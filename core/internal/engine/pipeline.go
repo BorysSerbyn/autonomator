@@ -29,11 +29,10 @@ type pipeline struct {
 	mu        sync.Mutex
 	listening map[string][]*automation
 	given     map[string]bool
-	catchUps  map[string]*catchUpLoop
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}, catchUps: map[string]*catchUpLoop{}}
+	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}}
 	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
 		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard,
 		FailuresChanged: func() { p.runNow(ctx, p.hook(readingStreams)) }}
@@ -165,6 +164,14 @@ func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence
 	}
 }
 
+func (p *pipeline) heardChanges(ctx context.Context, keys []string) {
+	now := time.Now()
+	for _, key := range keys {
+		stream := changesTo(key)
+		p.ownHeard(ctx, stream, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: "changed", At: now, Stream: stream}})
+	}
+}
+
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 	name := d.Hook()
 	h := p.hook(name)
@@ -177,8 +184,11 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
 		return
 	}
-	a := p.a.graph.current()
+	a, last := p.a.graph.current(), h.LastRun()
 	h.run(ctx, a, d, a.hookRan(name, d.Occurrence))
+	if h.LastRun() == last {
+		return
+	}
 	if ended := time.Now(); slices.Contains(p.a.graph.ownHooks(), h) {
 		p.ownHeard(ctx, name, []occurrence.Observed{{ID: ended.Format(time.RFC3339Nano), Type: "ran", At: ended, Stream: name}})
 	}

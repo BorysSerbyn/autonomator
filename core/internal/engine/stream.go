@@ -256,14 +256,19 @@ func (a *App) streamEvents(parsed streams.Definition) []StreamEventFacts {
 	out := make([]StreamEventFacts, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
 		hooks := []string{}
-		for _, n := range installed[hooked](a.graph) {
-			if n.ownHook().hears(parsed.Name(), e.Type) {
+		for _, n := range installed[hearer](a.graph) {
+			if n.hears(parsed.Name(), e.Type) {
 				hooks = append(hooks, n.Name())
 			}
 		}
 		out = append(out, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: hooks})
 	}
 	return out
+}
+
+type hearer interface {
+	statustree.Node
+	hears(stream, eventType string) bool
 }
 
 func StreamUndeclared(parsed streams.Definition) bool { return len(parsed.Events) == 0 }
@@ -389,23 +394,6 @@ func (c *dismissedStreamError) Apply(g *graph) error {
 
 func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }
 
-func readAppRunning(ctx context.Context, a *App, o *ExternalApp) error {
-	d, err := a.FindExternalApp(o.name)
-	if err != nil || !a.graph.neededRunning(o) || len(a.heldBy(o.name)) > 0 || a.appScriptsTrusted(d) != nil {
-		o.stopped.Store(nil)
-		return nil
-	}
-	running, err := a.running.Check(ctx, d)
-	if err != nil {
-		return err
-	}
-	stopped := !running
-	o.stopped.Store(&stopped)
-	return nil
-}
-
-func (g *graph) neededRunning(o *ExternalApp) bool {
-	return slices.ContainsFunc(installed[*Stream](g), func(s *Stream) bool {
-		return slices.ContainsFunc(needsBelow(s), func(n need) bool { return n.edge == edge{o, false} })
-	})
+func (s *Stream) needsRunning(e *ExternalApp) bool {
+	return slices.ContainsFunc(needsBelow(s), func(n need) bool { return n.edge == edge{e, false} })
 }

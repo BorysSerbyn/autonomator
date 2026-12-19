@@ -24,18 +24,20 @@ type daemonSocket struct {
 	startedAt time.Time
 }
 
-func (s *daemonSocket) listen(ctx context.Context, at SocketPath) error {
+func (s *daemonSocket) listen(ctx context.Context, at SocketPath) (stopListening func(), err error) {
 	if err := at.prepare(); err != nil {
-		return err
+		return nil, err
 	}
 	path := at.Path
 	_ = os.Remove(path)
 	l, err := net.Listen("unix", path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_ = os.Chmod(path, 0o600)
-	context.AfterFunc(ctx, func() { _ = l.Close(); _ = os.Remove(path) })
+	var once sync.Once
+	stopListening = func() { once.Do(func() { _ = l.Close(); _ = os.Remove(path) }) }
+	context.AfterFunc(ctx, stopListening)
 	go func() {
 		for {
 			c, err := l.Accept()
@@ -45,7 +47,7 @@ func (s *daemonSocket) listen(ctx context.Context, at SocketPath) error {
 			go s.serve(ctx, c)
 		}
 	}()
-	return nil
+	return stopListening, nil
 }
 
 func (s *daemonSocket) started() { s.once.Do(func() { close(s.ready) }) }
@@ -108,7 +110,7 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case req.Command == askStatus:
 		q := queryOf(req.Args)
 		if q.Check && d.refused == nil {
-			d.pl.runNowAndWait(ctx, d.live.top().gatheringHooks()...)
+			d.pl.runNowAndWait(ctx, d.live.gatheringHooks()...)
 		}
 		out, err = d.judged.view(q, nil)
 	case req.Command == askWatch:

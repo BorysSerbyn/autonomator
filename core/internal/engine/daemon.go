@@ -21,10 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-const (
-	HeartbeatInterval = 10 * time.Second
-	HeartbeatTTL      = time.Minute
-)
+const HeartbeatTTL = 2 * clock.TickInterval
 
 type Beside struct {
 	Doing string
@@ -40,17 +37,20 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		return errors.New("another " + product.Command + " daemon is already running")
 	}
 	defer unlock()
+	defer cappingDaemonLog()()
 	logf("daemon started (config %s)", a.Layout.Config())
 	asked := &daemonSocket{ready: make(chan struct{}), startedAt: time.Now()}
-	if err := asked.listen(ctx, a.Layout.DaemonSocket()); err != nil {
+	stopListening, err := asked.listen(ctx, a.Layout.DaemonSocket())
+	if err != nil {
 		return fmt.Errorf("listening for commands: %w", err)
 	}
+	defer stopListening()
 	if err := a.Layout.migratedByNewer(); err != nil {
 		logf("daemon: %v", err)
 		d := refusing(a, err, asked.ready)
 		asked.daemon = d
 		asked.started()
-		keepAlive(ctx, d.judged)
+		d.keepRefusing(ctx)
 		return nil
 	}
 	if a.graph == nil {
@@ -62,23 +62,23 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		logf("loading what's installed: %v", err)
 	}
 	d := &daemon{live: live, judged: newJudging(live, asked.ready)}
-	live.gathering(a.Layout, func() error { return load(live) }).choring().reacting(d.judged.statusLines).telling(d.judged.appEventLines)
+	live.gathering(a.Layout, func() error { return load(live) }, d.judged.changes).reacting(d.judged.statusLines).telling(d.judged.appEventLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
-	live.onEachChange(func() {
-		if _, err := d.judged.judge(); err != nil {
-			logf("run status: %v", err)
+	live.onEachChange(func(changed []string, same bool) {
+		if !same {
+			if _, err := d.judged.judge(); err != nil {
+				logf("run status: %v", err)
+			}
+			d.pl.wake.poke()
 		}
-		d.pl.wake.poke()
+		d.pl.heardChanges(ctx, changed)
 	}, func(ctx context.Context) error {
 		_, err := d.changed(ctx)
 		return err
 	}, d.act)
-	d.readLocally(ctx, readingLoginPath)
-	live.checkPermissions()
-	go keepAlive(ctx, d.judged)
-	d.permissions = newPermissionRequests(ctx, live, func() { d.pl.runNowAndWait(ctx, live.hook(checkingPermissions)) })
+	d.readLocally(ctx, readingLoginPath, checkingPermissions)
 	asked.daemon = d
 
 	var planned *pass
@@ -88,7 +88,7 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 		replan = true
 		asked.started()
 		if live.regather.Swap(false) {
-			d.pl.runNow(ctx, live.top().gatheringHooks()...)
+			d.pl.runNow(ctx, live.gatheringHooks()...)
 		}
 		select {
 		case <-ctx.Done():
@@ -102,22 +102,28 @@ func (a *App) Daemon(ctx context.Context, beside ...Beside) error {
 }
 
 type daemon struct {
-	live        *graph
-	judged      *judging
-	pl          *pipeline
-	permissions *permissionRequests
-	refused     error
+	live    *graph
+	judged  *judging
+	pl      *pipeline
+	refused error
 }
 
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
 	g := newGraph()
 	g.on.Store(a)
 	g.hold(&appNode{refused: why})
-	d := &daemon{live: g, judged: newJudging(g, ready), refused: why}
-	if _, err := d.judged.judge(); err != nil {
-		logf("run status: %v", err)
+	return &daemon{live: g, judged: newJudging(g, ready), refused: why}
+}
+
+func (d *daemon) keepRefusing(ctx context.Context) {
+	for {
+		if _, err := d.judged.ticked(time.Now()); err != nil {
+			logf("run status: %v", err)
+		}
+		if !sysenv.Wait(ctx, clock.TickInterval) {
+			return
+		}
 	}
-	return d
 }
 
 func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
@@ -229,7 +235,7 @@ func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
 			logf("daemon: %v", err)
 		}
 	}
-	if _, err := d.judged.judge(); err != nil {
+	if _, err := d.judged.ticked(p.now); err != nil {
 		logf("run status: %v", err)
 	}
 	return p
@@ -245,19 +251,6 @@ func shutdown(pl *pipeline) {
 		logf("runs still going after 30s were killed; they'll be marked interrupted on the next start")
 	}
 	logf("daemon stopped")
-}
-
-func keepAlive(ctx context.Context, j *judging) {
-	t := time.NewTicker(HeartbeatInterval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case now := <-t.C:
-			j.heartbeat(now.Add(HeartbeatTTL))
-		}
-	}
 }
 
 type pass struct {

@@ -201,17 +201,17 @@ func TestPointingAtAKindInTheLegendFadesTheOthers(t *testing.T) {
 
 func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Chore · prune history"} {
+	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Run history"} {
 		test.TapCanvas(s.w.Canvas(), s.node(label))
 	}
 	want := []tray.Window{{Kind: tray.StreamWindow, Name: "cal"}, {Kind: tray.AutomationWindow, Name: "backup", Review: true}}
 	if !slices.Equal(s.opened, want) {
-		t.Fatalf("clicking cal, the app, backup and a chore opened %+v", s.opened)
+		t.Fatalf("clicking cal, the app, backup and the run history opened %+v", s.opened)
 	}
 }
 
 func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
-	s := showGraph(t, fyne.NewSize(420, 380))
+	s := showGraph(t, fyne.NewSize(380, 340))
 	head, side := s.node("Autonomator"), s.node("Gatherer · read the update")
 	if _, shown := s.find("Stream · cal"); shown {
 		t.Fatal("a tree too big to show whole at half size starts smaller")

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reactors"
@@ -185,7 +186,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 }
 
 func gather(g *graph, what string) {
-	for _, h := range g.top().gatheringHooks() {
+	for _, h := range g.gatheringHooks() {
 		if h.Name == "check "+what {
 			h.run(context.Background(), g.current(), dispatch.Due{}, func(run runstatus.Run) { h.last.Store(&run) })
 		}
@@ -195,20 +196,20 @@ func gather(g *graph, what string) {
 func gatheringGraph() *graph {
 	g := newGraph()
 	g.hold(&appNode{})
-	return g.gathering(Layout{}, func() error { return nil })
+	return g.gathering(Layout{}, func() error { return nil }, func() <-chan struct{} { return nil })
 }
 
-func TestOnlyTheHeartbeatMovesValidUntil(t *testing.T) {
+func TestOnlyATickMovesValidUntil(t *testing.T) {
 	a := testApp(t)
 	j := newJudging(loaded(a), nil)
 	first := ok(j.judge())(t)
 	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(ok(j.judge())(t)))(t); !bytes.Equal(again, was) {
 		t.Fatalf("judging again with nothing changed: %s, was %s", again, was)
 	}
-	beat := first.ValidUntil.Add(HeartbeatInterval)
-	j.heartbeat(beat)
-	if s := ok(j.judge())(t); !s.ValidUntil.Equal(beat) || !s.UpdatedAt.Equal(first.UpdatedAt) {
-		t.Fatalf("after a heartbeat: %+v", s)
+	tick := first.ValidUntil.Add(clock.TickInterval)
+	ok(j.ticked(tick))(t)
+	if s := ok(j.judge())(t); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !s.UpdatedAt.Equal(first.UpdatedAt) {
+		t.Fatalf("after a tick: %+v", s)
 	}
 }
 

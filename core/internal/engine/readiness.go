@@ -153,6 +153,7 @@ type automation struct {
 	links
 	installationState
 	hook       *Hook
+	catchesUp  *Hook
 	action     atomic.Pointer[automationAction]
 	limit      atomic.Pointer[dispatch.Limiter]
 	catchingUp atomic.Pointer[runstatus.CatchingUp]
@@ -176,7 +177,9 @@ type automationDef struct {
 }
 
 func (g *graph) newAutomation(name string) *automation {
-	return &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes}
+	n := &automation{name: name, hook: &Hook{Name: name}, notes: &g.top().coreNotes}
+	n.catchesUp = newStateReactor("catch up "+name, n)
+	return n
 }
 
 func readClock(_ context.Context, a *App) error {
@@ -190,7 +193,9 @@ func readClock(_ context.Context, a *App) error {
 	return nil
 }
 
-func (n *automation) ownHook() *Hook { return n.hook }
+func (n *automation) ownHooks() []*Hook { return []*Hook{n.catchesUp} }
+
+func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
 
 func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	def, ticked := n.def.Load(), n.ticked.Load()
@@ -343,6 +348,10 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 	}
 	if e.Gaps > 0 && e.OldestGap != nil {
 		out = append(out, problem.Problem{What: said.T(e.Name + ": " + gapsText(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
+			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
+	}
+	if run := n.catchesUp.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
+		out = append(out, problem.Problem{What: said.T(e.Name + "'s catch-up failed: " + run.Reason), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
 	}
 	if model := n.unpriced.Load(); model != nil && *model != "" {

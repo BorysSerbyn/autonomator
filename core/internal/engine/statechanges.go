@@ -7,10 +7,21 @@ import (
 	"io"
 	"reflect"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type StateChange interface {
 	Apply(g *graph) error
+}
+
+type nodesChange interface {
+	changed(g *graph) []statustree.Node
+}
+
+type reading interface {
+	nodesChange
+	unchanged(g *graph) bool
 }
 
 type changing func(g *graph) error
@@ -28,19 +39,32 @@ func (g *graph) apply(c StateChange) error {
 func (g *graph) applied(c StateChange) (after func(), err error) {
 	g.judging.Lock()
 	defer g.judging.Unlock()
+	r, reads := c.(reading)
+	same := reads && r.unchanged(g)
 	if err := c.Apply(g); err != nil {
 		return nil, err
 	}
-	err = g.save()
-	var unsaved string
-	if err != nil {
-		unsaved = err.Error()
+	var changed []string
+	if nc, ok := c.(nodesChange); ok {
+		for _, n := range nc.changed(g) {
+			changed = append(changed, statustree.Key(n))
+		}
 	}
-	g.top().saving(savingState, unsaved)
-	return g.afterChange, err
+	if !same {
+		err = g.save()
+		var unsaved string
+		if err != nil {
+			unsaved = err.Error()
+		}
+		g.top().saving(savingState, unsaved)
+	}
+	if g.afterChange == nil {
+		return nil, err
+	}
+	return func() { g.afterChange(changed, same) }, err
 }
 
-func (g *graph) onEachChange(after func(), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+func (g *graph) onEachChange(after func(changed []string, same bool), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
 	g.judging.Lock()
 	defer g.judging.Unlock()
 	g.afterChange, g.told, g.acting = after, told, acting

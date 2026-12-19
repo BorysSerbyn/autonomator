@@ -72,7 +72,7 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
-func (s *appStore) node(_ *graph, name string) owner { return &ExternalApp{name: name} }
+func (s *appStore) node(_ *graph, name string) owner { return newExternalApp(name) }
 
 func (s *appStore) forget(a *App, name string) error { return a.forgetHolds(name) }
 
@@ -240,10 +240,45 @@ type ExternalApp struct {
 	name       string
 	defined    atomic.Pointer[externalAppDefinition]
 	closed     atomic.Pointer[closedApp]
-	stopped    atomic.Pointer[bool]
+	running    atomic.Pointer[bool]
 	openFailed atomic.Pointer[openFailure]
+	keeping    *Hook
 	installationState
 }
+
+const (
+	checkingApps = "check the apps"
+	appsEvery    = 30 * time.Second
+)
+
+var appRetry = 5 * time.Minute
+
+type appRead struct {
+	Name    string
+	Running *bool
+}
+
+func (c *appRead) Apply(g *graph) error {
+	keep(g, newExternalApp(c.Name)).running.Store(c.Running)
+	return nil
+}
+
+func (c *appRead) unchanged(g *graph) bool {
+	was := g.externalApp(c.Name).running.Load()
+	return was == c.Running || was != nil && c.Running != nil && *was == *c.Running
+}
+
+func (c *appRead) changed(g *graph) []statustree.Node {
+	return []statustree.Node{g.externalApp(c.Name)}
+}
+
+func newExternalApp(name string) *ExternalApp {
+	e := &ExternalApp{name: name}
+	e.keeping = newStateReactor("keep "+name+" open", e)
+	return e
+}
+
+func (e *ExternalApp) ownHooks() []*Hook { return []*Hook{e.keeping} }
 
 func (e *ExternalApp) Name() string           { return e.name }
 func (*ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
@@ -287,6 +322,7 @@ type externalAppDefinition struct {
 	listed          *listing
 	unusable        *problem.Problem
 	installedOnNeed bool
+	streamsNeed     bool
 }
 
 func (d *externalAppDefinition) app() *apps.Definition {
@@ -298,7 +334,7 @@ func (d *externalAppDefinition) app() *apps.Definition {
 
 func (e *ExternalApp) define(g *graph) {
 	a := g.current()
-	def := &externalAppDefinition{installedOnNeed: e.installedWhenNeeded(a)}
+	def := &externalAppDefinition{installedOnNeed: e.installedWhenNeeded(a), streamsNeed: g.neededRunning(e)}
 	var x Installation
 	if def.listed, def.unusable = g.loaded(e, Apps); def.unusable == nil {
 		x = def.listed.x
@@ -323,7 +359,7 @@ func (e *ExternalApp) Problems() []problem.Problem {
 	if unusable != nil && (d == nil || !d.installedOnNeed) {
 		out = append(out, blocks(e, *unusable))
 	}
-	if stopped := e.stopped.Load(); stopped != nil && *stopped {
+	if r := e.running.Load(); r != nil && !*r && e.streamsNeed() {
 		out = append(out, problem.Problem{What: said.T("the app " + e.name + " isn't running"), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})
 	}
 	if failed := e.openFailed.Load(); failed != nil {
@@ -332,11 +368,22 @@ func (e *ExternalApp) Problems() []problem.Problem {
 	return out
 }
 
+func (e *ExternalApp) streamsNeed() bool {
+	d := e.defined.Load()
+	return d != nil && d.streamsNeed
+}
+
+func (e *ExternalApp) retryLater() bool {
+	failed := e.openFailed.Load()
+	return failed != nil && time.Since(failed.At) < appRetry
+}
+
 func (e *ExternalApp) resolve(ctx context.Context, a *App, off bool, c claim) (func(), error) {
 	if off {
 		return a.hold(ctx, e.name, c)
 	}
 	if err := a.installShipped(ctx, e.name); err != nil {
+		a.appOpened(e.name, err)
 		return nil, err
 	}
 	release, err := use(ctx, a, e.name)
@@ -385,8 +432,12 @@ type appOpenFailed struct {
 	Failed *openFailure
 }
 
+func (c *appOpenFailed) changed(g *graph) []statustree.Node {
+	return []statustree.Node{g.externalApp(c.Name)}
+}
+
 func (c *appOpenFailed) Apply(g *graph) error {
-	keep(g, &ExternalApp{name: c.Name}).openFailed.Store(c.Failed)
+	keep(g, newExternalApp(c.Name)).openFailed.Store(c.Failed)
 	return nil
 }
 
@@ -401,4 +452,13 @@ func (a *App) appOpened(name string, err error) {
 	if err := a.change(&appOpenFailed{Name: name, Failed: failed}); err != nil {
 		logf("apps: %s: %v", name, err)
 	}
+}
+
+type runsWithApps interface {
+	statustree.Node
+	needsRunning(e *ExternalApp) bool
+}
+
+func (g *graph) neededRunning(e *ExternalApp) bool {
+	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e) })
 }

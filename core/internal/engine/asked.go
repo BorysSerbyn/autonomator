@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -54,25 +53,26 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 		return Stopped{}, err
 	}
 	asked := time.Now()
+	catching := x.catchingUp.Load() != nil
+	if catching {
+		if err := p.a.graph.apply(&catchingUp{Name: name}); err != nil {
+			return Stopped{}, err
+		}
+	}
+	x.catchesUp.stop(ErrStopped)
 	waiting := p.drop(name, stoppedWhileWaiting) > 0
-	loop := p.endCatchUp(name)
 	running := x.hook.stop(ErrStopped)
-	if !waiting && !running && loop == nil {
+	if !waiting && !running && !catching {
 		return Stopped{}, errors.New(name + " isn't running")
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
 	x.hook.idle(ctx)
-	if loop != nil {
-		select {
-		case <-loop.done:
-		case <-ctx.Done():
-		}
-	}
+	x.catchesUp.idle(ctx)
 	if ctx.Err() != nil {
 		return Stopped{}, errors.New("asked the run to stop, but it hasn't ended")
 	}
-	if loop != nil {
+	if catching {
 		return Stopped{Outcome: runstatus.OutcomeStopped, Reason: "its catch-up stopped; the gaps it didn't run stay gaps"}, nil
 	}
 	if run := x.hook.LastRun(); run != nil && !cmp.Or(run.QueuedAt, &run.StartedAt).After(asked) {
@@ -90,60 +90,19 @@ func (p *pipeline) stopGrace(name string) time.Duration {
 
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
 
-type catchUpLoop struct {
-	cancel context.CancelCauseFunc
-	done   chan struct{}
-}
-
-func (p *pipeline) catchUp(name string, backfill []time.Time) error {
-	a := p.a.graph.current()
-	x, err := a.Runnable(name)
+func (r *gapRun) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	a := d.live.current()
+	x, err := a.Runnable(r.Name)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	ctx, cancel := context.WithCancelCause(p.ctx)
-	loop := &catchUpLoop{cancel: cancel, done: make(chan struct{})}
-	p.mu.Lock()
-	busy := p.catchUps[name] != nil
-	if !busy {
-		p.catchUps[name] = loop
+	occ, err := x.trigger.recall(a, r.Name, r.Gap)
+	if err != nil {
+		return nil, err
 	}
-	p.mu.Unlock()
-	if busy {
-		cancel(nil)
-		return errCatchingUp(name)
-	}
-	if err := a.addBackfilled(x, backfill); err != nil {
-		p.mu.Lock()
-		delete(p.catchUps, name)
-		p.mu.Unlock()
-		cancel(nil)
-		return err
-	}
-	go func() {
-		defer close(loop.done)
-		defer cancel(nil)
-		_, _ = a.CatchUp(ctx, x, func(ctx context.Context, occ occurrence.Actual) error {
-			ask := newRunAsk(ctx, false, "", logWriter{name})
-			p.ask(x, occ, ask)
-			_, err := ask.wait(ctx)
-			return err
-		})
-		p.mu.Lock()
-		delete(p.catchUps, name)
-		p.mu.Unlock()
-	}()
-	return nil
-}
-
-func (p *pipeline) endCatchUp(name string) *catchUpLoop {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	loop := p.catchUps[name]
-	if loop != nil {
-		loop.cancel(ErrStopped)
-	}
-	return loop
+	ask := newRunAsk(ctx, false, "", logWriter{r.Name})
+	d.pl.ask(x, occ, ask)
+	return ask.wait(ctx)
 }
 
 type act interface {
@@ -176,7 +135,7 @@ type catchUpAct struct {
 }
 
 func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.pl.catchUp(x.Name, x.Backfill)
+	return nil, d.live.current().requestCatchUp(x.Name, x.Backfill)
 }
 
 func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
@@ -187,7 +146,7 @@ func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Tim
 type permissionAct struct{ Name string }
 
 func (x *permissionAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.permissions.request(ctx, x.Name)
+	return d.permissionRequest(ctx, x.Name)
 }
 
 func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
