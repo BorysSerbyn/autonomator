@@ -237,6 +237,7 @@ type runContext struct {
 }
 
 type RunResult struct {
+	ID      string
 	Inputs  map[string]any
 	Agent   *llm.Result
 	Program *programs.Execution

@@ -295,12 +295,16 @@ func TestServeEndToEnd(t *testing.T) {
 	if res := call("run", map[string]any{"routine": "tidy", "dry_run": true}); !res.IsError || !strings.Contains(resultText(res), "trust") {
 		t.Errorf("an untrusted program's dry run fails, saying why: %s", resultText(res))
 	}
+	mustCLI(t, s.configPath, "automations", "trust", "tidy", "--yes")
+	if text := resultText(call("run", map[string]any{"routine": "tidy"})); !strings.Contains(text, "hi\n") || !strings.Contains(text, "Run tidy/") {
+		t.Errorf("a program's run answers with its output and its run's ID: %s", text)
+	}
 	if res := call("automations_delete", map[string]any{"automation": "greet"}); res.IsError {
 		t.Fatalf("delete: %s", resultText(res))
 	}
 	log, err := os.ReadFile(engine.LayoutOf(s.configPath).MCPChanges())
-	if err != nil || strings.Count(string(log), "\n") != 5 || !strings.Contains(string(log), `"tool":"automations_delete"`) || !strings.Contains(string(log), `"ok":false`) {
-		t.Fatalf("change log (three creates, a refused dry run and a delete; no reads): %s %v", log, err)
+	if err != nil || strings.Count(string(log), "\n") != 6 || !strings.Contains(string(log), `"tool":"automations_delete"`) || !strings.Contains(string(log), `"ok":false`) {
+		t.Fatalf("change log (three creates, a refused dry run, a run and a delete; no reads): %s %v", log, err)
 	}
 }
 

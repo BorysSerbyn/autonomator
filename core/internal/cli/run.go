@@ -57,7 +57,7 @@ func newRunCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return showRun(cmd, RunOutput{Result: res.Agent, Program: res.Program})
+			return showRun(cmd, RunOutput{ID: res.ID, Result: res.Agent, Program: res.Program})
 		}),
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
@@ -149,7 +149,7 @@ func newFireCmd() *cobra.Command {
 				out.Started = &StartOutput{Hook: x.Name(), DryRun: dryRun}
 				return showRun(cmd, out)
 			}
-			return showRun(cmd, RunOutput{Result: res.Agent, Program: res.Program})
+			return showRun(cmd, RunOutput{ID: res.ID, Result: res.Agent, Program: res.Program})
 		}),
 	}
 	cmd.Flags().StringVar(&event, "event", "", "the sample event's file: a JSON object as its stream prints it (- for stdin)")
@@ -180,12 +180,16 @@ func startedText(s StartOutput) string {
 }
 
 type RunOutput struct {
+	ID string `json:"id,omitempty" desc:"ID is the run's, as runs show takes it; a dry run has none."`
 	*llm.Result
 	Program *programs.Execution `json:"program,omitempty" desc:"Program is a program's run: its exit code, summary and output."`
 	Started *StartOutput        `json:"started,omitempty"`
 }
 
 func (v *RunOutput) qualify(o origin) {
+	if v.ID != "" {
+		o.of(&v.ID)
+	}
 	if v.Started != nil {
 		v.Started.qualify(o)
 	}
@@ -196,6 +200,9 @@ func showRun(cmd *cobra.Command, out RunOutput) error {
 		return writeJSON(cmd.OutOrStdout(), out)
 	}
 	printResult(cmd, out)
+	if out.ID != "" {
+		fmt.Fprintf(cmd.OutOrStdout(), "\nRun %s\n", out.ID)
+	}
 	return nil
 }
 

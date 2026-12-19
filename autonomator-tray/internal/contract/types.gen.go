@@ -486,6 +486,7 @@ type ReportOutput struct {
 }
 
 type RunOutput struct {
+	ID string `json:"id,omitempty"`
 	*AgentResult
 	Program *ProgramExecution `json:"program,omitempty"`
 	Started *StartOutput      `json:"started,omitempty"`

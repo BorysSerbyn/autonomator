@@ -162,16 +162,13 @@ func (s *autonomatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t
 	if err := cmd.Start(); err != nil {
 		return toolText(err.Error(), true)
 	}
-	var log, warnings []string
+	var log []string
 	sc := bufio.NewScanner(stderr)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	token := req.Params.GetProgressToken()
 	for sc.Scan() {
 		line := sc.Text()
 		log = append(log, line)
-		if strings.HasPrefix(line, "warning:") {
-			warnings = append(warnings, line)
-		}
 		if token != nil {
 			_ = req.Session.NotifyProgress(ctx, &sdk.ProgressNotificationParams{ProgressToken: token, Progress: float64(len(log)), Message: line})
 		}
@@ -185,10 +182,11 @@ func (s *autonomatorServer) run(ctx context.Context, req *sdk.CallToolRequest, t
 	if out := strings.TrimSpace(stdout.String()); out != "" {
 		res.Content = append(res.Content, &sdk.TextContent{Text: out})
 	}
+	l := strings.TrimSpace(strings.Join(log, "\n"))
 	if !res.IsError {
-		log = warnings
+		l = logTail(l)
 	}
-	if l := strings.TrimSpace(strings.Join(log, "\n")); l != "" {
+	if l != "" {
 		res.Content = append(res.Content, &sdk.TextContent{Text: l})
 	}
 	if runErr != nil && len(res.Content) == 0 {
@@ -214,6 +212,19 @@ func (s *autonomatorServer) replaced() bool {
 	}
 	now := binaryOf(s.exe)
 	return now == nil || !os.SameFile(s.binary, now) || !now.ModTime().Equal(s.binary.ModTime()) || now.Size() != s.binary.Size()
+}
+
+const logKeptOnSuccess = 2000
+
+func logTail(log string) string {
+	if len(log) <= logKeptOnSuccess {
+		return log
+	}
+	cut := len(log) - logKeptOnSuccess
+	if i := strings.IndexByte(log[cut:], '\n'); i >= 0 {
+		cut += i + 1
+	}
+	return fmt.Sprintf("(the log's first %d bytes left out)\n", cut) + log[cut:]
 }
 
 func toolText(text string, isError bool) *sdk.CallToolResult {
