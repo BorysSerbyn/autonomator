@@ -57,7 +57,7 @@ func (g *graph) tick(hooks []clock.Hook, now time.Time) clock.Tick {
 	named := g.hooksNamed()
 	for i, c := range hooks {
 		if h := named[c.Name]; h != nil {
-			hooks[i].Marks = g.marks(h)
+			hooks[i].Marks, hooks[i].Newest = g.marks(h), h.LastRun()
 		}
 	}
 	t := clock.Ticked(g.clock().ticked(), hooks, now)

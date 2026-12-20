@@ -120,7 +120,6 @@
   "nodes": [
     {
       "key": "core",
-      "kind": "core",
       "name": "",
       "health": "error",
       "problems": [
@@ -191,7 +190,6 @@
     },
     {
       "key": "automation:open-meet",
-      "kind": "automation",
       "name": "open-meet",
       "health": "ok",
       "notifies": true,
@@ -236,7 +234,6 @@
     },
     {
       "key": "stream:cal",
-      "kind": "stream",
       "name": "cal",
       "health": "ok",
       "notifies": true,
@@ -259,7 +256,6 @@
     },
     {
       "key": "automation:timesheet",
-      "kind": "automation",
       "name": "timesheet",
       "health": "error",
       "notifies": true,
@@ -315,7 +311,6 @@
     },
     {
       "key": "permission:notifications",
-      "kind": "permission",
       "name": "notifications",
       "health": "ok",
       "notifies": true,

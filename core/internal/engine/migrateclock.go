@@ -49,7 +49,7 @@ func clockInState(a *App, _ secrets.Store) error {
 	marks := map[string]clock.Marks{}
 	for hook := range old.Routines {
 		m := marks[hook]
-		m.Handled, m.Expected, m.Heard = at(hook, "schedule"), at(hook, "expected"), at(hook, "heard")
+		m.Expected, m.Heard = at(hook, "expected"), at(hook, "heard")
 		marks[hook] = m
 	}
 	for hook, l := range old.On {

@@ -557,7 +557,7 @@ func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
 			a = a.reloaded(t)
 			restarted(a)
 		}
-		notify := a.graph.kept["reactor:notify of status changes"].(*statusReactor)
+		notify := a.graph.kept["reporter:notify of status changes"].(*statusReactor)
 		red := runstatus.Node{Key: "automation:r", Name: "r", Health: runstatus.HealthError, Notifies: true,
 			Problems: []runstatus.Reason{{Text: "r failed", Health: runstatus.HealthError}}}
 		out := &toldOutside{}
@@ -660,7 +660,7 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	writeFile(t, file, `{"version": 2, "ticked": "2026-11-20T10:00:00Z", "routines": {"sheet": {"schedule": "2026-11-20T09:00:00Z"}}, "on": {"sheet": {"schedule": "0 9 * * *", "since": "2026-11-01T00:00:00Z"}}}`)
 	a = a.asIfEarlier(t)
 	m := a.graph.marks(a.graph.hook("sheet"))
-	if exists(file) || m.Handled == nil || !m.Handled.Equal(time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)) || m.Listening == nil || m.Listening.Schedule != "0 9 * * *" {
+	if exists(file) || m.Listening == nil || m.Listening.Schedule != "0 9 * * *" {
 		t.Fatalf("file left %v, marks %+v", exists(file), m)
 	}
 	if st := a.graph.clock().ticked(); st.Ticked == nil || !st.Ticked.Equal(time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)) {

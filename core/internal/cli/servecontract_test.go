@@ -127,7 +127,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		{"automations show", map[string]any{"automation": "open-meet"}},
 		{"streams show", map[string]any{"stream": "cal"}},
 		{"runs", map[string]any{"routine": "timesheet"}}, {"runs show", map[string]any{"id": id}},
-		{"status", map[string]any{"detail": "graph", "hide": []any{"stream"}, "show": []any{"gatherer"}}},
+		{"status", map[string]any{"detail": "graph", "hide": []any{"stream"}, "show": []any{"sensor"}}},
 	} {
 		validates(t, request, q.command+" request", serve.Request{ID: 1, Command: q.command, Args: q.args})
 		if q.args != nil {

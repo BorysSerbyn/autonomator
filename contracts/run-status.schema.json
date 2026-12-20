@@ -94,7 +94,8 @@
             "wave",
             "search",
             "gear",
-            "eye",
+            "wrench",
+            "bell",
             "key",
             "plug",
             "lock",
@@ -368,7 +369,8 @@
             "wave",
             "search",
             "gear",
-            "eye",
+            "wrench",
+            "bell",
             "key",
             "plug",
             "lock",
@@ -404,22 +406,6 @@
         "key": {
           "type": "string",
           "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"inbox\")."
-        },
-        "kind": {
-          "type": "string",
-          "enum": [
-            "core",
-            "automation",
-            "stream",
-            "gatherer",
-            "reactor",
-            "sign-in",
-            "plugin",
-            "permission",
-            "app",
-            "remote"
-          ],
-          "description": "Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds) or remote; absent for a node of no kind, a part of the app\nitself (its backend, its inbox, its data folder)."
         },
         "name": {
           "type": "string"

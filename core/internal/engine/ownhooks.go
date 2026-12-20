@@ -44,7 +44,7 @@ func newGatherer(h *Hook) *gatherer {
 }
 
 func (n *gatherer) Name() string                { return n.hook.Name }
-func (n *gatherer) Key() string                 { return "gatherer:" + n.Name() }
+func (n *gatherer) Key() string                 { return "sensor:" + n.Name() }
 func (n *gatherer) Problems() []problem.Problem { return failedRun(n.hook, n.severity) }
 func (n *gatherer) unread() bool                { return n.hook.LastRun() == nil }
 

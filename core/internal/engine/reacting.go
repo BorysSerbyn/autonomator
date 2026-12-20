@@ -41,7 +41,7 @@ func newStatusReactor(name string, react reactors.Reactor) *statusReactor {
 }
 
 func (n *statusReactor) Name() string { return n.hook.Name }
-func (n *statusReactor) Key() string  { return "reactor:" + n.Name() }
+func (n *statusReactor) Key() string  { return "reporter:" + n.Name() }
 
 func (n *statusReactor) remembered() reactors.Memory {
 	if m := n.memory.Load(); m != nil {
