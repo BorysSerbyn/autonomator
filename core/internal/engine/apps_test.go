@@ -135,12 +135,23 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if n := starts(log); n != 2 {
 		t.Fatalf("didn't try again: %d", n)
 	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep bridge-app open") == nil {
-		t.Fatal("an app that couldn't be kept open isn't a problem")
+	e := a.graph.externalApp("bridge-app")
+	_, _ = a.graph.runOwn(context.Background(), e.retrier, e.retrier.hook, dispatch.Due{})
+	if n := starts(log); n != 3 {
+		t.Fatalf("the keeper's twin on the clock didn't try again: %d", n)
+	}
+	var saying int
+	for _, r := range judgedStatus(t, a, time.Now()).Reasons {
+		if strings.Contains(r.Text, "can't keep bridge-app open") {
+			saying++
+		}
+	}
+	if saying != 1 {
+		t.Fatalf("an app that couldn't be kept open, by the keeper and its twin on the clock, is %d problems, not one", saying)
 	}
 	set("apps.keep-open", "false")
 	keepAppOpen(a.reloaded(t), "bridge-app")
-	if n := starts(log); n != 2 {
+	if n := starts(log); n != 3 {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
 	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep bridge-app open") != nil {

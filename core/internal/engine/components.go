@@ -54,11 +54,15 @@ type Actuator struct {
 	component
 	doing string
 	fix   said.Text
+	twin  bool
 }
 
 func (c *Actuator) Key() string { return "actuator:" + c.Name() }
 
 func (c *Actuator) Problems() []problem.Problem {
+	if c.twin {
+		return nil
+	}
 	out := failedRun(c.hook, c.doing, problem.Error)
 	for i := range out {
 		out[i].Fix = c.fix
@@ -101,21 +105,13 @@ func (g *graph) actuator(name string, t Trigger, fix said.Text, act func(ctx con
 		oneAtATime.Lock()
 		defer oneAtATime.Unlock()
 		return act(ctx)
-	})}, name, fix}
+	})}, name, fix, false}
 }
 
 func (c *Actuator) onTheClock(d time.Duration) *Actuator {
-	return &Actuator{component{newHook(c.doing+" on the clock", every(d), c.hook.action())}, c.doing, c.fix}
-}
-
-func lastFailed(hooks ...*Hook) *runstatus.Run {
-	var newest *runstatus.Run
-	for _, h := range hooks {
-		if r := h.LastRun(); r != nil && r.Outcome == runstatus.OutcomeFailed && (newest == nil || r.StartedAt.After(newest.StartedAt)) {
-			newest = r
-		}
-	}
-	return newest
+	h := &Hook{Name: c.doing + " on the clock", runs: c.hook.runs}
+	h.swap(every(d), c.hook.action())
+	return &Actuator{component{h}, c.doing, c.fix, true}
 }
 
 func keeping(n statustree.Node) Trigger { return onStream(changesTo(n.Key())) }

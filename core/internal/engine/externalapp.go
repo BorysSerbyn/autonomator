@@ -175,8 +175,8 @@ func (e *ExternalApp) wanted(a *App) (running, wants bool) {
 }
 
 func (e *ExternalApp) failedLately() bool {
-	r := lastFailed(e.keeper.hook, e.retrier.hook)
-	return r != nil && r.FinishedAt != nil && time.Since(*r.FinishedAt) < appRetry
+	r := e.keeper.hook.LastRun()
+	return e.keeper.hook.failed() && r.FinishedAt != nil && time.Since(*r.FinishedAt) < appRetry
 }
 
 func (a *App) appScriptsTrusted(d apps.Definition) error {

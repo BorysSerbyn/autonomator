@@ -98,21 +98,35 @@ func (r *Relay) forward(ctx context.Context, msg jsonrpc.Message) {
 		}
 		if isCall {
 			r.mu.Lock()
-			r.pending[req.ID] = true
+			r.pending[req.ID] = false
 			r.mu.Unlock()
 		}
-		if err := conn.Write(ctx, msg); err == nil {
-			return
-		}
+		err = conn.Write(ctx, msg)
 		if isCall {
-			r.mu.Lock()
-			delete(r.pending, req.ID)
-			r.mu.Unlock()
+			r.sent(ctx, conn, req.ID, err == nil)
+		}
+		if err == nil {
+			return
 		}
 		r.lost(ctx, conn)
 	}
 	if isCall {
 		r.alone(ctx, req)
+	}
+}
+
+func (r *Relay) sent(ctx context.Context, conn sdk.Connection, id jsonrpc.ID, written bool) {
+	r.mu.Lock()
+	_, unanswered := r.pending[id]
+	cut := unanswered && written && r.daemon != conn
+	if unanswered && written && !cut {
+		r.pending[id] = true
+	} else {
+		delete(r.pending, id)
+	}
+	r.mu.Unlock()
+	if cut {
+		r.callAgain(ctx, id)
 	}
 }
 
@@ -199,15 +213,24 @@ func (r *Relay) lost(ctx context.Context, conn sdk.Connection) {
 		return
 	}
 	r.daemon, r.stale = nil, true
-	pending := r.pending
-	r.pending = map[jsonrpc.ID]bool{}
+	var cut []jsonrpc.ID
+	for id, written := range r.pending {
+		if written {
+			cut = append(cut, id)
+			delete(r.pending, id)
+		}
+	}
 	r.mu.Unlock()
 	_ = conn.Close()
-	for id := range pending {
-		_ = r.client.Write(ctx, &jsonrpc.Response{ID: id, Error: &jsonrpc.Error{Code: jsonrpc.CodeInternalError,
-			Message: "The " + product.Command + " daemon stopped during this call (as it does to update): call again."}})
+	for _, id := range cut {
+		r.callAgain(ctx, id)
 	}
 	r.retry(ctx)
+}
+
+func (r *Relay) callAgain(ctx context.Context, id jsonrpc.ID) {
+	_ = r.client.Write(ctx, &jsonrpc.Response{ID: id, Error: &jsonrpc.Error{Code: jsonrpc.CodeInternalError,
+		Message: "The " + product.Command + " daemon stopped during this call (as it does to update): call again."}})
 }
 
 func (r *Relay) retry(ctx context.Context) {
