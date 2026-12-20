@@ -103,7 +103,7 @@ type LegendKind struct {
 }
 
 type GraphKind struct {
-	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=wrench,enum=bell,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=circle" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
+	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=circle" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
 	Title string `json:"title" desc:"Title names the kind (\"Routine\", \"Sign-in\")."`
 }
 

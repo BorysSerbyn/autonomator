@@ -171,7 +171,7 @@ func middle(a, b fyne.Position) fyne.Position { return fyne.NewPos((a.X+b.X)/2, 
 
 func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	meet, cal, clock := s.node("Hook · meet"), s.node("Stream · cal"), s.node("Sensor · read the wakes")
+	meet, cal, clock := s.node("Hook · meet"), s.node("Stream · cal"), s.node("Component · read the wakes")
 	edge := middle(meet, cal)
 	before := map[fyne.Position]color.NRGBA{edge: s.pixel(edge), cal: s.pixel(cal), clock: s.pixel(clock)}
 	if slices.Contains(s.texts(), "Waiting for events") {
@@ -192,40 +192,40 @@ func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) 
 
 func TestPointingAtAKindInTheLegendFadesTheOthers(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	meet, clock := s.node("Hook · meet"), s.node("Sensor · read the wakes")
+	meet, clock := s.node("Hook · meet"), s.node("Component · read the wakes")
 	was := []color.NRGBA{s.pixel(meet), s.pixel(clock)}
 	s.point(s.text("Hook"))
 	if s.pixel(meet) != was[0] || s.pixel(clock) == was[1] {
-		t.Fatal("pointing at Hook in the legend doesn't fade the sensors and only them")
+		t.Fatal("pointing at Hook in the legend doesn't fade the components and only them")
 	}
 }
 
 func TestPressingAKindInTheLegendHidesOrShowsIt(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	reporter := s.text("Reporter")
+	kindless := s.text("Kindless")
 	for _, o := range s.shown() {
-		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "Reporter" && txt.Color != theme.Color(theme.ColorNameDisabled) {
+		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "Kindless" && txt.Color != theme.Color(theme.ColorNameDisabled) {
 			t.Fatal("a hidden kind isn't greyed in the legend")
 		}
 	}
-	test.TapCanvas(s.w.Canvas(), s.text("Sensor"))
-	test.TapCanvas(s.w.Canvas(), reporter)
-	test.TapCanvas(s.w.Canvas(), s.text("Sensor"))
-	want := []string{"--detail graph", "--detail graph --hide sensor", "--detail graph --show reporter --hide sensor", "--detail graph --show reporter --show sensor"}
+	test.TapCanvas(s.w.Canvas(), s.text("Component"))
+	test.TapCanvas(s.w.Canvas(), kindless)
+	test.TapCanvas(s.w.Canvas(), s.text("Component"))
+	want := []string{"--detail graph", "--detail graph --hide component", "--detail graph --hide component --show kindless", "--detail graph --show component --show kindless"}
 	if !slices.Equal(s.asked, want) {
-		t.Fatalf("pressing Sensor, Reporter and Sensor again asks for %q", s.asked)
+		t.Fatalf("pressing Component, Kindless and Component again asks for %q", s.asked)
 	}
 }
 
 func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Kindless · run history", "Routine · lab:sync"} {
+	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Component · read the wakes", "Routine · lab:sync"} {
 		test.TapCanvas(s.w.Canvas(), s.node(label))
 	}
 	want := []tray.Window{{Kind: tray.StreamWindow, Name: "cal"}, {Kind: tray.AutomationWindow, Name: "backup", Review: true},
 		{Kind: tray.AutomationWindow, Name: "lab:sync", Review: true}}
 	if !slices.Equal(s.opened, want) {
-		t.Fatalf("clicking cal, the app, backup, the run history and lab's sync opened %+v", s.opened)
+		t.Fatalf("clicking cal, the app, backup, the wakes' sensor and lab's sync opened %+v", s.opened)
 	}
 }
 

@@ -48,17 +48,17 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 &&
     func kind(_ json: String) throws -> GraphLegendKind {
         try JSONDecoder().decode(GraphLegendKind.self, from: Data(json.utf8))
     }
-    let sensor = try kind(#"{"icon":"search","title":"Sensor","word":"sensor","shown":true}"#)
-    let reporter = try kind(#"{"icon":"bell","title":"Reporter","word":"reporter","shown":false}"#)
+    let kindless = try kind(#"{"icon":"circle","title":"Kindless","word":"kindless","shown":true}"#)
+    let component = try kind(#"{"icon":"gear","title":"Component","word":"component","shown":false}"#)
     let app = try kind(#"{"icon":"home","title":"Autonomator","shown":true}"#)
     var kinds = GraphKinds()
     #expect(kinds.arguments == ["--detail", "graph"])
-    kinds.toggle(sensor)
-    kinds.toggle(reporter)
+    kinds.toggle(kindless)
+    kinds.toggle(component)
     kinds.toggle(app)
-    #expect(kinds.arguments == ["--detail", "graph", "--show", "reporter", "--hide", "sensor"])
-    kinds.toggle(sensor)
-    #expect(kinds.arguments == ["--detail", "graph", "--show", "reporter", "--show", "sensor"])
+    #expect(kinds.arguments == ["--detail", "graph", "--show", "component", "--hide", "kindless"])
+    kinds.toggle(kindless)
+    #expect(kinds.arguments == ["--detail", "graph", "--show", "component", "--show", "kindless"])
 }
 
 @Test func aNodeOfNoKindIsReadAndDrawnUnderTheKindlessEntry() throws {

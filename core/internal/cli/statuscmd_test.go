@@ -75,7 +75,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
 	enginetest.Daemon(t, cfg)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "sensor", "--show", "reporter", "--show", "kindless")
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "component", "--show", "kindless")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {
 		t.Fatalf("status --detail graph: %+v", s)
@@ -139,8 +139,8 @@ func TestTheGraphHidesTheAppsOwnWorkUnlessAsked(t *testing.T) {
 			t.Fatalf("%s is drawn, though the legend says its kind is hidden", n.Key)
 		}
 	}
-	sensor, reporter, permission, head := legend["Sensor"], legend["Reporter"], legend["Permission"], legend["Autonomator"]
-	if sensor.Word != "sensor" || sensor.Shown || reporter.Word != "reporter" || reporter.Shown || permission.Word != "permission" || !permission.Shown ||
+	component, permission, head := legend["Component"], legend["Permission"], legend["Autonomator"]
+	if component.Word != "component" || component.Shown || legend["Sensor"].Word != "" || permission.Word != "permission" || !permission.Shown ||
 		head.Word != "" || !head.Shown {
 		t.Fatalf("the legend: %+v", s.Graph.Legend)
 	}
