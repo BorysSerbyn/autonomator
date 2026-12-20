@@ -30,12 +30,13 @@ func (h *heard) state(name string) streams.StreamState {
 	return h.states[name]
 }
 
-func (h *heard) change(name string, change func(*streams.StreamState)) {
+func (h *heard) change(name string, r streams.Read) []occurrence.Observed {
 	h.held.Lock()
 	defer h.held.Unlock()
 	st := h.states[name]
-	change(&st)
+	fresh := r.To(&st)
 	h.states[name] = st
+	return fresh
 }
 
 func (h *heard) Events() []string { h.mu.Lock(); defer h.mu.Unlock(); return slices.Clone(h.events) }

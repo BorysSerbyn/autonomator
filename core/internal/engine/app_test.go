@@ -78,21 +78,21 @@ func TestAConfigFileWithAKeyThisVersionDoesntKnowStillLoads(t *testing.T) {
 	if ps := a.graph.config().Problems(); len(ps) != 1 || !strings.Contains(ps[0].What.String(), "field update not found") {
 		t.Fatalf("want the unknown key on the config, got %+v", ps)
 	}
-	if vals, err := a.Settings(); err != nil || vals.Int("history.max-runs") != 200 {
+	if vals, err := a.settingsRead(); err != nil || vals.Int("history.max-runs") != 200 {
 		t.Fatalf("the settings beside the unknown key: %d %v", vals.Int("history.max-runs"), err)
 	}
 	writeFile(t, a.Layout.Config(), "settings: [\n")
 	if err := a.graph.reload(); err != nil {
 		t.Fatal(err)
 	}
-	if vals, err := a.Settings(); err == nil || vals.Int("history.max-runs") != 10000 {
+	if vals, err := a.settingsRead(); err == nil || vals.Int("history.max-runs") != 10000 {
 		t.Fatalf("an unreadable file's settings are their defaults, and say why: %d %v", vals.Int("history.max-runs"), err)
 	}
 }
 
 func TestASettingWithABadValueFallsBackAndTheConfigAloneSaysSo(t *testing.T) {
 	a := ok(loadWith(t, "settings:\n  history.max-runs: abc\n  history.retention-days: 5\n", notesPlugin()))(t)
-	vals, err := a.Settings()
+	vals, err := a.settingsRead()
 	if err == nil || vals.Int("history.max-runs") != 10000 || vals.Int("history.retention-days") != 5 {
 		t.Fatalf("a bad value falls back to its default alone: %v %v %v", vals.Value("history.max-runs"), vals.Value("history.retention-days"), err)
 	}

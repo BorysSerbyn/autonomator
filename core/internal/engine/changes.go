@@ -32,10 +32,6 @@ type record interface {
 	bookkeeping() bool
 }
 
-type changing func(g *graph) error
-
-func (c changing) apply(g *graph) error { return c(g) }
-
 type Directness int
 
 const (

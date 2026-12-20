@@ -115,8 +115,7 @@ func (g *graph) holdInbox() {
 }
 
 func (a *App) failureNotifications() bool {
-	vals, err := a.Settings()
-	return err == nil && vals.Bool(failureNotificationsSetting)
+	return a.Settings().Bool(failureNotificationsSetting)
 }
 
 func (n *inbox) saved() any {
@@ -302,11 +301,7 @@ type notificationsDropped struct{ IDs []string }
 func (c *notificationsDropped) apply(g *graph) error { return g.inbox().notices().Drop(c.IDs...) }
 
 func (a *App) notificationRetention() time.Duration {
-	vals, err := a.Settings()
-	if err != nil {
-		return notifications.DefaultRetention
-	}
-	return time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour
+	return time.Duration(a.Settings().Int("notifications.retention-days")) * 24 * time.Hour
 }
 
 func (n *inbox) Key() string { return n.Name() }

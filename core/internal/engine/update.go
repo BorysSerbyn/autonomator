@@ -96,10 +96,8 @@ func (p UpdatePlan) Install(ctx context.Context, appRoot string, step func(strin
 }
 
 func (a *App) sourceDir() (string, error) {
-	if vals, err := a.Settings(); err == nil {
-		if dir := vals.String("update.source-dir"); dir != "" {
-			return dir, nil
-		}
+	if dir := a.Settings().String("update.source-dir"); dir != "" {
+		return dir, nil
 	}
 	if product.SourceDir == "" {
 		return "", errors.New("no source checkout is known to build from: set one with `" + product.Command + " settings set update.source-dir <path>`")

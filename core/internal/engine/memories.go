@@ -49,11 +49,7 @@ func (a *App) AddMemory(hook, text string) (memory.Memory, error) {
 	if err := a.memoryOwner(hook); err != nil {
 		return memory.Memory{}, err
 	}
-	vals, err := a.Settings()
-	if err != nil {
-		return memory.Memory{}, err
-	}
-	return a.Memories().AddWithin(hook, text, vals.Int("memories.max-chars"))
+	return a.Memories().AddWithin(hook, text, a.Settings().Int("memories.max-chars"))
 }
 
 type CompactOutput struct {

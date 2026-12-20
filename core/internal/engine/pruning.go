@@ -18,10 +18,7 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 	if len(aged) > 0 {
 		pruned = append(pruned, &notificationsDropped{IDs: aged})
 	}
-	vals, err := a.Settings()
-	if err != nil {
-		return pruned, errors.Join(listed, err)
-	}
+	vals := a.Settings()
 	drops, err := history.Pruned(a.Layout.History(), history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"),
 		CatchUpFrom: func(hook string) time.Time {
 			d, err := a.readAutomation(hook)

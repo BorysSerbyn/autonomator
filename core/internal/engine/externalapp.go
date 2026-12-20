@@ -421,7 +421,7 @@ type keepsOpen interface {
 }
 
 func (a *App) keptOpen(e *ExternalApp) bool {
-	if vals, err := a.Settings(); err != nil || !vals.Bool("apps.keep-open") {
+	if !a.Settings().Bool("apps.keep-open") {
 		return false
 	}
 	return slices.ContainsFunc(installed[keepsOpen](a.graph), func(n keepsOpen) bool { return n.keepsOpen(e) })

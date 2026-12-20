@@ -198,10 +198,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 
 	reset := notify(t, there, "reset", true, time.Now())
 	waitUntil(t, "one to lose", mirrors(t, here, there))
-	if err := there.graph.loop.apply(changing(func(g *graph) error {
-		_ = g.inbox().notices().Drop(reset.ID)
-		return nil
-	})); err != nil {
+	if err := there.graph.loop.apply(&notificationsDropped{IDs: []string{reset.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	p.drop()

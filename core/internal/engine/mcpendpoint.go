@@ -102,9 +102,8 @@ func (n *mcpEndpoint) connect(ctx context.Context, a *App) error {
 
 func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor string, err error) {
 	nothing := func(context.Context) (string, error) { return "", nil }
-	vals, err := a.Settings()
-	if err != nil || !vals.Bool(ConnectMCPSetting) {
-		return nothing, "", err
+	if !a.Settings().Bool(ConnectMCPSetting) {
+		return nothing, "", nil
 	}
 	if def, err := config.DefaultPath(); err != nil || def != a.Layout.Config() {
 		return nothing, "", nil
