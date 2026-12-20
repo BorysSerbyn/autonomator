@@ -1,22 +1,26 @@
 navigator.serviceWorker?.register("/sw.js");
 const core = document.body.dataset.core;
-let stale = false;
-const show = async (res) => {
-  const next = new DOMParser().parseFromString(await res.text(), "text/html");
+let stale = false, latest = 0;
+const show = async (res, asked) => {
+  const html = await res.text();
+  if (asked !== latest) return;
+  const next = new DOMParser().parseFromString(html, "text/html");
   const main = next.querySelector("main");
   if (!main) return location.reload();
-  const focused = document.activeElement?.getAttribute("href");
+  const focused = document.activeElement, id = focused?.id, href = focused?.getAttribute("href");
   document.querySelector("main").replaceWith(main);
   document.title = next.title;
-  if (focused) document.querySelector(`main [href="${CSS.escape(focused)}"]`)?.focus();
+  (id ? document.getElementById(id) : href && document.querySelector(`main [href="${CSS.escape(href)}"]`))?.focus();
   notifyMe();
+  document.dispatchEvent(new Event("relay:swapped"));
 };
 const refresh = async () => {
   if (document.hidden) return;
   stale = false;
-  const res = await fetch(location.href);
+  const asked = ++latest, res = await fetch(location.href);
+  if (asked !== latest) return;
   if (!res.ok || res.redirected) return location.reload();
-  await show(res);
+  await show(res, asked);
 };
 const bytes = (key) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const same = (a, b) => a && b && a.byteLength === b.byteLength && new Uint8Array(a).every((v, i) => v === b[i]);
@@ -33,7 +37,8 @@ const notifyMe = () => {
       const old = await pushes.getSubscription();
       if (old && !same(old.options.applicationServerKey, key)) await old.unsubscribe();
       const { endpoint, keys } = (await pushes.subscribe({ userVisibleOnly: true, applicationServerKey: key })).toJSON();
-      await show(await fetch("/notifications/web-push", { method: "POST", body: new URLSearchParams({ endpoint, p256dh: keys.p256dh, auth: keys.auth }) }));
+      const asked = ++latest;
+      await show(await fetch("/notifications/web-push", { method: "POST", body: new URLSearchParams({ endpoint, p256dh: keys.p256dh, auth: keys.auth }) }), asked);
     } catch (e) {
       document.getElementById("notify-hint").textContent = e.message;
       button.disabled = false;
@@ -41,6 +46,14 @@ const notifyMe = () => {
   };
 };
 notifyMe();
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[data-in-place]");
+  if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  a.classList.add("pending");
+  history.replaceState(history.state, "", a.href);
+  refresh();
+});
 document.addEventListener("visibilitychange", () => stale && refresh());
 addEventListener("pageshow", (e) => e.persisted && refresh());
 new EventSource("/events").addEventListener("changed", (e) => {

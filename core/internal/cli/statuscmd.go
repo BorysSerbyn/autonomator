@@ -19,7 +19,7 @@ import (
 )
 
 func newStatusCmd() *cobra.Command {
-	var watch, check bool
+	var watch, check, local bool
 	var detail string
 	var hiding views.Hiding
 	cmd := &cobra.Command{
@@ -35,7 +35,8 @@ func newStatusCmd() *cobra.Command {
 			"it stops it; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
 			"the route of each edge down from it), the drawing's size and a legend of the kinds in it. --hide and --show " +
 			"pick the kinds drawn, from a default that hides the app's own machinery: what a hidden node leads to hangs " +
-			"from what leads to it, and the legend still lists its kind, with its word for them. Past validUntil the " +
+			"from what leads to it, and the legend still lists its kind, with its word for them. --local leaves out its " +
+			"remotes, as serve does: only this core's own tree. Past validUntil the " +
 			"daemon isn't responding; with all and graph there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
 			"everything again first (every sign-in, permission, server, the backend, …) and fails if any problem is an error; " +
@@ -43,7 +44,7 @@ func newStatusCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			v := engine.StatusQuery{Detail: runstatus.Detail(detail), Check: check || cmd.CalledAs() == formerCheck}
+			v := engine.StatusQuery{Detail: runstatus.Detail(detail), Check: check || cmd.CalledAs() == formerCheck, Own: local}
 			if !slices.Contains(runstatus.Details, v.Detail) {
 				return fmt.Errorf("--detail %q: one of line, problems, all, graph", detail)
 			}
@@ -80,12 +81,14 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems, all or graph")
 	cmd.Flags().StringSliceVar(&hiding.Hide, "hide", nil, "with --detail graph, a kind not to draw, by its word in the legend (repeatable)")
 	cmd.Flags().StringSliceVar(&hiding.Show, "show", nil, "with --detail graph, a kind hidden by default to draw, by its word in the legend (repeatable)")
-	hideFromMCP(cmd, "watch")
-	hideFromMCP(cmd, "hide")
-	hideFromMCP(cmd, "show")
+	cmd.Flags().BoolVar(&local, "local", false, "only this core's own tree, not its remotes'")
+	hideFromTools(cmd, "watch")
+	keepFromMCP(cmd, "hide")
+	keepFromMCP(cmd, "show")
+	keepFromMCP(cmd, "local")
 	offerToMCP(cmd, "detail", string(runstatus.DetailLine), string(runstatus.DetailProblems), string(runstatus.DetailAll))
 	jsonFlag(cmd.Flags(), runstatus.Status{})
-	return mcpTool(cmd)
+	return mcpTool(served(cmd, true, "detail", "hide", "show"))
 }
 
 func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, h views.Hiding, w io.Writer) error {

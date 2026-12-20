@@ -15,6 +15,7 @@ import (
 
 type Serve struct {
 	Hello       serve.Hello
+	Status      wire.RunStatus
 	Answers     map[string]json.RawMessage
 	Rows        map[string]json.RawMessage
 	Failures    map[string]string
@@ -32,13 +33,12 @@ func New() *Serve {
 	must(json.Unmarshal(Example("hello.message.json"), &hello))
 	must(json.Unmarshal(Example("rows.message.json"), &rows))
 	must(json.Unmarshal(Example("status.message.json"), &status))
-	statusOutput, err := json.Marshal(status.Status)
-	must(err)
 	return &Serve{
-		Hello: *hello.Hello,
-		Rows:  rows.Rows,
+		Hello:  *hello.Hello,
+		Status: *status.Status,
+		Rows:   rows.Rows,
 		Answers: map[string]json.RawMessage{
-			"status":    statusOutput,
+			"status":    Example("status.json"),
 			"runs":      Example("runs.json"),
 			"runs show": Example("runs-show.json"),
 		},
@@ -62,7 +62,7 @@ func Example(name string) json.RawMessage {
 func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	s.mu.Lock()
 	s.dials++
-	unreachable, hello, plain, notes := s.Unreachable, s.Hello, s.Plain, s.Notes
+	unreachable, hello, status, plain, notes := s.Unreachable, s.Hello, s.Status, s.Plain, s.Notes
 	s.mu.Unlock()
 	if unreachable != nil {
 		return nil, unreachable
@@ -82,7 +82,7 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 			delete(s.conns, conn)
 			s.mu.Unlock()
 		}()
-		if !s.greet(conn, toRelay, hello, notes) {
+		if !s.greet(conn, toRelay, hello, status, notes) {
 			return
 		}
 		for {
@@ -105,15 +105,13 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	return pipes{Reader: fromServe, WriteCloser: fromRelay, closers: []io.Closer{fromServe, toServe}}, nil
 }
 
-func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer, hello serve.Hello, notes []wire.Notification) bool {
+func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer, hello serve.Hello, status wire.RunStatus, notes []wire.Notification) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conns == nil {
 		s.conns = map[*serve.Conn]io.Closer{}
 	}
 	s.conns[conn] = toRelay
-	var status wire.RunStatus
-	_ = json.Unmarshal(s.Answers["status"], &status)
 	for _, m := range []wire.Message{{Type: "hello", Hello: &hello}, {Type: "replay", Replay: notes},
 		{Type: "rows", Rows: s.Rows}, {Type: "status", Status: &status}} {
 		if conn.Send(m) != nil {

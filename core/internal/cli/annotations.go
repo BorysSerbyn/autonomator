@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"strings"
+
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -29,12 +31,13 @@ func ranReadOnly(c *cobra.Command) bool {
 }
 
 const (
-	annNotForMCP   = "autono/not-for-mcp"
-	annMCPValues   = "autono/mcp-values"
 	annNotForTools = "autono/not-for-tools"
+	annMCPValues   = "autono/mcp-values"
+	annNotForMCP   = "autono/not-for-mcp"
 	annLasting     = "autono/lasting"
 	annServed      = "autono/served"
 	annServedRO    = "autono/served-read-only"
+	annServedArgs  = "autono/served-args"
 	annFileOut     = "autono/file-out"
 )
 
@@ -46,28 +49,31 @@ func annotate(c *cobra.Command, key, value string) *cobra.Command {
 	return c
 }
 
-func hideFromMCP(c *cobra.Command, flag string) {
-	_ = c.Flags().SetAnnotation(flag, annNotForMCP, []string{"true"})
+func hideFromTools(c *cobra.Command, flag string) {
+	_ = c.Flags().SetAnnotation(flag, annNotForTools, []string{"true"})
 }
 
-func hiddenFromMCP(f *pflag.Flag) bool { return len(f.Annotations[annNotForMCP]) > 0 }
+func hiddenFromTools(f *pflag.Flag) bool { return len(f.Annotations[annNotForTools]) > 0 }
 
 func offerToMCP(c *cobra.Command, flag string, values ...string) {
 	_ = c.Flags().SetAnnotation(flag, annMCPValues, values)
 }
 
-func keepFromTools(c *cobra.Command, flag string) {
-	_ = c.Flags().SetAnnotation(flag, annNotForTools, []string{"true"})
+func keepFromMCP(c *cobra.Command, flag string) {
+	_ = c.Flags().SetAnnotation(flag, annNotForMCP, []string{"true"})
 }
 
-func keptFromTools(f *pflag.Flag) bool { return len(f.Annotations[annNotForTools]) > 0 }
+func keptFromMCP(f *pflag.Flag) bool { return len(f.Annotations[annNotForMCP]) > 0 }
 
 const (
 	annViaStdin = "autono/via-stdin"
 	annRedact   = "autono/redact"
 )
 
-func served(c *cobra.Command, readOnlyToo bool) *cobra.Command {
+func served(c *cobra.Command, readOnlyToo bool, only ...string) *cobra.Command {
+	if len(only) > 0 {
+		annotate(c, annServedArgs, strings.Join(only, " "))
+	}
 	if readOnlyToo {
 		return annotate(c, annServedRO, "true")
 	}

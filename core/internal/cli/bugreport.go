@@ -55,7 +55,7 @@ func newLogsCmd() *cobra.Command {
 	})
 	logFlags(cmd, &o)
 	cmd.Flags().StringVar(&out, "out", "", "write the zip here (default: the app's reports folder, kept a week)")
-	hideFromMCP(cmd, "out")
+	hideFromTools(cmd, "out")
 	jsonFlag(cmd.Flags(), engine.LogsOutput{})
 	return annotate(served(forwarded(cmd), false), annFileOut, "out")
 }

@@ -37,6 +37,12 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - The legend, pointing, clicking and the health dots work as for the app's own: a remote's routine hides with Routine, and opens on its remote.
 - The frontends draw it as given; the windows app's test drawing has a remote in it.
 
+## The relay (decided)
+- **Asked of each core over serve**: `status` is served read-only, and the relay asks it for `detail: graph` with the page's `hide` and `show`, always `--local` (the core's own tree); the core's edge lays it out, the relay draws it. No new protocol: an older core refuses it, and the page says so.
+- **A page per core**, `/cores/<name>/graph`, opened by a graph button beside the core's name; asked again on each live swap, so it follows the core.
+- **Made for a phone**: the drawing fills the screen, pinch, drag, double tap and + − move it; a tap picks the nearest node and shows a card (Open when the relay has a page for it); the legend is a row of chips along the bottom that hides and shows kinds through the page's address. Icons are an SVG sprite named as the core names them, with a fallback for a new name.
+- On `main` directly, as a simple change; see "the relay asks a core for its graph as `status`" and "on a phone the graph is a map" in [[Spec/Technical Decisions|Technical Decisions]].
+
 ## Phases
 On the feature branch `graph-view`; each phase on a branch of its own, merged into it when done, one review of the whole before `main`.
 
