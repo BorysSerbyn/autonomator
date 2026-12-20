@@ -53,7 +53,6 @@ func (g *graph) readSaved(a *App) *graph {
 		g.refused = a.Layout.setAside(a.Layout.State(), false, "state.json couldn't be read, so nothing it held is loaded: "+err.Error())
 	}
 	g.mu.Unlock()
-	_ = g.install()
 	return g
 }
 

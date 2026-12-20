@@ -16,14 +16,8 @@ func Readers() userfiles.Readers {
 		Hooks:       func(dir string) (hooks.Folder, error) { return Automations{dir}.Load() },
 		BrokenHooks: Scheduled,
 		Hook:        Parse,
-		Streams:     func(dir string) (*programs.Set[streams.Definition], error) { return StreamsIn(dir).Load() },
-		Stream:      streams.Parse,
-		Apps:        func(dir string) (*programs.Set[apps.Definition], error) { return AppsIn(dir).Load() },
-		App:         apps.Parse,
 
-		HookFiles:   append(slices.Clone(ProgramFiles), "hook.prompt"),
-		StreamFiles: []string{streams.File},
-		AppFiles:    []string{apps.File},
+		HookFiles: append(slices.Clone(ProgramFiles), "hook.prompt"),
 	}
 }
 

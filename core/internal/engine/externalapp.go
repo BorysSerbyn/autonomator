@@ -35,10 +35,10 @@ func (x *appInstallation) secretPrefix() string         { return Apps.Noun() }
 func (x *appInstallation) secrets() []programs.Secret   { return nil }
 func (x *appInstallation) turnOn(*App) (TurnOn, error)  { return TurnOn{}, nil }
 
-func (x *appInstallation) approval(*App) (trust.Approval, error) {
+func (x *appInstallation) approval(a *App) (trust.Approval, error) {
 	sums := map[string]string{}
 	for what, path := range map[string]string{"running": x.Running, "start": x.Start, "stop": x.Stop} {
-		sum, err := programs.Checksum(path)
+		sum, err := a.files.Sum(path)
 		if err != nil {
 			return trust.Approval{}, fmt.Errorf("its %s script can't be read: %w", what, err)
 		}
@@ -50,9 +50,23 @@ func (x *appInstallation) approval(*App) (trust.Approval, error) {
 
 type appStore struct{ place }
 
-func (s *appStore) load(l Layout) ([]Installation, []installation.Broken, error) {
-	set, err := read.Apps(l.Apps())
-	return folderLoad(set, err, func(d apps.Definition) Installation { return &appInstallation{d} })
+func (s *appStore) load(a *App) ([]Installation, []installation.Broken, error) {
+	return placeLoad(a, s)
+}
+
+func (s *appStore) read(a *App, name string) (Installation, error) {
+	path, raw, err := s.raw(a, name)
+	if err != nil {
+		return nil, err
+	}
+	d, err := apps.Parse(name, path, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	if err := a.placed(path, "script", &d.Running, &d.Start, &d.Stop); err != nil {
+		return nil, err
+	}
+	return &appInstallation{d}, nil
 }
 
 func (s *appStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
@@ -62,7 +76,7 @@ func (s *appStore) add(a *App, w userfiles.Writers, name, from string, replace b
 func (s *appStore) writer(w userfiles.Writers) userfiles.Writer { return w.Apps }
 
 func (s *appStore) Read(t *templates.Template, path, text string) error {
-	d, err := read.App(t.Name, path, text)
+	d, err := apps.Parse(t.Name, path, text)
 	if err != nil {
 		return err
 	}
@@ -71,7 +85,7 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
-func (s *appStore) node(_ *graph, name string) owner { return newExternalApp(name) }
+func (s *appStore) node(_ *graph, name string) UserDefined { return newExternalApp(name) }
 
 func (s *appStore) forget(a *App, name string) error { return a.forgetHolds(name) }
 
@@ -200,10 +214,14 @@ func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool
 func (a *App) heldBy(name string) []string { return a.graph.externalApp(name).holders() }
 
 func (e *ExternalApp) state() (apps.Definition, *problem.Problem) {
-	if p := e.unusable(); p != nil {
+	x, p := e.loaded()
+	if p == nil {
+		p = e.review().Problem
+	}
+	if p != nil {
 		return apps.Definition{}, p
 	}
-	return *e.defined.Load().app(), nil
+	return x.(*appInstallation).Definition, nil
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
@@ -231,8 +249,8 @@ func shippedApp(name string) *templates.Template {
 
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: problem.Reasons(statustree.ProblemsBelow(e))}
-	if def := e.defined.Load(); def != nil && def.app() != nil {
-		d := def.app()
+	if x, p := e.loaded(); p == nil {
+		d := x.(*appInstallation).Definition
 		rv := e.review()
 		sums := rv.Approval.ExternalApp
 		if sums == nil {
@@ -252,15 +270,13 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 }
 
 type ExternalApp struct {
-	name    string
-	defined atomic.Pointer[externalAppDefinition]
+	Installed
 	closed  atomic.Pointer[closedApp]
 	running atomic.Pointer[bool]
 	claims  atomic.Pointer[[]appClaim]
 	keeper  *Actuator
 	retrier *Actuator
 	checks  apps.RunningChecks
-	installationState
 }
 
 const (
@@ -298,7 +314,9 @@ func (c *appRead) changed(g *graph) []statustree.Node {
 	return []statustree.Node{g.externalApp(c.Name)}
 }
 
-func newExternalApp(name string) *ExternalApp { return &ExternalApp{name: name} }
+func newExternalApp(name string) *ExternalApp {
+	return &ExternalApp{Installed: Installed{store: Apps, name: name}}
+}
 
 func (e *ExternalApp) bring(g *graph) {
 	e.keeper = g.actuator("keep "+e.name+" open", keeping(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context) error { return e.keepInLine(ctx, g.app) })
@@ -308,8 +326,6 @@ func (e *ExternalApp) bring(g *graph) {
 func (e *ExternalApp) components() []hookOwner { return []hookOwner{e.keeper, e.retrier} }
 
 func (e *ExternalApp) keeping() *Hook { return e.keeper.hook }
-
-func (e *ExternalApp) Name() string { return e.name }
 
 func (e *ExternalApp) Below() []statustree.Node { return brought(e.keeper, e.retrier) }
 
@@ -349,45 +365,16 @@ func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-type externalAppDefinition struct {
-	listed          *listing
-	unusable        *problem.Problem
-	installedOnNeed bool
-	streamsNeed     bool
-}
-
-func (d *externalAppDefinition) app() *apps.Definition {
-	if d.unusable != nil || d.listed == nil {
-		return nil
-	}
-	return &d.listed.x.(*appInstallation).Definition
-}
-
-func (e *ExternalApp) define(g *graph) {
-	a := g.app
-	def := &externalAppDefinition{installedOnNeed: e.installedWhenNeeded(a), streamsNeed: g.neededRunning(e)}
-	var x Installation
-	if def.listed, def.unusable = g.loaded(e, Apps); def.unusable == nil {
-		x = def.listed.x
-	}
-	e.approve(a, x)
-	e.defined.Store(def)
-}
-
 func (e *ExternalApp) unusable() *problem.Problem {
-	switch d := e.defined.Load(); {
-	case d == nil:
-		return notLoaded()
-	case d.unusable != nil:
-		return d.unusable
+	if _, p := e.loaded(); p != nil {
+		return p
 	}
 	return e.review().Problem
 }
 
 func (e *ExternalApp) Problems() []problem.Problem {
 	var out []problem.Problem
-	d, unusable := e.defined.Load(), e.unusable()
-	if unusable != nil && (d == nil || !d.installedOnNeed) {
+	if unusable := e.unusable(); unusable != nil && (e.g == nil || !e.installedWhenNeeded(e.g.app)) {
 		out = append(out, blocks(e, *unusable))
 	}
 	if r := e.running.Load(); r != nil && !*r && e.streamsNeed() && len(e.holders()) == 0 {
@@ -400,10 +387,7 @@ func (e *ExternalApp) watched(a *App) bool {
 	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || a.keptOpen(e)
 }
 
-func (e *ExternalApp) streamsNeed() bool {
-	d := e.defined.Load()
-	return d != nil && d.streamsNeed
-}
+func (e *ExternalApp) streamsNeed() bool { return e.g != nil && e.g.neededRunning(e) }
 
 func (e *ExternalApp) claim(c *appsClaimed, off bool) { c.claim(e.name, off) }
 

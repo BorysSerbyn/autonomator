@@ -8,6 +8,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
@@ -23,13 +24,14 @@ type App struct {
 	Layout  Layout
 	Plugins *plugins.Set
 	builtin []pluginapi.Plugin
+	files   *files.Cache
 	graph   *graph
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
-	files := LayoutOf(path)
-	set := plugins.New(list, store, path, files.Plugins(), files.Locks())
-	a := &App{Layout: files, Plugins: set, builtin: list}
+	layout := LayoutOf(path)
+	set := plugins.New(list, store, path, layout.Plugins(), layout.Locks())
+	a := &App{Layout: layout, Plugins: set, builtin: list, files: files.New()}
 	if _, err := a.definitions(); err != nil {
 		return nil, err
 	}

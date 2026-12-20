@@ -14,12 +14,11 @@ import (
 type graph struct {
 	app        *App
 	ownRuns    []streams.Run
-	loading    sync.Mutex
 	mu         sync.Mutex
 	kept       map[string]statustree.Node
 	installed  map[string]bool
 	installing map[string]bool
-	sensors    []statustree.Node
+	components []statustree.Node
 	sensed     atomic.Bool
 	saved      atomicfile.States
 	written    []byte
@@ -33,6 +32,7 @@ type loop struct {
 	mu          sync.Mutex
 	afterChange func(changed []string, same bool)
 	told        func(ctx context.Context) error
+	rereads     func() error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
 

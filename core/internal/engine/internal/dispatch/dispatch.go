@@ -261,6 +261,19 @@ func (d *Dispatcher) Busy(name string) bool {
 	return t != nil && t.busy
 }
 
+func (d *Dispatcher) Waiting() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []string
+	for name, t := range d.targets {
+		if t.queued != nil || len(t.pending) > 0 {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 func (d *Dispatcher) Drop(name string) []Due {
 	d.mu.Lock()
 	defer d.mu.Unlock()

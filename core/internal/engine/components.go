@@ -91,6 +91,10 @@ func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
 	})}}
 }
 
+func (g *graph) controller(name string, t Trigger, decide sense) *Controller {
+	return &Controller{g.sensor(name, t, decide).component}
+}
+
 func (g *graph) actuator(name string, t Trigger, fix said.Text, act func(ctx context.Context) error) *Actuator {
 	var oneAtATime sync.Mutex
 	return &Actuator{component{newHook(name, t, func(ctx context.Context, _ dispatch.Due, _ func(Changes) error) error {

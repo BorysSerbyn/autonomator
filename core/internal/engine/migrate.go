@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -121,7 +122,7 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 	if err := l.migratedByNewer(); err != nil {
 		return err
 	}
-	a := &App{Layout: l, graph: state}
+	a := &App{Layout: l, files: files.New(), graph: state}
 	left := map[int][]string{}
 	run := func(i int) error {
 		err := migrations[i](a, s)

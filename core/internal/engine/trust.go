@@ -50,22 +50,18 @@ func approvalOf(a *App, x Installation) *approved {
 	return &approved{ap: ap, err: err, fix: TrustCommand(x)}
 }
 
-func (s *installationState) approve(a *App, x Installation) {
-	if x == nil {
-		s.approved.Store(nil)
-		return
-	}
-	s.approved.Store(approvalOf(a, x))
+type approved struct {
+	ap  trust.Approval
+	err error
+	fix said.Text
 }
 
-func (s *installationState) review() review { return s.reviewOf(s.approved.Load()) }
-
-func (s *installationState) reviewOf(ap *approved) review {
+func (in *Installed) reviewOf(ap *approved) review {
 	if ap == nil {
 		return review{Problem: notLoaded()}
 	}
 	r := review{Approval: ap.ap}
-	switch rec := s.trusted.Load(); {
+	switch rec := in.trusted.Load(); {
 	case ap.err != nil:
 		r.Problem = &problem.Problem{What: said.T("can't be checked: " + ap.err.Error()), Severity: problem.Error}
 		return r
@@ -104,7 +100,7 @@ func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return o.own().reviewOf(approvalOf(g.app, x)).untrusted()
+	return o.installed().reviewOf(approvalOf(g.app, x)).untrusted()
 }
 
 func TrustCommand(x Installation) said.Text {
@@ -138,7 +134,7 @@ type trusted struct {
 }
 
 func (c *trusted) apply(g *graph) error {
-	owners := map[string]owner{}
+	owners := map[string]UserDefined{}
 	for name := range c.Approvals {
 		o, err := g.owner(name)
 		if err != nil {
@@ -147,7 +143,7 @@ func (c *trusted) apply(g *graph) error {
 		owners[name] = o
 	}
 	for name, ap := range c.Approvals {
-		owners[name].own().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		owners[name].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
 	}
 	return nil
 }
@@ -161,11 +157,11 @@ func (c *forgotten) apply(g *graph) error {
 func untrustedIn(ns []need) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
-		o, ok := n.to.(owner)
+		o, ok := n.to.(UserDefined)
 		if !ok || slices.ContainsFunc(out, func(p problem.Problem) bool { return p.On == n.to }) {
 			continue
 		}
-		if o.own().review().Why.IsZero() {
+		if o.installed().review().Why.IsZero() {
 			continue
 		}
 		if p := blocking(n.to); p != nil {
@@ -182,4 +178,12 @@ func reasonsWithUntrusted(found, untrusted []problem.Problem) []runstatus.Reason
 		}
 	}
 	return problem.Reasons(found)
+}
+
+func (in *Installed) review() review {
+	x, p := in.loaded()
+	if p != nil {
+		return review{Problem: notLoaded()}
+	}
+	return in.reviewOf(approvalOf(in.g.app, x))
 }

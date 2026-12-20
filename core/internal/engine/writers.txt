@@ -1,6 +1,4 @@
 loop.*: the loop itself
 keep: a node joining the graph takes its facts from their backup, state.json
 migrate*.go: a migration converts what was saved once, as the daemon starts
-graph.install: the installations, read as the daemon starts; phase 6 makes it the files changed sensor's mutations
-graph.reload: the sensor read the installations, which writes what it read; phase 6 makes it mutations
-graph.hold*: alwaysHeld, what the app holds whatever is installed, run as the installations are read; phase 6 makes it mutations
+graph.hold*: what the app holds whatever is installed; the holding mutation applies it through alwaysHeld, a list the wiring sets, which this check cannot follow into

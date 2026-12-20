@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
@@ -123,7 +124,6 @@ func (n *automation) define(g *graph) {
 	case l == nil:
 		return
 	case l.broken != nil:
-		n.approve(a, nil)
 		n.link(nil)
 		n.def.Store(&automationDef{listed: l, section: read.BrokenHooks.Section, broken: &problem.Problem{
 			What: said.T(l.broken.Name+" doesn't load: ", said.TextOf(l.broken.Err)), Severity: problem.Error,
@@ -134,7 +134,6 @@ func (n *automation) define(g *graph) {
 	def := &automationDef{listed: l, section: x.Section()}
 	var err error
 	def.config, err = a.RunConfig(x)
-	n.approve(a, x)
 	n.link(g.nodes(x.dependencies(a)))
 	if err != nil {
 		def.broken = &problem.Problem{On: x, What: said.TextOf(err), Severity: problem.Error}
@@ -151,10 +150,11 @@ func (n *automation) define(g *graph) {
 }
 
 type automation struct {
-	name string
-	def  atomic.Pointer[automationDef]
+	Installed
+	listed         atomic.Pointer[listing]
+	pausedPastRate atomic.Pointer[said.Text]
+	def            atomic.Pointer[automationDef]
 	links
-	installationState
 	hook     *Hook
 	gaps     gaps.Log
 	caughtUp atomic.Pointer[runstatus.CaughtUp]
@@ -163,6 +163,11 @@ type automation struct {
 	offered  atomic.Pointer[offeredTools]
 	clock    *atomic.Pointer[clock.State]
 	inbox    *inbox
+}
+
+type listing struct {
+	x      Installation
+	broken *installation.Broken
 }
 
 type automationDef struct {
@@ -184,7 +189,7 @@ func (g *graph) newAutomation(name string) *automation {
 	if err != nil {
 		logf("%s: its gaps can't all be read: %v", name, err)
 	}
-	return &automation{name: name, hook: &Hook{Name: name, runs: runs}, gaps: open, clock: &g.clock().state, inbox: g.inbox()}
+	return &automation{Installed: Installed{store: Hooks, name: name}, hook: &Hook{Name: name, runs: runs}, gaps: open, clock: &g.clock().state, inbox: g.inbox()}
 }
 
 func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
@@ -264,11 +269,12 @@ func (n *automation) runs() runstatus.Ran {
 
 type savedAutomation struct {
 	savedInstallation
-	Clock *clock.Marks `json:"clock,omitempty"`
+	PausedPastRate *said.Text   `json:"pausedPastRate,omitempty"`
+	Clock          *clock.Marks `json:"clock,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}}
+	v := savedAutomation{savedInstallation: savedInstallation{Trust: n.trusted.Load()}, PausedPastRate: n.pausedPastRate.Load()}
 	if m := n.heard.Load(); m != nil && *m != (clock.Marks{}) {
 		v.Clock = m
 	}
@@ -285,8 +291,6 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.heard.Store(v.Clock)
 	return err
 }
-
-func (n *automation) Name() string { return n.name }
 
 const automationKey = "automation:"
 
@@ -443,7 +447,7 @@ func (g *graph) automationNamed(name string) (*automation, error) {
 }
 
 func (g *graph) marks(h *Hook) clock.Marks {
-	if x, ok := known(g, &automation{name: h.Name}); ok && x.hook == h {
+	if x, ok := known(g, &automation{Installed: Installed{store: Hooks, name: h.Name}}); ok && x.hook == h {
 		if m := x.heard.Load(); m != nil {
 			return *m
 		}
@@ -452,11 +456,11 @@ func (g *graph) marks(h *Hook) clock.Marks {
 }
 
 func (g *graph) mark(name string, m clock.Marks) error {
-	if x, ok := known(g, &automation{name: name}); ok {
+	if x, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok {
 		x.heard.Store(&m)
 		return nil
 	}
-	return g.edit((&automation{name: name}).Key(), func(raw json.RawMessage) (json.RawMessage, error) {
+	return g.edit((&automation{Installed: Installed{store: Hooks, name: name}}).Key(), func(raw json.RawMessage) (json.RawMessage, error) {
 		entry := map[string]json.RawMessage{}
 		if len(raw) > 0 && string(raw) != "null" {
 			if err := json.Unmarshal(raw, &entry); err != nil {
