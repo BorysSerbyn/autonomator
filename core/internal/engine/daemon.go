@@ -220,7 +220,6 @@ type pass struct {
 }
 
 func (g *graph) plan(now time.Time) *pass {
-	defer g.app.startWalk()()
 	p := &pass{app: g.app, given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
 	for _, rd := range g.assessed() {
 		p.add(rd)

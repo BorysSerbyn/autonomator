@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"sync/atomic"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -27,7 +26,6 @@ type App struct {
 	builtin []pluginapi.Plugin
 	files   *files.Cache
 	graph   *graph
-	walk    atomic.Pointer[walkReads]
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {

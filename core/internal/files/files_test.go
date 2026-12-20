@@ -1,6 +1,7 @@
 package files
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -109,5 +110,15 @@ func TestTheCacheHoldsOnlyWhatMatchesTheDisk(t *testing.T) {
 	}
 	if c.Holds(path) || c.Holds(other) {
 		t.Fatal("a person's change, or a new file, was taken as held")
+	}
+}
+
+func TestAFailedParseOfAnInterfaceIsKeptAsNothing(t *testing.T) {
+	c, dir := New(), t.TempDir()
+	failed := errors.New("no such file")
+	for range 2 {
+		if v, err := Parsed(c, dir, "x", func() (error, error) { return nil, failed }); v != nil || err != failed {
+			t.Fatalf("a failed parse came back as %v, %v", v, err)
+		}
 	}
 }
