@@ -17,7 +17,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Agentic Functional Req
 - **Stop**: a run in progress or waiting its turn can be stopped; it's recorded as stopped, not failed
 - **Missed runs**: if the computer is asleep or off at a scheduled time, the routine runs when the computer is next fully awake (not in a Mac's maintenance wake, which sleeps again within seconds), unless that's later than the routine's staleness window; then it's recorded as missed
 - **Sleep mid-run**: a run cut off by the computer sleeping (its connections drop) runs again from the start, once, if it changed nothing yet
-- **Create, update and delete**: from a file or a prompt's text (`automations create`), validated first (its servers must exist and offer its tools, when they can be asked); deleting a routine removes its settings, trust, secrets and memories and keeps its run history
+- **Create, update and delete**: from a file or a prompt's text (`automations create`), validated first (its servers must exist and offer its tools, when they can be asked); deleting a routine removes its settings, trust, secrets and memories and keeps its run history; one with a run going or waiting, or catching up, isn't deleted, and the answer says to stop it first (`stop <name>`), so its runs end on their own record
 - **Optional per-routine settings**: each one left out keeps the default behaviour
   - **Timeout**: how long a run may take before it's stopped and fails
   - **Effort**: how hard the model thinks

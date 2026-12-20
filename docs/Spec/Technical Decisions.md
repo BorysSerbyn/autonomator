@@ -3532,3 +3532,11 @@ Setup is asked right after it sets something (the backend, the API's URL), and a
 - **A setting's change waking the backend's sensor**: a sensor is woken only by the outside, and a setting the app writes isn't news to it
 - **The CLI asking for `changed` after each setting setup sets**: only the terminal's setup would be fresh, and a fix made outside would still wait a minute
 - **Every sensor, as `status --check` runs them**: it connects to every server, for problems setup doesn't list
+
+## Decision: an automation with a run going isn't deleted
+Deleting an automation while a run of it was going, or waiting its turn, left that run's record `running` or `queued` for good: the run ended after its node was gone, so its end had nowhere to be recorded. One made again under the same name then showed the old run as its last, and waited behind it. Now a delete is refused while the automation has a run going or waiting, or is catching up, and says to stop it first (`stop <name>`); its view doesn't offer `delete` while it offers `stop`. The check is part of the delete's mutation, as the dependents' check is, and a run's record is filed by a mutation as it's let through, so the loop applies one or the other first and no run slips in between. A run still in the dispatcher with no record yet isn't counted: once the automation is gone, it's dropped on its turn and records nothing.
+
+### Rejected
+- **Deleting stops it first**: a delete that also stops what I may not have noticed was running; stopping is a step I take, and see
+- **Closing the record as the automation is deleted**: the run goes on, and its end finds nothing to record it on
+- **The same refusal for streams, apps and plugins**: their work leaves no record that waits on them; what depends on them is the dependents' check

@@ -209,7 +209,8 @@ func actions(d automations.Definition, v HookFacts, rd readiness, turnOn bool) O
 	var as Offers
 	selfTrusted := !rd.broken() && rd.node.review().Trusted
 	offerRuns(&as, d, selfTrusted, selfTrusted || !rd.broken() && !rd.Config.DryRunsNeedTrust)
-	if v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued {
+	going := v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued
+	if going {
 		as.add("stop", "", name)
 	}
 	as.toggle(tree, name, turnOn, v.Enabled, v.Trusted, "--resume")
@@ -228,7 +229,9 @@ func actions(d automations.Definition, v HookFacts, rd readiness, turnOn bool) O
 		as.add("dismiss", tree, name)
 	}
 	as.add("edit", tree, name)
-	as.add("delete", tree, name)
+	if !going {
+		as.add("delete", tree, name)
+	}
 	return as
 }
 

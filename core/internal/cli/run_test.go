@@ -26,6 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -69,6 +70,27 @@ func TestStopNothingRunning(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"idle": "queue"}, nil)
 	enginetest.Daemon(t, a.Layout.Config())
 	cliFails(t, a.Layout.Config(), "idle isn't running", "stop", "idle")
+}
+
+func TestAnAutomationGoingIsntDeleted(t *testing.T) {
+	gate := make(chan struct{})
+	defer close(gate)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, map[string]chan struct{}{"r": gate})
+	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
+	mustCLI(t, cfg, "start", "r")
+	enginetest.WaitOutcome(t, a, "r", runstatus.OutcomeRunning)
+	cliFails(t, cfg, "r has a run going: stop it first (`"+product.Command+" stop r`)", "automations", "delete", "r")
+	if v := cliJSON[views.HookView](t, cfg, "automations", "show", "r"); v.Actions.Has("delete") {
+		t.Fatalf("delete offered while a run is going: %+v", v.Actions)
+	}
+	mustCLI(t, cfg, "stop", "r")
+	mustCLI(t, cfg, "automations", "delete", "r")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
+	must(t, a.Changed())
+	if run := enginetest.LastRun(a, "r"); run == nil || run.FinishedAt == nil {
+		t.Fatalf("made again, it shows a run that never ends: %+v", run)
+	}
 }
 
 func TestUsageLimitPlan(t *testing.T) {
