@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -102,4 +103,24 @@ func gapsText(n int, oldest time.Time) string {
 		return "1 run to catch up, " + at
 	}
 	return fmt.Sprintf("%s runs to catch up, the oldest %s", runstatus.GapCount(n), at)
+}
+
+var stoppedFirst = forgetter{able: func(g *graph, d deletion) error {
+	if n, ok := g.installedOwner(d.name).(interface{ going() string }); ok {
+		if what := n.going(); what != "" {
+			return said.Errorf("%s: stop it first (`%s`), then delete it", what, said.Cmd("stop", d.name))
+		}
+	}
+	return nil
+}, forget: func(*graph, deletion) error { return nil }}
+
+func (n *automation) going() string {
+	_, open := n.hook.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil })
+	switch {
+	case n.gaps.CatchingUp() != nil:
+		return n.name + " is catching up"
+	case open:
+		return n.name + " has a run going"
+	}
+	return ""
 }
