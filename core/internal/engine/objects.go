@@ -94,6 +94,12 @@ func (g *graph) dropped(keys []string) {
 
 func keep[T statustree.Node](g *graph, n T) T {
 	key := n.Key()
+	if kept, ok := known(g, n); ok {
+		return kept
+	}
+	if r, reacts := statustree.Node(n).(reactsToItsState); reacts {
+		r.reactIn(g)
+	}
 	g.mu.Lock()
 	kept, ok := g.kept[key].(T)
 	if !ok {
@@ -109,9 +115,6 @@ func keep[T statustree.Node](g *graph, n T) T {
 	if !ok {
 		if o, defines := statustree.Node(n).(object); defines {
 			o.define(g)
-		}
-		if r, reacts := statustree.Node(n).(reactsToItsState); reacts {
-			r.reactIn(g)
 		}
 	}
 	return kept
