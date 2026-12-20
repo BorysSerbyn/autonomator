@@ -30,11 +30,9 @@ type graph struct {
 type loop struct {
 	g           *graph
 	mu          sync.Mutex
-	afterChange func(changed []string, same bool)
+	afterChange func(changed []string, same bool) (ran func(context.Context) error)
 	told        func(ctx context.Context) error
 	rereads     func() error
-	holds       func(ctx context.Context) error
-	runs        func(ctx context.Context, hook string) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
 

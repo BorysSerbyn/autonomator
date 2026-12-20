@@ -162,22 +162,36 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 }
 
 func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
+	p.disp.SubmitAll(ctx, p.ownDues(stream, evs))
+}
+
+func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.Due {
+	var dues []dispatch.Due
 	for _, o := range p.a.graph.hookOwners() {
 		for _, h := range o.ownHooks() {
 			reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
 			if len(reaching) > 0 {
 				d := deliveryTo(o)
-				p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: d.Staleness, Parallel: true, Batch: d.Batch, Newest: d.Newest})
+				dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: d.Staleness, Parallel: true, Batch: d.Batch, Newest: d.Newest})
 			}
 		}
 	}
+	return dues
 }
 
-func (p *pipeline) heardChanges(ctx context.Context, keys []string) {
+func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ctx context.Context) error) {
 	now := time.Now()
+	var dues []dispatch.Due
 	for _, key := range keys {
 		stream := changesTo(key)
-		p.ownHeard(ctx, stream, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: "changed", At: now, Stream: stream}})
+		dues = append(dues, p.ownDues(stream, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: "changed", At: now, Stream: stream}})...)
+	}
+	ended := p.disp.Awaiting(ctx, dues)
+	return func(ctx context.Context) error {
+		if err := ended(ctx); ctx.Err() != nil {
+			return err
+		}
+		return nil
 	}
 }
 

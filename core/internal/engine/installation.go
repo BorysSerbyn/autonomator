@@ -3,7 +3,6 @@ package engine
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -267,14 +266,20 @@ type Deleted struct {
 }
 
 func (a *App) Delete(s Store, name string) (Deleted, error) {
-	return answered[Deleted](a, &deleted{Store: s.Name(), Name: name})
+	c, err := changed(a, &deleted{Store: s.Name(), Name: name})
+	if err != nil {
+		return Deleted{}, err
+	}
+	if len(c.Left) > 0 {
+		err = fmt.Errorf("deleted %s, %s", c.Done.Path, strings.Join(c.Left, "; "))
+	}
+	return c.Done, err
 }
 
 type deleted struct {
-	configChange
 	Store, Name string
-	done        Deleted
-	failed      error
+	Done        Deleted
+	Left        []string
 }
 
 func (c *deleted) apply(g *graph) error {
@@ -294,28 +299,13 @@ func (c *deleted) apply(g *graph) error {
 	if err != nil {
 		return err
 	}
-	c.done = Deleted{Path: path, Text: text}
+	c.Done = Deleted{Path: path, Text: text}
 	for _, f := range forgetters {
 		if err := f.forget(g, gone); err != nil {
-			c.failed = errors.Join(c.failed, fmt.Errorf("%s: %w", f.left, err))
+			c.Left = append(c.Left, fmt.Sprintf("%s: %v", f.left, err))
 		}
 	}
 	return nil
-}
-
-func (*deleted) thenRun() string { return forgettingSecrets }
-
-func (c *deleted) result(err error) (any, error) {
-	if c.done.Path == "" {
-		return Deleted{}, err
-	}
-	if err != nil {
-		err = fmt.Errorf("deleted %s, but what it changed isn't saved: %w", c.done.Path, err)
-	}
-	if c.failed != nil {
-		err = errors.Join(err, fmt.Errorf("deleted %s, %w", c.done.Path, c.failed))
-	}
-	return c.done, err
 }
 
 func (c *deleted) changed(g *graph) []statustree.Node {

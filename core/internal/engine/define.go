@@ -74,11 +74,7 @@ func (a *App) defineHere(ctx context.Context, x defineAct) (Defined, error) {
 	if err != nil {
 		return Defined{}, err
 	}
-	d, err := s.define(ctx, a, parsed, x.Staged, x.Replace)
-	if err != nil {
-		return d, err
-	}
-	return d, a.graph.loop.heldAgain(ctx)
+	return s.define(ctx, a, parsed, x.Staged, x.Replace)
 }
 
 func stagedFor(dir, name, path string) bool {
@@ -152,7 +148,7 @@ func (in *Installed) Define(a *App, c *defined) error {
 		a.files.HoldFolder(filepath.Dir(path))
 	}
 	c.path = path
-	return (&secretsClaimed{Name: in.name}).apply(a.graph)
+	return nil
 }
 
 func (in *Installed) setUp(a *App, c *defined) error {

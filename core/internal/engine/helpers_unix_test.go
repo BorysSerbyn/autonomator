@@ -17,32 +17,34 @@ import (
 func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
 	var reacting atomic.Bool
-	a.graph.loop.onEachChange(func([]string, bool) {
+	a.graph.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
+		ran := a.graph.runHere(changed, same)
 		if !reacting.CompareAndSwap(false, true) {
-			return
+			return ran
 		}
 		defer reacting.Store(false)
 		now := time.Now()
 		g := a.graph
 		if _, err := g.status(now, StatusQuery{}); err != nil {
 			t.Error(err)
-			return
+			return ran
 		}
 		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Error(err)
-			return
+			return ran
 		}
 		var data map[string]any
 		if raw, err := json.Marshal(statusChange{Is: s}); err != nil || json.Unmarshal(raw, &data) != nil {
 			t.Errorf("the status isn't an event's data: %v", err)
-			return
+			return ran
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
 		for _, r := range installed[*Reporter](g) {
 			_, _ = g.runOwn(context.Background(), r, r.hook, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)})
 		}
-	}, nil, a.graph.holdAgain, a.graph.runHere, nil)
+		return ran
+	}, nil, nil)
 }
 
 func signInsRead(a *App) {

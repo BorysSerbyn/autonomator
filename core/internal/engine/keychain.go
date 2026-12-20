@@ -91,21 +91,16 @@ func (n *keychain) forgetAll(a *App) error {
 	return failed
 }
 
-type secretsClaimed struct{ Name string }
+type secretsClaimed struct{ Names []string }
 
 func (c *secretsClaimed) apply(g *graph) error {
 	n := g.keychain()
 	left := slices.DeleteFunc(slices.Clone(n.left()), func(k string) bool {
 		_, rest, _ := strings.Cut(k, "/")
-		return rest == c.Name || strings.HasPrefix(rest, c.Name+"/")
+		return slices.ContainsFunc(c.Names, func(name string) bool { return rest == name || strings.HasPrefix(rest, name+"/") })
 	})
-	n.forgetting.Store(&left)
-	return nil
-}
-
-func (g *graph) runHere(_ context.Context, hook string) error {
-	if hook == forgettingSecrets {
-		return g.keychain().forgetAll(g.app)
+	if len(left) != len(n.left()) {
+		n.forgetting.Store(&left)
 	}
 	return nil
 }

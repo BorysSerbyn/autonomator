@@ -10,8 +10,16 @@ import (
 )
 
 func (a *App) change(c Mutation) error {
-	_, err := answered[any](a, c)
+	_, err := requested[any](context.Background(), a, c, io.Discard)
 	return err
+}
+
+func changed[M Mutation](a *App, m M) (M, error) {
+	out, err := requested[M](context.Background(), a, m, io.Discard)
+	if err != nil || reflect.ValueOf(out).IsNil() {
+		return m, err
+	}
+	return out, nil
 }
 
 func kindOf(v any) string { return reflect.TypeOf(v).Elem().Name() }
@@ -39,10 +47,6 @@ func (a *App) request(ctx context.Context, x any, log io.Writer) (json.RawMessag
 		return nil, err
 	}
 	return a.askFor(ctx, askDaemon, map[string]any{"kind": kindOf(x), "fields": json.RawMessage(fields)}, log)
-}
-
-type resulting interface {
-	result(err error) (any, error)
 }
 
 type question interface {

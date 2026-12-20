@@ -47,8 +47,6 @@ func (a *App) configWritten(write func() error) error {
 
 type configChange struct{}
 
-func (configChange) writesFiles() {}
-
 func (configChange) changed(g *graph) []statustree.Node { return []statustree.Node{g.top()} }
 
 func (a *App) writesConfig(w func() error) error {
@@ -61,7 +59,5 @@ func (a *App) writesConfig(w func() error) error {
 type configWrite func() error
 
 func (w configWrite) apply(g *graph) error { return g.app.configWritten(w) }
-
-func (configWrite) writesFiles() {}
 
 func (configWrite) changed(g *graph) []statustree.Node { return []statustree.Node{g.top()} }

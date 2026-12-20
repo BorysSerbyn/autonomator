@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -60,19 +61,18 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
-	live.loop.onEachChange(func(changed []string, same bool) {
+	live.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
 		if !same {
 			if _, err := d.judged.judge(); err != nil {
 				logf("run status: %v", err)
 			}
 			d.pl.wake.poke()
 		}
-		d.pl.heardChanges(ctx, changed)
+		return d.pl.heardChanges(ctx, changed)
 	}, func(ctx context.Context) error {
 		_, err := d.changed(ctx)
 		return err
-	}, func(ctx context.Context) error { return d.pl.runNowAndWait(ctx, live.hook(holdingFiles)) },
-		func(ctx context.Context, hook string) error { return d.pl.runNowAndWait(ctx, live.hook(hook)) }, d.act)
+	}, d.act)
 	d.readLocally(ctx, readingLoginPath, checkingPermissions)
 	asked.daemon = d
 	go d.readEverything(ctx)
@@ -257,8 +257,18 @@ func (a *App) OwnState() {
 		return
 	}
 	g := newGraph().readSaved(a)
-	g.loop.rereads, g.loop.holds, g.loop.runs = g.reload, g.holdAgain, g.runHere
+	g.loop.rereads, g.loop.afterChange = g.reload, g.runHere
 	_ = g.reload()
 	a.graph = g
 	owned.Store(a.Layout.Data(), g)
+}
+
+func (g *graph) runHere(changed []string, _ bool) func(context.Context) error {
+	if slices.Contains(changed, g.top().Key()) {
+		_ = g.holdAgain(context.Background())
+	}
+	if slices.Contains(changed, g.keychain().Key()) {
+		_ = g.keychain().forgetAll(g.app)
+	}
+	return nil
 }

@@ -103,7 +103,11 @@ func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation
 		}
 		return nil
 	})
-	ms := []Mutation{h, migrated}
+	var held []string
+	for _, names := range h.names {
+		held = append(held, names...)
+	}
+	ms := []Mutation{h, &secretsClaimed{Names: held}, migrated}
 	if matched != nil {
 		ms = append(ms, matched)
 	}
