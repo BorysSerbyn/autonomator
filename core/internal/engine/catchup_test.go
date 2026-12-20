@@ -203,10 +203,10 @@ func TestTheDaemonCatchesUpUntilStopped(t *testing.T) {
 	if err != nil || stopped.Outcome != runstatus.OutcomeStopped || stopped.Reason != "its catch-up stopped; the gaps it didn't run stay gaps" {
 		t.Fatalf("stopped: %+v %v", stopped, err)
 	}
-	waitUntil(t, "the catch-up ended", func() bool { h := statusHook(a, "sheet"); return h != nil && h.CatchingUp == nil })
-	if ns := notificationsOf(t, a); len(ns) != 1 || ns[0].Title != "sheet: Stopped: caught up 0 of 3, 3 not run" {
-		t.Fatalf("notifications: %+v", ns)
-	}
+	waitUntil(t, "the catch-up's end told", func() bool {
+		ns := notificationsOf(t, a)
+		return len(ns) == 1 && ns[0].Title == "sheet: Stopped: caught up 0 of 3, 3 not run"
+	})
 }
 
 func TestACatchUpTheDaemonStoppedInGoesOnWhenItStarts(t *testing.T) {
@@ -218,11 +218,11 @@ func TestACatchUpTheDaemonStoppedInGoesOnWhenItStarts(t *testing.T) {
 	}
 	b := a.reloaded(t)
 	startDaemon(t, b, "sheet")
-	waitUntil(t, "it caught up", func() bool {
-		h := statusHook(b, "sheet")
-		return h != nil && h.CatchingUp == nil && h.Gaps == 0
+	waitUntil(t, "its catch-up told", func() bool {
+		ns := notificationsOf(t, b)
+		return len(ns) == 1 && ns[0].Title == "sheet: Caught up 3 of 3"
 	})
-	if ns := notificationsOf(t, b); len(ns) != 1 || ns[0].Title != "sheet: Caught up 3 of 3" {
-		t.Fatalf("notifications: %+v", ns)
+	if h := statusHook(b, "sheet"); h.CatchingUp != nil || h.Gaps != 0 {
+		t.Fatalf("after: %+v", h)
 	}
 }
