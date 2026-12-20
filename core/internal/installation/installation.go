@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
@@ -39,11 +41,11 @@ type Keys struct {
 	Description string `yaml:"description"`
 }
 
-func Describe(what, name, path, source string, into any, keys *Keys) (File, error) {
+func Describe(what any, name, path, source string, into any, keys *Keys) (File, error) {
 	file := filepath.Base(path)
 	switch {
 	case !names.Valid(name):
-		return File{}, fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
+		return File{}, said.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
 	case strings.TrimSpace(source) == "":
 		return File{}, errors.New("the description file is empty")
 	}

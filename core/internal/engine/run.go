@@ -107,7 +107,7 @@ type automationRun struct {
 
 func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d dispatch.Due) error {
 	ask := askedBy(d)
-	act := n.action.Load()
+	act := n.act()
 	if act == nil {
 		err := fmt.Errorf("%s can't run: its file doesn't load", n.name)
 		ask.answer(nil, err)
@@ -152,11 +152,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		return r.refused(err)
 	}
 	r.entry.Folder, r.entry.Extra = r.c.WorkFolder, r.extra
-	var action []edge
-	if def := r.n.def.Load(); def != nil {
-		action = def.action
-	}
-	c, err := claimFor(needsOf(action), r.x.Name(), !r.dryRun)
+	c, err := claimFor(needsOf(r.n.g.lookup(r.x.action.dependencies(r.g.app))), r.x.Name(), !r.dryRun)
 	if err != nil {
 		return r.ended(ctx, called, err)
 	}

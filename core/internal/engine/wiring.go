@@ -4,12 +4,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
 func init() {
-	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: func(userfiles.Readers) []string { return []string{streams.File} }, dir: Layout.Streams, required: true}}
-	Apps = &appStore{place{name: "apps", noun: "app", descFiles: func(userfiles.Readers) []string { return []string{apps.File} }, dir: Layout.Apps}}
+	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: []string{streams.File}, dir: Layout.Streams, required: true}}
+	Apps = &appStore{place{name: "apps", noun: "app", descFiles: []string{apps.File}, dir: Layout.Apps}}
 	stores = []Store{Hooks, Streams, Apps}
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks

@@ -3,12 +3,9 @@ package programs
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 )
 
@@ -16,40 +13,7 @@ type Folder[T any] struct {
 	Dir, Noun, Create string
 	Read              func(dir string) (T, error)
 	Check             func(name, from string, raw []byte) (file string, exes []string, err error)
-	File, Broken      func(dir string) string
-}
-
-type Set[T any] struct {
-	Items  []T
-	Broken []installation.Broken
-}
-
-func (f Folder[T]) Load() (*Set[T], error) {
-	set := &Set[T]{}
-	entries, err := os.ReadDir(f.Dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return set, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	broken := f.Broken
-	if broken == nil {
-		broken = f.File
-	}
-	for _, e := range entries {
-		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		dir := filepath.Join(f.Dir, e.Name())
-		x, err := f.Read(dir)
-		if err != nil {
-			set.Broken = append(set.Broken, installation.Broken{Name: e.Name(), Path: broken(dir), Err: err})
-			continue
-		}
-		set.Items = append(set.Items, x)
-	}
-	return set, nil
+	File              func(dir string) string
 }
 
 func (f Folder[T]) Exists(name string) bool {

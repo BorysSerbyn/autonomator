@@ -417,3 +417,5 @@ func doing(s streams.Stream) string {
 	}
 	return s.Name
 }
+
+func (x *stream) needs(*App) Dependencies { return programDependencies(x.Name(), x.Program) }

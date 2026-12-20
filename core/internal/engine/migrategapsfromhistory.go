@@ -88,7 +88,7 @@ func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
 }
 
 func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticked, now time.Time) error {
-	def := n.def.Load()
+	def := n.def()
 	if def == nil || def.broken != nil || !def.config.StandsAlone {
 		return nil
 	}
@@ -104,7 +104,7 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 	from := now.Add(-def.config.CatchUpWindow)
 	scratch := gaps.InMemory()
 	var errs []error
-	if c := def.config; def.x().On == nil && on.Schedule == c.Schedule {
+	if c := def.config; def.automation.On == nil && on.Schedule == c.Schedule {
 		for e := range (occurrence.Listening{Schedule: c.Schedule, Since: occurrence.Later(on.Since, from)}).Replay(n.name, ticked) {
 			if !on.off(e.At()) {
 				errs = append(errs, scratch.Opened(gaps.Missed(e.At(), occurrence.StoredClock)))

@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -19,48 +20,47 @@ import (
 type hookStore struct{ place }
 
 var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations,
-	descFiles: func(r userfiles.Readers) []string { return r.HookFiles }}}
+	descFiles: append(slices.Clone(automations.ProgramFiles), "hook.prompt")}}
 
-func (s *hookStore) read(a *App, name string) (Installation, error) { return a.find(s, name) }
+func (s *hookStore) read(a *App, name string) (Installation, error) {
+	dir := a.Layout.Automations()
+	h, err := automations.Read(a.files, dir, name)
+	if err != nil {
+		return nil, err
+	}
+	return automationOf(h, automations.Partials(a.files, dir)), nil
+}
 
 func (s *hookStore) load(a *App) ([]Installation, []installation.Broken, error) {
-	if a.graph != nil {
-		all, broken := a.graph.listedHooks()
-		return all, broken, nil
+	dir := a.Layout.Automations()
+	names, err := automations.Names(a.files, dir)
+	var all []Installation
+	var broken []installation.Broken
+	for _, name := range names {
+		x, err := s.read(a, name)
+		if err != nil {
+			broken = append(broken, installation.Broken{Name: name, Path: automations.Path(a.files, dir, name), Err: err})
+			continue
+		}
+		all = append(all, x)
 	}
-	return s.onDisk(a)
+	return all, broken, err
 }
 
-func (s *hookStore) onDisk(a *App) ([]Installation, []installation.Broken, error) {
-	f, err := read.Hooks(a.Layout.Automations())
-	if err != nil {
-		return nil, nil, err
+func (a *App) stored(name string) (automations.Stored, string, bool) {
+	dir := a.Layout.Automations()
+	if !automations.Exists(a.files, dir, name) {
+		return automations.Stored{}, "", false
 	}
-	var out []Installation
-	for _, h := range f.Hooks {
-		out = append(out, automationOf(h, f.Partials))
+	path := automations.Path(a.files, dir, name)
+	if x, err := Hooks.read(a, name); err == nil {
+		return x.(*Automation).Stored, path, true
 	}
-	return out, f.Broken, nil
-}
-
-func (a *App) stored(name string) (hooks.Stored, string, bool) {
-	all, broken, _ := a.installed(Hooks)
-	for _, x := range all {
-		if x.Name() == name {
-			return x.(*Automation).Stored, x.Path(), true
-		}
-	}
-	for _, b := range broken {
-		if b.Name == name {
-			return read.BrokenHooks, b.Path, true
-		}
-	}
-	return hooks.Stored{}, "", false
+	return automations.Scheduled, path, true
 }
 
 func (s *hookStore) Exists(a *App, name string) bool {
-	_, _, ok := a.stored(name)
-	return ok
+	return automations.Exists(a.files, a.Layout.Automations(), name)
 }
 
 func (s *hookStore) section(a *App, name string) string {
@@ -83,7 +83,12 @@ func (s *hookStore) add(a *App, w userfiles.Writers, name, from string, replace 
 	return path, err
 }
 
-func (s *hookStore) node(g *graph, name string) UserDefined { return g.newAutomation(name) }
+func (s *hookStore) node(g *graph, name string) UserDefined {
+	if n, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok {
+		return n
+	}
+	return g.newAutomation(name)
+}
 
 func (s *hookStore) forget(a *App, name string) error {
 	return errors.Join(a.Memories().Forget(name), a.deleteSecrets([]string{pingKey(name)}))
@@ -125,11 +130,11 @@ func (a *App) AddedText(x *Automation, path string) said.Text {
 }
 
 func (s *hookStore) Read(t *templates.Template, path, text string) error {
-	r, err := read.Hook(t.Name, path, text)
+	r, err := automations.Parse(t.Name, path, text)
 	if err != nil {
 		return err
 	}
-	if err := hooks.RequireOutcome(r); err != nil {
+	if err := automations.RequireOutcome(r); err != nil {
 		return err
 	}
 	t.Form, t.Kind = s, templateKind(r)
@@ -163,19 +168,4 @@ func (s *hookStore) missing(a *App, name string, _ []string) error {
 		return said.Errorf("no %s %q: there are none installed", said.NounOf(""), name)
 	}
 	return said.Errorf("no %s %q (have: %s)", said.NounOf(""), name, strings.Join(have, ", "))
-}
-
-func (g *graph) listedHooks() ([]Installation, []installation.Broken) {
-	var all []Installation
-	var broken []installation.Broken
-	for _, n := range installed[*automation](g) {
-		switch l := n.listed.Load(); {
-		case l == nil:
-		case l.broken != nil:
-			broken = append(broken, *l.broken)
-		default:
-			all = append(all, l.x)
-		}
-	}
-	return all, broken
 }

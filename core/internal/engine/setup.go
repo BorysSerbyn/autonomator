@@ -27,7 +27,7 @@ func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 		t, opens := statustree.NewTree(time.Now()), map[problem.Thing]runstatus.Target{}
 		for _, n := range top.Below() {
 			if x, ok := n.(*automation); ok {
-				at := runstatus.Target{Hook: x.name, Section: x.def.Load().section}.Aimed("")
+				at := runstatus.Target{Hook: x.name, Section: x.def().section}.Aimed("")
 				for _, p := range t.PassedUp(x) {
 					if _, seen := opens[p.On]; !seen {
 						opens[p.On] = at

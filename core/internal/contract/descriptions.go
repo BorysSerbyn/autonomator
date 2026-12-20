@@ -8,11 +8,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/loginitems"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -90,7 +90,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[history.Entry]():                    "Entry is one run's record.",
 	reflect.TypeFor[history.RunsPage]():                 "RunsPage is a page of runs, newest first; Next is the run to continue before, when there are More.",
 	reflect.TypeFor[history.Summary]():                  "Summary is an entry without the agent result, for listings.",
-	reflect.TypeFor[hooks.On]():                         "On is what a " + edge.EventNoun + " listens for: a stream's events, of one type or (no type) every type.",
+	reflect.TypeFor[automations.On]():                   "On is what a " + edge.EventNoun + " listens for: a stream's events, of one type or (no type) every type.",
 	reflect.TypeFor[llm.Call]():                         "Call is one tool call a run made.",
 	reflect.TypeFor[mcp.Tool]():                         "Tool is an MCP server's tool: one row of `mcp tools --json`, of a plugin's trial, and of an " + edge.Noun + "'s checked allowlist.",
 	reflect.TypeFor[llm.Result]():                       "Result of a run.",

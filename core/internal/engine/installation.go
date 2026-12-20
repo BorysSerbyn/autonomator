@@ -64,7 +64,7 @@ type Store interface {
 
 type place struct {
 	name, noun string
-	descFiles  func(userfiles.Readers) []string
+	descFiles  []string
 	dir        func(Layout) string
 	required   bool
 }
@@ -72,7 +72,7 @@ type place struct {
 func (p place) Name() string                { return p.name }
 func (p place) Noun() string                { return p.noun }
 func (p place) Required() bool              { return p.required }
-func (p place) DescriptionFiles() []string  { return p.descFiles(read) }
+func (p place) DescriptionFiles() []string  { return p.descFiles }
 func (p place) folder(l Layout) string      { return p.dir(l) }
 func (p place) section(*App, string) string { return p.name }
 func (p place) hash(a *App, name string) (string, error) {

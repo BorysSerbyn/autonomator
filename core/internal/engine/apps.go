@@ -40,7 +40,7 @@ func (n *automation) keepsOpen(e *ExternalApp) bool {
 }
 
 func (n *automation) isOn() bool {
-	if n.def.Load() == nil {
+	if n.def() == nil {
 		return false
 	}
 	rd := n.assess()

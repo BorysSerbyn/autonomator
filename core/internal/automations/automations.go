@@ -1,4 +1,4 @@
-package hooks
+package automations
 
 import (
 	"fmt"
@@ -61,12 +61,6 @@ type Definition struct {
 type Stored struct{ Section, Data, Secret string }
 
 func (s Stored) Key(name, field string) string { return s.Section + "." + name + "." + field }
-
-type Folder struct {
-	Hooks    []Definition
-	Broken   []installation.Broken
-	Partials *prompts.Set
-}
 
 func (r Definition) Settings() []settings.Setting { return r.SettingsAt(r.Stored.Key(r.Name(), "")) }
 

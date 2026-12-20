@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -25,11 +25,11 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	addOnEvents(t, a, "on-end", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "true\n")
 	addOnEvents(t, a, "on-any", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys}\n", "true\n")
 
-	err := a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.pgup"})
+	err := a.CheckOn(automations.On{Stream: "nav-keys", Type: "key.pgup"})
 	if err == nil || !strings.Contains(err.Error(), "key.home (Home key pressed), key.end (End key pressed)") {
 		t.Fatalf("an undeclared type: %v", err)
 	}
-	if a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(hooks.On{Stream: "nowhere", Type: "x"}) != nil {
+	if a.CheckOn(automations.On{Stream: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(automations.On{Stream: "nowhere", Type: "x"}) != nil {
 		t.Fatal("a declared type, or a missing stream, refused")
 	}
 	a.LoadInstallations()

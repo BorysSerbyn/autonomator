@@ -69,7 +69,7 @@ func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation
 	if err != nil {
 		return nil, nil
 	}
-	h := &holding{defs: defs, names: map[Store][]string{}, hooks: map[string]*listing{}}
+	h := &holding{defs: defs, names: map[Store][]string{}, pings: map[string]pingKept{}}
 	var unread []error
 	for _, s := range stores {
 		all, broken, err := a.filesOf(s)
@@ -79,13 +79,16 @@ func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation
 			continue
 		}
 		for _, x := range all {
-			h.add(s, x.Name(), &listing{x: x})
-			if st, ok := x.(*stream); ok {
-				h.needed = append(h.needed, programDependencies(st.Name(), st.Program)...)
+			h.names[s] = append(h.names[s], x.Name())
+			h.needed = append(h.needed, a.needs(x)...)
+			if x, ok := x.(*Automation); ok && onPings(x.On) {
+				var kept pingKept
+				kept.id, kept.unkept = a.pingID(x)
+				h.pings[x.Name()] = kept
 			}
 		}
 		for _, b := range broken {
-			h.add(s, b.Name, &listing{broken: &b})
+			h.names[s] = append(h.names[s], b.Name)
 		}
 	}
 	migrated := changing(func(g *graph) error {
@@ -100,17 +103,20 @@ func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation
 type holding struct {
 	defs   definitions
 	names  map[Store][]string
-	hooks  map[string]*listing
 	needed Dependencies
+	pings  map[string]pingKept
 	unread []Store
 }
 
-func (h *holding) add(s Store, name string, l *listing) {
-	if s == Hooks {
-		h.hooks[name] = l
-		return
+type needing interface {
+	needs(a *App) Dependencies
+}
+
+func (a *App) needs(x Installation) Dependencies {
+	if n, ok := x.(needing); ok {
+		return n.needs(a)
 	}
-	h.names[s] = append(h.names[s], name)
+	return nil
 }
 
 func (h *holding) apply(g *graph) error {
@@ -119,14 +125,6 @@ func (h *holding) apply(g *graph) error {
 	g.mu.Unlock()
 	for _, held := range alwaysHeld {
 		held(g, h.defs)
-	}
-	for name, l := range h.hooks {
-		n, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}})
-		if !ok {
-			n = g.newAutomation(name)
-		}
-		n.listed.Store(l)
-		g.hold(n)
 	}
 	for s, names := range h.names {
 		for _, name := range names {
@@ -139,10 +137,8 @@ func (h *holding) apply(g *graph) error {
 		}
 	}
 	g.nodes(h.needed)
-	for _, n := range allKept[*automation](g) {
-		if !g.installing[n.Key()] {
-			n.listed.Store(nil)
-		}
+	for name, kept := range h.pings {
+		g.hold(Hooks.node(g, name)).(*automation).ping.Store(&kept)
 	}
 	g.mu.Lock()
 	g.installed, g.installing = g.installing, nil
@@ -172,10 +168,4 @@ func (g *graph) reached() map[string]bool {
 	return out
 }
 
-func (a *App) filesOf(s Store) ([]Installation, []installation.Broken, error) {
-	if hs, ok := s.(*hookStore); ok {
-		all, broken, err := hs.onDisk(a)
-		return a.unclaimed(s, all, broken, err)
-	}
-	return a.installed(s)
-}
+func (a *App) filesOf(s Store) ([]Installation, []installation.Broken, error) { return a.installed(s) }

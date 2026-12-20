@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -180,10 +180,10 @@ func writeFile(t testing.TB, path, src string) {
 	}
 }
 
-func storeAdd(a *App, name, path string, replace bool) (hooks.Definition, error) {
+func storeAdd(a *App, name, path string, replace bool) (automations.Definition, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return hooks.Definition{}, err
+		return automations.Definition{}, err
 	}
 	defer a.Reread()
 	return store.Automations{Dir: a.Layout.Automations()}.Write(name, path, raw, replace)

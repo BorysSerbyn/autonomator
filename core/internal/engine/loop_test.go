@@ -50,9 +50,9 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 		{&Actuator{component: component{newHook("acts and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
 	} {
 		h := c.owner.ownHooks()[0]
-		h.swap(h.parts.Load().trigger, func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
+		h.act = func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
 			return submit(c.changes)
-		})
+		}
 		g.hold(c.owner)
 		_, err := g.runOwn(context.Background(), c.owner, h, dispatch.Due{})
 		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.inbox().kept().Notifications) > 0 {

@@ -1,10 +1,10 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 )
 
-func templateKind(h hooks.Definition) string {
+func templateKind(h automations.Definition) string {
 	switch {
 	case h.On != nil:
 		return "hook"

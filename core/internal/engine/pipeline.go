@@ -144,7 +144,7 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 		targets := p.listening[stream]
 		p.mu.Unlock()
 		for _, n := range targets {
-			r := n.action.Load()
+			r := n.act()
 			if !r.hears(ev) {
 				continue
 			}
@@ -224,7 +224,7 @@ func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 		return
 	}
 	if x, ok := known(p.a.graph, &automation{Installed: Installed{store: Hooks, name: d.Hook()}}); ok {
-		if r := x.action.Load(); r != nil {
+		if r := x.act(); r != nil {
 			r.Missed(p.a.graph, d, late)
 		}
 	}

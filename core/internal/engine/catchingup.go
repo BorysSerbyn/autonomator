@@ -39,7 +39,7 @@ func (p *pipeline) caughtUpOne(name string) {
 
 func (p *pipeline) offerGap(ctx context.Context, n *automation) bool {
 	g := p.a.graph
-	take, act := n.gaps.Taken(), n.action.Load()
+	take, act := n.gaps.Taken(), n.act()
 	if len(take) == 0 || act == nil {
 		if err := g.loop.apply(&caughtUp{Name: n.name}); err != nil {
 			logf("%s: could not record the catch-up's end: %v", n.name, err)
