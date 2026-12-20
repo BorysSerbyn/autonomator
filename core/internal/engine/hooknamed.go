@@ -1,9 +1,8 @@
 package engine
 
 import (
-	"encoding/json"
+	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
@@ -38,6 +37,15 @@ func (g *graph) ownHooks() []*Hook {
 	return out
 }
 
+func (g *graph) ownerOf(h *Hook) hookOwner {
+	for _, n := range allKept[hookOwner](g) {
+		if slices.Contains(n.ownHooks(), h) {
+			return n
+		}
+	}
+	return nil
+}
+
 func hooksOf(n statustree.Node) []*Hook {
 	var out []*Hook
 	if x, ok := n.(*automation); ok {
@@ -63,13 +71,4 @@ func (g *graph) hooksNamed() map[string]*Hook {
 		out[h.Name] = h
 	}
 	return out
-}
-
-func (g *graph) mark(name string, m clock.Marks) error { return g.markOn(g.hook(name), name, m) }
-
-func (g *graph) markOn(h *Hook, name string, m clock.Marks) error {
-	if h != nil {
-		h.marks.Store(&m)
-	}
-	return g.edit(hookKey(name), func(json.RawMessage) (json.RawMessage, error) { return json.Marshal(m) })
 }

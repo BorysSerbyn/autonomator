@@ -12,14 +12,14 @@ func withRemoteAutomations(s *runstatus.Status, h Hiding) []runstatus.Node {
 	nodes := slices.Clone(s.Nodes)
 	for i, n := range s.Nodes {
 		hidden := i > 0 && h.hides(graphKind(n).Word)
-		if n.Kind != runstatus.KindRemote || hidden || slices.ContainsFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name && r.Down() }) {
+		if keyPrefix(n.Key) != remotePrefix || hidden || slices.ContainsFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name && r.Down() }) {
 			continue
 		}
 		var automations []runstatus.Node
 		for _, e := range s.Entries {
 			if e.Remote == n.Name {
-				automations = append(automations, runstatus.Node{Key: string(runstatus.KindAutomation) + ":" + e.Name,
-					Kind: runstatus.KindAutomation, Name: e.Name, Health: e.Health, Problems: e.Problems, Target: e.Target})
+				automations = append(automations, runstatus.Node{Key: automationPrefix + ":" + e.Name,
+					Name: e.Name, Health: e.Health, Problems: e.Problems, Target: e.Target})
 			}
 		}
 		slices.SortFunc(automations, func(a, b runstatus.Node) int { return strings.Compare(a.Name, b.Name) })
@@ -42,7 +42,7 @@ func hubsOf(nodes []runstatus.Node, below map[string][]string) ([]hub, map[strin
 	var hubs []hub
 	apart := map[string]bool{}
 	for _, n := range nodes[1:] {
-		if _, drawn := below[n.Key]; drawn && n.Kind == runstatus.KindRemote {
+		if _, drawn := below[n.Key]; drawn && keyPrefix(n.Key) == remotePrefix {
 			hubs = append(hubs, newHub(n.Key, below[n.Key]))
 			apart[n.Key] = true
 			for _, k := range below[n.Key] {

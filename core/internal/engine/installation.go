@@ -130,7 +130,7 @@ type listing struct {
 func (a *App) Reread() {
 	secrets.ReadAgain(a.Plugins.Secrets)
 	if a.graph != nil {
-		_ = a.graph.changed(context.Background())
+		_ = a.graph.loop.changed(context.Background())
 	}
 }
 
@@ -462,7 +462,7 @@ func (g *graph) installWith(d definitions) error {
 		g.hold(o)
 	}
 	for _, o := range allKept[owner](g) {
-		if !g.installing[statustree.Key(o)] {
+		if !g.installing[o.Key()] {
 			o.own().listed.Store(nil)
 		}
 	}
@@ -477,7 +477,6 @@ func (g *graph) forget(name string) {
 			g.drop(key)
 		}
 	}
-	delete(g.saved, hookKey(name))
 }
 
 type owner interface {

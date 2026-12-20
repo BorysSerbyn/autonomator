@@ -265,7 +265,7 @@ type appRead struct {
 	Running *bool
 }
 
-func (c *appRead) Apply(g *graph) error {
+func (c *appRead) apply(g *graph) error {
 	keep(g, newExternalApp(c.Name)).running.Store(c.Running)
 	return nil
 }
@@ -279,20 +279,21 @@ func (c *appRead) changed(g *graph) []statustree.Node {
 	return []statustree.Node{g.externalApp(c.Name)}
 }
 
-func newExternalApp(name string) *ExternalApp {
-	e := &ExternalApp{name: name}
-	e.keeping = newStateReactor("keep "+name+" open", e)
-	return e
-}
+func newExternalApp(name string) *ExternalApp { return &ExternalApp{name: name} }
+
+func (e *ExternalApp) reactIn(g *graph) { e.keeping = g.stateReactor("keep "+e.name+" open", e) }
 
 func (e *ExternalApp) ownHooks() []*Hook { return []*Hook{e.keeping} }
 
 func (e *ExternalApp) Name() string           { return e.name }
-func (*ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (*ExternalApp) Below() []statustree.Node { return nil }
 
+func (*ExternalApp) called() string             { return "app" }
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
-func (*ExternalApp) Kind() runstatus.Kind       { return runstatus.KindApp }
+
+const appKey = "app:"
+
+func (e *ExternalApp) Key() string { return appKey + e.Name() }
 
 func (e *ExternalApp) describe(a *App, r *DependencyFacts) {
 	v := e.view(a, dependents{})
@@ -443,7 +444,7 @@ func (c *appOpenFailed) changed(g *graph) []statustree.Node {
 	return []statustree.Node{g.externalApp(c.Name)}
 }
 
-func (c *appOpenFailed) Apply(g *graph) error {
+func (c *appOpenFailed) apply(g *graph) error {
 	keep(g, newExternalApp(c.Name)).openFailed.Store(c.Failed)
 	return nil
 }

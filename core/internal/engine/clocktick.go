@@ -13,19 +13,18 @@ type clockTicked struct {
 	Marks map[string]clock.Marks
 }
 
-func (c *clockTicked) Apply(g *graph) error {
+func (c *clockTicked) apply(g *graph) error {
 	g.clock().state.Store(&c.State)
 	var failed []error
-	hooks := g.hooksNamed()
-	for name, h := range hooks {
-		if _, ticked := c.Marks[name]; !ticked {
-			if was := h.marks.Load(); was != nil && (was.Expected != nil || was.Heard != nil) {
-				failed = append(failed, g.markOn(h, name, was.Unexpected()))
+	for _, x := range allKept[*automation](g) {
+		if was := x.heard.Load(); was != nil && (was.Expected != nil || was.Heard != nil) {
+			if _, ticked := c.Marks[x.name]; !ticked {
+				x.heard.Store(new(was.Unexpected()))
 			}
 		}
 	}
 	for name, m := range c.Marks {
-		failed = append(failed, g.markOn(hooks[name], name, m))
+		failed = append(failed, g.mark(name, m))
 	}
 	return errors.Join(failed...)
 }
@@ -38,7 +37,7 @@ type heardExpected struct {
 	At     time.Time
 }
 
-func (c *heardExpected) Apply(g *graph) error {
+func (c *heardExpected) apply(g *graph) error {
 	h, err := g.hookNamed(c.Name)
 	if err != nil {
 		return err
@@ -57,15 +56,15 @@ func (g *graph) tick(hooks []clock.Hook, now time.Time) clock.Tick {
 	named := g.hooksNamed()
 	for i, c := range hooks {
 		if h := named[c.Name]; h != nil {
-			hooks[i].Marks = g.marks(h)
+			hooks[i].Marks, hooks[i].Newest = g.marks(h), h.LastRun()
 		}
 	}
 	t := clock.Ticked(g.clock().ticked(), hooks, now)
-	if err := g.apply(&clockTicked{State: t.State, Marks: t.Marks}); err != nil {
+	if err := g.loop.apply(&clockTicked{State: t.State, Marks: t.Marks}); err != nil {
 		logf("the clock: %v", err)
 	}
 	for name, at := range t.CameDue {
-		if err := g.apply(&cameDue{Name: name, At: at}); err != nil {
+		if err := g.loop.apply(&cameDue{Name: name, At: at}); err != nil {
 			logf("%s: could not open the times it came due: %v", name, err)
 		}
 	}

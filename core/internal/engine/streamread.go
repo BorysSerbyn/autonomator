@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -20,8 +19,7 @@ type appStream struct {
 }
 
 func (n *appStream) Name() string           { return n.name }
-func (*appStream) Kind() runstatus.Kind     { return runstatus.KindStream }
-func (*appStream) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
+func (n *appStream) Key() string            { return streamKey + n.Name() }
 func (*appStream) Below() []statustree.Node { return nil }
 func (*appStream) Notifies() bool           { return false }
 func (n *appStream) Problems() []problem.Problem {
@@ -94,7 +92,7 @@ type streamReading struct {
 	unfailed bool
 }
 
-func (c *streamReading) Apply(g *graph) error {
+func (c *streamReading) apply(g *graph) error {
 	was, is := g.changeStreamRead(c.Name, c.change)
 	c.unfailed = was.Failing().String() == is.Failing().String()
 	return nil
@@ -107,13 +105,13 @@ type streamsRun struct{ Names []string }
 func (g *graph) runningOnly(names []string) error {
 	for _, n := range allKept[*appStream](g) {
 		if !slices.Contains(names, n.name) {
-			return g.apply(&streamsRun{Names: names})
+			return g.loop.apply(&streamsRun{Names: names})
 		}
 	}
 	return nil
 }
 
-func (c *streamsRun) Apply(g *graph) error {
+func (c *streamsRun) apply(g *graph) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for key, n := range g.kept {
@@ -128,7 +126,7 @@ func (*streamsRun) bookkeeping() bool { return true }
 
 type dismissedStreamError struct{ Name string }
 
-func (c *dismissedStreamError) Apply(g *graph) error {
+func (c *dismissedStreamError) apply(g *graph) error {
 	if g.streamRead(c.Name).Failing().IsZero() {
 		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}

@@ -30,7 +30,7 @@ func (a *App) Changed() error {
 	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
 	defer cancel()
 	if a.graph != nil {
-		return a.graph.changed(ctx)
+		return a.graph.loop.changed(ctx)
 	}
 	_, err := a.ask(ctx, askChanged, nil)
 	return err

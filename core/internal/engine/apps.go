@@ -67,30 +67,28 @@ func (a *App) keptOpen(e *ExternalApp) bool {
 	})
 }
 
-func (e *ExternalApp) react(ctx context.Context, a *App) (bool, error) {
+func (e *ExternalApp) react(ctx context.Context, a *App) error {
 	if e.closed.Load() != nil {
 		unguard, ok := a.claimsOn(e.name).TryGuard()
 		if !ok {
-			return false, nil
+			return nil
 		}
-		failed := e.openFailed.Load()
 		a.reopenUnheld(ctx, e.name)
 		unguard()
-		return e.closed.Load() == nil || e.openFailed.Load() != failed, nil
+		return nil
 	}
 	running := e.running.Load()
 	switch {
 	case !a.keptOpen(e) || running != nil && *running:
-		failed := e.openFailed.Load() != nil
 		a.appOpened(e.name, nil)
-		return failed, nil
+		return nil
 	case running == nil || e.retryLater() || blocking(e) != nil:
-		return false, nil
+		return nil
 	}
 	release, err := e.resolve(ctx, a, false, claim{})
 	if err != nil {
-		return true, err
+		return err
 	}
 	release()
-	return true, nil
+	return nil
 }

@@ -34,7 +34,7 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}}
 	p.runner = &streams.Runner{Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
 		Log: logf, Heard: p.heard, State: a.graph.streamRead, Change: func(stream string, change func(*streams.StreamState)) {
-			if err := a.graph.apply(&streamReading{Name: stream, change: change}); err != nil {
+			if err := a.graph.loop.apply(&streamReading{Name: stream, change: change}); err != nil {
 				logf("stream %s: %v", stream, err)
 			}
 		}}
@@ -45,9 +45,11 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 func (p *pipeline) tick(ctx context.Context, ps *pass) {
 	g := p.a.graph
 	clocked := slices.Clone(ps.clocked)
-	for _, h := range g.ownHooks() {
-		if h.Trigger().Schedule != "" {
-			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
+	for _, o := range allKept[hookOwner](g) {
+		for _, h := range o.ownHooks() {
+			if t := h.Trigger(); t.schedule() != "" {
+				clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: t.occurrences(deliveryTo(o)), On: true, Parallel: true})
+			}
 		}
 	}
 	for i, c := range clocked {
@@ -60,34 +62,21 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) {
 	p.disp.SubmitAll(ctx, t.Due)
 }
 
-func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) {
+func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) error {
 	dues := make([]dispatch.Due, len(hooks))
 	for i, h := range hooks {
-		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: !h.Queued(), Batch: true}
+		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
 	}
-	p.disp.SubmitAll(ctx, dues)
+	return p.disp.Await(ctx, dues)
 }
 
-func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) {
+func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) error {
 	asked := time.Now()
 	evs := make([]occurrence.Observed, len(names))
 	for i, name := range names {
 		evs[i] = occurrence.Observed{ID: name, Type: askedCheck, At: asked}
 	}
-	var wg sync.WaitGroup
-	wg.Go(func() { h.ranSince(ctx, asked) })
-	p.disp.SubmitAll(ctx, []dispatch.Due{{Occurrence: occurrence.Of(h.Name, occurrence.Manual, evs...), Staleness: dispatch.NeverStale, Parallel: !h.Queued(), Batch: true}})
-	wg.Wait()
-}
-
-func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) {
-	asked := time.Now()
-	var wg sync.WaitGroup
-	for _, h := range hooks {
-		wg.Go(func() { h.ranSince(ctx, asked) })
-	}
-	p.runNow(ctx, hooks...)
-	wg.Wait()
+	return p.disp.Await(ctx, []dispatch.Due{{Occurrence: occurrence.Of(h.Name, occurrence.Manual, evs...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}})
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
@@ -153,7 +142,7 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 				continue
 			}
 			if r.c.Expect.Set() {
-				if err := p.a.graph.apply(&heardExpected{Name: n.name, Expect: r.c.Expect, At: ev.At}); err != nil {
+				if err := p.a.graph.loop.apply(&heardExpected{Name: n.name, Expect: r.c.Expect, At: ev.At}); err != nil {
 					logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
 				}
 			}
@@ -165,10 +154,13 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 }
 
 func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
-	for _, h := range p.a.graph.ownHooks() {
-		reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) })
-		if t := h.Trigger(); t.On != nil && t.On.Stream == stream && len(reaching) > 0 {
-			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: t.Staleness, Parallel: !h.Queued(), Batch: true, Newest: t.Newest})
+	for _, o := range allKept[hookOwner](p.a.graph) {
+		for _, h := range o.ownHooks() {
+			reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
+			if len(reaching) > 0 {
+				d := deliveryTo(o)
+				p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: d.Staleness, Parallel: true, Batch: d.Batch, Newest: d.Newest})
+			}
 		}
 	}
 }
@@ -181,27 +173,29 @@ func (p *pipeline) heardChanges(ctx context.Context, keys []string) {
 	}
 }
 
-func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
-	name := d.Hook()
+func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
+	name, g := d.Hook(), p.a.graph
 	h := p.hook(name)
+	owner := g.ownerOf(h)
+	own := owner != nil
 	switch {
 	case h == nil:
 		logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
-		askedBy(d).answer(nil, fmt.Errorf("%s isn't installed", name))
-		return
-	case d.Asked == nil && !p.gives(name) && !slices.Contains(p.a.graph.ownHooks(), h):
+		err := fmt.Errorf("%s isn't installed", name)
+		askedBy(d).answer(nil, err)
+		return err
+	case d.Asked == nil && !p.gives(name) && !own:
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
-		return
+		return nil
 	}
-	a, last := p.a.graph.app, h.LastRun()
-	h.run(ctx, a, d, a.hookRan(name, d.Occurrence))
-	if h.LastRun() == last {
-		return
+	if !own {
+		return h.action()(ctx, d, func(c Changes) error { return g.loop.submit(nil, c) })
 	}
-	if ended := time.Now(); slices.Contains(p.a.graph.ownHooks(), h) {
-		p.ownHeard(ctx, name, []occurrence.Observed{{ID: ended.Format(time.RFC3339Nano), Type: "ran", At: ended, Stream: name}})
+	recorded, err := g.runOwn(ctx, owner, h, d)
+	if recorded {
+		p.wake.poke()
 	}
-	p.wake.poke()
+	return err
 }
 
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
@@ -209,8 +203,10 @@ func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, d.Hook()))
 		return
 	}
-	if h := p.hook(d.Hook()); h != nil {
-		h.action().Missed(p.a.graph.app, d, late)
+	if x, ok := known(p.a.graph, &automation{name: d.Hook()}); ok {
+		if r := x.action.Load(); r != nil {
+			r.Missed(p.a.graph.app, d, late)
+		}
 	}
 }
 

@@ -9,8 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-var hiddenByDefault = []string{string(runstatus.KindGatherer), string(runstatus.KindStatusReactor), kindlessWord}
-
 type Hiding struct{ Hide, Show []string }
 
 func (h Hiding) Check(detail runstatus.Detail) error {
@@ -30,14 +28,14 @@ func (h Hiding) Check(detail runstatus.Detail) error {
 }
 
 func (h Hiding) hides(word string) bool {
-	return word != "" && (slices.Contains(h.Hide, word) || slices.Contains(hiddenByDefault, word) && !slices.Contains(h.Show, word))
+	return word != "" && (slices.Contains(h.Hide, word) || graphKinds[word].hidden && !slices.Contains(h.Show, word))
 }
 
 func kindWords() []string {
 	var words []string
-	for _, kind := range runstatus.Kinds {
+	for prefix := range graphKinds {
 		for section := range shownWords {
-			if w := graphKind(runstatus.Node{Kind: kind, Target: runstatus.Target{Section: section}}).Word; w != "" && !slices.Contains(words, w) {
+			if w := graphKind(runstatus.Node{Key: prefix + ":", Target: runstatus.Target{Section: section}}).Word; !slices.Contains(words, w) {
 				words = append(words, w)
 			}
 		}

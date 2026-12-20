@@ -23,17 +23,22 @@ type recorder struct {
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}}
 	r.d = &Dispatcher{
-		Run: func(_ context.Context, d Due) {
+		Run: func(ctx context.Context, d Due) error {
 			r.mu.Lock()
 			g := r.gates[label(d)]
 			r.started = append(r.started, label(d))
 			r.mu.Unlock()
 			if g != nil {
-				<-g
+				select {
+				case <-g:
+				case <-ctx.Done():
+					return context.Cause(ctx)
+				}
 			}
 			r.mu.Lock()
 			r.ran = append(r.ran, label(d))
 			r.mu.Unlock()
+			return nil
 		},
 		Missed: func(d Due, _ time.Duration) {
 			r.mu.Lock()
@@ -276,5 +281,31 @@ func TestABatchOfTheNewestKeepsOnlyIt(t *testing.T) {
 	r.d.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"t1", "t4"}) {
 		t.Fatalf("ran %v", ran)
+	}
+}
+
+func TestAwaitingARunAndStoppingOne(t *testing.T) {
+	r := newRecorder()
+	g := r.gate("a")
+	r.d.Submit(context.Background(), due("h", "a", true))
+	waitFor(t, func() bool { return r.d.Busy("h") })
+	batched := due("h", "b", true)
+	batched.Batch = true
+	awaited := make(chan error, 1)
+	go func() { awaited <- r.d.Await(context.Background(), []Due{batched}) }()
+	waitFor(t, func() bool { r.d.mu.Lock(); defer r.d.mu.Unlock(); return len(r.d.targets["h"].pending) == 1 })
+	close(g)
+	if err := <-awaited; err != nil {
+		t.Fatalf("awaiting the run that took it: %v", err)
+	}
+
+	r.gate("c")
+	go r.d.Submit(context.Background(), due("h", "c", true))
+	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "c") })
+	if !r.d.Stop(context.Background(), "h", context.Canceled) || r.d.Busy("h") {
+		t.Fatal("stopping the run didn't wait for it to end")
+	}
+	if r.d.Stop(context.Background(), "h", context.Canceled) {
+		t.Fatal("stopped a hook with no run")
 	}
 }

@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -421,7 +420,7 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 
 func hasFinding(t *testing.T, a *App, text string) bool {
 	t.Helper()
-	_ = readDataFolder(context.Background(), a)
+	_ = sensedNow(a, readDataFolder)
 	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 
@@ -537,33 +536,23 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 	}
 }
 
-type toldOutside struct{ told []string }
-
-func (o *toldOutside) Notify(n notifications.Notification) bool {
-	o.told = append(o.told, n.Title)
-	return true
-}
-
-func (*toldOutside) Log(string) {}
-
-func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
+func TestARedTheReactorHadToldIsntToldAgainAfterAnUpgrade(t *testing.T) {
 	for upgraded, want := range map[bool]int{false: 1, true: 0} {
 		a := testApp(t)
 		if upgraded {
 			step := slices.IndexFunc(migrations, func(m migration) bool {
-				return reflect.ValueOf(m).Pointer() == reflect.ValueOf(reactorsFromTheirFirstTree).Pointer()
+				return reflect.ValueOf(m).Pointer() == reflect.ValueOf(openRedsOnTheInbox).Pointer()
 			})
+			writeFile(t, a.Layout.State(), `{"reactor:notify of status changes": {"automation:r": {"health": "error", "red": true, "told": true}}}`)
 			writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
-			a = a.reloaded(t)
 			restarted(a)
 		}
-		notify := a.graph.kept["reactor:notify of status changes"].(*statusReactor)
-		red := runstatus.Node{Key: "automation:r", Name: "r", Health: runstatus.HealthError, Notifies: true,
-			Problems: []runstatus.Reason{{Text: "r failed", Health: runstatus.HealthError}}}
-		out := &toldOutside{}
-		notify.react(notify.remembered(), &runstatus.Status{Nodes: []runstatus.Node{red}, Reasons: red.Problems}, out)
-		if len(out.told) != want {
-			t.Errorf("upgraded %v: told %q", upgraded, out.told)
+		red := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "r failed"}, Problem: "automation:r"}
+		if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{red}}); err != nil {
+			t.Fatal(err)
+		}
+		if told := len(a.graph.toldNotes().Notifications); told != want {
+			t.Errorf("upgraded %v: told %d", upgraded, told)
 		}
 	}
 }
@@ -660,7 +649,7 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	writeFile(t, file, `{"version": 2, "ticked": "2026-11-20T10:00:00Z", "routines": {"sheet": {"schedule": "2026-11-20T09:00:00Z"}}, "on": {"sheet": {"schedule": "0 9 * * *", "since": "2026-11-01T00:00:00Z"}}}`)
 	a = a.asIfEarlier(t)
 	m := a.graph.marks(a.graph.hook("sheet"))
-	if exists(file) || m.Handled == nil || !m.Handled.Equal(time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)) || m.Listening == nil || m.Listening.Schedule != "0 9 * * *" {
+	if exists(file) || m.Listening == nil || m.Listening.Schedule != "0 9 * * *" {
 		t.Fatalf("file left %v, marks %+v", exists(file), m)
 	}
 	if st := a.graph.clock().ticked(); st.Ticked == nil || !st.Ticked.Equal(time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)) {

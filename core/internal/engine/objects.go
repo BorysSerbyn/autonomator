@@ -59,19 +59,41 @@ func (e *links) link(below []edge) { e.below.Store(&below) }
 func (g *graph) forgetUnreached(reached map[string]bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	var gone []string
 	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
 		_, saves := n.(saver)
-		return !saves && !reached[key] && !g.installed[key]
+		drops := !saves && !reached[key] && !g.installed[key]
+		if drops {
+			gone = append(gone, key)
+		}
+		return drops
 	})
+	g.dropped(gone)
 }
 
 func (g *graph) drop(key string) {
 	delete(g.kept, key)
 	delete(g.saved, key)
+	g.dropped([]string{key})
+}
+
+type hearsDrops interface {
+	dropped(keys []string)
+}
+
+func (g *graph) dropped(keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	for _, n := range g.kept {
+		if h, ok := n.(hearsDrops); ok {
+			h.dropped(keys)
+		}
+	}
 }
 
 func keep[T statustree.Node](g *graph, n T) T {
-	key := statustree.Key(n)
+	key := n.Key()
 	g.mu.Lock()
 	kept, ok := g.kept[key].(T)
 	if !ok {
@@ -88,7 +110,9 @@ func keep[T statustree.Node](g *graph, n T) T {
 		if o, defines := statustree.Node(n).(object); defines {
 			o.define(g)
 		}
-		g.regather.Store(true)
+		if r, reacts := statustree.Node(n).(reactsToItsState); reacts {
+			r.reactIn(g)
+		}
 	}
 	return kept
 }
@@ -96,7 +120,7 @@ func keep[T statustree.Node](g *graph, n T) T {
 func known[T statustree.Node](g *graph, n T) (T, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if kept, ok := g.kept[statustree.Key(n)].(T); ok {
+	if kept, ok := g.kept[n.Key()].(T); ok {
 		return kept, true
 	}
 	return n, false
@@ -106,7 +130,7 @@ func (g *graph) hold(n statustree.Node) statustree.Node {
 	n = keep(g, n)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	key := statustree.Key(n)
+	key := n.Key()
 	g.installed[key] = true
 	if g.installing != nil {
 		g.installing[key] = true
@@ -165,3 +189,14 @@ func copied[T any](p *T) *T {
 	c := *p
 	return &c
 }
+
+type underTheHead interface {
+	statustree.Node
+	belowTheApp()
+}
+
+type kindless struct{}
+
+func (kindless) Below() []statustree.Node { return nil }
+func (kindless) Notifies() bool           { return false }
+func (kindless) belowTheApp()             {}

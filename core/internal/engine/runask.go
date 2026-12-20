@@ -8,7 +8,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type runAsk struct {
@@ -62,12 +61,12 @@ func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 	}
 }
 
-func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
+func (r *automationAction) run(ctx context.Context, a *App, d dispatch.Due) error {
 	ask, name := askedBy(d), r.x.Name()
 	if ask == nil {
 		occ, ok := r.admit(ctx, a, d)
 		if !ok {
-			return
+			return nil
 		}
 		d.Occurrence = occ
 	}
@@ -81,7 +80,7 @@ func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note
 		ask.begin()
 	}
 	logf("%s: running %s", name, d.Occurrence.ForText())
-	res, err := a.run(ctx, r.x, o, note)
+	res, err := a.run(ctx, r.x, o, a.hookRan(name, d.Occurrence))
 	switch {
 	case errors.Is(err, ErrStopped):
 		logf("%s: stopped", name)
@@ -91,4 +90,5 @@ func (r *automationAction) Run(ctx context.Context, a *App, d dispatch.Due, note
 		logf("%s: done [%s]", name, res.Line)
 	}
 	ask.answer(res, err)
+	return err
 }

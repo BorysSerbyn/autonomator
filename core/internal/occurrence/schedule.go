@@ -12,8 +12,26 @@ import (
 type Schedule string
 
 func (s Schedule) Check() error {
-	_, err := cron.ParseStandard(string(s))
+	_, err := s.parsed()
 	return err
+}
+
+func (s Schedule) parsed() (cron.Schedule, error) {
+	sched, err := cron.ParseStandard(string(s))
+	if every, ok := sched.(cron.ConstantDelaySchedule); ok {
+		return slots(every.Delay), nil
+	}
+	return sched, err
+}
+
+type slots time.Duration
+
+func (s slots) Next(after time.Time) time.Time {
+	_, offset := after.Zone()
+	shift := time.Duration(offset) * time.Second
+	wall := time.Duration(after.UnixNano()) + shift
+	next := (wall/time.Duration(s) + 1) * time.Duration(s)
+	return time.Unix(0, int64(next-shift)).In(after.Location())
 }
 
 var ErrNoFuture = errors.New("no future occurrences")
@@ -22,7 +40,7 @@ func (s Schedule) Future(after time.Time) (iter.Seq[time.Time], error) {
 	if s == "" {
 		return nil, ErrNoFuture
 	}
-	sched, err := cron.ParseStandard(string(s))
+	sched, err := s.parsed()
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +131,7 @@ func (l Listening) Replay(hook string, to time.Time) iter.Seq[Expected] {
 func (l Listening) due(to time.Time) iter.Seq[time.Time] {
 	const most = 256
 	return func(yield func(time.Time) bool) {
-		sched, err := cron.ParseStandard(string(l.Schedule))
+		sched, err := l.Schedule.parsed()
 		if l.Schedule == "" || err != nil {
 			return
 		}

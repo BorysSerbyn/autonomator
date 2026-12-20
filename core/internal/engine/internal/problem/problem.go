@@ -7,7 +7,17 @@ import (
 
 type Thing interface {
 	Name() string
+}
+
+type Targeted interface {
 	Target() runstatus.Target
+}
+
+func TargetOf(t Thing) runstatus.Target {
+	if o, ok := t.(Targeted); ok {
+		return o.Target()
+	}
+	return runstatus.Target{Action: "show-app"}
 }
 
 type Severity string
@@ -31,7 +41,7 @@ func (p Problem) Target() runstatus.Target {
 	if p.Opens != (runstatus.Target{}) {
 		return p.Opens
 	}
-	return p.On.Target()
+	return TargetOf(p.On)
 }
 
 func (p Problem) Reason() runstatus.Reason {

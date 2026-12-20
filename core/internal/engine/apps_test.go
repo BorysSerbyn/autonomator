@@ -16,6 +16,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -184,7 +185,10 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		if err := readApp(context.Background(), a, a.graph.externalApp("cal-app")); err != nil {
+		if err := sensedNow(a, func(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+			m, err := readApp(ctx, a, a.graph.externalApp("cal-app"))
+			return []Mutation{m}, err
+		}); err != nil {
 			t.Fatal(err)
 		}
 		ps := a.Assess(hook).Problems()

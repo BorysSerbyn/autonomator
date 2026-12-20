@@ -18,7 +18,7 @@ func (d *daemon) permissionRequest(ctx context.Context, name string) (Permission
 	}
 	ok, why := canRequestPermission(name)
 	p, asked := d.live.permission(name), time.Now()
-	if err := d.live.apply(&permissionRequested{Name: name, At: asked}); err != nil {
+	if err := d.live.loop.apply(&permissionRequested{Name: name, At: asked}); err != nil {
 		return PermissionRequestFacts{}, err
 	}
 	settle, cancel := context.WithTimeout(ctx, requestSettle)

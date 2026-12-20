@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -78,8 +79,12 @@ func (p *Permission) fix() said.Text {
 	return said.T(said.Cmd("permissions", "request", p.id))
 }
 
+func (*Permission) called() string             { return "permission" }
 func (*Permission) outcome() runstatus.Outcome { return "" }
-func (*Permission) Kind() runstatus.Kind       { return runstatus.KindPermission }
+
+const permissionKey = "permission:"
+
+func (p *Permission) Key() string { return permissionKey + p.Name() }
 func (p *Permission) describe(_ *App, r *DependencyFacts) {
 	v := p.view(dependents{})
 	r.Permission = &v
@@ -92,13 +97,13 @@ func (g *graph) permission(name string) *Permission {
 
 func (g *graph) holdPermissions(definitions) {
 	for _, name := range permissions.Names() {
-		g.hold(newPermission(name))
+		g.hold(&Permission{id: name})
 	}
 }
 
-func checkPermissions(_ context.Context, a *App) error {
+func checkPermissions(context.Context, *App, dispatch.Due) ([]Mutation, error) {
 	started := time.Now()
-	return a.change(&permissionsChecked{Found: checkAll(), At: started})
+	return []Mutation{&permissionsChecked{Found: checkAll(), At: started}}, nil
 }
 
 const followingRequests = "follow permission requests"
@@ -167,7 +172,7 @@ func (c *permissionsChecked) unchanged(g *graph) bool {
 	return true
 }
 
-func (c *permissionsChecked) Apply(g *graph) error {
+func (c *permissionsChecked) apply(g *graph) error {
 	for _, name := range permissions.Names() {
 		g.permission(name).state.Store(&permissionState{c.Found[name], c.At})
 	}
@@ -184,16 +189,14 @@ var (
 	followFor  = 3 * time.Minute
 )
 
-func newPermission(id string) *Permission {
-	p := &Permission{id: id}
-	p.asking = newStateReactor("ask for the "+id+" permission", p)
-	return p
+func (p *Permission) reactIn(g *graph) {
+	p.asking = g.stateReactor("ask for the "+p.id+" permission", p)
 }
 
-func (p *Permission) react(_ context.Context, a *App) (bool, error) {
+func (p *Permission) react(_ context.Context, a *App) error {
 	r := p.request.Load()
 	if r == nil || !r.asked.IsZero() {
-		return false, nil
+		return nil
 	}
 	if ok, _ := canRequestPermission(p.id); ok {
 		logf("permissions: asking the OS for %s", p.id)
@@ -201,7 +204,7 @@ func (p *Permission) react(_ context.Context, a *App) (bool, error) {
 	} else {
 		logf("permissions: can't ask the OS for %s", p.id)
 	}
-	return true, a.change(&permissionAsked{Name: p.id, For: r.at, At: time.Now()})
+	return a.change(&permissionAsked{Name: p.id, For: r.at, At: time.Now()})
 }
 
 type permissionRequested struct {
@@ -209,7 +212,7 @@ type permissionRequested struct {
 	At   time.Time
 }
 
-func (c *permissionRequested) Apply(g *graph) error {
+func (c *permissionRequested) apply(g *graph) error {
 	p := g.permission(c.Name)
 	p.request.Store(&permissionRequest{at: c.At, was: p.status()})
 	return nil
@@ -224,7 +227,7 @@ type permissionAsked struct {
 	For, At time.Time
 }
 
-func (c *permissionAsked) Apply(g *graph) error {
+func (c *permissionAsked) apply(g *graph) error {
 	p := g.permission(c.Name)
 	if r := p.request.Load(); r != nil && r.at.Equal(c.For) {
 		asked := *r

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
@@ -92,11 +93,11 @@ const checkingUsage = "check plan usage"
 
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.measuredUsage(ctx, time.Now()) }
 
-func readUsage(ctx context.Context, a *App) error {
+func readUsage(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	r, err := measureUsage(ctx, a)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	a.graph.backend().usage.Store(&r)
-	return nil
+	n := a.graph.backend()
+	return []Mutation{foundOn(n, &n.usage, r)}, nil
 }

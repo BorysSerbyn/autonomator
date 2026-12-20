@@ -12,24 +12,32 @@ import (
 )
 
 type graph struct {
-	app         *App
-	ownRuns     []streams.Run
-	loading     sync.Mutex
-	judging     sync.Mutex
+	app        *App
+	ownRuns    []streams.Run
+	loading    sync.Mutex
+	mu         sync.Mutex
+	kept       map[string]statustree.Node
+	installed  map[string]bool
+	installing map[string]bool
+	sensors    []statustree.Node
+	sensed     atomic.Bool
+	saved      atomicfile.States
+	written    []byte
+	refused    error
+	unreadable []string
+	loop       *loop
+}
+
+type loop struct {
+	g           *graph
 	mu          sync.Mutex
-	kept        map[string]statustree.Node
-	installed   map[string]bool
-	installing  map[string]bool
-	regather    atomic.Bool
-	saved       atomicfile.States
-	written     []byte
-	refused     error
-	unreadable  []string
 	afterChange func(changed []string, same bool)
 	told        func(ctx context.Context) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
 
 func newGraph() *graph {
-	return &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}}
+	g := &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}}
+	g.loop = &loop{g: g}
+	return g
 }

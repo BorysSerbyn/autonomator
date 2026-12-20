@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -14,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -36,7 +34,6 @@ type remoteNode struct {
 	name    string
 	def     config.RemoteCore
 	agent   *sshAgent
-	hook    *Hook
 	stream  streams.Run
 	writing sync.Mutex
 	state   atomic.Pointer[remoteState]
@@ -94,10 +91,12 @@ func (n *remoteNode) Shows(t *statustree.Tree) runstatus.Status {
 	return s
 }
 
-type sshAgent struct{ missing atomic.Pointer[string] }
+type sshAgent struct {
+	missing atomic.Pointer[stamped[string]]
+}
 
 func (*sshAgent) Name() string                { return "SSH agent" }
-func (*sshAgent) Kind() runstatus.Kind        { return runstatus.Kindless }
+func (n *sshAgent) Key() string               { return n.Name() }
 func (*sshAgent) Target() runstatus.Target    { return runstatus.Target{Action: "show-remotes"} }
 func (*sshAgent) Below() []statustree.Node    { return nil }
 func (*sshAgent) Notifies() bool              { return false }
@@ -108,19 +107,9 @@ func (n *sshAgent) problem() string {
 		return ""
 	}
 	if p := n.missing.Load(); p != nil {
-		return *p
+		return p.Value
 	}
 	return ""
-}
-
-func readSSHAgent(_ context.Context, a *App) error {
-	p := remote.AgentProblem()
-	if p != "" {
-		p = "in the daemon, " + p
-	}
-	n, _ := known(a.graph, &sshAgent{})
-	n.missing.Store(&p)
-	return nil
 }
 
 func (n *remoteNode) notes() *notifications.File {
@@ -137,9 +126,11 @@ func (n *remoteNode) Below() []statustree.Node {
 	}
 	return []statustree.Node{n.agent}
 }
-func (*remoteNode) Kind() runstatus.Kind { return runstatus.KindRemote }
-func (*remoteNode) Notifies() bool       { return false }
-func (n *remoteNode) ownHooks() []*Hook  { return []*Hook{n.hook} }
+
+const remoteKey = "remote:"
+
+func (n *remoteNode) Key() string  { return remoteKey + n.name }
+func (*remoteNode) Notifies() bool { return false }
 
 func (n *remoteNode) Problems() []problem.Problem {
 	f := n.state.Load().followed

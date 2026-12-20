@@ -107,7 +107,7 @@ func TestRemoteLists(t *testing.T) {
 	}
 	var graph runstatus.Status
 	if res := served.ask(t, "status", map[string]any{"detail": "graph"}); res.ExitCode != 0 || json.Unmarshal(res.Output, &graph) != nil || graph.Graph == nil ||
-		fromRemotes(graph) || slices.ContainsFunc(graph.Nodes, func(n runstatus.Node) bool { return n.Kind == runstatus.KindRemote }) {
+		fromRemotes(graph) || slices.ContainsFunc(graph.Nodes, func(n runstatus.Node) bool { return strings.HasPrefix(n.Key, "remote:") }) {
 		t.Fatalf("serve drew its remotes: %+v", res)
 	}
 }

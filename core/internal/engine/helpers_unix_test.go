@@ -17,7 +17,7 @@ import (
 func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
 	var reacting atomic.Bool
-	a.graph.onEachChange(func([]string, bool) {
+	a.graph.loop.onEachChange(func([]string, bool) {
 		if !reacting.CompareAndSwap(false, true) {
 			return
 		}
@@ -34,13 +34,13 @@ func judgingOnChange(t *testing.T, a *App) {
 			return
 		}
 		var data map[string]any
-		if raw, err := json.Marshal(s); err != nil || json.Unmarshal(raw, &data) != nil {
+		if raw, err := json.Marshal(statusChange{Is: s}); err != nil || json.Unmarshal(raw, &data) != nil {
 			t.Errorf("the status isn't an event's data: %v", err)
 			return
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
-		for _, r := range installed[*statusReactor](g) {
-			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, func(runstatus.Run) {})
+		for _, r := range installed[*Reporter](g) {
+			_, _ = g.runOwn(context.Background(), r, r.hook, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)})
 		}
 	}, nil, nil)
 }
@@ -48,7 +48,9 @@ func judgingOnChange(t *testing.T, a *App) {
 func signInsRead(a *App) {
 	g := loaded(a)
 	for _, n := range allKept[*SignIn](g) {
-		_ = readSignIn(context.Background(), a, n)
+		if m, _ := readSignIn(context.Background(), a, n); m != nil {
+			_ = g.loop.apply(m)
+		}
 	}
 }
 

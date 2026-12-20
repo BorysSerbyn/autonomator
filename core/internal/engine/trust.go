@@ -136,7 +136,7 @@ type trusted struct {
 	At        time.Time
 }
 
-func (c *trusted) Apply(g *graph) error {
+func (c *trusted) apply(g *graph) error {
 	owners := map[string]owner{}
 	for name := range c.Approvals {
 		o, err := g.owner(name)
@@ -153,7 +153,7 @@ func (c *trusted) Apply(g *graph) error {
 
 type forgotten struct{ Name string }
 
-func (c *forgotten) Apply(g *graph) error {
+func (c *forgotten) apply(g *graph) error {
 	g.forget(c.Name)
 	return nil
 }

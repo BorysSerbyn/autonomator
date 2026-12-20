@@ -30,9 +30,10 @@ func TestAuthorizedKeys(t *testing.T) {
 	}
 }
 
-func hearOn(n *remoteNode, a *App, evs ...occurrence.Observed) {
-	d := dispatch.Due{Occurrence: occurrence.Of(n.hook.Name, occurrence.OnEvent, evs...)}
-	n.hook.run(context.Background(), a, d, func(run runstatus.Run) { n.hook.last.Store(&run) })
+func hearOn(g *graph, n *remoteNode, evs ...occurrence.Observed) {
+	reach, _ := known(g, &Sensor{component{hook: &Hook{Name: reachingPrefix + n.name}}})
+	d := dispatch.Due{Occurrence: occurrence.Of(reach.Name(), occurrence.OnEvent, evs...)}
+	_, _ = g.runOwn(context.Background(), reach, reach.hook, d)
 }
 
 func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
@@ -46,12 +47,12 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 	g := newGraph().readSaved(reloaded(t, a))
 	_ = g.reload()
 	noAgent := "no agent"
-	g.remoteNode("homelab").agent.missing.Store(&noAgent)
+	g.remoteNode("homelab").agent.missing.Store(&stamped[string]{Value: noAgent, At: now})
 	heard := func(name string, h remote.Heard) {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
 		_ = json.Unmarshal(raw, &data)
-		hearOn(g.remoteNode(name), g.app, occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
+		hearOn(g, g.remoteNode(name), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
 	}
 	heard("homelab", remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
 	heard("pi", remote.Heard{Message: remote.Message{Type: "connected"}})
@@ -62,5 +63,24 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 			strings.HasPrefix(r.Fix, "no agent; run `ssh me@homelab` yourself")
 	}) || slices.ContainsFunc(reasons, func(r runstatus.Reason) bool { return r.Remote == "pi" || strings.Contains(r.Text, " pi") }) {
 		t.Fatalf("%+v", reasons)
+	}
+}
+
+func TestTheSSHAgentIsReadOnceItsNodeIsNewThenOnlyWhenStale(t *testing.T) {
+	a := testApp(t)
+	g := loaded(a)
+	if ms, _ := readSSHAgent(context.Background(), a, dispatch.Due{}); len(ms) != 0 {
+		t.Fatal("read an agent no remote needs")
+	}
+	n := g.hold(&sshAgent{}).(*sshAgent)
+	if ms, _ := readSSHAgent(context.Background(), a, dispatch.Due{}); len(ms) != 1 || g.loop.apply(ms...) != nil {
+		t.Fatal("a new agent node isn't read at once")
+	}
+	if ms, _ := readSSHAgent(context.Background(), a, dispatch.Due{}); len(ms) != 0 {
+		t.Fatal("read again while its reading is fresh")
+	}
+	n.missing.Store(&stamped[string]{At: time.Now().Add(-sshAgentEvery)})
+	if ms, _ := readSSHAgent(context.Background(), a, dispatch.Due{}); len(ms) != 1 {
+		t.Fatal("a stale reading isn't read again")
 	}
 }

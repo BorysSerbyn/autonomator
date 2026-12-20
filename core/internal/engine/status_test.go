@@ -15,7 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reactors"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -32,7 +32,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 		t.Helper()
 		b := a.reloaded(t)
 		whole, _ := b.graph.tops()
-		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return statustree.Key(p.On.(statustree.Node)) != "app:cal-app" })
+		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return (p.On.(statustree.Node)).Key() != "app:cal-app" })
 	}
 	top := func(n statustree.Node) statustree.Node { return n }
 	hook := func(name string) func(statustree.Node) statustree.Node {
@@ -63,7 +63,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	}
 }
 
-func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
+func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	store := &failingSecrets{Store: secrets.NewMemory()}
 	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, store)
 	if err != nil {
@@ -157,10 +157,10 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	if slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "cal can't be reached") }) {
 		t.Fatalf("a paused automation passed its plugin's problem up: %+v", s.Reasons)
 	}
-	out := &toldOutside{}
-	reactors.Notifying(reactors.Memory{}, s, out)
-	if len(out.told) > 0 {
-		t.Fatalf("told %q, which the status doesn't show", out.told)
+	for _, n := range reporters.Told(s) {
+		if n.Problem != "" {
+			t.Fatalf("told %q, which the status doesn't show", n.Title)
+		}
 	}
 }
 
@@ -186,9 +186,9 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 }
 
 func gather(g *graph, what string) {
-	for _, h := range g.gatheringHooks() {
-		if h.Name == "check "+what {
-			h.run(context.Background(), g.app, dispatch.Due{}, func(run runstatus.Run) { h.last.Store(&run) })
+	for _, n := range installed[*Sensor](g) {
+		if n.Name() == "check "+what {
+			_, _ = g.runOwn(context.Background(), n, n.hook, dispatch.Due{})
 		}
 	}
 }
@@ -196,7 +196,7 @@ func gather(g *graph, what string) {
 func gatheringGraph() *graph {
 	g := newGraph()
 	g.hold(&appNode{})
-	return g.gathering(Layout{}, func() error { return nil }, func() <-chan struct{} { return nil })
+	return g.sensing(Layout{}, func() error { return nil }, func() <-chan struct{} { return nil })
 }
 
 func TestOnlyATickMovesValidUntil(t *testing.T) {

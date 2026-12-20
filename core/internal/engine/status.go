@@ -36,12 +36,6 @@ type topNode struct {
 
 func (n *topNode) Below() []statustree.Node { return n.below }
 
-func (g *graph) judged(use func(whole, own *topNode) error) error {
-	g.judging.Lock()
-	defer g.judging.Unlock()
-	return use(g.tops())
-}
-
 func (g *graph) tops() (whole, own *topNode) {
 	app := g.top()
 	own = &topNode{appNode: app}
@@ -75,9 +69,9 @@ func (g *graph) status(now time.Time, v StatusQuery) (*runstatus.Status, error) 
 }
 
 func (g *graph) statuses(now time.Time, qs ...StatusQuery) (out []*runstatus.Status, err error) {
-	err = g.judged(func(whole, own *topNode) error {
+	err = g.loop.judged(func(whole, own *topNode) error {
 		t := statustree.NewTree(now)
-		gathering := slices.ContainsFunc(installed[*gatherer](g), (*gatherer).unread)
+		gathering := len(installed[*Sensor](g)) > 0 && !g.sensed.Load()
 		for _, q := range qs {
 			top := whole
 			if q.Own {
@@ -108,4 +102,10 @@ func changes(each func(*runstatus.Status) error) func(*runstatus.Status) error {
 		last = b
 		return each(s)
 	}
+}
+
+func (l *loop) judged(use func(whole, own *topNode) error) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return use(l.g.tops())
 }

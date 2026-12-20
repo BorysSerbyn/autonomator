@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"sync/atomic"
@@ -144,7 +145,7 @@ func (n *automation) define(g *graph) {
 		if def.pingID, unkept = a.pingID(x); unkept != nil {
 			def.checks = append(def.checks, *unkept)
 		}
-		n.swap(x, def.config)
+		n.swap(a, x, def.config)
 	}
 	n.def.Store(def)
 }
@@ -161,6 +162,7 @@ type automation struct {
 	catchingUp atomic.Pointer[runstatus.CatchingUp]
 	gaps       atomic.Pointer[openGaps]
 	marks      atomic.Pointer[gapMarks]
+	heard      atomic.Pointer[clock.Marks]
 	unpriced   atomic.Pointer[string]
 	offered    atomic.Pointer[offeredTools]
 	waiting    notes
@@ -179,7 +181,7 @@ type automationDef struct {
 
 func (g *graph) newAutomation(name string) *automation {
 	n := &automation{name: name, hook: &Hook{Name: name}, clock: &g.clock().state}
-	n.catchesUp = newStateReactor("catch up "+name, n)
+	n.catchesUp = g.stateReactor("catch up "+name, n)
 	return n
 }
 
@@ -208,10 +210,24 @@ type automationAction struct {
 	c RunConfig
 }
 
-func (n *automation) swap(x *Automation, c RunConfig) {
+var runAutomation func(act *automationAction, ctx context.Context, a *App, d dispatch.Due) error
+
+func triggerOf(x *Automation, c RunConfig) Trigger {
+	switch {
+	case x.On != nil:
+		return Trigger{Stream: x.On.Stream, Event: x.On.Type}
+	case c.Schedule != "":
+		return Trigger{Stream: theClock, Event: string(c.Schedule)}
+	}
+	return Trigger{}
+}
+
+func (n *automation) swap(a *App, x *Automation, c RunConfig) {
 	act := &automationAction{n: n, x: x, c: c}
 	n.action.Store(act)
-	n.hook.swap(Trigger{On: x.On, Trigger: c.Trigger}, act, c.Queued)
+	n.hook.swap(triggerOf(x, c), func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
+		return runAutomation(act, ctx, a, d)
+	})
 }
 
 func (n *automation) ownProblems() []problem.Problem {
@@ -256,19 +272,23 @@ type savedAutomation struct {
 	Unpriced string                       `json:"unpriced,omitempty"`
 	Gaps     *openGaps                    `json:"gaps,omitempty"`
 	Waiting  []notifications.Notification `json:"waiting,omitempty"`
+	Clock    *clock.Marks                 `json:"clock,omitempty"`
 	gapMarks
 }
 
 func (n *automation) saved() any {
 	v := savedAutomation{savedInstallation: savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}, Gaps: n.gaps.Load(), gapMarks: n.marked(),
 		Waiting: n.waiting.read().Notifications}
+	if m := n.heard.Load(); m != nil && *m != (clock.Marks{}) {
+		v.Clock = m
+	}
 	if last := n.hook.LastRun(); last != nil {
 		v.Runs = &runstatus.Ran{LastRun: last}
 	}
 	if model := n.unpriced.Load(); model != nil {
 		v.Unpriced = *model
 	}
-	if v.Trust == nil && v.Runs == nil && v.Unpriced == "" && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 && v.Gaps == nil && len(v.Waiting) == 0 {
+	if v.Trust == nil && v.Runs == nil && v.Unpriced == "" && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 && v.Gaps == nil && len(v.Waiting) == 0 && v.Clock == nil {
 		return nil
 	}
 	return v
@@ -279,6 +299,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.trusted.Store(v.Trust)
 	n.pausedPastRate.Store(v.PausedPastRate)
 	n.marks.Store(&v.gapMarks)
+	n.heard.Store(v.Clock)
 	n.gaps.Store(v.Gaps)
 	n.unpriced.Store(&v.Unpriced)
 	n.waiting.p.Store(&notifications.File{Notifications: v.Waiting})
@@ -290,8 +311,11 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (n *automation) Name() string       { return n.name }
-func (*automation) Kind() runstatus.Kind { return runstatus.KindAutomation }
+func (n *automation) Name() string { return n.name }
+
+const automationKey = "automation:"
+
+func (n *automation) Key() string { return automationKey + n.name }
 
 func (n *automation) Target() runstatus.Target {
 	t, e := runstatus.Target{Hook: n.name}, n.entry()
@@ -445,4 +469,34 @@ func (g *graph) automationNamed(name string) (*automation, error) {
 		return nil, fmt.Errorf("%s doesn't run", name)
 	}
 	return x, nil
+}
+
+func (g *graph) marks(h *Hook) clock.Marks {
+	if x, ok := known(g, &automation{name: h.Name}); ok && x.hook == h {
+		if m := x.heard.Load(); m != nil {
+			return *m
+		}
+	}
+	return clock.Marks{}
+}
+
+func (g *graph) mark(name string, m clock.Marks) error {
+	if x, ok := known(g, &automation{name: name}); ok {
+		x.heard.Store(&m)
+		return nil
+	}
+	return g.edit((&automation{name: name}).Key(), func(raw json.RawMessage) (json.RawMessage, error) {
+		entry := map[string]json.RawMessage{}
+		if len(raw) > 0 && string(raw) != "null" {
+			if err := json.Unmarshal(raw, &entry); err != nil {
+				return nil, err
+			}
+		}
+		marks, err := json.Marshal(m)
+		if err != nil {
+			return nil, err
+		}
+		entry["clock"] = marks
+		return json.Marshal(entry)
+	})
 }

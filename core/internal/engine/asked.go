@@ -55,20 +55,18 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	asked := time.Now()
 	catching := x.catchingUp.Load() != nil
 	if catching {
-		if err := p.a.graph.apply(&catchingUp{Name: name}); err != nil {
+		if err := p.a.graph.loop.apply(&catchingUp{Name: name}); err != nil {
 			return Stopped{}, err
 		}
 	}
-	x.catchesUp.stop(ErrStopped)
+	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
+	defer cancel()
+	p.disp.Stop(ctx, x.catchesUp.Name, ErrStopped)
 	waiting := p.drop(name, stoppedWhileWaiting) > 0
-	running := x.hook.stop(ErrStopped)
+	running := p.disp.Stop(ctx, name, ErrStopped)
 	if !waiting && !running && !catching {
 		return Stopped{}, errors.New(name + " isn't running")
 	}
-	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
-	defer cancel()
-	x.hook.idle(ctx)
-	x.catchesUp.idle(ctx)
 	if ctx.Err() != nil {
 		return Stopped{}, errors.New("asked the run to stop, but it hasn't ended")
 	}
@@ -181,10 +179,8 @@ func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 type usageAct struct{}
 
 func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	h := d.live.hook(checkingUsage)
-	d.pl.runNowAndWait(ctx, h)
-	if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		return nil, errors.New(run.Reason)
+	if err := d.pl.runNowAndWait(ctx, d.live.hook(checkingUsage)); err != nil {
+		return nil, err
 	}
 	if r := d.live.backend().usage.Load(); r != nil {
 		return *r, nil
@@ -206,8 +202,7 @@ func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Ti
 			}
 		}
 	}
-	d.pl.askNowAndWait(ctx, d.live.hook(checkingMCPServers), names)
-	d.pl.runNowAndWait(ctx, d.live.hook(offeringTools))
+	_ = d.pl.askNowAndWait(ctx, d.live.hook(checkingMCPServers), names)
 	return since, unopened
 }
 

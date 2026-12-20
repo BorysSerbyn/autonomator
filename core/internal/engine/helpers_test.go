@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -25,13 +28,18 @@ func testApp(t testing.TB) *App {
 
 func ownState(a *App) {
 	a.OwnState()
-	a.graph.onEachChange(nil, nil, (&daemon{live: a.graph}).act)
+	a.graph.loop.onEachChange(nil, nil, (&daemon{live: a.graph}).act)
 }
 
 func restarted(a *App) {
 	owned.Delete(a.Layout.Data())
 	a.graph = nil
 	ownState(a)
+}
+
+func sensedNow(a *App, read sense) error {
+	ms, err := read(context.Background(), a, dispatch.Due{})
+	return errors.Join(err, a.graph.loop.apply(ms...))
 }
 
 func ok[T any](v T, err error) func(testing.TB) T {

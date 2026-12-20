@@ -103,7 +103,7 @@ type LegendKind struct {
 }
 
 type GraphKind struct {
-	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=eye,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=circle" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
+	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=search,enum=gear,enum=wrench,enum=bell,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=circle" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
 	Title string `json:"title" desc:"Title names the kind (\"Routine\", \"Sign-in\")."`
 }
 
@@ -140,28 +140,8 @@ var Details = []Detail{DetailLine, DetailProblems, DetailAll, DetailGraph}
 
 func (d Detail) Nodes() bool { return d == DetailAll || d == DetailGraph }
 
-type Kind string
-
-const (
-	KindCore          Kind = "core"
-	KindAutomation    Kind = "automation"
-	KindStream        Kind = "stream"
-	KindGatherer      Kind = "gatherer"
-	KindStatusReactor Kind = "reactor"
-	KindSignIn        Kind = "sign-in"
-	KindPlugin        Kind = "plugin"
-	KindPermission    Kind = "permission"
-	KindApp           Kind = "app"
-	KindRemote        Kind = "remote"
-	Kindless          Kind = ""
-)
-
-var Kinds = []Kind{KindCore, KindAutomation, KindStream, KindGatherer, KindStatusReactor, KindSignIn, KindPlugin,
-	KindPermission, KindApp, KindRemote, Kindless}
-
 type Node struct {
 	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"inbox\")."`
-	Kind     Kind     `json:"kind,omitempty" jsonschema:"enum=core,enum=automation,enum=stream,enum=gatherer,enum=reactor,enum=sign-in,enum=plugin,enum=permission,enum=app,enum=remote" desc:"Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds) or remote; absent for a node of no kind, a part of the app\nitself (its backend, its inbox, its data folder)."`
 	Name     string   `json:"name"`
 	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it; for a remote's\nautomation, added with detail graph, its entry's, which counts what it\nneeds."`
 	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`

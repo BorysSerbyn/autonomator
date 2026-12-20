@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,7 +116,7 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 
 func folderProblem(t *testing.T, a *App, text string) *runstatus.Reason {
 	t.Helper()
-	if err := readDataFolder(context.Background(), a); err != nil {
+	if err := sensedNow(a, readDataFolder); err != nil {
 		t.Fatal(err)
 	}
 	return problemSaying(judgedStatus(t, a, time.Now()).Reasons, text)

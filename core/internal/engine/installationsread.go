@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -30,7 +28,7 @@ func (g *graph) reached() map[string]bool {
 		heads = append(heads, n.edges()...)
 	}
 	for _, n := range needsOf(heads) {
-		out[statustree.Key(n.to)] = true
+		out[n.to.Key()] = true
 	}
 	return out
 }
@@ -73,12 +71,12 @@ func (g *graph) installedOwner(name string) owner {
 	return nil
 }
 
-func (g *graph) changed(ctx context.Context) error {
-	g.judging.Lock()
-	told := g.told
-	g.judging.Unlock()
+func (l *loop) changed(ctx context.Context) error {
+	l.mu.Lock()
+	told := l.told
+	l.mu.Unlock()
 	if told == nil {
-		return g.reload()
+		return l.g.reload()
 	}
 	return told(ctx)
 }

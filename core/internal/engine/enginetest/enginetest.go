@@ -2,6 +2,7 @@ package enginetest
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -213,7 +214,16 @@ func WritePrompt(t *testing.T, storeDir, name, src string) string {
 
 func Start(t *testing.T, a *engine.App, name string) chan error {
 	t.Helper()
-	return RunNamed(t, a, name, engine.RunOptions{})
+	x, err := a.Runnable(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.Run(context.Background(), x, engine.RunOptions{})
+		done <- err
+	}()
+	return done
 }
 
 func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bool) programs.Program {
@@ -229,15 +239,10 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	return *addFrom(t, a, name, path, trusted).Program
 }
 
-func RunNamed(t *testing.T, a *engine.App, name string, o engine.RunOptions) chan error {
-	t.Helper()
-	x, err := a.Runnable(name)
-	if err != nil {
-		t.Fatal(err)
-	}
+func RunByDaemon(a *engine.App, name string) chan error {
 	done := make(chan error, 1)
 	go func() {
-		_, err := a.Run(context.Background(), x, o)
+		_, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: name}, io.Discard)
 		done <- err
 	}()
 	return done

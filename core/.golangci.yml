@@ -9,9 +9,9 @@ linters:
   settings:
     depguard:
       rules:
-        reactors:
+        reporters:
           files:
-            - "**/internal/engine/internal/reactors/*.go"
+            - "**/internal/engine/internal/reporters/*.go"
           list-mode: strict
           allow:
             - fmt

@@ -31,7 +31,7 @@ func ptr[F, V any](in *F, f func(F) V) *V {
 	return &v
 }
 
-func actions(in engine.Actions) Actions                          { return each(in, action) }
+func actions(in engine.Offers) Actions                           { return each(in, action) }
 func streamEvents(in []engine.StreamEventFacts) []StreamEvent    { return each(in, streamEvent) }
 func dependencyRows(in []engine.DependencyFacts) []DependencyRow { return each(in, dependencyRow) }
 

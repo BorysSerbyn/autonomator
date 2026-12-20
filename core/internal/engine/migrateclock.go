@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -50,7 +49,7 @@ func clockInState(a *App, _ secrets.Store) error {
 	marks := map[string]clock.Marks{}
 	for hook := range old.Routines {
 		m := marks[hook]
-		m.Handled, m.Expected, m.Heard = at(hook, "schedule"), at(hook, "expected"), at(hook, "heard")
+		m.Expected, m.Heard = at(hook, "expected"), at(hook, "heard")
 		marks[hook] = m
 	}
 	for hook, l := range old.On {
@@ -58,7 +57,7 @@ func clockInState(a *App, _ secrets.Store) error {
 		m.Listening = l
 		marks[hook] = m
 	}
-	edits := []error{g.edit(statustree.Key(&clockStream{}), func(json.RawMessage) (json.RawMessage, error) {
+	edits := []error{g.edit((&clockStream{}).Key(), func(json.RawMessage) (json.RawMessage, error) {
 		return json.Marshal(clock.State{Ticked: old.Ticked, Back: old.Back})
 	})}
 	for hook, m := range marks {

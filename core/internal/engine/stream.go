@@ -106,7 +106,9 @@ func (s *Stream) Name() string             { return s.name }
 func (s *Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
 func (s *Stream) Named() said.Text         { return said.T("its stream " + s.name) }
 
-func (*Stream) Kind() runstatus.Kind { return runstatus.KindStream }
+const streamKey = "stream:"
+
+func (s *Stream) Key() string { return streamKey + s.Name() }
 
 func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true}
@@ -157,6 +159,7 @@ func (s *Stream) describe(a *App, r *DependencyFacts) {
 	r.Stream = &v
 }
 
+func (*Stream) called() string             { return "stream" }
 func (*Stream) outcome() runstatus.Outcome { return "" }
 
 type streamsAsked struct{ Names []string }

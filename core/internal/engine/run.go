@@ -82,7 +82,7 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 		return nil, err
 	}
 	ask := newRunAsk(ctx, o.DryRun, o.Extra, o.Log)
-	n.hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
+	_ = n.hook.action()(ctx, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, func(c Changes) error { return a.graph.loop.submit(nil, c) })
 	return ask.wait(context.Background())
 }
 
@@ -295,7 +295,7 @@ type ranEnded struct {
 	HistoryUnsaved string
 }
 
-func (c *ranEnded) Apply(g *graph) error {
+func (c *ranEnded) apply(g *graph) error {
 	g.runHistory().unsaved.Store(&c.HistoryUnsaved)
 	if c.Spend != nil {
 		g.backend().spend(*c.Spend)
@@ -319,7 +319,7 @@ type ranRun struct {
 	Run  runstatus.Run
 }
 
-func (c *ranRun) Apply(g *graph) error {
+func (c *ranRun) apply(g *graph) error {
 	h, err := g.hookNamed(c.Name)
 	if err == nil {
 		h.last.Store(&c.Run)

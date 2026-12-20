@@ -6,6 +6,7 @@ import (
 	"os"
 	"sync/atomic"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -24,12 +25,13 @@ func (n *loginShell) Problems() []problem.Problem {
 	return nil
 }
 
-func readLoginPath(_ context.Context, a *App) error {
+func readLoginPath(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	why := ""
 	if err := saveLoginPath(a.Layout.LoginPath()); err != nil {
 		why = fmt.Sprintf("%v (keeping %s)", err, os.Getenv("PATH"))
 	}
 	n, _ := known(a.graph, &loginShell{})
-	n.unread.Store(&why)
-	return nil
+	return []Mutation{foundOn(n, &n.unread, why)}, nil
 }
+
+func (n *loginShell) Key() string { return n.Name() }

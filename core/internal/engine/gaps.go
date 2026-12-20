@@ -207,7 +207,7 @@ type dismissedGaps struct {
 	At, Keep    time.Time
 }
 
-func (c *dismissedGaps) Apply(g *graph) error {
+func (c *dismissedGaps) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
 		return err
@@ -231,7 +231,7 @@ type cameDue struct {
 	At   []time.Time
 }
 
-func (c *cameDue) Apply(g *graph) error {
+func (c *cameDue) apply(g *graph) error {
 	return g.changeGaps(c.Name, func(open *gaps.Open) {
 		for _, at := range c.At {
 			open.Due(at, occurrence.StoredClock)

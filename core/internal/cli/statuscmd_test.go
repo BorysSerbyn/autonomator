@@ -75,7 +75,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
 	enginetest.Daemon(t, cfg)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "gatherer", "--show", "reactor", "--show", "kindless")
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "sensor", "--show", "reporter", "--show", "kindless")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {
 		t.Fatalf("status --detail graph: %+v", s)
@@ -120,12 +120,12 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	if len(one.Nodes) != 1 || one.Nodes[0].Drawn.X != one.Graph.IconSize/2 || one.Graph.Width != one.Graph.IconSize {
 		t.Fatalf("a graph of one node: %+v", one)
 	}
-	if all := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); all.Graph != nil || all.Nodes[0].Drawn != nil || all.Nodes[0].Kind != "core" {
+	if all := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); all.Graph != nil || all.Nodes[0].Drawn != nil || all.Nodes[0].Key != "core" {
 		t.Fatalf("status --detail all is drawn: %+v", all)
 	}
 }
 
-func TestTheGraphHidesGatherersAndStatusReactorsUnlessAsked(t *testing.T) {
+func TestTheGraphHidesTheAppsOwnWorkUnlessAsked(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
@@ -139,8 +139,8 @@ func TestTheGraphHidesGatherersAndStatusReactorsUnlessAsked(t *testing.T) {
 			t.Fatalf("%s is drawn, though the legend says its kind is hidden", n.Key)
 		}
 	}
-	gatherer, reactor, permission, head := legend["Gatherer"], legend["Status reactor"], legend["Permission"], legend["Autonomator"]
-	if gatherer.Word != "gatherer" || gatherer.Shown || reactor.Word != "reactor" || reactor.Shown || permission.Word != "permission" || !permission.Shown ||
+	sensor, reporter, permission, head := legend["Sensor"], legend["Reporter"], legend["Permission"], legend["Autonomator"]
+	if sensor.Word != "sensor" || sensor.Shown || reporter.Word != "reporter" || reporter.Shown || permission.Word != "permission" || !permission.Shown ||
 		head.Word != "" || !head.Shown {
 		t.Fatalf("the legend: %+v", s.Graph.Legend)
 	}
