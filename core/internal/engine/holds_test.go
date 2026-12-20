@@ -300,6 +300,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	a := testApp(t)
 	judgingOnChange(t, a)
+	retryingAppsSoon(t)
 	p := photosApp(t, a)
 	touch(t, p.broken)
 	keepAppOpen(a, "photos")
@@ -332,11 +333,13 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", view(), told())
 	}
 
+	time.Sleep(appRetry)
 	keepAppOpen(a, "photos")
 	if starts(p.starts) != 2 || told() != 1 {
 		t.Fatalf("a second failure: %d starts, %d notifications", starts(p.starts), told())
 	}
 	_ = os.Remove(p.broken)
+	time.Sleep(appRetry)
 	keepAppOpen(a, "photos")
 	if v := view(); starts(p.starts) != 3 || !v.Running || len(v.Problems) > 0 {
 		t.Fatalf("not reopened once it could be: %d starts, %+v", starts(p.starts), v)

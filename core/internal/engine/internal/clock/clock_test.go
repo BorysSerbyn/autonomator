@@ -76,6 +76,12 @@ func newHarness(t *testing.T, now string) *harness {
 	return h
 }
 
+func (h *harness) setNow(now time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.now = now
+}
+
 func (h *harness) Tick() error {
 	var hooks []Hook
 	for _, j := range h.jobs {
@@ -239,11 +245,11 @@ func TestBusyRoutinesOccurrenceWaits(t *testing.T) {
 		mu.Unlock()
 		<-release
 	}
-	h.now = at(t, "2026-11-18 08:10")
+	h.setNow(at(t, "2026-11-18 08:10"))
 	_ = h.Tick()
-	h.now = at(t, "2026-11-18 08:20")
+	h.setNow(at(t, "2026-11-18 08:20"))
 	_ = h.Tick()
-	h.now = at(t, "2026-11-18 08:30")
+	h.setNow(at(t, "2026-11-18 08:30"))
 	_ = h.Tick()
 	time.Sleep(50 * time.Millisecond)
 	mu.Lock()
