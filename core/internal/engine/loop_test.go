@@ -121,6 +121,25 @@ func TestAProblemIsToldAgainOnceItsNodeWasDroppedAndCameBackRed(t *testing.T) {
 	}
 }
 
+func TestANoticeTheInboxAlreadyHasChangesNothing(t *testing.T) {
+	g := loaded(testApp(t))
+	probed(g)
+	var sames []bool
+	g.loop.onEachChange(func(_ []string, same bool) func(context.Context) error {
+		sames = append(sames, same)
+		return nil
+	}, nil, nil)
+	n := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, Problem: "probe"}
+	for range 2 {
+		if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{n}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !reflect.DeepEqual(sames, []bool{false, true}) {
+		t.Fatalf("a red told twice changed memory each time: %v", sames)
+	}
+}
+
 func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
