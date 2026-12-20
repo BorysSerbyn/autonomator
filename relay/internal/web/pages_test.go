@@ -335,7 +335,7 @@ func TestGraph(t *testing.T) {
 	c.fake.Set(func(s *fakeserve.Serve) {
 		s.Answers["status"] = json.RawMessage(strings.ReplaceAll(string(s.Answers["status"]), `"lock"`, `"a kind drawn since"`))
 	})
-	if page := body(c.do("GET", "/cores/homelab/graph", "", c.cookie)); !strings.Contains(page, "#fallback\"/></svg>Permission") {
+	if page := body(c.do("GET", "/cores/homelab/graph", "", c.cookie)); !strings.Contains(page, "#circle\"/></svg>Permission") {
 		t.Errorf("an icon the relay has no picture for: %s", page)
 	}
 	c.fake.Set(func(s *fakeserve.Serve) {
