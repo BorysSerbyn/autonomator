@@ -155,15 +155,14 @@ type automation struct {
 	def  atomic.Pointer[automationDef]
 	links
 	installationState
-	hook      *Hook
-	catchesUp *Hook
-	gaps      gaps.Log
-	action    atomic.Pointer[automationAction]
-	limit     atomic.Pointer[dispatch.Limiter]
-	heard     atomic.Pointer[clock.Marks]
-	offered   atomic.Pointer[offeredTools]
-	clock     *atomic.Pointer[clock.State]
-	inbox     *inbox
+	hook     *Hook
+	gaps     gaps.Log
+	caughtUp atomic.Pointer[runstatus.CaughtUp]
+	action   atomic.Pointer[automationAction]
+	heard    atomic.Pointer[clock.Marks]
+	offered  atomic.Pointer[offeredTools]
+	clock    *atomic.Pointer[clock.State]
+	inbox    *inbox
 }
 
 type automationDef struct {
@@ -185,12 +184,8 @@ func (g *graph) newAutomation(name string) *automation {
 	if err != nil {
 		logf("%s: its gaps can't all be read: %v", name, err)
 	}
-	n := &automation{name: name, hook: &Hook{Name: name, runs: runs}, gaps: open, clock: &g.clock().state, inbox: g.inbox()}
-	n.catchesUp = g.stateReactor("catch up "+name, n)
-	return n
+	return &automation{name: name, hook: &Hook{Name: name, runs: runs}, gaps: open, clock: &g.clock().state, inbox: g.inbox()}
 }
-
-func (n *automation) ownHooks() []*Hook { return []*Hook{n.catchesUp} }
 
 func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
 
@@ -213,8 +208,6 @@ type automationAction struct {
 	c RunConfig
 }
 
-var runAutomation func(act *automationAction, ctx context.Context, a *App, d dispatch.Due) error
-
 func triggerOf(x *Automation, c RunConfig) Trigger {
 	switch {
 	case x.On != nil:
@@ -228,8 +221,8 @@ func triggerOf(x *Automation, c RunConfig) Trigger {
 func (n *automation) swap(a *App, x *Automation, c RunConfig) {
 	act := &automationAction{n: n, x: x, c: c}
 	n.action.Store(act)
-	n.hook.swap(triggerOf(x, c), func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
-		return runAutomation(act, ctx, a, d)
+	n.hook.swap(triggerOf(x, c), func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
+		return carryOut(ctx, a, d, submit)
 	})
 }
 
@@ -261,7 +254,7 @@ func (n *automation) entry() runstatus.Entry {
 }
 
 func (n *automation) runs() runstatus.Ran {
-	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: n.gaps.CatchingUp()}
+	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: n.gaps.CatchingUp(), CaughtUp: n.caughtUp.Load()}
 	if open := n.openGaps(time.Now()); len(open) > 0 {
 		oldest := open[0]
 		r.Gaps, r.OldestGap = len(open), &oldest
@@ -355,10 +348,6 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 	}
 	if e.Gaps > 0 && e.OldestGap != nil {
 		out = append(out, problem.Problem{What: said.T(e.Name + ": " + gapsText(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
-			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
-	}
-	if run := n.catchesUp.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		out = append(out, problem.Problem{What: said.T(e.Name + "'s catch-up failed: " + run.Reason), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
 	}
 	if ran, ok := n.hook.runs.Newest(func(e history.Entry) bool { return e.Result != nil }); ok && ran.Unpriced != "" {

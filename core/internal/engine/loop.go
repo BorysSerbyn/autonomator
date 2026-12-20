@@ -10,6 +10,10 @@ func (l *loop) submit(flow *Flow, c Changes) error {
 	if err := flow.allows(c); err != nil {
 		return err
 	}
+	return l.take(c)
+}
+
+func (l *loop) take(c Changes) error {
 	ms := c.Mutations
 	var lines []string
 	for _, n := range c.Notifications {

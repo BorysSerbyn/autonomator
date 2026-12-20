@@ -73,7 +73,6 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		_, err := d.changed(ctx)
 		return err
 	}, d.act)
-	d.pl.heardChanges(ctx, live.catchingUp())
 	d.readLocally(ctx, readingLoginPath, checkingPermissions)
 	asked.daemon = d
 	go d.readEverything(ctx)
@@ -199,7 +198,7 @@ func (a *App) recordInterrupted() {
 			if run.For != nil {
 				run.Occurrence = occurrence.Key(*run.For)
 			}
-			fileRun(a, history.Entry{Run: run}, nil)
+			fileRun(a, history.Entry{Run: run})
 		}
 	}
 }

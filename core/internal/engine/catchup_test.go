@@ -4,8 +4,10 @@ package engine
 
 import (
 	"context"
-	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,28 +31,19 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	return occ
 }
 
-func catchUpHere(ctx context.Context, a *App, x *Automation, run func(ctx context.Context, occ occurrence.Actual) error) (CaughtUp, error) {
-	n, err := a.graph.automationNamed(x.Name())
-	if err != nil {
-		return CaughtUp{}, err
+func caughtUpBy(t *testing.T, a *App, name string) *runstatus.CaughtUp {
+	t.Helper()
+	startDaemon(t, a, name)
+	if err := a.StartCatchUp(context.Background(), name, nil); err != nil {
+		t.Fatal(err)
 	}
-	if err := a.change(&catchUpRequested{Name: x.Name(), At: time.Now()}); err != nil {
-		return CaughtUp{}, err
-	}
-	return n.caughtUp(ctx, a, func(ctx context.Context, g runstatus.Gap) error {
-		occ, err := x.trigger.recall(a, x.Name(), g)
-		if err != nil {
-			return err
-		}
-		return run(ctx, occ)
-	}), nil
-}
-
-func runHere(a *App, x *Automation) func(ctx context.Context, occ occurrence.Actual) error {
-	return func(ctx context.Context, occ occurrence.Actual) error {
-		_, err := a.Run(ctx, x, RunOptions{Occurrence: occ})
-		return err
-	}
+	var c *runstatus.CaughtUp
+	waitUntil(t, "the catch-up ended", func() bool {
+		h := statusHook(a, name)
+		c = h.CaughtUp
+		return h != nil && h.CatchingUp == nil && c != nil
+	})
+	return c
 }
 
 func notificationsOf(t *testing.T, a *App) []notifications.Notification {
@@ -83,12 +76,8 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		t.Fatalf("before: %+v", e)
 	}
 	told := len(notificationsOf(t, a))
-	was := turnPoll
-	turnPoll = time.Millisecond
-	t.Cleanup(func() { turnPoll = was })
-	res, err := catchUpHere(context.Background(), a, x, runHere(a, x))
-	if err != nil || res.Done != 1 || res.Failed != 1 {
-		t.Fatalf("%+v %v", res, err)
+	if res := caughtUpBy(t, a, "notes"); res.Done != 1 || res.Failed != 1 {
+		t.Fatalf("%+v", res)
 	}
 	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1", "m2"}) {
 		t.Fatalf("replayed %v", got)
@@ -106,7 +95,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		t.Fatalf("after: %+v", e)
 	}
 	for _, n := range notificationsOf(t, a)[told:] {
-		if n.Source == notifications.SourceSystem && !n.Gaps {
+		if n.Hook == "notes" && !n.Gaps {
 			t.Fatalf("a failed catch-up notified: %+v", n)
 		}
 	}
@@ -165,58 +154,36 @@ func TestBackfill(t *testing.T) {
 
 func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	a := testApp(t)
-	x := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
+	addOnEvents(t, a, "timesheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n",
+		"echo \"$PA_TRIGGER $PA_FOR\" >> ran\n[ $(( $(wc -l < ran) % 3 )) -ne 0 ]\n")
+	x, err := a.Runnable("timesheet")
+	if err != nil {
+		t.Fatal(err)
+	}
 	occ := hourlyGaps(t, a, "timesheet", 23)
 	if take, left, err := a.CatchUpPlan(x, nil, time.Now()); err != nil || len(take) != 20 || left != 3 || take[0].Occurrence != occ[0] {
 		t.Fatalf("plan: %d %d %v", len(take), left, err)
 	}
-	recordRan(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
-	calls := 0
-	ctx, stop := context.WithCancelCause(context.Background())
-	res, err := catchUpHere(ctx, a, x, func(ctx context.Context, o occurrence.Actual) error {
-		calls++
-		if entryOf(t, a, "timesheet").CatchingUp == nil {
-			t.Error("run status doesn't show the catch-up")
-		}
-		if o.Key() == occ[1] {
-			stop(ErrStopped)
-		}
-		return context.Cause(ctx)
-	})
-	if err != nil || !res.Stopped || res.Done != 1 || res.Left != 19 || calls != 2 {
-		t.Fatalf("result %+v after %d runs: %v", res, calls, err)
-	}
-	if ns := notificationsOf(t, a); len(ns) != 1 || ns[0].Title != "timesheet: Stopped: caught up 1 of 20, 19 not run" {
-		t.Fatalf("notifications: %+v", ns)
-	}
-	if gaps, _ := a.Gaps(x, time.Now()); len(gaps) != 23 {
-		t.Fatalf("the stopped and unrun aren't gaps: %d", len(gaps))
-	}
-
-	var ran []string
-	res, err = catchUpHere(context.Background(), a, x, func(_ context.Context, o occurrence.Actual) error {
-		if o.Origin() != occurrence.CatchUp {
-			t.Errorf("not a catch-up as of its time: %+v", o)
-		}
-		ran = append(ran, o.Key())
-		if len(ran)%3 == 0 {
-			return errors.New("failed")
-		}
-		return nil
-	})
-	if err != nil || !slices.Equal(ran, occ[:20]) {
-		t.Fatalf("ran %v, want the oldest 20: %v", ran, err)
-	}
-	if res.Taken != 20 || res.Done+res.Failed != 20 || res.Failed == 0 || res.Left != 0 || res.Stopped {
+	res := caughtUpBy(t, a, "timesheet")
+	if res.Done != 14 || res.Failed != 6 || res.Left != 0 || res.Stopped {
 		t.Fatalf("result: %+v", res)
 	}
-	ns := notificationsOf(t, a)
-	if n := ns[len(ns)-1]; len(ns) != 2 || !n.Gaps || n.Hook != "timesheet" || n.Source != notifications.SourceSystem || n.Title != "timesheet: Caught up 14 of 20; 6 failed" {
-		t.Fatalf("notifications: %+v", ns)
+	b, _ := os.ReadFile(filepath.Join(dataOf(a, "timesheet"), "ran"))
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	for i, line := range lines {
+		origin, at, _ := strings.Cut(line, " ")
+		got, _ := time.Parse(time.RFC3339, at)
+		if want, _ := time.Parse(time.RFC3339, occ[i]); origin != occurrence.CatchUp || !got.Equal(want) {
+			t.Fatalf("run %d was %q, want the catch-up of %s", i, line, occ[i])
+		}
 	}
-	if e := entryOf(t, a, "timesheet"); e.CatchingUp != nil {
-		t.Fatalf("still catching up: %+v", e.CatchingUp)
+	if len(lines) != 20 {
+		t.Fatalf("ran %d, want the oldest 20", len(lines))
 	}
+	waitUntil(t, "it's told", func() bool {
+		ns := notificationsOf(t, a)
+		return len(ns) == 1 && ns[0].Gaps && ns[0].Hook == "timesheet" && ns[0].Source == notifications.SourceSystem && ns[0].Title == "timesheet: Caught up 14 of 20; 6 failed"
+	})
 }
 
 func TestTheDaemonCatchesUpUntilStopped(t *testing.T) {

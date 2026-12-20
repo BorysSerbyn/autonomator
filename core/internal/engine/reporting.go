@@ -32,6 +32,15 @@ func (g *graph) holdReporters(definitions) {
 		}
 		return out
 	}))
+	tells := newReporter("tell how catch-ups ended", func(c statusChange) []Notification {
+		var out []Notification
+		for _, n := range reporters.CaughtUp(c.Was, c.Is) {
+			out = append(out, Notification{Notification: n})
+		}
+		return out
+	})
+	tells.every = true
+	g.hold(tells)
 }
 
 type statusChange struct {
@@ -40,7 +49,7 @@ type statusChange struct {
 }
 
 func newReporter(name string, report func(statusChange) []Notification) *Reporter {
-	return &Reporter{component{newHook(name, onStream(watchingTheStatus), func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
+	return &Reporter{component: component{newHook(name, onStream(watchingTheStatus), func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
 		for _, ev := range d.Occurrence.Observed() {
 			var heard statusChange
 			raw, err := json.Marshal(ev.Data)

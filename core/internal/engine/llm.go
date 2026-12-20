@@ -22,7 +22,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -373,7 +372,9 @@ func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResu
 	if saveSession && !llm.PicksSessionID(backend) {
 		sessionID = newSessionID()
 	}
-	rc.note(func(run *runstatus.Run) { run.Backend, run.SessionID = backend.Name(), sessionID })
+	if err := rc.note(backend.Name(), sessionID); err != nil {
+		return res, err
+	}
 	if cfg.WorkFolder != cfg.Folder {
 		if err := os.MkdirAll(cfg.WorkFolder, 0o700); err != nil {
 			return res, err
@@ -395,7 +396,9 @@ func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResu
 		logTo(rc.log, "the computer slept during the run (%v); running it again", err)
 		if saveSession && !llm.PicksSessionID(backend) {
 			sessionID = newSessionID()
-			rc.note(func(run *runstatus.Run) { run.SessionID = sessionID })
+			if err := rc.note("", sessionID); err != nil {
+				return res, err
+			}
 		}
 		out, err = attempt()
 	}
@@ -406,7 +409,7 @@ func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResu
 		}
 	}
 	if out != nil && out.SessionID != "" {
-		rc.note(func(run *runstatus.Run) { run.SessionID = out.SessionID })
+		err = errors.Join(err, rc.note("", out.SessionID))
 	}
 	res.Agent = out
 	if out != nil {

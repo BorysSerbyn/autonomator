@@ -23,7 +23,7 @@ type Due struct {
 	Batch      bool
 	Newest     bool
 	QueuedAt   *time.Time
-	Asked      any
+	Run        any
 	submitted  time.Time
 	awaited    []chan error
 }
