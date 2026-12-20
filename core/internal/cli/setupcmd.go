@@ -55,15 +55,15 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
 	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), w, cmd.ErrOrStderr(), args...) }
-	ps, err := a.Setup()
-	if err != nil {
+	if _, err := a.Setup(); err != nil {
 		return err
 	}
 	fmt.Fprintln(w, "Model backend")
 	if err := setupBackend(cmd, a, p, self); err != nil || backendOnly {
 		return err
 	}
-	if ps, err = a.Setup(); err != nil {
+	ps, err := a.Setup()
+	if err != nil {
 		return err
 	}
 	for _, sp := range views.Setup(ps).Problems {
