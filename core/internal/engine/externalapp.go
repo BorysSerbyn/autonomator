@@ -279,11 +279,9 @@ func (c *appRead) changed(g *graph) []statustree.Node {
 	return []statustree.Node{g.externalApp(c.Name)}
 }
 
-func newExternalApp(name string) *ExternalApp {
-	e := &ExternalApp{name: name}
-	e.keeping = newStateReactor("keep "+name+" open", e)
-	return e
-}
+func newExternalApp(name string) *ExternalApp { return &ExternalApp{name: name} }
+
+func (e *ExternalApp) reactIn(g *graph) { e.keeping = g.stateReactor("keep "+e.name+" open", e) }
 
 func (e *ExternalApp) ownHooks() []*Hook { return []*Hook{e.keeping} }
 

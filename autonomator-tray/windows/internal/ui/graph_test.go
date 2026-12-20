@@ -171,7 +171,7 @@ func middle(a, b fyne.Position) fyne.Position { return fyne.NewPos((a.X+b.X)/2, 
 
 func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	meet, cal, clock := s.node("Hook · meet"), s.node("Stream · cal"), s.node("Gatherer · read the clock")
+	meet, cal, clock := s.node("Hook · meet"), s.node("Stream · cal"), s.node("Sensor · read the wakes")
 	edge := middle(meet, cal)
 	before := map[fyne.Position]color.NRGBA{edge: s.pixel(edge), cal: s.pixel(cal), clock: s.pixel(clock)}
 	if slices.Contains(s.texts(), "Waiting for events") {
@@ -182,7 +182,7 @@ func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) 
 		t.Fatalf("pointing at meet shows %q", got)
 	}
 	if s.pixel(edge) == before[edge] || s.pixel(cal) != before[cal] || s.pixel(clock) == before[clock] {
-		t.Fatal("pointing at meet doesn't light its edge down to cal, or fades cal, or leaves an unrelated gatherer as it was")
+		t.Fatal("pointing at meet doesn't light its edge down to cal, or fades cal, or leaves an unrelated sensor as it was")
 	}
 	s.point(fyne.Position{})
 	if s.pixel(edge) != before[edge] || s.pixel(clock) != before[clock] || slices.Contains(s.texts(), "Waiting for events") {
@@ -192,28 +192,28 @@ func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) 
 
 func TestPointingAtAKindInTheLegendFadesTheOthers(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	meet, clock := s.node("Hook · meet"), s.node("Gatherer · read the clock")
+	meet, clock := s.node("Hook · meet"), s.node("Sensor · read the wakes")
 	was := []color.NRGBA{s.pixel(meet), s.pixel(clock)}
 	s.point(s.text("Hook"))
 	if s.pixel(meet) != was[0] || s.pixel(clock) == was[1] {
-		t.Fatal("pointing at Hook in the legend doesn't fade the gatherers and only them")
+		t.Fatal("pointing at Hook in the legend doesn't fade the sensors and only them")
 	}
 }
 
 func TestPressingAKindInTheLegendHidesOrShowsIt(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	reactor := s.text("Status reactor")
+	reporter := s.text("Reporter")
 	for _, o := range s.shown() {
-		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "Status reactor" && txt.Color != theme.Color(theme.ColorNameDisabled) {
+		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "Reporter" && txt.Color != theme.Color(theme.ColorNameDisabled) {
 			t.Fatal("a hidden kind isn't greyed in the legend")
 		}
 	}
-	test.TapCanvas(s.w.Canvas(), s.text("Gatherer"))
-	test.TapCanvas(s.w.Canvas(), reactor)
-	test.TapCanvas(s.w.Canvas(), s.text("Gatherer"))
-	want := []string{"--detail graph", "--detail graph --hide gatherer", "--detail graph --hide gatherer --show reactor", "--detail graph --show gatherer --show reactor"}
+	test.TapCanvas(s.w.Canvas(), s.text("Sensor"))
+	test.TapCanvas(s.w.Canvas(), reporter)
+	test.TapCanvas(s.w.Canvas(), s.text("Sensor"))
+	want := []string{"--detail graph", "--detail graph --hide sensor", "--detail graph --show reporter --hide sensor", "--detail graph --show reporter --show sensor"}
 	if !slices.Equal(s.asked, want) {
-		t.Fatalf("pressing Gatherer, Status reactor and Gatherer again asks for %q", s.asked)
+		t.Fatalf("pressing Sensor, Reporter and Sensor again asks for %q", s.asked)
 	}
 }
 

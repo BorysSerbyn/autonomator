@@ -259,14 +259,14 @@ func sayAll(ts []said.Text) []string {
 
 func gatherPermissions(t *testing.T, a *App) {
 	t.Helper()
-	_ = checkPermissions(context.Background(), a)
+	_ = sensedNow(a, checkPermissions)
 }
 
 func TestTheAppsNotificationsNeedTheirPermissionWhileTheyreOn(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
 	for config, needed := range map[string]bool{"": true, "settings:\n  " + failureNotificationsSetting + ": false\n": false} {
 		a := permApp(t, config)
-		_ = checkPermissions(context.Background(), a.graph.reacting(nil).app)
+		_ = sensedNow(a, checkPermissions)
 		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "Notifications permission")
 		if needed != (r != nil && r.Setup) {
 			t.Fatalf("with %q: %+v", config, r)

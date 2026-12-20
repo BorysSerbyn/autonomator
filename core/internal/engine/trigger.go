@@ -19,7 +19,7 @@ import (
 
 type trigger interface {
 	called(action string) string
-	actions(as *Actions, name string, run, dry bool)
+	actions(as *Offers, name string, run, dry bool)
 	config(vals settings.Values, key func(string) string) (occurrence.Trigger, error)
 	approval() *trust.Trigger
 	problems(a *App) []problem.Problem
@@ -37,7 +37,7 @@ type onSchedule struct{}
 
 func (onSchedule) called(action string) string { return "a " + action }
 
-func (onSchedule) actions(as *Actions, name string, run, dry bool) {
+func (onSchedule) actions(as *Offers, name string, run, dry bool) {
 	if run {
 		as.add("run", "", name)
 	}
@@ -103,7 +103,7 @@ type onEvents struct {
 
 func (t *onEvents) called(action string) string { return "a " + action + " on events" }
 
-func (t *onEvents) actions(as *Actions, name string, run, dry bool) {
+func (t *onEvents) actions(as *Offers, name string, run, dry bool) {
 	if run {
 		as.add("fire", Hooks.Name(), name)
 	}

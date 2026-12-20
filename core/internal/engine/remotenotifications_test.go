@@ -196,7 +196,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 
 	reset := notify(t, there, "reset", true, time.Now())
 	waitUntil(t, "one to lose", mirrors(t, here, there))
-	if err := there.graph.apply(changing(func(g *graph) error {
+	if err := there.graph.loop.apply(changing(func(g *graph) error {
 		for _, n := range g.allNotes() {
 			_ = n.change(func(f *notifications.File) error {
 				f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.ID == reset.ID })

@@ -209,7 +209,7 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 }
 
 func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) error {
-	return a.graph.apply(changing(func(g *graph) error {
+	return a.graph.loop.apply(changing(func(g *graph) error {
 		n := g.remoteNode(f.Name)
 		if n == nil {
 			return errors.New("no remote " + f.Name)

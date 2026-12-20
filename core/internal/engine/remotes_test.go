@@ -30,9 +30,10 @@ func TestAuthorizedKeys(t *testing.T) {
 	}
 }
 
-func hearOn(n *remoteNode, a *App, evs ...occurrence.Observed) {
-	d := dispatch.Due{Occurrence: occurrence.Of(n.hook.Name, occurrence.OnEvent, evs...)}
-	n.hook.run(context.Background(), a, d, func(run runstatus.Run) { n.hook.last.Store(&run) })
+func hearOn(g *graph, n *remoteNode, evs ...occurrence.Observed) {
+	reach, _ := known(g, &Sensor{component{hook: &Hook{Name: reachingPrefix + n.name}}})
+	d := dispatch.Due{Occurrence: occurrence.Of(reach.Name(), occurrence.OnEvent, evs...)}
+	_, _ = g.runOwn(context.Background(), reach, reach.hook, d)
 }
 
 func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
@@ -51,7 +52,7 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
 		_ = json.Unmarshal(raw, &data)
-		hearOn(g.remoteNode(name), g.app, occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
+		hearOn(g, g.remoteNode(name), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
 	}
 	heard("homelab", remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
 	heard("pi", remote.Heard{Message: remote.Message{Type: "connected"}})

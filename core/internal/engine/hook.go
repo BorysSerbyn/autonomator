@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"context"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -22,24 +20,21 @@ type Hook struct {
 	parts atomic.Pointer[hookParts]
 	last  atomic.Pointer[runstatus.Run]
 	marks atomic.Pointer[clock.Marks]
-	mu    sync.Mutex
-	halt  context.CancelCauseFunc
-	ended chan struct{}
 }
 
 type hookParts struct {
 	trigger Trigger
-	action  Runner
+	action  Action
 	queued  bool
 }
 
-func newHook(name string, t Trigger, action Runner, queued bool) *Hook {
+func newHook(name string, t Trigger, action Action, queued bool) *Hook {
 	h := &Hook{Name: name}
 	h.swap(t, action, queued)
 	return h
 }
 
-func (h *Hook) swap(t Trigger, action Runner, queued bool) {
+func (h *Hook) swap(t Trigger, action Action, queued bool) {
 	h.parts.Store(&hookParts{trigger: t, action: action, queued: queued})
 }
 
@@ -47,7 +42,7 @@ func (h *Hook) Trigger() Trigger { return h.parts.Load().trigger }
 
 func (h *Hook) Queued() bool { return h.parts.Load().queued }
 
-func (h *Hook) action() Runner { return h.parts.Load().action }
+func (h *Hook) action() Action { return h.parts.Load().action }
 
 func (h *Hook) defined() bool { return h.parts.Load() != nil }
 
@@ -65,68 +60,7 @@ type Trigger struct {
 	occurrence.Trigger
 }
 
-type Runner interface {
-	Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run))
-	Missed(a *App, d dispatch.Due, late time.Duration)
-}
-
 func (h *Hook) LastRun() *runstatus.Run { return h.last.Load() }
-
-func (h *Hook) run(ctx context.Context, a *App, d dispatch.Due, record func(run runstatus.Run)) {
-	ctx, halt := context.WithCancelCause(ctx)
-	defer halt(nil)
-	h.mu.Lock()
-	h.halt = halt
-	h.mu.Unlock()
-	h.action().Run(ctx, a, d, record)
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.halt = nil
-	if h.ended != nil {
-		close(h.ended)
-		h.ended = nil
-	}
-}
-
-func (h *Hook) stop(cause error) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.halt != nil {
-		h.halt(cause)
-	}
-	return h.halt != nil
-}
-
-func (h *Hook) ranSince(ctx context.Context, t time.Time) {
-	h.until(ctx, func() bool {
-		run := h.last.Load()
-		return run != nil && !run.StartedAt.Before(t)
-	})
-}
-
-func (h *Hook) idle(ctx context.Context) {
-	h.until(ctx, func() bool { return h.halt == nil })
-}
-
-func (h *Hook) until(ctx context.Context, done func() bool) {
-	for {
-		h.mu.Lock()
-		if done() {
-			h.mu.Unlock()
-			return
-		}
-		if h.ended == nil {
-			h.ended = make(chan struct{})
-		}
-		ended := h.ended
-		h.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			return
-		case <-ended:
-		}
-	}
-}
 
 func (h *Hook) failed() bool {
 	run := h.LastRun()
@@ -154,14 +88,8 @@ func onStream(stream string) Trigger {
 	return Trigger{On: &hooks.On{Stream: stream}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}
 }
 
-func onStreamAndEvery(stream string, d time.Duration) Trigger {
-	t := onStream(stream)
-	t.Schedule = occurrence.Schedule("@every " + d.String())
-	return t
-}
-
-func every(name string, d time.Duration, action Runner) *Hook {
-	return newHook(name, Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + d.String()), Staleness: d, Batch: true}}, action, false)
+func every(d time.Duration) Trigger {
+	return Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + d.String()), Staleness: d, Batch: true}}
 }
 
 func hookKey(name string) string { return "hook:" + name }

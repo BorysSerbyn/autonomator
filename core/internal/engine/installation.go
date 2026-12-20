@@ -130,7 +130,7 @@ type listing struct {
 func (a *App) Reread() {
 	secrets.ReadAgain(a.Plugins.Secrets)
 	if a.graph != nil {
-		_ = a.graph.changed(context.Background())
+		_ = a.graph.loop.changed(context.Background())
 	}
 }
 

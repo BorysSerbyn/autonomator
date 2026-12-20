@@ -261,8 +261,9 @@ func (l *promptAction) approval(a *App) (trust.Approval, error) {
 
 type offeredTools = map[string][]*sdk.Tool
 
-func readOfferedTools(_ context.Context, a *App) error {
-	g := a.graph
+type toolsOffered struct{}
+
+func (*toolsOffered) apply(g *graph) error {
 	for _, n := range installed[*automation](g) {
 		var offered offeredTools
 		if r := n.promptOf(); r != nil {
@@ -272,6 +273,8 @@ func readOfferedTools(_ context.Context, a *App) error {
 	}
 	return nil
 }
+
+func (*toolsOffered) bookkeeping() bool { return true }
 
 func (g *graph) offeredBy(servers []string) offeredTools {
 	offered := offeredTools{}

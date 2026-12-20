@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -421,7 +420,7 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 
 func hasFinding(t *testing.T, a *App, text string) bool {
 	t.Helper()
-	_ = readDataFolder(context.Background(), a)
+	_ = sensedNow(a, readDataFolder)
 	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 
@@ -537,33 +536,23 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 	}
 }
 
-type toldOutside struct{ told []string }
-
-func (o *toldOutside) Notify(n notifications.Notification) bool {
-	o.told = append(o.told, n.Title)
-	return true
-}
-
-func (*toldOutside) Log(string) {}
-
-func TestOnlyAnUpgradeTakesWhatIsRedAtFirstAsTold(t *testing.T) {
+func TestARedTheReactorHadToldIsntToldAgainAfterAnUpgrade(t *testing.T) {
 	for upgraded, want := range map[bool]int{false: 1, true: 0} {
 		a := testApp(t)
 		if upgraded {
 			step := slices.IndexFunc(migrations, func(m migration) bool {
-				return reflect.ValueOf(m).Pointer() == reflect.ValueOf(reactorsFromTheirFirstTree).Pointer()
+				return reflect.ValueOf(m).Pointer() == reflect.ValueOf(openRedsOnTheInbox).Pointer()
 			})
+			writeFile(t, a.Layout.State(), `{"reactor:notify of status changes": {"automation:r": {"health": "error", "red": true, "told": true}}}`)
 			writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
-			a = a.reloaded(t)
 			restarted(a)
 		}
-		notify := a.graph.kept["reporter:notify of status changes"].(*statusReactor)
-		red := runstatus.Node{Key: "automation:r", Name: "r", Health: runstatus.HealthError, Notifies: true,
-			Problems: []runstatus.Reason{{Text: "r failed", Health: runstatus.HealthError}}}
-		out := &toldOutside{}
-		notify.react(notify.remembered(), &runstatus.Status{Nodes: []runstatus.Node{red}, Reasons: red.Problems}, out)
-		if len(out.told) != want {
-			t.Errorf("upgraded %v: told %q", upgraded, out.told)
+		red := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "r failed"}, Problem: "automation:r"}
+		if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{red}}); err != nil {
+			t.Fatal(err)
+		}
+		if told := len(a.graph.toldNotes().Notifications); told != want {
+			t.Errorf("upgraded %v: told %d", upgraded, told)
 		}
 	}
 }

@@ -144,7 +144,7 @@ func (n *automation) define(g *graph) {
 		if def.pingID, unkept = a.pingID(x); unkept != nil {
 			def.checks = append(def.checks, *unkept)
 		}
-		n.swap(x, def.config)
+		n.swap(a, x, def.config)
 	}
 	n.def.Store(def)
 }
@@ -179,7 +179,7 @@ type automationDef struct {
 
 func (g *graph) newAutomation(name string) *automation {
 	n := &automation{name: name, hook: &Hook{Name: name}, clock: &g.clock().state}
-	n.catchesUp = newStateReactor("catch up "+name, n)
+	n.catchesUp = g.stateReactor("catch up "+name, n)
 	return n
 }
 
@@ -208,10 +208,14 @@ type automationAction struct {
 	c RunConfig
 }
 
-func (n *automation) swap(x *Automation, c RunConfig) {
+var runAutomation func(act *automationAction, ctx context.Context, a *App, d dispatch.Due) error
+
+func (n *automation) swap(a *App, x *Automation, c RunConfig) {
 	act := &automationAction{n: n, x: x, c: c}
 	n.action.Store(act)
-	n.hook.swap(Trigger{On: x.On, Trigger: c.Trigger}, act, c.Queued)
+	n.hook.swap(Trigger{On: x.On, Trigger: c.Trigger}, func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
+		return runAutomation(act, ctx, a, d)
+	}, c.Queued)
 }
 
 func (n *automation) ownProblems() []problem.Problem {

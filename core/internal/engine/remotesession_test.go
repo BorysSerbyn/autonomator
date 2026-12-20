@@ -124,7 +124,7 @@ func following(t *testing.T, a *App) (pass func()) {
 				lines.Buffer(nil, streams.MaxLine)
 				for lines.Scan() {
 					if ev, _, err := streams.ParseLine(lines.Bytes(), time.Now()); err == nil && ev != nil {
-						hearOn(n, g.app, *ev)
+						hearOn(g, n, *ev)
 					}
 				}
 			})

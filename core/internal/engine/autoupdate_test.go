@@ -41,7 +41,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
-		_, failed = a.graph.appUpdate().react(context.Background(), a)
+		failed = a.graph.appUpdate().react(context.Background(), a)
 	}
 	waiting := func() string {
 		t.Helper()
@@ -135,7 +135,7 @@ func TestAnUpdateThatFailedOrDiedNeedsAttention(t *testing.T) {
 
 func readUpdateNow(t *testing.T, a *App) {
 	t.Helper()
-	if err := readUpdate(context.Background(), a); err != nil {
+	if err := sensedNow(a, readUpdate); err != nil {
 		t.Fatal(err)
 	}
 }

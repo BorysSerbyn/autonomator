@@ -169,18 +169,18 @@ type CaughtUp struct {
 	Stopped                   bool
 }
 
-func (n *automation) react(ctx context.Context, a *App) (bool, error) {
+func (n *automation) react(ctx context.Context, a *App) error {
 	if n.catchingUp.Load() == nil {
-		return false, nil
+		return nil
 	}
 	if _, err := a.Runnable(n.name); err != nil {
-		return true, errors.Join(err, a.change(&catchingUp{Name: n.name}))
+		return errors.Join(err, a.change(&catchingUp{Name: n.name}))
 	}
 	n.caughtUp(ctx, a, func(ctx context.Context, g runstatus.Gap) error {
 		_, err := requested[*RunResult](ctx, a, &gapRun{Name: n.name, Gap: g}, io.Discard)
 		return err
 	})
-	return true, nil
+	return nil
 }
 
 func (n *automation) caughtUp(ctx context.Context, a *App, run func(ctx context.Context, g runstatus.Gap) error) CaughtUp {

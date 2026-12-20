@@ -165,7 +165,7 @@ func pluginView(f engine.PluginFacts) PluginView {
 	}
 }
 
-func action(f engine.Action) Action {
+func action(f engine.Offer) Action {
 	label := actionLabels[f.Name]
 	if f.Name == "turn-on" && f.Review {
 		label = reviewedTurnOnLabel

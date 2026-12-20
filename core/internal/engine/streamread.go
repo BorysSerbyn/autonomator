@@ -105,7 +105,7 @@ type streamsRun struct{ Names []string }
 func (g *graph) runningOnly(names []string) error {
 	for _, n := range allKept[*appStream](g) {
 		if !slices.Contains(names, n.name) {
-			return g.apply(&streamsRun{Names: names})
+			return g.loop.apply(&streamsRun{Names: names})
 		}
 	}
 	return nil

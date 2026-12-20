@@ -2,7 +2,6 @@ package engine
 
 import (
 	"cmp"
-	"context"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -14,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -36,7 +34,6 @@ type remoteNode struct {
 	name    string
 	def     config.RemoteCore
 	agent   *sshAgent
-	hook    *Hook
 	stream  streams.Run
 	writing sync.Mutex
 	state   atomic.Pointer[remoteState]
@@ -113,16 +110,6 @@ func (n *sshAgent) problem() string {
 	return ""
 }
 
-func readSSHAgent(_ context.Context, a *App) error {
-	p := remote.AgentProblem()
-	if p != "" {
-		p = "in the daemon, " + p
-	}
-	n, _ := known(a.graph, &sshAgent{})
-	n.missing.Store(&p)
-	return nil
-}
-
 func (n *remoteNode) notes() *notifications.File {
 	return &notifications.File{Notifications: append([]notifications.Notification(nil), n.state.Load().notes.Notifications...)}
 }
@@ -140,9 +127,8 @@ func (n *remoteNode) Below() []statustree.Node {
 
 const remoteKey = "remote:"
 
-func (n *remoteNode) Key() string       { return remoteKey + n.name }
-func (*remoteNode) Notifies() bool      { return false }
-func (n *remoteNode) ownHooks() []*Hook { return []*Hook{n.hook} }
+func (n *remoteNode) Key() string  { return remoteKey + n.name }
+func (*remoteNode) Notifies() bool { return false }
 
 func (n *remoteNode) Problems() []problem.Problem {
 	f := n.state.Load().followed

@@ -61,11 +61,11 @@ func (g *graph) tick(hooks []clock.Hook, now time.Time) clock.Tick {
 		}
 	}
 	t := clock.Ticked(g.clock().ticked(), hooks, now)
-	if err := g.apply(&clockTicked{State: t.State, Marks: t.Marks}); err != nil {
+	if err := g.loop.apply(&clockTicked{State: t.State, Marks: t.Marks}); err != nil {
 		logf("the clock: %v", err)
 	}
 	for name, at := range t.CameDue {
-		if err := g.apply(&cameDue{Name: name, At: at}); err != nil {
+		if err := g.loop.apply(&cameDue{Name: name, At: at}); err != nil {
 			logf("%s: could not open the times it came due: %v", name, err)
 		}
 	}

@@ -88,7 +88,9 @@ func keep[T statustree.Node](g *graph, n T) T {
 		if o, defines := statustree.Node(n).(object); defines {
 			o.define(g)
 		}
-		g.regather.Store(true)
+		if r, reacts := statustree.Node(n).(reactsToItsState); reacts {
+			r.reactIn(g)
+		}
 	}
 	return kept
 }
@@ -165,3 +167,14 @@ func copied[T any](p *T) *T {
 	c := *p
 	return &c
 }
+
+type underTheHead interface {
+	statustree.Node
+	belowTheApp()
+}
+
+type kindless struct{}
+
+func (kindless) Below() []statustree.Node { return nil }
+func (kindless) Notifies() bool           { return false }
+func (kindless) belowTheApp()             {}

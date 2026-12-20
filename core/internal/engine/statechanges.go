@@ -7,69 +7,7 @@ import (
 	"io"
 	"reflect"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
-
-type Mutation interface {
-	apply(g *graph) error
-}
-
-type nodesChange interface {
-	changed(g *graph) []statustree.Node
-}
-
-type reading interface {
-	nodesChange
-	unchanged(g *graph) bool
-}
-
-type record interface {
-	Mutation
-	bookkeeping() bool
-}
-
-type changing func(g *graph) error
-
-func (c changing) apply(g *graph) error { return c(g) }
-
-func (g *graph) apply(c Mutation) error {
-	after, err := g.applied(c)
-	if after != nil {
-		after()
-	}
-	return err
-}
-
-func (g *graph) applied(c Mutation) (after func(), err error) {
-	g.judging.Lock()
-	defer g.judging.Unlock()
-	r, reads := c.(reading)
-	same := reads && r.unchanged(g)
-	if err := c.apply(g); err != nil {
-		return nil, err
-	}
-	var changed []string
-	if nc, ok := c.(nodesChange); ok {
-		for _, n := range nc.changed(g) {
-			changed = append(changed, n.Key())
-		}
-	}
-	if !same {
-		err = g.save()
-		g.stateFile().wrote(err)
-	}
-	if r, ok := c.(record); ok && r.bookkeeping() || g.afterChange == nil {
-		return nil, err
-	}
-	return func() { g.afterChange(changed, same) }, err
-}
-
-func (g *graph) onEachChange(after func(changed []string, same bool), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
-	g.judging.Lock()
-	defer g.judging.Unlock()
-	g.afterChange, g.told, g.acting = after, told, acting
-}
 
 func (a *App) change(c Mutation) error {
 	_, err := answered[any](a, c)
@@ -118,7 +56,7 @@ func answered[T any](a *App, x any) (T, error) {
 func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, error) {
 	var v T
 	if a.graph != nil {
-		out, err := a.graph.answer(ctx, x, log)
+		out, err := a.graph.loop.answer(ctx, x, log)
 		if out != nil {
 			v = out.(T)
 		}
@@ -129,22 +67,6 @@ func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, err
 		return v, err
 	}
 	return v, json.Unmarshal(raw, &v)
-}
-
-func (g *graph) answer(ctx context.Context, x any, log io.Writer) (any, error) {
-	switch x := x.(type) {
-	case Mutation:
-		return nil, g.apply(x)
-	case question:
-		return x.answer(ctx, g)
-	}
-	g.judging.Lock()
-	acting := g.acting
-	g.judging.Unlock()
-	if acting == nil {
-		return nil, fmt.Errorf("only the daemon does %s", kindOf(x))
-	}
-	return acting(ctx, x, log)
 }
 
 func first[T any](vs []T, err error) (T, error) {

@@ -209,7 +209,7 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 		t.Fatal(vs, err)
 	}
 	v := vs[0]
-	if len(v.Problems) != 1 || !strings.Contains(v.Problems[0].Text, "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Action) bool { return ac.Name == "turn-on" }) {
+	if len(v.Problems) != 1 || !strings.Contains(v.Problems[0].Text, "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Offer) bool { return ac.Name == "turn-on" }) {
 		t.Fatalf("problems %+v, actions %+v", v.Problems, v.Actions)
 	}
 	if _, err := a.ReviewTrust(x); err == nil {

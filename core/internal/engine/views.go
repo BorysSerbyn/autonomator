@@ -6,18 +6,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type Actions []Action
+type Offers []Offer
 
-func (as Actions) Has(name string) bool {
-	return slices.ContainsFunc(as, func(a Action) bool { return a.Name == name })
+func (as Offers) Has(name string) bool {
+	return slices.ContainsFunc(as, func(a Offer) bool { return a.Name == name })
 }
 
-func (as *Actions) add(name, of, subject string, flags ...string) *Action {
-	*as = append(*as, Action{Name: name, Of: of, Subject: subject, Flags: flags})
+func (as *Offers) add(name, of, subject string, flags ...string) *Offer {
+	*as = append(*as, Offer{Name: name, Of: of, Subject: subject, Flags: flags})
 	return &(*as)[len(*as)-1]
 }
 
-func (as *Actions) toggle(group, name string, turnOn, enabled, trusted bool, turnOnFlags ...string) {
+func (as *Offers) toggle(group, name string, turnOn, enabled, trusted bool, turnOnFlags ...string) {
 	as.add("review", group, name)
 	if turnOn {
 		t := as.add("turn-on", group, name, turnOnFlags...)

@@ -71,6 +71,7 @@ var migrations = []migration{
 	gapsAndSpendFromHistory,
 	streamStateInState,
 	notificationsOnTheirNodes,
+	openRedsOnTheInbox,
 }
 
 func retired(*App, secrets.Store) error { return nil }

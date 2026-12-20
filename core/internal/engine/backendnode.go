@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -36,7 +37,7 @@ type backendReading struct {
 	statusLineMissing bool
 }
 
-func readBackend(_ context.Context, a *App) error {
+func readBackend(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	r := backendReading{}
 	b, err := a.Backend()
 	if err == nil {
@@ -45,8 +46,8 @@ func readBackend(_ context.Context, a *App) error {
 	}
 	r.err = err
 	r.statusLineMissing, err = a.statusLineMissing()
-	a.graph.backend().reading.Store(&r)
-	return err
+	n := a.graph.backend()
+	return []Mutation{foundOn(n, &n.reading, r)}, err
 }
 
 func (b *backendReading) choose() said.Text {

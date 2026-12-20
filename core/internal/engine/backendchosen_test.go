@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -12,7 +11,7 @@ func TestABackendNotChosenIsSetupButNoneIsAChoice(t *testing.T) {
 	setup := func() []string {
 		t.Helper()
 		top := a.graph.backend()
-		if err := readBackend(context.Background(), a); err != nil {
+		if err := sensedNow(a, readBackend); err != nil {
 			t.Fatal(err)
 		}
 		var out []string

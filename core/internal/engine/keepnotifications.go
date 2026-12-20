@@ -21,6 +21,19 @@ type inbox struct {
 	kindless
 	links
 	told notes
+	open atomic.Pointer[[]string]
+}
+
+type inboxSaved struct {
+	notifications.File
+	Open []string `json:"open,omitempty"`
+}
+
+func (n *inbox) opened() []string {
+	if o := n.open.Load(); o != nil {
+		return *o
+	}
+	return nil
 }
 
 func (*inbox) Name() string                  { return "inbox" }
@@ -39,22 +52,28 @@ func (g *graph) inbox() *inbox {
 func (g *graph) holdInbox() {
 	n := g.hold(&inbox{}).(*inbox)
 	var below []edge
-	if vals, err := g.app.Settings(); err == nil && vals.Bool(failureNotificationsSetting) {
+	if g.app.failureNotifications() {
 		below = append(below, edge{to: g.permission("notifications")})
 	}
 	n.link(below)
 }
 
+func (a *App) failureNotifications() bool {
+	vals, err := a.Settings()
+	return err == nil && vals.Bool(failureNotificationsSetting)
+}
+
 func (n *inbox) saved() any {
-	if f := n.told.read(); len(f.Notifications) > 0 {
-		return f
+	if f, open := n.told.read(), n.opened(); len(f.Notifications) > 0 || len(open) > 0 {
+		return inboxSaved{File: *f, Open: open}
 	}
 	return nil
 }
 
 func (n *inbox) restore(s atomicfile.States, key string) error {
-	f, err := atomicfile.Load[notifications.File](s, key)
-	n.told.p.Store(&f)
+	saved, err := atomicfile.Load[inboxSaved](s, key)
+	n.told.p.Store(&saved.File)
+	n.open.Store(&saved.Open)
 	return err
 }
 
@@ -152,11 +171,28 @@ func (a *App) notify(n notifications.Notification, now time.Time) (notifications
 	return n, a.change(&notified{Notification: n})
 }
 
+func (n Notification) apply(g *graph) error {
+	return (&notified{Notification: notifications.New(n.Notification, time.Now()), Problem: n.Problem, Recovered: n.Recovered}).apply(g)
+}
+
 type notified struct {
-	Notification notifications.Notification
+	Notification       notifications.Notification
+	Problem, Recovered string
 }
 
 func (c *notified) apply(g *graph) error {
+	in := g.inbox()
+	open := in.opened()
+	switch {
+	case c.Problem != "" && (slices.Contains(open, c.Problem) || !g.app.failureNotifications()):
+		return nil
+	case c.Problem != "":
+		in.open.Store(new(append(slices.Clone(open), c.Problem)))
+	case c.Recovered != "" && !slices.Contains(open, c.Recovered):
+		return nil
+	case c.Recovered != "":
+		in.open.Store(new(slices.DeleteFunc(slices.Clone(open), func(k string) bool { return k == c.Recovered })))
+	}
 	keep := g.app.notificationKeep()
 	if err := g.toldNotes().Add(c.Notification, keep); err != nil {
 		return err
@@ -173,7 +209,7 @@ func (g *graph) acknowledge(ids []string, all bool, at time.Time) ([]notificatio
 		return nil, err
 	}
 	c := &acknowledged{IDs: ids, All: all, At: at}
-	err := g.apply(c)
+	err := g.loop.apply(c)
 	return c.done, err
 }
 

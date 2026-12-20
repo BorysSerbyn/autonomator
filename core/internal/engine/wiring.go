@@ -12,10 +12,11 @@ func init() {
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
 	requests = []any{&notesAsked{}, &followedAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &dismissedAsked{}, &catchUpAsked{}, &gapsAsked{}, &spendAsked{}, &updateAsked{},
-		&ranRun{}, &ranEnded{}, &dismissedGaps{}, &cameDue{}, &catchingUp{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &appOpenFailed{}, &appRead{}, &releaseRead{}, &updateRead{}, &mcpEndpointRead{}, &acknowledged{}, &permissionRequested{}, &permissionAsked{}, &catchUpRequested{}, &wokeUp{}, &pausedPastRate{}, &remembered{}, &dismissedStreamError{},
+		&ranRun{}, &ranEnded{}, &dismissedGaps{}, &cameDue{}, &catchingUp{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &appOpenFailed{}, &appRead{}, &releaseRead{}, &updateRead{}, &mcpEndpointRead{}, &acknowledged{}, &permissionRequested{}, &permissionAsked{}, &catchUpRequested{}, &wokeUp{}, &pausedPastRate{}, &dismissedStreamError{},
 		&stopAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &gapRun{}, &appOpenAct{}, &pluginAppsAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &toolsAct{}, &acknowledgeAct{}, &usageAct{}}
 	toolsByDaemon = askTools
-	alwaysHeld = []func(g *graph, d definitions){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdPlugins, (*graph).holdRemotes, (*graph).holdReactors, (*graph).holdGatherers}
+	runAutomation = (*automationAction).run
+	alwaysHeld = []func(g *graph, d definitions){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdPlugins, (*graph).holdRemotes, (*graph).holdReporters, (*graph).holdSensors}
 	onLoad = []func(a *App){func(a *App) { a.Plugins.Listed = a.plugins }, func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets, nil) }, func(a *App) { a.Plugins.OpenApps = a.openAppsOf }}
 	whyNotEditable = Layout.migratedByNewer
 	forgetters = []forgetter{forgetDependents, forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}
@@ -24,9 +25,9 @@ func init() {
 func (g *graph) holdOwn(definitions) {
 	g.hold(&appNode{})
 	g.holdInbox()
-	for _, n := range []statustree.Node{&backendNode{}, &dataFolder{}, &stateFile{}, &configFile{}, &loginShell{}, &clockStream{}, newMCPEndpoint()} {
+	for _, n := range []statustree.Node{&backendNode{}, &dataFolder{}, &stateFile{}, &configFile{}, &loginShell{}, &clockStream{}, &mcpEndpoint{}} {
 		g.hold(n)
 	}
-	g.hold(newAppUpdate())
-	g.hold(newRunHistory())
+	g.hold(&appUpdate{})
+	g.hold(&runHistory{})
 }

@@ -52,7 +52,7 @@ func newHarness(t *testing.T, now string) *harness {
 		h.now = h.now.Add(h.runTakes)
 	}
 	h.d = &dispatch.Dispatcher{
-		Run: func(ctx context.Context, d dispatch.Due) {
+		Run: func(ctx context.Context, d dispatch.Due) error {
 			h.mu.Lock()
 			run := runstatus.Run{StartedAt: h.now, For: new(d.Occurrence.At())}
 			h.mu.Unlock()
@@ -61,6 +61,7 @@ func newHarness(t *testing.T, now string) *harness {
 			run.FinishedAt = new(h.now)
 			h.newest[d.Hook()] = run
 			h.mu.Unlock()
+			return nil
 		},
 		Missed: func(d dispatch.Due, _ time.Duration) {
 			h.events = append(h.events, "missed "+d.Hook()+" "+d.Occurrence.At().Format("Mon 15:04"))

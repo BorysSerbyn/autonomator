@@ -82,7 +82,7 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 		return nil, err
 	}
 	ask := newRunAsk(ctx, o.DryRun, o.Extra, o.Log)
-	n.hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
+	_ = n.hook.action()(ctx, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, func(c Changes) error { return a.graph.loop.submit(nil, c) })
 	return ask.wait(context.Background())
 }
 

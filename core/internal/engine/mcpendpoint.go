@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -17,29 +18,27 @@ const ConnectMCPSetting = "mcp.connect"
 type ServeMCP func(ctx context.Context) (wait func(), err error)
 
 type mcpEndpoint struct {
-	appsOwn
+	kindless
+	connects  *Hook
 	missing   atomic.Pointer[string]
 	cantServe atomic.Pointer[string]
 }
 
 func (g *graph) mcpEndpoint() *mcpEndpoint {
-	n, _ := known(g, newMCPEndpoint())
+	n, _ := known(g, &mcpEndpoint{})
 	return n
 }
 
 const readingMCPEndpoint = "check the MCP connection"
 
-func newMCPEndpoint() *mcpEndpoint {
-	n := &mcpEndpoint{}
-	n.hook = newStateReactor("connect the MCP server", n)
-	return n
-}
+func (n *mcpEndpoint) reactIn(g *graph)  { n.connects = g.stateReactor("connect the MCP server", n) }
+func (n *mcpEndpoint) ownHooks() []*Hook { return []*Hook{n.connects} }
 
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }
 
 func (n *mcpEndpoint) Problems() []problem.Problem {
-	out := n.appsOwn.Problems()
+	out := failedRun(n.connects, problem.Attention)
 	for i := range out {
 		out[i].Fix = said.T(said.Cmd("mcp", "connect"))
 	}
@@ -69,12 +68,12 @@ func (n *mcpEndpoint) serve(ctx context.Context, serve []ServeMCP) (wait func())
 	}
 }
 
-func (n *mcpEndpoint) read(ctx context.Context, a *App) error {
+func readMCPEndpoint(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	why, err := a.mcpMissing(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return a.change(&mcpEndpointRead{Missing: why})
+	return []Mutation{&mcpEndpointRead{Missing: why}}, nil
 }
 
 type mcpEndpointRead struct{ Missing string }
@@ -93,12 +92,12 @@ func (c *mcpEndpointRead) unchanged(g *graph) bool {
 	return was != nil && *was == c.Missing
 }
 
-func (n *mcpEndpoint) react(ctx context.Context, a *App) (bool, error) {
+func (n *mcpEndpoint) react(ctx context.Context, a *App) error {
 	if why := n.missing.Load(); why == nil || *why == "" {
-		return n.hook.failed(), nil
+		return nil
 	}
 	_, _, err := a.ConnectMCP(ctx)
-	return true, err
+	return err
 }
 
 func (a *App) mcpMissing(ctx context.Context) (string, error) {

@@ -57,11 +57,11 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		logf("loading what's installed: %v", err)
 	}
 	d := &daemon{live: live, judged: newJudging(live, asked.ready)}
-	live.gathering(a.Layout, func() error { return load(live) }, d.judged.changes).reacting(d.judged.statusLines).telling(d.judged.appEventLines)
+	live.sensing(a.Layout, func() error { return load(live) }, d.judged.changes).reporting(d.judged.statusLines).telling(d.judged.appEventLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
-	live.onEachChange(func(changed []string, same bool) {
+	live.loop.onEachChange(func(changed []string, same bool) {
 		if !same {
 			if _, err := d.judged.judge(); err != nil {
 				logf("run status: %v", err)
@@ -75,6 +75,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	}, d.act)
 	d.readLocally(ctx, readingLoginPath, checkingPermissions)
 	asked.daemon = d
+	go d.readEverything(ctx)
 
 	var planned *pass
 	replan := true
@@ -82,9 +83,6 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		planned = d.tick(ctx, planned, replan)
 		replan = true
 		asked.started()
-		if live.regather.Swap(false) {
-			d.pl.runNow(ctx, live.gatheringHooks()...)
-		}
 		select {
 		case <-ctx.Done():
 			shutdown(d.pl)
@@ -124,18 +122,28 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 
 func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 	g := d.live
-	installations := g.hook(readingInstallations)
-	d.pl.runNowAndWait(ctx, installations)
+	read := d.pl.runNowAndWait(ctx, g.hook(readingInstallations))
 	d.readLocally(ctx)
-	g.regather.Store(true)
 	d.pl.wake.poke()
 	if err := g.config().err(); err != nil {
 		return nil, err
 	}
-	if run := installations.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		return nil, errors.New(run.Reason)
+	if read != nil {
+		return nil, read
 	}
 	return d.judged.judge()
+}
+
+func (d *daemon) readEverything(ctx context.Context) {
+	if err := d.pl.runNowAndWait(ctx, d.live.sensorHooks()...); ctx.Err() != nil {
+		return
+	} else if err != nil {
+		logf("reading everything as the daemon started: %v", err)
+	}
+	d.live.sensed.Store(true)
+	if _, err := d.judged.judge(); err != nil {
+		logf("run status: %v", err)
+	}
 }
 
 func (d *daemon) readLocally(ctx context.Context, also ...string) {
@@ -143,7 +151,7 @@ func (d *daemon) readLocally(ctx context.Context, also ...string) {
 	for _, name := range append([]string{checkingSignIns, checkingBackend, checkingDataFolder, readingUpdate}, also...) {
 		hooks = append(hooks, d.live.hook(name))
 	}
-	d.pl.runNowAndWait(ctx, hooks...)
+	_ = d.pl.runNowAndWait(ctx, hooks...)
 }
 
 func load(g *graph) error {
@@ -153,7 +161,7 @@ func load(g *graph) error {
 	}
 	err := g.reload()
 	a := g.app
-	if err := g.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) })); err != nil {
+	if err := g.loop.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) })); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
 	if err := a.RecordMatchedInstalls(); err != nil {

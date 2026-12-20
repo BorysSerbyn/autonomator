@@ -371,8 +371,10 @@ func TestAClosedRecordFromBeforeIsKept(t *testing.T) {
 
 func keepAppOpen(a *App, name string) {
 	e := a.graph.externalApp(name)
-	_ = readApp(context.Background(), a, e)
-	_, _ = e.react(context.Background(), a)
+	if m, err := readApp(context.Background(), a, e); err == nil {
+		_ = a.graph.loop.apply(m)
+	}
+	_ = e.react(context.Background(), a)
 }
 
 func retryingAppsAtOnce(t *testing.T) {

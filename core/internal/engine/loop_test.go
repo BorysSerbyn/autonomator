@@ -1,0 +1,98 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+)
+
+type probe struct {
+	kindless
+	seen atomic.Pointer[string]
+}
+
+func (*probe) Key() string                 { return "probe" }
+func (*probe) Name() string                { return "probe" }
+func (*probe) Problems() []problem.Problem { return nil }
+
+func probed(g *graph) *probe { return g.hold(&probe{}).(*probe) }
+
+func TestWhatASubmitChangedIsThereOnceItReturns(t *testing.T) {
+	g := loaded(testApp(t))
+	n := probed(g)
+	for _, seen := range []string{"one", "two", "three"} {
+		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{foundOn(n, &n.seen, seen)}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := n.seen.Load(); got == nil || *got != seen {
+			t.Fatalf("read %v after submitting %s", got, seen)
+		}
+	}
+}
+
+func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
+	g := loaded(testApp(t))
+	n := probed(g)
+	told := func(context.Context, dispatch.Due, func(Changes) error) error { return nil }
+	for _, c := range []struct {
+		owner   hookOwner
+		changes Changes
+	}{
+		{&Reporter{component{newHook("tells and writes", onStream("s"), told, false)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{&Sensor{component{newHook("senses and tells", onStream("s"), told, false)}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
+		{&Actuator{component{newHook("acts and writes", onStream("s"), told, false)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+	} {
+		h := c.owner.ownHooks()[0]
+		h.swap(h.parts.Load().trigger, func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
+			return submit(c.changes)
+		}, false)
+		g.hold(c.owner)
+		_, err := g.runOwn(context.Background(), c.owner, h, dispatch.Due{})
+		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.toldNotes().Notifications) > 0 {
+			t.Errorf("%s: %v", h.Name, err)
+		}
+		if run := h.LastRun(); run == nil || run.Outcome != runstatus.OutcomeFailed {
+			t.Errorf("%s: its run %+v", h.Name, run)
+		}
+	}
+}
+
+func TestAComponentsRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T) {
+	g := loaded(testApp(t))
+	n := probed(g)
+	var found Mutation
+	var failure error
+	s := g.sensor("try", onStream("s"), func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
+		if found != nil {
+			return []Mutation{found}, failure
+		}
+		return nil, failure
+	})
+	g.hold(s)
+	ran := func(want string) {
+		t.Helper()
+		before := s.hook.LastRun()
+		_, _ = g.runOwn(context.Background(), s, s.hook, dispatch.Due{})
+		after := s.hook.LastRun()
+		switch {
+		case want == "" && after != before:
+			t.Fatalf("recorded %+v", after)
+		case want != "" && (after == before || after.Outcome != runstatus.Outcome(want)):
+			t.Fatalf("recorded %+v, want %s", after, want)
+		}
+	}
+	ran("")
+	failure = errors.New("couldn't")
+	ran(string(runstatus.OutcomeFailed))
+	failure = nil
+	ran(string(runstatus.OutcomeSuccess))
+	ran("")
+	found = foundOn(n, &n.seen, "seen")
+	ran(string(runstatus.OutcomeSuccess))
+}

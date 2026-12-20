@@ -51,7 +51,7 @@ func TestProgramStopKillsTheGroup(t *testing.T) {
 	pidFile := filepath.Join(t.TempDir(), "child.pid")
 	enginetest.AddProgram(t, a, "loop", "executable: ./prog\nwrites: false\n",
 		"sh -c 'trap \"\" TERM; while :; do sleep 1; done' &\necho $! > "+pidFile+"\nwait\n", true)
-	done := enginetest.RunNamed(t, a, "loop", engine.RunOptions{})
+	done := enginetest.RunByDaemon(a, "loop")
 	enginetest.WaitOutcome(t, a, "loop", runstatus.OutcomeRunning)
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if _, err := os.Stat(pidFile); err == nil {

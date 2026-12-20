@@ -5,22 +5,19 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type runHistory struct {
-	appsOwn
+	kindless
 	unsaved atomic.Pointer[string]
 }
 
-func newRunHistory() *runHistory {
-	return &runHistory{appsOwn: appsOwn{every("prune history", time.Hour, task(pruneHistory))}}
-}
-
 func (g *graph) runHistory() *runHistory {
-	n, _ := known(g, newRunHistory())
+	n, _ := known(g, &runHistory{})
 	return n
 }
 
@@ -28,23 +25,21 @@ func (*runHistory) Name() string  { return "run history" }
 func (n *runHistory) Key() string { return n.Name() }
 
 func (n *runHistory) Problems() []problem.Problem {
-	out := n.appsOwn.Problems()
+	var out []problem.Problem
 	if why := n.unsaved.Load(); why != nil && *why != "" {
 		out = append(out, problem.Problem{What: said.T("a run's history can't be saved: " + *why), Severity: problem.Error})
 	}
 	return out
 }
 
-func pruneHistory(_ context.Context, a *App) error {
-	if err := a.change(&notificationsPruned{At: time.Now()}); err != nil {
-		return err
-	}
+func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+	pruned := []Mutation{&notificationsPruned{At: time.Now()}}
 	vals, err := a.Settings()
 	if err != nil {
-		return err
+		return pruned, err
 	}
 	now := time.Now()
-	return history.Prune(a.Layout.History(), history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"),
+	return pruned, history.Prune(a.Layout.History(), history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"),
 		CatchUpFrom: func(hook string) time.Time {
 			x, err := a.Runnable(hook)
 			if err != nil {

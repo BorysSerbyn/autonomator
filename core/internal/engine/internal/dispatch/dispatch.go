@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"sort"
@@ -24,6 +25,7 @@ type Due struct {
 	QueuedAt   *time.Time
 	Asked      any
 	submitted  time.Time
+	awaited    []chan error
 }
 
 func (d Due) Hook() string { return d.Occurrence.Hook() }
@@ -34,6 +36,19 @@ func (d *Due) hold(occ occurrence.Actual) {
 	}
 	d.Occurrence = occ
 }
+
+func (d *Due) absorb(o *Due) {
+	d.hold(d.Occurrence.With(o.Occurrence))
+	d.awaited = append(d.awaited, o.awaited...)
+}
+
+func (d *Due) ended(err error) {
+	for _, c := range d.awaited {
+		c <- err
+	}
+}
+
+var ErrDropped = errors.New("dropped before it ran")
 
 func (d Due) staleAt() time.Time {
 	at := d.Occurrence.Earliest()
@@ -52,7 +67,7 @@ func first(a, b *Due) bool {
 
 type Dispatcher struct {
 	Ctx    context.Context
-	Run    func(ctx context.Context, d Due)
+	Run    func(ctx context.Context, d Due) error
 	Missed func(d Due, late time.Duration)
 	Queued func(d Due)
 	Now    func() time.Time
@@ -66,6 +81,8 @@ type Dispatcher struct {
 
 type target struct {
 	busy    bool
+	halt    context.CancelCauseFunc
+	idle    chan struct{}
 	queued  *Due
 	pending []*Due
 }
@@ -109,10 +126,9 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 		t := d.target(due.Hook())
 		switch {
 		case due.Batch && t.queued != nil:
-			t.queued.hold(t.queued.Occurrence.With(due.Occurrence))
+			t.queued.absorb(due)
 		case due.Batch && len(t.pending) > 0:
-			last := t.pending[len(t.pending)-1]
-			last.hold(last.Occurrence.With(due.Occurrence))
+			t.pending[len(t.pending)-1].absorb(due)
 		case t.busy && len(t.pending) >= MaxPending:
 			missed = append(missed, due)
 		case t.busy:
@@ -124,8 +140,29 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	d.mu.Unlock()
 	for _, m := range missed {
 		d.Missed(*m, d.now().Sub(m.Occurrence.At()))
+		m.ended(errMissed)
 	}
 	d.announce(queued)
+}
+
+var errMissed = errors.New("missed")
+
+func (d *Dispatcher) Await(ctx context.Context, dues []Due) error {
+	results := make(chan error, len(dues))
+	for i := range dues {
+		dues[i].awaited = []chan error{results}
+	}
+	d.SubmitAll(ctx, dues)
+	var errs []error
+	for range dues {
+		select {
+		case err := <-results:
+			errs = append(errs, err)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn bool) []*Due {
@@ -168,9 +205,15 @@ func (d *Dispatcher) announce(waiting []*Due) {
 func (d *Dispatcher) runOne(ctx context.Context, due *Due, now time.Time) {
 	if late, stale := due.Occurrence.Stale(now, due.Staleness); stale {
 		d.Missed(*due, late)
+		due.ended(errMissed)
 		return
 	}
-	d.Run(ctx, *due)
+	ctx, halt := context.WithCancelCause(ctx)
+	defer halt(nil)
+	d.mu.Lock()
+	d.target(due.Hook()).halt = halt
+	d.mu.Unlock()
+	due.ended(d.Run(ctx, *due))
 }
 
 func (d *Dispatcher) work(ctx context.Context) {
@@ -196,7 +239,11 @@ func (d *Dispatcher) work(ctx context.Context) {
 func (d *Dispatcher) finished(ctx context.Context, name string, byWorker bool) {
 	d.mu.Lock()
 	t := d.target(name)
-	t.busy = false
+	t.busy, t.halt = false, nil
+	if t.idle != nil {
+		close(t.idle)
+		t.idle = nil
+	}
 	var queued []*Due
 	if len(t.pending) > 0 {
 		next := t.pending[0]
@@ -223,6 +270,7 @@ func (d *Dispatcher) Drop(name string) []Due {
 	}
 	var dropped []Due
 	for _, p := range t.pending {
+		p.ended(ErrDropped)
 		dropped = append(dropped, *p)
 	}
 	t.pending = nil
@@ -230,9 +278,30 @@ func (d *Dispatcher) Drop(name string) []Due {
 		return dropped
 	}
 	d.queue = slices.DeleteFunc(d.queue, func(q *Due) bool { return q == t.queued })
+	t.queued.ended(ErrDropped)
 	dropped = append([]Due{*t.queued}, dropped...)
 	t.queued, t.busy = nil, false
 	return dropped
+}
+
+func (d *Dispatcher) Stop(ctx context.Context, name string, cause error) bool {
+	d.mu.Lock()
+	t := d.targets[name]
+	if t == nil || t.halt == nil {
+		d.mu.Unlock()
+		return false
+	}
+	t.halt(cause)
+	if t.idle == nil {
+		t.idle = make(chan struct{})
+	}
+	idle := t.idle
+	d.mu.Unlock()
+	select {
+	case <-idle:
+	case <-ctx.Done():
+	}
+	return true
 }
 
 func (d *Dispatcher) Wait() { d.runs.Wait() }

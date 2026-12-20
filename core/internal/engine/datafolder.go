@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -29,9 +30,9 @@ func (g *graph) dataFolder() *dataFolder {
 	return n
 }
 
-func readDataFolder(_ context.Context, a *App) error {
-	a.graph.dataFolder().reading.Store(&folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()})
-	return nil
+func readDataFolder(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+	n := a.graph.dataFolder()
+	return []Mutation{foundOn(n, &n.reading, folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()})}, nil
 }
 
 func (n *dataFolder) Problems() []problem.Problem {

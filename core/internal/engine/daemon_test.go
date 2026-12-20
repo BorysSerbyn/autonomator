@@ -81,7 +81,10 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	p := newPipeline(context.Background(), a)
-	p.disp.Run = func(context.Context, dispatch.Due) { <-release }
+	p.disp.Run = func(context.Context, dispatch.Due) error {
+		<-release
+		return nil
+	}
 	for _, name := range []string{"first", "second"} {
 		p.disp.Submit(context.Background(), dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale})
 	}

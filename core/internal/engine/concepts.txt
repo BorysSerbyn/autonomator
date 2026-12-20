@@ -5,18 +5,20 @@ the clock: clockstream.go
 the data folder: datafolder.go
 the login shell: loginshell.go
 the config file: configfile.go
-installations: installation.go add.go settingsfile.go installationsgatherer.go
+installations: installation.go add.go settingsfile.go installationsread.go
 user files: userfiles.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go
 the app's own hooks: ownhooks.go
 the app's own streams: ownstreams.go pinging.go
 hooks by name: hooknamed.go
-gatherers: gatherers.go
+sensors: sensors.go
+components: components.go
 run history: runhistory.go
-reactors: reacting.go
+reporters: reporting.go
 the MCP endpoint: mcpendpoint.go
-saved state: statechanges.go savedstate.go
+changes: changes.go
+the loop: loop.go statechanges.go savedstate.go
 dependents: dependents.go
 hooks: hook.go
 automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go opengaps.go
@@ -50,4 +52,4 @@ dialling the daemon: dialing.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go
+migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go migrateopenreds.go

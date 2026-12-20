@@ -152,7 +152,11 @@ func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.
 
 func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error {
 	events := streams.NewEmitter(w)
-	return j.each(ctx, StatusQuery{Detail: runstatus.DetailAll}.normal(), changes(func(st *runstatus.Status) error { return events.Emit("status", st) }))
+	var was *runstatus.Status
+	return j.each(ctx, StatusQuery{Detail: runstatus.DetailAll}.normal(), changes(func(st *runstatus.Status) error {
+		defer func() { was = st }()
+		return events.Emit("status", statusChange{Was: was, Is: st})
+	}))
 }
 
 func (j *judging) appEventLines(ctx context.Context, cursor string, w io.Writer) error {

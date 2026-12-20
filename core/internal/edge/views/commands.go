@@ -13,7 +13,7 @@ func Tree(of string) string {
 	return of
 }
 
-func Command(a engine.Action) []string {
+func Command(a engine.Offer) []string {
 	t, n := Tree(a.Of), a.Subject
 	var out []string
 	switch a.Name {

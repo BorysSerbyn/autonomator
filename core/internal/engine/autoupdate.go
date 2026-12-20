@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
@@ -33,9 +34,6 @@ func (c *releaseRead) apply(g *graph) error {
 		c.Latest, c.Downloadable = was.Latest, was.Downloadable
 	}
 	n.release.Store(&c.Reading)
-	if h := g.hook(readingRelease); h != nil {
-		h.last.Store(new(runOutcome(c.At, c.At, nil, c.Err())))
-	}
 	return nil
 }
 
@@ -44,22 +42,22 @@ var readLatestRelease = func(ctx context.Context, a *App) error {
 	return err
 }
 
-func readRelease(ctx context.Context, a *App) error {
+func readRelease(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	if r := a.graph.appUpdate().release.Load(); r != nil && time.Since(r.At) < releaseKept {
-		return r.Err()
+		return nil, r.Err()
 	}
 	ctx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
 	defer cancel()
-	return readLatestRelease(ctx, a)
+	return nil, readLatestRelease(ctx, a)
 }
 
-func (n *appUpdate) react(_ context.Context, a *App) (bool, error) {
+func (n *appUpdate) react(_ context.Context, a *App) error {
 	_, plan, err := a.graph.updates(time.Now())
 	if plan.Install == "" {
-		return err != nil || n.hook.failed(), err
+		return err
 	}
 	logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
-	return true, a.StartDetachedUpdate(plan.Install, true)
+	return a.StartDetachedUpdate(plan.Install, true)
 }
 
 type updateAsked struct{}
@@ -73,25 +71,24 @@ func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 
 const (
 	readingUpdate   = "read the update"
+	rereadingUpdate = "read the update again"
 	updateReadEvery = 30 * time.Second
 )
 
 type appUpdate struct {
-	appsOwn
-	release atomic.Pointer[update.Reading]
-	attempt atomic.Pointer[update.Attempt]
-}
-
-func newAppUpdate() *appUpdate {
-	n := &appUpdate{}
-	n.hook = newStateReactor("install updates", n)
-	return n
+	kindless
+	installs *Hook
+	release  atomic.Pointer[update.Reading]
+	attempt  atomic.Pointer[update.Attempt]
 }
 
 func (g *graph) appUpdate() *appUpdate {
-	n, _ := known(g, newAppUpdate())
+	n, _ := known(g, &appUpdate{})
 	return n
 }
+
+func (n *appUpdate) reactIn(g *graph)  { n.installs = g.stateReactor("install updates", n) }
+func (n *appUpdate) ownHooks() []*Hook { return []*Hook{n.installs} }
 
 func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
@@ -104,15 +101,15 @@ func (n *appUpdate) Problems() []problem.Problem {
 				Severity: problem.Attention, Opens: runstatus.Target{Action: "show-updates"}}}
 		}
 	}
-	return n.appsOwn.Problems()
+	return failedRun(n.installs, problem.Attention)
 }
 
-func readUpdate(_ context.Context, a *App) error {
+func readUpdate(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	attempt, err := a.readAttempt()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return a.change(&updateRead{Attempt: attempt})
+	return []Mutation{&updateRead{Attempt: attempt}}, nil
 }
 
 type updateRead struct{ Attempt update.Attempt }

@@ -49,7 +49,7 @@ type HookFacts struct {
 	Trusted       bool                  `json:"trusted"`
 	Changes       []string              `json:"changes,omitempty"`
 	Resumed       bool                  `json:"resumed,omitempty"`
-	Actions       Actions               `json:"actions,omitempty"`
+	Actions       Offers                `json:"actions,omitempty"`
 	Program       *ProgramFacts         `json:"program,omitempty"`
 	CheckedTools  []mcp.Tool            `json:"checkedTools,omitempty"`
 	ToolsError    string                `json:"toolsError,omitempty"`
@@ -107,7 +107,7 @@ type SignInFacts struct {
 	AccountOf  string             `json:"accountOf,omitempty"`
 	Fix        said.Text          `json:"fix"`
 	Problems   []runstatus.Reason `json:"problems,omitempty"`
-	Actions    Actions            `json:"actions,omitempty"`
+	Actions    Offers             `json:"actions,omitempty"`
 	Dependents []DependentFacts   `json:"dependents,omitempty"`
 }
 
@@ -132,7 +132,7 @@ type StreamFacts struct {
 	FailedAt     *time.Time         `json:"failedAt,omitempty"`
 	Dependencies []DependencyFacts  `json:"dependencies,omitempty"`
 	Held         string             `json:"held,omitempty"`
-	Actions      Actions            `json:"actions,omitempty"`
+	Actions      Offers             `json:"actions,omitempty"`
 	Events       []StreamEventFacts `json:"events,omitempty"`
 	Undeclared   bool               `json:"undeclared,omitempty"`
 	Health       runstatus.Health   `json:"health,omitempty"`
@@ -164,7 +164,7 @@ type PluginChecked struct {
 	Problem     said.Text `json:"problem,omitempty"`
 }
 
-type Action struct {
+type Offer struct {
 	Line    bool     `json:"line,omitempty"`
 	Name    string   `json:"name"`
 	Of      string   `json:"of,omitempty"`

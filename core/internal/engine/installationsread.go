@@ -71,12 +71,12 @@ func (g *graph) installedOwner(name string) owner {
 	return nil
 }
 
-func (g *graph) changed(ctx context.Context) error {
-	g.judging.Lock()
-	told := g.told
-	g.judging.Unlock()
+func (l *loop) changed(ctx context.Context) error {
+	l.mu.Lock()
+	told := l.told
+	l.mu.Unlock()
 	if told == nil {
-		return g.reload()
+		return l.g.reload()
 	}
 	return told(ctx)
 }

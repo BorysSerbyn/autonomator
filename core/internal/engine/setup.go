@@ -23,7 +23,7 @@ func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](
 
 func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := []SetupProblem{}
-	err := g.judged(func(top, _ *topNode) error {
+	err := g.loop.judged(func(top, _ *topNode) error {
 		t, opens := statustree.NewTree(time.Now()), map[problem.Thing]runstatus.Target{}
 		for _, n := range top.Below() {
 			if x, ok := n.(*automation); ok {

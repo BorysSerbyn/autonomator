@@ -1,0 +1,88 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+	"io"
+)
+
+func (l *loop) submit(flow *Flow, c Changes) error {
+	if err := flow.allows(c); err != nil {
+		return err
+	}
+	ms := c.Mutations
+	var lines []string
+	for _, n := range c.Notifications {
+		if n.Log {
+			lines = append(lines, n.Title)
+			continue
+		}
+		ms = append(ms, n)
+	}
+	err := l.apply(ms...)
+	for _, line := range lines {
+		logf("%s", line)
+	}
+	return err
+}
+
+func (l *loop) apply(ms ...Mutation) error {
+	after, err := l.applied(ms)
+	if after != nil {
+		after()
+	}
+	return err
+}
+
+func (l *loop) applied(ms []Mutation) (after func(), err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	g := l.g
+	same, bookkeeping := true, true
+	var changed []string
+	for _, m := range ms {
+		r, reads := m.(reading)
+		unchanged := reads && r.unchanged(g)
+		if err := m.apply(g); err != nil {
+			return nil, err
+		}
+		if nc, ok := m.(nodesChange); ok {
+			for _, n := range nc.changed(g) {
+				changed = append(changed, n.Key())
+			}
+		}
+		rec, isRecord := m.(record)
+		same = same && unchanged
+		bookkeeping = bookkeeping && isRecord && rec.bookkeeping()
+	}
+	if !same {
+		err = g.save()
+		g.stateFile().wrote(err)
+	}
+	if bookkeeping || l.afterChange == nil {
+		return nil, err
+	}
+	return func() { l.afterChange(changed, same) }, err
+}
+
+func (l *loop) onEachChange(after func(changed []string, same bool), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.afterChange, l.told, l.acting = after, told, acting
+}
+
+func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {
+	switch x := x.(type) {
+	case Mutation:
+		return nil, l.apply(x)
+	case question:
+		return x.answer(ctx, l.g)
+	}
+	l.mu.Lock()
+	acting := l.acting
+	l.mu.Unlock()
+	if acting == nil {
+		return nil, fmt.Errorf("only the daemon does %s", kindOf(x))
+	}
+	return acting(ctx, x, log)
+}

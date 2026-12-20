@@ -71,10 +71,10 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept
 }
 
-func reachPlugin(ctx context.Context, a *App, o *Plugin) error {
+func reachPlugin(ctx context.Context, a *App, o *Plugin) (Mutation, error) {
 	s := o.state.Load()
 	if s == nil || !s.installed || !appsRunning(a, o.name) {
-		return nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)
 	defer cancel()
@@ -92,8 +92,7 @@ func reachPlugin(ctx context.Context, a *App, o *Plugin) error {
 			*r = *last
 		}
 		r.couldnt, r.couldntAt = fmt.Sprintf("it didn't answer within %s", plugins.TrialTimeout), time.Now()
-		o.reach.Store(r)
-		return errors.New(r.couldnt)
+		return foundOn(o, &o.reach, *r), errors.New(r.couldnt)
 	case err == nil:
 		r.listed, r.offered = true, list.Tools
 		r.tools, r.broken, r.warnings = plugins.Judge(list.Tools, s.strict)
@@ -102,8 +101,7 @@ func reachPlugin(ctx context.Context, a *App, o *Plugin) error {
 	default:
 		r.unreachable = words.Clip(err.Error(), words.LineCap)
 	}
-	o.reach.Store(r)
-	return nil
+	return foundOn(o, &o.reach, *r), nil
 }
 
 func appsRunning(a *App, plugin string) bool {
@@ -177,7 +175,7 @@ func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dep
 		}
 		switch {
 		case d.Permission != "":
-			ds.Add(newPermission(d.Permission), false)
+			ds.Add(&Permission{id: d.Permission}, false)
 		case d.Server != "":
 			ds.Add(&Plugin{name: d.Server}, false)
 		default:
