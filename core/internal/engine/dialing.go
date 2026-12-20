@@ -50,6 +50,13 @@ func (a *App) whileStarting(ctx context.Context, dial func() error) error {
 	}
 }
 
+func (a *App) stagingAllowed() error {
+	if a.graph == nil && !filelock.Held(a.Layout.DaemonLock()) {
+		return errDaemonDown
+	}
+	return nil
+}
+
 func (a *App) askFor(ctx context.Context, command string, args map[string]any, log io.Writer) (json.RawMessage, error) {
 	var c io.ReadWriteCloser
 	err := a.whileStarting(ctx, func() (err error) {

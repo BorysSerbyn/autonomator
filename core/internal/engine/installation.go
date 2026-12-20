@@ -49,7 +49,8 @@ type Store interface {
 	hash(a *App, name string) (string, error)
 	load(a *App) ([]Installation, []installation.Broken, error)
 	read(a *App, name string) (Installation, error)
-	define(ctx context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error)
+	parse(name, from string, raw []byte) (Installation, error)
+	define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error)
 	file(a *App, name string) string
 	stage(a *App, x Installation) (string, error)
 	write(a *App, x Installation, staged string) (path string, touched []string, err error)

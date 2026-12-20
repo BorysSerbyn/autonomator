@@ -321,7 +321,7 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 			params[p.Name] = v
 		}
 	}
-	return a.writtenWith(parsed, false, true, params)
+	return a.writtenWith(parsed, "", false, true, params)
 }
 
 func (a *App) installFolder(ctx context.Context, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {
