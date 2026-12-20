@@ -57,3 +57,34 @@ func write(t *testing.T, path, text string) {
 		t.Fatal(err)
 	}
 }
+
+func TestAParseIsKeptUntilAFileItReadIsDropped(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "automations", "prompts", "triage.prompt")
+	write(t, path, "one")
+	c := New()
+	parses := 0
+	parse := func() (string, error) {
+		parses++
+		raw, _, err := c.Read(path)
+		return string(raw), err
+	}
+	at := filepath.Join(dir, "automations")
+	for range 2 {
+		if v, _ := Parsed(c, at, "triage", parse); v != "one" || parses != 1 {
+			t.Fatalf("asked again: %q after %d parses", v, parses)
+		}
+	}
+	write(t, path, "two")
+	c.Drop(path)
+	if v, _ := Parsed(c, at, "triage", parse); v != "two" || parses != 2 {
+		t.Fatalf("after its file was dropped: %q after %d parses", v, parses)
+	}
+	c.Drop(path)
+	if v, _ := Parsed(c, at, "triage", func() (string, error) { c.DropAll(); return "stale", nil }); v != "stale" {
+		t.Fatalf("a parse that saw a drop: %q", v)
+	}
+	if v, _ := Parsed(c, at, "triage", parse); v != "two" || parses != 3 {
+		t.Fatalf("a parse a drop overtook was kept: %q after %d parses", v, parses)
+	}
+}

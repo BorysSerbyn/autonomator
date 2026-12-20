@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -24,7 +26,7 @@ var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations
 
 func (s *hookStore) read(a *App, name string) (Installation, error) {
 	dir := a.Layout.Automations()
-	h, err := automations.Read(a.files, dir, name)
+	h, err := files.Parsed(a.files, dir, name, func() (automations.Definition, error) { return automations.Read(a.files, dir, name) })
 	if err != nil {
 		return nil, err
 	}

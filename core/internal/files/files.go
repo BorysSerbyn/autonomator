@@ -12,10 +12,17 @@ import (
 )
 
 type Cache struct {
-	mu    sync.Mutex
-	read  map[string]text
-	sums  map[string]sum
-	lists map[string]list
+	mu      sync.Mutex
+	read    map[string]text
+	sums    map[string]sum
+	lists   map[string]list
+	parsed  map[string]map[string]parse
+	dropped int
+}
+
+type parse struct {
+	v   any
+	err error
 }
 
 type text struct {
@@ -96,14 +103,36 @@ func (c *Cache) Drop(paths ...string) {
 		dropWhere(c.read, under)
 		dropWhere(c.sums, under)
 		dropWhere(c.lists, func(dir string) bool { return under(dir) || strings.HasPrefix(p, dir+string(filepath.Separator)) })
+		dropWhere(c.parsed, func(at string) bool { return under(at) || strings.HasPrefix(p, at+string(filepath.Separator)) })
 	}
+	c.dropped++
 }
 
 func (c *Cache) DropAll() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.read, c.sums, c.lists = nil, nil, nil
+	c.read, c.sums, c.lists, c.parsed = nil, nil, nil, nil
+	c.dropped++
 }
+
+func Parsed[T any](c *Cache, path, as string, parse func() (T, error)) (T, error) {
+	c.mu.Lock()
+	p, ok := c.parsed[path][as]
+	dropped := c.dropped
+	c.mu.Unlock()
+	if ok {
+		return p.v.(T), p.err
+	}
+	v, err := parse()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.dropped == dropped {
+		c.parsed = put(c.parsed, path, put(c.parsed[path], as, parseOf(v, err)))
+	}
+	return v, err
+}
+
+func parseOf(v any, err error) parse { return parse{v, err} }
 
 func Hash(raw []byte) string {
 	h := sha256.Sum256(raw)
