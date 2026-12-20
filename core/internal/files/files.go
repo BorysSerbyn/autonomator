@@ -1,0 +1,146 @@
+package files
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+)
+
+type Cache struct {
+	mu    sync.Mutex
+	read  map[string]text
+	sums  map[string]sum
+	lists map[string]list
+}
+
+type text struct {
+	raw  []byte
+	hash string
+	err  error
+}
+
+type sum struct {
+	hash string
+	err  error
+}
+
+type list struct {
+	names []string
+	err   error
+}
+
+func New() *Cache { return &Cache{} }
+
+func (c *Cache) Read(path string) (raw []byte, hash string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	t, ok := c.read[path]
+	if !ok {
+		t.raw, t.err = os.ReadFile(path)
+		if t.err == nil {
+			t.hash = Hash(t.raw)
+		}
+		c.read = put(c.read, path, t)
+	}
+	return t.raw, t.hash, t.err
+}
+
+func (c *Cache) Sum(path string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s, ok := c.sums[path]
+	if !ok {
+		s.hash, s.err = fileHash(path)
+		c.sums = put(c.sums, path, s)
+	}
+	return s.hash, s.err
+}
+
+func (c *Cache) Folders(dir string) ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	l, ok := c.lists[dir]
+	if !ok {
+		l.names, l.err = folders(dir)
+		c.lists = put(c.lists, dir, l)
+	}
+	return slices.Clone(l.names), l.err
+}
+
+func (c *Cache) Drop(paths ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, p := range paths {
+		p = filepath.Clean(p)
+		under := func(path string) bool { return path == p || strings.HasPrefix(path, p+string(filepath.Separator)) }
+		dropWhere(c.read, under)
+		dropWhere(c.sums, under)
+		dropWhere(c.lists, func(dir string) bool { return under(dir) || strings.HasPrefix(p, dir+string(filepath.Separator)) })
+	}
+}
+
+func (c *Cache) DropAll() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.read, c.sums, c.lists = nil, nil, nil
+}
+
+func Hash(raw []byte) string {
+	h := sha256.Sum256(raw)
+	return hex.EncodeToString(h[:])
+}
+
+func put[V any](m map[string]V, key string, v V) map[string]V {
+	if m == nil {
+		m = map[string]V{}
+	}
+	m[key] = v
+	return m
+}
+
+func dropWhere[V any](m map[string]V, drop func(path string) bool) {
+	for path := range m {
+		if drop(path) {
+			delete(m, path)
+		}
+	}
+}
+
+func fileHash(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", &os.PathError{Op: "read", Path: path, Err: os.ErrInvalid}
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func folders(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			out = append(out, e.Name())
+		}
+	}
+	return out, err
+}

@@ -1,6 +1,14 @@
 package installation
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
+	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
+)
 
 type File struct{ name, path, description, source string }
 
@@ -25,3 +33,25 @@ type Broken struct {
 
 func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
 func (b Broken) Unwrap() error { return b.Err }
+
+type Keys struct {
+	Name        string `yaml:"name"`
+	Description string `yaml:"description"`
+}
+
+func Describe(what, name, path, source string, into any, keys *Keys) (File, error) {
+	file := filepath.Base(path)
+	switch {
+	case !names.Valid(name):
+		return File{}, fmt.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
+	case strings.TrimSpace(source) == "":
+		return File{}, errors.New("the description file is empty")
+	}
+	if err := yamlfile.DecodeStrict([]byte(source), into); err != nil {
+		return File{}, fmt.Errorf("%s: %w", file, err)
+	}
+	if keys.Name != "" && keys.Name != name {
+		return File{}, fmt.Errorf("%s names it %q, not %q", file, keys.Name, name)
+	}
+	return NewFile(name, path, keys.Description, source), nil
+}

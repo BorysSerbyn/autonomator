@@ -3,7 +3,6 @@ package userfiles
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -16,7 +15,6 @@ type Readers struct {
 	Stream      func(name, path, text string) (streams.Definition, error)
 	Apps        func(dir string) (*programs.Set[apps.Definition], error)
 	App         func(name, path, text string) (apps.Definition, error)
-	Plugin      func(dir string) (plugins.Manifest, error)
 
 	HookFiles, StreamFiles, AppFiles []string
 }

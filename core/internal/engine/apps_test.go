@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -33,7 +35,7 @@ func appFolder(t *testing.T, dir, running, start string) string {
 	writeExe(t, dir, "running", running)
 	writeExe(t, dir, "start", start)
 	writeExe(t, dir, "stop", "true\n")
-	path := filepath.Join(dir, store.AppFile)
+	path := filepath.Join(dir, apps.File)
 	if err := os.WriteFile(path, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +392,7 @@ func TestAnAppNotLoadedYetIsntTrustedOrAsked(t *testing.T) {
 	}
 	src := t.TempDir()
 	writeExe(t, src, "watch", "true\n")
-	desc := filepath.Join(src, store.StreamFile)
+	desc := filepath.Join(src, streams.File)
 	if err := os.WriteFile(desc, []byte("mode: live\nexecutable: ./watch\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

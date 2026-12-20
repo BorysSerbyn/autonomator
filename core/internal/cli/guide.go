@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
@@ -454,7 +455,7 @@ func permissionsTable() GuideTable {
 
 func manifestTable() (GuideTable, error) {
 	t := GuideTable{ID: "manifest", Columns: []string{"Field", "Type", "Meaning"}}
-	typ := reflect.TypeOf(store.PluginFileKeys{})
+	typ := reflect.TypeOf(plugins.Manifest{})
 	for i := range typ.NumField() {
 		f := typ.Field(i)
 		name, help := f.Tag.Get("yaml"), edge.Fill(f.Tag.Get("guide"))

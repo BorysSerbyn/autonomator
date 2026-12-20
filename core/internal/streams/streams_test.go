@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -19,15 +18,15 @@ func TestParse(t *testing.T) {
 		"executable: ./w\nmode: poll\nwrites: true\n",
 		"executable: ./w\nmode: poll\npermissions: [keys]\n",
 	} {
-		if _, err := store.ParseStream("cal", "stream.yaml", bad); err == nil {
+		if _, err := streams.Parse("cal", "stream.yaml", bad); err == nil {
 			t.Errorf("parsed %q", bad)
 		}
 	}
-	w, err := store.ParseStream("cal", "stream.yaml", "executable: ./w\nmode: poll\ninterval: 10s\nsecrets: [{name: cal-token}]\n")
+	w, err := streams.Parse("cal", "stream.yaml", "executable: ./w\nmode: poll\ninterval: 10s\nsecrets: [{name: cal-token}]\n")
 	if err != nil || w.Interval != 10*time.Second || w.Timeout != streams.DefaultTimeout || w.Secrets[0].Env != "CAL_TOKEN" || w.Writes {
 		t.Fatalf("%+v %v", w, err)
 	}
-	w, err = store.ParseStream("keys", "stream.yaml", "executable: ./w\nmode: live\npermissions: [input-monitoring]\n")
+	w, err = streams.Parse("keys", "stream.yaml", "executable: ./w\nmode: live\npermissions: [input-monitoring]\n")
 	if err != nil || len(w.Dependencies) != 1 || w.Dependencies[0].Permission != "input-monitoring" {
 		t.Fatalf("its permissions: %+v %v", w.Dependencies, err)
 	}
@@ -39,18 +38,18 @@ func TestParseEvents(t *testing.T) {
 		"events: {\"key end\": End}\n",
 		"events: {key.end: \"" + strings.Repeat("x", streams.MaxLabel+1) + "\"}\n",
 	} {
-		if _, err := store.ParseStream("keys", "stream.yaml", "executable: ./w\nmode: live\n"+bad); err == nil {
+		if _, err := streams.Parse("keys", "stream.yaml", "executable: ./w\nmode: live\n"+bad); err == nil {
 			t.Errorf("parsed %q", bad)
 		}
 	}
-	w, err := store.ParseStream("keys", "stream.yaml", "executable: ./w\nmode: live\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n")
+	w, err := streams.Parse("keys", "stream.yaml", "executable: ./w\nmode: live\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n")
 	if err != nil || len(w.Events) == 0 || strings.Join(w.Events.Types(), ",") != "key.home,key.end" {
 		t.Fatalf("%+v %v", w.Events, err)
 	}
 	if l, ok := w.Events.Label("key.end"); !ok || l != "End key pressed" || w.Events.Prints("key.pgup") || !w.Events.Prints("key.home") {
 		t.Fatalf("label %q %v", l, ok)
 	}
-	old, err := store.ParseStream("keys", "stream.yaml", "executable: ./w\nmode: live\n")
+	old, err := streams.Parse("keys", "stream.yaml", "executable: ./w\nmode: live\n")
 	if err != nil || len(old.Events) > 0 || !old.Events.Prints("anything") {
 		t.Fatalf("a stream declaring nothing: %+v %v", old.Events, err)
 	}

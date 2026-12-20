@@ -15,13 +15,13 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -34,7 +34,7 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	enginetest.AddProgram(t, here, "mine", "executable: ./prog\nwrites: false\n", "true\n", true)
 	thereCfg := there.Layout.Config()
 	enginetest.Daemon(t, thereCfg)
-	stream := routineFiles(t, store.StreamFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	stream := routineFiles(t, streams.File, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
 	for _, args := range [][]string{{"streams", "add", "cal", "--from", stream}, {"hooks", "add", "open-meet", "--from", program}} {
 		mustCLI(t, thereCfg, args...)
@@ -124,7 +124,7 @@ func TestRowActions(t *testing.T) {
 	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
-	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	cliJSON[Change](t, cfg, "streams", "add", "keys", "--from", stream)
 	cliJSON[Change](t, cfg, "hooks", "add", "press", "--from", program)

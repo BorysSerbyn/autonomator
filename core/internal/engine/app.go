@@ -29,7 +29,6 @@ type App struct {
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
 	files := LayoutOf(path)
 	set := plugins.New(list, store, path, files.Plugins(), files.Locks())
-	set.ReadFolder = read.Plugin
 	a := &App{Layout: files, Plugins: set, builtin: list}
 	if _, err := a.definitions(); err != nil {
 		return nil, err

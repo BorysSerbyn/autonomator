@@ -1,0 +1,59 @@
+package files
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+)
+
+func TestAFileIsReadFromTheDiskOnlyUntilItIsDropped(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "streams", "cal", "stream.yaml")
+	c := New()
+	if names, err := c.Folders(filepath.Join(dir, "streams")); err != nil || len(names) != 0 {
+		t.Fatalf("before: %q, %v", names, err)
+	}
+	write(t, path, "one")
+	if raw, _, _ := c.Read(path); string(raw) != "one" {
+		t.Fatalf("first read: %q", raw)
+	}
+	write(t, path, "two")
+	raw, hash, _ := c.Read(path)
+	names, _ := c.Folders(filepath.Join(dir, "streams"))
+	if string(raw) != "one" || hash != Hash([]byte("one")) || len(names) != 0 {
+		t.Fatalf("read again before a drop: %q, %v", raw, names)
+	}
+	c.Drop(path)
+	raw, _, _ = c.Read(path)
+	names, _ = c.Folders(filepath.Join(dir, "streams"))
+	if string(raw) != "two" || !slices.Equal(names, []string{"cal"}) {
+		t.Fatalf("after a drop: %q, %q", raw, names)
+	}
+}
+
+func TestAChecksumIsKeptUntilItsFileIsDropped(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "watch")
+	write(t, exe, "echo one")
+	c := New()
+	first, err := c.Sum(exe)
+	write(t, exe, "echo two")
+	if again, _ := c.Sum(exe); err != nil || again != first {
+		t.Fatalf("summed again before a drop: %v", err)
+	}
+	c.Drop(dir)
+	if again, _ := c.Sum(exe); again != Hash([]byte("echo two")) {
+		t.Fatal("a drop of its folder kept the old sum")
+	}
+}
+
+func write(t *testing.T, path, text string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

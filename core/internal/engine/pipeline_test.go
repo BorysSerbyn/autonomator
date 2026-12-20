@@ -39,7 +39,7 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Definition
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "watch", body)
-	path := filepath.Join(src, store.StreamFile)
+	path := filepath.Join(src, streams.File)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}

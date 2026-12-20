@@ -1,58 +1,13 @@
 package store
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
-	"time"
-
-	"go.yaml.in/yaml/v3"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
-
-const StreamFile = "stream.yaml"
-
-type eventList struct {
-	set    bool
-	events streams.Events
-}
-
-func (l *eventList) UnmarshalYAML(n *yaml.Node) error {
-	l.set = true
-	if n.Kind != yaml.MappingNode {
-		return fmt.Errorf("line %d: events: each event type with its label, like `key.end: End key pressed`", n.Line)
-	}
-	seen := map[string]bool{}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		k, v := n.Content[i], n.Content[i+1]
-		switch {
-		case k.Kind != yaml.ScalarNode || !streams.ValidType(k.Value):
-			return fmt.Errorf("line %d: events: %q isn't an event type: letters, digits and . _ : / - (up to 100), like meeting.started", k.Line, k.Value)
-		case seen[k.Value]:
-			return fmt.Errorf("line %d: events: %s twice", k.Line, k.Value)
-		case v.Kind != yaml.ScalarNode || v.Tag == "!!null" || strings.TrimSpace(v.Value) == "":
-			return fmt.Errorf("line %d: events.%s: its label, what it means in words (like End key pressed)", v.Line, k.Value)
-		case strings.ContainsAny(v.Value, "\r\n") || len([]rune(v.Value)) > streams.MaxLabel:
-			return fmt.Errorf("line %d: events.%s: a label is one line of at most %d characters", v.Line, k.Value, streams.MaxLabel)
-		}
-		seen[k.Value] = true
-		l.events = append(l.events, streams.EventType{Type: k.Value, Label: strings.TrimSpace(v.Value)})
-	}
-	return nil
-}
-
-type streamFileKeys struct {
-	fileKeys      `yaml:",inline"`
-	programs.Keys `yaml:",inline"`
-	Mode          string    `yaml:"mode"`
-	Interval      string    `yaml:"interval"`
-	Timeout       string    `yaml:"timeout"`
-	Events        eventList `yaml:"events"`
-}
 
 var StreamFields = append([]programs.Field{
 	{Name: "mode", Type: "poll or live", Description: "Required. poll: run every interval, printing what's new since its cursor, then exit (a discrete stream: an event shows up to an interval late). live: run once and keep printing events as they happen; started again when it ends."},
@@ -61,57 +16,16 @@ var StreamFields = append([]programs.Field{
 	{Name: "timeout", Type: "duration", Description: "poll only: how long one poll may take before it's stopped (default 30s)."},
 }, programs.FieldsWithout("writes", "holds")...)
 
-func ParseStream(name, path, source string) (streams.Definition, error) {
-	var f streamFileKeys
-	file, err := described{what: "a stream", name: name, path: path, source: source}.read(&f, &f.fileKeys)
-	if err != nil {
-		return streams.Definition{}, err
-	}
-	if len(f.Holds) > 0 {
-		return streams.Definition{}, fmt.Errorf("%s: holds is for an "+edge.Noun+": a stream runs while "+edge.EventNouns+" listen, so it can't hold an app closed", StreamFile)
-	}
-	if f.Events.set && len(f.Events.events) == 0 {
-		return streams.Definition{}, fmt.Errorf("%s: events: list each event type it prints with its label, or leave events out", StreamFile)
-	}
-	parsed := streams.Definition{File: file, Mode: f.Mode, Interval: streams.DefaultInterval, Timeout: streams.DefaultTimeout, Events: f.Events.events}
-	switch parsed.Mode {
-	case streams.ModePoll:
-	case streams.ModeLive:
-		if f.Interval != "" || f.Timeout != "" {
-			return streams.Definition{}, fmt.Errorf("%s: interval and timeout are for a poll stream", StreamFile)
-		}
-	case "":
-		return streams.Definition{}, fmt.Errorf("%s: mode is required: poll or live", StreamFile)
-	default:
-		return streams.Definition{}, fmt.Errorf("%s: mode %q: poll or live", StreamFile, f.Mode)
-	}
-	if f.Interval != "" {
-		if parsed.Interval, err = time.ParseDuration(f.Interval); err != nil || parsed.Interval < streams.MinInterval {
-			return streams.Definition{}, fmt.Errorf("%s: interval %q: a duration of at least %s", StreamFile, f.Interval, streams.MinInterval)
-		}
-	}
-	if f.Timeout != "" {
-		if parsed.Timeout, err = time.ParseDuration(f.Timeout); err != nil || parsed.Timeout <= 0 {
-			return streams.Definition{}, fmt.Errorf("%s: timeout %q: a duration, like 30s", StreamFile, f.Timeout)
-		}
-	}
-	no := false
-	if parsed.Program, err = programs.Build(StreamFile, f.Keys, &no); err != nil {
-		return streams.Definition{}, err
-	}
-	return parsed, nil
-}
-
 func StreamsIn(store string) programs.Folder[streams.Definition] {
 	return programs.Folder[streams.Definition]{Dir: store, Noun: "stream", Create: "add", Read: loadStream,
 		File: streamFile,
 		Check: func(name, from string, raw []byte) (string, []string, error) {
-			parsed, err := ParseStream(name, from, string(raw))
-			return StreamFile, []string{programs.Beside(from, parsed.Executable)}, err
+			parsed, err := streams.Parse(name, from, string(raw))
+			return streams.File, []string{programs.Beside(from, parsed.Executable)}, err
 		}}
 }
 
-func streamFile(dir string) string { return filepath.Join(dir, StreamFile) }
+func streamFile(dir string) string { return filepath.Join(dir, streams.File) }
 
 func loadStream(dir string) (streams.Definition, error) {
 	name := filepath.Base(dir)
@@ -120,7 +34,7 @@ func loadStream(dir string) (streams.Definition, error) {
 	if err != nil {
 		return streams.Definition{}, err
 	}
-	parsed, err := ParseStream(name, file, string(raw))
+	parsed, err := streams.Parse(name, file, string(raw))
 	if err != nil {
 		return streams.Definition{}, err
 	}

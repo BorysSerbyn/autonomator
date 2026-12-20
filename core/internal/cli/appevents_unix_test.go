@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestAHookHearsTheAppsEvents(t *testing.T) {
@@ -66,7 +66,7 @@ func TestAHookOnTheAppEventsTemplateHearsTheBuiltInStreamAfterAnUpgrade(t *testi
 	stop := enginetest.Daemon(t, cfg)
 	heard := filepath.Join(t.TempDir(), "heard")
 	hook := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: app-events, type: notification}\n", "act", "cat >> '"+heard+"'\necho >> '"+heard+"'\n")
-	shipped := routineFiles(t, store.StreamFile, "description: The app's notifications and health changes\nexecutable: ./events\nmode: live\nevents:\n"+
+	shipped := routineFiles(t, streams.File, "description: The app's notifications and health changes\nexecutable: ./events\nmode: live\nevents:\n"+
 		"  notification: the app notifies\n  status: the app's health changes\n", "events", "exec \"$PA_APP\" --config \"$PA_CONFIG\" events\n")
 	mustCLI(t, cfg, "streams", "add", "app-events", "--from", shipped)
 	mustCLI(t, cfg, "hooks", "add", "on-app", "--from", hook)

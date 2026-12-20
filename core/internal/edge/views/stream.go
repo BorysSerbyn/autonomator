@@ -2,16 +2,16 @@ package views
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func Stream(f engine.StreamFacts) StreamView {
 	v := streamView(f)
 	v.FileTitle, v.HooksTitle, v.TrustNote = streamFileTitle, streamHooksTitle, streamTrustNote
-	v.ReadOnlyNote = "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " streams update " + v.Name + " --from <folder>/" + store.StreamFile + "`)."
+	v.ReadOnlyNote = "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " streams update " + v.Name + " --from <folder>/" + streams.File + "`)."
 	names := make([]string, 0, len(v.Dependents))
 	for _, d := range v.Dependents {
 		names = append(names, d.Name)
@@ -62,7 +62,7 @@ func streamHint(undeclared bool) string {
 }
 
 func StreamHint() string {
-	return "it doesn't declare the events it prints: list them under events in its " + store.StreamFile +
+	return "it doesn't declare the events it prints: list them under events in its " + streams.File +
 		" (like key.end: End key pressed), so " + edge.EventNouns + " pick from them and say what each means"
 }
 

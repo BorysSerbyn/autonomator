@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -83,7 +83,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 		}
 		writeExe(t, dir, "start", "true\n")
 		writeExe(t, dir, "stop", "true\n")
-		if err := os.WriteFile(filepath.Join(dir, store.AppFile), []byte(former), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, apps.File), []byte(former), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -106,7 +106,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	if v := ok(a.AppView("photos"))(t); !v.Trusted {
 		t.Fatalf("no longer trusted: %+v", v)
 	}
-	if raw, _ := os.ReadFile(filepath.Join(a.Layout.Apps(), "albums", store.AppFile)); string(raw) != former {
+	if raw, _ := os.ReadFile(filepath.Join(a.Layout.Apps(), "albums", apps.File)); string(raw) != former {
 		t.Fatalf("an app whose running script is taken was changed:\n%s", raw)
 	}
 }
@@ -360,7 +360,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	write660(t, a)
 	dir := filepath.Join(a.Layout.Apps(), "albums")
 	former := "description: Albums\nprocess: Albums\nstart: ./start\nstop: ./stop\n"
-	writeFile(t, filepath.Join(dir, store.AppFile), former)
+	writeFile(t, filepath.Join(dir, apps.File), former)
 	writeExe(t, dir, "start", "true\n")
 	writeExe(t, dir, "stop", "true\n")
 	writeExe(t, dir, "running", "echo mine\n")
@@ -372,7 +372,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	if all, _, _ := a.Runnables(); len(all) != 4 {
 		t.Fatalf("%d automations after the conversion", len(all))
 	}
-	if raw, _ := os.ReadFile(filepath.Join(dir, store.AppFile)); string(raw) != former {
+	if raw, _ := os.ReadFile(filepath.Join(dir, apps.File)); string(raw) != former {
 		t.Fatalf("the app was changed:\n%s", raw)
 	}
 	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "albums") {
