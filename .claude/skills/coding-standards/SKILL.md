@@ -36,7 +36,7 @@ description: The standards every change to autonomator is held to - simplicity f
 
 **4. The daemon alone holds state and judges.** State is one of three sorts, and each has one home:
 
-- **A fact** is how things are now: trust, a pause, a sign-in that works. Its truth is in memory, on the node it describes; `state.json` is only its backup, loaded as the daemon starts and saved after a change.
+- **A fact** is how things are now: trust, a pause, a sign-in that works. Its truth is in memory, on the node it describes. `state.json` is a copy kept outside the state: an actuator keeps it in line with the facts, and the daemon reads it once as it starts. Nothing else reads or writes it, and while the daemon runs, deleting it changes nothing.
 - **A log** grows with every event: runs, gaps, spend, notifications. Its truth is on disk, behind an `archive.Archive`; a struct holds the handle, never the entries, and nothing keeps a copy of its own.
 - **A file** is what a person wrote: an automation, a stream, an app, the config file. Its truth is on disk, read raw through `files.Cache` and parsed on each ask; nothing a file says is copied onto a node.
 
