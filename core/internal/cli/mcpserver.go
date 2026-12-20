@@ -38,7 +38,7 @@ func (s *autonomatorServer) tools(readOnly bool) []cliTool {
 				continue
 			}
 			if isTool(sub) && (!readOnly || isReadOnly(sub)) {
-				out = append(out, newTool(sub, keptFromTools))
+				out = append(out, newTool(sub, true))
 			}
 			walk(sub)
 		}

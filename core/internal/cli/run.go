@@ -62,7 +62,7 @@ func newRunCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
 	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
-	keepFromTools(cmd, "extra")
+	keepFromMCP(cmd, "extra")
 	jsonFlag(cmd.Flags(), RunOutput{})
 	return mcpTool(served(forwarded(lasting(cmd)), false))
 }
@@ -156,10 +156,10 @@ func newFireCmd() *cobra.Command {
 	cmd.Flags().StringVar(&eventJSON, "event-json", "", "the sample event itself, as JSON")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept an LLM "+edge.Noun+"'s side-effecting tool calls; a program that writes gets --dry-run")
 	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
-	keepFromTools(cmd, "extra")
+	keepFromMCP(cmd, "extra")
 	cmd.Flags().BoolVar(&detach, "detach", false, "run it in the background and return once it has started")
-	hideFromMCP(cmd, "event")
-	hideFromMCP(cmd, "detach")
+	hideFromTools(cmd, "event")
+	hideFromTools(cmd, "detach")
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})
 	jsonFlag(cmd.Flags(), RunOutput{})
 	return mcpTool(served(forwarded(lasting(cmd)), false))

@@ -228,6 +228,26 @@ commands:
         - routine
       type: object
     output: cli/start.schema.json
+  - command: status
+    readOnly: true
+    args:
+      additionalProperties: false
+      properties:
+        detail:
+          description: 'how much to show: line, problems, all or graph (default problems)'
+          type: string
+        hide:
+          description: with --detail graph, a kind not to draw, by its word in the legend (repeatable)
+          items:
+            type: string
+          type: array
+        show:
+          description: with --detail graph, a kind hidden by default to draw, by its word in the legend (repeatable)
+          items:
+            type: string
+          type: array
+      type: object
+    output: cli/status.schema.json
   - command: stop
     readOnly: false
     args:

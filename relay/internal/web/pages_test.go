@@ -309,3 +309,40 @@ func TestAPausedRowLooksPaused(t *testing.T) {
 		t.Fatalf("%+v", list)
 	}
 }
+
+func TestGraph(t *testing.T) {
+	c := newCores(t)
+	if core := body(c.do("GET", "/cores/homelab", "", c.cookie)); !strings.Contains(core, `href="/cores/homelab/graph"`) {
+		t.Fatalf("no graph button: %s", core)
+	}
+	page := body(c.do("GET", "/cores/homelab/graph?hide=hook&show=permission", "", c.cookie))
+	if last := c.fake.Asked()[len(c.fake.Asked())-1]; last.Command != "status" ||
+		!reflect.DeepEqual(last.Args, map[string]any{"detail": "graph", "hide": []any{"hook"}, "show": []any{"permission"}}) {
+		t.Fatalf("%+v", last)
+	}
+	for _, want := range []string{
+		`data-key="automation:timesheet"`, `href="/cores/homelab/automations/timesheet"`, `data-summary="timesheet isn&#39;t trusted (not trusted yet)"`,
+		`class="health error"`, `graph.svg?v=` + pwa.Version + `#clock"`, `<path d="M99.1 192L99.1 128" data-from="core" data-to="automation:open-meet"`,
+		`href="/cores/homelab/graph?hide=hook&amp;hide=routine&amp;show=permission"`, `href="/cores/homelab/graph?hide=hook" data-in-place>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s in %s", want, page)
+		}
+	}
+	if strings.Contains(page, `data-key="permission:notifications" href=`) {
+		t.Error("a node the relay can't show opens something")
+	}
+	c.fake.Set(func(s *fakeserve.Serve) {
+		s.Answers["status"] = json.RawMessage(strings.ReplaceAll(string(s.Answers["status"]), `"lock"`, `"a kind drawn since"`))
+	})
+	if page := body(c.do("GET", "/cores/homelab/graph", "", c.cookie)); !strings.Contains(page, "#fallback\"/></svg>Permission") {
+		t.Errorf("an icon the relay has no picture for: %s", page)
+	}
+	c.fake.Set(func(s *fakeserve.Serve) {
+		s.Answers["status"] = json.RawMessage(`{"health": "error", "reasons": [{"text": "the daemon isn't running", "fix": "login-items start", "health": "error"}]}`)
+	})
+	c.has(t, "/cores/homelab/graph", 200, "homelab didn't send its graph.", "the daemon isn't running", "login-items start")
+	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["status"] = "serve doesn't run status" })
+	c.has(t, "/cores/homelab/graph", 200, "homelab didn't send its graph: serve doesn't run status.")
+	c.has(t, "/cores/nas/graph", 200, "nas didn't send its graph: the core can't be reached.")
+}

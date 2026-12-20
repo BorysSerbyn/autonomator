@@ -144,6 +144,6 @@ func newRunsShowCmd() *cobra.Command {
 	}
 	jsonFlag(cmd.Flags(), history.Entry{})
 	cmd.Flags().BoolVar(&open, "open", false, "open a readable report of the run in the default app (frontends showing a run)")
-	hideFromMCP(cmd, "open")
+	hideFromTools(cmd, "open")
 	return mcpTool(served(forwarded(cmd), true))
 }

@@ -973,6 +973,7 @@ type StatusFlags struct {
 	Check  bool
 	Detail string
 	Hide   []string
+	Local  bool
 	Show   []string
 }
 
@@ -986,6 +987,9 @@ func (c CLI) Status(name string, f StatusFlags) (contract.RunStatus, error) {
 	}
 	for _, v := range f.Hide {
 		args = append(args, "--hide", v)
+	}
+	if f.Local {
+		args = append(args, "--local")
 	}
 	for _, v := range f.Show {
 		args = append(args, "--show", v)

@@ -547,11 +547,12 @@ extension CLI {
         return call(Components.Schemas.StartOutput.self, arguments, trailing: trailing)
     }
 
-    public func status(_ name: String? = nil, check: Bool = false, detail: String? = nil, hide: [String] = [], show: [String] = []) -> Result<Components.Schemas.RunStatus, Failure> {
+    public func status(_ name: String? = nil, check: Bool = false, detail: String? = nil, hide: [String] = [], local: Bool = false, show: [String] = []) -> Result<Components.Schemas.RunStatus, Failure> {
         var arguments: [String] = ["status"]
         if check { arguments.append("--check") }
         if let value = detail { arguments += ["--detail", value] }
         for value in hide { arguments += ["--hide", value] }
+        if local { arguments.append("--local") }
         for value in show { arguments += ["--show", value] }
         var trailing: [String] = []
         if let value = name { trailing.append(value) }

@@ -87,6 +87,14 @@ Open the relay's HTTPS address and sign in. To add it to the home screen:
 
 It opens on its own, without the browser's bars. A page updates by itself within seconds while it's open. You stay signed in for 30 days from your last visit, until you sign out or the password changes.
 
+## A core's graph
+On a core's page, the graph button beside its name draws that core's tree, as the desktop app's graph does: the core in the middle, what it runs and needs on rings around it, each with its status dot.
+- **Move around** by dragging and pinching; double-tap to zoom in, and use + and −. The corner button shows it all. Names show once you've zoomed to full size
+- **Tap a thing** to light up what it's joined to and see its state in a card; **Open** goes to its runs when it's a routine or a hook. Tap elsewhere, or ×, to close it
+- **The chips along the bottom** say what each icon is. Tap one to hide that kind (it turns grey and dashed), and again to bring it back; swipe the row for the rest. It opens with the app's own machinery hidden
+
+It follows the core while it's open. A core that says "serve doesn't run status" is older than the graph: it shows once that core updates.
+
 ## Notifications
 The relay pushes what turns red on your cores (a run that failed or was missed, a stream failing, an update) to your phone, and says when it hasn't reached a core for 2 minutes, then when it's back. What a routine sends you in its run stays on your desktops. Nothing from before the relay first reached a core is sent. After the relay has been off a while, it sends the newest 10 it missed, and one "<N> more notifications" for the rest.
 

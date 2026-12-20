@@ -172,7 +172,7 @@ func newClockCreateCmd(g group) *cobra.Command {
 	}
 	src.add(cmd)
 	cmd.Flags().StringVar(&kind, "kind", "", "llm or program: checked against the file's (needed only for a file that's neither a .prompt nor a .yaml)")
-	hideFromMCP(cmd, "kind")
+	hideFromTools(cmd, "kind")
 	jsonFlag(cmd.Flags(), Change{})
 	return mcpTool(cmd)
 }
