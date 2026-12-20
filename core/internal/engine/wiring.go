@@ -25,7 +25,7 @@ func init() {
 func (g *graph) holdOwn(definitions) {
 	g.hold(&appNode{})
 	g.holdInbox()
-	for _, n := range []statustree.Node{&backendNode{}, &dataFolder{}, &stateFile{}, &configFile{}, &loginShell{}, &clockStream{}, &mcpEndpoint{}} {
+	for _, n := range []statustree.Node{&backendNode{}, &dataFolder{}, &stateFile{}, &configFile{}, &loginShell{}, &clockStream{}, &changeStream{}, &mcpEndpoint{}} {
 		g.hold(n)
 	}
 	g.hold(&appUpdate{})

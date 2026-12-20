@@ -4,13 +4,24 @@ import (
 	"errors"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type clockTicked struct {
-	State clock.State
-	Marks map[string]clock.Marks
+	State  clock.State
+	Marks  map[string]clock.Marks
+	marked []statustree.Node
+}
+
+func (c *clockTicked) changed(g *graph) []statustree.Node {
+	out := []statustree.Node{g.clock()}
+	for name := range c.Marks {
+		out = append(out, automationKept(g, name)...)
+	}
+	return append(out, c.marked...)
 }
 
 func (c *clockTicked) apply(g *graph) error {
@@ -20,6 +31,7 @@ func (c *clockTicked) apply(g *graph) error {
 		if was := x.heard.Load(); was != nil && (was.Expected != nil || was.Heard != nil) {
 			if _, ticked := c.Marks[x.name]; !ticked {
 				x.heard.Store(new(was.Unexpected()))
+				c.marked = append(c.marked, x)
 			}
 		}
 	}
@@ -35,6 +47,14 @@ type heardExpected struct {
 	Name   string
 	Expect occurrence.Expectation
 	At     time.Time
+	heard  bool
+}
+
+func (c *heardExpected) changed(g *graph) []statustree.Node {
+	if c.heard {
+		return automationKept(g, c.Name)
+	}
+	return nil
 }
 
 func (c *heardExpected) apply(g *graph) error {
@@ -43,6 +63,7 @@ func (c *heardExpected) apply(g *graph) error {
 		return err
 	}
 	if m, heard := clock.Heard(g.marks(h), c.Name, c.Expect, c.At); heard {
+		c.heard = true
 		return g.mark(c.Name, m)
 	}
 	return nil

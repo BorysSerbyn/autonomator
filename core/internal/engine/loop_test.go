@@ -45,9 +45,9 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 		owner   hookOwner
 		changes Changes
 	}{
-		{&Reporter{component: component{newHook("tells and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
-		{&Sensor{component{newHook("senses and tells", onStream("s"), told)}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
-		{&Actuator{component: component{newHook("acts and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{&Reporter{component: component{newHook("tells and writes", Trigger{}, told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{&Sensor{component{newHook("senses and tells", Trigger{}, told)}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
+		{&Actuator{component: component{newHook("acts and writes", Trigger{}, told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
 	} {
 		h := c.owner.ownHooks()[0]
 		h.act = func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
@@ -124,9 +124,9 @@ func TestAProblemIsToldAgainOnceItsNodeWasDroppedAndCameBackRed(t *testing.T) {
 func TestANoticeTheInboxAlreadyHasChangesNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	probed(g)
-	var sames []bool
-	g.loop.onEachChange(func(_ []string, same bool) func(context.Context) error {
-		sames = append(sames, same)
+	var judged []bool
+	g.loop.onEachChange(func(_ []string, judge bool) func(context.Context) error {
+		judged = append(judged, judge)
 		return nil
 	}, nil, nil)
 	n := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, Problem: "probe"}
@@ -135,8 +135,8 @@ func TestANoticeTheInboxAlreadyHasChangesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !reflect.DeepEqual(sames, []bool{false, true}) {
-		t.Fatalf("a red told twice changed memory each time: %v", sames)
+	if !reflect.DeepEqual(judged, []bool{true, false}) {
+		t.Fatalf("a red told twice changed memory each time: %v", judged)
 	}
 }
 

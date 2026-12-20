@@ -323,7 +323,7 @@ func newExternalApp(name string) *ExternalApp {
 }
 
 func (e *ExternalApp) bring(g *graph) {
-	e.keeper = g.actuator("keep "+e.name+" open", keeping(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context, d dispatch.Due) error {
+	e.keeper = g.actuator("keep "+e.name+" open", changeTo(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context, d dispatch.Due) error {
 		err := e.keepInLine(ctx, g.app)
 		if err != nil {
 			d.Again(appRetry)

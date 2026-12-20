@@ -18,7 +18,19 @@ const (
 	holdingFiles  = "hold what the files need"
 )
 
-func noticeFiles(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func (g *graph) noticeFiles(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
+	c := noticed(g.app, d)
+	if c == nil {
+		return nil
+	}
+	if err := submit(Changes{Mutations: []Mutation{c}}); err != nil || !c.All && !slices.Contains(c.Paths, g.app.Layout.Config()) {
+		return err
+	}
+	ms, err := readBackend(ctx, g.app, d)
+	return errors.Join(err, submit(Changes{Mutations: ms}))
+}
+
+func noticed(a *App, d dispatch.Due) *filesChanged {
 	c := &filesChanged{All: byHand(d)}
 	for _, ev := range d.Occurrence.Observed() {
 		path, ok := ev.Data["path"].(string)
@@ -30,9 +42,9 @@ func noticeFiles(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) 
 		}
 	}
 	if !c.All && len(c.Paths) == 0 {
-		return nil, nil
+		return nil
 	}
-	return []Mutation{c}, nil
+	return c
 }
 
 type filesChanged struct {
@@ -62,7 +74,7 @@ func (c *filesChanged) changed(g *graph) []statustree.Node {
 }
 
 func (g *graph) holder() *Controller {
-	return g.controller(holdingFiles, keeping(&appNode{}), func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
+	return g.controller(holdingFiles, changeTo(&appNode{}), func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
 		h := &holding{}
 		return errors.Join(submit(Changes{Mutations: []Mutation{h}}), h.unread)
 	})

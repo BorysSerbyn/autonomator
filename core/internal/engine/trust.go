@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -109,6 +111,16 @@ type trusted struct {
 	At        time.Time
 }
 
+func (c *trusted) changed(g *graph) []statustree.Node {
+	var out []statustree.Node
+	for name := range c.Approvals {
+		if o, err := g.owner(name); err == nil {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 func (c *trusted) apply(g *graph) error {
 	owners := map[string]UserDefined{}
 	for name := range c.Approvals {
@@ -125,6 +137,8 @@ func (c *trusted) apply(g *graph) error {
 }
 
 type forgotten struct{ Name string }
+
+func (*forgotten) changed(g *graph) []statustree.Node { return []statustree.Node{g.inbox()} }
 
 func (c *forgotten) apply(g *graph) error {
 	return errors.Join(g.inbox().forgotten(c.Name), g.forget(c.Name))

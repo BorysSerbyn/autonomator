@@ -152,20 +152,6 @@ func (j *judging) changes() <-chan struct{} {
 	return changed
 }
 
-func (j *judging) until(ctx context.Context, done func() bool) {
-	for {
-		_, changed := j.now()
-		if done() {
-			return
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-changed:
-		}
-	}
-}
-
 func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.Status) error) error {
 	select {
 	case <-ctx.Done():

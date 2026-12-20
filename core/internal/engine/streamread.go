@@ -64,6 +64,13 @@ func (g *graph) streamRead(name string) streams.StreamState {
 	return keep(g, &appStream{name: name}).reading()
 }
 
+func (g *graph) streamNode(name string) statustree.Node {
+	if s := g.installedStream(name); s != nil {
+		return s
+	}
+	return keep(g, &appStream{name: name})
+}
+
 func (g *graph) installedStream(name string) *Stream {
 	for _, s := range installed[*Stream](g) {
 		if s.name == name {
@@ -101,7 +108,14 @@ func (c *streamReading) apply(g *graph) error {
 
 func (c *streamReading) bookkeeping() bool { return c.unfailed }
 
-type streamsRun struct{ Names []string }
+func (c *streamReading) changed(g *graph) []statustree.Node {
+	return []statustree.Node{g.streamNode(c.Name)}
+}
+
+type streamsRun struct {
+	Names   []string
+	stopped []statustree.Node
+}
 
 func (g *graph) runningOnly(names []string) error {
 	for _, n := range allKept[*appStream](g) {
@@ -117,6 +131,7 @@ func (c *streamsRun) apply(g *graph) error {
 	defer g.mu.Unlock()
 	for key, n := range g.kept {
 		if s, ok := n.(*appStream); ok && !slices.Contains(c.Names, s.name) {
+			c.stopped = append(c.stopped, s)
 			g.drop(key)
 		}
 	}
@@ -125,7 +140,13 @@ func (c *streamsRun) apply(g *graph) error {
 
 func (*streamsRun) bookkeeping() bool { return true }
 
+func (c *streamsRun) changed(*graph) []statustree.Node { return c.stopped }
+
 type dismissedStreamError struct{ Name string }
+
+func (c *dismissedStreamError) changed(g *graph) []statustree.Node {
+	return []statustree.Node{g.streamNode(c.Name)}
+}
 
 func (c *dismissedStreamError) apply(g *graph) error {
 	if g.streamRead(c.Name).Failing().IsZero() {

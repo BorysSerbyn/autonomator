@@ -34,7 +34,7 @@ func (g *graph) mcpEndpoint() *mcpEndpoint {
 const readingMCPEndpoint = "check the MCP connection"
 
 func (n *mcpEndpoint) bring(g *graph) {
-	n.connector = g.actuator("connect the MCP server", keeping(n), said.T(said.Cmd("mcp", "connect")), func(ctx context.Context, d dispatch.Due) error {
+	n.connector = g.actuator("connect the MCP server", changeTo(n), said.T(said.Cmd("mcp", "connect")), func(ctx context.Context, d dispatch.Due) error {
 		err := n.connect(ctx, g.app)
 		if err != nil {
 			d.Again(mcpEndpointEvery)

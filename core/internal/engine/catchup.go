@@ -213,6 +213,10 @@ type caughtUp struct {
 	Stopped bool
 }
 
+func (c *caughtUp) changed(g *graph) []statustree.Node {
+	return automationKept(g, c.Name)
+}
+
 func (c *caughtUp) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {

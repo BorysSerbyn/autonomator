@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -102,6 +104,14 @@ type rated struct {
 	At         time.Time
 	Entry      history.Entry
 	Why        string
+	paused     bool
+}
+
+func (c *rated) changed(g *graph) []statustree.Node {
+	if c.paused {
+		return automationKept(g, c.Name)
+	}
+	return nil
 }
 
 func (c *rated) apply(g *graph) error {
@@ -119,6 +129,7 @@ func (c *rated) apply(g *graph) error {
 		}
 		reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", c.Name), "`")
 		n.pausedPastRate.Store(&why)
+		c.paused = true
 		n.file(g, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
 		c.Why = reason.String()
 	case c.Waiting:
@@ -180,6 +191,10 @@ type turnedOn struct {
 	On   bool
 }
 
+func (c *turnedOn) changed(g *graph) []statustree.Node {
+	return append(c.configChange.changed(g), automationKept(g, c.Name)...)
+}
+
 func (c *turnedOn) apply(g *graph) error {
 	a := g.app
 	x, err := a.findInstallation(c.Name)
@@ -195,6 +210,15 @@ func (c *turnedOn) apply(g *graph) error {
 type pausedPastRate struct {
 	Name string
 	Why  said.Text
+}
+
+func (c *pausedPastRate) changed(g *graph) []statustree.Node { return automationKept(g, c.Name) }
+
+func automationKept(g *graph, name string) []statustree.Node {
+	if n, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok {
+		return []statustree.Node{n}
+	}
+	return nil
 }
 
 func (c *pausedPastRate) apply(g *graph) error {

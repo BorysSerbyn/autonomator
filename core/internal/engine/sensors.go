@@ -37,7 +37,6 @@ const (
 	checkingSignIns     = "check sign-ins"
 	checkingMCPServers  = "check MCP servers"
 	checkingBackend     = "check the backend"
-	recheckingBackend   = "check the backend as the files change"
 	checkingDataFolder  = "check the data folder"
 	pruningHistory      = "prune history"
 )
@@ -56,7 +55,7 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 	apps := &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readApp}
 	servers := &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin}
 	g.components = []statustree.Node{
-		g.sensor(noticingFiles, onStream(watching.Stream.Name), noticeFiles),
+		g.sensorActing(noticingFiles, onStream(watching.Stream.Name), g.noticeFiles),
 		g.sensor(matchingInstalls, onStream(watching.Stream.Name), matchInstalls),
 		g.holder(),
 		g.sensor(readingWakes, onStream(wakes.Stream.Name), readWakes),
@@ -69,7 +68,6 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 			return append(ms, &toolsOffered{}), err
 		}),
 		g.sensor(checkingBackend, every(time.Minute), readBackend),
-		g.sensor(recheckingBackend, keeping(&appNode{}), readBackend),
 		g.sensor(checkingDataFolder, every(5*time.Minute), readDataFolder),
 		g.sensor(checkingUsage, every(clock.TickInterval), readUsage),
 		g.sensor(readingMCPEndpoint, every(clock.TickInterval), readMCPEndpoint),
@@ -77,7 +75,10 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 		g.sensor(readingRelease, every(time.Hour), readRelease),
 		g.sensor(readingUpdate, onStream(updateWatch.Stream.Name), readUpdate),
 		g.sensor(rereadingUpdate, every(updateReadEvery), readUpdate),
-		g.sensor(pruningHistory, every(time.Hour), pruneHistory),
+		g.controller(pruningHistory, every(time.Hour), func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
+			ms, err := pruneHistory(ctx, g.app, d)
+			return errors.Join(err, submit(Changes{Mutations: ms}))
+		}),
 		g.sensor(readingPings, every(time.Second), readPings),
 	}
 	g.holdComponents(definitions{})

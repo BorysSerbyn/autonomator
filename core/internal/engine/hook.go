@@ -6,6 +6,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -53,7 +54,10 @@ type Trigger struct {
 	Event  string
 }
 
-const theClock = "the clock"
+const (
+	theClock     = "the clock"
+	stateChanges = "state changes"
+)
 
 func (t Trigger) schedule() occurrence.Schedule {
 	if t.Stream == theClock {
@@ -123,6 +127,29 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 	return run
 }
 
-func onStream(stream string) Trigger { return Trigger{Stream: stream} }
+type wakesSensor interface{ sensorTrigger() Trigger }
 
-func every(d time.Duration) Trigger { return Trigger{Stream: theClock, Event: "@every " + d.String()} }
+type wakesController interface{ controllerTrigger() Trigger }
+
+type outside struct{ Trigger }
+
+func onStream(stream string) outside { return outside{Trigger{Stream: stream}} }
+
+func (o outside) sensorTrigger() Trigger { return o.Trigger }
+
+type clockTick struct{ Trigger }
+
+func every(d time.Duration) clockTick {
+	return clockTick{Trigger{Stream: theClock, Event: "@every " + d.String()}}
+}
+
+func (c clockTick) sensorTrigger() Trigger     { return c.Trigger }
+func (c clockTick) controllerTrigger() Trigger { return c.Trigger }
+
+type stateChange struct{ Trigger }
+
+func (s stateChange) controllerTrigger() Trigger { return s.Trigger }
+
+func changeTo(n statustree.Node) stateChange {
+	return stateChange{Trigger{Stream: stateChanges, Event: n.Key()}}
+}
