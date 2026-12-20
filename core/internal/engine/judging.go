@@ -16,9 +16,26 @@ type judging struct {
 	mu      sync.Mutex
 	live    *graph
 	ready   <-chan struct{}
-	latest  *runstatus.Status
-	own     *runstatus.Status
+	latest  judged
+	own     judged
 	changed chan struct{}
+}
+
+type judged struct{ problems, all *runstatus.Status }
+
+func (j judged) of(d runstatus.Detail) *runstatus.Status {
+	if d == runstatus.DetailAll {
+		return j.all
+	}
+	return j.problems
+}
+
+func (j judged) next(s *runstatus.Status, now, until time.Time) judged {
+	problems := *s
+	problems.Nodes = nil
+	j.problems, j.all = next(j.problems, &problems, now, until), next(j.all, s, now, until)
+	j.all.ValidUntil = nil
+	return j
 }
 
 func newJudging(live *graph, ready <-chan struct{}) *judging {
@@ -35,16 +52,16 @@ func (j *judging) judgeValid(until time.Time) (*runstatus.Status, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
-	ss, err := j.live.statuses(now, StatusQuery{}, StatusQuery{Own: true})
+	ss, err := j.live.statuses(now, StatusQuery{Detail: runstatus.DetailAll}, StatusQuery{Own: true, Detail: runstatus.DetailAll})
 	if err != nil {
 		return nil, err
 	}
 	if until.IsZero() {
-		until = validUntilAfter(j.latest, now)
+		until = validUntilAfter(j.latest.problems, now)
 	}
-	j.latest, j.own = next(j.latest, ss[0], now, until), next(j.own, ss[1], now, until)
+	j.latest, j.own = j.latest.next(ss[0], now, until), j.own.next(ss[1], now, until)
 	j.announce()
-	return j.latest, nil
+	return j.latest.problems, nil
 }
 
 func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status, error) {
@@ -54,21 +71,21 @@ func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status,
 				return nil, err
 			}
 		}
-		return j.kept(v.Own), nil
+		return j.kept(v.Own).of(v.normal().Detail), nil
 	}
 	now := time.Now()
 	s, err := j.live.status(now, v)
 	if err != nil {
 		return nil, err
 	}
-	s = next(was, s, now, validUntilAfter(j.kept(false), now))
+	s = next(was, s, now, validUntilAfter(j.kept(false).problems, now))
 	if v.Detail.Nodes() {
 		s.ValidUntil = nil
 	}
 	return s, nil
 }
 
-func (j *judging) kept(own bool) *runstatus.Status {
+func (j *judging) kept(own bool) judged {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if own {
@@ -105,7 +122,7 @@ func (j *judging) announce() {
 func (j *judging) now() (*runstatus.Status, <-chan struct{}) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.latest, j.changed
+	return j.latest.problems, j.changed
 }
 
 func (j *judging) changes() <-chan struct{} {

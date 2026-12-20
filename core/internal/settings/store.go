@@ -29,6 +29,7 @@ type Store struct {
 	Path  string
 	Extra []Setting
 	Read  func(path string) ([]byte, error)
+	From  func() (map[string]any, error)
 }
 
 func (s Store) all() []Setting { return append(append([]Setting{}, Registry...), s.Extra...) }
@@ -139,6 +140,9 @@ func (s Store) Saved() (map[string]any, error) {
 }
 
 func (s Store) read() (map[string]any, error) {
+	if s.From != nil {
+		return s.From()
+	}
 	read := s.Read
 	if read == nil {
 		read = os.ReadFile

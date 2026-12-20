@@ -21,10 +21,20 @@ type Tree struct {
 	now   time.Time
 	asked map[Node][]problem.Problem
 	shown map[Node]runstatus.Status
+	under map[Node][]Node
 }
 
 func NewTree(now time.Time) *Tree {
-	return &Tree{now: now, asked: map[Node][]problem.Problem{}, shown: map[Node]runstatus.Status{}}
+	return &Tree{now: now, asked: map[Node][]problem.Problem{}, shown: map[Node]runstatus.Status{}, under: map[Node][]Node{}}
+}
+
+func (t *Tree) below(n Node) []Node {
+	ns, ok := t.under[n]
+	if !ok {
+		ns = n.Below()
+		t.under[n] = ns
+	}
+	return ns
 }
 
 func (t *Tree) problems(n Node) []problem.Problem {
@@ -48,19 +58,19 @@ func (t *Tree) shows(n Node) runstatus.Status {
 func (t *Tree) Now() time.Time { return t.now }
 
 func (t *Tree) ProblemsBelow(heads ...Node) []problem.Problem {
-	return reading(t.problems).from(heads, true)
+	return t.from(heads, true)
 }
 
-func (t *Tree) PassedUp(n Node) []problem.Problem { return reading(t.problems).from([]Node{n}, false) }
+func (t *Tree) PassedUp(n Node) []problem.Problem { return t.from([]Node{n}, false) }
 
-func (t *Tree) Unmet(ns []Node) []problem.Problem { return reading(t.problems).unmet(ns) }
+func (t *Tree) Unmet(ns []Node) []problem.Problem { return t.unmet(ns) }
 
 func Find(top Node, name string) Node {
 	if name == "" {
 		return top
 	}
 	var called []Node
-	walk([]Node{top}, func(n Node) bool {
+	NewTree(time.Time{}).walk([]Node{top}, func(n Node) bool {
 		if n.Key() == name || n.Name() == name {
 			called = append(called, n)
 		}
@@ -86,13 +96,13 @@ func preference(n Node, name string) int {
 }
 
 func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
-	s := &runstatus.Status{Reasons: problem.Reasons(reading(t.problems).from([]Node{head}, true)), Open: runstatus.Target{Action: "show-app"}}
+	s := &runstatus.Status{Reasons: problem.Reasons(t.from([]Node{head}, true)), Open: runstatus.Target{Action: "show-app"}}
 	for _, why := range s.Reasons {
 		if why.Setup {
 			s.Setup, s.Open.Action = s.Setup+1, "show-setup"
 		}
 	}
-	walk([]Node{head}, func(n Node) bool {
+	t.walk([]Node{head}, func(n Node) bool {
 		shown := t.shows(n)
 		s.Entries, s.Remotes = append(s.Entries, shown.Entries...), append(s.Remotes, shown.Remotes...)
 		s.PendingAcknowledgements += shown.PendingAcknowledgements
@@ -111,7 +121,7 @@ func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
 
 func (t *Tree) on(n Node) bool {
 	shows, enabled := false, false
-	walk([]Node{n}, func(below Node) bool {
+	t.walk([]Node{n}, func(below Node) bool {
 		if _, ok := below.(Shower); ok {
 			shows, enabled = true, enabled || slices.ContainsFunc(t.shows(below).Entries, func(e runstatus.Entry) bool { return e.Enabled })
 		}
@@ -122,17 +132,17 @@ func (t *Tree) on(n Node) bool {
 
 func (t *Tree) nodes(head Node) []runstatus.Node {
 	var out []runstatus.Node
-	walk([]Node{head}, func(n Node) bool {
+	t.walk([]Node{head}, func(n Node) bool {
 		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Held: held(n), Notifies: notifies(n), Target: problem.TargetOf(n)}
 		for _, p := range t.problems(n) {
 			p.On = n
 			node.Problems = append(node.Problems, p.Reason())
 		}
 		node.Health = Health(node.Problems, t.on(n))
-		for _, p := range reading(t.problems).unmet(n.Below()) {
+		for _, p := range t.unmet(t.below(n)) {
 			node.Unmet = append(node.Unmet, p.On.(Node).Key())
 		}
-		for _, b := range n.Below() {
+		for _, b := range t.below(n) {
 			node.Below = append(node.Below, b.Key())
 		}
 		out = append(out, node)

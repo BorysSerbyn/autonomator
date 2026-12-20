@@ -69,9 +69,10 @@ func (g *graph) assess(name string) (readiness, error) {
 
 func (g *graph) assessed() []readiness {
 	var out []readiness
+	t := statustree.NewTree(time.Now())
 	for _, n := range installed[*automation](g) {
 		if def := n.def(); def != nil {
-			out = append(out, n.assessOf(def, statustree.NewTree(time.Now())))
+			out = append(out, n.assessOf(def, t))
 		}
 	}
 	return out
@@ -119,6 +120,11 @@ func (n *automation) def() *automationDef {
 	if n.g == nil {
 		return nil
 	}
+	def, _ := once(n.g.app, n, func() (*automationDef, error) { return n.read(), nil })
+	return def
+}
+
+func (n *automation) read() *automationDef {
 	a := n.g.app
 	found, p := n.loaded()
 	switch {
