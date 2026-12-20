@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
@@ -32,8 +33,22 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 	if len(drops) > 0 {
 		pruned = append(pruned, &runsDropped{Drops: drops})
 	}
-	return pruned, err
+	spent, listed := a.graph.backend().spends().Listed()
+	var old []string
+	for _, s := range spent {
+		if now.Sub(s.At) > usage.Week {
+			old = append(old, s.ID)
+		}
+	}
+	if len(old) > 0 {
+		pruned = append(pruned, &spendDropped{IDs: old})
+	}
+	return pruned, errors.Join(err, listed)
 }
+
+type spendDropped struct{ IDs []string }
+
+func (c *spendDropped) apply(g *graph) error { return g.backend().spends().Drop(c.IDs...) }
 
 type runsDropped struct{ Drops map[string][]string }
 

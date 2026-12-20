@@ -281,15 +281,16 @@ type ranEnded struct {
 }
 
 func (c *ranEnded) apply(g *graph) error {
+	var spent error
 	if c.Spend != nil {
-		g.backend().spend(*c.Spend)
+		_, spent = g.backend().spends().Append(*c.Spend)
 	}
 	n, err := g.automationNamed(c.Entry.Hook)
 	if err != nil {
 		return err
 	}
 	c.Entry, err = n.hook.file(c.Entry)
-	g.dataFolder().filed(c.Entry.Hook, err)
+	g.dataFolder().filed(c.Entry.Hook, errors.Join(err, spent))
 	n.changeGaps(func(open *gaps.Open) { open.Ran(c.Entry.Run) })
 	return nil
 }

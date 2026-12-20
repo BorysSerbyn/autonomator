@@ -14,7 +14,7 @@ type note struct {
 }
 
 func (n note) Filed() (string, time.Time) { return n.ID, n.At }
-func (n note) FiledAs(id string) note    { n.ID = id; return n }
+func (n note) FiledAs(id string) note     { n.ID = id; return n }
 
 func ids(notes []note) []string {
 	var out []string
