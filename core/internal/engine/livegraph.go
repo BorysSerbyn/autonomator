@@ -36,7 +36,6 @@ type loop struct {
 	saved       int
 	afterChange func(changed []string, same bool) (ran func(context.Context) error)
 	told        func(ctx context.Context) error
-	rereads     func() error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
 

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"io"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ func TestTrust(t *testing.T) {
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src("list_notes"))
 	run := func(name string, dry bool) error {
 		a := enginetest.Load(t, cfg)
-		_, err := a.Run(context.Background(), name, engine.RunOptions{DryRun: dry})
+		_, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: name, DryRun: dry}, io.Discard)
 		return err
 	}
 	if err := run("old", false); err != nil {

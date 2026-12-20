@@ -37,13 +37,19 @@ func caughtUpBy(t *testing.T, a *App, name string) *runstatus.CaughtUp {
 	if err := a.StartCatchUp(context.Background(), name, nil); err != nil {
 		t.Fatal(err)
 	}
-	var c *runstatus.CaughtUp
-	waitUntil(t, "the catch-up ended", func() bool {
-		h := statusHook(a, name)
-		c = h.CaughtUp
-		return h != nil && h.CatchingUp == nil && c != nil
-	})
-	return c
+	ran, since := -1, time.Now()
+	for time.Since(since) < 10*time.Second {
+		switch h := statusHook(a, name); {
+		case h == nil:
+		case h.CatchingUp == nil && h.CaughtUp != nil:
+			return h.CaughtUp
+		case h.CatchingUp != nil && h.CatchingUp.Done+h.CatchingUp.Failed != ran:
+			ran, since = h.CatchingUp.Done+h.CatchingUp.Failed, time.Now()
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("the catch-up stopped after %d runs", ran)
+	return nil
 }
 
 func notificationsOf(t *testing.T, a *App) []notifications.Notification {

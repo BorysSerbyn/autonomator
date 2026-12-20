@@ -134,16 +134,12 @@ var alwaysHeld []func(g *graph, d definitions)
 
 func (g *graph) reload() error {
 	g.app.files.DropAll()
-	err := g.holdAgain()
+	h := &holding{}
+	err := errors.Join(g.loop.apply(h), h.unread)
 	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
 	return err
-}
-
-func (g *graph) holdAgain() error {
-	h := &holding{}
-	return errors.Join(g.loop.apply(h), h.unread)
 }
 
 func (g *graph) reached() map[string]bool {

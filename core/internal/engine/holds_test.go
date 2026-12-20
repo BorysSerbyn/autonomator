@@ -106,7 +106,7 @@ func changeSetting(t *testing.T, a *App, extra []settings.Setting, key, value st
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: extra}).Set(key, value); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Changed(); err != nil {
+	if err := a.graph.loop.changed(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }

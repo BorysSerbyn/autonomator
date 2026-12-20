@@ -39,7 +39,6 @@ func (a *App) asIfEarlier(t *testing.T) *App {
 	if err := os.Remove(a.Layout.Migrated()); err != nil {
 		t.Fatal(err)
 	}
-	owned.Delete(a.Layout.Data())
 	return a.reloaded(t)
 }
 
@@ -284,8 +283,7 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.OwnState()
-	told(t, b)
+	withGraph(b)
 	x, err := b.InstalledAutomation("backup")
 	if err != nil {
 		t.Fatal(err)
@@ -337,7 +335,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	if why, err := a.Untrusted(x); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
-	if _, err := a.Run(t.Context(), x.Name(), RunOptions{}); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
+	if err := a.checkRun(x.Definition, false); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
 		t.Fatalf("ran for real: %v", err)
 	}
 	if exists(a.Layout.Trust()) {

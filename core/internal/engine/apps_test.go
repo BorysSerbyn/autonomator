@@ -72,7 +72,7 @@ func serving(name string) func(pluginapi.Host) (*sdk.Server, error) {
 
 func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 	t.Helper()
-	ps, err := a.Setup()
+	ps, err := setupOf(a.graph)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,8 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		}
 	}
 	set("routines.standup.enabled", "false")
-	keepAppOpen(a.reloaded(t), "bridge-app")
+	told(t, a)
+	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != 0 {
 		t.Fatalf("opened for a routine that's off: %d", n)
 	}
@@ -142,7 +143,8 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	}
 	set("apps.keep-open", "false")
 	tried := starts(log)
-	keepAppOpen(a.reloaded(t), "bridge-app")
+	told(t, a)
+	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != tried {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}

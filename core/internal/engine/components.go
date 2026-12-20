@@ -131,10 +131,9 @@ func (c *ranOwn) unchanged(*graph) bool {
 
 func (*ranOwn) changed(*graph) []statustree.Node { return nil }
 
-func (c *ranOwn) apply(g *graph) error {
+func (c *ranOwn) apply(*graph) error {
 	_, err := c.hook.file(history.Entry{Run: c.run})
-	g.dataFolder().filed(c.hook.Name, err)
-	return nil
+	return err
 }
 
 type componentRun struct {

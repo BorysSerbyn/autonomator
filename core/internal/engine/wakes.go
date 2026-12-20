@@ -42,9 +42,6 @@ func (c *wokeUp) apply(g *graph) error {
 }
 
 func (a *App) untilSettled(ctx context.Context, name string) bool {
-	if a.graph == nil {
-		return true
-	}
 	woke := a.graph.streamRead(watchingForWakes).LastEventAt
 	if woke == nil {
 		return true
