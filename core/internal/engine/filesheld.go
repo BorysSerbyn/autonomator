@@ -18,19 +18,7 @@ const (
 	holdingFiles  = "hold what the files need"
 )
 
-func (g *graph) noticeFiles(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
-	c := noticed(g.app, d)
-	if c == nil {
-		return nil
-	}
-	if err := submit(Changes{Mutations: []Mutation{c}}); err != nil || !c.All && !slices.Contains(c.Paths, g.app.Layout.Config()) {
-		return err
-	}
-	ms, err := readBackend(ctx, g.app, d)
-	return errors.Join(err, submit(Changes{Mutations: ms}))
-}
-
-func noticed(a *App, d dispatch.Due) *filesChanged {
+func noticeFiles(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	c := &filesChanged{All: byHand(d)}
 	for _, ev := range d.Occurrence.Observed() {
 		path, ok := ev.Data["path"].(string)
@@ -42,9 +30,9 @@ func noticed(a *App, d dispatch.Due) *filesChanged {
 		}
 	}
 	if !c.All && len(c.Paths) == 0 {
-		return nil
+		return nil, nil
 	}
-	return c
+	return []Mutation{c}, nil
 }
 
 type filesChanged struct {

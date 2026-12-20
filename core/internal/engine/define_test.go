@@ -63,11 +63,11 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	for _, path := range []string{filepath.Join(dir, "other"), filepath.Join(dir, "watch"), Streams.file(a, "keys")} {
 		evs = append(evs, occurrence.Observed{Type: "file.changed", Data: map[string]any{"path": path}})
 	}
-	if c := noticed(a, dispatch.Due{Occurrence: occurrence.Of(noticingFiles, occurrence.OnEvent, evs...)}); c != nil {
-		t.Fatalf("the app's own write came back as a change: %+v", c)
+	if ms, err := noticeFiles(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(noticingFiles, occurrence.OnEvent, evs...)}); err != nil || len(ms) != 0 {
+		t.Fatalf("the app's own write came back as a change: %+v %v", ms, err)
 	}
 	writeExe(t, dir, "other", "false\n")
-	if c := noticed(a, dispatch.Due{Occurrence: occurrence.Of(noticingFiles, occurrence.OnEvent, evs[0])}); c == nil {
+	if ms, _ := noticeFiles(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(noticingFiles, occurrence.OnEvent, evs[0])}); len(ms) != 1 {
 		t.Fatal("a person's change to the copied executable went unnoticed")
 	}
 }

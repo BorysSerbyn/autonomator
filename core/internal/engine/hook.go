@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"cmp"
+	"fmt"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -127,31 +129,26 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 	return run
 }
 
-type wakesSensor interface{ sensorTrigger() Trigger }
-
-type wakesController interface{ controllerTrigger() Trigger }
-
-type outside struct{ Trigger }
-
-func onStream(stream string) outside { return outside{Trigger{Stream: stream}} }
-
-func (o outside) sensorTrigger() Trigger { return o.Trigger }
-
-type clockTick struct{ Trigger }
-
-func every(d time.Duration) clockTick {
-	return clockTick{Trigger{Stream: theClock, Event: "@every " + d.String()}}
+type wake struct {
+	Trigger
+	reads In
 }
 
-func (c clockTick) sensorTrigger() Trigger     { return c.Trigger }
-func (c clockTick) controllerTrigger() Trigger { return c.Trigger }
+func onStream(stream string) wake { return wake{Trigger{Stream: stream}, In{Outside: true}} }
 
-type stateChange struct{ Trigger }
-
-func (s stateChange) controllerTrigger() Trigger { return s.Trigger }
-
-func changeTo(n statustree.Node) stateChange {
-	return stateChange{Trigger{Stream: stateChanges, Event: n.Key()}}
+func every(d time.Duration) wake {
+	return wake{Trigger{Stream: theClock, Event: "@every " + d.String()}, In{State: true}}
 }
 
-var anyChange = stateChange{Trigger{Stream: stateChanges}}
+func changeTo(n statustree.Node) wake {
+	return wake{Trigger{Stream: stateChanges, Event: n.Key()}, In{State: true}}
+}
+
+func (w wake) of(name string, f Flow) Trigger {
+	if w.reads.Outside && !f.In.Outside || w.reads.State && !f.In.State || w.reads.Status && !f.In.Status {
+		panic(fmt.Sprintf("%s is woken by %s, which its kind doesn't read", name, cmp.Or(w.Stream, "nothing")))
+	}
+	return w.Trigger
+}
+
+var anyChange = wake{Trigger{Stream: stateChanges}, In{State: true}}

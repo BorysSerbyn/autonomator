@@ -81,23 +81,23 @@ func (*Reporter) Flow() Flow    { return reporting }
 
 type sense func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)
 
-func (g *graph) sensor(name string, hears wakesSensor, read sense) *Sensor {
+func (g *graph) sensor(name string, hears wake, read sense) *Sensor {
 	return g.sensorActing(name, hears, func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
 		ms, err := read(ctx, g.app, d)
 		return errors.Join(err, submit(Changes{Mutations: ms}))
 	})
 }
 
-func (g *graph) sensorActing(name string, hears wakesSensor, act Action) *Sensor {
-	return &Sensor{component{newHook(name, hears.sensorTrigger(), act)}}
+func (g *graph) sensorActing(name string, hears wake, act Action) *Sensor {
+	return &Sensor{component{newHook(name, hears.of(name, sensing), act)}}
 }
 
-func (g *graph) controller(name string, hears wakesController, decide Action) *Controller {
-	return &Controller{component{newHook(name, hears.controllerTrigger(), decide)}}
+func (g *graph) controller(name string, hears wake, decide Action) *Controller {
+	return &Controller{component{newHook(name, hears.of(name, controlling), decide)}}
 }
 
-func (g *graph) actuator(name string, hears stateChange, fix said.Text, act func(ctx context.Context, d dispatch.Due) error) *Actuator {
-	return &Actuator{component{newHook(name, hears.Trigger, func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
+func (g *graph) actuator(name string, hears wake, fix said.Text, act func(ctx context.Context, d dispatch.Due) error) *Actuator {
+	return &Actuator{component{newHook(name, hears.of(name, actuating), func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
 		return act(ctx, d)
 	})}, fix}
 }
