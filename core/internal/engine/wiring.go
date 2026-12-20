@@ -29,5 +29,4 @@ func (g *graph) holdOwn(definitions) {
 		g.hold(n)
 	}
 	g.hold(&appUpdate{})
-	g.hold(&runHistory{})
 }

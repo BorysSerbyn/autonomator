@@ -507,6 +507,7 @@ type RunRecord struct {
 	Program       *ProgramExecution `json:"program,omitempty"`
 	Events        []Event           `json:"events,omitempty"`
 	EventsNotKept int               `json:"eventsNotKept,omitempty"`
+	Unpriced      string            `json:"unpriced,omitempty"`
 }
 
 type RunStatus struct {

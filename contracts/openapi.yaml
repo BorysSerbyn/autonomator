@@ -2395,6 +2395,9 @@ components:
         startedAt:
           format: date-time
           type: string
+        unpriced:
+          description: Unpriced is the model a prompt's run used that has no price, so its cost isn't known.
+          type: string
       required:
         - startedAt
         - outcome

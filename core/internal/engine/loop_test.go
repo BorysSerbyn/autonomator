@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync/atomic"
 	"testing"
 
@@ -81,9 +82,9 @@ func TestAComponentsRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T
 		_, _ = g.runOwn(context.Background(), s, s.hook, dispatch.Due{})
 		after := s.hook.LastRun()
 		switch {
-		case want == "" && after != before:
+		case want == "" && !reflect.DeepEqual(after, before):
 			t.Fatalf("recorded %+v", after)
-		case want != "" && (after == before || after.Outcome != runstatus.Outcome(want)):
+		case want != "" && (reflect.DeepEqual(after, before) || after.Outcome != runstatus.Outcome(want)):
 			t.Fatalf("recorded %+v, want %s", after, want)
 		}
 	}

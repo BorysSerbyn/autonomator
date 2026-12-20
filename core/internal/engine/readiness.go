@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -163,7 +164,6 @@ type automation struct {
 	gaps       atomic.Pointer[openGaps]
 	marks      atomic.Pointer[gapMarks]
 	heard      atomic.Pointer[clock.Marks]
-	unpriced   atomic.Pointer[string]
 	offered    atomic.Pointer[offeredTools]
 	waiting    notes
 	clock      *atomic.Pointer[clock.State]
@@ -180,7 +180,11 @@ type automationDef struct {
 }
 
 func (g *graph) newAutomation(name string) *automation {
-	n := &automation{name: name, hook: &Hook{Name: name}, clock: &g.clock().state}
+	runs, err := history.Runs(g.app.Layout.History(), name, automationRuns)
+	if err != nil {
+		logf("%s: its runs can't all be read: %v", name, err)
+	}
+	n := &automation{name: name, hook: &Hook{Name: name, runs: runs}, clock: &g.clock().state}
 	n.catchesUp = g.stateReactor("catch up "+name, n)
 	return n
 }
@@ -268,11 +272,9 @@ func (n *automation) runs() runstatus.Ran {
 
 type savedAutomation struct {
 	savedInstallation
-	Runs     *runstatus.Ran               `json:"runs,omitempty"`
-	Unpriced string                       `json:"unpriced,omitempty"`
-	Gaps     *openGaps                    `json:"gaps,omitempty"`
-	Waiting  []notifications.Notification `json:"waiting,omitempty"`
-	Clock    *clock.Marks                 `json:"clock,omitempty"`
+	Gaps    *openGaps                    `json:"gaps,omitempty"`
+	Waiting []notifications.Notification `json:"waiting,omitempty"`
+	Clock   *clock.Marks                 `json:"clock,omitempty"`
 	gapMarks
 }
 
@@ -282,13 +284,7 @@ func (n *automation) saved() any {
 	if m := n.heard.Load(); m != nil && *m != (clock.Marks{}) {
 		v.Clock = m
 	}
-	if last := n.hook.LastRun(); last != nil {
-		v.Runs = &runstatus.Ran{LastRun: last}
-	}
-	if model := n.unpriced.Load(); model != nil {
-		v.Unpriced = *model
-	}
-	if v.Trust == nil && v.Runs == nil && v.Unpriced == "" && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 && v.Gaps == nil && len(v.Waiting) == 0 && v.Clock == nil {
+	if v.Trust == nil && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 && v.Gaps == nil && len(v.Waiting) == 0 && v.Clock == nil {
 		return nil
 	}
 	return v
@@ -301,13 +297,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.marks.Store(&v.gapMarks)
 	n.heard.Store(v.Clock)
 	n.gaps.Store(v.Gaps)
-	n.unpriced.Store(&v.Unpriced)
 	n.waiting.p.Store(&notifications.File{Notifications: v.Waiting})
-	var last *runstatus.Run
-	if v.Runs != nil {
-		last = v.Runs.LastRun
-	}
-	n.hook.last.Store(last)
 	return err
 }
 
@@ -379,8 +369,8 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 		out = append(out, problem.Problem{What: said.T(e.Name + "'s catch-up failed: " + run.Reason), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
 	}
-	if model := n.unpriced.Load(); model != nil && *model != "" {
-		out = append(out, problem.Problem{What: said.T(e.Name + "'s runs aren't counted toward the LLM budget: no price is known for " + *model), Severity: problem.Attention,
+	if ran, ok := n.hook.runs.Newest(func(e history.Entry) bool { return e.Result != nil }); ok && ran.Unpriced != "" {
+		out = append(out, problem.Problem{What: said.T(e.Name + "'s runs aren't counted toward the LLM budget: no price is known for " + ran.Unpriced), Severity: problem.Attention,
 			Fix: said.T("run it on a model with a known price, or update "+product.Name+": `", said.Cmd("update"), "`")})
 	}
 	return out

@@ -37,8 +37,7 @@ func oneStateFile(a *App, _ secrets.Store) error {
 	}
 	move(a.Layout.RunFacts(), func(raw []byte) error {
 		return intoOwners(raw, "hooks", g, func(o owner, r runstatus.Ran) {
-			if x, ok := o.(*automation); ok && x.hook.LastRun() == nil && x.catchingUp.Load() == nil {
-				x.hook.last.Store(r.LastRun)
+			if x, ok := o.(*automation); ok && x.catchingUp.Load() == nil {
 				x.catchingUp.Store(r.CatchingUp)
 			}
 		})

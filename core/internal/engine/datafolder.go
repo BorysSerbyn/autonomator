@@ -1,10 +1,8 @@
 package engine
 
 import (
-	"context"
 	"sync/atomic"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -13,6 +11,7 @@ type dataFolder struct {
 	kindless
 	refused error
 	reading atomic.Pointer[folderReading]
+	unfiled atomic.Pointer[string]
 }
 
 type folderReading struct {
@@ -30,13 +29,20 @@ func (g *graph) dataFolder() *dataFolder {
 	return n
 }
 
-func readDataFolder(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-	n := a.graph.dataFolder()
-	return []Mutation{foundOn(n, &n.reading, folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()})}, nil
+func (n *dataFolder) filed(hook string, err error) {
+	why := ""
+	if err != nil {
+		logf("%s: could not save run history: %v", hook, err)
+		why = err.Error()
+	}
+	n.unfiled.Store(&why)
 }
 
 func (n *dataFolder) Problems() []problem.Problem {
 	var out []problem.Problem
+	if why := n.unfiled.Load(); why != nil && *why != "" {
+		out = append(out, problem.Problem{What: said.T("a run's history can't be saved: " + *why), Severity: problem.Error})
+	}
 	if n.refused != nil {
 		out = append(out, problem.Problem{What: said.TextOf(n.refused), Fix: said.T("run the version that converted it, or a later one (`", said.Cmd("update"), "` installs the latest release)"), Severity: problem.Error})
 	}
