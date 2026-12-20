@@ -176,7 +176,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 	plan.With = with
 	plan.Params = templateParams(t.Params, plan.With...)
 	if !names.Valid(plan.Name) {
-		return TemplatePlan{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", plan.Name, t.Kind)
+		return TemplatePlan{}, fmt.Errorf("%q can't be the name of the %s: lowercase letters, digits and dashes", plan.Name, t.Kind)
 	}
 	return plan, nil
 }

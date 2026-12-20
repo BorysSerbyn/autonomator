@@ -40,13 +40,13 @@ func (n *topNode) Below() []statustree.Node { return n.below }
 func (g *graph) tops() (whole, own *topNode) {
 	app := g.top()
 	own = &topNode{appNode: app}
+	for _, n := range installed[underTheHead](g) {
+		own.below = append(own.below, n)
+	}
 	for _, n := range installed[*automation](g) {
 		if n.def() != nil {
 			own.below = append(own.below, n)
 		}
-	}
-	for _, n := range installed[underTheHead](g) {
-		own.below = append(own.below, n)
 	}
 	for _, n := range allKept[*appStream](g) {
 		own.below = append(own.below, n)
