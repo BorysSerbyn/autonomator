@@ -153,3 +153,5 @@ func (s stateChange) controllerTrigger() Trigger { return s.Trigger }
 func changeTo(n statustree.Node) stateChange {
 	return stateChange{Trigger{Stream: stateChanges, Event: n.Key()}}
 }
+
+var anyChange = stateChange{Trigger{Stream: stateChanges}}

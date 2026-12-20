@@ -323,13 +323,30 @@ func newExternalApp(name string) *ExternalApp {
 }
 
 func (e *ExternalApp) bring(g *graph) {
+	var last appTry
 	e.keeper = g.actuator("keep "+e.name+" open", changeTo(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context, d dispatch.Due) error {
+		now, asked := time.Now(), e.asked()
+		if wait := last.at.Add(appRetry).Sub(now); last.failed != nil && asked == last.asked && wait > 0 && !byHand(d) {
+			d.Again(wait)
+			return last.failed
+		}
 		err := e.keepInLine(ctx, g.app)
+		last = appTry{asked: asked, at: now, failed: err}
 		if err != nil {
 			d.Again(appRetry)
 		}
 		return err
 	})
+}
+
+type appTry struct {
+	asked  string
+	at     time.Time
+	failed error
+}
+
+func (e *ExternalApp) asked() string {
+	return fmt.Sprint(e.claimsNow(), e.running.Load() != nil && *e.running.Load(), e.closed.Load() != nil)
 }
 
 func (e *ExternalApp) components() []hookOwner { return []hookOwner{e.keeper} }
