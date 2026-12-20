@@ -140,8 +140,7 @@ func (a *App) installedApp(name string, what said.Text) (apps.Definition, error)
 
 func (e *ExternalApp) keepInLine(ctx context.Context, a *App) error {
 	running, wants := e.wanted(a)
-	switch r := e.running.Load(); {
-	case !wants || r != nil && *r == running:
+	if r := e.running.Load(); !wants || r != nil && *r == running {
 		return nil
 	}
 	d, err := a.installedApp(e.name, said.T("it's asked to open or close the app "+e.name))

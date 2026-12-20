@@ -132,7 +132,7 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	now := d.now()
 	for i := range dues {
 		dues[i].hold(dues[i].Occurrence)
-		dues[i].submitted = now
+		dues[i].submitted, dues[i].again = now, new(time.Duration)
 		order[i] = &dues[i]
 	}
 	sort.SliceStable(order, func(a, b int) bool { return first(order[a], order[b]) })
@@ -229,7 +229,6 @@ func (d *Dispatcher) runOne(ctx context.Context, due *Due, now time.Time) {
 	d.mu.Lock()
 	d.target(due.Hook()).halt = halt
 	d.mu.Unlock()
-	due.again = new(time.Duration)
 	due.ended(d.Run(ctx, *due))
 }
 
