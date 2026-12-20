@@ -86,6 +86,13 @@ func (n *backendNode) Problems() []problem.Problem {
 	return out
 }
 
+func (n *backendNode) overBudget() string {
+	if read := n.usage.Load(); read != nil && read.Value.Over {
+		return read.Value.Reason
+	}
+	return ""
+}
+
 type spend struct {
 	ID string `json:"id,omitempty"`
 	usage.Run

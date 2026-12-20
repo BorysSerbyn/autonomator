@@ -180,7 +180,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		return errors.New("missed: " + reason)
 	}
 	if !r.dryRun && r.c.UsesModel {
-		if skip := r.g.overBudget(ctx, occ, r.log); skip != "" {
+		if skip := r.g.overBudget(occ, r.log); skip != "" {
 			r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip})
 			return errors.New("skipped: " + skip)
 		}
@@ -376,19 +376,16 @@ func writeStatus(a *App, name string, run runstatus.Run) string {
 	return c.Entry.ID
 }
 
-func (g *graph) overBudget(ctx context.Context, occ occurrence.Actual, log io.Writer) string {
-	if ms, err := readUsage(ctx, g.app, dispatch.Due{Occurrence: occurrence.At(checkingUsage, occurrence.OnEvent, time.Now())}); err == nil {
-		_ = g.loop.apply(ms...)
-	}
-	r := g.backend().usage.Load()
-	if r == nil || !r.Value.Over {
+func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {
+	over := g.backend().overBudget()
+	if over == "" {
 		return ""
 	}
 	if occ.Origin() == occurrence.OnEvent {
-		return r.Value.Reason
+		return over
 	}
 	if log != nil {
-		fmt.Fprintf(log, "warning: %s; running anyway, as you started it\n", r.Value.Reason)
+		fmt.Fprintf(log, "warning: %s; running anyway, as you started it\n", over)
 	}
 	return ""
 }

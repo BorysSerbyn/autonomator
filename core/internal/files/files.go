@@ -145,7 +145,8 @@ func Parsed[T any](c *Cache, path, as string, parse func() (T, error)) (T, error
 	dropped := c.dropped
 	c.mu.Unlock()
 	if ok {
-		return p.v.(T), p.err
+		v, _ := p.v.(T)
+		return v, p.err
 	}
 	v, err := parse()
 	c.mu.Lock()
