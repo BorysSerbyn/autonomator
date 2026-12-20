@@ -171,7 +171,7 @@ func TestAnUpdateThatFinishedInTheBackgroundIsInTheStatusUntilTheDaemonStops(t *
 	}
 	later := finished.Add(time.Minute)
 	background := update.Progress{Tag: "v2.1.0", StartedAt: later, FinishedAt: &later, Detached: true, Automatic: true}
-	if u := updated(a, background); u == nil || *u != (runstatus.Updated{Tag: "v2.1.0", At: later, Automatic: true, Text: product.Name + " updated to 2.1.0"}) {
+	if u := updated(a, background); u == nil || !u.At.Equal(later) || *u != (runstatus.Updated{Tag: "v2.1.0", At: u.At, Automatic: true, Text: product.Name + " updated to 2.1.0"}) {
 		t.Fatalf("one installed in the background: %+v", u)
 	}
 	restarted(a)
