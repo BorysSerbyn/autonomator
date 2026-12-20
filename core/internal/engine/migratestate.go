@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -35,13 +34,7 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		}
 		moved = append(moved, path, path+".lock")
 	}
-	move(a.Layout.RunFacts(), func(raw []byte) error {
-		return intoOwners(raw, "hooks", g, func(o owner, r runstatus.Ran) {
-			if x, ok := o.(*automation); ok && x.catchingUp.Load() == nil {
-				x.catchingUp.Store(r.CatchingUp)
-			}
-		})
-	})
+	move(a.Layout.RunFacts(), func([]byte) error { return nil })
 	move(a.Layout.Trust(), func(raw []byte) error {
 		return intoOwners(raw, "routines", g, func(o owner, r trust.Record) {
 			o.own().trusted.CompareAndSwap(nil, &r)
@@ -56,10 +49,10 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		if err := json.Unmarshal(raw, &f); err != nil {
 			return err
 		}
-		if len(g.toldNotes().Notifications) == 0 {
-			g.keepTold(f)
+		if len(g.inbox().kept().Notifications) > 0 {
+			return nil
 		}
-		return nil
+		return g.inbox().file(f.Notifications...)
 	})
 	if len(moved) == 0 {
 		return errors.Join(failed...)

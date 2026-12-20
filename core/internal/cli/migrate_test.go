@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -86,7 +87,11 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	if hook := cliJSON[views.HookView](t, cfg, "hooks", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !rowsCalled(hook.Dependencies, "stream")[0].Stream.Trusted {
 		t.Fatalf("the hook from before: %+v", hook)
 	}
-	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {
+	told := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list")
+	if len(told) != 1 {
+		t.Fatalf("the notifications from before: %+v", told)
+	}
+	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", told[0].ID); click.Action != "show-stream" || click.Stream != "cal" {
 		t.Fatalf("a notification from before: %+v", click)
 	}
 	for key, want := range map[string]any{"llm.backend": "api", api.URLSetting: settings.OllamaURL, api.ModelSetting: "qwen3:8b",

@@ -11,8 +11,8 @@ func init() {
 	stores = []Store{Hooks, Streams, Apps}
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
-	requests = []any{&notesAsked{}, &followedAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &dismissedAsked{}, &catchUpAsked{}, &gapsAsked{}, &spendAsked{}, &updateAsked{},
-		&ranRun{}, &ranEnded{}, &dismissedGaps{}, &cameDue{}, &catchingUp{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &notificationsPruned{}, &appClosed{}, &appOpenFailed{}, &appRead{}, &releaseRead{}, &updateRead{}, &acknowledged{}, &permissionRequested{}, &permissionAsked{}, &catchUpRequested{}, &wokeUp{}, &pausedPastRate{}, &dismissedStreamError{},
+	requests = []any{&notesAsked{}, &followedAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpAsked{}, &gapsAsked{}, &spendAsked{}, &updateAsked{},
+		&ranRun{}, &ranEnded{}, &dismissedGaps{}, &gapsCameDue{}, &caughtUp{}, &gapsDropped{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &notificationsDropped{}, &appClosed{}, &appOpenFailed{}, &appRead{}, &releaseRead{}, &updateRead{}, &acknowledged{}, &permissionRequested{}, &permissionAsked{}, &catchUpRequested{}, &wokeUp{}, &pausedPastRate{}, &dismissedStreamError{},
 		&stopAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &gapRun{}, &appOpenAct{}, &pluginAppsAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &toolsAct{}, &acknowledgeAct{}, &usageAct{}}
 	toolsByDaemon = askTools
 	runAutomation = (*automationAction).run

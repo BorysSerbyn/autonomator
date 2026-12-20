@@ -42,10 +42,7 @@ func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
 	if acked {
 		n = done[0]
 	} else {
-		var f *notifications.File
-		if f, err = a.Notifications(); err == nil {
-			n, err = f.Get(id)
-		}
+		n, err = a.notification(id)
 	}
 	return ClickOutput{Notification: n.ID, Target: n.Readable().Target, Acknowledged: acked}, err
 }

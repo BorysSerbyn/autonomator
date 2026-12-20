@@ -86,27 +86,18 @@ func (a *App) BackfillOccurrences(x *Automation, b Backfill, now time.Time) ([]t
 }
 
 func (a *App) requestCatchUp(name string, backfill []time.Time) error {
-	x, err := a.Runnable(name)
-	if err != nil {
-		return err
-	}
-	c, err := a.RunConfig(x)
-	if err != nil {
-		return err
-	}
 	n, err := a.graph.automationNamed(name)
 	if err != nil {
 		return err
 	}
-	if n.catchingUp.Load() != nil {
+	if n.gaps.CatchingUp() != nil {
 		return errCatchingUp(name)
 	}
-	now := time.Now()
-	open, err := a.backfilled(x, c, backfill, now)
+	opened, err := a.backfillGaps(name, backfill)
 	if err != nil {
 		return err
 	}
-	return a.change(&catchUpRequested{Name: name, At: now, Backfill: open})
+	return a.change(&catchUpRequested{Name: name, At: time.Now(), Backfill: opened})
 }
 
 func (a *App) CheckCatchUp(x *Automation) error {
@@ -170,11 +161,11 @@ type CaughtUp struct {
 }
 
 func (n *automation) react(ctx context.Context, a *App) error {
-	if n.catchingUp.Load() == nil {
+	if n.gaps.CatchingUp() == nil {
 		return nil
 	}
 	if _, err := a.Runnable(n.name); err != nil {
-		return errors.Join(err, a.change(&catchingUp{Name: n.name}))
+		return errors.Join(err, a.change(&caughtUp{Name: n.name}))
 	}
 	n.caughtUp(ctx, a, func(ctx context.Context, g runstatus.Gap) error {
 		_, err := requested[*RunResult](ctx, a, &gapRun{Name: n.name, Gap: g}, io.Discard)
@@ -184,20 +175,13 @@ func (n *automation) react(ctx context.Context, a *App) error {
 }
 
 func (n *automation) caughtUp(ctx context.Context, a *App, run func(ctx context.Context, g runstatus.Gap) error) CaughtUp {
-	started := time.Now()
-	show := func(c *runstatus.CatchingUp) {
-		if err := a.change(&catchingUp{Name: n.name, CatchingUp: c}); err != nil {
-			logf("%s: could not record the catch-up: %v", n.name, err)
+	defer func() {
+		if err := a.change(&caughtUp{Name: n.name}); err != nil {
+			logf("%s: could not record the catch-up's end: %v", n.name, err)
 		}
-	}
-	defer show(nil)
-	take := n.openGaps(started)
-	take = take[:min(len(take), CatchUpMax)]
+	}()
+	take := n.gaps.Taken()
 	res := CaughtUp{Taken: len(take), Left: len(take)}
-	progress := func() {
-		show(&runstatus.CatchingUp{StartedAt: started, Done: res.Done, Failed: res.Failed, Left: res.Left})
-	}
-	progress()
 	for _, g := range take {
 		if ctx.Err() != nil {
 			break
@@ -213,7 +197,6 @@ func (n *automation) caughtUp(ctx context.Context, a *App, run func(ctx context.
 			logf("%s: %s failed: %v", n.name, g.Occurrence, err)
 		}
 		res.Left--
-		progress()
 	}
 	res.Stopped = ctx.Err() != nil
 	n.notifyCaughtUp(a, res, time.Now())
@@ -252,7 +235,7 @@ func errCatchingUp(name string) error {
 type catchUpRequested struct {
 	Name     string
 	At       time.Time
-	Backfill *gaps.Open
+	Backfill []gaps.Entry
 }
 
 func (c *catchUpRequested) apply(g *graph) error {
@@ -260,12 +243,18 @@ func (c *catchUpRequested) apply(g *graph) error {
 	if err != nil {
 		return err
 	}
-	if n.catchingUp.Load() != nil {
+	if n.gaps.CatchingUp() != nil {
 		return errCatchingUp(c.Name)
 	}
-	n.changeGaps(func(open *gaps.Open) { open.Merge(c.Backfill) })
-	n.catchingUp.Store(&runstatus.CatchingUp{StartedAt: c.At})
-	return nil
+	var errs []error
+	for _, e := range c.Backfill {
+		errs = append(errs, n.gaps.Opened(e))
+	}
+	var take []string
+	for _, g := range n.openGaps(c.At) {
+		take = append(take, g.Occurrence)
+	}
+	return errors.Join(append(errs, n.gaps.Take(take[:min(len(take), CatchUpMax)], c.At))...)
 }
 
 func (c *catchUpRequested) changed(g *graph) []statustree.Node {
@@ -275,15 +264,22 @@ func (c *catchUpRequested) changed(g *graph) []statustree.Node {
 	return nil
 }
 
-type catchingUp struct {
-	Name       string
-	CatchingUp *runstatus.CatchingUp
+type caughtUp struct{ Name string }
+
+func (c *caughtUp) apply(g *graph) error {
+	n, err := g.automationNamed(c.Name)
+	if err != nil {
+		return err
+	}
+	return n.gaps.CaughtUp()
 }
 
-func (c *catchingUp) apply(g *graph) error {
-	n, err := g.automationNamed(c.Name)
-	if err == nil {
-		n.catchingUp.Store(c.CatchingUp)
+func (g *graph) catchingUp() []string {
+	var keys []string
+	for _, n := range installed[*automation](g) {
+		if n.gaps.CatchingUp() != nil {
+			keys = append(keys, n.Key())
+		}
 	}
-	return err
+	return keys
 }

@@ -469,14 +469,24 @@ func (g *graph) installWith(d definitions) error {
 	return errors.Join(unread...)
 }
 
-func (g *graph) forget(name string) {
+type keepsLogs interface {
+	forgotten() error
+}
+
+func (g *graph) forget(name string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	var errs []error
 	for key, n := range g.kept {
-		if _, ok := n.(owner); ok && n.Name() == name {
-			g.drop(key)
+		if _, ok := n.(owner); !ok || n.Name() != name {
+			continue
 		}
+		if logs, ok := n.(keepsLogs); ok {
+			errs = append(errs, logs.forgotten())
+		}
+		g.drop(key)
 	}
+	return errors.Join(errs...)
 }
 
 type owner interface {

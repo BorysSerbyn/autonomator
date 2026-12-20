@@ -5,6 +5,7 @@ package engine
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -150,9 +151,6 @@ func TestACommandLeavesTheOldStateFilesForTheDaemon(t *testing.T) {
 		t.Fatalf("a command wrote the daemon's state: %+v", ran)
 	}
 	restarted(a)
-	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.CatchingUp == nil {
-		t.Errorf("not moved as the daemon loaded: %+v", ran)
-	}
 	if exists(a.Layout.RunFacts()) {
 		t.Error("run-facts.json is still there")
 	}
@@ -473,7 +471,7 @@ func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"s","title":"Finish setting up","action":"show-setup"},{"id":"k","title":"kept","action":"show-app"}]}`)
 	a = a.asIfEarlier(t)
 	f, err := a.Notifications()
-	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].ID != "k" {
+	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].Title != "kept" {
 		t.Fatalf("%+v %v", f, err)
 	}
 }
@@ -489,7 +487,7 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 		t.Fatalf("%s %v", raw, err)
 	}
 	for _, r := range []string{""} {
-		f, _ := a.notesOf(r)
+		f, _ := a.notesOf(r, false)
 		if len(f.Notifications) != 2 {
 			t.Fatalf("%+v", f)
 		}
@@ -528,7 +526,7 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 	writeFile(t, cache, `{"name":"homelab","state":"connected"}`)
 	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"":{"notifications":[{"id":"m","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
 	a = a.asIfEarlier(t)
-	if f, _ := a.Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].ID != "m" {
+	if f, _ := a.Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].Title != "mine" {
 		t.Fatalf("cache %v, %+v", exists(cache), f)
 	}
 }
@@ -548,26 +546,28 @@ func TestARedTheReactorHadToldIsntToldAgainAfterAnUpgrade(t *testing.T) {
 		if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{red}}); err != nil {
 			t.Fatal(err)
 		}
-		if told := len(a.graph.toldNotes().Notifications); told != want {
+		if told := len(a.graph.inbox().kept().Notifications); told != want {
 			t.Errorf("upgraded %v: told %d", upgraded, told)
 		}
 	}
 }
 
-func TestDismissedAndBackfilledTimesMoveIntoTheirAutomationsState(t *testing.T) {
+func TestDismissedAndBackfilledTimesBecomeGaps(t *testing.T) {
 	a := testApp(t)
-	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
+	x := writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
+	day := time.Now().AddDate(0, 0, -2).Truncate(24 * time.Hour).Add(9 * time.Hour)
+	key := func(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 	dismissed, backfilled := filepath.Join(a.Layout.in("dismissed"), "sheet.json"), filepath.Join(a.Layout.in("backfilled"), "sheet.json")
-	writeFile(t, dismissed, `{"2026-11-19T09:00:00Z":"2026-11-20T10:00:00Z"}`)
-	writeFile(t, backfilled, `["2026-11-18T09:00:00Z"]`)
+	writeFile(t, dismissed, fmt.Sprintf(`{%q: %q}`, key(day.AddDate(0, 0, 1)), key(time.Now())))
+	writeFile(t, backfilled, fmt.Sprintf(`[%q, %q]`, key(day), key(day.AddDate(0, 0, 1))))
 	writeFile(t, filepath.Join(a.Layout.in("backfilled"), "broken.json"), `{`)
+	writeFile(t, a.Layout.in("scheduler-state.json"), `{"version": 2}`)
 	a = a.asIfEarlier(t)
-	n, err := a.graph.automationNamed("sheet")
-	if err != nil {
-		t.Fatal(err)
+	if gaps := ok(a.Gaps(x, time.Now()))(t); exists(dismissed) || exists(backfilled) || len(gaps) != 1 || !gaps[0].At.Equal(day) || gaps[0].Origin != occurrence.Backfill {
+		t.Fatalf("files left %v %v, gaps %+v", exists(dismissed), exists(backfilled), gaps)
 	}
-	if m := n.marked(); exists(dismissed) || exists(backfilled) || len(m.Dismissed) != 1 || len(m.Backfilled) != 1 {
-		t.Fatalf("files left %v %v, held %+v", exists(dismissed), exists(backfilled), m)
+	if !a.dismissedOf("sheet")[key(day.AddDate(0, 0, 1))] {
+		t.Fatal("the dismissed time isn't a dismissed gap")
 	}
 	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "broken.json") {
 		t.Fatalf("left %q", left)
@@ -576,18 +576,19 @@ func TestDismissedAndBackfilledTimesMoveIntoTheirAutomationsState(t *testing.T) 
 
 func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
 	a := testApp(t)
-	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
+	x := writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
 	unlock, err := filelock.Lock(a.Layout.DaemonLock(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer unlock()
-	held := time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
-	if err := a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{occurrence.Key(held)}, At: held}); err != nil {
+	missed := time.Now().AddDate(0, 0, -1).Truncate(time.Hour)
+	if err := a.change(&gapsCameDue{Name: "sheet", At: []time.Time{missed, missed.Add(-time.Hour)}}); err != nil {
 		t.Fatal(err)
 	}
 	dismissed := filepath.Join(a.Layout.in("dismissed"), "sheet.json")
-	writeFile(t, dismissed, `{"2026-11-18T09:00:00Z":"2026-11-20T10:00:00Z"}`)
+	writeFile(t, dismissed, fmt.Sprintf(`{%q: %q}`, occurrence.Key(missed), occurrence.Key(time.Now())))
+	writeFile(t, a.Layout.in("scheduler-state.json"), `{"version": 2}`)
 	step := slices.IndexFunc(migrations, func(m migration) bool {
 		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(gapMarksInState).Pointer()
 	})
@@ -598,12 +599,8 @@ func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
 	if err := a.Layout.migrate(nil, a.graph); err != nil {
 		t.Fatal(err)
 	}
-	n, err := a.graph.automationNamed("sheet")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if m := n.marked(); exists(dismissed) || len(m.Dismissed) != 2 || len(a.Layout.LeftAsIs()) != 0 {
-		t.Fatalf("file left %v, held %+v, left %q", exists(dismissed), m, a.Layout.LeftAsIs())
+	if gaps := ok(a.Gaps(x, time.Now()))(t); exists(dismissed) || len(gaps) != 1 || !gaps[0].At.Equal(missed.Add(-time.Hour)) || len(a.Layout.LeftAsIs()) != 0 {
+		t.Fatalf("file left %v, gaps %+v, left %q", exists(dismissed), gaps, a.Layout.LeftAsIs())
 	}
 }
 
@@ -643,14 +640,26 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
 	file := a.Layout.in("scheduler-state.json")
-	writeFile(t, file, `{"version": 2, "ticked": "2026-11-20T10:00:00Z", "routines": {"sheet": {"schedule": "2026-11-20T09:00:00Z"}}, "on": {"sheet": {"schedule": "0 9 * * *", "since": "2026-11-01T00:00:00Z"}}}`)
+	ticked, since := time.Now().Add(-time.Hour).Truncate(time.Second), time.Now().AddDate(0, 0, -3)
+	writeFile(t, file, fmt.Sprintf(`{"version": 2, "ticked": %q, "routines": {"sheet": {"heard": %q}}, "on": {"sheet": {"schedule": "0 9 * * *", "since": %q}}}`,
+		ticked.Format(time.RFC3339), ticked.Format(time.RFC3339), since.Format(time.RFC3339)))
 	a = a.asIfEarlier(t)
-	m := a.graph.marks(a.graph.hook("sheet"))
-	if exists(file) || m.Listening == nil || m.Listening.Schedule != "0 9 * * *" {
+	if m := a.graph.marks(a.graph.hook("sheet")); exists(file) || m.Heard == nil || !m.Heard.Equal(ticked) {
 		t.Fatalf("file left %v, marks %+v", exists(file), m)
 	}
-	if st := a.graph.clock().ticked(); st.Ticked == nil || !st.Ticked.Equal(time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)) {
+	if st := a.graph.clock().ticked(); st.Ticked == nil || !st.Ticked.Equal(ticked) {
 		t.Fatalf("the clock: %+v", st)
+	}
+	var missed []string
+	for e := range (occurrence.Listening{Schedule: "0 9 * * *", Since: since}).Replay("sheet", ticked) {
+		missed = append([]string{e.Key()}, missed...)
+	}
+	var gaps []string
+	for _, g := range ok(a.Gaps(ok(a.Runnable("sheet"))(t), time.Now()))(t) {
+		gaps = append(gaps, g.Occurrence)
+	}
+	if len(missed) == 0 || !slices.Equal(gaps, missed) {
+		t.Fatalf("gaps %v, want the times it missed while it listened: %v", gaps, missed)
 	}
 }
 
@@ -675,14 +684,13 @@ func TestTheAppsNotificationsMoveToTheInboxAndWaitOnWhatAsked(t *testing.T) {
 		`{"id":"asks","at":"2026-12-01T09:01:00Z","source":"run","title":"asks","routine":"sheet","acknowledge":true}]}}}`)
 	a = a.asIfEarlier(t)
 	f, err := a.Notifications()
-	if err != nil || ids(f.Notifications) != "told asks" {
+	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Title != "told" || f.Notifications[1].Title != "asks" {
 		t.Fatalf("%+v %v", f, err)
 	}
-	if b, _ := os.ReadFile(a.Layout.State()); strings.Contains(string(b), `"core"`) || !strings.Contains(string(b), `"inbox"`) {
+	if b, _ := os.ReadFile(a.Layout.State()); strings.Contains(string(b), `"core"`) {
 		t.Fatalf("state.json: %s", b)
 	}
-	waits := func(r runstatus.Reason) bool { return r.Text == "1 notification waits for me to acknowledge it" }
-	if e := entryOf(t, a, "sheet"); !slices.ContainsFunc(e.Problems, waits) {
-		t.Fatalf("what asked: %+v", e.Problems)
+	if r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "1 notification waits for me to acknowledge it"); r == nil {
+		t.Fatal("what asked doesn't wait")
 	}
 }

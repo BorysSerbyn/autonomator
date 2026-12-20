@@ -20,7 +20,7 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	hour := time.Now().Truncate(time.Hour)
 	on := occurrence.Listening{Schedule: "0 * * * *", Since: hour.Add(-time.Duration(n)*time.Hour - time.Minute)}
 	turnOn(t, a, name, string(on.Schedule), on.Since)
-	readGapsAt(t, a, time.Now())
+	turnOn(t, a, name, string(on.Schedule), hour.Add(time.Second))
 	var occ []string
 	for o := range on.Replay("x", hour.Add(-time.Nanosecond)) {
 		occ = append(occ, o.Key())
@@ -32,6 +32,9 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 func catchUpHere(ctx context.Context, a *App, x *Automation, run func(ctx context.Context, occ occurrence.Actual) error) (CaughtUp, error) {
 	n, err := a.graph.automationNamed(x.Name())
 	if err != nil {
+		return CaughtUp{}, err
+	}
+	if err := a.change(&catchUpRequested{Name: x.Name(), At: time.Now()}); err != nil {
 		return CaughtUp{}, err
 	}
 	return n.caughtUp(ctx, a, func(ctx context.Context, g runstatus.Gap) error {
@@ -76,7 +79,6 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		}
 		recordRun(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
-	readRunsNow(t, a)
 	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthError || e.Summary != "the stream cal isn't installed" {
 		t.Fatalf("before: %+v", e)
 	}
@@ -115,7 +117,6 @@ func TestBackfill(t *testing.T) {
 	x := writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9,17 * * *\"\nautonomator.each-run: stands-alone\n")
 	now := time.Now()
 	turnOn(t, a, "sheet", "0 9,17 * * *", now)
-	readGapsAt(t, a, now)
 	d := now.AddDate(0, 0, -3)
 	day := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.Local)
 	days, err := ParseBackfill(day.Format("2006-01-02"), day.AddDate(0, 0, 1).Format("2006-01-02"), []string{day.Add(-3 * time.Hour).Format("2006-01-02T15:04")}, now)
@@ -237,6 +238,24 @@ func TestTheDaemonCatchesUpUntilStopped(t *testing.T) {
 	}
 	waitUntil(t, "the catch-up ended", func() bool { h := statusHook(a, "sheet"); return h != nil && h.CatchingUp == nil })
 	if ns := notificationsOf(t, a); len(ns) != 1 || ns[0].Title != "sheet: Stopped: caught up 0 of 3, 3 not run" {
+		t.Fatalf("notifications: %+v", ns)
+	}
+}
+
+func TestACatchUpTheDaemonStoppedInGoesOnWhenItStarts(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n", "exit 0\n")
+	hourlyGaps(t, a, "sheet", 3)
+	if err := a.change(&catchUpRequested{Name: "sheet", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	b := a.reloaded(t)
+	startDaemon(t, b, "sheet")
+	waitUntil(t, "it caught up", func() bool {
+		h := statusHook(b, "sheet")
+		return h != nil && h.CatchingUp == nil && h.Gaps == 0
+	})
+	if ns := notificationsOf(t, b); len(ns) != 1 || ns[0].Title != "sheet: Caught up 3 of 3" {
 		t.Fatalf("notifications: %+v", ns)
 	}
 }

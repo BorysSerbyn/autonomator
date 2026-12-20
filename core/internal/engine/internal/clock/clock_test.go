@@ -35,7 +35,7 @@ type harness struct {
 	marks    map[string]Marks
 	mu       sync.Mutex
 	newest   map[string]runstatus.Run
-	cameDue  func(hook string, at []time.Time)
+	notRun   func(hook string, at []time.Time)
 	d        *dispatch.Dispatcher
 	run      func(ctx context.Context, name string, o occurrence.Actual, queuedAt *time.Time)
 	queued   func(name string, o occurrence.Actual, at time.Time)
@@ -103,8 +103,8 @@ func (h *harness) ticking(hooks []Hook) {
 		h.marks[name] = m
 	}
 	for _, hook := range hooks {
-		if at := t.CameDue[hook.Name]; len(at) > 0 && h.cameDue != nil {
-			h.cameDue(hook.Name, at)
+		if at := t.NotRun[hook.Name]; len(at) > 0 && h.notRun != nil {
+			h.notRun(hook.Name, at)
 		}
 	}
 	for _, m := range t.Missed {
@@ -200,35 +200,14 @@ func TestEveryOccurrenceItPassesIsTold(t *testing.T) {
 	alone.StandsAlone, alone.Window = true, 14*24*time.Hour
 	h.jobs = []job{alone, digest}
 	var told []string
-	h.cameDue = func(hook string, at []time.Time) {
+	h.notRun = func(hook string, at []time.Time) {
 		for _, t := range at {
 			told = append(told, hook+" "+t.Format("Mon 15:04"))
 		}
 	}
 	h.tick(t, "2026-11-18 08:00")
-	if got := h.tick(t, "2026-11-20 09:21"); got != "run standup Fri 09:20; run digest Fri 09:20" || strings.Join(told, ", ") != "standup Fri 09:20, standup Thu 09:20, standup Wed 09:20" {
+	if got := h.tick(t, "2026-11-20 09:21"); got != "run standup Fri 09:20; run digest Fri 09:20" || strings.Join(told, ", ") != "standup Thu 09:20, standup Wed 09:20" {
 		t.Fatalf("got %q, told %v", got, told)
-	}
-}
-
-func TestWhatCameDueBeforeItWasTurnedOffIsTold(t *testing.T) {
-	h := newHarness(t, "2026-11-18 08:00")
-	alone := standup
-	alone.StandsAlone, alone.Window = true, 14*24*time.Hour
-	h.jobs = []job{alone}
-	var told []string
-	h.cameDue = func(_ string, at []time.Time) {
-		for _, t := range at {
-			told = append(told, t.Format("Mon 15:04"))
-		}
-	}
-	h.tick(t, "2026-11-18 08:00")
-	alone.Enabled = false
-	h.jobs = []job{alone}
-	h.tick(t, "2026-11-19 10:00")
-	h.tick(t, "2026-11-20 10:00")
-	if got := strings.Join(told, ", "); got != "Thu 09:20, Wed 09:20" {
-		t.Fatalf("told %q", got)
 	}
 }
 
@@ -276,58 +255,6 @@ func TestBusyRoutinesOccurrenceWaits(t *testing.T) {
 	h.d.Wait()
 	if got := h.tick(t, "2026-11-18 08:32"); got != "" || len(runs) != 2 || runs[1] != "08:30" {
 		t.Fatalf("waiting occurrence: %q %v", got, runs)
-	}
-}
-
-func TestOccurrencesWhileOn(t *testing.T) {
-	daily := job{Name: "sheet", Schedule: "0 9 * * *", Staleness: time.Hour, Enabled: false, Window: 14 * 24 * time.Hour, StandsAlone: true}
-	h := newHarness(t, "2026-11-16 08:00")
-	h.jobs = []job{daily}
-	occurrences := func(now string) string {
-		t.Helper()
-		on := h.marks["sheet"].Listening
-		if on == nil {
-			return "false <nil>"
-		}
-		var got []string
-		for o := range on.Replay("sheet", at(t, now)) {
-			got = append([]string{o.At().Format("Mon")}, got...)
-		}
-		return strings.Join(got, " ")
-	}
-	h.tick(t, "2026-11-16 08:00")
-	if got := occurrences("2026-11-16 08:00"); got != "false <nil>" {
-		t.Fatalf("never turned on: %q", got)
-	}
-	daily.Enabled = true
-	h.jobs = []job{daily}
-	h.tick(t, "2026-11-16 09:30")
-	paused := daily
-	paused.Enabled = false
-	h.jobs = []job{paused}
-	h.tick(t, "2026-11-17 08:00")
-	h.jobs = []job{daily}
-	h.tick(t, "2026-11-19 08:00")
-	if got := occurrences("2026-11-20 10:00"); got != "Thu Fri" {
-		t.Fatalf("occurrences: %q", got)
-	}
-	daily.Schedule = "0 10 * * *"
-	h.jobs = []job{daily}
-	h.tick(t, "2026-11-21 12:00")
-	if got := occurrences("2026-11-22 12:00"); got != "Sun" {
-		t.Fatalf("after a schedule change: %q", got)
-	}
-	daily.StandsAlone = false
-	h.jobs = []job{daily}
-	h.tick(t, "2026-11-23 12:00")
-	if got := occurrences("2026-11-23 12:00"); got != "false <nil>" {
-		t.Fatalf("superseding: %q", got)
-	}
-	daily.StandsAlone = true
-	h.jobs = []job{daily}
-	h.tick(t, "2026-11-24 09:30")
-	if got := occurrences("2026-11-25 12:00"); got != "Tue Wed" {
-		t.Fatalf("standing alone again: %q", got)
 	}
 }
 

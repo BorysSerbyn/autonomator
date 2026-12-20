@@ -76,52 +76,14 @@ func expected(hook, origin string, t time.Time) Expected {
 }
 
 type Listening struct {
-	Schedule   Schedule    `json:"schedule"`
-	Since      time.Time   `json:"since"`
-	Off        []Span      `json:"off,omitempty"`
-	Backfilled []time.Time `json:"backfilled,omitempty"`
-}
-
-type Span struct {
-	From time.Time `json:"from"`
-	To   time.Time `json:"to,omitzero"`
-}
-
-func (l Listening) off(t time.Time) bool {
-	return slices.ContainsFunc(l.Off, func(s Span) bool { return !t.Before(s.From) && (s.To.IsZero() || t.Before(s.To)) })
-}
-
-func (l *Listening) Turn(on bool, now time.Time) {
-	open := len(l.Off) > 0 && l.Off[len(l.Off)-1].To.IsZero()
-	switch {
-	case !on && !open:
-		l.Off = append(l.Off, Span{From: now})
-	case on && open:
-		l.Off[len(l.Off)-1].To = now
-	}
-}
-
-func (l *Listening) Forget(before time.Time) {
-	l.Off = slices.DeleteFunc(l.Off, func(sp Span) bool { return !sp.To.IsZero() && sp.To.Before(before) })
+	Schedule Schedule  `json:"schedule"`
+	Since    time.Time `json:"since"`
 }
 
 func (l Listening) Replay(hook string, to time.Time) iter.Seq[Expected] {
 	return func(yield func(Expected) bool) {
-		backfilled := slices.Clone(l.Backfilled)
-		slices.SortFunc(backfilled, func(a, b time.Time) int { return b.Compare(a) })
-		backfilled = slices.CompactFunc(backfilled, time.Time.Equal)
 		for t := range l.due(to) {
-			for ; len(backfilled) > 0 && !backfilled[0].Before(t); backfilled = backfilled[1:] {
-				if !backfilled[0].After(to) && !backfilled[0].Equal(t) && !yield(expected(hook, Backfill, backfilled[0])) {
-					return
-				}
-			}
 			if !yield(expected(hook, OnEvent, t)) {
-				return
-			}
-		}
-		for _, t := range backfilled {
-			if !t.After(to) && !yield(expected(hook, Backfill, t)) {
 				return
 			}
 		}
@@ -150,7 +112,7 @@ func (l Listening) due(to time.Time) iter.Seq[time.Time] {
 				continue
 			}
 			for _, t := range slices.Backward(times) {
-				if !l.off(t) && !yield(t) {
+				if !yield(t) {
 					return
 				}
 			}

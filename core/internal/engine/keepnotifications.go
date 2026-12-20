@@ -2,17 +2,20 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const failureNotificationsSetting = "runs.failure-notifications"
@@ -20,13 +23,55 @@ const failureNotificationsSetting = "runs.failure-notifications"
 type inbox struct {
 	kindless
 	links
-	told notes
+	told atomic.Pointer[archive.Archive[notifications.Notification]]
 	open atomic.Pointer[[]string]
 }
 
 type inboxSaved struct {
-	notifications.File
 	Open []string `json:"open,omitempty"`
+}
+
+var toldKept = archive.Keep[notifications.Notification]{Within: streams.SeenFor, While: func(n notifications.Notification) bool { return n.Waiting() || n.Pending() }}
+
+func (n *inbox) define(g *graph) {
+	if n.told.Load() != nil {
+		return
+	}
+	told, err := archive.Open(g.app.Layout.Inbox(), toldKept)
+	if err != nil {
+		logf("the notifications can't all be read: %v", err)
+	}
+	n.told.CompareAndSwap(nil, told)
+}
+
+func (n *inbox) notices() *archive.Archive[notifications.Notification] {
+	if told := n.told.Load(); told != nil {
+		return told
+	}
+	return archive.InMemory(toldKept)
+}
+
+func (n *inbox) kept() *notifications.File {
+	return &notifications.File{Notifications: n.notices().Kept()}
+}
+
+func (n *inbox) file(ns ...notifications.Notification) error {
+	var errs []error
+	for _, note := range ns {
+		_, err := n.notices().Append(note)
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+func (n *inbox) forgotten(hook string) error {
+	var gone []string
+	for _, note := range n.kept().Waiting() {
+		if note.Hook == hook {
+			gone = append(gone, note.ID)
+		}
+	}
+	return n.notices().Drop(gone...)
 }
 
 func (n *inbox) dropped(keys []string) {
@@ -49,18 +94,16 @@ func (n *inbox) opened() []string {
 	return nil
 }
 
-func (*inbox) Name() string                  { return "inbox" }
-func (n *inbox) Below() []statustree.Node    { return n.links.Below() }
-func (n *inbox) Problems() []problem.Problem { return waitingProblems(n.told.read().Waiting()) }
+func (*inbox) Name() string               { return "inbox" }
+func (n *inbox) Below() []statustree.Node { return n.links.Below() }
+
+func (n *inbox) Problems() []problem.Problem { return waitingProblems(n.kept().Waiting()) }
 
 func (n *inbox) Shows(*statustree.Tree) runstatus.Status {
-	return runstatus.Status{PendingAcknowledgements: len(n.told.read().Waiting())}
+	return runstatus.Status{PendingAcknowledgements: len(n.kept().Waiting())}
 }
 
-func (g *graph) inbox() *inbox {
-	n, _ := known(g, &inbox{})
-	return n
-}
+func (g *graph) inbox() *inbox { return keep(g, &inbox{}) }
 
 func (g *graph) holdInbox() {
 	n := g.hold(&inbox{}).(*inbox)
@@ -77,41 +120,16 @@ func (a *App) failureNotifications() bool {
 }
 
 func (n *inbox) saved() any {
-	if f, open := n.told.read(), n.opened(); len(f.Notifications) > 0 || len(open) > 0 {
-		return inboxSaved{File: *f, Open: open}
+	if open := n.opened(); len(open) > 0 {
+		return inboxSaved{Open: open}
 	}
 	return nil
 }
 
 func (n *inbox) restore(s atomicfile.States, key string) error {
 	saved, err := atomicfile.Load[inboxSaved](s, key)
-	n.told.p.Store(&saved.File)
 	n.open.Store(&saved.Open)
 	return err
-}
-
-type notes struct {
-	p atomic.Pointer[notifications.File]
-}
-
-func (n *notes) read() *notifications.File {
-	if f := n.p.Load(); f != nil {
-		return f
-	}
-	return &notifications.File{}
-}
-
-func (n *notes) change(change func(f *notifications.File) error) error {
-	f := &notifications.File{Notifications: slices.Clone(n.read().Notifications)}
-	if err := change(f); err != nil {
-		return err
-	}
-	n.p.Store(f)
-	return nil
-}
-
-func (n *notes) has(ids []string, all bool) bool {
-	return slices.ContainsFunc(n.read().Notifications, func(m notifications.Notification) bool { return all || slices.Contains(ids, m.ID) })
 }
 
 func waitingProblems(waiting []notifications.Notification) []problem.Problem {
@@ -126,62 +144,50 @@ func waitingProblems(waiting []notifications.Notification) []problem.Problem {
 		Severity: problem.Attention, Opens: runstatus.Target{Action: "show-notifications"}}}
 }
 
-type waiter interface {
-	statustree.Node
-	waitingNotes() *notes
+type notesAsked struct {
+	Remote, ID string
+	All        bool
 }
-
-func (g *graph) allNotes() []*notes {
-	out := []*notes{&g.inbox().told}
-	for _, x := range installed[waiter](g) {
-		out = append(out, x.waitingNotes())
-	}
-	return out
-}
-
-func (g *graph) keeping(n notifications.Notification) *notes {
-	for _, x := range installed[waiter](g) {
-		if x.Name() == n.Hook && n.Waiting() {
-			return x.waitingNotes()
-		}
-	}
-	return &g.inbox().told
-}
-
-func (g *graph) toldNotes() *notifications.File {
-	var all []notifications.Notification
-	for _, n := range g.allNotes() {
-		all = append(all, n.read().Notifications...)
-	}
-	slices.SortStableFunc(all, func(a, b notifications.Notification) int { return a.At.Compare(b.At) })
-	return &notifications.File{Notifications: all}
-}
-
-type notesAsked struct{ Remote string }
 
 func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
-	if q.Remote != "" {
+	switch {
+	case q.Remote != "":
 		if n := g.remoteNode(q.Remote); n != nil {
 			return n.notes(), nil
 		}
 		return &notifications.File{}, nil
+	case q.ID != "":
+		n, err := g.inbox().notices().Get(q.ID)
+		return &notifications.File{Notifications: []notifications.Notification{n}}, err
+	case q.All:
+		all, err := g.inbox().notices().All()
+		return &notifications.File{Notifications: all}, err
 	}
-	return g.toldNotes(), nil
+	return g.inbox().kept(), nil
 }
 
-func (a *App) notesOf(remote string) (*notifications.File, error) {
-	return answered[*notifications.File](a, &notesAsked{Remote: remote})
+func (a *App) notesOf(remote string, all bool) (*notifications.File, error) {
+	return answered[*notifications.File](a, &notesAsked{Remote: remote, All: all})
 }
 
-func (a *App) Notifications() (*notifications.File, error) { return a.notesOf("") }
+func (a *App) Notifications() (*notifications.File, error) { return a.notesOf("", false) }
+
+func (a *App) notification(id string) (notifications.Notification, error) {
+	f, err := answered[*notifications.File](a, &notesAsked{ID: id})
+	if err != nil {
+		return notifications.Notification{}, err
+	}
+	return f.Notifications[0], nil
+}
 
 func (a *App) Notify(n notifications.Notification, at time.Time) (notifications.Notification, error) {
 	return a.notify(n, at)
 }
 
 func (a *App) notify(n notifications.Notification, now time.Time) (notifications.Notification, error) {
-	n = notifications.New(n, now)
-	return n, a.change(&notified{Notification: n})
+	c := &notified{Notification: notifications.New(n, now)}
+	err := a.change(c)
+	return c.Notification, err
 }
 
 func (n Notification) apply(g *graph) error {
@@ -206,20 +212,24 @@ func (c *notified) apply(g *graph) error {
 	case c.Recovered != "":
 		in.open.Store(new(slices.DeleteFunc(slices.Clone(open), func(k string) bool { return k == c.Recovered })))
 	}
-	keep := g.app.notificationKeep()
-	if err := g.toldNotes().Add(c.Notification, keep); err != nil {
+	if err := in.kept().Admits(c.Notification); err != nil {
 		return err
 	}
-	g.keepTold(notifications.File{Notifications: []notifications.Notification{c.Notification}})
-	return g.inbox().told.change(func(f *notifications.File) error {
-		f.Prune(keep, c.Notification.At)
-		return nil
-	})
+	filed, err := in.notices().Append(c.Notification)
+	c.Notification = filed
+	return err
 }
 
 func (g *graph) acknowledge(ids []string, all bool, at time.Time) ([]notifications.Notification, error) {
-	if _, err := g.toldNotes().Acknowledge(ids, all, at); err != nil {
-		return nil, err
+	told := g.inbox().notices()
+	var unknown []error
+	for _, id := range ids {
+		if _, err := told.Get(id); err != nil {
+			unknown = append(unknown, err)
+		}
+	}
+	if len(unknown) > 0 {
+		return nil, errors.Join(unknown...)
 	}
 	c := &acknowledged{IDs: ids, All: all, At: at}
 	err := g.loop.apply(c)
@@ -234,35 +244,17 @@ type acknowledged struct {
 }
 
 func (c *acknowledged) apply(g *graph) error {
-	done := []notifications.Notification{}
-	for _, x := range installed[waiter](g) {
-		if w := x.waitingNotes(); w.has(c.IDs, c.All) {
-			_ = w.change(func(f *notifications.File) error {
-				done = append(done, acknowledgedIn(f, c.IDs, c.All, c.At)...)
-				f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return !n.Waiting() })
-				return nil
-			})
+	told := g.inbox().notices()
+	c.done = []notifications.Notification{}
+	var errs []error
+	for _, n := range told.Kept() {
+		if n.Waiting() && (c.All || slices.Contains(c.IDs, n.ID)) {
+			n.AcknowledgedAt = &c.At
+			c.done = append(c.done, n)
+			errs = append(errs, told.Change(n))
 		}
 	}
-	keep := g.app.notificationKeep()
-	return g.inbox().told.change(func(f *notifications.File) error {
-		c.done = append(acknowledgedIn(f, c.IDs, c.All, c.At), done...)
-		f.Notifications = append(f.Notifications, done...)
-		slices.SortStableFunc(f.Notifications, func(a, b notifications.Notification) int { return a.At.Compare(b.At) })
-		f.Prune(keep, c.At)
-		return nil
-	})
-}
-
-func acknowledgedIn(f *notifications.File, ids []string, all bool, at time.Time) []notifications.Notification {
-	var here []string
-	for _, n := range f.Notifications {
-		if slices.Contains(ids, n.ID) {
-			here = append(here, n.ID)
-		}
-	}
-	done, _ := f.Acknowledge(here, all, at)
-	return done
+	return errors.Join(errs...)
 }
 
 type delivered struct {
@@ -278,44 +270,43 @@ func (c *delivered) apply(g *graph) error {
 		}
 		return nil
 	}
-	for _, n := range g.allNotes() {
-		if n.has(c.IDs, false) {
-			_ = n.change(func(f *notifications.File) error {
-				f.MarkDelivered(c.IDs, c.At)
-				return nil
-			})
+	told := g.inbox().notices()
+	var errs []error
+	for _, n := range told.Kept() {
+		if n.DeliveredAt == nil && slices.Contains(c.IDs, n.ID) {
+			n.DeliveredAt = &c.At
+			errs = append(errs, told.Change(n))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
-type notificationsPruned struct{ At time.Time }
-
-func (c *notificationsPruned) apply(g *graph) error {
-	return g.inbox().told.change(func(f *notifications.File) error {
-		f.Prune(g.app.notificationKeep(), c.At)
-		return nil
-	})
-}
-
-func (g *graph) keepTold(f notifications.File) {
-	for _, n := range f.Notifications {
-		_ = g.keeping(n).change(func(f *notifications.File) error {
-			f.Notifications = append(f.Notifications, n)
-			return nil
-		})
+func (n *inbox) aged(retention time.Duration, now time.Time) ([]string, error) {
+	told := n.notices()
+	waiting := map[string]bool{}
+	for _, note := range told.Kept() {
+		waiting[note.ID] = note.Waiting()
 	}
+	listed, err := told.Listed()
+	var old []string
+	for _, f := range listed {
+		if now.Sub(f.At) > retention && !waiting[f.ID] {
+			old = append(old, f.ID)
+		}
+	}
+	return old, err
 }
 
-func (a *App) notificationKeep() notifications.Keep {
+type notificationsDropped struct{ IDs []string }
+
+func (c *notificationsDropped) apply(g *graph) error { return g.inbox().notices().Drop(c.IDs...) }
+
+func (a *App) notificationRetention() time.Duration {
 	vals, err := a.Settings()
 	if err != nil {
-		return notifications.DefaultKeep
+		return notifications.DefaultRetention
 	}
-	return notifications.Keep{
-		Count: vals.Int("notifications.max-kept"),
-		For:   time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour,
-	}
+	return time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour
 }
 
 func (n *inbox) Key() string { return n.Name() }

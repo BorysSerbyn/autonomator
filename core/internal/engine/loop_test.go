@@ -55,7 +55,7 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 		})
 		g.hold(c.owner)
 		_, err := g.runOwn(context.Background(), c.owner, h, dispatch.Due{})
-		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.toldNotes().Notifications) > 0 {
+		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.inbox().kept().Notifications) > 0 {
 			t.Errorf("%s: %v", h.Name, err)
 		}
 		if run := h.LastRun(); run == nil || run.Outcome != runstatus.OutcomeFailed {
@@ -106,7 +106,7 @@ func TestAProblemIsToldAgainOnceItsNodeWasDroppedAndCameBackRed(t *testing.T) {
 		if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{n}}); err != nil {
 			t.Fatal(err)
 		}
-		return len(g.toldNotes().Notifications)
+		return len(g.inbox().kept().Notifications)
 	}
 	probed(g)
 	if first, again := red(), red(); first != 1 || again != 1 {

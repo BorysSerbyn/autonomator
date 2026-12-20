@@ -486,8 +486,6 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turnOn(t, a, "notes", "", now.Add(-48*time.Hour))
-	readGapsAt(t, a, now)
 	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
 	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
@@ -506,7 +504,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 
 func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	a := testApp(t)
-	addOnEvents(t, a, "notes", "hook.yaml", recordingHook+"each-run: stands-alone\n", "cat >/dev/null")
+	addOnEvents(t, a, "notes", "hook.yaml", recordingHook, "cat >/dev/null")
 	x, err := a.Runnable("notes")
 	if err != nil {
 		t.Fatal(err)
@@ -516,11 +514,12 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 		recordRun(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: at, Outcome: runstatus.OutcomeFailed})
 	}
 	now := time.Now()
-	tick(t, a, job{Name: "notes", Enabled: true}, now.Add(-4*time.Hour))
 	failed("m1", now.Add(-3*time.Hour))
-	turnOn(t, a, "notes", "", now.Add(-2*time.Hour))
+	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.key("each-run"), "stands-alone"); err != nil {
+		t.Fatal(err)
+	}
+	a.Reread()
 	failed("m2", now.Add(-time.Hour))
-	readGapsAt(t, a, now)
 	if gaps, err := a.Gaps(x, now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
@@ -544,11 +543,7 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turnOn(t, a, "sheet", "0 * * * *", at(9).Add(-time.Minute))
-	turnOn(t, a, "notes", "", at(9).Add(-time.Minute))
-	readGapsAt(t, a, at(9).Add(-time.Minute))
-
-	if err := a.change(&cameDue{Name: "sheet", At: []time.Time{at(9), at(10), at(11), at(12)}}); err != nil {
+	if err := a.change(&gapsCameDue{Name: "sheet", At: []time.Time{at(9), at(10), at(11), at(12)}}); err != nil {
 		t.Fatal(err)
 	}
 	recordRun(a, occurrence.At("sheet", occurrence.OnEvent, at(10)), runstatus.Run{StartedAt: at(10).Add(time.Minute), Outcome: runstatus.OutcomeFailed})
@@ -574,8 +569,8 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	if want := occurrence.Key(at(9)) + "/missed " + occurrence.Key(at(10)) + "/failed " + occurrence.Key(at(11)) + "/missed " + occurrence.Key(at(12)) + "/missed cal:m2/failed"; live != want {
 		t.Fatalf("live: %s\nwant: %s", live, want)
 	}
-	readGapsAt(t, a, now)
-	if read := gapsNow(); read != live {
-		t.Fatalf("read again: %s\nlive: %s", read, live)
+	a = a.reloaded(t)
+	if kept := gapsNow(); kept != live {
+		t.Fatalf("kept: %s\nlive: %s", kept, live)
 	}
 }

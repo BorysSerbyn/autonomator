@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
@@ -139,7 +139,6 @@ func (n *automation) define(g *graph) {
 	if err != nil {
 		def.broken = &problem.Problem{On: x, What: said.TextOf(err), Severity: problem.Error}
 	} else {
-		n.footGaps(gapFooting(x, def.config), g.marks(n.hook).Listening, def.config, time.Now())
 		def.action = g.nodes(x.action.dependencies(a))
 		def.checks = x.problems(a, needsOf(def.action), def.config)
 		var unkept *problem.Problem
@@ -156,17 +155,15 @@ type automation struct {
 	def  atomic.Pointer[automationDef]
 	links
 	installationState
-	hook       *Hook
-	catchesUp  *Hook
-	action     atomic.Pointer[automationAction]
-	limit      atomic.Pointer[dispatch.Limiter]
-	catchingUp atomic.Pointer[runstatus.CatchingUp]
-	gaps       atomic.Pointer[openGaps]
-	marks      atomic.Pointer[gapMarks]
-	heard      atomic.Pointer[clock.Marks]
-	offered    atomic.Pointer[offeredTools]
-	waiting    notes
-	clock      *atomic.Pointer[clock.State]
+	hook      *Hook
+	catchesUp *Hook
+	gaps      gaps.Log
+	action    atomic.Pointer[automationAction]
+	limit     atomic.Pointer[dispatch.Limiter]
+	heard     atomic.Pointer[clock.Marks]
+	offered   atomic.Pointer[offeredTools]
+	clock     *atomic.Pointer[clock.State]
+	inbox     *inbox
 }
 
 type automationDef struct {
@@ -184,12 +181,14 @@ func (g *graph) newAutomation(name string) *automation {
 	if err != nil {
 		logf("%s: its runs can't all be read: %v", name, err)
 	}
-	n := &automation{name: name, hook: &Hook{Name: name, runs: runs}, clock: &g.clock().state}
+	open, err := gaps.Open(g.app.Layout.Gaps(name))
+	if err != nil {
+		logf("%s: its gaps can't all be read: %v", name, err)
+	}
+	n := &automation{name: name, hook: &Hook{Name: name, runs: runs}, gaps: open, clock: &g.clock().state, inbox: g.inbox()}
 	n.catchesUp = g.stateReactor("catch up "+name, n)
 	return n
 }
-
-func (n *automation) waitingNotes() *notes { return &n.waiting }
 
 func (n *automation) ownHooks() []*Hook { return []*Hook{n.catchesUp} }
 
@@ -262,7 +261,7 @@ func (n *automation) entry() runstatus.Entry {
 }
 
 func (n *automation) runs() runstatus.Ran {
-	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: copied(n.catchingUp.Load())}
+	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: n.gaps.CatchingUp()}
 	if open := n.openGaps(time.Now()); len(open) > 0 {
 		oldest := open[0]
 		r.Gaps, r.OldestGap = len(open), &oldest
@@ -272,19 +271,15 @@ func (n *automation) runs() runstatus.Ran {
 
 type savedAutomation struct {
 	savedInstallation
-	Gaps    *openGaps                    `json:"gaps,omitempty"`
-	Waiting []notifications.Notification `json:"waiting,omitempty"`
-	Clock   *clock.Marks                 `json:"clock,omitempty"`
-	gapMarks
+	Clock *clock.Marks `json:"clock,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}, Gaps: n.gaps.Load(), gapMarks: n.marked(),
-		Waiting: n.waiting.read().Notifications}
+	v := savedAutomation{savedInstallation: savedInstallation{Trust: n.trusted.Load(), PausedPastRate: n.pausedPastRate.Load()}}
 	if m := n.heard.Load(); m != nil && *m != (clock.Marks{}) {
 		v.Clock = m
 	}
-	if v.Trust == nil && v.PausedPastRate == nil && len(v.Dismissed) == 0 && len(v.Backfilled) == 0 && v.Gaps == nil && len(v.Waiting) == 0 && v.Clock == nil {
+	if v.Trust == nil && v.PausedPastRate == nil && v.Clock == nil {
 		return nil
 	}
 	return v
@@ -294,10 +289,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedAutomation](states, key)
 	n.trusted.Store(v.Trust)
 	n.pausedPastRate.Store(v.PausedPastRate)
-	n.marks.Store(&v.gapMarks)
 	n.heard.Store(v.Clock)
-	n.gaps.Store(v.Gaps)
-	n.waiting.p.Store(&notifications.File{Notifications: v.Waiting})
 	return err
 }
 
@@ -343,10 +335,10 @@ func (n *automation) standing() []problem.Problem {
 	if why := n.pausedPastRate.Load(); why != nil {
 		return append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
 	}
-	if err := n.waiting.read().Full(n.name); err != nil && n.enabled() {
+	if err := n.inbox.kept().Full(n.name); err != nil && n.enabled() {
 		return append(out, problem.Problem{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error})
 	}
-	return append(out, waitingProblems(n.waiting.read().Notifications)...)
+	return out
 }
 
 func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
@@ -419,7 +411,7 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 }
 
 func (n *automation) Shows(t *statustree.Tree) runstatus.Status {
-	return runstatus.Status{Entries: []runstatus.Entry{n.assessIn(t).entry(t.Now())}, PendingAcknowledgements: len(n.waiting.read().Notifications)}
+	return runstatus.Status{Entries: []runstatus.Entry{n.assessIn(t).entry(t.Now())}}
 }
 
 type runsAsked struct{}
@@ -490,3 +482,36 @@ func (g *graph) mark(name string, m clock.Marks) error {
 		return json.Marshal(entry)
 	})
 }
+
+func (n *automation) standsAlone() (RunConfig, bool) {
+	def := n.def.Load()
+	if def == nil || def.broken != nil {
+		return RunConfig{}, false
+	}
+	return def.config, def.config.StandsAlone
+}
+
+func (n *automation) gapRan(run runstatus.Run) error {
+	if _, alone := n.standsAlone(); !alone {
+		return nil
+	}
+	return n.gaps.Ended(run)
+}
+
+func (n *automation) openGaps(now time.Time) []runstatus.Gap {
+	c, alone := n.standsAlone()
+	if !alone {
+		return []runstatus.Gap{}
+	}
+	return n.gaps.Shown(now.Add(-c.CatchUpWindow))
+}
+
+func (n *automation) staleGaps(now time.Time) ([]string, error) {
+	def := n.def.Load()
+	if def == nil || def.broken != nil {
+		return nil, nil
+	}
+	return n.gaps.Stale(now.Add(-def.config.gapWindow()))
+}
+
+func (n *automation) forgotten() error { return n.gaps.DropAll() }

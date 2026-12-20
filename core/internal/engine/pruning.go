@@ -12,12 +12,16 @@ import (
 )
 
 func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-	pruned := []Mutation{&notificationsPruned{At: time.Now()}}
+	var pruned []Mutation
+	now := time.Now()
+	aged, listed := a.graph.inbox().aged(a.notificationRetention(), now)
+	if len(aged) > 0 {
+		pruned = append(pruned, &notificationsDropped{IDs: aged})
+	}
 	vals, err := a.Settings()
 	if err != nil {
-		return pruned, err
+		return pruned, errors.Join(listed, err)
 	}
-	now := time.Now()
 	drops, err := history.Pruned(a.Layout.History(), history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"),
 		CatchUpFrom: func(hook string) time.Time {
 			x, err := a.Runnable(hook)
@@ -33,7 +37,14 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 	if len(drops) > 0 {
 		pruned = append(pruned, &runsDropped{Drops: drops})
 	}
-	spent, listed := a.graph.backend().spends().Listed()
+	for _, n := range installed[*automation](a.graph) {
+		stale, listed := n.staleGaps(now)
+		if len(stale) > 0 {
+			pruned = append(pruned, &gapsDropped{Name: n.name, IDs: stale})
+		}
+		err = errors.Join(err, listed)
+	}
+	spent, spentListed := a.graph.backend().spends().Listed()
 	var old []string
 	for _, s := range spent {
 		if now.Sub(s.At) > usage.Week {
@@ -43,7 +54,7 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 	if len(old) > 0 {
 		pruned = append(pruned, &spendDropped{IDs: old})
 	}
-	return pruned, errors.Join(err, listed)
+	return pruned, errors.Join(err, listed, spentListed)
 }
 
 type spendDropped struct{ IDs []string }

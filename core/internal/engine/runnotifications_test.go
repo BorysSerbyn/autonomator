@@ -1,15 +1,19 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -28,7 +32,7 @@ func TestRunNotification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := ok(a.notesOf(""))(t).Get(id)
+	n, err := ok(a.notesOf("", false))(t).Get(id)
 	if err != nil || n.Source != notifications.SourceRun || !n.Waiting() || !n.Urgent ||
 		n.Hook != "scout" || n.Run != "scout/2026-11-23T090000" || n.Body != "in #team" {
 		t.Fatalf("%+v %v", n, err)
@@ -136,5 +140,49 @@ func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T
 	}
 	if s := judgedStatus(t, a, time.Now()); s.PendingAcknowledgements != 0 || len(ok(a.Notifications())(t).Waiting()) != 0 || len(ok(a.Notifications())(t).Notifications) != 2 {
 		t.Fatalf("still waiting: %d", s.PendingAcknowledgements)
+	}
+}
+
+func TestTheInboxKeepsEveryRecentNotificationAndWhatWaits(t *testing.T) {
+	a := testApp(t)
+	now := time.Now()
+	old := now.Add(-31 * 24 * time.Hour)
+	said := func(title string, waits bool, at time.Time) {
+		t.Helper()
+		if _, err := a.addRunNotification("scout", "routines", "scout/"+title, pluginapi.Notice{Title: title, Body: "b", Acknowledge: waits}, func() time.Time { return at }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	said("waits", true, old)
+	said("old", false, old)
+	for i := range 250 {
+		said(fmt.Sprint(i), false, now)
+	}
+	b := a.reloaded(t)
+	ms, err := pruneHistory(context.Background(), b, dispatch.Due{})
+	if err != nil || b.graph.loop.apply(ms...) != nil {
+		t.Fatal(err)
+	}
+	list, err := b.ListNotifications([]string{""}, notifications.Filter{}, 0)
+	if err != nil || len(list) != 251 || list[0].Title != "waits" || slices.ContainsFunc(list, func(n notifications.ListedNotification) bool { return n.Title == "old" }) {
+		t.Fatalf("%d kept, %v", len(list), err)
+	}
+}
+
+func TestDeletingARoutineDropsWhatItAskedToBeAcknowledged(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
+	writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
+	a.LoadInstallations()
+	for _, hook := range []string{"scout", "standup"} {
+		if _, err := a.addRunNotification(hook, "routines", hook+"/1", pluginapi.Notice{Title: hook, Body: "b", Acknowledge: true}, time.Now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.Delete(store.Writers(), Hooks, "scout"); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := a.ListNotifications([]string{""}, notifications.Filter{Waiting: true}, 0); err != nil || len(list) != 1 || list[0].Title != "standup" {
+		t.Fatalf("%+v %v", list, err)
 	}
 }

@@ -266,8 +266,8 @@ func TestEveryNotificationStreams(t *testing.T) {
 		if m := <-c.messages; m.Type != "replay" || len(m.Replay) != 2 || m.Replay[0].ID != "a" || m.Replay[1].ID != "b" || m.Replay[0].Title == "" {
 			t.Fatalf("read-only %v, the replay: %+v", readOnly, m)
 		}
-		added := notifications.New(notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now())
-		changeNotes(t, notes, func(f *notifications.File) error { return f.Add(added, notifications.DefaultKeep) })
+		added := notifications.New(notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now()).FiledAs("c")
+		changeNotes(t, notes, func(f *notifications.File) error { f.Notifications = append(f.Notifications, added); return nil })
 		if m := c.next(t, "notification"); m.Notification.ID != added.ID || m.Notification.Title != "PR reviewed" {
 			t.Fatalf("read-only %v, a new one: %+v", readOnly, m)
 		}
