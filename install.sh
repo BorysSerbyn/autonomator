@@ -208,7 +208,11 @@ with_daemon() {
   local cli=$1 daemon="" status=0
   shift
   if ! daemon_up "$cli"; then
-    "$cli" daemon >/dev/null 2>&1 </dev/null &
+    if command -v setsid >/dev/null; then
+      setsid "$cli" daemon >/dev/null 2>&1 </dev/null &
+    else
+      "$cli" daemon >/dev/null 2>&1 </dev/null &
+    fi
     daemon=$!
     for _ in $(seq 50); do daemon_up "$cli" && break; sleep 0.2; done
   fi
