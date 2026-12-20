@@ -92,6 +92,10 @@ type act interface {
 	act(ctx context.Context, d *daemon, log io.Writer) (any, error)
 }
 
+func (x *defineAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.defineHere(ctx, *x)
+}
+
 type runAct RunAsked
 
 func (x *runAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {

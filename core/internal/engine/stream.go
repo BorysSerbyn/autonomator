@@ -78,9 +78,24 @@ func (s *streamStore) read(a *App, name string) (Installation, error) {
 	return &stream{parsed}, nil
 }
 
-func (s *streamStore) add(a *App, name, from string, replace bool) (string, error) {
-	added, err := a.AddStream(name, from, replace)
-	return added.Path(), err
+func (s *streamStore) define(_ context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error) {
+	parsed, err := streams.Parse(name, from, string(raw))
+	if err != nil {
+		return Defined{}, err
+	}
+	if err := a.secretNameFree(Streams, name, parsed.Secrets); err != nil {
+		return Defined{}, err
+	}
+	path, err := a.written(&stream{parsed}, replace, false)
+	return Defined{Path: path}, err
+}
+
+func (s *streamStore) stage(a *App, x Installation) (string, error) {
+	return streams.Stage(s.dir(a.Layout), x.(*stream).Definition)
+}
+
+func (s *streamStore) write(a *App, x Installation, staged string) (string, []string, error) {
+	return writeFolder(a, s.place, x.Name(), x.(*stream).Definition, streams.Write, staged)
 }
 
 func (s *streamStore) remove(a *App, name string) (string, error) {
@@ -276,23 +291,15 @@ func (s *Stream) held() string {
 	return ""
 }
 
-func (a *App) AddStream(name, from string, replace bool) (streams.Definition, error) {
-	raw, err := os.ReadFile(from)
+func (a *App) AddStream(ctx context.Context, name, from string, replace bool) (streams.Definition, error) {
+	if _, err := a.define(ctx, Streams, name, from, "", replace); err != nil {
+		return streams.Definition{}, err
+	}
+	x, err := a.find(Streams, name)
 	if err != nil {
 		return streams.Definition{}, err
 	}
-	parsed, err := streams.Parse(name, from, string(raw))
-	if err != nil {
-		return streams.Definition{}, err
-	}
-	if err := a.secretNameFree(Streams, name, parsed.Secrets); err != nil {
-		return streams.Definition{}, err
-	}
-	path, err := add(a, Streams, Streams.Name(), name, nil, replace, func() (string, error) {
-		return writeFolder(a, Streams, parsed, streams.Stage, streams.Write)
-	})
-	parsed.File = parsed.At(path)
-	return parsed, err
+	return x.(*stream).Definition, nil
 }
 
 func (a *App) streamEvents(parsed streams.Definition) []StreamEventFacts {

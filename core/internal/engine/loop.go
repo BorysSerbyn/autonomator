@@ -82,10 +82,20 @@ func (l *loop) changed(ctx context.Context) error {
 	return nil
 }
 
-func (l *loop) onEachChange(after func(changed []string, same bool), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+func (l *loop) heldAgain(ctx context.Context) error {
+	l.mu.Lock()
+	holds := l.holds
+	l.mu.Unlock()
+	if holds == nil {
+		return nil
+	}
+	return holds(ctx)
+}
+
+func (l *loop) onEachChange(after func(changed []string, same bool), told, holds func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.afterChange, l.told, l.acting = after, told, acting
+	l.afterChange, l.told, l.holds, l.acting = after, told, holds, acting
 }
 
 func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {

@@ -95,6 +95,7 @@ func TestTemplatesInstallFolders(t *testing.T) {
 		"personal/cleaner/routine.yaml":            "executable: ./clean\nwrites: true\n",
 		"personal/cleaner/clean":                   "#!/bin/sh\ntrue\n",
 	})
+	stop := enginetest.Daemon(t, cfg)
 	rows := map[string]views.TemplateInfo{}
 	for _, r := range cliJSON[[]views.TemplateInfo](t, cfg, "templates", "list") {
 		rows[r.ID] = r
@@ -107,7 +108,6 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	if got.Kind != "hook" || len(got.Also) != 1 || got.Also[0].Name != "gh-reviews" {
 		t.Fatalf("%+v", got)
 	}
-	stop := enginetest.Daemon(t, cfg)
 	if h := cliJSON[views.HookView](t, cfg, "hooks", "show", "pr-review-requested"); h.Enabled || h.Trusted {
 		t.Fatalf("hook on or trusted: %+v", h)
 	}

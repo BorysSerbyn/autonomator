@@ -19,14 +19,19 @@ const (
 	holdingFiles  = "hold what the files need"
 )
 
-func noticeFiles(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
+func noticeFiles(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	c := &filesChanged{All: byHand(d)}
 	for _, ev := range d.Occurrence.Observed() {
 		path, ok := ev.Data["path"].(string)
-		if !ok {
+		switch {
+		case !ok:
 			c.All = true
+		case !a.files.Holds(path):
+			c.Paths = append(c.Paths, path)
 		}
-		c.Paths = append(c.Paths, path)
+	}
+	if !c.All && len(c.Paths) == 0 {
+		return nil, nil
 	}
 	return []Mutation{c}, nil
 }
@@ -152,7 +157,11 @@ var alwaysHeld []func(g *graph, d definitions)
 
 func (g *graph) reload() error {
 	g.app.files.DropAll()
-	ms, err := holdWhatTheFilesNeed(context.Background(), g.app, dispatch.Due{})
+	return g.holdAgain(context.Background())
+}
+
+func (g *graph) holdAgain(ctx context.Context) error {
+	ms, err := holdWhatTheFilesNeed(ctx, g.app, dispatch.Due{})
 	return errors.Join(err, g.loop.apply(ms...))
 }
 

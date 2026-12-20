@@ -75,9 +75,23 @@ func (s *hookStore) hash(a *App, name string) (string, error) {
 	return dirHash(filepath.Dir(path))
 }
 
-func (s *hookStore) add(a *App, name, from string, replace bool) (string, error) {
-	path, _, err := a.Add(context.Background(), name, from, replace)
-	return path, err
+func (s *hookStore) define(ctx context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error) {
+	path, warning, err := a.writeHook(ctx, name, from, raw, replace)
+	return Defined{Path: path, Warning: warning}, err
+}
+
+func (s *hookStore) file(a *App, name string) string {
+	return automations.Path(a.files, a.Layout.Automations(), name)
+}
+
+func (s *hookStore) stage(a *App, x Installation) (string, error) {
+	return automations.Stage(a.Layout.Automations(), x.(*automationInstallation).Definition)
+}
+
+func (s *hookStore) write(a *App, x Installation, staged string) (string, []string, error) {
+	dir, name := a.Layout.Automations(), x.Name()
+	err := automations.Write(dir, x.(*automationInstallation).Definition, staged)
+	return automations.Path(automations.OnDisk, dir, name), []string{automations.PromptPath(dir, name), filepath.Join(automations.Programs(dir), name)}, err
 }
 
 func (s *hookStore) remove(a *App, name string) (string, error) {

@@ -3,6 +3,8 @@
 package cli
 
 import (
+	"errors"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -88,13 +90,11 @@ func TestRoutinesOnEvents(t *testing.T) {
 func TestChangesTellTheDaemon(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.AddStream(t, a, "keys", "executable: ./watch\nmode: live\n", "true\n", false)
+	enginetest.AddHook(t, a, "on-key", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n", false)
 	told := listening(t, a.Layout.DaemonSocket().Path)
 	woken := func() bool { return told() > 0 }
-	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: live\n", "watch", "true\n")
-	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	for _, args := range [][]string{
-		{"streams", "add", "keys", "--from", stream},
-		{"hooks", "add", "on-key", "--from", program},
 		{"hooks", "trust", "on-key", "--yes", "--resume"},
 		{"settings", "set", "hooks.on-key.rate", "10"},
 	} {
@@ -105,6 +105,24 @@ func TestChangesTellTheDaemon(t *testing.T) {
 	for _, args := range [][]string{{"routines", "list"}, {"setup", "--json"}} {
 		if out, err := cli(t, cfg, args...); err != nil || woken() {
 			t.Errorf("%v woke the daemon: %v %s", args, err, out)
+		}
+	}
+}
+
+func TestWithTheDaemonDownAChangeSaysSoAndChangesNothing(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: live\n", "watch", "true\n")
+	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\n", "act", "true\n")
+	for _, args := range [][]string{
+		{"streams", "add", "keys", "--from", stream},
+		{"hooks", "add", "on-key", "--from", program},
+		{"routines", "create", "brief", "--source", "---\nautonomator.outcome: {done: d, nothingToDo: []}\n---\nGo.\n"},
+	} {
+		cliFails(t, cfg, "the daemon isn't running", args...)
+	}
+	for _, dir := range []string{"automations", "streams"} {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), dir)); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("a change was written with the daemon down: %s %v", dir, err)
 		}
 	}
 }
@@ -176,5 +194,6 @@ func TestRoutinesSayTheirStreamsLabels(t *testing.T) {
 func TestWhatHasSecretsCantTakeASignInsName(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
+	enginetest.Daemon(t, a.Layout.Config())
 	cliFails(t, a.Layout.Config(), "already a sign-in's name", "streams", "add", "api", "--from", stream)
 }

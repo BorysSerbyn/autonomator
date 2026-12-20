@@ -57,3 +57,26 @@ func write(t *testing.T, path, text string) {
 		t.Fatal(err)
 	}
 }
+
+func TestTheCacheHoldsOnlyWhatMatchesTheDisk(t *testing.T) {
+	dir := t.TempDir()
+	path, other := filepath.Join(dir, "a.yaml"), filepath.Join(dir, "b.yaml")
+	c := New()
+	if err := os.WriteFile(path, []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.Put(path, []byte("one"))
+	_, _ = c.Files(dir)
+	if !c.Holds(path) || !c.Holds(other) {
+		t.Fatal("what it wrote, or a file that isn't there, came back as a change")
+	}
+	if err := os.WriteFile(path, []byte("two"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if c.Holds(path) || c.Holds(other) {
+		t.Fatal("a person's change, or a new file, was taken as held")
+	}
+}

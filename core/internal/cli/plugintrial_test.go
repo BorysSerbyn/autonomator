@@ -105,13 +105,16 @@ func TestRoutineToolsChecked(t *testing.T) {
 	}
 	other := filepath.Join(t.TempDir(), "config.yaml")
 	withNotesServer(t, other)
+	enginetest.Daemon(t, other)
 	cliSays(t, other, "warning: n's tools weren't checked", "routines", "create", "n", "--source", src("notes", "list_notes", ""))
 }
 
 func TestAPluginsToolsAreItsStateAndAnAutomationJudgesItsAllowlistByThem(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
+	stop := enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "routines", "create", "r", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [fx]\ntools: [read_thing]\n---\nGo. {{> memories}}\n")
+	stop()
 	good := ok(os.ReadFile(cfg))(t)
 	must(t, os.WriteFile(cfg, []byte(strings.Replace(string(good), pluginEnv+": good", pluginEnv+": empty", 1)), 0o600))
 	enginetest.Daemon(t, cfg)
