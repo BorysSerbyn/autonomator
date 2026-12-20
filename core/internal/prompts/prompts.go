@@ -529,7 +529,7 @@ func (s *Set) PromptPartials(memories string) map[string]string {
 
 func Parse(path, name, source string) (Definition, error) {
 	if !names.Valid(name) {
-		return Definition{}, said.Errorf("%q can't name a %s: lowercase letters, digits and dashes", name, said.NounOf(""))
+		return Definition{}, said.Errorf("%q can't be the name of the %s: lowercase letters, digits and dashes", name, said.NounOf(""))
 	}
 	if strings.TrimSpace(source) == "" {
 		return Definition{}, errors.New("the prompt is empty")

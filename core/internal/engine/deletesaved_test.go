@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -20,8 +21,14 @@ func TestADeleteWhoseStateCantBeSavedIsDone(t *testing.T) {
 	if err := a.SetEnabled(x, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(os.Remove(a.Layout.State()), os.Mkdir(a.Layout.State(), 0o700)); err != nil {
-		t.Fatal(err)
+	for {
+		err := errors.Join(os.Remove(a.Layout.State()), os.Mkdir(a.Layout.State(), 0o700))
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			t.Fatal(err)
+		}
 	}
 	if _, err := a.Delete(engine.Hooks, "standup"); err != nil {
 		t.Fatal(err)
