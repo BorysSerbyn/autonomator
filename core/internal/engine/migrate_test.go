@@ -662,16 +662,70 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	}
 }
 
-func TestTheWeeksSpendIsReadFromHistoryOnce(t *testing.T) {
+func TestHistoryReadAgainForWhatItLeftAddsNothingTwice(t *testing.T) {
 	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
 	started := time.Now().Add(-time.Hour)
-	runs, _ := history.Runs(a.Layout.History(), "r", archive.Keep[history.Entry]{})
-	if _, err := runs.Append(history.Entry{Run: runstatus.Run{Hook: "r", StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}}); err != nil {
+	missed := time.Now().AddDate(0, 0, -1).Truncate(24 * time.Hour).Add(9 * time.Hour)
+	runs, _ := history.Runs(a.Layout.History(), "sheet", archive.Keep[history.Entry]{})
+	for _, e := range []history.Entry{
+		{Run: runstatus.Run{Hook: "sheet", Origin: occurrence.StoredClock, Occurrence: occurrence.Key(missed), StartedAt: missed, Outcome: runstatus.OutcomeFailed}},
+		{Run: runstatus.Run{Hook: "sheet", StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}},
+	} {
+		if _, err := runs.Append(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(a.Layout.History(), "sheet", archive.Stamp(started.Add(time.Minute))+".json"), "not a run")
+	a = a.asIfEarlier(t)
+	if gaps := ok(a.Gaps("sheet", time.Now()))(t); len(gaps) != 1 {
+		t.Fatalf("gaps: %+v", gaps)
+	}
+	if _, err := a.Dismiss("sheet", "", true, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := a.Layout.migrate(nil, a.graph); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left := a.Layout.LeftAsIs(); len(left) == 0 || !strings.Contains(left[0], "not a run") && !strings.Contains(left[0], "can't be read") {
+		t.Fatalf("left %q", left)
+	}
+	if runs := ok(answered[[]usage.Run](a, &spendAsked{Backend: "api", Since: started.Add(-time.Minute)}))(t); len(runs) != 1 || runs[0].CostUSD != 2 {
+		t.Fatalf("spend: %+v", runs)
+	}
+	if gaps := ok(a.Gaps("sheet", time.Now()))(t); len(gaps) != 0 {
+		t.Fatalf("a dismissed gap is back: %+v", gaps)
+	}
+}
+
+func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
+	a := testApp(t)
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"notifications":[`+
+		`{"id":"one","at":"2026-12-01T09:00:00Z","source":"system","title":"one","action":"show-app"},`+
+		`{"id":"two","at":"2026-12-01T09:01:00Z","source":"system","title":"two","action":"show-app"}]}}}`)
+	if err := os.MkdirAll(a.Layout.Inbox(), 0o500); err != nil {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)
-	if runs := ok(answered[[]usage.Run](a, &spendAsked{Backend: "api", Since: started.Add(-time.Minute)}))(t); len(runs) != 1 || runs[0].CostUSD != 2 {
-		t.Fatalf("spend: %+v", runs)
+	if left, kept := a.Layout.LeftAsIs(), a.graph.inbox().kept().Notifications; len(left) != 1 || len(kept) != 0 {
+		t.Fatalf("left %q, kept %+v", left, kept)
+	}
+	if err := os.Chmod(a.Layout.Inbox(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	earlier, _ := archive.Open(a.Layout.Inbox(), archive.Keep[notifications.Notification]{})
+	if _, err := earlier.Append(notifications.Notification{At: at, Source: notifications.SourceSystem, Title: "one"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Layout.migrate(nil, a.graph); err != nil {
+		t.Fatal(err)
+	}
+	f, err := a.notesOf("", true)
+	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Title != "one" || f.Notifications[1].Title != "two" || len(a.Layout.LeftAsIs()) != 0 {
+		t.Fatalf("%+v %v, left %q", f, err, a.Layout.LeftAsIs())
 	}
 }
 

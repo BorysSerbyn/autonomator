@@ -69,22 +69,36 @@ func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
 			left = append(left, leftAsIs(fmt.Errorf("%s's gaps, read from the run history: %w", n.name, err)))
 		}
 	}
-	var spent []spend
-	err = history.Scan(a.Layout.History(), "", now.Add(-usage.Week), func(b history.Summary) {
-		if b.CostUSD > 0 {
-			spent = append(spent, spend{Run: usage.Run{StartedAt: b.StartedAt, CostUSD: b.CostUSD}, Backend: b.Backend})
-		}
-	})
-	if err != nil {
+	if err := a.weekOfSpendFromHistory(g, now); err != nil {
 		left = append(left, leftAsIs(fmt.Errorf("the week's spend, read from the run history: %w", err)))
 	}
+	return errors.Join(append(left, g.save())...)
+}
+
+func (a *App) weekOfSpendFromHistory(g *graph, now time.Time) error {
+	hooks, err := history.Hooks(a.Layout.History())
+	errs := []error{err}
 	spends := g.backend().spends()
-	for _, s := range spent {
-		if _, err := spends.Append(s); err != nil {
-			left = append(left, leftAsIs(fmt.Errorf("the week's spend, read from the run history: %w", err)))
+	had := spends.Kept()
+	for _, hook := range hooks {
+		runs, err := a.runsOf(hook)
+		var week []history.Entry
+		if err == nil {
+			week, err = runs.From(now.Add(-usage.Week))
+		}
+		errs = append(errs, err)
+		for _, e := range week {
+			s := spentOn(e)
+			if s == nil || slices.ContainsFunc(had, func(h spend) bool {
+				return h.StartedAt.Equal(s.StartedAt) && h.CostUSD == s.CostUSD && h.Backend == s.Backend
+			}) {
+				continue
+			}
+			_, err := spends.Append(*s)
+			errs = append(errs, err)
 		}
 	}
-	return errors.Join(append(left, g.save())...)
+	return errors.Join(errs...)
 }
 
 func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticked, now time.Time) error {
@@ -115,11 +129,19 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		errs = append(errs, scratch.Opened(gaps.Missed(at, occurrence.Backfill)))
 		from = occurrence.Earlier(from, at)
 	}
-	errs = append(errs, history.Scan(a.Layout.History(), n.name, from, func(s history.Summary) {
-		errs = append(errs, scratch.Ended(s.Run))
-	}))
+	ran, err := n.hook.runs.From(from)
+	errs = append(errs, err)
+	for _, e := range ran {
+		errs = append(errs, scratch.Ended(e.Run))
+	}
+	had, err := n.gaps.All()
+	if err != nil {
+		return errors.Join(append(errs, err)...)
+	}
 	for _, e := range scratch.Kept() {
-		errs = append(errs, n.gaps.Opened(e))
+		if !slices.ContainsFunc(had, func(h gaps.Entry) bool { return h.Occurrence == e.Occurrence }) {
+			errs = append(errs, n.gaps.Opened(e))
+		}
 	}
 	for occ, at := range marks.Dismissed {
 		errs = append(errs, (&dismissedGaps{Name: n.name, Occurrences: []string{occ}, At: at}).apply(g))

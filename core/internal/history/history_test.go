@@ -88,13 +88,13 @@ func TestPruneKeepsByAgeAndCountButNeverInsideTheCatchUpWindow(t *testing.T) {
 		}
 	}
 	window := map[string]time.Time{"standup": local.Add(90 * time.Minute)}
-	drops, err := Pruned(dir, Retention{Before: local.Add(30 * time.Minute), Most: 2, CatchUpFrom: func(hook string) time.Time { return window[hook] }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for hook, ids := range drops {
+	for _, hook := range []string{"standup", "digest"} {
 		runs, _ := Runs(dir, hook, archive.Keep[Entry]{})
-		if err := runs.Drop(ids...); err != nil {
+		drops, err := Pruned(runs, Retention{Before: local.Add(30 * time.Minute), Most: 2, CatchUpFrom: window[hook]})
+		if err == nil {
+			err = runs.Drop(drops...)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -151,9 +151,9 @@ func TestAPageReadsOnlyItsRuns(t *testing.T) {
 	if all, err := List(dir, Filter{}); err != nil || len(all) != 48 {
 		t.Fatalf("a broken record failed the list, or was listed: %v %d", err, len(all))
 	}
-	read := 0
-	if err := Scan(dir, "", time.Time{}, func(Summary) { read++ }); read != 48 || err == nil || !strings.Contains(err.Error(), broken[0]) || !strings.Contains(err.Error(), broken[1]) {
-		t.Fatalf("a scan read %d, and said: %v", read, err)
+	runs, _ := Runs(dir, "standup", archive.Keep[Entry]{})
+	if read, err := runs.From(time.Time{}); len(read) != 48 || err == nil || !strings.Contains(err.Error(), broken[0]) || !strings.Contains(err.Error(), broken[1]) {
+		t.Fatalf("reading them all read %d, and said: %v", len(read), err)
 	}
 }
 
@@ -224,16 +224,16 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 	}
 }
 
-func TestAScanStartsAtItsTime(t *testing.T) {
+func TestReadingFromATimeStartsAtIt(t *testing.T) {
 	dir := t.TempDir()
 	at := t0.Add(200 * time.Millisecond)
 	if err := save(dir, Entry{Run: runstatus.Run{Hook: "triage", Occurrence: "mail:42", StartedAt: at, Outcome: runstatus.OutcomeMissed}}); err != nil {
 		t.Fatal(err)
 	}
+	runs, _ := Runs(dir, "triage", archive.Keep[Entry]{})
 	for from, want := range map[time.Time]int{at: 1, at.Add(500 * time.Millisecond): 0} {
-		read := 0
-		if err := Scan(dir, "triage", from, func(Summary) { read++ }); err != nil || read != want {
-			t.Errorf("from %s: read %d, %v", from.Format(time.StampMilli), read, err)
+		if read, err := runs.From(from); err != nil || len(read) != want {
+			t.Errorf("from %s: read %d, %v", from.Format(time.StampMilli), len(read), err)
 		}
 	}
 }

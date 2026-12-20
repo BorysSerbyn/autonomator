@@ -23,7 +23,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type RunOptions struct {
@@ -347,10 +346,8 @@ func fileRun(a *App, e history.Entry) {
 	ended := &ranEnded{Entry: e}
 	if r := e.Result; r != nil {
 		ended.Entry.Unpriced = r.Unpriced()
-		if r.CostUSD > 0 {
-			ended.Spend = &spend{Run: usage.Run{StartedAt: e.StartedAt, CostUSD: r.CostUSD}, Backend: cmp.Or(r.Backend, e.Backend)}
-		}
 	}
+	ended.Spend = spentOn(e)
 	if err := a.graph.loop.apply(ended); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
