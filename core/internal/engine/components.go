@@ -88,8 +88,8 @@ func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
 	})}}
 }
 
-func (g *graph) controller(name string, t Trigger, decide sense) *Controller {
-	return &Controller{g.sensor(name, t, decide).component}
+func (g *graph) controller(name string, t Trigger, decide Action) *Controller {
+	return &Controller{component{newHook(name, t, decide)}}
 }
 
 func (g *graph) actuator(name string, t Trigger, fix said.Text, act func(ctx context.Context, d dispatch.Due) error) *Actuator {

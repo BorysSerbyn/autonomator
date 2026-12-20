@@ -106,8 +106,7 @@ func (g *graph) holdInbox() {
 }
 
 func (a *App) failureNotifications() bool {
-	vals, err := a.Settings()
-	return err == nil && vals.Bool(failureNotificationsSetting)
+	return a.Settings().Bool(failureNotificationsSetting)
 }
 
 func (n *inbox) saved() any {
@@ -181,25 +180,40 @@ func (a *App) notify(n notifications.Notification, now time.Time) (notifications
 	return c.Notification, err
 }
 
-func (n Notification) apply(g *graph) error {
-	return (&notified{Notification: notifications.New(n.Notification, time.Now()), Problem: n.Problem, Recovered: n.Recovered}).apply(g)
+func (n Notification) apply(g *graph) error { return n.notified().apply(g) }
+
+func (n Notification) notified() *notified {
+	return &notified{Notification: notifications.New(n.Notification, time.Now()), Problem: n.Problem, Recovered: n.Recovered}
 }
+
+func (n Notification) unchanged(g *graph) bool { return n.notified().dropped(g) }
+
+func (Notification) changed(g *graph) []statustree.Node { return []statustree.Node{g.inbox()} }
 
 type notified struct {
 	Notification       notifications.Notification
 	Problem, Recovered string
 }
 
+func (c *notified) dropped(g *graph) bool {
+	open := g.inbox().opened()
+	switch {
+	case c.Problem != "":
+		return slices.Contains(open, c.Problem) || !g.app.failureNotifications()
+	case c.Recovered != "":
+		return !slices.Contains(open, c.Recovered)
+	}
+	return false
+}
+
 func (c *notified) apply(g *graph) error {
 	in := g.inbox()
 	open := in.opened()
 	switch {
-	case c.Problem != "" && (slices.Contains(open, c.Problem) || !g.app.failureNotifications()):
+	case c.dropped(g):
 		return nil
 	case c.Problem != "":
 		in.open.Store(new(append(slices.Clone(open), c.Problem)))
-	case c.Recovered != "" && !slices.Contains(open, c.Recovered):
-		return nil
 	case c.Recovered != "":
 		in.open.Store(new(slices.DeleteFunc(slices.Clone(open), func(k string) bool { return k == c.Recovered })))
 	}
@@ -293,11 +307,7 @@ type notificationsDropped struct{ IDs []string }
 func (c *notificationsDropped) apply(g *graph) error { return g.inbox().notices().Drop(c.IDs...) }
 
 func (a *App) notificationRetention() time.Duration {
-	vals, err := a.Settings()
-	if err != nil {
-		return notifications.DefaultRetention
-	}
-	return time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour
+	return time.Duration(a.Settings().Int("notifications.retention-days")) * 24 * time.Hour
 }
 
 func (n *inbox) Key() string { return n.Name() }

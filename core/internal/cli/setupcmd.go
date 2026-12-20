@@ -164,10 +164,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 
 func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string)) error {
 	w := p.out
-	vals, err := a.Settings()
-	if err != nil {
-		return err
-	}
+	vals := a.Settings()
 	url := vals.String(api.URLSetting)
 	for {
 		answer := p.Ask("  The model API's URL, Anthropic's or any OpenAI-compatible one [Enter keeps " + url + api.Note(url) + "]:")

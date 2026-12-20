@@ -17,10 +17,7 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 	if len(aged) > 0 {
 		pruned = append(pruned, &notificationsDropped{IDs: aged})
 	}
-	vals, err := a.Settings()
-	if err != nil {
-		return pruned, errors.Join(listed, err)
-	}
+	vals := a.Settings()
 	hooks, err := history.Hooks(a.Layout.History())
 	drops := map[string][]string{}
 	for _, hook := range hooks {

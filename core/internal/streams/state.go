@@ -60,9 +60,38 @@ func (s *StreamState) New(events []occurrence.Observed, now time.Time) []occurre
 	return fresh
 }
 
-func (s *StreamState) Failed(err error, now time.Time) {
-	at := now
-	s.Error, s.ErrorSays, s.ErrorAt = words.Clip(said.TextOf(err).String(), words.LineCap), said.Text{}, &at
+type Read struct {
+	At      time.Time
+	Started bool
+	Cursor  *string
+	Polled  bool
+	Worked  bool
+	Failed  said.Text
+	Events  []occurrence.Observed
+}
+
+func (r Read) To(s *StreamState) (fresh []occurrence.Observed) {
+	at := r.At
+	switch {
+	case !r.Failed.IsZero():
+		s.Error, s.ErrorSays, s.ErrorAt = words.Clip(r.Failed.String(), words.LineCap), said.Text{}, &at
+		return nil
+	case r.Started:
+		s.StartedAt = &at
+	}
+	if r.Cursor != nil {
+		s.Cursor = *r.Cursor
+	}
+	if r.Polled {
+		s.LastPollAt = &at
+	}
+	if r.Worked {
+		s.Worked()
+	}
+	if fresh = s.New(r.Events, at); len(fresh) > 0 && !r.Polled {
+		s.Worked()
+	}
+	return fresh
 }
 
 func (s *StreamState) Worked() { s.Error, s.ErrorSays, s.ErrorAt = "", said.Text{}, nil }

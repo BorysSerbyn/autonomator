@@ -56,7 +56,8 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 	servers := &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin}
 	g.components = []statustree.Node{
 		g.sensor(noticingFiles, onStream(watching.Stream.Name), noticeFiles),
-		g.controller(holdingFiles, keeping(&appNode{}), holdWhatTheFilesNeed),
+		g.sensor(matchingInstalls, onStream(watching.Stream.Name), matchInstalls),
+		g.holder(),
 		g.sensor(readingWakes, onStream(wakes.Stream.Name), readWakes),
 		g.sensor(checkingSignIns, every(time.Minute), signIns.sense),
 		g.sensor(checkingPermissions, every(time.Minute), checkPermissions),
@@ -75,6 +76,7 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 		g.sensor(readingUpdate, onStream(updateWatch.Stream.Name), readUpdate),
 		g.sensor(rereadingUpdate, every(updateReadEvery), readUpdate),
 		g.sensor(pruningHistory, every(time.Hour), pruneHistory),
+		g.sensor(readingPings, every(time.Second), readPings),
 	}
 	g.holdComponents(definitions{})
 	return g

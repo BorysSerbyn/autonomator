@@ -25,8 +25,7 @@ var RemoteTransport = func(r config.RemoteCore, readOnly bool) serve.Transport {
 const OtherAppsSetting = "remotes.other-apps"
 
 func (a *App) remoteOtherApps() bool {
-	vals, err := a.Settings()
-	return err != nil || vals.Bool(OtherAppsSetting)
+	return a.Settings().Bool(OtherAppsSetting)
 }
 
 func otherApp(h serve.Hello) string {
@@ -225,14 +224,21 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 }
 
 func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) error {
-	return a.graph.loop.apply(changing(func(g *graph) error {
-		n := g.remoteNode(f.Name)
-		if n == nil {
-			return errors.New("no remote " + f.Name)
-		}
-		n.change(func(st *remoteState) { st.followed, st.notes = f, notifications.File{Notifications: notes} })
-		return nil
-	}))
+	return a.graph.loop.apply(&followedRead{Followed: f, Notes: notes})
+}
+
+type followedRead struct {
+	Followed Followed
+	Notes    []notifications.Notification
+}
+
+func (c *followedRead) apply(g *graph) error {
+	n := g.remoteNode(c.Followed.Name)
+	if n == nil {
+		return errors.New("no remote " + c.Followed.Name)
+	}
+	n.change(func(st *remoteState) { st.followed, st.notes = c.Followed, notifications.File{Notifications: c.Notes} })
+	return nil
 }
 
 func (a *App) RemoteNames() []string { return slices.Sorted(maps.Keys(a.remotes())) }

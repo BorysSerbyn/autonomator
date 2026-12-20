@@ -41,7 +41,12 @@ func (a *App) readFile(path string) ([]byte, error) {
 	return raw, err
 }
 
-func (a *App) Settings() (settings.Values, error) {
+func (a *App) Settings() settings.Values {
+	vals, _ := a.settingsRead()
+	return vals
+}
+
+func (a *App) settingsRead() (settings.Values, error) {
 	return files.Parsed(a.files, a.Layout.Config(), "settings", a.settingsWith(nil).Values)
 }
 

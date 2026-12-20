@@ -11,7 +11,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -62,15 +64,33 @@ func (a *App) RecordInstall(name string, t templates.Template, values map[string
 			}
 		}
 	}
-	return a.installsChange(func(s installs.Store) error { return s.Set(name, rec) })
+	return a.change(&installRecorded{Name: name, Record: rec})
 }
 
-type installsWrite func() error
+type installRecorded struct {
+	Name   string
+	Record installs.Record
+}
 
-func (w installsWrite) apply(*graph) error { return w() }
+func (c *installRecorded) apply(g *graph) error { return g.app.installStore().Set(c.Name, c.Record) }
 
-func (a *App) installsChange(change func(installs.Store) error) error {
-	return a.change(installsWrite(func() error { return change(a.installStore()) }))
+type updatesSkipped struct {
+	Hashes map[string]string
+	Was    map[string]installs.Record
+}
+
+func (c *updatesSkipped) apply(g *graph) error {
+	return g.app.installStore().Change(func(cur *installs.File) error {
+		for n, h := range c.Hashes {
+			rec, ok := cur.Installs[n]
+			if !ok {
+				rec = c.Was[n]
+			}
+			rec.Skipped = h
+			cur.Installs[n] = rec
+		}
+		return nil
+	})
 }
 
 func (a *App) forgetInstall(name string) error { return a.installStore().Forget(name) }
@@ -251,25 +271,39 @@ func (a *App) paramsSet(name string, t templates.Template) bool {
 	return set == len(t.Params) && have == set
 }
 
-func (a *App) matchedInstalls() (Mutation, error) {
+const matchingInstalls = "match what's installed to its templates"
+
+func matchInstalls(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+	if product.TemplatesDir == "" {
+		return nil, nil
+	}
 	list, err := shipped()
 	if err != nil {
 		return nil, err
 	}
-	f, matched, err := a.installRecords(list)
+	onDisk := &App{Layout: a.Layout, Plugins: a.Plugins, builtin: a.builtin, files: files.New()}
+	f, matched, err := onDisk.installRecords(list)
 	if err != nil || len(matched) == 0 {
 		return nil, err
 	}
-	return installsWrite(func() error {
-		return a.installStore().Change(func(cur *installs.File) error {
-			for _, n := range matched {
-				if _, ok := cur.Installs[n]; !ok {
-					cur.Installs[n] = f.Installs[n]
-				}
+	c := &installsMatched{Records: map[string]installs.Record{}}
+	for _, n := range matched {
+		c.Records[n] = f.Installs[n]
+	}
+	return []Mutation{c}, nil
+}
+
+type installsMatched struct{ Records map[string]installs.Record }
+
+func (c *installsMatched) apply(g *graph) error {
+	return g.app.installStore().Change(func(cur *installs.File) error {
+		for n, rec := range c.Records {
+			if _, ok := cur.Installs[n]; !ok {
+				cur.Installs[n] = rec
 			}
-			return nil
-		})
-	}), nil
+		}
+		return nil
+	})
 }
 
 func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
@@ -371,7 +405,7 @@ func (a *App) skipTemplateUpdates(names []string) error {
 	if err != nil {
 		return err
 	}
-	hashes := map[string]string{}
+	c := &updatesSkipped{Hashes: map[string]string{}, Was: map[string]installs.Record{}}
 	for _, n := range names {
 		i := slices.IndexFunc(ups, func(u TemplateUpdate) bool { return u.Name == n })
 		if i < 0 {
@@ -381,21 +415,9 @@ func (a *App) skipTemplateUpdates(names []string) error {
 		if err != nil {
 			return err
 		}
-		hashes[n] = t.Hash
+		c.Hashes[n], c.Was[n] = t.Hash, f.Installs[n]
 	}
-	return a.installsChange(func(s installs.Store) error {
-		return s.Change(func(cur *installs.File) error {
-			for n, h := range hashes {
-				rec, ok := cur.Installs[n]
-				if !ok {
-					rec = f.Installs[n]
-				}
-				rec.Skipped = h
-				cur.Installs[n] = rec
-			}
-			return nil
-		})
-	})
+	return a.change(c)
 }
 
 func findShipped(list []templates.Template, id string) (templates.Template, error) {
@@ -481,7 +503,7 @@ func (a *App) override(ctx context.Context, name string, t templates.Template, r
 		return Overridden{}, err
 	}
 	nrec := installs.Record{Template: t.ID, Version: t.Version, Hash: t.Hash, Installed: h, Values: rec.Values}
-	if err := a.installsChange(func(s installs.Store) error { return s.Set(name, nrec) }); err != nil {
+	if err := a.change(&installRecorded{Name: name, Record: nrec}); err != nil {
 		return Overridden{}, err
 	}
 	return Overridden{Name: name, Kind: t.Kind, Version: t.Version, Trusted: trusted}, nil

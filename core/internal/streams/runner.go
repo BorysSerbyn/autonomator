@@ -26,7 +26,7 @@ type Runner struct {
 	Log                           func(format string, args ...any)
 	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time)
 	State                         func(stream string) StreamState
-	Change                        func(stream string, change func(*StreamState))
+	Change                        func(stream string, r Read) (fresh []occurrence.Observed)
 
 	mu      sync.Mutex
 	running map[string]*running
@@ -149,10 +149,10 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		lines, err := stream.Open()
 		started := time.Now()
 		if err == nil {
-			r.Change(stream.Name, func(ws *StreamState) { ws.StartedAt = &started })
+			r.Change(stream.Name, Read{At: started, Started: true})
 			err = r.readLive(ctx, stream, lines, r.State(stream.Name).Cursor,
 				func(ev occurrence.Observed) { r.handle(ctx, stream.Name, []occurrence.Observed{ev}, nil, nil) },
-				func(c string) { r.Change(stream.Name, func(ws *StreamState) { ws.Cursor = c }) },
+				func(c string) { r.Change(stream.Name, Read{At: time.Now(), Cursor: &c}) },
 				func(err error) { r.handle(ctx, stream.Name, nil, nil, err) })
 			if err == nil {
 				err = errors.New("it ended")
@@ -165,7 +165,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		if time.Since(started) >= liveUp {
 			backoff = r.MinBackoff
 			r.Log("stream %s: %v; starting it again", stream.Name, err)
-			r.Change(stream.Name, (*StreamState).Worked)
+			r.Change(stream.Name, Read{At: time.Now(), Worked: true})
 		} else {
 			r.handle(ctx, stream.Name, nil, nil, err)
 		}
@@ -268,26 +268,13 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 
 func (r *Runner) handle(ctx context.Context, stream string, evs []occurrence.Observed, cursor *string, err error) {
 	now := time.Now()
-	var fresh []occurrence.Observed
-	r.Change(stream, func(ws *StreamState) {
-		if err != nil {
-			if ws.Failing().String() != said.TextOf(err).String() {
-				r.Log("stream %s: %v", stream, err)
-			}
-			ws.Failed(err, now)
-			return
+	reading := Read{At: now, Cursor: cursor, Polled: cursor != nil, Worked: cursor != nil, Events: evs}
+	if err != nil {
+		if reading = (Read{At: now, Failed: said.TextOf(err)}); r.State(stream).Failing().String() != reading.Failed.String() {
+			r.Log("stream %s: %v", stream, err)
 		}
-		if cursor != nil {
-			at := now
-			ws.LastPollAt, ws.Cursor = &at, *cursor
-			ws.Worked()
-		}
-		fresh = ws.New(evs, now)
-		if len(fresh) > 0 && cursor == nil {
-			ws.Worked()
-		}
-	})
-	if len(fresh) > 0 {
+	}
+	if fresh := r.Change(stream, reading); len(fresh) > 0 {
 		r.Heard(ctx, stream, fresh, now)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -87,12 +88,13 @@ func (g *graph) changeStreamRead(name string, change func(*streams.StreamState))
 
 type streamReading struct {
 	Name     string
-	change   func(*streams.StreamState)
+	Read     streams.Read
+	fresh    []occurrence.Observed
 	unfailed bool
 }
 
 func (c *streamReading) apply(g *graph) error {
-	was, is := g.changeStreamRead(c.Name, c.change)
+	was, is := g.changeStreamRead(c.Name, func(s *streams.StreamState) { c.fresh = c.Read.To(s) })
 	c.unfailed = was.Failing().String() == is.Failing().String()
 	return nil
 }

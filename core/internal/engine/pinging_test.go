@@ -35,6 +35,11 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 		t.Fatal(err)
 	}
 	told(t, a)
+	for range 2 {
+		if err := sensedNow(a, readPings); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return x
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -62,65 +61,14 @@ func (c *filesChanged) changed(g *graph) []statustree.Node {
 	return out
 }
 
-func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-	if err := a.Layout.migratedByNewer(); err != nil {
-		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
-		os.Exit(1)
-	}
-	matched, err := a.matchedInstalls()
-	if err != nil {
-		logf("templates: matching installs to their templates: %v", err)
-	}
-	defs, err := a.definitions()
-	if err != nil {
-		return nil, nil
-	}
-	h := &holding{defs: defs, names: map[Store][]string{}, pings: map[string]pingKept{}}
-	var unread []error
-	for _, s := range stores {
-		all, broken, err := a.filesOf(s)
-		if err != nil {
-			unread = append(unread, fmt.Errorf("%s: %w", s.Name(), err))
-			h.unread = append(h.unread, s)
-			continue
-		}
-		for _, x := range all {
-			h.names[s] = append(h.names[s], x.Name())
-			h.needed = append(h.needed, a.needs(x)...)
-			if x, ok := x.(*automationInstallation); ok && onPings(x.On) {
-				var kept pingKept
-				kept.id, kept.unkept = a.pingID(x.Name())
-				h.pings[x.Name()] = kept
-			}
-		}
-		for _, b := range broken {
-			h.names[s] = append(h.names[s], b.Name)
-		}
-	}
-	migrated := changing(func(g *graph) error {
-		if err := a.Layout.migrateOnce(a.Plugins.Secrets, g); err != nil {
-			logf("migrating what an earlier version left: %v", err)
-		}
-		return nil
+func (g *graph) holder() *Controller {
+	return g.controller(holdingFiles, keeping(&appNode{}), func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
+		h := &holding{}
+		return errors.Join(submit(Changes{Mutations: []Mutation{h}}), h.unread)
 	})
-	var held []string
-	for _, names := range h.names {
-		held = append(held, names...)
-	}
-	ms := []Mutation{h, &secretsClaimed{Names: held}, migrated}
-	if matched != nil {
-		ms = append(ms, matched)
-	}
-	return ms, errors.Join(unread...)
 }
 
-type holding struct {
-	defs   definitions
-	names  map[Store][]string
-	needed Dependencies
-	pings  map[string]pingKept
-	unread []Store
-}
+type holding struct{ unread error }
 
 type needing interface {
 	needs(a *App) Dependencies
@@ -134,44 +82,68 @@ func (a *App) needs(x Installation) Dependencies {
 }
 
 func (h *holding) apply(g *graph) error {
+	a := g.app
+	defs, _ := a.definitions()
+	named, unread := map[Store][]string{}, map[Store]bool{}
+	var needed Dependencies
+	var names []string
+	var errs []error
+	for _, s := range stores {
+		all, broken, err := a.filesOf(s)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", s.Name(), err))
+			unread[s] = true
+			continue
+		}
+		for _, x := range all {
+			named[s] = append(named[s], x.Name())
+			needed = append(needed, a.needs(x)...)
+		}
+		for _, b := range broken {
+			named[s] = append(named[s], b.Name)
+		}
+		names = append(names, named[s]...)
+	}
+	h.unread = errors.Join(errs...)
 	g.mu.Lock()
 	g.installing = map[string]bool{}
 	g.mu.Unlock()
 	for _, held := range alwaysHeld {
-		held(g, h.defs)
+		held(g, defs)
 	}
-	for s, names := range h.names {
+	for s, names := range named {
 		for _, name := range names {
 			g.hold(s.node(g, name))
 		}
 	}
 	for _, n := range installed[UserDefined](g) {
-		if slices.Contains(h.unread, n.installed().store) {
+		if unread[n.installed().store] {
 			g.hold(n)
 		}
 	}
-	g.nodes(h.needed)
-	for name, kept := range h.pings {
-		g.hold(Hooks.node(g, name)).(*automation).ping.Store(&kept)
-	}
+	g.nodes(needed)
 	g.mu.Lock()
 	g.installed, g.installing = g.installing, nil
 	g.mu.Unlock()
 	g.defineAll()
 	g.forgetUnreached(g.reached())
-	return nil
+	return (&secretsClaimed{Names: names}).apply(g)
 }
 
 var alwaysHeld []func(g *graph, d definitions)
 
 func (g *graph) reload() error {
 	g.app.files.DropAll()
-	return g.holdAgain(context.Background())
+	err := g.holdAgain()
+	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+	return err
 }
 
-func (g *graph) holdAgain(ctx context.Context) error {
-	ms, err := holdWhatTheFilesNeed(ctx, g.app, dispatch.Due{})
-	return errors.Join(err, g.loop.apply(ms...))
+func (g *graph) holdAgain() error {
+	h := &holding{}
+	return errors.Join(g.loop.apply(h), h.unread)
 }
 
 func (g *graph) reached() map[string]bool {

@@ -27,7 +27,12 @@ func (n *configFile) Problems() []problem.Problem {
 	if n.g == nil {
 		return nil
 	}
-	if _, err := n.g.app.definitions(); err != nil {
+	a := n.g.app
+	_, err := a.definitions()
+	if err == nil {
+		_, err = a.settingsRead()
+	}
+	if err != nil {
 		return []problem.Problem{{What: said.T("the config file can't be read: " + err.Error()), Severity: problem.Error}}
 	}
 	return nil

@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -18,7 +19,7 @@ import (
 
 func (a *App) LLMEnv() llm.Env {
 	return llm.Env{
-		ReadSettings: a.Settings, Secrets: a.Plugins.Secrets,
+		ReadSettings: func() (settings.Values, error) { return a.Settings(), nil }, Secrets: a.Plugins.Secrets,
 		CLIVersions: a.Layout.CLIVersions(), LoginPath: a.Layout.LoginPath(), StatusLine: a.Layout.StatusLine(),
 		SaveLoginPath: func(path string) error { return saveLoginPath(path) },
 	}

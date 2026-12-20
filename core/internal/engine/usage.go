@@ -16,10 +16,7 @@ import (
 const PlanUsageMaxAge = 10 * time.Minute
 
 func (a *App) measuredUsage(ctx context.Context, now time.Time) (usage.Report, error) {
-	vals, err := a.Settings()
-	if err != nil {
-		return usage.Report{}, err
-	}
+	vals := a.Settings()
 	b, ok := registry.Get(vals.String("llm.backend"), a.LLMEnv())
 	if !ok {
 		return usage.Report{}, fmt.Errorf("no backend %q", vals.String("llm.backend"))
@@ -30,6 +27,7 @@ func (a *App) measuredUsage(ctx context.Context, now time.Time) (usage.Report, e
 		Runs: func(since time.Time) ([]usage.Run, error) {
 			return answered[[]usage.Run](a, &spendAsked{Backend: b.Name(), Since: since})
 		}}
+	var err error
 	if in.Budgets.Window, err = vals.Duration("llm.budget.window"); err != nil {
 		return usage.Report{}, err
 	}
@@ -97,10 +95,7 @@ var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { ret
 const usageEvery = 5 * time.Minute
 
 func readUsage(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
-	vals, err := a.Settings()
-	if err != nil {
-		return nil, err
-	}
+	vals := a.Settings()
 	n, now := a.graph.backend(), time.Now()
 	var planned, spent time.Time
 	if info, err := os.Stat(a.Layout.PlanUsage()); err == nil {
