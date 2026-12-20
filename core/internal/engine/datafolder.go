@@ -1,17 +1,21 @@
 package engine
 
 import (
+	"maps"
+	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 type dataFolder struct {
 	kindless
 	refused error
 	reading atomic.Pointer[folderReading]
-	unfiled atomic.Pointer[string]
+	unfiled atomic.Pointer[map[string]string]
 }
 
 type folderReading struct {
@@ -30,19 +34,56 @@ func (g *graph) dataFolder() *dataFolder {
 }
 
 func (n *dataFolder) filed(hook string, err error) {
-	why := ""
-	if err != nil {
-		logf("%s: could not save run history: %v", hook, err)
-		why = err.Error()
+	unfiled := map[string]string{}
+	if was := n.unfiled.Load(); was != nil {
+		unfiled = maps.Clone(*was)
 	}
-	n.unfiled.Store(&why)
+	if err == nil {
+		delete(unfiled, hook)
+	} else {
+		logf("%s: could not save run history: %v", hook, err)
+		unfiled[hook] = innermost(err)
+	}
+	n.unfiled.Store(&unfiled)
+}
+
+func innermost(err error) string {
+	switch e := err.(type) {
+	case interface{ Unwrap() []error }:
+		var whys []string
+		for _, inner := range e.Unwrap() {
+			if why := innermost(inner); !slices.Contains(whys, why) {
+				whys = append(whys, why)
+			}
+		}
+		return strings.Join(whys, "; ")
+	case interface{ Unwrap() error }:
+		if inner := e.Unwrap(); inner != nil {
+			return innermost(inner)
+		}
+	}
+	return err.Error()
+}
+
+func (n *dataFolder) unfiledProblems() []problem.Problem {
+	unfiled := n.unfiled.Load()
+	if unfiled == nil {
+		return nil
+	}
+	hooks := map[string][]string{}
+	for hook, why := range *unfiled {
+		hooks[why] = append(hooks[why], hook)
+	}
+	var out []problem.Problem
+	for _, why := range slices.Sorted(maps.Keys(hooks)) {
+		slices.Sort(hooks[why])
+		out = append(out, problem.Problem{What: said.T("the run history of " + words.And(hooks[why]) + " can't be saved: " + why), Severity: problem.Error})
+	}
+	return out
 }
 
 func (n *dataFolder) Problems() []problem.Problem {
-	var out []problem.Problem
-	if why := n.unfiled.Load(); why != nil && *why != "" {
-		out = append(out, problem.Problem{What: said.T("a run's history can't be saved: " + *why), Severity: problem.Error})
-	}
+	out := n.unfiledProblems()
 	if n.refused != nil {
 		out = append(out, problem.Problem{What: said.TextOf(n.refused), Fix: said.T("run the version that converted it, or a later one (`", said.Cmd("update"), "` installs the latest release)"), Severity: problem.Error})
 	}

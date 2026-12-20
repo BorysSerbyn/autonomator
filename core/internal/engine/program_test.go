@@ -224,3 +224,50 @@ func TestAFailedRunRecordsItsReasonInWords(t *testing.T) {
 		t.Fatalf("history: %q", e.Reason)
 	}
 }
+
+func TestARunWhoseHistoryCantBeSavedRunsAndTheDataFolderSaysSoUntilItCan(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	enginetest.Daemon(t, a.Layout.Config())
+	enginetest.AddProgram(t, a, "p", "executable: ./prog\nwrites: false\n", "true\n", true)
+	history := filepath.Join(a.Layout.History(), "p")
+	if err := os.MkdirAll(history, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(history, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(history, 0o700) })
+	unsaved := func() bool {
+		s, err := a.Status(context.Background(), engine.StatusQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, why := range s.Reasons {
+			if strings.HasPrefix(why.Text, "the run history of p can't be saved: ") {
+				return true
+			}
+		}
+		return false
+	}
+	if err := <-enginetest.RunByDaemon(a, "p"); err != nil {
+		t.Fatalf("a run whose history can't be saved failed: %v", err)
+	}
+	if !unsaved() {
+		t.Fatal("the status doesn't say the run's history can't be saved")
+	}
+	if err := a.Changed(); err != nil {
+		t.Fatal(err)
+	}
+	if !unsaved() {
+		t.Fatal("the app's own runs cleared it")
+	}
+	if err := os.Chmod(history, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-enginetest.RunByDaemon(a, "p"); err != nil {
+		t.Fatal(err)
+	}
+	if unsaved() {
+		t.Fatal("the history saved again, but the status still says it can't be")
+	}
+}
