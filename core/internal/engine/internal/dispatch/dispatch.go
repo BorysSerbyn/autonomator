@@ -26,9 +26,16 @@ type Due struct {
 	Run        any
 	submitted  time.Time
 	awaited    []chan error
+	again      *time.Duration
 }
 
 func (d Due) Hook() string { return d.Occurrence.Hook() }
+
+func (d Due) Again(after time.Duration) {
+	if d.again != nil {
+		*d.again = after
+	}
+}
 
 func (d *Due) hold(occ occurrence.Actual) {
 	if d.Newest {
@@ -85,6 +92,14 @@ type target struct {
 	idle    chan struct{}
 	queued  *Due
 	pending []*Due
+	later   chan struct{}
+}
+
+func (t *target) noLater() {
+	if t.later != nil {
+		close(t.later)
+		t.later = nil
+	}
 }
 
 func (d *Dispatcher) now() time.Time {
@@ -124,6 +139,7 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	d.mu.Lock()
 	for _, due := range order {
 		t := d.target(due.Hook())
+		t.noLater()
 		switch {
 		case due.Batch && t.queued != nil:
 			t.queued.absorb(due)
@@ -173,7 +189,7 @@ func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn boo
 		go func() {
 			defer d.runs.Done()
 			d.runOne(ctx, due, now)
-			d.finished(ctx, due.Hook(), false)
+			d.finished(ctx, due, false)
 		}()
 		return nil
 	}
@@ -213,6 +229,7 @@ func (d *Dispatcher) runOne(ctx context.Context, due *Due, now time.Time) {
 	d.mu.Lock()
 	d.target(due.Hook()).halt = halt
 	d.mu.Unlock()
+	due.again = new(time.Duration)
 	due.ended(d.Run(ctx, *due))
 }
 
@@ -232,26 +249,53 @@ func (d *Dispatcher) work(ctx context.Context) {
 		now := d.now()
 		d.mu.Unlock()
 		d.runOne(ctx, due, now)
-		d.finished(ctx, due.Hook(), true)
+		d.finished(ctx, due, true)
 	}
 }
 
-func (d *Dispatcher) finished(ctx context.Context, name string, byWorker bool) {
+func (d *Dispatcher) finished(ctx context.Context, due *Due, byWorker bool) {
 	d.mu.Lock()
-	t := d.target(name)
+	t := d.target(due.Hook())
 	t.busy, t.halt = false, nil
 	if t.idle != nil {
 		close(t.idle)
 		t.idle = nil
 	}
 	var queued []*Due
-	if len(t.pending) > 0 {
+	switch {
+	case len(t.pending) > 0:
 		next := t.pending[0]
 		t.pending = t.pending[1:]
 		queued = d.start(ctx, t, next, byWorker)
+	case due.again != nil && *due.again > 0:
+		d.later(ctx, t, *due, *due.again)
 	}
 	d.mu.Unlock()
 	d.announce(queued)
+}
+
+func (d *Dispatcher) later(ctx context.Context, t *target, due Due, after time.Duration) {
+	due.awaited, due.again = nil, nil
+	cancelled := make(chan struct{})
+	t.later = cancelled
+	d.runs.Add(1)
+	go func() {
+		defer d.runs.Done()
+		select {
+		case <-time.After(after):
+			d.mu.Lock()
+			still := t.later == cancelled
+			if still {
+				t.later = nil
+			}
+			d.mu.Unlock()
+			if still {
+				d.Submit(ctx, due)
+			}
+		case <-cancelled:
+		case <-ctx.Done():
+		}
+	}()
 }
 
 func (d *Dispatcher) Busy(name string) bool {
@@ -266,7 +310,7 @@ func (d *Dispatcher) Waiting() []string {
 	defer d.mu.Unlock()
 	var out []string
 	for name, t := range d.targets {
-		if t.queued != nil || len(t.pending) > 0 {
+		if t.queued != nil || len(t.pending) > 0 || t.later != nil {
 			out = append(out, name)
 		}
 	}
@@ -281,6 +325,7 @@ func (d *Dispatcher) Drop(name string) []Due {
 	if t == nil {
 		return nil
 	}
+	t.noLater()
 	var dropped []Due
 	for _, p := range t.pending {
 		p.ended(ErrDropped)

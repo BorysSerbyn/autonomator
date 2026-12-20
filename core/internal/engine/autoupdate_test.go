@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -40,7 +41,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
-		failed = a.graph.appUpdate().install(a)
+		failed = a.graph.appUpdate().install(a, dispatch.Due{})
 	}
 	waiting := func() string {
 		t.Helper()

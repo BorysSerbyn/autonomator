@@ -53,13 +53,16 @@ func readRelease(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 	return nil, readLatestRelease(ctx, a)
 }
 
-func (n *appUpdate) install(a *App) error {
+func (n *appUpdate) install(a *App, d dispatch.Due) error {
 	_, plan, err := a.graph.updates(time.Now())
-	if plan.Install == "" {
-		return err
+	if plan.Install != "" {
+		logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
+		err = a.StartDetachedUpdate(plan.Install, true)
 	}
-	logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
-	return a.StartDetachedUpdate(plan.Install, true)
+	if err != nil || plan.Waiting != "" {
+		d.Again(updateWaitsEvery)
+	}
+	return err
 }
 
 type updateAsked struct{}
@@ -72,15 +75,15 @@ func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 }
 
 const (
-	readingUpdate   = "read the update"
-	rereadingUpdate = "read the update again"
-	updateReadEvery = 30 * time.Second
+	readingUpdate    = "read the update"
+	rereadingUpdate  = "read the update again"
+	updateReadEvery  = 30 * time.Second
+	updateWaitsEvery = time.Minute
 )
 
 type appUpdate struct {
 	kindless
 	installer *Actuator
-	waiter    *Actuator
 	release   atomic.Pointer[update.Reading]
 	attempt   atomic.Pointer[update.Attempt]
 	took      atomic.Pointer[time.Time]
@@ -113,12 +116,11 @@ func (g *graph) appUpdate() *appUpdate {
 }
 
 func (n *appUpdate) bring(g *graph) {
-	n.installer = g.actuator("install updates", keeping(n), said.Text{}, func(context.Context) error { return n.install(g.app) })
-	n.waiter = n.installer.onTheClock(time.Minute)
+	n.installer = g.actuator("install updates", keeping(n), said.Text{}, func(_ context.Context, d dispatch.Due) error { return n.install(g.app, d) })
 }
 
-func (n *appUpdate) components() []hookOwner  { return []hookOwner{n.installer, n.waiter} }
-func (n *appUpdate) Below() []statustree.Node { return brought(n.installer, n.waiter) }
+func (n *appUpdate) components() []hookOwner  { return []hookOwner{n.installer} }
+func (n *appUpdate) Below() []statustree.Node { return brought(n.installer) }
 
 func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
