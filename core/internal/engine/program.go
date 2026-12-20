@@ -21,8 +21,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-func programApproval(d automations.Definition) (trust.Approval, error) {
-	sum, err := programs.Checksum(d.Program.Executable)
+func programApproval(a *App, d automations.Definition) (trust.Approval, error) {
+	sum, err := a.files.Sum(d.Program.Executable)
 	if err != nil {
 		return trust.Approval{}, fmt.Errorf("its executable can't be read: %w", err)
 	}

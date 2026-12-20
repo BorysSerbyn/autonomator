@@ -125,6 +125,12 @@ type ranOwn struct {
 	run  runstatus.Run
 }
 
+func (c *ranOwn) unchanged(*graph) bool {
+	return !c.hook.failed() && c.run.Outcome != runstatus.OutcomeFailed
+}
+
+func (*ranOwn) changed(*graph) []statustree.Node { return nil }
+
 func (c *ranOwn) apply(g *graph) error {
 	_, err := c.hook.file(history.Entry{Run: c.run})
 	g.dataFolder().filed(c.hook.Name, err)

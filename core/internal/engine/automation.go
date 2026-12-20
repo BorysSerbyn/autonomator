@@ -99,7 +99,7 @@ func actionApproval(a *App, d automations.Definition) (trust.Approval, error) {
 	if d.Prompt != nil {
 		return promptApproval(a, d)
 	}
-	return programApproval(d)
+	return programApproval(a, d)
 }
 
 func fileProblems(a *App, d automations.Definition, action []need, c RunConfig) []problem.Problem {

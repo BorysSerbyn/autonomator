@@ -64,8 +64,9 @@ func (in *Installed) reviewOf(ap *approved) review {
 	case rec == nil:
 		r.Why = said.T("not trusted yet")
 	default:
-		r.Changes, r.Trusted = ap.ap.Changes(rec.Approval), ap.ap.Equal(rec.Approval)
+		r.Trusted = ap.ap.Equal(rec.Approval)
 		if !r.Trusted {
+			r.Changes = ap.ap.Changes(rec.Approval)
 			r.Why = said.T("changed since you trusted it (" + strings.Join(r.Changes, "; ") + ")")
 		}
 	}

@@ -135,7 +135,7 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if ctx.Err() != nil {
 			return
 		}
-		r.handle(ctx, stream.Name, evs, &cursor, err)
+		r.handle(ctx, stream, evs, &cursor, err)
 	}
 }
 
@@ -151,9 +151,9 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		if err == nil {
 			r.Change(stream.Name, Read{At: started, Started: true})
 			err = r.readLive(ctx, stream, lines, r.State(stream.Name).Cursor,
-				func(ev occurrence.Observed) { r.handle(ctx, stream.Name, []occurrence.Observed{ev}, nil, nil) },
+				func(ev occurrence.Observed) { r.handle(ctx, stream, []occurrence.Observed{ev}, nil, nil) },
 				func(c string) { r.Change(stream.Name, Read{At: time.Now(), Cursor: &c}) },
-				func(err error) { r.handle(ctx, stream.Name, nil, nil, err) })
+				func(err error) { r.handle(ctx, stream, nil, nil, err) })
 			if err == nil {
 				err = errors.New("it ended")
 			}
@@ -167,7 +167,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 			r.Log("stream %s: %v; starting it again", stream.Name, err)
 			r.Change(stream.Name, Read{At: time.Now(), Worked: true})
 		} else {
-			r.handle(ctx, stream.Name, nil, nil, err)
+			r.handle(ctx, stream, nil, nil, err)
 		}
 		if !sleepCtx(ctx, backoff) {
 			return
@@ -266,15 +266,15 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (r *Runner) handle(ctx context.Context, stream string, evs []occurrence.Observed, cursor *string, err error) {
+func (r *Runner) handle(ctx context.Context, stream Stream, evs []occurrence.Observed, cursor *string, err error) {
 	now := time.Now()
-	reading := Read{At: now, Cursor: cursor, Polled: cursor != nil, Worked: cursor != nil, Events: evs}
+	reading := Read{At: now, Cursor: cursor, Polled: cursor != nil, Worked: cursor != nil, Events: evs, NeverRepeats: stream.NeverRepeats}
 	if err != nil {
-		if reading = (Read{At: now, Failed: said.TextOf(err)}); r.State(stream).Failing().String() != reading.Failed.String() {
-			r.Log("stream %s: %v", stream, err)
+		if reading = (Read{At: now, Failed: said.TextOf(err)}); r.State(stream.Name).Failing().String() != reading.Failed.String() {
+			r.Log("stream %s: %v", stream.Name, err)
 		}
 	}
-	if fresh := r.Change(stream, reading); len(fresh) > 0 {
-		r.Heard(ctx, stream, fresh, now)
+	if fresh := r.Change(stream.Name, reading); len(fresh) > 0 {
+		r.Heard(ctx, stream.Name, fresh, now)
 	}
 }

@@ -225,15 +225,34 @@ func (a Approval) Normalized() Approval {
 	if a.Stream != nil {
 		w := *a.Stream
 		w.Program = w.normalized()
+		if len(w.Events) == 0 {
+			w.Events = nil
+		}
 		a.Stream = &w
 	}
 	return a
 }
 
 func (a Approval) Equal(o Approval) bool {
-	x, _ := json.Marshal(a.Normalized())
-	y, _ := json.Marshal(o.Normalized())
-	return string(x) == string(y)
+	a, o = a.Normalized(), o.Normalized()
+	if a.Surface != nil && o.Surface != nil {
+		if !samePlugins(a.Surface.Plugins, o.Surface.Plugins) {
+			return false
+		}
+		x, y := *a.Surface, *o.Surface
+		x.Plugins, y.Plugins = nil, nil
+		a.Surface, o.Surface = &x, &y
+	}
+	return reflect.DeepEqual(a, o)
+}
+
+func samePlugins(x, y map[string]any) bool {
+	if len(x) == 0 || len(y) == 0 {
+		return len(x) == len(y)
+	}
+	a, _ := json.Marshal(x)
+	b, _ := json.Marshal(y)
+	return string(a) == string(b)
 }
 
 func (a Approval) Changes(old Approval) []string {

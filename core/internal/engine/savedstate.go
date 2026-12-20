@@ -57,15 +57,23 @@ func (g *graph) readSaved(a *App) *graph {
 }
 
 func (g *graph) save() error {
+	b, err := g.toSave()
+	if err != nil {
+		return err
+	}
+	return g.write(b)
+}
+
+func (g *graph) toSave() ([]byte, error) {
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	if len(g.unreadable) > 0 && g.refused == nil {
 		l := g.app.Layout
 		g.refused = l.setAside(l.State(), true, "state.json's "+strings.Join(g.unreadable, "; ")+", so each was started afresh")
 	}
 	g.unreadable = nil
 	if g.refused != nil {
-		g.mu.Unlock()
-		return g.refused
+		return nil, g.refused
 	}
 	values := map[string]any{}
 	for key, raw := range g.saved {
@@ -79,10 +87,14 @@ func (g *graph) save() error {
 			}
 		}
 	}
-	g.mu.Unlock()
-	b, err := json.MarshalIndent(values, "", "  ")
-	if err != nil || bytes.Equal(b, g.written) {
-		return err
+	return json.MarshalIndent(values, "", "  ")
+}
+
+func (g *graph) write(b []byte) error {
+	g.writing.Lock()
+	defer g.writing.Unlock()
+	if bytes.Equal(b, g.written) {
+		return nil
 	}
 	if err := atomicfile.Write(g.app.Layout.State(), b); err != nil {
 		return err
