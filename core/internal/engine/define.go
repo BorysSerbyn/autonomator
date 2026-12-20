@@ -120,7 +120,7 @@ type defined struct {
 }
 
 func (c *defined) apply(g *graph) error {
-	return c.x.Store().node(g, c.x.Name()).installed().Define(g.app, c)
+	return (&Installed{store: c.x.Store(), name: c.x.Name()}).Define(g.app, c)
 }
 
 func (c *defined) changed(g *graph) []statustree.Node { return []statustree.Node{g.top()} }
