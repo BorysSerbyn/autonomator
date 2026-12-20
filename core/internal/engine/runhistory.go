@@ -7,7 +7,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -25,8 +24,8 @@ func (g *graph) runHistory() *runHistory {
 	return n
 }
 
-func (*runHistory) Name() string         { return "run history" }
-func (*runHistory) Kind() runstatus.Kind { return runstatus.Kindless }
+func (*runHistory) Name() string  { return "run history" }
+func (n *runHistory) Key() string { return n.Name() }
 
 func (n *runHistory) Problems() []problem.Problem {
 	out := n.appsOwn.Problems()

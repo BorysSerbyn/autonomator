@@ -157,3 +157,5 @@ func (l Layout) setAsideKept() []string {
 	}
 	return out
 }
+
+func (n *stateFile) Key() string { return n.Name() }

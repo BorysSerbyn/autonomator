@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -36,8 +35,8 @@ func newMCPEndpoint() *mcpEndpoint {
 	return n
 }
 
-func (*mcpEndpoint) Name() string         { return "MCP endpoint" }
-func (*mcpEndpoint) Kind() runstatus.Kind { return runstatus.Kindless }
+func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
+func (n *mcpEndpoint) Key() string { return n.Name() }
 
 func (n *mcpEndpoint) Problems() []problem.Problem {
 	out := n.appsOwn.Problems()
@@ -80,7 +79,7 @@ func (n *mcpEndpoint) read(ctx context.Context, a *App) error {
 
 type mcpEndpointRead struct{ Missing string }
 
-func (c *mcpEndpointRead) Apply(g *graph) error {
+func (c *mcpEndpointRead) apply(g *graph) error {
 	g.mcpEndpoint().missing.Store(&c.Missing)
 	return nil
 }

@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -30,7 +28,7 @@ func (g *graph) reached() map[string]bool {
 		heads = append(heads, n.edges()...)
 	}
 	for _, n := range needsOf(heads) {
-		out[statustree.Key(n.to)] = true
+		out[n.to.Key()] = true
 	}
 	return out
 }

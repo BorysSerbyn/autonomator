@@ -40,8 +40,8 @@ func newStatusReactor(name string, react reactors.Reactor) *statusReactor {
 	return n
 }
 
-func (n *statusReactor) Name() string       { return n.hook.Name }
-func (*statusReactor) Kind() runstatus.Kind { return runstatus.KindStatusReactor }
+func (n *statusReactor) Name() string { return n.hook.Name }
+func (n *statusReactor) Key() string  { return "reactor:" + n.Name() }
 
 func (n *statusReactor) remembered() reactors.Memory {
 	if m := n.memory.Load(); m != nil {
@@ -109,7 +109,7 @@ type remembered struct {
 	Memory reactors.Memory
 }
 
-func (c *remembered) Apply(g *graph) error {
+func (c *remembered) apply(g *graph) error {
 	for _, r := range installed[*statusReactor](g) {
 		if r.hook.Name == c.Name {
 			r.memory.Store(&c.Memory)

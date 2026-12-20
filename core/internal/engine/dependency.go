@@ -16,6 +16,7 @@ import (
 
 type Dependency interface {
 	statustree.Node
+	called() string
 	outcome() runstatus.Outcome
 	describe(a *App, r *DependencyFacts)
 	resolve(ctx context.Context, a *App, off bool, c claim) (release func(), err error)
@@ -75,7 +76,7 @@ func needsBelow(n statustree.Node) []need {
 }
 
 func blocks(d Dependency, p problem.Problem) problem.Problem {
-	p.On, p.What, p.Blocks = d, said.T("the "+string(d.Kind())+" "+d.Name()+" ", p.What), true
+	p.On, p.What, p.Blocks = d, said.T("the "+d.called()+" "+d.Name()+" ", p.What), true
 	return p
 }
 

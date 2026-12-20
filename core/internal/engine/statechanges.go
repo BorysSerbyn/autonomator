@@ -11,8 +11,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
-type StateChange interface {
-	Apply(g *graph) error
+type Mutation interface {
+	apply(g *graph) error
 }
 
 type nodesChange interface {
@@ -25,15 +25,15 @@ type reading interface {
 }
 
 type record interface {
-	StateChange
+	Mutation
 	bookkeeping() bool
 }
 
 type changing func(g *graph) error
 
-func (c changing) Apply(g *graph) error { return c(g) }
+func (c changing) apply(g *graph) error { return c(g) }
 
-func (g *graph) apply(c StateChange) error {
+func (g *graph) apply(c Mutation) error {
 	after, err := g.applied(c)
 	if after != nil {
 		after()
@@ -41,18 +41,18 @@ func (g *graph) apply(c StateChange) error {
 	return err
 }
 
-func (g *graph) applied(c StateChange) (after func(), err error) {
+func (g *graph) applied(c Mutation) (after func(), err error) {
 	g.judging.Lock()
 	defer g.judging.Unlock()
 	r, reads := c.(reading)
 	same := reads && r.unchanged(g)
-	if err := c.Apply(g); err != nil {
+	if err := c.apply(g); err != nil {
 		return nil, err
 	}
 	var changed []string
 	if nc, ok := c.(nodesChange); ok {
 		for _, n := range nc.changed(g) {
-			changed = append(changed, statustree.Key(n))
+			changed = append(changed, n.Key())
 		}
 	}
 	if !same {
@@ -71,7 +71,7 @@ func (g *graph) onEachChange(after func(changed []string, same bool), told func(
 	g.afterChange, g.told, g.acting = after, told, acting
 }
 
-func (a *App) change(c StateChange) error {
+func (a *App) change(c Mutation) error {
 	_, err := answered[any](a, c)
 	return err
 }
@@ -133,7 +133,7 @@ func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, err
 
 func (g *graph) answer(ctx context.Context, x any, log io.Writer) (any, error) {
 	switch x := x.(type) {
-	case StateChange:
+	case Mutation:
 		return nil, g.apply(x)
 	case question:
 		return x.answer(ctx, g)

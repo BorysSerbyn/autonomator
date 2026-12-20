@@ -27,7 +27,7 @@ type releaseRead struct{ update.Reading }
 
 func (c *releaseRead) changed(g *graph) []statustree.Node { return []statustree.Node{g.appUpdate()} }
 
-func (c *releaseRead) Apply(g *graph) error {
+func (c *releaseRead) apply(g *graph) error {
 	n := g.appUpdate()
 	if was := n.release.Load(); c.Error != "" && was != nil {
 		c.Latest, c.Downloadable = was.Latest, was.Downloadable
@@ -94,7 +94,7 @@ func (g *graph) appUpdate() *appUpdate {
 }
 
 func (*appUpdate) Name() string             { return "installed app" }
-func (*appUpdate) Kind() runstatus.Kind     { return runstatus.Kindless }
+func (n *appUpdate) Key() string            { return n.Name() }
 func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-updates"} }
 
 func (n *appUpdate) Problems() []problem.Problem {
@@ -117,7 +117,7 @@ func readUpdate(_ context.Context, a *App) error {
 
 type updateRead struct{ Attempt update.Attempt }
 
-func (c *updateRead) Apply(g *graph) error {
+func (c *updateRead) apply(g *graph) error {
 	g.appUpdate().attempt.Store(&c.Attempt)
 	return nil
 }

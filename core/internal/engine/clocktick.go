@@ -13,7 +13,7 @@ type clockTicked struct {
 	Marks map[string]clock.Marks
 }
 
-func (c *clockTicked) Apply(g *graph) error {
+func (c *clockTicked) apply(g *graph) error {
 	g.clock().state.Store(&c.State)
 	var failed []error
 	hooks := g.hooksNamed()
@@ -38,7 +38,7 @@ type heardExpected struct {
 	At     time.Time
 }
 
-func (c *heardExpected) Apply(g *graph) error {
+func (c *heardExpected) apply(g *graph) error {
 	h, err := g.hookNamed(c.Name)
 	if err != nil {
 		return err

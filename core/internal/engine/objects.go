@@ -71,7 +71,7 @@ func (g *graph) drop(key string) {
 }
 
 func keep[T statustree.Node](g *graph, n T) T {
-	key := statustree.Key(n)
+	key := n.Key()
 	g.mu.Lock()
 	kept, ok := g.kept[key].(T)
 	if !ok {
@@ -96,7 +96,7 @@ func keep[T statustree.Node](g *graph, n T) T {
 func known[T statustree.Node](g *graph, n T) (T, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if kept, ok := g.kept[statustree.Key(n)].(T); ok {
+	if kept, ok := g.kept[n.Key()].(T); ok {
 		return kept, true
 	}
 	return n, false
@@ -106,7 +106,7 @@ func (g *graph) hold(n statustree.Node) statustree.Node {
 	n = keep(g, n)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	key := statustree.Key(n)
+	key := n.Key()
 	g.installed[key] = true
 	if g.installing != nil {
 		g.installing[key] = true

@@ -15,9 +15,8 @@ func (g *graph) top() *appNode {
 }
 
 func (*appNode) Name() string                { return "" }
-func (*appNode) Target() runstatus.Target    { return runstatus.Target{Action: "show-app"} }
 func (*appNode) Below() []statustree.Node    { return nil }
-func (*appNode) Kind() runstatus.Kind        { return runstatus.KindCore }
+func (*appNode) Key() string                 { return "core" }
 func (*appNode) Notifies() bool              { return false }
 func (*appNode) Problems() []problem.Problem { return nil }
 

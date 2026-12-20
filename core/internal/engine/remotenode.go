@@ -97,7 +97,7 @@ func (n *remoteNode) Shows(t *statustree.Tree) runstatus.Status {
 type sshAgent struct{ missing atomic.Pointer[string] }
 
 func (*sshAgent) Name() string                { return "SSH agent" }
-func (*sshAgent) Kind() runstatus.Kind        { return runstatus.Kindless }
+func (n *sshAgent) Key() string               { return n.Name() }
 func (*sshAgent) Target() runstatus.Target    { return runstatus.Target{Action: "show-remotes"} }
 func (*sshAgent) Below() []statustree.Node    { return nil }
 func (*sshAgent) Notifies() bool              { return false }
@@ -137,9 +137,12 @@ func (n *remoteNode) Below() []statustree.Node {
 	}
 	return []statustree.Node{n.agent}
 }
-func (*remoteNode) Kind() runstatus.Kind { return runstatus.KindRemote }
-func (*remoteNode) Notifies() bool       { return false }
-func (n *remoteNode) ownHooks() []*Hook  { return []*Hook{n.hook} }
+
+const remoteKey = "remote:"
+
+func (n *remoteNode) Key() string       { return remoteKey + n.name }
+func (*remoteNode) Notifies() bool      { return false }
+func (n *remoteNode) ownHooks() []*Hook { return []*Hook{n.hook} }
 
 func (n *remoteNode) Problems() []problem.Problem {
 	f := n.state.Load().followed

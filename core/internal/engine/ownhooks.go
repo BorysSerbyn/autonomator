@@ -22,15 +22,12 @@ type underTheHead interface {
 
 type kindless struct{}
 
-func (kindless) Kind() runstatus.Kind     { return runstatus.Kindless }
-func (kindless) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
 func (kindless) Below() []statustree.Node { return nil }
 func (kindless) Notifies() bool           { return false }
 func (kindless) belowTheApp()             {}
 
 type appsOwn struct{ hook *Hook }
 
-func (appsOwn) Target() runstatus.Target      { return runstatus.Target{Action: "show-app"} }
 func (appsOwn) Below() []statustree.Node      { return nil }
 func (appsOwn) Notifies() bool                { return false }
 func (n appsOwn) ownHooks() []*Hook           { return []*Hook{n.hook} }
@@ -47,7 +44,7 @@ func newGatherer(h *Hook) *gatherer {
 }
 
 func (n *gatherer) Name() string                { return n.hook.Name }
-func (*gatherer) Kind() runstatus.Kind          { return runstatus.KindGatherer }
+func (n *gatherer) Key() string                 { return "gatherer:" + n.Name() }
 func (n *gatherer) Problems() []problem.Problem { return failedRun(n.hook, n.severity) }
 func (n *gatherer) unread() bool                { return n.hook.LastRun() == nil }
 
@@ -78,7 +75,7 @@ type stateReacting interface {
 }
 
 func newStateReactor(name string, of stateReacting) *Hook {
-	return newReactor(name, changesTo(statustree.Key(of)), work(of.react))
+	return newReactor(name, changesTo(of.Key()), work(of.react))
 }
 
 func changesTo(key string) string { return "changes to " + key }

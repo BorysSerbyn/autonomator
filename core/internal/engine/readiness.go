@@ -290,8 +290,11 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (n *automation) Name() string       { return n.name }
-func (*automation) Kind() runstatus.Kind { return runstatus.KindAutomation }
+func (n *automation) Name() string { return n.name }
+
+const automationKey = "automation:"
+
+func (n *automation) Key() string { return automationKey + n.name }
 
 func (n *automation) Target() runstatus.Target {
 	t, e := runstatus.Target{Hook: n.name}, n.entry()

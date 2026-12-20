@@ -165,7 +165,7 @@ func (c *appClosed) changed(g *graph) []statustree.Node {
 	return []statustree.Node{g.externalApp(c.Name)}
 }
 
-func (c *appClosed) Apply(g *graph) error {
+func (c *appClosed) apply(g *graph) error {
 	keep(g, newExternalApp(c.Name)).closed.Store(c.Closed)
 	return nil
 }

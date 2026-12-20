@@ -147,7 +147,7 @@ type pausedPastRate struct {
 	Why  said.Text
 }
 
-func (c *pausedPastRate) Apply(g *graph) error {
+func (c *pausedPastRate) apply(g *graph) error {
 	o, err := g.owner(c.Name)
 	if err != nil {
 		return err

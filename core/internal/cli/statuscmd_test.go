@@ -120,7 +120,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	if len(one.Nodes) != 1 || one.Nodes[0].Drawn.X != one.Graph.IconSize/2 || one.Graph.Width != one.Graph.IconSize {
 		t.Fatalf("a graph of one node: %+v", one)
 	}
-	if all := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); all.Graph != nil || all.Nodes[0].Drawn != nil || all.Nodes[0].Kind != "core" {
+	if all := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); all.Graph != nil || all.Nodes[0].Drawn != nil || all.Nodes[0].Key != "core" {
 		t.Fatalf("status --detail all is drawn: %+v", all)
 	}
 }

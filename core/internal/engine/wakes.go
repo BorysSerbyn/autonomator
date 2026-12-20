@@ -42,7 +42,7 @@ func (wakeHeard) Missed(*App, dispatch.Due, time.Duration) {}
 
 type wokeUp struct{ At time.Time }
 
-func (c *wokeUp) Apply(g *graph) error {
+func (c *wokeUp) apply(g *graph) error {
 	g.changeStreamRead(watchingForWakes, func(s *streams.StreamState) { s.LastEventAt = &c.At })
 	g.regather.Store(true)
 	return nil

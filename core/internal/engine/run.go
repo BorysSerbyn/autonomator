@@ -295,7 +295,7 @@ type ranEnded struct {
 	HistoryUnsaved string
 }
 
-func (c *ranEnded) Apply(g *graph) error {
+func (c *ranEnded) apply(g *graph) error {
 	g.runHistory().unsaved.Store(&c.HistoryUnsaved)
 	if c.Spend != nil {
 		g.backend().spend(*c.Spend)
@@ -319,7 +319,7 @@ type ranRun struct {
 	Run  runstatus.Run
 }
 
-func (c *ranRun) Apply(g *graph) error {
+func (c *ranRun) apply(g *graph) error {
 	h, err := g.hookNamed(c.Name)
 	if err == nil {
 		h.last.Store(&c.Run)

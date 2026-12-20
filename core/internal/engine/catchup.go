@@ -255,7 +255,7 @@ type catchUpRequested struct {
 	Backfill *gaps.Open
 }
 
-func (c *catchUpRequested) Apply(g *graph) error {
+func (c *catchUpRequested) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
 		return err
@@ -280,7 +280,7 @@ type catchingUp struct {
 	CatchingUp *runstatus.CatchingUp
 }
 
-func (c *catchingUp) Apply(g *graph) error {
+func (c *catchingUp) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err == nil {
 		n.catchingUp.Store(c.CatchingUp)

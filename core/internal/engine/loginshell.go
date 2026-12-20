@@ -33,3 +33,5 @@ func readLoginPath(_ context.Context, a *App) error {
 	n.unread.Store(&why)
 	return nil
 }
+
+func (n *loginShell) Key() string { return n.Name() }

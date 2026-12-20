@@ -58,3 +58,5 @@ func (n *dataFolder) Problems() []problem.Problem {
 	}
 	return out
 }
+
+func (n *dataFolder) Key() string { return n.Name() }

@@ -1,10 +1,10 @@
 package views
 
 import (
-	"cmp"
 	"maps"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/nulab/autog"
 	"github.com/nulab/autog/graph"
@@ -21,40 +21,62 @@ const (
 	curveStep    = 12.0
 )
 
-var graphWords = map[runstatus.Kind]runstatus.GraphKind{
-	runstatus.KindAutomation:    {Title: edge.Title, Icon: edge.IconClock},
-	runstatus.KindStream:        {Title: "Stream", Icon: edge.IconWave},
-	runstatus.KindGatherer:      {Title: "Gatherer", Icon: edge.IconSearch},
-	runstatus.KindStatusReactor: {Title: "Status reactor", Icon: edge.IconEye},
-	runstatus.KindSignIn:        {Title: "Sign-in", Icon: edge.IconKey},
-	runstatus.KindPlugin:        {Title: "Plugin", Icon: edge.IconPlug},
-	runstatus.KindPermission:    {Title: "Permission", Icon: edge.IconLock},
-	runstatus.KindApp:           {Title: "App", Icon: edge.IconWindow},
-	runstatus.KindRemote:        {Title: "Remote", Icon: edge.IconServer},
-	runstatus.Kindless:          {Title: "Kindless", Icon: edge.IconCircle},
+type graphKindOf struct {
+	runstatus.GraphKind
+	hidden bool
+}
+
+var graphKinds = map[string]graphKindOf{
+	automationPrefix: {GraphKind: runstatus.GraphKind{Title: edge.Title, Icon: edge.IconClock}},
+	"stream":         {GraphKind: runstatus.GraphKind{Title: "Stream", Icon: edge.IconWave}},
+	"sensor":         {GraphKind: runstatus.GraphKind{Title: "Sensor", Icon: edge.IconSearch}, hidden: true},
+	"controller":     {GraphKind: runstatus.GraphKind{Title: "Controller", Icon: edge.IconGear}, hidden: true},
+	"actuator":       {GraphKind: runstatus.GraphKind{Title: "Actuator", Icon: edge.IconWrench}, hidden: true},
+	"reporter":       {GraphKind: runstatus.GraphKind{Title: "Reporter", Icon: edge.IconBell}, hidden: true},
+	"sign-in":        {GraphKind: runstatus.GraphKind{Title: "Sign-in", Icon: edge.IconKey}},
+	"plugin":         {GraphKind: runstatus.GraphKind{Title: "Plugin", Icon: edge.IconPlug}},
+	"permission":     {GraphKind: runstatus.GraphKind{Title: "Permission", Icon: edge.IconLock}},
+	"app":            {GraphKind: runstatus.GraphKind{Title: "App", Icon: edge.IconWindow}},
+	remotePrefix:     {GraphKind: runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}},
+	kindlessWord:     {GraphKind: runstatus.GraphKind{Title: "Kindless", Icon: edge.IconCircle}, hidden: true},
+}
+
+const (
+	headKey          = "core"
+	automationPrefix = "automation"
+	remotePrefix     = "remote"
+	kindlessWord     = "kindless"
+)
+
+func keyPrefix(key string) string {
+	if prefix, _, ok := strings.Cut(key, ":"); ok {
+		if _, known := graphKinds[prefix]; known {
+			return prefix
+		}
+	}
+	return kindlessWord
 }
 
 func graphKind(n runstatus.Node) runstatus.LegendKind {
-	switch n.Kind {
-	case runstatus.KindCore:
+	prefix := keyPrefix(n.Key)
+	switch {
+	case n.Key == headKey:
 		return runstatus.LegendKind{GraphKind: runstatus.GraphKind{Title: product.Name, Icon: edge.IconHome}}
-	case runstatus.KindAutomation:
+	case prefix == automationPrefix:
 		if w, ok := shownWords[n.Target.Section]; ok {
 			return runstatus.LegendKind{GraphKind: runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}, Word: w.Noun}
 		}
 	}
-	return runstatus.LegendKind{GraphKind: graphWords[n.Kind], Word: cmp.Or(string(n.Kind), kindlessWord)}
+	return runstatus.LegendKind{GraphKind: graphKinds[prefix].GraphKind, Word: prefix}
 }
 
-const kindlessWord = "kindless"
-
 func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
-	switch n.Kind {
-	case runstatus.KindAutomation:
+	switch keyPrefix(n.Key) {
+	case automationPrefix:
 		if i := slices.IndexFunc(s.Entries, func(e runstatus.Entry) bool { return e.Name == n.Name }); i >= 0 {
 			return s.Entries[i].Summary
 		}
-	case runstatus.KindRemote:
+	case remotePrefix:
 		if i := slices.IndexFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name }); i >= 0 {
 			return s.Remotes[i].Text
 		}

@@ -57,3 +57,5 @@ func (a *App) settingsWith(defs []settings.Setting) settings.Store {
 	}
 	return st
 }
+
+func (n *configFile) Key() string { return n.Name() }

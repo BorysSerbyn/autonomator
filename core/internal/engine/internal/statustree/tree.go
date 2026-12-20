@@ -4,21 +4,13 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Node interface {
-	problem.Thing
-	Kind() runstatus.Kind
+	Key() string
+	Name() string
 	Problems() []problem.Problem
 	Below() []Node
-}
-
-func Key(n Node) string {
-	if n.Name() == "" || n.Kind() == runstatus.Kindless {
-		return string(n.Kind()) + n.Name()
-	}
-	return string(n.Kind()) + ":" + n.Name()
 }
 
 type Passer interface {

@@ -34,9 +34,8 @@ type Plugin struct {
 	met
 }
 
-func (p *Plugin) Name() string           { return p.name }
-func (*Plugin) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (p *Plugin) Named() said.Text       { return said.T("its plugin " + p.name) }
+func (p *Plugin) Name() string     { return p.name }
+func (p *Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
 
 type pluginState struct {
 	installed, strict bool
@@ -158,8 +157,12 @@ func (p *Plugin) Problems() []problem.Problem {
 	return nil
 }
 
+func (*Plugin) called() string             { return "plugin" }
 func (*Plugin) outcome() runstatus.Outcome { return "" }
-func (*Plugin) Kind() runstatus.Kind       { return runstatus.KindPlugin }
+
+const pluginKey = "plugin:"
+
+func (p *Plugin) Key() string { return pluginKey + p.Name() }
 func (p *Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
 	v.Dependencies = nil

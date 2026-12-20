@@ -19,8 +19,7 @@ type node struct {
 }
 
 func (n *node) Name() string                            { return n.key }
-func (n *node) Kind() runstatus.Kind                    { return "thing" }
-func (n *node) Target() runstatus.Target                { return runstatus.Target{Action: "show-app"} }
+func (n *node) Key() string                             { return "thing:" + n.key }
 func (n *node) Problems() []problem.Problem             { return n.problems }
 func (n *node) Below() []statustree.Node                { return n.below }
 func (n *node) Shows(*statustree.Tree) runstatus.Status { return n.shows }
@@ -167,8 +166,7 @@ type leaf struct {
 }
 
 func (n *leaf) Name() string                { return n.key }
-func (n *leaf) Kind() runstatus.Kind        { return "leaf" }
-func (n *leaf) Target() runstatus.Target    { return runstatus.Target{Action: "show-app"} }
+func (n *leaf) Key() string                 { return "leaf:" + n.key }
 func (n *leaf) Problems() []problem.Problem { return nil }
 func (n *leaf) Below() []statustree.Node    { return n.below }
 

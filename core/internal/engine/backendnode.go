@@ -119,3 +119,5 @@ func (n *backendNode) restore(s atomicfile.States, key string) error {
 	n.spent.Store(&v.Spent)
 	return err
 }
+
+func (n *backendNode) Key() string { return n.Name() }

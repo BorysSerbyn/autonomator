@@ -156,7 +156,7 @@ type notified struct {
 	Notification notifications.Notification
 }
 
-func (c *notified) Apply(g *graph) error {
+func (c *notified) apply(g *graph) error {
 	keep := g.app.notificationKeep()
 	if err := g.toldNotes().Add(c.Notification, keep); err != nil {
 		return err
@@ -184,7 +184,7 @@ type acknowledged struct {
 	done []notifications.Notification
 }
 
-func (c *acknowledged) Apply(g *graph) error {
+func (c *acknowledged) apply(g *graph) error {
 	done := []notifications.Notification{}
 	for _, x := range installed[waiter](g) {
 		if w := x.waitingNotes(); w.has(c.IDs, c.All) {
@@ -222,7 +222,7 @@ type delivered struct {
 	At     time.Time
 }
 
-func (c *delivered) Apply(g *graph) error {
+func (c *delivered) apply(g *graph) error {
 	if c.Remote != "" {
 		if n := g.remoteNode(c.Remote); n != nil {
 			n.change(func(st *remoteState) { st.notes.MarkDelivered(c.IDs, c.At) })
@@ -242,7 +242,7 @@ func (c *delivered) Apply(g *graph) error {
 
 type notificationsPruned struct{ At time.Time }
 
-func (c *notificationsPruned) Apply(g *graph) error {
+func (c *notificationsPruned) apply(g *graph) error {
 	return g.inbox().told.change(func(f *notifications.File) error {
 		f.Prune(g.app.notificationKeep(), c.At)
 		return nil
@@ -268,3 +268,5 @@ func (a *App) notificationKeep() notifications.Keep {
 		For:   time.Duration(vals.Int("notifications.retention-days")) * 24 * time.Hour,
 	}
 }
+
+func (n *inbox) Key() string { return n.Name() }

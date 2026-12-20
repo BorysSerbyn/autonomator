@@ -78,8 +78,12 @@ func (p *Permission) fix() said.Text {
 	return said.T(said.Cmd("permissions", "request", p.id))
 }
 
+func (*Permission) called() string             { return "permission" }
 func (*Permission) outcome() runstatus.Outcome { return "" }
-func (*Permission) Kind() runstatus.Kind       { return runstatus.KindPermission }
+
+const permissionKey = "permission:"
+
+func (p *Permission) Key() string { return permissionKey + p.Name() }
 func (p *Permission) describe(_ *App, r *DependencyFacts) {
 	v := p.view(dependents{})
 	r.Permission = &v
@@ -167,7 +171,7 @@ func (c *permissionsChecked) unchanged(g *graph) bool {
 	return true
 }
 
-func (c *permissionsChecked) Apply(g *graph) error {
+func (c *permissionsChecked) apply(g *graph) error {
 	for _, name := range permissions.Names() {
 		g.permission(name).state.Store(&permissionState{c.Found[name], c.At})
 	}
@@ -209,7 +213,7 @@ type permissionRequested struct {
 	At   time.Time
 }
 
-func (c *permissionRequested) Apply(g *graph) error {
+func (c *permissionRequested) apply(g *graph) error {
 	p := g.permission(c.Name)
 	p.request.Store(&permissionRequest{at: c.At, was: p.status()})
 	return nil
@@ -224,7 +228,7 @@ type permissionAsked struct {
 	For, At time.Time
 }
 
-func (c *permissionAsked) Apply(g *graph) error {
+func (c *permissionAsked) apply(g *graph) error {
 	p := g.permission(c.Name)
 	if r := p.request.Load(); r != nil && r.at.Equal(c.For) {
 		asked := *r
