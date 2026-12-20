@@ -43,28 +43,23 @@ func (p *pipeline) claim(ctx context.Context, c *appsClaimed) (release func(), e
 	if err := p.readApps(ctx, names); err != nil {
 		return nil, err
 	}
-	if err := g.loop.apply(c); err != nil {
-		return nil, err
-	}
-	release = func() {
-		ctx := context.WithoutCancel(ctx)
-		if err := g.loop.apply(&appsReleased{ID: c.ID, Apps: names}); err != nil {
-			logf("apps: %s: %v", c.By, err)
-		}
-		_ = p.keepApps(ctx, names)
-	}
-	if err := p.keepApps(ctx, names); err != nil {
+	release = func() { _ = p.keptApps(context.WithoutCancel(ctx), &appsReleased{ID: c.ID, Apps: names}, names) }
+	if err := p.keptApps(ctx, c, names); err != nil {
 		release()
 		return nil, err
 	}
 	return release, nil
 }
 
-func (p *pipeline) keepApps(ctx context.Context, names []string) error {
+func (p *pipeline) keptApps(ctx context.Context, c Mutation, names []string) error {
+	g := p.a.graph
+	if err := g.loop.applyThenRun(ctx, c); err != nil {
+		return err
+	}
 	var errs []error
 	for _, name := range names {
-		if err := p.runNowAndWait(ctx, p.a.graph.externalApp(name).keeping()); err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+		if h := g.externalApp(name).keeping(); h.failed() {
+			errs = append(errs, fmt.Errorf("%s: %s", name, h.LastRun().Reason))
 		}
 	}
 	return errors.Join(append(errs, p.readApps(ctx, names))...)

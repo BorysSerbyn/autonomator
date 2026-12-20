@@ -38,6 +38,16 @@ func (l *loop) apply(ms ...Mutation) error {
 	return err
 }
 
+func (l *loop) applyThenRun(ctx context.Context, ms ...Mutation) error {
+	after, err := l.applied(ms)
+	if after != nil {
+		if ran := after(); err == nil && ran != nil {
+			err = ran(ctx)
+		}
+	}
+	return err
+}
+
 func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) error), err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -94,13 +104,7 @@ func (l *loop) onEachChange(after func(changed []string, same bool) (ran func(co
 func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {
 	switch x := x.(type) {
 	case Mutation:
-		after, err := l.applied([]Mutation{x})
-		if after != nil {
-			if ran := after(); err == nil && ran != nil {
-				err = ran(ctx)
-			}
-		}
-		return x, err
+		return x, l.applyThenRun(ctx, x)
 	case question:
 		return x.answer(ctx, l.g)
 	}

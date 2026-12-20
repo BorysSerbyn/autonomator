@@ -451,3 +451,33 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 		t.Fatalf("an app nothing keeps open had a run: %+v", r)
 	}
 }
+
+func TestARunNeedingAnAppThatWontStartStartsItOnce(t *testing.T) {
+	a := testApp(t)
+	shortAppWait(t)
+	log := filepath.Join(t.TempDir(), "started")
+	addApp(t, a, "bridge-app", "false\n", "echo >> '"+log+"'\nexit 1\n", true)
+	src := t.TempDir()
+	writeExe(t, src, "prog", "true\n")
+	desc := filepath.Join(src, "routine.yaml")
+	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [bridge-app]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storeAdd(a, "backup", desc); err != nil {
+		t.Fatal(err)
+	}
+	backup, _ := a.InstalledAutomation("backup")
+	if err := a.Trust(backup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ChangeSetting("apps.keep-open", "false", false); err != nil {
+		t.Fatal(err)
+	}
+	startDaemon(t, a, "backup")
+	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {
+		t.Fatalf("a run went on without the app it needs: %v", err)
+	}
+	if n := starts(log); n != 1 {
+		t.Fatalf("one run's claim started the app %d times", n)
+	}
+}
