@@ -52,18 +52,16 @@ func (s *appStore) load(a *App) ([]Installation, []installation.Broken, error) {
 }
 
 func (s *appStore) read(a *App, name string) (Installation, error) {
-	path, raw, err := s.raw(a, name)
-	if err != nil {
-		return nil, err
-	}
-	d, err := apps.Parse(name, path, string(raw))
-	if err != nil {
-		return nil, err
-	}
-	if err := a.placed(path, "script", &d.Running, &d.Start, &d.Stop); err != nil {
-		return nil, err
-	}
-	return &appInstallation{d}, nil
+	return s.parsed(a, name, func(path string, raw []byte) (Installation, error) {
+		d, err := apps.Parse(name, path, string(raw))
+		if err != nil {
+			return nil, err
+		}
+		if err := a.placed(path, "script", &d.Running, &d.Start, &d.Stop); err != nil {
+			return nil, err
+		}
+		return &appInstallation{d}, nil
+	})
 }
 
 func (s *appStore) define(_ context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error) {

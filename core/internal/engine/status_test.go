@@ -233,3 +233,34 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 		t.Fatal("not red once the clock stopped past its time")
 	}
 }
+
+func TestAnAutomationsDefinitionIsWorkedOutOnceUntilAFileChanges(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "brief", "schedule: \"0 9 * * *\"\n")
+	g := loaded(a)
+	n := installed[*automation](g)[0]
+	first := n.def()
+	if first != n.def() {
+		t.Fatal("an automation's definition was worked out twice with no file changed")
+	}
+	a.files.Drop(a.Layout.Config())
+	if first == n.def() {
+		t.Fatal("a changed config kept the definition worked out from it")
+	}
+}
+
+func TestOneJudgementGivesTheWholeStatusInEveryDetail(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "brief", "schedule: \"0 9 * * *\"\n")
+	g := loaded(a)
+	j := newJudging(g, nil)
+	problems := ok(j.judge())(t)
+	all := ok(j.view(StatusQuery{Detail: runstatus.DetailAll}, problems))(t)
+	fresh := ok(g.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll}))(t)
+	if len(all.Nodes) == 0 || len(all.Nodes) != len(fresh.Nodes) || all.ValidUntil != nil {
+		t.Fatalf("the judged status in all detail: %d nodes, valid until %v; asked afresh, %d nodes", len(all.Nodes), all.ValidUntil, len(fresh.Nodes))
+	}
+	if problems.Nodes != nil || len(problems.Entries) != len(all.Entries) || problems.ValidUntil == nil {
+		t.Fatalf("the judged status's problems: %+v", problems)
+	}
+}

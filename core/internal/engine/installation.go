@@ -105,6 +105,16 @@ func (p place) raw(a *App, name string) (path string, raw []byte, err error) {
 	return path, raw, err
 }
 
+func (p place) parsed(a *App, name string, parse func(path string, raw []byte) (Installation, error)) (Installation, error) {
+	return files.Parsed(a.files, filepath.Join(p.dir(a.Layout), name), p.name, func() (Installation, error) {
+		path, raw, err := p.raw(a, name)
+		if err != nil {
+			return nil, err
+		}
+		return parse(path, raw)
+	})
+}
+
 func placeLoad(a *App, s Store) ([]Installation, []installation.Broken, error) {
 	names, err := a.files.Folders(s.folder(a.Layout))
 	var all []Installation

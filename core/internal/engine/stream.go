@@ -64,18 +64,16 @@ func (s *streamStore) load(a *App) ([]Installation, []installation.Broken, error
 }
 
 func (s *streamStore) read(a *App, name string) (Installation, error) {
-	path, raw, err := s.raw(a, name)
-	if err != nil {
-		return nil, err
-	}
-	parsed, err := streams.Parse(name, path, string(raw))
-	if err != nil {
-		return nil, err
-	}
-	if err := a.placed(path, "executable", &parsed.Executable); err != nil {
-		return nil, err
-	}
-	return &stream{parsed}, nil
+	return s.parsed(a, name, func(path string, raw []byte) (Installation, error) {
+		parsed, err := streams.Parse(name, path, string(raw))
+		if err != nil {
+			return nil, err
+		}
+		if err := a.placed(path, "executable", &parsed.Executable); err != nil {
+			return nil, err
+		}
+		return &stream{parsed}, nil
+	})
 }
 
 func (s *streamStore) define(_ context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error) {

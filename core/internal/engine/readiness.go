@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -120,7 +121,8 @@ func (n *automation) def() *automationDef {
 	if n.g == nil {
 		return nil
 	}
-	def, _ := once(n.g.app, n, func() (*automationDef, error) { return n.read(), nil })
+	a := n.g.app
+	def, _ := files.Parsed(a.files, a.Layout.Data(), "automation "+n.name, func() (*automationDef, error) { return n.read(), nil })
 	return def
 }
 
@@ -139,7 +141,7 @@ func (n *automation) read() *automationDef {
 	def := &automationDef{parsed: &d, section: d.Stored.Section}
 	var err error
 	if def.config, err = a.runConfig(d); err != nil {
-		def.broken = &problem.Problem{On: n, What: said.TextOf(err), Severity: problem.Error}
+		def.broken = &problem.Problem{What: said.TextOf(err), Severity: problem.Error}
 	}
 	return def
 }
@@ -257,7 +259,9 @@ func (n *automation) problemsOf(def *automationDef) []problem.Problem {
 		return nil
 	}
 	if def.broken != nil {
-		return []problem.Problem{*def.broken}
+		p := *def.broken
+		p.On = n
+		return []problem.Problem{p}
 	}
 	var out []problem.Problem
 	if p := n.review().Problem; p != nil {

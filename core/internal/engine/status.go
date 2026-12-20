@@ -108,8 +108,5 @@ func changes(each func(*runstatus.Status) error) func(*runstatus.Status) error {
 func (l *loop) judged(use func(whole, own *topNode) error) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if a := l.g.app; a != nil {
-		defer a.startWalk()()
-	}
 	return use(l.g.tops())
 }

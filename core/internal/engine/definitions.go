@@ -16,9 +16,7 @@ type definitions struct {
 	plugins []plugins.Plugin
 }
 
-func (a *App) definitions() (definitions, error) { return once(a, "definitions", a.readDefinitions) }
-
-func (a *App) readDefinitions() (definitions, error) {
+func (a *App) definitions() (definitions, error) {
 	cfg, err := files.Parsed(a.files, a.Layout.Config(), "config", func() (config.Config, error) {
 		return config.Load(a.Layout.Config(), a.readFile)
 	})
@@ -44,9 +42,7 @@ func (a *App) readFile(path string) ([]byte, error) {
 }
 
 func (a *App) Settings() (settings.Values, error) {
-	return once(a, "settings", func() (settings.Values, error) {
-		return files.Parsed(a.files, a.Layout.Config(), "settings", a.settingsWith(nil).Values)
-	})
+	return files.Parsed(a.files, a.Layout.Config(), "settings", a.settingsWith(nil).Values)
 }
 
 func (a *App) settingsWith(defs []settings.Setting) settings.Store {
@@ -54,9 +50,7 @@ func (a *App) settingsWith(defs []settings.Setting) settings.Store {
 }
 
 func (a *App) savedSettings() (map[string]any, error) {
-	return once(a, "saved settings", func() (map[string]any, error) {
-		return files.Parsed(a.files, a.Layout.Config(), "saved settings", settings.Store{Path: a.Layout.Config(), Read: a.readFile}.Saved)
-	})
+	return files.Parsed(a.files, a.Layout.Config(), "saved settings", settings.Store{Path: a.Layout.Config(), Read: a.readFile}.Saved)
 }
 
 func (a *App) remotes() map[string]config.RemoteCore {
