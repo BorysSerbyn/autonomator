@@ -21,10 +21,10 @@ type AppComponent interface {
 }
 
 var (
-	sensing     = Flow{In: In{Outside: true, State: true}, Out: Out{Memory: Direct}}
-	controlling = Flow{In: In{State: true}, Out: Out{Memory: Direct}}
+	sensing     = Flow{In: In{Outside: true, State: true}, Out: Out{State: Direct}}
+	controlling = Flow{In: In{State: true}, Out: Out{State: Direct}}
 	actuating   = Flow{In: In{State: true}, Out: Out{Outside: Direct}}
-	reporting   = Flow{In: In{Status: true}, Out: Out{Outside: Indirect, Memory: Indirect}}
+	reporting   = Flow{In: In{Status: true}, Out: Out{Outside: Indirect, State: Indirect}}
 )
 
 type component struct{ hook *Hook }
@@ -81,26 +81,26 @@ func (*Reporter) Flow() Flow    { return reporting }
 
 type sense func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)
 
-func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
-	return &Sensor{component{newHook(name, t, func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
+func (g *graph) sensor(name string, hears outside, read sense) *Sensor {
+	return g.sensorActing(name, hears, func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
 		ms, err := read(ctx, g.app, d)
 		return errors.Join(err, submit(Changes{Mutations: ms}))
-	})}}
+	})
 }
 
-func (g *graph) controller(name string, t Trigger, decide Action) *Controller {
-	return &Controller{component{newHook(name, t, decide)}}
+func (g *graph) sensorActing(name string, hears outside, act Action) *Sensor {
+	return &Sensor{component{newHook(name, hears.Trigger, act)}}
 }
 
-func (g *graph) actuator(name string, t Trigger, fix said.Text, act func(ctx context.Context, d dispatch.Due) error) *Actuator {
-	return &Actuator{component{newHook(name, t, func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
+func (g *graph) controller(name string, hears stateChange, decide Action) *Controller {
+	return &Controller{component{newHook(name, hears.Trigger, decide)}}
+}
+
+func (g *graph) actuator(name string, hears stateChange, fix said.Text, act func(ctx context.Context, d dispatch.Due) error) *Actuator {
+	return &Actuator{component{newHook(name, hears.Trigger, func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
 		return act(ctx, d)
 	})}, fix}
 }
-
-func keeping(n statustree.Node) Trigger { return onStream(changesTo(n.Key())) }
-
-var byHandOnly = Trigger{}
 
 func brought(a *Actuator) []statustree.Node {
 	if a == nil {

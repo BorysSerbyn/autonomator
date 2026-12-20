@@ -42,7 +42,7 @@ const (
 
 type In struct{ Outside, State, Status bool }
 
-type Out struct{ Outside, Memory Directness }
+type Out struct{ Outside, State Directness }
 
 type Flow struct {
 	In  In
@@ -72,9 +72,9 @@ var errBrokeItsFlow = errors.New("broke its kind's flow")
 
 func (f *Flow) allows(c Changes) error {
 	switch {
-	case len(c.Mutations) > 0 && (f == nil || f.Out.Memory != Direct):
-		return fmt.Errorf("%w: it may not change memory", errBrokeItsFlow)
-	case len(c.Notifications) > 0 && f != nil && f.Out.Memory != Indirect:
+	case len(c.Mutations) > 0 && (f == nil || f.Out.State != Direct):
+		return fmt.Errorf("%w: it may not change the state", errBrokeItsFlow)
+	case len(c.Notifications) > 0 && f != nil && f.Out.State != Indirect:
 		return fmt.Errorf("%w: it may not tell", errBrokeItsFlow)
 	}
 	return nil

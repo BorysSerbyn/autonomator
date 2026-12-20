@@ -202,6 +202,8 @@ func (c *notified) dropped(g *graph) bool {
 	return false
 }
 
+func (*notified) changed(g *graph) []statustree.Node { return []statustree.Node{g.inbox()} }
+
 func (c *notified) apply(g *graph) error {
 	in := g.inbox()
 	open := in.opened()
@@ -262,6 +264,13 @@ type delivered struct {
 	Remote string
 	IDs    []string
 	At     time.Time
+}
+
+func (c *delivered) changed(g *graph) []statustree.Node {
+	if n := g.remoteNode(c.Remote); c.Remote != "" && n != nil {
+		return []statustree.Node{n}
+	}
+	return nil
 }
 
 func (c *delivered) apply(g *graph) error {

@@ -116,7 +116,7 @@ func (g *graph) appUpdate() *appUpdate {
 }
 
 func (n *appUpdate) bring(g *graph) {
-	n.installer = g.actuator("install updates", keeping(n), said.Text{}, func(_ context.Context, d dispatch.Due) error { return n.install(g.app, d) })
+	n.installer = g.actuator("install updates", changeTo(n), said.Text{}, func(_ context.Context, d dispatch.Due) error { return n.install(g.app, d) })
 }
 
 func (n *appUpdate) components() []hookOwner  { return []hookOwner{n.installer} }

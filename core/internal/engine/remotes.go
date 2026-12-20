@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -230,6 +232,13 @@ func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) er
 type followedRead struct {
 	Followed Followed
 	Notes    []notifications.Notification
+}
+
+func (c *followedRead) changed(g *graph) []statustree.Node {
+	if n := g.remoteNode(c.Followed.Name); n != nil {
+		return []statustree.Node{n}
+	}
+	return nil
 }
 
 func (c *followedRead) apply(g *graph) error {

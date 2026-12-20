@@ -34,7 +34,7 @@ type loop struct {
 	saving      sync.Mutex
 	changes     int
 	saved       int
-	afterChange func(changed []string, same bool) (ran func(context.Context) error)
+	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
 	told        func(ctx context.Context) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }

@@ -164,7 +164,9 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 }
 
 func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
-	p.disp.SubmitAll(ctx, p.ownDues(stream, evs))
+	if stream != stateChanges {
+		p.disp.SubmitAll(ctx, p.ownDues(stream, evs))
+	}
 }
 
 func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.Due {
@@ -182,13 +184,15 @@ func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.
 }
 
 func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ctx context.Context) error) {
-	now := time.Now()
-	var dues []dispatch.Due
-	for _, key := range keys {
-		stream := changesTo(key)
-		dues = append(dues, p.ownDues(stream, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: "changed", At: now, Stream: stream}})...)
+	if len(keys) == 0 {
+		return nil
 	}
-	ended := p.disp.Awaiting(ctx, dues)
+	now := time.Now()
+	evs := make([]occurrence.Observed, len(keys))
+	for i, key := range keys {
+		evs[i] = occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + key, Type: key, At: now, Stream: stateChanges}
+	}
+	ended := p.disp.Awaiting(ctx, p.ownDues(stateChanges, evs))
 	return func(ctx context.Context) error {
 		if err := ended(ctx); ctx.Err() != nil {
 			return err

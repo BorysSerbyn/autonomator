@@ -48,7 +48,7 @@ func (n *keychain) saved() any {
 }
 
 func (n *keychain) bring(g *graph) {
-	n.keeper = g.actuator(keepingTheKeychain, keeping(n), said.Text{}, func(_ context.Context, d dispatch.Due) error {
+	n.keeper = g.actuator(keepingTheKeychain, changeTo(n), said.Text{}, func(_ context.Context, d dispatch.Due) error {
 		err := n.keepInLine(g)
 		if err != nil {
 			d.Again(secretsRetry)
@@ -64,6 +64,8 @@ func (n *keychain) restore(s atomicfile.States, key string) error {
 }
 
 type secretsDropped struct{ Keys []string }
+
+func (*secretsDropped) changed(g *graph) []statustree.Node { return []statustree.Node{g.keychain()} }
 
 func (c *secretsDropped) apply(g *graph) error {
 	n := g.keychain()
@@ -105,6 +107,8 @@ func (n *keychain) keepInLine(g *graph) error {
 }
 
 type secretsClaimed struct{ Names []string }
+
+func (*secretsClaimed) changed(g *graph) []statustree.Node { return []statustree.Node{g.keychain()} }
 
 func (c *secretsClaimed) apply(g *graph) error {
 	n := g.keychain()

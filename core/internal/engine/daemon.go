@@ -59,8 +59,8 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
-	live.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
-		if !same {
+	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
+		if judge {
 			if _, err := d.judged.judge(); err != nil {
 				logf("run status: %v", err)
 			}

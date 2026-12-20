@@ -10,8 +10,6 @@ type hookOwner interface {
 	ownHooks() []*Hook
 }
 
-func changesTo(key string) string { return "changes to " + key }
-
 func deliveryTo(owner hookOwner) Delivery {
 	if d, ok := owner.(delivering); ok {
 		return d.delivery()

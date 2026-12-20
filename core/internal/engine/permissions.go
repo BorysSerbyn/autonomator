@@ -34,26 +34,33 @@ var (
 type Permission struct {
 	id      string
 	state   atomic.Pointer[permissionState]
-	request atomic.Pointer[permissionRequest]
+	request *permissionRequest
 	asker   *Actuator
 	met
 }
 
 type permissionRequest struct {
-	at, asked time.Time
-	was       permissions.Status
+	kindless
+	id   string
+	made atomic.Pointer[askedFor]
 }
 
-func (r *permissionRequest) answered(p *Permission) bool {
-	return !r.asked.IsZero() && p.checkedSince(r.asked)
+type askedFor struct {
+	at  time.Time
+	was permissions.Status
 }
+
+func (r *permissionRequest) Name() string              { return r.id }
+func (r *permissionRequest) Key() string               { return "permission request:" + r.id }
+func (*permissionRequest) Problems() []problem.Problem { return nil }
 
 func (p *Permission) Name() string             { return p.id }
 func (*Permission) Target() runstatus.Target   { return runstatus.Target{Action: "show-setup"} }
 func (p *Permission) Below() []statustree.Node { return brought(p.asker) }
 
 func (p *Permission) bring(g *graph) {
-	p.asker = g.actuator("ask for the "+p.id+" permission", byHandOnly, said.Text{}, func(context.Context, dispatch.Due) error {
+	p.request = &permissionRequest{id: p.id}
+	p.asker = g.actuator("ask for the "+p.id+" permission", changeTo(p.request), said.Text{}, func(context.Context, dispatch.Due) error {
 		p.ask()
 		return nil
 	})
@@ -147,8 +154,8 @@ func (g *graph) followRequests(changes func() <-chan struct{}) streams.Lines {
 func (g *graph) followed(now time.Time) (latest time.Time, following bool) {
 	for _, name := range permissions.Names() {
 		p := g.permission(name)
-		if r := p.request.Load(); r != nil && !r.asked.IsZero() && now.Before(r.asked.Add(followFor)) && (p.status() == r.was || p.status() == permissions.NotChecked) {
-			latest, following = occurrence.Later(latest, r.asked), true
+		if r := p.request.made.Load(); r != nil && now.Before(r.at.Add(followFor)) && (p.status() == r.was || p.status() == permissions.NotChecked) {
+			latest, following = occurrence.Later(latest, r.at), true
 		}
 	}
 	return latest, following
@@ -173,7 +180,7 @@ func (c *permissionsChecked) unchanged(g *graph) bool {
 		if p.status() != c.Found[name] {
 			return false
 		}
-		if r := p.request.Load(); r != nil && !r.asked.IsZero() && !r.answered(p) && !c.At.Before(r.asked) {
+		if r := p.request.made.Load(); r != nil && !p.checkedSince(r.at) && !c.At.Before(r.at) {
 			return false
 		}
 	}
@@ -198,9 +205,6 @@ var (
 )
 
 func (p *Permission) ask() {
-	if r := p.request.Load(); r == nil || !r.asked.IsZero() {
-		return
-	}
 	if ok, _ := canRequestPermission(p.id); ok {
 		logf("permissions: asking the OS for %s", p.id)
 		askTheOSFor(p.id)
@@ -216,31 +220,12 @@ type permissionRequested struct {
 
 func (c *permissionRequested) apply(g *graph) error {
 	p := g.permission(c.Name)
-	p.request.Store(&permissionRequest{at: c.At, was: p.status()})
+	p.request.made.Store(&askedFor{at: c.At, was: p.status()})
 	return nil
 }
 
 func (c *permissionRequested) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.permission(c.Name)}
-}
-
-type permissionAsked struct {
-	Name    string
-	For, At time.Time
-}
-
-func (c *permissionAsked) apply(g *graph) error {
-	p := g.permission(c.Name)
-	if r := p.request.Load(); r != nil && r.at.Equal(c.For) {
-		asked := *r
-		asked.asked = c.At
-		p.request.Store(&asked)
-	}
-	return nil
-}
-
-func (c *permissionAsked) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.permission(c.Name)}
+	return []statustree.Node{g.permission(c.Name).request}
 }
 
 func (p *Permission) view(users dependents) PermissionFacts {

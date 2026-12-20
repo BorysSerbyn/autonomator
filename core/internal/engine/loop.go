@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 )
 
 func (l *loop) submit(flow *Flow, c Changes) error {
@@ -91,7 +92,9 @@ func (l *loop) applying(ms []Mutation) (change int, after func() (ran func(conte
 		took = true
 		if nc, ok := m.(nodesChange); ok && !unchanged {
 			for _, n := range nc.changed(g) {
-				changed = append(changed, n.Key())
+				if !slices.Contains(changed, n.Key()) {
+					changed = append(changed, n.Key())
+				}
 			}
 		}
 		rec, isRecord := m.(record)
@@ -105,10 +108,11 @@ func (l *loop) applying(ms []Mutation) (change int, after func() (ran func(conte
 		l.changes++
 		change = l.changes
 	}
-	if bookkeeping || l.afterChange == nil {
+	if l.afterChange == nil {
 		return change, nil, err
 	}
-	return change, func() func(context.Context) error { return l.afterChange(changed, same) }, err
+	judge := !same && !bookkeeping
+	return change, func() func(context.Context) error { return l.afterChange(changed, judge) }, err
 }
 
 func (l *loop) changed(ctx context.Context) error {
@@ -121,7 +125,7 @@ func (l *loop) changed(ctx context.Context) error {
 	return told(ctx)
 }
 
-func (l *loop) onEachChange(after func(changed []string, same bool) (ran func(context.Context) error), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.afterChange, l.told, l.acting = after, told, acting

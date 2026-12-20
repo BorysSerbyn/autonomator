@@ -5,6 +5,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -35,6 +37,10 @@ func readWakes(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
 }
 
 type wokeUp struct{ At time.Time }
+
+func (*wokeUp) changed(g *graph) []statustree.Node {
+	return []statustree.Node{g.streamNode(watchingForWakes)}
+}
 
 func (c *wokeUp) apply(g *graph) error {
 	g.changeStreamRead(watchingForWakes, func(s *streams.StreamState) { s.LastEventAt = &c.At })
