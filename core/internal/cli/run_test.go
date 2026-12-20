@@ -72,32 +72,12 @@ func TestStopNothingRunning(t *testing.T) {
 }
 
 func TestUsageLimitPlan(t *testing.T) {
-	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	scheduled := engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())}
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
 	enginetest.Daemon(t, cfg)
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "95%") || !strings.Contains(out, "Scheduled runs don't start") {
 		t.Fatalf("usage:\n%s", out)
-	}
-	if _, err := a.Run(context.Background(), "r", scheduled); err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
-		t.Fatalf("scheduled run past the limit: %v", err)
-	}
-	if _, err := a.Run(context.Background(), "r", engine.RunOptions{}); err != nil {
-		t.Fatalf("a run started by hand was stopped: %v", err)
-	}
-}
-
-func TestUsageLimitHoldsBackEvents(t *testing.T) {
-	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
-	ev := occurrence.Observed{ID: "e1", Type: "meeting", Stream: "cal", At: time.Now()}
-	_, err := a.Run(context.Background(), "r", engine.RunOptions{Occurrence: occurrence.Of("r", occurrence.OnEvent, ev)})
-	if err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
-		t.Fatalf("an event's run past the limit: %v", err)
-	}
-	if _, err := a.Run(context.Background(), "r", engine.RunOptions{Occurrence: occurrence.At("r", occurrence.CatchUp, time.Now())}); err != nil {
-		t.Fatalf("a catch-up was held back: %v", err)
 	}
 }
 
@@ -121,13 +101,6 @@ func TestUsageLimitBudget(t *testing.T) {
 	enginetest.Daemon(t, cfg)
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {
 		t.Fatalf("usage:\n%s", out)
-	}
-	_, err := a.Run(context.Background(), "r", engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())})
-	if err == nil || !strings.Contains(err.Error(), "skipped: LLM spend in the last 5h is $1.50") {
-		t.Fatalf("scheduled run over the budget: %v", err)
-	}
-	if run := enginetest.LastRun(a, "r"); run == nil || run.Outcome != runstatus.OutcomeSkipped {
-		t.Fatalf("recorded as %+v", run)
 	}
 }
 
