@@ -56,9 +56,9 @@ func DefaultPath() (string, error) {
 	return filepath.Join(dir, product.Folder, "config.yaml"), nil
 }
 
-func Load(path string) (Config, error) {
+func Load(path string, read func(path string) ([]byte, error)) (Config, error) {
 	cfg := Config{MCPServers: map[string]Server{}, Plugins: map[string]yaml.Node{}, Accounts: map[string]string{}, Remotes: map[string]RemoteCore{}}
-	raw, err := os.ReadFile(path)
+	raw, err := read(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return cfg, cfg.Validate()
 	}

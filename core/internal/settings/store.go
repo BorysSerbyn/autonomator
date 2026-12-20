@@ -26,9 +26,9 @@ type State struct {
 }
 
 type Store struct {
-	Path   string
-	Extra  []Setting
-	Loaded map[string]any
+	Path  string
+	Extra []Setting
+	Read  func(path string) ([]byte, error)
 }
 
 func (s Store) all() []Setting { return append(append([]Setting{}, Registry...), s.Extra...) }
@@ -135,14 +135,15 @@ func unknownKey(key string) error {
 }
 
 func (s Store) Saved() (map[string]any, error) {
-	return Store{Path: s.Path}.read()
+	return Store{Path: s.Path, Read: s.Read}.read()
 }
 
 func (s Store) read() (map[string]any, error) {
-	if s.Loaded != nil {
-		return s.Loaded, nil
+	read := s.Read
+	if read == nil {
+		read = os.ReadFile
 	}
-	raw, err := os.ReadFile(s.Path)
+	raw, err := read(s.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]any{}, nil
 	}

@@ -67,7 +67,7 @@ func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation
 	}
 	defs, err := a.definitions()
 	if err != nil {
-		return []Mutation{&configRead{Err: err.Error()}}, nil
+		return nil, nil
 	}
 	h := &holding{defs: defs, names: map[Store][]string{}, hooks: map[string]*listing{}}
 	var unread []error
@@ -94,7 +94,7 @@ func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation
 		}
 		return nil
 	})
-	return []Mutation{&configRead{}, h, migrated}, errors.Join(unread...)
+	return []Mutation{h, migrated}, errors.Join(unread...)
 }
 
 type holding struct {
@@ -117,7 +117,6 @@ func (h *holding) apply(g *graph) error {
 	g.mu.Lock()
 	g.installing = map[string]bool{}
 	g.mu.Unlock()
-	g.config().settings.Store(&h.defs.settings)
 	for _, held := range alwaysHeld {
 		held(g, h.defs)
 	}
@@ -151,20 +150,6 @@ func (h *holding) apply(g *graph) error {
 	g.defineAll()
 	g.forgetUnreached(g.reached())
 	return nil
-}
-
-type configRead struct{ Err string }
-
-func (c *configRead) apply(g *graph) error {
-	g.config().unreadable.Store(&c.Err)
-	return nil
-}
-
-func (c *configRead) changed(g *graph) []statustree.Node { return []statustree.Node{g.config()} }
-
-func (c *configRead) unchanged(g *graph) bool {
-	was := g.config().unreadable.Load()
-	return was != nil && *was == c.Err
 }
 
 var alwaysHeld []func(g *graph, d definitions)

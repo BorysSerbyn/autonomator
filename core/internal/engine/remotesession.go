@@ -25,10 +25,10 @@ func (g *graph) holdRemotes(d definitions) {
 		g.hold(g.sensor(checkingSSHAgent, every(clock.TickInterval), readSSHAgent))
 	}
 	for name, def := range d.remotes {
-		n := newRemoteNode(name, def)
+		n := newRemoteNode(name)
 		n.agent = agent
 		n.stream = ownStream("follow "+name, func(ctx context.Context, _ string, w io.Writer) error {
-			return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
+			return remote.Follow(ctx, w, RemoteTransport(n.def(), true), otherApps)
 		})
 		n.stream.Key = strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00")
 		reach := g.sensor(reachingPrefix+name, onStream(n.stream.Stream.Name), func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {

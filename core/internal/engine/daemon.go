@@ -124,7 +124,7 @@ func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 	read := errors.Join(d.pl.runNowAndWait(ctx, g.hook(noticingFiles)), d.pl.runNowAndWait(ctx, g.hook(holdingFiles)))
 	d.readLocally(ctx)
 	d.pl.wake.poke()
-	if err := g.config().err(); err != nil {
+	if _, err := g.app.definitions(); err != nil {
 		return nil, err
 	}
 	if read != nil {
