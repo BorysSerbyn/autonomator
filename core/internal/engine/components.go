@@ -52,18 +52,13 @@ func (*Controller) Flow() Flow    { return controlling }
 
 type Actuator struct {
 	component
-	doing string
-	fix   said.Text
-	twin  bool
+	fix said.Text
 }
 
 func (c *Actuator) Key() string { return "actuator:" + c.Name() }
 
 func (c *Actuator) Problems() []problem.Problem {
-	if c.twin {
-		return nil
-	}
-	out := failedRun(c.hook, c.doing, problem.Error)
+	out := failedRun(c.hook, c.Name(), problem.Error)
 	for i := range out {
 		out[i].Fix = c.fix
 	}
@@ -84,8 +79,6 @@ func (r *Reporter) delivery() Delivery {
 func (r *Reporter) Key() string { return "reporter:" + r.Name() }
 func (*Reporter) Flow() Flow    { return reporting }
 
-var errTriesLater = errors.New("it last failed lately, so it tries again later")
-
 type sense func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)
 
 func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
@@ -99,40 +92,26 @@ func (g *graph) controller(name string, t Trigger, decide sense) *Controller {
 	return &Controller{g.sensor(name, t, decide).component}
 }
 
-func (g *graph) actuator(name string, t Trigger, fix said.Text, act func(ctx context.Context) error) *Actuator {
-	var oneAtATime sync.Mutex
-	return &Actuator{component{newHook(name, t, func(ctx context.Context, _ dispatch.Due, _ func(Changes) error) error {
-		oneAtATime.Lock()
-		defer oneAtATime.Unlock()
-		return act(ctx)
-	})}, name, fix, false}
-}
-
-func (c *Actuator) onTheClock(d time.Duration) *Actuator {
-	t := every(d)
-	h := &Hook{Name: c.doing + " on the clock", trigger: func() Trigger { return t }, act: c.hook.act, runs: c.hook.runs}
-	return &Actuator{component{h}, c.doing, c.fix, true}
+func (g *graph) actuator(name string, t Trigger, fix said.Text, act func(ctx context.Context, d dispatch.Due) error) *Actuator {
+	return &Actuator{component{newHook(name, t, func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
+		return act(ctx, d)
+	})}, fix}
 }
 
 func keeping(n statustree.Node) Trigger { return onStream(changesTo(n.Key())) }
 
 var byHandOnly = Trigger{}
 
-func brought(as ...*Actuator) []statustree.Node {
-	var out []statustree.Node
-	for _, a := range as {
-		if a != nil {
-			out = append(out, a)
-		}
+func brought(a *Actuator) []statustree.Node {
+	if a == nil {
+		return nil
 	}
-	return out
+	return []statustree.Node{a}
 }
 
 func (g *graph) runOwn(ctx context.Context, owner hookOwner, h *Hook, d dispatch.Due) (recorded bool, err error) {
 	r := runOf(g, owner)
-	if err = r.ran(h.action()(ctx, d, r.submit)); errors.Is(err, errTriesLater) {
-		return false, nil
-	}
+	err = r.ran(h.action()(ctx, d, r.submit))
 	if recorded = r.submitted || err != nil || h.failed(); recorded {
 		if err := g.loop.apply(&ranOwn{hook: h, run: taskOutcome(r.started, time.Now(), err)}); err != nil {
 			logf("%s: its run can't be recorded: %v", h.Name, err)

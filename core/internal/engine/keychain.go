@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -46,7 +47,7 @@ func (n *keychain) saved() any {
 }
 
 func (n *keychain) bring(g *graph) {
-	n.forgetter = g.actuator(forgettingSecrets, keeping(n), said.Text{}, func(context.Context) error { return n.forgetAll(g.app) })
+	n.forgetter = g.actuator(forgettingSecrets, keeping(n), said.Text{}, func(context.Context, dispatch.Due) error { return n.forgetAll(g.app) })
 }
 
 func (n *keychain) restore(s atomicfile.States, key string) error {

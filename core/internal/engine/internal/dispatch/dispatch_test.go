@@ -330,3 +330,42 @@ func TestAwaitingARunAndStoppingOne(t *testing.T) {
 		t.Fatal("stopped a hook with no run")
 	}
 }
+
+func TestARunThatAsksToBeTriedAgainRunsAgainUnlessADueComesFirst(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var mu sync.Mutex
+	var ran []string
+	pause := 10 * time.Millisecond
+	d := &Dispatcher{Ctx: ctx, Missed: func(Due, time.Duration) {}, Run: func(_ context.Context, due Due) error {
+		mu.Lock()
+		defer mu.Unlock()
+		ran = append(ran, label(due))
+		due.Again(pause)
+		return nil
+	}}
+	runs := func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(ran) }
+	d.Submit(ctx, due("h", "failed", true))
+	waitFor(t, func() bool { return len(runs()) >= 3 })
+	mu.Lock()
+	pause = time.Hour
+	mu.Unlock()
+	waitFor(t, func() bool { return slices.Equal(d.Waiting(), []string{"h"}) && !d.Busy("h") })
+	before := len(runs())
+	d.Submit(ctx, due("h", "changed", true))
+	waitFor(t, func() bool { return len(runs()) == before+1 })
+	if got := runs(); got[0] != "failed" || got[1] != "failed" || got[before] != "changed" {
+		t.Fatalf("ran %v", got)
+	}
+	waitFor(t, func() bool { return !d.Busy("h") })
+	cancel()
+	stopped := make(chan struct{})
+	go func() { d.Wait(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stopping didn't end the wait to try again")
+	}
+	if got := runs(); len(got) != before+1 {
+		t.Fatalf("ran again after it stopped: %v", got)
+	}
+}

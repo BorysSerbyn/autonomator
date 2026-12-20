@@ -53,7 +53,7 @@ func (*Permission) Target() runstatus.Target   { return runstatus.Target{Action:
 func (p *Permission) Below() []statustree.Node { return brought(p.asker) }
 
 func (p *Permission) bring(g *graph) {
-	p.asker = g.actuator("ask for the "+p.id+" permission", byHandOnly, said.Text{}, func(context.Context) error {
+	p.asker = g.actuator("ask for the "+p.id+" permission", byHandOnly, said.Text{}, func(context.Context, dispatch.Due) error {
 		p.ask()
 		return nil
 	})

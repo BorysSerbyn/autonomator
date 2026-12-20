@@ -333,11 +333,6 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	}
 
 	keepAppOpen(a, "photos")
-	if starts(p.starts) != 1 {
-		t.Fatalf("tried again at once: %d starts", starts(p.starts))
-	}
-	retryingAppsAtOnce(t)
-	keepAppOpen(a, "photos")
 	if starts(p.starts) != 2 || told() != 1 {
 		t.Fatalf("a second failure: %d starts, %d notifications", starts(p.starts), told())
 	}
@@ -388,8 +383,8 @@ func keepAppOpen(a *App, name string) {
 	read()
 }
 
-func retryingAppsAtOnce(t *testing.T) {
+func retryingAppsSoon(t *testing.T) {
 	was := appRetry
-	appRetry = 0
+	appRetry = time.Millisecond
 	t.Cleanup(func() { appRetry = was })
 }
