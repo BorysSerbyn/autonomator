@@ -227,8 +227,7 @@ func TestAFailedRunRecordsItsReasonInWords(t *testing.T) {
 
 func TestARunWhoseHistoryCantBeSavedRunsAndTheDataFolderSaysSoUntilItCan(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
-	d := enginetest.Load(t, a.Layout.Config())
-	enginetest.RunDaemon(t, d)
+	enginetest.Daemon(t, a.Layout.Config())
 	enginetest.AddProgram(t, a, "p", "executable: ./prog\nwrites: false\n", "true\n", true)
 	history := filepath.Join(a.Layout.History(), "p")
 	if err := os.MkdirAll(history, 0o700); err != nil {
@@ -256,7 +255,7 @@ func TestARunWhoseHistoryCantBeSavedRunsAndTheDataFolderSaysSoUntilItCan(t *test
 	if !unsaved() {
 		t.Fatal("the status doesn't say the run's history can't be saved")
 	}
-	if err := d.Changed(); err != nil {
+	if err := a.Changed(); err != nil {
 		t.Fatal(err)
 	}
 	if !unsaved() {
