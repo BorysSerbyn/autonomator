@@ -77,8 +77,8 @@ func (s *hookStore) hash(a *App, name string) (string, error) {
 	return dirHash(filepath.Dir(path))
 }
 
-func (s *hookStore) define(ctx context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error) {
-	path, warning, err := a.writeHook(ctx, name, from, raw, replace)
+func (s *hookStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
+	path, warning, err := a.writeHook(ctx, x.(*automationInstallation).Definition, staged, replace)
 	return Defined{Path: path, Warning: warning}, err
 }
 

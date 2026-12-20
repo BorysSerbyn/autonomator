@@ -76,15 +76,16 @@ func (s *streamStore) read(a *App, name string) (Installation, error) {
 	})
 }
 
-func (s *streamStore) define(_ context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error) {
+func (s *streamStore) parse(name, from string, raw []byte) (Installation, error) {
 	parsed, err := streams.Parse(name, from, string(raw))
-	if err != nil {
+	return &stream{parsed}, err
+}
+
+func (s *streamStore) define(_ context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
+	if err := a.secretNameFree(Streams, x.Name(), x.(*stream).Secrets); err != nil {
 		return Defined{}, err
 	}
-	if err := a.secretNameFree(Streams, name, parsed.Secrets); err != nil {
-		return Defined{}, err
-	}
-	path, err := a.written(&stream{parsed}, replace, false)
+	path, err := a.written(x, staged, replace, false)
 	return Defined{Path: path}, err
 }
 

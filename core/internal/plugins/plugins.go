@@ -207,12 +207,12 @@ func (s *Set) AddAccount(name, of string) error {
 	return s.write(func() error { return config.SetAccount(s.Config, name, of) })
 }
 
-func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, trying func()) (server config.Server, trial Trial, err error) {
+func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, staging string, replace bool, trying func()) (server config.Server, trial Trial, err error) {
 	if of, ok := s.accountOf(name); ok {
 		return server, trial, fmt.Errorf("%q is an account of %s; choose another name", name, of)
 	}
 	if !names.Valid(name) {
-		return server, trial, fmt.Errorf("%q can't name a plugin: lowercase letters, digits and dashes", name)
+		return server, trial, notAName(name)
 	}
 	if p, ok := s.Find(name); ok && p.External == nil {
 		return server, trial, fmt.Errorf("%q is a built-in plugin; choose another name", name)
@@ -228,12 +228,11 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 	if server.Permissions, err = permissions.Check("--permission", perms); err != nil {
 		return server, trial, err
 	}
-	staging := ""
-	if dir != "" {
+	if staging != "" {
 		if spec.URL != "" || spec.Command != "" || len(spec.Args)+len(spec.Env)+len(spec.Headers)+len(perms) > 0 {
 			return server, trial, errors.New("--dir takes everything from the folder's plugin.yaml; don't combine it with --url, --command, --arg, --env, --header or --permission")
 		}
-		if server, trial, staging, err = s.install(ctx, name, dir); err != nil {
+		if server, trial, err = s.install(ctx, name, staging); err != nil {
 			return server, trial, err
 		}
 		defer func() { _ = os.RemoveAll(staging) }()
@@ -571,37 +570,52 @@ func (s *Set) Managed(spec pluginapi.ServerSpec) bool {
 	return filepath.Dir(d) == s.Dir && names.Valid(filepath.Base(d))
 }
 
-func (s *Set) install(ctx context.Context, name, src string) (spec config.Server, trial Trial, staging string, err error) {
-	dir := s.Dir
+func (s *Set) Stage(name, src string) (staging string, err error) {
+	if !names.Valid(name) {
+		return "", notAName(name)
+	}
 	if src, err = filepath.Abs(src); err != nil {
-		return spec, trial, "", err
+		return "", err
 	}
 	if src, err = filepath.EvalSymlinks(src); err != nil {
-		return spec, trial, "", err
+		return "", err
 	}
-	m, err := ReadManifest(src)
-	if err != nil {
-		return spec, trial, "", err
+	if _, err := ReadManifest(src); err != nil {
+		return "", err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return spec, trial, "", err
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return "", err
 	}
-	if staging, err = os.MkdirTemp(dir, ".staging-"+name+"-"); err != nil {
-		return spec, trial, "", err
+	if staging, err = os.MkdirTemp(s.Dir, stagingPrefix(name)); err != nil {
+		return "", err
 	}
-	staged := m.spec(staging)
-	if err = copyTree(src, staging); err != nil {
-		err = fmt.Errorf("copy %s: %w", src, err)
-	} else if err = config.ValidateServer(name, staged); err == nil {
-		if trial, err = s.Try(ctx, name, &staged, true); err != nil {
-			err = fmt.Errorf("trial failed, nothing installed: %w", err)
+	if err := copyTree(src, staging); err != nil {
+		_ = os.RemoveAll(staging)
+		return "", fmt.Errorf("copy %s: %w", src, err)
+	}
+	return staging, nil
+}
+
+func stagingPrefix(name string) string { return ".staging-" + name + "-" }
+
+func (s *Set) install(ctx context.Context, name, staging string) (spec config.Server, trial Trial, err error) {
+	if filepath.Dir(staging) != s.Dir || !strings.HasPrefix(filepath.Base(staging), stagingPrefix(name)) {
+		return spec, trial, fmt.Errorf("%s isn't a folder staged for %s", staging, name)
+	}
+	m, err := ReadManifest(staging)
+	if err == nil {
+		staged := m.spec(staging)
+		if err = config.ValidateServer(name, staged); err == nil {
+			if trial, err = s.Try(ctx, name, &staged, true); err != nil {
+				err = fmt.Errorf("trial failed, nothing installed: %w", err)
+			}
 		}
 	}
 	if err != nil {
 		_ = os.RemoveAll(staging)
-		return spec, trial, "", err
+		return spec, trial, err
 	}
-	return config.Server{ServerSpec: m.spec(filepath.Join(dir, name)), Permissions: m.Permissions}, trial, staging, nil
+	return config.Server{ServerSpec: m.spec(filepath.Join(s.Dir, name)), Permissions: m.Permissions}, trial, nil
 }
 
 func placeFolder(staging, final string) (finish func(ok bool), err error) {
@@ -671,4 +685,8 @@ func copyTree(src, dst string) error {
 		}
 		return nil
 	})
+}
+
+func notAName(name string) error {
+	return fmt.Errorf("%q can't name a plugin: lowercase letters, digits and dashes", name)
 }

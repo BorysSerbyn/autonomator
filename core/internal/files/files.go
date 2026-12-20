@@ -115,6 +115,13 @@ func (c *Cache) Put(path string, raw []byte) {
 	c.read = put(c.read, filepath.Clean(path), text{raw: raw, hash: Hash(raw)})
 }
 
+func (c *Cache) HoldFolder(dir string) {
+	names, _ := c.Files(dir)
+	for _, name := range names {
+		_, _ = c.Sum(filepath.Join(dir, name))
+	}
+}
+
 func (c *Cache) Holds(path string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

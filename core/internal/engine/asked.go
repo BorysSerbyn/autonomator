@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -105,7 +105,7 @@ type pluginAddAct struct {
 	Name, AccountOf string
 	Spec            pluginapi.ServerSpec
 	Perms           []string
-	Dir             string
+	Staged          string
 	Replace         bool
 }
 
@@ -119,20 +119,25 @@ func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, 
 	if x.AccountOf != "" {
 		return PluginAdded{}, set.AddAccount(x.Name, x.AccountOf)
 	}
-	server, trial, err := set.Add(ctx, x.Name, x.Spec, x.Perms, x.Dir, x.Replace, func() {
+	server, trial, err := set.Add(ctx, x.Name, x.Spec, x.Perms, x.Staged, x.Replace, func() {
 		fmt.Fprintf(log, "Trying %s: starting it, MCP handshake, listing its tools…\n", x.Name)
 	})
 	return PluginAdded{server, trial}, err
 }
 
 func (a *App) AddPlugin(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, log io.Writer) (PluginAdded, error) {
+	x := pluginAddAct{Name: name, Spec: spec, Perms: perms, Replace: replace}
 	if dir != "" {
-		var err error
-		if dir, err = filepath.Abs(dir); err != nil {
+		if err := a.stagingAllowed(); err != nil {
 			return PluginAdded{}, err
 		}
+		var err error
+		if x.Staged, err = a.Plugins.Stage(name, dir); err != nil {
+			return PluginAdded{}, err
+		}
+		defer func() { _ = os.RemoveAll(x.Staged) }()
 	}
-	return requested[PluginAdded](ctx, a, &pluginAddAct{Name: name, Spec: spec, Perms: perms, Dir: dir, Replace: replace}, log)
+	return requested[PluginAdded](ctx, a, &x, log)
 }
 
 func (a *App) AddAccount(ctx context.Context, name, of string) error {

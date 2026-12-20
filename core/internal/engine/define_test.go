@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func TestAWriteIsSeenAtOnceAndRefusedIfTheFileChangedSinceItWasRead(t *testing.T) {
@@ -38,5 +41,33 @@ func TestAWriteIsSeenAtOnceAndRefusedIfTheFileChangedSinceItWasRead(t *testing.T
 	}
 	if raw, _ := os.ReadFile(Streams.file(a, "keys")); !strings.Contains(string(raw), "poll") {
 		t.Fatalf("the person's change was overwritten:\n%s", raw)
+	}
+}
+
+func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
+	a := testApp(t)
+	src := t.TempDir()
+	writeExe(t, src, "watch", "true\n")
+	writeExe(t, src, "other", "true\n")
+	desc := filepath.Join(src, "stream.yaml")
+	writeFile(t, desc, "executable: ./watch\nmode: live\n")
+	if _, err := a.AddStream(context.Background(), "keys", desc, false); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, desc, "executable: ./other\nmode: live\n")
+	if _, err := a.AddStream(context.Background(), "keys", desc, true); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(Streams.file(a, "keys"))
+	var evs []occurrence.Observed
+	for _, path := range []string{filepath.Join(dir, "other"), filepath.Join(dir, "watch"), Streams.file(a, "keys")} {
+		evs = append(evs, occurrence.Observed{Type: "file.changed", Data: map[string]any{"path": path}})
+	}
+	if ms, err := noticeFiles(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(noticingFiles, occurrence.OnEvent, evs...)}); err != nil || len(ms) != 0 {
+		t.Fatalf("the app's own write came back as a change: %+v %v", ms, err)
+	}
+	writeExe(t, dir, "other", "false\n")
+	if ms, _ := noticeFiles(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(noticingFiles, occurrence.OnEvent, evs[0])}); len(ms) != 1 {
+		t.Fatal("a person's change to the copied executable went unnoticed")
 	}
 }

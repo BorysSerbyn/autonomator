@@ -495,7 +495,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 		}
 		x, err := promptOf(t, name, src)
 		if err == nil {
-			_, err = a.written(x, true, false)
+			_, err = a.written(x, "", true, false)
 		}
 		return err
 	}
