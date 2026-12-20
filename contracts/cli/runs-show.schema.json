@@ -408,6 +408,10 @@
     "unpriced": {
       "type": "string",
       "description": "Unpriced is the model a prompt's run used that has no price, so its cost isn't known."
+    },
+    "counted": {
+      "type": "boolean",
+      "description": "Counted is true for a run its rate counts: one the daemon let through\non its schedule or its events, or dropped for its rate or for the runs\nof it waiting already."
     }
   },
   "additionalProperties": false,

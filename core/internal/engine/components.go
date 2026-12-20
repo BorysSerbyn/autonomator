@@ -49,7 +49,14 @@ type Actuator struct{ component }
 func (c *Actuator) Key() string { return "actuator:" + c.Name() }
 func (*Actuator) Flow() Flow    { return actuating }
 
-type Reporter struct{ component }
+type Reporter struct {
+	component
+	every bool
+}
+
+func (r *Reporter) delivery() Delivery {
+	return Delivery{Staleness: dispatch.NeverStale, Batch: true, Newest: !r.every}
+}
 
 func (r *Reporter) Key() string { return "reporter:" + r.Name() }
 func (*Reporter) Flow() Flow    { return reporting }

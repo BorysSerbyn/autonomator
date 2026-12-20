@@ -45,7 +45,7 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 		owner   hookOwner
 		changes Changes
 	}{
-		{&Reporter{component{newHook("tells and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{&Reporter{component: component{newHook("tells and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
 		{&Sensor{component{newHook("senses and tells", onStream("s"), told)}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
 		{&Actuator{component{newHook("acts and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
 	} {

@@ -4,5 +4,4 @@ migrate*.go: a migration converts what was saved once, as the daemon starts
 graph.install: the installations, read as the daemon starts; phase 6 makes it the files changed sensor's mutations
 graph.reload: the sensor read the installations, which writes what it read; phase 6 makes it mutations
 graph.hold*: alwaysHeld, what the app holds whatever is installed, run as the installations are read; phase 6 makes it mutations
-automationAction.limiter: the rate cap's limiter, made as it's first asked; phase 5 has the cap count the runs' archive
 ExternalApp.claimed: an app's claims, made as they're first asked; phase 5 makes a claim a fact the loop writes

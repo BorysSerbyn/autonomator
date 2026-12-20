@@ -31,7 +31,7 @@ const rateWindow = time.Hour
 var componentRuns = archive.Keep[history.Entry]{Newest: 3}
 
 var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, As: func(e history.Entry) history.Entry {
-	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced}
+	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted}
 	if r := e.Result; r != nil {
 		kept.Result = &llm.Result{Backend: r.Backend, CostUSD: r.CostUSD}
 	}

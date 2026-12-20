@@ -340,6 +340,39 @@
       ],
       "description": "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left)."
     },
+    "RunStatusCaughtUp": {
+      "properties": {
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "done": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says how far it got, in words (\"Caught up 3 of 10; 1 failed\")."
+        },
+        "stopped": {
+          "type": "boolean",
+          "description": "Stopped is true for one stopped before it ran all it took (`stop`)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "startedAt",
+        "done",
+        "failed",
+        "left"
+      ]
+    },
     "RunStatusDrawn": {
       "properties": {
         "icon": {
@@ -466,6 +499,10 @@
         "catchingUp": {
           "$ref": "#/$defs/RunStatusCatchingUp",
           "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+        },
+        "caughtUp": {
+          "$ref": "#/$defs/RunStatusCaughtUp",
+          "description": "CaughtUp is how its latest catch-up ended, since the daemon started."
         },
         "enabled": {
           "type": "boolean"

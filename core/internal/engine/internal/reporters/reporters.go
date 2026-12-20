@@ -122,3 +122,27 @@ func missing(from, in []string) []string {
 	}
 	return out
 }
+
+func CaughtUp(was, is *runstatus.Status) []notifications.Notification {
+	var out []notifications.Notification
+	for _, e := range is.Entries {
+		c := e.CaughtUp
+		if c == nil {
+			continue
+		}
+		if w := was.Entry(e.Name).CaughtUp; w != nil && w.StartedAt.Equal(c.StartedAt) {
+			continue
+		}
+		taken := c.Done + c.Failed + c.Left
+		title := fmt.Sprintf("Caught up %d of %d", c.Done, taken)
+		if c.Stopped {
+			title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", c.Done, taken, c.Left)
+		}
+		if c.Failed > 0 {
+			title += fmt.Sprintf("; %d failed", c.Failed)
+		}
+		out = append(out, notifications.Notification{Source: notifications.SourceSystem, Title: e.Name + ": " + title,
+			Body: runstatus.GapCount(e.Gaps) + " gaps left.", Target: runstatus.Target{Hook: e.Name, Section: e.Section, Gaps: true}})
+	}
+	return out
+}

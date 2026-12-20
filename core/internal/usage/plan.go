@@ -74,7 +74,7 @@ func Refresh(path string, maxAge time.Duration, now time.Time, fetch func() ([]L
 		plan = p
 		last := p.TriedAt
 		if last != nil && now.Sub(*last) < maxAge {
-			return nil
+			return atomicfile.ErrUnchanged
 		}
 		p.TriedAt = &now
 		limits, err := fetch()

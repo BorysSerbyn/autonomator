@@ -55,13 +55,12 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	asked := time.Now()
 	catching := x.gaps.CatchingUp() != nil
 	if catching {
-		if err := p.a.graph.loop.apply(&caughtUp{Name: name}); err != nil {
+		if err := p.a.graph.loop.apply(&caughtUp{Name: name, Stopped: true}); err != nil {
 			return Stopped{}, err
 		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
-	p.disp.Stop(ctx, x.catchesUp.Name, ErrStopped)
 	waiting := p.drop(name, stoppedWhileWaiting) > 0
 	running := p.disp.Stop(ctx, name, ErrStopped)
 	if !waiting && !running && !catching {
@@ -87,21 +86,6 @@ func (p *pipeline) stopGrace(name string) time.Duration {
 }
 
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
-
-func (r *gapRun) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	a := d.live.app
-	x, err := a.Runnable(r.Name)
-	if err != nil {
-		return nil, err
-	}
-	occ, err := x.trigger.recall(a, r.Name, r.Gap)
-	if err != nil {
-		return nil, err
-	}
-	ask := newRunAsk(ctx, false, "", logWriter{r.Name})
-	d.pl.ask(x, occ, ask)
-	return ask.wait(ctx)
-}
 
 type act interface {
 	act(ctx context.Context, d *daemon, log io.Writer) (any, error)

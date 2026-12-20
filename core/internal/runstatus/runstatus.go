@@ -72,6 +72,11 @@ type CatchingUp struct {
 	Text      string    `json:"text,omitempty" desc:"Text says how far it got, in words (\"Caught up 3 of 10; 1 failed\")."`
 }
 
+type CaughtUp struct {
+	CatchingUp
+	Stopped bool "json:\"stopped,omitempty\" desc:\"Stopped is true for one stopped before it ran all it took (`stop`).\""
+}
+
 type Status struct {
 	SchemaVersion           int        `json:"schemaVersion"`
 	UpdatedAt               time.Time  `json:"updatedAt"`
@@ -238,6 +243,7 @@ type Ran struct {
 	Gaps       int         `json:"gaps,omitempty" desc:"Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them."`
 	OldestGap  *Gap        `json:"oldestGap,omitempty"`
 	CatchingUp *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
+	CaughtUp   *CaughtUp   `json:"caughtUp,omitempty" desc:"CaughtUp is how its latest catch-up ended, since the daemon started."`
 }
 
 type Entry struct {

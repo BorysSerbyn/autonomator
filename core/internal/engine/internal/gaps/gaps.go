@@ -101,7 +101,7 @@ func (l Log) Ended(run runstatus.Run) error {
 		e.Occurrence = run.Occurrence
 	}
 	if e.CatchUp != nil && occurrence.CatchesUp(run.Origin) {
-		e.CatchUp.Ran = true
+		e.CatchUp = &CatchUp{StartedAt: e.CatchUp.StartedAt, Ran: true}
 	}
 	if run.Outcome == runstatus.OutcomeSuccess {
 		e.Closed, e.Run = cmp.Or(run.FinishedAt, &run.StartedAt), run.ID

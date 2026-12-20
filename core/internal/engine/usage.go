@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -101,7 +102,14 @@ func readUsage(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) 
 		return nil, err
 	}
 	n, now := a.graph.backend(), time.Now()
-	readFor := fmt.Sprint(vals.String("llm.backend"), vals.Float("llm.usage-limit"), vals.Float("llm.budget.window-usd"), vals.Float("llm.budget.weekly-usd"))
+	var planned, spent time.Time
+	if info, err := os.Stat(a.Layout.PlanUsage()); err == nil {
+		planned = info.ModTime()
+	}
+	if ss := n.spending(); len(ss) > 0 {
+		spent = ss[len(ss)-1].StartedAt
+	}
+	readFor := fmt.Sprint(vals.String("llm.backend"), vals.Float("llm.usage-limit"), vals.Float("llm.budget.window-usd"), vals.Float("llm.budget.weekly-usd"), planned.UnixNano(), spent.UnixNano())
 	if !byHand(d) && !n.usage.Load().due(now, usageEvery, readFor) {
 		return nil, nil
 	}

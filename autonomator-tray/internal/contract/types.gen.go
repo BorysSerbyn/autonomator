@@ -508,6 +508,7 @@ type RunRecord struct {
 	Events        []Event           `json:"events,omitempty"`
 	EventsNotKept int               `json:"eventsNotKept,omitempty"`
 	Unpriced      string            `json:"unpriced,omitempty"`
+	Counted       bool              `json:"counted,omitempty"`
 }
 
 type RunStatus struct {
@@ -533,6 +534,11 @@ type RunStatusCatchingUp struct {
 	Failed    int       `json:"failed"`
 	Left      int       `json:"left"`
 	Text      string    `json:"text,omitempty"`
+}
+
+type RunStatusCaughtUp struct {
+	RunStatusCatchingUp
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 type RunStatusDrawn struct {
@@ -618,6 +624,7 @@ type RunStatusRan struct {
 	Gaps       int                  `json:"gaps,omitempty"`
 	OldestGap  *RunStatusGap        `json:"oldestGap,omitempty"`
 	CatchingUp *RunStatusCatchingUp `json:"catchingUp,omitempty"`
+	CaughtUp   *RunStatusCaughtUp   `json:"caughtUp,omitempty"`
 }
 
 type RunStatusReason struct {

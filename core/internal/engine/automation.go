@@ -236,7 +236,8 @@ type runContext struct {
 	events       []occurrence.Observed
 	x            *Automation
 	id           string
-	note         func(func(*runstatus.Run))
+	note         func(backend, sessionID string) error
+	submit       func(Changes) error
 	trustCommand said.Text
 }
 

@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -19,7 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type program struct{ d *hooks.Definition }
@@ -111,7 +112,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	}
 	if out != nil {
 		out.DryRun, out.Checksum = rc.dryRun, sum
-		out.Notified, out.NotifyProblems = p.notify(a, rc, out.NotifyLines)
+		out.Notified, out.NotifyProblems = p.notify(rc, out.NotifyLines)
 		res.Program, res.Note = out, out.Summary
 		res.Line = fmt.Sprintf("exit %d", out.ExitCode)
 		if out.Summary != "" {
@@ -129,14 +130,14 @@ type programNotice struct {
 	Acknowledge bool   `json:"acknowledge"`
 }
 
-func (p *program) notify(a *App, rc runContext, lines []string) (notified, problems []string) {
+func (p *program) notify(rc runContext, lines []string) (notified, problems []string) {
 	dropped := 0
 	for i, line := range lines {
 		var n programNotice
 		dec := json.NewDecoder(strings.NewReader(line))
 		dec.DisallowUnknownFields()
 		err := dec.Decode(&n)
-		if err == nil && rc.dryRun {
+		if err == nil {
 			err = notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge)
 		}
 		switch {
@@ -147,8 +148,9 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			_, err := a.addRunNotification(rc.x.Name(), rc.x.Section(), rc.id,
-				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now)
+			err := rc.submit(Changes{Notifications: []Notification{{Notification: notifications.Notification{
+				Source: notifications.SourceRun, Title: words.Clip(n.Title, words.LineCap), Body: words.Clip(n.Body, words.BodyCap), Urgent: n.Urgent, Acknowledge: n.Acknowledge,
+				Target: runstatus.Target{URL: n.URL}}}}})
 			if errors.Is(err, notifications.ErrRunLimit) {
 				dropped++
 				continue

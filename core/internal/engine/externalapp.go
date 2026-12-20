@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -127,7 +128,10 @@ func (a *App) openApp(ctx context.Context, name string) error {
 }
 
 func (a *App) startApp(ctx context.Context, d apps.Definition) error {
-	if running, err := a.graph.externalApp(d.Name()).checks.Check(ctx, d); err != nil || running {
+	e := a.graph.externalApp(d.Name())
+	e.opening.Lock()
+	defer e.opening.Unlock()
+	if running, err := e.checks.Check(ctx, d); err != nil || running {
 		return wrapApp(d.Name(), err)
 	}
 	if err := d.RunScript(ctx, d.Start, scriptTimeout); err != nil {
@@ -244,6 +248,7 @@ type ExternalApp struct {
 	openFailed atomic.Pointer[openFailure]
 	keeping    *Hook
 	claims     atomic.Pointer[apps.Claims]
+	opening    sync.Mutex
 	checks     apps.RunningChecks
 	installationState
 }
