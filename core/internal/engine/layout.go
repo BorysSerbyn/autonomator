@@ -37,6 +37,7 @@ func (l Layout) State() string { return l.in("state.json") }
 func (l Layout) Notifications() string { return l.in("notifications.json") }
 
 func (l Layout) History() string { return l.in("history") }
+func (l Layout) Spent() string   { return l.in("spent") }
 
 func (l Layout) MCPChanges() string { return l.in("mcp-changes.jsonl") }
 

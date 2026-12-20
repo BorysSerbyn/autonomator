@@ -12,18 +12,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-const (
-	utcStamp   = "2006-01-02T150405.999999999Z"
-	localStamp = "2006-01-02T150405"
-	ext        = ".json"
-)
+const ext = ".json"
 
 type file struct {
 	at   time.Time
@@ -33,16 +29,11 @@ type file struct {
 
 func order(a, b file) int { return cmp.Or(a.at.Compare(b.at), strings.Compare(a.id, b.id)) }
 
-func RunID(hook string, started time.Time) string { return idAt(hook, started.Truncate(time.Second)) }
-
-func idAt(hook string, at time.Time) string { return hook + "/" + at.UTC().Format(utcStamp) }
+func RunID(hook string, started time.Time) string { return hook + "/" + archive.Stamp(started) }
 
 func named(id string) (file, error) {
 	hook, name, _ := strings.Cut(id, "/")
-	at, err := time.Parse(utcStamp, name)
-	if err != nil {
-		at, err = time.ParseInLocation(localStamp, name, time.Local)
-	}
+	at, err := archive.Stamped(name)
 	if err != nil || !names.Valid(hook) {
 		return file{}, said.Errorf("run id %q: want <%s>/<started>, e.g. standup/2026-11-19T172022Z", id, said.NounOf(""))
 	}
@@ -94,36 +85,11 @@ func readDir(dir string) ([]fs.DirEntry, error) {
 	return entries, err
 }
 
-func Reserve(dir, hook string, started time.Time) (string, error) {
+func Runs(dir, hook string, keep archive.Keep[Entry]) (*archive.Archive[Entry], error) {
 	if !names.Valid(hook) {
-		return "", noneNamed(hook)
+		return archive.InMemory(keep), noneNamed(hook)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, hook), 0o700); err != nil {
-		return "", err
-	}
-	for at := started.Truncate(time.Second); ; at = at.Add(1) {
-		f, err := os.OpenFile(path(dir, idAt(hook, at)), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-		if err == nil {
-			return idAt(hook, at), f.Close()
-		}
-		if !errors.Is(err, fs.ErrExist) {
-			return "", err
-		}
-	}
-}
-
-func Save(dir string, e Entry) error {
-	var err error
-	if e.ID == "" {
-		e.ID, err = Reserve(dir, e.Hook, e.StartedAt)
-	} else if f, bad := named(e.ID); bad != nil || f.hook != e.Hook {
-		err = fmt.Errorf("%s isn't a run of %s", e.ID, e.Hook)
-	}
-	if err != nil {
-		return err
-	}
-	e.Events, e.EventsNotKept = newest(e.Events)
-	return atomicfile.WriteJSON(path(dir, e.ID), e)
+	return archive.Open(filepath.Join(dir, hook), keep)
 }
 
 var errNoRun = errors.New("no such run")
@@ -249,22 +215,21 @@ type Retention struct {
 	CatchUpFrom func(hook string) time.Time
 }
 
-func Prune(dir string, r Retention) error {
+func Pruned(dir string, r Retention) (map[string][]string, error) {
 	files, err := index(dir, "", time.Time{})
 	byHook := map[string][]file{}
 	for _, f := range files {
 		byHook[f.hook] = append(byHook[f.hook], f)
 	}
-	errs := []error{err}
+	drops := map[string][]string{}
 	for hook, files := range byHook {
 		window := r.CatchUpFrom(hook)
 		for i, f := range files {
 			if (f.at.Before(r.Before) || i < len(files)-r.Most) && (window.IsZero() || f.at.Before(window)) {
-				if err := os.Remove(path(dir, f.id)); !errors.Is(err, fs.ErrNotExist) {
-					errs = append(errs, err)
-				}
+				_, id, _ := strings.Cut(f.id, "/")
+				drops[hook] = append(drops[hook], id)
 			}
 		}
 	}
-	return errors.Join(errs...)
+	return drops, err
 }

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -392,4 +394,16 @@ func Notified(t *testing.T, a *engine.App, atLeast int) *notifications.File {
 			return f
 		}
 	}
+}
+
+func SaveRun(t testing.TB, a *engine.App, e history.Entry) string {
+	t.Helper()
+	runs, err := history.Runs(a.Layout.History(), e.Hook, archive.Keep[history.Entry]{})
+	if err == nil {
+		e, err = runs.Append(e)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e.ID
 }

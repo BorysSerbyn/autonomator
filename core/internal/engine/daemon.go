@@ -181,28 +181,25 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 }
 
 func (a *App) recordInterrupted() {
-	f, err := a.RunFacts()
-	if err != nil {
-		logf("run status: %v", err)
-		return
-	}
-	for name, r := range f.Hooks {
-		run, now := r.LastRun, time.Now()
-		if run == nil || run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
-			continue
+	for _, n := range installed[*automation](a.graph) {
+		for _, e := range n.hook.runs.Kept() {
+			run, now := e.Run, time.Now()
+			if run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
+				continue
+			}
+			run.Reason, run.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
+			if run.Outcome == runstatus.OutcomeQueued {
+				run.Reason = "interrupted: the daemon stopped while the run waited for its turn"
+			}
+			run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
+			logf("%s: %s", n.name, run.Reason)
+			run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
+			run.Occurrence = occurrence.Key(time.Time{})
+			if run.For != nil {
+				run.Occurrence = occurrence.Key(*run.For)
+			}
+			fileRun(a, history.Entry{Run: run}, nil)
 		}
-		run.Reason, run.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
-		if run.Outcome == runstatus.OutcomeQueued {
-			run.Reason = "interrupted: the daemon stopped while the run waited for its turn"
-		}
-		run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
-		logf("%s: %s", name, run.Reason)
-		run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
-		run.Hook, run.Occurrence = name, occurrence.Key(time.Time{})
-		if run.For != nil {
-			run.Occurrence = occurrence.Key(*run.For)
-		}
-		archive(a, history.Entry{Run: *run}, nil)
 	}
 }
 

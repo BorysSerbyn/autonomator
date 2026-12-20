@@ -2,11 +2,10 @@ package engine
 
 import (
 	"context"
-	"slices"
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -18,7 +17,7 @@ type backendNode struct {
 	kindless
 	reading atomic.Pointer[backendReading]
 	usage   atomic.Pointer[stamped[usage.Report]]
-	spent   atomic.Pointer[[]spend]
+	spent   atomic.Pointer[archive.Archive[spend]]
 }
 
 func (g *graph) backend() *backendNode {
@@ -88,40 +87,31 @@ func (n *backendNode) Problems() []problem.Problem {
 }
 
 type spend struct {
+	ID string `json:"id,omitempty"`
 	usage.Run
 	Backend string `json:"backend"`
 }
 
-func (n *backendNode) spending() []spend {
-	if held := n.spent.Load(); held != nil {
-		return *held
+func (s spend) Filed() (string, time.Time) { return s.ID, s.StartedAt }
+func (s spend) FiledAs(id string) spend    { s.ID = id; return s }
+
+var weekOfSpend = archive.Keep[spend]{Within: usage.Week}
+
+func (n *backendNode) define(g *graph) {
+	spent, err := archive.Open(g.app.Layout.Spent(), weekOfSpend)
+	if err != nil {
+		logf("the week's spend can't all be read: %v", err)
 	}
-	return nil
+	n.spent.Store(spent)
 }
 
-func (n *backendNode) spend(s spend) { n.setSpent(append(slices.Clone(n.spending()), s)) }
-
-func (n *backendNode) setSpent(runs []spend) {
-	from := time.Now().Add(-usage.Week)
-	runs = slices.DeleteFunc(runs, func(s spend) bool { return s.StartedAt.Before(from) })
-	n.spent.Store(&runs)
-}
-
-type savedBackend struct {
-	Spent []spend `json:"spent,omitempty"`
-}
-
-func (n *backendNode) saved() any {
-	if spent := n.spending(); len(spent) > 0 {
-		return savedBackend{Spent: spent}
+func (n *backendNode) spends() *archive.Archive[spend] {
+	if spent := n.spent.Load(); spent != nil {
+		return spent
 	}
-	return nil
+	return archive.InMemory(weekOfSpend)
 }
 
-func (n *backendNode) restore(s atomicfile.States, key string) error {
-	v, err := atomicfile.Load[savedBackend](s, key)
-	n.spent.Store(&v.Spent)
-	return err
-}
+func (n *backendNode) spending() []spend { return n.spends().Kept() }
 
 func (n *backendNode) Key() string { return n.Name() }

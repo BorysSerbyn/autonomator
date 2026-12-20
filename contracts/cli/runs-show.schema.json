@@ -404,6 +404,10 @@
     "eventsNotKept": {
       "type": "integer",
       "description": "EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."
+    },
+    "unpriced": {
+      "type": "string",
+      "description": "Unpriced is the model a prompt's run used that has no price, so its cost isn't known."
     }
   },
   "additionalProperties": false,

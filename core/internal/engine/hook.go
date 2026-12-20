@@ -4,8 +4,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -15,7 +18,7 @@ import (
 type Hook struct {
 	Name  string
 	parts atomic.Pointer[hookParts]
-	last  atomic.Pointer[runstatus.Run]
+	runs  *archive.Archive[history.Entry]
 }
 
 type hookParts struct {
@@ -23,8 +26,20 @@ type hookParts struct {
 	action  Action
 }
 
+const rateWindow = time.Hour
+
+var componentRuns = archive.Keep[history.Entry]{Newest: 3}
+
+var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, As: func(e history.Entry) history.Entry {
+	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced}
+	if r := e.Result; r != nil {
+		kept.Result = &llm.Result{Backend: r.Backend, CostUSD: r.CostUSD}
+	}
+	return kept
+}}
+
 func newHook(name string, t Trigger, action Action) *Hook {
-	h := &Hook{Name: name}
+	h := &Hook{Name: name, runs: archive.InMemory(componentRuns)}
 	h.swap(t, action)
 	return h
 }
@@ -80,7 +95,24 @@ type delivering interface {
 	delivery() Delivery
 }
 
-func (h *Hook) LastRun() *runstatus.Run { return h.last.Load() }
+func (h *Hook) LastRun() *runstatus.Run {
+	e, ok := h.runs.Newest(func(e history.Entry) bool { return !occurrence.CatchesUp(e.Origin) })
+	if !ok {
+		return nil
+	}
+	return &e.Run
+}
+
+func (h *Hook) file(e history.Entry) (history.Entry, error) {
+	e.Hook = h.Name
+	if open, ok := h.runs.Newest(func(o history.Entry) bool { return o.FinishedAt == nil && o.OccurrenceID == e.OccurrenceID }); ok && e.ID == "" && e.OccurrenceID != "" {
+		e.ID = open.ID
+	}
+	if e.ID == "" {
+		return h.runs.Append(e)
+	}
+	return e, h.runs.Change(e)
+}
 
 func (h *Hook) failed() bool {
 	run := h.LastRun()

@@ -129,3 +129,8 @@ func readApp(ctx context.Context, a *App, o *ExternalApp) (Mutation, error) {
 	}
 	return &appRead{Name: o.name, Running: running}, nil
 }
+
+func readDataFolder(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+	n := a.graph.dataFolder()
+	return []Mutation{foundOn(n, &n.reading, folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()})}, nil
+}

@@ -254,7 +254,7 @@ func TestRunsShowToolCalls(t *testing.T) {
 			{Tool: "slack_read_channel", Server: "slack", Args: map[string]any{"channel": "C1"}, Result: "latest: April 2", Truncated: true, ResultSize: 9000},
 			{Tool: "slack_send_message", Server: "slack", Args: map[string]any{"text": "hi"}, Write: true, Error: "not_in_channel"},
 		}}
-	_ = history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Hook: "scrum", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: res})
+	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "scrum", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: res})
 	out := ok(cli(t, a.Layout.Config(), "runs", "show", history.RunID("scrum", started)))(t)
 	for _, want := range []string{"tool calls (2):", "[clipped: 15 of 9000 bytes kept]", `2. slack_send_message [write] {"text":"hi"}`, "✗ not_in_channel"} {
 		if !strings.Contains(out, want) {
@@ -345,7 +345,7 @@ func TestMemories(t *testing.T) {
 func TestRunsShowOpensTheReportAndAnswersWithTheRun(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	started := time.Now().Add(-time.Minute)
-	_ = history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Hook: "scrum", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}})
+	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "scrum", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}})
 	var opened string
 	orig := browser.Open
 	browser.Open = func(target string) error { opened = target; return nil }

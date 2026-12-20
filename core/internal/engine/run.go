@@ -86,11 +86,11 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 	return ask.wait(context.Background())
 }
 
-func (a *App) hookRan(name string, occ occurrence.Actual) func(runstatus.Run) {
-	return func(run runstatus.Run) { writeStatus(a, name, forOccurrence(run, occ)) }
+func (a *App) hookRan(name string, occ occurrence.Actual) func(runstatus.Run) string {
+	return func(run runstatus.Run) string { return writeStatus(a, name, forOccurrence(run, occ)) }
 }
 
-func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(runstatus.Run)) (*RunResult, error) {
+func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(runstatus.Run) string) (*RunResult, error) {
 	called := time.Now()
 	occ := o.Occurrence
 	cfg, cfgErr := a.RunConfig(x)
@@ -116,10 +116,8 @@ func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(ru
 	started := time.Now()
 	id := history.RunID(x.Name(), started) + "-dry-run"
 	if !o.DryRun {
-		if id, err = history.Reserve(a.Layout.History(), x.Name(), started); err != nil {
-			return r.ended(ctx, started, nil, err)
-		}
-		r.live.ID = id
+		r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning})
+		id = r.live.ID
 	}
 	if !o.StaleAfter.IsZero() && started.After(o.StaleAfter) {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run", started.Format("15:04"))
@@ -135,7 +133,6 @@ func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(ru
 		}
 	}
 	defer sysenv.KeepAwake()()
-	r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning})
 	if cfgErr != nil {
 		return r.ended(ctx, started, nil, cfgErr)
 	}
@@ -173,7 +170,7 @@ type runRecord struct {
 	dryRun   bool
 	queuedAt *time.Time
 	live     runstatus.Run
-	note     func(runstatus.Run)
+	note     func(runstatus.Run) string
 }
 
 func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
@@ -183,14 +180,14 @@ func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
 }
 
 func (r *runRecord) record(run runstatus.Run) {
-	if !r.dryRun && !r.occ.CatchesUp() {
-		r.note(r.withLive(run))
+	if !r.dryRun {
+		r.live.ID = r.note(r.withLive(run))
 	}
 }
 
 func (r *runRecord) finish(run runstatus.Run, res *RunResult) {
 	if !r.dryRun {
-		archive(r.a, history.Entry{Run: forOccurrence(r.withLive(run), r.occ), Events: r.occ.Observed()}, res)
+		fileRun(r.a, history.Entry{Run: forOccurrence(r.withLive(run), r.occ), Events: r.occ.Observed()}, res)
 	}
 }
 
@@ -220,34 +217,22 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 	if _, err := a.Runnable(occ.Hook()); err == nil {
-		archive(a, history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}, nil)
+		fileRun(a, history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}, nil)
 	}
 }
 
-func (a *App) Archive(e history.Entry) { archive(a, e, nil) }
+func (a *App) Archive(e history.Entry) { fileRun(a, e, nil) }
 
-func archive(a *App, e history.Entry, res *RunResult) {
-	var err error
-	if e.ID == "" {
-		e.ID, err = history.Reserve(a.Layout.History(), e.Hook, e.StartedAt)
-	}
-	run := e.Run
+func fileRun(a *App, e history.Entry, res *RunResult) {
 	if res != nil {
 		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
 	}
-	if err == nil {
-		err = history.Save(a.Layout.History(), e)
-	}
-	ended := &ranEnded{Run: run}
-	if err != nil {
-		logf("%s: could not save run history: %v", run.Hook, err)
-		ended.HistoryUnsaved = err.Error()
-	}
-	if r := e.Result; r != nil && r.CostUSD > 0 {
-		ended.Spend = &spend{Run: usage.Run{StartedAt: run.StartedAt, CostUSD: r.CostUSD}, Backend: cmp.Or(r.Backend, run.Backend)}
-	}
+	ended := &ranEnded{Entry: e}
 	if r := e.Result; r != nil {
-		ended.Unpriced = r.Unpriced()
+		ended.Entry.Unpriced = r.Unpriced()
+		if r.CostUSD > 0 {
+			ended.Spend = &spend{Run: usage.Run{StartedAt: e.StartedAt, CostUSD: r.CostUSD}, Backend: cmp.Or(r.Backend, e.Backend)}
+		}
 	}
 	if err := a.change(ended); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
@@ -268,10 +253,12 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 	return run
 }
 
-func writeStatus(a *App, name string, run runstatus.Run) {
-	if err := a.change(&ranRun{Name: name, Run: run}); err != nil {
+func writeStatus(a *App, name string, run runstatus.Run) string {
+	c := &ranRun{Name: name, Entry: history.Entry{Run: run}}
+	if err := a.change(c); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
+	return c.Entry.ID
 }
 
 func overBudget(ctx context.Context, a *App, occ occurrence.Actual, log io.Writer, now time.Time) (string, error) {
@@ -289,44 +276,40 @@ func overBudget(ctx context.Context, a *App, occ occurrence.Actual, log io.Write
 }
 
 type ranEnded struct {
-	Run            runstatus.Run
-	Spend          *spend
-	Unpriced       string
-	HistoryUnsaved string
+	Entry history.Entry
+	Spend *spend
 }
 
 func (c *ranEnded) apply(g *graph) error {
-	g.runHistory().unsaved.Store(&c.HistoryUnsaved)
+	var spent error
 	if c.Spend != nil {
-		g.backend().spend(*c.Spend)
+		_, spent = g.backend().spends().Append(*c.Spend)
 	}
-	n, err := g.automationNamed(c.Run.Hook)
+	n, err := g.automationNamed(c.Entry.Hook)
 	if err != nil {
 		return err
 	}
-	if c.Unpriced != "" || c.Spend != nil {
-		n.unpriced.Store(&c.Unpriced)
-	}
-	if !occurrence.CatchesUp(c.Run.Origin) {
-		n.hook.last.Store(&c.Run)
-	}
-	n.changeGaps(func(open *gaps.Open) { open.Ran(c.Run) })
+	c.Entry, err = n.hook.file(c.Entry)
+	g.dataFolder().filed(c.Entry.Hook, errors.Join(err, spent))
+	n.changeGaps(func(open *gaps.Open) { open.Ran(c.Entry.Run) })
 	return nil
 }
 
 type ranRun struct {
-	Name string
-	Run  runstatus.Run
+	Name  string
+	Entry history.Entry
 }
 
 func (c *ranRun) apply(g *graph) error {
 	h, err := g.hookNamed(c.Name)
-	if err == nil {
-		h.last.Store(&c.Run)
+	if err != nil {
+		return err
 	}
-	return err
+	c.Entry, err = h.file(c.Entry)
+	g.dataFolder().filed(c.Name, err)
+	return nil
 }
 
 func (a *App) Ran(name string, run runstatus.Run) error {
-	return a.change(&ranRun{Name: name, Run: run})
+	return a.change(&ranRun{Name: name, Entry: history.Entry{Run: run}})
 }

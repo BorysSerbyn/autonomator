@@ -1,0 +1,67 @@
+package engine
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+)
+
+func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+	pruned := []Mutation{&notificationsPruned{At: time.Now()}}
+	vals, err := a.Settings()
+	if err != nil {
+		return pruned, err
+	}
+	now := time.Now()
+	drops, err := history.Pruned(a.Layout.History(), history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"),
+		CatchUpFrom: func(hook string) time.Time {
+			x, err := a.Runnable(hook)
+			if err != nil {
+				return time.Time{}
+			}
+			c, err := a.RunConfig(x)
+			if err != nil || c.gapWindow() == 0 {
+				return time.Time{}
+			}
+			return now.Add(-c.gapWindow())
+		}})
+	if len(drops) > 0 {
+		pruned = append(pruned, &runsDropped{Drops: drops})
+	}
+	spent, listed := a.graph.backend().spends().Listed()
+	var old []string
+	for _, s := range spent {
+		if now.Sub(s.At) > usage.Week {
+			old = append(old, s.ID)
+		}
+	}
+	if len(old) > 0 {
+		pruned = append(pruned, &spendDropped{IDs: old})
+	}
+	return pruned, errors.Join(err, listed)
+}
+
+type spendDropped struct{ IDs []string }
+
+func (c *spendDropped) apply(g *graph) error { return g.backend().spends().Drop(c.IDs...) }
+
+type runsDropped struct{ Drops map[string][]string }
+
+func (c *runsDropped) apply(g *graph) error {
+	var errs []error
+	for hook, ids := range c.Drops {
+		n, err := g.automationNamed(hook)
+		if err == nil {
+			errs = append(errs, n.hook.runs.Drop(ids...))
+			continue
+		}
+		runs, err := history.Runs(g.app.Layout.History(), hook, archive.Keep[history.Entry]{})
+		errs = append(errs, err, runs.Drop(ids...))
+	}
+	return errors.Join(errs...)
+}

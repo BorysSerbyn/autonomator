@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
@@ -122,10 +123,6 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 	}
 	writeUntrusted(t, a, "open-meet", "")
 	a = a.asIfEarlier(t)
-	f, _ := a.RunFacts()
-	if ran := f.Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" {
-		t.Errorf("run facts: %+v", f)
-	}
 	for _, gone := range []string{"red.json", "run-status.json", "run-facts.json"} {
 		if _, err := os.Stat(a.Layout.in(gone)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s is still there: %v", gone, err)
@@ -136,7 +133,7 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 func TestACommandLeavesTheOldStateFilesForTheDaemon(t *testing.T) {
 	a := testApp(t)
 	writeUntrusted(t, a, "open-meet", "")
-	facts := `{"hooks": {"open-meet": {"lastRun": {"id": "r1", "startedAt": "2026-12-01T09:00:00Z", "outcome": "failed"}}}}`
+	facts := `{"hooks": {"open-meet": {"catchingUp": {"startedAt": "2026-12-01T09:00:00Z"}}}}`
 	if err := os.WriteFile(a.Layout.RunFacts(), []byte(facts), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -149,11 +146,11 @@ func TestACommandLeavesTheOldStateFilesForTheDaemon(t *testing.T) {
 	if !exists(a.Layout.RunFacts()) {
 		t.Fatal("a command moved run-facts.json")
 	}
-	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.LastRun != nil {
+	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.CatchingUp != nil {
 		t.Fatalf("a command wrote the daemon's state: %+v", ran)
 	}
 	restarted(a)
-	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.LastRun == nil || ran.LastRun.ID != "r1" {
+	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.CatchingUp == nil {
 		t.Errorf("not moved as the daemon loaded: %+v", ran)
 	}
 	if exists(a.Layout.RunFacts()) {
@@ -660,7 +657,8 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 func TestTheWeeksSpendIsReadFromHistoryOnce(t *testing.T) {
 	a := testApp(t)
 	started := time.Now().Add(-time.Hour)
-	if err := history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{ID: history.RunID("r", started), Hook: "r", StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}}); err != nil {
+	runs, _ := history.Runs(a.Layout.History(), "r", archive.Keep[history.Entry]{})
+	if _, err := runs.Append(history.Entry{Run: runstatus.Run{Hook: "r", StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "api", CostUSD: 2}}); err != nil {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)

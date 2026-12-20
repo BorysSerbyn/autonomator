@@ -17,8 +17,6 @@ import (
 
 const LoopFactor = 3
 
-const rateWindow = time.Hour
-
 const awakePoll = 15 * time.Second
 
 func (r *automationAction) hears(ev occurrence.Observed) bool {

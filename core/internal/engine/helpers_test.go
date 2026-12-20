@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -54,7 +55,7 @@ func ok[T any](v T, err error) func(testing.TB) T {
 
 func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	t.Helper()
-	if err := a.change(&ranRun{Name: name, Run: run}); err != nil {
+	if err := a.change(&ranRun{Name: name, Entry: history.Entry{Run: run}}); err != nil {
 		t.Fatal(err)
 	}
 }
