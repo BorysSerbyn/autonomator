@@ -54,7 +54,9 @@ func (a *App) settingsWith(defs []settings.Setting) settings.Store {
 }
 
 func (a *App) savedSettings() (map[string]any, error) {
-	return once(a, "saved settings", settings.Store{Path: a.Layout.Config(), Read: a.readFile}.Saved)
+	return once(a, "saved settings", func() (map[string]any, error) {
+		return files.Parsed(a.files, a.Layout.Config(), "saved settings", settings.Store{Path: a.Layout.Config(), Read: a.readFile}.Saved)
+	})
 }
 
 func (a *App) remotes() map[string]config.RemoteCore {
