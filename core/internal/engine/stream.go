@@ -98,7 +98,7 @@ func (s *streamStore) write(a *App, x Installation, staged string) (string, []st
 	return writeFolder(a, s.place, x.Name(), x.(*stream).Definition, streams.Write, staged)
 }
 
-func (s *streamStore) remove(a *App, name string) (string, error) {
+func (s *streamStore) remove(a *App, name string) (string, []string, error) {
 	return removeFolder(a, s.place, name, streams.Delete)
 }
 

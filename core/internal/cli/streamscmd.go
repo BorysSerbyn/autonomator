@@ -194,7 +194,7 @@ func newStreamsDeleteCmd() *cobra.Command {
 		Use:   "delete <stream>",
 		Short: "Delete a stream: its copy, settings, trust, secrets and state (the " + edge.EventNouns + " listening to it stay)",
 		Args:  cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			d, err := a.Delete(engine.Streams, name)
 			if err != nil {
@@ -235,7 +235,7 @@ func newStreamsTrustCmd() *cobra.Command {
 			"trusted it, then asks. Another executable or a changed description file takes the trust away. The " + edge.EventNouns + " that " +
 			"listen to it need trusting of their own.",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := a.Installation(engine.Streams, args[0])
 			if err != nil {
 				return err

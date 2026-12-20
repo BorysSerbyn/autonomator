@@ -117,10 +117,13 @@ func TestWithTheDaemonDownAChangeSaysSoAndChangesNothing(t *testing.T) {
 		{"streams", "add", "keys", "--from", stream},
 		{"hooks", "add", "on-key", "--from", program},
 		{"routines", "create", "brief", "--source", "---\nautonomator.outcome: {done: d, nothingToDo: []}\n---\nGo.\n"},
+		{"settings", "set", "llm.backend", "api"},
+		{"plugins", "add", "notes", "--command", "/bin/true"},
+		{"streams", "delete", "keys"},
 	} {
 		cliFails(t, cfg, "the daemon isn't running", args...)
 	}
-	for _, dir := range []string{"automations", "streams"} {
+	for _, dir := range []string{"automations", "streams", "config.yaml"} {
 		if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), dir)); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("a change was written with the daemon down: %s %v", dir, err)
 		}

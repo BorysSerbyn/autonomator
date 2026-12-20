@@ -261,7 +261,7 @@ func newClockDeleteCmd(g group) *cobra.Command {
 		Short: "Delete an " + edge.Noun + ": its file, settings, trust, secrets and memories",
 		Long:  "Deletes an " + edge.Noun + ": its file, settings, trust, secrets and memories. Its run history, and a program's data folder, are kept.",
 		Args:  cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := g.find(a, args[0])
 			if err != nil {
 				return err

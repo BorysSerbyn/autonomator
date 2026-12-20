@@ -49,6 +49,7 @@ func TestUpdateFallsBackToSource(t *testing.T) {
 	git(origin, "clone", "-q", origin, clone)
 
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "settings", "set", "update.source-dir", clone)
 	out, err := cli(t, cfg, "update", "--check", "--json")
 	var res engine.UpdateOutput

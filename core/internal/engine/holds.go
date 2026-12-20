@@ -114,10 +114,6 @@ func heldText(name string, by []string) string {
 	return name + " held closed by " + strings.Join(by, ", ")
 }
 
-func (a *App) forgetHolds(name string) error {
-	return a.change(&appClosed{Name: name})
-}
-
 type closedApp struct {
 	WasRunning bool `json:"wasRunning"`
 }

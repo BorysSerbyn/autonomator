@@ -75,6 +75,7 @@ func TestTemplatesInstall(t *testing.T) {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
+	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "api")
 	if _, err := cli(t, cfg, "templates", "install", "personal/sweep"); err == nil ||
 		!strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is api") {

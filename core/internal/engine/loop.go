@@ -82,6 +82,12 @@ func (l *loop) changed(ctx context.Context) error {
 	return nil
 }
 
+type filesWrite interface{ writesFiles() }
+
+type answeredAfter interface {
+	followUp(ctx context.Context, g *graph) error
+}
+
 func (l *loop) heldAgain(ctx context.Context) error {
 	l.mu.Lock()
 	holds := l.holds
@@ -101,7 +107,17 @@ func (l *loop) onEachChange(after func(changed []string, same bool), told, holds
 func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {
 	switch x := x.(type) {
 	case Mutation:
-		return nil, l.apply(x)
+		err := l.apply(x)
+		if _, ok := x.(filesWrite); ok && err == nil {
+			err = l.heldAgain(ctx)
+		}
+		if f, ok := x.(answeredAfter); ok && err == nil {
+			err = f.followUp(ctx, l.g)
+		}
+		if r, ok := x.(resulting); ok {
+			return r.result(err)
+		}
+		return nil, err
 	case question:
 		return x.answer(ctx, l.g)
 	}

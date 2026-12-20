@@ -38,7 +38,7 @@ func newTrustCmd(g group) *cobra.Command {
 		Example: "  " + product.Command + " " + edge.Tree + " trust digest --check --json   # review only\n" +
 			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume    # trust it and turn it on",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := g.find(a, args[0])
 			if err != nil {
 				return err

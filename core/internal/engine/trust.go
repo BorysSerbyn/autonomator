@@ -18,8 +18,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
-	return a.change(&forgotten{Name: d.name})
+var forgetTrust = forgetter{left: "but not its trust", forget: func(g *graph, d deletion) error {
+	return (&forgotten{Name: d.name}).apply(g)
 }}
 
 func (a *App) Trust(x Installation) error {

@@ -153,7 +153,7 @@ func newAppsDeleteCmd() *cobra.Command {
 		Use:   "delete <app>",
 		Short: "Delete an app: its copy and trust",
 		Args:  cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			d, err := a.Delete(engine.Apps, args[0])
 			if err != nil {
 				return err
@@ -173,7 +173,7 @@ func newAppsTrustCmd() *cobra.Command {
 		Long: "Shows its running, start and stop scripts (their checksums) and what changed since you last " +
 			"trusted it, then asks. Another script or a changed app.yaml takes the trust away.",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := a.Installation(engine.Apps, args[0])
 			if err != nil {
 				return err

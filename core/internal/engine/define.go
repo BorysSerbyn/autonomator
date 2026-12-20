@@ -35,7 +35,6 @@ func (a *App) define(ctx context.Context, s Store, name, from, text string, repl
 			return Defined{}, err
 		}
 	}
-	defer a.files.DropAll()
 	return requested[Defined](ctx, a, &x, io.Discard)
 }
 

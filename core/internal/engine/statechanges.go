@@ -41,6 +41,10 @@ func (a *App) request(ctx context.Context, x any, log io.Writer) (json.RawMessag
 	return a.askFor(ctx, askDaemon, map[string]any{"kind": kindOf(x), "fields": json.RawMessage(fields)}, log)
 }
 
+type resulting interface {
+	result(err error) (any, error)
+}
+
 type question interface {
 	answer(ctx context.Context, g *graph) (any, error)
 }
@@ -61,6 +65,9 @@ func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, err
 			v = out.(T)
 		}
 		return v, err
+	}
+	if _, asks := x.(question); !asks {
+		defer a.files.DropAll()
 	}
 	raw, err := a.request(ctx, x, log)
 	if err != nil {

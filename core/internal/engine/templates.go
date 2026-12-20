@@ -251,7 +251,8 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 func (a *App) uninstall(added []Added) {
 	for _, x := range added {
 		if s := a.storeHaving(x.Name); s != nil {
-			_, _ = s.remove(a, x.Name)
+			_, touched, _ := s.remove(a, x.Name)
+			a.files.Drop(touched...)
 		}
 	}
 }

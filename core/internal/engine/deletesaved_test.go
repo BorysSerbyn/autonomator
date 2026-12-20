@@ -10,11 +10,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
-func TestDeleteStopsWhereItsTrustCantBeForgotten(t *testing.T) {
+func TestADeleteWhoseStateCantBeSavedSaysWhatItDeleted(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
-	if _, err := a.Memories().Add("standup", "a note"); err != nil {
-		t.Fatal(err)
-	}
 	x, err := a.InstalledAutomation("standup")
 	if err != nil {
 		t.Fatal(err)
@@ -25,17 +22,14 @@ func TestDeleteStopsWhereItsTrustCantBeForgotten(t *testing.T) {
 	if err := errors.Join(os.Remove(a.Layout.State()), os.Mkdir(a.Layout.State(), 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	d, err := a.Delete(engine.Hooks, "standup")
-	if err == nil || !strings.HasPrefix(err.Error(), "deleted "+d.Path+", but not its trust: ") {
-		t.Fatalf("%+v %v", d, err)
+	_, err = a.Delete(engine.Hooks, "standup")
+	if err == nil || !strings.HasPrefix(err.Error(), "deleted "+x.Path()+", but what it changed isn't saved: ") {
+		t.Fatalf("%v", err)
 	}
-	if _, err := os.Stat(d.Path); !os.IsNotExist(err) {
+	if _, err := os.Stat(x.Path()); !os.IsNotExist(err) {
 		t.Fatalf("its file: %v", err)
 	}
 	if cfg, _ := os.ReadFile(a.Layout.Config()); strings.Contains(string(cfg), "standup") {
 		t.Fatalf("its settings stayed: %s", cfg)
-	}
-	if ms, _ := a.Memories().List("standup"); len(ms) != 1 {
-		t.Fatalf("its memories went before its trust: %+v", ms)
 	}
 }

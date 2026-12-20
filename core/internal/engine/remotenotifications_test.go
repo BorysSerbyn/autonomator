@@ -3,6 +3,8 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+
 	"slices"
 	"strings"
 	"testing"
@@ -107,7 +109,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if n, _ := ok(there.Notifications())(t).Get(second.ID); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")
 	}
-	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
+	if _, err := config.RemoveRemote(here.Layout.Config(), "homelab"); err != nil {
 		t.Fatal(err)
 	}
 	setRemote(t, here, "me@homelab")

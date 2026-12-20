@@ -170,13 +170,25 @@ func (n *automation) file(g *graph, occ occurrence.Actual, e history.Entry) hist
 }
 
 func (a *App) SetEnabled(x Installation, on bool) error {
-	if err := a.setEnabled(x.Section(), x.Name(), x.Settings(), on); err != nil {
+	return a.change(&turnedOn{Name: x.Name(), On: on})
+}
+
+type turnedOn struct {
+	configChange
+	Name string
+	On   bool
+}
+
+func (c *turnedOn) apply(g *graph) error {
+	a := g.app
+	x, err := a.findInstallation(c.Name)
+	if err != nil {
 		return err
 	}
-	if err := a.change(&pausedPastRate{Name: x.Name()}); !errors.Is(err, errDaemonDown) {
+	if err := a.configWritten(func() error { return a.setEnabled(x.Section(), x.Name(), x.Settings(), c.On) }); err != nil {
 		return err
 	}
-	return nil
+	return (&pausedPastRate{Name: c.Name}).apply(g)
 }
 
 type pausedPastRate struct {

@@ -33,14 +33,6 @@ func (f SettingsFile) Get(key string) (settings.State, []installation.Broken, er
 	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Get(key) })
 }
 
-func (f SettingsFile) Set(key, value string) (settings.State, []installation.Broken, error) {
-	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Set(key, value) })
-}
-
-func (f SettingsFile) Reset(key string) (settings.State, []installation.Broken, error) {
-	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Reset(key) })
-}
-
 func (f SettingsFile) keyed(do func(settings.Store) (settings.State, error)) (settings.State, []installation.Broken, error) {
 	st, _, skipped, err := f.layout.settingsStore()
 	if err != nil {
@@ -50,10 +42,46 @@ func (f SettingsFile) keyed(do func(settings.Store) (settings.State, error)) (se
 	return s, skipped, err
 }
 
-func (a *App) SetSetting(key, value string) (settings.State, error) {
-	defer a.Reread()
-	return settings.Store{Path: a.Layout.Config()}.Set(key, value)
+type SettingChange struct {
+	State   settings.State `json:"state"`
+	Skipped []string       `json:"skipped,omitempty"`
 }
+
+type settingChanged struct {
+	configChange
+	Key, Value string
+	Reset      bool
+	done       SettingChange
+}
+
+func (a *App) ChangeSetting(key, value string, reset bool) (SettingChange, error) {
+	return answered[SettingChange](a, &settingChanged{Key: key, Value: value, Reset: reset})
+}
+
+func (a *App) SetSetting(key, value string) (settings.State, error) {
+	c, err := a.ChangeSetting(key, value, false)
+	return c.State, err
+}
+
+func (c *settingChanged) apply(g *graph) error {
+	return g.app.configWritten(func() error {
+		st, _, skipped, err := g.app.Layout.settingsStore()
+		for _, b := range skipped {
+			c.done.Skipped = append(c.done.Skipped, b.Error())
+		}
+		if err != nil {
+			return err
+		}
+		if c.Reset {
+			c.done.State, err = st.Reset(c.Key)
+		} else {
+			c.done.State, err = st.Set(c.Key, c.Value)
+		}
+		return err
+	})
+}
+
+func (c *settingChanged) result(err error) (any, error) { return c.done, err }
 
 func (a *App) BackendChosen() (bool, error) {
 	st, err := settings.Store{Path: a.Layout.Config()}.Get("llm.backend")
