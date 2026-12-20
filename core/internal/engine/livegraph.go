@@ -33,6 +33,7 @@ type loop struct {
 	afterChange func(changed []string, same bool)
 	told        func(ctx context.Context) error
 	rereads     func() error
+	holds       func(ctx context.Context) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
 

@@ -148,12 +148,12 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			" streams trust <stream>`), and only while a " + edge.EventNoun + " that's on listens to it. Only you add a stream, from a terminal.",
 		Example: "  " + product.Command + " streams add calendar --from ./calendar/stream.yaml",
 		Args:    cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
 				return errors.New("a stream is added from its description file's path (--from <path>/" + streams.File + "), in a terminal")
 			}
-			w, err := a.AddStream(name, from, update)
+			w, err := a.AddStream(cmd.Context(), name, from, update)
 			if err != nil {
 				return err
 			}

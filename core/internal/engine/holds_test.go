@@ -40,7 +40,7 @@ func photosApp(t *testing.T, a *App) photos {
 	if err := os.WriteFile(desc, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.AddExternalApp("photos", desc, false); err != nil {
+	if _, err := a.AddExternalApp(context.Background(), "photos", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()

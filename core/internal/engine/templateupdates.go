@@ -480,7 +480,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 	defer func() { _ = os.RemoveAll(tmp) }()
 	desc, err := t.Stage(ctx, rec.Values, tmp, log)
 	if err == nil {
-		_, err = formStore(t).add(a, name, desc, true)
+		_, err = a.define(ctx, formStore(t), name, desc, "", true)
 	}
 	return err
 }

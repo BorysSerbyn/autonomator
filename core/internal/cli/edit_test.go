@@ -153,8 +153,8 @@ func withNotesServer(t *testing.T, cfg string) {
 
 func TestRoutineCreateAndDelete(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.Daemon(t, cfg)
 	withNotesServer(t, cfg)
+	enginetest.Daemon(t, cfg)
 	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\n---\nhi {{> memories}}\n"
 	var wg sync.WaitGroup
 	wins := make(chan bool, 8)

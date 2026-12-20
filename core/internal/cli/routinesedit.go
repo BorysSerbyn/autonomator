@@ -137,7 +137,7 @@ func newClockCreateCmd() *cobra.Command {
 		Example: "  " + product.Command + " " + edge.Tree + " create standup --from ./standup.prompt\n" +
 			"  " + product.Command + " " + edge.Tree + " create backup --from ./backup/" + automations.ProgramFile,
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			program, err := isProgram(src, kind)
 			if err != nil {
 				return err
@@ -215,7 +215,7 @@ func newClockUpdateCmd(g group) *cobra.Command {
 			"`" + edge.Tree + " create` takes it: a program's executable is copied again. How to write one: `" + product.Command +
 			" guide " + edge.Tree + "`.",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			var err error
 			var warning said.Text

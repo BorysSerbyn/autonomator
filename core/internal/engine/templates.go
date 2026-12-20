@@ -297,6 +297,6 @@ func (a *App) installFolder(ctx context.Context, t templates.Template, name stri
 	if err != nil {
 		return Added{}, err
 	}
-	path, err := formStore(t).add(a, name, desc, false)
-	return Added{Kind: t.Kind, Name: name, Path: path}, err
+	d, err := a.define(ctx, formStore(t), name, desc, "", false)
+	return Added{Kind: t.Kind, Name: name, Path: d.Path}, err
 }

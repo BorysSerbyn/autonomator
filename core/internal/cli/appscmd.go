@@ -120,12 +120,12 @@ func newAppsAddCmd(update bool) *cobra.Command {
 			" apps trust <app>`). Only you add an app, from a terminal.",
 		Example: "  " + product.Command + " apps add photos --from ./photos/app.yaml",
 		Args:    cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
 				return errors.New("an app is added from its description file's path (--from <path>/" + apps.File + "), in a terminal")
 			}
-			path, err := a.AddExternalApp(name, from, update)
+			path, err := a.AddExternalApp(cmd.Context(), name, from, update)
 			if err != nil {
 				return err
 			}

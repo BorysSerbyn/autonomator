@@ -42,7 +42,7 @@ func judgingOnChange(t *testing.T, a *App) {
 		for _, r := range installed[*Reporter](g) {
 			_, _ = g.runOwn(context.Background(), r, r.hook, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)})
 		}
-	}, nil, nil)
+	}, nil, a.graph.holdAgain, nil)
 }
 
 func signInsRead(a *App) {
