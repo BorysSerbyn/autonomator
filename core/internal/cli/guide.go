@@ -17,8 +17,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
@@ -293,9 +293,9 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	case "triggerFields":
 		return fieldsTable(id, automations.TriggerFields), nil
 	case "streamFields":
-		return fieldsTable(id, store.StreamFields), nil
+		return fieldsTable(id, streams.Fields), nil
 	case "appFields":
-		return fieldsTable(id, store.AppFields), nil
+		return fieldsTable(id, apps.Fields), nil
 	case "eventSettings":
 		return settingsTable(id, settings.EventFields), nil
 	case "permissions":
@@ -340,7 +340,7 @@ func fieldDefault(f settings.Field) string {
 func fieldsTable(id string, fields []programs.Field) GuideTable {
 	t := GuideTable{ID: id, Columns: []string{"Key", "Type", "Meaning"}}
 	for _, f := range fields {
-		t.Rows = append(t.Rows, []string{f.Name, f.Type, f.Description})
+		t.Rows = append(t.Rows, []string{f.Name, f.Type, edge.Fill(f.Description)})
 	}
 	return t
 }

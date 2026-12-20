@@ -8,7 +8,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 
 	"github.com/spf13/cobra"
 
@@ -153,7 +152,7 @@ func newTemplatesOverrideCmd() *cobra.Command {
 					return err
 				}
 			}
-			done, err := a.OverrideFromTemplates(cmd.Context(), store.Writers(), names, cmd.ErrOrStderr())
+			done, err := a.OverrideFromTemplates(cmd.Context(), names, cmd.ErrOrStderr())
 			out := OverrideOutput{Overridden: done}
 			if out.Overridden == nil {
 				out.Overridden = []engine.Overridden{}

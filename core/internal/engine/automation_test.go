@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/dotprompt/go/dotprompt"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -190,7 +189,7 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 	if why := a.NameTaken("backup"); why.String() != `a routine named "backup" already exists` {
 		t.Fatalf("taken: %q", why)
 	}
-	d, err := a.Delete(store.Writers(), engine.Hooks, "backup")
+	d, err := a.Delete(engine.Hooks, "backup")
 	if err != nil || !strings.HasPrefix(d.Text.String(), "Deleted the program backup ") {
 		t.Fatalf("%+v %v", d, err)
 	}
@@ -214,5 +213,15 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 	}
 	if _, err := a.ReviewTrust(x); err == nil {
 		t.Fatal("reviewed a routine whose settings are broken")
+	}
+}
+
+func TestAPromptNeedsAnOutcomeContractToBeAdded(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	if _, _, err := a.CreatePrompt(context.Background(), "bare", "bare.prompt", "---\nautonomator.on: {stream: inbox}\n---\nGo.\n", false); err == nil || !strings.Contains(err.Error(), "outcome") {
+		t.Fatalf("added a prompt without a contract: %v", err)
+	}
+	if a.NameTaken("bare").String() != "" {
+		t.Fatal("a refused prompt was written")
 	}
 }

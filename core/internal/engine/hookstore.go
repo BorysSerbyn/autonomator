@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
 type hookStore struct{ place }
@@ -78,11 +77,14 @@ func (s *hookStore) hash(a *App, name string) (string, error) {
 	return dirHash(filepath.Dir(path))
 }
 
-func (s *hookStore) writer(w userfiles.Writers) userfiles.Writer { return w.Hooks }
-
-func (s *hookStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
-	path, _, err := a.Add(context.Background(), w, name, from, replace)
+func (s *hookStore) add(a *App, name, from string, replace bool) (string, error) {
+	path, _, err := a.Add(context.Background(), name, from, replace)
 	return path, err
+}
+
+func (s *hookStore) remove(a *App, name string) (string, error) {
+	dir := a.Layout.Automations()
+	return automations.Path(a.files, dir, name), automations.Delete(dir, name)
 }
 
 func (s *hookStore) node(g *graph, name string) UserDefined {

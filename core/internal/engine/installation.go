@@ -21,7 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
 type file interface {
@@ -49,8 +48,8 @@ type Store interface {
 	hash(a *App, name string) (string, error)
 	load(a *App) ([]Installation, []installation.Broken, error)
 	read(a *App, name string) (Installation, error)
-	writer(w userfiles.Writers) userfiles.Writer
-	add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error)
+	add(a *App, name, from string, replace bool) (string, error)
+	remove(a *App, name string) (path string, err error)
 	deleted(a *App, name string) said.Text
 	installed(a *App, id, name, path string) said.Text
 	missing(a *App, name string, have []string) error
@@ -85,6 +84,21 @@ func (p place) Exists(a *App, name string) bool {
 
 func (p place) path(l Layout, name string) string {
 	return filepath.Join(p.dir(l), name, p.DescriptionFiles()[0])
+}
+
+func removeFolder(a *App, p place, name string, remove func(dir, name string) error) (string, error) {
+	return p.path(a.Layout, name), remove(p.dir(a.Layout), name)
+}
+
+type installedFile interface{ Name() string }
+
+func writeFolder[D installedFile](a *App, s Store, d D, stage func(dir string, d D) (string, error), write func(dir string, d D, staged string) error) (string, error) {
+	dir := s.folder(a.Layout)
+	staged, err := stage(dir, d)
+	if err == nil {
+		err = write(dir, d, staged)
+	}
+	return filepath.Join(dir, d.Name(), s.DescriptionFiles()[0]), err
 }
 
 func (p place) raw(a *App, name string) (path string, raw []byte, err error) {
@@ -242,7 +256,7 @@ type Deleted struct {
 	Text said.Text
 }
 
-func (a *App) Delete(w userfiles.Writers, s Store, name string) (Deleted, error) {
+func (a *App) Delete(s Store, name string) (Deleted, error) {
 	gone := deletion{store: s, name: name, section: s.section(a, name), installations: named(a, s, name)}
 	for _, f := range forgetters {
 		if f.able == nil {
@@ -254,7 +268,7 @@ func (a *App) Delete(w userfiles.Writers, s Store, name string) (Deleted, error)
 	}
 	text := s.deleted(a, name)
 	defer a.Reread()
-	path, err := s.writer(w).Delete(s.folder(a.Layout), name)
+	path, err := s.remove(a, name)
 	if err != nil {
 		return Deleted{}, err
 	}

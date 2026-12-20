@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -57,7 +56,7 @@ func TestANotificationOfARunOnEventsSaysItsRoutine(t *testing.T) {
 	if err := os.WriteFile(path, []byte("---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Scouted, nothingToDo: []}\n---\nScout.\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeAdd(a, "scout", path, false); err != nil {
+	if _, err := storeAdd(a, "scout", path); err != nil {
 		t.Fatal(err)
 	}
 	h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: "scout/2026-11-23T090000"}}}
@@ -179,7 +178,7 @@ func TestDeletingARoutineDropsWhatItAskedToBeAcknowledged(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := a.Delete(store.Writers(), Hooks, "scout"); err != nil {
+	if _, err := a.Delete(Hooks, "scout"); err != nil {
 		t.Fatal(err)
 	}
 	if list, err := a.ListNotifications([]string{""}, notifications.Filter{Waiting: true}, 0); err != nil || len(list) != 1 || list[0].Title != "standup" {

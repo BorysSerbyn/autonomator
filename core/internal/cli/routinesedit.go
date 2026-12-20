@@ -17,7 +17,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
@@ -147,7 +146,7 @@ func newClockCreateCmd() *cobra.Command {
 				if src.from == "" || src.from == "-" {
 					return engine.ErrFromAFile()
 				}
-				path, warning, err := a.Add(cmd.Context(), store.Writers(), args[0], src.from, false)
+				path, warning, err := a.Add(cmd.Context(), args[0], src.from, false)
 				warn(cmd, warning)
 				if err != nil {
 					return err
@@ -158,7 +157,7 @@ func newClockCreateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path, warning, err := a.CreatePrompt(cmd.Context(), store.Writers(), args[0], src.file(), source, false)
+			path, warning, err := a.CreatePrompt(cmd.Context(), args[0], src.file(), source, false)
 			warn(cmd, warning)
 			if err != nil {
 				return err
@@ -222,13 +221,13 @@ func newClockUpdateCmd(g group) *cobra.Command {
 			var warning said.Text
 			var path string
 			if src.from != "" && src.from != "-" && strings.ToLower(filepath.Ext(src.from)) != prompts.Ext {
-				path, warning, err = a.Add(cmd.Context(), store.Writers(), name, src.from, true)
+				path, warning, err = a.Add(cmd.Context(), name, src.from, true)
 			} else {
 				var source string
 				if source, err = src.read(cmd.InOrStdin()); err != nil {
 					return err
 				}
-				path, warning, err = a.CreatePrompt(cmd.Context(), store.Writers(), name, src.file(), source, true)
+				path, warning, err = a.CreatePrompt(cmd.Context(), name, src.file(), source, true)
 			}
 			warn(cmd, warning)
 			if err != nil {
@@ -267,7 +266,7 @@ func newClockDeleteCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			d, err := a.Delete(store.Writers(), x.Store(), args[0])
+			d, err := a.Delete(x.Store(), args[0])
 			if err != nil {
 				return err
 			}

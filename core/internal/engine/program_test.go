@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -115,7 +115,15 @@ func TestProgramTrust(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "routine.yaml")
 	_ = os.WriteFile(filepath.Join(filepath.Dir(src), "prog"), []byte("#!/bin/sh\ntrue\n"), 0o755)
 	_ = os.WriteFile(src, []byte("executable: ./prog\nwrites: true\n"), 0o600)
-	if _, err := (store.Automations{Dir: a.Layout.Automations()}).Add("other", src, true); err != nil {
+	d, err := automations.Parse("other", src, "executable: ./prog\nwrites: true\n")
+	staged := ""
+	if err == nil {
+		staged, err = automations.Stage(a.Layout.Automations(), d)
+	}
+	if err == nil {
+		err = automations.Write(a.Layout.Automations(), d, staged)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	a.Reread()

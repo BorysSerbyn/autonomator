@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func testApp(t testing.TB) *App {
@@ -180,17 +180,37 @@ func writeFile(t testing.TB, path, src string) {
 	}
 }
 
-func storeAdd(a *App, name, path string, replace bool) (automations.Definition, error) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
+func storeAdd(a *App, name, path string) (automations.Definition, error) {
+	defer a.Reread()
+	dir := a.Layout.Automations()
+	if err := written(dir, name, path, automations.Parse, automations.Stage, automations.Write); err != nil {
 		return automations.Definition{}, err
 	}
-	defer a.Reread()
-	return store.Automations{Dir: a.Layout.Automations()}.Write(name, path, raw, replace)
+	return automations.Read(automations.OnDisk, dir, name)
+}
+
+func writeStream(a *App, name, path string) error {
+	return written(a.Layout.Streams(), name, path, streams.Parse, streams.Stage, streams.Write)
+}
+
+func written[D any](dir, name, path string, parse func(name, path, source string) (D, error), stage func(dir string, d D) (string, error), write func(dir string, d D, staged string) error) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	d, err := parse(name, path, string(raw))
+	if err != nil {
+		return err
+	}
+	staged, err := stage(dir, d)
+	if err != nil {
+		return err
+	}
+	return write(dir, d, staged)
 }
 
 func promptPath(l Layout, name, _ string) string {
-	return filepath.Join(store.Automations{Dir: l.Automations()}.Prompts(), name+".prompt")
+	return automations.PromptPath(l.Automations(), name)
 }
 
 func reloaded(t *testing.T, a *App) *App {

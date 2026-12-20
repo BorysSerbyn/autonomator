@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -45,10 +44,10 @@ func TestGuide(t *testing.T) {
 	for _, f := range slices.Concat(programs.Fields, automations.TriggerFields) {
 		documented["programs"] = append(documented["programs"], "`"+f.Name+"` (")
 	}
-	for _, f := range store.StreamFields {
+	for _, f := range streams.Fields {
 		documented["hooks"] = append(documented["hooks"], "`"+f.Name+"` (")
 	}
-	for _, f := range store.AppFields {
+	for _, f := range apps.Fields {
 		documented["apps"] = append(documented["apps"], "`"+f.Name+"` (")
 	}
 	for _, f := range settings.EventFields {
