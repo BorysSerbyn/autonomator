@@ -20,9 +20,8 @@ type State struct {
 }
 
 type Marks struct {
-	Expected  *time.Time            `json:"expected,omitempty"`
-	Heard     *time.Time            `json:"heard,omitempty"`
-	Listening *occurrence.Listening `json:"listening,omitempty"`
+	Expected *time.Time `json:"expected,omitempty"`
+	Heard    *time.Time `json:"heard,omitempty"`
 }
 
 func (m Marks) Unexpected() Marks {
@@ -69,23 +68,21 @@ type Missed struct {
 }
 
 type Tick struct {
-	State   State
-	Marks   map[string]Marks
-	CameDue map[string][]time.Time
-	Due     []dispatch.Due
-	Missed  []Missed
+	State  State
+	Marks  map[string]Marks
+	NotRun map[string][]time.Time
+	Due    []dispatch.Due
+	Missed []Missed
 }
 
 func Ticked(st State, hooks []Hook, now time.Time) Tick {
 	if st.Ticked == nil || now.Sub(*st.Ticked) > away {
 		st.Back = &now
 	}
-	t := Tick{Marks: map[string]Marks{}, CameDue: map[string][]time.Time{}}
+	t := Tick{Marks: map[string]Marks{}, NotRun: map[string][]time.Time{}}
 	for _, h := range hooks {
 		last := h.handled(st, now)
 		m := h.Marks
-		wasOn := m.listeningOn(h)
-		m.listen(h, now)
 		if missed, ok := m.expected(h, st, now); ok {
 			t.Due = append(t.Due, missed)
 		}
@@ -94,22 +91,15 @@ func Ticked(st State, hooks []Hook, now time.Time) Tick {
 		}
 		sched := h.Trigger.Schedule
 		switch {
-		case sched == "":
-			continue
-		case !h.On:
-			if at := cameDue(h, last, now); wasOn && len(at) > 0 {
-				t.CameDue[h.Name] = at
-			}
-			continue
-		case h.Busy, sched.Check() != nil:
+		case sched == "", !h.On, h.Busy, sched.Check() != nil:
 			continue
 		}
 		exp, ok := sched.Latest(h.Name, last, now)
 		if !ok {
 			continue
 		}
-		if at := cameDue(h, last, exp.At()); len(at) > 0 {
-			t.CameDue[h.Name] = at
+		if at := passedOver(h, last, exp.At()); len(at) > 0 {
+			t.NotRun[h.Name] = at
 		}
 		occ := exp.Act(occurrence.OnEvent)
 		if late, stale := occ.Stale(now, h.Trigger.Staleness); stale {
@@ -156,36 +146,15 @@ func (m *Marks) expected(h Hook, st State, now time.Time) (dispatch.Due, bool) {
 	return h.due(occurrence.Of(h.Name, occurrence.OnEvent, e.MissedEvent(h.Hears, opened, now))), true
 }
 
-func cameDue(h Hook, since, latest time.Time) []time.Time {
+func passedOver(h Hook, since, latest time.Time) []time.Time {
 	if h.Keep == 0 {
 		return nil
 	}
 	var at []time.Time
-	for e := range (occurrence.Listening{Schedule: h.Trigger.Schedule, Since: since}).Replay(h.Name, latest) {
+	for e := range (occurrence.Listening{Schedule: h.Trigger.Schedule, Since: since}).Replay(h.Name, latest.Add(-time.Nanosecond)) {
 		if at = append(at, e.At()); len(at) == runstatus.MaxGaps {
 			break
 		}
 	}
 	return at
-}
-
-func (m Marks) listeningOn(h Hook) bool {
-	l := m.Listening
-	return l != nil && l.Schedule == h.Trigger.Schedule && (len(l.Off) == 0 || !l.Off[len(l.Off)-1].To.IsZero())
-}
-
-func (m *Marks) listen(h Hook, now time.Time) {
-	l := m.Listening
-	if l == nil || l.Schedule != h.Trigger.Schedule || h.Keep == 0 {
-		m.Listening = nil
-		if h.On && h.Keep > 0 {
-			m.Listening = &occurrence.Listening{Schedule: h.Trigger.Schedule, Since: now.Add(-time.Nanosecond)}
-		}
-		return
-	}
-	c := *l
-	c.Off = append([]occurrence.Span(nil), l.Off...)
-	c.Turn(h.On, now)
-	c.Forget(now.Add(-h.Keep))
-	m.Listening = &c
 }

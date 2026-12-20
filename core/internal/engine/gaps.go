@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -31,65 +30,44 @@ func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	shown := n.openGaps(q.Now)
 	if len(q.Backfill) == 0 {
-		return n.openGaps(q.Now), nil
+		return shown, nil
 	}
-	def := n.def.Load()
-	switch {
-	case def == nil:
-		return nil, fmt.Errorf("%s isn't loaded yet", q.Name)
-	case def.broken != nil:
-		return nil, def.broken.Err()
-	}
-	c := def.config
-	open, err := g.app.backfilled(def.x(), c, q.Backfill, q.Now)
-	if open == nil {
-		return nil, err
-	}
-	if held := n.heldGaps(); held != nil {
-		open.Merge(held)
-	}
-	return open.Shown(q.Now, c.CatchUpWindow, c.Staleness, n.hook.LastRun()), err
-}
-
-func (a *App) backfilled(x *Automation, c RunConfig, at []time.Time, now time.Time) (*gaps.Open, error) {
-	return a.readGaps(x, c, nil, gapMarks{}, at, now)
-}
-
-func (a *App) readGaps(x *Automation, c RunConfig, listening *occurrence.Listening, marks gapMarks, backfill []time.Time, now time.Time) (*gaps.Open, error) {
-	name := x.Name()
-	if !c.StandsAlone {
-		return gaps.Since(now), nil
-	}
-	var r occurrence.Listening
-	since := now
-	if listening != nil && listening.Schedule == c.Schedule {
-		r = *listening
-		since = occurrence.Later(r.Since, now.Add(-c.CatchUpWindow))
-	}
-	r.Since = since
-	r.Backfilled = append(slices.Clone(marks.Backfilled), backfill...)
-	var due []occurrence.Expected
-	if replayed, ok := x.trigger.replay(r, name, now); ok {
-		due = slices.Collect(replayed)
-		slices.Reverse(due)
-	}
-	from := since
-	for _, t := range r.Backfilled {
-		from = occurrence.Earlier(from, t)
-	}
-	open := gaps.Since(since)
-	read := history.Scan(a.Layout.History(), name, from, func(b history.Summary) {
-		for ; len(due) > 0 && !due[0].At().After(b.StartedAt); due = due[1:] {
-			open.Due(due[0].At(), due[0].Stored())
+	backfill, err := g.app.backfillGaps(q.Name, q.Backfill)
+	for _, e := range backfill {
+		if !slices.ContainsFunc(shown, func(s runstatus.Gap) bool { return s.Occurrence == e.Occurrence }) {
+			shown = append(shown, e.Gap)
 		}
-		open.Ran(b.Run)
-	})
-	for _, e := range due {
-		open.Due(e.At(), e.Stored())
 	}
-	open.Dismiss(slices.Collect(maps.Keys(marks.Dismissed)))
-	return open, read
+	slices.SortStableFunc(shown, func(x, y runstatus.Gap) int { return x.At.Compare(y.At) })
+	return shown, err
+}
+
+func (a *App) backfillGaps(hook string, at []time.Time) ([]gaps.Entry, error) {
+	if len(at) == 0 {
+		return nil, nil
+	}
+	ran := map[string]runstatus.Run{}
+	err := history.Scan(a.Layout.History(), hook, slices.MinFunc(at, time.Time.Compare), func(s history.Summary) {
+		if was, ok := ran[s.Occurrence]; !ok || was.Outcome != runstatus.OutcomeSuccess {
+			ran[s.Occurrence] = s.Run
+		}
+	})
+	var out []gaps.Entry
+	for _, t := range at {
+		e := gaps.Missed(t, occurrence.Backfill)
+		run, ok := ran[e.Occurrence]
+		switch {
+		case !ok:
+		case run.Outcome == runstatus.OutcomeSuccess:
+			continue
+		default:
+			e = e.Ran(run)
+		}
+		out = append(out, e)
+	}
+	return out, err
 }
 
 func errSupersedes(name string) error {
@@ -125,7 +103,7 @@ func (a *App) Dismiss(x *Automation, key string, all bool, now time.Time) ([]run
 	for _, g := range chosen {
 		occ = append(occ, g.Occurrence)
 	}
-	if err := a.change(&dismissedGaps{Name: x.Name(), Occurrences: occ, At: now, Keep: now.Add(-c.CatchUpWindow)}); err != nil {
+	if err := a.change(&dismissedGaps{Name: x.Name(), Occurrences: occ, At: now}); err != nil {
 		return nil, err
 	}
 	if chosen == nil {
@@ -164,13 +142,12 @@ func gapList(listed []runstatus.Gap) string {
 
 func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error) {
 	page, err := history.ListPage(a.Layout.History(), f, before)
-	var names []string
-	for _, r := range page.Runs {
-		names = append(names, r.Hook)
-	}
-	dismissed := a.dismissed(names)
+	dismissed := map[string]map[string]bool{}
 	for i, r := range page.Runs {
-		_, page.Runs[i].Dismissed = dismissed[r.Hook][r.Occurrence]
+		if dismissed[r.Hook] == nil {
+			dismissed[r.Hook] = a.dismissedOf(r.Hook)
+		}
+		page.Runs[i].Dismissed = dismissed[r.Hook][r.Occurrence]
 	}
 	return page, err
 }
@@ -180,31 +157,33 @@ func (a *App) RunEntry(id string) (*history.Entry, error) {
 	if err != nil {
 		return e, err
 	}
-	_, e.Dismissed = a.dismissed([]string{e.Hook})[e.Hook][e.Occurrence]
+	e.Dismissed = a.dismissedOf(e.Hook)[e.Occurrence]
 	return e, nil
 }
 
-type dismissedAsked struct{ Names []string }
+func (a *App) dismissedOf(hook string) map[string]bool { return gaps.Dismissed(a.Layout.Gaps(hook)) }
 
-func (q *dismissedAsked) answer(_ context.Context, g *graph) (any, error) {
-	out := map[string]map[string]time.Time{}
-	for _, name := range q.Names {
-		if n, err := g.automationNamed(name); err == nil {
-			out[name] = n.marked().Dismissed
-		}
-	}
-	return out, nil
+type gapsCameDue struct {
+	Name string
+	At   []time.Time
 }
 
-func (a *App) dismissed(names []string) map[string]map[string]time.Time {
-	out, _ := answered[map[string]map[string]time.Time](a, &dismissedAsked{Names: slices.Compact(slices.Sorted(slices.Values(names)))})
-	return out
+func (c *gapsCameDue) apply(g *graph) error {
+	n, err := g.automationNamed(c.Name)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, at := range c.At {
+		errs = append(errs, n.gaps.Opened(gaps.Missed(at, occurrence.StoredClock)))
+	}
+	return errors.Join(errs...)
 }
 
 type dismissedGaps struct {
 	Name        string
 	Occurrences []string
-	At, Keep    time.Time
+	At          time.Time
 }
 
 func (c *dismissedGaps) apply(g *graph) error {
@@ -212,41 +191,18 @@ func (c *dismissedGaps) apply(g *graph) error {
 	if err != nil {
 		return err
 	}
-	m := n.marked()
-	m.Dismissed = maps.Clone(m.Dismissed)
-	if m.Dismissed == nil {
-		m.Dismissed = map[string]time.Time{}
-	}
-	maps.DeleteFunc(m.Dismissed, func(_ string, at time.Time) bool { return at.Before(c.Keep) })
-	for _, occ := range c.Occurrences {
-		m.Dismissed[occ] = c.At
-	}
-	n.marks.Store(&m)
-	n.changeGaps(func(open *gaps.Open) { open.Dismiss(c.Occurrences) })
-	return nil
+	return n.gaps.Dismiss(c.Occurrences, c.At)
 }
 
-type cameDue struct {
+type gapsDropped struct {
 	Name string
-	At   []time.Time
+	IDs  []string
 }
 
-func (c *cameDue) apply(g *graph) error {
-	return g.changeGaps(c.Name, func(open *gaps.Open) {
-		for _, at := range c.At {
-			open.Due(at, occurrence.StoredClock)
-		}
-	})
-}
-
-func (g *graph) changeGaps(name string, change func(open *gaps.Open)) error {
-	n, err := g.automationNamed(name)
-	if err == nil {
-		n.changeGaps(change)
+func (c *gapsDropped) apply(g *graph) error {
+	n, err := g.automationNamed(c.Name)
+	if err != nil {
+		return err
 	}
-	return err
-}
-
-func (a *App) CatchingUp(name string, c *runstatus.CatchingUp) error {
-	return a.change(&catchingUp{Name: name, CatchingUp: c})
+	return n.gaps.Drop(c.IDs...)
 }

@@ -11,13 +11,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func lastHoursGap(t *testing.T, a *engine.App, name string) string {
 	t.Helper()
 	due := time.Now().Truncate(time.Hour).Add(-time.Hour)
 	enginetest.TurnOn(t, a, name, "0 * * * *", due.Add(-time.Minute))
+	enginetest.TurnOn(t, a, name, "0 * * * *", time.Now())
 	return occurrence.Key(due)
 }
 
@@ -48,11 +48,9 @@ func TestGapsCommands(t *testing.T) {
 	if dry := cliJSON[CatchUpOutput](t, cfg, "routines", "catch-up", "timesheet", "--dry-run"); !dry.DryRun || len(dry.Gaps) != 1 || dry.Gaps[0].Occurrence != occ {
 		t.Fatalf("dry run: %+v", dry)
 	}
-	enginetest.CatchingUp(t, a, "timesheet", &runstatus.CatchingUp{StartedAt: time.Now()})
-	for want, args := range map[string][]string{"catching up already": {"catch-up", "timesheet"}, "replaces the last": {"catch-up", "login"}, "": {"dismiss", "timesheet"}} {
+	for want, args := range map[string][]string{"replaces the last": {"catch-up", "login"}, "": {"dismiss", "timesheet"}} {
 		cliFails(t, cfg, want, append([]string{"routines"}, args...)...)
 	}
-	enginetest.CatchingUp(t, a, "timesheet", nil)
 	cliFails(t, cfg, "trusted", "routines", "catch-up", "timesheet")
 	if got := cliJSON[Dismissed](t, cfg, "routines", "dismiss", "timesheet", occ); len(got.Dismissed) != 1 || got.Gaps != 0 {
 		t.Fatalf("dismiss: %+v", got)

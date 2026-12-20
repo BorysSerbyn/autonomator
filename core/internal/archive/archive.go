@@ -186,6 +186,25 @@ func (a *Archive[E]) Get(id string) (E, error) {
 	return none, fmt.Errorf("%w: %s", ErrNone, id)
 }
 
+func (a *Archive[E]) All() ([]E, error) {
+	if a.dir == "" {
+		return a.Kept(), nil
+	}
+	filed, err := a.Listed()
+	errs := []error{err}
+	var out []E
+	for _, f := range filed {
+		e, err := a.read(f.ID)
+		switch {
+		case err == nil:
+			out = append(out, e)
+		case !errors.Is(err, ErrNone):
+			errs = append(errs, err)
+		}
+	}
+	return out, errors.Join(errs...)
+}
+
 func (a *Archive[E]) Listed() ([]Filing, error) {
 	if a.dir == "" {
 		a.mu.RLock()

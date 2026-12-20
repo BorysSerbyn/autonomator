@@ -162,7 +162,7 @@ func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error 
 func (j *judging) appEventLines(ctx context.Context, cursor string, w io.Writer) error {
 	return appevents.Print(w, cursor, time.Now(), func(heard func(appevents.Heard) error) error {
 		return j.each(ctx, StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(st *runstatus.Status) error {
-			return heard(appevents.Heard{Status: st, Notifications: j.live.toldNotes().Notifications})
+			return heard(appevents.Heard{Status: st, Notifications: j.live.inbox().kept().Notifications})
 		})
 	})
 }

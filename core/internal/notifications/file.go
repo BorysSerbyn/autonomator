@@ -14,12 +14,7 @@ const (
 
 var ErrRunLimit = fmt.Errorf("a run may ask for at most %d notifications", MaxPerRun)
 
-type Keep struct {
-	Count int
-	For   time.Duration
-}
-
-var DefaultKeep = Keep{Count: 200, For: 30 * 24 * time.Hour}
+const DefaultRetention = 30 * 24 * time.Hour
 
 type File struct {
 	Notifications []Notification `json:"notifications"`
@@ -36,17 +31,13 @@ func (f *File) index(id string) int {
 	return slices.IndexFunc(f.Notifications, func(n Notification) bool { return n.ID == id })
 }
 
-func (f *File) Add(n Notification, keep Keep) error {
+func (f *File) Admits(n Notification) error {
 	if n.Source == SourceRun && n.Run != "" && f.count(func(m Notification) bool { return m.Source == SourceRun && m.Run == n.Run }) >= MaxPerRun {
 		return ErrRunLimit
 	}
 	if n.Waiting() {
-		if err := f.Full(n.Hook); err != nil {
-			return err
-		}
+		return f.Full(n.Hook)
 	}
-	f.Notifications = append(f.Notifications, n)
-	f.Prune(keep, n.At)
 	return nil
 }
 
@@ -99,7 +90,7 @@ func (f *File) MarkDelivered(ids []string, now time.Time) {
 	}
 }
 
-func (f *File) Replayed(all []Notification, keep Keep, now time.Time) {
+func (f *File) Replayed(all []Notification, keep time.Duration, now time.Time) {
 	copied := make([]Notification, len(all))
 	for i, n := range all {
 		n.DeliveredAt = &now
@@ -112,7 +103,7 @@ func (f *File) Replayed(all []Notification, keep Keep, now time.Time) {
 	f.Prune(keep, now)
 }
 
-func (f *File) Heard(n Notification, keep Keep, now time.Time) {
+func (f *File) Heard(n Notification, keep time.Duration, now time.Time) {
 	n.DeliveredAt = nil
 	if i := f.index(n.ID); i >= 0 {
 		n.DeliveredAt = f.Notifications[i].DeliveredAt
@@ -123,21 +114,8 @@ func (f *File) Heard(n Notification, keep Keep, now time.Time) {
 	f.Prune(keep, now)
 }
 
-func (f *File) Prune(keep Keep, now time.Time) {
-	recent, oldest := 0, now.Add(-keep.For)
-	kept := make([]Notification, 0, len(f.Notifications))
-	for _, n := range slices.Backward(f.Notifications) {
-		switch {
-		case n.Waiting():
-		case recent < keep.Count && !n.At.Before(oldest):
-			recent++
-		default:
-			continue
-		}
-		kept = append(kept, n)
-	}
-	slices.Reverse(kept)
-	f.Notifications = kept
+func (f *File) Prune(keep time.Duration, now time.Time) {
+	f.Notifications = slices.DeleteFunc(f.Notifications, func(n Notification) bool { return !n.Waiting() && n.At.Before(now.Add(-keep)) })
 }
 
 type Filter struct {
@@ -148,7 +126,7 @@ type Filter struct {
 
 func (filter Filter) passes(n Notification) bool {
 	return (!filter.Waiting || n.Waiting()) && (!filter.Acknowledged || n.AcknowledgedAt != nil) &&
-		(filter.Source == "" || n.Source == filter.Source) && (!filter.Pending || n.DeliveredAt == nil && n.AcknowledgedAt == nil)
+		(filter.Source == "" || n.Source == filter.Source) && (!filter.Pending || n.Pending())
 }
 
 type ListedNotification struct {

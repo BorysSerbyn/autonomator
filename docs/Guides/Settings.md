@@ -21,7 +21,6 @@ autono settings reset llm.backend         # back to the default
 | `llm.usage-limit` | `90%` | With `claude-code`: see [[#Usage limit]] |
 | `llm.budget.window`, `llm.budget.window-usd`, `llm.budget.weekly-usd` | `5h`, `2`, `20` | With `api` on Anthropic's API: see [[#Usage limit]] |
 | `history.retention-days` | `90` | How long run history and logs are kept |
-| `notifications.max-kept` | `200` | How many of the app's notifications are kept, the newest (at least 50); ones waiting for you to acknowledge them are kept besides |
 | `notifications.retention-days` | `30` | How long the app's notifications are kept; ones waiting for you to acknowledge them are kept until you do |
 | `runs.failure-notifications` | `true` | The app's own notification when a routine, hook, stream or app turns red, and when it recovers |
 | `mcp.connect` | `true` | Connect Claude Code (or Codex), when it's the backend, to the app's MCP server, so its sessions can use the app. Off, its config is left as it is. |

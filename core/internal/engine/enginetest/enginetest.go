@@ -168,13 +168,6 @@ func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
 	}
 }
 
-func CatchingUp(t *testing.T, a *engine.App, name string, c *runstatus.CatchingUp) {
-	t.Helper()
-	if err := a.CatchingUp(name, c); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func Notify(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
 	t.Helper()
 	n, err := a.Notify(n, at)
@@ -350,6 +343,9 @@ func told(t *testing.T, a *engine.App) {
 
 func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
 	t.Helper()
+	if err := a.Changed(); err != nil {
+		t.Fatal(err)
+	}
 	h := clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(schedule)}, On: true, Keep: 14 * 24 * time.Hour}
 	a.TickClock([]clock.Hook{h}, since)
 }

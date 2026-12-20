@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -290,8 +289,7 @@ func (c *ranEnded) apply(g *graph) error {
 		return err
 	}
 	c.Entry, err = n.hook.file(c.Entry)
-	g.dataFolder().filed(c.Entry.Hook, errors.Join(err, spent))
-	n.changeGaps(func(open *gaps.Open) { open.Ran(c.Entry.Run) })
+	g.dataFolder().filed(c.Entry.Hook, errors.Join(err, spent, n.gapRan(c.Entry.Run)))
 	return nil
 }
 

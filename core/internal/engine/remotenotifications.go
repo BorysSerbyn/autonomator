@@ -12,7 +12,7 @@ func (a *App) ListNotifications(sources []string, filter notifications.Filter, l
 	all := &notifications.File{}
 	from := map[string]string{}
 	for _, r := range sources {
-		list, err := a.notificationsOf(r)
+		list, err := a.notificationsOf(r, !filter.Pending && !filter.Waiting)
 		if err != nil {
 			return nil, err
 		}
@@ -30,11 +30,11 @@ func (a *App) ListNotifications(sources []string, filter notifications.Filter, l
 	return list, nil
 }
 
-func (a *App) notificationsOf(r string) ([]notifications.Notification, error) {
+func (a *App) notificationsOf(r string, all bool) ([]notifications.Notification, error) {
 	if _, ok := a.remotes()[r]; !ok && r != "" {
 		return nil, fmt.Errorf("no remote %q", r)
 	}
-	f, err := a.notesOf(r)
+	f, err := a.notesOf(r, all)
 	if err != nil {
 		return nil, err
 	}

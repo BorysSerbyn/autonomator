@@ -229,14 +229,6 @@
       "x-type": "int",
       "x-unit": "characters"
     },
-    "notifications.max-kept": {
-      "default": 200,
-      "description": "How many of the app's notifications are kept, the newest (those waiting to be acknowledged are kept besides, until acknowledged).",
-      "minimum": 50,
-      "type": "integer",
-      "x-type": "int",
-      "x-unit": "notifications"
-    },
     "notifications.retention-days": {
       "default": 30,
       "description": "How long the app's notifications are kept (those waiting to be acknowledged are kept until acknowledged).",
@@ -291,7 +283,6 @@
     "llm.budget.weekly-usd",
     "history.retention-days",
     "history.max-runs",
-    "notifications.max-kept",
     "notifications.retention-days",
     "runs.failure-notifications",
     "mcp.connect",

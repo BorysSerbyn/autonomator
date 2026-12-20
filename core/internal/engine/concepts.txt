@@ -21,7 +21,7 @@ changes: changes.go
 the loop: loop.go statechanges.go savedstate.go
 dependents: dependents.go
 hooks: hook.go
-automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go opengaps.go
+automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go
 the app's node: appnode.go
 status tree: status.go
 streams: stream.go

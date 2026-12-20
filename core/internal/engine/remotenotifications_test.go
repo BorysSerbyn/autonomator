@@ -197,18 +197,13 @@ func TestARemoteIsFollowed(t *testing.T) {
 	reset := notify(t, there, "reset", true, time.Now())
 	waitUntil(t, "one to lose", mirrors(t, here, there))
 	if err := there.graph.loop.apply(changing(func(g *graph) error {
-		for _, n := range g.allNotes() {
-			_ = n.change(func(f *notifications.File) error {
-				f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.ID == reset.ID })
-				return nil
-			})
-		}
+		_ = g.inbox().notices().Drop(reset.ID)
 		return nil
 	})); err != nil {
 		t.Fatal(err)
 	}
 	p.drop()
-	missed := notify(t, there, "missed", true, time.Now())
+	missed := notify(t, there, "missed", true, time.Now().Add(time.Second))
 	waitUntil(t, "back on reconnecting", func() bool {
 		f, _ := snapshot(t, here)
 		return strings.Contains(ids(f.Notifications), missed.ID)

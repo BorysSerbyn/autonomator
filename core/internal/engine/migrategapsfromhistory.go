@@ -1,18 +1,49 @@
 package engine
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
+type formerListening struct {
+	Schedule occurrence.Schedule `json:"schedule"`
+	Since    time.Time           `json:"since"`
+	Off      []formerSpan        `json:"off,omitempty"`
+}
+
+type formerSpan struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to,omitzero"`
+}
+
+func (l formerListening) off(t time.Time) bool {
+	return slices.ContainsFunc(l.Off, func(s formerSpan) bool { return !t.Before(s.From) && (s.To.IsZero() || t.Before(s.To)) })
+}
+
+type formerClock struct {
+	Ticked *time.Time                 `json:"ticked"`
+	On     map[string]formerListening `json:"on"`
+}
+
+type formerGapMarks struct {
+	Dismissed  map[string]time.Time `json:"dismissed,omitempty"`
+	Backfilled []time.Time          `json:"backfilled,omitempty"`
+}
+
 func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
-	if runs, _ := os.ReadDir(a.Layout.History()); len(runs) == 0 {
+	clockFile := a.Layout.in("scheduler-state.json")
+	if runs, _ := os.ReadDir(a.Layout.History()); len(runs) == 0 && !exists(clockFile) {
 		return nil
 	}
 	g, err := a.state()
@@ -20,9 +51,21 @@ func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
 		return leftAsIs(fmt.Errorf("the open gaps and the week's spend, read from the run history: %w", err))
 	}
 	now := time.Now()
+	var clock formerClock
+	raw, err := os.ReadFile(clockFile)
+	if err == nil {
+		err = json.Unmarshal(raw, &clock)
+	}
 	var left []error
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		left = append(left, leftAsIs(fmt.Errorf("when the routines began listening, for their gaps: %w", err)))
+	}
+	ticked := now
+	if clock.Ticked != nil {
+		ticked = *clock.Ticked
+	}
 	for _, n := range installed[*automation](g) {
-		if err := a.gapsFromHistory(n, now); err != nil {
+		if err := a.gapsFromHistory(g, n, clock.On[n.name], ticked, now); err != nil {
 			left = append(left, leftAsIs(fmt.Errorf("%s's gaps, read from the run history: %w", n.name, err)))
 		}
 	}
@@ -44,22 +87,42 @@ func gapsAndSpendFromHistory(a *App, _ secrets.Store) error {
 	return errors.Join(append(left, g.save())...)
 }
 
-func (a *App) gapsFromHistory(n *automation, now time.Time) error {
+func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticked, now time.Time) error {
 	def := n.def.Load()
-	if def == nil || def.broken != nil {
+	if def == nil || def.broken != nil || !def.config.StandsAlone {
 		return nil
 	}
-	footing := gapFooting(def.x(), def.config)
-	if footing == "" {
-		return nil
+	var marks formerGapMarks
+	g.mu.Lock()
+	raw := g.saved[n.Key()]
+	g.mu.Unlock()
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &marks); err != nil {
+			return err
+		}
 	}
-	marks := n.marked()
-	open, err := a.readGaps(def.x(), def.config, a.graph.marks(n.hook).Listening, marks, nil, now)
-	if err != nil {
-		return err
+	from := now.Add(-def.config.CatchUpWindow)
+	scratch := gaps.InMemory()
+	var errs []error
+	if c := def.config; def.x().On == nil && on.Schedule == c.Schedule {
+		for e := range (occurrence.Listening{Schedule: c.Schedule, Since: occurrence.Later(on.Since, from)}).Replay(n.name, ticked) {
+			if !on.off(e.At()) {
+				errs = append(errs, scratch.Opened(gaps.Missed(e.At(), occurrence.StoredClock)))
+			}
+		}
 	}
-	n.gaps.Store(&openGaps{Footing: footing, Open: open})
-	marks.Backfilled = nil
-	n.marks.Store(&marks)
-	return nil
+	for _, at := range marks.Backfilled {
+		errs = append(errs, scratch.Opened(gaps.Missed(at, occurrence.Backfill)))
+		from = occurrence.Earlier(from, at)
+	}
+	errs = append(errs, history.Scan(a.Layout.History(), n.name, from, func(s history.Summary) {
+		errs = append(errs, scratch.Ended(s.Run))
+	}))
+	for _, e := range scratch.Kept() {
+		errs = append(errs, n.gaps.Opened(e))
+	}
+	for occ, at := range marks.Dismissed {
+		errs = append(errs, (&dismissedGaps{Name: n.name, Occurrences: []string{occ}, At: at}).apply(g))
+	}
+	return errors.Join(errs...)
 }

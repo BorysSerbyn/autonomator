@@ -109,11 +109,6 @@ var Registry = []Setting{
 		Description: "How many runs of each automation history keeps, the newest (one whose runs stand alone keeps those in its catch-up-window besides).",
 	},
 	{
-		Key: "notifications.max-kept", Type: TypeInt, Default: 200, Min: ptr(50), Unit: "notifications",
-		Description: "How many of the app's notifications are kept, the newest (those waiting to be acknowledged " +
-			"are kept besides, until acknowledged).",
-	},
-	{
 		Key: "notifications.retention-days", Type: TypeInt, Default: 30, Min: ptr(1), Unit: "days",
 		Description: "How long the app's notifications are kept (those waiting to be acknowledged are kept " +
 			"until acknowledged).",

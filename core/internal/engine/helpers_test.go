@@ -60,24 +60,6 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	}
 }
 
-func readGapsAt(t testing.TB, a *App, now time.Time) {
-	t.Helper()
-	loaded(a)
-	for _, n := range installed[*automation](a.graph) {
-		if err := a.gapsFromHistory(n, now); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := a.graph.save(); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func readRunsNow(t testing.TB, a *App) {
-	t.Helper()
-	readGapsAt(t, a, time.Now())
-}
-
 func lastRunOf(a *App, name string) *runstatus.Run {
 	f, _ := a.RunFacts()
 	return f.Ran(name).LastRun

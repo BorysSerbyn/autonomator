@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -20,11 +19,10 @@ func clockInState(a *App, _ secrets.Store) error {
 		return nil
 	}
 	var old struct {
-		Version  int                              `json:"version"`
-		Ticked   *time.Time                       `json:"ticked"`
-		Back     *time.Time                       `json:"back"`
-		Routines map[string]map[string]string     `json:"routines"`
-		On       map[string]*occurrence.Listening `json:"on"`
+		Version  int                          `json:"version"`
+		Ticked   *time.Time                   `json:"ticked"`
+		Back     *time.Time                   `json:"back"`
+		Routines map[string]map[string]string `json:"routines"`
 	}
 	if err == nil {
 		err = json.Unmarshal(raw, &old)
@@ -50,11 +48,6 @@ func clockInState(a *App, _ secrets.Store) error {
 	for hook := range old.Routines {
 		m := marks[hook]
 		m.Expected, m.Heard = at(hook, "expected"), at(hook, "heard")
-		marks[hook] = m
-	}
-	for hook, l := range old.On {
-		m := marks[hook]
-		m.Listening = l
 		marks[hook] = m
 	}
 	edits := []error{g.edit((&clockStream{}).Key(), func(json.RawMessage) (json.RawMessage, error) {

@@ -74,7 +74,7 @@ func (c *remoteHeard) apply(g *graph) error {
 	if n == nil {
 		return nil
 	}
-	heard, keep, at := c.Heard, g.app.notificationKeep(), c.At
+	heard, keep, at := c.Heard, g.app.notificationRetention(), c.At
 	n.change(func(st *remoteState) {
 		f := &st.followed
 		switch heard.Type {

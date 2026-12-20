@@ -226,6 +226,8 @@ A routine's occurrences follow from its schedule, so they're worked out rather t
 - **Storing a missed record per occurrence**: a changed schedule would need a history of its own, and a frequent schedule over a long absence would write a record per occurrence
 - **Counting the old schedule's occurrences after a change**: a log of every schedule it had, for a case where starting afresh is what I mean
 
+Since "a routine's gaps are an archive of what it didn't run, opened by what happens", reversed: nothing is kept of when a routine was on. A gap opens as the clock passes an occurrence it didn't run, or a run of it doesn't succeed, so time it was off has none because nothing was passed while it was off. A changed schedule no longer starts afresh: the gaps it has stay, as backfilled ones always did.
+
 ## Decision: occurrences are computed in one package
 An occurrence is when something is due, past or future, so when something happens or happened is one set of rules: a schedule's next occurrence, the latest due, the ones while a routine was on, the backfilled ones, and whether one is too late to start (past its staleness). They live in `occurrence`, which builds them on the fly from what a routine is (its schedule, when it was on, its backfilled times) and hands them out lazily, newest first into the past or oldest first into the future, for as long as the caller takes them. It's pure and knows nothing of runs or health: the daemon takes the latest due, the dispatcher asks whether an event went stale, the gap check takes the past and checks each against the successes and dismissals, catch-up and backfill take the occurrences they run, and `show` and the schedule tools the next ones. Each consumer bounds what it takes: the gap check (in the engine, beside run status, which shows "1000+") stops at 1000, and a backfill is held to that same cap, since what it makes are gaps.
 
@@ -233,6 +235,8 @@ An occurrence is when something is due, past or future, so when something happen
 - **Each consumer stepping through cron itself**: the scheduler's latest due, the gaps' walk, a backfill's days and `show`'s next times were four loops over the same schedule, each with its own idea of the bounds
 - **A cap in the package**: a limit that suits gaps would cut the scheduler's or a backfill's walk short
 - **Occurrences listed ahead** (a stored row per due time): a store to keep in step with every schedule change, for what the schedule already says
+
+Since "a routine's gaps are an archive of what it didn't run, opened by what happens", the occurrences while a routine was on are no longer computed: `Listening` is a schedule's times since a moment, which the clock asks for what it passed over and a migration for what an earlier version left.
 
 ## Decision: a routine's open occurrences are state, kept by one rule that reading them follows too
 Working out an every-minute routine's gaps means going through some 20,000 runs over 14 days. A gatherer worked them out again after each load of the installations and every 5 minutes, from a cache of every ended run in the window that each process kept (about 17 MB for 50,000 runs); now the daemon holds each routine's open occurrences (at most 1000) on its node, as state, changed by what happens, and reads them from history only as it starts, when what they follow from changes (its runs coming to stand alone, its window, its schedule, its stream: the occurrences before were another footing's) and for a backfill (a time backfilled comes due at once, but one that already succeeded is closed, which only history knows). Holding and reading go through one rule (`engine/internal/gaps`), in three steps: an occurrence comes due, a run ends, a dismissal closes. Live, the clock says what came due (every occurrence it passes, the one it runs included) and each run and dismissal says itself; read from history, the occurrences its schedule had since it started listening, its runs and its dismissals are told in the order they happened. So what's held and what's read can't disagree, as two rules for them soon did: a failed run by hand of a hook on events was a gap read from history and not one held, and an occurrence the clock handed on that was dropped before a run (paused meanwhile) the reverse. The one the clock runs waits, not shown while it has no record and could still run (within its staleness, or running), as the newest occurrence did before. Status, `gaps`, `catch-up` and `dismiss` read the daemon's, never history. A read from history can take seconds, and what happens meanwhile (an occurrence coming due, a run ending, a dismissal) is kept for it and told again over what it read, which goes in as a state change: the read was of the moment it started, and what came after isn't lost. Reading at the start costs what the first read did (about a second for 50,000 runs); after that it costs nothing.
@@ -244,6 +248,8 @@ Working out an every-minute routine's gaps means going through some 20,000 runs 
 - **Saving them in `state.json`**: a thousand gaps per routine written after every change, for what the runs on disk say anyway
 - **A rule for what happens and another for reading history**: two explanations of one thing, which disagreed within a week
 - **The clock telling only the occurrences it skips, every drop recording a run**: the rule would rest on every path that drops a due remembering to record one, and a daemon stopped between the two records nothing
+
+Since "a routine's gaps are an archive of what it didn't run, opened by what happens", reversed: the gaps are an archive, a log, not state on the node, and they're never read again from history (but a backfill's times, which only history can close). The one rule stays, with what opens a gap narrowed to what wasn't run; the footing they were opened on, and starting afresh when it changes, went.
 
 ## Decision: a catch-up's end opens its gaps through show-run
 Its notification is about a routine or a hook, like a failure's, so a click answers `show-run` for it, with `gaps` true saying to open its screen on its gaps. A frontend that doesn't know `gaps` still opens the right screen.
@@ -294,6 +300,8 @@ Dismissing a gap says its result isn't missing, as a success would, for good: a 
 
 ### Rejected
 - **A record with an outcome of its own**: a run that never ran, in every listing of runs unless filtered out
+
+Since "a routine's gaps are an archive of what it didn't run, opened by what happens", a dismissal is its gap closed and marked dismissed, in the gap archive; the runs read it there.
 
 ## Decision: missed occurrences are resolved from one button, all at once
 Catching up and dismissing are two answers to one question, what to do about the holes, so the screen has one button for it, Resolve Missed Occurrences…, beside Run and Pause, and one yellow line beside it says why it's yellow, so nowhere else repeats it. Catch Up and Dismiss each open a dialog complete in itself: what it does, every occurrence it will take in a table that scrolls, and Cancel and Confirm, so what I confirm is exactly what I see. They act on all the gaps (a catch-up on its oldest 20): picking single occurrences is the CLI's and Claude's, where I can name one. While a catch-up runs, Stop takes Run's place, where I'd look to stop a run, and its card shows only its progress.
@@ -1766,7 +1774,7 @@ Releases come often, and a relay left on an old version drifts from its cores' p
 - **A bare signal, the follower fetching a window**: a round trip per change, and a window that can't hold what came during an outage
 
 ## Decision: the replay is one message
-On connecting, `serve` sends every notification it keeps in one `replay` message right after `hello` (or, while its daemon isn't answering, as soon as it does), then each new or changed one as a `notification`. A notification kept before the session started is never sent as one: every follower would take it as new, popping it up, pushing it or printing it. Every follower treats the replay differently from what comes live (a desktop records it delivered, the relay counts what it missed), and as one message it's handled once, whole, where it arrives: no follower buffers notifications until it can tell the replay has ended. A core keeps 200 by default (`notifications.max-kept`), far under the 64 MiB a message may be.
+On connecting, `serve` sends every notification it holds in memory in one `replay` message right after `hello` (or, while its daemon isn't answering, as soon as it does), then each new or changed one as a `notification`. A notification kept before the session started is never sent as one: every follower would take it as new, popping it up, pushing it or printing it. Every follower treats the replay differently from what comes live (a desktop records it delivered, the relay counts what it missed), and as one message it's handled once, whole, where it arrives: no follower buffers notifications until it can tell the replay has ended. A core keeps 200 by default (`notifications.max-kept`), far under the 64 MiB a message may be.
 
 ### Rejected
 - **One `notification` message each, flagged `replayed`, then a `ping` marking the end**: every follower kept a buffer and end-of-replay state, guessed the end from the first other message, and had a path for a flagged one arriving late
@@ -2883,6 +2891,8 @@ Nothing the app keeps may grow without a bound. A study found what did: one page
 - **Status that sends only what changed**: the best in theory, but a new concept for the reactors and the remote protocol, worth it only at thousands of installs; it can be added on top later
 - **Cutting text where it's shown**: every view, the relay and the reactors would each need the same rule, and the state would still hold it whole
 
+Since "a routine's gaps are an archive of what it didn't run, opened by what happens" and "the inbox is an archive, kept by age with no count", a routine's open occurrences and the waiting notifications are logs: memory holds only what their archive keeps (the gaps open, and the notifications waiting or not yet delivered), bounded as before, by the 1000 gaps and the 20 waiting.
+
 ## Decision: a page of runs reads only its runs, the folder listing as the index
 A run's file is named by its start in UTC, to the second, so the names of an automation's folder, read as times and sorted, are its runs in order: a page lists the names and reads only the runs it shows. At 50,000 runs a page takes 16 ms, the listing itself, instead of 1.3 s. `--before` is a place in that order (a start, then an ID), not a run to look for: the page after a run pruned since is still the right one, and a run of another routine is a place like any other, so neither is an error. The name is in UTC (`2026-11-19T172022Z`) because local time doesn't order: an hour repeats as summer time ends, and a time zone moved east puts new runs before old ones; an earlier version's names, in local time, are read as such. Two runs of a routine that start in the same second can't share a name, so the second takes the next free nanosecond (`…172022.000000001Z`), which still reads as its start. A dry run keeps no record and reserves no name, so it goes by its start's ID with `-dry-run`, never a kept run's. What needs a whole window reads only a run's small fields, once: the gaps and the spend as the daemon starts, and whether an occurrence has a record already when one is recorded as missed (the runs from the occurrence's time on, since its records can only be later). Every record is read with its reason cut to a line, as a reason is cut where it enters: an earlier version's records can hold a longer one, and no migration shortens them.
 
@@ -2905,6 +2915,8 @@ By age alone, an every-minute routine keeps some 130,000 runs (about 860 MB) ove
 ### Rejected
 - **By count alone**: a routine I rarely run would keep runs from years ago
 - **One count for all of history**: a busy routine would push a quiet one's runs out
+
+Since "a routine's gaps are an archive of what it didn't run, opened by what happens", gaps aren't worked out from the runs as the daemon starts; the window's runs are still kept, for a catch-up on events runs the events its record kept, and a backfill reads which of its times already succeeded.
 
 ## Decision: a run record keeps so much of what it did
 A run's record already clipped tool results (4 KiB a call, 64 KiB a run). Its calls, their arguments and the events of a batch weren't: an agent that loops makes thousands of calls, and a batch of a thousand large events was kept whole. Now a record keeps the newest 200 calls, dropped as the run makes more, so a looping run doesn't hold them all in memory either (the end of a run, where it failed or reported, matters most; `callsNotKept` counts the rest); what its outcome needs of them (each tool's last write, and whether a tool ever succeeded) is kept apart, a line per tool, so a call no longer in the record still counts. A record's writes are its calls marked `write`: the `writes` list beside them, a copy trimmed in step, went (an older record's stays in its file, read by nothing). A call's arguments are kept only up to 16 KiB as JSON (`argsSize` says how big they were), and a batch's newest events up to 256 KiB, its newest whatever its size (`eventsNotKept`): the newest because the batch's occurrence is its newest event, and a catch-up runs what was kept. Each is marked as a clipped result is, so `runs show` says what's missing.
@@ -2929,6 +2941,8 @@ A notification's time is when it was made, never altered. What's kept goes by th
 - **Stamping one no earlier than the newest one kept** (what this did first): a clock that once ran a year ahead pins every later notification to that time, so none ages out and only the count drops them
 - **Taking the time as the daemon applies the change** (under the file's lock): it orders writers, but a clock stepping back still makes the next one older
 - **Listing by the order recorded**: a remote's notifications are listed with mine by time, and one list can't follow two orders
+
+Since "the inbox is an archive, kept by age with no count", reversed for what's kept: there's no count, so every one within `notifications.retention-days` is kept, by its time; a clock that ran ahead keeps one longer, and nothing drops one before any frontend showed it. Its ID is its time, as the archive names it.
 
 ## Decision: what's acknowledged is never delivered
 A notification acknowledged before a frontend showed it (with `notifications ack`, or on the remote it came from before this desktop's turn) is seen already: popping it up would ask me about something I've dealt with. So `list --pending` leaves out what's acknowledged; it's still listed, and nothing is marked.
@@ -3352,3 +3366,20 @@ The components live in package `engine`, beside the graph, so Go can't stop an a
 - **A test in the engine**: the engine's tests can't load the package's own types without `golang.org/x/tools` in the core's module
 - **Moving the components out of `engine` now, so unexported writes are a wall**: it's a follow-up of its own; 36 of the engine's test files drive the components from inside the package
 - **Flagging only the writes in the components' actions**: a helper the action calls writes just as well; following the calls is what makes it hold
+
+## Decision: a routine's gaps are an archive of what it didn't run, opened by what happens
+A routine's gaps were every occurrence of its schedule since it was turned on, outside the spans it was off, each opened as it came due and closed by a success; so the daemon kept when it was on and every span it was off, hid the latest while it could still run, and started afresh, reading history again, when its schedule, window or stream changed. Now an entry exists only for an occurrence it didn't run, in an archive of its own (`gaps/<name>/`): the clock opens one for each occurrence it passed over without handing it on (the computer asleep, the daemon stopped), a run that doesn't succeed opens its occurrence's, and a backfill opens its times. A success or a dismissal closes one, which stays on disk, so the runs can say which were dismissed, until the hourly prune drops it past its window. Memory keeps the open ones and those a catch-up took; a catch-up's progress is marked on the gaps it took, so it's saved with them and goes on after a restart. What the gaps follow from is what happened, so a schedule change has nothing to start afresh from, and turning runs to stand alone opens none from before.
+
+### Rejected
+- **Every occurrence opened as it comes due, a success closing it** (what it was): the latest had to be hidden while it could still run, and the spans it was off kept, for occurrences that would close a minute later
+- **Starting afresh on a changed schedule**: the gaps under the old one weren't run either, and reading history again for the new one is what this ends
+- **Gaps in `state.json`**: written whole after every change, a thousand per routine
+- **Dropping a gap as it closes**: the runs would lose which were dismissed, and a dismissal needs a place to be kept
+
+## Decision: the inbox is an archive, kept by age with no count
+The app's notifications were one list in `state.json`, written whole after every change and capped at the newest 200 (`notifications.max-kept`), with a routine's waiting ones on its node. Now they're an archive (`notifications/`, one entry each, named by its time, which is its ID), which the inbox holds: memory keeps the last 7 days' (what the app events replay), and every one waiting or not yet delivered, and the hourly prune drops on disk what's past `notifications.retention-days` and doesn't wait. A full list reads the disk; delivering and acknowledging read memory. A routine's node still says when it can ask for no more, counting its waiting in the inbox.
+
+### Rejected
+- **Keeping the cap of 200**: it was there because the list was written whole; an archive writes one file per change, so the age is the only bound needed
+- **The waiting ones on their routine's node**: two places for one kind of thing, and a migration's worth of moving between them when a routine is renamed or deleted
+- **Replaying a remote's whole set from disk**: every connection would read a month of files; the replay is what the remote holds in memory, its last 7 days and every one waiting or not yet delivered

@@ -9,7 +9,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
@@ -23,7 +22,7 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 	}
 	a.Reread()
 	a.LoadInstallations()
-	if err := a.change(&notificationsPruned{At: at}); err != nil {
+	if err := a.change(&notificationsDropped{}); err != nil {
 		t.Fatal(err)
 	}
 	restarted(a)
@@ -58,7 +57,7 @@ func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
 			writeFile(t, a.Layout.State(), damaged)
 			restarted(a)
 			a.LoadInstallations()
-			if err := a.change(&notificationsPruned{At: time.Now()}); err != nil {
+			if err := a.change(&notificationsDropped{}); err != nil {
 				t.Fatal(err)
 			}
 			kept, _ := filepath.Glob(filepath.Join(a.Layout.Data(), "state.unreadable-*.json"))
@@ -90,8 +89,8 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	var said []string
-	for _, id := range []string{"r-1", "r-2"} {
-		if _, err := a.addRunNotification("nightly", "routines", id, pluginapi.Notice{Title: id}, time.Now); err == nil {
+	for range 2 {
+		if err := a.change(&wokeUp{At: time.Now()}); err == nil {
 			t.Fatal("a change that couldn't be saved said nothing")
 		}
 		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't be saved to state.json")
@@ -106,7 +105,7 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 	if err := os.Remove(a.Layout.State()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.addRunNotification("nightly", "routines", "r-3", pluginapi.Notice{Title: "saved"}, time.Now); err != nil {
+	if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't be saved") != nil {

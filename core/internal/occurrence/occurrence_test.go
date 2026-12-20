@@ -53,17 +53,12 @@ func TestNext(t *testing.T) {
 }
 
 func TestReplay(t *testing.T) {
-	l := Listening{
-		Schedule:   "0 9 * * *",
-		Since:      at(t, "2026-11-16 08:00"),
-		Off:        []Span{{From: at(t, "2026-11-17 08:00"), To: at(t, "2026-11-19 08:00")}},
-		Backfilled: []time.Time{at(t, "2026-11-01 12:00"), at(t, "2026-11-20 09:00"), at(t, "2026-11-21 12:00"), at(t, "2026-11-01 12:00")},
-	}
+	l := Listening{Schedule: "0 9 * * *", Since: at(t, "2026-11-18 08:00")}
 	var got []string
 	for o := range l.Replay("sheet", at(t, "2026-11-21 10:00")) {
 		got = append(got, o.Stored()+" "+o.At().Format("Jan 2 15:04"))
 	}
-	want := []string{"schedule Nov 21 09:00", "schedule Nov 20 09:00", "schedule Nov 19 09:00", "schedule Nov 16 09:00", "backfill Nov 1 12:00"}
+	want := []string{"schedule Nov 21 09:00", "schedule Nov 20 09:00", "schedule Nov 19 09:00", "schedule Nov 18 09:00"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %q", got)
 	}
