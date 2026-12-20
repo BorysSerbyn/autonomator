@@ -35,7 +35,7 @@ type Permission struct {
 	id      string
 	state   atomic.Pointer[permissionState]
 	request atomic.Pointer[permissionRequest]
-	asking  *Hook
+	asker   *Actuator
 	met
 }
 
@@ -48,10 +48,18 @@ func (r *permissionRequest) answered(p *Permission) bool {
 	return !r.asked.IsZero() && p.checkedSince(r.asked)
 }
 
-func (p *Permission) Name() string           { return p.id }
-func (p *Permission) ownHooks() []*Hook      { return []*Hook{p.asking} }
-func (*Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
-func (*Permission) Below() []statustree.Node { return nil }
+func (p *Permission) Name() string             { return p.id }
+func (*Permission) Target() runstatus.Target   { return runstatus.Target{Action: "show-setup"} }
+func (p *Permission) Below() []statustree.Node { return brought(p.asker) }
+
+func (p *Permission) bring(g *graph) {
+	p.asker = g.actuator("ask for the "+p.id+" permission", byHandOnly, said.Text{}, func(context.Context) error {
+		p.ask()
+		return nil
+	})
+}
+
+func (p *Permission) components() []hookOwner { return []hookOwner{p.asker} }
 
 type permissionState struct {
 	status    permissions.Status
@@ -189,14 +197,9 @@ var (
 	followFor  = 3 * time.Minute
 )
 
-func (p *Permission) reactIn(g *graph) {
-	p.asking = g.stateReactor("ask for the "+p.id+" permission", p)
-}
-
-func (p *Permission) react(_ context.Context, a *App) error {
-	r := p.request.Load()
-	if r == nil || !r.asked.IsZero() {
-		return nil
+func (p *Permission) ask() {
+	if r := p.request.Load(); r == nil || !r.asked.IsZero() {
+		return
 	}
 	if ok, _ := canRequestPermission(p.id); ok {
 		logf("permissions: asking the OS for %s", p.id)
@@ -204,7 +207,6 @@ func (p *Permission) react(_ context.Context, a *App) error {
 	} else {
 		logf("permissions: can't ask the OS for %s", p.id)
 	}
-	return a.change(&permissionAsked{Name: p.id, For: r.at, At: time.Now()})
 }
 
 type permissionRequested struct {

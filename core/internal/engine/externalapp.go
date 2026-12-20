@@ -300,7 +300,7 @@ func (c *appRead) changed(g *graph) []statustree.Node {
 func newExternalApp(name string) *ExternalApp { return &ExternalApp{name: name} }
 
 func (e *ExternalApp) bring(g *graph) {
-	e.keeper = g.actuator("keep "+e.name+" open", onStream(changesTo(e.Key())), func(ctx context.Context) error { return e.keepInLine(ctx, g.app) })
+	e.keeper = g.actuator("keep "+e.name+" open", keeping(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context) error { return e.keepInLine(ctx, g.app) })
 }
 
 func (e *ExternalApp) components() []hookOwner { return []hookOwner{e.keeper} }
@@ -309,12 +309,7 @@ func (e *ExternalApp) keeping() *Hook { return e.keeper.hook }
 
 func (e *ExternalApp) Name() string { return e.name }
 
-func (e *ExternalApp) Below() []statustree.Node {
-	if e.keeper == nil {
-		return nil
-	}
-	return []statustree.Node{e.keeper}
-}
+func (e *ExternalApp) Below() []statustree.Node { return brought(e.keeper) }
 
 func (*ExternalApp) called() string             { return "app" }
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }

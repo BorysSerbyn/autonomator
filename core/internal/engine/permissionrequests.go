@@ -21,6 +21,12 @@ func (d *daemon) permissionRequest(ctx context.Context, name string) (Permission
 	if err := d.live.loop.apply(&permissionRequested{Name: name, At: asked}); err != nil {
 		return PermissionRequestFacts{}, err
 	}
+	if err := d.pl.runNowAndWait(ctx, p.asker.hook); err != nil {
+		return PermissionRequestFacts{}, err
+	}
+	if err := d.live.loop.apply(&permissionAsked{Name: name, For: asked, At: time.Now()}); err != nil {
+		return PermissionRequestFacts{}, err
+	}
 	settle, cancel := context.WithTimeout(ctx, requestSettle)
 	defer cancel()
 	d.judged.until(settle, func() bool {

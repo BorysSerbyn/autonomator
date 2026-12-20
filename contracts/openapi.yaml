@@ -2492,6 +2492,11 @@ components:
         summary:
           description: 'Summary is the state in a few words: its worst problem, or ("All good") when it has none.'
           type: string
+        updated:
+          $ref: '#/components/schemas/RunStatusUpdated'
+          description: |-
+            Updated is the update that finished installing in the background while
+            this daemon ran, if one did: what frontends and the inbox tell of.
         updatedAt:
           format: date-time
           type: string
@@ -3219,6 +3224,27 @@ components:
           type: string
       required:
         - action
+      type: object
+    RunStatusUpdated:
+      additionalProperties: false
+      properties:
+        at:
+          description: At is when it finished.
+          format: date-time
+          type: string
+        automatic:
+          description: Automatic is true for one the daemon started by itself (update.auto).
+          type: boolean
+        tag:
+          description: Tag is the release it installed.
+          type: string
+        text:
+          description: Text says it in words ("Autonomator updated to 2.1.0").
+          type: string
+      required:
+        - tag
+        - at
+        - text
       type: object
     RunSummary:
       additionalProperties: false

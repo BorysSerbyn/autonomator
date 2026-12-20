@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -32,15 +33,20 @@ func (g *graph) holdReporters(definitions) {
 		}
 		return out
 	}))
-	tells := newReporter("tell how catch-ups ended", func(c statusChange) []Notification {
-		var out []Notification
-		for _, n := range reporters.CaughtUp(c.Was, c.Is) {
-			out = append(out, Notification{Notification: n})
-		}
-		return out
-	})
-	tells.every = true
-	g.hold(tells)
+	for name, tell := range map[string]func(was, is *runstatus.Status) []notifications.Notification{
+		"tell how catch-ups ended": reporters.CaughtUp,
+		"tell of updates":          reporters.Updated,
+	} {
+		r := newReporter(name, func(c statusChange) []Notification {
+			var out []Notification
+			for _, n := range tell(c.Was, c.Is) {
+				out = append(out, Notification{Notification: n})
+			}
+			return out
+		})
+		r.every = true
+		g.hold(r)
+	}
 }
 
 type statusChange struct {

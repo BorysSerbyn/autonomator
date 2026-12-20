@@ -3,9 +3,11 @@ package engine
 import (
 	"context"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -51,7 +53,7 @@ func readRelease(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 	return nil, readLatestRelease(ctx, a)
 }
 
-func (n *appUpdate) react(_ context.Context, a *App) error {
+func (n *appUpdate) install(a *App) error {
 	_, plan, err := a.graph.updates(time.Now())
 	if plan.Install == "" {
 		return err
@@ -77,9 +79,31 @@ const (
 
 type appUpdate struct {
 	kindless
-	installs *Hook
-	release  atomic.Pointer[update.Reading]
-	attempt  atomic.Pointer[update.Attempt]
+	installer *Actuator
+	release   atomic.Pointer[update.Reading]
+	attempt   atomic.Pointer[update.Attempt]
+	took      atomic.Pointer[time.Time]
+	updated   atomic.Pointer[runstatus.Updated]
+}
+
+func (n *appUpdate) Updated() *runstatus.Updated { return n.updated.Load() }
+
+func (n *appUpdate) installedSince(p update.Progress) bool {
+	took := n.took.Load()
+	return p.Installed() && p.Detached && (took == nil || !took.Equal(*p.FinishedAt))
+}
+
+func (n *appUpdate) saved() any {
+	if took := n.took.Load(); took != nil {
+		return took
+	}
+	return nil
+}
+
+func (n *appUpdate) restore(s atomicfile.States, key string) error {
+	took, err := atomicfile.Load[*time.Time](s, key)
+	n.took.Store(took)
+	return err
 }
 
 func (g *graph) appUpdate() *appUpdate {
@@ -87,8 +111,12 @@ func (g *graph) appUpdate() *appUpdate {
 	return n
 }
 
-func (n *appUpdate) reactIn(g *graph)  { n.installs = g.stateReactor("install updates", n) }
-func (n *appUpdate) ownHooks() []*Hook { return []*Hook{n.installs} }
+func (n *appUpdate) bring(g *graph) {
+	n.installer = g.actuator("install updates", keeping(n), said.Text{}, func(context.Context) error { return n.install(g.app) })
+}
+
+func (n *appUpdate) components() []hookOwner  { return []hookOwner{n.installer} }
+func (n *appUpdate) Below() []statustree.Node { return brought(n.installer) }
 
 func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
@@ -101,7 +129,7 @@ func (n *appUpdate) Problems() []problem.Problem {
 				Severity: problem.Attention, Opens: runstatus.Target{Action: "show-updates"}}}
 		}
 	}
-	return failedRun(n.installs, problem.Attention)
+	return nil
 }
 
 func readUpdate(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
@@ -115,15 +143,21 @@ func readUpdate(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 type updateRead struct{ Attempt update.Attempt }
 
 func (c *updateRead) apply(g *graph) error {
-	g.appUpdate().attempt.Store(&c.Attempt)
+	n, p := g.appUpdate(), c.Attempt.Progress
+	if n.installedSince(p) {
+		n.took.Store(p.FinishedAt)
+		n.updated.Store(&runstatus.Updated{Tag: p.Tag, At: *p.FinishedAt, Automatic: p.Automatic, Text: product.Name + " updated to " + strings.TrimPrefix(p.Tag, "v")})
+	}
+	n.attempt.Store(&c.Attempt)
 	return nil
 }
 
 func (c *updateRead) changed(g *graph) []statustree.Node { return []statustree.Node{g.appUpdate()} }
 
 func (c *updateRead) unchanged(g *graph) bool {
-	was := g.appUpdate().attempt.Load()
-	return was != nil && reflect.DeepEqual(*was, c.Attempt)
+	n := g.appUpdate()
+	was := n.attempt.Load()
+	return was != nil && reflect.DeepEqual(*was, c.Attempt) && !n.installedSince(c.Attempt.Progress)
 }
 
 func watchingUpdate(l Layout) streams.Run {

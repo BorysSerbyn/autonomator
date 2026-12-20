@@ -47,7 +47,7 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 	}{
 		{&Reporter{component: component{newHook("tells and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
 		{&Sensor{component{newHook("senses and tells", onStream("s"), told)}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
-		{&Actuator{component{newHook("acts and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{&Actuator{component: component{newHook("acts and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
 	} {
 		h := c.owner.ownHooks()[0]
 		h.swap(h.parts.Load().trigger, func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {

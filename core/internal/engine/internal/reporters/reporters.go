@@ -123,6 +123,19 @@ func missing(from, in []string) []string {
 	return out
 }
 
+func Updated(was, is *runstatus.Status) []notifications.Notification {
+	u := is.Updated
+	if u == nil || was != nil && was.Updated != nil && was.Updated.At.Equal(u.At) {
+		return nil
+	}
+	body := "Click to see what's new."
+	if u.Automatic {
+		body = "Installed automatically. " + body
+	}
+	return []notifications.Notification{{Source: notifications.SourceSystem, Target: runstatus.Target{Action: "show-updates"},
+		Title: u.Text, Body: body}}
+}
+
 func CaughtUp(was, is *runstatus.Status) []notifications.Notification {
 	var out []notifications.Notification
 	for _, e := range is.Entries {

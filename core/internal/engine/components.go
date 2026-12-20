@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type AppComponent interface {
@@ -47,12 +48,22 @@ type Controller struct{ component }
 func (c *Controller) Key() string { return "controller:" + c.Name() }
 func (*Controller) Flow() Flow    { return controlling }
 
-type Actuator struct{ component }
+type Actuator struct {
+	component
+	fix said.Text
+}
 
-func (c *Actuator) Key() string                 { return "actuator:" + c.Name() }
-func (c *Actuator) Problems() []problem.Problem { return failedRun(c.hook, problem.Error) }
-func (*Actuator) Notifies() bool                { return true }
-func (*Actuator) Flow() Flow                    { return actuating }
+func (c *Actuator) Key() string { return "actuator:" + c.Name() }
+
+func (c *Actuator) Problems() []problem.Problem {
+	out := failedRun(c.hook, problem.Error)
+	for i := range out {
+		out[i].Fix = c.fix
+	}
+	return out
+}
+func (*Actuator) Notifies() bool { return true }
+func (*Actuator) Flow() Flow     { return actuating }
 
 type Reporter struct {
 	component
@@ -77,8 +88,19 @@ func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
 	})}}
 }
 
-func (g *graph) actuator(name string, t Trigger, act func(ctx context.Context) error) *Actuator {
-	return &Actuator{component{newHook(name, t, func(ctx context.Context, _ dispatch.Due, _ func(Changes) error) error { return act(ctx) })}}
+func (g *graph) actuator(name string, t Trigger, fix said.Text, act func(ctx context.Context) error) *Actuator {
+	return &Actuator{component{newHook(name, t, func(ctx context.Context, _ dispatch.Due, _ func(Changes) error) error { return act(ctx) })}, fix}
+}
+
+func keeping(n statustree.Node) Trigger { return onStream(changesTo(n.Key())) }
+
+var byHandOnly = Trigger{}
+
+func brought(a *Actuator) []statustree.Node {
+	if a == nil {
+		return nil
+	}
+	return []statustree.Node{a}
 }
 
 func (g *graph) runOwn(ctx context.Context, owner hookOwner, h *Hook, d dispatch.Due) (recorded bool, err error) {

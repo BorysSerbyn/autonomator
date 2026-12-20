@@ -22,7 +22,11 @@ type Progress struct {
 	UpdatedAt  time.Time  `json:"updatedAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	Error      string     `json:"error,omitempty"`
+	Detached   bool       `json:"detached,omitempty"`
+	Automatic  bool       `json:"automatic,omitempty"`
 }
+
+func (p Progress) Installed() bool { return p.FinishedAt != nil && p.Error == "" && p.Tag != "" }
 
 func ReadProgress(path string) (p Progress, ok bool, err error) {
 	b, err := os.ReadFile(path)
@@ -116,6 +120,13 @@ func NewReporter(path, step string) *Reporter {
 	r.p = Progress{Step: step, StartedAt: now, UpdatedAt: now}
 	r.save()
 	return r
+}
+
+func (r *Reporter) Detached(automatic bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.p.Detached, r.p.Automatic = true, automatic
+	r.save()
 }
 
 func (r *Reporter) Tag(tag string) {

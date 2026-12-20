@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -41,7 +40,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
-		failed = a.graph.appUpdate().react(context.Background(), a)
+		failed = a.graph.appUpdate().install(a)
 	}
 	waiting := func() string {
 		t.Helper()
@@ -153,5 +152,34 @@ func TestRunning(t *testing.T) {
 	s.Hooks = map[string]runstatus.Ran{"h": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
 	if busy := running(s, now); busy != "h is running" {
 		t.Fatalf("a hook running: %q", busy)
+	}
+}
+
+func TestAnUpdateThatFinishedInTheBackgroundIsInTheStatusUntilTheDaemonStops(t *testing.T) {
+	a := testApp(t)
+	finished := time.Now().Truncate(time.Second)
+	updated := func(b *App, p update.Progress) *runstatus.Updated {
+		t.Helper()
+		if err := atomicfile.WriteJSON(b.Layout.UpdateProgress(), p); err != nil {
+			t.Fatal(err)
+		}
+		readUpdateNow(t, b)
+		return judgedStatus(t, b, time.Now()).Updated
+	}
+	if u := updated(a, update.Progress{Tag: "v2.0.0", StartedAt: finished, FinishedAt: &finished}); u != nil {
+		t.Fatalf("one installed in a terminal: %+v", u)
+	}
+	later := finished.Add(time.Minute)
+	background := update.Progress{Tag: "v2.1.0", StartedAt: later, FinishedAt: &later, Detached: true, Automatic: true}
+	if u := updated(a, background); u == nil || !u.At.Equal(later) || *u != (runstatus.Updated{Tag: "v2.1.0", At: u.At, Automatic: true, Text: product.Name + " updated to 2.1.0"}) {
+		t.Fatalf("one installed in the background: %+v", u)
+	}
+	restarted(a)
+	if u := updated(a, background); u != nil {
+		t.Fatalf("the same update, after the daemon started again: %+v", u)
+	}
+	failed := update.Progress{Tag: "v2.2.0", StartedAt: later, FinishedAt: &later, Detached: true, Error: "no disk"}
+	if u := updated(a, failed); u != nil {
+		t.Fatalf("one that failed: %+v", u)
 	}
 }

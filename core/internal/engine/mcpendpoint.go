@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -20,7 +21,7 @@ type ServeMCP func(ctx context.Context) (wait func(), err error)
 
 type mcpEndpoint struct {
 	kindless
-	connects  *Hook
+	connector *Actuator
 	missing   atomic.Pointer[stamped[string]]
 	cantServe atomic.Pointer[string]
 }
@@ -32,17 +33,18 @@ func (g *graph) mcpEndpoint() *mcpEndpoint {
 
 const readingMCPEndpoint = "check the MCP connection"
 
-func (n *mcpEndpoint) reactIn(g *graph)  { n.connects = g.stateReactor("connect the MCP server", n) }
-func (n *mcpEndpoint) ownHooks() []*Hook { return []*Hook{n.connects} }
+func (n *mcpEndpoint) bring(g *graph) {
+	n.connector = g.actuator("connect the MCP server", keeping(n), said.T(said.Cmd("mcp", "connect")), func(ctx context.Context) error { return n.connect(ctx, g.app) })
+}
+
+func (n *mcpEndpoint) components() []hookOwner  { return []hookOwner{n.connector} }
+func (n *mcpEndpoint) Below() []statustree.Node { return brought(n.connector) }
 
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }
 
 func (n *mcpEndpoint) Problems() []problem.Problem {
-	out := failedRun(n.connects, problem.Attention)
-	for i := range out {
-		out[i].Fix = said.T(said.Cmd("mcp", "connect"))
-	}
+	var out []problem.Problem
 	if why := n.cantServe.Load(); why != nil {
 		out = append(out, problem.Problem{What: said.T("can't serve MCP: " + *why), Severity: problem.Error,
 			Fix: said.T("fix what it says, then restart the daemon: `", said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`")})
@@ -84,7 +86,7 @@ func readMCPEndpoint(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, e
 	return []Mutation{stampedOn(n, &n.missing, why, readFor, now)}, nil
 }
 
-func (n *mcpEndpoint) react(ctx context.Context, a *App) error {
+func (n *mcpEndpoint) connect(ctx context.Context, a *App) error {
 	if why := n.missing.Load(); why == nil || why.Value == "" {
 		return nil
 	}
