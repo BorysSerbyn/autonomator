@@ -132,8 +132,6 @@
         "sensor:read the wakes",
         "run history",
         "MCP endpoint",
-        "reporter:log status changes",
-        "reporter:notify of status changes",
         "installed app",
         "remote:lab"
       ],
@@ -409,32 +407,6 @@
             ]
           },
           {
-            "to": "run history",
-            "points": [
-              {
-                "x": 293.9333284678632,
-                "y": 395.95924403898516
-              },
-              {
-                "x": 81.4385366714389,
-                "y": 459.84686681898023
-              }
-            ]
-          },
-          {
-            "to": "MCP endpoint",
-            "points": [
-              {
-                "x": 293.29614164065663,
-                "y": 392.48817188725474
-              },
-              {
-                "x": 71.96471905446691,
-                "y": 408.23829128547396
-              }
-            ]
-          },
-          {
             "to": "permission:notifications",
             "points": [
               {
@@ -444,19 +416,6 @@
               {
                 "x": 74.03506441346767,
                 "y": 355.808223967839
-              }
-            ]
-          },
-          {
-            "to": "installed app",
-            "points": [
-              {
-                "x": 294.3442939168791,
-                "y": 385.5518276804285
-              },
-              {
-                "x": 87.54885085970076,
-                "y": 305.10737718277164
               }
             ]
           },
@@ -576,11 +535,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 417.86483260918914,
         "y": 161.8644092927401,
-        "label": "Sensor · check MCP servers",
+        "label": "Component · check MCP servers",
         "summary": "All good"
       }
     },
@@ -592,11 +551,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 465.53166310912087,
         "y": 191.2561304075504,
-        "label": "Sensor · check permissions",
+        "label": "Component · check permissions",
         "summary": "All good"
       }
     },
@@ -608,11 +567,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 505.59570326217363,
         "y": 230.3824985831755,
-        "label": "Sensor · check plan usage",
+        "label": "Component · check plan usage",
         "summary": "All good"
       }
     },
@@ -624,11 +583,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 536.1078455065376,
         "y": 277.34002381246864,
-        "label": "Sensor · check sign-ins",
+        "label": "Component · check sign-ins",
         "summary": "All good"
       }
     },
@@ -640,11 +599,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 555.5836802083286,
         "y": 329.8442318597149,
-        "label": "Sensor · check the MCP connection",
+        "label": "Component · check the MCP connection",
         "summary": "All good"
       }
     },
@@ -656,11 +615,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 563.0757118941794,
         "y": 385.3408034765112,
-        "label": "Sensor · check the SSH agent",
+        "label": "Component · check the SSH agent",
         "summary": "All good"
       }
     },
@@ -672,11 +631,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 558.2194547170207,
         "y": 441.1298415236876,
-        "label": "Sensor · check the apps",
+        "label": "Component · check the apps",
         "summary": "All good"
       }
     },
@@ -688,11 +647,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 541.2511646198357,
         "y": 494.4972204285746,
-        "label": "Sensor · check the backend",
+        "label": "Component · check the backend",
         "summary": "All good"
       }
     },
@@ -704,11 +663,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 512.9963455311618,
         "y": 542.846627852723,
-        "label": "Sensor · check the data folder",
+        "label": "Component · check the data folder",
         "summary": "All good"
       }
     },
@@ -720,11 +679,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 428.6076994207996,
         "y": 615.4413289899468,
-        "label": "Sensor · read the installations",
+        "label": "Component · read the installations",
         "summary": "All good"
       }
     },
@@ -736,11 +695,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 376.5793631992467,
         "y": 636.1549049732735,
-        "label": "Sensor · read the latest release",
+        "label": "Component · read the latest release",
         "summary": "All good"
       }
     },
@@ -752,11 +711,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 321.2757482779774,
         "y": 644.9588913794395,
-        "label": "Sensor · read the login shell's PATH",
+        "label": "Component · read the login shell's PATH",
         "summary": "All good"
       }
     },
@@ -768,11 +727,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 120.75682202397272,
         "y": 561.4372655115938,
-        "label": "Sensor · read the update",
+        "label": "Component · read the update",
         "summary": "All good"
       }
     },
@@ -784,11 +743,11 @@
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Sensor",
+        "icon": "gear",
+        "title": "Component",
         "x": 88.05578364325964,
         "y": 515.9769301760167,
-        "label": "Sensor · read the wakes",
+        "label": "Component · read the wakes",
         "summary": "All good"
       }
     },
@@ -798,47 +757,12 @@
       "health": "ok",
       "target": {
         "action": "show-app"
-      },
-      "drawn": {
-        "icon": "circle",
-        "title": "Kindless",
-        "x": 66.11608115598403,
-        "y": 464.4536397650789,
-        "label": "Kindless · run history",
-        "summary": "All good"
       }
     },
     {
       "key": "MCP endpoint",
       "name": "MCP endpoint",
       "health": "ok",
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "icon": "circle",
-        "title": "Kindless",
-        "x": 56.005076711805486,
-        "y": 409.37399207984225,
-        "label": "Kindless · MCP endpoint",
-        "summary": "All good"
-      }
-    },
-    {
-      "key": "reporter:log status changes",
-      "name": "log status changes",
-      "health": "ok",
-      "target": {
-        "action": "show-app"
-      }
-    },
-    {
-      "key": "reporter:notify of status changes",
-      "name": "notify of status changes",
-      "health": "ok",
-      "below": [
-        "permission:notifications"
-      ],
       "target": {
         "action": "show-app"
       }
@@ -869,17 +793,6 @@
       "health": "ok",
       "target": {
         "action": "show-updates"
-      },
-      "drawn": {
-        "icon": "circle",
-        "title": "Kindless",
-        "x": 72.63736079326179,
-        "y": 299.30673377031366,
-        "label": "Kindless · installed app",
-        "summary": "All good",
-        "opens": {
-          "action": "show-updates"
-        }
       }
     },
     {
@@ -1019,21 +932,15 @@
         "shown": true
       },
       {
-        "icon": "search",
-        "title": "Sensor",
-        "word": "sensor",
+        "icon": "gear",
+        "title": "Component",
+        "word": "component",
         "shown": true
       },
       {
         "icon": "circle",
         "title": "Kindless",
         "word": "kindless",
-        "shown": true
-      },
-      {
-        "icon": "bell",
-        "title": "Reporter",
-        "word": "reporter",
         "shown": false
       },
       {

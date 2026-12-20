@@ -29,10 +29,7 @@ type graphKindOf struct {
 var graphKinds = map[string]graphKindOf{
 	automationPrefix: {GraphKind: runstatus.GraphKind{Title: edge.Title, Icon: edge.IconClock}},
 	"stream":         {GraphKind: runstatus.GraphKind{Title: "Stream", Icon: edge.IconWave}},
-	"sensor":         {GraphKind: runstatus.GraphKind{Title: "Sensor", Icon: edge.IconSearch}, hidden: true},
-	"controller":     {GraphKind: runstatus.GraphKind{Title: "Controller", Icon: edge.IconGear}, hidden: true},
-	"actuator":       {GraphKind: runstatus.GraphKind{Title: "Actuator", Icon: edge.IconWrench}, hidden: true},
-	"reporter":       {GraphKind: runstatus.GraphKind{Title: "Reporter", Icon: edge.IconBell}, hidden: true},
+	componentWord:    {GraphKind: runstatus.GraphKind{Title: "Component", Icon: edge.IconGear}, hidden: true},
 	"sign-in":        {GraphKind: runstatus.GraphKind{Title: "Sign-in", Icon: edge.IconKey}},
 	"plugin":         {GraphKind: runstatus.GraphKind{Title: "Plugin", Icon: edge.IconPlug}},
 	"permission":     {GraphKind: runstatus.GraphKind{Title: "Permission", Icon: edge.IconLock}},
@@ -46,32 +43,39 @@ const (
 	automationPrefix = "automation"
 	remotePrefix     = "remote"
 	kindlessWord     = "kindless"
+	componentWord    = "component"
 )
 
-func keyPrefix(key string) string {
-	if prefix, _, ok := strings.Cut(key, ":"); ok {
-		if _, known := graphKinds[prefix]; known {
-			return prefix
-		}
+var componentPrefixes = []string{"sensor", "controller", "actuator", "reporter"}
+
+func legendWord(key string) string {
+	prefix, _, ok := strings.Cut(key, ":")
+	_, known := graphKinds[prefix]
+	switch {
+	case !ok:
+	case slices.Contains(componentPrefixes, prefix):
+		return componentWord
+	case known:
+		return prefix
 	}
 	return kindlessWord
 }
 
 func graphKind(n runstatus.Node) runstatus.LegendKind {
-	prefix := keyPrefix(n.Key)
+	word := legendWord(n.Key)
 	switch {
 	case n.Key == headKey:
 		return runstatus.LegendKind{GraphKind: runstatus.GraphKind{Title: product.Name, Icon: edge.IconHome}}
-	case prefix == automationPrefix:
+	case word == automationPrefix:
 		if w, ok := shownWords[n.Target.Section]; ok {
 			return runstatus.LegendKind{GraphKind: runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}, Word: w.Noun}
 		}
 	}
-	return runstatus.LegendKind{GraphKind: graphKinds[prefix].GraphKind, Word: prefix}
+	return runstatus.LegendKind{GraphKind: graphKinds[word].GraphKind, Word: word}
 }
 
 func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
-	switch keyPrefix(n.Key) {
+	switch legendWord(n.Key) {
 	case automationPrefix:
 		if i := slices.IndexFunc(s.Entries, func(e runstatus.Entry) bool { return e.Name == n.Name }); i >= 0 {
 			return s.Entries[i].Summary

@@ -183,7 +183,7 @@ func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 		return nil, err
 	}
 	if r := d.live.backend().usage.Load(); r != nil {
-		return *r, nil
+		return r.Value, nil
 	}
 	return nil, errors.New("the usage isn't read yet")
 }

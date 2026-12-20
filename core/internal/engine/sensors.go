@@ -69,7 +69,7 @@ func (g *graph) sensing(l Layout, load func() error, changes func() <-chan struc
 		}),
 		g.sensor(checkingBackend, every(time.Minute), readBackend),
 		g.sensor(checkingDataFolder, every(5*time.Minute), readDataFolder),
-		g.sensor(checkingUsage, every(5*time.Minute), readUsage),
+		g.sensor(checkingUsage, every(clock.TickInterval), readUsage),
 		g.sensor(readingMCPEndpoint, every(clock.TickInterval), readMCPEndpoint),
 		g.sensor(readingLoginPath, every(time.Hour), readLoginPath),
 		g.sensor(readingRelease, every(time.Hour), readRelease),

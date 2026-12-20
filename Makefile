@@ -78,7 +78,7 @@ ifeq ($(origin GOTOOLCHAIN)$(shell go env GOTOOLCHAIN 2>/dev/null),undefinedloca
 export GOTOOLCHAIN := auto
 endif
 
-.PHONY: contracts coupling help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release ci version clean
+.PHONY: contracts coupling loopwrites help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release ci version clean
 
 help: ## Show targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -140,6 +140,9 @@ coupling: ## Check the engine's and the CLI's concepts (concepts.txt in each): n
 	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt; \
 	  go run . ../../core ./internal/cli ../../core/internal/cli/concepts.txt
 
+loopwrites: ## Check that nothing but the loop writes a node in the engine (writers.txt names what else may, and why)
+	cd tools/loopwrites && go run . ../../core ./internal/engine ../../core/internal/engine/writers.txt
+
 test: test-core test-tray test-windows test-relay ## Run all tests (RACE= for the Go ones without the race detector)
 
 test-core:
@@ -156,6 +159,7 @@ test-relay:
 
 lint: ## Lint Go, and Swift on macOS (the tray as built for Linux and Windows, too; the windows app as built here, with cgo)
 	cd core && golangci-lint run
+	$(MAKE) --no-print-directory loopwrites
 	cd autonomator-tray && golangci-lint run && GOOS=linux golangci-lint run && GOOS=windows golangci-lint run
 	cd autonomator-tray/windows && golangci-lint run
 	cd relay && golangci-lint run

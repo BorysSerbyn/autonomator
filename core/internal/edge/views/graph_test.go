@@ -73,7 +73,7 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 		edges = append(edges, e.To)
 	}
 	if fmt.Sprint(edges) != "[plugin:p permission:x]" || s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil {
-		t.Fatalf("with sensors and reporters hidden, the app's edges go to %v", edges)
+		t.Fatalf("with the components hidden, the app's edges go to %v", edges)
 	}
 	if head := s.Nodes[0]; head.Health != runstatus.HealthError || len(head.Problems) != 1 || head.Drawn.Summary != "g failed" {
 		t.Fatalf("the head doesn't show what's wrong with the hidden: %+v", head)

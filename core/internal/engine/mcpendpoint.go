@@ -50,14 +50,14 @@ func (n *mcpEndpoint) Problems() []problem.Problem {
 	return out
 }
 
-func (n *mcpEndpoint) serve(ctx context.Context, serve []ServeMCP) (wait func()) {
+func (g *graph) serveMCP(ctx context.Context, serve []ServeMCP) (wait func()) {
 	var waits []func()
 	for _, start := range serve {
 		w, err := start(ctx)
 		if err != nil {
 			logf("can't serve MCP: %v", err)
-			why := err.Error()
-			n.cantServe.Store(&why)
+			n := g.mcpEndpoint()
+			_ = g.loop.apply(foundOn(n, &n.cantServe, err.Error()))
 			continue
 		}
 		waits = append(waits, w)
