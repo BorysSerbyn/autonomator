@@ -51,11 +51,12 @@ type settingChanged struct {
 	configChange
 	Key, Value string
 	Reset      bool
-	done       SettingChange
+	Done       SettingChange
 }
 
 func (a *App) ChangeSetting(key, value string, reset bool) (SettingChange, error) {
-	return answered[SettingChange](a, &settingChanged{Key: key, Value: value, Reset: reset})
+	c, err := changed(a, &settingChanged{Key: key, Value: value, Reset: reset})
+	return c.Done, err
 }
 
 func (a *App) SetSetting(key, value string) (settings.State, error) {
@@ -67,21 +68,19 @@ func (c *settingChanged) apply(g *graph) error {
 	return g.app.configWritten(func() error {
 		st, _, skipped, err := g.app.Layout.settingsStore()
 		for _, b := range skipped {
-			c.done.Skipped = append(c.done.Skipped, b.Error())
+			c.Done.Skipped = append(c.Done.Skipped, b.Error())
 		}
 		if err != nil {
 			return err
 		}
 		if c.Reset {
-			c.done.State, err = st.Reset(c.Key)
+			c.Done.State, err = st.Reset(c.Key)
 		} else {
-			c.done.State, err = st.Set(c.Key, c.Value)
+			c.Done.State, err = st.Set(c.Key, c.Value)
 		}
 		return err
 	})
 }
-
-func (c *settingChanged) result(err error) (any, error) { return c.done, err }
 
 func (a *App) BackendChosen() (bool, error) {
 	st, err := settings.Store{Path: a.Layout.Config()}.Get("llm.backend")

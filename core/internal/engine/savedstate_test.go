@@ -89,8 +89,8 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 	}
 	var said []string
 	for range 2 {
-		if err := a.change(&wokeUp{At: time.Now()}); err == nil {
-			t.Fatal("a change that couldn't be saved said nothing")
+		if err := a.change(&wokeUp{At: time.Now()}); err != nil {
+			t.Fatalf("a change was refused because it couldn't be saved: %v", err)
 		}
 		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't be saved to state.json")
 		if r == nil {

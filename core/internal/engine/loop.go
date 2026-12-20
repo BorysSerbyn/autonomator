@@ -38,18 +38,19 @@ func (l *loop) apply(ms ...Mutation) error {
 	return err
 }
 
-func (l *loop) applied(ms []Mutation) (after func(), err error) {
+func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) error), err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	g := l.g
-	same, bookkeeping := true, true
+	same, bookkeeping, took := true, true, false
 	var changed []string
 	for _, m := range ms {
 		r, reads := m.(reading)
 		unchanged := reads && r.unchanged(g)
-		if err := m.apply(g); err != nil {
-			return nil, err
+		if err = m.apply(g); err != nil {
+			break
 		}
+		took = true
 		if nc, ok := m.(nodesChange); ok && !unchanged {
 			for _, n := range nc.changed(g) {
 				changed = append(changed, n.Key())
@@ -59,14 +60,16 @@ func (l *loop) applied(ms []Mutation) (after func(), err error) {
 		same = same && unchanged
 		bookkeeping = bookkeeping && isRecord && rec.bookkeeping()
 	}
+	if !took {
+		return nil, err
+	}
 	if !same {
-		err = g.save()
-		g.stateFile().wrote(err)
+		g.stateFile().wrote(g.save())
 	}
 	if bookkeeping || l.afterChange == nil {
 		return nil, err
 	}
-	return func() { l.afterChange(changed, same) }, err
+	return func() func(context.Context) error { return l.afterChange(changed, same) }, err
 }
 
 func (l *loop) changed(ctx context.Context) error {
@@ -82,52 +85,22 @@ func (l *loop) changed(ctx context.Context) error {
 	return nil
 }
 
-type filesWrite interface{ writesFiles() }
-
-type answeredAfter interface {
-	thenRun() string
-}
-
-func (l *loop) heldAgain(ctx context.Context) error {
-	l.mu.Lock()
-	holds := l.holds
-	l.mu.Unlock()
-	if holds == nil {
-		return nil
-	}
-	return holds(ctx)
-}
-
-func (l *loop) runNow(ctx context.Context, hook string) error {
-	l.mu.Lock()
-	runs := l.runs
-	l.mu.Unlock()
-	if runs == nil {
-		return nil
-	}
-	return runs(ctx, hook)
-}
-
-func (l *loop) onEachChange(after func(changed []string, same bool), told, holds func(ctx context.Context) error, runs func(ctx context.Context, hook string) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+func (l *loop) onEachChange(after func(changed []string, same bool) (ran func(context.Context) error), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.afterChange, l.told, l.holds, l.runs, l.acting = after, told, holds, runs, acting
+	l.afterChange, l.told, l.acting = after, told, acting
 }
 
 func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {
 	switch x := x.(type) {
 	case Mutation:
-		err := l.apply(x)
-		if _, ok := x.(filesWrite); ok && err == nil {
-			err = l.heldAgain(ctx)
+		after, err := l.applied([]Mutation{x})
+		if after != nil {
+			if ran := after(); err == nil && ran != nil {
+				err = ran(ctx)
+			}
 		}
-		if f, ok := x.(answeredAfter); ok && err == nil {
-			err = l.runNow(ctx, f.thenRun())
-		}
-		if r, ok := x.(resulting); ok {
-			return r.result(err)
-		}
-		return nil, err
+		return x, err
 	case question:
 		return x.answer(ctx, l.g)
 	}

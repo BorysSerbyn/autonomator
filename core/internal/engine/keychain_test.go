@@ -45,3 +45,27 @@ func TestASecretTheKeychainRefusedToDeleteIsDeletedOnceItCan(t *testing.T) {
 		return errors.Is(err, secrets.ErrNotFound)
 	})
 }
+
+func TestDeletingOneThingLeavesTheSecretsOfAnotherMadeAgainByHand(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "foo", "schedule: \"0 9 * * *\"\n")
+	writePrompt(t, a, "bar", "schedule: \"0 9 * * *\"\n")
+	key := SecretKey("automation", "foo", "token")
+	if err := a.graph.loop.apply(&secretsDropped{Keys: []string{key}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Delete(Hooks, "foo"); err != nil {
+		t.Fatal(err)
+	}
+	writePrompt(t, a, "foo", "schedule: \"0 9 * * *\"\n")
+	a.Reread()
+	if err := a.Plugins.Secrets.Set(key, "new"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Delete(Hooks, "bar"); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := a.Plugins.Secrets.Get(key); err != nil || v != "new" {
+		t.Fatalf("foo's secret after bar was deleted: %q, %v", v, err)
+	}
+}

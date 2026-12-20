@@ -164,21 +164,27 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 var errMissed = errors.New("missed")
 
 func (d *Dispatcher) Await(ctx context.Context, dues []Due) error {
+	return d.Awaiting(ctx, dues)(ctx)
+}
+
+func (d *Dispatcher) Awaiting(ctx context.Context, dues []Due) (ended func(ctx context.Context) error) {
 	results := make(chan error, len(dues))
 	for i := range dues {
 		dues[i].awaited = []chan error{results}
 	}
 	d.SubmitAll(ctx, dues)
-	var errs []error
-	for range dues {
-		select {
-		case err := <-results:
-			errs = append(errs, err)
-		case <-ctx.Done():
-			return ctx.Err()
+	return func(ctx context.Context) error {
+		var errs []error
+		for range dues {
+			select {
+			case err := <-results:
+				errs = append(errs, err)
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		}
+		return errors.Join(errs...)
 	}
-	return errors.Join(errs...)
 }
 
 func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn bool) []*Due {

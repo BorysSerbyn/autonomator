@@ -29,7 +29,7 @@ func testApp(t testing.TB) *App {
 
 func ownState(a *App) {
 	a.OwnState()
-	a.graph.loop.onEachChange(nil, nil, a.graph.holdAgain, a.graph.runHere, (&daemon{live: a.graph}).act)
+	a.graph.loop.onEachChange(a.graph.runHere, nil, (&daemon{live: a.graph}).act)
 }
 
 func restarted(a *App) {
