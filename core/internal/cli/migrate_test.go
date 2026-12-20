@@ -4,9 +4,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
-	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -215,33 +212,22 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 		return cmd, done
 	}
 	_, running := daemon(func(status string) bool { return !strings.Contains(status, "the daemon isn't running") })
-	snapshot := func(settling bool) map[string]string {
+	files := func() map[string]string {
 		out := map[string]string{}
 		must(t, filepath.WalkDir(data, func(path string, d os.DirEntry, err error) error {
 			if err != nil || !d.Type().IsRegular() || strings.HasSuffix(path, ".lock") {
 				return err
 			}
 			b, err := os.ReadFile(path)
-			if settling && errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
 			out[path] = string(b)
 			return err
 		}))
 		return out
 	}
-	files := func() map[string]string { return snapshot(false) }
-	for settled, deadline := snapshot(true), time.Now().Add(10*time.Second); ; {
-		time.Sleep(300 * time.Millisecond)
-		now := snapshot(true)
-		if maps.Equal(now, settled) || time.Now().After(deadline) {
-			break
-		}
-		settled = now
+	newer := map[string]string{a.Layout.Migrated(): "1000", a.Layout.MigrationLeft(): `{"999": ["a step this version doesn't have"]}`}
+	for path, text := range newer {
+		must(t, os.WriteFile(path, []byte(text), 0o600))
 	}
-	must(t, os.WriteFile(a.Layout.Migrated(), []byte("1000"), 0o600))
-	must(t, os.WriteFile(a.Layout.MigrationLeft(), []byte(`{"999": ["a step this version doesn't have"]}`), 0o600))
-	was := files()
 	_ = ok(loadTest(cfg, nil))(t).Changed()
 	select {
 	case err := <-running:
@@ -250,6 +236,12 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the running daemon went on with data a newer version converted")
+	}
+	was := files()
+	for path, text := range newer {
+		if was[path] != text {
+			t.Fatalf("the running daemon changed %s to %q", path, was[path])
+		}
 	}
 	const refused = "✗ the data folder was converted by a newer version of Autonomator than this one"
 	refusing, done := daemon(func(status string) bool { return strings.Contains(status, refused) })
