@@ -93,11 +93,21 @@ const checkingUsage = "check plan usage"
 
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.measuredUsage(ctx, time.Now()) }
 
-func readUsage(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+const usageEvery = 5 * time.Minute
+
+func readUsage(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+	vals, err := a.Settings()
+	if err != nil {
+		return nil, err
+	}
+	n, now := a.graph.backend(), time.Now()
+	readFor := fmt.Sprint(vals.String("llm.backend"), vals.Float("llm.usage-limit"), vals.Float("llm.budget.window-usd"), vals.Float("llm.budget.weekly-usd"))
+	if !byHand(d) && !n.usage.Load().due(now, usageEvery, readFor) {
+		return nil, nil
+	}
 	r, err := measureUsage(ctx, a)
 	if err != nil {
 		return nil, err
 	}
-	n := a.graph.backend()
-	return []Mutation{foundOn(n, &n.usage, r)}, nil
+	return []Mutation{stampedOn(n, &n.usage, r, readFor, now)}, nil
 }

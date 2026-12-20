@@ -108,7 +108,7 @@ func (f *found[T]) changed(*graph) []statustree.Node { return []statustree.Node{
 
 func byHand(d dispatch.Due) bool { return d.Occurrence.Origin() == occurrence.Manual }
 
-type stamped[T comparable] struct {
+type stamped[T any] struct {
 	Value T
 	For   string
 	At    time.Time
@@ -118,19 +118,19 @@ func (s *stamped[T]) due(now time.Time, period time.Duration, readFor string) bo
 	return s == nil || s.For != readFor || now.Sub(s.At) >= period
 }
 
-type restamped[T comparable] struct {
+type restamped[T any] struct {
 	node  statustree.Node
 	field *atomic.Pointer[stamped[T]]
 	value *stamped[T]
 }
 
-func stampedOn[T comparable](n statustree.Node, field *atomic.Pointer[stamped[T]], v T, readFor string, at time.Time) *restamped[T] {
+func stampedOn[T any](n statustree.Node, field *atomic.Pointer[stamped[T]], v T, readFor string, at time.Time) *restamped[T] {
 	return &restamped[T]{node: n, field: field, value: &stamped[T]{Value: v, For: readFor, At: at}}
 }
 
 func (r *restamped[T]) unchanged(*graph) bool {
 	was := r.field.Load()
-	return was != nil && was.Value == r.value.Value
+	return was != nil && reflect.DeepEqual(was.Value, r.value.Value)
 }
 
 func (r *restamped[T]) apply(*graph) error {
