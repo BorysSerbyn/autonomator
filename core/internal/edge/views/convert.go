@@ -9,6 +9,7 @@ func hookView(f engine.HookFacts) HookView {
 		Called:        f.Called,
 		Path:          f.Path,
 		Description:   f.Description,
+		Source:        f.Source,
 		On:            f.On,
 		Expect:        f.Expect,
 		PingURL:       f.PingURL,

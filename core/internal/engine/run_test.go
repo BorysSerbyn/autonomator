@@ -48,10 +48,10 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	use := switching(t)
 	enginetest.Daemon(t, a.Layout.Config())
-	r, _ := a.Runnable("r")
+	r, _ := a.InstalledAutomation("r")
 	run := func(b llm.Runner, opts engine.RunOptions) {
 		use(b)
-		_, _ = a.Run(context.Background(), r, opts)
+		_, _ = a.Run(context.Background(), r.Name(), opts)
 	}
 	run(failingBackend{}, engine.RunOptions{})
 	n := redNotifications(t, a, 1)[0]
@@ -87,8 +87,8 @@ func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	switching(t)(failingBackend{})
 	enginetest.Daemon(t, a.Layout.Config())
-	r, _ := a.Runnable("r")
-	_, _ = a.Run(context.Background(), r, engine.RunOptions{})
+	r, _ := a.InstalledAutomation("r")
+	_, _ = a.Run(context.Background(), r.Name(), engine.RunOptions{})
 	redNotifications(t, a, 1)
 	if err := a.SetEnabled(r, false); err != nil {
 		t.Fatal(err)
@@ -105,10 +105,10 @@ func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	use := switching(t)
 	enginetest.Daemon(t, a.Layout.Config())
-	r, _ := a.Runnable("r")
+	r, _ := a.InstalledAutomation("r")
 	run := func(b llm.Runner) {
 		use(b)
-		_, _ = a.Run(context.Background(), r, engine.RunOptions{})
+		_, _ = a.Run(context.Background(), r.Name(), engine.RunOptions{})
 	}
 	run(failingBackend{})
 	redNotifications(t, a, 1)
@@ -131,7 +131,7 @@ func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Not
 
 func TestSessionWithoutFolder(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
-	x, _ := a.Runnable("sweep")
+	x, _ := a.InstalledAutomation("sweep")
 	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", x.Settings()...)
 	jobs := make(chan llm.Job, 1)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
@@ -152,7 +152,7 @@ func TestSessionWithoutFolder(t *testing.T) {
 	if list, _ := history.List(a.Layout.History(), history.Filter{}); len(list) != 1 || list[0].Folder != want {
 		t.Errorf("history: %+v", list)
 	}
-	x, _ = a.Runnable("sweep")
+	x, _ = a.InstalledAutomation("sweep")
 	if why, err := a.Untrusted(x); err != nil || !why.IsZero() {
 		t.Error("saving its session changed what it's trusted with")
 	}
@@ -180,8 +180,8 @@ func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 			if sleep {
 				engine.FakeSleep(t)
 			}
-			r, _ := a.Runnable("r")
-			_, err := a.Run(context.Background(), r, engine.RunOptions{})
+			r, _ := a.InstalledAutomation("r")
+			_, err := a.Run(context.Background(), r.Name(), engine.RunOptions{})
 			run := enginetest.LastRun(a, "r")
 			switch {
 			case sleep && (err != nil || b.runs != 2 || run.Outcome != runstatus.OutcomeSuccess):
@@ -195,13 +195,15 @@ func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 
 func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	x, err := a.Runnable("r")
+	x, err := a.InstalledAutomation("r")
 	if err != nil {
 		t.Fatal(err)
 	}
+	enginetest.Set(t, a.Layout.Config(), "routines.r.each-run", "stands-alone", x.Settings()...)
+	a.LoadInstallations()
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
-	if w := a.UsageWarning(context.Background(), x, time.Now()); !strings.Contains(w, "95%") {
-		t.Fatalf("past the limit: %q", w)
+	if p, err := a.PlanCatchUp("r", engine.Backfill{}, true, time.Now()); err != nil || !strings.Contains(p.Warning, "95%") {
+		t.Fatalf("past the limit: %+v %v", p, err)
 	}
 }
 

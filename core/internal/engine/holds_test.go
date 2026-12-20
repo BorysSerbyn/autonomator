@@ -61,7 +61,7 @@ func (p photos) open(t *testing.T) {
 	touch(t, p.marker)
 }
 
-func trustedProgram(t *testing.T, a *App, name, desc, body string) *Automation {
+func trustedProgram(t *testing.T, a *App, name, desc, body string) *automationInstallation {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "prog", body)
@@ -72,7 +72,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Automation {
 	if _, err := storeAdd(a, name, path, false); err != nil {
 		t.Fatal(err)
 	}
-	x, err := a.Runnable(name)
+	x, err := a.InstalledAutomation(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Automation {
 	return x
 }
 
-func holder(t *testing.T, a *App, name string) (x *Automation, release func()) {
+func holder(t *testing.T, a *App, name string) (x *automationInstallation, release func()) {
 	t.Helper()
 	gate := filepath.Join(t.TempDir(), "go")
 	x = trustedProgram(t, a, name, "holds: [photos]\n", untilExists(gate))
@@ -279,7 +279,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err := add("holds: [photos, albums]\n"); err != nil {
 		t.Fatal(err)
 	}
-	x, err := a.Runnable("backup")
+	x, err := a.InstalledAutomation("backup")
 	if err != nil {
 		t.Fatal(err)
 	}

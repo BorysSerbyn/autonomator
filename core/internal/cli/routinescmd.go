@@ -32,7 +32,7 @@ func newAutomationsCmd(use string, g group) *cobra.Command {
 		Long: "An " + edge.Noun + " runs on its schedule (a " + edge.ClockNoun + "), when a stream prints an event it listens for (a " + edge.EventNoun + ", `on`), or when started; " +
 			"its action is a prompt (an LLM " + edge.Noun + ") or a program. Its file says which. How to write one: `" + product.Command + " guide " + edge.Tree + "`.",
 	}
-	cmd.AddCommand(newRunnablesListCmd(g), newClockShowCmd(g), newClockCreateCmd(g), newClockUpdateCmd(g),
+	cmd.AddCommand(newRunnablesListCmd(g), newClockShowCmd(g), newClockCreateCmd(), newClockUpdateCmd(g),
 		newClockDeleteCmd(g), newClockCheckCmd(), newTrustCmd(g), newPauseCmd(g, false), newPauseCmd(g, true), newFireCmd(), newLogsCmd(),
 		newReportCmd(), newCatchUpCmd(g), newBackfillCmd(), newDismissCmd(g))
 	return cmd
@@ -57,7 +57,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 					return nil, err
 				}
 				warnBroken(cmd, broken)
-				return hookViews(cmd, a, all...)
+				return hookViews(a, all...)
 			})
 			if err != nil {
 				return err
@@ -65,6 +65,9 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			rows = slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
+			}
+			for _, r := range rows {
+				warnOf(cmd, r)
 			}
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
@@ -114,6 +117,12 @@ func kindCell(called string) string {
 		return "llm"
 	}
 	return called
+}
+
+func warnOf(cmd *cobra.Command, r views.HookView) {
+	for _, w := range r.Warnings {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %s\n", r.Name, w)
+	}
 }
 
 func warnBroken(cmd *cobra.Command, broken []installation.Broken) {

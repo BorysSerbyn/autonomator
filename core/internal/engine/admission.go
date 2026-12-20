@@ -20,11 +20,11 @@ const LoopFactor = 3
 const awakePoll = 15 * time.Second
 
 func (r *automationAction) hears(ev occurrence.Observed) bool {
-	return ev.Reaches(r.x.Name()) && r.x.On.Matches(ev.Type)
+	return ev.Reaches(r.d.Name()) && r.d.On.Matches(ev.Type)
 }
 
 func (r *automationAction) offer(a *App, ev occurrence.Observed, now time.Time) (dispatch.Due, bool) {
-	name, c := r.x.Name(), r.c
+	name, c := r.d.Name(), r.c
 	occ := occurrence.Of(name, occurrence.OnEvent, ev)
 	if r.paused(a, occ) != "" {
 		return dispatch.Due{}, false
@@ -47,7 +47,7 @@ func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
 	if !r.c.Enabled || r.n.pausedPastRate.Load() != nil {
 		return "it's paused"
 	}
-	if on := r.x.On; on != nil {
+	if on := r.d.On; on != nil {
 		if s, _ := known(a.graph, newStream(on.Stream)); s.Held() {
 			return "paused"
 		}
@@ -56,7 +56,7 @@ func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
 }
 
 func (r *automationAction) admit(ctx context.Context, g *graph, d dispatch.Due) (occurrence.Actual, history.Entry, bool) {
-	a, name := g.app, r.x.Name()
+	a, name := g.app, r.d.Name()
 	if why := r.paused(a, d.Occurrence); why != "" {
 		logf("%s: dropped %s: %s", name, d.Occurrence.ID(), why)
 		if d.QueuedAt != nil {
@@ -141,7 +141,7 @@ func (r *automationAction) fresh(a *App, occ occurrence.Actual) (occurrence.Actu
 		recordMissed(a, stale, droppedRun("not run: it went stale waiting for its turn"))
 	}
 	if fresh.Empty() {
-		logf("%s: dropped %s: it went stale waiting for its turn", r.x.Name(), occ.ID())
+		logf("%s: dropped %s: it went stale waiting for its turn", r.d.Name(), occ.ID())
 		return occ, false
 	}
 	return fresh, true
@@ -202,7 +202,7 @@ func (c *pausedPastRate) apply(g *graph) error {
 }
 
 func (r *automationAction) Missed(g *graph, d dispatch.Due, late time.Duration) {
-	name, occ := r.x.Name(), d.Occurrence
+	name, occ := r.d.Name(), d.Occurrence
 	if late <= d.Staleness {
 		c := &rated{Name: name, Occurrence: occ, Rate: r.c.Rate, Waiting: true, At: time.Now()}
 		if err := g.loop.apply(c); err != nil {

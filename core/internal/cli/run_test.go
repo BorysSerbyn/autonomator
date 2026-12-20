@@ -74,17 +74,16 @@ func TestStopNothingRunning(t *testing.T) {
 func TestUsageLimitPlan(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	r, _ := a.Runnable("r")
 	scheduled := engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())}
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
 	enginetest.Daemon(t, cfg)
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "95%") || !strings.Contains(out, "Scheduled runs don't start") {
 		t.Fatalf("usage:\n%s", out)
 	}
-	if _, err := a.Run(context.Background(), r, scheduled); err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
+	if _, err := a.Run(context.Background(), "r", scheduled); err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
 		t.Fatalf("scheduled run past the limit: %v", err)
 	}
-	if _, err := a.Run(context.Background(), r, engine.RunOptions{}); err != nil {
+	if _, err := a.Run(context.Background(), "r", engine.RunOptions{}); err != nil {
 		t.Fatalf("a run started by hand was stopped: %v", err)
 	}
 }
@@ -92,13 +91,12 @@ func TestUsageLimitPlan(t *testing.T) {
 func TestUsageLimitHoldsBackEvents(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
-	r, _ := a.Runnable("r")
 	ev := occurrence.Observed{ID: "e1", Type: "meeting", Stream: "cal", At: time.Now()}
-	_, err := a.Run(context.Background(), r, engine.RunOptions{Occurrence: occurrence.Of("r", occurrence.OnEvent, ev)})
+	_, err := a.Run(context.Background(), "r", engine.RunOptions{Occurrence: occurrence.Of("r", occurrence.OnEvent, ev)})
 	if err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
 		t.Fatalf("an event's run past the limit: %v", err)
 	}
-	if _, err := a.Run(context.Background(), r, engine.RunOptions{Occurrence: occurrence.At("r", occurrence.CatchUp, time.Now())}); err != nil {
+	if _, err := a.Run(context.Background(), "r", engine.RunOptions{Occurrence: occurrence.At("r", occurrence.CatchUp, time.Now())}); err != nil {
 		t.Fatalf("a catch-up was held back: %v", err)
 	}
 }
@@ -124,8 +122,7 @@ func TestUsageLimitBudget(t *testing.T) {
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {
 		t.Fatalf("usage:\n%s", out)
 	}
-	r, _ := a.Runnable("r")
-	_, err := a.Run(context.Background(), r, engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())})
+	_, err := a.Run(context.Background(), "r", engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())})
 	if err == nil || !strings.Contains(err.Error(), "skipped: LLM spend in the last 5h is $1.50") {
 		t.Fatalf("scheduled run over the budget: %v", err)
 	}
@@ -274,8 +271,7 @@ func TestPlanLimitHit(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	resets := time.Now().Add(2 * time.Hour).Truncate(time.Minute)
 	enginetest.UseBackend(t, limitBackend{&llm.PlanLimitError{Window: "weekly", ResetsAt: resets, Message: "You've hit your weekly limit"}})
-	r, _ := a.Runnable("r")
-	if _, err := a.Run(context.Background(), r, engine.RunOptions{}); err == nil {
+	if _, err := a.Run(context.Background(), "r", engine.RunOptions{}); err == nil {
 		t.Fatal("the run hit the limit, yet succeeded")
 	}
 	enginetest.Daemon(t, a.Layout.Config())
@@ -319,8 +315,7 @@ func TestMemories(t *testing.T) {
 	} {
 		mustCLI(t, cfg, args...)
 	}
-	r, _ := a.Runnable("standup")
-	if _, err := a.Run(context.Background(), r, engine.RunOptions{}); err != nil {
+	if _, err := a.Run(context.Background(), "standup", engine.RunOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || !strings.Contains(got[0], "Monday") || !strings.Contains(got[0], "#eng-updates") || strings.Contains(got[0], "not for standup") {

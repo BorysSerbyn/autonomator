@@ -22,17 +22,14 @@ func (a *App) pingsPort() int {
 	return pings.PortOf(a.Layout.Config())
 }
 
-func (a *App) pingID(x *Automation) (string, *problem.Problem) {
-	if !onPings(x.On) {
-		return "", nil
-	}
-	id, err := a.Plugins.Secrets.Get(pingKey(x.Name()))
+func (a *App) pingID(name string) (string, *problem.Problem) {
+	id, err := a.Plugins.Secrets.Get(pingKey(name))
 	if errors.Is(err, secrets.ErrNotFound) {
 		id = pings.NewID()
-		err = a.Plugins.Secrets.Set(pingKey(x.Name()), id)
+		err = a.Plugins.Secrets.Set(pingKey(name), id)
 	}
 	if err != nil {
-		return "", &problem.Problem{On: x, What: said.T(x.Name()+": its ping URL can't be kept: ", said.TextOf(err)), Severity: problem.Error}
+		return "", &problem.Problem{What: said.T(name+": its ping URL can't be kept: ", said.TextOf(err)), Severity: problem.Error}
 	}
 	return id, nil
 }

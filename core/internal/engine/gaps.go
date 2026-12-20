@@ -15,20 +15,27 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (a *App) Gaps(x *Automation, now time.Time) ([]runstatus.Gap, error) {
-	return answered[[]runstatus.Gap](a, &gapsAsked{Name: x.Name(), Now: now})
+func (a *App) Gaps(name string, now time.Time) ([]runstatus.Gap, error) {
+	return answered[[]runstatus.Gap](a, &gapsAsked{Name: name, Now: now})
 }
 
 type gapsAsked struct {
-	Name     string
-	Now      time.Time
-	Backfill []time.Time
+	Name       string
+	Now        time.Time
+	Backfill   []time.Time
+	StandAlone bool
 }
 
 func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 	n, err := g.automationNamed(q.Name)
 	if err != nil {
 		return nil, err
+	}
+	if def := n.def(); q.StandAlone && def != nil && def.broken != nil {
+		return nil, def.broken.Err()
+	}
+	if _, alone := n.standsAlone(); q.StandAlone && !alone {
+		return nil, errSupersedes(q.Name)
 	}
 	shown := n.openGaps(q.Now)
 	if len(q.Backfill) == 0 {
@@ -74,15 +81,8 @@ func errSupersedes(name string) error {
 	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
 }
 
-func (a *App) Dismiss(x *Automation, key string, all bool, now time.Time) ([]runstatus.Gap, error) {
-	c, err := a.RunConfig(x)
-	if err != nil {
-		return nil, err
-	}
-	if !c.StandsAlone {
-		return nil, errSupersedes(x.Name())
-	}
-	listed, err := a.Gaps(x, now)
+func (a *App) Dismiss(name, key string, all bool, now time.Time) ([]runstatus.Gap, error) {
+	listed, err := answered[[]runstatus.Gap](a, &gapsAsked{Name: name, Now: now, StandAlone: true})
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func (a *App) Dismiss(x *Automation, key string, all bool, now time.Time) ([]run
 	default:
 		g, ok := findGap(listed, key)
 		if !ok {
-			return nil, fmt.Errorf("%s has no gap at %s (%s)", x.Name(), key, gapList(listed))
+			return nil, fmt.Errorf("%s has no gap at %s (%s)", name, key, gapList(listed))
 		}
 		chosen = []runstatus.Gap{g}
 	}
@@ -103,7 +103,7 @@ func (a *App) Dismiss(x *Automation, key string, all bool, now time.Time) ([]run
 	for _, g := range chosen {
 		occ = append(occ, g.Occurrence)
 	}
-	if err := a.change(&dismissedGaps{Name: x.Name(), Occurrences: occ, At: now}); err != nil {
+	if err := a.change(&dismissedGaps{Name: name, Occurrences: occ, At: now}); err != nil {
 		return nil, err
 	}
 	if chosen == nil {

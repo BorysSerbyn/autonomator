@@ -47,7 +47,7 @@ func (p *pipeline) offerGap(ctx context.Context, n *automation) bool {
 		return false
 	}
 	gap := take[0]
-	occ, err := act.x.trigger.recall(g.app, n.name, gap)
+	occ, err := recall(g.app, act.d, gap)
 	if err != nil {
 		logf("%s: %s failed: %v", n.name, gap.Occurrence, err)
 		now := time.Now()

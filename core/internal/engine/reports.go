@@ -166,16 +166,16 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 	if c.runs, err = history.List(a.Layout.History(), f); err != nil {
 		return nil, err
 	}
-	x, findErr := a.Runnable(name)
+	d, findErr := a.readAutomation(name)
 	if findErr != nil && len(c.runs) == 0 {
 		return nil, findErr
 	}
 	if findErr != nil {
 		c.problem = findErr.Error()
 	} else {
-		c.source, c.sourceName = x.Source(), filepath.Base(x.Path())
-		c.kind = x.trigger.called(x.action.called())
-		if cfg, err := a.RunConfig(x); err == nil && cfg.UsesModel {
+		c.source, c.sourceName = d.Source(), filepath.Base(d.Path())
+		c.kind = kindText(d)
+		if cfg, err := a.runConfig(d); err == nil && cfg.UsesModel {
 			if b, err := a.Backend(); err == nil {
 				c.backend = b.Name()
 			}

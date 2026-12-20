@@ -34,7 +34,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.OwnState()
-	all, _, _ := a.Runnables()
+	all, _, _ := a.installed(Hooks)
 	for _, x := range all {
 		_ = a.Trust(x)
 	}
@@ -59,7 +59,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	}
 	config := func(name string) (RunConfig, LLMConfig) {
 		t.Helper()
-		x, _ := a.Runnable(name)
+		x, _ := a.InstalledAutomation(name)
 		c, err := a.RunConfig(x)
 		if err != nil {
 			t.Fatal(err)

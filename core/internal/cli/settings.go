@@ -81,7 +81,7 @@ func newSettingsCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				x, err := a.Runnable(hook)
+				x, err := a.Installation(engine.Hooks, hook)
 				if err != nil {
 					return err
 				}

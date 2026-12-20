@@ -151,7 +151,7 @@ func TestAPermissionAddedLaterAsksForNoTrust(t *testing.T) {
 	}
 	_ = os.WriteFile(a.Layout.Config(), []byte("mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars, contacts]\n"), 0o600)
 	b := a.reloaded(t)
-	x, _ = b.Runnable("agenda")
+	x, _ = b.InstalledAutomation("agenda")
 	if why, _ := b.Untrusted(x); !why.IsZero() {
 		t.Fatalf("a permission added after asks for trust again: %q", why)
 	}
@@ -176,7 +176,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if running() {
 		t.Fatal("started without its permission")
 	}
-	x, _ := a.Runnable("on-key")
+	x, _ := a.InstalledAutomation("on-key")
 	if probs := problemsAbout(a.Assess(x)); probs["input-monitoring"].What.String() != "the Input Monitoring permission isn't allowed for Autonomator" {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}

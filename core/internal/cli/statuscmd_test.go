@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
@@ -27,7 +28,7 @@ func TestWithoutTheDaemonCommandsSaySoAndDoNothingElse(t *testing.T) {
 	for _, args := range [][]string{{"run", "backup", "--dry-run"}, {"automations", "delete", "backup"}} {
 		cliFails(t, cfg, "the daemon isn't running", args...)
 	}
-	if _, err := a.Runnable("backup"); err != nil {
+	if _, err := a.Installation(engine.Hooks, "backup"); err != nil {
 		t.Fatalf("deleted without the daemon: %v", err)
 	}
 }

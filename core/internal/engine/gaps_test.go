@@ -66,14 +66,14 @@ func TestGapsByEachRun(t *testing.T) {
 	}
 
 	recordRun(a, occurrence.At("timesheet", occurrence.Backfill, due(-4)), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
-	if gaps, _ := a.Gaps(sheet, time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(due(-3)) {
+	if gaps, _ := a.Gaps(sheet.Name(), time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(due(-3)) {
 		t.Fatalf("after the run as of it: %+v", gaps)
 	}
 
-	if _, err := a.Dismiss(sheet, "2001-01-01T09:00", false, time.Now()); err == nil {
+	if _, err := a.Dismiss(sheet.Name(), "2001-01-01T09:00", false, time.Now()); err == nil {
 		t.Fatal("dismissed a gap it doesn't have")
 	}
-	got, err := a.Dismiss(sheet, occurrence.Key(due(-3)), false, time.Now())
+	got, err := a.Dismiss(sheet.Name(), occurrence.Key(due(-3)), false, time.Now())
 	if err != nil || len(got) != 1 {
 		t.Fatalf("dismiss: %+v %v", got, err)
 	}
@@ -92,7 +92,7 @@ func TestGapsByEachRun(t *testing.T) {
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 1 || e.OldestGap.Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("after dismissing: %+v", e)
 	}
-	if _, err := a.Dismiss(login, "", true, time.Now()); err == nil {
+	if _, err := a.Dismiss(login.Name(), "", true, time.Now()); err == nil {
 		t.Fatal("dismissed gaps of one whose runs supersede")
 	}
 
@@ -101,13 +101,13 @@ func TestGapsByEachRun(t *testing.T) {
 	}
 	a.Reread()
 	recordRun(a, occurrence.At("login", occurrence.OnEvent, due(0)), runstatus.Run{StartedAt: due(0), Outcome: runstatus.OutcomeFailed})
-	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 1 {
+	if gaps, _ := a.Gaps(login.Name(), time.Now()); len(gaps) != 1 {
 		t.Fatalf("overridden, gaps start then: %+v", gaps)
 	}
-	if got, err := a.Dismiss(login, "", true, time.Now()); err != nil || len(got) != 1 {
+	if got, err := a.Dismiss(login.Name(), "", true, time.Now()); err != nil || len(got) != 1 {
 		t.Fatalf("dismiss all: %+v %v", got, err)
 	}
-	if gaps, _ := a.Gaps(login, time.Now()); len(gaps) != 0 {
+	if gaps, _ := a.Gaps(login.Name(), time.Now()); len(gaps) != 0 {
 		t.Fatalf("after dismissing all: %+v", gaps)
 	}
 	if runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "login"}); len(runs) != 4 {
@@ -128,7 +128,7 @@ func TestGapsOnceReadFollowWhatHappensWithoutTheDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-2*time.Hour)), runstatus.Run{StartedAt: hour.Add(-2 * time.Hour), Outcome: runstatus.OutcomeSuccess})
-	gaps, err := a.Gaps(sheet, time.Now())
+	gaps, err := a.Gaps(sheet.Name(), time.Now())
 	if err != nil || len(gaps) != 2 || gaps[0].Outcome != runstatus.OutcomeFailed || !gaps[1].At.Equal(hour.Add(-time.Hour)) || gaps[1].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("%+v %v", gaps, err)
 	}
@@ -147,7 +147,7 @@ func TestGapsOpenAsTheClockPassesTheirTimesCloseAsTheyRunAndAreKept(t *testing.T
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(2)), runstatus.Run{StartedAt: due(2), Outcome: runstatus.OutcomeSuccess})
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(3)), runstatus.Run{StartedAt: due(3), Outcome: runstatus.OutcomeFailed})
 	var got []string
-	for _, g := range ok(a.reloaded(t).Gaps(sheet, due(4).Add(30*time.Minute)))(t) {
+	for _, g := range ok(a.reloaded(t).Gaps(sheet.Name(), due(4).Add(30*time.Minute)))(t) {
 		got = append(got, g.At.Format("15")+"/"+string(g.Outcome))
 	}
 	if want := []string{due(1).Format("15") + "/missed", due(3).Format("15") + "/failed", due(4).Format("15") + "/missed"}; !slices.Equal(got, want) {

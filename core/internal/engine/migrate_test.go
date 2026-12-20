@@ -221,26 +221,26 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 			t.Errorf("%s is missing", kept)
 		}
 	}
-	all, broken, err := a.Runnables()
+	all, broken, err := a.Automations()
 	if err != nil || len(all) != 4 || len(broken) != 0 {
 		t.Fatalf("%d of them, broken %v, %v", len(all), broken, err)
 	}
 	for _, name := range []string{"standup", "backup", "open-meet"} {
-		x, _ := a.Runnable(name)
+		x, _ := a.InstalledAutomation(name)
 		if why, err := a.Untrusted(x); !why.IsZero() || err != nil {
 			t.Errorf("%s isn't trusted any more: %s %v", name, why, err)
 		}
 	}
-	meetX, _ := a.Runnable("open-meet")
+	meetX, _ := a.InstalledAutomation("open-meet")
 	if c, err := a.RunConfig(meetX); err != nil || c.Rate != 3 || !c.Enabled || c.WorkFolder != filepath.Join(data, "hook-data", "open-meet") {
 		t.Errorf("its settings: %+v %v", c, err)
 	}
-	backupX, _ := a.Runnable("backup")
+	backupX, _ := a.InstalledAutomation("backup")
 	if on, _ := a.Enabled(backupX); on {
 		t.Error("the paused program was turned on")
 	}
 	signInsRead(a)
-	for name, x := range map[string]*Automation{"backup": backupX, "open-meet": meetX} {
+	for name, x := range map[string]*automationInstallation{"backup": backupX, "open-meet": meetX} {
 		if v := viewOf(t, a, x); v.Program == nil || len(v.Program.Secrets) != 1 || !v.Program.Secrets[0].Stored {
 			t.Errorf("%s lost its secret: %+v", name, v.Program)
 		}
@@ -286,7 +286,7 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 	}
 	b.OwnState()
 	told(t, b)
-	x, err := b.Runnable("backup")
+	x, err := b.InstalledAutomation("backup")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +337,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	if why, err := a.Untrusted(x); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
-	if _, err := a.Run(t.Context(), x, RunOptions{}); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
+	if _, err := a.Run(t.Context(), x.Name(), RunOptions{}); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
 		t.Fatalf("ran for real: %v", err)
 	}
 	if exists(a.Layout.Trust()) {
@@ -368,7 +368,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	if err := a.MigrationProblem(); err != nil {
 		t.Fatalf("one app stopped the conversion: %v", err)
 	}
-	if all, _, _ := a.Runnables(); len(all) != 4 {
+	if all, _, _ := a.Automations(); len(all) != 4 {
 		t.Fatalf("%d automations after the conversion", len(all))
 	}
 	if raw, _ := os.ReadFile(filepath.Join(dir, apps.File)); string(raw) != former {
@@ -433,10 +433,10 @@ func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
-	if x, err := a.Runnable("prompts"); err != nil || x.On == nil {
+	if x, err := a.InstalledAutomation("prompts"); err != nil || x.On == nil {
 		t.Fatalf("the hook prompts isn't there after the retry: %v (left: %q)", err, a.Layout.LeftAsIs())
 	}
-	if _, err := a.Runnable("hook"); err == nil || len(a.Layout.LeftAsIs()) != 0 {
+	if _, err := a.InstalledAutomation("hook"); err == nil || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("renamed, or still left: %q", a.Layout.LeftAsIs())
 	}
 }
@@ -562,7 +562,7 @@ func TestDismissedAndBackfilledTimesBecomeGaps(t *testing.T) {
 	writeFile(t, filepath.Join(a.Layout.in("backfilled"), "broken.json"), `{`)
 	writeFile(t, a.Layout.in("scheduler-state.json"), `{"version": 2}`)
 	a = a.asIfEarlier(t)
-	if gaps := ok(a.Gaps(x, time.Now()))(t); exists(dismissed) || exists(backfilled) || len(gaps) != 1 || !gaps[0].At.Equal(day) || gaps[0].Origin != occurrence.Backfill {
+	if gaps := ok(a.Gaps(x.Name(), time.Now()))(t); exists(dismissed) || exists(backfilled) || len(gaps) != 1 || !gaps[0].At.Equal(day) || gaps[0].Origin != occurrence.Backfill {
 		t.Fatalf("files left %v %v, gaps %+v", exists(dismissed), exists(backfilled), gaps)
 	}
 	if !a.dismissedOf("sheet")[key(day.AddDate(0, 0, 1))] {
@@ -598,7 +598,7 @@ func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
 	if err := a.Layout.migrate(nil, a.graph); err != nil {
 		t.Fatal(err)
 	}
-	if gaps := ok(a.Gaps(x, time.Now()))(t); exists(dismissed) || len(gaps) != 1 || !gaps[0].At.Equal(missed.Add(-time.Hour)) || len(a.Layout.LeftAsIs()) != 0 {
+	if gaps := ok(a.Gaps(x.Name(), time.Now()))(t); exists(dismissed) || len(gaps) != 1 || !gaps[0].At.Equal(missed.Add(-time.Hour)) || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("file left %v, gaps %+v, left %q", exists(dismissed), gaps, a.Layout.LeftAsIs())
 	}
 }
@@ -654,7 +654,7 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 		missed = append([]string{e.Key()}, missed...)
 	}
 	var gaps []string
-	for _, g := range ok(a.Gaps(ok(a.Runnable("sheet"))(t), time.Now()))(t) {
+	for _, g := range ok(a.Gaps("sheet", time.Now()))(t) {
 		gaps = append(gaps, g.Occurrence)
 	}
 	if len(missed) == 0 || !slices.Equal(gaps, missed) {

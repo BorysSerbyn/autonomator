@@ -19,24 +19,24 @@ const StartShows = 30 * time.Second
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
 	a := p.a.graph.app
 	q.Extra = strings.TrimSpace(q.Extra)
-	x, err := a.Runnable(q.Name)
+	d, err := a.readAutomation(q.Name)
 	if err != nil {
 		return nil, err
 	}
-	occ, err := a.RunNow(x, q.Event, time.Now())
+	occ, err := runNow(a, d, q.Event, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	if err := a.CheckRun(x, q.DryRun); err != nil {
+	if err := a.checkRun(d, q.DryRun); err != nil {
 		return nil, err
 	}
 	if !q.Detach {
 		ask := newRunAsk(ctx, q.DryRun, q.Extra, log)
-		p.ask(x, occ, ask)
+		p.ask(d, occ, ask)
 		return ask.wait(ctx)
 	}
-	ask := newRunAsk(p.ctx, q.DryRun, q.Extra, logWriter{x.Name()})
-	p.ask(x, occ, ask)
+	ask := newRunAsk(p.ctx, q.DryRun, q.Extra, logWriter{d.Name()})
+	p.ask(d, occ, ask)
 	select {
 	case <-ask.begun:
 	case <-time.After(StartShows):
@@ -79,10 +79,11 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 }
 
 func (p *pipeline) stopGrace(name string) time.Duration {
-	if x, err := p.a.graph.app.Runnable(name); err == nil {
-		return x.action.stopGrace()
+	d, err := p.a.graph.app.readAutomation(name)
+	if err != nil {
+		return 0
 	}
-	return 0
+	return stopGraceOf(d)
 }
 
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()

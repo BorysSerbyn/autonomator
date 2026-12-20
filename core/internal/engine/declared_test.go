@@ -39,7 +39,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 		t.Fatalf("%+v", evs)
 	}
 
-	x, _ := a.Runnable("on-end")
+	x, _ := a.InstalledAutomation("on-end")
 	if _, err := a.RunNow(x, &occurrence.Observed{ID: "1", Type: "key.pgup", At: time.Now()}, time.Now()); err == nil ||
 		!strings.Contains(err.Error(), "doesn't print key.pgup events") {
 		t.Fatalf("fired an undeclared type: %v", err)

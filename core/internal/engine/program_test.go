@@ -24,11 +24,11 @@ import (
 
 func run(t *testing.T, a *engine.App, name string, o engine.RunOptions) (*engine.RunResult, error) {
 	t.Helper()
-	x, err := a.Runnable(name)
+	x, err := a.InstalledAutomation(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return a.Run(context.Background(), x, o)
+	return a.Run(context.Background(), x.Name(), o)
 }
 
 func latest(t *testing.T, a *engine.App, name string) *history.Entry {
@@ -94,7 +94,7 @@ func TestProgramTrust(t *testing.T) {
 			t.Fatalf("an untrusted program ran (dry run %v): %v", dry, err)
 		}
 	}
-	x, _ := a.Runnable("backup")
+	x, _ := a.InstalledAutomation("backup")
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestProgramTrust(t *testing.T) {
 	}
 	a.Reread()
 	a.LoadInstallations()
-	y, _ := a.Runnable("other")
+	y, _ := a.InstalledAutomation("other")
 	if why, _ := a.Untrusted(y); !strings.Contains(why.String(), "now writes") || strings.Contains(why.String(), "description file") {
 		t.Fatalf("%q", why)
 	}

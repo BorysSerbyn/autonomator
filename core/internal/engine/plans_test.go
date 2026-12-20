@@ -41,11 +41,11 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	record(occurrence.At("sheet", occurrence.OnEvent, at(18, 10)), runstatus.OutcomeSuccess)
 	record(occurrence.At("sheet", occurrence.CatchUp, at(17, 20)), runstatus.OutcomeSuccess)
 	record(occurrence.At("sheet", occurrence.OnEvent, at(18, 11)), runstatus.OutcomeFailed)
-	x, err := a.Runnable("sheet")
+	x, err := a.InstalledAutomation("sheet")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Dismiss(x, occurrence.Key(at(17, 21)), false, now); err != nil {
+	if _, err := a.Dismiss(x.Name(), occurrence.Key(at(17, 21)), false, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -66,18 +66,19 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 
 func planText(t *testing.T, a *App, name string, now time.Time) string {
 	t.Helper()
-	x, err := a.Runnable(name)
+	x, err := a.InstalledAutomation(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	gaps, err := a.Gaps(x, now)
+	gaps, err := a.Gaps(x.Name(), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	take, left, err := a.CatchUpPlan(x, nil, now)
+	plan, err := a.PlanCatchUp(x.Name(), Backfill{}, false, now)
 	if err != nil {
 		t.Fatal(err)
 	}
+	take, left := plan.Take, plan.Left
 	line := func(gs []runstatus.Gap) string {
 		var out []string
 		for _, g := range gs {

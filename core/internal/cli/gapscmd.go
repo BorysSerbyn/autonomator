@@ -40,8 +40,8 @@ func newDismissCmd(g group) *cobra.Command {
 				if len(args) == 2 == all {
 					return Dismissed{}, fmt.Errorf("give one gap's occurrence or --all")
 				}
-				x, err := g.find(a, args[0])
-				if err != nil {
+				name := args[0]
+				if err := g.check(a, name); err != nil {
 					return Dismissed{}, err
 				}
 				occurrence := ""
@@ -49,12 +49,12 @@ func newDismissCmd(g group) *cobra.Command {
 					occurrence = args[1]
 				}
 				now := time.Now()
-				gaps, err := a.Dismiss(x, occurrence, all, now)
+				gaps, err := a.Dismiss(name, occurrence, all, now)
 				if err != nil {
 					return Dismissed{}, err
 				}
-				left, _ := a.Gaps(x, now)
-				return Dismissed{Hook: x.Name(), Dismissed: gaps, Gaps: len(left)}, nil
+				left, _ := a.Gaps(name, now)
+				return Dismissed{Hook: name, Dismissed: gaps, Gaps: len(left)}, nil
 			})
 			if err != nil {
 				return err
@@ -121,36 +121,26 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 		out, err := remoteOr(cmd, a, args, func() (CatchUpOutput, error) {
-			x, err := g.find(a, args[0])
-			if err != nil {
+			name, now := args[0], time.Now()
+			if err := g.check(a, name); err != nil {
 				return CatchUpOutput{}, err
 			}
-			now := time.Now()
-			var made []time.Time
+			var b engine.Backfill
 			if backfill {
-				b, err := engine.ParseBackfill(from, to, at, now)
-				if err != nil {
-					return CatchUpOutput{}, err
-				}
-				if made, err = a.BackfillOccurrences(x, b, now); err != nil {
+				var err error
+				if b, err = engine.ParseBackfill(from, to, at, now); err != nil {
 					return CatchUpOutput{}, err
 				}
 			}
-			if !dryRun {
-				if err := a.CheckCatchUp(x); err != nil {
-					return CatchUpOutput{}, err
-				}
-			}
-			gaps, left, err := a.CatchUpPlan(x, made, now)
-			out := CatchUpOutput{Hook: x.Name(), DryRun: dryRun, Gaps: gaps, Left: left}
+			plan, err := a.PlanCatchUp(name, b, !dryRun, now)
+			out := CatchUpOutput{Hook: name, DryRun: dryRun, Gaps: plan.Take, Left: plan.Left, Warning: plan.Warning}
 			if err != nil || dryRun {
 				return out, err
 			}
-			if len(gaps) == 0 {
-				return out, fmt.Errorf("%s has nothing to %s", x.Name(), strings.ReplaceAll(verb, "-", " "))
+			if len(plan.Take) == 0 {
+				return out, fmt.Errorf("%s has nothing to %s", name, strings.ReplaceAll(verb, "-", " "))
 			}
-			out.Warning = a.UsageWarning(cmd.Context(), x, now)
-			return out, a.StartCatchUp(cmd.Context(), x.Name(), made)
+			return out, a.StartCatchUp(cmd.Context(), name, plan.Backfill)
 		})
 		if err != nil {
 			return err
@@ -184,14 +174,6 @@ func catchUpText(out CatchUpOutput) string {
 		fmt.Fprintf(&b, "%d more left after them.\n", out.Left)
 	}
 	return strings.TrimSuffix(b.String(), "\n")
-}
-
-func gapList(cmd *cobra.Command, a *engine.App, x *engine.Automation) []runstatus.Gap {
-	gaps, err := a.Gaps(x, time.Now())
-	if err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: gaps: %v\n", x.Name(), err)
-	}
-	return gaps
 }
 
 func printGaps(out io.Writer, gaps []runstatus.Gap) {
