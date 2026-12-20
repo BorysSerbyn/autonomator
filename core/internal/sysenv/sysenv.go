@@ -11,14 +11,11 @@ import (
 )
 
 func SaveLoginShellPath(cache string) error {
-	shellPath, shellErr := loginShellPath()
-	if err := atomicfile.Write(cache, []byte(shellPath)); err != nil {
-		return err
+	shellPath, err := loginShellPath()
+	if err == nil {
+		err = os.Setenv("PATH", mergePath(os.Getenv("PATH"), shellPath))
 	}
-	if shellErr != nil {
-		return shellErr
-	}
-	return os.Setenv("PATH", mergePath(os.Getenv("PATH"), shellPath))
+	return errors.Join(err, atomicfile.Write(cache, []byte(shellPath)))
 }
 
 func UseSavedLoginShellPath(cache string, resolve bool) error {

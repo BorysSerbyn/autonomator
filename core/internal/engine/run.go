@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
@@ -314,8 +315,12 @@ func (c *runChanged) apply(g *graph) error {
 	}
 	_, stamp, _ := strings.Cut(c.ID, "/")
 	e, err := n.hook.runs.Get(stamp)
+	if errors.Is(err, archive.ErrNone) {
+		return nil
+	}
 	if err != nil {
-		return err
+		g.dataFolder().filed(c.Hook, err)
+		return nil
 	}
 	e.Backend, e.SessionID = cmp.Or(c.Backend, e.Backend), cmp.Or(c.SessionID, e.SessionID)
 	if res := c.Produced; res != nil {
