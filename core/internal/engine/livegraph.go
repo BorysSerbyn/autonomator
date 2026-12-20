@@ -34,6 +34,7 @@ type loop struct {
 	told        func(ctx context.Context) error
 	rereads     func() error
 	holds       func(ctx context.Context) error
+	runs        func(ctx context.Context, hook string) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
 

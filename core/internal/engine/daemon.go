@@ -71,7 +71,8 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	}, func(ctx context.Context) error {
 		_, err := d.changed(ctx)
 		return err
-	}, func(ctx context.Context) error { return d.pl.runNowAndWait(ctx, live.hook(holdingFiles)) }, d.act)
+	}, func(ctx context.Context) error { return d.pl.runNowAndWait(ctx, live.hook(holdingFiles)) },
+		func(ctx context.Context, hook string) error { return d.pl.runNowAndWait(ctx, live.hook(hook)) }, d.act)
 	d.readLocally(ctx, readingLoginPath, checkingPermissions)
 	asked.daemon = d
 	go d.readEverything(ctx)
@@ -256,7 +257,7 @@ func (a *App) OwnState() {
 		return
 	}
 	g := newGraph().readSaved(a)
-	g.loop.rereads, g.loop.holds = g.reload, g.holdAgain
+	g.loop.rereads, g.loop.holds, g.loop.runs = g.reload, g.holdAgain, g.runHere
 	_ = g.reload()
 	a.graph = g
 	owned.Store(a.Layout.Data(), g)

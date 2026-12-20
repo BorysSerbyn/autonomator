@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
@@ -17,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
@@ -46,6 +44,14 @@ func TemplateProblems() []error {
 func CheckTemplates(dir string) error { return templates.Check(dir, promptStore, folderForms()) }
 
 func formStore(t templates.Template) Store { return t.Form.(Store) }
+
+type promptParser interface {
+	parse(name, from string, raw []byte) (Installation, error)
+}
+
+func promptOf(t templates.Template, name string, raw []byte) (Installation, error) {
+	return t.Form.(promptParser).parse(name, name+prompts.Ext, raw)
+}
 
 type TemplateFacts struct {
 	templates.Template
@@ -210,7 +216,48 @@ type Added struct {
 	Text said.Text `json:"-"`
 }
 
-func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
+type TemplateInstalled struct {
+	Added   []addedText `json:"added"`
+	Warning string      `json:"warning,omitempty"`
+}
+
+type addedText struct {
+	Added
+	Text said.Text `json:"text"`
+}
+
+type templateInstallAct struct {
+	ID, As string
+	Values map[string]string
+}
+
+func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) ([]Added, string, error) {
+	if a.graph == nil {
+		done, err := requested[TemplateInstalled](ctx, a, &templateInstallAct{ID: plan.Template.ID, As: plan.Name, Values: values}, log)
+		var added []Added
+		for _, x := range done.Added {
+			x.Added.Text = x.Text
+			added = append(added, x.Added)
+		}
+		return added, done.Warning, err
+	}
+	return a.installTemplate(ctx, plan, values, log)
+}
+
+func (a *App) installTemplateNamed(ctx context.Context, x templateInstallAct, log io.Writer) (TemplateInstalled, error) {
+	plan, err := a.PlanTemplate(x.ID, x.As)
+	if err != nil {
+		return TemplateInstalled{}, err
+	}
+	added, warning, err := a.installTemplate(ctx, plan, x.Values, log)
+	done := TemplateInstalled{Warning: warning}
+	for _, one := range added {
+		done.Added = append(done.Added, addedText{one, one.Text})
+	}
+	return done, err
+}
+
+func (a *App) installTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
 	t, name := plan.Template, plan.Name
 	if !t.Folder() {
 		path, err := a.installPrompt(t, name, values)
@@ -251,8 +298,7 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 func (a *App) uninstall(added []Added) {
 	for _, x := range added {
 		if s := a.storeHaving(x.Name); s != nil {
-			_, touched, _ := s.remove(a, x.Name)
-			a.files.Drop(touched...)
+			_, _ = a.Delete(s, x.Name)
 		}
 	}
 }
@@ -265,27 +311,17 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 	if err != nil {
 		return "", err
 	}
-	parsed, err := automations.Parse(name, name+prompts.Ext, string(src))
+	parsed, err := promptOf(t, name, src)
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
-	section := parsed.Stored.Section
-	defs := parsed.Settings()
-	path, err := add(a, formStore(t), section, name, defs, false, func() (string, error) {
-		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
-		for _, p := range t.Params {
-			if v, ok := values[p.Name]; ok {
-				if _, err := st.Set(settingKey(section, name, "params."+p.Name), v); err != nil {
-					return "", err
-				}
-			}
+	params := map[string]string{}
+	for _, p := range t.Params {
+		if v, ok := values[p.Name]; ok {
+			params[p.Name] = v
 		}
-		return a.writeAutomation(parsed)
-	})
-	if err != nil {
-		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(settingKey(section, name, ""))
 	}
-	return path, err
+	return a.writtenWith(parsed, false, true, params)
 }
 
 func (a *App) installFolder(ctx context.Context, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {

@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -11,11 +10,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var forgetTrust = forgetter{left: "but not its trust", forget: func(g *graph, d deletion) error {
@@ -105,27 +101,6 @@ func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
 
 func TrustCommand(x Installation) said.Text {
 	return said.T(said.Cmd(x.Store().Name(), "trust", x.Name()))
-}
-
-var whyNotEditable func(Layout) error
-
-func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {
-	files := LayoutOf(path)
-	if err := whyNotEditable(files); err != nil {
-		return nil, nil, err
-	}
-	if err := os.MkdirAll(files.Data(), 0o700); err != nil {
-		return nil, nil, err
-	}
-	unlock, err = filelock.Lock(files.EditLock(), true)
-	if err != nil {
-		return nil, nil, err
-	}
-	if a, err = Load(path, plugins, secrets); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	return a, unlock, nil
 }
 
 type trusted struct {

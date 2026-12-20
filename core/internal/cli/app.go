@@ -68,33 +68,12 @@ func loadApp(cmd *cobra.Command) (*engine.App, error) {
 	return engine.Load(path, pluginsFrom(cmd.Context()), secretsOf(cmd, path))
 }
 
-func loadAppForEdit(cmd *cobra.Command) (a *engine.App, unlock func(), err error) {
-	path, err := configPath(cmd)
-	if err != nil {
-		return nil, nil, err
-	}
-	return engine.LoadForEdit(path, pluginsFrom(cmd.Context()), secretsOf(cmd, path))
-}
-
 func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
 		a, err := loadApp(cmd)
 		if err != nil {
 			return err
 		}
-		used(cmd).a = a
-		warnLeft(cmd, a)
-		return run(cmd, a, args)
-	}
-}
-
-func withAppForEdit(run func(cmd *cobra.Command, a *engine.App, args []string) error) func(*cobra.Command, []string) error {
-	return func(cmd *cobra.Command, args []string) error {
-		a, unlock, err := loadAppForEdit(cmd)
-		if err != nil {
-			return err
-		}
-		defer unlock()
 		used(cmd).a = a
 		warnLeft(cmd, a)
 		return run(cmd, a, args)

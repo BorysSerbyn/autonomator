@@ -138,7 +138,7 @@ func newTemplatesOverrideCmd() *cobra.Command {
 			"(not those I chose not to take, nor blocked ones). --skip-rest then leaves every other one offered as it is, " +
 			"as `templates skip` does, once all of those named were overridden.",
 		Args: cobra.ArbitraryArgs,
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			names, err := pickUpdates(a, args, all)
 			if err != nil {
 				return err
@@ -196,7 +196,7 @@ func newTemplatesSkipCmd() *cobra.Command {
 		Use:   "skip [<name>...]",
 		Short: "Leave what I installed from a template as it is: its template's change isn't offered again, a later one is",
 		Args:  cobra.ArbitraryArgs,
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			names := args
 			if all {
 				if len(args) > 0 {

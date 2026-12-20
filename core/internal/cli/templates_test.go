@@ -54,6 +54,7 @@ func digest(version, body string) string {
 func TestTemplatesInstall(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	dir := useTemplates(t, nil)
+	enginetest.Daemon(t, cfg)
 	cliFails(t, cfg, "no templates", "templates", "install", "personal/digest")
 	putTemplates(t, dir, map[string]string{
 		"personal/digest.prompt": digest("1.0", "Post"),
@@ -75,7 +76,6 @@ func TestTemplatesInstall(t *testing.T) {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}
-	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "api")
 	if _, err := cli(t, cfg, "templates", "install", "personal/sweep"); err == nil ||
 		!strings.Contains(err.Error(), "works only with the claude-code backend, and llm.backend is api") {
@@ -141,17 +141,19 @@ func TestTemplateUpdates(t *testing.T) {
 		"projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + plain[4:]})
 	routine := filepath.Join(filepath.Dir(cfg), "automations", "prompts", "digest.prompt")
 	enginetest.WritePrompt(t, filepath.Join(filepath.Dir(cfg), "automations"), "standup", plain)
-	cliJSON[InstallOutput](t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
-	a, err := loadTest(cfg, nil)
-	if err != nil || a.RecordMatchedInstalls() != nil {
-		t.Fatal(err)
+	stop := enginetest.Daemon(t, cfg)
+	updated := func(files map[string]string) {
+		stop()
+		putTemplates(t, dir, files)
+		stop = enginetest.Daemon(t, cfg)
 	}
+	cliJSON[InstallOutput](t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
 	if ups := outdated(t, cfg, "--all"); len(ups) != 0 {
 		t.Fatalf("just installed, or the template's content but its version line, offered: %+v", ups)
 	}
 	owner := enginetest.Load(t, cfg)
 	must(t, owner.Trust(ok(owner.Installation(engine.Hooks, "digest"))(t)))
-	putTemplates(t, dir, map[string]string{"personal/digest.prompt": digest("2.0", "Post now"), "projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + strings.Replace(plain[4:], "Stand.", "Stand up.", 1)})
+	updated(map[string]string{"personal/digest.prompt": digest("2.0", "Post now"), "projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + strings.Replace(plain[4:], "Stand.", "Stand up.", 1)})
 	ups := outdated(t, cfg)
 	if u := ups["digest"]; u.Edited != engine.EditedNo || u.InstalledVersion != "1.0" || u.Version != "2.0" || u.Changes != "Now 2.0" {
 		t.Fatalf("offered: %+v", u)
@@ -159,11 +161,9 @@ func TestTemplateUpdates(t *testing.T) {
 	if u := ups["standup"]; u.Template != "projects/acme/standup" || u.Edited != engine.EditedNo {
 		t.Fatalf("matched: %+v", u)
 	}
-	stop := enginetest.Daemon(t, cfg)
 	if out := ok(cli(t, cfg, "templates", "override", "digest", "--skip-rest"))(t); !strings.Contains(out, "still trusted") || !strings.Contains(out, "Left as they are: standup.") {
 		t.Fatalf("override --skip-rest: %s", out)
 	}
-	stop()
 	if ups := outdated(t, cfg, "--all"); !ups["standup"].Skipped {
 		t.Fatalf("the rest wasn't left as it is: %+v", ups)
 	}
@@ -171,13 +171,13 @@ func TestTemplateUpdates(t *testing.T) {
 		t.Fatalf("routine is now:\n%s", b)
 	}
 	must(t, os.WriteFile(routine, []byte(digest("2.0", "My own")), 0o600))
-	putTemplates(t, dir, map[string]string{"personal/digest.prompt": digest("3.0", "Post later")})
+	updated(map[string]string{"personal/digest.prompt": digest("3.0", "Post later")})
 	cliSays(t, cfg, "digest", "templates", "list")
 	if u := outdated(t, cfg)["digest"]; u.Edited != engine.EditedYes {
 		t.Fatalf("edit not seen: %+v", u)
 	}
 	cliJSON[SkipOutput](t, cfg, "templates", "skip", "digest")
-	putTemplates(t, dir, map[string]string{"personal/digest.prompt": strings.Replace(digest("4.0", "Post {{team}}"), "  - {name: channel, type: string}\n",
+	updated(map[string]string{"personal/digest.prompt": strings.Replace(digest("4.0", "Post {{team}}"), "  - {name: channel, type: string}\n",
 		"  - {name: channel, type: string}\n  - {name: team, type: string}\n", 1)})
 	if u := outdated(t, cfg)["digest"]; !strings.Contains(u.Blocked, "team") {
 		t.Fatalf("blocked: %+v", u)

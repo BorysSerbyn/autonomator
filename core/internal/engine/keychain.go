@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -46,7 +47,7 @@ func (n *keychain) saved() any {
 }
 
 func (n *keychain) bring(g *graph) {
-	n.forgetter = g.actuator("forget deleted secrets", keeping(n), said.Text{}, func(context.Context, dispatch.Due) error { return n.forgetAll(g.app) })
+	n.forgetter = g.actuator(forgettingSecrets, keeping(n), said.Text{}, func(context.Context, dispatch.Due) error { return n.forgetAll(g.app) })
 }
 
 func (n *keychain) restore(s atomicfile.States, key string) error {
@@ -69,31 +70,33 @@ func (c *secretsDropped) apply(g *graph) error {
 	return nil
 }
 
+const forgettingSecrets = "forget deleted secrets"
+
 func (n *keychain) forgetAll(a *App) error {
-	var done []string
 	var failed error
 	for _, k := range n.left() {
 		if err := a.Plugins.Secrets.Delete(k); err != nil && !errors.Is(err, secrets.ErrNotFound) {
 			failed = errors.Join(failed, err)
-			continue
 		}
-		done = append(done, k)
 	}
-	if len(done) == 0 {
-		return failed
-	}
-	return errors.Join(failed, a.change(&secretsForgotten{Keys: done}))
+	return failed
 }
 
-type secretsForgotten struct{ Keys []string }
+type secretsClaimed struct{ Name string }
 
-func (c *secretsForgotten) apply(g *graph) error {
+func (c *secretsClaimed) apply(g *graph) error {
 	n := g.keychain()
-	left := slices.DeleteFunc(slices.Clone(n.left()), func(k string) bool { return slices.Contains(c.Keys, k) })
+	left := slices.DeleteFunc(slices.Clone(n.left()), func(k string) bool {
+		_, rest, _ := strings.Cut(k, "/")
+		return rest == c.Name || strings.HasPrefix(rest, c.Name+"/")
+	})
 	n.forgetting.Store(&left)
 	return nil
 }
 
-func (c *secretsForgotten) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.keychain()}
+func (g *graph) runHere(_ context.Context, hook string) error {
+	if hook == forgettingSecrets {
+		return g.keychain().forgetAll(g.app)
+	}
+	return nil
 }
