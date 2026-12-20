@@ -16,7 +16,7 @@ import (
 
 func addNotification(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) string {
 	t.Helper()
-	return enginetest.Notify(t, a, n, at).ID
+	return enginetest.SaveNotification(t, a, n, at).ID
 }
 
 func TestNotificationClick(t *testing.T) {
@@ -24,9 +24,8 @@ func TestNotificationClick(t *testing.T) {
 	swap(t, &browser.Open, func(target string) error { opened = append(opened, target); return nil })
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.Daemon(t, cfg)
 	now := time.Now()
-	for _, c := range []struct {
+	clicks := []struct {
 		n    notifications.Notification
 		want engine.ClickOutput
 	}{
@@ -37,11 +36,14 @@ func TestNotificationClick(t *testing.T) {
 		{notifications.Notification{Source: notifications.SourceSystem, Title: "Updated"}, engine.ClickOutput{Target: runstatus.Target{Action: "show-app"}}},
 		{notifications.Notification{Source: notifications.SourceSystem, Title: "Updated to 2.0.0", Target: runstatus.Target{Action: "show-updates"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-updates"}}},
 		{notifications.Notification{Source: notifications.SourceSystem, Title: "Finish setting up", Target: runstatus.Target{Action: "show-setup"}}, engine.ClickOutput{Target: runstatus.Target{Action: "show-setup"}}},
-	} {
-		n, want := c.n, c.want
-		want.Notification = addNotification(t, a, n, now)
-		if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", want.Notification); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: %+v, want %+v", n.Title, got, want)
+	}
+	for i, c := range clicks {
+		clicks[i].want.Notification = addNotification(t, a, c.n, now)
+	}
+	enginetest.Daemon(t, cfg)
+	for _, c := range clicks {
+		if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", c.want.Notification); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", c.n.Title, got, c.want)
 		}
 	}
 	if len(opened) != 0 {
@@ -51,17 +53,16 @@ func TestNotificationClick(t *testing.T) {
 }
 
 func TestNotificationsAck(t *testing.T) {
+	enginetest.UsePlanUsage(t)
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.UsePlanUsage()
-	enginetest.Daemon(t, cfg)
 	now := time.Now()
 	var ids []string
 	for _, title := range []string{"Ana asked for the report", "Ben asked for a review"} {
 		ids = append(ids, addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "r"}}, now))
 	}
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r"}}, now.Add(-time.Hour))
-	must(t, a.Changed())
+	enginetest.Daemon(t, cfg)
 	if waiting := cliJSON[[]notifications.Notification](t, cfg, "notifications", "list", "--waiting"); len(waiting) != 2 {
 		t.Fatalf("waiting: %+v", waiting)
 	}
@@ -83,12 +84,11 @@ func TestNotificationsAck(t *testing.T) {
 func TestNotificationClickAcknowledges(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.Daemon(t, cfg)
 	waiting := func() int { return ok(a.Status(context.Background(), engine.StatusQuery{}))(t).PendingAcknowledgements }
 	plain := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "FYI", Target: runstatus.Target{Hook: "r", URL: "https://example.com/fyi"}}, time.Now())
 	asked := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked for a review", Body: "b",
 		Acknowledge: true, Target: runstatus.Target{Hook: "r", URL: "https://github.com/o/r/pull/2"}}, time.Now())
-	must(t, a.Changed())
+	enginetest.Daemon(t, cfg)
 	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", plain); got.Acknowledged || waiting() != 1 {
 		t.Fatalf("a plain click: %+v, %d waiting", got, waiting())
 	}
@@ -107,11 +107,11 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 func TestEachNotificationFilterListsWithItsFlags(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	enginetest.Daemon(t, cfg)
 	now := time.Now()
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "asks", Body: "b", Acknowledge: true}, now)
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "says", Body: "b"}, now)
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now)
+	enginetest.Daemon(t, cfg)
 	want := map[string]string{"waiting": "asks", "run": "asks says", "system": "updated"}
 	for _, s := range cliJSON[PathsOutput](t, cfg, "paths").Sections {
 		for _, f := range s.Filters {

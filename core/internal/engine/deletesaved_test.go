@@ -12,6 +12,7 @@ import (
 
 func TestADeleteWhoseStateCantBeSavedIsDone(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	enginetest.Daemon(t, a.Layout.Config())
 	x, err := a.InstalledAutomation("standup")
 	if err != nil {
 		t.Fatal(err)

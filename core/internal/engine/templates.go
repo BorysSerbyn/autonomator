@@ -232,16 +232,13 @@ type templateInstallAct struct {
 }
 
 func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) ([]Added, string, error) {
-	if a.graph == nil {
-		done, err := requested[TemplateInstalled](ctx, a, &templateInstallAct{ID: plan.Template.ID, As: plan.Name, Values: values}, log)
-		var added []Added
-		for _, x := range done.Added {
-			x.Added.Text = x.Text
-			added = append(added, x.Added)
-		}
-		return added, done.Warning, err
+	done, err := requested[TemplateInstalled](ctx, a, &templateInstallAct{ID: plan.Template.ID, As: plan.Name, Values: values}, log)
+	var added []Added
+	for _, x := range done.Added {
+		x.Added.Text = x.Text
+		added = append(added, x.Added)
 	}
-	return a.installTemplate(ctx, plan, values, log)
+	return added, done.Warning, err
 }
 
 func (a *App) installTemplateNamed(ctx context.Context, x templateInstallAct, log io.Writer) (TemplateInstalled, error) {

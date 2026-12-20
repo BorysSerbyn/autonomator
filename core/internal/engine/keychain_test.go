@@ -59,6 +59,7 @@ func TestDeletingOneThingLeavesTheSecretsOfAnotherMadeAgainByHand(t *testing.T) 
 	}
 	writePrompt(t, a, "foo", "schedule: \"0 9 * * *\"\n")
 	a.Reread()
+	told(t, a)
 	if err := a.Plugins.Secrets.Set(key, "new"); err != nil {
 		t.Fatal(err)
 	}

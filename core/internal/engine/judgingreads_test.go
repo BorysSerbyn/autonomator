@@ -35,8 +35,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.OwnState()
-	loaded(b)
+	withGraph(b)
 	if len(store.gets) == 0 {
 		t.Fatal("loading read no secret")
 	}
@@ -49,7 +48,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 			}
 			viewOf(t, b, x)
 		}
-		if _, err := b.Setup(); err != nil {
+		if _, err := setupOf(b.graph); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := b.graph.status(time.Now(), StatusQuery{}); err != nil {

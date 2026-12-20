@@ -20,6 +20,7 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Reread()
+	told(t, a)
 	a.LoadInstallations()
 	if err := a.change(&notificationsDropped{}); err != nil {
 		t.Fatal(err)
@@ -29,6 +30,7 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Reread()
+	told(t, a)
 	a.LoadInstallations()
 	if why, err := a.Untrusted(x); !why.IsZero() || err != nil {
 		t.Fatalf("its trust was lost: %v %v", why, err)

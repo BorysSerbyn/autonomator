@@ -69,7 +69,7 @@ func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
+	withGraph(a)
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
 	setEnabled(t, a, "backup", true)
 	store.failing = true
@@ -179,7 +179,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	trusting := func(rs []runstatus.Reason) bool {
 		return slices.ContainsFunc(rs, func(r runstatus.Reason) bool { return r.Setup && r.Target == review })
 	}
-	setup := ok(a.Setup())(t)
+	setup := ok(setupOf(a.graph))(t)
 	if !trusting(s.Reasons) || !trusting(e.Problems) || !slices.ContainsFunc(setup, func(p SetupProblem) bool { return p.Target == review }) {
 		t.Fatalf("its trust doesn't open its review: %+v, %+v, %+v", s.Reasons, e.Problems, setup)
 	}

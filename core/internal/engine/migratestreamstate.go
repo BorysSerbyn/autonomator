@@ -35,7 +35,18 @@ func streamStateInState(a *App, _ secrets.Store) error {
 		return leftAsIs(fmt.Errorf("%s: %w", path, err))
 	}
 	for name, st := range old.Streams {
-		g.changeStreamRead(name, func(s *streams.StreamState) { *s = st })
+		if err := g.edit(streamKey+name, func(raw json.RawMessage) (json.RawMessage, error) {
+			var v savedStream
+			if len(raw) > 0 {
+				if err := json.Unmarshal(raw, &v); err != nil {
+					return nil, err
+				}
+			}
+			v.Read = &st
+			return json.Marshal(v)
+		}); err != nil {
+			return leftAsIs(fmt.Errorf("%s: the stream %s: %w", path, name, err))
+		}
 	}
 	if err := g.save(); err != nil {
 		return err

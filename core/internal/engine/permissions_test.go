@@ -81,8 +81,7 @@ func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
-	return a
+	return withGraph(a)
 }
 
 func problemsAbout(rd readiness) map[string]problem.Problem {

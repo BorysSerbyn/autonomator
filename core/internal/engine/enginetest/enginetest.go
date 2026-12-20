@@ -1,10 +1,12 @@
 package enginetest
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -17,9 +19,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -38,13 +41,12 @@ var AssetName = update.AssetName
 
 func init() { wire.Connect() }
 
-func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
+func Load(t testing.TB, cfg string, plugins ...pluginapi.Plugin) *engine.App {
 	t.Helper()
 	a, err := engine.Load(cfg, plugins, Secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
 	return a
 }
 
@@ -59,13 +61,15 @@ func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 }
 
 type Backend struct {
+	As        string
+	Costs     []float64
 	Gates     map[string]chan struct{}
 	Jobs      chan<- llm.Job
 	SessionID string
 	KilledErr error
 }
 
-func (*Backend) Name() string { return "fake" }
+func (b *Backend) Name() string { return cmp.Or(b.As, "fake") }
 
 func (b *Backend) PicksSessionID() bool { return b.SessionID != "" }
 
@@ -91,6 +95,9 @@ func (b *Backend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		}
 	}
 	out := &llm.Output{Text: "ok"}
+	if len(b.Costs) > 0 {
+		out.CostUSD, b.Costs = b.Costs[0], b.Costs[1:]
+	}
 	if j.SaveSession {
 		out.SessionID = j.SessionID
 		if b.SessionID != "" {
@@ -101,21 +108,25 @@ func (b *Backend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 }
 
 func UseBackend(t *testing.T, r llm.Runner) {
-	UnreadablePlanUsage()
 	t.Cleanup(registry.ReplaceForTests(claudecode.Name, func(e llm.Env) llm.Backend {
 		return &testBackend{Backend: claudecode.New(e), runner: r}
 	}))
 }
 
-func UsePlanUsage(limits ...usage.Limit) {
+func UseAPI(t *testing.T, r llm.Runner) {
+	t.Cleanup(registry.ReplaceForTests(api.APIBackend, func(e llm.Env) llm.Backend {
+		return &testBackend{Backend: api.New(e), runner: r}
+	}))
+}
+
+func UsePlanUsage(t *testing.T, limits ...usage.Limit) {
 	planUsage = func() ([]usage.Limit, error) { return limits, nil }
+	t.Cleanup(func() { planUsage = noPlan })
 }
 
-func UnreadablePlanUsage() {
-	planUsage = func() ([]usage.Limit, error) { return nil, usage.Unreadable("no Claude plan in tests") }
-}
+func noPlan() ([]usage.Limit, error) { return nil, usage.Unreadable("no Claude plan in tests") }
 
-var planUsage func() ([]usage.Limit, error)
+var planUsage = noPlan
 
 type testBackend struct {
 	llm.Backend
@@ -140,14 +151,11 @@ func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, g
 	}
 	UseBackend(t, &Backend{Gates: gates})
 	a := Load(t, cfg)
+	if len(hooksByConcurrency) > 0 {
+		defer Daemon(t, cfg)()
+	}
 	for name := range hooksByConcurrency {
-		x, err := a.Installation(engine.Hooks, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := a.Trust(x); err != nil {
-			t.Fatal(err)
-		}
+		trust(t, a, engine.Hooks, name)
 	}
 	return a
 }
@@ -160,20 +168,69 @@ func LastRun(a *engine.App, name string) *runstatus.Run {
 	return f.Ran(name).LastRun
 }
 
-func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
+func SaveNotification(t testing.TB, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
 	t.Helper()
-	if err := a.Ran(name, run); err != nil {
+	savedWhileStopped(t, a, func() error {
+		inbox, err := archive.Open(a.Layout.Inbox(), archive.Keep[notifications.Notification]{})
+		if err == nil {
+			n, err = inbox.Append(notifications.New(n, at))
+		}
+		return err
+	})
+	return n
+}
+
+func SaveGap(t testing.TB, a *engine.App, name string, at time.Time) {
+	t.Helper()
+	savedWhileStopped(t, a, func() error {
+		log, err := gaps.Open(a.Layout.Gaps(name))
+		if err != nil {
+			return err
+		}
+		return log.Opened(gaps.Missed(at, occurrence.StoredClock))
+	})
+}
+
+func SaveRun(t testing.TB, a *engine.App, e history.Entry) string {
+	t.Helper()
+	savedWhileStopped(t, a, func() error {
+		runs, err := history.Runs(a.Layout.History(), e.Hook, archive.Keep[history.Entry]{})
+		if err == nil {
+			e, err = runs.Append(e)
+		}
+		return err
+	})
+	return e.ID
+}
+
+func StopDaemon(cfg string) {
+	if r, ok := running.Load(cfg); ok {
+		r.(*daemonRun).stop()
+	}
+}
+
+func Follow(t testing.TB, cfg string, f engine.Followed, notes ...notifications.Notification) {
+	t.Helper()
+	r, ok := running.Load(cfg)
+	if !ok {
+		t.Fatal("no daemon follows its remotes")
+	}
+	if err := r.(*daemonRun).app.ChangeFollowed(f, notes...); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func Notify(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
+func savedWhileStopped(t testing.TB, a *engine.App, save func() error) {
 	t.Helper()
-	n, err := a.Notify(n, at)
-	if err != nil {
+	cfg := a.Layout.Config()
+	was, ran := running.Load(cfg)
+	StopDaemon(cfg)
+	if err := save(); err != nil {
 		t.Fatal(err)
 	}
-	return n
+	if ran {
+		RunDaemon(t, cfg, was.(*daemonRun).plugins, was.(*daemonRun).serve...)
+	}
 }
 
 func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {
@@ -204,16 +261,6 @@ func WritePrompt(t *testing.T, storeDir, name, src string) string {
 		t.Fatal(err)
 	}
 	return path
-}
-
-func Start(t *testing.T, a *engine.App, name string) chan error {
-	t.Helper()
-	done := make(chan error, 1)
-	go func() {
-		_, err := a.Run(context.Background(), name, engine.RunOptions{})
-		done <- err
-	}()
-	return done
 }
 
 func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bool) programs.Program {
@@ -355,37 +402,54 @@ func told(t *testing.T, a *engine.App) {
 	}
 }
 
-func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
+func Daemon(t testing.TB, cfg string, plugins ...pluginapi.Plugin) (stop func()) {
 	t.Helper()
-	if err := a.Changed(); err != nil {
-		t.Fatal(err)
-	}
-	h := clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(schedule)}, On: true, Keep: 14 * 24 * time.Hour}
-	a.TickClock([]clock.Hook{h}, since)
+	return RunDaemon(t, cfg, plugins)
 }
 
-func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) (stop func()) {
-	t.Helper()
-	return RunDaemon(t, Load(t, cfg, plugins...))
+type daemonRun struct {
+	app     *engine.App
+	stop    func()
+	plugins []pluginapi.Plugin
+	serve   []engine.ServeMCP
 }
 
-func RunDaemon(t *testing.T, a *engine.App, serve ...engine.ServeMCP) (stop func()) {
+var running sync.Map
+
+func RunDaemon(t testing.TB, cfg string, plugins []pluginapi.Plugin, serve ...engine.ServeMCP) (stop func()) {
 	t.Helper()
+	StopDaemon(cfg)
+	a, asking := Load(t, cfg, plugins...), Load(t, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- a.Daemon(ctx, serve...) }()
+	graphed := make(chan struct{})
+	go func() {
+		done <- a.Daemon(ctx, append(slices.Clone(serve), func(context.Context) (func(), error) {
+			close(graphed)
+			return func() {}, nil
+		})...)
+	}()
+	run := &daemonRun{app: a, plugins: plugins, serve: serve}
 	var once sync.Once
-	stop = func() {
+	run.stop = func() {
 		once.Do(func() {
+			running.CompareAndDelete(cfg, run)
 			cancel()
 			if err := <-done; err != nil {
 				t.Error(err)
 			}
 		})
 	}
-	t.Cleanup(stop)
+	running.Store(cfg, run)
+	t.Cleanup(run.stop)
+	select {
+	case <-graphed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the daemon never started")
+	}
+	stop = func() { StopDaemon(cfg) }
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if s, err := a.Status(ctx, engine.StatusQuery{}); err == nil && s.ValidUntil != nil {
+		if s, err := asking.Status(ctx, engine.StatusQuery{}); err == nil && s.ValidUntil != nil {
 			return stop
 		}
 	}
@@ -404,16 +468,4 @@ func Notified(t *testing.T, a *engine.App, atLeast int) *notifications.File {
 			return f
 		}
 	}
-}
-
-func SaveRun(t testing.TB, a *engine.App, e history.Entry) string {
-	t.Helper()
-	runs, err := history.Runs(a.Layout.History(), e.Hook, archive.Keep[history.Entry]{})
-	if err == nil {
-		e, err = runs.Append(e)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return e.ID
 }

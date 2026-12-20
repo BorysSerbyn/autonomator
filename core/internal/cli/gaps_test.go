@@ -16,8 +16,7 @@ import (
 func lastHoursGap(t *testing.T, a *engine.App, name string) string {
 	t.Helper()
 	due := time.Now().Truncate(time.Hour).Add(-time.Hour)
-	enginetest.TurnOn(t, a, name, "0 * * * *", due.Add(-time.Minute))
-	enginetest.TurnOn(t, a, name, "0 * * * *", time.Now())
+	enginetest.SaveGap(t, a, name, due)
 	return occurrence.Key(due)
 }
 

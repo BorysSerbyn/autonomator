@@ -25,15 +25,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-type RunOptions struct {
-	DryRun     bool
-	Extra      string
-	Occurrence occurrence.Actual
-	QueuedAt   *time.Time
-	StaleAfter time.Time
-	Log        io.Writer
-}
-
 func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
 	if ev != nil {
 		return sampled(a, d, *ev)
@@ -68,24 +59,6 @@ func (a *App) checkRun(d automations.Definition, dryRun bool) error {
 }
 
 const notStartedReason = "not run: the daemon stopped, or the run was cancelled, before its turn"
-
-func (a *App) Run(ctx context.Context, name string, o RunOptions) (*RunResult, error) {
-	occ := o.Occurrence
-	if occ.Origin() == "" {
-		occ = occurrence.At(name, occurrence.Manual, time.Now())
-	}
-	staleness := dispatch.NeverStale
-	if !o.StaleAfter.IsZero() {
-		staleness = o.StaleAfter.Sub(occ.At())
-	}
-	n, err := a.graph.automationNamed(name)
-	if err != nil {
-		return nil, err
-	}
-	ask := newRunAsk(ctx, o.DryRun, o.Extra, o.Log)
-	_ = a.graph.letThrough(ctx, nil, n, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Run: ask})
-	return ask.wait(context.Background())
-}
 
 type automationRun struct {
 	g        *graph
@@ -340,8 +313,6 @@ func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 	}
 }
 
-func (a *App) Archive(e history.Entry) { fileRun(a, e) }
-
 func fileRun(a *App, e history.Entry) {
 	ended := &ranEnded{Entry: e}
 	if r := e.Result; r != nil {
@@ -419,8 +390,4 @@ func (c *ranRun) apply(g *graph) error {
 	c.Entry, err = h.file(c.Entry)
 	g.dataFolder().filed(c.Name, err)
 	return nil
-}
-
-func (a *App) Ran(name string, run runstatus.Run) error {
-	return a.change(&ranRun{Name: name, Entry: history.Entry{Run: run}})
 }

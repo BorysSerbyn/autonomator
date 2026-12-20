@@ -61,7 +61,7 @@ func loadWith(t *testing.T, yaml string, plugins ...pluginapi.Plugin) (*App, err
 	}
 	a, err := Load(path, plugins, secrets.NewMemory())
 	if a != nil {
-		a.OwnState()
+		withGraph(a)
 	}
 	return a, err
 }
@@ -132,7 +132,7 @@ func TestRunReach(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
+	withGraph(a)
 	ctx := context.Background()
 	cs, err := a.Connect("r", prompts.Prompt{}, "/the/folder", "")(ctx, "outer")
 	if err != nil {

@@ -63,6 +63,7 @@ func TestJSONErrors(t *testing.T) {
 
 func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
+	enginetest.StopDaemon(a.Layout.Config())
 	r, w := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

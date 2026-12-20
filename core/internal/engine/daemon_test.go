@@ -33,7 +33,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
+	withGraph(a)
 	all, _, _ := a.installed(Hooks)
 	for _, x := range all {
 		_ = a.Trust(x)

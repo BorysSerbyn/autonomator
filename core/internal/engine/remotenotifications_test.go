@@ -35,7 +35,7 @@ func ids(list []notifications.Notification) string {
 
 func listed(t *testing.T, a *App, pending bool) string {
 	t.Helper()
-	list, err := reloaded(t, a).ListNotifications([]string{"homelab"}, notifications.Filter{Pending: pending}, 0)
+	list, err := a.ListNotifications([]string{"homelab"}, notifications.Filter{Pending: pending}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	all := q(first) + " " + q(second) + " " + q(third)
 	waitUntil(t, "pending on both", func() bool { return listed(t, here, true) == all && listed(t, other, true) == all })
 
-	if err := reloaded(t, here).MarkDelivered([]string{q(first)}, time.Now()); err != nil {
+	if err := here.MarkDelivered([]string{q(first)}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
@@ -117,7 +117,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
 		t.Fatalf("removed and added again between passes: %s", got)
 	}
-	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
+	if err := here.RemoveRemote("homelab"); err != nil {
 		t.Fatal(err)
 	}
 	pass()
