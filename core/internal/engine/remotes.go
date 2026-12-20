@@ -219,16 +219,4 @@ func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) er
 	}))
 }
 
-func (a *App) remotes() map[string]config.RemoteCore {
-	if a.graph == nil {
-		d, _ := a.definitions()
-		return d.remotes
-	}
-	out := map[string]config.RemoteCore{}
-	for _, n := range installed[*remoteNode](a.graph) {
-		out[n.name] = n.def
-	}
-	return out
-}
-
 func (a *App) RemoteNames() []string { return slices.Sorted(maps.Keys(a.remotes())) }

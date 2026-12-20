@@ -113,11 +113,18 @@ func (o facts) Input() map[string]any {
 }
 
 func (a Actual) With(next Actual) Actual {
-	events := append(a.Observed(), next.Observed()...)
-	if len(events) == 0 {
-		return next
+	origin := a.origin
+	if next.origin == Manual {
+		origin = Manual
 	}
-	return Of(a.hook, a.origin, events...)
+	events := append(a.Observed(), next.Observed()...)
+	switch {
+	case len(events) > 0:
+		return Of(a.hook, origin, events...)
+	case a.origin == Manual:
+		return a
+	}
+	return next
 }
 
 func (a Actual) Newest() Actual { return Actual{a.holding(a.events[max(0, len(a.events)-1):])} }

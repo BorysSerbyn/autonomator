@@ -26,7 +26,7 @@ plugins:
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := Load(path)
+	cfg, err := Load(path, os.ReadFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,19 +63,19 @@ func TestLoadRejectsUnknownServerFields(t *testing.T) {
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), "envSecrets") {
+	if _, err := Load(path, os.ReadFile); err == nil || !strings.Contains(err.Error(), "envSecrets") {
 		t.Fatalf("want an error naming envSecrets, got %v", err)
 	}
 	if err := os.WriteFile(path, []byte("settings:\n  llm.backend: claude-code\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(path); err != nil {
+	if _, err := Load(path, os.ReadFile); err != nil {
 		t.Fatalf("settings-only config rejected: %v", err)
 	}
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(path); err != nil {
+	if _, err := Load(path, os.ReadFile); err != nil {
 		t.Fatalf("empty config rejected: %v", err)
 	}
 }
@@ -86,7 +86,7 @@ func TestServerPermissions(t *testing.T) {
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := Load(path)
+	cfg, err := Load(path, os.ReadFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,13 +99,13 @@ func TestServerPermissions(t *testing.T) {
 	if err := os.WriteFile(path, []byte("mcpServers:\n  keys:\n    command: /x\n    permissions: [keyboard]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(path); err == nil || !strings.Contains(err.Error(), `unknown permission "keyboard"`) {
+	if _, err := Load(path, os.ReadFile); err == nil || !strings.Contains(err.Error(), `unknown permission "keyboard"`) {
 		t.Fatalf("an unknown permission: %v", err)
 	}
 	if err := SetServer(path, "keys", Server{ServerSpec: pluginapi.ServerSpec{Command: "/z"}, Permissions: []string{"camera"}}); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := Load(path); err != nil || strings.Join(cfg.MCPServers["keys"].Permissions, ",") != "camera" {
+	if cfg, err := Load(path, os.ReadFile); err != nil || strings.Join(cfg.MCPServers["keys"].Permissions, ",") != "camera" {
 		t.Fatalf("written: %+v %v", cfg.MCPServers, err)
 	}
 	if err := SetServer(path, "keys", Server{ServerSpec: pluginapi.ServerSpec{Command: "/z"}, Permissions: []string{"keyboard"}}); err == nil {
@@ -121,7 +121,7 @@ func TestRemotes(t *testing.T) {
 	if err := SetRemote(path, "homelab", RemoteCore{Destination: "homelab", Command: "~/bin/autono"}); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := Load(path)
+	cfg, err := Load(path, os.ReadFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestRemotes(t *testing.T) {
 	if err := os.WriteFile(path, []byte("remotes:\n  Bad:\n    destination: h\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, err := Load(path); err == nil || !strings.Contains(err.Error(), "remotes.Bad") || len(cfg.Remotes) != 0 {
+	if cfg, err := Load(path, os.ReadFile); err == nil || !strings.Contains(err.Error(), "remotes.Bad") || len(cfg.Remotes) != 0 {
 		t.Fatalf("loaded a bad name: %v %+v", err, cfg.Remotes)
 	}
 }

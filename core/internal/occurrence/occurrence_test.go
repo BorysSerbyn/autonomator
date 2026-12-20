@@ -28,6 +28,12 @@ func TestAnObservedBatch(t *testing.T) {
 	if fresh.Len() != 1 || fresh.Key() != "w:2" || stale.Len() != 1 || stale.Key() != "w:1" || stale.Hook() != "h" {
 		t.Fatalf("split %+v %+v", fresh, stale)
 	}
+	if o := o.With(At("h", Manual, now)); o.Origin() != Manual || o.Len() != 2 {
+		t.Fatalf("a batch that took in a run asked for by hand: %s, %d events", o.Origin(), o.Len())
+	}
+	if o := At("h", Manual, now).With(At("h", OnEvent, now)); o.Origin() != Manual {
+		t.Fatalf("a run asked for by hand that took in a scheduled one: %s", o.Origin())
+	}
 	var many []Observed
 	for i := range MaxBatch + 5 {
 		many = append(many, Observed{ID: string(rune('a' + i%26)), Stream: "w", At: now})

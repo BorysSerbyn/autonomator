@@ -32,7 +32,7 @@ func (f Followed) ReadOnly() bool { return f.Hello != nil && f.Hello.ReadOnlyKey
 
 type remoteNode struct {
 	name    string
-	def     config.RemoteCore
+	g       *graph
 	agent   *sshAgent
 	stream  streams.Run
 	writing sync.Mutex
@@ -44,11 +44,19 @@ type remoteState struct {
 	notes    notifications.File
 }
 
-func newRemoteNode(name string, def config.RemoteCore) *remoteNode {
-	n := &remoteNode{name: name, def: def}
-	r := runstatus.Remote{Name: name, Destination: def.Destination, Command: def.Command, State: runstatus.RemoteUnknown}
-	n.state.Store(&remoteState{followed: Followed{Remote: r}})
+func newRemoteNode(name string) *remoteNode {
+	n := &remoteNode{name: name}
+	n.state.Store(&remoteState{followed: Followed{Remote: runstatus.Remote{Name: name, State: runstatus.RemoteUnknown}}})
 	return n
+}
+
+func (n *remoteNode) joined(g *graph) { n.g = g }
+
+func (n *remoteNode) def() config.RemoteCore {
+	if n.g == nil {
+		return config.RemoteCore{}
+	}
+	return n.g.app.remotes()[n.name]
 }
 
 func (g *graph) remoteNode(name string) *remoteNode {
@@ -73,7 +81,8 @@ func (n *remoteNode) followed() Followed { return n.followedWith(n.Problems()) }
 
 func (n *remoteNode) followedWith(ps []problem.Problem) Followed {
 	f := n.state.Load().followed
-	f.Agent = n.agent.problem()
+	def := n.def()
+	f.Destination, f.Command, f.Agent = def.Destination, def.Command, n.agent.problem()
 	if len(ps) > 0 {
 		f.Text = append(problem.Errors(ps), ps...)[0].What.String()
 	}
@@ -135,6 +144,7 @@ func (*remoteNode) Notifies() bool { return false }
 func (n *remoteNode) Problems() []problem.Problem {
 	f := n.state.Load().followed
 	r := f.Remote
+	r.Destination = n.def().Destination
 	if r.Down() {
 		fix := remoteFix(r)
 		if agent := n.agent.problem(); agent != "" && r.State == runstatus.RemoteUnreachable {
