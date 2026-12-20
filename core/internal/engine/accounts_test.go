@@ -32,8 +32,7 @@ func loadAccounts(t *testing.T, yaml string, store secrets.Store, plugins ...plu
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
-	return a
+	return withGraph(a)
 }
 
 func TestAnAccountOfAnInProcessPluginReadsItsOwnSecretAndConfig(t *testing.T) {

@@ -170,10 +170,6 @@ func (a *App) notification(id string) (notifications.Notification, error) {
 	return f.Notifications[0], nil
 }
 
-func (a *App) Notify(n notifications.Notification, at time.Time) (notifications.Notification, error) {
-	return a.notify(n, at)
-}
-
 func (a *App) notify(n notifications.Notification, now time.Time) (notifications.Notification, error) {
 	c := &notified{Notification: notifications.New(n, now)}
 	err := a.change(c)

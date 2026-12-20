@@ -18,7 +18,7 @@ func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
 	var reacting atomic.Bool
 	a.graph.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
-		ran := a.graph.runHere(changed, same)
+		ran := a.graph.holdingAfter(changed, same)
 		if !reacting.CompareAndSwap(false, true) {
 			return ran
 		}
@@ -44,7 +44,7 @@ func judgingOnChange(t *testing.T, a *App) {
 			_, _ = g.runOwn(context.Background(), r, r.hook, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)})
 		}
 		return ran
-	}, nil, nil)
+	}, func(context.Context) error { return a.graph.reload() }, (&daemon{live: a.graph}).act)
 }
 
 func signInsRead(a *App) {

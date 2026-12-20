@@ -385,11 +385,8 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 type templatesSkipAct struct{ Names []string }
 
 func (a *App) SkipTemplateUpdates(names []string) error {
-	if a.graph == nil {
-		_, err := requested[any](context.Background(), a, &templatesSkipAct{names}, io.Discard)
-		return err
-	}
-	return a.skipTemplateUpdates(names)
+	_, err := requested[any](context.Background(), a, &templatesSkipAct{names}, io.Discard)
+	return err
 }
 
 func (a *App) skipTemplateUpdates(names []string) error {
@@ -432,10 +429,7 @@ func findShipped(list []templates.Template, id string) (templates.Template, erro
 type templatesOverrideAct struct{ Names []string }
 
 func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
-	if a.graph == nil {
-		return requested[[]Overridden](ctx, a, &templatesOverrideAct{names}, log)
-	}
-	return a.overrideFromTemplates(ctx, names, log)
+	return requested[[]Overridden](ctx, a, &templatesOverrideAct{names}, log)
 }
 
 func (a *App) overrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {

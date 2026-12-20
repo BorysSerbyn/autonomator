@@ -79,13 +79,13 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n---\nhi"
 	enginetest.WritePrompt(t, a.Layout.Automations(), "timesheet", src)
 	lastHoursGap(t, a, "timesheet")
-	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
-	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	started := time.Now().Add(-time.Minute)
 	finished := started.Add(time.Second)
 	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed."}})
+	enginetest.Daemon(t, a.Layout.Config())
+	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	id := history.RunID("timesheet", started)
-	enginetest.Record(t, a, "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess})
 
 	message := contractSchema(t, contractFile(t, "serve-message.schema.json"))
 	request := contractSchema(t, contractFile(t, "serve-request.schema.json"))

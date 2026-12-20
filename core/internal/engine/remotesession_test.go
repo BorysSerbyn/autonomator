@@ -102,7 +102,7 @@ func following(t *testing.T, a *App) (pass func()) {
 	var wg sync.WaitGroup
 	running := map[*remoteNode]context.CancelFunc{}
 	pass = func() {
-		judgedOn(t, reloaded(t, a), g, time.Now())
+		judgedOn(t, a, g, time.Now())
 		nodes := installed[*remoteNode](g)
 		for n, stop := range running {
 			if !slices.Contains(nodes, n) {
@@ -137,7 +137,7 @@ func following(t *testing.T, a *App) (pass func()) {
 
 func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
 	t.Helper()
-	s := judgedOn(t, reloaded(t, a), a.graph, time.Now())
+	s := judgedOn(t, a, a.graph, time.Now())
 	if len(s.Remotes) == 0 {
 		return s, nil
 	}
@@ -171,7 +171,7 @@ func setRemote(t *testing.T, a *App, destination string) {
 	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: destination, Command: "autono"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Changed(); err != nil {
+	if err := a.graph.loop.changed(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -100,6 +100,7 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Reread()
+	told(t, a)
 	recordRun(a, occurrence.At("login", occurrence.OnEvent, due(0)), runstatus.Run{StartedAt: due(0), Outcome: runstatus.OutcomeFailed})
 	if gaps, _ := a.Gaps(login.Name(), time.Now()); len(gaps) != 1 {
 		t.Fatalf("overridden, gaps start then: %+v", gaps)

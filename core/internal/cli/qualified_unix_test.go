@@ -29,11 +29,13 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	t.Helper()
 	there = enginetest.Fixture(t, nil, nil)
 	here = enginetest.Fixture(t, nil, nil)
+	thereCfg := there.Layout.Config()
+	enginetest.Daemon(t, thereCfg)
+	stopHere := enginetest.Daemon(t, here.Layout.Config())
 	slow = filepath.Join(t.TempDir(), "slow")
 	enginetest.AddProgram(t, there, "backup", "executable: ./prog\nwrites: false\n", "while [ -f '"+slow+"' ] && kill -0 "+strconv.Itoa(os.Getpid())+" 2>/dev/null; do sleep 0.1; done\necho 'Copied' > \"$PA_RESULT\"\n", true)
 	enginetest.AddProgram(t, here, "mine", "executable: ./prog\nwrites: false\n", "true\n", true)
-	thereCfg := there.Layout.Config()
-	enginetest.Daemon(t, thereCfg)
+	stopHere()
 	stream := routineFiles(t, streams.File, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\non: {stream: cal, type: meeting.started}\n", "act", "true\n")
 	for _, args := range [][]string{{"streams", "add", "cal", "--from", stream}, {"hooks", "add", "open-meet", "--from", program}} {
@@ -55,7 +57,7 @@ func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState
 	for _, e := range edit {
 		e(&f)
 	}
-	must(t, here.ChangeFollowed(f))
+	enginetest.Follow(t, here.Layout.Config(), f)
 }
 
 func TestRemoteLists(t *testing.T) {
@@ -184,6 +186,7 @@ func TestRowActions(t *testing.T) {
 func TestRemoteActions(t *testing.T) {
 	here, there, slow := remoteCore(t)
 	cfg := here.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	if d := cliJSON[views.HookView](t, cfg, "routines", "show", "homelab:backup"); d.Remote != "homelab" || d.Program == nil || d.Path != "" {
 		t.Fatalf("%+v", d)
 	}

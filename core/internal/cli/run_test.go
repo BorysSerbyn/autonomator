@@ -32,10 +32,10 @@ import (
 )
 
 func TestSetupIsTheSetupProblems(t *testing.T) {
+	enginetest.UsePlanUsage(t)
 	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
 	connectClaude(t, cfg)
-	enginetest.UsePlanUsage()
 	enginetest.Daemon(t, cfg)
 	if got := cliJSON[views.SetupOutput](t, cfg, "setup"); len(got.Problems) != 0 {
 		t.Errorf("a trusted routine on: %+v", got)
@@ -72,9 +72,9 @@ func TestStopNothingRunning(t *testing.T) {
 }
 
 func TestUsageLimitPlan(t *testing.T) {
+	enginetest.UsePlanUsage(t, usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
-	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
 	enginetest.Daemon(t, cfg)
 	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "95%") || !strings.Contains(out, "Scheduled runs don't start") {
 		t.Fatalf("usage:\n%s", out)
@@ -88,19 +88,14 @@ func (b limitBackend) Run(context.Context, llm.Job) (*llm.Output, error) { retur
 func TestUsageLimitBudget(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.UseAPI(t, &enginetest.Backend{As: "api", Costs: []float64{1, 0.5}})
 	enginetest.Set(t, cfg, "llm.backend", "api")
 	enginetest.Set(t, cfg, "llm.budget.window-usd", "1")
-	at := time.Now().Add(-time.Hour)
-	for i, run := range []struct {
-		backend string
-		cost    float64
-	}{{"api", 1}, {"api", 0.5}, {"claude-code", 1.5}} {
-		started := at.Add(time.Duration(i) * time.Minute)
-		a.Archive(history.Entry{Run: runstatus.Run{ID: history.RunID("r", started), Hook: "r", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
-	}
 	enginetest.Daemon(t, cfg)
-	if out, _ := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {
-		t.Fatalf("usage:\n%s", out)
+	mustCLI(t, cfg, "run", "r")
+	mustCLI(t, cfg, "run", "r")
+	if out, err := cli(t, cfg, "usage"); !strings.Contains(out, "$1.50") || !strings.Contains(out, "past its $1.00 budget") {
+		t.Fatalf("usage: %v\n%s", err, out)
 	}
 }
 
@@ -187,6 +182,7 @@ func setupWith(t *testing.T, cfg, input string, backendOnly bool) string {
 
 func TestSetupBackendStep(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	backend := func() string {
 		out, _ := cli(t, cfg, "settings", "get", "llm.backend", "--json")
 		return out
@@ -208,6 +204,7 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	}))
 	defer srv.Close()
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	if out := setupWith(t, cfg, "2\n"+srv.URL+"/v1\n7\n2\n", false); !strings.Contains(out, "The server has:\n    1. qwen3:8b\n    2. llama3.2:3b\n") || !strings.Contains(out, "All set.") {
 		t.Errorf("a server's models:\n%s", out)
 	}
@@ -244,10 +241,10 @@ func TestPlanLimitHit(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	resets := time.Now().Add(2 * time.Hour).Truncate(time.Minute)
 	enginetest.UseBackend(t, limitBackend{&llm.PlanLimitError{Window: "weekly", ResetsAt: resets, Message: "You've hit your weekly limit"}})
-	if _, err := a.Run(context.Background(), "r", engine.RunOptions{}); err == nil {
-		t.Fatal("the run hit the limit, yet succeeded")
-	}
 	enginetest.Daemon(t, a.Layout.Config())
+	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r"}, io.Discard); err == nil || !strings.Contains(err.Error(), "weekly limit") {
+		t.Fatalf("the run hit the limit, yet: %v", err)
+	}
 	rep, err := a.Usage(context.Background())
 	if err != nil || !rep.Over || !strings.Contains(rep.Reason, "weekly limit is reached") {
 		t.Errorf("after a limit hit: %+v %v", rep, err)
@@ -288,7 +285,7 @@ func TestMemories(t *testing.T) {
 	} {
 		mustCLI(t, cfg, args...)
 	}
-	if _, err := a.Run(context.Background(), "standup", engine.RunOptions{}); err != nil {
+	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "standup"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 || !strings.Contains(got[0], "Monday") || !strings.Contains(got[0], "#eng-updates") || strings.Contains(got[0], "not for standup") {

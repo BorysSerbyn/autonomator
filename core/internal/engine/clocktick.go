@@ -50,8 +50,6 @@ func (c *heardExpected) apply(g *graph) error {
 
 func (*heardExpected) bookkeeping() bool { return true }
 
-func (a *App) TickClock(hooks []clock.Hook, now time.Time) { a.graph.tick(hooks, now) }
-
 func (g *graph) tick(hooks []clock.Hook, now time.Time) clock.Tick {
 	named := g.hooksNamed()
 	for i, c := range hooks {

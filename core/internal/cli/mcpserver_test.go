@@ -272,7 +272,7 @@ func httpSession(t *testing.T, url, authorization string) *sdk.ClientSession {
 
 func servedEndpoint(t *testing.T, s *autonomatorServer) (e mcp.Endpoint, authorization string, stop func()) {
 	t.Helper()
-	stop = enginetest.RunDaemon(t, enginetest.Load(t, s.configPath), servingMCP(s.root, s.exe, s.configPath))
+	stop = enginetest.RunDaemon(t, s.configPath, nil, servingMCP(s.root, s.exe, s.configPath))
 	e = ok(mcp.ReadEndpoint(engine.LayoutOf(s.configPath).MCPEndpoint()))(t)
 	var header map[string]string
 	must(t, json.Unmarshal([]byte(mustCLI(t, s.configPath, "mcp", "token", e.URL)), &header))

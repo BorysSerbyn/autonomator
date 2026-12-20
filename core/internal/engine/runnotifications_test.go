@@ -97,7 +97,7 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
 	a := testApp(t)
 	for range 20 {
-		n, err := a.Notify(notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, time.Now())
+		n, err := a.notify(notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,7 +125,7 @@ func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T
 	}
 	var ids []string
 	for _, hook := range []string{"sheet", "gone"} {
-		n, err := a.Notify(notifications.Notification{Source: notifications.SourceRun, Title: "asks", Acknowledge: true, Target: runstatus.Target{Hook: hook}}, time.Now())
+		n, err := a.notify(notifications.Notification{Source: notifications.SourceRun, Title: "asks", Acknowledge: true, Target: runstatus.Target{Hook: hook}}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
