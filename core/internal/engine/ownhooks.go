@@ -27,3 +27,10 @@ func (g *graph) stateReactor(name string, of stateReacting) *Hook {
 }
 
 func changesTo(key string) string { return "changes to " + key }
+
+func deliveryTo(owner hookOwner) Delivery {
+	if d, ok := owner.(delivering); ok {
+		return d.delivery()
+	}
+	return Delivery{Staleness: dispatch.NeverStale, Batch: true, Newest: true}
+}

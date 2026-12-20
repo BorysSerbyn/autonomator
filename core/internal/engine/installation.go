@@ -477,7 +477,6 @@ func (g *graph) forget(name string) {
 			g.drop(key)
 		}
 	}
-	delete(g.saved, hookKey(name))
 }
 
 type owner interface {

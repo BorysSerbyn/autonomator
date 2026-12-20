@@ -4,9 +4,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -19,7 +16,6 @@ type Hook struct {
 	Name  string
 	parts atomic.Pointer[hookParts]
 	last  atomic.Pointer[runstatus.Run]
-	marks atomic.Pointer[clock.Marks]
 }
 
 type hookParts struct {
@@ -84,13 +80,6 @@ type delivering interface {
 	delivery() Delivery
 }
 
-func deliveryTo(owner hookOwner) Delivery {
-	if d, ok := owner.(delivering); ok {
-		return d.delivery()
-	}
-	return Delivery{Staleness: dispatch.NeverStale, Batch: true, Newest: true}
-}
-
 func (h *Hook) LastRun() *runstatus.Run { return h.last.Load() }
 
 func (h *Hook) failed() bool {
@@ -118,19 +107,3 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 func onStream(stream string) Trigger { return Trigger{Stream: stream} }
 
 func every(d time.Duration) Trigger { return Trigger{Stream: theClock, Event: "@every " + d.String()} }
-
-func hookKey(name string) string { return "hook:" + name }
-
-func (g *graph) marks(h *Hook) clock.Marks {
-	if m := h.marks.Load(); m != nil {
-		return *m
-	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	m, err := atomicfile.Load[clock.Marks](g.saved, hookKey(h.Name))
-	if err != nil {
-		g.unreadable = append(g.unreadable, "entry for "+hookKey(h.Name)+" couldn't be read: "+err.Error())
-	}
-	h.marks.CompareAndSwap(nil, &m)
-	return *h.marks.Load()
-}

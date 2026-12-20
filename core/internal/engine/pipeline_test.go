@@ -361,7 +361,9 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	h := a.graph.hook("standup")
 	before := a.graph.marks(h)
 	tick(morning.Add(3 * time.Hour))
-	h.marks.Store(&before)
+	if err := a.graph.mark("standup", before); err != nil {
+		t.Fatal(err)
+	}
 	tick(morning.Add(3*time.Hour + time.Minute))
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !runs[0].StartedAt.Equal(morning.Add(20*time.Minute)) {

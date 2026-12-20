@@ -16,16 +16,15 @@ type clockTicked struct {
 func (c *clockTicked) apply(g *graph) error {
 	g.clock().state.Store(&c.State)
 	var failed []error
-	hooks := g.hooksNamed()
-	for name, h := range hooks {
-		if _, ticked := c.Marks[name]; !ticked {
-			if was := h.marks.Load(); was != nil && (was.Expected != nil || was.Heard != nil) {
-				failed = append(failed, g.markOn(h, name, was.Unexpected()))
+	for _, x := range allKept[*automation](g) {
+		if was := x.heard.Load(); was != nil && (was.Expected != nil || was.Heard != nil) {
+			if _, ticked := c.Marks[x.name]; !ticked {
+				x.heard.Store(new(was.Unexpected()))
 			}
 		}
 	}
 	for name, m := range c.Marks {
-		failed = append(failed, g.markOn(hooks[name], name, m))
+		failed = append(failed, g.mark(name, m))
 	}
 	return errors.Join(failed...)
 }

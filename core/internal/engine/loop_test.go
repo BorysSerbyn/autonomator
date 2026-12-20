@@ -108,7 +108,7 @@ func TestAProblemIsToldAgainOnceItsNodeWasDroppedAndCameBackRed(t *testing.T) {
 		return len(g.toldNotes().Notifications)
 	}
 	probed(g)
-	if red() != 1 || red() != 1 {
+	if first, again := red(), red(); first != 1 || again != 1 {
 		t.Fatal("a red is told once while it's open")
 	}
 	g.mu.Lock()
