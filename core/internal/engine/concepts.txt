@@ -29,7 +29,7 @@ streams' readings: streamread.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
 program dependencies: programdependencies.go
-daemon: daemon.go clocktick.go daemonsocket.go judging.go wake.go pipeline.go claiming.go asked.go permissionrequests.go daemonstop_*.go
+daemon: daemon.go clocktick.go daemonsocket.go judging.go wake.go pipeline.go catchingup.go claiming.go asked.go permissionrequests.go daemonstop_*.go
 runs: run.go runask.go admission.go turn.go
 gaps: gaps.go catchup.go
 trust: trust.go
