@@ -11,14 +11,11 @@ type Values struct {
 
 func (s Store) Values() (Values, error) {
 	all, err := s.List()
-	if err != nil {
-		return Values{}, err
-	}
 	v := Values{byKey: make(map[string]State, len(all))}
 	for _, st := range all {
 		v.byKey[st.Key] = st
 	}
-	return v, nil
+	return v, err
 }
 
 func (v Values) Get(key string) (State, error) {

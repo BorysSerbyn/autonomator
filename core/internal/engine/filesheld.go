@@ -83,10 +83,7 @@ func (a *App) needs(x Installation) Dependencies {
 
 func (h *holding) apply(g *graph) error {
 	a := g.app
-	defs, err := a.definitions()
-	if err != nil {
-		return nil
-	}
+	defs, _ := a.definitions()
 	named, unread := map[Store][]string{}, map[Store]bool{}
 	var needed Dependencies
 	var names []string

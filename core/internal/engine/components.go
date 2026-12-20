@@ -84,8 +84,22 @@ type sense func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)
 func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
 	return &Sensor{component{newHook(name, t, func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
 		ms, err := read(ctx, g.app, d)
-		return errors.Join(err, submit(Changes{Mutations: ms}))
+		return errors.Join(besidesTheConfig(err), submit(Changes{Mutations: ms}))
 	})}}
+}
+
+func besidesTheConfig(err error) error {
+	if j, ok := err.(interface{ Unwrap() []error }); ok {
+		var rest []error
+		for _, e := range j.Unwrap() {
+			rest = append(rest, besidesTheConfig(e))
+		}
+		return errors.Join(rest...)
+	}
+	if errors.As(err, new(configUnread)) {
+		return nil
+	}
+	return err
 }
 
 func (g *graph) controller(name string, t Trigger, decide Action) *Controller {

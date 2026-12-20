@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -65,9 +67,41 @@ func loadWith(t *testing.T, yaml string, plugins ...pluginapi.Plugin) (*App, err
 }
 
 func TestConfigCannotShadowInProcessPlugin(t *testing.T) {
-	_, err := loadWith(t, "mcpServers:\n  notes:\n    url: https://x\n", notesPlugin())
-	if err == nil || !strings.Contains(err.Error(), "clashes") {
-		t.Fatalf("want clash error, got %v", err)
+	a := ok(loadWith(t, "mcpServers:\n  notes:\n    url: https://x\n", notesPlugin()))(t)
+	if ps := a.graph.config().Problems(); len(ps) != 1 || !strings.Contains(ps[0].What.String(), "clashes") {
+		t.Fatalf("want a clash on the config, got %+v", ps)
+	}
+}
+
+func TestAConfigFileWithAKeyThisVersionDoesntKnowStillLoads(t *testing.T) {
+	a := ok(loadWith(t, "update:\n  auto: true\nsettings:\n  history.max-runs: 200\n", notesPlugin()))(t)
+	if ps := a.graph.config().Problems(); len(ps) != 1 || !strings.Contains(ps[0].What.String(), "field update not found") {
+		t.Fatalf("want the unknown key on the config, got %+v", ps)
+	}
+	if vals, err := a.Settings(); err != nil || vals.Int("history.max-runs") != 200 {
+		t.Fatalf("the settings beside the unknown key: %d %v", vals.Int("history.max-runs"), err)
+	}
+	writeFile(t, a.Layout.Config(), "settings: [\n")
+	if err := a.graph.reload(); err != nil {
+		t.Fatal(err)
+	}
+	if vals, err := a.Settings(); err == nil || vals.Int("history.max-runs") != 10000 {
+		t.Fatalf("an unreadable file's settings are their defaults, and say why: %d %v", vals.Int("history.max-runs"), err)
+	}
+}
+
+func TestASettingWithABadValueFallsBackAndTheConfigAloneSaysSo(t *testing.T) {
+	a := ok(loadWith(t, "settings:\n  history.max-runs: abc\n  history.retention-days: 5\n", notesPlugin()))(t)
+	vals, err := a.Settings()
+	if err == nil || vals.Int("history.max-runs") != 10000 || vals.Int("history.retention-days") != 5 {
+		t.Fatalf("a bad value falls back to its default alone: %v %v %v", vals.Value("history.max-runs"), vals.Value("history.retention-days"), err)
+	}
+	if ps := a.graph.config().Problems(); len(ps) != 1 || !strings.Contains(ps[0].What.String(), "history.max-runs") {
+		t.Fatalf("want the bad value on the config, got %+v", ps)
+	}
+	prune := a.graph.sensor(pruningHistory, Trigger{}, pruneHistory).hook.action()
+	if err := prune(t.Context(), dispatch.Due{}, func(c Changes) error { return a.graph.loop.apply(c.Mutations...) }); err != nil {
+		t.Fatalf("a sensor repeats the config's problem: %v", err)
 	}
 }
 

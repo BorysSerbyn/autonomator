@@ -38,25 +38,22 @@ func (s Store) lookup(key string) (Setting, bool) { return lookupIn(s.all(), key
 
 func (s Store) List() ([]State, error) {
 	values, err := s.read()
-	if err != nil {
-		return nil, err
-	}
 	defs := s.all()
 	out := make([]State, 0, len(defs))
 	for _, def := range defs {
 		st := State{Setting: def, Value: def.Default, IsDefault: true, DefaultText: def.Text(def.Default)}
 		if raw, ok := values[def.Key]; ok {
-			v, err := def.Normalize(raw)
-			if err != nil {
-				return nil, fmt.Errorf("config %s: %w", s.Path, err)
+			if v, bad := def.Normalize(raw); bad != nil {
+				err = errors.Join(err, fmt.Errorf("config %s: %w", s.Path, bad))
+			} else {
+				st.Value, st.IsDefault = v, false
 			}
-			st.Value, st.IsDefault = v, false
 		}
 		st.ValueText = def.Text(st.Value)
 		out = append(out, st)
 	}
 	markInactive(out)
-	return out, nil
+	return out, err
 }
 
 func markInactive(states []State) {

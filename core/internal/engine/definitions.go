@@ -16,24 +16,30 @@ type definitions struct {
 	plugins []plugins.Plugin
 }
 
+type configUnread struct{ error }
+
+func (e configUnread) Unwrap() error { return e.error }
+
 func (a *App) definitions() (definitions, error) {
 	cfg, err := files.Parsed(a.files, a.Layout.Config(), "config", func() (config.Config, error) {
 		return config.Load(a.Layout.Config(), a.readFile)
 	})
 	if err != nil {
-		return definitions{}, err
+		return definitions{}, configUnread{err}
 	}
 	list, err := plugins.ListOf(cfg, a.builtin)
 	if err != nil {
-		return definitions{}, err
+		return definitions{}, configUnread{err}
 	}
 	for i, p := range list {
 		if p.InProcess != nil && p.InProcess.Dependencies != nil {
 			list[i].Dependencies = slices.Concat(p.Dependencies, p.InProcess.Dependencies(a.host(p, plugins.Run{})))
 		}
 	}
-	_, err = a.savedSettings()
-	return definitions{remotes: cfg.Remotes, plugins: list}, err
+	if _, err := a.savedSettings(); err != nil {
+		return definitions{}, configUnread{err}
+	}
+	return definitions{remotes: cfg.Remotes, plugins: list}, nil
 }
 
 func (a *App) readFile(path string) ([]byte, error) {
@@ -42,7 +48,11 @@ func (a *App) readFile(path string) ([]byte, error) {
 }
 
 func (a *App) Settings() (settings.Values, error) {
-	return files.Parsed(a.files, a.Layout.Config(), "settings", a.settingsWith(nil).Values)
+	vals, err := files.Parsed(a.files, a.Layout.Config(), "settings", a.settingsWith(nil).Values)
+	if err != nil {
+		return vals, configUnread{err}
+	}
+	return vals, nil
 }
 
 func (a *App) settingsWith(defs []settings.Setting) settings.Store {
