@@ -33,13 +33,14 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("loopwrites: nothing but the loop writes a node")
+	fmt.Println("loopwrites: nothing but the loop writes a node, and an action only through its submit")
 }
 
 const advice = `Only the loop writes (coding-standards, rule 7): an action builds a Mutation and submits it, and the
 loop applies it. Write the change as a Mutation's apply, or as a changing func, and submit it. A writer
 that can't move yet is named in the interim writers file, with the phase that moves it; take its line
-out when it does.`
+out when it does. An action changes memory only through the submit it's handed, which holds it to its
+kind's Flow: return or submit the Mutation instead of calling change, or the loop, around it.`
 
 var systems = []string{"linux", "darwin", "windows"}
 
@@ -64,6 +65,9 @@ func check(dir, pattern, writersPath string) ([]string, error) {
 		c := callsAndWrites(p)
 		for _, w := range c.outsideTheLoop(interim) {
 			add(w.String())
+		}
+		for _, w := range actionWrites(p) {
+			add(w)
 		}
 		for _, name := range interim {
 			if len(c.outsideTheLoop(slices.DeleteFunc(slices.Clone(interim), func(n string) bool { return n == name }))) == len(c.outsideTheLoop(interim)) {
