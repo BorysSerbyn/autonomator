@@ -29,10 +29,23 @@ func (in *Installed) installed() *Installed { return in }
 
 func (in *Installed) joined(g *graph) { in.g = g }
 
+type loadedOnce struct {
+	x Installation
+	p *problem.Problem
+}
+
 func (in *Installed) loaded() (Installation, *problem.Problem) {
 	if in.g == nil {
 		return nil, notLoaded()
 	}
+	l, _ := once(in.g.app, in, func() (loadedOnce, error) {
+		x, p := in.load()
+		return loadedOnce{x, p}, nil
+	})
+	return l.x, l.p
+}
+
+func (in *Installed) load() (Installation, *problem.Problem) {
 	a := in.g.app
 	if why := a.takenElsewhere(in.name, in.store); !why.IsZero() {
 		return nil, &problem.Problem{What: said.T("doesn't load: ", why, ": delete one (neither runs until then)"), Severity: problem.Error}

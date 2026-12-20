@@ -26,7 +26,8 @@ func (v StatusQuery) normal() StatusQuery {
 }
 
 func (v StatusQuery) kept() bool {
-	return v.Head == "" && v.normal().Detail == runstatus.DetailProblems
+	d := v.normal().Detail
+	return v.Head == "" && (d == runstatus.DetailProblems || d == runstatus.DetailAll)
 }
 
 type topNode struct {
@@ -107,5 +108,8 @@ func changes(each func(*runstatus.Status) error) func(*runstatus.Status) error {
 func (l *loop) judged(use func(whole, own *topNode) error) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if a := l.g.app; a != nil {
+		defer a.startWalk()()
+	}
 	return use(l.g.tops())
 }
