@@ -410,14 +410,8 @@ func (a *App) Add(ctx context.Context, name, from string, replace bool) (path st
 	return d.Path, d.Warning, err
 }
 
-func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (path string, warning said.Text, err error) {
-	parsed, err := automations.Parse(name, from, string(raw))
-	if err == nil {
-		err = automations.RequireOutcome(parsed)
-	}
-	if err != nil {
-		return "", warning, err
-	}
+func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (path string, warning said.Text, err error) {
+	name := parsed.Name()
 	if p := parsed.Prompt; p != nil {
 		if p := a.NoModel(); p != nil {
 			return "", warning, p.Err()
@@ -437,7 +431,7 @@ func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, repl
 		}
 	}
 	moved := replace && a.SectionOf(name) != parsed.Stored.Section
-	path, err = a.written(&automationInstallation{parsed}, replace, !replace || moved)
+	path, err = a.written(&automationInstallation{parsed}, staged, replace, !replace || moved)
 	return path, warning, err
 }
 

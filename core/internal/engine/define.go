@@ -2,9 +2,11 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/files"
@@ -21,21 +23,43 @@ type defineAct struct {
 	Store, Name string
 	From        string
 	Text        string
+	Staged      string
 	Replace     bool
 }
 
 func (a *App) define(ctx context.Context, s Store, name, from, text string, replace bool) (Defined, error) {
 	x := defineAct{Store: s.Name(), Name: name, From: from, Text: text, Replace: replace}
+	if text == "" {
+		if err := x.readFrom(a, s); err != nil {
+			return Defined{}, err
+		}
+		defer func() { _ = os.RemoveAll(x.Staged) }()
+	}
 	if a.graph != nil {
 		return a.defineHere(ctx, x)
 	}
-	if text == "" {
-		var err error
-		if x.From, err = filepath.Abs(from); err != nil {
-			return Defined{}, err
-		}
-	}
 	return requested[Defined](ctx, a, &x, io.Discard)
+}
+
+func (x *defineAct) readFrom(a *App, s Store) error {
+	from, err := filepath.Abs(x.From)
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	x.From, x.Text = from, string(raw)
+	parsed, err := s.parse(x.Name, from, raw)
+	if err != nil {
+		return nil
+	}
+	if err := a.stagingAllowed(); err != nil {
+		return err
+	}
+	x.Staged, err = s.stage(a, parsed)
+	return err
 }
 
 func (a *App) defineHere(ctx context.Context, x defineAct) (Defined, error) {
@@ -43,18 +67,23 @@ func (a *App) defineHere(ctx context.Context, x defineAct) (Defined, error) {
 	if s == nil {
 		return Defined{}, said.Errorf("no %s", said.NounOf(x.Store))
 	}
-	raw := []byte(x.Text)
-	if x.Text == "" {
-		var err error
-		if raw, err = os.ReadFile(x.From); err != nil {
-			return Defined{}, err
-		}
+	if x.Staged != "" && !stagedFor(s.folder(a.Layout), x.Name, x.Staged) {
+		return Defined{}, fmt.Errorf("%s isn't a folder staged for %s", x.Staged, x.Name)
 	}
-	d, err := s.define(ctx, a, x.Name, x.From, raw, x.Replace)
+	parsed, err := s.parse(x.Name, x.From, []byte(x.Text))
+	if err != nil {
+		return Defined{}, err
+	}
+	d, err := s.define(ctx, a, parsed, x.Staged, x.Replace)
 	if err != nil {
 		return d, err
 	}
 	return d, a.graph.loop.heldAgain(ctx)
+}
+
+func stagedFor(dir, name, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && filepath.IsLocal(rel) && strings.HasPrefix(filepath.Base(path), "."+name+"-")
 }
 
 func storeNamed(name string) Store {
@@ -66,26 +95,20 @@ func storeNamed(name string) Store {
 	return nil
 }
 
-func (a *App) written(x Installation, replace, off bool) (string, error) {
-	return a.writtenWith(x, replace, off, nil)
+func (a *App) written(x Installation, staged string, replace, off bool) (string, error) {
+	return a.writtenWith(x, staged, replace, off, nil)
 }
 
-func (a *App) writtenWith(x Installation, replace, off bool, values map[string]string) (string, error) {
+func (a *App) writtenWith(x Installation, staged string, replace, off bool, values map[string]string) (string, error) {
 	s, name := x.Store(), x.Name()
-	c := &defined{x: x, off: off, values: values}
+	c := &defined{x: x, staged: staged, off: off, values: values}
 	if replace {
 		if !s.Exists(a, name) {
 			return "", said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
 		}
 		_, c.was, _ = a.files.Read(s.file(a, name))
 	}
-	staged, err := s.stage(a, x)
-	if err != nil {
-		return "", err
-	}
-	c.staged = staged
 	if err := a.change(c); err != nil {
-		_ = os.RemoveAll(staged)
 		return "", err
 	}
 	return c.path, nil
@@ -125,6 +148,9 @@ func (in *Installed) Define(a *App, c *defined) error {
 		return err
 	}
 	a.files.Put(path, []byte(x.Source()))
+	if c.staged != "" {
+		a.files.HoldFolder(filepath.Dir(path))
+	}
 	c.path = path
 	return (&secretsClaimed{Name: in.name}).apply(a.graph)
 }
