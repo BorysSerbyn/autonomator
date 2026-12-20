@@ -21,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
@@ -125,20 +126,11 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	}
 	touch(t, broken)
 	keepAppOpen(a, "bridge-app")
-	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != 1 {
-		t.Fatalf("started %d times, or tried again at once", n)
+		t.Fatalf("started %d times", n)
 	}
-	retryingAppsAtOnce(t)
-	keepAppOpen(a, "bridge-app")
-	if n := starts(log); n != 2 {
-		t.Fatalf("didn't try again: %d", n)
-	}
-	e := a.graph.externalApp("bridge-app")
-	_, _ = a.graph.runOwn(context.Background(), e.retrier, e.retrier.hook, dispatch.Due{})
-	if n := starts(log); n != 3 {
-		t.Fatalf("the keeper's twin on the clock didn't try again: %d", n)
-	}
+	retryingAppsSoon(t)
+	triedByTheDispatcher(t, a, a.graph.externalApp("bridge-app").keeper, func() bool { return starts(log) >= 3 })
 	var saying int
 	for _, r := range judgedStatus(t, a, time.Now()).Reasons {
 		if strings.Contains(r.Text, "can't keep bridge-app open") {
@@ -146,11 +138,12 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		}
 	}
 	if saying != 1 {
-		t.Fatalf("an app that couldn't be kept open, by the keeper and its twin on the clock, is %d problems, not one", saying)
+		t.Fatalf("an app that couldn't be kept open, tried again and again, is %d problems, not one", saying)
 	}
 	set("apps.keep-open", "false")
+	tried := starts(log)
 	keepAppOpen(a.reloaded(t), "bridge-app")
-	if n := starts(log); n != 3 {
+	if n := starts(log); n != tried {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
 	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep bridge-app open") != nil {
@@ -314,6 +307,19 @@ func touch(t *testing.T, path string) {
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func triedByTheDispatcher(t *testing.T, a *App, c *Actuator, until func() bool) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	d := &dispatch.Dispatcher{Ctx: ctx, Missed: func(dispatch.Due, time.Duration) {}, Run: func(ctx context.Context, due dispatch.Due) error {
+		_, err := a.graph.runOwn(ctx, c, c.hook, due)
+		return err
+	}}
+	d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(c.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+	eventually(t, c.Name()+" wasn't tried again", until)
+	cancel()
+	d.Wait()
 }
 
 func shortAppWait(t *testing.T) {

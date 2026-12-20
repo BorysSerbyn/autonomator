@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -139,11 +140,8 @@ func (a *App) installedApp(name string, what said.Text) (apps.Definition, error)
 
 func (e *ExternalApp) keepInLine(ctx context.Context, a *App) error {
 	running, wants := e.wanted(a)
-	switch r := e.running.Load(); {
-	case !wants || r != nil && *r == running:
+	if r := e.running.Load(); !wants || r != nil && *r == running {
 		return nil
-	case !e.claimed() && e.failedLately():
-		return errTriesLater
 	}
 	d, err := a.installedApp(e.name, said.T("it's asked to open or close the app "+e.name))
 	if err != nil {
@@ -183,11 +181,6 @@ func (e *ExternalApp) wanted(a *App) (running, wants bool) {
 		return false, false
 	}
 	return true, closed != nil && closed.WasRunning || a.keptOpen(e)
-}
-
-func (e *ExternalApp) failedLately() bool {
-	r := e.keeper.hook.LastRun()
-	return e.keeper.hook.failed() && r.FinishedAt != nil && time.Since(*r.FinishedAt) < appRetry
 }
 
 func (a *App) appScriptsTrusted(d apps.Definition) error {
@@ -286,7 +279,6 @@ type ExternalApp struct {
 	running atomic.Pointer[bool]
 	claims  atomic.Pointer[[]appClaim]
 	keeper  *Actuator
-	retrier *Actuator
 	checks  apps.RunningChecks
 }
 
@@ -330,15 +322,20 @@ func newExternalApp(name string) *ExternalApp {
 }
 
 func (e *ExternalApp) bring(g *graph) {
-	e.keeper = g.actuator("keep "+e.name+" open", keeping(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context) error { return e.keepInLine(ctx, g.app) })
-	e.retrier = e.keeper.onTheClock(time.Minute)
+	e.keeper = g.actuator("keep "+e.name+" open", keeping(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context, d dispatch.Due) error {
+		err := e.keepInLine(ctx, g.app)
+		if err != nil {
+			d.Again(appRetry)
+		}
+		return err
+	})
 }
 
-func (e *ExternalApp) components() []hookOwner { return []hookOwner{e.keeper, e.retrier} }
+func (e *ExternalApp) components() []hookOwner { return []hookOwner{e.keeper} }
 
 func (e *ExternalApp) keeping() *Hook { return e.keeper.hook }
 
-func (e *ExternalApp) Below() []statustree.Node { return brought(e.keeper, e.retrier) }
+func (e *ExternalApp) Below() []statustree.Node { return brought(e.keeper) }
 
 func (*ExternalApp) called() string             { return "app" }
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
