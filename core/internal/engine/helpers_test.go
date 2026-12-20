@@ -36,6 +36,9 @@ func withGraph(a *App) *App {
 }
 
 func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
+	if len(changed) > 0 {
+		g.savedAtStop()
+	}
 	if slices.Contains(changed, g.top().Key()) {
 		_ = g.loop.apply(&holding{})
 	}

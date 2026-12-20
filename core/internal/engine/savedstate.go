@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -10,45 +9,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
-
-type stateFile struct {
-	kindless
-	unsaved atomic.Pointer[string]
-}
-
-func (*stateFile) Name() string { return "state" }
-
-func (g *graph) stateFile() *stateFile {
-	n, _ := known(g, &stateFile{})
-	return n
-}
-
-func (n *stateFile) wrote(err error) {
-	why := ""
-	if err != nil {
-		why = err.Error()
-	}
-	n.unsaved.Store(&why)
-}
-
-func (n *stateFile) Problems() []problem.Problem {
-	if why := n.unsaved.Load(); why != nil && *why != "" {
-		return []problem.Problem{{What: said.T("what the daemon keeps can't be saved to state.json, so it's lost when the daemon stops: " + *why), Severity: problem.Error}}
-	}
-	return nil
-}
 
 func (g *graph) readSaved(a *App) *graph {
 	s, err := atomicfile.ReadStates(a.Layout.State())
 	g.mu.Lock()
-	g.app, g.kept, g.installed, g.saved, g.written, g.refused = a, map[string]statustree.Node{}, map[string]bool{}, s, nil, nil
+	g.app, g.kept, g.installed, g.saved, g.refused = a, map[string]statustree.Node{}, map[string]bool{}, s, nil
 	if err != nil {
 		g.refused = a.Layout.setAside(a.Layout.State(), false, "state.json couldn't be read, so nothing it held is loaded: "+err.Error())
 	}
@@ -61,7 +30,7 @@ func (g *graph) save() error {
 	if err != nil {
 		return err
 	}
-	return g.write(b)
+	return atomicfile.Write(g.app.Layout.State(), b)
 }
 
 func (g *graph) toSave() ([]byte, error) {
@@ -88,19 +57,6 @@ func (g *graph) toSave() ([]byte, error) {
 		}
 	}
 	return json.MarshalIndent(values, "", "  ")
-}
-
-func (g *graph) write(b []byte) error {
-	g.writing.Lock()
-	defer g.writing.Unlock()
-	if bytes.Equal(b, g.written) {
-		return nil
-	}
-	if err := atomicfile.Write(g.app.Layout.State(), b); err != nil {
-		return err
-	}
-	g.written = b
-	return nil
 }
 
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
@@ -168,5 +124,3 @@ func (l Layout) setAsideKept() []string {
 	}
 	return out
 }
-
-func (n *stateFile) Key() string { return n.Name() }

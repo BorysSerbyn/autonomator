@@ -91,6 +91,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		select {
 		case <-ctx.Done():
 			shutdown(d.pl)
+			live.savedAtStop()
 			return nil
 		case <-heartbeat.C:
 			replan = false

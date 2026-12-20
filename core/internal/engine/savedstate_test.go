@@ -22,7 +22,7 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 	a.Reread()
 	told(t, a)
 	a.LoadInstallations()
-	if err := a.change(&notificationsDropped{}); err != nil {
+	if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	restarted(a)
@@ -58,7 +58,7 @@ func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
 			writeFile(t, a.Layout.State(), damaged)
 			restarted(a)
 			a.LoadInstallations()
-			if err := a.change(&notificationsDropped{}); err != nil {
+			if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 				t.Fatal(err)
 			}
 			kept, _ := filepath.Glob(filepath.Join(a.Layout.Data(), "state.unreadable-*.json"))
@@ -94,7 +94,7 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 		if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 			t.Fatalf("a change was refused because it couldn't be saved: %v", err)
 		}
-		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't be saved to state.json")
+		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep state.json in line")
 		if r == nil {
 			t.Fatal("a failing save isn't a problem")
 		}
@@ -109,7 +109,7 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 	if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't be saved") != nil {
+	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep state.json in line") != nil {
 		t.Fatal("still a problem once saved")
 	}
 }

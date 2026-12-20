@@ -20,6 +20,7 @@ reporters: reporting.go
 the MCP endpoint: mcpendpoint.go
 changes: changes.go
 the loop: loop.go statechanges.go savedstate.go
+the state file: statefile.go
 dependents: dependents.go
 hooks: hook.go
 automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go

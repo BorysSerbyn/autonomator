@@ -50,34 +50,6 @@ func (l *loop) applyThenRun(ctx context.Context, ms ...Mutation) error {
 }
 
 func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) error), err error) {
-	change, after, err := l.applying(ms)
-	if change > 0 {
-		l.save(change)
-	}
-	return after, err
-}
-
-func (l *loop) save(change int) {
-	l.saving.Lock()
-	defer l.saving.Unlock()
-	l.mu.Lock()
-	if l.saved >= change {
-		l.mu.Unlock()
-		return
-	}
-	upTo := l.changes
-	b, err := l.g.toSave()
-	l.mu.Unlock()
-	if err == nil {
-		err = l.g.write(b)
-	}
-	l.g.stateFile().wrote(err)
-	l.mu.Lock()
-	l.saved = upTo
-	l.mu.Unlock()
-}
-
-func (l *loop) applying(ms []Mutation) (change int, after func() (ran func(context.Context) error), err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	g := l.g
@@ -101,18 +73,11 @@ func (l *loop) applying(ms []Mutation) (change int, after func() (ran func(conte
 		same = same && unchanged
 		bookkeeping = bookkeeping && isRecord && rec.bookkeeping()
 	}
-	if !took {
-		return 0, nil, err
-	}
-	if !same {
-		l.changes++
-		change = l.changes
-	}
-	if l.afterChange == nil {
-		return change, nil, err
+	if !took || l.afterChange == nil {
+		return nil, err
 	}
 	judge := !same && !bookkeeping
-	return change, func() func(context.Context) error { return l.afterChange(changed, judge) }, err
+	return func() func(context.Context) error { return l.afterChange(changed, judge) }, err
 }
 
 func (l *loop) changed(ctx context.Context) error {
