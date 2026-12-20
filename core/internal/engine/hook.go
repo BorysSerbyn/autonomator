@@ -119,9 +119,9 @@ func (h *Hook) failed() bool {
 	return run != nil && run.Outcome == runstatus.OutcomeFailed
 }
 
-func failedRun(h *Hook, severity problem.Severity) []problem.Problem {
+func failedRun(h *Hook, doing string, severity problem.Severity) []problem.Problem {
 	if h.failed() {
-		return []problem.Problem{{What: said.T("can't " + h.Name + ": " + h.LastRun().Reason), Severity: severity}}
+		return []problem.Problem{{What: said.T("can't " + doing + ": " + h.LastRun().Reason), Severity: severity}}
 	}
 	return nil
 }

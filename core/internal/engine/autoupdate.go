@@ -80,6 +80,7 @@ const (
 type appUpdate struct {
 	kindless
 	installer *Actuator
+	waiter    *Actuator
 	release   atomic.Pointer[update.Reading]
 	attempt   atomic.Pointer[update.Attempt]
 	took      atomic.Pointer[time.Time]
@@ -113,10 +114,11 @@ func (g *graph) appUpdate() *appUpdate {
 
 func (n *appUpdate) bring(g *graph) {
 	n.installer = g.actuator("install updates", keeping(n), said.Text{}, func(context.Context) error { return n.install(g.app) })
+	n.waiter = n.installer.onTheClock(time.Minute)
 }
 
-func (n *appUpdate) components() []hookOwner  { return []hookOwner{n.installer} }
-func (n *appUpdate) Below() []statustree.Node { return brought(n.installer) }
+func (n *appUpdate) components() []hookOwner  { return []hookOwner{n.installer, n.waiter} }
+func (n *appUpdate) Below() []statustree.Node { return brought(n.installer, n.waiter) }
 
 func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }

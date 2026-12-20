@@ -161,8 +161,8 @@ func (e *ExternalApp) wanted(a *App) (running, wants bool) {
 }
 
 func (e *ExternalApp) failedLately() bool {
-	r := e.keeping().LastRun()
-	return r != nil && r.Outcome == runstatus.OutcomeFailed && r.FinishedAt != nil && time.Since(*r.FinishedAt) < appRetry
+	r := lastFailed(e.keeper.hook, e.retrier.hook)
+	return r != nil && r.FinishedAt != nil && time.Since(*r.FinishedAt) < appRetry
 }
 
 func (a *App) appScriptsTrusted(d apps.Definition) error {
@@ -258,6 +258,7 @@ type ExternalApp struct {
 	running atomic.Pointer[bool]
 	claims  atomic.Pointer[[]appClaim]
 	keeper  *Actuator
+	retrier *Actuator
 	checks  apps.RunningChecks
 	installationState
 }
@@ -301,15 +302,16 @@ func newExternalApp(name string) *ExternalApp { return &ExternalApp{name: name} 
 
 func (e *ExternalApp) bring(g *graph) {
 	e.keeper = g.actuator("keep "+e.name+" open", keeping(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context) error { return e.keepInLine(ctx, g.app) })
+	e.retrier = e.keeper.onTheClock(time.Minute)
 }
 
-func (e *ExternalApp) components() []hookOwner { return []hookOwner{e.keeper} }
+func (e *ExternalApp) components() []hookOwner { return []hookOwner{e.keeper, e.retrier} }
 
 func (e *ExternalApp) keeping() *Hook { return e.keeper.hook }
 
 func (e *ExternalApp) Name() string { return e.name }
 
-func (e *ExternalApp) Below() []statustree.Node { return brought(e.keeper) }
+func (e *ExternalApp) Below() []statustree.Node { return brought(e.keeper, e.retrier) }
 
 func (*ExternalApp) called() string             { return "app" }
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }

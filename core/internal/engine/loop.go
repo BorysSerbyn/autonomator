@@ -50,7 +50,7 @@ func (l *loop) applied(ms []Mutation) (after func(), err error) {
 		if err := m.apply(g); err != nil {
 			return nil, err
 		}
-		if nc, ok := m.(nodesChange); ok {
+		if nc, ok := m.(nodesChange); ok && !unchanged {
 			for _, n := range nc.changed(g) {
 				changed = append(changed, n.Key())
 			}
