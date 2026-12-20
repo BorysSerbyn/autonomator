@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
@@ -204,6 +205,36 @@ func (g *graph) newAutomation(name string) *automation {
 		return carryOut(ctx, g.app, d, submit)
 	}}
 	return n
+}
+
+func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
+	if a.graph != nil {
+		if n, err := a.graph.automationNamed(name); err == nil {
+			return n.hook.runs, nil
+		}
+	}
+	return history.Runs(a.Layout.History(), name, archive.Keep[history.Entry]{})
+}
+
+func (a *App) gapsOf(name string) (gaps.Log, error) {
+	if a.graph != nil {
+		if n, err := a.graph.automationNamed(name); err == nil {
+			return n.gaps, nil
+		}
+	}
+	return gaps.Open(a.Layout.Gaps(name))
+}
+
+func (a *App) runEntry(id string) (*history.Entry, error) {
+	hook, _, err := history.Split(id)
+	if err != nil {
+		return nil, err
+	}
+	runs, err := a.runsOf(hook)
+	if err != nil {
+		return nil, err
+	}
+	return history.Read(runs, id)
 }
 
 func (n *automation) trigger() Trigger {

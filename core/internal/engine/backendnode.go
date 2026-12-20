@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"sync/atomic"
 	"time"
@@ -8,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -101,6 +103,13 @@ type spend struct {
 
 func (s spend) Filed() (string, time.Time) { return s.ID, s.StartedAt }
 func (s spend) FiledAs(id string) spend    { s.ID = id; return s }
+
+func spentOn(e history.Entry) *spend {
+	if r := e.Result; r != nil && r.CostUSD > 0 {
+		return &spend{Run: usage.Run{StartedAt: e.StartedAt, CostUSD: r.CostUSD}, Backend: cmp.Or(r.Backend, e.Backend)}
+	}
+	return nil
+}
 
 var weekOfSpend = archive.Keep[spend]{Within: usage.Week}
 

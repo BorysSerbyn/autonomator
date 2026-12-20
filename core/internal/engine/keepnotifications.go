@@ -55,15 +55,6 @@ func (n *inbox) kept() *notifications.File {
 	return &notifications.File{Notifications: n.notices().Kept()}
 }
 
-func (n *inbox) file(ns ...notifications.Notification) error {
-	var errs []error
-	for _, note := range ns {
-		_, err := n.notices().Append(note)
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
-}
-
 func (n *inbox) forgotten(hook string) error {
 	var gone []string
 	for _, note := range n.kept().Waiting() {
@@ -159,7 +150,7 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 		n, err := g.inbox().notices().Get(q.ID)
 		return &notifications.File{Notifications: []notifications.Notification{n}}, err
 	case q.All:
-		all, err := g.inbox().notices().All()
+		all, err := g.inbox().notices().From(time.Time{})
 		return &notifications.File{Notifications: all}, err
 	}
 	return g.inbox().kept(), nil

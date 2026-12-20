@@ -5,7 +5,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -19,18 +18,16 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 		pruned = append(pruned, &notificationsDropped{IDs: aged})
 	}
 	vals := a.Settings()
-	drops, err := history.Pruned(a.Layout.History(), history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"),
-		CatchUpFrom: func(hook string) time.Time {
-			d, err := a.readAutomation(hook)
-			if err != nil {
-				return time.Time{}
-			}
-			c, err := a.runConfig(d)
-			if err != nil || c.gapWindow() == 0 {
-				return time.Time{}
-			}
-			return now.Add(-c.gapWindow())
-		}})
+	hooks, err := history.Hooks(a.Layout.History())
+	drops := map[string][]string{}
+	for _, hook := range hooks {
+		runs, opened := a.runsOf(hook)
+		ids, read := history.Pruned(runs, history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"), CatchUpFrom: a.catchUpFrom(hook, now)})
+		if len(ids) > 0 {
+			drops[hook] = ids
+		}
+		err = errors.Join(err, opened, read)
+	}
 	if len(drops) > 0 {
 		pruned = append(pruned, &runsDropped{Drops: drops})
 	}
@@ -54,6 +51,18 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 	return pruned, errors.Join(err, listed, spentListed)
 }
 
+func (a *App) catchUpFrom(hook string, now time.Time) time.Time {
+	d, err := a.readAutomation(hook)
+	if err != nil {
+		return time.Time{}
+	}
+	c, err := a.runConfig(d)
+	if err != nil || c.gapWindow() == 0 {
+		return time.Time{}
+	}
+	return now.Add(-c.gapWindow())
+}
+
 type spendDropped struct{ IDs []string }
 
 func (c *spendDropped) apply(g *graph) error { return g.backend().spends().Drop(c.IDs...) }
@@ -63,12 +72,7 @@ type runsDropped struct{ Drops map[string][]string }
 func (c *runsDropped) apply(g *graph) error {
 	var errs []error
 	for hook, ids := range c.Drops {
-		n, err := g.automationNamed(hook)
-		if err == nil {
-			errs = append(errs, n.hook.runs.Drop(ids...))
-			continue
-		}
-		runs, err := history.Runs(g.app.Layout.History(), hook, archive.Keep[history.Entry]{})
+		runs, err := g.app.runsOf(hook)
 		errs = append(errs, err, runs.Drop(ids...))
 	}
 	return errors.Join(errs...)

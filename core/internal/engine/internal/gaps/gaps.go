@@ -41,15 +41,6 @@ func Open(dir string) (Log, error) {
 
 func InMemory() Log { return Log{archive.InMemory(kept)} }
 
-func Dismissed(dir string) map[string]bool {
-	out := map[string]bool{}
-	read, _ := archive.Open(dir, archive.Keep[Entry]{While: func(e Entry) bool { return e.Dismissed }})
-	for _, e := range read.Kept() {
-		out[e.Occurrence] = true
-	}
-	return out
-}
-
 func Missed(at time.Time, origin string) Entry {
 	g := runstatus.Gap{Occurrence: occurrence.Key(at), At: at, Origin: origin, Outcome: runstatus.OutcomeMissed, Reason: "not run"}
 	if origin == occurrence.Backfill {
@@ -69,6 +60,8 @@ func (l Log) open(occurrence string) (Entry, bool) {
 }
 
 func (l Log) Kept() []Entry { return l.a.Kept() }
+
+func (l Log) All() ([]Entry, error) { return l.a.From(time.Time{}) }
 
 func (l Log) Opened(e Entry) error {
 	if _, open := l.open(e.Occurrence); open {

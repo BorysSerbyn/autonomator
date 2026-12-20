@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -252,9 +253,12 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 }
 
 func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
-	done := false
-	err := history.Scan(a.Layout.History(), occ.Hook(), occ.At(), func(s history.Summary) { done = done || s.Occurrence == occ.Key() })
-	if err != nil || done {
+	runs, err := a.runsOf(occ.Hook())
+	var since []history.Entry
+	if err == nil {
+		since, err = runs.From(occ.At())
+	}
+	if err != nil || slices.ContainsFunc(since, func(e history.Entry) bool { return e.Occurrence == occ.Key() }) {
 		return
 	}
 	recordRun(a, occ, run)
