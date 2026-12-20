@@ -81,7 +81,7 @@ func (s *appStore) write(a *App, x Installation, staged string) (string, []strin
 	return writeFolder(a, s.place, x.Name(), x.(*appInstallation).Definition, apps.Write, staged)
 }
 
-func (s *appStore) remove(a *App, name string) (string, error) {
+func (s *appStore) remove(a *App, name string) (string, []string, error) {
 	return removeFolder(a, s.place, name, apps.Delete)
 }
 
@@ -97,7 +97,7 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 
 func (s *appStore) node(_ *graph, name string) UserDefined { return newExternalApp(name) }
 
-func (s *appStore) forget(a *App, name string) error { return a.forgetHolds(name) }
+func (s *appStore) forget(g *graph, name string) error { return (&appClosed{Name: name}).apply(g) }
 
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
 

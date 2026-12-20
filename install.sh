@@ -124,8 +124,7 @@ main() {
 
   local cli="${BIN_DIR:-$HOME/.local/bin}/$COMMAND" steps="model backend, sign-ins, trusting what's installed"
   if [ -z "$yes" ] && have_tty && ! backend_chosen "$cli"; then
-    "$cli" setup --backend < /dev/tty > /dev/tty 2>&1 || true
-    "$cli" templates install < /dev/tty > /dev/tty 2>&1 || true
+    with_daemon "$cli" first_run "$cli" || true
     steps="sign-ins, trusting what's installed"
   fi
   case ":$PATH:" in
@@ -197,6 +196,30 @@ install_relay() {
 }
 
 backend_chosen() { "$1" settings get llm.backend --json 2>/dev/null | grep -q '"isDefault": *false'; }
+
+first_run() {
+  "$1" setup --backend < /dev/tty > /dev/tty 2>&1 || true
+  "$1" templates install < /dev/tty > /dev/tty 2>&1 || true
+}
+
+daemon_up() { "$1" setup --json >/dev/null 2>&1; }
+
+with_daemon() {
+  local cli=$1 daemon="" status=0
+  shift
+  if ! daemon_up "$cli"; then
+    if command -v setsid >/dev/null; then
+      setsid "$cli" daemon >/dev/null 2>&1 </dev/null &
+    else
+      "$cli" daemon >/dev/null 2>&1 </dev/null &
+    fi
+    daemon=$!
+    for _ in $(seq 50); do daemon_up "$cli" && break; sleep 0.2; done
+  fi
+  "$@" || status=$?
+  if [ -n "$daemon" ]; then kill "$daemon" 2>/dev/null; wait "$daemon" 2>/dev/null || true; fi
+  return $status
+}
 
 token() { echo "${GH_TOKEN:-${GITHUB_TOKEN:-}}"; }
 

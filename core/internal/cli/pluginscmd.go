@@ -83,14 +83,14 @@ func newPluginsAddCmd() *cobra.Command {
 			"  " + product.Command + " plugins add files --command npx --arg -y --arg @modelcontextprotocol/server-filesystem --arg ~/notes\n" +
 			"  " + product.Command + " plugins add notion-work --account-of notion",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			var err error
 			name := args[0]
 			if accountOf != "" {
 				if countSet(cmd, "url", "command", "arg", "env", "auth", "transport", "header", "scope", "dir", "description", "permission", "replace") > 0 {
 					return errors.New("--account-of takes everything from the plugin it's an account of; don't combine it with other flags")
 				}
-				if err := a.Plugins.AddAccount(name, accountOf); err != nil {
+				if err := a.AddAccount(cmd.Context(), name, accountOf); err != nil {
 					return err
 				}
 				out := PluginChange{PluginView: views.PluginView{Name: name, AccountOf: accountOf, Dependents: []views.DependentRow{}}, SignIn: views.Say(engine.SignInFix(name))}
@@ -102,12 +102,11 @@ func newPluginsAddCmd() *cobra.Command {
 			if spec.Headers, err = keyValues("--header", headers); err != nil {
 				return err
 			}
-			server, trial, err := a.Plugins.Add(cmd.Context(), name, spec, perms, dir, replace, func() {
-				fmt.Fprintf(cmd.ErrOrStderr(), "Trying %s: starting it, MCP handshake, listing its tools…\n", name)
-			})
+			added, err := a.AddPlugin(cmd.Context(), name, spec, perms, dir, replace, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
+			server, trial := added.Server, added.Trial
 			out := PluginChange{PluginView: views.Plugin(engine.PluginViewOf(pluginapi.Plugin{Name: name, Description: server.Description, External: &server.ServerSpec})), Trial: &trial}
 			if trial.NeedsSignIn {
 				out.SignIn = views.Say(engine.SignInFix(name))
@@ -179,12 +178,13 @@ func newPluginsRemoveCmd() *cobra.Command {
 			"config overrode, the preset applies again (its credentials are kept). Built-in plugins can't be removed. " +
 			"An account is removed with its own credentials; the plugin it's an account of, and its, stay.",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			of, preset, err := a.Plugins.Remove(name, a.Forgetting())
+			removed, err := a.RemovePlugin(cmd.Context(), name)
 			if err != nil {
 				return err
 			}
+			of, preset := removed.AccountOf, removed.Preset
 			if of != "" {
 				return emit(cmd, PluginChange{PluginView: views.PluginView{Name: name, AccountOf: of, Dependents: []views.DependentRow{}}}, fmt.Sprintf("Removed %s, an account of %s, and its credentials.", name, of))
 			}

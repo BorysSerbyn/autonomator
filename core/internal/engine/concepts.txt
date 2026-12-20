@@ -36,6 +36,7 @@ trust: trust.go
 permissions: permissions.go
 wakes: wakes.go
 sign-ins: signin.go
+the keychain: keychain.go
 apps: apps.go
 setup: setup.go
 templates: templates.go templateupdates.go

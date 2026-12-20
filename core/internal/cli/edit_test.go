@@ -106,6 +106,8 @@ func signInServer(t *testing.T) string {
 func TestPluginsAddRemove(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	remote := signInServer(t)
+	_ = os.WriteFile(cfg, []byte("# keep me\nsettings:\n  llm.backend: claude-code\n"), 0o600)
+	enginetest.Daemon(t, cfg)
 	for want, args := range map[string][]string{
 		"nothing added":                 {"gone", "--url", "http://127.0.0.1:1/mcp"},
 		"secret reference":              {"acme", "--url", remote, "--auth", "headers"},
@@ -114,7 +116,6 @@ func TestPluginsAddRemove(t *testing.T) {
 	} {
 		cliFails(t, cfg, want, append([]string{"plugins", "add"}, args...)...)
 	}
-	_ = os.WriteFile(cfg, []byte("# keep me\nsettings:\n  llm.backend: claude-code\n"), 0o600)
 	keys := []string{"shared-token", "one-key", "two-key"}
 	t.Cleanup(func() {
 		for _, k := range keys {

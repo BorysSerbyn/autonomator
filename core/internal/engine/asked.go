@@ -4,14 +4,19 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
+	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 const StartShows = 30 * time.Second
@@ -94,6 +99,62 @@ type act interface {
 
 func (x *defineAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return d.live.app.defineHere(ctx, *x)
+}
+
+type pluginAddAct struct {
+	Name, AccountOf string
+	Spec            pluginapi.ServerSpec
+	Perms           []string
+	Dir             string
+	Replace         bool
+}
+
+type PluginAdded struct {
+	Server config.Server `json:"server"`
+	Trial  plugins.Trial `json:"trial"`
+}
+
+func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	set := d.live.app.Plugins
+	if x.AccountOf != "" {
+		return PluginAdded{}, set.AddAccount(x.Name, x.AccountOf)
+	}
+	server, trial, err := set.Add(ctx, x.Name, x.Spec, x.Perms, x.Dir, x.Replace, func() {
+		fmt.Fprintf(log, "Trying %s: starting it, MCP handshake, listing its tools…\n", x.Name)
+	})
+	return PluginAdded{server, trial}, err
+}
+
+func (a *App) AddPlugin(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, log io.Writer) (PluginAdded, error) {
+	if dir != "" {
+		var err error
+		if dir, err = filepath.Abs(dir); err != nil {
+			return PluginAdded{}, err
+		}
+	}
+	return requested[PluginAdded](ctx, a, &pluginAddAct{Name: name, Spec: spec, Perms: perms, Dir: dir, Replace: replace}, log)
+}
+
+func (a *App) AddAccount(ctx context.Context, name, of string) error {
+	_, err := requested[PluginAdded](ctx, a, &pluginAddAct{Name: name, AccountOf: of}, io.Discard)
+	return err
+}
+
+type pluginRemoveAct struct{ Name string }
+
+type PluginRemoved struct {
+	AccountOf string                `json:"accountOf,omitempty"`
+	Preset    *pluginapi.ServerSpec `json:"preset,omitempty"`
+}
+
+func (x *pluginRemoveAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	a := d.live.app
+	of, preset, err := a.Plugins.Remove(x.Name, a.Forgetting())
+	return PluginRemoved{of, preset}, err
+}
+
+func (a *App) RemovePlugin(ctx context.Context, name string) (PluginRemoved, error) {
+	return requested[PluginRemoved](ctx, a, &pluginRemoveAct{name}, io.Discard)
 }
 
 type runAct RunAsked

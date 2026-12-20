@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -52,13 +53,13 @@ type Store interface {
 	file(a *App, name string) string
 	stage(a *App, x Installation) (string, error)
 	write(a *App, x Installation, staged string) (path string, touched []string, err error)
-	remove(a *App, name string) (path string, err error)
+	remove(a *App, name string) (path string, touched []string, err error)
 	deleted(a *App, name string) said.Text
 	installed(a *App, id, name, path string) said.Text
 	missing(a *App, name string, have []string) error
 	installFix(name string) said.Text
 	inUse(name string, by []DependentFacts) error
-	forget(a *App, name string) error
+	forget(g *graph, name string) error
 	section(a *App, name string) string
 	folder(l Layout) string
 	node(g *graph, name string) UserDefined
@@ -89,8 +90,8 @@ func (p place) path(l Layout, name string) string {
 	return filepath.Join(p.dir(l), name, p.DescriptionFiles()[0])
 }
 
-func removeFolder(a *App, p place, name string, remove func(dir, name string) error) (string, error) {
-	return p.path(a.Layout, name), remove(p.dir(a.Layout), name)
+func removeFolder(a *App, p place, name string, remove func(dir, name string) error) (string, []string, error) {
+	return p.path(a.Layout, name), []string{filepath.Join(p.dir(a.Layout), name)}, remove(p.dir(a.Layout), name)
 }
 
 func (p place) file(a *App, name string) string { return p.path(a.Layout, name) }
@@ -140,7 +141,7 @@ func (a *App) placed(path, what string, at ...*string) error {
 	return nil
 }
 func (place) inUse(string, []DependentFacts) error { return nil }
-func (place) forget(*App, string) error            { return nil }
+func (place) forget(*graph, string) error          { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {
 	return said.Errorf("no %s %q", said.NounOf(p.name), name)
 }
@@ -265,28 +266,64 @@ type Deleted struct {
 }
 
 func (a *App) Delete(s Store, name string) (Deleted, error) {
-	gone := deletion{store: s, name: name, section: s.section(a, name), installations: named(a, s, name)}
+	return answered[Deleted](a, &deleted{Store: s.Name(), Name: name})
+}
+
+type deleted struct {
+	configChange
+	Store, Name string
+	done        Deleted
+	failed      error
+}
+
+func (c *deleted) apply(g *graph) error {
+	a, s := g.app, storeNamed(c.Store)
+	gone := deletion{store: s, name: c.Name, section: s.section(a, c.Name), installations: named(a, s, c.Name)}
 	for _, f := range forgetters {
 		if f.able == nil {
 			continue
 		}
-		if err := f.able(a, gone); err != nil {
-			return Deleted{}, err
+		if err := f.able(g, gone); err != nil {
+			return err
 		}
 	}
-	text := s.deleted(a, name)
-	defer a.Reread()
-	path, err := s.remove(a, name)
+	text := s.deleted(a, c.Name)
+	path, touched, err := s.remove(a, c.Name)
+	a.files.Drop(touched...)
 	if err != nil {
+		return err
+	}
+	c.done = Deleted{Path: path, Text: text}
+	for _, f := range forgetters {
+		if err := f.forget(g, gone); err != nil {
+			c.failed = errors.Join(c.failed, fmt.Errorf("%s: %w", f.left, err))
+		}
+	}
+	return nil
+}
+
+func (c *deleted) followUp(_ context.Context, g *graph) error {
+	if err := g.keychain().forgetAll(g.app); err != nil {
+		c.failed = errors.Join(c.failed, fmt.Errorf("but not its secrets: %w", err))
+	}
+	return nil
+}
+
+func (c *deleted) result(err error) (any, error) {
+	if c.done.Path == "" {
 		return Deleted{}, err
 	}
-	d := Deleted{Path: path, Text: text}
-	for _, f := range forgetters {
-		if err := f.forget(a, gone); err != nil {
-			return d, fmt.Errorf("deleted %s, %s: %w", path, f.left, err)
-		}
+	if err != nil {
+		err = fmt.Errorf("deleted %s, but what it changed isn't saved: %w", c.done.Path, err)
 	}
-	return d, nil
+	if c.failed != nil {
+		err = errors.Join(err, fmt.Errorf("deleted %s, %w", c.done.Path, c.failed))
+	}
+	return c.done, err
+}
+
+func (c *deleted) changed(g *graph) []statustree.Node {
+	return []statustree.Node{g.top(), g.keychain()}
 }
 
 type deletion struct {
@@ -297,21 +334,23 @@ type deletion struct {
 
 type forgetter struct {
 	left   string
-	able   func(a *App, d deletion) error
-	forget func(a *App, d deletion) error
+	able   func(g *graph, d deletion) error
+	forget func(g *graph, d deletion) error
 }
 
 var forgetters []forgetter
 
 var (
-	forgetSettings = forgetter{left: "but its settings remain", forget: func(a *App, d deletion) error {
-		return (settings.Store{Path: a.Layout.Config()}).ResetPrefix(settingKey(d.section, d.name, ""))
+	forgetSettings = forgetter{left: "but its settings remain", forget: func(g *graph, d deletion) error {
+		return g.app.configWritten(func() error {
+			return (settings.Store{Path: g.app.Layout.Config()}).ResetPrefix(settingKey(d.section, d.name, ""))
+		})
 	}}
-	forgetSecrets = forgetter{left: "but not its secrets", forget: func(a *App, d deletion) error {
-		return a.deleteSecrets(d.secretKeys())
+	forgetSecrets = forgetter{forget: func(g *graph, d deletion) error {
+		return (&secretsDropped{Keys: d.secretKeys()}).apply(g)
 	}}
-	forgetOwn = forgetter{left: "but not all it kept", forget: func(a *App, d deletion) error {
-		return d.store.forget(a, d.name)
+	forgetOwn = forgetter{left: "but not all it kept", forget: func(g *graph, d deletion) error {
+		return d.store.forget(g, d.name)
 	}}
 )
 
@@ -325,7 +364,6 @@ func (a *App) Enabled(x Installation) (bool, error) {
 
 func (a *App) setEnabled(section, name string, defs []settings.Setting, on bool) error {
 	_, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Set(settingKey(section, name, "enabled"), fmt.Sprint(on))
-	a.Reread()
 	return err
 }
 
@@ -372,15 +410,6 @@ func (d deletion) secretKeys() []string {
 		}
 	}
 	return keys
-}
-
-func (a *App) deleteSecrets(keys []string) error {
-	for _, k := range keys {
-		if err := a.Plugins.Secrets.Delete(k); err != nil && !errors.Is(err, secrets.ErrNotFound) {
-			return err
-		}
-	}
-	return nil
 }
 
 func dirHash(dir string) (string, error) {

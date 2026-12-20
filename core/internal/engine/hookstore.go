@@ -96,9 +96,9 @@ func (s *hookStore) write(a *App, x Installation, staged string) (string, []stri
 	return automations.Path(automations.OnDisk, dir, name), []string{automations.PromptPath(dir, name), filepath.Join(automations.Programs(dir), name)}, err
 }
 
-func (s *hookStore) remove(a *App, name string) (string, error) {
+func (s *hookStore) remove(a *App, name string) (string, []string, error) {
 	dir := a.Layout.Automations()
-	return automations.Path(a.files, dir, name), automations.Delete(dir, name)
+	return automations.Path(a.files, dir, name), []string{automations.PromptPath(dir, name), filepath.Join(automations.Programs(dir), name)}, automations.Delete(dir, name)
 }
 
 func (s *hookStore) node(g *graph, name string) UserDefined {
@@ -108,8 +108,8 @@ func (s *hookStore) node(g *graph, name string) UserDefined {
 	return g.newAutomation(name)
 }
 
-func (s *hookStore) forget(a *App, name string) error {
-	return errors.Join(a.Memories().Forget(name), a.deleteSecrets([]string{pingKey(name)}))
+func (s *hookStore) forget(g *graph, name string) error {
+	return errors.Join((&secretsDropped{Keys: []string{pingKey(name)}}).apply(g), g.app.Memories().Forget(name))
 }
 
 func (s *hookStore) deleted(a *App, name string) said.Text {

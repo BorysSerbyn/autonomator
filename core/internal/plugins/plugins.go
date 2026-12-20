@@ -51,6 +51,14 @@ type Set struct {
 	OpenApps func(ctx context.Context, plugin string) error
 	Config   string
 	Dir      string
+	Writes   func(write func() error) error
+}
+
+func (s *Set) write(w func() error) error {
+	if s.Writes == nil {
+		return w()
+	}
+	return s.Writes(w)
 }
 
 func New(builtin []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) *Set {
@@ -196,7 +204,7 @@ func (s *Set) AddAccount(name, of string) error {
 	case !SignsIn(p.Plugin):
 		return fmt.Errorf("%s has no credentials of its own: an account of it would be the same server again", of)
 	}
-	return config.SetAccount(s.Config, name, of)
+	return s.write(func() error { return config.SetAccount(s.Config, name, of) })
 }
 
 func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, trying func()) (server config.Server, trial Trial, err error) {
@@ -220,14 +228,15 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 	if server.Permissions, err = permissions.Check("--permission", perms); err != nil {
 		return server, trial, err
 	}
-	finish := func(bool) {}
+	staging := ""
 	if dir != "" {
 		if spec.URL != "" || spec.Command != "" || len(spec.Args)+len(spec.Env)+len(spec.Headers)+len(perms) > 0 {
 			return server, trial, errors.New("--dir takes everything from the folder's plugin.yaml; don't combine it with --url, --command, --arg, --env, --header or --permission")
 		}
-		if server, trial, finish, err = s.install(ctx, name, dir); err != nil {
+		if server, trial, staging, err = s.install(ctx, name, dir); err != nil {
 			return server, trial, err
 		}
+		defer func() { _ = os.RemoveAll(staging) }()
 	} else {
 		if err := config.ValidateServer(name, spec); err != nil {
 			return server, trial, err
@@ -237,20 +246,29 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 		}
 		server.ServerSpec = spec
 	}
-	if err := config.SetServer(s.Config, name, server); err != nil {
-		finish(false)
-		return server, trial, err
-	}
-	finish(true)
-	if exists && s.Managed(prev) && filepath.Clean(prev.Dir) != filepath.Clean(server.Dir) {
-		_ = os.RemoveAll(prev.Dir)
-	}
-	return server, trial, nil
+	return server, trial, s.write(func() error {
+		finish := func(bool) {}
+		if staging != "" {
+			var err error
+			if finish, err = placeFolder(staging, filepath.Join(s.Dir, name)); err != nil {
+				return err
+			}
+		}
+		if err := config.SetServer(s.Config, name, server); err != nil {
+			finish(false)
+			return err
+		}
+		finish(true)
+		if exists && s.Managed(prev) && filepath.Clean(prev.Dir) != filepath.Clean(server.Dir) {
+			_ = os.RemoveAll(prev.Dir)
+		}
+		return nil
+	})
 }
 
 func (s *Set) Remove(name string, forget func(name string, all bool) error) (accountOf string, preset *pluginapi.ServerSpec, err error) {
 	if of, ok := s.accountOf(name); ok {
-		if _, err := config.RemoveAccount(s.Config, name); err != nil {
+		if err := s.write(func() error { _, err := config.RemoveAccount(s.Config, name); return err }); err != nil {
 			return "", nil, err
 		}
 		if err := forget(name, true); err != nil {
@@ -266,18 +284,22 @@ func (s *Set) Remove(name string, forget func(name string, all bool) error) (acc
 		return "", nil, fmt.Errorf("%s has accounts (%s): remove them first", name, strings.Join(accts, ", "))
 	}
 	spec, _ := s.server(name)
-	removed, err := config.RemoveServer(s.Config, name)
-	if err != nil {
+	removed := false
+	if err := s.write(func() error {
+		var err error
+		if removed, err = config.RemoveServer(s.Config, name); err != nil || !removed || !s.Managed(spec) {
+			return err
+		}
+		if err := os.RemoveAll(spec.Dir); err != nil {
+			return fmt.Errorf("removed %s, but not its folder: %w", name, err)
+		}
+		return nil
+	}); err != nil {
 		return "", nil, err
 	}
 	if removed && !bundled {
 		if err := forget(name, false); err != nil {
 			return "", nil, fmt.Errorf("removed %s, but couldn't forget its credentials: %w", name, err)
-		}
-	}
-	if removed && s.Managed(spec) {
-		if err := os.RemoveAll(spec.Dir); err != nil {
-			return "", nil, fmt.Errorf("removed %s, but not its folder: %w", name, err)
 		}
 	}
 	switch {
@@ -549,43 +571,46 @@ func (s *Set) Managed(spec pluginapi.ServerSpec) bool {
 	return filepath.Dir(d) == s.Dir && names.Valid(filepath.Base(d))
 }
 
-func (s *Set) install(ctx context.Context, name, src string) (spec config.Server, trial Trial, finish func(ok bool), err error) {
+func (s *Set) install(ctx context.Context, name, src string) (spec config.Server, trial Trial, staging string, err error) {
 	dir := s.Dir
 	if src, err = filepath.Abs(src); err != nil {
-		return spec, trial, nil, err
+		return spec, trial, "", err
 	}
 	if src, err = filepath.EvalSymlinks(src); err != nil {
-		return spec, trial, nil, err
+		return spec, trial, "", err
 	}
 	m, err := ReadManifest(src)
 	if err != nil {
-		return spec, trial, nil, err
+		return spec, trial, "", err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return spec, trial, nil, err
+		return spec, trial, "", err
 	}
-	staging, err := os.MkdirTemp(dir, ".staging-"+name+"-")
-	if err != nil {
-		return spec, trial, nil, err
-	}
-	defer func() { _ = os.RemoveAll(staging) }()
-	if err := copyTree(src, staging); err != nil {
-		return spec, trial, nil, fmt.Errorf("copy %s: %w", src, err)
+	if staging, err = os.MkdirTemp(dir, ".staging-"+name+"-"); err != nil {
+		return spec, trial, "", err
 	}
 	staged := m.spec(staging)
-	if err := config.ValidateServer(name, staged); err != nil {
-		return spec, trial, nil, err
+	if err = copyTree(src, staging); err != nil {
+		err = fmt.Errorf("copy %s: %w", src, err)
+	} else if err = config.ValidateServer(name, staged); err == nil {
+		if trial, err = s.Try(ctx, name, &staged, true); err != nil {
+			err = fmt.Errorf("trial failed, nothing installed: %w", err)
+		}
 	}
-	if trial, err = s.Try(ctx, name, &staged, true); err != nil {
-		return spec, trial, nil, fmt.Errorf("trial failed, nothing installed: %w", err)
+	if err != nil {
+		_ = os.RemoveAll(staging)
+		return spec, trial, "", err
 	}
-	final := filepath.Join(dir, name)
+	return config.Server{ServerSpec: m.spec(filepath.Join(dir, name)), Permissions: m.Permissions}, trial, staging, nil
+}
+
+func placeFolder(staging, final string) (finish func(ok bool), err error) {
 	old := final + ".old"
 	_ = os.RemoveAll(old)
 	hadOld := false
 	if _, err := os.Stat(final); err == nil {
 		if err := os.Rename(final, old); err != nil {
-			return spec, trial, nil, err
+			return nil, err
 		}
 		hadOld = true
 	}
@@ -593,7 +618,7 @@ func (s *Set) install(ctx context.Context, name, src string) (spec config.Server
 		if hadOld {
 			_ = os.Rename(old, final)
 		}
-		return spec, trial, nil, err
+		return nil, err
 	}
 	finish = func(ok bool) {
 		if ok {
@@ -605,7 +630,7 @@ func (s *Set) install(ctx context.Context, name, src string) (spec config.Server
 			_ = os.Rename(old, final)
 		}
 	}
-	return config.Server{ServerSpec: m.spec(final), Permissions: m.Permissions}, trial, finish, nil
+	return finish, nil
 }
 
 func copyTree(src, dst string) error {

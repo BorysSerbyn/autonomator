@@ -3471,6 +3471,10 @@ With every file parsed on each ask, a judgement asked each automation's definiti
 
 The files sensor takes a file the cache already holds as no change: the app's own write is in the cache before the watch sees it, so it doesn't come back as one.
 
+`config.yaml` goes the same way. `settings set|reset`, `pause`, `resume`, `remotes add|remove` and `plugins add|remove` each send a mutation, or an action whose slow part (a plugin's trial, the copy of its folder) runs outside the loop and ends in one; the mutation writes the file through its own package (`settings`, `config`, `plugins`), which keeps what I wrote around it, and puts the new text in the cache. A config mutation reads the file again as it applies, so it has nothing to be refused for: it changes one key or one entry on what's there. The daemon holds what the files need before it answers, so `remotes list` right after `remotes add` has the remote.
+
+Deleting is one mutation too, `deleted`: the files, the settings, the install record, the trust and the memories go in one change, after the check that nothing depends on it, and the answer says which part didn't. The secrets are the one part outside the app's files and memory: the mutation puts their keys on the keychain's list, and the keychain's actuator deletes them. The delete runs it before answering, so a thing added again under the name doesn't find the old one's secrets; a key the keychain refused stays on the list, saved, until a later run deletes it.
+
 ### Rejected
 - **Handing the loop the file's bytes**: the action would see a file change, not a definition, and the thing would have nothing to say about how it's written
 - **Re-encoding the definition's fields**: it would lose my comments, my order and whatever I wrote that the app doesn't read
@@ -3478,3 +3482,5 @@ The files sensor takes a file the cache already holds as no change: the app's ow
 - **Applying the mutation in the command when the daemon is down**: a second loop, and a graph built in a command
 - **Reading my file in the command and sending its text**: the daemon reads it from the path I gave, as it reads every file the app keeps; a prompt typed on stdin or as `--source` is sent as text, since there's no file
 - **Comparing modification times to tell the app's own write**: a touch with no change would still wake everything; comparing with what the cache holds says whether anything changed
+- **Deleting the secrets inside the mutation**: a call to the keychain under the loop's lock, which can wait on a macOS prompt
+- **Leaving the secrets to the actuator alone, answering first**: a thing added again at once would find the old one's ping address and secrets
