@@ -20,7 +20,7 @@ func TestANotificationWrittenByAnOlderVersionStillLists(t *testing.T) {
 	if err := json.Unmarshal([]byte(old), &f); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.graph.inbox().file(f.Notifications...); err != nil {
+	if err := moveIntoInbox(a.graph, f.Notifications); err != nil {
 		t.Fatal(err)
 	}
 	restarted(a)

@@ -2,7 +2,6 @@ package history
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,76 +13,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-const ext = ".json"
-
-type file struct {
-	at   time.Time
-	hook string
-	id   string
-}
-
-func order(a, b file) int { return cmp.Or(a.at.Compare(b.at), strings.Compare(a.id, b.id)) }
-
 func RunID(hook string, started time.Time) string { return hook + "/" + archive.Stamp(started) }
-
-func named(id string) (file, error) {
-	hook, name, _ := strings.Cut(id, "/")
-	at, err := archive.Stamped(name)
-	if err != nil || !names.Valid(hook) {
-		return file{}, said.Errorf("run id %q: want <%s>/<started>, e.g. standup/2026-11-19T172022Z", id, said.NounOf(""))
-	}
-	return file{at, hook, id}, nil
-}
-
-func path(dir, id string) string { return filepath.Join(dir, filepath.FromSlash(id)+ext) }
-
-func index(dir, hook string, from time.Time) ([]file, error) {
-	hooks := []string{hook}
-	if hook == "" {
-		hooks = nil
-		dirs, err := readDir(dir)
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range dirs {
-			if d.IsDir() {
-				hooks = append(hooks, d.Name())
-			}
-		}
-	} else if !names.Valid(hook) {
-		return nil, noneNamed(hook)
-	}
-	var files []file
-	for _, h := range hooks {
-		entries, err := readDir(filepath.Join(dir, h))
-		if err != nil {
-			return nil, err
-		}
-		for _, n := range entries {
-			name, isJSON := strings.CutSuffix(n.Name(), ext)
-			if f, err := named(h + "/" + name); isJSON && err == nil && !f.at.Before(from.Truncate(time.Second)) {
-				files = append(files, f)
-			}
-		}
-	}
-	slices.SortFunc(files, order)
-	return files, nil
-}
-
-func noneNamed(hook string) error { return said.Errorf("no %s is named %q", said.NounOf(""), hook) }
-
-func readDir(dir string) ([]fs.DirEntry, error) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	return entries, err
-}
 
 func Runs(dir, hook string, keep archive.Keep[Entry]) (*archive.Archive[Entry], error) {
 	if !names.Valid(hook) {
@@ -92,65 +25,58 @@ func Runs(dir, hook string, keep archive.Keep[Entry]) (*archive.Archive[Entry], 
 	return archive.Open(filepath.Join(dir, hook), keep)
 }
 
+func noneNamed(hook string) error { return said.Errorf("no %s is named %q", said.NounOf(""), hook) }
+
+func Hooks(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var hooks []string
+	for _, e := range entries {
+		if e.IsDir() && names.Valid(e.Name()) {
+			hooks = append(hooks, e.Name())
+		}
+	}
+	return hooks, err
+}
+
+func Split(id string) (hook, filed string, err error) {
+	hook, filed, _ = strings.Cut(id, "/")
+	if _, err := archive.Stamped(filed); err != nil || !names.Valid(hook) {
+		return "", "", said.Errorf("run id %q: want <%s>/<started>, e.g. standup/2026-11-19T172022Z", id, said.NounOf(""))
+	}
+	return hook, filed, nil
+}
+
 var errNoRun = errors.New("no such run")
 
 func Get(dir, id string) (*Entry, error) {
-	var e Entry
-	if err := read(dir, id, &e, &e.Run); err != nil {
+	hook, _, err := Split(id)
+	if err != nil {
 		return nil, err
 	}
-	return &e, nil
-}
-
-func read(dir, id string, v any, run *runstatus.Run) error {
-	if _, err := named(id); err != nil {
-		return err
-	}
-	b, err := os.ReadFile(path(dir, id))
-	if errors.Is(err, fs.ErrNotExist) || err == nil && len(b) == 0 {
-		return fmt.Errorf("%w: %s", errNoRun, id)
-	}
-	if err == nil {
-		err = json.Unmarshal(b, v)
-	}
+	runs, err := Runs(dir, hook, archive.Keep[Entry]{})
 	if err != nil {
-		return fmt.Errorf("run %s can't be read: %w", id, err)
+		return nil, err
 	}
-	run.ID, run.Health, run.Reason = id, run.Outcome.Health(), words.Clip(run.Reason, words.LineCap)
-	return nil
+	return Read(runs, id)
 }
 
-func summary(dir, id string) (Summary, error) {
-	var s struct {
-		Summary
-		Result *struct {
-			ToolCalls int     `json:"toolCalls"`
-			CostUSD   float64 `json:"costUsd"`
-			Backend   string  `json:"backend"`
-		} `json:"result"`
+func Read(runs *archive.Archive[Entry], id string) (*Entry, error) {
+	_, filed, err := Split(id)
+	if err != nil {
+		return nil, err
 	}
-	if err := read(dir, id, &s, &s.Run); err != nil {
-		return Summary{}, err
+	e, err := runs.Get(filed)
+	switch {
+	case errors.Is(err, archive.ErrNone):
+		return nil, fmt.Errorf("%w: %s", errNoRun, id)
+	case err != nil:
+		return nil, err
 	}
-	if r := s.Result; r != nil {
-		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, cmp.Or(r.Backend, s.Backend)
-	}
-	return s.Summary, nil
-}
-
-func Scan(dir, hook string, from time.Time, visit func(Summary)) error {
-	files, listed := index(dir, hook, from)
-	errs := []error{listed}
-	for _, f := range files {
-		s, err := summary(dir, f.id)
-		switch {
-		case err == nil && !s.StartedAt.Before(from):
-			visit(s)
-		case err != nil && !errors.Is(err, errNoRun):
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
+	e = e.shown()
+	return &e, nil
 }
 
 type Filter struct {
@@ -183,52 +109,82 @@ func List(dir string, f Filter) ([]Summary, error) {
 
 func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 	page := RunsPage{Runs: []Summary{}}
-	files, err := index(dir, f.Hook, f.Since)
+	filed, err := filedSince(dir, f)
 	if err != nil {
 		return page, err
 	}
 	if before != "" {
-		var at file
-		if at, err = named(before); err != nil {
+		_, id, err := Split(before)
+		if err != nil {
 			return page, err
 		}
-		cut, _ := slices.BinarySearchFunc(files, at, order)
-		files = files[:cut]
+		at, _ := archive.Stamped(id)
+		cut, _ := slices.BinarySearchFunc(filed, runFiled{id: before, at: at}, runFiled.order)
+		filed = filed[:cut]
 	}
-	for _, file := range slices.Backward(files) {
-		s, unread := summary(dir, file.id)
+	for _, r := range slices.Backward(filed) {
+		_, id, _ := strings.Cut(r.id, "/")
+		e, unread := r.runs.Get(id)
 		switch {
-		case unread != nil || s.StartedAt.Before(f.Since):
+		case unread != nil || e.StartedAt.Before(f.Since):
 		case f.Limit > 0 && len(page.Runs) == f.Limit:
 			page.More, page.Next = true, page.Runs[f.Limit-1].ID
 			return page, nil
 		default:
-			page.Runs = append(page.Runs, s)
+			page.Runs = append(page.Runs, e.shown().summary())
 		}
 	}
 	return page, nil
 }
 
+func filedSince(dir string, f Filter) ([]runFiled, error) {
+	hooks := []string{f.Hook}
+	var err error
+	if f.Hook == "" {
+		hooks, err = Hooks(dir)
+	}
+	var filed []runFiled
+	for _, hook := range hooks {
+		runs, err := Runs(dir, hook, archive.Keep[Entry]{})
+		if err != nil {
+			return nil, err
+		}
+		listed, err := runs.Listed()
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range listed {
+			if !l.At.Before(f.Since.Truncate(time.Second)) {
+				filed = append(filed, runFiled{hook + "/" + l.ID, l.At, runs})
+			}
+		}
+	}
+	slices.SortFunc(filed, runFiled.order)
+	return filed, err
+}
+
+type runFiled struct {
+	id   string
+	at   time.Time
+	runs *archive.Archive[Entry]
+}
+
+func (r runFiled) order(o runFiled) int {
+	return cmp.Or(r.at.Compare(o.at), strings.Compare(r.id, o.id))
+}
+
 type Retention struct {
 	Before      time.Time
 	Most        int
-	CatchUpFrom func(hook string) time.Time
+	CatchUpFrom time.Time
 }
 
-func Pruned(dir string, r Retention) (map[string][]string, error) {
-	files, err := index(dir, "", time.Time{})
-	byHook := map[string][]file{}
-	for _, f := range files {
-		byHook[f.hook] = append(byHook[f.hook], f)
-	}
-	drops := map[string][]string{}
-	for hook, files := range byHook {
-		window := r.CatchUpFrom(hook)
-		for i, f := range files {
-			if (f.at.Before(r.Before) || i < len(files)-r.Most) && (window.IsZero() || f.at.Before(window)) {
-				_, id, _ := strings.Cut(f.id, "/")
-				drops[hook] = append(drops[hook], id)
-			}
+func Pruned(runs *archive.Archive[Entry], r Retention) ([]string, error) {
+	listed, err := runs.Listed()
+	var drops []string
+	for i, f := range listed {
+		if (f.At.Before(r.Before) || i < len(listed)-r.Most) && (r.CatchUpFrom.IsZero() || f.At.Before(r.CatchUpFrom)) {
+			drops = append(drops, f.ID)
 		}
 	}
 	return drops, err

@@ -49,10 +49,7 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		if err := json.Unmarshal(raw, &f); err != nil {
 			return err
 		}
-		if len(g.inbox().kept().Notifications) > 0 {
-			return nil
-		}
-		return g.inbox().file(f.Notifications...)
+		return moveIntoInbox(g, f.Notifications)
 	})
 	if len(moved) == 0 {
 		return errors.Join(failed...)

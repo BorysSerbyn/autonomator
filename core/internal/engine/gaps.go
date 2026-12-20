@@ -55,12 +55,17 @@ func (a *App) backfillGaps(hook string, at []time.Time) ([]gaps.Entry, error) {
 	if len(at) == 0 {
 		return nil, nil
 	}
+	runs, err := a.runsOf(hook)
+	var since []history.Entry
+	if err == nil {
+		since, err = runs.From(slices.MinFunc(at, time.Time.Compare))
+	}
 	ran := map[string]runstatus.Run{}
-	err := history.Scan(a.Layout.History(), hook, slices.MinFunc(at, time.Time.Compare), func(s history.Summary) {
-		if was, ok := ran[s.Occurrence]; !ok || was.Outcome != runstatus.OutcomeSuccess {
-			ran[s.Occurrence] = s.Run
+	for _, e := range since {
+		if was, ok := ran[e.Occurrence]; !ok || was.Outcome != runstatus.OutcomeSuccess {
+			ran[e.Occurrence] = e.Run
 		}
-	})
+	}
 	var out []gaps.Entry
 	for _, t := range at {
 		e := gaps.Missed(t, occurrence.Backfill)
@@ -153,7 +158,7 @@ func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error
 }
 
 func (a *App) RunEntry(id string) (*history.Entry, error) {
-	e, err := history.Get(a.Layout.History(), id)
+	e, err := a.runEntry(id)
 	if err != nil {
 		return e, err
 	}
@@ -161,7 +166,17 @@ func (a *App) RunEntry(id string) (*history.Entry, error) {
 	return e, nil
 }
 
-func (a *App) dismissedOf(hook string) map[string]bool { return gaps.Dismissed(a.Layout.Gaps(hook)) }
+func (a *App) dismissedOf(name string) map[string]bool {
+	log, _ := a.gapsOf(name)
+	all, _ := log.All()
+	dismissed := map[string]bool{}
+	for _, e := range all {
+		if e.Dismissed {
+			dismissed[e.Occurrence] = true
+		}
+	}
+	return dismissed
+}
 
 type gapsCameDue struct {
 	Name string

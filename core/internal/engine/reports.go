@@ -182,7 +182,7 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 		}
 	}
 	for _, r := range c.runs {
-		e, err := history.Get(a.Layout.History(), r.ID)
+		e, err := a.runEntry(r.ID)
 		if err != nil {
 			return nil, err
 		}
