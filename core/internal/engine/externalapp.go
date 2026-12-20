@@ -65,12 +65,13 @@ func (s *appStore) read(a *App, name string) (Installation, error) {
 	})
 }
 
-func (s *appStore) define(_ context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error) {
+func (s *appStore) parse(name, from string, raw []byte) (Installation, error) {
 	d, err := apps.Parse(name, from, string(raw))
-	if err != nil {
-		return Defined{}, err
-	}
-	path, err := a.written(&appInstallation{d}, replace, false)
+	return &appInstallation{d}, err
+}
+
+func (s *appStore) define(_ context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
+	path, err := a.written(x, staged, replace, false)
 	return Defined{Path: path}, err
 }
 
