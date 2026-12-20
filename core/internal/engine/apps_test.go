@@ -133,7 +133,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if n := starts(log); n != 2 {
 		t.Fatalf("didn't try again: %d", n)
 	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "the app bridge-app couldn't be opened") == nil {
+	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep bridge-app open") == nil {
 		t.Fatal("an app that couldn't be kept open isn't a problem")
 	}
 	set("apps.keep-open", "false")
@@ -141,7 +141,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if n := starts(log); n != 2 {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "couldn't be opened") != nil {
+	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep bridge-app open") != nil {
 		t.Fatal("still a problem once nothing tries again")
 	}
 
@@ -160,7 +160,8 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if err := a.Trust(backup); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Run(context.Background(), backup, RunOptions{DryRun: true}); err != nil || starts(log) != 1 {
+	startDaemon(t, a, "backup")
+	if err := <-byDaemon(a, "backup", true); err != nil || starts(log) != 1 {
 		t.Fatalf("a run didn't open the app it needs first: %v, %d starts", err, starts(log))
 	}
 	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
@@ -187,7 +188,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	about := func() problem.Problem {
 		t.Helper()
 		if err := sensedNow(a, func(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-			m, err := readApp(ctx, a, a.graph.externalApp("cal-app"))
+			m, err := readApp(ctx, a, a.graph.externalApp("cal-app"), false)
 			return []Mutation{m}, err
 		}); err != nil {
 			t.Fatal(err)
@@ -242,7 +243,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	if p := blocking(keep(a.graph, newExternalApp("imcp"))); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
-	if _, err := a.graph.externalApp("imcp").resolve(context.Background(), a, false, claim{}); err != nil {
+	if err := a.installShipped(context.Background(), "imcp"); err != nil {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()
@@ -313,7 +314,11 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	a := testApp(t)
 	log := filepath.Join(t.TempDir(), "started")
 	addApp(t, a, "cal-app", "exit 3\n", "echo >> '"+log+"'\n", true)
-	if err := a.openUnheld(context.Background(), "cal-app"); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := a.graph.loop.apply(&appsClaimed{ID: "x", By: "x", Use: []string{"cal-app"}}); err != nil {
+		t.Fatal(err)
+	}
+	e := a.graph.externalApp("cal-app")
+	if _, err := a.graph.runOwn(context.Background(), e.keeper, e.keeper.hook, dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	d, _ := a.FindExternalApp("cal-app")
@@ -424,7 +429,7 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	if n := starts(log); n != 1 {
 		t.Fatalf("opened %d times", n)
 	}
-	if r := a.graph.externalApp("other-app").keeping.LastRun(); r != nil {
+	if r := a.graph.externalApp("other-app").keeper.hook.LastRun(); r != nil {
 		t.Fatalf("an app nothing keeps open had a run: %+v", r)
 	}
 }

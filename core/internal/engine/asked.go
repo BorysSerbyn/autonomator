@@ -143,7 +143,7 @@ func (a *App) OpenExternalApp(ctx context.Context, name string) error {
 type appOpenAct struct{ Name string }
 
 func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.app.openUnheld(ctx, x.Name)
+	return nil, d.pl.openApps(ctx, x.Name)
 }
 
 func (a *App) openAppsOf(ctx context.Context, plugin string) error {
@@ -157,7 +157,7 @@ func (a *App) openAppsOf(ctx context.Context, plugin string) error {
 type pluginAppsAct struct{ Plugin string }
 
 func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.app.openPluginApps(ctx, x.Plugin)
+	return nil, d.pl.openPluginApps(ctx, x.Plugin)
 }
 
 type usageAct struct{}
@@ -181,7 +181,7 @@ func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Ti
 	unopened = map[string]error{}
 	for _, name := range names {
 		if _, ok := a.Plugins.Find(name); ok {
-			if err := a.openPluginApps(ctx, name); err != nil {
+			if err := d.pl.openPluginApps(ctx, name); err != nil {
 				unopened[name] = err
 			}
 		}

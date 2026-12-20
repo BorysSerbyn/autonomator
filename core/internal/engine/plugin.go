@@ -71,9 +71,9 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept
 }
 
-func reachPlugin(ctx context.Context, a *App, o *Plugin) (Mutation, error) {
+func reachPlugin(ctx context.Context, a *App, o *Plugin, scheduled bool) (Mutation, error) {
 	s := o.state.Load()
-	if s == nil || !s.installed || !appsRunning(a, o.name) {
+	if s == nil || !s.installed || scheduled && reachKept(o) || !appsRunning(a, o.name) {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)

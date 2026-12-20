@@ -77,6 +77,12 @@ func (g *graph) drop(key string) {
 	g.dropped([]string{key})
 }
 
+type bringsComponents interface {
+	statustree.Node
+	bring(g *graph)
+	components() []hookOwner
+}
+
 type hearsDrops interface {
 	dropped(keys []string)
 }
@@ -99,6 +105,9 @@ func keep[T statustree.Node](g *graph, n T) T {
 	}
 	if r, reacts := statustree.Node(n).(reactsToItsState); reacts {
 		r.reactIn(g)
+	}
+	if b, brings := statustree.Node(n).(bringsComponents); brings {
+		b.bring(g)
 	}
 	g.mu.Lock()
 	kept, ok := g.kept[key].(T)

@@ -261,7 +261,7 @@ func (s *Stream) restore(states atomicfile.States, key string) error {
 func (s *Stream) held() string {
 	for _, n := range needsBelow(s) {
 		if e, ok := n.to.(*ExternalApp); ok && !n.off {
-			if by := e.claimed().Holders(); len(by) > 0 {
+			if by := e.holders(); len(by) > 0 {
 				return heldText(e.name, by)
 			}
 		}

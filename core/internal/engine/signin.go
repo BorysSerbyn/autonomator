@@ -70,7 +70,7 @@ type signInReading struct {
 	state  signin.State
 }
 
-func readSignIn(_ context.Context, a *App, o *SignIn) (Mutation, error) {
+func readSignIn(_ context.Context, a *App, o *SignIn, _ bool) (Mutation, error) {
 	set := a.SignIns()
 	x, found := set.Find(o.name)
 	st := signin.State{SignedIn: true}

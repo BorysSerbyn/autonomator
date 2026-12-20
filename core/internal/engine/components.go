@@ -9,11 +9,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type AppComponent interface {
 	statustree.Node
 	Flow() Flow
+	ownHooks() []*Hook
 }
 
 var (
@@ -46,8 +49,10 @@ func (*Controller) Flow() Flow    { return controlling }
 
 type Actuator struct{ component }
 
-func (c *Actuator) Key() string { return "actuator:" + c.Name() }
-func (*Actuator) Flow() Flow    { return actuating }
+func (c *Actuator) Key() string                 { return "actuator:" + c.Name() }
+func (c *Actuator) Problems() []problem.Problem { return failedRun(c.hook, problem.Error) }
+func (*Actuator) Notifies() bool                { return true }
+func (*Actuator) Flow() Flow                    { return actuating }
 
 type Reporter struct {
 	component
@@ -61,6 +66,8 @@ func (r *Reporter) delivery() Delivery {
 func (r *Reporter) Key() string { return "reporter:" + r.Name() }
 func (*Reporter) Flow() Flow    { return reporting }
 
+var errTriesLater = errors.New("it last failed lately, so it tries again later")
+
 type sense func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)
 
 func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
@@ -70,13 +77,32 @@ func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
 	})}}
 }
 
+func (g *graph) actuator(name string, t Trigger, act func(ctx context.Context) error) *Actuator {
+	return &Actuator{component{newHook(name, t, func(ctx context.Context, _ dispatch.Due, _ func(Changes) error) error { return act(ctx) })}}
+}
+
 func (g *graph) runOwn(ctx context.Context, owner hookOwner, h *Hook, d dispatch.Due) (recorded bool, err error) {
 	r := runOf(g, owner)
-	err = r.ran(h.action()(ctx, d, r.submit))
+	if err = r.ran(h.action()(ctx, d, r.submit)); errors.Is(err, errTriesLater) {
+		return false, nil
+	}
 	if recorded = r.submitted || err != nil || h.failed(); recorded {
-		writeStatus(g.app, h.Name, taskOutcome(r.started, time.Now(), err))
+		if err := g.loop.apply(&ranOwn{hook: h, run: taskOutcome(r.started, time.Now(), err)}); err != nil {
+			logf("%s: its run can't be recorded: %v", h.Name, err)
+		}
 	}
 	return recorded, err
+}
+
+type ranOwn struct {
+	hook *Hook
+	run  runstatus.Run
+}
+
+func (c *ranOwn) apply(g *graph) error {
+	_, err := c.hook.file(history.Entry{Run: c.run})
+	g.dataFolder().filed(c.hook.Name, err)
+	return nil
 }
 
 type componentRun struct {
