@@ -96,3 +96,26 @@ func TestAComponentsRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T
 	found = foundOn(n, &n.seen, "seen")
 	ran(string(runstatus.OutcomeSuccess))
 }
+
+func TestAProblemIsToldAgainOnceItsNodeWasDroppedAndCameBackRed(t *testing.T) {
+	g := loaded(testApp(t))
+	red := func() int {
+		t.Helper()
+		n := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, Problem: "probe"}
+		if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{n}}); err != nil {
+			t.Fatal(err)
+		}
+		return len(g.toldNotes().Notifications)
+	}
+	probed(g)
+	if red() != 1 || red() != 1 {
+		t.Fatal("a red is told once while it's open")
+	}
+	g.mu.Lock()
+	g.drop("probe")
+	g.mu.Unlock()
+	probed(g)
+	if red() != 2 {
+		t.Fatal("a node that came back red after it was dropped isn't told")
+	}
+}

@@ -91,7 +91,9 @@ func (n *remoteNode) Shows(t *statustree.Tree) runstatus.Status {
 	return s
 }
 
-type sshAgent struct{ missing atomic.Pointer[string] }
+type sshAgent struct {
+	missing atomic.Pointer[stamped[string]]
+}
 
 func (*sshAgent) Name() string                { return "SSH agent" }
 func (n *sshAgent) Key() string               { return n.Name() }
@@ -105,7 +107,7 @@ func (n *sshAgent) problem() string {
 		return ""
 	}
 	if p := n.missing.Load(); p != nil {
-		return *p
+		return p.Value
 	}
 	return ""
 }

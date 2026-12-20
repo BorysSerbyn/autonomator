@@ -59,15 +59,37 @@ func (e *links) link(below []edge) { e.below.Store(&below) }
 func (g *graph) forgetUnreached(reached map[string]bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	var gone []string
 	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
 		_, saves := n.(saver)
-		return !saves && !reached[key] && !g.installed[key]
+		drops := !saves && !reached[key] && !g.installed[key]
+		if drops {
+			gone = append(gone, key)
+		}
+		return drops
 	})
+	g.dropped(gone)
 }
 
 func (g *graph) drop(key string) {
 	delete(g.kept, key)
 	delete(g.saved, key)
+	g.dropped([]string{key})
+}
+
+type hearsDrops interface {
+	dropped(keys []string)
+}
+
+func (g *graph) dropped(keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	for _, n := range g.kept {
+		if h, ok := n.(hearsDrops); ok {
+			h.dropped(keys)
+		}
+	}
 }
 
 func keep[T statustree.Node](g *graph, n T) T {

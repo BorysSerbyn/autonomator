@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -21,7 +22,7 @@ func (g *graph) holdRemotes(d definitions) {
 	var agent *sshAgent
 	if len(d.remotes) > 0 {
 		agent = g.hold(&sshAgent{}).(*sshAgent)
-		g.hold(g.sensor(checkingSSHAgent, every(5*time.Minute), readSSHAgent))
+		g.hold(g.sensor(checkingSSHAgent, every(clock.TickInterval), readSSHAgent))
 	}
 	for name, def := range d.remotes {
 		n := newRemoteNode(name, def)
@@ -106,14 +107,16 @@ func (c *remoteHeard) apply(g *graph) error {
 	return nil
 }
 
+const sshAgentEvery = 5 * time.Minute
+
 func readSSHAgent(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	n, kept := known(a.graph, &sshAgent{})
-	if !kept {
-		return nil, nil
+	if now := time.Now(); kept && n.missing.Load().due(now, sshAgentEvery, "") {
+		p := remote.AgentProblem()
+		if p != "" {
+			p = "in the daemon, " + p
+		}
+		return []Mutation{stampedOn(n, &n.missing, p, "", now)}, nil
 	}
-	p := remote.AgentProblem()
-	if p != "" {
-		p = "in the daemon, " + p
-	}
-	return []Mutation{foundOn(n, &n.missing, p)}, nil
+	return nil, nil
 }

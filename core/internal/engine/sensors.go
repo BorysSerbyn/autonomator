@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -69,7 +70,7 @@ func (g *graph) sensing(l Layout, load func() error, changes func() <-chan struc
 		g.sensor(checkingBackend, every(time.Minute), readBackend),
 		g.sensor(checkingDataFolder, every(5*time.Minute), readDataFolder),
 		g.sensor(checkingUsage, every(5*time.Minute), readUsage),
-		g.sensor(readingMCPEndpoint, every(5*time.Minute), readMCPEndpoint),
+		g.sensor(readingMCPEndpoint, every(clock.TickInterval), readMCPEndpoint),
 		g.sensor(readingLoginPath, every(time.Hour), readLoginPath),
 		g.sensor(readingRelease, every(time.Hour), readRelease),
 		g.sensor(readingUpdate, onStream(updateWatch.Stream.Name), readUpdate),

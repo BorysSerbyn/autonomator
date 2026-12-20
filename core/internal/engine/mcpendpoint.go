@@ -3,12 +3,13 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -20,7 +21,7 @@ type ServeMCP func(ctx context.Context) (wait func(), err error)
 type mcpEndpoint struct {
 	kindless
 	connects  *Hook
-	missing   atomic.Pointer[string]
+	missing   atomic.Pointer[stamped[string]]
 	cantServe atomic.Pointer[string]
 }
 
@@ -68,60 +69,52 @@ func (n *mcpEndpoint) serve(ctx context.Context, serve []ServeMCP) (wait func())
 	}
 }
 
+const mcpEndpointEvery = 5 * time.Minute
+
 func readMCPEndpoint(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-	why, err := a.mcpMissing(ctx)
+	n, now := a.graph.mcpEndpoint(), time.Now()
+	check, readFor, err := a.mcpCheck()
+	if err != nil || !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
+		return nil, err
+	}
+	why, err := check(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return []Mutation{&mcpEndpointRead{Missing: why}}, nil
-}
-
-type mcpEndpointRead struct{ Missing string }
-
-func (c *mcpEndpointRead) apply(g *graph) error {
-	g.mcpEndpoint().missing.Store(&c.Missing)
-	return nil
-}
-
-func (c *mcpEndpointRead) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.mcpEndpoint()}
-}
-
-func (c *mcpEndpointRead) unchanged(g *graph) bool {
-	was := g.mcpEndpoint().missing.Load()
-	return was != nil && *was == c.Missing
+	return []Mutation{stampedOn(n, &n.missing, why, readFor, now)}, nil
 }
 
 func (n *mcpEndpoint) react(ctx context.Context, a *App) error {
-	if why := n.missing.Load(); why == nil || *why == "" {
+	if why := n.missing.Load(); why == nil || why.Value == "" {
 		return nil
 	}
 	_, _, err := a.ConnectMCP(ctx)
 	return err
 }
 
-func (a *App) mcpMissing(ctx context.Context) (string, error) {
+func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor string, err error) {
+	nothing := func(context.Context) (string, error) { return "", nil }
 	vals, err := a.Settings()
 	if err != nil || !vals.Bool(ConnectMCPSetting) {
-		return "", err
+		return nothing, "", err
 	}
 	if def, err := config.DefaultPath(); err != nil || def != a.Layout.Config() {
-		return "", nil
+		return nothing, "", nil
 	}
 	b, err := a.Backend()
 	if err != nil {
-		return "", err
+		return nothing, "", err
 	}
 	c, ok := b.MCP()
 	if !ok {
-		return "", nil
+		return nothing, "", nil
 	}
 	want, err := a.mcpRegistration()
 	if errors.Is(err, mcp.ErrNeverServed) {
-		return "", nil
+		return nothing, "", nil
 	}
 	if err != nil {
-		return "", err
+		return nothing, "", err
 	}
-	return c.Check(ctx, want)
+	return func(ctx context.Context) (string, error) { return c.Check(ctx, want) }, fmt.Sprintf("%s %+v", b.Name(), want), nil
 }

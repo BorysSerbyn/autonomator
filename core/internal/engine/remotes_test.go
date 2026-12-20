@@ -47,7 +47,7 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 	g := newGraph().readSaved(reloaded(t, a))
 	_ = g.reload()
 	noAgent := "no agent"
-	g.remoteNode("homelab").agent.missing.Store(&noAgent)
+	g.remoteNode("homelab").agent.missing.Store(&stamped[string]{Value: noAgent, At: now})
 	heard := func(name string, h remote.Heard) {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
@@ -63,5 +63,24 @@ func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {
 			strings.HasPrefix(r.Fix, "no agent; run `ssh me@homelab` yourself")
 	}) || slices.ContainsFunc(reasons, func(r runstatus.Reason) bool { return r.Remote == "pi" || strings.Contains(r.Text, " pi") }) {
 		t.Fatalf("%+v", reasons)
+	}
+}
+
+func TestTheSSHAgentIsReadOnceItsNodeIsNewThenOnlyWhenStale(t *testing.T) {
+	a := testApp(t)
+	g := loaded(a)
+	if ms, _ := readSSHAgent(context.Background(), a, dispatch.Due{}); len(ms) != 0 {
+		t.Fatal("read an agent no remote needs")
+	}
+	n := g.hold(&sshAgent{}).(*sshAgent)
+	if ms, _ := readSSHAgent(context.Background(), a, dispatch.Due{}); len(ms) != 1 || g.loop.apply(ms...) != nil {
+		t.Fatal("a new agent node isn't read at once")
+	}
+	if ms, _ := readSSHAgent(context.Background(), a, dispatch.Due{}); len(ms) != 0 {
+		t.Fatal("read again while its reading is fresh")
+	}
+	n.missing.Store(&stamped[string]{At: time.Now().Add(-sshAgentEvery)})
+	if ms, _ := readSSHAgent(context.Background(), a, dispatch.Due{}); len(ms) != 1 {
+		t.Fatal("a stale reading isn't read again")
 	}
 }

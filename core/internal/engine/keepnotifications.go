@@ -29,6 +29,19 @@ type inboxSaved struct {
 	Open []string `json:"open,omitempty"`
 }
 
+func (n *inbox) dropped(keys []string) {
+	for {
+		was := n.open.Load()
+		if was == nil {
+			return
+		}
+		open := slices.DeleteFunc(slices.Clone(*was), func(k string) bool { return slices.Contains(keys, k) })
+		if len(open) == len(*was) || n.open.CompareAndSwap(was, &open) {
+			return
+		}
+	}
+}
+
 func (n *inbox) opened() []string {
 	if o := n.open.Load(); o != nil {
 		return *o
