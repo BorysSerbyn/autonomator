@@ -91,3 +91,15 @@ func TestEachEventIsNewOnceForAWeek(t *testing.T) {
 		t.Fatalf("old seen IDs kept: %v", ws.Seen)
 	}
 }
+
+func TestAStreamWhoseIDsNeverRepeatRemembersNone(t *testing.T) {
+	now := time.Now()
+	ws := &streams.StreamState{Seen: map[string]time.Time{"1": now}}
+	read := streams.Read{At: now, NeverRepeats: true, Events: []occurrence.Observed{{ID: "1"}, {ID: "2"}}}
+	if fresh := read.To(ws); len(fresh) != 2 {
+		t.Fatalf("fresh %+v", fresh)
+	}
+	if len(ws.Seen) != 0 || ws.LastEventAt == nil {
+		t.Fatalf("%+v", ws)
+	}
+}
