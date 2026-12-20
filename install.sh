@@ -122,24 +122,19 @@ main() {
 
   bash "$installer" install ${files_only:+--files-only} ${server:+--server}
 
-  local cli="${BIN_DIR:-$HOME/.local/bin}/$COMMAND" steps="model backend, sign-ins, trusting what's installed"
-  if [ -z "$yes" ] && have_tty && ! backend_chosen "$cli"; then
-    with_daemon "$cli" first_run "$cli" || true
-    steps="sign-ins, trusting what's installed"
-  fi
+  local cli="${BIN_DIR:-$HOME/.local/bin}/$COMMAND"
   case ":$PATH:" in
     *":$(dirname "$cli"):"*) ;;
     *) say "Note: $(dirname "$cli") isn't on your PATH; add it to use \`$COMMAND\` by name." ;;
   esac
   if [ -z "$yes" ] && have_tty; then
-    printf 'Set it up now (%s)? [Y/n] ' "$steps" > /dev/tty
-    local answer
-    read -r answer < /dev/tty || answer=n
-    case $answer in
-      n|N|no|No) ;;
-      *) "$cli" setup < /dev/tty > /dev/tty 2>&1 || true; return 0 ;;
-    esac
+    with_daemon "$cli" first_run "$cli" || true
+  else
+    next_steps
   fi
+}
+
+next_steps() {
   say "Next: \`$COMMAND setup\` sets up the model backend, sign-ins and what's installed (\`$COMMAND setup --json\` lists what's left)."
 }
 
@@ -198,8 +193,18 @@ install_relay() {
 backend_chosen() { "$1" settings get llm.backend --json 2>/dev/null | grep -q '"isDefault": *false'; }
 
 first_run() {
-  "$1" setup --backend < /dev/tty > /dev/tty 2>&1 || true
-  "$1" templates install < /dev/tty > /dev/tty 2>&1 || true
+  local cli=$1 steps="model backend, sign-ins, trusting what's installed" answer
+  if ! backend_chosen "$cli"; then
+    "$cli" setup --backend < /dev/tty > /dev/tty 2>&1 || true
+    "$cli" templates install < /dev/tty > /dev/tty 2>&1 || true
+    steps="sign-ins, trusting what's installed"
+  fi
+  printf 'Set it up now (%s)? [Y/n] ' "$steps" > /dev/tty
+  read -r answer < /dev/tty || answer=n
+  case $answer in
+    n|N|no|No) next_steps ;;
+    *) "$cli" setup < /dev/tty > /dev/tty 2>&1 || true ;;
+  esac
 }
 
 daemon_up() { "$1" setup --json >/dev/null 2>&1; }

@@ -55,12 +55,15 @@ func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
 	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), w, cmd.ErrOrStderr(), args...) }
+	ps, err := a.Setup()
+	if err != nil {
+		return err
+	}
 	fmt.Fprintln(w, "Model backend")
 	if err := setupBackend(cmd, a, p, self); err != nil || backendOnly {
 		return err
 	}
-	ps, err := a.Setup()
-	if err != nil {
+	if ps, err = a.Setup(); err != nil {
 		return err
 	}
 	for _, sp := range views.Setup(ps).Problems {
@@ -131,9 +134,12 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 		if choice == "" || choice == b.Name && chosen {
 			break
 		}
-		if _, err := a.SetSetting("llm.backend", choice); err != nil {
+		if !slices.Contains(def.Enum, choice) {
 			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(def.Enum))
 			continue
+		}
+		if _, err := a.SetSetting("llm.backend", choice); err != nil {
+			return err
 		}
 		break
 	}
