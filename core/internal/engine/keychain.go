@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -47,7 +48,13 @@ func (n *keychain) saved() any {
 }
 
 func (n *keychain) bring(g *graph) {
-	n.forgetter = g.actuator(forgettingSecrets, keeping(n), said.Text{}, func(context.Context, dispatch.Due) error { return n.forgetAll(g.app) })
+	n.forgetter = g.actuator(forgettingSecrets, keeping(n), said.Text{}, func(_ context.Context, d dispatch.Due) error {
+		err := n.forgetAll(g.app)
+		if err != nil {
+			d.Again(secretsRetry)
+		}
+		return err
+	})
 }
 
 func (n *keychain) restore(s atomicfile.States, key string) error {
@@ -71,6 +78,8 @@ func (c *secretsDropped) apply(g *graph) error {
 }
 
 const forgettingSecrets = "forget deleted secrets"
+
+var secretsRetry = 5 * time.Minute
 
 func (n *keychain) forgetAll(a *App) error {
 	var failed error
