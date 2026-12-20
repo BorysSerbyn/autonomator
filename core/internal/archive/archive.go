@@ -60,7 +60,8 @@ func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
 			a.kept = append(a.kept, a.held(e))
 		}
 	}
-	slices.Reverse(a.kept)
+	slices.SortFunc(a.kept, order)
+	a.forget(now)
 	return a, errors.Join(errs...)
 }
 
@@ -78,29 +79,36 @@ func (a *Archive[E]) Append(e E) (E, error) {
 	defer a.mu.Unlock()
 	_, at := e.Filed()
 	at = at.Truncate(time.Second)
-	for a.taken(stamp(at)) {
+	for {
+		if taken, _ := a.has(stamp(at)); !taken {
+			break
+		}
 		at = at.Add(1)
 	}
 	e = e.FiledAs(stamp(at))
 	return e, a.file(e)
 }
 
-func (a *Archive[E]) taken(id string) bool {
+func (a *Archive[E]) has(id string) (bool, error) {
 	if a.index(id) >= 0 {
-		return true
+		return true, nil
 	}
 	if a.dir == "" {
-		return false
+		return false, nil
 	}
 	_, err := os.Stat(a.path(id))
-	return !errors.Is(err, fs.ErrNotExist)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (a *Archive[E]) Change(e E) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if id, _ := e.Filed(); !a.taken(id) {
-		return fmt.Errorf("%w: %s", ErrNone, id)
+	id, _ := e.Filed()
+	if has, err := a.has(id); !has {
+		return cmp.Or(err, fmt.Errorf("%w: %s", ErrNone, id))
 	}
 	return a.file(e)
 }
@@ -186,19 +194,20 @@ func (a *Archive[E]) Get(id string) (E, error) {
 	return none, fmt.Errorf("%w: %s", ErrNone, id)
 }
 
-func (a *Archive[E]) All() ([]E, error) {
-	if a.dir == "" {
-		return a.Kept(), nil
-	}
+func (a *Archive[E]) From(at time.Time) ([]E, error) {
 	filed, err := a.Listed()
 	errs := []error{err}
 	var out []E
 	for _, f := range filed {
-		e, err := a.read(f.ID)
+		if f.At.Before(at.Truncate(time.Second)) {
+			continue
+		}
+		e, err := a.Get(f.ID)
+		_, when := e.Filed()
 		switch {
-		case err == nil:
+		case err == nil && !when.Before(at):
 			out = append(out, e)
-		case !errors.Is(err, ErrNone):
+		case err != nil && !errors.Is(err, ErrNone):
 			errs = append(errs, err)
 		}
 	}
@@ -241,7 +250,7 @@ func (a *Archive[E]) read(id string) (E, error) {
 		err = json.Unmarshal(b, &e)
 	}
 	if err != nil {
-		return e, fmt.Errorf("%s can't be read: %w", id, err)
+		return e, fmt.Errorf("%s can't be read: %w", a.path(id), err)
 	}
 	return e.FiledAs(id), nil
 }

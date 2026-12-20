@@ -1,6 +1,8 @@
 package archive_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -57,5 +59,48 @@ func TestAnArchiveKeepsWhatItsRuleSaysAndTheDiskKeepsTheRest(t *testing.T) {
 	}
 	if listed, _ := reopened.Listed(); len(listed) != 1 || listed[0].ID != first.ID || len(reopened.Kept()) != 0 {
 		t.Fatalf("after a drop: %v, kept %v", listed, ids(reopened.Kept()))
+	}
+}
+
+func TestAnEntryMovedLaterIsStillTheNewestAfterReopening(t *testing.T) {
+	dir := t.TempDir()
+	keep := archive.Keep[note]{Newest: 2}
+	a, _ := archive.Open(dir, keep)
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	first, _ := a.Append(note{At: at})
+	if _, err := a.Append(note{At: at.Add(time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	first.At = at.Add(time.Hour)
+	if err := a.Change(first); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := archive.Open(dir, keep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := ids(reopened.Kept()), ids(a.Kept()); len(got) != 2 || got[0] != want[0] || got[1] != first.ID {
+		t.Fatalf("reopened, it keeps %v in that order; before, %v", got, want)
+	}
+}
+
+func TestAFolderItCantWriteFailsAnAppendRatherThanHangingIt(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "notes")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := archive.Open(file, archive.Keep[note]{Newest: 1})
+	done := make(chan error)
+	go func() {
+		_, err := a.Append(note{At: time.Now()})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("filed into a folder that's a file")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("still appending after 5s")
 	}
 }

@@ -1,6 +1,7 @@
 package history
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const EventsCap = 256 << 10
@@ -41,6 +43,19 @@ type Summary struct {
 	runstatus.Run
 	ToolCalls int     `json:"toolCalls,omitempty"`
 	CostUSD   float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."`
+}
+
+func (e Entry) shown() Entry {
+	e.Health, e.Reason = e.Outcome.Health(), words.Clip(e.Reason, words.LineCap)
+	return e
+}
+
+func (e Entry) summary() Summary {
+	s := Summary{Run: e.Run}
+	if r := e.Result; r != nil {
+		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, cmp.Or(r.Backend, s.Backend)
+	}
+	return s
 }
 
 func newest(events []occurrence.Observed, notKept int) ([]occurrence.Observed, int) {

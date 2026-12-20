@@ -8,7 +8,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -95,7 +94,7 @@ func recall(a *App, d automations.Definition, g runstatus.Gap) (occurrence.Actua
 		}
 		return occurrence.At(d.Name(), origin, g.At.Local()), nil
 	}
-	e, err := history.Get(a.Layout.History(), g.Run)
+	e, err := a.runEntry(g.Run)
 	if err != nil {
 		return occurrence.Actual{}, err
 	}
