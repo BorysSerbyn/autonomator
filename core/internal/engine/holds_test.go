@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -41,7 +40,7 @@ func photosApp(t *testing.T, a *App) photos {
 	if err := os.WriteFile(desc, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.AddExternalApp(store.Writers(), "photos", desc, false); err != nil {
+	if _, err := a.AddExternalApp("photos", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()
@@ -69,7 +68,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *automationIn
 	if err := os.WriteFile(path, []byte("executable: ./prog\nwrites: false\n"+desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeAdd(a, name, path, false); err != nil {
+	if _, err := storeAdd(a, name, path); err != nil {
 		t.Fatal(err)
 	}
 	x, err := a.InstalledAutomation(name)
@@ -261,7 +260,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 		if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\n"+file), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, _, err := a.Add(context.Background(), store.Writers(), "backup", desc, false)
+		_, _, err := a.Add(context.Background(), "backup", desc, false)
 		return err
 	}
 	if err := add("needs: [photos]\nholds: [photos]\n"); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {

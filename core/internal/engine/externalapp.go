@@ -5,13 +5,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -69,11 +67,13 @@ func (s *appStore) read(a *App, name string) (Installation, error) {
 	return &appInstallation{d}, nil
 }
 
-func (s *appStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
-	return a.AddExternalApp(w, name, from, replace)
+func (s *appStore) add(a *App, name, from string, replace bool) (string, error) {
+	return a.AddExternalApp(name, from, replace)
 }
 
-func (s *appStore) writer(w userfiles.Writers) userfiles.Writer { return w.Apps }
+func (s *appStore) remove(a *App, name string) (string, error) {
+	return removeFolder(a, s.place, name, apps.Delete)
+}
 
 func (s *appStore) Read(t *templates.Template, path, text string) error {
 	d, err := apps.Parse(t.Name, path, text)
@@ -93,8 +93,18 @@ func (s *appStore) installFix(name string) said.Text { return appInstallFix(name
 
 func ExternalAppInstallation(d apps.Definition) Installation { return &appInstallation{d} }
 
-func (a *App) AddExternalApp(w userfiles.Writers, name, from string, replace bool) (string, error) {
-	return addFolder(a, w.Apps, Apps, name, from, replace)
+func (a *App) AddExternalApp(name, from string, replace bool) (string, error) {
+	raw, err := os.ReadFile(from)
+	if err != nil {
+		return "", err
+	}
+	d, err := apps.Parse(name, from, string(raw))
+	if err != nil {
+		return "", err
+	}
+	return add(a, Apps, Apps.Name(), name, nil, replace, func() (string, error) {
+		return writeFolder(a, Apps, d, apps.Stage, apps.Write)
+	})
 }
 
 func (a *App) ExternalApps() ([]apps.Definition, []installation.Broken, error) {
@@ -391,22 +401,12 @@ func (e *ExternalApp) streamsNeed() bool { return e.g != nil && e.g.neededRunnin
 
 func (e *ExternalApp) claim(c *appsClaimed, off bool) { c.claim(e.name, off) }
 
-var shippedWrites = userfiles.Writers{Apps: userfiles.Writer{Write: func(dir, name, from string, _ []byte, _ bool) (string, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	if err := os.CopyFS(filepath.Join(dir, name), os.DirFS(filepath.Dir(from))); err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, name, filepath.Base(from)), nil
-}}}
-
 func (a *App) installShipped(ctx context.Context, name string) error {
 	t := shippedApp(name)
 	if t == nil || Apps.Exists(a, name) {
 		return nil
 	}
-	if _, _, err := a.InstallTemplate(ctx, shippedWrites, TemplatePlan{Name: name, Template: *t}, nil, io.Discard); err != nil {
+	if _, _, err := a.InstallTemplate(ctx, TemplatePlan{Name: name, Template: *t}, nil, io.Discard); err != nil {
 		return err
 	}
 	if err := a.trustNow(name); err != nil {

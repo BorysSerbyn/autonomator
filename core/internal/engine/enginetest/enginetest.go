@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
@@ -249,15 +248,12 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	w := written(t, a.Layout.Streams(), name, path, streams.Parse, streams.Stage, streams.Write)
+	w.File = w.At(filepath.Join(a.Layout.Streams(), name, streams.File))
+	w.Executable = filepath.Join(a.Layout.Streams(), name, filepath.Base(w.Executable))
 	told(t, a)
 	if trusted {
-		if err := a.Trust(engine.StreamInstallation(w)); err != nil {
-			t.Fatal(err)
-		}
+		trust(t, a, engine.Streams, name)
 	}
 	return w
 }
@@ -279,21 +275,47 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 
 func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) automations.Definition {
 	t.Helper()
-	h, err := store.Automations{Dir: a.Layout.Automations()}.Add(name, path, false)
+	written(t, a.Layout.Automations(), name, path, automations.Parse, automations.Stage, automations.Write)
+	told(t, a)
+	if trusted {
+		trust(t, a, engine.Hooks, name)
+	}
+	h, err := automations.Read(automations.OnDisk, a.Layout.Automations(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	told(t, a)
-	if trusted {
-		x, err := a.Installation(engine.Hooks, name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := a.Trust(x); err != nil {
-			t.Fatal(err)
-		}
-	}
 	return h
+}
+
+func trust(t *testing.T, a *engine.App, s engine.Store, name string) {
+	t.Helper()
+	x, err := a.Installation(s, name)
+	if err == nil {
+		err = a.Trust(x)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func written[D any](t *testing.T, dir, name, path string, parse func(name, path, source string) (D, error), stage func(dir string, d D) (string, error), write func(dir string, d D, staged string) error) D {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := parse(name, path, string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged, err := stage(dir, d)
+	if err == nil {
+		err = write(dir, d, staged)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
 
 func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
@@ -308,9 +330,7 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (store.Automations{Dir: a.Layout.Automations()}).Add(name, path, true); err != nil {
-		t.Fatal(err)
-	}
+	written(t, a.Layout.Automations(), name, path, automations.Parse, automations.Stage, automations.Write)
 	told(t, a)
 }
 
@@ -324,9 +344,7 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, true); err != nil {
-		t.Fatal(err)
-	}
+	written(t, a.Layout.Streams(), name, path, streams.Parse, streams.Stage, streams.Write)
 	told(t, a)
 }
 

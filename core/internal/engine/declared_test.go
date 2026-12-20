@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -51,7 +50,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("executable: ./watch\nmode: live\nevents:\n  key.home: Home pressed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.StreamsIn(a.Layout.Streams()).Add("nav-keys", desc, true); err != nil {
+	if err := writeStream(a, "nav-keys", desc); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()

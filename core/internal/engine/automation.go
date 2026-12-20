@@ -27,7 +27,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
 var slept = sysenv.Slept
@@ -389,7 +388,7 @@ func ErrFromAFile() error {
 	return said.Errorf("a program is added from its file's path (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
 }
 
-func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file, source string, replace bool) (path string, warning said.Text, err error) {
+func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace bool) (path string, warning said.Text, err error) {
 	if replace {
 		if d, err := a.readAutomation(name); err == nil && d.Prompt == nil {
 			return "", warning, said.Errorf("%s is a program: it's changed from its file's path (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
@@ -402,19 +401,22 @@ func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file,
 	if parsed.Prompt == nil {
 		return "", warning, ErrFromAFile()
 	}
-	return a.writeHook(ctx, w, name, name+prompts.Ext, []byte(source), replace)
+	return a.writeHook(ctx, name, name+prompts.Ext, []byte(source), replace)
 }
 
-func (a *App) Add(ctx context.Context, w userfiles.Writers, name, from string, replace bool) (path string, warning said.Text, err error) {
+func (a *App) Add(ctx context.Context, name, from string, replace bool) (path string, warning said.Text, err error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
 		return "", warning, err
 	}
-	return a.writeHook(ctx, w, name, from, raw, replace)
+	return a.writeHook(ctx, name, from, raw, replace)
 }
 
-func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from string, raw []byte, replace bool) (path string, warning said.Text, err error) {
+func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (path string, warning said.Text, err error) {
 	parsed, err := automations.Parse(name, from, string(raw))
+	if err == nil {
+		err = automations.RequireOutcome(parsed)
+	}
 	if err != nil {
 		return "", warning, err
 	}
@@ -443,9 +445,7 @@ func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from str
 			return "", warning, err
 		}
 	}
-	path, err = add(a, section, name, defs, replace, func() (string, error) {
-		return w.Hooks.Write(a.Layout.Automations(), name, from, raw, replace)
-	})
+	path, err = add(a, Hooks, section, name, defs, replace, func() (string, error) { return a.writeAutomation(parsed) })
 	return path, warning, err
 }
 
