@@ -105,7 +105,7 @@ func newBackfillCmd() *cobra.Command {
 		Long: "Makes occurrences: its schedule's from --from to --to (one day without --to), and each --at " +
 			"time, whether its schedule has it or not. Each is a gap until a run of it succeeds or I dismiss it, " +
 			"and then they're caught up as `catch-up` does: the oldest 20 gaps, each as of its time, in the " +
-			"background one at a time; catching up again takes the ones left. A " + edge.Noun + " covering the previous " +
+			"background one at a time; catching up again takes the ones left. An " + edge.Noun + " covering the previous " +
 			"workday is backfilled with the day after the one to cover: for a Friday, the following Monday.",
 		Example: "  " + product.Command + " " + edge.Tree + " backfill timesheet --from 2026-11-16 --to 2026-11-20\n" +
 			"  " + product.Command + " " + edge.Tree + " backfill timesheet --at 2026-11-21T09:00   # a Saturday, off its schedule",

@@ -37,6 +37,7 @@ const (
 	checkingSignIns     = "check sign-ins"
 	checkingMCPServers  = "check MCP servers"
 	checkingBackend     = "check the backend"
+	recheckingBackend   = "check the backend as the files change"
 	checkingDataFolder  = "check the data folder"
 	pruningHistory      = "prune history"
 )
@@ -68,6 +69,7 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 			return append(ms, &toolsOffered{}), err
 		}),
 		g.sensor(checkingBackend, every(time.Minute), readBackend),
+		g.sensor(recheckingBackend, onStream(watching.Stream.Name), readBackend),
 		g.sensor(checkingDataFolder, every(5*time.Minute), readDataFolder),
 		g.sensor(checkingUsage, every(clock.TickInterval), readUsage),
 		g.sensor(readingMCPEndpoint, every(clock.TickInterval), readMCPEndpoint),
