@@ -3,7 +3,6 @@ package engine
 import (
 	"maps"
 	"slices"
-	"strings"
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -137,13 +136,17 @@ func installed[T statustree.Node](g *graph) []T {
 func nodesWhere[T statustree.Node](g *graph, with func(key string) bool) []T {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	var out []T
+	var keys []string
 	for key, n := range g.kept {
-		if t, ok := n.(T); ok && with(key) {
-			out = append(out, t)
+		if _, ok := n.(T); ok && with(key) {
+			keys = append(keys, key)
 		}
 	}
-	slices.SortFunc(out, func(a, b T) int { return strings.Compare(statustree.Key(a), statustree.Key(b)) })
+	slices.Sort(keys)
+	out := make([]T, len(keys))
+	for i, key := range keys {
+		out[i] = g.kept[key].(T)
+	}
 	return out
 }
 

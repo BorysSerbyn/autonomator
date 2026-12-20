@@ -57,8 +57,18 @@ func (g *graph) allHooks() []*Hook {
 	return out
 }
 
-func (g *graph) mark(name string, m clock.Marks) error {
-	if h := g.hook(name); h != nil {
+func (g *graph) hooksNamed() map[string]*Hook {
+	out := map[string]*Hook{}
+	for _, h := range g.allHooks() {
+		out[h.Name] = h
+	}
+	return out
+}
+
+func (g *graph) mark(name string, m clock.Marks) error { return g.markOn(g.hook(name), name, m) }
+
+func (g *graph) markOn(h *Hook, name string, m clock.Marks) error {
+	if h != nil {
 		h.marks.Store(&m)
 	}
 	return g.edit(hookKey(name), func(json.RawMessage) (json.RawMessage, error) { return json.Marshal(m) })

@@ -16,15 +16,16 @@ type clockTicked struct {
 func (c *clockTicked) Apply(g *graph) error {
 	g.clock().state.Store(&c.State)
 	var failed []error
-	for _, h := range g.allHooks() {
-		if _, ticked := c.Marks[h.Name]; !ticked {
+	hooks := g.hooksNamed()
+	for name, h := range hooks {
+		if _, ticked := c.Marks[name]; !ticked {
 			if was := h.marks.Load(); was != nil && (was.Expected != nil || was.Heard != nil) {
-				failed = append(failed, g.mark(h.Name, was.Unexpected()))
+				failed = append(failed, g.markOn(h, name, was.Unexpected()))
 			}
 		}
 	}
 	for name, m := range c.Marks {
-		failed = append(failed, g.mark(name, m))
+		failed = append(failed, g.markOn(hooks[name], name, m))
 	}
 	return errors.Join(failed...)
 }
@@ -53,8 +54,9 @@ func (*heardExpected) bookkeeping() bool { return true }
 func (a *App) TickClock(hooks []clock.Hook, now time.Time) { a.graph.tick(hooks, now) }
 
 func (g *graph) tick(hooks []clock.Hook, now time.Time) clock.Tick {
+	named := g.hooksNamed()
 	for i, c := range hooks {
-		if h := g.hook(c.Name); h != nil {
+		if h := named[c.Name]; h != nil {
 			hooks[i].Marks = g.marks(h)
 		}
 	}
