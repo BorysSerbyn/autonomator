@@ -81,19 +81,19 @@ func (*Reporter) Flow() Flow    { return reporting }
 
 type sense func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)
 
-func (g *graph) sensor(name string, hears outside, read sense) *Sensor {
+func (g *graph) sensor(name string, hears wakesSensor, read sense) *Sensor {
 	return g.sensorActing(name, hears, func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
 		ms, err := read(ctx, g.app, d)
 		return errors.Join(err, submit(Changes{Mutations: ms}))
 	})
 }
 
-func (g *graph) sensorActing(name string, hears outside, act Action) *Sensor {
-	return &Sensor{component{newHook(name, hears.Trigger, act)}}
+func (g *graph) sensorActing(name string, hears wakesSensor, act Action) *Sensor {
+	return &Sensor{component{newHook(name, hears.sensorTrigger(), act)}}
 }
 
-func (g *graph) controller(name string, hears stateChange, decide Action) *Controller {
-	return &Controller{component{newHook(name, hears.Trigger, decide)}}
+func (g *graph) controller(name string, hears wakesController, decide Action) *Controller {
+	return &Controller{component{newHook(name, hears.controllerTrigger(), decide)}}
 }
 
 func (g *graph) actuator(name string, hears stateChange, fix said.Text, act func(ctx context.Context, d dispatch.Due) error) *Actuator {

@@ -127,15 +127,28 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 	return run
 }
 
+type wakesSensor interface{ sensorTrigger() Trigger }
+
+type wakesController interface{ controllerTrigger() Trigger }
+
 type outside struct{ Trigger }
 
 func onStream(stream string) outside { return outside{Trigger{Stream: stream}} }
 
-func every(d time.Duration) outside {
-	return outside{Trigger{Stream: theClock, Event: "@every " + d.String()}}
+func (o outside) sensorTrigger() Trigger { return o.Trigger }
+
+type clockTick struct{ Trigger }
+
+func every(d time.Duration) clockTick {
+	return clockTick{Trigger{Stream: theClock, Event: "@every " + d.String()}}
 }
 
+func (c clockTick) sensorTrigger() Trigger     { return c.Trigger }
+func (c clockTick) controllerTrigger() Trigger { return c.Trigger }
+
 type stateChange struct{ Trigger }
+
+func (s stateChange) controllerTrigger() Trigger { return s.Trigger }
 
 func changeTo(n statustree.Node) stateChange {
 	return stateChange{Trigger{Stream: stateChanges, Event: n.Key()}}

@@ -99,9 +99,8 @@ func TestASettingWithABadValueFallsBackAndTheConfigAloneSaysSo(t *testing.T) {
 	if ps := a.graph.config().Problems(); len(ps) != 1 || !strings.Contains(ps[0].What.String(), "history.max-runs") {
 		t.Fatalf("want the bad value on the config, got %+v", ps)
 	}
-	prune := a.graph.sensor(pruningHistory, every(1), pruneHistory).hook.action()
-	if err := prune(t.Context(), dispatch.Due{}, func(c Changes) error { return a.graph.loop.apply(c.Mutations...) }); err != nil {
-		t.Fatalf("a sensor repeats the config's problem: %v", err)
+	if _, err := pruneHistory(t.Context(), a, dispatch.Due{}); err != nil {
+		t.Fatalf("pruning repeats the config's problem: %v", err)
 	}
 }
 
