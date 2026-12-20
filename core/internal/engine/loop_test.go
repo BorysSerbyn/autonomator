@@ -44,14 +44,14 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 		owner   hookOwner
 		changes Changes
 	}{
-		{&Reporter{component{newHook("tells and writes", onStream("s"), told, false)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
-		{&Sensor{component{newHook("senses and tells", onStream("s"), told, false)}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
-		{&Actuator{component{newHook("acts and writes", onStream("s"), told, false)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{&Reporter{component{newHook("tells and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{&Sensor{component{newHook("senses and tells", onStream("s"), told)}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
+		{&Actuator{component{newHook("acts and writes", onStream("s"), told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
 	} {
 		h := c.owner.ownHooks()[0]
 		h.swap(h.parts.Load().trigger, func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
 			return submit(c.changes)
-		}, false)
+		})
 		g.hold(c.owner)
 		_, err := g.runOwn(context.Background(), c.owner, h, dispatch.Due{})
 		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.toldNotes().Notifications) > 0 {

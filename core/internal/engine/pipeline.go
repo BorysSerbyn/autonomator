@@ -45,9 +45,11 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 func (p *pipeline) tick(ctx context.Context, ps *pass) {
 	g := p.a.graph
 	clocked := slices.Clone(ps.clocked)
-	for _, h := range g.ownHooks() {
-		if h.Trigger().Schedule != "" {
-			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
+	for _, o := range allKept[hookOwner](g) {
+		for _, h := range o.ownHooks() {
+			if t := h.Trigger(); t.schedule() != "" {
+				clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: t.occurrences(deliveryTo(o)), On: true, Parallel: true})
+			}
 		}
 	}
 	for i, c := range clocked {
@@ -63,7 +65,7 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) {
 func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) error {
 	dues := make([]dispatch.Due, len(hooks))
 	for i, h := range hooks {
-		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: !h.Queued(), Batch: true}
+		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
 	}
 	return p.disp.Await(ctx, dues)
 }
@@ -74,7 +76,7 @@ func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) e
 	for i, name := range names {
 		evs[i] = occurrence.Observed{ID: name, Type: askedCheck, At: asked}
 	}
-	return p.disp.Await(ctx, []dispatch.Due{{Occurrence: occurrence.Of(h.Name, occurrence.Manual, evs...), Staleness: dispatch.NeverStale, Parallel: !h.Queued(), Batch: true}})
+	return p.disp.Await(ctx, []dispatch.Due{{Occurrence: occurrence.Of(h.Name, occurrence.Manual, evs...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}})
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
@@ -152,10 +154,13 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 }
 
 func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
-	for _, h := range p.a.graph.ownHooks() {
-		reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) })
-		if t := h.Trigger(); t.On != nil && t.On.Stream == stream && len(reaching) > 0 {
-			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: t.Staleness, Parallel: !h.Queued(), Batch: true, Newest: t.Newest})
+	for _, o := range allKept[hookOwner](p.a.graph) {
+		for _, h := range o.ownHooks() {
+			reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
+			if len(reaching) > 0 {
+				d := deliveryTo(o)
+				p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: d.Staleness, Parallel: true, Batch: d.Batch, Newest: d.Newest})
+			}
 		}
 	}
 }

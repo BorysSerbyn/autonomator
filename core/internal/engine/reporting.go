@@ -40,9 +40,7 @@ type statusChange struct {
 }
 
 func newReporter(name string, report func(statusChange) []Notification) *Reporter {
-	t := onStream(watchingTheStatus)
-	t.Newest = true
-	return &Reporter{component{newHook(name, t, func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
+	return &Reporter{component{newHook(name, onStream(watchingTheStatus), func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
 		for _, ev := range d.Occurrence.Observed() {
 			var heard statusChange
 			raw, err := json.Marshal(ev.Data)
@@ -57,5 +55,5 @@ func newReporter(name string, report func(statusChange) []Notification) *Reporte
 			}
 		}
 		return nil
-	}, false)}}
+	})}}
 }

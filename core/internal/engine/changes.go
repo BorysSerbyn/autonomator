@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type Mutation interface {
@@ -104,6 +105,8 @@ func (f *found[T]) apply(*graph) error {
 }
 
 func (f *found[T]) changed(*graph) []statustree.Node { return []statustree.Node{f.node} }
+
+func byHand(d dispatch.Due) bool { return d.Occurrence.Origin() == occurrence.Manual }
 
 type stamped[T comparable] struct {
 	Value T

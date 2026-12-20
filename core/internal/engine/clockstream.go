@@ -16,7 +16,7 @@ func (g *graph) clock() *clockStream {
 	return n
 }
 
-func (*clockStream) Name() string                { return "the clock" }
+func (*clockStream) Name() string                { return theClock }
 func (n *clockStream) Key() string               { return streamKey + n.Name() }
 func (*clockStream) Below() []statustree.Node    { return nil }
 func (*clockStream) Notifies() bool              { return false }

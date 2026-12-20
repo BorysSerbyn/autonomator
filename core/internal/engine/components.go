@@ -37,6 +37,8 @@ type Sensor struct{ component }
 func (s *Sensor) Key() string { return "sensor:" + s.Name() }
 func (*Sensor) Flow() Flow    { return sensing }
 
+func (*Sensor) delivery() Delivery { return Delivery{Staleness: dispatch.NeverStale, Batch: true} }
+
 type Controller struct{ component }
 
 func (c *Controller) Key() string { return "controller:" + c.Name() }
@@ -58,7 +60,7 @@ func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
 	return &Sensor{component{newHook(name, t, func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
 		ms, err := read(ctx, g.app, d)
 		return errors.Join(err, submit(Changes{Mutations: ms}))
-	}, false)}}
+	})}}
 }
 
 func (g *graph) runOwn(ctx context.Context, owner hookOwner, h *Hook, d dispatch.Due) (recorded bool, err error) {

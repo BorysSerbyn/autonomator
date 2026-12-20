@@ -71,10 +71,10 @@ func (n *mcpEndpoint) serve(ctx context.Context, serve []ServeMCP) (wait func())
 
 const mcpEndpointEvery = 5 * time.Minute
 
-func readMCPEndpoint(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func readMCPEndpoint(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	n, now := a.graph.mcpEndpoint(), time.Now()
 	check, readFor, err := a.mcpCheck()
-	if err != nil || !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
+	if err != nil || !byHand(d) && !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
 		return nil, err
 	}
 	why, err := check(ctx)

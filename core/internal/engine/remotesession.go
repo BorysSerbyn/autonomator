@@ -109,9 +109,9 @@ func (c *remoteHeard) apply(g *graph) error {
 
 const sshAgentEvery = 5 * time.Minute
 
-func readSSHAgent(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func readSSHAgent(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	n, kept := known(a.graph, &sshAgent{})
-	if now := time.Now(); kept && n.missing.Load().due(now, sshAgentEvery, "") {
+	if now := time.Now(); kept && (byHand(d) || n.missing.Load().due(now, sshAgentEvery, "")) {
 		p := remote.AgentProblem()
 		if p != "" {
 			p = "in the daemon, " + p

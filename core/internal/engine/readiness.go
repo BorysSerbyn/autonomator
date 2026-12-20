@@ -210,12 +210,22 @@ type automationAction struct {
 
 var runAutomation func(act *automationAction, ctx context.Context, a *App, d dispatch.Due) error
 
+func triggerOf(x *Automation, c RunConfig) Trigger {
+	switch {
+	case x.On != nil:
+		return Trigger{Stream: x.On.Stream, Event: x.On.Type}
+	case c.Trigger.Schedule != "":
+		return Trigger{Stream: theClock, Event: string(c.Trigger.Schedule)}
+	}
+	return Trigger{}
+}
+
 func (n *automation) swap(a *App, x *Automation, c RunConfig) {
 	act := &automationAction{n: n, x: x, c: c}
 	n.action.Store(act)
-	n.hook.swap(Trigger{On: x.On, Trigger: c.Trigger}, func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
+	n.hook.swap(triggerOf(x, c), func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
 		return runAutomation(act, ctx, a, d)
-	}, c.Queued)
+	})
 }
 
 func (n *automation) ownProblems() []problem.Problem {

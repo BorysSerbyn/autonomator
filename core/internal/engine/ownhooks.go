@@ -23,9 +23,7 @@ type reactsToItsState interface {
 }
 
 func (g *graph) stateReactor(name string, of stateReacting) *Hook {
-	t := onStream(changesTo(of.Key()))
-	t.Newest = true
-	return newHook(name, t, func(ctx context.Context, _ dispatch.Due, _ func(Changes) error) error { return of.react(ctx, g.app) }, false)
+	return newHook(name, onStream(changesTo(of.Key())), func(ctx context.Context, _ dispatch.Due, _ func(Changes) error) error { return of.react(ctx, g.app) })
 }
 
 func changesTo(key string) string { return "changes to " + key }

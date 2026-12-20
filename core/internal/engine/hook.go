@@ -25,22 +25,19 @@ type Hook struct {
 type hookParts struct {
 	trigger Trigger
 	action  Action
-	queued  bool
 }
 
-func newHook(name string, t Trigger, action Action, queued bool) *Hook {
+func newHook(name string, t Trigger, action Action) *Hook {
 	h := &Hook{Name: name}
-	h.swap(t, action, queued)
+	h.swap(t, action)
 	return h
 }
 
-func (h *Hook) swap(t Trigger, action Action, queued bool) {
-	h.parts.Store(&hookParts{trigger: t, action: action, queued: queued})
+func (h *Hook) swap(t Trigger, action Action) {
+	h.parts.Store(&hookParts{trigger: t, action: action})
 }
 
 func (h *Hook) Trigger() Trigger { return h.parts.Load().trigger }
-
-func (h *Hook) Queued() bool { return h.parts.Load().queued }
 
 func (h *Hook) action() Action { return h.parts.Load().action }
 
@@ -50,14 +47,48 @@ func (h *Hook) hears(stream, eventType string) bool {
 	if !h.defined() {
 		return false
 	}
-	on := h.Trigger().On
-	return on != nil && on.Stream == stream && on.Matches(eventType)
+	return h.Trigger().hears(stream, eventType)
 }
 
 type Trigger struct {
-	On     *hooks.On
-	Newest bool
-	occurrence.Trigger
+	Stream string
+	Event  string
+}
+
+const theClock = "the clock"
+
+func (t Trigger) schedule() occurrence.Schedule {
+	if t.Stream == theClock {
+		return occurrence.Schedule(t.Event)
+	}
+	return ""
+}
+
+func (t Trigger) hears(stream, eventType string) bool {
+	return t.Stream != theClock && t.Stream == stream && (hooks.On{Stream: stream, Type: t.Event}).Matches(eventType)
+}
+
+func (t Trigger) occurrences(d Delivery) occurrence.Trigger {
+	return occurrence.Trigger{Schedule: t.schedule(), Staleness: d.Staleness, Rate: d.Rate, Batch: d.Batch, Expect: d.Expect}
+}
+
+type Delivery struct {
+	Staleness time.Duration
+	Rate      int
+	Batch     bool
+	Newest    bool
+	Expect    occurrence.Expectation
+}
+
+type delivering interface {
+	delivery() Delivery
+}
+
+func deliveryTo(owner hookOwner) Delivery {
+	if d, ok := owner.(delivering); ok {
+		return d.delivery()
+	}
+	return Delivery{Staleness: dispatch.NeverStale, Batch: true, Newest: true}
 }
 
 func (h *Hook) LastRun() *runstatus.Run { return h.last.Load() }
@@ -84,13 +115,9 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 	return run
 }
 
-func onStream(stream string) Trigger {
-	return Trigger{On: &hooks.On{Stream: stream}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}
-}
+func onStream(stream string) Trigger { return Trigger{Stream: stream} }
 
-func every(d time.Duration) Trigger {
-	return Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + d.String()), Staleness: d, Batch: true}}
-}
+func every(d time.Duration) Trigger { return Trigger{Stream: theClock, Event: "@every " + d.String()} }
 
 func hookKey(name string) string { return "hook:" + name }
 
