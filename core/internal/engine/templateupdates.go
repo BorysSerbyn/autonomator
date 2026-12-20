@@ -11,7 +11,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -251,25 +253,39 @@ func (a *App) paramsSet(name string, t templates.Template) bool {
 	return set == len(t.Params) && have == set
 }
 
-func (a *App) matchedInstalls() (Mutation, error) {
+const matchingInstalls = "match what's installed to its templates"
+
+func matchInstalls(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+	if product.TemplatesDir == "" {
+		return nil, nil
+	}
 	list, err := shipped()
 	if err != nil {
 		return nil, err
 	}
-	f, matched, err := a.installRecords(list)
+	onDisk := &App{Layout: a.Layout, Plugins: a.Plugins, builtin: a.builtin, files: files.New()}
+	f, matched, err := onDisk.installRecords(list)
 	if err != nil || len(matched) == 0 {
 		return nil, err
 	}
-	return installsWrite(func() error {
-		return a.installStore().Change(func(cur *installs.File) error {
-			for _, n := range matched {
-				if _, ok := cur.Installs[n]; !ok {
-					cur.Installs[n] = f.Installs[n]
-				}
+	c := &installsMatched{Records: map[string]installs.Record{}}
+	for _, n := range matched {
+		c.Records[n] = f.Installs[n]
+	}
+	return []Mutation{c}, nil
+}
+
+type installsMatched struct{ Records map[string]installs.Record }
+
+func (c *installsMatched) apply(g *graph) error {
+	return g.app.installStore().Change(func(cur *installs.File) error {
+		for n, rec := range c.Records {
+			if _, ok := cur.Installs[n]; !ok {
+				cur.Installs[n] = rec
 			}
-			return nil
-		})
-	}), nil
+		}
+		return nil
+	})
 }
 
 func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {

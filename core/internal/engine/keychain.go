@@ -19,7 +19,7 @@ import (
 type keychain struct {
 	kindless
 	forgetting atomic.Pointer[[]string]
-	forgetter  *Actuator
+	keeper     *Actuator
 }
 
 func (g *graph) keychain() *keychain {
@@ -30,8 +30,8 @@ func (g *graph) keychain() *keychain {
 func (*keychain) Name() string                { return "keychain" }
 func (n *keychain) Key() string               { return n.Name() }
 func (*keychain) Problems() []problem.Problem { return nil }
-func (n *keychain) Below() []statustree.Node  { return brought(n.forgetter) }
-func (n *keychain) components() []hookOwner   { return []hookOwner{n.forgetter} }
+func (n *keychain) Below() []statustree.Node  { return brought(n.keeper) }
+func (n *keychain) components() []hookOwner   { return []hookOwner{n.keeper} }
 
 func (n *keychain) left() []string {
 	if keys := n.forgetting.Load(); keys != nil {
@@ -48,8 +48,8 @@ func (n *keychain) saved() any {
 }
 
 func (n *keychain) bring(g *graph) {
-	n.forgetter = g.actuator(forgettingSecrets, keeping(n), said.Text{}, func(_ context.Context, d dispatch.Due) error {
-		err := n.forgetAll(g.app)
+	n.keeper = g.actuator(keepingTheKeychain, keeping(n), said.Text{}, func(_ context.Context, d dispatch.Due) error {
+		err := n.keepInLine(g)
 		if err != nil {
 			d.Again(secretsRetry)
 		}
@@ -77,14 +77,27 @@ func (c *secretsDropped) apply(g *graph) error {
 	return nil
 }
 
-const forgettingSecrets = "forget deleted secrets"
+const keepingTheKeychain = "keep the keychain in line"
 
 var secretsRetry = 5 * time.Minute
 
-func (n *keychain) forgetAll(a *App) error {
+type keptSecret struct {
+	key  string
+	made func() string
+}
+
+var keychainHolds []func(g *graph) []keptSecret
+
+func (n *keychain) keepInLine(g *graph) error {
+	store := g.app.Plugins.Secrets
 	var failed error
+	for _, holds := range keychainHolds {
+		for _, k := range holds(g) {
+			failed = errors.Join(failed, store.Set(k.key, k.made()))
+		}
+	}
 	for _, k := range n.left() {
-		if err := a.Plugins.Secrets.Delete(k); err != nil && !errors.Is(err, secrets.ErrNotFound) {
+		if err := store.Delete(k); err != nil && !errors.Is(err, secrets.ErrNotFound) {
 			failed = errors.Join(failed, err)
 		}
 	}

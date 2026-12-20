@@ -55,7 +55,9 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
 	}
+	ctx, stopServing := context.WithCancel(ctx)
 	defer live.serveMCP(ctx, serve)()
+	defer stopServing()
 	d := &daemon{live: live, judged: newJudging(live, asked.ready)}
 	live.sensing(a.Layout, d.judged.changes).reporting(d.judged.statusLines).telling(d.judged.appEventLines)
 	a.recordInterrupted()
@@ -80,6 +82,11 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	var planned *pass
 	replan := true
 	for {
+		if err := a.Layout.migratedByNewer(); err != nil {
+			logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
+			shutdown(d.pl)
+			return err
+		}
 		planned = d.tick(ctx, planned, replan)
 		replan = true
 		asked.started()
@@ -265,10 +272,10 @@ func (a *App) OwnState() {
 
 func (g *graph) runHere(changed []string, _ bool) func(context.Context) error {
 	if slices.Contains(changed, g.top().Key()) {
-		_ = g.holdAgain(context.Background())
+		_ = g.holdAgain()
 	}
 	if slices.Contains(changed, g.keychain().Key()) {
-		_ = g.keychain().forgetAll(g.app)
+		_ = g.keychain().keepInLine(g)
 	}
 	return nil
 }

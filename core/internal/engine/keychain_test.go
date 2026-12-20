@@ -40,7 +40,7 @@ func TestASecretTheKeychainRefusedToDeleteIsDeletedOnceItCan(t *testing.T) {
 	if err := a.graph.loop.apply(&secretsDropped{Keys: []string{"streams/keys/token"}}); err != nil {
 		t.Fatal(err)
 	}
-	triedByTheDispatcher(t, a, a.graph.keychain().forgetter, func() bool {
+	triedByTheDispatcher(t, a, a.graph.keychain().keeper, func() bool {
 		_, err := store.Get("streams/keys/token")
 		return errors.Is(err, secrets.ErrNotFound)
 	})
