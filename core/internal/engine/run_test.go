@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -202,8 +203,65 @@ func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
 	enginetest.Set(t, a.Layout.Config(), "routines.r.each-run", "stands-alone", x.Settings()...)
 	a.LoadInstallations()
 	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
+	if err := a.ReadUsage(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	if p, err := a.PlanCatchUp("r", engine.Backfill{}, true, time.Now()); err != nil || !strings.Contains(p.Warning, "95%") {
 		t.Fatalf("past the limit: %+v %v", p, err)
+	}
+}
+
+func TestTheUsageLimitHoldsBackWhatComesDueOnceItsReadingSaysSo(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	ctx := context.Background()
+	due := func() engine.RunOptions {
+		return engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())}
+	}
+	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
+	if _, err := a.Run(ctx, "r", due()); err != nil {
+		t.Fatalf("held back before the usage was read: %v", err)
+	}
+	if err := a.ReadUsage(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Run(ctx, "r", due()); err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
+		t.Fatalf("what came due past the limit: %v", err)
+	}
+	if run := enginetest.LastRun(a, "r"); run == nil || run.Outcome != runstatus.OutcomeSkipped {
+		t.Fatalf("recorded as %+v", run)
+	}
+	ev := occurrence.Observed{ID: "e1", Type: "meeting", Stream: "cal", At: time.Now()}
+	if _, err := a.Run(ctx, "r", engine.RunOptions{Occurrence: occurrence.Of("r", occurrence.OnEvent, ev)}); err == nil || !strings.Contains(err.Error(), "skipped: ") {
+		t.Fatalf("an event's run past the limit: %v", err)
+	}
+	if _, err := a.Run(ctx, "r", engine.RunOptions{}); err != nil {
+		t.Fatalf("a run started by hand was stopped: %v", err)
+	}
+	if _, err := a.Run(ctx, "r", engine.RunOptions{Occurrence: occurrence.At("r", occurrence.CatchUp, time.Now())}); err != nil {
+		t.Fatalf("a catch-up was held back: %v", err)
+	}
+}
+
+func TestTheBudgetHoldsBackWhatComesDue(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
+	cfg := a.Layout.Config()
+	enginetest.Set(t, cfg, "llm.backend", "api")
+	enginetest.Set(t, cfg, "llm.budget.window-usd", "1")
+	a.LoadInstallations()
+	at := time.Now().Add(-time.Hour)
+	for i, run := range []struct {
+		backend string
+		cost    float64
+	}{{"api", 1}, {"api", 0.5}, {"claude-code", 1.5}} {
+		started := at.Add(time.Duration(i) * time.Minute)
+		a.Archive(history.Entry{Run: runstatus.Run{ID: history.RunID("r", started), Hook: "r", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
+	}
+	if err := a.ReadUsage(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := a.Run(context.Background(), "r", engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())})
+	if err == nil || !strings.Contains(err.Error(), "skipped: LLM spend in the last 5h is $1.50") {
+		t.Fatalf("what came due over the budget: %v", err)
 	}
 }
 

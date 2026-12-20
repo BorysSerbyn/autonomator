@@ -98,9 +98,7 @@ func (q *catchUpPlanned) answer(ctx context.Context, g *graph) (any, error) {
 		plan.Take, plan.Left = plan.Take[:CatchUpMax], len(plan.Take)-CatchUpMax
 	}
 	if q.Check && c.UsesModel {
-		if r, err := a.measuredUsage(ctx, q.Now); err == nil && r.Over {
-			plan.Warning = r.Reason
-		}
+		plan.Warning = g.backend().overBudget()
 	}
 	return plan, nil
 }
