@@ -178,10 +178,8 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 				return err
 			}
 			for _, h := range v.Dependents {
-				if x, err := a.Runnable(h.Name); err == nil && x.On != nil {
-					if err := a.CheckOn(*x.On); err != nil {
-						text += fmt.Sprintf("\nThe "+edge.EventNoun+" %s hears nothing: %v.", h.Name, err)
-					}
+				if err := a.CheckListening(h.Name); err != nil {
+					text += fmt.Sprintf("\nThe "+edge.EventNoun+" %s hears nothing: %v.", h.Name, err)
 				}
 			}
 			return emit(cmd, out, text+hint)

@@ -120,7 +120,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	}
 	set("routines.standup.enabled", "true")
 	a = a.reloaded(t)
-	x, _ = a.Runnable("standup")
+	x, _ = a.InstalledAutomation("standup")
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if _, err := storeAdd(a, "backup", desc, false); err != nil {
 		t.Fatal(err)
 	}
-	backup, _ := a.Runnable("backup")
+	backup, _ := a.InstalledAutomation("backup")
 	if err := a.Trust(backup); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "running")
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
 	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
-	hook, err := a.Runnable("brief")
+	hook, err := a.InstalledAutomation("brief")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if _, _, err := a.Add(context.Background(), store.Writers(), "sync", desc, false); err != nil {
 		t.Fatal(err)
 	}
-	x, _ := a.Runnable("sync")
+	x, _ := a.InstalledAutomation("sync")
 	r, err := a.ReviewTrust(x)
 	v := reviewOf(t, a, x, r)
 	if err != nil || !slices.Equal(r.Also, []string{"app cal-app"}) || len(v.Dependencies) != 1 || !v.Dependencies[0].TrustedToo || v.Dependencies[0].App.Start.Checksum == "" {
@@ -347,7 +347,7 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 	addOnEvents(t, a, "triage", "hook.prompt", "---\nautonomator.on: {stream: mail-watch}\nautonomator.servers: [imcp]\nautonomator.outcome: {done: Triaged, nothingToDo: []}\n---\nTriage.\n", "")
 	said := func() []string {
 		t.Helper()
-		hook, err := a.Runnable("triage")
+		hook, err := a.InstalledAutomation("triage")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -379,7 +379,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()
-	hook, err := a.Runnable("brief")
+	hook, err := a.InstalledAutomation("brief")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -431,7 +431,7 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	if _, err := storeAdd(a, "backup", desc, false); err != nil {
 		t.Fatal(err)
 	}
-	backup, _ := a.Runnable("backup")
+	backup, _ := a.InstalledAutomation("backup")
 	if err := a.Trust(backup); err != nil {
 		t.Fatal(err)
 	}

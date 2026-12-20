@@ -43,7 +43,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 	store.gets = map[string]int{}
 	for range 3 {
 		for _, name := range []string{"backup", "open-meet"} {
-			x, err := b.Runnable(name)
+			x, err := b.InstalledAutomation(name)
 			if err != nil {
 				t.Fatal(err)
 			}

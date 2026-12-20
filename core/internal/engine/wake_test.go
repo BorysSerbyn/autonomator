@@ -66,11 +66,11 @@ func startDaemon(t *testing.T, a *App, hook string) {
 
 func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
 	t.Helper()
-	x, err := a.Runnable(hook)
+	x, err := a.InstalledAutomation(hook)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.key("enabled"), strconv.FormatBool(on)); err != nil {
+	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.Key("enabled"), strconv.FormatBool(on)); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Changed(); err != nil {
@@ -129,7 +129,7 @@ func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 	if h := statusHook(a, "backup"); h == nil || h.Health != runstatus.HealthError {
 		t.Fatalf("not red before signing in: %+v", h)
 	}
-	x, _ := a.Runnable("backup")
+	x, _ := a.InstalledAutomation("backup")
 	if err := a.Plugins.Secrets.Set(SecretKey(x.secretPrefix(), "backup", "token"), "t"); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAnAutomationDeletedByHandLeavesTheDaemon(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\n", "true\n")
 	startDaemon(t, a, "backup")
-	x, err := a.Runnable("backup")
+	x, err := a.InstalledAutomation("backup")
 	if err != nil {
 		t.Fatal(err)
 	}

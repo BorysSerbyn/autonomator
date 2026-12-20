@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func useTemplates(t *testing.T, files map[string]string) string {
@@ -65,11 +66,13 @@ func TestTemplatesInstall(t *testing.T) {
 	}
 	mustCLI(t, cfg, "templates", "install", "personal/digest", "--set", "channel=C1")
 	mustCLI(t, cfg, "templates", "install", "personal/digest", "--as", "digest-team", "--set", "channel=C2")
-	a := ok(loadTest(cfg, nil))(t)
 	for name, channel := range map[string]string{"digest": "C1", "digest-team": "C2"} {
-		x, _ := a.Runnable(name)
-		if c, err := a.RunConfig(x); err != nil || c.LLM.Params["channel"] != channel || c.LLM.Params["lookback"] != "72h" {
-			t.Fatalf("%s: %+v %v", name, c, err)
+		got := map[string]string{}
+		for _, s := range cliJSON[[]settings.State](t, cfg, "settings", "list", "--routine", name) {
+			got[s.Key] = s.ValueText
+		}
+		if prefix := "routines." + name + ".params."; got[prefix+"channel"] != channel || got[prefix+"lookback"] != "72h" {
+			t.Fatalf("%s: %+v", name, got)
 		}
 	}
 	mustCLI(t, cfg, "settings", "set", "llm.backend", "api")
@@ -146,7 +149,7 @@ func TestTemplateUpdates(t *testing.T) {
 		t.Fatalf("just installed, or the template's content but its version line, offered: %+v", ups)
 	}
 	owner := enginetest.Load(t, cfg)
-	must(t, owner.Trust(ok(owner.Runnable("digest"))(t)))
+	must(t, owner.Trust(ok(owner.Installation(engine.Hooks, "digest"))(t)))
 	putTemplates(t, dir, map[string]string{"personal/digest.prompt": digest("2.0", "Post now"), "projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + strings.Replace(plain[4:], "Stand.", "Stand up.", 1)})
 	ups := outdated(t, cfg)
 	if u := ups["digest"]; u.Edited != engine.EditedNo || u.InstalledVersion != "1.0" || u.Version != "2.0" || u.Changes != "Now 2.0" {

@@ -1,12 +1,13 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -54,31 +55,72 @@ func ParseBackfill(from, to string, at []string, now time.Time) (Backfill, error
 	return b, nil
 }
 
-func (a *App) CatchUpPlan(x *Automation, backfill []time.Time, now time.Time) (take []runstatus.Gap, left int, err error) {
-	listed, err := answered[[]runstatus.Gap](a, &gapsAsked{Name: x.Name(), Now: now, Backfill: backfill})
-	if err != nil || len(listed) <= CatchUpMax {
-		return listed, 0, err
-	}
-	return listed[:CatchUpMax], len(listed) - CatchUpMax, nil
+type CatchUpPlan struct {
+	Take     []runstatus.Gap
+	Left     int
+	Backfill []time.Time
+	Warning  string
 }
 
-func (a *App) BackfillOccurrences(x *Automation, b Backfill, now time.Time) ([]time.Time, error) {
-	at := slices.Clone(b.At)
-	if !b.From.IsZero() {
-		c, err := a.RunConfig(x)
-		if err != nil {
+type catchUpPlanned struct {
+	Name     string
+	Backfill Backfill
+	Check    bool
+	Now      time.Time
+}
+
+func (a *App) PlanCatchUp(name string, b Backfill, check bool, now time.Time) (CatchUpPlan, error) {
+	return answered[CatchUpPlan](a, &catchUpPlanned{name, b, check, now})
+}
+
+func (q *catchUpPlanned) answer(ctx context.Context, g *graph) (any, error) {
+	a := g.app
+	d, err := a.readAutomation(q.Name)
+	if err != nil {
+		return nil, err
+	}
+	c, configErr := a.runConfig(d)
+	var plan CatchUpPlan
+	if plan.Backfill, err = backfillOccurrences(q.Name, q.Backfill, c, configErr, q.Now); err != nil {
+		return nil, err
+	}
+	if q.Check {
+		if err := g.mayCatchUp(d, c, configErr); err != nil {
 			return nil, err
 		}
+	}
+	listed, err := (&gapsAsked{Name: q.Name, Now: q.Now, Backfill: plan.Backfill}).answer(ctx, g)
+	if err != nil {
+		return nil, err
+	}
+	plan.Take = listed.([]runstatus.Gap)
+	if len(plan.Take) > CatchUpMax {
+		plan.Take, plan.Left = plan.Take[:CatchUpMax], len(plan.Take)-CatchUpMax
+	}
+	if q.Check && c.UsesModel {
+		if r, err := a.measuredUsage(ctx, q.Now); err == nil && r.Over {
+			plan.Warning = r.Reason
+		}
+	}
+	return plan, nil
+}
+
+func backfillOccurrences(name string, b Backfill, c RunConfig, configErr error, now time.Time) ([]time.Time, error) {
+	at := slices.Clone(b.At)
+	if !b.From.IsZero() {
+		if configErr != nil {
+			return nil, configErr
+		}
 		if c.Schedule == "" || c.Schedule.Check() != nil {
-			return nil, fmt.Errorf("%s has no schedule to take days of: give times with --at", x.Name())
+			return nil, fmt.Errorf("%s has no schedule to take days of: give times with --at", name)
 		}
 		days := occurrence.Listening{Schedule: c.Schedule, Since: b.From.Add(-time.Nanosecond)}
-		for o := range days.Replay(x.Name(), occurrence.Earlier(b.To.AddDate(0, 0, 1).Add(-time.Nanosecond), now)) {
+		for o := range days.Replay(name, occurrence.Earlier(b.To.AddDate(0, 0, 1).Add(-time.Nanosecond), now)) {
 			at = append(at, o.At())
 		}
 	}
 	if len(at) > runstatus.MaxGaps {
-		return nil, fmt.Errorf("more than %d occurrences of %s: backfill fewer", runstatus.MaxGaps, x.Name())
+		return nil, fmt.Errorf("more than %d occurrences of %s: backfill fewer", runstatus.MaxGaps, name)
 	}
 	return at, nil
 }
@@ -98,57 +140,36 @@ func (a *App) requestCatchUp(name string, backfill []time.Time) error {
 	return a.change(&catchUpRequested{Name: name, At: time.Now(), Backfill: opened})
 }
 
-func (a *App) CheckCatchUp(x *Automation) error {
-	c, err := a.RunConfig(x)
-	if err != nil {
+func (g *graph) mayCatchUp(d automations.Definition, c RunConfig, configErr error) error {
+	name := d.Name()
+	switch n, err := g.automationNamed(name); {
+	case configErr != nil:
+		return configErr
+	case !c.StandsAlone:
+		return errSupersedes(name)
+	case err != nil:
+		return err
+	case n.gaps.CatchingUp() != nil:
+		return errCatchingUp(name)
+	}
+	if err := g.app.checkRun(d, false); err != nil {
 		return err
 	}
-	if !c.StandsAlone {
-		return errSupersedes(x.Name())
-	}
-	if f, err := a.RunFacts(); err != nil || f.Ran(x.Name()).CatchingUp != nil {
-		return cmp.Or(err, errCatchingUp(x.Name()))
-	}
-	_, err = answered[bool](a, &catchUpAsked{x.Name()})
-	return err
-}
-
-type catchUpAsked struct{ Name string }
-
-func (q *catchUpAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.app
-	x, err := a.Runnable(q.Name)
-	if err != nil {
-		return nil, err
-	}
-	if err := a.CheckRun(x, false); err != nil {
-		return nil, err
-	}
 	var stream []problem.Problem
-	if on := x.On; on != nil {
+	if on := d.On; on != nil {
 		s, _ := known(g, newStream(on.Stream))
 		stream = statustree.ProblemsBelow(s)
 	}
-	rd, err := g.assess(x.Name())
+	rd, err := g.assess(name)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	for _, p := range rd.Problems() {
 		if !slices.ContainsFunc(stream, func(s problem.Problem) bool { return s.On == p.On }) {
-			return nil, fmt.Errorf("%s can't run: %w", x.Name(), p.Err())
+			return fmt.Errorf("%s can't run: %w", name, p.Err())
 		}
 	}
-	return true, nil
-}
-
-func (a *App) UsageWarning(ctx context.Context, x *Automation, now time.Time) string {
-	if c, err := a.RunConfig(x); err != nil || !c.UsesModel {
-		return ""
-	}
-	if r, err := a.measuredUsage(ctx, now); err == nil && r.Over {
-		return r.Reason
-	}
-	return ""
+	return nil
 }
 
 const CatchUpMax = 20

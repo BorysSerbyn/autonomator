@@ -146,7 +146,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	return out
 }
 
-func writePrompt(t testing.TB, a *App, name, front string) *Automation {
+func writePrompt(t testing.TB, a *App, name, front string) *automationInstallation {
 	t.Helper()
 	x := writeUntrusted(t, a, name, front)
 	if err := a.Trust(x); err != nil {
@@ -155,7 +155,7 @@ func writePrompt(t testing.TB, a *App, name, front string) *Automation {
 	return x
 }
 
-func writeUntrusted(t testing.TB, a *App, name, front string) *Automation {
+func writeUntrusted(t testing.TB, a *App, name, front string) *automationInstallation {
 	t.Helper()
 	src := "---\n" + front + "---\nGo."
 	if front == "" {
@@ -163,7 +163,7 @@ func writeUntrusted(t testing.TB, a *App, name, front string) *Automation {
 	}
 	writeFile(t, promptPath(a.Layout, name, src), src)
 	told(t, a)
-	x, err := a.Runnable(name)
+	x, err := a.InstalledAutomation(name)
 	if err != nil {
 		t.Fatal(err)
 	}

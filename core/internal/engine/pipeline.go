@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -255,8 +256,8 @@ func (p *pipeline) drop(name, why string) int {
 	return len(dropped)
 }
 
-func (p *pipeline) ask(x *Automation, occ occurrence.Actual, ask *runAsk) {
-	c, err := p.a.graph.app.RunConfig(x)
+func (p *pipeline) ask(d automations.Definition, occ occurrence.Actual, ask *runAsk) {
+	c, err := p.a.graph.app.runConfig(d)
 	p.disp.Submit(p.ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: err != nil || !c.Queued, Run: ask})
 }
 

@@ -59,7 +59,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n",
 		"read ev; echo \"$ev\" >> got.jsonl; case \"$ev\" in *m2*) exit 1;; esac\n")
-	x, err := a.Runnable("notes")
+	x, err := a.InstalledAutomation("notes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1", "m2"}) {
 		t.Fatalf("replayed %v", got)
 	}
-	gaps, _ := a.Gaps(x, time.Now())
+	gaps, _ := a.Gaps(x.Name(), time.Now())
 	if len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps after: %+v", gaps)
 	}
@@ -112,39 +112,40 @@ func TestBackfill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	made, err := a.BackfillOccurrences(x, days, now)
-	if err != nil || len(made) != 5 {
-		t.Fatalf("made %v %v", made, err)
+	made := ok(a.PlanCatchUp("sheet", days, false, now))(t).Backfill
+	if len(made) != 5 {
+		t.Fatalf("made %v", made)
 	}
 	recordRun(a, occurrence.At("sheet", occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess})
 	recordRun(a, occurrence.At("sheet", occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed})
-	take, left, err := a.CatchUpPlan(x, made, now)
+	plan, err := a.PlanCatchUp("sheet", days, false, now)
+	take, left := plan.Take, plan.Left
 	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" || take[2].Outcome != "" || take[2].Origin != occurrence.Backfill ||
 		!take[3].At.Equal(day.AddDate(0, 0, 1).Add(17*time.Hour)) {
 		t.Fatalf("plan: %+v %d %v", take, left, err)
 	}
-	if gaps, _ := a.Gaps(x, now); len(gaps) != 0 {
+	if gaps, _ := a.Gaps(x.Name(), now); len(gaps) != 0 {
 		t.Fatalf("a dry run made them: %+v", gaps)
 	}
-	if err := a.CheckCatchUp(x); err != nil {
+	if _, err := a.PlanCatchUp("sheet", Backfill{}, true, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.requestCatchUp("sheet", made); err != nil {
 		t.Fatal(err)
 	}
-	if gaps, _ := a.Gaps(x, now); len(gaps) != 4 {
+	if gaps, _ := a.Gaps(x.Name(), now); len(gaps) != 4 {
 		t.Fatalf("backfilled: %+v", gaps)
 	}
-	if gaps, _ := a.reloaded(t).Gaps(x, now); len(gaps) != 4 {
+	if gaps, _ := a.reloaded(t).Gaps(x.Name(), now); len(gaps) != 4 {
 		t.Fatalf("kept: %+v", gaps)
 	}
 	login := writePrompt(t, a, "login", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := a.CheckCatchUp(login); err == nil {
+	if _, err := a.PlanCatchUp(login.Name(), Backfill{}, true, now); err == nil {
 		t.Fatal("caught up one whose runs supersede")
 	}
 	month, _ := ParseBackfill(now.AddDate(0, 0, -30).Format("2006-01-02"), "", nil, now)
 	every := writePrompt(t, a, "every", "autonomator.schedule: \"* * * * *\"\n")
-	if _, err := a.BackfillOccurrences(every, month, now); err == nil {
+	if _, err := a.PlanCatchUp(every.Name(), month, false, now); err == nil {
 		t.Fatal("backfilled more than 1000 occurrences")
 	}
 	if _, err := ParseBackfill("", "", []string{now.Add(time.Hour).Format("2006-01-02T15:04")}, now); err == nil {
@@ -156,13 +157,13 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "timesheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\neach-run: stands-alone\n",
 		"echo \"$PA_TRIGGER $PA_FOR\" >> ran\n[ $(( $(wc -l < ran) % 3 )) -ne 0 ]\n")
-	x, err := a.Runnable("timesheet")
+	x, err := a.InstalledAutomation("timesheet")
 	if err != nil {
 		t.Fatal(err)
 	}
 	occ := hourlyGaps(t, a, "timesheet", 23)
-	if take, left, err := a.CatchUpPlan(x, nil, time.Now()); err != nil || len(take) != 20 || left != 3 || take[0].Occurrence != occ[0] {
-		t.Fatalf("plan: %d %d %v", len(take), left, err)
+	if plan, err := a.PlanCatchUp(x.Name(), Backfill{}, false, time.Now()); err != nil || len(plan.Take) != 20 || plan.Left != 3 || plan.Take[0].Occurrence != occ[0] {
+		t.Fatalf("plan: %d %d %v", len(plan.Take), plan.Left, err)
 	}
 	res := caughtUpBy(t, a, "timesheet")
 	if res.Done != 14 || res.Failed != 6 || res.Left != 0 || res.Stopped {

@@ -68,7 +68,7 @@ func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 		t.Fatal(err)
 	}
 	told(t, a)
-	x, err := a.Runnable(name)
+	x, err := a.InstalledAutomation(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 	fire("4")
-	x, _ := a.Runnable("open-meet")
+	x, _ := a.InstalledAutomation("open-meet")
 	if on, _ := a.Enabled(x); !on {
 		t.Fatal("the app's pause turned it off in my config")
 	}
@@ -161,7 +161,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if err := a.SetEnabled(x, true); err != nil {
 		t.Fatal(err)
 	}
-	x, _ = a.Runnable("open-meet")
+	x, _ = a.InstalledAutomation("open-meet")
 	if err := a.SetEnabled(x, false); err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +447,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			case "shutdown":
 				stop()
 			case "hook":
-				x, _ = a.Runnable("open-meet")
+				x, _ = a.InstalledAutomation("open-meet")
 				fallthrough
 			default:
 				if err := a.SetEnabled(x, false); err != nil {
@@ -512,14 +512,14 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	now := time.Now()
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5s\n", "true\n")
 	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\nstaleness: 1m\n", "cat >> got.jsonl\n")
-	x, err := a.Runnable("notes")
+	x, err := a.InstalledAutomation("notes")
 	if err != nil {
 		t.Fatal(err)
 	}
 	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
 	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
-	gaps, err := a.Gaps(x, time.Now())
+	gaps, err := a.Gaps(x.Name(), time.Now())
 	if err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m1" || gaps[0].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
@@ -535,7 +535,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "notes", "hook.yaml", recordingHook, "cat >/dev/null")
-	x, err := a.Runnable("notes")
+	x, err := a.InstalledAutomation("notes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,22 +545,22 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	}
 	now := time.Now()
 	failed("m1", now.Add(-3*time.Hour))
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.key("each-run"), "stands-alone"); err != nil {
+	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.Key("each-run"), "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
 	a.Reread()
 	failed("m2", now.Add(-time.Hour))
-	if gaps, err := a.Gaps(x, now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
+	if gaps, err := a.Gaps(x.Name(), now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
 }
 
 func dataOf(a *App, name string) string {
-	x, err := a.Runnable(name)
+	x, err := a.InstalledAutomation(name)
 	if err != nil {
 		panic(err)
 	}
-	return x.dataDir(a.Layout)
+	return a.Layout.in(x.Stored.Data, x.Name())
 }
 
 func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
@@ -569,7 +569,7 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	sheet := writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 10m\nautonomator.each-run: stands-alone\n")
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
 	addOnEvents(t, a, "notes", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")
-	notes, err := a.Runnable("notes")
+	notes, err := a.InstalledAutomation("notes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,8 +584,8 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	now := at(12).Add(30 * time.Minute)
 	gapsNow := func() string {
 		var out []string
-		for _, x := range []*Automation{sheet, notes} {
-			gaps, err := a.Gaps(x, now)
+		for _, x := range []*automationInstallation{sheet, notes} {
+			gaps, err := a.Gaps(x.Name(), now)
 			if err != nil {
 				t.Fatal(err)
 			}

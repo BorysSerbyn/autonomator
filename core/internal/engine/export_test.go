@@ -1,6 +1,10 @@
 package engine
 
-import "time"
+import (
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+)
 
 func FakeSleep(t interface{ Cleanup(func()) }) {
 	orig := slept
@@ -16,7 +20,23 @@ func FastPolls(t interface{ Cleanup(func()) }) {
 
 func (a *App) LoadInstallations() { loaded(a) }
 
-func (a *App) Assess(x *Automation) readiness {
+func (a *App) Assess(x *automationInstallation) readiness {
 	rd, _ := a.graph.assess(x.Name())
 	return rd
+}
+
+func (a *App) InstalledAutomation(name string) (*automationInstallation, error) {
+	x, err := a.Installation(Hooks, name)
+	if err != nil {
+		return nil, err
+	}
+	return x.(*automationInstallation), nil
+}
+
+func (a *App) RunConfig(x *automationInstallation) (RunConfig, error) {
+	return a.runConfig(x.Definition)
+}
+
+func (a *App) RunNow(x *automationInstallation, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
+	return runNow(a, x.Definition, ev, now)
 }

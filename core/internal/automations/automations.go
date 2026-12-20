@@ -62,7 +62,9 @@ type Stored struct{ Section, Data, Secret string }
 
 func (s Stored) Key(name, field string) string { return s.Section + "." + name + "." + field }
 
-func (r Definition) Settings() []settings.Setting { return r.SettingsAt(r.Stored.Key(r.Name(), "")) }
+func (r Definition) Key(field string) string { return r.Stored.Key(r.Name(), field) }
+
+func (r Definition) Settings() []settings.Setting { return r.SettingsAt(r.Key("")) }
 
 func (r Definition) SettingsAt(prefix string) []settings.Setting {
 	enabled := settings.ScheduleEnabled

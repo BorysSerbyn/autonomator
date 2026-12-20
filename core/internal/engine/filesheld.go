@@ -81,9 +81,9 @@ func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation
 		for _, x := range all {
 			h.names[s] = append(h.names[s], x.Name())
 			h.needed = append(h.needed, a.needs(x)...)
-			if x, ok := x.(*Automation); ok && onPings(x.On) {
+			if x, ok := x.(*automationInstallation); ok && onPings(x.On) {
 				var kept pingKept
-				kept.id, kept.unkept = a.pingID(x)
+				kept.id, kept.unkept = a.pingID(x.Name())
 				h.pings[x.Name()] = kept
 			}
 		}

@@ -23,8 +23,7 @@ func lastHoursGap(t *testing.T, a *engine.App, name string) string {
 
 func recordGaps(t *testing.T, a *engine.App, name string) {
 	t.Helper()
-	x := ok(a.Runnable(name))(t)
-	if _, err := a.Gaps(x, time.Now()); err != nil {
+	if _, err := a.Gaps(name, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }

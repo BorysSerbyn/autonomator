@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -34,51 +35,51 @@ type RunOptions struct {
 	Log        io.Writer
 }
 
-func (a *App) RunNow(x *Automation, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
+func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
 	if ev != nil {
-		return x.trigger.sample(a, x.Name(), *ev)
+		return sampled(a, d, *ev)
 	}
-	occ := occurrence.At(x.Name(), occurrence.Manual, now)
-	_, err := x.trigger.events(occ)
+	occ := occurrence.At(d.Name(), occurrence.Manual, now)
+	_, err := eventsOf(d, occ)
 	return occ, err
 }
 
-func (a *App) CheckRun(x *Automation, dryRun bool) error {
-	if p := x.action.unusable(a); p != nil {
+func (a *App) checkRun(d automations.Definition, dryRun bool) error {
+	if p := unusable(a, d); p != nil {
 		return p.Err()
 	}
-	cfg, err := a.RunConfig(x)
+	cfg, err := a.runConfig(d)
 	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
 		return nil
 	}
-	n, err := a.graph.automationNamed(x.Name())
+	n, err := a.graph.automationNamed(d.Name())
 	if err != nil {
 		return err
 	}
-	why, err := n.reviewOf(approvalOf(a, x)).untrusted()
+	why, err := n.reviewOf(approvalOf(a, &automationInstallation{d})).untrusted()
 	switch {
 	case err != nil:
 		return err
 	case why.IsZero():
 		return nil
 	case dryRun:
-		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", x.Name(), why)
+		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", d.Name(), why)
 	}
-	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
+	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", d.Name(), why)
 }
 
 const notStartedReason = "not run: the daemon stopped, or the run was cancelled, before its turn"
 
-func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult, error) {
+func (a *App) Run(ctx context.Context, name string, o RunOptions) (*RunResult, error) {
 	occ := o.Occurrence
 	if occ.Origin() == "" {
-		occ = occurrence.At(x.Name(), occurrence.Manual, time.Now())
+		occ = occurrence.At(name, occurrence.Manual, time.Now())
 	}
 	staleness := dispatch.NeverStale
 	if !o.StaleAfter.IsZero() {
 		staleness = o.StaleAfter.Sub(occ.At())
 	}
-	n, err := a.graph.automationNamed(x.Name())
+	n, err := a.graph.automationNamed(name)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +92,7 @@ type automationRun struct {
 	g        *graph
 	turns    turns
 	n        *automation
-	x        *Automation
+	parsed   automations.Definition
 	c        RunConfig
 	d        dispatch.Due
 	ask      *runAsk
@@ -113,7 +114,7 @@ func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d di
 		ask.answer(nil, err)
 		return err
 	}
-	r := &automationRun{g: g, turns: turns, n: n, x: act.x, c: act.c, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
+	r := &automationRun{g: g, turns: turns, n: n, parsed: act.d, c: act.c, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
 	if ask != nil {
 		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
 	}
@@ -148,11 +149,11 @@ func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d di
 
 func (r *automationRun) run(ctx context.Context) error {
 	called, occ := time.Now(), r.d.Occurrence
-	if err := r.g.app.CheckRun(r.x, r.dryRun); err != nil {
+	if err := r.g.app.checkRun(r.parsed, r.dryRun); err != nil {
 		return r.refused(err)
 	}
 	r.entry.Folder, r.entry.Extra = r.c.WorkFolder, r.extra
-	c, err := claimFor(needsOf(r.n.g.lookup(r.x.action.dependencies(r.g.app))), r.x.Name(), !r.dryRun)
+	c, err := claimFor(needsOf(r.n.g.lookup(actionDependencies(r.g.app, r.parsed))), r.n.name, !r.dryRun)
 	if err != nil {
 		return r.ended(ctx, called, err)
 	}
@@ -193,7 +194,7 @@ func (r *automationRun) run(ctx context.Context) error {
 	d.Run = r
 	err = r.n.hook.action()(runCtx, d, r.submit)
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.c.Timeout), r.x.key("timeout"), err)
+		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.c.Timeout), r.parsed.Key("timeout"), err)
 	}
 	return r.ended(ctx, started, err)
 }
@@ -220,7 +221,7 @@ func (r *automationRun) record(run runstatus.Run) {
 	if r.dryRun {
 		return
 	}
-	c := &ranRun{Name: r.x.Name(), Entry: r.live(run)}
+	c := &ranRun{Name: r.n.name, Entry: r.live(run)}
 	if err := r.g.loop.apply(c); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
@@ -257,11 +258,11 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 }
 
 func (r *automationRun) context(submit func(Changes) error) runContext {
-	id := history.RunID(r.x.Name(), r.started) + "-dry-run"
+	id := history.RunID(r.n.name, r.started) + "-dry-run"
 	if !r.dryRun {
 		id = r.entry.ID
 	}
-	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, cfg: r.c, x: r.x, id: id, trustCommand: TrustCommand(r.x),
+	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, cfg: r.c, d: r.parsed, id: id, trustCommand: TrustCommand(&automationInstallation{r.parsed}),
 		submit: submit,
 		note: func(backend, sessionID string) error {
 			return submit(Changes{Mutations: []Mutation{&runChanged{Backend: backend, SessionID: sessionID}}})
@@ -278,12 +279,12 @@ func (r *automationRun) submit(c Changes) error {
 		if !ok {
 			return fmt.Errorf("%w: it may change only its own run's entry", errBrokeItsFlow)
 		}
-		rc.Hook, rc.ID = r.x.Name(), id
+		rc.Hook, rc.ID = r.n.name, id
 		r.changed(rc)
 	}
 	for i := range c.Notifications {
 		t := &c.Notifications[i].Target
-		t.Hook, t.Section, t.Run = r.x.Name(), r.x.Section(), cmp.Or(t.Run, id)
+		t.Hook, t.Section, t.Run = r.n.name, r.parsed.Stored.Section, cmp.Or(t.Run, id)
 	}
 	if r.dryRun {
 		return nil

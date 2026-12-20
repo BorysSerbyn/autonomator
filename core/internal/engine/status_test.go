@@ -50,7 +50,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	}
 
 	for _, name := range []string{"brief", "digest"} {
-		x, _ := a.Runnable(name)
+		x, _ := a.InstalledAutomation(name)
 		if err := a.SetEnabled(x, false); err != nil {
 			t.Fatal(err)
 		}

@@ -24,11 +24,11 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 	}
 	drops, err := history.Pruned(a.Layout.History(), history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"),
 		CatchUpFrom: func(hook string) time.Time {
-			x, err := a.Runnable(hook)
+			d, err := a.readAutomation(hook)
 			if err != nil {
 				return time.Time{}
 			}
-			c, err := a.RunConfig(x)
+			c, err := a.runConfig(d)
 			if err != nil || c.gapWindow() == 0 {
 				return time.Time{}
 			}

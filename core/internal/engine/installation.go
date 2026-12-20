@@ -174,6 +174,11 @@ func (a *App) unclaimed(s Store, all []Installation, broken []installation.Broke
 }
 
 func (a *App) find(s Store, name string) (Installation, error) {
+	if s.Exists(a, name) && a.takenElsewhere(name, s).IsZero() {
+		if x, err := s.read(a, name); err == nil {
+			return x, nil
+		}
+	}
 	all, broken, err := a.installed(s)
 	if err != nil {
 		return nil, err

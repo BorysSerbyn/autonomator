@@ -26,6 +26,7 @@ type HookFacts struct {
 	FileFacts
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty"`
 	Called        string                `json:"called"`
+	Source        string                `json:"source,omitempty"`
 	On            *automations.On       `json:"on,omitempty"`
 	Expect        *automations.Expect   `json:"expect,omitempty"`
 	PingURL       string                `json:"pingUrl,omitempty"`

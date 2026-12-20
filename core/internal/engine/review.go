@@ -66,8 +66,8 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	return r, nil
 }
 
-func (x *Automation) ReviewView(a *App, r *TrustReview) (HookFacts, error) {
-	vs, err := a.HookViews(x.Name())
+func (a *App) ReviewView(name string, r *TrustReview) (HookFacts, error) {
+	vs, err := a.HookViews(name)
 	if err != nil || len(vs) == 0 {
 		return HookFacts{}, err
 	}
@@ -79,8 +79,10 @@ func (x *Automation) ReviewView(a *App, r *TrustReview) (HookFacts, error) {
 	return v, nil
 }
 
-func (a *App) InspectTrust(ctx context.Context, x *Automation, v *HookFacts) {
-	x.action.inspect(ctx, a, x, v)
+func (a *App) InspectTrust(ctx context.Context, name string, v *HookFacts) {
+	if d, err := a.readAutomation(name); err == nil && d.Prompt != nil {
+		inspectPrompt(ctx, a, d, v)
+	}
 }
 
 func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text, error) {

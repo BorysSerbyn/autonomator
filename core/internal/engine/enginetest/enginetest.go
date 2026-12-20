@@ -142,7 +142,7 @@ func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, g
 	UseBackend(t, &Backend{Gates: gates})
 	a := Load(t, cfg)
 	for name := range hooksByConcurrency {
-		x, err := a.Runnable(name)
+		x, err := a.Installation(engine.Hooks, name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -209,13 +209,9 @@ func WritePrompt(t *testing.T, storeDir, name, src string) string {
 
 func Start(t *testing.T, a *engine.App, name string) chan error {
 	t.Helper()
-	x, err := a.Runnable(name)
-	if err != nil {
-		t.Fatal(err)
-	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := a.Run(context.Background(), x, engine.RunOptions{})
+		_, err := a.Run(context.Background(), name, engine.RunOptions{})
 		done <- err
 	}()
 	return done
@@ -289,7 +285,7 @@ func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) autom
 	}
 	told(t, a)
 	if trusted {
-		x, err := a.Runnable(name)
+		x, err := a.Installation(engine.Hooks, name)
 		if err != nil {
 			t.Fatal(err)
 		}
