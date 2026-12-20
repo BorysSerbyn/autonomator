@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -620,7 +621,7 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	if f, err := a.installStore().Load(); err != nil || len(f.Installs) != 0 {
 		t.Fatalf("its install record: %+v %v", f, err)
 	}
-	if st := a.graph.streamRead(formerAppEvents); exists(a.Layout.StreamState()) || st.Error != "" || st.Cursor != "c" || len(st.Seen) != 1 {
+	if st := a.graph.streamRead(formerAppEvents); exists(a.Layout.StreamState()) || st.Error != "" || st.Cursor != "c" {
 		t.Fatalf("its state: %+v", st)
 	}
 
@@ -744,4 +745,45 @@ func TestTheAppsNotificationsMoveToTheInboxAndWaitOnWhatAsked(t *testing.T) {
 	if r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "1 notification waits for me to acknowledge it"); r == nil {
 		t.Fatal("what asked doesn't wait")
 	}
+}
+
+func TestASeenListInStateJSONMovesToItsStreamsArchiveOnce(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	states, err := atomicfile.ReadStates(a.Layout.State())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hour, week := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), time.Now().AddDate(0, 0, -8).UTC().Format(time.RFC3339)
+	var cal map[string]json.RawMessage
+	if err := json.Unmarshal(states["stream:cal"], &cal); err != nil {
+		t.Fatal(err)
+	}
+	cal["read"] = json.RawMessage(fmt.Sprintf(`{"cursor": "c", "seen": {"a": %q, "old": %q}}`, hour, week))
+	states["stream:cal"] = must(json.Marshal(cal))
+	states["stream:gone"] = json.RawMessage(fmt.Sprintf(`{"read": {"seen": {"x": %q}}}`, hour))
+	writeFile(t, a.Layout.State(), string(must(json.Marshal(states))))
+	step := slices.IndexFunc(migrations, func(m migration) bool {
+		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(seenInAnArchive).Pointer()
+	})
+	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
+	a = a.reloaded(t)
+	if b, _ := os.ReadFile(a.Layout.State()); bytes.Contains(b, []byte(`"seen"`)) || a.graph.streamRead("cal").Cursor != "c" {
+		t.Fatalf("state.json still holds a seen list, or lost the rest: %s", b)
+	}
+	for stream, want := range map[string]int{"cal": 1, "gone": 1} {
+		if files, _ := os.ReadDir(a.Layout.Seen(stream)); len(files) != want {
+			t.Fatalf("%s's archive: %v", stream, files)
+		}
+	}
+	if fresh, _ := a.graph.seenBy("cal").New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, time.Now()); len(fresh) != 1 || fresh[0].ID != "old" {
+		t.Fatalf("what the stream saw before is still seen, and only within a week: %+v", fresh)
+	}
+}
+
+func must[T any](v T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return v
 }

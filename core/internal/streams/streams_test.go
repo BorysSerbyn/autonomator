@@ -3,6 +3,7 @@
 package streams_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -78,28 +79,49 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
-func TestEachEventIsNewOnceForAWeek(t *testing.T) {
-	now := time.Now()
-	ws := &streams.StreamState{}
-	if fresh := ws.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, now); len(fresh) != 2 {
-		t.Fatalf("fresh %+v", fresh)
+func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	seen, err := streams.OpenSeen(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if fresh := ws.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, now); len(fresh) != 1 || fresh[0].ID != "3" {
+	if fresh, err := seen.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, now); err != nil || len(fresh) != 2 {
+		t.Fatalf("fresh %+v %v", fresh, err)
+	}
+	if seen, err = streams.OpenSeen(dir); err != nil {
+		t.Fatal(err)
+	}
+	if fresh, _ := seen.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, now); len(fresh) != 1 || fresh[0].ID != "3" {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
-	if fresh := ws.New(nil, now.Add(streams.SeenFor+time.Hour)); len(fresh) != 0 || len(ws.Seen) != 0 {
-		t.Fatalf("old seen IDs kept: %v", ws.Seen)
+	later := now.Add(streams.SeenFor + time.Hour)
+	stale, err := seen.Stale(later)
+	if err != nil || len(stale) != 3 {
+		t.Fatalf("a week on, all three are stale: %v %v", stale, err)
+	}
+	if fresh, _ := seen.New([]occurrence.Observed{{ID: "1"}}, later); len(fresh) != 1 {
+		t.Fatalf("an ID seen over a week ago is new again: %+v", fresh)
+	}
+	if err := seen.Drop(stale...); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 1 {
+		t.Fatalf("what's dropped leaves the archive: %v", files)
 	}
 }
 
 func TestAStreamWhoseIDsNeverRepeatRemembersNone(t *testing.T) {
-	now := time.Now()
-	ws := &streams.StreamState{Seen: map[string]time.Time{"1": now}}
-	read := streams.Read{At: now, NeverRepeats: true, Events: []occurrence.Observed{{ID: "1"}, {ID: "2"}}}
-	if fresh := read.To(ws); len(fresh) != 2 {
-		t.Fatalf("fresh %+v", fresh)
+	dir, now := t.TempDir(), time.Now()
+	seen, err := streams.OpenSeen(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(ws.Seen) != 0 || ws.LastEventAt == nil {
-		t.Fatalf("%+v", ws)
+	ws := &streams.StreamState{}
+	read := streams.Read{At: now, NeverRepeats: true, Events: []occurrence.Observed{{ID: "1"}, {ID: "1"}}}
+	if fresh, err := read.To(ws, seen); err != nil || len(fresh) != 2 {
+		t.Fatalf("fresh %+v %v", fresh, err)
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 0 || ws.LastEventAt == nil {
+		t.Fatalf("%v %+v", files, ws)
 	}
 }

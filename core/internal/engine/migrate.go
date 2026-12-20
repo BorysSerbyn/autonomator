@@ -73,6 +73,7 @@ var migrations = []migration{
 	streamStateInState,
 	notificationsOnTheirNodes,
 	openRedsOnTheInbox,
+	seenInAnArchive,
 }
 
 func retired(*App, secrets.Store) error { return nil }

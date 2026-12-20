@@ -1,7 +1,6 @@
 package streams
 
 import (
-	"sort"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -11,49 +10,13 @@ import (
 )
 
 type StreamState struct {
-	Cursor      string               `json:"cursor,omitempty"`
-	Seen        map[string]time.Time `json:"seen,omitempty"`
-	LastPollAt  *time.Time           `json:"lastPollAt,omitempty"`
-	StartedAt   *time.Time           `json:"startedAt,omitempty"`
-	LastEventAt *time.Time           `json:"lastEventAt,omitempty"`
-	Error       string               `json:"error,omitempty"`
-	ErrorSays   said.Text            `json:"errorSays,omitzero"`
-	ErrorAt     *time.Time           `json:"errorAt,omitempty"`
-}
-
-const (
-	SeenFor = 7 * 24 * time.Hour
-	MaxSeen = 5000
-)
-
-func (s *StreamState) New(events []occurrence.Observed, now time.Time) []occurrence.Observed {
-	if s.Seen == nil {
-		s.Seen = map[string]time.Time{}
-	}
-	var fresh []occurrence.Observed
-	for _, e := range events {
-		if _, ok := s.Seen[e.ID]; ok {
-			continue
-		}
-		s.Seen[e.ID] = now
-		fresh = append(fresh, e)
-	}
-	for id, at := range s.Seen {
-		if now.Sub(at) > SeenFor {
-			delete(s.Seen, id)
-		}
-	}
-	if over := len(s.Seen) - MaxSeen; over > 0 {
-		ids := make([]string, 0, len(s.Seen))
-		for id := range s.Seen {
-			ids = append(ids, id)
-		}
-		sort.Slice(ids, func(i, j int) bool { return s.Seen[ids[i]].Before(s.Seen[ids[j]]) })
-		for _, id := range ids[:over] {
-			delete(s.Seen, id)
-		}
-	}
-	return fresh
+	Cursor      string     `json:"cursor,omitempty"`
+	LastPollAt  *time.Time `json:"lastPollAt,omitempty"`
+	StartedAt   *time.Time `json:"startedAt,omitempty"`
+	LastEventAt *time.Time `json:"lastEventAt,omitempty"`
+	Error       string     `json:"error,omitempty"`
+	ErrorSays   said.Text  `json:"errorSays,omitzero"`
+	ErrorAt     *time.Time `json:"errorAt,omitempty"`
 }
 
 type Read struct {
@@ -67,12 +30,12 @@ type Read struct {
 	NeverRepeats bool
 }
 
-func (r Read) To(s *StreamState) (fresh []occurrence.Observed) {
+func (r Read) To(s *StreamState, seen Seen) (fresh []occurrence.Observed, err error) {
 	at := r.At
 	switch {
 	case !r.Failed.IsZero():
 		s.Error, s.ErrorSays, s.ErrorAt = words.Clip(r.Failed.String(), words.LineCap), said.Text{}, &at
-		return nil
+		return nil, nil
 	case r.Started:
 		s.StartedAt = &at
 	}
@@ -86,10 +49,8 @@ func (r Read) To(s *StreamState) (fresh []occurrence.Observed) {
 		s.Worked()
 	}
 	fresh = r.Events
-	if r.NeverRepeats {
-		s.Seen = nil
-	} else {
-		fresh = s.New(r.Events, at)
+	if !r.NeverRepeats {
+		fresh, err = seen.New(r.Events, at)
 	}
 	if len(fresh) > 0 {
 		s.LastEventAt = &at
@@ -97,7 +58,7 @@ func (r Read) To(s *StreamState) (fresh []occurrence.Observed) {
 			s.Worked()
 		}
 	}
-	return fresh
+	return fresh, err
 }
 
 func (s *StreamState) Worked() { s.Error, s.ErrorSays, s.ErrorAt = "", said.Text{}, nil }

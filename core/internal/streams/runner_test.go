@@ -22,6 +22,7 @@ type heard struct {
 	logged []string
 	held   sync.Mutex
 	states map[string]streams.StreamState
+	seen   map[string]streams.Seen
 }
 
 func (h *heard) state(name string) streams.StreamState {
@@ -34,7 +35,10 @@ func (h *heard) change(name string, r streams.Read) []occurrence.Observed {
 	h.held.Lock()
 	defer h.held.Unlock()
 	st := h.states[name]
-	fresh := r.To(&st)
+	if _, ok := h.seen[name]; !ok {
+		h.seen[name] = streams.SeenInMemory()
+	}
+	fresh, _ := r.To(&st, h.seen[name])
 	h.states[name] = st
 	return fresh
 }
@@ -48,7 +52,7 @@ func (h *heard) Logged() string {
 
 func testRunner(t *testing.T) (*streams.Runner, *heard) {
 	t.Helper()
-	h := &heard{states: map[string]streams.StreamState{}}
+	h := &heard{states: map[string]streams.StreamState{}, seen: map[string]streams.Seen{}}
 	r := &streams.Runner{State: h.state, Change: h.change, Awake: func() bool { return true },
 		Slept: func(time.Time) bool { return false }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
 		Log: func(format string, args ...any) {

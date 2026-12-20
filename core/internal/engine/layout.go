@@ -27,6 +27,8 @@ func (l Layout) Apps() string { return apps.Dir(l.Data()) }
 
 func (l Layout) StreamState() string { return l.in("stream-state.json") }
 
+func (l Layout) Seen(stream string) string { return l.in("seen", stream) }
+
 func (l Layout) RunStatus() string { return l.in("run-status.json") }
 func (l Layout) RunFacts() string  { return l.in("run-facts.json") }
 

@@ -121,8 +121,29 @@ func StreamInstallation(parsed streams.Definition) Installation { return &stream
 type Stream struct {
 	Installed
 	read atomic.Pointer[streams.StreamState]
+	seen atomic.Pointer[streams.Seen]
 	met
 }
+
+func (s *Stream) define(g *graph) {
+	if s.seen.Load() != nil {
+		return
+	}
+	seen, err := streams.OpenSeen(g.app.Layout.Seen(s.name))
+	if err != nil {
+		logf("%s: the events it has seen can't all be read: %v", s.name, err)
+	}
+	s.seen.Store(&seen)
+}
+
+func (s *Stream) seenEvents() streams.Seen {
+	if seen := s.seen.Load(); seen != nil {
+		return *seen
+	}
+	return streams.SeenInMemory()
+}
+
+func (s *Stream) forgotten() error { return s.seenEvents().DropAll() }
 
 func (s *Stream) definition() (streams.Definition, *problem.Problem) {
 	x, p := s.loaded()
