@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -405,7 +406,8 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
 	desc := filepath.Join(src, "routine.yaml")
-	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nschedule: \"0 2 * * *\"\nneeds: [notes-app]\n"), 0o600); err != nil {
+	never := fmt.Sprintf("0 %d * * *", time.Now().Add(12*time.Hour).Hour())
+	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nschedule: \""+never+"\"\nneeds: [notes-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := storeAdd(a, "backup", desc, false); err != nil {
