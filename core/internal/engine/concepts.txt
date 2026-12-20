@@ -5,7 +5,7 @@ the clock: clockstream.go
 the data folder: datafolder.go
 the login shell: loginshell.go
 the config file: configfile.go
-installations: installation.go installed.go add.go settingsfile.go
+installations: installation.go installed.go add.go define.go settingsfile.go
 holding what the files need: filesheld.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go

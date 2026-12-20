@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -67,8 +66,21 @@ func (s *appStore) read(a *App, name string) (Installation, error) {
 	return &appInstallation{d}, nil
 }
 
-func (s *appStore) add(a *App, name, from string, replace bool) (string, error) {
-	return a.AddExternalApp(name, from, replace)
+func (s *appStore) define(_ context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error) {
+	d, err := apps.Parse(name, from, string(raw))
+	if err != nil {
+		return Defined{}, err
+	}
+	path, err := a.written(&appInstallation{d}, replace, false)
+	return Defined{Path: path}, err
+}
+
+func (s *appStore) stage(a *App, x Installation) (string, error) {
+	return apps.Stage(s.dir(a.Layout), x.(*appInstallation).Definition)
+}
+
+func (s *appStore) write(a *App, x Installation, staged string) (string, []string, error) {
+	return writeFolder(a, s.place, x.Name(), x.(*appInstallation).Definition, apps.Write, staged)
 }
 
 func (s *appStore) remove(a *App, name string) (string, error) {
@@ -93,18 +105,9 @@ func (s *appStore) installFix(name string) said.Text { return appInstallFix(name
 
 func ExternalAppInstallation(d apps.Definition) Installation { return &appInstallation{d} }
 
-func (a *App) AddExternalApp(name, from string, replace bool) (string, error) {
-	raw, err := os.ReadFile(from)
-	if err != nil {
-		return "", err
-	}
-	d, err := apps.Parse(name, from, string(raw))
-	if err != nil {
-		return "", err
-	}
-	return add(a, Apps, Apps.Name(), name, nil, replace, func() (string, error) {
-		return writeFolder(a, Apps, d, apps.Stage, apps.Write)
-	})
+func (a *App) AddExternalApp(ctx context.Context, name, from string, replace bool) (string, error) {
+	d, err := a.define(ctx, Apps, name, from, "", replace)
+	return d.Path, err
 }
 
 func (a *App) ExternalApps() ([]apps.Definition, []installation.Broken, error) {

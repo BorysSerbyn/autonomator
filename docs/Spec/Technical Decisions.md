@@ -3039,7 +3039,7 @@ A command that changes something tells the daemon (`changed`), so that what it a
 - **Reading the sign-ins, the backend and the data folder in `changed` and in the load themselves**: a gatherer's work done outside its hook, two writers of one reading, and the data folder read before the load converted it
 - **Reading the sign-ins in every load**: a file event would read every secret for nothing
 
-Since "every hook the app owns belongs to a component, and only the loop writes", the gatherers named here are sensors; no other sensor is started after a command's change.
+Since "every hook the app owns belongs to a component, and only the loop writes", the gatherers named here are sensors; no other sensor is started after a command's change. Since "writing a file is the daemon's", a command that adds or updates an automation, a stream or an app doesn't tell the daemon afterwards: the daemon writes it, holds what the files need and then answers.
 
 ## Decision: a gatherer's reading is through the app the daemon holds as it starts
 A gatherer that checks a kind of thing (the backend, plan usage, sign-ins, plugins, the latest release) reads through the app the daemon holds as it starts. A load that finishes meanwhile could leave its reading one version behind (`TestAPISetupJSON` saw the backend as it was before `settings set`). A command that changed something waits for its own run of the gatherers it can change, which starts after the load and after any run of the same gatherer already going; and a load that holds something new marks every gatherer to run again after the pass. So a reading from the settings before lasts only until that run.
@@ -3463,3 +3463,16 @@ With every file parsed on each ask, a judgement asked each automation's definiti
 ### Rejected
 - **Passing what a walk read down through every question a node answers**: a parameter on every predicate a node asks of another (`enabled`, `standsAlone`, its edges), for what one scope gives them all
 - **Each stream judging its own detail**: three walks of the same graph for one change, with nothing different between them but the nodes' list
+
+## Decision: writing a file is the daemon's, a typed definition the loop has the thing write
+`automations create|update`, `streams add|update` and `apps add|update` wrote my files in the command's own process, under the edit lock, and then told the daemon, which dropped its whole cache and read everything again. So the daemon wasn't the one writer, and with the daemon down a command still changed things nothing was watching. Now the command sends what I named (the name, my file's path or the prompt's text, and whether it replaces) and the daemon does the rest. It parses it into the kind's typed definition and checks it as before, then copies a folder's executables beside where it goes, since bulk bytes stay out of the loop. One mutation, `defined`, carries the definition: the loop has the thing write it (`Installed.define`, through its kind's `Write`), turns a new one off in the same change, and puts the written text in the cache, so nothing is dropped wholesale and any read after `submit` returns sees it. What's written is the text the definition was parsed from, which is what I wrote. A write is refused if the file changed on disk since the daemon read it, so a hand edit made in the moment before isn't overwritten unseen. With the daemon down the command says so and does nothing.
+
+The files sensor takes a file the cache already holds as no change: the app's own write is in the cache before the watch sees it, so it doesn't come back as one.
+
+### Rejected
+- **Handing the loop the file's bytes**: the action would see a file change, not a definition, and the thing would have nothing to say about how it's written
+- **Re-encoding the definition's fields**: it would lose my comments, my order and whatever I wrote that the app doesn't read
+- **Writing in the command and telling the daemon**: two writers, and a change made with the daemon down
+- **Applying the mutation in the command when the daemon is down**: a second loop, and a graph built in a command
+- **Reading my file in the command and sending its text**: the daemon reads it from the path I gave, as it reads every file the app keeps; a prompt typed on stdin or as `--source` is sent as text, since there's no file
+- **Comparing modification times to tell the app's own write**: a touch with no change would still wake everything; comparing with what the cache holds says whether anything changed

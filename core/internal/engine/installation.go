@@ -48,7 +48,10 @@ type Store interface {
 	hash(a *App, name string) (string, error)
 	load(a *App) ([]Installation, []installation.Broken, error)
 	read(a *App, name string) (Installation, error)
-	add(a *App, name, from string, replace bool) (string, error)
+	define(ctx context.Context, a *App, name, from string, raw []byte, replace bool) (Defined, error)
+	file(a *App, name string) string
+	stage(a *App, x Installation) (string, error)
+	write(a *App, x Installation, staged string) (path string, touched []string, err error)
 	remove(a *App, name string) (path string, err error)
 	deleted(a *App, name string) said.Text
 	installed(a *App, id, name, path string) said.Text
@@ -90,15 +93,10 @@ func removeFolder(a *App, p place, name string, remove func(dir, name string) er
 	return p.path(a.Layout, name), remove(p.dir(a.Layout), name)
 }
 
-type installedFile interface{ Name() string }
+func (p place) file(a *App, name string) string { return p.path(a.Layout, name) }
 
-func writeFolder[D installedFile](a *App, s Store, d D, stage func(dir string, d D) (string, error), write func(dir string, d D, staged string) error) (string, error) {
-	dir := s.folder(a.Layout)
-	staged, err := stage(dir, d)
-	if err == nil {
-		err = write(dir, d, staged)
-	}
-	return filepath.Join(dir, d.Name(), s.DescriptionFiles()[0]), err
+func writeFolder[D any](a *App, p place, name string, d D, write func(dir string, d D, staged string) error, staged string) (string, []string, error) {
+	return p.path(a.Layout, name), []string{filepath.Join(p.dir(a.Layout), name)}, write(p.dir(a.Layout), d, staged)
 }
 
 func (p place) raw(a *App, name string) (path string, raw []byte, err error) {

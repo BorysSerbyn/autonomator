@@ -43,7 +43,7 @@ func appFolder(t *testing.T, dir, running, start string) string {
 
 func addApp(t *testing.T, a *App, name, running, start string, trusted bool) {
 	t.Helper()
-	if _, err := a.AddExternalApp(name, appFolder(t, t.TempDir(), running, start), false); err != nil {
+	if _, err := a.AddExternalApp(context.Background(), name, appFolder(t, t.TempDir(), running, start), false); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()

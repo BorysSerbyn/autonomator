@@ -108,6 +108,30 @@ func (c *Cache) Drop(paths ...string) {
 	c.dropped++
 }
 
+func (c *Cache) Put(path string, raw []byte) {
+	c.Drop(path)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.read = put(c.read, filepath.Clean(path), text{raw: raw, hash: Hash(raw)})
+}
+
+func (c *Cache) Holds(path string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	path = filepath.Clean(path)
+	if t, ok := c.read[path]; ok {
+		raw, err := os.ReadFile(path)
+		return (err == nil) == (t.err == nil) && (err != nil || Hash(raw) == t.hash)
+	}
+	if s, ok := c.sums[path]; ok {
+		hash, err := fileHash(path)
+		return (err == nil) == (s.err == nil) && hash == s.hash
+	}
+	_, err := os.Stat(path)
+	l, ok := c.lists[filepath.Dir(path)]
+	return ok && err != nil && !slices.Contains(l.files, filepath.Base(path)) && !slices.Contains(l.folders, filepath.Base(path))
+}
+
 func (c *Cache) DropAll() {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -12,8 +12,8 @@ import (
 func TestTrust(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.Daemon(t, cfg)
 	withNotesServer(t, cfg)
+	enginetest.Daemon(t, cfg)
 	src := func(tools string) string {
 		return "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\ntools: [" + tools + "]\n---\nGo. {{> memories}}\n"
 	}

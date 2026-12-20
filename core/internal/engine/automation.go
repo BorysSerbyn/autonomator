@@ -401,15 +401,13 @@ func (a *App) CreatePrompt(ctx context.Context, name, file, source string, repla
 	if parsed.Prompt == nil {
 		return "", warning, ErrFromAFile()
 	}
-	return a.writeHook(ctx, name, name+prompts.Ext, []byte(source), replace)
+	d, err := a.define(ctx, Hooks, name, name+prompts.Ext, source, replace)
+	return d.Path, d.Warning, err
 }
 
 func (a *App) Add(ctx context.Context, name, from string, replace bool) (path string, warning said.Text, err error) {
-	raw, err := os.ReadFile(from)
-	if err != nil {
-		return "", warning, err
-	}
-	return a.writeHook(ctx, name, from, raw, replace)
+	d, err := a.define(ctx, Hooks, name, from, "", replace)
+	return d.Path, d.Warning, err
 }
 
 func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, replace bool) (path string, warning said.Text, err error) {
@@ -438,14 +436,8 @@ func (a *App) writeHook(ctx context.Context, name, from string, raw []byte, repl
 			return "", warning, err
 		}
 	}
-	section := parsed.Stored.Section
-	defs := parsed.Settings()
-	if was := a.SectionOf(name); replace && was != "" && was != section {
-		if err := a.setEnabled(section, name, defs, false); err != nil {
-			return "", warning, err
-		}
-	}
-	path, err = add(a, Hooks, section, name, defs, replace, func() (string, error) { return a.writeAutomation(parsed) })
+	moved := replace && a.SectionOf(name) != parsed.Stored.Section
+	path, err = a.written(&automationInstallation{parsed}, replace, !replace || moved)
 	return path, warning, err
 }
 
