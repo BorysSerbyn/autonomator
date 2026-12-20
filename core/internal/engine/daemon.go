@@ -75,6 +75,8 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	asked.daemon = d
 	go d.readEverything(ctx)
 
+	heartbeat := time.NewTicker(clock.TickInterval)
+	defer heartbeat.Stop()
 	var planned *pass
 	replan := true
 	for {
@@ -90,7 +92,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		case <-ctx.Done():
 			shutdown(d.pl)
 			return nil
-		case <-time.After(clock.TickInterval):
+		case <-heartbeat.C:
 			replan = false
 		case <-d.pl.wake.c:
 		}
@@ -191,12 +193,16 @@ func (a *App) recordInterrupted() {
 }
 
 func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
+	heartbeat := !replan || p == nil
 	if replan || p == nil {
 		p = d.live.plan(time.Now())
 		d.pl.sync(ctx, p.app, p)
 	}
 	p.app, p.now = d.live.app, time.Now()
 	d.pl.tick(ctx, p)
+	if !heartbeat {
+		return p
+	}
 	if _, err := d.judged.ticked(p.now); err != nil {
 		logf("run status: %v", err)
 	}

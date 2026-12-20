@@ -100,6 +100,9 @@ func TestProgramTrust(t *testing.T) {
 	if err := os.WriteFile(p.Executable, []byte("#!/bin/sh\necho swapped\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.Changed(); err != nil {
+		t.Fatal(err)
+	}
 	why, err := a.Untrusted(x)
 	if err != nil || !strings.Contains(why.String(), "has another executable") {
 		t.Fatalf("%q %v", why, err)

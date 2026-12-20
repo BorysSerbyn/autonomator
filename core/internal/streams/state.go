@@ -38,10 +38,6 @@ func (s *StreamState) New(events []occurrence.Observed, now time.Time) []occurre
 		s.Seen[e.ID] = now
 		fresh = append(fresh, e)
 	}
-	if len(fresh) > 0 {
-		at := now
-		s.LastEventAt = &at
-	}
 	for id, at := range s.Seen {
 		if now.Sub(at) > SeenFor {
 			delete(s.Seen, id)
@@ -61,13 +57,14 @@ func (s *StreamState) New(events []occurrence.Observed, now time.Time) []occurre
 }
 
 type Read struct {
-	At      time.Time
-	Started bool
-	Cursor  *string
-	Polled  bool
-	Worked  bool
-	Failed  said.Text
-	Events  []occurrence.Observed
+	At           time.Time
+	Started      bool
+	Cursor       *string
+	Polled       bool
+	Worked       bool
+	Failed       said.Text
+	Events       []occurrence.Observed
+	NeverRepeats bool
 }
 
 func (r Read) To(s *StreamState) (fresh []occurrence.Observed) {
@@ -88,8 +85,17 @@ func (r Read) To(s *StreamState) (fresh []occurrence.Observed) {
 	if r.Worked {
 		s.Worked()
 	}
-	if fresh = s.New(r.Events, at); len(fresh) > 0 && !r.Polled {
-		s.Worked()
+	fresh = r.Events
+	if r.NeverRepeats {
+		s.Seen = nil
+	} else {
+		fresh = s.New(r.Events, at)
+	}
+	if len(fresh) > 0 {
+		s.LastEventAt = &at
+		if !r.Polled {
+			s.Worked()
+		}
 	}
 	return fresh
 }

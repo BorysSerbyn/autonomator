@@ -13,9 +13,12 @@ import (
 )
 
 type judging struct {
+	turn    sync.Mutex
 	mu      sync.Mutex
 	live    *graph
 	ready   <-chan struct{}
+	begun   int
+	ended   int
 	latest  judged
 	own     judged
 	changed chan struct{}
@@ -42,24 +45,43 @@ func newJudging(live *graph, ready <-chan struct{}) *judging {
 	return &judging{live: live, ready: ready, changed: make(chan struct{})}
 }
 
-func (j *judging) judge() (*runstatus.Status, error) { return j.judgeValid(time.Time{}) }
+func (j *judging) judge() (*runstatus.Status, error) {
+	j.mu.Lock()
+	asked := j.begun
+	j.mu.Unlock()
+	j.turn.Lock()
+	defer j.turn.Unlock()
+	j.mu.Lock()
+	if j.ended > asked {
+		defer j.mu.Unlock()
+		return j.latest.problems, nil
+	}
+	j.mu.Unlock()
+	return j.judgeValid(time.Time{})
+}
 
 func (j *judging) ticked(now time.Time) (*runstatus.Status, error) {
+	j.turn.Lock()
+	defer j.turn.Unlock()
 	return j.judgeValid(now.Add(HeartbeatTTL))
 }
 
 func (j *judging) judgeValid(until time.Time) (*runstatus.Status, error) {
 	j.mu.Lock()
-	defer j.mu.Unlock()
+	j.begun++
+	j.mu.Unlock()
 	now := time.Now()
 	ss, err := j.live.statuses(now, StatusQuery{Detail: runstatus.DetailAll}, StatusQuery{Own: true, Detail: runstatus.DetailAll})
 	if err != nil {
 		return nil, err
 	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
 	if until.IsZero() {
 		until = validUntilAfter(j.latest.problems, now)
 	}
 	j.latest, j.own = j.latest.next(ss[0], now, until), j.own.next(ss[1], now, until)
+	j.ended = j.begun
 	j.announce()
 	return j.latest.problems, nil
 }

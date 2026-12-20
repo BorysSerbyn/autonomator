@@ -21,6 +21,7 @@ type graph struct {
 	components []statustree.Node
 	sensed     atomic.Bool
 	saved      atomicfile.States
+	writing    sync.Mutex
 	written    []byte
 	refused    error
 	unreadable []string
@@ -30,6 +31,9 @@ type graph struct {
 type loop struct {
 	g           *graph
 	mu          sync.Mutex
+	saving      sync.Mutex
+	changes     int
+	saved       int
 	afterChange func(changed []string, same bool) (ran func(context.Context) error)
 	told        func(ctx context.Context) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
