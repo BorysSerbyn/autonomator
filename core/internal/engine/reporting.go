@@ -13,6 +13,8 @@ import (
 
 const watchingTheStatus = "watch the status"
 
+var theStatus = wake{Trigger{Stream: watchingTheStatus}, In{Status: true}}
+
 func (g *graph) reporting(statuses streams.Lines) *graph {
 	g.ownRuns = append(g.ownRuns, ownStream(watchingTheStatus, statuses))
 	return g
@@ -55,7 +57,7 @@ type statusChange struct {
 }
 
 func newReporter(name string, report func(statusChange) []Notification) *Reporter {
-	return &Reporter{component: component{newHook(name, Trigger{Stream: watchingTheStatus}, func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
+	return &Reporter{component: component{newHook(name, theStatus.of(name, reporting), func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
 		for _, ev := range d.Occurrence.Observed() {
 			var heard statusChange
 			raw, err := json.Marshal(ev.Data)
