@@ -87,8 +87,6 @@ func (l Layout) ReleaseNotes() string { return l.in("release-notes") }
 
 func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lock") }
 
-func (l Layout) EditLock() string { return l.in("edit.lock") }
-
 func (l Layout) Unmet() string { return l.in("unmet.json") }
 
 func (l Layout) TemplateInstalls() string { return l.in("template-installs.json") }

@@ -82,6 +82,14 @@ func (s *hookStore) define(ctx context.Context, a *App, name, from string, raw [
 	return Defined{Path: path, Warning: warning}, err
 }
 
+func (s *hookStore) parse(name, from string, raw []byte) (Installation, error) {
+	d, err := automations.Parse(name, from, string(raw))
+	if err == nil {
+		err = automations.RequireOutcome(d)
+	}
+	return &automationInstallation{d}, err
+}
+
 func (s *hookStore) file(a *App, name string) string {
 	return automations.Path(a.files, a.Layout.Automations(), name)
 }

@@ -138,7 +138,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 			return install(cmd, args)
 		},
 	}
-	install = withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+	install = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 		plan, err := a.PlanTemplate(args[0], as)
 		if err != nil {
 			return err

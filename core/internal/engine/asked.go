@@ -157,6 +157,18 @@ func (a *App) RemovePlugin(ctx context.Context, name string) (PluginRemoved, err
 	return requested[PluginRemoved](ctx, a, &pluginRemoveAct{name}, io.Discard)
 }
 
+func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.live.app.installTemplateNamed(ctx, *x, log)
+}
+
+func (x *templatesOverrideAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.live.app.overrideFromTemplates(ctx, x.Names, log)
+}
+
+func (x *templatesSkipAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	return nil, d.live.app.skipTemplateUpdates(x.Names)
+}
+
 type runAct RunAsked
 
 func (x *runAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {

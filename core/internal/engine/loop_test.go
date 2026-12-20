@@ -125,7 +125,7 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var woken [][]string
-	g.loop.onEachChange(func(changed []string, _ bool) { woken = append(woken, changed) }, nil, nil, nil)
+	g.loop.onEachChange(func(changed []string, _ bool) { woken = append(woken, changed) }, nil, nil, nil, nil)
 	for range 2 {
 		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "same")}}); err != nil {
 			t.Fatal(err)

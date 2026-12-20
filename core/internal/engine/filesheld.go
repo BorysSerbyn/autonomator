@@ -67,7 +67,8 @@ func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation
 		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
 		os.Exit(1)
 	}
-	if err := a.RecordMatchedInstalls(); err != nil {
+	matched, err := a.matchedInstalls()
+	if err != nil {
 		logf("templates: matching installs to their templates: %v", err)
 	}
 	defs, err := a.definitions()
@@ -102,7 +103,11 @@ func holdWhatTheFilesNeed(_ context.Context, a *App, _ dispatch.Due) ([]Mutation
 		}
 		return nil
 	})
-	return []Mutation{h, migrated}, errors.Join(unread...)
+	ms := []Mutation{h, migrated}
+	if matched != nil {
+		ms = append(ms, matched)
+	}
+	return ms, errors.Join(unread...)
 }
 
 type holding struct {

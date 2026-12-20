@@ -67,8 +67,12 @@ func storeNamed(name string) Store {
 }
 
 func (a *App) written(x Installation, replace, off bool) (string, error) {
+	return a.writtenWith(x, replace, off, nil)
+}
+
+func (a *App) writtenWith(x Installation, replace, off bool, values map[string]string) (string, error) {
 	s, name := x.Store(), x.Name()
-	c := &defined{x: x, off: off}
+	c := &defined{x: x, off: off, values: values}
 	if replace {
 		if !s.Exists(a, name) {
 			return "", said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
@@ -92,38 +96,51 @@ type defined struct {
 	staged string
 	was    string
 	off    bool
+	values map[string]string
 	path   string
 }
 
 func (c *defined) apply(g *graph) error {
-	return c.x.Store().node(g, c.x.Name()).installed().define(g.app, c)
+	return c.x.Store().node(g, c.x.Name()).installed().Define(g.app, c)
 }
 
 func (c *defined) changed(g *graph) []statustree.Node { return []statustree.Node{g.top()} }
 
-func (in *Installed) define(a *App, c *defined) error {
+func (in *Installed) Define(a *App, c *defined) error {
 	if err := in.unchangedSince(a, c.was); err != nil {
 		return err
 	}
 	x := c.x
-	enabled := settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}
-	key := settingKey(x.Section(), in.name, "enabled")
-	if c.off {
-		if _, err := enabled.Set(key, "false"); err != nil {
-			return err
-		}
-		a.files.Drop(a.Layout.Config())
+	if err := a.configWritten(func() error { return in.setUp(a, c) }); err != nil {
+		return err
 	}
 	path, touched, err := in.store.write(a, x, c.staged)
 	a.files.Drop(touched...)
 	if err != nil {
 		if c.off {
-			_, _ = enabled.Reset(key)
+			_ = a.configWritten(func() error {
+				return (settings.Store{Path: a.Layout.Config()}).ResetPrefix(settingKey(x.Section(), in.name, ""))
+			})
 		}
 		return err
 	}
 	a.files.Put(path, []byte(x.Source()))
 	c.path = path
+	return (&secretsClaimed{Name: in.name}).apply(a.graph)
+}
+
+func (in *Installed) setUp(a *App, c *defined) error {
+	st := settings.Store{Path: a.Layout.Config(), Extra: c.x.Settings()}
+	if c.off {
+		if _, err := st.Set(settingKey(c.x.Section(), in.name, "enabled"), "false"); err != nil {
+			return err
+		}
+	}
+	for k, v := range c.values {
+		if _, err := st.Set(settingKey(c.x.Section(), in.name, "params."+k), v); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

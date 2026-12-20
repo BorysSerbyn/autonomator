@@ -85,7 +85,7 @@ func (l *loop) changed(ctx context.Context) error {
 type filesWrite interface{ writesFiles() }
 
 type answeredAfter interface {
-	followUp(ctx context.Context, g *graph) error
+	thenRun() string
 }
 
 func (l *loop) heldAgain(ctx context.Context) error {
@@ -98,10 +98,20 @@ func (l *loop) heldAgain(ctx context.Context) error {
 	return holds(ctx)
 }
 
-func (l *loop) onEachChange(after func(changed []string, same bool), told, holds func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+func (l *loop) runNow(ctx context.Context, hook string) error {
+	l.mu.Lock()
+	runs := l.runs
+	l.mu.Unlock()
+	if runs == nil {
+		return nil
+	}
+	return runs(ctx, hook)
+}
+
+func (l *loop) onEachChange(after func(changed []string, same bool), told, holds func(ctx context.Context) error, runs func(ctx context.Context, hook string) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.afterChange, l.told, l.holds, l.acting = after, told, holds, acting
+	l.afterChange, l.told, l.holds, l.runs, l.acting = after, told, holds, runs, acting
 }
 
 func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {
@@ -112,7 +122,7 @@ func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {
 			err = l.heldAgain(ctx)
 		}
 		if f, ok := x.(answeredAfter); ok && err == nil {
-			err = f.followUp(ctx, l.g)
+			err = l.runNow(ctx, f.thenRun())
 		}
 		if r, ok := x.(resulting); ok {
 			return r.result(err)

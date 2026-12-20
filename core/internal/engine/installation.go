@@ -302,12 +302,7 @@ func (c *deleted) apply(g *graph) error {
 	return nil
 }
 
-func (c *deleted) followUp(_ context.Context, g *graph) error {
-	if err := g.keychain().forgetAll(g.app); err != nil {
-		c.failed = errors.Join(c.failed, fmt.Errorf("but not its secrets: %w", err))
-	}
-	return nil
-}
+func (*deleted) thenRun() string { return forgettingSecrets }
 
 func (c *deleted) result(err error) (any, error) {
 	if c.done.Path == "" {
