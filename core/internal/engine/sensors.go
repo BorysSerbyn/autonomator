@@ -44,8 +44,7 @@ const (
 
 type kindCheck[T statustree.Node] struct {
 	nodes func() []T
-	check func(ctx context.Context, a *App, n T) (Mutation, error)
-	kept  func(n T) bool
+	check func(ctx context.Context, a *App, n T, scheduled bool) (Mutation, error)
 }
 
 const askedCheck = "check.asked"
@@ -55,7 +54,7 @@ func (g *graph) sensing(l Layout, load func() error, changes func() <-chan struc
 	g.ownRuns = []streams.Run{watching, updateWatch, wakes, requests}
 	signIns := &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn}
 	apps := &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readApp}
-	servers := &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin, kept: reachKept}
+	servers := &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin}
 	g.sensors = []statustree.Node{
 		g.sensor(readingInstallations, onStream(watching.Stream.Name), func(context.Context, *App, dispatch.Due) ([]Mutation, error) { return nil, load() }),
 		g.sensor(readingWakes, onStream(wakes.Stream.Name), readWakes),
@@ -83,16 +82,14 @@ func (g *graph) sensing(l Layout, load func() error, changes func() <-chan struc
 
 func (gt *kindCheck[T]) sense(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	scheduled, only := d.Occurrence.Origin() != occurrence.Manual, asked(d.Occurrence)
-	nodes := slices.DeleteFunc(gt.nodes(), func(n T) bool {
-		return scheduled && gt.kept != nil && gt.kept(n) || only != nil && !slices.Contains(only, n.Name())
-	})
+	nodes := slices.DeleteFunc(gt.nodes(), func(n T) bool { return only != nil && !slices.Contains(only, n.Name()) })
 	slices.SortFunc(nodes, func(m, n T) int { return strings.Compare(m.Name(), n.Name()) })
 	found, couldnt := make([]Mutation, len(nodes)), make([]string, len(nodes))
 	var wg sync.WaitGroup
 	for i, n := range nodes {
 		wg.Go(func() {
 			var err error
-			if found[i], err = gt.check(ctx, a, n); err != nil {
+			if found[i], err = gt.check(ctx, a, n, scheduled); err != nil {
 				couldnt[i] = strings.TrimPrefix(n.Name()+": ", ": ") + err.Error()
 			}
 		})
@@ -117,10 +114,10 @@ func asked(occ occurrence.Actual) []string {
 	return names
 }
 
-func readApp(ctx context.Context, a *App, o *ExternalApp) (Mutation, error) {
+func readApp(ctx context.Context, a *App, o *ExternalApp, scheduled bool) (Mutation, error) {
 	var running *bool
 	d, err := a.FindExternalApp(o.name)
-	if err == nil && (a.keptOpen(o) || o.streamsNeed()) && len(a.heldBy(o.name)) == 0 && a.appScriptsTrusted(d) == nil {
+	if err == nil && (!scheduled || o.watched(a)) && a.appScriptsTrusted(d) == nil {
 		r, err := o.checks.Check(ctx, d)
 		if err != nil {
 			return nil, err

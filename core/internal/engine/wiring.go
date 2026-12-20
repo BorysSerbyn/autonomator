@@ -12,7 +12,7 @@ func init() {
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
 	requests = []any{&notesAsked{}, &followedAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &setupAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpAsked{}, &gapsAsked{}, &spendAsked{}, &updateAsked{},
-		&ranRun{}, &ranEnded{}, &dismissedGaps{}, &gapsCameDue{}, &caughtUp{}, &gapsDropped{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &notificationsDropped{}, &appClosed{}, &appOpenFailed{}, &appRead{}, &releaseRead{}, &updateRead{}, &acknowledged{}, &permissionRequested{}, &permissionAsked{}, &catchUpRequested{}, &wokeUp{}, &pausedPastRate{}, &dismissedStreamError{},
+		&ranRun{}, &ranEnded{}, &dismissedGaps{}, &gapsCameDue{}, &caughtUp{}, &gapsDropped{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &notificationsDropped{}, &appClosed{}, &appRead{}, &releaseRead{}, &updateRead{}, &acknowledged{}, &permissionRequested{}, &permissionAsked{}, &catchUpRequested{}, &wokeUp{}, &pausedPastRate{}, &dismissedStreamError{},
 		&stopAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginAppsAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &toolsAct{}, &acknowledgeAct{}, &usageAct{}}
 	toolsByDaemon = askTools
 	alwaysHeld = []func(g *graph, d definitions){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdPlugins, (*graph).holdRemotes, (*graph).holdReporters, (*graph).holdSensors}

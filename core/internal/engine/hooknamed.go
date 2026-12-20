@@ -31,14 +31,14 @@ func (g *graph) hook(name string) *Hook {
 
 func (g *graph) ownHooks() []*Hook {
 	var out []*Hook
-	for _, n := range allKept[hookOwner](g) {
+	for _, n := range g.hookOwners() {
 		out = append(out, n.ownHooks()...)
 	}
 	return out
 }
 
 func (g *graph) ownerOf(h *Hook) hookOwner {
-	for _, n := range allKept[hookOwner](g) {
+	for _, n := range g.hookOwners() {
 		if slices.Contains(n.ownHooks(), h) {
 			return n
 		}
@@ -62,6 +62,11 @@ func (g *graph) allHooks() []*Hook {
 	for _, n := range allKept[statustree.Node](g) {
 		out = append(out, hooksOf(n)...)
 	}
+	for _, n := range allKept[bringsComponents](g) {
+		for _, c := range n.components() {
+			out = append(out, c.ownHooks()...)
+		}
+	}
 	return out
 }
 
@@ -69,6 +74,14 @@ func (g *graph) hooksNamed() map[string]*Hook {
 	out := map[string]*Hook{}
 	for _, h := range g.allHooks() {
 		out[h.Name] = h
+	}
+	return out
+}
+
+func (g *graph) hookOwners() []hookOwner {
+	out := allKept[hookOwner](g)
+	for _, n := range allKept[bringsComponents](g) {
+		out = append(out, n.components()...)
 	}
 	return out
 }

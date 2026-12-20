@@ -46,7 +46,7 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 func (p *pipeline) tick(ctx context.Context, ps *pass) {
 	g := p.a.graph
 	clocked := slices.Clone(ps.clocked)
-	for _, o := range allKept[hookOwner](g) {
+	for _, o := range g.hookOwners() {
 		for _, h := range o.ownHooks() {
 			if t := h.Trigger(); t.schedule() != "" {
 				clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: t.occurrences(deliveryTo(o)), On: true, Parallel: true})
@@ -156,7 +156,7 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 }
 
 func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
-	for _, o := range allKept[hookOwner](p.a.graph) {
+	for _, o := range p.a.graph.hookOwners() {
 		for _, h := range o.ownHooks() {
 			reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
 			if len(reaching) > 0 {
@@ -197,7 +197,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 			askedBy(d).answer(nil, err)
 			return err
 		}
-		return g.letThrough(ctx, n, d)
+		return g.letThrough(ctx, p.takeTurn, n, d)
 	}
 	recorded, err := g.runOwn(ctx, owner, h, d)
 	if recorded {

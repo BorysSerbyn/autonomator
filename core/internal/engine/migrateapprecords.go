@@ -1,13 +1,11 @@
 package engine
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -28,15 +26,6 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 		}
 		n := keep(g, newExternalApp(e.Name()))
 		n.closed.CompareAndSwap(nil, &closedApp{WasRunning: string(raw) == "was running"})
-		failed := filepath.Join(dir, e.Name(), "reopen-failed")
-		if info, err := os.Stat(failed); err == nil {
-			text, _ := os.ReadFile(failed)
-			var why said.Text
-			if json.Unmarshal(text, &why) != nil || why.IsZero() {
-				why = said.T(string(text))
-			}
-			n.openFailed.CompareAndSwap(nil, &openFailure{Why: why, At: info.ModTime()})
-		}
 	}
 	if err := g.save(); err != nil {
 		return err

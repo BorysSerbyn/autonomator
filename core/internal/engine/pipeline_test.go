@@ -228,20 +228,24 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 }
 
 func TestWaitingForItsTurnAtShutdownIsMissed(t *testing.T) {
+	FastPolls(t)
 	a := testApp(t)
 	photosApp(t, a)
-	x := trustedProgram(t, a, "standup", "needs: [photos]\n", "true\n")
-	release, err := a.claimsOn("photos").Hold("backup")
-	if err != nil {
+	trustedProgram(t, a, "standup", "needs: [photos]\n", "true\n")
+	ctx, stop := context.WithCancel(context.Background())
+	stopped := make(chan error, 1)
+	go func() { stopped <- a.Daemon(ctx) }()
+	waitUntil(t, "the daemon's first pass", func() bool { return statusHook(a, "standup") != nil })
+	if err := a.graph.loop.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
-	defer release()
-	was := turnPoll
-	turnPoll = time.Millisecond
-	t.Cleanup(func() { turnPoll = was })
-	ctx, stop := context.WithCancel(context.Background())
-	time.AfterFunc(20*time.Millisecond, stop)
-	if _, err := a.Run(ctx, x, RunOptions{Occurrence: occurrence.At("standup", occurrence.OnEvent, time.Now())}); err == nil {
+	ran := byDaemon(a, "standup", false)
+	waitUntil(t, "standup waiting for its turn", func() bool { r := lastRunOf(a, "standup"); return r != nil && r.Outcome == runstatus.OutcomeQueued })
+	stop()
+	if err := <-stopped; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-ran; err == nil {
 		t.Fatal("it ran")
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})

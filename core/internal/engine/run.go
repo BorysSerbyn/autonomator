@@ -83,12 +83,13 @@ func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult,
 		return nil, err
 	}
 	ask := newRunAsk(ctx, o.DryRun, o.Extra, o.Log)
-	_ = a.graph.letThrough(ctx, n, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Run: ask})
+	_ = a.graph.letThrough(ctx, nil, n, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Run: ask})
 	return ask.wait(context.Background())
 }
 
 type automationRun struct {
 	g        *graph
+	turns    turns
 	n        *automation
 	x        *Automation
 	c        RunConfig
@@ -104,7 +105,7 @@ type automationRun struct {
 	res      *RunResult
 }
 
-func (g *graph) letThrough(ctx context.Context, n *automation, d dispatch.Due) error {
+func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d dispatch.Due) error {
 	ask := askedBy(d)
 	act := n.action.Load()
 	if act == nil {
@@ -112,7 +113,7 @@ func (g *graph) letThrough(ctx context.Context, n *automation, d dispatch.Due) e
 		ask.answer(nil, err)
 		return err
 	}
-	r := &automationRun{g: g, n: n, x: act.x, c: act.c, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
+	r := &automationRun{g: g, turns: turns, n: n, x: act.x, c: act.c, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
 	if ask != nil {
 		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
 	}
@@ -151,7 +152,15 @@ func (r *automationRun) run(ctx context.Context) error {
 		return r.refused(err)
 	}
 	r.entry.Folder, r.entry.Extra = r.c.WorkFolder, r.extra
-	release, err := takeTurn(ctx, r.g.app, r.x, r.dryRun, func(reason string) {
+	var action []edge
+	if def := r.n.def.Load(); def != nil {
+		action = def.action
+	}
+	c, err := claimFor(needsOf(action), r.x.Name(), !r.dryRun)
+	if err != nil {
+		return r.ended(ctx, called, err)
+	}
+	release, err := r.takeTurn(ctx, c, func(reason string) {
 		if r.queuedAt == nil {
 			r.queuedAt = &called
 		}
