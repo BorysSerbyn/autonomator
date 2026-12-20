@@ -22,6 +22,12 @@ $env:LOCALAPPDATA = Join-Path $home_ 'AppData\Local'
 $env:AUTONO_INSTALL_FILES_ONLY = '1'
 Remove-Item Env:\INSTALL_DIR -ErrorAction SilentlyContinue
 
+function Daemon-Up {
+    $ErrorActionPreference = 'Continue'
+    & $cli setup --json 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+}
+
 function Run-Installer([string[]]$installArgs) {
     $ErrorActionPreference = 'Continue'
     $out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer @installArgs 2>&1 |
@@ -58,17 +64,17 @@ try {
     if (-not (Test-Path -LiteralPath $paths.templates)) { Fail "no templates folder at $($paths.templates)" }
     & $cli templates list --all | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail 'templates list failed' }
-    & $cli settings set history.retention-days 30 | Out-Null
-    if ($LASTEXITCODE -ne 0) { Fail 'settings set failed' }
     $status = & $cli login-items status --json | Out-String | ConvertFrom-Json
     if ($status.installed) { Fail 'a files-only install wrote login items' }
 
     Write-Output '--- install over a running copy (an update)'
     $oldNames = 'automator-start.exe', 'automator-tray.exe', 'automator-windows.exe'
     foreach ($old in $oldNames) { Copy-Item -LiteralPath $cli -Destination (Join-Path $app "bin\$old") }
-    $running =Start-Process -FilePath $cli -ArgumentList 'daemon' -PassThru -WindowStyle Hidden
-    Start-Sleep -Seconds 2
+    $running = Start-Process -FilePath $cli -ArgumentList 'daemon' -PassThru -WindowStyle Hidden
+    for ($i = 0; $i -lt 50 -and -not (Daemon-Up); $i++) { Start-Sleep -Milliseconds 200 }
     if ($running.HasExited) { Fail "a daemon to update over didn't keep running (exit $($running.ExitCode))" }
+    & $cli settings set history.retention-days 30 | Out-Null
+    if ($LASTEXITCODE -ne 0) { Fail 'settings set failed with the daemon running' }
     $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
     if (-not $r.ok) { Fail "installing over a running copy failed: $($r.out)" }
     if (-not (Get-ChildItem -LiteralPath (Join-Path $app 'bin') -Filter "$command.exe.old-*")) { Fail 'the running CLI wasn''t put aside' }
