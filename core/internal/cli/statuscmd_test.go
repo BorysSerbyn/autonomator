@@ -15,6 +15,7 @@ import (
 func TestWithoutTheDaemonCommandsSaySoAndDoNothingElse(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.StopDaemon(cfg)
 	if out := mustCLI(t, cfg, "status"); !strings.Contains(out, "✗ the daemon isn't running") || strings.Count(out, "✗") != 1 {
 		t.Fatalf("status: %q", out)
 	}
@@ -36,9 +37,9 @@ func TestWithoutTheDaemonCommandsSaySoAndDoNothingElse(t *testing.T) {
 func TestStatusOfOneThingAtEachDetail(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
 	enginetest.AddProgram(t, a, "notes", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", false)
-	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "automations", "resume", "backup")
 	mustCLI(t, cfg, "automations", "resume", "notes")
 	whole := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all")
@@ -72,10 +73,10 @@ func onIcon(p runstatus.Point, n *runstatus.Drawn, size float64) bool {
 func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
-	enginetest.Daemon(t, cfg)
 	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "component", "--show", "kindless")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {

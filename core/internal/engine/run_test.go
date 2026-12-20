@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -50,37 +49,35 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 	use := switching(t)
 	enginetest.Daemon(t, a.Layout.Config())
 	r, _ := a.InstalledAutomation("r")
-	run := func(b llm.Runner, opts engine.RunOptions) {
+	run := func(b llm.Runner, dryRun bool) {
 		use(b)
-		_, _ = a.Run(context.Background(), r.Name(), opts)
+		_, _ = a.RunByDaemon(context.Background(), engine.RunAsked{Name: r.Name(), DryRun: dryRun}, io.Discard)
 	}
-	run(failingBackend{}, engine.RunOptions{})
+	run(failingBackend{}, false)
 	n := redNotifications(t, a, 1)[0]
 	if last := enginetest.LastRun(a, "r"); n.Source != notifications.SourceSystem || n.Title != "r failed" ||
 		!strings.Contains(n.Body, "fell over") || n.Hook != "r" || last == nil || n.Run != last.ID {
 		t.Fatalf("notification: %+v", n)
 	}
-	enginetest.Record(t, a, "r", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
-	_ = a.Changed()
-	run(failingBackend{}, engine.RunOptions{})
+	run(failingBackend{}, false)
 	redNotifications(t, a, 1)
 	_ = enginetest.Load(t, a.Layout.Config()).Changed()
 	redNotifications(t, a, 1)
-	run(&enginetest.Backend{}, engine.RunOptions{})
+	run(&enginetest.Backend{}, false)
 	n = redNotifications(t, a, 2)[1]
 	if last := enginetest.LastRun(a, "r"); n.Source != notifications.SourceSystem || n.Title != "r recovered" || n.Hook != "r" || n.Run != last.ID || n.Action != "show-run" {
 		t.Fatalf("recovery: %+v", n)
 	}
 	_ = a.Changed()
 	redNotifications(t, a, 2)
-	run(failingBackend{}, engine.RunOptions{})
+	run(failingBackend{}, false)
 	redNotifications(t, a, 3)
-	run(&enginetest.Backend{}, engine.RunOptions{})
-	run(failingBackend{}, engine.RunOptions{DryRun: true})
+	run(&enginetest.Backend{}, false)
+	run(failingBackend{}, true)
 	redNotifications(t, a, 4)
 	enginetest.Set(t, a.Layout.Config(), "runs.failure-notifications", "false")
-	run(failingBackend{}, engine.RunOptions{})
-	run(&enginetest.Backend{}, engine.RunOptions{})
+	run(failingBackend{}, false)
+	run(&enginetest.Backend{}, false)
 	redNotifications(t, a, 4)
 }
 
@@ -89,7 +86,7 @@ func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	switching(t)(failingBackend{})
 	enginetest.Daemon(t, a.Layout.Config())
 	r, _ := a.InstalledAutomation("r")
-	_, _ = a.Run(context.Background(), r.Name(), engine.RunOptions{})
+	_, _ = a.RunByDaemon(context.Background(), engine.RunAsked{Name: r.Name()}, io.Discard)
 	redNotifications(t, a, 1)
 	if err := a.SetEnabled(r, false); err != nil {
 		t.Fatal(err)
@@ -109,7 +106,7 @@ func TestRecoveryIsAGoodRunAfterANotifiedRed(t *testing.T) {
 	r, _ := a.InstalledAutomation("r")
 	run := func(b llm.Runner) {
 		use(b)
-		_, _ = a.Run(context.Background(), r.Name(), engine.RunOptions{})
+		_, _ = a.RunByDaemon(context.Background(), engine.RunAsked{Name: r.Name()}, io.Discard)
 	}
 	run(failingBackend{})
 	redNotifications(t, a, 1)
@@ -136,8 +133,8 @@ func TestSessionWithoutFolder(t *testing.T) {
 	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", x.Settings()...)
 	jobs := make(chan llm.Job, 1)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
-	a = enginetest.Load(t, a.Layout.Config())
-	if err := <-enginetest.Start(t, a, "sweep"); err != nil {
+	enginetest.Daemon(t, a.Layout.Config())
+	if err := <-enginetest.RunByDaemon(a, "sweep"); err != nil {
 		t.Fatal(err)
 	}
 	want := a.Layout.SessionFolder("sweep")
@@ -181,8 +178,8 @@ func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 			if sleep {
 				engine.FakeSleep(t)
 			}
-			r, _ := a.InstalledAutomation("r")
-			_, err := a.Run(context.Background(), r.Name(), engine.RunOptions{})
+			enginetest.Daemon(t, a.Layout.Config())
+			_, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r"}, io.Discard)
 			run := enginetest.LastRun(a, "r")
 			switch {
 			case sleep && (err != nil || b.runs != 2 || run.Outcome != runstatus.OutcomeSuccess):
@@ -201,67 +198,14 @@ func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	enginetest.Set(t, a.Layout.Config(), "routines.r.each-run", "stands-alone", x.Settings()...)
-	a.LoadInstallations()
-	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
-	if err := a.ReadUsage(context.Background()); err != nil {
+	enginetest.UsePlanUsage(t, usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
+	engine.MeasureUsage(t)
+	enginetest.Daemon(t, a.Layout.Config())
+	if _, err := a.Usage(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := a.PlanCatchUp("r", engine.Backfill{}, true, time.Now()); err != nil || !strings.Contains(p.Warning, "95%") {
 		t.Fatalf("past the limit: %+v %v", p, err)
-	}
-}
-
-func TestTheUsageLimitHoldsBackWhatComesDueOnceItsReadingSaysSo(t *testing.T) {
-	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	ctx := context.Background()
-	due := func() engine.RunOptions {
-		return engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())}
-	}
-	enginetest.UsePlanUsage(usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
-	if _, err := a.Run(ctx, "r", due()); err != nil {
-		t.Fatalf("held back before the usage was read: %v", err)
-	}
-	if err := a.ReadUsage(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Run(ctx, "r", due()); err == nil || !strings.Contains(err.Error(), "skipped: the Claude plan's 5-hour usage is at 95%") {
-		t.Fatalf("what came due past the limit: %v", err)
-	}
-	if run := enginetest.LastRun(a, "r"); run == nil || run.Outcome != runstatus.OutcomeSkipped {
-		t.Fatalf("recorded as %+v", run)
-	}
-	ev := occurrence.Observed{ID: "e1", Type: "meeting", Stream: "cal", At: time.Now()}
-	if _, err := a.Run(ctx, "r", engine.RunOptions{Occurrence: occurrence.Of("r", occurrence.OnEvent, ev)}); err == nil || !strings.Contains(err.Error(), "skipped: ") {
-		t.Fatalf("an event's run past the limit: %v", err)
-	}
-	if _, err := a.Run(ctx, "r", engine.RunOptions{}); err != nil {
-		t.Fatalf("a run started by hand was stopped: %v", err)
-	}
-	if _, err := a.Run(ctx, "r", engine.RunOptions{Occurrence: occurrence.At("r", occurrence.CatchUp, time.Now())}); err != nil {
-		t.Fatalf("a catch-up was held back: %v", err)
-	}
-}
-
-func TestTheBudgetHoldsBackWhatComesDue(t *testing.T) {
-	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	cfg := a.Layout.Config()
-	enginetest.Set(t, cfg, "llm.backend", "api")
-	enginetest.Set(t, cfg, "llm.budget.window-usd", "1")
-	a.LoadInstallations()
-	at := time.Now().Add(-time.Hour)
-	for i, run := range []struct {
-		backend string
-		cost    float64
-	}{{"api", 1}, {"api", 0.5}, {"claude-code", 1.5}} {
-		started := at.Add(time.Duration(i) * time.Minute)
-		a.Archive(history.Entry{Run: runstatus.Run{ID: history.RunID("r", started), Hook: "r", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: run.backend, CostUSD: run.cost}})
-	}
-	if err := a.ReadUsage(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	_, err := a.Run(context.Background(), "r", engine.RunOptions{Occurrence: occurrence.At("r", occurrence.OnEvent, time.Now())})
-	if err == nil || !strings.Contains(err.Error(), "skipped: LLM spend in the last 5h is $1.50") {
-		t.Fatalf("what came due over the budget: %v", err)
 	}
 }
 

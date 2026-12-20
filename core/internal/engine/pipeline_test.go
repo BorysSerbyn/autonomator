@@ -551,6 +551,7 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Reread()
+	told(t, a)
 	failed("m2", now.Add(-time.Hour))
 	if gaps, err := a.Gaps(x.Name(), now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps: %+v %v", gaps, err)

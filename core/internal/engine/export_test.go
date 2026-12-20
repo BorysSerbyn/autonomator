@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func FakeSleep(t interface{ Cleanup(func()) }) {
@@ -42,11 +43,8 @@ func (a *App) RunNow(x *automationInstallation, ev *occurrence.Observed, now tim
 	return runNow(a, x.Definition, ev, now)
 }
 
-func (a *App) ReadUsage(ctx context.Context) error {
-	r, err := a.measuredUsage(ctx, time.Now())
-	if err != nil {
-		return err
-	}
-	n := a.graph.backend()
-	return a.graph.loop.apply(stampedOn(n, &n.usage, r, "", time.Now()))
+func MeasureUsage(t interface{ Cleanup(func()) }) {
+	was := measureUsage
+	measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.measuredUsage(ctx, time.Now()) }
+	t.Cleanup(func() { measureUsage = was })
 }

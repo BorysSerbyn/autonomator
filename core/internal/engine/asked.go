@@ -259,6 +259,15 @@ func (a *App) Usage(ctx context.Context) (usage.Report, error) {
 	return requested[usage.Report](ctx, a, &usageAct{}, io.Discard)
 }
 
+type setupAct struct{}
+
+func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	d.readLocally(ctx, checkingPermissions)
+	return setupOf(d.live)
+}
+
+func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](a, &setupAct{}) }
+
 func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time, unopened map[string]error) {
 	a, since := d.live.app, time.Now()
 	unopened = map[string]error{}

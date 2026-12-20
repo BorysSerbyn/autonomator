@@ -5,8 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -48,9 +46,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		d.keepRefusing(ctx)
 		return nil
 	}
-	if a.graph == nil {
-		a.graph = newGraph()
-	}
+	a.graph = newGraph()
 	live := a.graph.readSaved(a)
 	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
@@ -250,32 +246,4 @@ func (p *pass) add(rd readiness) {
 		}
 	}
 	p.clocked = append(p.clocked, c)
-}
-
-var owned sync.Map
-
-func (a *App) OwnState() {
-	if a.graph != nil {
-		return
-	}
-	if g, ok := owned.Load(a.Layout.Data()); ok {
-		a.graph = g.(*graph)
-		_ = a.graph.reload()
-		return
-	}
-	g := newGraph().readSaved(a)
-	g.loop.rereads, g.loop.afterChange = g.reload, g.runHere
-	_ = g.reload()
-	a.graph = g
-	owned.Store(a.Layout.Data(), g)
-}
-
-func (g *graph) runHere(changed []string, _ bool) func(context.Context) error {
-	if slices.Contains(changed, g.top().Key()) {
-		_ = g.holdAgain()
-	}
-	if slices.Contains(changed, g.keychain().Key()) {
-		_ = g.keychain().keepInLine(g)
-	}
-	return nil
 }

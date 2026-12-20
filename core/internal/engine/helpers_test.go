@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,19 +24,29 @@ func testApp(t testing.TB) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownState(a)
+	return withGraph(a)
+}
+
+func withGraph(a *App) *App {
+	g := newGraph().readSaved(a)
+	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return g.reload() }, (&daemon{live: g}).act)
+	_ = g.reload()
+	a.graph = g
 	return a
 }
 
-func ownState(a *App) {
-	a.OwnState()
-	a.graph.loop.onEachChange(a.graph.runHere, nil, (&daemon{live: a.graph}).act)
+func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
+	if slices.Contains(changed, g.top().Key()) {
+		_ = g.loop.apply(&holding{})
+	}
+	if slices.Contains(changed, g.keychain().Key()) {
+		_ = g.keychain().keepInLine(g)
+	}
+	return nil
 }
 
 func restarted(a *App) {
-	owned.Delete(a.Layout.Data())
-	a.graph = nil
-	ownState(a)
+	withGraph(a)
 }
 
 func sensedNow(a *App, read sense) error {
@@ -181,7 +192,7 @@ func writeFile(t testing.TB, path, src string) {
 }
 
 func storeAdd(a *App, name, path string) (automations.Definition, error) {
-	defer a.Reread()
+	defer func() { _ = a.graph.loop.changed(context.Background()) }()
 	dir := a.Layout.Automations()
 	if err := written(dir, name, path, automations.Parse, automations.Stage, automations.Write); err != nil {
 		return automations.Definition{}, err
@@ -219,8 +230,7 @@ func reloaded(t *testing.T, a *App) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur.OwnState()
-	return cur
+	return withGraph(cur)
 }
 
 func loaded(a *App) *graph {
@@ -230,7 +240,7 @@ func loaded(a *App) *graph {
 
 func told(t testing.TB, a *App) {
 	t.Helper()
-	if err := a.Changed(); err != nil {
+	if err := a.graph.loop.changed(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -250,7 +260,5 @@ func (a *App) reloaded(t *testing.T) *App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.OwnState()
-	loaded(b)
-	return b
+	return withGraph(b)
 }

@@ -169,9 +169,6 @@ var (
 func (a *App) Reread() {
 	a.files.DropAll()
 	secrets.ReadAgain(a.Plugins.Secrets)
-	if a.graph != nil {
-		_ = a.graph.loop.changed(context.Background())
-	}
 }
 
 func (a *App) installed(s Store) ([]Installation, []installation.Broken, error) {

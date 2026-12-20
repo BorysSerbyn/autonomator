@@ -92,6 +92,7 @@ func TestChangesTellTheDaemon(t *testing.T) {
 	cfg := a.Layout.Config()
 	enginetest.AddStream(t, a, "keys", "executable: ./watch\nmode: live\n", "true\n", false)
 	enginetest.AddHook(t, a, "on-key", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n", false)
+	enginetest.StopDaemon(cfg)
 	told := listening(t, a.Layout.DaemonSocket().Path)
 	woken := func() bool { return told() > 0 }
 	for _, args := range [][]string{

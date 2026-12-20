@@ -184,7 +184,9 @@ type settingOut struct {
 func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg, data := a.Layout.Config(), a.Layout.Data()
+	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
+	enginetest.StopDaemon(cfg)
 	exited := func(cmd *exec.Cmd) chan error {
 		done := make(chan error, 1)
 		go func() {

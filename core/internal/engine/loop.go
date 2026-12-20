@@ -84,15 +84,12 @@ func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) e
 
 func (l *loop) changed(ctx context.Context) error {
 	l.mu.Lock()
-	told, rereads := l.told, l.rereads
+	told := l.told
 	l.mu.Unlock()
-	switch {
-	case told != nil:
-		return told(ctx)
-	case rereads != nil:
-		return rereads()
+	if told == nil {
+		return nil
 	}
-	return nil
+	return told(ctx)
 }
 
 func (l *loop) onEachChange(after func(changed []string, same bool) (ran func(context.Context) error), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
