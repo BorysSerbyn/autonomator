@@ -13,6 +13,10 @@ type Shower interface {
 	Shows(t *Tree) runstatus.Status
 }
 
+type Updater interface {
+	Updated() *runstatus.Updated
+}
+
 type Tree struct {
 	now   time.Time
 	asked map[Node][]problem.Problem
@@ -92,6 +96,9 @@ func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
 		shown := t.shows(n)
 		s.Entries, s.Remotes = append(s.Entries, shown.Entries...), append(s.Remotes, shown.Remotes...)
 		s.PendingAcknowledgements += shown.PendingAcknowledgements
+		if u, ok := n.(Updater); ok && s.Updated == nil {
+			s.Updated = u.Updated()
+		}
 		return true
 	})
 	if detail.Nodes() {

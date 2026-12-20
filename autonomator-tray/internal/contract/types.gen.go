@@ -525,6 +525,7 @@ type RunStatus struct {
 	Reasons                 []RunStatusReason `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote `json:"remotes,omitempty"`
 	Nodes                   []RunStatusNode   `json:"nodes,omitempty"`
+	Updated                 *RunStatusUpdated `json:"updated,omitempty"`
 	Graph                   *RunStatusGraph   `json:"graph,omitempty"`
 }
 
@@ -687,6 +688,13 @@ type RunStatusTarget struct {
 	Stream  string `json:"stream,omitempty"`
 	Remote  string `json:"remote,omitempty"`
 	Review  bool   `json:"review,omitempty"`
+}
+
+type RunStatusUpdated struct {
+	Tag       string    `json:"tag"`
+	At        time.Time `json:"at"`
+	Automatic bool      `json:"automatic,omitempty"`
+	Text      string    `json:"text"`
 }
 
 type RunSummary struct {

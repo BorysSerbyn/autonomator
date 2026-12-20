@@ -812,6 +812,34 @@
       ],
       "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
     },
+    "RunStatusUpdated": {
+      "properties": {
+        "tag": {
+          "type": "string",
+          "description": "Tag is the release it installed."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At is when it finished."
+        },
+        "automatic": {
+          "type": "boolean",
+          "description": "Automatic is true for one the daemon started by itself (update.auto)."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says it in words (\"Autonomator updated to 2.1.0\")."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "tag",
+        "at",
+        "text"
+      ]
+    },
     "Said": {
       "properties": {
         "parts": {
@@ -895,6 +923,10 @@
       },
       "type": "array",
       "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose kind isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies or Unmet."
+    },
+    "updated": {
+      "$ref": "#/$defs/RunStatusUpdated",
+      "description": "Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and the inbox tell of."
     },
     "graph": {
       "$ref": "#/$defs/RunStatusGraph",

@@ -77,6 +77,13 @@ type CaughtUp struct {
 	Stopped bool "json:\"stopped,omitempty\" desc:\"Stopped is true for one stopped before it ran all it took (`stop`).\""
 }
 
+type Updated struct {
+	Tag       string    `json:"tag" desc:"Tag is the release it installed."`
+	At        time.Time `json:"at" desc:"At is when it finished."`
+	Automatic bool      `json:"automatic,omitempty" desc:"Automatic is true for one the daemon started by itself (update.auto)."`
+	Text      string    `json:"text" desc:"Text says it in words (\"Autonomator updated to 2.1.0\")."`
+}
+
 type Status struct {
 	SchemaVersion           int        `json:"schemaVersion"`
 	UpdatedAt               time.Time  `json:"updatedAt"`
@@ -91,6 +98,7 @@ type Status struct {
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
 	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose kind isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies or Unmet."`
+	Updated                 *Updated   `json:"updated,omitempty" desc:"Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and the inbox tell of."`
 	Graph                   *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."`
 }
 

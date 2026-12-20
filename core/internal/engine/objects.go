@@ -103,9 +103,6 @@ func keep[T statustree.Node](g *graph, n T) T {
 	if kept, ok := known(g, n); ok {
 		return kept
 	}
-	if r, reacts := statustree.Node(n).(reactsToItsState); reacts {
-		r.reactIn(g)
-	}
 	if b, brings := statustree.Node(n).(bringsComponents); brings {
 		b.bring(g)
 	}

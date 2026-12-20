@@ -2141,6 +2141,17 @@ The keeper hears its app's node, readings included, where the tablet wakes an ac
 - **Claims in order, granted to the oldest first**: a fair queue changes who waits behind whom, for a wait shown in status that needs two routines overlapping
 - **The keeper writing that it opened or closed the app**: an actuator writes no memory; the next reading says it
 
+## Decision: what a node keeps in line outside is an actuator it brings, and a background update is told by a reporter
+State reactors were hooks a node owned beside it, which wrote memory when they had to (`ask for the <permission> permission` wrote `permissionAsked`), failed as an `attention` problem on their node, and were found by a check of their own (`reactsToItsState`). Now each is an actuator the node brings (`bringsComponents`), below it, which comes and goes with it: `install updates`, `connect the MCP server` and `ask for the <permission> permission`, beside `keep <app> open`. An actuator writes no memory. Its failed run is an `error` on it, told once, with a fix when there's one (`mcp connect`, `apps open <app>`), since the outside isn't as memory says. The permission's actuator hears nothing: a request over the socket writes the request, runs the actuator and waits for it, and then writes that the OS was asked, as one of the four things that submit.
+
+`<app> updated to <version>` was written by the update process itself, after it installed, into an inbox it reached through the daemon it was replacing. Now the update writes in its progress that it ran in the background, and whether by itself; the update node takes in one that installed as `read the update` reads it, keeps when it did in `state.json` so it's taken in once, and shows it in the status as `updated`. The reporter `tell of updates` tells it once, as `tell how catch-ups ended` tells a catch-up.
+
+### Rejected
+- **The permission's actuator hearing its node, and asking when a request isn't yet asked**: every check of the permission would wake it, and only writing "asked" stops it asking again, which an actuator can't do
+- **The change events typed by the mutation that made them, so the permission's actuator hears only requests**: a second kind of event on every node's stream, for one actuator that a request over the socket can run itself
+- **Telling of an update when its progress first reads installed**: a daemon started again reads it again, and one that starts after the update finished never sees it change
+- **Actuators keeping their node's severity (`attention`)**: a component's problems aren't told, and the outside not being as memory says is what a red is for
+
 ## Decision: what an earlier version left is migrated once, in one place
 Someone may update from any earlier version, so an update never breaks what it finds: former folders, file names, keys in files and records, settings, enum values and secrets' names. Each such change is a migration (`engine/migrate*.go`) that converts what it finds to the current shape once, when the app or its settings load, and the rest of the code knows only current names and shapes. `<data>/migrated` counts the migrations done, so a load where all have run costs one read; each is idempotent, and the count is written only once every pending one worked, so a failure (an app whose running script's name is taken) is tried again on the next load and logged by the daemon at its start, while commands stay quiet. A file a migration rewrites keeps the trust and template install record it had: what was trusted (its record approving the former file) is trusted again as it is now, and an install that matched its template still does. A stream's secrets move to their current keys in the keychain, so nobody signs in again.
 
@@ -2827,6 +2838,8 @@ What the daemon found of each permission was a file, `permissions.json`, written
 
 Since "a hook the app owns is a gatherer or a reactor, and a state reactor hears its node's state", a request is written onto the permission as state, and the permission's state reactor hears it and asks the OS, once per request; a newer request replaces one still open, so asking again after dismissing a prompt asks again. Following the permission is reading it, so it's the gatherer's: the app's own stream `follow permission requests` prints at once after the OS was asked and every 2 seconds while the follow lasts, and `check permissions` hears it. A request answers with a check that began after the OS was asked, never one that was already under way.
 
+Since "what a node keeps in line outside is an actuator it brings, and a background update is told by a reporter", the request over the socket runs the permission's actuator itself, and writes that the OS was asked once it has.
+
 ### Rejected
 - **A request while one is open joining it**: the follow lasts 3 minutes, so a prompt dismissed and asked for again showed nothing, while the reply said it asked
 - **The reactor following the permission in its run**: a reactor writing the gatherer's reading, and a run minutes long during which a new request waited
@@ -3131,6 +3144,8 @@ An automatic update that failed said so in a notification, which I may never see
 
 Since "a hook the app owns is a gatherer or a reactor, and a state reactor hears its node's state", what `read the update` reads is the update node's state (`update`), and that node judges it, a failed update in place of `install updates`'s failed run.
 
+Since "what a node keeps in line outside is an actuator it brings, and a background update is told by a reporter", `install updates` is an actuator below the update node, and its failed run an `error` on it.
+
 ## Decision: a plugin's tools are its state, and an automation judges its allowlist by them
 What a plugin offers was found out only by commands, each connecting in its own process: `plugins check` ran `plugins add`'s trial again, and `automations check` connected every server a prompt uses to match its allowlist. Neither was in the status, so a server whose update dropped a tool, or one whose tools broke, stayed green until a run failed. Now `check MCP servers` keeps the tools each plugin listed on its node, and the plugin judges them as the trial does (one listed twice, a bad input schema, none at all, a plugin folder's tool without annotations): an `error` on it. After each check, a gatherer of its own, `read the tools servers offer`, gives every prompt what its servers offered (its own part of each automation, as each gatherer writes only its own), and the prompt judges its own allowlist against it once every server's tools are read: a tool none offers or two offer, or one in `outcome.writes` that's read-only, is an `error` on it that doesn't stop it running, since the run itself is what fails, and a server may offer the tool again by then. `plugins check`, `automations check`, `automations create|update` and `trust --check` ask the daemon to read the servers they name now, opening their apps first as connecting always did, and match against what it read: one judge of a server's tools. A plugin that needs an app is read only while its apps are running, as last read, so the gatherer never opens them.
 
@@ -3346,6 +3361,8 @@ The app's chores were nodes of their own (`chore:keep apps open`) that owned a t
 - **A reactor confirming what it did by writing its node's reading**: two writers of one reading, the reactor's copying what the gatherer read before it acted, so it could undo a newer reading
 
 Since replaced by "every hook the app owns belongs to a component, and only the loop writes": the gatherers are sensors and the status reactors reporters. State reactors stay hooks on their nodes until they become actuators. `catch up <name>` is gone since "the dispatcher lets a run through on facts": a catch-up is the dispatcher's.
+
+Since "what a node keeps in line outside is an actuator it brings, and a background update is told by a reporter", there are no state reactors: what kept a node's state outside is an actuator the node brings, below it, which writes no memory.
 
 ## Decision: a reading that changes nothing costs nothing
 Every gatherer's reading is a state change, so its node's reactor hears it, and each was judged and planned after, and `state.json` worked out again: `check the apps` alone is one per kept app every 30 seconds, where a reading in memory had cost nothing. With 30 apps kept open, an idle daemon took about 40% more CPU than one whose readings were in memory. Now a reading answers whether it finds what its node already holds (`unchanged`); one that does is applied, and its node's state reactor still hears it, but it isn't saved, judged or planned after. A hook's run that records nothing (a reactor with nothing to do) doesn't wake the daemon's loop either. So the loop still plans only after a change, and that idle daemon costs what it did before readings were state changes.
