@@ -52,7 +52,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		a.graph = newGraph()
 	}
 	live := a.graph.readSaved(a)
-	defer live.mcpEndpoint().serve(ctx, serve)()
+	defer live.serveMCP(ctx, serve)()
 	if err := load(live); err != nil {
 		logf("loading what's installed: %v", err)
 	}
