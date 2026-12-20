@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
@@ -28,6 +28,7 @@ type readiness struct {
 	Tools  []mcp.Tool
 
 	node      *automation
+	def       *automationDef
 	tree      *statustree.Tree
 	found     []problem.Problem
 	untrusted []problem.Problem
@@ -43,7 +44,7 @@ func (rd readiness) Err() error {
 	return nil
 }
 
-func (rd readiness) broken() bool { return rd.node.def.Load().broken != nil }
+func (rd readiness) broken() bool { return rd.def.broken != nil }
 
 func (rd readiness) runs() bool { return len(rd.untrusted) == 0 && len(rd.blocked) == 0 }
 
@@ -69,8 +70,8 @@ func (g *graph) assess(name string) (readiness, error) {
 func (g *graph) assessed() []readiness {
 	var out []readiness
 	for _, n := range installed[*automation](g) {
-		if n.def.Load() != nil {
-			out = append(out, n.assess())
+		if def := n.def(); def != nil {
+			out = append(out, n.assessOf(def, statustree.NewTree(time.Now())))
 		}
 	}
 	return out
@@ -79,13 +80,21 @@ func (g *graph) assessed() []readiness {
 func (n *automation) assess() readiness { return n.assessIn(statustree.NewTree(time.Now())) }
 
 func (n *automation) assessIn(t *statustree.Tree) readiness {
-	def := n.def.Load()
-	rd := readiness{node: n, tree: t, Config: def.config}
-	rd.Config.Enabled = n.enabled()
-	own := n.ownProblems()
-	rd.found = append(slices.Clone(own), t.ProblemsBelow(n.Below()...)...)
+	def := n.def()
+	if def == nil {
+		def = &automationDef{}
+	}
+	return n.assessOf(def, t)
+}
+
+func (n *automation) assessOf(def *automationDef, t *statustree.Tree) readiness {
+	rd := readiness{node: n, def: def, tree: t, Config: def.config}
+	rd.Config.Enabled = n.enabledBy(def)
+	own := n.problemsOf(def)
+	below := below(n.edgesOf(def))
+	rd.found = append(slices.Clone(own), t.ProblemsBelow(below...)...)
 	var on problem.Thing = n
-	if x := def.x(); x != nil {
+	if x := def.automation; x != nil {
 		on = x
 	}
 	for i := range rd.found {
@@ -101,7 +110,7 @@ func (n *automation) assessIn(t *statustree.Tree) readiness {
 		}
 	}
 	rd.untrusted = append(rd.untrusted, untrustedIn(needsBelow(n))...)
-	for _, p := range t.Unmet(n.Below()) {
+	for _, p := range t.Unmet(below) {
 		named := func(s problem.Problem) bool { return s.On == p.On }
 		if p.On.(Dependency).outcome() == "" && !slices.ContainsFunc(rd.untrusted, named) && !slices.ContainsFunc(rd.blocked, named) {
 			rd.blocked = append(rd.blocked, p)
@@ -110,74 +119,72 @@ func (n *automation) assessIn(t *statustree.Tree) readiness {
 	return rd
 }
 
-func (d *automationDef) x() *Automation {
-	if d.listed.x == nil {
+func (n *automation) def() *automationDef {
+	if n.g == nil {
 		return nil
 	}
-	return d.listed.x.(*Automation)
+	a := n.g.app
+	found, p := n.loaded()
+	switch {
+	case p != nil && !Hooks.Exists(a, n.name):
+		return nil
+	case p != nil:
+		return &automationDef{section: automations.Scheduled.Section, broken: &problem.Problem{
+			What: said.T(n.name+" ", p.What), Severity: problem.Error,
+			Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", n.name), "`")}}
+	}
+	x := found.(*Automation)
+	def := &automationDef{automation: x, section: x.Section()}
+	var err error
+	if def.config, err = a.RunConfig(x); err != nil {
+		def.broken = &problem.Problem{On: x, What: said.TextOf(err), Severity: problem.Error}
+		return def
+	}
+	return def
 }
 
-func (n *automation) define(g *graph) {
-	a := g.app
-	l := n.listed.Load()
-	switch {
-	case l == nil:
-		return
-	case l.broken != nil:
-		n.link(nil)
-		n.def.Store(&automationDef{listed: l, section: read.BrokenHooks.Section, broken: &problem.Problem{
-			What: said.T(l.broken.Name+" doesn't load: ", said.TextOf(l.broken.Err)), Severity: problem.Error,
-			Fix: said.T("fix the file, or `", said.Cmd(Hooks.Name(), "delete", l.broken.Name), "`")}})
-		return
-	}
-	x := l.x.(*Automation)
-	def := &automationDef{listed: l, section: x.Section()}
-	var err error
-	def.config, err = a.RunConfig(x)
-	n.link(g.nodes(x.dependencies(a)))
-	if err != nil {
-		def.broken = &problem.Problem{On: x, What: said.TextOf(err), Severity: problem.Error}
-	} else {
-		def.action = g.nodes(x.action.dependencies(a))
-		def.checks = x.problems(a, needsOf(def.action), def.config)
-		var unkept *problem.Problem
-		if def.pingID, unkept = a.pingID(x); unkept != nil {
-			def.checks = append(def.checks, *unkept)
-		}
-		n.swap(a, x, def.config)
-	}
-	n.def.Store(def)
+func (n *automation) action(def *automationDef) []edge {
+	return n.g.lookup(def.automation.action.dependencies(n.g.app))
 }
+
+func (n *automation) checks(def *automationDef) []problem.Problem {
+	x := def.automation
+	out := x.problems(n.g.app, needsOf(n.action(def)), def.config)
+	if kept := n.ping.Load(); kept != nil && kept.unkept != nil && onPings(x.On) {
+		out = append(out, *kept.unkept)
+	}
+	return out
+}
+
+func (n *automation) edges() []edge { return n.edgesOf(n.def()) }
+
+func (n *automation) edgesOf(def *automationDef) []edge {
+	if def == nil || def.automation == nil {
+		return nil
+	}
+	return n.g.lookup(def.automation.dependencies(n.g.app))
+}
+
+func (n *automation) Below() []statustree.Node { return below(n.edges()) }
 
 type automation struct {
 	Installed
-	listed         atomic.Pointer[listing]
 	pausedPastRate atomic.Pointer[said.Text]
-	def            atomic.Pointer[automationDef]
-	links
-	hook     *Hook
-	gaps     gaps.Log
-	caughtUp atomic.Pointer[runstatus.CaughtUp]
-	action   atomic.Pointer[automationAction]
-	heard    atomic.Pointer[clock.Marks]
-	offered  atomic.Pointer[offeredTools]
-	clock    *atomic.Pointer[clock.State]
-	inbox    *inbox
-}
-
-type listing struct {
-	x      Installation
-	broken *installation.Broken
+	hook           *Hook
+	gaps           gaps.Log
+	caughtUp       atomic.Pointer[runstatus.CaughtUp]
+	heard          atomic.Pointer[clock.Marks]
+	ping           atomic.Pointer[pingKept]
+	offered        atomic.Pointer[offeredTools]
+	clock          *atomic.Pointer[clock.State]
+	inbox          *inbox
 }
 
 type automationDef struct {
-	listed  *listing
-	section string
-	config  RunConfig
-	broken  *problem.Problem
-	checks  []problem.Problem
-	action  []edge
-	pingID  string
+	automation *Automation
+	section    string
+	config     RunConfig
+	broken     *problem.Problem
 }
 
 func (g *graph) newAutomation(name string) *automation {
@@ -189,13 +196,32 @@ func (g *graph) newAutomation(name string) *automation {
 	if err != nil {
 		logf("%s: its gaps can't all be read: %v", name, err)
 	}
-	return &automation{Installed: Installed{store: Hooks, name: name}, hook: &Hook{Name: name, runs: runs}, gaps: open, clock: &g.clock().state, inbox: g.inbox()}
+	n := &automation{Installed: Installed{store: Hooks, name: name}, gaps: open, clock: &g.clock().state, inbox: g.inbox()}
+	n.hook = &Hook{Name: name, trigger: n.trigger, runs: runs, act: func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
+		return carryOut(ctx, g.app, d, submit)
+	}}
+	return n
+}
+
+func (n *automation) trigger() Trigger {
+	if act := n.act(); act != nil {
+		return triggerOf(act.x, act.c)
+	}
+	return Trigger{}
+}
+
+func (n *automation) act() *automationAction {
+	def := n.def()
+	if def == nil || def.broken != nil {
+		return nil
+	}
+	return &automationAction{n: n, x: def.automation, c: def.config}
 }
 
 func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
 
 func (n *automation) lateStart(now time.Time) (time.Time, bool) {
-	def, st := n.def.Load(), n.clock.Load()
+	def, st := n.def(), n.clock.Load()
 	var ticked *time.Time
 	if st != nil {
 		ticked = st.Ticked
@@ -223,16 +249,9 @@ func triggerOf(x *Automation, c RunConfig) Trigger {
 	return Trigger{}
 }
 
-func (n *automation) swap(a *App, x *Automation, c RunConfig) {
-	act := &automationAction{n: n, x: x, c: c}
-	n.action.Store(act)
-	n.hook.swap(triggerOf(x, c), func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
-		return carryOut(ctx, a, d, submit)
-	})
-}
+func (n *automation) ownProblems() []problem.Problem { return n.problemsOf(n.def()) }
 
-func (n *automation) ownProblems() []problem.Problem {
-	def := n.def.Load()
+func (n *automation) problemsOf(def *automationDef) []problem.Problem {
 	if def == nil {
 		return nil
 	}
@@ -241,14 +260,15 @@ func (n *automation) ownProblems() []problem.Problem {
 	}
 	var out []problem.Problem
 	if p := n.review().Problem; p != nil {
-		p.On, p.What, p.Setup, p.Opens = def.x(), said.T(n.name+" ", p.What), true, runstatus.Target{Hook: n.name, Section: def.section}.Aimed("")
+		p.On, p.What, p.Setup, p.Opens = def.automation, said.T(n.name+" ", p.What), true, runstatus.Target{Hook: n.name, Section: def.section}.Aimed("")
 		out = append(out, *p)
 	}
-	return append(out, def.checks...)
+	return append(out, n.checks(def)...)
 }
 
-func (n *automation) enabled() bool {
-	def := n.def.Load()
+func (n *automation) enabled() bool { return n.enabledBy(n.def()) }
+
+func (n *automation) enabledBy(def *automationDef) bool {
 	return def != nil && (def.broken != nil || def.config.Enabled) && n.pausedPastRate.Load() == nil
 }
 
@@ -298,7 +318,7 @@ func (n *automation) Key() string { return automationKey + n.name }
 
 func (n *automation) Target() runstatus.Target {
 	t, e := runstatus.Target{Hook: n.name}, n.entry()
-	if def := n.def.Load(); def != nil {
+	if def := n.def(); def != nil {
 		t.Section = def.section
 	}
 	if _, run := runTrouble(n.name, e.LastRun, time.Now()); run != "" {
@@ -373,14 +393,14 @@ func (rd *readiness) Check(ctx context.Context, a *App, x *Automation) {
 }
 
 func (rd readiness) entry(now time.Time) runstatus.Entry {
-	n, def := rd.node, rd.node.def.Load()
+	n, def := rd.node, rd.def
 	e := runstatus.Entry{Name: n.name, Shown: runstatus.Shown{Section: def.section}, Enabled: n.enabled(), Ran: n.runs()}
 	standing := n.standing()
 	for i := range standing {
 		standing[i].On = n
 	}
 	e.Problems = reasonsWithUntrusted(append(slices.Clone(rd.found), standing...), rd.untrusted)
-	if x := def.x(); x != nil && x.On != nil {
+	if x := def.automation; x != nil && x.On != nil {
 		e.Stream = x.On.Stream
 	}
 	if _, given := rd.given(); given {
@@ -477,7 +497,7 @@ func (g *graph) mark(name string, m clock.Marks) error {
 }
 
 func (n *automation) standsAlone() (RunConfig, bool) {
-	def := n.def.Load()
+	def := n.def()
 	if def == nil || def.broken != nil {
 		return RunConfig{}, false
 	}
@@ -500,7 +520,7 @@ func (n *automation) openGaps(now time.Time) []runstatus.Gap {
 }
 
 func (n *automation) staleGaps(now time.Time) ([]string, error) {
-	def := n.def.Load()
+	def := n.def()
 	if def == nil || def.broken != nil {
 		return nil, nil
 	}

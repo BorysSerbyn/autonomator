@@ -14,12 +14,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
@@ -227,7 +227,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	if err := os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, store.ProgramFile)
+	path := filepath.Join(src, automations.ProgramFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	return w
 }
 
-func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) hooks.Definition {
+func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) automations.Definition {
 	t.Helper()
 	src := t.TempDir()
 	if body != "" {
@@ -281,7 +281,7 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 	return addFrom(t, a, name, path, trusted)
 }
 
-func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks.Definition {
+func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) automations.Definition {
 	t.Helper()
 	h, err := store.Automations{Dir: a.Layout.Automations()}.Add(name, path, false)
 	if err != nil {

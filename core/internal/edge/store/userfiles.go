@@ -2,24 +2,12 @@ package store
 
 import (
 	"path/filepath"
-	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
-
-func Readers() userfiles.Readers {
-	return userfiles.Readers{
-		Hooks:       func(dir string) (hooks.Folder, error) { return Automations{dir}.Load() },
-		BrokenHooks: Scheduled,
-		Hook:        Parse,
-
-		HookFiles: append(slices.Clone(ProgramFiles), "hook.prompt"),
-	}
-}
 
 func Writers() userfiles.Writers {
 	return userfiles.Writers{

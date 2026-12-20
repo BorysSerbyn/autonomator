@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
@@ -171,4 +171,4 @@ func format(v any, s settings.Setting) string {
 	return fmt.Sprint(v)
 }
 
-var settingScopes = []string{"all", "app", store.Scheduled.Section, store.OnEvents.Section, engine.Streams.Name()}
+var settingScopes = []string{"all", "app", automations.Scheduled.Section, automations.OnEvents.Section, engine.Streams.Name()}

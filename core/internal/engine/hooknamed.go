@@ -23,7 +23,7 @@ func (g *graph) hook(name string) *Hook {
 			return h
 		}
 	}
-	if x, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok && x.hook.defined() {
+	if x, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok {
 		return x.hook
 	}
 	return nil

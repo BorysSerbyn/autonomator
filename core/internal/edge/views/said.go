@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -22,7 +22,7 @@ func Noun(section string) string {
 	return cmp.Or(section, edge.Noun)
 }
 
-var fromFiles = map[string]string{"program": store.ProgramFile, "stream": streams.File, "app": apps.File}
+var fromFiles = map[string]string{"program": automations.ProgramFile, "stream": streams.File, "app": apps.File}
 
 func cmd(args ...string) string { return product.Command + " " + strings.Join(args, " ") }
 

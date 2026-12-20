@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -41,7 +42,7 @@ func TestGuide(t *testing.T) {
 	for _, p := range permissions.All {
 		documented["plugins"] = append(documented["plugins"], "`"+p.Name+"` (")
 	}
-	for _, f := range slices.Concat(programs.Fields, store.TriggerFields) {
+	for _, f := range slices.Concat(programs.Fields, automations.TriggerFields) {
 		documented["programs"] = append(documented["programs"], "`"+f.Name+"` (")
 	}
 	for _, f := range store.StreamFields {
@@ -81,10 +82,10 @@ func TestGuideExamplesParse(t *testing.T) {
 		}
 		return out
 	}
-	if r, err := store.Parse("new-notes", "routine.prompt", read("new-notes.prompt")); err != nil || len(r.Prompt.Servers) != 2 || len(r.Prompt.Tools) == 0 {
+	if r, err := automations.Parse("new-notes", "routine.prompt", read("new-notes.prompt")); err != nil || len(r.Prompt.Servers) != 2 || len(r.Prompt.Tools) == 0 {
 		t.Errorf("the example routine: %+v %v", r, err)
 	}
-	if _, err := store.Parse("backup", "routine.yaml", blocks(read("programs.md"), "yaml")[0]); err != nil {
+	if _, err := automations.Parse("backup", "routine.yaml", blocks(read("programs.md"), "yaml")[0]); err != nil {
 		t.Errorf("the example routine.yaml: %v", err)
 	}
 	yamls, prompts := blocks(read("hooks.md"), "yaml"), blocks(read("hooks.md"), "handlebars")
@@ -92,11 +93,11 @@ func TestGuideExamplesParse(t *testing.T) {
 	if err != nil || len(w.Events) == 0 {
 		t.Fatalf("the example stream.yaml: %+v %v", w, err)
 	}
-	h, err := store.Parse("open-meet", "routine.yaml", yamls[1])
+	h, err := automations.Parse("open-meet", "routine.yaml", yamls[1])
 	if _, declared := w.Events.Label(h.On.Type); err != nil || h.On.Stream != w.Name() || !declared {
 		t.Errorf("the example routine.yaml: %+v %v", h.On, err)
 	}
-	if p, err := store.Parse("triage", "routine.prompt", prompts[0]); err != nil || !p.Batch {
+	if p, err := automations.Parse("triage", "routine.prompt", prompts[0]); err != nil || !p.Batch {
 		t.Errorf("the example prompt on events: %+v %v", p, err)
 	}
 	if _, err := apps.Parse("photos", "app.yaml", blocks(read("apps.md"), "yaml")[0]); err != nil {

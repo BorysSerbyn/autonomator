@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 )
 
 type Surface struct {
@@ -148,10 +148,10 @@ func (d ExternalApp) changes(was part) []string {
 }
 
 type Trigger struct {
-	Stream string        `json:"stream"`
-	Type   string        `json:"type,omitempty"`
-	Batch  bool          `json:"batch,omitempty"`
-	Expect *hooks.Expect `json:"expect,omitempty"`
+	Stream string              `json:"stream"`
+	Type   string              `json:"type,omitempty"`
+	Batch  bool                `json:"batch,omitempty"`
+	Expect *automations.Expect `json:"expect,omitempty"`
 }
 
 func (t Trigger) changes(old Trigger) []string {

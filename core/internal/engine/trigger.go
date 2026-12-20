@@ -8,9 +8,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -96,8 +96,8 @@ func (onSchedule) turnOn(_ *App, x *Automation, rd readiness) TurnOn {
 
 type onEvents struct {
 	name   string
-	on     hooks.On
-	expect *hooks.Expect
+	on     automations.On
+	expect *automations.Expect
 	batch  bool
 }
 

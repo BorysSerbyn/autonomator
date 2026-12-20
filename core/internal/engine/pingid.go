@@ -3,9 +3,9 @@ package engine
 import (
 	"errors"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -13,7 +13,7 @@ import (
 
 func pingKey(name string) string { return "ping/" + name }
 
-func onPings(on *hooks.On) bool { return on != nil && on.Stream == pings.Stream.Name }
+func onPings(on *automations.On) bool { return on != nil && on.Stream == pings.Stream.Name }
 
 func (a *App) pingsPort() int {
 	if vals, err := a.Settings(); err == nil && vals.Int(settings.PingsPort) != 0 {
@@ -37,10 +37,21 @@ func (a *App) pingID(x *Automation) (string, *problem.Problem) {
 	return id, nil
 }
 
+type pingKept struct {
+	id     string
+	unkept *problem.Problem
+}
+
+func (n *automation) pingID() string {
+	if kept := n.ping.Load(); kept != nil {
+		return kept.id
+	}
+	return ""
+}
+
 func (a *App) pingURL(n *automation) string {
-	def := n.def.Load()
-	if def == nil || def.pingID == "" || !a.hearsBuiltIn(pings.Stream.Name) {
+	if n.pingID() == "" || !a.hearsBuiltIn(pings.Stream.Name) {
 		return ""
 	}
-	return pings.URL(a.pingsPort(), def.pingID)
+	return pings.URL(a.pingsPort(), n.pingID())
 }

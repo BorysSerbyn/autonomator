@@ -1,13 +1,12 @@
 package engine
 
 import (
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -16,14 +15,10 @@ import (
 )
 
 type Hook struct {
-	Name  string
-	parts atomic.Pointer[hookParts]
-	runs  *archive.Archive[history.Entry]
-}
-
-type hookParts struct {
-	trigger Trigger
-	action  Action
+	Name    string
+	trigger func() Trigger
+	act     Action
+	runs    *archive.Archive[history.Entry]
 }
 
 const rateWindow = time.Hour
@@ -39,27 +34,19 @@ var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, 
 }}
 
 func newHook(name string, t Trigger, action Action) *Hook {
-	h := &Hook{Name: name, runs: archive.InMemory(componentRuns)}
-	h.swap(t, action)
-	return h
+	return &Hook{Name: name, trigger: func() Trigger { return t }, act: action, runs: archive.InMemory(componentRuns)}
 }
 
-func (h *Hook) swap(t Trigger, action Action) {
-	h.parts.Store(&hookParts{trigger: t, action: action})
-}
-
-func (h *Hook) Trigger() Trigger { return h.parts.Load().trigger }
-
-func (h *Hook) action() Action { return h.parts.Load().action }
-
-func (h *Hook) defined() bool { return h.parts.Load() != nil }
-
-func (h *Hook) hears(stream, eventType string) bool {
-	if !h.defined() {
-		return false
+func (h *Hook) Trigger() Trigger {
+	if h.trigger == nil {
+		return Trigger{}
 	}
-	return h.Trigger().hears(stream, eventType)
+	return h.trigger()
 }
+
+func (h *Hook) action() Action { return h.act }
+
+func (h *Hook) hears(stream, eventType string) bool { return h.Trigger().hears(stream, eventType) }
 
 type Trigger struct {
 	Stream string
@@ -76,7 +63,7 @@ func (t Trigger) schedule() occurrence.Schedule {
 }
 
 func (t Trigger) hears(stream, eventType string) bool {
-	return t.Stream != theClock && t.Stream == stream && (hooks.On{Stream: stream, Type: t.Event}).Matches(eventType)
+	return t.Stream != theClock && t.Stream == stream && (automations.On{Stream: stream, Type: t.Event}).Matches(eventType)
 }
 
 func (t Trigger) occurrences(d Delivery) occurrence.Trigger {

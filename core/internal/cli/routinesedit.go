@@ -12,8 +12,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
@@ -23,7 +26,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/spf13/cobra"
 )
 
 func newClockShowCmd(g group) *cobra.Command {
@@ -136,11 +138,11 @@ func newClockCreateCmd(g group) *cobra.Command {
 			"then turn it on with `" + edge.Tree + " trust <" + edge.Noun + "> --resume`.\n\n" +
 			"An LLM prompt: a Dotprompt file (--from <file>.prompt, or its text as --source or on stdin), written to the " +
 			"prompts folder as <" + edge.Noun + ">.prompt.\n\n" +
-			"A program: --from is its description file (" + store.ProgramFile + "), and the executable it names is copied with it " +
+			"A program: --from is its description file (" + automations.ProgramFile + "), and the executable it names is copied with it " +
 			"into the programs folder; that copy is what runs, only once trusted, dry runs included. How to write " +
 			"one: `" + product.Command + " guide " + edge.Tree + "`.",
 		Example: "  " + product.Command + " " + edge.Tree + " create standup --from ./standup.prompt\n" +
-			"  " + product.Command + " " + edge.Tree + " create backup --from ./backup/" + store.ProgramFile,
+			"  " + product.Command + " " + edge.Tree + " create backup --from ./backup/" + automations.ProgramFile,
 		Args: cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			program, err := isProgram(src, kind)
@@ -187,7 +189,7 @@ func isProgram(src sourceFlags, kind string) (bool, error) {
 	}
 	switch {
 	case kind == "" && is == "":
-		return false, fmt.Errorf("can't tell what %s is: give a .prompt file, a program's %s, or --kind llm|program", src.from, store.ProgramFile)
+		return false, fmt.Errorf("can't tell what %s is: give a .prompt file, a program's %s, or --kind llm|program", src.from, automations.ProgramFile)
 	case kind == "":
 		return is == "program", nil
 	case kind != "llm" && kind != "program":
@@ -375,7 +377,7 @@ func checked(cmd *cobra.Command, a *engine.App, all []*engine.Automation) ([]vie
 }
 
 func leftBehind(a *engine.App, x *engine.Automation) []string {
-	now, was := store.Scheduled, store.OnEvents
+	now, was := automations.Scheduled, automations.OnEvents
 	if x.Section() != now.Section {
 		now, was = was, now
 	}

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -23,7 +23,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type program struct{ d *hooks.Definition }
+type program struct{ d *automations.Definition }
 
 func (p *program) memories() bool                 { return false }
 func (p *program) called() string                 { return "program" }

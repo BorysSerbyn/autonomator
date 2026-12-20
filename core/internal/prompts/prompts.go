@@ -32,7 +32,7 @@ import (
 const (
 	Ext             = ".prompt"
 	Namespace       = "autonomator"
-	partialPrefix   = "_"
+	PartialPrefix   = "_"
 	MemoriesPartial = "memories"
 )
 
@@ -152,7 +152,7 @@ func Load(dir string) (*Set, error) {
 			set.Broken = append(set.Broken, installation.Broken{Name: stem, Path: path, Err: err})
 		}
 
-		if name, ok := strings.CutPrefix(stem, partialPrefix); ok {
+		if name, ok := strings.CutPrefix(stem, PartialPrefix); ok {
 			src, err := loadPartial(path, name)
 			if err != nil {
 				fail(err)
@@ -194,14 +194,21 @@ func (s *Set) Find(name string) (Definition, error) {
 }
 
 func loadPartial(path, name string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return Partial(name, b)
+}
+
+func Partial(name string, raw []byte) (string, error) {
 	if !names.Valid(name) {
 		return "", errors.New("partial names are lowercase letters, digits and dashes")
 	}
 	if name == MemoriesPartial {
 		return "", fmt.Errorf("the %q partial is provided by the app", MemoriesPartial)
 	}
-	b, err := os.ReadFile(path)
-	return string(b), err
+	return string(raw), nil
 }
 
 func parse(path, name string) (Definition, error) {

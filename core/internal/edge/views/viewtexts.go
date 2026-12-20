@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -31,7 +31,7 @@ func hookWhen(f engine.HookFacts) string {
 	return "By hand"
 }
 
-func onText(on hooks.On, e *hooks.Expect) string {
+func onText(on automations.On, e *automations.Expect) string {
 	if e == nil {
 		return on.String()
 	}

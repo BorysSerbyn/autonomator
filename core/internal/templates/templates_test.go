@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 )
 
@@ -30,7 +30,7 @@ func (routineForm) Read(*Template, string, string) error { return nil }
 type parsingForm struct{ routineForm }
 
 func (parsingForm) Read(t *Template, path, text string) error {
-	_, err := store.Parse(t.Name, path, text)
+	_, err := automations.Parse(t.Name, path, text)
 	return err
 }
 

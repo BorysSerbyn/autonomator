@@ -109,8 +109,8 @@ func (g *graph) actuator(name string, t Trigger, fix said.Text, act func(ctx con
 }
 
 func (c *Actuator) onTheClock(d time.Duration) *Actuator {
-	h := &Hook{Name: c.doing + " on the clock", runs: c.hook.runs}
-	h.swap(every(d), c.hook.action())
+	t := every(d)
+	h := &Hook{Name: c.doing + " on the clock", trigger: func() Trigger { return t }, act: c.hook.act, runs: c.hook.runs}
 	return &Actuator{component{h}, c.doing, c.fix, true}
 }
 

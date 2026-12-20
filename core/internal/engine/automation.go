@@ -12,9 +12,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -48,12 +48,12 @@ type action interface {
 var slept = sysenv.Slept
 
 type Automation struct {
-	hooks.Definition
+	automations.Definition
 	trigger trigger
 	action  action
 }
 
-func automationOf(r hooks.Definition, set *prompts.Set) *Automation {
+func automationOf(r automations.Definition, set *prompts.Set) *Automation {
 	x := &Automation{Definition: r, trigger: onSchedule{}}
 	if r.On != nil {
 		x.trigger = &onEvents{name: r.Name(), on: *r.On, expect: r.Expect, batch: r.Batch}
@@ -108,6 +108,10 @@ func (x *Automation) problems(a *App, action []need, c RunConfig) []problem.Prob
 
 func (x *Automation) dependencies(a *App) Dependencies {
 	return append(x.action.dependencies(a), x.trigger.dependencies(a)...)
+}
+
+func (x *Automation) needs(a *App) Dependencies {
+	return append(x.dependencies(a), x.action.dependencies(a)...)
 }
 
 func (x *Automation) approval(a *App) (trust.Approval, error) {
@@ -295,15 +299,15 @@ func (a *App) Runnable(name string) (*Automation, error) {
 	return x.(*Automation), nil
 }
 
-func (a *App) labeledOn(t *trust.Trigger) *hooks.On {
+func (a *App) labeledOn(t *trust.Trigger) *automations.On {
 	if t == nil {
 		return nil
 	}
-	on := a.LabeledOn(hooks.On{Stream: t.Stream, Type: t.Type})
+	on := a.LabeledOn(automations.On{Stream: t.Stream, Type: t.Type})
 	return &on
 }
 
-func (a *App) LabeledOn(on hooks.On) hooks.On {
+func (a *App) LabeledOn(on automations.On) automations.On {
 	on.Label = ""
 	if on.Type == "" {
 		return on
@@ -314,7 +318,7 @@ func (a *App) LabeledOn(on hooks.On) hooks.On {
 	return on
 }
 
-func (a *App) CheckOn(on hooks.On) error {
+func (a *App) CheckOn(on automations.On) error {
 	found, err := a.heardEvents(on.Stream)
 	if err != nil || on.Type == "" || found.Prints(on.Type) {
 		return nil
@@ -332,7 +336,7 @@ func (a *App) CreatePrompt(ctx context.Context, w userfiles.Writers, name, file,
 			return "", warning, said.Errorf("%s is a program: it's changed from its file's path (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
 		}
 	}
-	parsed, err := read.Hook(name, file, source)
+	parsed, err := automations.Parse(name, file, source)
 	if err != nil {
 		return "", warning, err
 	}
@@ -351,7 +355,7 @@ func (a *App) Add(ctx context.Context, w userfiles.Writers, name, from string, r
 }
 
 func (a *App) writeHook(ctx context.Context, w userfiles.Writers, name, from string, raw []byte, replace bool) (path string, warning said.Text, err error) {
-	parsed, err := read.Hook(name, from, string(raw))
+	parsed, err := automations.Parse(name, from, string(raw))
 	if err != nil {
 		return "", warning, err
 	}

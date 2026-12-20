@@ -30,8 +30,8 @@ type sum struct {
 }
 
 type list struct {
-	names []string
-	err   error
+	folders, files []string
+	err            error
 }
 
 func New() *Cache { return &Cache{} }
@@ -62,14 +62,29 @@ func (c *Cache) Sum(path string) (string, error) {
 }
 
 func (c *Cache) Folders(dir string) ([]string, error) {
+	l := c.listed(dir)
+	return slices.Clone(l.folders), l.err
+}
+
+func (c *Cache) Files(dir string) ([]string, error) {
+	l := c.listed(dir)
+	return slices.Clone(l.files), l.err
+}
+
+func (c *Cache) ReadFile(path string) ([]byte, error) {
+	raw, _, err := c.Read(path)
+	return raw, err
+}
+
+func (c *Cache) listed(dir string) list {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	l, ok := c.lists[dir]
 	if !ok {
-		l.names, l.err = folders(dir)
+		l = listing(dir)
 		c.lists = put(c.lists, dir, l)
 	}
-	return slices.Clone(l.names), l.err
+	return l
 }
 
 func (c *Cache) Drop(paths ...string) {
@@ -131,16 +146,20 @@ func fileHash(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func folders(dir string) ([]string, error) {
+func listing(dir string) list {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
-		return nil, nil
+		return list{}
 	}
-	var out []string
+	l := list{err: err}
 	for _, e := range entries {
-		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-			out = append(out, e.Name())
+		switch {
+		case strings.HasPrefix(e.Name(), "."):
+		case e.IsDir():
+			l.folders = append(l.folders, e.Name())
+		case e.Type().IsRegular():
+			l.files = append(l.files, e.Name())
 		}
 	}
-	return out, err
+	return l
 }

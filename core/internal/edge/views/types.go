@@ -3,7 +3,7 @@ package views
 import (
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -16,8 +16,8 @@ type HookView struct {
 	Path          string                `json:"path" desc:"Path is its file in the app's folder: its prompt, or a program's\ndescription file."`
 	Description   string                `json:"description,omitempty" desc:"Description is what its file says it does."`
 	Source        string                `json:"source,omitempty" desc:"Source is its file as written (show)."`
-	On            *hooks.On             `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
-	Expect        *hooks.Expect         `json:"expect,omitempty" desc:"Expect is when its events should come, when its file says: a window\nopens at each of its schedule's times and stays open for its grace; one\nthat closes with no event heard gives it a missed event."`
+	On            *automations.On       `json:"on,omitempty" desc:"On is what it acts on when it runs on events: a stream's events, of one\ntype (or every type), with the type's label as its stream declares it.\nAbsent for one on a schedule (or by hand)."`
+	Expect        *automations.Expect   `json:"expect,omitempty" desc:"Expect is when its events should come, when its file says: a window\nopens at each of its schedule's times and stays open for its grace; one\nthat closes with no event heard gives it a missed event."`
 	PingURL       string                `json:"pingUrl,omitempty" desc:"PingURL is the address a job on its computer pings it at, for one on\nthe pings stream (show only; absent for a remote's, whose address is on\nthe remote's own loopback): ?fail at its end says the job failed."`
 	ListText      string                `json:"listText" desc:"ListText is what its row in a list says under its name: its schedule\n(\"No schedule\" without one), or its events."`
 	BatchText     string                `json:"batchText,omitempty" desc:"BatchText says, for a prompt on events, how its runs take events (\"One\nrun per event.\")."`

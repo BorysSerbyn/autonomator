@@ -5,7 +5,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -26,8 +26,8 @@ type HookFacts struct {
 	FileFacts
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty"`
 	Called        string                `json:"called"`
-	On            *hooks.On             `json:"on,omitempty"`
-	Expect        *hooks.Expect         `json:"expect,omitempty"`
+	On            *automations.On       `json:"on,omitempty"`
+	Expect        *automations.Expect   `json:"expect,omitempty"`
 	PingURL       string                `json:"pingUrl,omitempty"`
 	Batch         bool                  `json:"batch,omitempty"`
 	Tools         []string              `json:"tools"`

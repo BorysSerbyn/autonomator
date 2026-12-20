@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -45,7 +46,7 @@ func pingURLOf(t *testing.T, a *App, x *Automation) string {
 
 func TestTheHealthCheckExampleRunsOnItsThreeEvents(t *testing.T) {
 	a := testApp(t)
-	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "health-check", store.ProgramFile), true)
+	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "health-check", automations.ProgramFile), true)
 	if url := pingURLOf(t, a, x); !strings.HasPrefix(url, "http://127.0.0.1:") || !strings.Contains(url, "/ping/") {
 		t.Fatalf("its URL: %q", url)
 	}
@@ -80,7 +81,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	}
 	src := t.TempDir()
 	writeExe(t, src, "act", "cat >> got.jsonl\n")
-	desc := filepath.Join(src, store.ProgramFile)
+	desc := filepath.Join(src, automations.ProgramFile)
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")
 	backup, other, untrusted := addPinged(t, a, "backup-check", desc, true), addPinged(t, a, "other-check", desc, true), addPinged(t, a, "edited-check", desc, false)
 	url := pingURLOf(t, a, backup)

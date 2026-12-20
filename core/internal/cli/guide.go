@@ -11,8 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
+
+	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
@@ -28,7 +31,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/pluginapi"
-	"github.com/spf13/cobra"
 )
 
 //go:embed guide/automations.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
@@ -41,7 +43,7 @@ type guideTopic struct {
 var guideTopics = []guideTopic{
 	{Name: edge.Tree, Summary: "Writing an " + edge.Noun + ": its file, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: edge.Tree + ".md"},
 	{Name: "plugins", Summary: "Giving " + edge.Nouns + " new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
-	{Name: "programs", Summary: "Writing an " + edge.Noun + " that runs a program (an executable) rather than a prompt: its " + store.ProgramFile, file: "programs.md"},
+	{Name: "programs", Summary: "Writing an " + edge.Noun + " that runs a program (an executable) rather than a prompt: its " + automations.ProgramFile, file: "programs.md"},
 	{Name: edge.EventNouns, Summary: "Writing a " + edge.EventNoun + " (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: edge.EventNouns + ".md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
 }
@@ -289,7 +291,7 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	case "programFields":
 		return fieldsTable(id, programs.Fields), nil
 	case "triggerFields":
-		return fieldsTable(id, store.TriggerFields), nil
+		return fieldsTable(id, automations.TriggerFields), nil
 	case "streamFields":
 		return fieldsTable(id, store.StreamFields), nil
 	case "appFields":

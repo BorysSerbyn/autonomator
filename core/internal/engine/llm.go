@@ -12,8 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -25,11 +27,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type promptAction struct {
-	d   *hooks.Definition
+	d   *automations.Definition
 	set *prompts.Set
 }
 
@@ -288,11 +289,11 @@ func (g *graph) offeredBy(servers []string) offeredTools {
 }
 
 func (n *automation) promptOf() *prompts.Prompt {
-	def := n.def.Load()
-	if def == nil || def.x() == nil {
+	def := n.def()
+	if def == nil || def.automation == nil {
 		return nil
 	}
-	return def.x().Prompt
+	return def.automation.Prompt
 }
 
 func (n *automation) allowlist() (ToolsChecked, []problem.Problem) {

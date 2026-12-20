@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
@@ -264,7 +265,7 @@ func (a *App) installPrompt(w userfiles.Writers, t templates.Template, name stri
 	if err != nil {
 		return "", err
 	}
-	parsed, err := read.Hook(name, name+prompts.Ext, string(src))
+	parsed, err := automations.Parse(name, name+prompts.Ext, string(src))
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}

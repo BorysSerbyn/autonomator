@@ -13,7 +13,7 @@ import (
 func (g *graph) pingListeners() []*automation {
 	var out []*automation
 	for _, n := range installed[*automation](g) {
-		if def := n.def.Load(); def != nil && def.pingID != "" && n.assess().listens() {
+		if n.pingID() != "" && n.assess().listens() {
 			out = append(out, n)
 		}
 	}
@@ -35,7 +35,7 @@ func (g *graph) pinging() (streams.Run, bool) {
 
 func (g *graph) pinged(id string) (string, bool) {
 	for _, n := range g.pingListeners() {
-		if subtle.ConstantTimeCompare([]byte(n.def.Load().pingID), []byte(id)) == 1 {
+		if subtle.ConstantTimeCompare([]byte(n.pingID()), []byte(id)) == 1 {
 			return n.name, true
 		}
 	}
