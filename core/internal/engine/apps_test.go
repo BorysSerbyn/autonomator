@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
@@ -44,7 +43,7 @@ func appFolder(t *testing.T, dir, running, start string) string {
 
 func addApp(t *testing.T, a *App, name, running, start string, trusted bool) {
 	t.Helper()
-	if _, err := a.AddExternalApp(store.Writers(), name, appFolder(t, t.TempDir(), running, start), false); err != nil {
+	if _, err := a.AddExternalApp(name, appFolder(t, t.TempDir(), running, start), false); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()
@@ -166,7 +165,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [bridge-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeAdd(a, "backup", desc, false); err != nil {
+	if _, err := storeAdd(a, "backup", desc); err != nil {
 		t.Fatal(err)
 	}
 	backup, _ := a.InstalledAutomation("backup")
@@ -177,14 +176,14 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if err := <-byDaemon(a, "backup", true); err != nil || starts(log) != 1 {
 		t.Fatalf("a run didn't open the app it needs first: %v, %d starts", err, starts(log))
 	}
-	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
+	if _, err := a.Delete(Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
 		t.Fatalf("deleted an app in use: %v", err)
 	}
 	if err := os.WriteFile(backup.Path(), []byte("needs: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	told(t, a)
-	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by standup:") {
+	if _, err := a.Delete(Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by standup:") {
 		t.Fatalf("an automation that doesn't load still needs what it needed: %v", err)
 	}
 }
@@ -274,7 +273,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [cal-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.Add(context.Background(), store.Writers(), "sync", desc, false); err != nil {
+	if _, _, err := a.Add(context.Background(), "sync", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	x, _ := a.InstalledAutomation("sync")
@@ -407,7 +406,7 @@ func TestAnAppNotLoadedYetIsntTrustedOrAsked(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("mode: live\nexecutable: ./watch\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.StreamsIn(a.Layout.Streams()).Add("late-stream", desc, false); err != nil {
+	if err := writeStream(a, "late-stream", desc); err != nil {
 		t.Fatal(err)
 	}
 	if v := ok(a.StreamView("late-stream"))(t); v.Trusted || problemSaying(v.Problems, "the stream late-stream isn't loaded yet") == nil {
@@ -428,7 +427,7 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nschedule: \""+never+"\"\nneeds: [notes-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeAdd(a, "backup", desc, false); err != nil {
+	if _, err := storeAdd(a, "backup", desc); err != nil {
 		t.Fatal(err)
 	}
 	backup, _ := a.InstalledAutomation("backup")

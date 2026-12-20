@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -37,7 +36,7 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 	if run := lastRunOf(a, "standup"); run == nil || !run.StartedAt.Equal(at) {
 		t.Fatalf("its runs were lost: %+v", run)
 	}
-	if _, err := a.Delete(store.Writers(), Hooks, "standup"); err != nil {
+	if _, err := a.Delete(Hooks, "standup"); err != nil {
 		t.Fatal(err)
 	}
 	x = writeUntrusted(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")

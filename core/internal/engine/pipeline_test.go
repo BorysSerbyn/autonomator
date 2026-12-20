@@ -16,7 +16,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
@@ -43,15 +42,18 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Definition
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, false)
-	if err != nil {
+	if err := writeStream(a, name, path); err != nil {
 		t.Fatal(err)
 	}
 	told(t, a)
-	if err := a.Trust(StreamInstallation(w)); err != nil {
+	x, err := a.Installation(Streams, name)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return w
+	if err := a.Trust(x); err != nil {
+		t.Fatal(err)
+	}
+	return x.(*stream).Definition
 }
 
 func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
@@ -64,7 +66,7 @@ func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeAdd(a, name, path, false); err != nil {
+	if _, err := storeAdd(a, name, path); err != nil {
 		t.Fatal(err)
 	}
 	told(t, a)
@@ -494,7 +496,7 @@ func TestWhatWaitsForAHookNoLongerInstalledIsDropped(t *testing.T) {
 		t.Fatalf("waiting %v", w)
 	}
 	data := dataOf(a, "open-meet")
-	if _, err := a.Delete(store.Writers(), Hooks, "open-meet"); err != nil {
+	if _, err := a.Delete(Hooks, "open-meet"); err != nil {
 		t.Fatal(err)
 	}
 	p.sync(context.Background(), a, daemonPass(t, a))

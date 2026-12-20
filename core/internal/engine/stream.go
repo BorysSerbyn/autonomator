@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
@@ -79,12 +78,14 @@ func (s *streamStore) read(a *App, name string) (Installation, error) {
 	return &stream{parsed}, nil
 }
 
-func (s *streamStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
-	added, err := a.AddStream(w, name, from, replace)
+func (s *streamStore) add(a *App, name, from string, replace bool) (string, error) {
+	added, err := a.AddStream(name, from, replace)
 	return added.Path(), err
 }
 
-func (s *streamStore) writer(w userfiles.Writers) userfiles.Writer { return w.Streams }
+func (s *streamStore) remove(a *App, name string) (string, error) {
+	return removeFolder(a, s.place, name, streams.Delete)
+}
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
 	parsed, err := streams.Parse(t.Name, path, text)
@@ -275,7 +276,7 @@ func (s *Stream) held() string {
 	return ""
 }
 
-func (a *App) AddStream(w userfiles.Writers, name, from string, replace bool) (streams.Definition, error) {
+func (a *App) AddStream(name, from string, replace bool) (streams.Definition, error) {
 	raw, err := os.ReadFile(from)
 	if err != nil {
 		return streams.Definition{}, err
@@ -287,7 +288,9 @@ func (a *App) AddStream(w userfiles.Writers, name, from string, replace bool) (s
 	if err := a.secretNameFree(Streams, name, parsed.Secrets); err != nil {
 		return streams.Definition{}, err
 	}
-	path, err := addFolder(a, w.Streams, Streams, name, from, replace)
+	path, err := add(a, Streams, Streams.Name(), name, nil, replace, func() (string, error) {
+		return writeFolder(a, Streams, parsed, streams.Stage, streams.Write)
+	})
 	parsed.File = parsed.At(path)
 	return parsed, err
 }

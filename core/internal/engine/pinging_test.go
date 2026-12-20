@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -23,7 +22,7 @@ import (
 
 func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automationInstallation {
 	t.Helper()
-	if _, _, err := a.Add(context.Background(), store.Writers(), name, from, false); err != nil {
+	if _, _, err := a.Add(context.Background(), name, from, false); err != nil {
 		t.Fatal(err)
 	}
 	x := ok(a.InstalledAutomation(name))(t)
@@ -134,10 +133,10 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	}
 	was := pingURLOf(t, a, other)
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: cal}\n")
-	if _, _, err := a.Add(context.Background(), store.Writers(), other.Name(), desc, true); err != nil {
+	if _, _, err := a.Add(context.Background(), other.Name(), desc, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Delete(store.Writers(), Hooks, other.Name()); err != nil {
+	if _, err := a.Delete(Hooks, other.Name()); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")

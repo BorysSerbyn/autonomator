@@ -11,8 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
-
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -387,7 +386,7 @@ func findShipped(list []templates.Template, id string) (templates.Template, erro
 	return templates.Template{}, fmt.Errorf("no template %s", id)
 }
 
-func (a *App) OverrideFromTemplates(ctx context.Context, w userfiles.Writers, names []string, log io.Writer) ([]Overridden, error) {
+func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
 	ups, err := a.TemplateUpdates(true)
 	if err != nil {
 		return nil, err
@@ -425,7 +424,7 @@ func (a *App) OverrideFromTemplates(ctx context.Context, w userfiles.Writers, na
 		if err != nil {
 			return done, err
 		}
-		o, err := a.override(ctx, w, n, t, rec, log)
+		o, err := a.override(ctx, n, t, rec, log)
 		if err != nil {
 			return done, fmt.Errorf("overriding %s with %s: %w", n, t.ID, err)
 		}
@@ -434,12 +433,12 @@ func (a *App) OverrideFromTemplates(ctx context.Context, w userfiles.Writers, na
 	return done, nil
 }
 
-func (a *App) override(ctx context.Context, w userfiles.Writers, name string, t templates.Template, rec installs.Record, log io.Writer) (Overridden, error) {
+func (a *App) override(ctx context.Context, name string, t templates.Template, rec installs.Record, log io.Writer) (Overridden, error) {
 	trusted, err := a.trustedNow(name)
 	if err != nil {
 		return Overridden{}, err
 	}
-	if err := a.replaceFrom(ctx, w, name, t, rec, log); err != nil {
+	if err := a.replaceFrom(ctx, name, t, rec, log); err != nil {
 		return Overridden{}, err
 	}
 	if trusted {
@@ -458,12 +457,19 @@ func (a *App) override(ctx context.Context, w userfiles.Writers, name string, t 
 	return Overridden{Name: name, Kind: t.Kind, Version: t.Version, Trusted: trusted}, nil
 }
 
-func (a *App) replaceFrom(ctx context.Context, w userfiles.Writers, name string, t templates.Template, rec installs.Record, log io.Writer) error {
+func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template, rec installs.Record, log io.Writer) error {
 	defer a.Reread()
 	if !t.Folder() {
 		src, err := os.ReadFile(t.Path)
+		if err != nil {
+			return err
+		}
+		d, err := automations.Parse(name, name+prompts.Ext, string(src))
 		if err == nil {
-			_, err = w.Hooks.Write(a.Layout.Automations(), name, name+prompts.Ext, src, true)
+			err = automations.RequireOutcome(d)
+		}
+		if err == nil {
+			_, err = a.writeAutomation(d)
 		}
 		return err
 	}
@@ -474,7 +480,7 @@ func (a *App) replaceFrom(ctx context.Context, w userfiles.Writers, name string,
 	defer func() { _ = os.RemoveAll(tmp) }()
 	desc, err := t.Stage(ctx, rec.Values, tmp, log)
 	if err == nil {
-		_, err = formStore(t).add(a, w, name, desc, true)
+		_, err = formStore(t).add(a, name, desc, true)
 	}
 	return err
 }

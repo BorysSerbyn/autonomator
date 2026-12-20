@@ -9,7 +9,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
@@ -126,7 +125,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 			if from == "" || from == "-" {
 				return errors.New("an app is added from its description file's path (--from <path>/" + apps.File + "), in a terminal")
 			}
-			path, err := a.AddExternalApp(store.Writers(), name, from, update)
+			path, err := a.AddExternalApp(name, from, update)
 			if err != nil {
 				return err
 			}
@@ -155,7 +154,7 @@ func newAppsDeleteCmd() *cobra.Command {
 		Short: "Delete an app: its copy and trust",
 		Args:  cobra.ExactArgs(1),
 		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := a.Delete(store.Writers(), engine.Apps, args[0])
+			d, err := a.Delete(engine.Apps, args[0])
 			if err != nil {
 				return err
 			}

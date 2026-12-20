@@ -11,7 +11,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
@@ -211,10 +210,10 @@ type Added struct {
 	Text said.Text `json:"-"`
 }
 
-func (a *App) InstallTemplate(ctx context.Context, w userfiles.Writers, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
+func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
 	t, name := plan.Template, plan.Name
 	if !t.Folder() {
-		path, err := a.installPrompt(w, t, name, values)
+		path, err := a.installPrompt(t, name, values)
 		if err != nil {
 			return nil, "", err
 		}
@@ -224,17 +223,17 @@ func (a *App) InstallTemplate(ctx context.Context, w userfiles.Writers, plan Tem
 		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: formStore(t).installed(a, t.ID, name, path)}}, warning, nil
 	}
 	for _, with := range plan.With {
-		one, err := a.installFolder(ctx, w, with, with.Name, values, log)
+		one, err := a.installFolder(ctx, with, with.Name, values, log)
 		if err != nil {
-			a.uninstall(w, added)
+			a.uninstall(added)
 			return nil, "", fmt.Errorf("installing the %s %s (%s), which %s needs: %w", with.Kind, with.Name, with.ID, t.ID, err)
 		}
 		one.Text = said.T("Installed the " + one.Kind + " " + one.Name + " (" + one.Path + "), which it needs, not trusted.")
 		added = append(added, one)
 	}
-	one, err := a.installFolder(ctx, w, t, name, values, log)
+	one, err := a.installFolder(ctx, t, name, values, log)
 	if err != nil {
-		a.uninstall(w, added)
+		a.uninstall(added)
 		return nil, "", err
 	}
 	one.Text = formStore(t).installed(a, t.ID, name, one.Path)
@@ -249,15 +248,15 @@ func (a *App) InstallTemplate(ctx context.Context, w userfiles.Writers, plan Tem
 	return append(added, one), "", nil
 }
 
-func (a *App) uninstall(w userfiles.Writers, added []Added) {
+func (a *App) uninstall(added []Added) {
 	for _, x := range added {
 		if s := a.storeHaving(x.Name); s != nil {
-			_, _ = s.writer(w).Delete(s.folder(a.Layout), x.Name)
+			_, _ = s.remove(a, x.Name)
 		}
 	}
 }
 
-func (a *App) installPrompt(w userfiles.Writers, t templates.Template, name string, values map[string]string) (string, error) {
+func (a *App) installPrompt(t templates.Template, name string, values map[string]string) (string, error) {
 	if err := prompts.RequireOutcome(t.Prompt); err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
@@ -271,7 +270,7 @@ func (a *App) installPrompt(w userfiles.Writers, t templates.Template, name stri
 	}
 	section := parsed.Stored.Section
 	defs := parsed.Settings()
-	path, err := add(a, section, name, defs, false, func() (string, error) {
+	path, err := add(a, formStore(t), section, name, defs, false, func() (string, error) {
 		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
 		for _, p := range t.Params {
 			if v, ok := values[p.Name]; ok {
@@ -280,7 +279,7 @@ func (a *App) installPrompt(w userfiles.Writers, t templates.Template, name stri
 				}
 			}
 		}
-		return w.Hooks.Write(a.Layout.Automations(), name, name+prompts.Ext, src, false)
+		return a.writeAutomation(parsed)
 	})
 	if err != nil {
 		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(settingKey(section, name, ""))
@@ -288,7 +287,7 @@ func (a *App) installPrompt(w userfiles.Writers, t templates.Template, name stri
 	return path, err
 }
 
-func (a *App) installFolder(ctx context.Context, w userfiles.Writers, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {
+func (a *App) installFolder(ctx context.Context, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {
 	tmp, err := os.MkdirTemp("", "template-")
 	if err != nil {
 		return Added{}, err
@@ -298,6 +297,6 @@ func (a *App) installFolder(ctx context.Context, w userfiles.Writers, t template
 	if err != nil {
 		return Added{}, err
 	}
-	path, err := formStore(t).add(a, w, name, desc, false)
+	path, err := formStore(t).add(a, name, desc, false)
 	return Added{Kind: t.Kind, Name: name, Path: path}, err
 }
