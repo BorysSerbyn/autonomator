@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -17,7 +19,9 @@ type definitions struct {
 func (a *App) definitions() (definitions, error) { return once(a, "definitions", a.readDefinitions) }
 
 func (a *App) readDefinitions() (definitions, error) {
-	cfg, err := config.Load(a.Layout.Config(), a.readFile)
+	cfg, err := files.Parsed(a.files, a.Layout.Config(), "config", func() (config.Config, error) {
+		return config.Load(a.Layout.Config(), a.readFile)
+	})
 	if err != nil {
 		return definitions{}, err
 	}
@@ -40,7 +44,9 @@ func (a *App) readFile(path string) ([]byte, error) {
 }
 
 func (a *App) Settings() (settings.Values, error) {
-	return once(a, "settings", a.settingsWith(nil).Values)
+	return once(a, "settings", func() (settings.Values, error) {
+		return files.Parsed(a.files, a.Layout.Config(), "settings", a.settingsWith(nil).Values)
+	})
 }
 
 func (a *App) settingsWith(defs []settings.Setting) settings.Store {
@@ -48,7 +54,9 @@ func (a *App) settingsWith(defs []settings.Setting) settings.Store {
 }
 
 func (a *App) savedSettings() (map[string]any, error) {
-	return once(a, "saved settings", settings.Store{Path: a.Layout.Config(), Read: a.readFile}.Saved)
+	return once(a, "saved settings", func() (map[string]any, error) {
+		return files.Parsed(a.files, a.Layout.Config(), "saved settings", settings.Store{Path: a.Layout.Config(), Read: a.readFile}.Saved)
+	})
 }
 
 func (a *App) remotes() map[string]config.RemoteCore {
