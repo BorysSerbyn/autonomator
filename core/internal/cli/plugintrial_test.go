@@ -11,8 +11,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 )
 
 const pluginEnv = "AUTONO_TEST_AS_PLUGIN"
@@ -39,7 +39,7 @@ func pluginFolder(t *testing.T, mode string) string {
 	exe := ok(os.Executable())(t)
 	dir := t.TempDir()
 	manifest := fmt.Sprintf("description: a %s fixture\ncommand: %s\nenv:\n  %s: %s\n", mode, exe, pluginEnv, mode)
-	must(t, os.WriteFile(filepath.Join(dir, store.PluginFile), []byte(manifest), 0o600))
+	must(t, os.WriteFile(filepath.Join(dir, plugins.File), []byte(manifest), 0o600))
 	_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("fixture"), 0o600)
 	return dir
 }
@@ -69,7 +69,7 @@ func TestPluginPathsStayInside(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	cliFails(t, cfg, "absolute path", "plugins", "add", "rel", "--command", "./server")
 	escape := pluginFolder(t, "good")
-	_ = os.WriteFile(filepath.Join(escape, store.PluginFile), []byte("command: ../outside\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(escape, plugins.File), []byte("command: ../outside\n"), 0o600)
 	cliFails(t, cfg, "outside the folder", "plugins", "add", "esc", "--dir", escape)
 	linked := pluginFolder(t, "good")
 	_ = os.Symlink("/etc/hosts", filepath.Join(linked, "hosts"))

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
@@ -237,8 +239,31 @@ type runContext struct {
 	x            *Automation
 	id           string
 	note         func(backend, sessionID string) error
+	produced     func(*RunResult) error
 	submit       func(Changes) error
 	trustCommand said.Text
+}
+
+type givesItsRun interface {
+	context(submit func(Changes) error) runContext
+}
+
+func carryOut(ctx context.Context, a *App, d dispatch.Due, submit func(Changes) error) error {
+	r, ok := d.Run.(givesItsRun)
+	if !ok {
+		return fmt.Errorf("%s runs only when the daemon lets it through", d.Hook())
+	}
+	rc := r.context(submit)
+	evs, err := rc.x.trigger.events(rc.occ)
+	if err != nil {
+		return err
+	}
+	rc.events = evs
+	res, err := rc.x.action.run(ctx, a, rc)
+	if res != nil {
+		err = errors.Join(err, rc.produced(res))
+	}
+	return err
 }
 
 type RunResult struct {

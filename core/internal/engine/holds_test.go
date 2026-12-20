@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -35,7 +36,7 @@ func photosApp(t *testing.T, a *App) photos {
 	src := t.TempDir()
 	writeExe(t, src, "start", "echo >> '"+p.starts+"'; [ ! -e '"+p.broken+"' ] || { echo 'no disk' >&2; exit 1; }; touch '"+p.marker+"'\n")
 	writeExe(t, src, "stop", "echo >> '"+p.stops+"'; rm -f '"+p.marker+"'\n")
-	desc := filepath.Join(src, store.AppFile)
+	desc := filepath.Join(src, apps.File)
 	writeExe(t, src, "running", "[ -e '"+p.marker+"' ]\n")
 	if err := os.WriteFile(desc, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)

@@ -33,9 +33,11 @@ type edge struct {
 
 type links struct{ below atomic.Pointer[[]edge] }
 
-func (e *links) Below() []statustree.Node {
+func (e *links) Below() []statustree.Node { return below(e.edges()) }
+
+func below(es []edge) []statustree.Node {
 	var out []statustree.Node
-	for _, b := range e.edges() {
+	for _, b := range es {
 		out = append(out, b.to)
 	}
 	return out
@@ -50,7 +52,6 @@ func (e *links) edges() []edge {
 
 type linked interface {
 	statustree.Node
-	link(below []edge)
 	edges() []edge
 }
 
@@ -83,6 +84,10 @@ type bringsComponents interface {
 	components() []hookOwner
 }
 
+type joinsGraph interface {
+	joined(g *graph)
+}
+
 type hearsDrops interface {
 	dropped(keys []string)
 }
@@ -102,6 +107,9 @@ func keep[T statustree.Node](g *graph, n T) T {
 	key := n.Key()
 	if kept, ok := known(g, n); ok {
 		return kept
+	}
+	if j, joins := statustree.Node(n).(joinsGraph); joins {
+		j.joined(g)
 	}
 	if b, brings := statustree.Node(n).(bringsComponents); brings {
 		b.bring(g)
@@ -179,6 +187,16 @@ func nodesWhere[T statustree.Node](g *graph, with func(key string) bool) []T {
 	out := make([]T, len(keys))
 	for i, key := range keys {
 		out[i] = g.kept[key].(T)
+	}
+	return out
+}
+
+func (g *graph) lookup(ds Dependencies) []edge {
+	var out []edge
+	for _, d := range ds {
+		if kept, ok := known(g, d.to); ok {
+			out = append(out, edge{kept, d.off})
+		}
 	}
 	return out
 }

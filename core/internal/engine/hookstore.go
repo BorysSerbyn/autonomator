@@ -21,8 +21,18 @@ type hookStore struct{ place }
 var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations,
 	descFiles: func(r userfiles.Readers) []string { return r.HookFiles }}}
 
-func (s *hookStore) load(l Layout) ([]Installation, []installation.Broken, error) {
-	f, err := read.Hooks(l.Automations())
+func (s *hookStore) read(a *App, name string) (Installation, error) { return a.find(s, name) }
+
+func (s *hookStore) load(a *App) ([]Installation, []installation.Broken, error) {
+	if a.graph != nil {
+		all, broken := a.graph.listedHooks()
+		return all, broken, nil
+	}
+	return s.onDisk(a)
+}
+
+func (s *hookStore) onDisk(a *App) ([]Installation, []installation.Broken, error) {
+	f, err := read.Hooks(a.Layout.Automations())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -73,7 +83,7 @@ func (s *hookStore) add(a *App, w userfiles.Writers, name, from string, replace 
 	return path, err
 }
 
-func (s *hookStore) node(g *graph, name string) owner { return g.newAutomation(name) }
+func (s *hookStore) node(g *graph, name string) UserDefined { return g.newAutomation(name) }
 
 func (s *hookStore) forget(a *App, name string) error {
 	return errors.Join(a.Memories().Forget(name), a.deleteSecrets([]string{pingKey(name)}))
@@ -153,4 +163,19 @@ func (s *hookStore) missing(a *App, name string, _ []string) error {
 		return said.Errorf("no %s %q: there are none installed", said.NounOf(""), name)
 	}
 	return said.Errorf("no %s %q (have: %s)", said.NounOf(""), name, strings.Join(have, ", "))
+}
+
+func (g *graph) listedHooks() ([]Installation, []installation.Broken) {
+	var all []Installation
+	var broken []installation.Broken
+	for _, n := range installed[*automation](g) {
+		switch l := n.listed.Load(); {
+		case l == nil:
+		case l.broken != nil:
+			broken = append(broken, *l.broken)
+		default:
+			all = append(all, l.x)
+		}
+	}
+	return all, broken
 }

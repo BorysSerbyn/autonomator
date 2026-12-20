@@ -381,6 +381,9 @@ func nodeFields(pkg *types.Package) map[*types.Var]string {
 		for {
 			switch x := t.(type) {
 			case *types.Pointer:
+				if holdsNodes(x.Elem(), node) {
+					return
+				}
 				t = x.Elem()
 				continue
 			case *types.Slice:
@@ -423,6 +426,31 @@ func nodeFields(pkg *types.Package) map[*types.Var]string {
 		}
 	}
 	return owner
+}
+
+func holdsNodes(t types.Type, node *types.Interface) bool {
+	st, ok := t.Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	for f := range st.Fields() {
+		ft := f.Type()
+		for {
+			switch x := ft.(type) {
+			case *types.Map:
+				ft = x.Elem()
+				continue
+			case *types.Slice:
+				ft = x.Elem()
+				continue
+			}
+			break
+		}
+		if i, ok := ft.Underlying().(*types.Interface); ok && types.Identical(i, node) {
+			return true
+		}
+	}
+	return false
 }
 
 func nodeInterface(pkg *types.Package) *types.Interface {

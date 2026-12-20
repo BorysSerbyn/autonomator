@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const navKeys = "executable: ./watch\nmode: live\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n"
@@ -46,7 +47,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 
 	src := t.TempDir()
 	writeExe(t, src, "watch", "sleep 60\n")
-	desc := filepath.Join(src, store.StreamFile)
+	desc := filepath.Join(src, streams.File)
 	if err := os.WriteFile(desc, []byte("executable: ./watch\nmode: live\nevents:\n  key.home: Home pressed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

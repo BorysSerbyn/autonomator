@@ -42,7 +42,7 @@ var TriggerFields = []programs.Field{
 }
 
 type file struct {
-	fileKeys      `yaml:",inline"`
+	Described     installation.Keys `yaml:",inline"`
 	programs.Keys `yaml:",inline"`
 	Writes        *bool         `yaml:"writes"`
 	Schedule      *string       `yaml:"schedule"`
@@ -72,7 +72,7 @@ func parse(name, path, source string) (hooks.Definition, error) {
 	}
 	base := filepath.Base(path)
 	var f file
-	desc, err := described{what: "an " + edge.Noun, name: name, path: path, source: source}.read(&f, &f.fileKeys)
+	desc, err := installation.Describe("an "+edge.Noun, name, path, source, &f, &f.Described)
 	if err != nil {
 		return hooks.Definition{}, err
 	}

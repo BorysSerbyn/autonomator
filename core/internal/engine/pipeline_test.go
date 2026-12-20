@@ -39,7 +39,7 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Definition
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "watch", body)
-	path := filepath.Join(src, store.StreamFile)
+	path := filepath.Join(src, streams.File)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -479,6 +479,32 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWhatWaitsForAHookNoLongerInstalledIsDropped(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n"+untilExists("go"))
+	p := newPipeline(context.Background(), a)
+	p.hold(daemonPass(t, a))
+	p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
+	waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
+	p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now())}, time.Now())
+	if w := p.disp.Waiting(); !slices.Equal(w, []string{"open-meet"}) {
+		t.Fatalf("waiting %v", w)
+	}
+	data := dataOf(a, "open-meet")
+	if _, err := a.Delete(store.Writers(), Hooks, "open-meet"); err != nil {
+		t.Fatal(err)
+	}
+	p.sync(context.Background(), a, daemonPass(t, a))
+	if w := p.disp.Waiting(); len(w) != 0 {
+		t.Fatalf("still waiting for a deleted hook: %v", w)
+	}
+	if err := os.WriteFile(filepath.Join(data, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.stop()
 }
 
 func TestStaleEventIsAGapOnce(t *testing.T) {

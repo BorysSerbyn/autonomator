@@ -50,7 +50,7 @@ func (l *loop) applied(ms []Mutation) (after func(), err error) {
 		if err := m.apply(g); err != nil {
 			return nil, err
 		}
-		if nc, ok := m.(nodesChange); ok {
+		if nc, ok := m.(nodesChange); ok && !unchanged {
 			for _, n := range nc.changed(g) {
 				changed = append(changed, n.Key())
 			}
@@ -67,6 +67,19 @@ func (l *loop) applied(ms []Mutation) (after func(), err error) {
 		return nil, err
 	}
 	return func() { l.afterChange(changed, same) }, err
+}
+
+func (l *loop) changed(ctx context.Context) error {
+	l.mu.Lock()
+	told, rereads := l.told, l.rereads
+	l.mu.Unlock()
+	switch {
+	case told != nil:
+		return told(ctx)
+	case rereads != nil:
+		return rereads()
+	}
+	return nil
 }
 
 func (l *loop) onEachChange(after func(changed []string, same bool), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {

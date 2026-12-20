@@ -266,7 +266,11 @@ func (r *automationRun) context(submit func(Changes) error) runContext {
 		id = r.entry.ID
 	}
 	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, cfg: r.c, x: r.x, id: id, trustCommand: TrustCommand(r.x),
-		submit: submit}
+		submit: submit,
+		note: func(backend, sessionID string) error {
+			return submit(Changes{Mutations: []Mutation{&runChanged{Backend: backend, SessionID: sessionID}}})
+		},
+		produced: func(res *RunResult) error { return submit(Changes{Mutations: []Mutation{&runChanged{Produced: res}}}) }}
 }
 
 func (r *automationRun) submit(c Changes) error {
@@ -324,27 +328,6 @@ func (c *runChanged) apply(g *graph) error {
 	_, err = n.hook.file(e)
 	g.dataFolder().filed(c.Hook, err)
 	return nil
-}
-
-func carryOut(ctx context.Context, a *App, d dispatch.Due, submit func(Changes) error) error {
-	r, ok := d.Run.(*automationRun)
-	if !ok {
-		return fmt.Errorf("%s runs only when the daemon lets it through", d.Hook())
-	}
-	rc := r.context(submit)
-	rc.note = func(backend, sessionID string) error {
-		return submit(Changes{Mutations: []Mutation{&runChanged{Backend: backend, SessionID: sessionID}}})
-	}
-	evs, err := r.x.trigger.events(rc.occ)
-	if err != nil {
-		return err
-	}
-	rc.events = evs
-	res, err := r.x.action.run(ctx, a, rc)
-	if res != nil {
-		err = errors.Join(err, submit(Changes{Mutations: []Mutation{&runChanged{Produced: res}}}))
-	}
-	return err
 }
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {

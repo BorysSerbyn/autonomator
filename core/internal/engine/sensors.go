@@ -23,23 +23,22 @@ func (g *graph) sensorHooks() []*Hook {
 	return out
 }
 
-func (g *graph) holdSensors(definitions) {
-	for _, n := range g.sensors {
+func (g *graph) holdComponents(definitions) {
+	for _, n := range g.components {
 		g.hold(n)
 	}
 }
 
 const (
-	readingInstallations = "read the installations"
-	readingLoginPath     = "read the login shell's PATH"
-	readingWakes         = "read the wakes"
-	checkingPermissions  = "check permissions"
-	checkingAsked        = "check a permission asked for"
-	checkingSignIns      = "check sign-ins"
-	checkingMCPServers   = "check MCP servers"
-	checkingBackend      = "check the backend"
-	checkingDataFolder   = "check the data folder"
-	pruningHistory       = "prune history"
+	readingLoginPath    = "read the login shell's PATH"
+	readingWakes        = "read the wakes"
+	checkingPermissions = "check permissions"
+	checkingAsked       = "check a permission asked for"
+	checkingSignIns     = "check sign-ins"
+	checkingMCPServers  = "check MCP servers"
+	checkingBackend     = "check the backend"
+	checkingDataFolder  = "check the data folder"
+	pruningHistory      = "prune history"
 )
 
 type kindCheck[T statustree.Node] struct {
@@ -49,14 +48,15 @@ type kindCheck[T statustree.Node] struct {
 
 const askedCheck = "check.asked"
 
-func (g *graph) sensing(l Layout, load func() error, changes func() <-chan struct{}) *graph {
+func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 	watching, updateWatch, wakes, requests := watchingInstallations(l), watchingUpdate(l), watchingWakes(), ownStream(followingRequests, g.followRequests(changes))
 	g.ownRuns = []streams.Run{watching, updateWatch, wakes, requests}
 	signIns := &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn}
 	apps := &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readApp}
 	servers := &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin}
-	g.sensors = []statustree.Node{
-		g.sensor(readingInstallations, onStream(watching.Stream.Name), func(context.Context, *App, dispatch.Due) ([]Mutation, error) { return nil, load() }),
+	g.components = []statustree.Node{
+		g.sensor(noticingFiles, onStream(watching.Stream.Name), noticeFiles),
+		g.controller(holdingFiles, keeping(&appNode{}), holdWhatTheFilesNeed),
 		g.sensor(readingWakes, onStream(wakes.Stream.Name), readWakes),
 		g.sensor(checkingSignIns, every(time.Minute), signIns.sense),
 		g.sensor(checkingPermissions, every(time.Minute), checkPermissions),
@@ -76,7 +76,7 @@ func (g *graph) sensing(l Layout, load func() error, changes func() <-chan struc
 		g.sensor(rereadingUpdate, every(updateReadEvery), readUpdate),
 		g.sensor(pruningHistory, every(time.Hour), pruneHistory),
 	}
-	g.holdSensors(definitions{})
+	g.holdComponents(definitions{})
 	return g
 }
 

@@ -48,7 +48,7 @@ func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
 		return "it's paused"
 	}
 	if on := r.x.On; on != nil {
-		if s, _ := known(a.graph, &Stream{name: on.Stream}); s.Held() {
+		if s, _ := known(a.graph, newStream(on.Stream)); s.Held() {
 			return "paused"
 		}
 	}
@@ -189,11 +189,15 @@ func (c *pausedPastRate) apply(g *graph) error {
 	if err != nil {
 		return err
 	}
+	n, ok := o.(*automation)
+	if !ok {
+		return nil
+	}
 	var why *said.Text
 	if !c.Why.IsZero() {
 		why = &c.Why
 	}
-	o.own().pausedPastRate.Store(why)
+	n.pausedPastRate.Store(why)
 	return nil
 }
 

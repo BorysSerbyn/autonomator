@@ -83,6 +83,11 @@ func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) e
 
 func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 	p.hold(ps)
+	for _, name := range p.disp.Waiting() {
+		if p.hook(name) == nil {
+			p.drop(name, name+" is no longer installed")
+		}
+	}
 	want, err := streamRuns(a, ps.listening)
 	if err != nil {
 		logf("streams: %v", err)
@@ -120,7 +125,7 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 	}
 	var want []streams.Run
 	for _, found := range all {
-		o, _ := known(a.graph, &Stream{name: found.Name()})
+		o, _ := known(a.graph, newStream(found.Name()))
 		if len(listening[found.Name()]) == 0 || o.held() != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
 			continue
 		}
@@ -218,7 +223,7 @@ func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, d.Hook()))
 		return
 	}
-	if x, ok := known(p.a.graph, &automation{name: d.Hook()}); ok {
+	if x, ok := known(p.a.graph, &automation{Installed: Installed{store: Hooks, name: d.Hook()}}); ok {
 		if r := x.action.Load(); r != nil {
 			r.Missed(p.a.graph, d, late)
 		}

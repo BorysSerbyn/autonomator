@@ -16,15 +16,8 @@ func Readers() userfiles.Readers {
 		Hooks:       func(dir string) (hooks.Folder, error) { return Automations{dir}.Load() },
 		BrokenHooks: Scheduled,
 		Hook:        Parse,
-		Streams:     func(dir string) (*programs.Set[streams.Definition], error) { return StreamsIn(dir).Load() },
-		Stream:      ParseStream,
-		Apps:        func(dir string) (*programs.Set[apps.Definition], error) { return AppsIn(dir).Load() },
-		App:         ParseApp,
-		Plugin:      ReadPlugin,
 
-		HookFiles:   append(slices.Clone(ProgramFiles), "hook.prompt"),
-		StreamFiles: []string{StreamFile},
-		AppFiles:    []string{AppFile},
+		HookFiles: append(slices.Clone(ProgramFiles), "hook.prompt"),
 	}
 }
 
@@ -37,8 +30,8 @@ func Writers() userfiles.Writers {
 			},
 			Delete: func(dir, name string) (string, error) { return Automations{dir}.Delete(name) },
 		},
-		Streams: folderWriter(StreamsIn, StreamFile),
-		Apps:    folderWriter(AppsIn, AppFile),
+		Streams: folderWriter(StreamsIn, streams.File),
+		Apps:    folderWriter(AppsIn, apps.File),
 	}
 }
 

@@ -29,7 +29,7 @@ type dependents map[Dependency][]DependentFacts
 
 func (g *graph) dependents() dependents {
 	out := dependents{}
-	for _, x := range installed[owner](g) {
+	for _, x := range installed[UserDefined](g) {
 		for _, n := range needsBelow(x) {
 			if row := (DependentFacts{x.Name(), n.off}); !slices.Contains(out[n.to], row) {
 				out[n.to] = append(out[n.to], row)

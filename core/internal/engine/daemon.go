@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sync"
 	"time"
 
@@ -52,12 +51,12 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		a.graph = newGraph()
 	}
 	live := a.graph.readSaved(a)
-	defer live.serveMCP(ctx, serve)()
-	if err := load(live); err != nil {
+	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
 	}
+	defer live.serveMCP(ctx, serve)()
 	d := &daemon{live: live, judged: newJudging(live, asked.ready)}
-	live.sensing(a.Layout, func() error { return load(live) }, d.judged.changes).reporting(d.judged.statusLines).telling(d.judged.appEventLines)
+	live.sensing(a.Layout, d.judged.changes).reporting(d.judged.statusLines).telling(d.judged.appEventLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
@@ -122,7 +121,7 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 
 func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
 	g := d.live
-	read := d.pl.runNowAndWait(ctx, g.hook(readingInstallations))
+	read := errors.Join(d.pl.runNowAndWait(ctx, g.hook(noticingFiles)), d.pl.runNowAndWait(ctx, g.hook(holdingFiles)))
 	d.readLocally(ctx)
 	d.pl.wake.poke()
 	if err := g.config().err(); err != nil {
@@ -152,22 +151,6 @@ func (d *daemon) readLocally(ctx context.Context, also ...string) {
 		hooks = append(hooks, d.live.hook(name))
 	}
 	_ = d.pl.runNowAndWait(ctx, hooks...)
-}
-
-func load(g *graph) error {
-	if err := g.app.Layout.migratedByNewer(); err != nil {
-		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
-		os.Exit(1)
-	}
-	err := g.reload()
-	a := g.app
-	if err := g.loop.apply(changing(func(g *graph) error { return a.Layout.migrateOnce(a.Plugins.Secrets, g) })); err != nil {
-		logf("migrating what an earlier version left: %v", err)
-	}
-	if err := a.RecordMatchedInstalls(); err != nil {
-		logf("templates: matching installs to their templates: %v", err)
-	}
-	return err
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {
@@ -272,7 +255,9 @@ func (a *App) OwnState() {
 		_ = a.graph.reload()
 		return
 	}
-	a.graph = newGraph().readSaved(a)
-	_ = load(a.graph)
-	owned.Store(a.Layout.Data(), a.graph)
+	g := newGraph().readSaved(a)
+	g.loop.rereads = g.reload
+	_ = g.reload()
+	a.graph = g
+	owned.Store(a.Layout.Data(), g)
 }

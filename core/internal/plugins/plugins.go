@@ -43,15 +43,14 @@ type Plugin struct {
 }
 
 type Set struct {
-	Listed     func() []Plugin
-	builtin    []pluginapi.Plugin
-	Secrets    secrets.Store
-	Client     *mcp.Client
-	Serve      func(p Plugin, run Run) (*sdk.Server, error)
-	OpenApps   func(ctx context.Context, plugin string) error
-	Config     string
-	Dir        string
-	ReadFolder func(dir string) (Manifest, error)
+	Listed   func() []Plugin
+	builtin  []pluginapi.Plugin
+	Secrets  secrets.Store
+	Client   *mcp.Client
+	Serve    func(p Plugin, run Run) (*sdk.Server, error)
+	OpenApps func(ctx context.Context, plugin string) error
+	Config   string
+	Dir      string
 }
 
 func New(builtin []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) *Set {
@@ -523,15 +522,6 @@ func checkInputSchema(schema any) error {
 	return nil
 }
 
-type Manifest struct {
-	Description string
-	Command     string
-	Args        []string
-	Env         map[string]string
-	Pairing     string
-	Permissions []string
-}
-
 const PathSeparators = "/" + string(filepath.Separator)
 
 func rooted(path string) bool {
@@ -567,10 +557,7 @@ func (s *Set) install(ctx context.Context, name, src string) (spec config.Server
 	if src, err = filepath.EvalSymlinks(src); err != nil {
 		return spec, trial, nil, err
 	}
-	if s.ReadFolder == nil {
-		return spec, trial, nil, errors.New("plugin folders can't be read here")
-	}
-	m, err := s.ReadFolder(src)
+	m, err := ReadManifest(src)
 	if err != nil {
 		return spec, trial, nil, err
 	}

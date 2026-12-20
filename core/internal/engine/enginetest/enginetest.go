@@ -249,7 +249,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, store.StreamFile)
+	path := filepath.Join(src, streams.File)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, store.StreamFile)
+	path := filepath.Join(src, streams.File)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}

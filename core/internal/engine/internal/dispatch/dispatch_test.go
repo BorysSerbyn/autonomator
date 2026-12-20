@@ -177,6 +177,27 @@ func TestPendingCapAndDrop(t *testing.T) {
 	}
 }
 
+func TestWaitingListsOnlyWhatHasADueNotRunYet(t *testing.T) {
+	r := newRecorder()
+	ctx := context.Background()
+	g := r.gate("first")
+	r.d.Submit(ctx, due("a", "first", false))
+	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
+	if w := r.d.Waiting(); len(w) != 0 {
+		t.Fatalf("a run already going is waiting: %v", w)
+	}
+	r.d.Submit(ctx, due("a", "more", true))
+	r.d.Submit(ctx, due("b", "b", false))
+	if w := r.d.Waiting(); !slices.Equal(w, []string{"a", "b"}) {
+		t.Fatalf("waiting %v, want [a b]", w)
+	}
+	close(g)
+	r.d.Wait()
+	if w := r.d.Waiting(); len(w) != 0 {
+		t.Fatalf("still waiting once all ran: %v", w)
+	}
+}
+
 func TestSubmitAll(t *testing.T) {
 	r := newRecorder()
 	var queued []string

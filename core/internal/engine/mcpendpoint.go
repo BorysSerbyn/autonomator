@@ -22,6 +22,7 @@ type ServeMCP func(ctx context.Context) (wait func(), err error)
 type mcpEndpoint struct {
 	kindless
 	connector *Actuator
+	retrier   *Actuator
 	missing   atomic.Pointer[stamped[string]]
 	cantServe atomic.Pointer[string]
 }
@@ -35,10 +36,11 @@ const readingMCPEndpoint = "check the MCP connection"
 
 func (n *mcpEndpoint) bring(g *graph) {
 	n.connector = g.actuator("connect the MCP server", keeping(n), said.T(said.Cmd("mcp", "connect")), func(ctx context.Context) error { return n.connect(ctx, g.app) })
+	n.retrier = n.connector.onTheClock(mcpEndpointEvery)
 }
 
-func (n *mcpEndpoint) components() []hookOwner  { return []hookOwner{n.connector} }
-func (n *mcpEndpoint) Below() []statustree.Node { return brought(n.connector) }
+func (n *mcpEndpoint) components() []hookOwner  { return []hookOwner{n.connector, n.retrier} }
+func (n *mcpEndpoint) Below() []statustree.Node { return brought(n.connector, n.retrier) }
 
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }

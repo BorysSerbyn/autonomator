@@ -22,14 +22,6 @@ func (g *graph) config() *configFile {
 	return n
 }
 
-func (n *configFile) read(err error) {
-	why := ""
-	if err != nil {
-		why = err.Error()
-	}
-	n.unreadable.Store(&why)
-}
-
 func (n *configFile) err() error {
 	if why := n.unreadable.Load(); why != nil && *why != "" {
 		return errors.New(*why)

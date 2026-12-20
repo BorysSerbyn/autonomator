@@ -60,8 +60,7 @@ func (g *graph) streamRead(name string) streams.StreamState {
 		}
 		return streams.StreamState{}
 	}
-	n, _ := known(g, &appStream{name: name})
-	return n.reading()
+	return keep(g, &appStream{name: name}).reading()
 }
 
 func (g *graph) installedStream(name string) *Stream {

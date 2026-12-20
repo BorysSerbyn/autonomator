@@ -29,12 +29,14 @@ var (
 
 type component struct{ hook *Hook }
 
-func (c component) Name() string                { return c.hook.Name }
-func (component) Below() []statustree.Node      { return nil }
-func (component) Notifies() bool                { return false }
-func (c component) Problems() []problem.Problem { return failedRun(c.hook, problem.Attention) }
-func (c component) ownHooks() []*Hook           { return []*Hook{c.hook} }
-func (component) belowTheApp()                  {}
+func (c component) Name() string           { return c.hook.Name }
+func (component) Below() []statustree.Node { return nil }
+func (component) Notifies() bool           { return false }
+func (c component) Problems() []problem.Problem {
+	return failedRun(c.hook, c.hook.Name, problem.Attention)
+}
+func (c component) ownHooks() []*Hook { return []*Hook{c.hook} }
+func (component) belowTheApp()        {}
 
 type Sensor struct{ component }
 
@@ -50,13 +52,18 @@ func (*Controller) Flow() Flow    { return controlling }
 
 type Actuator struct {
 	component
-	fix said.Text
+	doing string
+	fix   said.Text
+	twin  bool
 }
 
 func (c *Actuator) Key() string { return "actuator:" + c.Name() }
 
 func (c *Actuator) Problems() []problem.Problem {
-	out := failedRun(c.hook, problem.Error)
+	if c.twin {
+		return nil
+	}
+	out := failedRun(c.hook, c.doing, problem.Error)
 	for i := range out {
 		out[i].Fix = c.fix
 	}
@@ -88,19 +95,37 @@ func (g *graph) sensor(name string, t Trigger, read sense) *Sensor {
 	})}}
 }
 
+func (g *graph) controller(name string, t Trigger, decide sense) *Controller {
+	return &Controller{g.sensor(name, t, decide).component}
+}
+
 func (g *graph) actuator(name string, t Trigger, fix said.Text, act func(ctx context.Context) error) *Actuator {
-	return &Actuator{component{newHook(name, t, func(ctx context.Context, _ dispatch.Due, _ func(Changes) error) error { return act(ctx) })}, fix}
+	var oneAtATime sync.Mutex
+	return &Actuator{component{newHook(name, t, func(ctx context.Context, _ dispatch.Due, _ func(Changes) error) error {
+		oneAtATime.Lock()
+		defer oneAtATime.Unlock()
+		return act(ctx)
+	})}, name, fix, false}
+}
+
+func (c *Actuator) onTheClock(d time.Duration) *Actuator {
+	h := &Hook{Name: c.doing + " on the clock", runs: c.hook.runs}
+	h.swap(every(d), c.hook.action())
+	return &Actuator{component{h}, c.doing, c.fix, true}
 }
 
 func keeping(n statustree.Node) Trigger { return onStream(changesTo(n.Key())) }
 
 var byHandOnly = Trigger{}
 
-func brought(a *Actuator) []statustree.Node {
-	if a == nil {
-		return nil
+func brought(as ...*Actuator) []statustree.Node {
+	var out []statustree.Node
+	for _, a := range as {
+		if a != nil {
+			out = append(out, a)
+		}
 	}
-	return []statustree.Node{a}
+	return out
 }
 
 func (g *graph) runOwn(ctx context.Context, owner hookOwner, h *Hook, d dispatch.Due) (recorded bool, err error) {

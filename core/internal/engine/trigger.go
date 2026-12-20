@@ -170,7 +170,7 @@ func (t *onEvents) dependencies(a *App) Dependencies {
 	if a.hearsBuiltIn(t.on.Stream) {
 		return nil
 	}
-	return Dependencies{{&Stream{name: t.on.Stream}, false}}
+	return Dependencies{{newStream(t.on.Stream), false}}
 }
 
 func (t *onEvents) sample(a *App, name string, ev occurrence.Observed) (occurrence.Actual, error) {

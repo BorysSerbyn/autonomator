@@ -36,8 +36,8 @@ func (x *stream) secretPrefix() string        { return Streams.Noun() }
 func (x *stream) secrets() []programs.Secret  { return x.Secrets }
 func (x *stream) turnOn(*App) (TurnOn, error) { return TurnOn{}, nil }
 
-func (x *stream) approval(*App) (trust.Approval, error) {
-	sum, err := programs.Checksum(x.Executable)
+func (x *stream) approval(a *App) (trust.Approval, error) {
+	sum, err := a.files.Sum(x.Executable)
 	if err != nil {
 		return trust.Approval{}, fmt.Errorf("its executable can't be read: %w", err)
 	}
@@ -56,11 +56,27 @@ func (x *stream) approval(*App) (trust.Approval, error) {
 
 type streamStore struct{ place }
 
-func (s *streamStore) node(_ *graph, name string) owner { return &Stream{name: name} }
+func (s *streamStore) node(_ *graph, name string) UserDefined { return newStream(name) }
 
-func (s *streamStore) load(l Layout) ([]Installation, []installation.Broken, error) {
-	set, err := read.Streams(l.Streams())
-	return folderLoad(set, err, func(parsed streams.Definition) Installation { return &stream{parsed} })
+func newStream(name string) *Stream { return &Stream{Installed: Installed{store: Streams, name: name}} }
+
+func (s *streamStore) load(a *App) ([]Installation, []installation.Broken, error) {
+	return placeLoad(a, s)
+}
+
+func (s *streamStore) read(a *App, name string) (Installation, error) {
+	path, raw, err := s.raw(a, name)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := streams.Parse(name, path, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	if err := a.placed(path, "executable", &parsed.Executable); err != nil {
+		return nil, err
+	}
+	return &stream{parsed}, nil
 }
 
 func (s *streamStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
@@ -71,7 +87,7 @@ func (s *streamStore) add(a *App, w userfiles.Writers, name, from string, replac
 func (s *streamStore) writer(w userfiles.Writers) userfiles.Writer { return w.Streams }
 
 func (s *streamStore) Read(t *templates.Template, path, text string) error {
-	parsed, err := read.Stream(t.Name, path, text)
+	parsed, err := streams.Parse(t.Name, path, text)
 	if err != nil {
 		return err
 	}
@@ -88,21 +104,28 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 func StreamInstallation(parsed streams.Definition) Installation { return &stream{parsed} }
 
 type Stream struct {
-	name    string
-	defined atomic.Pointer[streamDefinition]
-	read    atomic.Pointer[streams.StreamState]
-	links
-	installationState
+	Installed
+	read atomic.Pointer[streams.StreamState]
 	met
 }
 
-type streamDefinition struct {
-	listed   *listing
-	unusable *problem.Problem
-	paused   bool
+func (s *Stream) definition() (streams.Definition, *problem.Problem) {
+	x, p := s.loaded()
+	if p != nil {
+		return streams.Definition{}, p
+	}
+	return x.(*stream).Definition, nil
 }
 
-func (s *Stream) Name() string             { return s.name }
+func (s *Stream) edges() []edge {
+	d, p := s.definition()
+	if p != nil {
+		return nil
+	}
+	return s.g.lookup(programDependencies(s.name, d.Program))
+}
+
+func (s *Stream) Below() []statustree.Node { return below(s.edges()) }
 func (s *Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
 func (s *Stream) Named() said.Text         { return said.T("its stream " + s.name) }
 
@@ -112,13 +135,12 @@ func (s *Stream) Key() string { return streamKey + s.Name() }
 
 func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true}
-	def := s.defined.Load()
-	if def == nil || def.unusable != nil {
+	found, p := s.definition()
+	if p != nil {
 		v.Problems = problem.Reasons(statustree.ProblemsBelow(s))
 		v.stand()
 		return v
 	}
-	found := def.listed.x.(*stream).Definition
 	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(a, Streams.Noun(), found.Name(), found.Program)
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
@@ -127,7 +149,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
-	v.Enabled = !def.paused
+	v.Enabled = !s.Held()
 	rv := s.review()
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
 	v.Problems = reasonsWithUntrusted(statustree.ProblemsBelow(s), untrusted)
@@ -177,36 +199,24 @@ func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
 	users := g.dependents()
 	out := make([]StreamFacts, len(q.Names))
 	for i, name := range q.Names {
-		s, _ := known(g, &Stream{name: name})
+		s, _ := known(g, newStream(name))
 		out[i] = s.view(a, users)
 	}
 	return out, nil
 }
 
-func (s *Stream) Held() bool { d := s.defined.Load(); return d != nil && d.paused }
-
-func (s *Stream) define(g *graph) {
-	a := g.app
-	var d streamDefinition
-	var x Installation
-	var below Dependencies
-	if d.listed, d.unusable = g.loaded(s, Streams); d.unusable == nil {
-		x = d.listed.x
-		on, err := a.Enabled(x)
-		d.paused = err == nil && !on
-		below = programDependencies(x.Name(), x.(*stream).Program)
+func (s *Stream) Held() bool {
+	x, p := s.loaded()
+	if p != nil {
+		return false
 	}
-	s.approve(a, x)
-	s.link(g.nodes(below))
-	s.defined.Store(&d)
+	on, err := s.g.app.Enabled(x)
+	return err == nil && !on
 }
 
 func (s *Stream) unusable() *problem.Problem {
-	switch d := s.defined.Load(); {
-	case d == nil:
-		return notLoaded()
-	case d.unusable != nil:
-		return d.unusable
+	if _, p := s.loaded(); p != nil {
+		return p
 	}
 	return s.review().Problem
 }
@@ -240,11 +250,8 @@ type savedStream struct {
 }
 
 func (s *Stream) saved() any {
-	v := savedStream{Read: s.read.Load()}
-	if own, ok := s.installationState.saved().(savedInstallation); ok {
-		v.savedInstallation = own
-	}
-	if v.Read == nil && v.Trust == nil && v.PausedPastRate == nil {
+	v := savedStream{savedInstallation: savedInstallation{Trust: s.trusted.Load()}, Read: s.read.Load()}
+	if v.Read == nil && v.Trust == nil {
 		return nil
 	}
 	return v
@@ -253,7 +260,6 @@ func (s *Stream) saved() any {
 func (s *Stream) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](states, key)
 	s.trusted.Store(v.Trust)
-	s.pausedPastRate.Store(v.PausedPastRate)
 	s.read.Store(v.Read)
 	return err
 }
@@ -274,7 +280,7 @@ func (a *App) AddStream(w userfiles.Writers, name, from string, replace bool) (s
 	if err != nil {
 		return streams.Definition{}, err
 	}
-	parsed, err := read.Stream(name, from, string(raw))
+	parsed, err := streams.Parse(name, from, string(raw))
 	if err != nil {
 		return streams.Definition{}, err
 	}

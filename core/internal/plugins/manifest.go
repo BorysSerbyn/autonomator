@@ -1,4 +1,4 @@
-package store
+package plugins
 
 import (
 	"fmt"
@@ -7,13 +7,12 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
-const PluginFile = "plugin.yaml"
+const File = "plugin.yaml"
 
-type PluginFileKeys struct {
+type Manifest struct {
 	Description string            `yaml:"description" guide:"What the server is for, shown by plugins list."`
 	Command     string            `yaml:"command" guide:"Required. The command that starts the server (stdio). A relative path (./server) resolves inside the folder; otherwise an absolute path, or a command on PATH such as python3 or npx."`
 	Args        []string          `yaml:"args" guide:"The command's arguments."`
@@ -22,23 +21,23 @@ type PluginFileKeys struct {
 	Permissions []string          `yaml:"permissions" guide:"What the OS must allow the server before its tools can work (see Permissions below). {Titles} that use it need them too: while one isn't granted, they don't run."`
 }
 
-func ReadPlugin(dir string) (plugins.Manifest, error) {
-	var f PluginFileKeys
-	raw, err := os.ReadFile(filepath.Join(dir, PluginFile))
+func ReadManifest(dir string) (Manifest, error) {
+	var f Manifest
+	raw, err := os.ReadFile(filepath.Join(dir, File))
 	if err != nil {
-		return plugins.Manifest{}, fmt.Errorf("a plugin folder needs a %s (command, args, env, description): %w", PluginFile, err)
+		return Manifest{}, fmt.Errorf("a plugin folder needs a %s (command, args, env, description): %w", File, err)
 	}
 	if err := yamlfile.DecodeStrict(raw, &f); err != nil {
-		return plugins.Manifest{}, fmt.Errorf("%s: %w", PluginFile, err)
+		return Manifest{}, fmt.Errorf("%s: %w", File, err)
 	}
 	if f.Command == "" {
-		return plugins.Manifest{}, fmt.Errorf("%s: command is required", PluginFile)
+		return Manifest{}, fmt.Errorf("%s: command is required", File)
 	}
-	if f.Permissions, err = permissions.Check(PluginFile, f.Permissions); err != nil {
-		return plugins.Manifest{}, err
+	if f.Permissions, err = permissions.Check(File, f.Permissions); err != nil {
+		return Manifest{}, err
 	}
-	if c := f.Command; !filepath.IsAbs(c) && strings.ContainsAny(c, plugins.PathSeparators) && !plugins.InsideDir(".", c) {
-		return plugins.Manifest{}, fmt.Errorf("%s: command %q points outside the folder", PluginFile, c)
+	if c := f.Command; !filepath.IsAbs(c) && strings.ContainsAny(c, PathSeparators) && !InsideDir(".", c) {
+		return Manifest{}, fmt.Errorf("%s: command %q points outside the folder", File, c)
 	}
-	return plugins.Manifest(f), nil
+	return f, nil
 }

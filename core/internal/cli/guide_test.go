@@ -8,11 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestGuide(t *testing.T) {
@@ -31,7 +34,7 @@ func TestGuide(t *testing.T) {
 	for _, f := range slices.Concat(settings.EnabledFields, settings.ScheduleFields, settings.RunFields, settings.PromptFields) {
 		documented["routines"] = append(documented["routines"], "`autonomator."+f.Name+"`")
 	}
-	typ := reflect.TypeFor[store.PluginFileKeys]()
+	typ := reflect.TypeFor[plugins.Manifest]()
 	for i := range typ.NumField() {
 		documented["plugins"] = append(documented["plugins"], "- `"+typ.Field(i).Tag.Get("yaml")+"` (")
 	}
@@ -85,7 +88,7 @@ func TestGuideExamplesParse(t *testing.T) {
 		t.Errorf("the example routine.yaml: %v", err)
 	}
 	yamls, prompts := blocks(read("hooks.md"), "yaml"), blocks(read("hooks.md"), "handlebars")
-	w, err := store.ParseStream("calendar", "stream.yaml", yamls[0])
+	w, err := streams.Parse("calendar", "stream.yaml", yamls[0])
 	if err != nil || len(w.Events) == 0 {
 		t.Fatalf("the example stream.yaml: %+v %v", w, err)
 	}
@@ -96,7 +99,7 @@ func TestGuideExamplesParse(t *testing.T) {
 	if p, err := store.Parse("triage", "routine.prompt", prompts[0]); err != nil || !p.Batch {
 		t.Errorf("the example prompt on events: %+v %v", p, err)
 	}
-	if _, err := store.ParseApp("photos", "app.yaml", blocks(read("apps.md"), "yaml")[0]); err != nil {
+	if _, err := apps.Parse("photos", "app.yaml", blocks(read("apps.md"), "yaml")[0]); err != nil {
 		t.Errorf("the example app.yaml: %v", err)
 	}
 }
