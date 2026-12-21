@@ -41,10 +41,14 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
+		n := a.graph.appUpdate()
+		was := n.start.made.Load()
 		if err := sensedNow(a, decideUpdate); err != nil {
 			t.Fatal(err)
 		}
-		failed = a.graph.appUpdate().install(a, dispatch.Due{})
+		if n.start.made.Load() != was {
+			failed = n.install(a, dispatch.Due{})
+		}
 	}
 	waiting := func() string {
 		t.Helper()
@@ -69,24 +73,39 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	}
 	blocked = ""
 
-	install()
-	install()
-	if len(started) != 1 || !strings.Contains(strings.Join(started[0], " "), AutoUpdateEnv+"=1") {
-		t.Fatalf("quiet: started %v", started)
-	}
-
 	startErr = errors.New("no executable")
 	long := now.Add(-25 * time.Hour)
 	if err := atomicfile.WriteJSON(a.Layout.UpdateProgress(), update.Progress{Tag: "v2.0.0", StartedAt: long, UpdatedAt: long, FinishedAt: &long, Error: "it failed"}); err != nil {
 		t.Fatal(err)
 	}
 	install()
-	if list := ok(a.Notifications())(t).Notifications; len(started) != 2 || failed == nil || len(list) != 0 {
-		t.Fatalf("couldn't start: started %v, failed %v, told %+v", started, failed, list)
+	if list := ok(a.Notifications())(t).Notifications; len(started) != 1 || failed == nil || len(list) != 0 {
+		t.Fatalf("a day after it failed, it couldn't start: started %v, failed %v, told %+v", started, failed, list)
 	}
 	install()
-	if len(started) != 2 || !strings.Contains(waiting(), "didn't finish") {
+	if len(started) != 1 || !strings.Contains(waiting(), "didn't finish") {
 		t.Fatalf("after it couldn't start: started %v, waiting %q", started, waiting())
+	}
+
+	startErr = nil
+	if err := a.change(&releaseRead{update.Reading{At: now, Latest: "v2.1.0", Downloadable: true}}); err != nil {
+		t.Fatal(err)
+	}
+	install()
+	install()
+	if len(started) != 2 || !strings.Contains(strings.Join(started[1], " "), AutoUpdateEnv+"=1") {
+		t.Fatalf("a newer release: started %v", started)
+	}
+
+	if err := os.Remove(a.Layout.UpdateProgress()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.change(&updateStarting{Tag: "v2.1.0", At: time.Now().Add(-startLapses)}); err != nil {
+		t.Fatal(err)
+	}
+	install()
+	if len(started) != 3 {
+		t.Fatalf("a start whose progress never came: started %v", started)
 	}
 }
 
