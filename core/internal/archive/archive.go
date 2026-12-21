@@ -132,13 +132,14 @@ func (a *Archive[E]) file(e E) error {
 }
 
 func (a *Archive[E]) forget(now time.Time) {
-	var kept []E
+	kept := a.kept[:0]
 	for i, e := range a.kept {
 		_, at := e.Filed()
 		if a.recent(len(a.kept)-1-i, at, now) || a.keep.While != nil && a.keep.While(e) {
 			kept = append(kept, e)
 		}
 	}
+	clear(a.kept[len(kept):])
 	a.kept = kept
 }
 
