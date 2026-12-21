@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 )
 
@@ -32,5 +33,22 @@ func TestContractExampleRoundTrip(t *testing.T) {
 	jb, _ := json.Marshal(b)
 	if !bytes.Equal(ja, jb) {
 		t.Fatalf("round-trip mismatch:\n in: %s\nout: %s", ja, jb)
+	}
+}
+
+func TestWhatMattersMostIsFirst(t *testing.T) {
+	rows := []Entry{
+		{Name: "b", Health: HealthOK}, {Name: "a", Health: HealthNone},
+		{Name: "h:red", Remote: "h", Health: HealthError}, {Name: "z-yellow", Health: HealthAttention},
+		{Name: "h:run", Remote: "h", Running: true, Health: HealthOK}, {Name: "z-run", Running: true, Health: HealthError},
+		{Name: "h:a", Remote: "h", Health: HealthOK},
+	}
+	slices.SortFunc(rows, ByWhatMatters)
+	var names []string
+	for _, r := range rows {
+		names = append(names, r.Name)
+	}
+	if !slices.Equal(names, []string{"z-run", "h:run", "z-yellow", "h:red", "a", "b", "h:a"}) {
+		t.Fatalf("%q", names)
 	}
 }

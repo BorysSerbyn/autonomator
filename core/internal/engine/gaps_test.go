@@ -61,6 +61,11 @@ func TestGapsByEachRun(t *testing.T) {
 		e.OldestGap.Run != "" || e.Health != runstatus.HealthAttention {
 		t.Fatalf("stands alone: %+v %+v", e, e.OldestGap)
 	}
+	recordRan(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+	s := judgedStatus(t, a, time.Now())
+	if e, n := s.Row("timesheet"), published(s.Status(runstatus.DetailAll), "automation:timesheet"); !e.Running || e.Gaps != 3 || e.Health != runstatus.HealthAttention || n.Status.Health != e.Health {
+		t.Fatalf("running with gaps, its row isn't its node's colour: %+v, %+v", e, n.Status)
+	}
 	if e := entryOf(t, a, "login"); e.Gaps != 0 || e.Health != runstatus.HealthOK {
 		t.Fatalf("supersedes: %+v", e)
 	}

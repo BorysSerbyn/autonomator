@@ -1347,11 +1347,11 @@
         "attention",
         "none"
       ],
-      "description": "Health is its status: the worst of what it passes up, its problems,\nits runs' and those of what it needs, only an error counting while its run\nis going or queued; ok while it's enabled and fine; none while I\npaused it, its setup problems' while it's never been started (error while\nthe app has paused it, past its rate)."
+      "description": "Health is its node's in the tree, as status gives it: the worst of what it\npasses up, its problems, its runs' and those of what it needs; ok while\nit's enabled and fine; none while I paused it, its setup problems' while\nit's never been started (error while the app has paused it, past its\nrate)."
     },
     "summary": {
       "type": "string",
-      "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
+      "description": "Summary is its node's in the tree: its state in a few words (\"Next:\ntomorrow 09:20\", \"standup failed\", \"Paused\"), for frontends to show\nas is."
     },
     "target": {
       "$ref": "#/$defs/RunStatusTarget",

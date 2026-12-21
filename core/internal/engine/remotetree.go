@@ -33,8 +33,8 @@ type theirAutomation struct {
 	off bool
 }
 
-func (n *theirAutomation) Verdict() statustree.RunVerdict {
-	return statustree.RunVerdict{Verdict: n.theirNode.Verdict(), Off: n.off, Idling: n.given.Status.Idling}
+func (n *theirAutomation) Activity() statustree.Activity {
+	return statustree.Activity{Off: n.off, Idling: n.given.Status.Idling}
 }
 
 func theirTree(remote string, s *runstatus.Status, rows []runstatus.Entry) []statustree.Node {

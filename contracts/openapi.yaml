@@ -817,11 +817,11 @@ components:
           type: string
         health:
           description: |-
-            Health is its status: the worst of what it passes up, its problems,
-            its runs' and those of what it needs, only an error counting while its run
-            is going or queued; ok while it's enabled and fine; none while I
-            paused it, its setup problems' while it's never been started (error while
-            the app has paused it, past its rate).
+            Health is its node's in the tree, as status gives it: the worst of what it
+            passes up, its problems, its runs' and those of what it needs; ok while
+            it's enabled and fine; none while I paused it, its setup problems' while
+            it's never been started (error while the app has paused it, past its
+            rate).
           enum:
             - ok
             - error
@@ -971,8 +971,9 @@ components:
           type: string
         summary:
           description: |-
-            Summary is its state in a few words ("Next: tomorrow 09:20", "standup
-            failed", "Paused"), for frontends to show as is.
+            Summary is its node's in the tree: its state in a few words ("Next:
+            tomorrow 09:20", "standup failed", "Paused"), for frontends to show
+            as is.
           type: string
         tag:
           description: |-

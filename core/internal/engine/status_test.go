@@ -294,8 +294,8 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	recordRun(a, occurrence.At("notes", occurrence.Manual, now), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed, Reason: "fell over"})
 	s := judgedStatus(t, a, now)
 	e := s.Row("notes")
-	if e.Health != runstatus.HealthError || !strings.HasPrefix(e.Summary, "notes isn't trusted") {
-		t.Fatalf("its row: %s, %q", e.Health, e.Summary)
+	if e.Health != runstatus.HealthError || problemSaying(e.Problems, "notes isn't trusted") == nil {
+		t.Fatalf("its row: %s, %+v", e.Health, e.Problems)
 	}
 	review := runstatus.Target{Action: "show-run", Hook: "notes", Section: e.Section, Review: true}
 	trusting := func(rs []runstatus.Reason) bool {

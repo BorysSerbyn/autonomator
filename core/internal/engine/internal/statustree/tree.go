@@ -12,36 +12,34 @@ type Node interface {
 	Key() string
 	Name() string
 	Below() []Node
+	Verdict() Verdict
 }
 
 type Verdict struct {
 	Problems []problem.Problem
 }
 
-type RunVerdict struct {
-	Verdict
+type RunNode interface {
+	Node
+	Activity() Activity
+}
+
+type Activity struct {
 	Off    bool
 	Idling bool
 }
 
-type SteadyNode interface {
-	Node
-	Verdict() Verdict
+type answer struct {
+	Verdict
+	Activity
 }
 
-type RunNode interface {
-	Node
-	Verdict() RunVerdict
-}
-
-func VerdictOf(n Node) RunVerdict {
-	switch n := n.(type) {
-	case RunNode:
-		return n.Verdict()
-	case SteadyNode:
-		return RunVerdict{Verdict: n.Verdict(), Idling: true}
+func ask(n Node) answer {
+	a := answer{Verdict: n.Verdict(), Activity: Activity{Idling: true}}
+	if r, runs := n.(RunNode); runs {
+		a.Activity = r.Activity()
 	}
-	return RunVerdict{Idling: true}
+	return a
 }
 
 type Notifier interface{ Notifies() bool }
@@ -80,7 +78,7 @@ func (t *Tree) walk(heads []Node, visit func(n Node) (below bool)) {
 	down(heads)
 }
 
-func (v RunVerdict) passed() (problems []problem.Problem, below bool) {
+func (v answer) passed() (problems []problem.Problem, below bool) {
 	if !v.Off {
 		return v.Problems, true
 	}

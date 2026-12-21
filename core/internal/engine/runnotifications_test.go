@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -40,13 +39,13 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 		}
 		ids = append(ids, n.ID)
 	}
-	if e := entryOf(t, a, "scout"); !strings.Contains(e.Summary, "can't ask for more") {
+	if e := entryOf(t, a, "scout"); problemSaying(e.Problems, "can't ask for more") == nil {
 		t.Fatalf("no problem: %+v", e)
 	}
 	if _, err := a.Acknowledge(ids[:1], false); err != nil {
 		t.Fatal(err)
 	}
-	if e := entryOf(t, a, "scout"); strings.Contains(e.Summary, "can't ask for more") {
+	if e := entryOf(t, a, "scout"); problemSaying(e.Problems, "can't ask for more") != nil {
 		t.Fatalf("still: %+v", e)
 	}
 }

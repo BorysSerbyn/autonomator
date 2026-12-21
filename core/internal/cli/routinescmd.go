@@ -17,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func newAutomationsCmds() []*cobra.Command {
@@ -67,7 +68,9 @@ func newRunnablesListCmd(g group) *cobra.Command {
 					}
 					return hookViews(a, all...)
 				})
-				return slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) }), err
+				rows = slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
+				slices.SortStableFunc(rows, func(a, b views.HookView) int { return runstatus.ByWhatMatters(a.Entry, b.Entry) })
+				return rows, err
 			}
 			if watch {
 				return watchRows(cmd.Context(), a, listed, cmd.OutOrStdout())

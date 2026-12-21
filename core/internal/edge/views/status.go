@@ -28,7 +28,7 @@ func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus
 	}
 	for i := range s.Nodes {
 		n := &s.Nodes[i]
-		n.Summary, n.Says = treeNodeSummary(*n), said.Text{}
+		n.Summary, n.Says = nodeSummary(*n), said.Text{}
 		if detail == runstatus.DetailMinimum || detail == runstatus.DetailTree {
 			n.Problems, n.ProblemsBelow, n.UserDefined = nil, nil, false
 		}

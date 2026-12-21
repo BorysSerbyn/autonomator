@@ -1,6 +1,7 @@
 package runstatus
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"time"
@@ -259,10 +260,24 @@ type Entry struct {
 	Stream    string     `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`
 	NextRunAt *time.Time `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only)."`
 	GapsText  string     `json:"gapsText,omitempty" desc:"GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."`
-	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its status: the worst of what it passes up, its problems,\nits runs' and those of what it needs, only an error counting while its run\nis going or queued; ok while it's enabled and fine; none while I\npaused it, its setup problems' while it's never been started (error while\nthe app has paused it, past its rate)."`
-	Summary   string     `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
+	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its node's in the tree, as status gives it: the worst of what it\npasses up, its problems, its runs' and those of what it needs; ok while\nit's enabled and fine; none while I paused it, its setup problems' while\nit's never been started (error while the app has paused it, past its\nrate)."`
+	Summary   string     `json:"summary,omitempty" desc:"Summary is its node's in the tree: its state in a few words (\"Next:\ntomorrow 09:20\", \"standup failed\", \"Paused\"), for frontends to show\nas is."`
 	Target    Target     `json:"target" desc:"Target is what choosing its row shows: its window, on its review."`
 	Running   bool       `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
+}
+
+func ByWhatMatters(a, b Entry) int {
+	return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.Remote, b.Remote), cmp.Compare(a.Name, b.Name))
+}
+
+func rank(e Entry) int {
+	switch {
+	case e.Running:
+		return 0
+	case e.Health == HealthError, e.Health == HealthAttention:
+		return 1
+	}
+	return 2
 }
 
 type Run struct {

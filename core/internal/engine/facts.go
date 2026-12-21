@@ -24,6 +24,7 @@ func fileFacts(f installation.File) FileFacts {
 type HookFacts struct {
 	runstatus.Entry
 	FileFacts
+	Node          runstatus.Node        `json:"node"`
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty"`
 	Called        string                `json:"called"`
 	Source        string                `json:"source,omitempty"`

@@ -26,14 +26,14 @@ func (n *node) Shows(*statustree.Tree) []runstatus.Entry { return n.shows }
 
 type paused struct{ node }
 
-func (n *paused) Verdict() statustree.RunVerdict {
-	return statustree.RunVerdict{Verdict: n.node.Verdict(), Off: true, Idling: true}
+func (n *paused) Activity() statustree.Activity {
+	return statustree.Activity{Off: true, Idling: true}
 }
 
 type running struct{ node }
 
-func (n *running) Verdict() statustree.RunVerdict {
-	return statustree.RunVerdict{Verdict: n.node.Verdict()}
+func (n *running) Activity() statustree.Activity {
+	return statustree.Activity{}
 }
 
 type quiet struct{ node }
@@ -92,7 +92,7 @@ func TestTheStatusOfATree(t *testing.T) {
 	for _, e := range s.Rows {
 		names = append(names, e.Name)
 	}
-	if !slices.Equal(names, []string{"brief", "digest", "homelab:alpha", "homelab:standup"}) {
+	if !slices.Equal(names, []string{"brief", "digest", "homelab:standup", "homelab:alpha"}) {
 		t.Fatalf("rows: %q", names)
 	}
 	if h := s.Head(); h.Status.Health != runstatus.HealthError || h.Status.Idling || len(s.Reaching()) != 3 || len(h.Problems) != 0 {
@@ -236,8 +236,8 @@ func TestANameIsWhatShowsRowsBeforeWhatItNeeds(t *testing.T) {
 
 type untrusted struct{ node }
 
-func (n *untrusted) Verdict() statustree.RunVerdict {
-	return statustree.RunVerdict{Verdict: n.node.Verdict(), Off: true, Idling: true}
+func (n *untrusted) Activity() statustree.Activity {
+	return statustree.Activity{Off: true, Idling: true}
 }
 
 func TestEveryReasonIsOneOfItsNodesOwnProblems(t *testing.T) {

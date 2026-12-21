@@ -24,7 +24,7 @@ type Updater interface {
 
 type Tree struct {
 	now      time.Time
-	asked    map[Node]RunVerdict
+	asked    map[Node]answer
 	combined map[Node][]problem.Problem
 	shown    map[Node][]runstatus.Entry
 	under    map[Node][]Node
@@ -41,7 +41,7 @@ type judged struct {
 }
 
 func NewTree(now time.Time) *Tree {
-	return &Tree{now: now, asked: map[Node]RunVerdict{}, combined: map[Node][]problem.Problem{}, shown: map[Node][]runstatus.Entry{},
+	return &Tree{now: now, asked: map[Node]answer{}, combined: map[Node][]problem.Problem{}, shown: map[Node][]runstatus.Entry{},
 		under: map[Node][]Node{}, judged: map[Node]*judged{}}
 }
 
@@ -54,10 +54,10 @@ func (t *Tree) below(n Node) []Node {
 	return ns
 }
 
-func (t *Tree) verdict(n Node) RunVerdict {
+func (t *Tree) verdict(n Node) answer {
 	v, ok := t.asked[n]
 	if !ok {
-		v = VerdictOf(n)
+		v = ask(n)
 		v.Problems = append(slices.Clone(v.Problems), t.Combined(n)...)
 		t.asked[n] = v
 	}
@@ -247,20 +247,17 @@ func preference(n Node, name string) int {
 func (t *Tree) Snapshot(head Node, gathering bool) *runstatus.Snapshot {
 	s := &runstatus.Snapshot{}
 	t.walk([]Node{head}, func(n Node) bool {
-		s.Nodes = append(s.Nodes, runstatus.Judged{Node: t.node(n), Held: !t.verdict(n).Idling || gathering, Notifies: notifies(n)})
+		s.Nodes = append(s.Nodes, runstatus.Judged{Node: t.Judge(n), Held: !t.verdict(n).Idling || gathering, Notifies: notifies(n)})
 		s.Rows = append(s.Rows, t.shows(n)...)
 		if u, ok := n.(Updater); ok && s.Updated == nil {
 			s.Updated = u.Updated()
 		}
 		return true
 	})
-	slices.SortFunc(s.Rows, func(a, b runstatus.Entry) int {
-		return cmp.Or(cmp.Compare(a.Remote, b.Remote), cmp.Compare(a.Name, b.Name))
-	})
 	return s
 }
 
-func (t *Tree) node(n Node) runstatus.Node {
+func (t *Tree) Judge(n Node) runstatus.Node {
 	_, userDefined := n.(UserDefined)
 	st, v := t.StatusOf(n), t.verdict(n)
 	node := runstatus.Node{Key: n.Key(), Name: n.Name(), Status: st,

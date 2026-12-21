@@ -365,7 +365,7 @@ func (n *automation) Target() runstatus.Target {
 	return t.Aimed("")
 }
 
-func (n *automation) Verdict() statustree.RunVerdict {
+func (n *automation) Verdict() statustree.Verdict {
 	out := n.ownProblems()
 	if e := n.entry(); e.Enabled {
 		out = append(out, n.runProblems(e)...)
@@ -375,9 +375,13 @@ func (n *automation) Verdict() statustree.RunVerdict {
 	for i, p := range out {
 		out[i].PassesPause = p.PassesPause || off && (!n.pausedByMe() || p.Setup && n.trusted.Load() == nil)
 	}
-	last := n.runs().LastRun
+	return statustree.Verdict{Problems: out}
+}
+
+func (n *automation) Activity() statustree.Activity {
+	last := n.hook.LastRun()
 	busy := last != nil && (last.Outcome == runstatus.OutcomeQueued || runningNow(last, time.Now()))
-	return statustree.RunVerdict{Verdict: statustree.Verdict{Problems: out}, Off: off, Idling: !busy}
+	return statustree.Activity{Off: !n.enabled(), Idling: !busy}
 }
 
 func (n *automation) Combined(offered []any) []problem.Problem {
@@ -470,13 +474,7 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 		e.GapsText = gapsText(e.Gaps, e.OldestGap.At)
 	}
 	e.Running, e.Target = runningNow(e.LastRun, now), runstatus.Target{Hook: e.Name, Section: e.Section}.Aimed("")
-	reasons := problem.Reasons(slices.DeleteFunc(rd.tree.PassedUp(n), func(p problem.Problem) bool { return busy(e.Ran) && p.Severity != problem.Error }))
-	e.Health, e.Summary = statustree.Health(reasons, e.Enabled), "Paused"
-	if why := statustree.Worst(reasons); why != nil {
-		e.Summary = why.Text
-	} else if e.Enabled {
-		e.Summary = calm(e, now).String()
-	}
+	e.Health = rd.tree.StatusOf(n).Health
 	return e
 }
 

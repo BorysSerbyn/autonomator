@@ -13,7 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-func treeNodeSummary(n runstatus.Node) string {
+func nodeSummary(n runstatus.Node) string {
 	for _, why := range slices.Concat(n.Problems, n.ProblemsBelow) {
 		if why.Health == n.Status.Health {
 			return why.Text

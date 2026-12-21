@@ -68,7 +68,7 @@ func TestRemoteLists(t *testing.T) {
 	routineName := func(r views.HookView) string { return r.Name }
 	keepRows(t, here, there, runstatus.RemoteUnreachable)
 	all := cliJSON[[]views.HookView](t, cfg, "automations", "list")
-	if got := strings.Join(names(all, routineName), " "); got != "mine homelab:backup homelab:open-meet" || all[1].RemoteState != runstatus.RemoteUnreachable {
+	if got := strings.Join(names(all, routineName), " "); got != "homelab:open-meet mine homelab:backup" || all[0].RemoteState != runstatus.RemoteUnreachable {
 		t.Fatalf("%+v", all)
 	}
 	hooks := slices.DeleteFunc(slices.Clone(all), func(r views.HookView) bool { return r.On == nil })
@@ -95,8 +95,8 @@ func TestRemoteLists(t *testing.T) {
 	}
 	for state, want := range map[runstatus.RemoteState]bool{runstatus.RemoteConnected: true, runstatus.RemoteUnreachable: false} {
 		keepRows(t, here, there, state, running)
-		if r := cliJSON[[]views.HookView](t, cfg, "routines", "list", "--remote", "homelab"); r[0].Running != want {
-			t.Errorf("%s: running %v", state, r[0].Running)
+		if r := cliJSON[[]views.HookView](t, cfg, "routines", "list", "--remote", "homelab"); slices.ContainsFunc(r, func(v views.HookView) bool { return v.Running }) != want {
+			t.Errorf("%s: running, want %v: %+v", state, want, r)
 		}
 	}
 	keepRows(t, here, there, runstatus.RemoteConnected, running, func(c *engine.Followed) {

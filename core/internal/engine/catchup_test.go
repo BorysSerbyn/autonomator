@@ -78,7 +78,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		}
 		recordRun(a, occurrence.Of("notes", occurrence.OnEvent, ev), runstatus.Run{StartedAt: time.Now(), Outcome: outcome})
 	}
-	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthError || e.Summary != "the stream cal isn't installed" {
+	if e := entryOf(t, a, "notes"); e.Gaps != 2 || e.Health != runstatus.HealthError || problemSaying(e.Problems, "the stream cal isn't installed") == nil {
 		t.Fatalf("before: %+v", e)
 	}
 	told := len(notificationsOf(t, a))
