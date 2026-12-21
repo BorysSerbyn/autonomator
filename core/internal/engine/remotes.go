@@ -41,8 +41,7 @@ type RemoteAdded struct {
 }
 
 type RemotesCheck struct {
-	Remotes      []runstatus.Remote `json:"remotes"`
-	AgentProblem string             `json:"agentProblem,omitempty"`
+	Remotes []runstatus.Remote `json:"remotes"`
 }
 
 type followedAsked struct{}
@@ -173,9 +172,6 @@ type checkedRemote struct {
 
 func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
 	out := RemotesCheck{Remotes: []runstatus.Remote{}}
-	for _, f := range a.Followed() {
-		out.AgentProblem = cmp.Or(out.AgentProblem, f.Agent)
-	}
 	defs, names := a.remotes(), []string{name}
 	if name == "" {
 		names = slices.Sorted(maps.Keys(defs))

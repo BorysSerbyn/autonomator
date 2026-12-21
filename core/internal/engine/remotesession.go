@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -18,14 +17,8 @@ import (
 
 func (g *graph) holdRemotes(d definitions) {
 	otherApps := g.app.remoteOtherApps()
-	var agent *sshAgent
-	if len(d.remotes) > 0 {
-		agent = g.hold(&sshAgent{}).(*sshAgent)
-		g.hold(g.sensor(checkingSSHAgent, every(clock.TickInterval), readSSHAgent))
-	}
 	for name, def := range d.remotes {
 		n := newRemoteNode(name)
-		n.agent = agent
 		n.stream = ownStream("follow "+name, func(ctx context.Context, _ string, w io.Writer) error {
 			return remote.Follow(ctx, w, RemoteTransport(n.def(), true), otherApps)
 		})
@@ -50,10 +43,7 @@ func (g *graph) holdRemotes(d definitions) {
 	}
 }
 
-const (
-	reachingPrefix   = "reach "
-	checkingSSHAgent = "check the SSH agent"
-)
+const reachingPrefix = "reach "
 
 type remoteHeard struct {
 	Name  string
@@ -91,24 +81,11 @@ func (c *remoteHeard) apply(g *graph) (effect, error) {
 				logf("remote %s: %s %s", f.Name, state, heard.Problem)
 			}
 			f.State, f.Problem = state, words.Clip(heard.Problem, words.LineCap)
+			st.refusedWithoutAgent = heard.RefusedWithoutAgent
 			if heard.Hello != nil {
 				f.Hello, f.App, f.Version = heard.Hello, otherApp(*heard.Hello), heard.Hello.Version
 			}
 		}
 	})
 	return changed(n), nil
-}
-
-const sshAgentEvery = 5 * time.Minute
-
-func readSSHAgent(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
-	n, kept := known(a.graph, &sshAgent{})
-	if now := time.Now(); kept && (byHand(d) || n.missing.Load().due(now, sshAgentEvery, "")) {
-		p := remote.AgentProblem()
-		if p != "" {
-			p = "in the daemon, " + p
-		}
-		return []Mutation{stampedOn(n, &n.missing, p, "", now)}, nil
-	}
-	return nil, nil
 }

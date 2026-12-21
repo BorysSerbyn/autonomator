@@ -32,7 +32,7 @@ autono remotes check [homelab]      # connect now and say how it answered
 autono remotes remove homelab       # forget it (nothing changes on the remote)
 ```
 
-`remotes check` also says when the daemon can't reach your SSH agent.
+`remotes check` connects from your shell, not the daemon: when the daemon can't use your key because it has no SSH agent, `autono status` says so on the remote.
 
 ## Limit what the key can do
 Anyone who can SSH in as the user the remote is installed under can use it: there are no accounts of the app's own. To keep the key your desktop uses from doing anything else on the remote, `remotes add` prints the options that limit it, such as:

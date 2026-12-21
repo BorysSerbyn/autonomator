@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -11,7 +12,8 @@ import (
 
 type Heard struct {
 	Message
-	Problem string `json:"problem,omitempty"`
+	Problem             string `json:"problem,omitempty"`
+	RefusedWithoutAgent bool   `json:"refusedWithoutAgent,omitempty"`
 }
 
 var published = []string{"status", "rows", "replay", "notification"}
@@ -30,11 +32,17 @@ func Follow(ctx context.Context, w io.Writer, t serve.Transport, otherApps bool)
 		}
 	}
 	NewLink(t, otherApps,
-		func(s LinkState) { say(Heard{Message: Message{Type: s.State, Hello: s.Hello}, Problem: s.Problem}) },
+		func(s LinkState) {
+			say(Heard{Message: Message{Type: s.State, Hello: s.Hello}, Problem: s.Problem, RefusedWithoutAgent: refusedWithoutAgent(s)})
+		},
 		func(m Message) {
 			if slices.Contains(published, m.Type) {
 				say(Heard{Message: m})
 			}
 		}).Run(ctx)
 	return failed
+}
+
+func refusedWithoutAgent(s LinkState) bool {
+	return s.State == serve.Unreachable && strings.Contains(s.Problem, "Permission denied (") && !hasAgent()
 }

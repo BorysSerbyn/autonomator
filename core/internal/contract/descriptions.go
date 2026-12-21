@@ -75,7 +75,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[views.ProgramView]():                "ProgramView is a program: the copy of its executable the app runs, and what its description file declares.",
 	reflect.TypeFor[views.ProgramSecretView]():          "ProgramSecretView is a secret a program declares, and whether it's stored (`auth login <program>` stores it).",
 	reflect.TypeFor[engine.RemoteAdded]():               "RemoteAdded is a remote just added, and the options that limit a key to its sessions.",
-	reflect.TypeFor[engine.RemotesCheck]():              "RemotesCheck is each remote as it answered now, and what keeps the daemon's ssh from the SSH agent.",
+	reflect.TypeFor[engine.RemotesCheck]():              "RemotesCheck is each remote as it answered now.",
 	reflect.TypeFor[engine.ReportOutput]():              "ReportOutput is `" + edge.Tree + " report --json`: the bug report's new-issue page, filled in, and the logs to attach to it.",
 	reflect.TypeFor[views.SetupOutput]():                "SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting " + edge.Nouns + " and apps).",
 	reflect.TypeFor[views.SetupProblem]():               "SetupProblem is one setup problem: a status reason marked setup, with the actions its fix offers.",
