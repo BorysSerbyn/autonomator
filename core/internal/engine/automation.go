@@ -84,7 +84,7 @@ func unusable(a *App, d automations.Definition) *problem.Problem {
 	return nil
 }
 
-func actionDependencies(a *App, d automations.Definition) Dependencies {
+func actionDependencies(d automations.Definition) Dependencies {
 	if d.Prompt != nil {
 		return promptDependencies(*d.Prompt)
 	}
@@ -92,7 +92,7 @@ func actionDependencies(a *App, d automations.Definition) Dependencies {
 }
 
 func dependenciesOf(a *App, d automations.Definition) Dependencies {
-	return append(actionDependencies(a, d), triggerDependencies(a, d)...)
+	return append(actionDependencies(d), triggerDependencies(a, d)...)
 }
 
 func actionApproval(a *App, d automations.Definition) (trust.Approval, error) {
