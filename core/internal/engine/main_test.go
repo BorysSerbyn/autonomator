@@ -50,6 +50,7 @@ func TestMain(m *testing.M) {
 	undo := fakeCLIsOnPath()
 	codex.CodexLoginStatus = func(context.Context, string, codex.Protocol) (string, error) { return "", nil }
 	saveLoginPath = func(string) error { return nil }
+	readLoginShellPath = func() (string, error) { return "", nil }
 	measureUsage = func(context.Context, *App) (usage.Report, error) { return usage.Report{}, nil }
 	readLatestRelease = func(context.Context, *App) error { return nil }
 	updateCommand = func(*App, []string) (*exec.Cmd, error) { return nil, errors.New("tests never install updates") }

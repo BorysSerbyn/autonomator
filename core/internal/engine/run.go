@@ -103,7 +103,6 @@ func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d di
 		ctx, cancel = context.WithCancelCause(ctx)
 		defer cancel(nil)
 		defer context.AfterFunc(ask.ctx, func() { cancel(context.Cause(ask.ctx)) })()
-		ask.begin()
 	}
 	name := n.name
 	logf("%s: running %s", name, r.d.Occurrence.ForText())
@@ -191,6 +190,7 @@ func (r *automationRun) live(run runstatus.Run) history.Entry {
 }
 
 func (r *automationRun) record(run runstatus.Run) {
+	defer r.ask.begin()
 	if r.dryRun {
 		return
 	}
