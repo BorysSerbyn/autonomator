@@ -12,7 +12,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -62,17 +61,10 @@ type remoteHeard struct {
 	At    time.Time
 }
 
-func (c *remoteHeard) changed(g *graph) []statustree.Node {
-	if n := g.remoteNode(c.Name); n != nil {
-		return []statustree.Node{n}
-	}
-	return nil
-}
-
-func (c *remoteHeard) apply(g *graph) error {
+func (c *remoteHeard) apply(g *graph) (effect, error) {
 	n := g.remoteNode(c.Name)
 	if n == nil {
-		return nil
+		return effect{}, nil
 	}
 	heard, keep, at := c.Heard, g.app.notificationRetention(), c.At
 	n.change(func(st *remoteState) {
@@ -104,7 +96,7 @@ func (c *remoteHeard) apply(g *graph) error {
 			}
 		}
 	})
-	return nil
+	return changed(n), nil
 }
 
 const sshAgentEvery = 5 * time.Minute

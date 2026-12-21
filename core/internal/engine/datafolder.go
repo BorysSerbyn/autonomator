@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -34,19 +33,11 @@ func (g *graph) dataFolder() *dataFolder {
 	return n
 }
 
-type filing struct{ unfiledMoved bool }
-
-func (f *filing) filed(g *graph, hook string, err error) {
-	if g.dataFolder().filed(hook, err) {
-		f.unfiledMoved = true
+func (g *graph) filed(hook string, err error) effect {
+	if n := g.dataFolder(); n.filed(hook, err) {
+		return changed(n)
 	}
-}
-
-func (f *filing) changed(g *graph) []statustree.Node {
-	if f.unfiledMoved {
-		return []statustree.Node{g.dataFolder()}
-	}
-	return nil
+	return changed()
 }
 
 func (n *dataFolder) filed(hook string, err error) (moved bool) {

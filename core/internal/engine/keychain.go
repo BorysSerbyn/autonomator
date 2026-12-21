@@ -65,9 +65,7 @@ func (n *keychain) restore(s atomicfile.States, key string) error {
 
 type secretsDropped struct{ Keys []string }
 
-func (*secretsDropped) changed(g *graph) []statustree.Node { return []statustree.Node{g.keychain()} }
-
-func (c *secretsDropped) apply(g *graph) error {
+func (c *secretsDropped) apply(g *graph) (effect, error) {
 	n := g.keychain()
 	left := slices.Clone(n.left())
 	for _, k := range c.Keys {
@@ -76,7 +74,7 @@ func (c *secretsDropped) apply(g *graph) error {
 		}
 	}
 	n.forgetting.Store(&left)
-	return nil
+	return changed(n), nil
 }
 
 const keepingTheKeychain = "keep the keychain in line"

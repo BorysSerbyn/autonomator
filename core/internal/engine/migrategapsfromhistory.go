@@ -144,7 +144,8 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		}
 	}
 	for occ, at := range marks.Dismissed {
-		errs = append(errs, (&dismissedGaps{Name: n.name, Occurrences: []string{occ}, At: at}).apply(g))
+		_, err := (&dismissedGaps{Name: n.name, Occurrences: []string{occ}, At: at}).apply(g)
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

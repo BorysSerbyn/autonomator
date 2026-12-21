@@ -125,15 +125,13 @@ type ranOwn struct {
 	run  runstatus.Run
 }
 
-func (c *ranOwn) unchanged(*graph) bool {
-	return !c.hook.failed() && c.run.Outcome != runstatus.OutcomeFailed
-}
-
-func (*ranOwn) changed(*graph) []statustree.Node { return nil }
-
-func (c *ranOwn) apply(*graph) error {
+func (c *ranOwn) apply(*graph) (effect, error) {
+	var did effect
+	if c.hook.failed() || c.run.Outcome == runstatus.OutcomeFailed {
+		did = changed()
+	}
 	_, err := c.hook.file(history.Entry{Run: c.run})
-	return err
+	return did, err
 }
 
 type componentRun struct {

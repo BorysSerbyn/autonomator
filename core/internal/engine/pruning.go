@@ -72,15 +72,17 @@ func (a *App) catchUpFrom(hook string, now time.Time) time.Time {
 
 type spendDropped struct{ IDs []string }
 
-func (c *spendDropped) apply(g *graph) error { return g.backend().spends().Drop(c.IDs...) }
+func (c *spendDropped) apply(g *graph) (effect, error) {
+	return changed(), g.backend().spends().Drop(c.IDs...)
+}
 
 type runsDropped struct{ Drops map[string][]string }
 
-func (c *runsDropped) apply(g *graph) error {
+func (c *runsDropped) apply(g *graph) (effect, error) {
 	var errs []error
 	for hook, ids := range c.Drops {
 		runs, err := g.app.runsOf(hook)
 		errs = append(errs, err, runs.Drop(ids...))
 	}
-	return errors.Join(errs...)
+	return changed(), errors.Join(errs...)
 }

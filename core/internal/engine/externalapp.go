@@ -99,7 +99,9 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 
 func (s *appStore) node(_ *graph, name string) UserDefined { return newExternalApp(name) }
 
-func (s *appStore) forget(g *graph, name string) error { return (&appClosed{Name: name}).apply(g) }
+func (s *appStore) forget(g *graph, name string) (effect, error) {
+	return (&appClosed{Name: name}).apply(g)
+}
 
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
 
@@ -295,27 +297,16 @@ type appRead struct {
 	Running *bool
 }
 
-func (c *appRead) apply(g *graph) error {
+func (c *appRead) apply(g *graph) (effect, error) {
 	e := keep(g, newExternalApp(c.Name))
-	if c.reopened(e) {
+	reopened := c.Running != nil && *c.Running && e.closed.Load() != nil && len(e.holders()) == 0
+	if reopened {
 		e.closed.Store(nil)
 	}
-	e.running.Store(c.Running)
-	return nil
-}
-
-func (c *appRead) reopened(e *ExternalApp) bool {
-	return c.Running != nil && *c.Running && e.closed.Load() != nil && len(e.holders()) == 0
-}
-
-func (c *appRead) unchanged(g *graph) bool {
-	e := g.externalApp(c.Name)
-	was := e.running.Load()
-	return !c.reopened(e) && (was == c.Running || was != nil && c.Running != nil && *was == *c.Running)
-}
-
-func (c *appRead) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.externalApp(c.Name)}
+	if was := e.running.Swap(c.Running); !reopened && (was == c.Running || was != nil && c.Running != nil && *was == *c.Running) {
+		return effect{}, nil
+	}
+	return changed(e), nil
 }
 
 func newExternalApp(name string) *ExternalApp {

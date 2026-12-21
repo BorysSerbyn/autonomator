@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -146,22 +144,20 @@ func authorizedKeys(executable, command string) string {
 func (a *App) RemoveRemote(name string) error { return a.change(&remoteRemoved{Name: name}) }
 
 type remoteSet struct {
-	configChange
 	Name   string
 	Remote config.RemoteCore
 }
 
-func (c *remoteSet) apply(g *graph) error {
-	return g.app.configWritten(func() error { return config.SetRemote(g.app.Layout.Config(), c.Name, c.Remote) })
+func (c *remoteSet) apply(g *graph) (effect, error) {
+	return g.configWritten(func() error { return config.SetRemote(g.app.Layout.Config(), c.Name, c.Remote) })
 }
 
 type remoteRemoved struct {
-	configChange
 	Name string
 }
 
-func (c *remoteRemoved) apply(g *graph) error {
-	return g.app.configWritten(func() error {
+func (c *remoteRemoved) apply(g *graph) (effect, error) {
+	return g.configWritten(func() error {
 		removed, err := config.RemoveRemote(g.app.Layout.Config(), c.Name)
 		if err == nil && !removed {
 			err = fmt.Errorf("no remote %q", c.Name)
@@ -234,20 +230,13 @@ type followedRead struct {
 	Notes    []notifications.Notification
 }
 
-func (c *followedRead) changed(g *graph) []statustree.Node {
-	if n := g.remoteNode(c.Followed.Name); n != nil {
-		return []statustree.Node{n}
-	}
-	return nil
-}
-
-func (c *followedRead) apply(g *graph) error {
+func (c *followedRead) apply(g *graph) (effect, error) {
 	n := g.remoteNode(c.Followed.Name)
 	if n == nil {
-		return errors.New("no remote " + c.Followed.Name)
+		return effect{}, errors.New("no remote " + c.Followed.Name)
 	}
 	n.change(func(st *remoteState) { st.followed, st.notes = c.Followed, notifications.File{Notifications: c.Notes} })
-	return nil
+	return changed(n), nil
 }
 
 func (a *App) RemoteNames() []string { return slices.Sorted(maps.Keys(a.remotes())) }

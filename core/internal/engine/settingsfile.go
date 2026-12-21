@@ -48,14 +48,13 @@ type SettingChange struct {
 }
 
 type settingChanged struct {
-	configChange
 	Key, Value string
 	Reset      bool
 	Done       SettingChange
 }
 
 func (a *App) ChangeSetting(key, value string, reset bool) (SettingChange, error) {
-	c, err := changed(a, &settingChanged{Key: key, Value: value, Reset: reset})
+	c, err := asApplied(a, &settingChanged{Key: key, Value: value, Reset: reset})
 	return c.Done, err
 }
 
@@ -64,8 +63,8 @@ func (a *App) SetSetting(key, value string) (settings.State, error) {
 	return c.State, err
 }
 
-func (c *settingChanged) apply(g *graph) error {
-	return g.app.configWritten(func() error {
+func (c *settingChanged) apply(g *graph) (effect, error) {
+	return g.configWritten(func() error {
 		st, _, skipped, err := g.app.Layout.settingsStore()
 		for _, b := range skipped {
 			c.Done.Skipped = append(c.Done.Skipped, b.Error())

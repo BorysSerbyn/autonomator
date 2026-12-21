@@ -183,16 +183,16 @@ type gapsCameDue struct {
 	At   []time.Time
 }
 
-func (c *gapsCameDue) apply(g *graph) error {
+func (c *gapsCameDue) apply(g *graph) (effect, error) {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
-		return err
+		return effect{}, err
 	}
 	var errs []error
 	for _, at := range c.At {
 		errs = append(errs, n.gaps.Opened(gaps.Missed(at, occurrence.StoredClock)))
 	}
-	return errors.Join(errs...)
+	return changed(), errors.Join(errs...)
 }
 
 type dismissedGaps struct {
@@ -201,12 +201,12 @@ type dismissedGaps struct {
 	At          time.Time
 }
 
-func (c *dismissedGaps) apply(g *graph) error {
+func (c *dismissedGaps) apply(g *graph) (effect, error) {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
-		return err
+		return effect{}, err
 	}
-	return n.gaps.Dismiss(c.Occurrences, c.At)
+	return changed(), n.gaps.Dismiss(c.Occurrences, c.At)
 }
 
 type gapsDropped struct {
@@ -214,10 +214,10 @@ type gapsDropped struct {
 	IDs  []string
 }
 
-func (c *gapsDropped) apply(g *graph) error {
+func (c *gapsDropped) apply(g *graph) (effect, error) {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
-		return err
+		return effect{}, err
 	}
-	return n.gaps.Drop(c.IDs...)
+	return changed(), n.gaps.Drop(c.IDs...)
 }
