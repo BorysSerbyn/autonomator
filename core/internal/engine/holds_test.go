@@ -385,7 +385,7 @@ func retryingAppsSoon(t *testing.T) {
 
 func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
+	w := addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
 	addApp(t, a, "cal-app", "true\n", "true\n", true)
 	a.LoadInstallations()
 	s, app := keep(a.graph, newStream("cal")), a.graph.externalApp("cal-app")
@@ -400,6 +400,15 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	}
 	if got := judged(); !slices.Equal(got, []string{"the stream cal needs the app cal-app running, and it isn't", "the stream cal is failing: the calendar went away"}) {
 		t.Fatalf("closed and not held: %q", got)
+	}
+	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
+		t.Fatal(err)
+	}
+	if got := judged(); got != nil {
+		t.Fatalf("paused, the stream reads nothing, so says only its pause: %q", got)
+	}
+	if err := a.SetEnabled(StreamInstallation(w), true); err != nil {
+		t.Fatal(err)
 	}
 	app.claims.Store(&[]appClaim{{ID: "1", By: "backup", Holds: true}})
 	if got := judged(); got != nil {

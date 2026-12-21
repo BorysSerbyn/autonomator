@@ -2444,7 +2444,7 @@ components:
         paused:
           description: |-
             Paused is true when what was asked about is paused (a routine or hook,
-            by me or past its rate, or a stream I paused): its none is its pause, not
+            by me or past its rate): its none is its pause, not
             that nothing below it is on.
           type: boolean
         pendingAcknowledgements:
@@ -4094,10 +4094,10 @@ components:
           type: string
         summary:
           description: |-
-            Summary is where it stands in a few words ("Paused", "Stopped: …"
-            while an app it needs is held closed, its worst problem, or ModeText),
-            and Health its verdict: the worst of its problems, none while it's
-            paused or stopped.
+            Summary is where it stands in a few words ("Stopped: …" while an app
+            it needs is held closed, its worst problem, or ModeText),
+            and Health its status: the worst of its problems (a pause is one), none
+            while it's stopped.
           type: string
         timeout:
           type: string

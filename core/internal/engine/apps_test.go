@@ -338,7 +338,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 
 func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 	a := permApp(t, "")
-	addStream(t, a, "mail-watch", "executable: ./watch\nmode: live\nneeds: [mail]\n", "true\n")
+	w := addStream(t, a, "mail-watch", "executable: ./watch\nmode: live\nneeds: [mail]\n", "true\n")
 	addOnEvents(t, a, "triage", "hook.yaml", "executable: ./act\nwrites: false\non: {stream: mail-watch}\nneeds: [mail]\n", "true\n")
 	said := func() []string {
 		t.Helper()
@@ -355,6 +355,13 @@ func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 	}
 	if got := said(); !slices.Equal(got, []string{"the app mail isn't installed"}) {
 		t.Fatalf("one app on two paths: %q", got)
+	}
+	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
+		t.Fatal(err)
+	}
+	a.LoadInstallations()
+	if got := said(); !slices.Equal(got, []string{"the app mail isn't installed", "the stream mail-watch is paused"}) {
+		t.Fatalf("a paused stream's own list: %q", got)
 	}
 }
 

@@ -258,7 +258,13 @@ func (s *Stream) unusable() *problem.Problem {
 	if _, p := s.loaded(); p != nil {
 		return p
 	}
-	return s.review().Problem
+	if p := s.review().Problem; p != nil {
+		return p
+	}
+	if s.paused() {
+		return &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", s.name)), Severity: problem.Error}
+	}
+	return nil
 }
 
 func (s *Stream) Problems() []problem.Problem {
@@ -268,13 +274,10 @@ func (s *Stream) Problems() []problem.Problem {
 	return nil
 }
 
-func (s *Stream) Passes(own problem.Problem) bool {
-	return s.On() || own.Setup && s.trusted.Load() == nil
-}
-
-func (s *Stream) On() bool { return !s.paused() }
-
 func (s *Stream) Combined(offered []any) []problem.Problem {
+	if s.paused() {
+		return nil
+	}
 	var out []problem.Problem
 	held := false
 	for _, o := range offered {
@@ -444,7 +447,7 @@ func (a *App) openProgram(parsed streams.Definition) func() (streams.Lines, erro
 
 func (v *StreamFacts) stand() {
 	v.Health = runstatus.HealthNone
-	if v.Enabled && v.Held == "" {
+	if v.Held == "" {
 		v.Health = statustree.Health(v.Problems, true)
 		if why := statustree.Worst(v.Problems); why != nil {
 			v.Worst = why.Text
