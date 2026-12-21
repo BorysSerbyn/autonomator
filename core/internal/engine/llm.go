@@ -12,27 +12,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
-
-type promptAction struct {
-	d   *hooks.Definition
-	set *prompts.Set
-}
 
 type ToolsChecked struct {
 	Tools  []mcp.Tool `json:"tools,omitempty"`
@@ -42,8 +35,8 @@ type ToolsChecked struct {
 
 var toolsByDaemon func(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error)
 
-func (a *App) checkTools(ctx context.Context, l *promptAction) (warning said.Text, err error) {
-	r, name := *l.d.Prompt, l.d.Name()
+func (a *App) checkTools(ctx context.Context, d automations.Definition) (warning said.Text, err error) {
+	r, name := *d.Prompt, d.Name()
 	for _, s := range r.Servers {
 		if _, ok := a.Plugins.Find(s); !ok {
 			return warning, said.Errorf("%s uses %s, which no installed plugin or server provides (`%s`)", name, s, said.Cmd("plugins", "list"))
@@ -68,20 +61,6 @@ func unreadText(servers []string) said.Text {
 	return said.F("the tools of %s weren't read (`%s` says why)", strings.Join(servers, ", "), said.Cmd("plugins", "check", servers[0]))
 }
 
-func (l *promptAction) secrets() []programs.Secret       { return nil }
-func (l *promptAction) memories() bool                   { return true }
-func (l *promptAction) called() string                   { return "prompt" }
-func (l *promptAction) stopGrace() time.Duration         { return 0 }
-func (l *promptAction) unusable(a *App) *problem.Problem { return a.NoModel() }
-func (l *promptAction) key(field string) string          { return l.d.Stored.Key(l.d.Name(), field) }
-
-func (l *promptAction) config(a *App, vals settings.Values, _ string, c *RunConfig) error {
-	c.UsesModel = true
-	lc, err := l.configFrom(a, vals)
-	c.LLM, c.WorkFolder, c.Queued = &lc, lc.WorkFolder, lc.Queued
-	return err
-}
-
 type LLMConfig struct {
 	Effort       string
 	Folder       string
@@ -92,17 +71,17 @@ type LLMConfig struct {
 	Params       map[string]any
 }
 
-func (l *promptAction) llmConfig(a *App) (LLMConfig, error) {
-	vals, err := a.settingsWith(l.d.Settings()).Values()
+func llmConfigOf(a *App, d automations.Definition) (LLMConfig, error) {
+	vals, err := a.settingsWith(d.Settings()).Values()
 	if err != nil {
 		return LLMConfig{}, err
 	}
-	return l.configFrom(a, vals)
+	return llmConfigFrom(a, d, vals)
 }
 
-func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, error) {
+func llmConfigFrom(a *App, d automations.Definition, vals settings.Values) (LLMConfig, error) {
 	var c LLMConfig
-	r, key := *l.d.Prompt, l.key
+	r, key := *d.Prompt, d.Key
 	c.Effort = vals.String(key("effort"))
 	if folder := vals.String(key("folder")); folder != "" {
 		var err error
@@ -113,15 +92,10 @@ func (l *promptAction) configFrom(a *App, vals settings.Values) (LLMConfig, erro
 			return c, fmt.Errorf("%s %q: use an absolute path (or one starting with ~/)", key("folder"), folder)
 		}
 	}
-	for name := range r.Plugins {
-		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesHookSettings(p.Plugin) {
-			return c, said.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from %ss", name, name, said.NounOf(""))
-		}
-	}
 	c.SaveSession = vals.String(key("session")) == "save"
 	c.WorkFolder = c.Folder
 	if c.SaveSession && c.Folder == "" {
-		c.WorkFolder = a.Layout.SessionFolder(l.d.Name())
+		c.WorkFolder = a.Layout.SessionFolder(d.Name())
 	}
 	c.BuiltinTools = vals.List(key("builtinTools"))
 	c.Queued = vals.String(key("concurrency")) != "parallel"
@@ -158,12 +132,10 @@ func (a *App) WriteBuiltins(names []string) []string {
 	return out
 }
 
-func (l *promptAction) undeclaredOutcome() bool { return !l.d.Prompt.Outcome.Declared() }
-
-func (l *promptAction) describe(a *App, v *HookFacts) {
-	r := *l.d.Prompt
+func describePrompt(a *App, d automations.Definition, v *HookFacts) {
+	r := *d.Prompt
 	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
-	if lc, err := l.llmConfig(a); err == nil {
+	if lc, err := llmConfigOf(a, d); err == nil {
 		v.Effort, v.Folder, v.BuiltinTools = lc.Effort, lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
 		if lc.SaveSession {
 			v.Session = "save"
@@ -180,10 +152,10 @@ func (l *promptAction) describe(a *App, v *HookFacts) {
 	}
 }
 
-func (l *promptAction) inspect(ctx context.Context, a *App, x *Automation, v *HookFacts) {
-	rc, _ := l.llmConfig(a)
+func inspectPrompt(ctx context.Context, a *App, d automations.Definition, v *HookFacts) {
+	rc, _ := llmConfigOf(a, d)
 	var toolsErr error
-	c, err := toolsByDaemon(ctx, a, l.d.Prompt.Servers, l.d.Prompt.Tools)
+	c, err := toolsByDaemon(ctx, a, d.Prompt.Servers, d.Prompt.Tools)
 	switch {
 	case err != nil:
 		toolsErr = err
@@ -196,27 +168,23 @@ func (l *promptAction) inspect(ctx context.Context, a *App, x *Automation, v *Ho
 	if toolsErr != nil {
 		v.ToolsError = toolsErr.Error()
 	}
-	if w := x.WriteWarning(a.writesOf(*l.d.Prompt, rc, v.CheckedTools, toolsErr)); w != "" {
+	if w := writeWarning(d, a.writesOf(*d.Prompt, rc, v.CheckedTools, toolsErr)); w != "" {
 		v.Warnings = append(v.Warnings, w)
 	}
 }
 
-func (l *promptAction) problems(a *App) []problem.Problem {
-	if p := l.unusable(a); p != nil {
+func promptProblems(a *App, d automations.Definition, c LLMConfig) []problem.Problem {
+	if p := a.NoModel(); p != nil {
 		return []problem.Problem{*p}
 	}
-	r := *l.d.Prompt
-	c, err := l.llmConfig(a)
-	if err != nil {
-		return nil
-	}
+	r := *d.Prompt
 	var out []problem.Problem
 	if folder := c.Folder; folder != "" {
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
 			out = append(out, problem.Problem{
 				Severity: problem.Error,
 				What:     said.T("its folder " + folder + " doesn't exist"),
-				Fix:      said.T("create it, or `", said.Cmd("settings", "set", l.key("folder"), "<folder>"), "`"),
+				Fix:      said.T("create it, or `", said.Cmd("settings", "set", d.Key("folder"), "<folder>"), "`"),
 			})
 		}
 	}
@@ -226,7 +194,7 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 				out = append(out, problem.Problem{
 					Severity: problem.Error,
 					What:     said.T("on the " + b.Name() + " backend, " + err.Error()),
-					Fix:      said.T("`", said.Cmd("settings", "set", l.key("builtinTools"), "<tools>"), "`, or another llm.backend"),
+					Fix:      said.T("`", said.Cmd("settings", "set", d.Key("builtinTools"), "<tools>"), "`, or another llm.backend"),
 				})
 			}
 		}
@@ -237,71 +205,74 @@ func (l *promptAction) problems(a *App) []problem.Problem {
 	return out
 }
 
-func (l *promptAction) check(ctx context.Context, a *App, rd *readiness) {
+func checkPrompt(ctx context.Context, a *App, d automations.Definition, rd *readiness) {
 	if a.NoModel() != nil {
 		return
 	}
-	c, _ := rd.node.allowlist()
+	c, _ := rd.node.allowlist(offeredIn(rd.tree.Offered(rd.node)))
 	rd.Tools = c.Tools
 	if len(c.Unread) > 0 {
-		rd.found = append(rd.found, problem.Problem{What: said.T(l.d.Name()+"'s tools weren't checked: ", unreadText(c.Unread))})
+		rd.found = append(rd.found, problem.Problem{What: said.T(d.Name()+"'s tools weren't checked: ", unreadText(c.Unread))})
 	}
-	rd.CheckModel(ctx, a, *l.d.Prompt)
+	rd.CheckModel(ctx, a, *d.Prompt)
 }
 
-func (l *promptAction) dependencies(a *App) Dependencies { return pluginDependencies(a, *l.d.Prompt) }
-
-func (l *promptAction) approval(a *App) (trust.Approval, error) {
-	c, err := l.llmConfig(a)
+func promptApproval(a *App, d automations.Definition) (trust.Approval, error) {
+	c, err := llmConfigOf(a, d)
 	if err != nil {
 		return trust.Approval{}, err
 	}
-	return trust.Approval{Surface: &trust.Surface{Servers: l.d.Prompt.Servers, Tools: l.d.Prompt.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: l.d.Prompt.Plugins}}, nil
+	return trust.Approval{Surface: &trust.Surface{Servers: d.Prompt.Servers, Tools: d.Prompt.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder}}, nil
 }
 
 type offeredTools = map[string][]*sdk.Tool
 
-func readOfferedTools(_ context.Context, a *App) error {
-	g := a.graph
-	for _, n := range installed[*automation](g) {
-		var offered offeredTools
-		if r := n.promptOf(); r != nil {
-			offered = g.offeredBy(r.Servers)
+func (g *graph) offeredBy(servers []string) offeredTools {
+	var offers []any
+	for _, s := range servers {
+		if p, ok := known(g, &Plugin{name: s}); ok {
+			offers = append(offers, p.Offers())
 		}
-		n.offered.Store(&offered)
+	}
+	return offeredIn(offers)
+}
+
+func (n *automation) promptOf() *prompts.Prompt {
+	def := n.def()
+	if def == nil || def.parsed == nil {
+		return nil
+	}
+	return def.parsed.Prompt
+}
+
+type pluginOffer struct {
+	name  string
+	tools []*sdk.Tool
+}
+
+func (p *Plugin) Offers() any {
+	if r := p.reading(); r != nil && r.listed {
+		return pluginOffer{p.name, r.offered}
 	}
 	return nil
 }
 
-func (g *graph) offeredBy(servers []string) offeredTools {
-	offered := offeredTools{}
-	for _, s := range servers {
-		if p, ok := known(g, &Plugin{name: s}); ok {
-			if r := p.reading(); r != nil && r.listed {
-				offered[s] = r.offered
-			}
+func offeredIn(offered []any) offeredTools {
+	out := offeredTools{}
+	for _, o := range offered {
+		if p, ok := o.(pluginOffer); ok {
+			out[p.name] = p.tools
 		}
 	}
-	return offered
+	return out
 }
 
-func (n *automation) promptOf() *prompts.Prompt {
-	def := n.def.Load()
-	if def == nil || def.x() == nil {
-		return nil
-	}
-	return def.x().Prompt
-}
-
-func (n *automation) allowlist() (ToolsChecked, []problem.Problem) {
-	r, offered := n.promptOf(), n.offered.Load()
+func (n *automation) allowlist(offered offeredTools) (ToolsChecked, []problem.Problem) {
+	r := n.promptOf()
 	if r == nil || len(r.Tools) == 0 {
 		return ToolsChecked{}, nil
 	}
-	if offered == nil {
-		return ToolsChecked{Unread: r.Servers}, nil
-	}
-	c := matchTools(r.Servers, r.Tools, *offered)
+	c := matchTools(r.Servers, r.Tools, offered)
 	if c.Wrong != "" {
 		return c, []problem.Problem{{What: said.T(n.name + ": " + c.Wrong), Severity: problem.Error}}
 	}
@@ -325,7 +296,7 @@ func matchTools(servers, tools []string, offered offeredTools) ToolsChecked {
 		return c
 	}
 	var err error
-	if c.Tools, err = llm.MatchTools(servers, offered, tools); err != nil {
+	if c.Tools, err = llm.MatchTools(servers, offered, tools, theAppsOwnTools.offered()); err != nil {
 		c.Wrong = err.Error()
 	}
 	return c
@@ -341,19 +312,20 @@ func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
 	}
 }
 
-func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	r := *l.d.Prompt
+func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
+	d := rc.d
+	r := *d.Prompt
 	res := &RunResult{}
-	source, input := l.d.Source(), prompts.Inputs(rc.occ)
+	source, input := d.Source(), prompts.Inputs(rc.occ)
 	res.Inputs = input
 	if len(rc.events) > 0 {
-		source, input = withEvents(l.d.Source(), rc.occ, rc.events)
+		source, input = withEvents(d.Source(), rc.occ, rc.events)
 	}
 	if rc.extra != "" {
 		source, input = withExtraInstructions(source, input, rc.extra)
 	}
 	cfg := rc.cfg.LLM
-	mem, err := a.Memories().Render(l.d.Name())
+	mem, err := a.Memories().Render(d.Name())
 	if err != nil {
 		return res, fmt.Errorf("reading memories: %w", err)
 	}
@@ -370,21 +342,23 @@ func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResu
 	if saveSession && !llm.PicksSessionID(backend) {
 		sessionID = newSessionID()
 	}
-	rc.note(func(run *runstatus.Run) { run.Backend, run.SessionID = backend.Name(), sessionID })
+	if err := rc.note(backend.Name(), sessionID); err != nil {
+		return res, err
+	}
 	if cfg.WorkFolder != cfg.Folder {
 		if err := os.MkdirAll(cfg.WorkFolder, 0o700); err != nil {
 			return res, err
 		}
 	}
-	ag := &llm.Agent{Connect: a.Connect(l.d.Name(), r, cfg.WorkFolder, rc.id), Backend: backend, DryRun: rc.dryRun, Log: rc.log}
+	ag := &llm.Agent{Connect: a.Plugins.Connect, Backend: backend, DryRun: rc.dryRun, Log: rc.log}
 	attempt := func() (*llm.Result, error) {
 		return ag.Run(ctx, llm.Request{
-			Name: l.d.Name(), Section: l.d.Stored.Section, Source: source, Origin: l.d.Path(),
+			Name: d.Name(), Section: d.Stored.Section, Source: source, Origin: d.Path(),
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
-			Partials: l.set.PromptPartials(mem),
+			Partials: automations.Partials(a.files, a.Layout.Automations()).PromptPartials(mem),
 			Effort:   cfg.Effort,
 			Folder:   cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
-			Contract: r.Outcome,
+			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.submit),
 		})
 	}
 	out, err := attempt()
@@ -392,7 +366,9 @@ func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResu
 		logTo(rc.log, "the computer slept during the run (%v); running it again", err)
 		if saveSession && !llm.PicksSessionID(backend) {
 			sessionID = newSessionID()
-			rc.note(func(run *runstatus.Run) { run.SessionID = sessionID })
+			if err := rc.note("", sessionID); err != nil {
+				return res, err
+			}
 		}
 		out, err = attempt()
 	}
@@ -403,7 +379,7 @@ func (l *promptAction) run(ctx context.Context, a *App, rc runContext) (*RunResu
 		}
 	}
 	if out != nil && out.SessionID != "" {
-		rc.note(func(run *runstatus.Run) { run.SessionID = out.SessionID })
+		err = errors.Join(err, rc.note("", out.SessionID))
 	}
 	res.Agent = out
 	if out != nil {

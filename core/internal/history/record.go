@@ -1,6 +1,7 @@
 package history
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const EventsCap = 256 << 10
@@ -22,6 +24,19 @@ type Entry struct {
 	Program       *programs.Execution   `json:"program,omitempty" desc:"Program is how a program's run went, for runs that got as far as\nstarting it."`
 	Events        []occurrence.Observed `json:"events,omitempty" desc:"Events are what a run on events was for: the event (a batch: the\nevents) its stream printed, or the sample it was run with; a batch's\nnewest, up to EventsCap of them."`
 	EventsNotKept int                   `json:"eventsNotKept,omitempty" desc:"EventsNotKept is how many of a batch's oldest events weren't kept, past EventsCap."`
+	Unpriced      string                `json:"unpriced,omitempty" desc:"Unpriced is the model a prompt's run used that has no price, so its cost isn't known."`
+	Counted       bool                  `json:"counted,omitempty" desc:"Counted is true for a run its rate counts: one the daemon let through\non its schedule or its events, or dropped for its rate or for the runs\nof it waiting already."`
+}
+
+func (e Entry) Filed() (id string, at time.Time) {
+	_, id, _ = strings.Cut(e.ID, "/")
+	return id, e.StartedAt
+}
+
+func (e Entry) FiledAs(id string) Entry {
+	e.ID = e.Hook + "/" + id
+	e.Events, e.EventsNotKept = newest(e.Events, e.EventsNotKept)
+	return e
 }
 
 type Summary struct {
@@ -30,15 +45,28 @@ type Summary struct {
 	CostUSD   float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: runs on Anthropic's API only (a Claude\nplan's runs have no cost)."`
 }
 
-func newest(events []occurrence.Observed) ([]occurrence.Observed, int) {
+func (e Entry) shown() Entry {
+	e.Health, e.Reason = e.Outcome.Health(), words.Clip(e.Reason, words.LineCap)
+	return e
+}
+
+func (e Entry) summary() Summary {
+	s := Summary{Run: e.Run}
+	if r := e.Result; r != nil {
+		s.ToolCalls, s.CostUSD, s.Backend = r.ToolCalls, r.CostUSD, cmp.Or(r.Backend, s.Backend)
+	}
+	return s
+}
+
+func newest(events []occurrence.Observed, notKept int) ([]occurrence.Observed, int) {
 	size := 0
 	for i := len(events) - 1; i >= 0; i-- {
 		b, _ := json.Marshal(events[i])
 		if size += len(b); size > EventsCap && i < len(events)-1 {
-			return events[i+1:], i + 1
+			return events[i+1:], notKept + i + 1
 		}
 	}
-	return events, 0
+	return events, notKept
 }
 
 func (e *Entry) Qualify(of func(*string)) {

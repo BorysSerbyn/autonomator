@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func newPluginsCmd() *cobra.Command {
@@ -60,7 +59,7 @@ type PluginChange struct {
 }
 
 func newPluginsAddCmd() *cobra.Command {
-	var spec pluginapi.ServerSpec
+	var spec mcp.ServerSpec
 	var env, headers, perms []string
 	var dir, accountOf string
 	var replace bool
@@ -83,14 +82,14 @@ func newPluginsAddCmd() *cobra.Command {
 			"  " + product.Command + " plugins add files --command npx --arg -y --arg @modelcontextprotocol/server-filesystem --arg ~/notes\n" +
 			"  " + product.Command + " plugins add notion-work --account-of notion",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			var err error
 			name := args[0]
 			if accountOf != "" {
 				if countSet(cmd, "url", "command", "arg", "env", "auth", "transport", "header", "scope", "dir", "description", "permission", "replace") > 0 {
 					return errors.New("--account-of takes everything from the plugin it's an account of; don't combine it with other flags")
 				}
-				if err := a.Plugins.AddAccount(name, accountOf); err != nil {
+				if err := a.AddAccount(cmd.Context(), name, accountOf); err != nil {
 					return err
 				}
 				out := PluginChange{PluginView: views.PluginView{Name: name, AccountOf: accountOf, Dependents: []views.DependentRow{}}, SignIn: views.Say(engine.SignInFix(name))}
@@ -102,13 +101,12 @@ func newPluginsAddCmd() *cobra.Command {
 			if spec.Headers, err = keyValues("--header", headers); err != nil {
 				return err
 			}
-			server, trial, err := a.Plugins.Add(cmd.Context(), name, spec, perms, dir, replace, func() {
-				fmt.Fprintf(cmd.ErrOrStderr(), "Trying %s: starting it, MCP handshake, listing its tools…\n", name)
-			})
+			added, err := a.AddPlugin(cmd.Context(), name, spec, perms, dir, replace, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
-			out := PluginChange{PluginView: views.Plugin(engine.PluginViewOf(pluginapi.Plugin{Name: name, Description: server.Description, External: &server.ServerSpec})), Trial: &trial}
+			server, trial := added.Server, added.Trial
+			out := PluginChange{PluginView: views.Plugin(engine.PluginViewOf(plugins.Plugin{Name: name, Spec: server.ServerSpec, Permissions: server.Permissions})), Trial: &trial}
 			if trial.NeedsSignIn {
 				out.SignIn = views.Say(engine.SignInFix(name))
 			}
@@ -149,7 +147,7 @@ func newPluginsAddCmd() *cobra.Command {
 	f.StringArrayVar(&perms, "permission", nil, "what the OS must allow the server, e.g. input-monitoring (repeatable; `"+product.Command+" guide plugins` lists them)")
 	_ = f.SetAnnotation("env", annRedact, []string{"true"})
 	_ = f.SetAnnotation("header", annRedact, []string{"true"})
-	f.BoolVar(&replace, "replace", false, "replace a server of the same name (a built-in preset is overridden)")
+	f.BoolVar(&replace, "replace", false, "replace a server of the same name")
 	f.StringVar(&accountOf, "account-of", "", "add <name> as another account of this plugin, signed in with its own credentials")
 	jsonFlag(f, PluginChange{})
 	return cmd
@@ -175,25 +173,18 @@ func newPluginsRemoveCmd() *cobra.Command {
 		Use:   "remove <name>",
 		Short: "Remove an MCP server added in config, and forget its credentials",
 		Long: "Removes mcpServers.<name> from config, deletes its folder if it was installed with --dir, and " +
-			"forgets its stored credentials. For a built-in preset that " +
-			"config overrode, the preset applies again (its credentials are kept). Built-in plugins can't be removed. " +
-			"An account is removed with its own credentials; the plugin it's an account of, and its, stay.",
+			"forgets its stored credentials. An account is removed with its own credentials; the plugin it's an account of, and its, stay.",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			of, preset, err := a.Plugins.Remove(name, a.Forget)
+			removed, err := a.RemovePlugin(cmd.Context(), name)
 			if err != nil {
 				return err
 			}
-			if of != "" {
+			if of := removed.AccountOf; of != "" {
 				return emit(cmd, PluginChange{PluginView: views.PluginView{Name: name, AccountOf: of, Dependents: []views.DependentRow{}}}, fmt.Sprintf("Removed %s, an account of %s, and its credentials.", name, of))
 			}
-			out := PluginChange{PluginView: views.Plugin(engine.PluginViewOf(pluginapi.Plugin{Name: name, External: preset}))}
-			msg := fmt.Sprintf("Removed %s.", name)
-			if preset != nil {
-				msg = fmt.Sprintf("Removed the config override of %s; the built-in preset applies again.", name)
-			}
-			return emit(cmd, out, msg)
+			return emit(cmd, PluginChange{PluginView: views.Plugin(engine.PluginViewOf(plugins.Plugin{Name: name}))}, fmt.Sprintf("Removed %s.", name))
 		}),
 	}
 	jsonFlag(cmd.Flags(), PluginChange{})
@@ -225,7 +216,7 @@ func newPluginsCheckCmd() *cobra.Command {
 			if len(args) == 1 {
 				names = args
 			} else {
-				for _, p := range a.Plugins.List {
+				for _, p := range a.Plugins.Listed() {
 					names = append(names, p.Name)
 				}
 				sort.Strings(names)

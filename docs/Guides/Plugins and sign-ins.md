@@ -42,14 +42,8 @@ On `api`, routines run on the model API at `llm.api.url`. Anthropic's API (`http
 - `autono setup` asks for the URL and, on a server other than Anthropic's, lists its models to pick from; `autono automations check` asks such a server whether it answers and has the model. Only runs on Anthropic's API have a price and a usage limit
 - **Former names** still work: the `claude-api` and `local` backends (`local` keeps its server, Ollama's URL if none was set), the `llm.local.*` and `llm.openai-compat.base-url` settings, `auth login anthropic`, `local` and `openai-compat`, and `local/<model>` and `openai-compat/<model>` models
 
-## The plugin that ships with the app
-The app ships with no integrations; one plugin comes with it and needs no sign-in:
-
-| Server | What routines get |
-|---|---|
-| `notify` | `notify_me`: a desktop notification to you, shown by the plugin itself (macOS, Linux) ([[Guides/Writing a routine\|Writing a routine]]) |
-
-Everything else is a server you add: see `autono guide plugins` and [[Guides/Adding a plugin|Adding a plugin]].
+## No plugin ships with the app
+The app ships with no integrations and no plugin: every plugin is a server you add (`autono guide plugins`, [[Guides/Adding a plugin|Adding a plugin]]). A routine's desktop notifications come from the app's own tool, `notify_me`, which needs no server ([[Guides/Writing a routine|Writing a routine]]).
 
 ## Signing in to what you add
 What `auth login <server>` asks for depends on how the server was added:

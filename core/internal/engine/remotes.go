@@ -25,8 +25,7 @@ var RemoteTransport = func(r config.RemoteCore, readOnly bool) serve.Transport {
 const OtherAppsSetting = "remotes.other-apps"
 
 func (a *App) remoteOtherApps() bool {
-	vals, err := a.Settings()
-	return err != nil || vals.Bool(OtherAppsSetting)
+	return a.Settings().Bool(OtherAppsSetting)
 }
 
 func otherApp(h serve.Hello) string {
@@ -72,23 +71,22 @@ func (a *App) FollowedOne(name string) Followed {
 
 func (a *App) Remotes() []runstatus.Remote {
 	out := []runstatus.Remote{}
-	for _, name := range a.RemoteNames() {
+	defs := a.remotes()
+	for _, name := range slices.Sorted(maps.Keys(defs)) {
 		r := a.FollowedOne(name).Remote
-		r.Destination, r.Command = a.Config.Remotes[name].Destination, a.Config.Remotes[name].Command
+		r.Destination, r.Command = defs[name].Destination, defs[name].Command
 		out = append(out, r)
 	}
 	return out
 }
 
-func (a *App) RemoteNames() []string { return slices.Sorted(maps.Keys(a.Config.Remotes)) }
-
 func (a *App) RemoteCommand(name string) (string, bool) {
-	r, ok := a.Config.Remotes[name]
+	r, ok := a.remotes()[name]
 	return r.Command, ok
 }
 
 func (a *App) OnRemote(ctx context.Context, name, command string, args map[string]any) (serve.Response, error) {
-	r, ok := a.Config.Remotes[name]
+	r, ok := a.remotes()[name]
 	if !ok {
 		return serve.Response{}, fmt.Errorf("no remote %q", name)
 	}
@@ -100,7 +98,7 @@ func (a *App) OnRemote(ctx context.Context, name, command string, args map[strin
 }
 
 func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map[string]any) ([]serve.Response, error) {
-	r, ok := a.Config.Remotes[name]
+	r, ok := a.remotes()[name]
 	if !ok {
 		return nil, fmt.Errorf("no remote %q", name)
 	}
@@ -112,7 +110,7 @@ func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map
 }
 
 func (a *App) AddRemote(ctx context.Context, name, destination, command string, replace bool) (RemoteAdded, error) {
-	if _, ok := a.Config.Remotes[name]; ok && !replace {
+	if _, ok := a.remotes()[name]; ok && !replace {
 		return RemoteAdded{}, fmt.Errorf("%s is already a remote: --replace replaces it, or remove it first", name)
 	}
 	if command == "" {
@@ -130,7 +128,7 @@ func (a *App) AddRemote(ctx context.Context, name, destination, command string, 
 		}
 		return RemoteAdded{}, fmt.Errorf("%s: %s", name, why)
 	}
-	if err := config.SetRemote(a.Layout.Config(), name, r); err != nil {
+	if err := a.change(&remoteSet{Name: name, Remote: r}); err != nil {
 		return RemoteAdded{}, err
 	}
 	return RemoteAdded{Remote: checked.Remote, AuthorizedKeys: authorizedKeys(checked.executable, command)}, nil
@@ -143,15 +141,29 @@ func authorizedKeys(executable, command string) string {
 	return `restrict,command="` + strings.ReplaceAll(serve.ShellWord(executable)+" serve", `"`, `\"`) + `"`
 }
 
-func (a *App) RemoveRemote(name string) error {
-	removed, err := config.RemoveRemote(a.Layout.Config(), name)
-	if err != nil {
+func (a *App) RemoveRemote(name string) error { return a.change(&remoteRemoved{Name: name}) }
+
+type remoteSet struct {
+	Name   string
+	Remote config.RemoteCore
+}
+
+func (c *remoteSet) apply(g *graph) (effect, error) {
+	return g.configWritten(func() error { return config.SetRemote(g.app.Layout.Config(), c.Name, c.Remote) })
+}
+
+type remoteRemoved struct {
+	Name string
+}
+
+func (c *remoteRemoved) apply(g *graph) (effect, error) {
+	return g.configWritten(func() error {
+		removed, err := config.RemoveRemote(g.app.Layout.Config(), c.Name)
+		if err == nil && !removed {
+			err = fmt.Errorf("no remote %q", c.Name)
+		}
 		return err
-	}
-	if !removed {
-		return fmt.Errorf("no remote %q", name)
-	}
-	return nil
+	})
 }
 
 type checkedRemote struct {
@@ -164,14 +176,14 @@ func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, erro
 	for _, f := range a.Followed() {
 		out.AgentProblem = cmp.Or(out.AgentProblem, f.Agent)
 	}
-	names := []string{name}
+	defs, names := a.remotes(), []string{name}
 	if name == "" {
-		names = a.RemoteNames()
-	} else if _, ok := a.Config.Remotes[name]; !ok {
+		names = slices.Sorted(maps.Keys(defs))
+	} else if _, ok := defs[name]; !ok {
 		return out, fmt.Errorf("no remote %q", name)
 	}
 	for _, n := range names {
-		out.Remotes = append(out.Remotes, a.checkRemote(ctx, n, a.Config.Remotes[n]).Remote)
+		out.Remotes = append(out.Remotes, a.checkRemote(ctx, n, defs[n]).Remote)
 	}
 	return out, nil
 }
@@ -210,12 +222,21 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 }
 
 func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) error {
-	return a.graph.apply(changing(func(g *graph) error {
-		n := g.remoteNode(f.Name)
-		if n == nil {
-			return errors.New("no remote " + f.Name)
-		}
-		n.change(func(st *remoteState) { st.followed, st.notes = f, notifications.File{Notifications: notes} })
-		return nil
-	}))
+	return a.graph.loop.apply(&followedRead{Followed: f, Notes: notes})
 }
+
+type followedRead struct {
+	Followed Followed
+	Notes    []notifications.Notification
+}
+
+func (c *followedRead) apply(g *graph) (effect, error) {
+	n := g.remoteNode(c.Followed.Name)
+	if n == nil {
+		return effect{}, errors.New("no remote " + c.Followed.Name)
+	}
+	n.change(func(st *remoteState) { st.followed, st.notes = c.Followed, notifications.File{Notifications: c.Notes} })
+	return changed(n), nil
+}
+
+func (a *App) RemoteNames() []string { return slices.Sorted(maps.Keys(a.remotes())) }

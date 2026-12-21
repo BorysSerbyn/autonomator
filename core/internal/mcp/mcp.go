@@ -13,7 +13,6 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var ErrNeedsReauth = errors.New("needs re-authentication")
@@ -48,12 +47,12 @@ type Client struct {
 	LockDir       string
 }
 
-func (c *Client) Connect(ctx context.Context, name string, spec pluginapi.ServerSpec) (*Session, error) {
+func (c *Client) Connect(ctx context.Context, name string, spec ServerSpec) (*Session, error) {
 	if spec.URL == "" {
 		return c.connect(ctx, name, &sdk.CommandTransport{Command: command(spec)})
 	}
 	var handler auth.OAuthHandler
-	if spec.Auth == pluginapi.AuthOAuth {
+	if spec.Auth == AuthOAuth {
 		h, err := c.unattendedAuth(name, spec)
 		if err != nil {
 			return nil, err
@@ -67,15 +66,7 @@ func (c *Client) Connect(ctx context.Context, name string, spec pluginapi.Server
 	return s, err
 }
 
-func (c *Client) Serve(ctx context.Context, name string, srv *sdk.Server) (*Session, error) {
-	clientT, serverT := sdk.NewInMemoryTransports()
-	if _, err := srv.Connect(ctx, serverT, nil); err != nil {
-		return nil, fmt.Errorf("start %s: %w", name, err)
-	}
-	return c.connect(ctx, name, clientT)
-}
-
-func command(spec pluginapi.ServerSpec) *exec.Cmd {
+func command(spec ServerSpec) *exec.Cmd {
 	cmd := exec.Command(spec.Command, spec.Args...)
 	cmd.Dir = spec.Dir
 	cmd.Env = os.Environ()
@@ -85,13 +76,13 @@ func command(spec pluginapi.ServerSpec) *exec.Cmd {
 	return cmd
 }
 
-func remoteTransport(srv pluginapi.ServerSpec, handler auth.OAuthHandler) sdk.Transport {
+func remoteTransport(srv ServerSpec, handler auth.OAuthHandler) sdk.Transport {
 	headers := http.Header{}
 	for k, v := range srv.Headers {
 		headers.Set(k, v)
 	}
 	client := &http.Client{Transport: headerTransport{headers: headers, next: http.DefaultTransport}}
-	if srv.Transport == pluginapi.TransportSSE {
+	if srv.Transport == TransportSSE {
 		return &sdk.SSEClientTransport{Endpoint: srv.URL, HTTPClient: client}
 	}
 	return &sdk.StreamableClientTransport{Endpoint: srv.URL, HTTPClient: client, OAuthHandler: handler, DisableStandaloneSSE: true}

@@ -10,14 +10,12 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
@@ -46,6 +44,14 @@ func TemplateProblems() []error {
 func CheckTemplates(dir string) error { return templates.Check(dir, promptStore, folderForms()) }
 
 func formStore(t templates.Template) Store { return t.Form.(Store) }
+
+type promptParser interface {
+	parse(name, from string, raw []byte) (Installation, error)
+}
+
+func promptOf(t templates.Template, name string, raw []byte) (Installation, error) {
+	return t.Form.(promptParser).parse(name, name+prompts.Ext, raw)
+}
 
 type TemplateFacts struct {
 	templates.Template
@@ -170,7 +176,7 @@ func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
 	plan.With = with
 	plan.Params = templateParams(t.Params, plan.With...)
 	if !names.Valid(plan.Name) {
-		return TemplatePlan{}, fmt.Errorf("%q can't name a %s: lowercase letters, digits and dashes", plan.Name, t.Kind)
+		return TemplatePlan{}, fmt.Errorf("%q can't be the name of the %s: lowercase letters, digits and dashes", plan.Name, t.Kind)
 	}
 	return plan, nil
 }
@@ -210,10 +216,48 @@ type Added struct {
 	Text said.Text `json:"-"`
 }
 
-func (a *App) InstallTemplate(ctx context.Context, w userfiles.Writers, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
+type TemplateInstalled struct {
+	Added   []addedText `json:"added"`
+	Warning string      `json:"warning,omitempty"`
+}
+
+type addedText struct {
+	Added
+	Text said.Text `json:"text"`
+}
+
+type templateInstallAct struct {
+	ID, As string
+	Values map[string]string
+}
+
+func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) ([]Added, string, error) {
+	done, err := requested[TemplateInstalled](ctx, a, &templateInstallAct{ID: plan.Template.ID, As: plan.Name, Values: values}, log)
+	var added []Added
+	for _, x := range done.Added {
+		x.Added.Text = x.Text
+		added = append(added, x.Added)
+	}
+	return added, done.Warning, err
+}
+
+func (a *App) installTemplateNamed(ctx context.Context, x templateInstallAct, log io.Writer) (TemplateInstalled, error) {
+	plan, err := a.PlanTemplate(x.ID, x.As)
+	if err != nil {
+		return TemplateInstalled{}, err
+	}
+	added, warning, err := a.installTemplate(ctx, plan, x.Values, log)
+	done := TemplateInstalled{Warning: warning}
+	for _, one := range added {
+		done.Added = append(done.Added, addedText{one, one.Text})
+	}
+	return done, err
+}
+
+func (a *App) installTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
 	t, name := plan.Template, plan.Name
 	if !t.Folder() {
-		path, err := a.installPrompt(w, t, name, values)
+		path, err := a.installPrompt(t, name, values)
 		if err != nil {
 			return nil, "", err
 		}
@@ -223,17 +267,17 @@ func (a *App) InstallTemplate(ctx context.Context, w userfiles.Writers, plan Tem
 		return []Added{{Kind: t.Kind, Name: name, Path: path, Text: formStore(t).installed(a, t.ID, name, path)}}, warning, nil
 	}
 	for _, with := range plan.With {
-		one, err := a.installFolder(ctx, w, with, with.Name, values, log)
+		one, err := a.installFolder(ctx, with, with.Name, values, log)
 		if err != nil {
-			a.uninstall(w, added)
+			a.uninstall(added)
 			return nil, "", fmt.Errorf("installing the %s %s (%s), which %s needs: %w", with.Kind, with.Name, with.ID, t.ID, err)
 		}
 		one.Text = said.T("Installed the " + one.Kind + " " + one.Name + " (" + one.Path + "), which it needs, not trusted.")
 		added = append(added, one)
 	}
-	one, err := a.installFolder(ctx, w, t, name, values, log)
+	one, err := a.installFolder(ctx, t, name, values, log)
 	if err != nil {
-		a.uninstall(w, added)
+		a.uninstall(added)
 		return nil, "", err
 	}
 	one.Text = formStore(t).installed(a, t.ID, name, one.Path)
@@ -248,15 +292,15 @@ func (a *App) InstallTemplate(ctx context.Context, w userfiles.Writers, plan Tem
 	return append(added, one), "", nil
 }
 
-func (a *App) uninstall(w userfiles.Writers, added []Added) {
+func (a *App) uninstall(added []Added) {
 	for _, x := range added {
 		if s := a.storeHaving(x.Name); s != nil {
-			_, _ = s.writer(w).Delete(s.folder(a.Layout), x.Name)
+			_, _ = a.Delete(s, x.Name)
 		}
 	}
 }
 
-func (a *App) installPrompt(w userfiles.Writers, t templates.Template, name string, values map[string]string) (string, error) {
+func (a *App) installPrompt(t templates.Template, name string, values map[string]string) (string, error) {
 	if err := prompts.RequireOutcome(t.Prompt); err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
@@ -264,30 +308,20 @@ func (a *App) installPrompt(w userfiles.Writers, t templates.Template, name stri
 	if err != nil {
 		return "", err
 	}
-	parsed, err := read.Hook(name, name+prompts.Ext, string(src))
+	parsed, err := promptOf(t, name, src)
 	if err != nil {
 		return "", fmt.Errorf("template %s: %w", t.ID, err)
 	}
-	section := parsed.Stored.Section
-	defs := parsed.Settings()
-	path, err := add(a, section, name, defs, false, func() (string, error) {
-		st := settings.Store{Path: a.Layout.Config(), Extra: defs}
-		for _, p := range t.Params {
-			if v, ok := values[p.Name]; ok {
-				if _, err := st.Set(settingKey(section, name, "params."+p.Name), v); err != nil {
-					return "", err
-				}
-			}
+	params := map[string]string{}
+	for _, p := range t.Params {
+		if v, ok := values[p.Name]; ok {
+			params[p.Name] = v
 		}
-		return w.Hooks.Write(a.Layout.Automations(), name, name+prompts.Ext, src, false)
-	})
-	if err != nil {
-		_ = (settings.Store{Path: a.Layout.Config()}).ResetPrefix(settingKey(section, name, ""))
 	}
-	return path, err
+	return a.writtenWith(parsed, "", false, true, params)
 }
 
-func (a *App) installFolder(ctx context.Context, w userfiles.Writers, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {
+func (a *App) installFolder(ctx context.Context, t templates.Template, name string, values map[string]string, log io.Writer) (Added, error) {
 	tmp, err := os.MkdirTemp("", "template-")
 	if err != nil {
 		return Added{}, err
@@ -297,6 +331,6 @@ func (a *App) installFolder(ctx context.Context, w userfiles.Writers, t template
 	if err != nil {
 		return Added{}, err
 	}
-	path, err := formStore(t).add(a, w, name, desc, false)
-	return Added{Kind: t.Kind, Name: name, Path: path}, err
+	d, err := a.define(ctx, formStore(t), name, desc, "", false)
+	return Added{Kind: t.Kind, Name: name, Path: d.Path}, err
 }

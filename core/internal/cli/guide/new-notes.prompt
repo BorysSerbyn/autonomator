@@ -2,7 +2,7 @@
 description: Tells me each weekday morning about my notes on a topic
 autonomator.schedule: "0 9 * * 1-5"   # cron, local time; left out, it runs only by hand
 autonomator.timeout: 10m
-autonomator.servers: [notes, notify]  # the servers its tools come from
+autonomator.servers: [notes]          # the servers its tools come from
 autonomator.parameters:
   - name: topic
     type: string

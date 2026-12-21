@@ -2,23 +2,16 @@ package statustree
 
 import (
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Node interface {
-	problem.Thing
-	Kind() runstatus.Kind
+	Key() string
+	Name() string
 	Problems() []problem.Problem
 	Below() []Node
-}
-
-func Key(n Node) string {
-	if n.Name() == "" {
-		return string(n.Kind())
-	}
-	return string(n.Kind()) + ":" + n.Name()
 }
 
 type Passer interface {
@@ -30,7 +23,13 @@ type Holder interface{ Held() bool }
 
 type Notifier interface{ Notifies() bool }
 
-func walk(heads []Node, visit func(n Node) (below bool)) {
+type Offerer interface{ Offers() any }
+
+type Combiner interface {
+	Combined(offered []any) []problem.Problem
+}
+
+func (t *Tree) walk(heads []Node, visit func(n Node) (below bool)) {
 	seen := map[Node]bool{}
 	var down func(ns []Node)
 	down = func(ns []Node) {
@@ -38,15 +37,13 @@ func walk(heads []Node, visit func(n Node) (below bool)) {
 			if !seen[n] {
 				seen[n] = true
 				if visit(n) {
-					down(n.Below())
+					down(t.below(n))
 				}
 			}
 		}
 	}
 	down(heads)
 }
-
-type reading func(n Node) []problem.Problem
 
 func passed(n Node, own []problem.Problem) ([]problem.Problem, bool) {
 	p, ok := n.(Passer)
@@ -56,10 +53,10 @@ func passed(n Node, own []problem.Problem) ([]problem.Problem, bool) {
 	return slices.DeleteFunc(slices.Clone(own), func(o problem.Problem) bool { return !p.Passes(o) }), p.PassesBelow()
 }
 
-func (read reading) from(start []Node, headsShowAll bool) []problem.Problem {
+func (t *Tree) from(start []Node, headsShowAll bool) []problem.Problem {
 	var out []problem.Problem
-	walk(start, func(n Node) bool {
-		ps, below := read(n), true
+	t.walk(start, func(n Node) bool {
+		ps, below := t.problems(n), true
 		if !headsShowAll || !slices.Contains(start, n) {
 			ps, below = passed(n, ps)
 		}
@@ -72,10 +69,10 @@ func (read reading) from(start []Node, headsShowAll bool) []problem.Problem {
 	return out
 }
 
-func (read reading) unmet(ns []Node) []problem.Problem {
+func (t *Tree) unmet(ns []Node) []problem.Problem {
 	var out []problem.Problem
-	walk(ns, func(n Node) bool {
-		p := problem.Blocking(read(n))
+	t.walk(ns, func(n Node) bool {
+		p := problem.Blocking(t.problems(n))
 		if p != nil {
 			p.On = n
 			out = append(out, *p)
@@ -85,8 +82,10 @@ func (read reading) unmet(ns []Node) []problem.Problem {
 	return out
 }
 
-func ProblemsBelow(heads ...Node) []problem.Problem { return reading(Node.Problems).from(heads, true) }
+func ProblemsBelow(heads ...Node) []problem.Problem {
+	return NewTree(time.Time{}).ProblemsBelow(heads...)
+}
 
-func PassedUp(n Node) []problem.Problem { return reading(Node.Problems).from([]Node{n}, false) }
+func PassedUp(n Node) []problem.Problem { return NewTree(time.Time{}).PassedUp(n) }
 
-func Unmet(ns []Node) []problem.Problem { return reading(Node.Problems).unmet(ns) }
+func Unmet(ns []Node) []problem.Problem { return NewTree(time.Time{}).Unmet(ns) }

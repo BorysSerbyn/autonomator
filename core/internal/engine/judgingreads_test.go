@@ -31,25 +31,24 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &countedSecrets{Store: a.Plugins.Secrets, gets: map[string]int{}}
-	b, err := Load(a.Layout.Config(), nil, store)
+	b, err := Load(a.Layout.Config(), store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.OwnState()
-	loaded(b)
+	withGraph(b)
 	if len(store.gets) == 0 {
 		t.Fatal("loading read no secret")
 	}
 	store.gets = map[string]int{}
 	for range 3 {
 		for _, name := range []string{"backup", "open-meet"} {
-			x, err := b.Runnable(name)
+			x, err := b.InstalledAutomation(name)
 			if err != nil {
 				t.Fatal(err)
 			}
 			viewOf(t, b, x)
 		}
-		if _, err := b.Setup(); err != nil {
+		if _, err := setupOf(b.graph); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := b.graph.status(time.Now(), StatusQuery{}); err != nil {

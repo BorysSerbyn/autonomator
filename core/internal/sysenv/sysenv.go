@@ -10,15 +10,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 )
 
-func SaveLoginShellPath(cache string) error {
-	shellPath, shellErr := loginShellPath()
-	if err := atomicfile.Write(cache, []byte(shellPath)); err != nil {
-		return err
-	}
-	if shellErr != nil {
-		return shellErr
-	}
+func LoginShellPath() (string, error) { return loginShellPath() }
+
+func UseLoginShellPath(shellPath string) error {
 	return os.Setenv("PATH", mergePath(os.Getenv("PATH"), shellPath))
+}
+
+func SaveLoginShellPath(cache string) error {
+	shellPath, err := loginShellPath()
+	if err == nil {
+		err = UseLoginShellPath(shellPath)
+	}
+	return errors.Join(err, atomicfile.Write(cache, []byte(shellPath)))
 }
 
 func UseSavedLoginShellPath(cache string, resolve bool) error {

@@ -20,7 +20,7 @@ import (
 )
 
 func TestEveryJSONCommandDeclaresItsOutput(t *testing.T) {
-	root := NewRoot(nil)
+	root := NewRoot()
 	outputs := JSONOutputs(root)
 	var walk func(c *cobra.Command)
 	walk = func(c *cobra.Command) {
@@ -43,7 +43,7 @@ func TestEveryJSONCommandDeclaresItsOutput(t *testing.T) {
 }
 
 func TestJSONErrors(t *testing.T) {
-	root := NewRoot(nil)
+	root := NewRoot()
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errOut)
@@ -52,7 +52,7 @@ func TestJSONErrors(t *testing.T) {
 	if err := execute(root); err == nil || json.Unmarshal(out.Bytes(), &e) != nil || !strings.Contains(e.Error, "unknown --scope") {
 		t.Errorf("--json failure printed %q (err %v)", out.String(), err)
 	}
-	root = NewRoot(nil)
+	root = NewRoot()
 	root.SetOut(&out)
 	root.SetErr(&errOut)
 	root.SetArgs([]string{"routines", "lsit"})
@@ -63,6 +63,7 @@ func TestJSONErrors(t *testing.T) {
 
 func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
+	enginetest.StopDaemon(a.Layout.Config())
 	r, w := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

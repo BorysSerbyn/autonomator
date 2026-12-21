@@ -38,7 +38,7 @@ func newTrustCmd(g group) *cobra.Command {
 		Example: "  " + product.Command + " " + edge.Tree + " trust digest --check --json   # review only\n" +
 			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume    # trust it and turn it on",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := g.find(a, args[0])
 			if err != nil {
 				return err
@@ -47,19 +47,19 @@ func newTrustCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			reviewed, err := x.ReviewView(a, r)
+			reviewed, err := a.ReviewView(x.Name(), r)
 			if err != nil {
 				return err
 			}
 			view := func() (any, error) {
-				v, err := x.ReviewView(a, r)
+				v, err := a.ReviewView(x.Name(), r)
 				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
 				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
 				return views.Hook(v, time.Now()), err
 			}
 			return trustFlow(cmd, a, x, r, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
 				describe: func() error {
-					a.InspectTrust(cmd.Context(), x, &reviewed)
+					a.InspectTrust(cmd.Context(), x.Name(), &reviewed)
 					if !wantsJSON(cmd) {
 						showTrust(cmd, views.Hook(reviewed, time.Now()))
 					}
@@ -238,9 +238,12 @@ func describeSurface(cmd *cobra.Command, out views.HookView) {
 	} else {
 		var writes, reads []string
 		for _, t := range out.CheckedTools {
-			if t.Reads() {
+			switch {
+			case t.Reads():
 				reads = append(reads, t.Name)
-			} else {
+			case t.Server == "":
+				writes = append(writes, t.Name)
+			default:
 				writes = append(writes, t.Name+" ("+t.Server+")")
 			}
 		}
@@ -255,9 +258,6 @@ func describeSurface(cmd *cobra.Command, out views.HookView) {
 		folder = "(an empty temporary folder)"
 	}
 	fmt.Fprintf(tw, "  folder\t%s\n", folder)
-	for name, section := range out.Plugins {
-		fmt.Fprintf(tw, "  %s plugin\t%v\n", name, section)
-	}
 	_ = tw.Flush()
 	if len(out.Changes) > 0 {
 		fmt.Fprintf(w, "\nSince you last trusted it, it %s.\n", strings.Join(out.Changes, "; "))

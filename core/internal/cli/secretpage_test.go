@@ -14,9 +14,8 @@ import (
 )
 
 func TestSecretPage(t *testing.T) {
-	steps := "1. [Create the app](https://example.com/new?m=%7B%22a%22%3A1%7D) in your workspace.\n2. [run me](javascript:alert(1))"
 	pages := make(chan [2]string, 1)
-	v, err := secretPage(context.Background(), "the key", steps, func(u string) (func(), error) {
+	v, err := secretPage(context.Background(), "the key", func(u string) (func(), error) {
 		go func() {
 			var got [2]string
 			defer func() { pages <- got }()
@@ -38,8 +37,7 @@ func TestSecretPage(t *testing.T) {
 	if err != nil || v != "s3cret" || strings.Contains(after, "s3cret") || !strings.Contains(after, "Received") {
 		t.Fatalf("got %q, %v; after submit: %s", v, err, after)
 	}
-	if !strings.Contains(page, `<a href="https://example.com/new?m=%7B%22a%22%3A1%7D" target="_blank" rel="noopener">Create the app</a> in your workspace.`) ||
-		strings.Contains(page, `href="javascript`) {
+	if !strings.Contains(page, "Enter the key") {
 		t.Errorf("page:\n%s", page)
 	}
 }

@@ -102,7 +102,6 @@
   "nodes": [
     {
       "key": "core",
-      "kind": "core",
       "name": "",
       "health": "error",
       "problems": [
@@ -117,29 +116,23 @@
       "below": [
         "automation:backup",
         "automation:meet",
-        "gatherer:check MCP servers",
-        "gatherer:check permissions",
-        "gatherer:check plan usage",
-        "gatherer:check sign-ins",
-        "gatherer:check the MCP connection",
-        "gatherer:check the SSH agent",
-        "gatherer:check the apps",
-        "gatherer:check the backend",
-        "gatherer:check the data folder",
-        "gatherer:read the clock",
-        "gatherer:read the installations",
-        "gatherer:read the latest release",
-        "gatherer:read the login shell's PATH",
-        "gatherer:read the runs",
-        "gatherer:read the streams",
-        "gatherer:read the tools servers offer",
-        "gatherer:read the update",
-        "gatherer:read the wakes",
-        "history",
-        "mcp connection",
-        "reactor:log status changes",
-        "reactor:notify of status changes",
-        "update",
+        "sensor:check MCP servers",
+        "sensor:check permissions",
+        "sensor:check plan usage",
+        "sensor:check sign-ins",
+        "sensor:check the MCP connection",
+        "sensor:check the SSH agent",
+        "sensor:check the apps",
+        "sensor:check the backend",
+        "sensor:check the data folder",
+        "sensor:read the installations",
+        "sensor:read the latest release",
+        "sensor:read the login shell's PATH",
+        "sensor:read the update",
+        "sensor:read the wakes",
+        "run history",
+        "MCP endpoint",
+        "installed app",
         "remote:lab"
       ],
       "target": {
@@ -180,7 +173,7 @@
             ]
           },
           {
-            "to": "gatherer:check MCP servers",
+            "to": "sensor:check MCP servers",
             "points": [
               {
                 "x": 316.1002330666814,
@@ -193,7 +186,7 @@
             ]
           },
           {
-            "to": "gatherer:check permissions",
+            "to": "sensor:check permissions",
             "points": [
               {
                 "x": 319.1041558378489,
@@ -206,7 +199,7 @@
             ]
           },
           {
-            "to": "gatherer:check plan usage",
+            "to": "sensor:check plan usage",
             "points": [
               {
                 "x": 321.62895728276345,
@@ -219,7 +212,7 @@
             ]
           },
           {
-            "to": "gatherer:check sign-ins",
+            "to": "sensor:check sign-ins",
             "points": [
               {
                 "x": 323.55180631475605,
@@ -232,7 +225,7 @@
             ]
           },
           {
-            "to": "gatherer:check the MCP connection",
+            "to": "sensor:check the MCP connection",
             "points": [
               {
                 "x": 324.7791567119738,
@@ -245,7 +238,7 @@
             ]
           },
           {
-            "to": "gatherer:check the SSH agent",
+            "to": "sensor:check the SSH agent",
             "points": [
               {
                 "x": 325.2512981224137,
@@ -258,7 +251,7 @@
             ]
           },
           {
-            "to": "gatherer:check the apps",
+            "to": "sensor:check the apps",
             "points": [
               {
                 "x": 324.9452609606365,
@@ -271,7 +264,7 @@
             ]
           },
           {
-            "to": "gatherer:check the backend",
+            "to": "sensor:check the backend",
             "points": [
               {
                 "x": 323.87593387351706,
@@ -284,7 +277,7 @@
             ]
           },
           {
-            "to": "gatherer:check the data folder",
+            "to": "sensor:check the data folder",
             "points": [
               {
                 "x": 322.0953394105433,
@@ -297,7 +290,7 @@
             ]
           },
           {
-            "to": "gatherer:read the clock",
+            "to": "sensor:read the clock",
             "points": [
               {
                 "x": 319.69010313716103,
@@ -310,7 +303,7 @@
             ]
           },
           {
-            "to": "gatherer:read the installations",
+            "to": "sensor:read the installations",
             "points": [
               {
                 "x": 316.7772393182941,
@@ -323,7 +316,7 @@
             ]
           },
           {
-            "to": "gatherer:read the latest release",
+            "to": "sensor:read the latest release",
             "points": [
               {
                 "x": 313.4984581976969,
@@ -336,7 +329,7 @@
             ]
           },
           {
-            "to": "gatherer:read the login shell's PATH",
+            "to": "sensor:read the login shell's PATH",
             "points": [
               {
                 "x": 310.013271822863,
@@ -349,7 +342,7 @@
             ]
           },
           {
-            "to": "gatherer:read the runs",
+            "to": "sensor:read the runs",
             "points": [
               {
                 "x": 306.49123381573247,
@@ -362,7 +355,7 @@
             ]
           },
           {
-            "to": "gatherer:read the streams",
+            "to": "sensor:read the streams",
             "points": [
               {
                 "x": 303.10369062280586,
@@ -375,7 +368,7 @@
             ]
           },
           {
-            "to": "gatherer:read the tools servers offer",
+            "to": "sensor:read the tools servers offer",
             "points": [
               {
                 "x": 300.01544554470064,
@@ -388,7 +381,7 @@
             ]
           },
           {
-            "to": "gatherer:read the update",
+            "to": "sensor:read the update",
             "points": [
               {
                 "x": 297.37674108844953,
@@ -401,7 +394,7 @@
             ]
           },
           {
-            "to": "gatherer:read the wakes",
+            "to": "sensor:read the wakes",
             "points": [
               {
                 "x": 295.3159496995027,
@@ -410,32 +403,6 @@
               {
                 "x": 101.99561792707499,
                 "y": 508.1232036630952
-              }
-            ]
-          },
-          {
-            "to": "history",
-            "points": [
-              {
-                "x": 293.9333284678632,
-                "y": 395.95924403898516
-              },
-              {
-                "x": 81.4385366714389,
-                "y": 459.84686681898023
-              }
-            ]
-          },
-          {
-            "to": "mcp connection",
-            "points": [
-              {
-                "x": 293.29614164065663,
-                "y": 392.48817188725474
-              },
-              {
-                "x": 71.96471905446691,
-                "y": 408.23829128547396
               }
             ]
           },
@@ -449,19 +416,6 @@
               {
                 "x": 74.03506441346767,
                 "y": 355.808223967839
-              }
-            ]
-          },
-          {
-            "to": "update",
-            "points": [
-              {
-                "x": 294.3442939168791,
-                "y": 385.5518276804285
-              },
-              {
-                "x": 87.54885085970076,
-                "y": 305.10737718277164
               }
             ]
           },
@@ -483,7 +437,6 @@
     },
     {
       "key": "automation:backup",
-      "kind": "automation",
       "name": "backup",
       "health": "ok",
       "notifies": true,
@@ -510,7 +463,6 @@
     },
     {
       "key": "automation:meet",
-      "kind": "automation",
       "name": "meet",
       "health": "ok",
       "notifies": true,
@@ -555,7 +507,6 @@
     },
     {
       "key": "stream:cal",
-      "kind": "stream",
       "name": "cal",
       "health": "ok",
       "notifies": true,
@@ -577,369 +528,247 @@
       }
     },
     {
-      "key": "gatherer:check MCP servers",
-      "kind": "gatherer",
+      "key": "sensor:check MCP servers",
       "name": "check MCP servers",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 417.86483260918914,
         "y": 161.8644092927401,
-        "label": "Gatherer · check MCP servers",
+        "label": "Component · check MCP servers",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:check permissions",
-      "kind": "gatherer",
+      "key": "sensor:check permissions",
       "name": "check permissions",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 465.53166310912087,
         "y": 191.2561304075504,
-        "label": "Gatherer · check permissions",
+        "label": "Component · check permissions",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:check plan usage",
-      "kind": "gatherer",
+      "key": "sensor:check plan usage",
       "name": "check plan usage",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 505.59570326217363,
         "y": 230.3824985831755,
-        "label": "Gatherer · check plan usage",
+        "label": "Component · check plan usage",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:check sign-ins",
-      "kind": "gatherer",
+      "key": "sensor:check sign-ins",
       "name": "check sign-ins",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 536.1078455065376,
         "y": 277.34002381246864,
-        "label": "Gatherer · check sign-ins",
+        "label": "Component · check sign-ins",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:check the MCP connection",
-      "kind": "gatherer",
+      "key": "sensor:check the MCP connection",
       "name": "check the MCP connection",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 555.5836802083286,
         "y": 329.8442318597149,
-        "label": "Gatherer · check the MCP connection",
+        "label": "Component · check the MCP connection",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:check the SSH agent",
-      "kind": "gatherer",
+      "key": "sensor:check the SSH agent",
       "name": "check the SSH agent",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 563.0757118941794,
         "y": 385.3408034765112,
-        "label": "Gatherer · check the SSH agent",
+        "label": "Component · check the SSH agent",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:check the apps",
-      "kind": "gatherer",
+      "key": "sensor:check the apps",
       "name": "check the apps",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 558.2194547170207,
         "y": 441.1298415236876,
-        "label": "Gatherer · check the apps",
+        "label": "Component · check the apps",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:check the backend",
-      "kind": "gatherer",
+      "key": "sensor:check the backend",
       "name": "check the backend",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 541.2511646198357,
         "y": 494.4972204285746,
-        "label": "Gatherer · check the backend",
+        "label": "Component · check the backend",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:check the data folder",
-      "kind": "gatherer",
+      "key": "sensor:check the data folder",
       "name": "check the data folder",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 512.9963455311618,
         "y": 542.846627852723,
-        "label": "Gatherer · check the data folder",
+        "label": "Component · check the data folder",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:read the clock",
-      "kind": "gatherer",
-      "name": "read the clock",
-      "health": "ok",
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
-        "x": 474.82958876363034,
-        "y": 583.8258747692794,
-        "label": "Gatherer · read the clock",
-        "summary": "All good"
-      }
-    },
-    {
-      "key": "gatherer:read the installations",
-      "kind": "gatherer",
+      "key": "sensor:read the installations",
       "name": "read the installations",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 428.6076994207996,
         "y": 615.4413289899468,
-        "label": "Gatherer · read the installations",
+        "label": "Component · read the installations",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:read the latest release",
-      "kind": "gatherer",
+      "key": "sensor:read the latest release",
       "name": "read the latest release",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 376.5793631992467,
         "y": 636.1549049732735,
-        "label": "Gatherer · read the latest release",
+        "label": "Component · read the latest release",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:read the login shell's PATH",
-      "kind": "gatherer",
+      "key": "sensor:read the login shell's PATH",
       "name": "read the login shell's PATH",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 321.2757482779774,
         "y": 644.9588913794395,
-        "label": "Gatherer · read the login shell's PATH",
+        "label": "Component · read the login shell's PATH",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:read the runs",
-      "kind": "gatherer",
-      "name": "read the runs",
-      "health": "ok",
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
-        "x": 265.3873644914137,
-        "y": 641.4249760259297,
-        "label": "Gatherer · read the runs",
-        "summary": "All good"
-      }
-    },
-    {
-      "key": "gatherer:read the streams",
-      "kind": "gatherer",
-      "name": "read the streams",
-      "health": "ok",
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
-        "x": 211.63317056262974,
-        "y": 625.7250831897769,
-        "label": "Gatherer · read the streams",
-        "summary": "All good"
-      }
-    },
-    {
-      "key": "gatherer:read the tools servers offer",
-      "kind": "gatherer",
-      "name": "read the tools servers offer",
-      "health": "ok",
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
-        "x": 162.6282973038285,
-        "y": 598.623009525778,
-        "label": "Gatherer · read the tools servers offer",
-        "summary": "All good"
-      }
-    },
-    {
-      "key": "gatherer:read the update",
-      "kind": "gatherer",
+      "key": "sensor:read the update",
       "name": "read the update",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 120.75682202397272,
         "y": 561.4372655115938,
-        "label": "Gatherer · read the update",
+        "label": "Component · read the update",
         "summary": "All good"
       }
     },
     {
-      "key": "gatherer:read the wakes",
-      "kind": "gatherer",
+      "key": "sensor:read the wakes",
       "name": "read the wakes",
       "health": "ok",
       "target": {
         "action": "show-app"
       },
       "drawn": {
-        "icon": "search",
-        "title": "Gatherer",
+        "icon": "gear",
+        "title": "Component",
         "x": 88.05578364325964,
         "y": 515.9769301760167,
-        "label": "Gatherer · read the wakes",
+        "label": "Component · read the wakes",
         "summary": "All good"
       }
     },
     {
-      "key": "history",
-      "kind": "history",
-      "name": "",
-      "health": "ok",
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "icon": "history",
-        "title": "Run history",
-        "x": 66.11608115598403,
-        "y": 464.4536397650789,
-        "label": "Run history",
-        "summary": "All good"
-      }
-    },
-    {
-      "key": "mcp connection",
-      "kind": "mcp connection",
-      "name": "",
-      "health": "ok",
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "icon": "link",
-        "title": "MCP connection",
-        "x": 56.005076711805486,
-        "y": 409.37399207984225,
-        "label": "MCP connection",
-        "summary": "All good"
-      }
-    },
-    {
-      "key": "reactor:log status changes",
-      "kind": "reactor",
-      "name": "log status changes",
+      "key": "run history",
+      "name": "run history",
       "health": "ok",
       "target": {
         "action": "show-app"
       }
     },
     {
-      "key": "reactor:notify of status changes",
-      "kind": "reactor",
-      "name": "notify of status changes",
+      "key": "MCP endpoint",
+      "name": "MCP endpoint",
       "health": "ok",
-      "below": [
-        "permission:notifications"
-      ],
       "target": {
         "action": "show-app"
       }
     },
     {
       "key": "permission:notifications",
-      "kind": "permission",
       "name": "notifications",
       "health": "ok",
       "notifies": true,
@@ -959,28 +788,15 @@
       }
     },
     {
-      "key": "update",
-      "kind": "update",
-      "name": "",
+      "key": "installed app",
+      "name": "installed app",
       "health": "ok",
       "target": {
         "action": "show-updates"
-      },
-      "drawn": {
-        "icon": "gear",
-        "title": "Update",
-        "x": 72.63736079326179,
-        "y": 299.30673377031366,
-        "label": "Update",
-        "summary": "All good",
-        "opens": {
-          "action": "show-updates"
-        }
       }
     },
     {
       "key": "remote:lab",
-      "kind": "remote",
       "name": "lab",
       "health": "ok",
       "below": [
@@ -1034,7 +850,6 @@
     },
     {
       "key": "automation:lab:sync",
-      "kind": "automation",
       "name": "lab:sync",
       "health": "ok",
       "target": {
@@ -1062,7 +877,6 @@
     },
     {
       "key": "automation:lab:watch",
-      "kind": "automation",
       "name": "lab:watch",
       "health": "ok",
       "target": {
@@ -1118,39 +932,21 @@
         "shown": true
       },
       {
-        "icon": "search",
-        "title": "Gatherer",
-        "word": "gatherer",
+        "icon": "gear",
+        "title": "Component",
+        "word": "component",
         "shown": true
       },
       {
-        "icon": "history",
-        "title": "Run history",
-        "word": "history",
-        "shown": true
-      },
-      {
-        "icon": "link",
-        "title": "MCP connection",
-        "word": "mcp connection",
-        "shown": true
-      },
-      {
-        "icon": "eye",
-        "title": "Status reactor",
-        "word": "reactor",
+        "icon": "circle",
+        "title": "Kindless",
+        "word": "kindless",
         "shown": false
       },
       {
         "icon": "lock",
         "title": "Permission",
         "word": "permission",
-        "shown": true
-      },
-      {
-        "icon": "gear",
-        "title": "Update",
-        "word": "update",
         "shown": true
       },
       {

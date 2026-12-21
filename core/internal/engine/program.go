@@ -7,65 +7,34 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-type program struct{ d *hooks.Definition }
-
-func (p *program) memories() bool                 { return false }
-func (p *program) called() string                 { return "program" }
-func (p *program) stopGrace() time.Duration       { return p.d.Program.StopGrace }
-func (p *program) unusable(*App) *problem.Problem { return nil }
-func (p *program) describe(a *App, v *HookFacts) {
-	v.Program = programView(a, p.d.Stored.Secret, p.d.Name(), *p.d.Program)
-}
-func (p *program) inspect(context.Context, *App, *Automation, *HookFacts) {}
-
-func (p *program) secrets() []programs.Secret { return p.d.Program.Secrets }
-
-func (p *program) undeclaredOutcome() bool { return false }
-
-func (p *program) config(_ *App, _ settings.Values, data string, c *RunConfig) error {
-	c.WorkFolder, c.DryRunsNeedTrust = data, true
-	return nil
-}
-
-func (p *program) problems(*App) []problem.Problem { return nil }
-
-func (p *program) check(context.Context, *App, *readiness) {}
-
-func (p *program) dependencies(*App) Dependencies {
-	return programDependencies(p.d.Name(), *p.d.Program)
-}
-
-func (p *program) approval(*App) (trust.Approval, error) {
-	sum, err := programs.Checksum(p.d.Program.Executable)
+func programApproval(a *App, d automations.Definition) (trust.Approval, error) {
+	sum, err := a.files.Sum(d.Program.Executable)
 	if err != nil {
 		return trust.Approval{}, fmt.Errorf("its executable can't be read: %w", err)
 	}
-	tp := &trust.Program{Executable: sum, Description: programs.ChecksumText(p.d.Source()), Writes: p.d.Program.Writes}
-	for _, s := range p.d.Program.Secrets {
+	tp := &trust.Program{Executable: sum, Description: programs.ChecksumText(d.Source()), Writes: d.Program.Writes}
+	for _, s := range d.Program.Secrets {
 		tp.Secrets = append(tp.Secrets, s.Name)
 	}
 	return trust.Approval{Program: tp}, nil
 }
 
-func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
+func runProgram(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
+	p := *rc.d.Program
 	res := &RunResult{}
-	rec := a.graph.trustRecord(p.d.Name())
-	sum, err := programs.Checksum(p.d.Program.Executable)
+	rec := a.graph.trustRecord(rc.d.Name())
+	sum, err := programs.Checksum(p.Executable)
 	if err != nil {
 		return res, fmt.Errorf("its executable can't be read: %w", err)
 	}
@@ -77,7 +46,7 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
-	if err := a.secretEnv(p.d.Stored.Secret, p.d.Name(), p.d.Program.Secrets, vars); err != nil {
+	if err := a.secretEnv(rc.d.Stored.Secret, rc.d.Name(), p.Secrets, vars); err != nil {
 		return res, err
 	}
 	home, err := os.UserHomeDir()
@@ -87,14 +56,14 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	if err := os.MkdirAll(rc.cfg.WorkFolder, 0o700); err != nil {
 		return res, err
 	}
-	args := slices.Clone(p.d.Program.Args)
-	if rc.dryRun && p.d.Program.Writes {
+	args := slices.Clone(p.Args)
+	if rc.dryRun && p.Writes {
 		args = append(args, programs.DryRunFlag)
 	}
 	args = append(args, programs.SplitArgs(rc.extra)...)
 	inv := programs.Invocation{
-		Executable: p.d.Program.Executable, Args: args, Dir: rc.cfg.WorkFolder,
-		Env: programs.Environment(home, a.Layout.Config(), vars), Log: rc.log, StopGrace: p.d.Program.StopGrace,
+		Executable: p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
+		Env: programs.Environment(home, a.Layout.Config(), vars), Log: rc.log, StopGrace: p.StopGrace,
 	}
 	if len(rc.events) > 0 {
 		f, err := eventFile(rc.events[len(rc.events)-1])
@@ -105,13 +74,13 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 		inv.Stdin = f
 	}
 	out, err := programs.Exec(ctx, inv)
-	if err != nil && ctx.Err() == nil && !p.d.Program.Writes && slept(rc.started) {
+	if err != nil && ctx.Err() == nil && !p.Writes && slept(rc.started) {
 		logTo(rc.log, "the computer slept during the run (%v); running it again", err)
 		out, err = programs.Exec(ctx, inv)
 	}
 	if out != nil {
 		out.DryRun, out.Checksum = rc.dryRun, sum
-		out.Notified, out.NotifyProblems = p.notify(a, rc, out.NotifyLines)
+		out.Notified, out.NotifyProblems = notifyFrom(rc, out.NotifyLines)
 		res.Program, res.Note = out, out.Summary
 		res.Line = fmt.Sprintf("exit %d", out.ExitCode)
 		if out.Summary != "" {
@@ -121,24 +90,10 @@ func (p *program) run(ctx context.Context, a *App, rc runContext) (*RunResult, e
 	return res, err
 }
 
-type programNotice struct {
-	Title       string `json:"title"`
-	Body        string `json:"body"`
-	URL         string `json:"url"`
-	Urgent      bool   `json:"urgent"`
-	Acknowledge bool   `json:"acknowledge"`
-}
-
-func (p *program) notify(a *App, rc runContext, lines []string) (notified, problems []string) {
+func notifyFrom(rc runContext, lines []string) (notified, problems []string) {
 	dropped := 0
 	for i, line := range lines {
-		var n programNotice
-		dec := json.NewDecoder(strings.NewReader(line))
-		dec.DisallowUnknownFields()
-		err := dec.Decode(&n)
-		if err == nil && rc.dryRun {
-			err = notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge)
-		}
+		n, err := noticeIn([]byte(line))
 		switch {
 		case err != nil:
 			problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))
@@ -147,8 +102,7 @@ func (p *program) notify(a *App, rc runContext, lines []string) (notified, probl
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			_, err := a.addRunNotification(rc.x.Name(), rc.x.Section(), rc.id,
-				pluginapi.Notice{Title: n.Title, Body: n.Body, URL: n.URL, Urgent: n.Urgent, Acknowledge: n.Acknowledge}, time.Now)
+			err := rc.submit(n.told())
 			if errors.Is(err, notifications.ErrRunLimit) {
 				dropped++
 				continue

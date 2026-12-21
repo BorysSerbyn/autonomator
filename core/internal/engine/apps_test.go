@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,16 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func appFolder(t *testing.T, dir, running, start string) string {
@@ -31,7 +32,7 @@ func appFolder(t *testing.T, dir, running, start string) string {
 	writeExe(t, dir, "running", running)
 	writeExe(t, dir, "start", start)
 	writeExe(t, dir, "stop", "true\n")
-	path := filepath.Join(dir, store.AppFile)
+	path := filepath.Join(dir, apps.File)
 	if err := os.WriteFile(path, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +41,7 @@ func appFolder(t *testing.T, dir, running, start string) string {
 
 func addApp(t *testing.T, a *App, name, running, start string, trusted bool) {
 	t.Helper()
-	if _, err := a.AddExternalApp(store.Writers(), name, appFolder(t, t.TempDir(), running, start), false); err != nil {
+	if _, err := a.AddExternalApp(context.Background(), name, appFolder(t, t.TempDir(), running, start), false); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()
@@ -60,15 +61,9 @@ func starts(log string) int {
 	return strings.Count(string(b), "\n")
 }
 
-func serving(name string) func(pluginapi.Host) (*sdk.Server, error) {
-	return func(pluginapi.Host) (*sdk.Server, error) {
-		return sdk.NewServer(&sdk.Implementation{Name: name}, nil), nil
-	}
-}
-
 func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 	t.Helper()
-	ps, err := a.Setup()
+	ps, err := setupOf(a.graph)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,16 +76,14 @@ func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 }
 
 func TestTheDaemonKeepsAppsOpen(t *testing.T) {
-	bridge := pluginapi.Plugin{Name: "bridge", Dependencies: []pluginapi.Dependency{pluginapi.App("bridge-app")}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
-	calendar := pluginapi.Plugin{Name: "calendar", InProcess: &pluginapi.InProcess{Serve: serving("calendar"),
-		Dependencies: func(pluginapi.Host) []pluginapi.Dependency { return []pluginapi.Dependency{pluginapi.Server("bridge")} }}}
-	a := permApp(t, "", bridge, calendar)
+	a := permApp(t, "")
 	log, broken := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "broken")
 	shortAppWait(t)
 	if p := setupAbout(t, a, "bridge-app"); p != nil {
 		t.Fatalf("a setup problem with nothing using it: %+v", p)
 	}
-	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
+	addOnEvents(t, a, "standup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 9 * * *\"\nneeds: [bridge-app]\n", "true\n")
+	x, _ := a.InstalledAutomation("standup")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
 	if p := setupAbout(t, a, "bridge-app"); p == nil || !strings.Contains(p.Fix, "apps trust bridge-app") || p.Hook != "standup" || !p.Review {
 		t.Fatalf("an untrusted app isn't setup, opening the review of what needs it: %+v", p)
@@ -110,36 +103,41 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		}
 	}
 	set("routines.standup.enabled", "false")
-	keepAppOpen(a.reloaded(t), "bridge-app")
+	told(t, a)
+	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != 0 {
 		t.Fatalf("opened for a routine that's off: %d", n)
 	}
 	set("routines.standup.enabled", "true")
 	a = a.reloaded(t)
-	x, _ = a.Runnable("standup")
+	x, _ = a.InstalledAutomation("standup")
 	if err := a.Trust(x); err != nil {
 		t.Fatal(err)
 	}
 	touch(t, broken)
 	keepAppOpen(a, "bridge-app")
-	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != 1 {
-		t.Fatalf("started %d times, or tried again at once", n)
+		t.Fatalf("started %d times", n)
 	}
-	retryingAppsAtOnce(t)
-	keepAppOpen(a, "bridge-app")
-	if n := starts(log); n != 2 {
-		t.Fatalf("didn't try again: %d", n)
+	retryingAppsSoon(t)
+	triedByTheDispatcher(t, a, a.graph.externalApp("bridge-app").keeper, func() bool { return starts(log) >= 3 })
+	var saying int
+	for _, r := range judgedStatus(t, a, time.Now()).Reasons {
+		if strings.Contains(r.Text, "can't keep bridge-app open") {
+			saying++
+		}
 	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "the app bridge-app couldn't be opened") == nil {
-		t.Fatal("an app that couldn't be kept open isn't a problem")
+	if saying != 1 {
+		t.Fatalf("an app that couldn't be kept open, tried again and again, is %d problems, not one", saying)
 	}
 	set("apps.keep-open", "false")
-	keepAppOpen(a.reloaded(t), "bridge-app")
-	if n := starts(log); n != 2 {
+	tried := starts(log)
+	told(t, a)
+	keepAppOpen(a, "bridge-app")
+	if n := starts(log); n != tried {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "couldn't be opened") != nil {
+	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep bridge-app open") != nil {
 		t.Fatal("still a problem once nothing tries again")
 	}
 
@@ -151,24 +149,25 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [bridge-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeAdd(a, "backup", desc, false); err != nil {
+	if _, err := storeAdd(a, "backup", desc); err != nil {
 		t.Fatal(err)
 	}
-	backup, _ := a.Runnable("backup")
+	backup, _ := a.InstalledAutomation("backup")
 	if err := a.Trust(backup); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Run(context.Background(), backup, RunOptions{DryRun: true}); err != nil || starts(log) != 1 {
+	startDaemon(t, a, "backup")
+	if err := <-byDaemon(a, "backup", true); err != nil || starts(log) != 1 {
 		t.Fatalf("a run didn't open the app it needs first: %v, %d starts", err, starts(log))
 	}
-	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
+	if _, err := a.Delete(Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by backup, standup") {
 		t.Fatalf("deleted an app in use: %v", err)
 	}
 	if err := os.WriteFile(backup.Path(), []byte("needs: [\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	told(t, a)
-	if _, err := a.Delete(store.Writers(), Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by standup:") {
+	if _, err := a.Delete(Apps, "bridge-app"); err == nil || !strings.Contains(err.Error(), "needed by standup:") {
 		t.Fatalf("an automation that doesn't load still needs what it needed: %v", err)
 	}
 }
@@ -178,13 +177,16 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "running")
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
 	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
-	hook, err := a.Runnable("brief")
+	hook, err := a.InstalledAutomation("brief")
 	if err != nil {
 		t.Fatal(err)
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		if err := readApp(context.Background(), a, a.graph.externalApp("cal-app")); err != nil {
+		if err := sensedNow(a, func(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+			m, err := readApp(ctx, a, a.graph.externalApp("cal-app"), false)
+			return []Mutation{m}, err
+		}); err != nil {
 			t.Fatal(err)
 		}
 		ps := a.Assess(hook).Problems()
@@ -202,7 +204,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
 		{"untrusted, opened by hand", "the app cal-app isn't trusted (not trusted yet)", "autono apps trust cal-app",
 			func() { touch(t, marker) }},
-		{"trusted, not running", "the app cal-app isn't running", "autono apps open cal-app", func() {
+		{"trusted, not running", "the stream cal needs the app cal-app running, and it isn't", "autono apps open cal-app", func() {
 			_ = os.Remove(marker)
 			d, _ := a.FindExternalApp("cal-app")
 			if err := a.Trust(ExternalAppInstallation(d)); err != nil {
@@ -237,7 +239,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	if p := blocking(keep(a.graph, newExternalApp("imcp"))); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
-	if _, err := a.graph.externalApp("imcp").resolve(context.Background(), a, false, claim{}); err != nil {
+	if err := a.installShipped(context.Background(), "imcp"); err != nil {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()
@@ -255,10 +257,10 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [cal-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.Add(context.Background(), store.Writers(), "sync", desc, false); err != nil {
+	if _, _, err := a.Add(context.Background(), "sync", desc, false); err != nil {
 		t.Fatal(err)
 	}
-	x, _ := a.Runnable("sync")
+	x, _ := a.InstalledAutomation("sync")
 	r, err := a.ReviewTrust(x)
 	v := reviewOf(t, a, x, r)
 	if err != nil || !slices.Equal(r.Also, []string{"app cal-app"}) || len(v.Dependencies) != 1 || !v.Dependencies[0].TrustedToo || v.Dependencies[0].App.Start.Checksum == "" {
@@ -298,6 +300,19 @@ func touch(t *testing.T, path string) {
 	}
 }
 
+func triedByTheDispatcher(t *testing.T, a *App, c *Actuator, until func() bool) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	d := &dispatch.Dispatcher{Ctx: ctx, Missed: func(dispatch.Due, time.Duration) {}, Run: func(ctx context.Context, due dispatch.Due) error {
+		err := a.graph.runOwn(ctx, c, c.hook, due)
+		return err
+	}}
+	d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(c.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+	eventually(t, c.Name()+" wasn't tried again", until)
+	cancel()
+	d.Wait()
+}
+
 func shortAppWait(t *testing.T) {
 	wait, poll := appWait, appPoll
 	appWait, appPoll = 50*time.Millisecond, time.Millisecond
@@ -308,7 +323,11 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	a := testApp(t)
 	log := filepath.Join(t.TempDir(), "started")
 	addApp(t, a, "cal-app", "exit 3\n", "echo >> '"+log+"'\n", true)
-	if err := a.openUnheld(context.Background(), "cal-app"); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := a.graph.loop.apply(&appsClaimed{ID: "x", By: "x", Use: []string{"cal-app"}}); err != nil {
+		t.Fatal(err)
+	}
+	e := a.graph.externalApp("cal-app")
+	if err := a.graph.runOwn(context.Background(), e.keeper, e.keeper.hook, dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	d, _ := a.FindExternalApp("cal-app")
@@ -318,13 +337,12 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 }
 
 func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
-	imcp := pluginapi.Plugin{Name: "imcp", Dependencies: []pluginapi.Dependency{pluginapi.App("mail")}, InProcess: &pluginapi.InProcess{Serve: serving("imcp")}}
-	a := permApp(t, "", imcp)
+	a := permApp(t, "")
 	w := addStream(t, a, "mail-watch", "executable: ./watch\nmode: live\nneeds: [mail]\n", "true\n")
-	addOnEvents(t, a, "triage", "hook.prompt", "---\nautonomator.on: {stream: mail-watch}\nautonomator.servers: [imcp]\nautonomator.outcome: {done: Triaged, nothingToDo: []}\n---\nTriage.\n", "")
+	addOnEvents(t, a, "triage", "hook.yaml", "executable: ./act\nwrites: false\non: {stream: mail-watch}\nneeds: [mail]\n", "true\n")
 	said := func() []string {
 		t.Helper()
-		hook, err := a.Runnable("triage")
+		hook, err := a.InstalledAutomation("triage")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -356,7 +374,7 @@ func TestAnUntrustedAppBehindAPausedStreamAsksForTurningOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()
-	hook, err := a.Runnable("brief")
+	hook, err := a.InstalledAutomation("brief")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,11 +398,11 @@ func TestAnAppNotLoadedYetIsntTrustedOrAsked(t *testing.T) {
 	}
 	src := t.TempDir()
 	writeExe(t, src, "watch", "true\n")
-	desc := filepath.Join(src, store.StreamFile)
+	desc := filepath.Join(src, streams.File)
 	if err := os.WriteFile(desc, []byte("mode: live\nexecutable: ./watch\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.StreamsIn(a.Layout.Streams()).Add("late-stream", desc, false); err != nil {
+	if err := writeStream(a, "late-stream", desc); err != nil {
 		t.Fatal(err)
 	}
 	if v := ok(a.StreamView("late-stream"))(t); v.Trusted || problemSaying(v.Problems, "the stream late-stream isn't loaded yet") == nil {
@@ -401,13 +419,14 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	src := t.TempDir()
 	writeExe(t, src, "prog", "true\n")
 	desc := filepath.Join(src, "routine.yaml")
-	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nschedule: \"0 2 * * *\"\nneeds: [notes-app]\n"), 0o600); err != nil {
+	never := fmt.Sprintf("0 %d * * *", time.Now().Add(12*time.Hour).Hour())
+	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nschedule: \""+never+"\"\nneeds: [notes-app]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeAdd(a, "backup", desc, false); err != nil {
+	if _, err := storeAdd(a, "backup", desc); err != nil {
 		t.Fatal(err)
 	}
-	backup, _ := a.Runnable("backup")
+	backup, _ := a.InstalledAutomation("backup")
 	if err := a.Trust(backup); err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +437,37 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	if n := starts(log); n != 1 {
 		t.Fatalf("opened %d times", n)
 	}
-	if r := a.graph.externalApp("other-app").keeping.LastRun(); r != nil {
+	if r := a.graph.externalApp("other-app").keeper.hook.LastRun(); r != nil {
 		t.Fatalf("an app nothing keeps open had a run: %+v", r)
+	}
+}
+
+func TestARunNeedingAnAppThatWontStartStartsItOnce(t *testing.T) {
+	a := testApp(t)
+	shortAppWait(t)
+	log := filepath.Join(t.TempDir(), "started")
+	addApp(t, a, "bridge-app", "false\n", "echo >> '"+log+"'\nexit 1\n", true)
+	src := t.TempDir()
+	writeExe(t, src, "prog", "true\n")
+	desc := filepath.Join(src, "routine.yaml")
+	if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\nneeds: [bridge-app]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := storeAdd(a, "backup", desc); err != nil {
+		t.Fatal(err)
+	}
+	backup, _ := a.InstalledAutomation("backup")
+	if err := a.Trust(backup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ChangeSetting("apps.keep-open", "false", false); err != nil {
+		t.Fatal(err)
+	}
+	startDaemon(t, a, "backup")
+	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {
+		t.Fatalf("a run went on without the app it needs: %v", err)
+	}
+	if n := starts(log); n != 1 {
+		t.Fatalf("one run's claim started the app %d times", n)
 	}
 }

@@ -17,7 +17,7 @@ import (
 
 func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
 	t.Helper()
-	root := NewRoot(nil)
+	root := NewRoot()
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errOut)
@@ -84,7 +84,7 @@ func cli(t *testing.T, cfg string, args ...string) (string, error) {
 
 func cliIn(t *testing.T, cfg, in string, args ...string) (string, error) {
 	t.Helper()
-	root := NewRoot(nil)
+	root := NewRoot()
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)
@@ -106,6 +106,8 @@ func signInServer(t *testing.T) string {
 func TestPluginsAddRemove(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	remote := signInServer(t)
+	_ = os.WriteFile(cfg, []byte("# keep me\nsettings:\n  llm.backend: claude-code\n"), 0o600)
+	enginetest.Daemon(t, cfg)
 	for want, args := range map[string][]string{
 		"nothing added":                 {"gone", "--url", "http://127.0.0.1:1/mcp"},
 		"secret reference":              {"acme", "--url", remote, "--auth", "headers"},
@@ -114,7 +116,6 @@ func TestPluginsAddRemove(t *testing.T) {
 	} {
 		cliFails(t, cfg, want, append([]string{"plugins", "add"}, args...)...)
 	}
-	_ = os.WriteFile(cfg, []byte("# keep me\nsettings:\n  llm.backend: claude-code\n"), 0o600)
 	keys := []string{"shared-token", "one-key", "two-key"}
 	t.Cleanup(func() {
 		for _, k := range keys {
@@ -153,8 +154,8 @@ func withNotesServer(t *testing.T, cfg string) {
 
 func TestRoutineCreateAndDelete(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.Daemon(t, cfg)
 	withNotesServer(t, cfg)
+	enginetest.Daemon(t, cfg)
 	src := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\n---\nhi {{> memories}}\n"
 	var wg sync.WaitGroup
 	wins := make(chan bool, 8)

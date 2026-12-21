@@ -58,7 +58,6 @@ type terminalUI struct {
 	*prompt
 	browser   bool
 	noBrowser bool
-	steps     string
 }
 
 func newTerminalUI(p *prompt, browser, noBrowser bool) (*terminalUI, error) {
@@ -68,21 +67,9 @@ func newTerminalUI(p *prompt, browser, noBrowser bool) (*terminalUI, error) {
 	return &terminalUI{prompt: p, browser: browser, noBrowser: noBrowser || product.Server()}, nil
 }
 
-func (t *terminalUI) Prepare(_ context.Context, server, steps string) error {
-	t.steps = steps
-	t.Say("Before signing in to %s:\n%s", server, plainSteps(steps))
-	if t.browser {
-		return nil
-	}
-	if !t.Confirm("\nDone?", false) {
-		return fmt.Errorf("sign in to %s once that's done", server)
-	}
-	return nil
-}
-
 func (t *terminalUI) Secret(ctx context.Context, _, label string) (string, error) {
 	if t.browser {
-		return secretPage(ctx, label, t.steps, func(url string) (func(), error) {
+		return secretPage(ctx, label, func(url string) (func(), error) {
 			t.Say("Enter %s in your browser:\n  %s", label, url)
 			if err := browser.Open(url); err != nil {
 				t.Say("(open that link yourself)")

@@ -8,12 +8,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 var t0 = time.Date(2026, 11, 19, 9, 20, 22, 0, time.UTC)
+
+func save(dir string, e Entry) error {
+	runs, err := Runs(dir, e.Hook, archive.Keep[Entry]{})
+	if err == nil {
+		_, err = runs.Append(e)
+	}
+	return err
+}
 
 func TestSaveListGet(t *testing.T) {
 	dir := t.TempDir()
@@ -26,7 +35,7 @@ func TestSaveListGet(t *testing.T) {
 		{Run: runstatus.Run{Hook: "standup", Origin: "schedule", StartedAt: t0.Add(-24 * time.Hour), Outcome: runstatus.OutcomeMissed}},
 	}
 	for _, e := range runs {
-		if err := Save(dir, e); err != nil {
+		if err := save(dir, e); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -73,14 +82,21 @@ func TestPruneKeepsByAgeAndCountButNeverInsideTheCatchUpWindow(t *testing.T) {
 	local := t0.Local()
 	for i := range 6 {
 		for _, hook := range []string{"standup", "digest"} {
-			if err := Save(dir, Entry{Run: runstatus.Run{Hook: hook, StartedAt: local.Add(time.Duration(i) * time.Hour), Outcome: runstatus.OutcomeSuccess}}); err != nil {
+			if err := save(dir, Entry{Run: runstatus.Run{Hook: hook, StartedAt: local.Add(time.Duration(i) * time.Hour), Outcome: runstatus.OutcomeSuccess}}); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	window := map[string]time.Time{"standup": local.Add(90 * time.Minute)}
-	if err := Prune(dir, Retention{Before: local.Add(30 * time.Minute), Most: 2, CatchUpFrom: func(hook string) time.Time { return window[hook] }}); err != nil {
-		t.Fatal(err)
+	for _, hook := range []string{"standup", "digest"} {
+		runs, _ := Runs(dir, hook, archive.Keep[Entry]{})
+		drops, err := Pruned(runs, Retention{Before: local.Add(30 * time.Minute), Most: 2, CatchUpFrom: window[hook]})
+		if err == nil {
+			err = runs.Drop(drops...)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got, _ := List(dir, Filter{Hook: "standup"}); len(got) != 4 || !got[3].StartedAt.Equal(local.Add(2*time.Hour)) {
 		t.Fatalf("its catch-up window kept: %+v", got)
@@ -96,7 +112,7 @@ func TestABatchKeepsItsNewestEvents(t *testing.T) {
 	for i := range 40 {
 		evs = append(evs, occurrence.Observed{ID: fmt.Sprint(i), Stream: "mail", At: t0, Data: map[string]any{"body": strings.Repeat("x", 10<<10)}})
 	}
-	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "triage", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}, Events: evs}); err != nil {
+	if err := save(dir, Entry{Run: runstatus.Run{Hook: "triage", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}, Events: evs}); err != nil {
 		t.Fatal(err)
 	}
 	e, err := Get(dir, RunID("triage", t0))
@@ -104,7 +120,7 @@ func TestABatchKeepsItsNewestEvents(t *testing.T) {
 		t.Fatalf("%v: kept %d, not kept %d", err, len(e.Events), e.EventsNotKept)
 	}
 	huge := occurrence.Observed{ID: "big", Stream: "mail", At: t0, Data: map[string]any{"body": strings.Repeat("x", EventsCap)}}
-	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "triage", StartedAt: t0.Add(time.Second), Outcome: runstatus.OutcomeSuccess}, Events: append(evs, huge)}); err != nil {
+	if err := save(dir, Entry{Run: runstatus.Run{Hook: "triage", StartedAt: t0.Add(time.Second), Outcome: runstatus.OutcomeSuccess}, Events: append(evs, huge)}); err != nil {
 		t.Fatal(err)
 	}
 	if e, err := Get(dir, RunID("triage", t0.Add(time.Second))); err != nil || len(e.Events) != 1 || e.Events[0].ID != "big" || e.EventsNotKept != 40 {
@@ -115,7 +131,7 @@ func TestABatchKeepsItsNewestEvents(t *testing.T) {
 func TestAPageReadsOnlyItsRuns(t *testing.T) {
 	dir := t.TempDir()
 	for i := range 50 {
-		if err := Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Duration(i) * time.Minute), Outcome: runstatus.OutcomeSuccess}}); err != nil {
+		if err := save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Duration(i) * time.Minute), Outcome: runstatus.OutcomeSuccess}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -135,16 +151,16 @@ func TestAPageReadsOnlyItsRuns(t *testing.T) {
 	if all, err := List(dir, Filter{}); err != nil || len(all) != 48 {
 		t.Fatalf("a broken record failed the list, or was listed: %v %d", err, len(all))
 	}
-	read := 0
-	if err := Scan(dir, "", time.Time{}, func(Summary) { read++ }); read != 48 || err == nil || !strings.Contains(err.Error(), broken[0]) || !strings.Contains(err.Error(), broken[1]) {
-		t.Fatalf("a scan read %d, and said: %v", read, err)
+	runs, _ := Runs(dir, "standup", archive.Keep[Entry]{})
+	if read, err := runs.From(time.Time{}); len(read) != 48 || err == nil || !strings.Contains(err.Error(), broken[0]) || !strings.Contains(err.Error(), broken[1]) {
+		t.Fatalf("reading them all read %d, and said: %v", len(read), err)
 	}
 }
 
 func TestListPage(t *testing.T) {
 	dir := t.TempDir()
 	for i := range 5 {
-		if err := Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Duration(i) * time.Minute), Outcome: runstatus.OutcomeSuccess}}); err != nil {
+		if err := save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Duration(i) * time.Minute), Outcome: runstatus.OutcomeSuccess}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -152,7 +168,7 @@ func TestListPage(t *testing.T) {
 	if err != nil || len(first.Runs) != 2 || !first.More || first.Next != first.Runs[1].ID || first.Runs[0].StartedAt != t0.Add(4*time.Minute) {
 		t.Fatalf("%v %+v", err, first)
 	}
-	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}}); err != nil {
+	if err := save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0.Add(time.Hour), Outcome: runstatus.OutcomeSuccess}}); err != nil {
 		t.Fatal(err)
 	}
 	second, err := ListPage(dir, Filter{Limit: 2}, first.Next)
@@ -180,54 +196,44 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 		[]byte(`{"id": "quick/2026-11-19T092022", "routine": "quick", "startedAt": "2026-11-19T09:20:22Z", "outcome": "success"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	runs, err := Runs(dir, "quick", archive.Keep[Entry]{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var ids []string
 	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	for range 3 {
-		id, err := Reserve(dir, "quick", at)
+		e, err := runs.Append(Entry{Run: runstatus.Run{Hook: "quick", StartedAt: at, Outcome: runstatus.OutcomeRunning}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := Get(dir, id); err == nil || !strings.Contains(err.Error(), "no such run") {
-			t.Fatalf("a reserved record: %v", err)
-		}
-		if l, _ := List(dir, Filter{}); len(l) != 1+len(ids) {
-			t.Fatalf("a reserved record listed: %+v", l)
-		}
-		if err := Save(dir, Entry{Run: runstatus.Run{ID: id, Hook: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}}); err != nil {
+		e.Outcome = runstatus.OutcomeSuccess
+		if err := runs.Change(e); err != nil {
 			t.Fatal(err)
 		}
-		ids = append(ids, id)
+		ids = append(ids, e.ID)
 	}
 	if ids[0] != "quick/2026-11-20T090000Z" || ids[1] != "quick/2026-11-20T090000.000000001Z" || ids[2] != "quick/2026-11-20T090000.000000002Z" {
 		t.Fatalf("%v", ids)
 	}
-	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "quick", StartedAt: at, Outcome: runstatus.OutcomeSuccess}}); err != nil {
-		t.Fatal(err)
-	}
-	if l, _ := List(dir, Filter{}); len(l) != 5 {
-		t.Fatalf("saved without a reservation, it took a record of its own: %d", len(l))
-	}
-	if err := Save(dir, Entry{Run: runstatus.Run{ID: "other/2026-11-20T090000", Hook: "quick"}}); err == nil {
-		t.Fatal("saved another routine's record")
-	}
-	if all, _ := List(dir, Filter{}); all[0].ID != "quick/2026-11-20T090000.000000003Z" || all[3].ID != ids[0] {
-		t.Fatalf("not newest first: %+v", all)
+	if all, _ := List(dir, Filter{}); len(all) != 4 || all[0].ID != ids[2] || all[2].ID != ids[0] || all[0].Outcome != runstatus.OutcomeSuccess {
+		t.Fatalf("not each its own record, newest first: %+v", all)
 	}
 	if _, err := Get(dir, "quick/2026-11-19T092022"); err != nil {
 		t.Fatalf("an older ID: %v", err)
 	}
 }
 
-func TestAScanStartsAtItsTime(t *testing.T) {
+func TestReadingFromATimeStartsAtIt(t *testing.T) {
 	dir := t.TempDir()
 	at := t0.Add(200 * time.Millisecond)
-	if err := Save(dir, Entry{Run: runstatus.Run{Hook: "triage", Occurrence: "mail:42", StartedAt: at, Outcome: runstatus.OutcomeMissed}}); err != nil {
+	if err := save(dir, Entry{Run: runstatus.Run{Hook: "triage", Occurrence: "mail:42", StartedAt: at, Outcome: runstatus.OutcomeMissed}}); err != nil {
 		t.Fatal(err)
 	}
+	runs, _ := Runs(dir, "triage", archive.Keep[Entry]{})
 	for from, want := range map[time.Time]int{at: 1, at.Add(500 * time.Millisecond): 0} {
-		read := 0
-		if err := Scan(dir, "triage", from, func(Summary) { read++ }); err != nil || read != want {
-			t.Errorf("from %s: read %d, %v", from.Format(time.StampMilli), read, err)
+		if read, err := runs.From(from); err != nil || len(read) != want {
+			t.Errorf("from %s: read %d, %v", from.Format(time.StampMilli), len(read), err)
 		}
 	}
 }

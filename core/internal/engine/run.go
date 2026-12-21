@@ -7,98 +7,129 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-type RunOptions struct {
-	DryRun     bool
-	Extra      string
-	Occurrence occurrence.Actual
-	QueuedAt   *time.Time
-	StaleAfter time.Time
-	Log        io.Writer
-}
-
-func (a *App) RunNow(x *Automation, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
+func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
 	if ev != nil {
-		return x.trigger.sample(a, x.Name(), *ev)
+		return sampled(a, d, *ev)
 	}
-	occ := occurrence.At(x.Name(), occurrence.Manual, now)
-	_, err := x.trigger.events(occ)
+	occ := occurrence.At(d.Name(), occurrence.Manual, now)
+	_, err := eventsOf(d, occ)
 	return occ, err
 }
 
-func (a *App) CheckRun(x *Automation, dryRun bool) error {
-	if p := x.action.unusable(a); p != nil {
+func (a *App) checkRun(d automations.Definition, dryRun bool) error {
+	if p := unusable(a, d); p != nil {
 		return p.Err()
 	}
-	cfg, err := a.RunConfig(x)
+	cfg, err := a.runConfig(d)
 	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
 		return nil
 	}
-	n, err := a.graph.automationNamed(x.Name())
+	n, err := a.graph.automationNamed(d.Name())
 	if err != nil {
 		return err
 	}
-	why, err := n.reviewOf(approvalOf(a, x)).untrusted()
+	why, err := n.reviewOf(approvalOf(a, &automationInstallation{d})).untrusted()
 	switch {
 	case err != nil:
 		return err
 	case why.IsZero():
 		return nil
 	case dryRun:
-		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", x.Name(), why)
+		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", d.Name(), why)
 	}
-	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", x.Name(), why)
+	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", d.Name(), why)
 }
 
 const notStartedReason = "not run: the daemon stopped, or the run was cancelled, before its turn"
 
-func (a *App) Run(ctx context.Context, x *Automation, o RunOptions) (*RunResult, error) {
-	occ := o.Occurrence
-	if occ.Origin() == "" {
-		occ = occurrence.At(x.Name(), occurrence.Manual, time.Now())
+type automationRun struct {
+	g        *graph
+	turns    turns
+	n        *automation
+	parsed   automations.Definition
+	c        RunConfig
+	d        dispatch.Due
+	ask      *runAsk
+	dryRun   bool
+	extra    string
+	log      io.Writer
+	queuedAt *time.Time
+	started  time.Time
+	mu       sync.Mutex
+	entry    history.Entry
+	res      *RunResult
+}
+
+func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d dispatch.Due) error {
+	ask := askedBy(d)
+	act := n.act()
+	if act == nil {
+		err := fmt.Errorf("%s can't run: its file doesn't load", n.name)
+		ask.answer(nil, err)
+		return err
 	}
-	staleness := dispatch.NeverStale
-	if !o.StaleAfter.IsZero() {
-		staleness = o.StaleAfter.Sub(occ.At())
+	r := &automationRun{g: g, turns: turns, n: n, parsed: act.d, c: act.c, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
+	if ask != nil {
+		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
 	}
-	n, err := a.graph.automationNamed(x.Name())
+	if ask == nil && !d.Occurrence.CatchesUp() {
+		occ, e, ok := act.admit(ctx, g, d)
+		if !ok {
+			return nil
+		}
+		r.d.Occurrence, r.entry = occ, e
+	}
+	if ask != nil {
+		var cancel context.CancelCauseFunc
+		ctx, cancel = context.WithCancelCause(ctx)
+		defer cancel(nil)
+		defer context.AfterFunc(ask.ctx, func() { cancel(context.Cause(ask.ctx)) })()
+	}
+	name := n.name
+	logf("%s: running %s", name, r.d.Occurrence.ForText())
+	err := r.run(ctx)
+	switch {
+	case errors.Is(err, ErrStopped):
+		logf("%s: stopped", name)
+	case err != nil:
+		logf("%s: failed: %v", name, err)
+	default:
+		logf("%s: done [%s]", name, r.res.Line)
+	}
+	ask.answer(r.res, err)
+	return err
+}
+
+func (r *automationRun) run(ctx context.Context) error {
+	called, occ := time.Now(), r.d.Occurrence
+	if err := r.g.app.checkRun(r.parsed, r.dryRun); err != nil {
+		return r.refused(err)
+	}
+	r.entry.Folder, r.entry.Extra = r.c.WorkFolder, r.extra
+	c, err := claimFor(needsOf(r.n.g.lookup(actionDependencies(r.parsed))), r.n.name, !r.dryRun)
 	if err != nil {
-		return nil, err
+		return r.ended(ctx, called, err)
 	}
-	ask := newRunAsk(ctx, o.DryRun, o.Extra, o.Log)
-	n.hook.run(ctx, a, dispatch.Due{Occurrence: occ, Staleness: staleness, QueuedAt: o.QueuedAt, Asked: ask}, a.hookRan(x.Name(), occ))
-	return ask.wait(context.Background())
-}
-
-func (a *App) hookRan(name string, occ occurrence.Actual) func(runstatus.Run) {
-	return func(run runstatus.Run) { writeStatus(a, name, forOccurrence(run, occ)) }
-}
-
-func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(runstatus.Run)) (*RunResult, error) {
-	called := time.Now()
-	occ := o.Occurrence
-	cfg, cfgErr := a.RunConfig(x)
-	if err := a.CheckRun(x, o.DryRun); err != nil {
-		return nil, err
-	}
-	r := &runRecord{a: a, x: x, occ: occ, dryRun: o.DryRun, queuedAt: o.QueuedAt, live: runstatus.Run{Folder: cfg.WorkFolder, Extra: o.Extra}, note: note}
-	release, err := takeTurn(ctx, a, x, o.DryRun, func(reason string) {
+	release, err := r.takeTurn(ctx, c, func(reason string) {
 		if r.queuedAt == nil {
 			r.queuedAt = &called
 		}
@@ -106,108 +137,169 @@ func (a *App) run(ctx context.Context, x *Automation, o RunOptions, note func(ru
 	})
 	if err != nil && ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped) {
 		now := time.Now()
-		r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason}, nil)
-		return nil, errors.New("missed: " + notStartedReason)
+		r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
+		return errors.New("missed: " + notStartedReason)
 	}
 	if err != nil {
-		return r.ended(ctx, called, nil, err)
+		return r.ended(ctx, called, err)
 	}
 	defer release()
-	started := time.Now()
-	id := history.RunID(x.Name(), started) + "-dry-run"
-	if !o.DryRun {
-		if id, err = history.Reserve(a.Layout.History(), x.Name(), started); err != nil {
-			return r.ended(ctx, started, nil, err)
-		}
-		r.live.ID = id
-	}
-	if !o.StaleAfter.IsZero() && started.After(o.StaleAfter) {
+	r.started = time.Now()
+	started := r.started
+	if staleAfter := occ.At().Add(r.d.Staleness); r.d.Staleness != dispatch.NeverStale && started.After(staleAfter) {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run", started.Format("15:04"))
-		r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason}, nil)
-		return nil, errors.New("missed: " + reason)
+		r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason})
+		return errors.New("missed: " + reason)
 	}
-	if !o.DryRun && cfg.UsesModel {
-		if skip, err := overBudget(ctx, a, occ, o.Log, started); err != nil {
-			return r.ended(ctx, started, nil, err)
-		} else if skip != "" {
-			r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip}, nil)
-			return nil, errors.New("skipped: " + skip)
+	if !r.dryRun && r.c.UsesModel {
+		if skip := r.g.overBudget(occ, r.log); skip != "" {
+			r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip})
+			return errors.New("skipped: " + skip)
 		}
 	}
 	defer sysenv.KeepAwake()()
-	r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning})
-	if cfgErr != nil {
-		return r.ended(ctx, started, nil, cfgErr)
-	}
-	deadline := started.Add(cfg.Timeout)
-	running := runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline}
-	r.record(running)
+	deadline := started.Add(r.c.Timeout)
+	r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline})
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	res, err := carryOut(runCtx, a, x, runContext{
-		occ: occ, started: started, dryRun: o.DryRun, extra: o.Extra, log: o.Log, cfg: cfg, id: id,
-		note: func(change func(*runstatus.Run)) {
-			change(&r.live)
-			r.record(running)
-		},
-	})
+	d := r.d
+	d.Run = r
+	err = r.n.hook.action()(runCtx, d, r.submit)
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(cfg.Timeout), x.key("timeout"), err)
+		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.c.Timeout), r.parsed.Key("timeout"), err)
 	}
-	return r.ended(ctx, started, res, err)
+	return r.ended(ctx, started, err)
 }
 
-func carryOut(ctx context.Context, a *App, x *Automation, rc runContext) (*RunResult, error) {
-	evs, err := x.trigger.events(rc.occ)
-	if err != nil {
-		return &RunResult{}, err
+func (r *automationRun) refused(err error) error {
+	if r.entry.ID != "" || r.d.Occurrence.CatchesUp() {
+		now := time.Now()
+		r.finish(taskOutcome(now, now, err))
 	}
-	rc.events, rc.x, rc.trustCommand = evs, x, TrustCommand(x)
-	return x.action.run(ctx, a, rc)
+	return err
 }
 
-type runRecord struct {
-	a        *App
-	x        *Automation
-	occ      occurrence.Actual
-	dryRun   bool
-	queuedAt *time.Time
-	live     runstatus.Run
-	note     func(runstatus.Run)
+func (r *automationRun) live(run runstatus.Run) history.Entry {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	run.SessionID, run.Folder, run.QueuedAt, run.Backend, run.Extra = r.entry.SessionID, r.entry.Folder, r.queuedAt, r.entry.Backend, r.entry.Extra
+	run.ID = cmp.Or(run.ID, r.entry.ID)
+	e := r.entry
+	e.Run, e.Events = forOccurrence(run, r.d.Occurrence), r.d.Occurrence.Observed()
+	return e
 }
 
-func (r *runRecord) withLive(run runstatus.Run) runstatus.Run {
-	run.SessionID, run.Folder, run.QueuedAt, run.Backend, run.Extra = r.live.SessionID, r.live.Folder, r.queuedAt, r.live.Backend, r.live.Extra
-	run.ID = cmp.Or(run.ID, r.live.ID)
-	return run
-}
-
-func (r *runRecord) record(run runstatus.Run) {
-	if !r.dryRun && !r.occ.CatchesUp() {
-		r.note(r.withLive(run))
+func (r *automationRun) record(run runstatus.Run) {
+	defer r.ask.begin()
+	if r.dryRun {
+		return
 	}
+	c := &ranRun{Name: r.n.name, Entry: r.live(run)}
+	if err := r.g.loop.apply(c); err != nil {
+		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
+	}
+	r.mu.Lock()
+	r.entry.ID = c.Entry.ID
+	r.mu.Unlock()
 }
 
-func (r *runRecord) finish(run runstatus.Run, res *RunResult) {
+func (r *automationRun) finish(run runstatus.Run) {
 	if !r.dryRun {
-		archive(r.a, history.Entry{Run: forOccurrence(r.withLive(run), r.occ), Events: r.occ.Observed()}, res)
+		fileRun(r.g.app, r.live(run))
 	}
 }
 
-func (r *runRecord) ended(ctx context.Context, started time.Time, res *RunResult, err error) (*RunResult, error) {
-	run := runOutcome(started, time.Now(), res, err)
+func (r *automationRun) ended(ctx context.Context, started time.Time, err error) error {
+	run := runOutcome(started, time.Now(), err)
 	switch {
 	case errors.Is(context.Cause(ctx), ErrStopped):
 		err = ErrStopped
 		run.Outcome, run.Reason = runstatus.OutcomeStopped, said.T("stopped on request (", said.Cmd("stop"), ")").String()
 	case errors.Is(err, context.Canceled), err != nil && ctx.Err() != nil:
 		run.Reason = "interrupted before it finished (the daemon stopped, or the run was cancelled)"
+	case err == nil && r.res != nil:
+		run.Reason = words.Clip(r.res.Note, words.LineCap)
 	}
-	r.finish(run, res)
-	if res != nil && !r.dryRun {
-		res.ID = r.live.ID
+	r.finish(run)
+	if r.res == nil {
+		r.res = &RunResult{}
 	}
-	return res, err
+	if !r.dryRun {
+		r.res.ID = r.entry.ID
+	}
+	return err
+}
+
+func (r *automationRun) context(submit func(Changes) error) runContext {
+	id := history.RunID(r.n.name, r.started) + "-dry-run"
+	if !r.dryRun {
+		id = r.entry.ID
+	}
+	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, cfg: r.c, d: r.parsed, id: id, trustCommand: TrustCommand(&automationInstallation{r.parsed}),
+		submit: submit,
+		note: func(backend, sessionID string) error {
+			return submit(Changes{Mutations: []Mutation{&runChanged{Backend: backend, SessionID: sessionID}}})
+		},
+		produced: func(res *RunResult) error { return submit(Changes{Mutations: []Mutation{&runChanged{Produced: res}}}) }}
+}
+
+func (r *automationRun) submit(c Changes) error {
+	r.mu.Lock()
+	id := r.entry.ID
+	r.mu.Unlock()
+	for _, m := range c.Mutations {
+		rc, ok := m.(*runChanged)
+		if !ok {
+			return fmt.Errorf("%w: it may change only its own run's entry", errBrokeItsFlow)
+		}
+		rc.Hook, rc.ID = r.n.name, id
+		r.changed(rc)
+	}
+	for i := range c.Notifications {
+		t := &c.Notifications[i].Target
+		t.Hook, t.Section, t.Run = r.n.name, r.parsed.Stored.Section, cmp.Or(t.Run, id)
+	}
+	if r.dryRun {
+		return nil
+	}
+	return r.g.loop.take(c)
+}
+
+func (r *automationRun) changed(c *runChanged) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.entry.Backend, r.entry.SessionID = cmp.Or(c.Backend, r.entry.Backend), cmp.Or(c.SessionID, r.entry.SessionID)
+	if res := c.Produced; res != nil {
+		r.res = res
+		r.entry.Inputs, r.entry.Result, r.entry.Program = res.Inputs, res.Agent, res.Program
+	}
+}
+
+type runChanged struct {
+	Hook, ID           string
+	Backend, SessionID string
+	Produced           *RunResult
+}
+
+func (c *runChanged) apply(g *graph) (effect, error) {
+	n, err := g.automationNamed(c.Hook)
+	if err != nil {
+		return effect{}, err
+	}
+	_, stamp, _ := strings.Cut(c.ID, "/")
+	e, err := n.hook.runs.Get(stamp)
+	if errors.Is(err, archive.ErrNone) {
+		return effect{}, nil
+	}
+	if err != nil {
+		return g.filed(c.Hook, err), nil
+	}
+	e.Backend, e.SessionID = cmp.Or(c.Backend, e.Backend), cmp.Or(c.SessionID, e.SessionID)
+	if res := c.Produced; res != nil {
+		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
+	}
+	_, err = n.hook.file(e)
+	return g.filed(c.Hook, err), nil
 }
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
@@ -219,40 +311,23 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 }
 
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
-	if _, err := a.Runnable(occ.Hook()); err == nil {
-		archive(a, history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}, nil)
+	if _, err := a.graph.automationNamed(occ.Hook()); err == nil {
+		fileRun(a, history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()})
 	}
 }
 
-func archive(a *App, e history.Entry, res *RunResult) {
-	var err error
-	if e.ID == "" {
-		e.ID, err = history.Reserve(a.Layout.History(), e.Hook, e.StartedAt)
-	}
-	run := e.Run
-	if res != nil {
-		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
-	}
-	if err == nil {
-		err = history.Save(a.Layout.History(), e)
-	}
-	ended := &ranEnded{Run: run}
-	if err != nil {
-		logf("%s: could not save run history: %v", run.Hook, err)
-		ended.HistoryUnsaved = err.Error()
-	}
-	if r := e.Result; r != nil && r.CostUSD > 0 {
-		ended.Spend = &spend{Run: usage.Run{StartedAt: run.StartedAt, CostUSD: r.CostUSD}, Backend: cmp.Or(r.Backend, run.Backend)}
-	}
+func fileRun(a *App, e history.Entry) {
+	ended := &ranEnded{Entry: e}
 	if r := e.Result; r != nil {
-		ended.Unpriced = r.Unpriced()
+		ended.Entry.Unpriced = r.Unpriced()
 	}
-	if err := a.change(ended); err != nil {
+	ended.Spend = spentOn(e)
+	if err := a.graph.loop.apply(ended); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }
 
-func runOutcome(started, finished time.Time, res *RunResult, runErr error) runstatus.Run {
+func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 	run := taskOutcome(started, finished, runErr)
 	var unmet unmetError
 	switch {
@@ -260,71 +335,60 @@ func runOutcome(started, finished time.Time, res *RunResult, runErr error) runst
 		run.Outcome = unmet.outcome
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
 		run.Outcome = runstatus.OutcomeNeedsReauth
-	case runErr == nil && res != nil:
-		run.Reason = words.Clip(res.Note, words.LineCap)
 	}
 	return run
 }
 
-func writeStatus(a *App, name string, run runstatus.Run) {
-	if err := a.change(&ranRun{Name: name, Run: run}); err != nil {
+func writeStatus(a *App, name string, run runstatus.Run) string {
+	c := &ranRun{Name: name, Entry: history.Entry{Run: run}}
+	if err := a.graph.loop.apply(c); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
+	return c.Entry.ID
 }
 
-func overBudget(ctx context.Context, a *App, occ occurrence.Actual, log io.Writer, now time.Time) (string, error) {
-	r, err := a.measuredUsage(ctx, now)
-	if err != nil || !r.Over {
-		return "", err
+func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {
+	over := g.backend().overBudget()
+	if over == "" {
+		return ""
 	}
 	if occ.Origin() == occurrence.OnEvent {
-		return r.Reason, nil
+		return over
 	}
 	if log != nil {
-		fmt.Fprintf(log, "warning: %s; running anyway, as you started it\n", r.Reason)
+		fmt.Fprintf(log, "warning: %s; running anyway, as you started it\n", over)
 	}
-	return "", nil
+	return ""
 }
 
 type ranEnded struct {
-	Run            runstatus.Run
-	Spend          *spend
-	Unpriced       string
-	HistoryUnsaved string
+	Entry history.Entry
+	Spend *spend
 }
 
-func (c *ranEnded) Apply(g *graph) error {
-	g.runHistory().unsaved.Store(&c.HistoryUnsaved)
+func (c *ranEnded) apply(g *graph) (effect, error) {
+	var spent error
 	if c.Spend != nil {
-		g.top().spend(*c.Spend)
+		_, spent = g.backend().spends().Append(*c.Spend)
 	}
-	n, err := g.automationNamed(c.Run.Hook)
+	n, err := g.automationNamed(c.Entry.Hook)
 	if err != nil {
-		return err
+		return changed(), errors.Join(err, spent)
 	}
-	if c.Unpriced != "" || c.Spend != nil {
-		n.unpriced.Store(&c.Unpriced)
-	}
-	if !occurrence.CatchesUp(c.Run.Origin) {
-		n.hook.last.Store(&c.Run)
-	}
-	n.changeGaps(func(open *gaps.Open) { open.Ran(c.Run) })
-	return nil
+	c.Entry, err = n.hook.file(c.Entry)
+	return g.filed(c.Entry.Hook, errors.Join(err, spent, n.gapRan(c.Entry.Run))), nil
 }
 
 type ranRun struct {
-	Name string
-	Run  runstatus.Run
+	Name  string
+	Entry history.Entry
 }
 
-func (c *ranRun) Apply(g *graph) error {
+func (c *ranRun) apply(g *graph) (effect, error) {
 	h, err := g.hookNamed(c.Name)
-	if err == nil {
-		h.last.Store(&c.Run)
+	if err != nil {
+		return effect{}, err
 	}
-	return err
-}
-
-func (a *App) Ran(name string, run runstatus.Run) error {
-	return a.change(&ranRun{Name: name, Run: run})
+	c.Entry, err = h.file(c.Entry)
+	return g.filed(c.Name, err), nil
 }

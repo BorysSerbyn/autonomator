@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -17,19 +20,14 @@ import (
 
 const LoopFactor = 3
 
-const rateWindow = time.Hour
-
-const (
-	WakeSettle = 15 * time.Second
-	awakePoll  = 15 * time.Second
-)
+const awakePoll = 15 * time.Second
 
 func (r *automationAction) hears(ev occurrence.Observed) bool {
-	return ev.Reaches(r.x.Name()) && r.x.On.Matches(ev.Type)
+	return ev.Reaches(r.d.Name()) && r.d.On.Matches(ev.Type)
 }
 
 func (r *automationAction) offer(a *App, ev occurrence.Observed, now time.Time) (dispatch.Due, bool) {
-	name, c := r.x.Name(), r.c
+	name, c := r.d.Name(), r.c
 	occ := occurrence.Of(name, occurrence.OnEvent, ev)
 	if r.paused(a, occ) != "" {
 		return dispatch.Due{}, false
@@ -52,97 +50,151 @@ func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
 	if !r.c.Enabled || r.n.pausedPastRate.Load() != nil {
 		return "it's paused"
 	}
-	if on := r.x.On; on != nil {
-		if s, _ := known(a.graph, &Stream{name: on.Stream}); s.Held() {
+	if on := r.d.On; on != nil {
+		if s, _ := known(a.graph, newStream(on.Stream)); s.Held() {
 			return "paused"
 		}
 	}
 	return ""
 }
 
-func (r *automationAction) admit(ctx context.Context, a *App, d dispatch.Due) (occurrence.Actual, bool) {
-	name := r.x.Name()
+func (r *automationAction) admit(ctx context.Context, g *graph, d dispatch.Due) (occurrence.Actual, history.Entry, bool) {
+	a, name := g.app, r.d.Name()
 	if why := r.paused(a, d.Occurrence); why != "" {
 		logf("%s: dropped %s: %s", name, d.Occurrence.ID(), why)
 		if d.QueuedAt != nil {
 			recordRun(a, d.Occurrence, stoppedWaiting(d.QueuedAt, "not run: "+why+" while it waited for its turn"))
 		}
-		return d.Occurrence, false
+		return d.Occurrence, history.Entry{}, false
 	}
 	if ctx.Err() != nil {
 		logf("%s: %s %s", name, notStartedReason, d.Occurrence.ForText())
 		recordMissed(a, d.Occurrence, droppedRun(notStartedReason))
-		return d.Occurrence, false
-	}
-	occ, ok := r.rated(a, d.Occurrence)
-	if !ok {
-		return occ, false
+		return d.Occurrence, history.Entry{}, false
 	}
 	if !untilFullyAwake(ctx, name) || !a.untilSettled(ctx, name) {
 		err := errors.New("interrupted before it started (the daemon stopped while waiting for the computer to wake fully)")
 		logf("%s: %v", name, err)
-		run := runOutcome(d.Occurrence.At(), time.Now(), nil, err)
+		run := runOutcome(d.Occurrence.At(), time.Now(), err)
 		run.QueuedAt = d.QueuedAt
 		recordRun(a, d.Occurrence, run)
-		return occ, false
+		return d.Occurrence, history.Entry{}, false
 	}
-	return occ, true
+	occ, fresh := r.fresh(a, d.Occurrence)
+	if !fresh {
+		return occ, history.Entry{}, false
+	}
+	c := &rated{Name: name, Occurrence: occ, QueuedAt: d.QueuedAt, Rate: r.c.Rate, At: time.Now()}
+	if err := g.loop.apply(c); err != nil {
+		logf("%s: not run %s: %v", name, d.Occurrence.ForText(), err)
+		return d.Occurrence, history.Entry{}, false
+	}
+	if c.Why != "" {
+		logf("%s: %s", name, c.Why)
+	}
+	return c.Occurrence, c.Entry, c.Entry.ID != ""
 }
 
-func (r *automationAction) limiter(a *App) *dispatch.Limiter {
-	r.n.limit.CompareAndSwap(nil, &dispatch.Limiter{Window: rateWindow, Factor: LoopFactor, Started: a.startedSince})
-	return r.n.limit.Load()
+type rated struct {
+	Name       string
+	Occurrence occurrence.Actual
+	QueuedAt   *time.Time
+	Rate       int
+	Waiting    bool
+	At         time.Time
+	Entry      history.Entry
+	Why        string
 }
 
-func (r *automationAction) rated(a *App, occ occurrence.Actual) (occurrence.Actual, bool) {
-	c, name := r.c, r.x.Name()
-	if len(occ.Observed()) > 0 {
-		fresh, stale := occ.Split(time.Now(), c.Staleness)
-		if !stale.Empty() {
-			recordMissed(a, stale, droppedRun("not run: it went stale waiting for its turn"))
+func (c *rated) apply(g *graph) (effect, error) {
+	n, err := g.automationNamed(c.Name)
+	if err != nil {
+		return effect{}, err
+	}
+	occ := c.Occurrence
+	attempts, started := n.counted(c.At)
+	switch {
+	case c.Rate > 0 && attempts+1 > LoopFactor*c.Rate:
+		why := said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", attempts+1, LoopFactor, c.Rate)
+		if !c.Waiting {
+			why = said.T(why, "; its action may be setting it off again (a loop)")
 		}
-		if fresh.Empty() {
-			logf("%s: dropped %s: it went stale waiting for its turn", name, occ.ID())
-			return occ, false
-		}
-		occ = fresh
+		reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", c.Name), "`")
+		n.pausedPastRate.Store(&why)
+		c.Why = reason.String()
+		_, did := g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
+		return did.and(changed(n)), nil
+	case c.Waiting:
+		c.Why = fmt.Sprintf("dropped %s: %d runs of it are waiting already", occ.ID(), dispatch.MaxPending)
+		_, did := g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
+		return did, nil
+	case c.Rate > 0 && started >= c.Rate:
+		c.Why = fmt.Sprintf("dropped %s: it already ran %d times in the last hour (its rate)", occ.ID(), c.Rate)
+		_, did := g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
+		return did, nil
 	}
-	switch adm, n := r.limiter(a).Admit(name, c.Rate, time.Now()); adm {
-	case dispatch.OverRate:
-		logf("%s: dropped %s: it already ran %d times in the last hour (its rate)", name, occ.ID(), c.Rate)
-		recordMissed(a, occ, droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)))
-		return occ, false
-	case dispatch.Pause:
-		r.pause(a, occ, n, true)
-		return occ, false
-	}
-	return occ, true
+	var did effect
+	c.Entry, did = g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true})
+	return did, nil
 }
 
-func (r *automationAction) pause(a *App, occ occurrence.Actual, n int, loop bool) {
-	rate, name := r.c.Rate, r.x.Name()
-	cause := ""
-	if loop {
-		cause = "; its action may be setting it off again (a loop)"
+func (r *automationAction) fresh(a *App, occ occurrence.Actual) (occurrence.Actual, bool) {
+	if len(occ.Observed()) == 0 {
+		return occ, true
 	}
-	why := said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)%s", n, LoopFactor, rate, cause)
-	reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", name), "`")
-	logf("%s: %s", name, reason)
-	if err := a.change(&pausedPastRate{Name: name, Why: why}); err != nil {
-		logf("%s: couldn't keep why it was paused: %v", name, err)
+	fresh, stale := occ.Split(time.Now(), r.c.Staleness)
+	if !stale.Empty() {
+		recordMissed(a, stale, droppedRun("not run: it went stale waiting for its turn"))
 	}
-	now := time.Now()
-	recordRun(a, occ, runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()})
+	if fresh.Empty() {
+		logf("%s: dropped %s: it went stale waiting for its turn", r.d.Name(), occ.ID())
+		return occ, false
+	}
+	return fresh, true
+}
+
+func (n *automation) counted(now time.Time) (attempts, started int) {
+	for _, e := range n.hook.runs.Kept() {
+		if e.Counted && now.Sub(e.StartedAt) < rateWindow {
+			attempts++
+			if e.Outcome.Started() {
+				started++
+			}
+		}
+	}
+	return attempts, started
+}
+
+func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (history.Entry, effect) {
+	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
+	filed, err := n.hook.file(e)
+	if filed.FinishedAt != nil {
+		err = errors.Join(err, n.gapRan(filed.Run))
+	}
+	return filed, g.filed(n.name, err)
 }
 
 func (a *App) SetEnabled(x Installation, on bool) error {
-	if err := a.setEnabled(x.Section(), x.Name(), x.Settings(), on); err != nil {
-		return err
+	return a.change(&turnedOn{Name: x.Name(), On: on})
+}
+
+type turnedOn struct {
+	Name string
+	On   bool
+}
+
+func (c *turnedOn) apply(g *graph) (effect, error) {
+	a := g.app
+	x, err := a.findInstallation(c.Name)
+	if err != nil {
+		return effect{}, err
 	}
-	if err := a.change(&pausedPastRate{Name: x.Name()}); !errors.Is(err, errDaemonDown) {
-		return err
+	wrote, err := g.configWritten(func() error { return a.setEnabled(x.Section(), x.Name(), x.Settings(), c.On) })
+	if err != nil {
+		return wrote, err
 	}
-	return nil
+	resumed, err := (&pausedPastRate{Name: c.Name}).apply(g)
+	return wrote.and(resumed), err
 }
 
 type pausedPastRate struct {
@@ -150,42 +202,43 @@ type pausedPastRate struct {
 	Why  said.Text
 }
 
-func (c *pausedPastRate) Apply(g *graph) error {
+func automationKept(g *graph, name string) []statustree.Node {
+	if n, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok {
+		return []statustree.Node{n}
+	}
+	return nil
+}
+
+func (c *pausedPastRate) apply(g *graph) (effect, error) {
 	o, err := g.owner(c.Name)
 	if err != nil {
-		return err
+		return effect{}, err
+	}
+	n, ok := o.(*automation)
+	if !ok {
+		return effect{}, nil
 	}
 	var why *said.Text
 	if !c.Why.IsZero() {
 		why = &c.Why
 	}
-	o.own().pausedPastRate.Store(why)
-	return nil
+	n.pausedPastRate.Store(why)
+	return changed(n), nil
 }
 
-func (r *automationAction) Missed(a *App, d dispatch.Due, late time.Duration) {
-	name, occ := r.x.Name(), d.Occurrence
+func (r *automationAction) Missed(g *graph, d dispatch.Due, late time.Duration) {
+	name, occ := r.d.Name(), d.Occurrence
 	if late <= d.Staleness {
-		logf("%s: dropped %s: %d runs of it are waiting already", name, occ.ID(), dispatch.MaxPending)
-		recordMissed(a, occ, droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)))
-		if adm, n := r.limiter(a).Admit(name, r.c.Rate, time.Now()); adm == dispatch.Pause {
-			r.pause(a, occ, n, false)
+		c := &rated{Name: name, Occurrence: occ, Rate: r.c.Rate, Waiting: true, At: time.Now()}
+		if err := g.loop.apply(c); err != nil {
+			logf("%s: %v", name, err)
 		}
+		logf("%s: %s", name, c.Why)
 		return
 	}
 	log, reason := occ.MissedText(late)
 	logf("%s: %s", name, log)
-	recordMissed(a, occ, runstatus.Run{StartedAt: occ.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
-}
-
-func (a *App) startedSince(name string, since time.Time) []time.Time {
-	var at []time.Time
-	_ = history.Scan(a.Layout.History(), name, since, func(b history.Summary) {
-		if b.Outcome.Started() {
-			at = append(at, b.StartedAt)
-		}
-	})
-	return at
+	recordMissed(g.app, occ, runstatus.Run{StartedAt: occ.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
 }
 
 func untilFullyAwake(ctx context.Context, name string) bool {
@@ -212,9 +265,12 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 }
 
 func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
-	done := false
-	err := history.Scan(a.Layout.History(), occ.Hook(), occ.At(), func(s history.Summary) { done = done || s.Occurrence == occ.Key() })
-	if err != nil || done {
+	runs, err := a.runsOf(occ.Hook())
+	var since []history.Entry
+	if err == nil {
+		since, err = runs.From(occ.At())
+	}
+	if err != nil || slices.ContainsFunc(since, func(e history.Entry) bool { return e.Occurrence == occ.Key() }) {
 		return
 	}
 	recordRun(a, occ, run)
@@ -222,28 +278,4 @@ func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
 
 func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
 	return dispatch.Due{Occurrence: occ, Staleness: c.Staleness, Parallel: !c.Queued, Batch: c.Batch}
-}
-
-type wokeUp struct{ At time.Time }
-
-func (c *wokeUp) Apply(g *graph) error {
-	g.top().woke.Store(&c.At)
-	g.regather.Store(true)
-	return nil
-}
-
-func (a *App) untilSettled(ctx context.Context, name string) bool {
-	if a.graph == nil {
-		return true
-	}
-	woke := a.graph.top().woke.Load()
-	if woke == nil {
-		return true
-	}
-	left := time.Until(woke.Add(WakeSettle))
-	if left <= 0 {
-		return true
-	}
-	logf("%s: waiting %s for the network, as the computer just woke", name, left.Round(time.Second))
-	return sysenv.Wait(ctx, left)
 }

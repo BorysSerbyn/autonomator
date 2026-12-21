@@ -3,7 +3,6 @@ package engine
 import (
 	"maps"
 	"slices"
-	"strings"
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -34,9 +33,11 @@ type edge struct {
 
 type links struct{ below atomic.Pointer[[]edge] }
 
-func (e *links) Below() []statustree.Node {
+func (e *links) Below() []statustree.Node { return below(e.edges()) }
+
+func below(es []edge) []statustree.Node {
 	var out []statustree.Node
-	for _, b := range e.edges() {
+	for _, b := range es {
 		out = append(out, b.to)
 	}
 	return out
@@ -51,7 +52,6 @@ func (e *links) edges() []edge {
 
 type linked interface {
 	statustree.Node
-	link(below []edge)
 	edges() []edge
 }
 
@@ -60,19 +60,60 @@ func (e *links) link(below []edge) { e.below.Store(&below) }
 func (g *graph) forgetUnreached(reached map[string]bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	var gone []string
 	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
 		_, saves := n.(saver)
-		return !saves && !reached[key] && !g.installed[key]
+		drops := !saves && !reached[key] && !g.installed[key]
+		if drops {
+			gone = append(gone, key)
+		}
+		return drops
 	})
+	g.dropped(gone)
 }
 
 func (g *graph) drop(key string) {
 	delete(g.kept, key)
 	delete(g.saved, key)
+	g.dropped([]string{key})
+}
+
+type bringsComponents interface {
+	statustree.Node
+	bring(g *graph)
+	components() []hookOwner
+}
+
+type joinsGraph interface {
+	joined(g *graph)
+}
+
+type hearsDrops interface {
+	dropped(keys []string)
+}
+
+func (g *graph) dropped(keys []string) {
+	if len(keys) == 0 {
+		return
+	}
+	for _, n := range g.kept {
+		if h, ok := n.(hearsDrops); ok {
+			h.dropped(keys)
+		}
+	}
 }
 
 func keep[T statustree.Node](g *graph, n T) T {
-	key := statustree.Key(n)
+	key := n.Key()
+	if kept, ok := known(g, n); ok {
+		return kept
+	}
+	if j, joins := statustree.Node(n).(joinsGraph); joins {
+		j.joined(g)
+	}
+	if b, brings := statustree.Node(n).(bringsComponents); brings {
+		b.bring(g)
+	}
 	g.mu.Lock()
 	kept, ok := g.kept[key].(T)
 	if !ok {
@@ -89,7 +130,6 @@ func keep[T statustree.Node](g *graph, n T) T {
 		if o, defines := statustree.Node(n).(object); defines {
 			o.define(g)
 		}
-		g.regather.Store(true)
 	}
 	return kept
 }
@@ -97,7 +137,7 @@ func keep[T statustree.Node](g *graph, n T) T {
 func known[T statustree.Node](g *graph, n T) (T, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if kept, ok := g.kept[statustree.Key(n)].(T); ok {
+	if kept, ok := g.kept[n.Key()].(T); ok {
 		return kept, true
 	}
 	return n, false
@@ -107,7 +147,7 @@ func (g *graph) hold(n statustree.Node) statustree.Node {
 	n = keep(g, n)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	key := statustree.Key(n)
+	key := n.Key()
 	g.installed[key] = true
 	if g.installing != nil {
 		g.installing[key] = true
@@ -137,13 +177,27 @@ func installed[T statustree.Node](g *graph) []T {
 func nodesWhere[T statustree.Node](g *graph, with func(key string) bool) []T {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	var out []T
+	var keys []string
 	for key, n := range g.kept {
-		if t, ok := n.(T); ok && with(key) {
-			out = append(out, t)
+		if _, ok := n.(T); ok && with(key) {
+			keys = append(keys, key)
 		}
 	}
-	slices.SortFunc(out, func(a, b T) int { return strings.Compare(statustree.Key(a), statustree.Key(b)) })
+	slices.Sort(keys)
+	out := make([]T, len(keys))
+	for i, key := range keys {
+		out[i] = g.kept[key].(T)
+	}
+	return out
+}
+
+func (g *graph) lookup(ds Dependencies) []edge {
+	var out []edge
+	for _, d := range ds {
+		if kept, ok := known(g, d.to); ok {
+			out = append(out, edge{kept, d.off})
+		}
+	}
 	return out
 }
 
@@ -162,3 +216,14 @@ func copied[T any](p *T) *T {
 	c := *p
 	return &c
 }
+
+type underTheHead interface {
+	statustree.Node
+	belowTheApp()
+}
+
+type kindless struct{}
+
+func (kindless) Below() []statustree.Node { return nil }
+func (kindless) Notifies() bool           { return false }
+func (kindless) belowTheApp()             {}

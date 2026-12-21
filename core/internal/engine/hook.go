@@ -1,14 +1,16 @@
 package engine
 
 import (
-	"context"
-	"sync"
-	"sync/atomic"
+	"cmp"
+	"fmt"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -16,113 +18,93 @@ import (
 )
 
 type Hook struct {
-	Name  string
-	parts atomic.Pointer[hookParts]
-	last  atomic.Pointer[runstatus.Run]
-	mu    sync.Mutex
-	halt  context.CancelCauseFunc
-	ended chan struct{}
+	Name    string
+	trigger func() Trigger
+	act     Action
+	runs    *archive.Archive[history.Entry]
 }
 
-type hookParts struct {
-	trigger Trigger
-	action  Runner
-	queued  bool
-}
+const rateWindow = time.Hour
 
-func newHook(name string, t Trigger, action Runner, queued bool) *Hook {
-	h := &Hook{Name: name}
-	h.swap(t, action, queued)
-	return h
-}
+var componentRuns = archive.Keep[history.Entry]{Newest: 3}
 
-func (h *Hook) swap(t Trigger, action Runner, queued bool) {
-	h.parts.Store(&hookParts{trigger: t, action: action, queued: queued})
-}
-
-func (h *Hook) Trigger() Trigger { return h.parts.Load().trigger }
-
-func (h *Hook) Queued() bool { return h.parts.Load().queued }
-
-func (h *Hook) action() Runner { return h.parts.Load().action }
-
-func (h *Hook) defined() bool { return h.parts.Load() != nil }
-
-func (h *Hook) hears(stream, eventType string) bool {
-	if !h.defined() {
-		return false
+var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, As: func(e history.Entry) history.Entry {
+	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted}
+	if r := e.Result; r != nil {
+		kept.Result = &llm.Result{Backend: r.Backend, CostUSD: r.CostUSD}
 	}
-	on := h.Trigger().On
-	return on != nil && on.Stream == stream && on.Matches(eventType)
+	return kept
+}}
+
+func newHook(name string, t Trigger, action Action) *Hook {
+	return &Hook{Name: name, trigger: func() Trigger { return t }, act: action, runs: archive.InMemory(componentRuns)}
 }
+
+func (h *Hook) Trigger() Trigger {
+	if h.trigger == nil {
+		return Trigger{}
+	}
+	return h.trigger()
+}
+
+func (h *Hook) action() Action { return h.act }
+
+func (h *Hook) hears(stream, eventType string) bool { return h.Trigger().hears(stream, eventType) }
 
 type Trigger struct {
-	On     *hooks.On
-	Newest bool
-	occurrence.Trigger
+	Stream string
+	Event  string
 }
 
-type Runner interface {
-	Run(ctx context.Context, a *App, d dispatch.Due, note func(runstatus.Run))
-	Missed(a *App, d dispatch.Due, late time.Duration)
-}
+const (
+	theClock     = "the clock"
+	stateChanges = "state changes"
+)
 
-func (h *Hook) LastRun() *runstatus.Run { return h.last.Load() }
-
-func (h *Hook) run(ctx context.Context, a *App, d dispatch.Due, record func(run runstatus.Run)) {
-	ctx, halt := context.WithCancelCause(ctx)
-	defer halt(nil)
-	h.mu.Lock()
-	h.halt = halt
-	h.mu.Unlock()
-	h.action().Run(ctx, a, d, record)
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.halt = nil
-	if h.ended != nil {
-		close(h.ended)
-		h.ended = nil
+func (t Trigger) schedule() occurrence.Schedule {
+	if t.Stream == theClock {
+		return occurrence.Schedule(t.Event)
 	}
+	return ""
 }
 
-func (h *Hook) stop(cause error) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.halt != nil {
-		h.halt(cause)
+func (t Trigger) hears(stream, eventType string) bool {
+	return t.Stream != theClock && t.Stream == stream && (automations.On{Stream: stream, Type: t.Event}).Matches(eventType)
+}
+
+func (t Trigger) occurrences(d Delivery) occurrence.Trigger {
+	return occurrence.Trigger{Schedule: t.schedule(), Staleness: d.Staleness, Rate: d.Rate, Batch: d.Batch, Expect: d.Expect}
+}
+
+type Delivery struct {
+	Staleness time.Duration
+	Rate      int
+	Batch     bool
+	Newest    bool
+	Expect    occurrence.Expectation
+}
+
+type delivering interface {
+	delivery() Delivery
+}
+
+func (h *Hook) LastRun() *runstatus.Run {
+	e, ok := h.runs.Newest(func(e history.Entry) bool { return !occurrence.CatchesUp(e.Origin) })
+	if !ok {
+		return nil
 	}
-	return h.halt != nil
+	return &e.Run
 }
 
-func (h *Hook) ranSince(ctx context.Context, t time.Time) {
-	h.until(ctx, func() bool {
-		run := h.last.Load()
-		return run != nil && !run.StartedAt.Before(t)
-	})
-}
-
-func (h *Hook) idle(ctx context.Context) {
-	h.until(ctx, func() bool { return h.halt == nil })
-}
-
-func (h *Hook) until(ctx context.Context, done func() bool) {
-	for {
-		h.mu.Lock()
-		if done() {
-			h.mu.Unlock()
-			return
-		}
-		if h.ended == nil {
-			h.ended = make(chan struct{})
-		}
-		ended := h.ended
-		h.mu.Unlock()
-		select {
-		case <-ctx.Done():
-			return
-		case <-ended:
-		}
+func (h *Hook) file(e history.Entry) (history.Entry, error) {
+	e.Hook = h.Name
+	if open, ok := h.runs.Newest(func(o history.Entry) bool { return o.FinishedAt == nil && o.OccurrenceID == e.OccurrenceID }); ok && e.ID == "" && e.OccurrenceID != "" {
+		e.ID = open.ID
 	}
+	if e.ID == "" {
+		return h.runs.Append(e)
+	}
+	return e, h.runs.Change(e)
 }
 
 func (h *Hook) failed() bool {
@@ -130,9 +112,9 @@ func (h *Hook) failed() bool {
 	return run != nil && run.Outcome == runstatus.OutcomeFailed
 }
 
-func failedRun(h *Hook, severity problem.Severity) []problem.Problem {
+func failedRun(h *Hook, doing string, severity problem.Severity) []problem.Problem {
 	if h.failed() {
-		return []problem.Problem{{What: said.T("can't " + h.Name + ": " + h.LastRun().Reason), Severity: severity}}
+		return []problem.Problem{{What: said.T("can't " + doing + ": " + h.LastRun().Reason), Severity: severity}}
 	}
 	return nil
 }
@@ -147,16 +129,26 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 	return run
 }
 
-func onStream(stream string) Trigger {
-	return Trigger{On: &hooks.On{Stream: stream}, Trigger: occurrence.Trigger{Staleness: dispatch.NeverStale, Batch: true}}
+type wake struct {
+	Trigger
+	reads In
 }
 
-func onStreamAndEvery(stream string, d time.Duration) Trigger {
-	t := onStream(stream)
-	t.Schedule = occurrence.Schedule("@every " + d.String())
-	return t
+func onStream(stream string) wake { return wake{Trigger{Stream: stream}, In{Outside: true}} }
+
+func every(d time.Duration) wake {
+	return wake{Trigger{Stream: theClock, Event: "@every " + d.String()}, In{State: true}}
 }
 
-func every(name string, d time.Duration, action Runner) *Hook {
-	return newHook(name, Trigger{Trigger: occurrence.Trigger{Schedule: occurrence.Schedule("@every " + d.String()), Staleness: d, Batch: true}}, action, false)
+func changeTo(n statustree.Node) wake {
+	return wake{Trigger{Stream: stateChanges, Event: n.Key()}, In{State: true}}
 }
+
+func (w wake) of(name string, f Flow) Trigger {
+	if w.reads.Outside && !f.In.Outside || w.reads.State && !f.In.State || w.reads.Status && !f.In.Status {
+		panic(fmt.Sprintf("%s is woken by %s, which its kind doesn't read", name, cmp.Or(w.Stream, "nothing")))
+	}
+	return w.Trigger
+}
+
+var anyChange = wake{Trigger{Stream: stateChanges}, In{State: true}}

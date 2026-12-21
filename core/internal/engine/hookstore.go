@@ -4,53 +4,64 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 )
 
 type hookStore struct{ place }
 
 var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations,
-	descFiles: func(r userfiles.Readers) []string { return r.HookFiles }}}
+	descFiles: append(slices.Clone(automations.ProgramFiles), "hook.prompt")}}
 
-func (s *hookStore) load(l Layout) ([]Installation, []installation.Broken, error) {
-	f, err := read.Hooks(l.Automations())
+func (s *hookStore) read(a *App, name string) (Installation, error) {
+	dir := a.Layout.Automations()
+	h, err := files.Parsed(a.files, dir, name, func() (automations.Definition, error) { return automations.Read(a.files, dir, name) })
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	var out []Installation
-	for _, h := range f.Hooks {
-		out = append(out, automationOf(h, f.Partials))
-	}
-	return out, f.Broken, nil
+	return &automationInstallation{h}, nil
 }
 
-func (a *App) stored(name string) (hooks.Stored, string, bool) {
-	all, broken, _ := a.installed(Hooks)
-	for _, x := range all {
-		if x.Name() == name {
-			return x.(*Automation).Stored, x.Path(), true
+func (s *hookStore) load(a *App) ([]Installation, []installation.Broken, error) {
+	dir := a.Layout.Automations()
+	names, err := automations.Names(a.files, dir)
+	var all []Installation
+	var broken []installation.Broken
+	for _, name := range names {
+		x, err := s.read(a, name)
+		if err != nil {
+			broken = append(broken, installation.Broken{Name: name, Path: automations.Path(a.files, dir, name), Err: err})
+			continue
 		}
+		all = append(all, x)
 	}
-	for _, b := range broken {
-		if b.Name == name {
-			return read.BrokenHooks, b.Path, true
-		}
+	return all, broken, err
+}
+
+func (a *App) stored(name string) (automations.Stored, string, bool) {
+	dir := a.Layout.Automations()
+	if !automations.Exists(a.files, dir, name) {
+		return automations.Stored{}, "", false
 	}
-	return hooks.Stored{}, "", false
+	path := automations.Path(a.files, dir, name)
+	if x, err := Hooks.read(a, name); err == nil {
+		return x.(*automationInstallation).Stored, path, true
+	}
+	return automations.Scheduled, path, true
 }
 
 func (s *hookStore) Exists(a *App, name string) bool {
-	_, _, ok := a.stored(name)
-	return ok
+	return automations.Exists(a.files, a.Layout.Automations(), name)
 }
 
 func (s *hookStore) section(a *App, name string) string {
@@ -66,23 +77,54 @@ func (s *hookStore) hash(a *App, name string) (string, error) {
 	return dirHash(filepath.Dir(path))
 }
 
-func (s *hookStore) writer(w userfiles.Writers) userfiles.Writer { return w.Hooks }
-
-func (s *hookStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
-	path, _, err := a.Add(context.Background(), w, name, from, replace)
-	return path, err
+func (s *hookStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
+	path, warning, err := a.writeHook(ctx, x.(*automationInstallation).Definition, staged, replace)
+	return Defined{Path: path, Warning: warning}, err
 }
 
-func (s *hookStore) node(g *graph, name string) owner { return g.newAutomation(name) }
+func (s *hookStore) parse(name, from string, raw []byte) (Installation, error) {
+	d, err := automations.Parse(name, from, string(raw))
+	if err == nil {
+		err = automations.RequireOutcome(d)
+	}
+	return &automationInstallation{d}, err
+}
 
-func (s *hookStore) forget(a *App, name string) error {
-	return errors.Join(a.Memories().Forget(name), a.deleteSecrets([]string{pingKey(name)}))
+func (s *hookStore) file(a *App, name string) string {
+	return automations.Path(a.files, a.Layout.Automations(), name)
+}
+
+func (s *hookStore) stage(a *App, x Installation) (string, error) {
+	return automations.Stage(a.Layout.Automations(), x.(*automationInstallation).Definition)
+}
+
+func (s *hookStore) write(a *App, x Installation, staged string) (string, []string, error) {
+	dir, name := a.Layout.Automations(), x.Name()
+	err := automations.Write(dir, x.(*automationInstallation).Definition, staged)
+	return automations.Path(automations.OnDisk, dir, name), []string{automations.PromptPath(dir, name), filepath.Join(automations.Programs(dir), name)}, err
+}
+
+func (s *hookStore) remove(a *App, name string) (string, []string, error) {
+	dir := a.Layout.Automations()
+	return automations.Path(a.files, dir, name), []string{automations.PromptPath(dir, name), filepath.Join(automations.Programs(dir), name)}, automations.Delete(dir, name)
+}
+
+func (s *hookStore) node(g *graph, name string) UserDefined {
+	if n, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok {
+		return n
+	}
+	return g.newAutomation(name)
+}
+
+func (s *hookStore) forget(g *graph, name string) (effect, error) {
+	did, err := (&secretsDropped{Keys: []string{pingKey(name)}}).apply(g)
+	return did, errors.Join(err, g.app.Memories().Forget(name))
 }
 
 func (s *hookStore) deleted(a *App, name string) said.Text {
 	st, path, _ := a.stored(name)
-	switch x, err := a.Runnable(name); {
-	case err == nil && x.On != nil:
+	switch d, err := a.readAutomation(name); {
+	case err == nil && d.On != nil:
 		return said.T("Deleted the ", said.NounOf(st.Section), " "+name+" and its settings.")
 	case filepath.Ext(path) == prompts.Ext:
 		return said.T("Deleted " + name + " (" + path + ") and its settings.")
@@ -99,27 +141,29 @@ func (s *hookStore) installFix(name string) said.Text {
 	return said.T(said.CmdFrom(Hooks.Name(), "program", "create", name))
 }
 
-func (a *App) AddedText(x *Automation, path string) said.Text {
-	name := x.Name()
+func (a *App) AddedText(name, path string) said.Text {
 	turnOn := said.Cmd(Hooks.Name(), "trust", name, "--resume")
+	d, err := a.readAutomation(name)
 	switch {
-	case x.On != nil:
+	case err != nil:
+		return said.F("Added %s (%s), paused and not trusted.", name, path)
+	case d.On != nil:
 		return said.F("Added the %s %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s",
-			said.NounOf(x.Section()), name, path, a.LabeledOn(*x.On).String(), turnOn)
-	case x.Program != nil:
+			said.NounOf(d.Stored.Section), name, path, a.LabeledOn(*d.On).String(), turnOn)
+	case d.Program != nil:
 		return said.F("Added the program %s (%s), paused and not trusted: it runs only once you trust it, dry runs too.\n"+
-			"Turn it on (trust it and run it on its schedule): %s", name, x.Program.Executable, turnOn)
+			"Turn it on (trust it and run it on its schedule): %s", name, d.Program.Executable, turnOn)
 	}
 	return said.F("Added %s (%s), paused and not trusted.\nTry it: %s\nTurn it on (trust it, and what it depends on): %s",
 		name, path, said.Cmd("run", name, "--dry-run"), turnOn)
 }
 
 func (s *hookStore) Read(t *templates.Template, path, text string) error {
-	r, err := read.Hook(t.Name, path, text)
+	r, err := automations.Parse(t.Name, path, text)
 	if err != nil {
 		return err
 	}
-	if err := hooks.RequireOutcome(r); err != nil {
+	if err := automations.RequireOutcome(r); err != nil {
 		return err
 	}
 	t.Form, t.Kind = s, templateKind(r)
@@ -138,16 +182,11 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
-func (s *hookStore) missing(a *App, name string, _ []string) error {
+func (s *hookStore) missing(a *App, name string, have []string) error {
 	for _, other := range stores {
 		if other != s && other.Exists(a, name) {
 			return said.Errorf("%s is a %s, not an %s (`%s`)", name, said.NounOf(other.Name()), said.NounOf(""), said.Cmd(other.Name(), "show", name))
 		}
-	}
-	all, _, _ := a.Runnables()
-	var have []string
-	for _, x := range all {
-		have = append(have, x.Name())
 	}
 	if len(have) == 0 {
 		return said.Errorf("no %s %q: there are none installed", said.NounOf(""), name)

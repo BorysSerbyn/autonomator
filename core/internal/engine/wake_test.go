@@ -66,14 +66,14 @@ func startDaemon(t *testing.T, a *App, hook string) {
 
 func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
 	t.Helper()
-	x, err := a.Runnable(hook)
+	x, err := a.InstalledAutomation(hook)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.key("enabled"), strconv.FormatBool(on)); err != nil {
+	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.Key("enabled"), strconv.FormatBool(on)); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Changed(); err != nil {
+	if err := a.graph.loop.changed(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	return time.Now()
@@ -129,7 +129,7 @@ func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 	if h := statusHook(a, "backup"); h == nil || h.Health != runstatus.HealthError {
 		t.Fatalf("not red before signing in: %+v", h)
 	}
-	x, _ := a.Runnable("backup")
+	x, _ := a.InstalledAutomation("backup")
 	if err := a.Plugins.Secrets.Set(SecretKey(x.secretPrefix(), "backup", "token"), "t"); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAnAutomationDeletedByHandLeavesTheDaemon(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\n", "true\n")
 	startDaemon(t, a, "backup")
-	x, err := a.Runnable("backup")
+	x, err := a.InstalledAutomation("backup")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,25 +174,4 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 	if took := time.Since(failed); took > clock.TickInterval/3 {
 		t.Fatalf("shown %s after it failed, as late as a pass", took)
 	}
-}
-
-func TestAClockThatCantTickIsTheDaemonsError(t *testing.T) {
-	a := testApp(t)
-	writePrompt(t, a, "backup", "autonomator.schedule: \"0 * * * *\"\n")
-	if err := os.WriteFile(a.Layout.SchedulerState(), []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	startDaemon(t, a, "backup")
-	cant := func() bool {
-		s, err := a.Status(context.Background(), StatusQuery{})
-		return err == nil && slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the daemon can't work: ") })
-	}
-	if !cant() {
-		t.Fatal("not red while the clock can't tick")
-	}
-	if err := os.Remove(a.Layout.SchedulerState()); err != nil {
-		t.Fatal(err)
-	}
-	told(t, a)
-	waitUntil(t, "the clock ticking again", func() bool { return !cant() })
 }

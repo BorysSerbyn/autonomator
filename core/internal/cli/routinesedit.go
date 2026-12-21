@@ -5,25 +5,24 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/spf13/cobra"
 )
 
 func newClockShowCmd(g group) *cobra.Command {
@@ -34,16 +33,11 @@ func newClockShowCmd(g group) *cobra.Command {
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			d, err := remoteOr(cmd, a, args, func() (views.HookView, error) {
-				x, err := g.find(a, args[0])
+				f, err := g.shown(a, args[0])
 				if err != nil {
 					return views.HookView{}, err
 				}
-				d, err := shownHook(cmd, a, x)
-				if err != nil {
-					return views.HookView{}, err
-				}
-				d.Source, d.GapList = x.Source(), gapList(cmd, a, x)
-				return d, nil
+				return views.Hook(f, time.Now()), nil
 			})
 			if err != nil {
 				return err
@@ -51,6 +45,7 @@ func newClockShowCmd(g group) *cobra.Command {
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), d)
 			}
+			warnOf(cmd, d)
 			printHook(cmd.OutOrStdout(), d)
 			return nil
 		}),
@@ -123,7 +118,7 @@ func (f *sourceFlags) read(in io.Reader) (string, error) {
 	}
 }
 
-func newClockCreateCmd(g group) *cobra.Command {
+func newClockCreateCmd() *cobra.Command {
 	var src sourceFlags
 	var kind string
 	cmd := &cobra.Command{
@@ -136,13 +131,13 @@ func newClockCreateCmd(g group) *cobra.Command {
 			"then turn it on with `" + edge.Tree + " trust <" + edge.Noun + "> --resume`.\n\n" +
 			"An LLM prompt: a Dotprompt file (--from <file>.prompt, or its text as --source or on stdin), written to the " +
 			"prompts folder as <" + edge.Noun + ">.prompt.\n\n" +
-			"A program: --from is its description file (" + store.ProgramFile + "), and the executable it names is copied with it " +
+			"A program: --from is its description file (" + automations.ProgramFile + "), and the executable it names is copied with it " +
 			"into the programs folder; that copy is what runs, only once trusted, dry runs included. How to write " +
 			"one: `" + product.Command + " guide " + edge.Tree + "`.",
 		Example: "  " + product.Command + " " + edge.Tree + " create standup --from ./standup.prompt\n" +
-			"  " + product.Command + " " + edge.Tree + " create backup --from ./backup/" + store.ProgramFile,
+			"  " + product.Command + " " + edge.Tree + " create backup --from ./backup/" + automations.ProgramFile,
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			program, err := isProgram(src, kind)
 			if err != nil {
 				return err
@@ -151,23 +146,23 @@ func newClockCreateCmd(g group) *cobra.Command {
 				if src.from == "" || src.from == "-" {
 					return engine.ErrFromAFile()
 				}
-				path, warning, err := a.Add(cmd.Context(), store.Writers(), args[0], src.from, false)
+				path, warning, err := a.Add(cmd.Context(), args[0], src.from, false)
 				warn(cmd, warning)
 				if err != nil {
 					return err
 				}
-				return added(cmd, a, g, args[0], path)
+				return added(cmd, a, args[0], path)
 			}
 			source, err := src.read(cmd.InOrStdin())
 			if err != nil {
 				return err
 			}
-			path, warning, err := a.CreatePrompt(cmd.Context(), store.Writers(), args[0], src.file(), source, false)
+			path, warning, err := a.CreatePrompt(cmd.Context(), args[0], src.file(), source, false)
 			warn(cmd, warning)
 			if err != nil {
 				return err
 			}
-			return added(cmd, a, g, args[0], path)
+			return added(cmd, a, args[0], path)
 		}),
 	}
 	src.add(cmd)
@@ -187,7 +182,7 @@ func isProgram(src sourceFlags, kind string) (bool, error) {
 	}
 	switch {
 	case kind == "" && is == "":
-		return false, fmt.Errorf("can't tell what %s is: give a .prompt file, a program's %s, or --kind llm|program", src.from, store.ProgramFile)
+		return false, fmt.Errorf("can't tell what %s is: give a .prompt file, a program's %s, or --kind llm|program", src.from, automations.ProgramFile)
 	case kind == "":
 		return is == "program", nil
 	case kind != "llm" && kind != "program":
@@ -198,13 +193,9 @@ func isProgram(src sourceFlags, kind string) (bool, error) {
 	return kind == "program", nil
 }
 
-func added(cmd *cobra.Command, a *engine.App, g group, name, path string) error {
+func added(cmd *cobra.Command, a *engine.App, name, path string) error {
 	off := false
-	text := fmt.Sprintf("Added %s (%s), paused and not trusted.", name, path)
-	if x, err := g.find(a, name); err == nil {
-		text = views.Say(a.AddedText(x, path))
-	}
-	return emit(cmd, Change{Name: name, Path: path, Enabled: &off}, text)
+	return emit(cmd, Change{Name: name, Path: path, Enabled: &off}, views.Say(a.AddedText(name, path)))
 }
 
 func warn(cmd *cobra.Command, warning said.Text) {
@@ -224,19 +215,19 @@ func newClockUpdateCmd(g group) *cobra.Command {
 			"`" + edge.Tree + " create` takes it: a program's executable is copied again. How to write one: `" + product.Command +
 			" guide " + edge.Tree + "`.",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			var err error
 			var warning said.Text
 			var path string
 			if src.from != "" && src.from != "-" && strings.ToLower(filepath.Ext(src.from)) != prompts.Ext {
-				path, warning, err = a.Add(cmd.Context(), store.Writers(), name, src.from, true)
+				path, warning, err = a.Add(cmd.Context(), name, src.from, true)
 			} else {
 				var source string
 				if source, err = src.read(cmd.InOrStdin()); err != nil {
 					return err
 				}
-				path, warning, err = a.CreatePrompt(cmd.Context(), store.Writers(), name, src.file(), source, true)
+				path, warning, err = a.CreatePrompt(cmd.Context(), name, src.file(), source, true)
 			}
 			warn(cmd, warning)
 			if err != nil {
@@ -245,12 +236,12 @@ func newClockUpdateCmd(g group) *cobra.Command {
 			out := Change{Name: name, Path: path}
 			text := fmt.Sprintf("Updated %s (%s).", name, path)
 			if x, err := g.find(a, name); err == nil {
-				for _, w := range leftBehind(a, x) {
+				for _, w := range a.LeftBehind(name) {
 					fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", w)
 				}
-				if c, err := a.RunConfig(x); err == nil {
-					out.Enabled = &c.Enabled
-					text = fmt.Sprintf("Updated %s (%s); enabled: %v.", name, path, c.Enabled)
+				if on, err := a.Enabled(x); err == nil {
+					out.Enabled = &on
+					text = fmt.Sprintf("Updated %s (%s); enabled: %v.", name, path, on)
 				}
 				if why, err := untrustedNow(a, x); err == nil && !why.IsZero() {
 					text += " It isn't trusted: " + views.Say(why)
@@ -270,12 +261,12 @@ func newClockDeleteCmd(g group) *cobra.Command {
 		Short: "Delete an " + edge.Noun + ": its file, settings, trust, secrets and memories",
 		Long:  "Deletes an " + edge.Noun + ": its file, settings, trust, secrets and memories. Its run history, and a program's data folder, are kept.",
 		Args:  cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := g.find(a, args[0])
 			if err != nil {
 				return err
 			}
-			d, err := a.Delete(store.Writers(), x.Store(), args[0])
+			d, err := a.Delete(x.Store(), args[0])
 			if err != nil {
 				return err
 			}
@@ -304,14 +295,9 @@ func newClockCheckCmd() *cobra.Command {
 			broken := func(name, why string) {
 				rows = append(rows, views.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Reason{{Text: why, Health: runstatus.HealthError}}}})
 			}
-			var all []*engine.Automation
+			var all []string
 			if len(args) == 1 {
-				x, err := autos.find(a, args[0])
-				if err != nil {
-					broken(args[0], err.Error())
-				} else {
-					all = append(all, x)
-				}
+				all = append(all, args[0])
 			} else {
 				called, err := calledOf(kind)
 				if err != nil {
@@ -321,13 +307,24 @@ func newClockCheckCmd() *cobra.Command {
 				if all, bad, err = autos.all(a); err != nil {
 					return err
 				}
-				all = slices.DeleteFunc(all, func(x *engine.Automation) bool { return called != "" && x.Called() != called })
 				for _, b := range bad {
 					broken(b.Path, b.Err.Error())
 				}
+				checked, err := hookViews(a, all...)
+				if err != nil {
+					return err
+				}
+				all = nil
+				for _, v := range checked {
+					if called == "" || v.Called == called {
+						all = append(all, v.Name)
+					}
+				}
 			}
-			checked, err := checked(cmd, a, all)
-			if err != nil {
+			checked, err := checkedViews(cmd, a, all)
+			if err != nil && len(args) == 1 {
+				broken(args[0], err.Error())
+			} else if err != nil {
 				return err
 			}
 			rows = append(rows, checked...)
@@ -357,50 +354,16 @@ func newClockCheckCmd() *cobra.Command {
 	return cmd
 }
 
-func checked(cmd *cobra.Command, a *engine.App, all []*engine.Automation) ([]views.HookView, error) {
-	if len(all) == 0 {
+func checkedViews(cmd *cobra.Command, a *engine.App, names []string) ([]views.HookView, error) {
+	if len(names) == 0 {
 		return nil, nil
 	}
-	byName := map[string]*engine.Automation{}
-	for _, x := range all {
-		byName[x.Name()] = x
-	}
-	facts, err := a.CheckedHookViews(cmd.Context(), slices.Collect(maps.Keys(byName))...)
+	facts, err := a.CheckedHookViews(cmd.Context(), names...)
 	out := make([]views.HookView, len(facts))
 	for i, f := range facts {
 		out[i] = views.Hook(f, time.Now())
-		out[i].Warnings = append(out[i].Warnings, leftBehind(a, byName[f.Name])...)
 	}
 	return out, err
-}
-
-func leftBehind(a *engine.App, x *engine.Automation) []string {
-	now, was := store.Scheduled, store.OnEvents
-	if x.Section() != now.Section {
-		now, was = was, now
-	}
-	var left []string
-	prefix := was.Section + "." + x.Name() + "."
-	if keys, _ := (settings.Store{Path: a.Layout.Config()}).RawKeys(); slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, prefix) }) {
-		left = append(left, prefix+"*")
-	}
-	if data := filepath.Join(a.Layout.Data(), was.Data, x.Name()); fileExists(data) {
-		left = append(left, data)
-	}
-	if len(left) == 0 {
-		return nil
-	}
-	text := fmt.Sprintf("its file's on: keeps its settings under %s.%s.* and its data in %s; %s, from before, are no longer used",
-		now.Section, x.Name(), filepath.Join(a.Layout.Data(), now.Data, x.Name()), strings.Join(left, " and "))
-	if p := x.Program; p != nil && len(p.Secrets) > 0 {
-		text += fmt.Sprintf("; its secrets are now %s/%s/… and need storing again (`%s auth login %s`)", now.Secret, x.Name(), product.Command, x.Name())
-	}
-	return []string{text}
-}
-
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }
 
 func ownTrust(v views.HookView, p runstatus.Reason) bool { return p.Setup && p.Hook == v.Name }

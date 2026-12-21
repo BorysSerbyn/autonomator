@@ -68,13 +68,18 @@ func Locked(path string, fn func() error) error {
 	return fn()
 }
 
+var ErrUnchanged = errors.New("unchanged")
+
 func UpdateJSON[T any](path string, load func(path string) (T, error), change func(T) error) error {
 	return Locked(path, func() error {
 		v, err := load(path)
 		if err != nil {
 			return err
 		}
-		if err := change(v); err != nil {
+		switch err := change(v); {
+		case errors.Is(err, ErrUnchanged):
+			return nil
+		case err != nil:
 			return err
 		}
 		return WriteJSON(path, v)

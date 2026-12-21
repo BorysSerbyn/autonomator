@@ -62,11 +62,8 @@ func TestCRLFAndToolsWithoutServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(set.Prompts) != 1 || set.Prompts[0].Tools[0] != "list_notes" {
-		t.Fatalf("CRLF routine not parsed: %+v", set.Prompts)
-	}
-	if len(set.Broken) != 1 || !strings.Contains(set.Broken[0].Error(), "servers") {
-		t.Fatalf("want tools-without-servers error, got %v", set.Broken)
+	if len(set.Prompts) != 2 || len(set.Broken) != 0 {
+		t.Fatalf("a CRLF prompt, and one listing a tool with no servers: %+v %v", set.Prompts, set.Broken)
 	}
 }
 
@@ -126,32 +123,6 @@ func TestParameters(t *testing.T) {
 	for _, bad := range []string{"badtype", "reserved", "badbackend"} {
 		if _, err := set.Find(bad); err == nil {
 			t.Errorf("%s accepted", bad)
-		}
-	}
-}
-
-func TestPluginSections(t *testing.T) {
-	ok := "---\nautonomator.servers: [scripts]\nautonomator.outcome: {done: d, nothingToDo: []}\nautonomator.plugins:\n  scripts: {sweep: ./sweep.sh}\n---\nGo. {{> memories}}\n"
-	r, err := Parse("a.prompt", "a", ok)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sec, _ := r.Plugins["scripts"].(map[string]any); sec["sweep"] != "./sweep.sh" {
-		t.Fatalf("plugins: %#v", r.Plugins)
-	}
-	dotted, err := Parse("d.prompt", "d", "---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {sweep: ./sweep.sh}\n---\nGo.")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sec, _ := dotted.Plugins["scripts"].(map[string]any); sec["sweep"] != "./sweep.sh" {
-		t.Fatalf("dotted plugins section lost: %#v", dotted.Plugins)
-	}
-	for _, bad := range []string{
-		"---\nautonomator.servers: [notes]\nautonomator.plugins:\n  scripts: {x: y}\n---\nGo.",
-		"---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {x: y}\nautonomator.plugins:\n  scripts: {x: z}\n---\nGo.",
-	} {
-		if _, err := Parse("b.prompt", "b", bad); err == nil {
-			t.Errorf("accepted: %q", bad)
 		}
 	}
 }

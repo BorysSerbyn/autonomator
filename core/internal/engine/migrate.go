@@ -2,7 +2,6 @@ package engine
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -68,6 +68,13 @@ var migrations = []migration{
 	reactorsFromTheirFirstTree,
 	gapMarksInState,
 	appEventsBuiltIn,
+	gapsAndSpendFromHistory,
+	clockInState,
+	streamStateInState,
+	notificationsOnTheirNodes,
+	openRedsOnTheInbox,
+	seenInAnArchive,
+	notifyTheAppsOwn,
 }
 
 func retired(*App, secrets.Store) error { return nil }
@@ -117,7 +124,7 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 	if err := l.migratedByNewer(); err != nil {
 		return err
 	}
-	a := &App{Layout: l, graph: state}
+	a := &App{Layout: l, files: files.New(), graph: state}
 	left := map[int][]string{}
 	run := func(i int) error {
 		err := migrations[i](a, s)
@@ -434,8 +441,11 @@ func editKey(text, key string, edit func(value string) string) string {
 	return text
 }
 
-func readDataFolder(_ context.Context, a *App) error {
-	n := a.graph.top()
-	n.folder.Store(&folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()})
-	return nil
+func (g *graph) reload() error {
+	g.app.files.DropAll()
+	err := g.loop.apply(&holding{})
+	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+	return err
 }

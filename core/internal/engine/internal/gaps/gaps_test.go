@@ -2,7 +2,6 @@ package gaps
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -10,69 +9,96 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-var t0 = time.Date(2026, 11, 19, 9, 0, 0, 0, time.UTC)
+var t0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 
 func hour(h int) time.Time { return t0.Add(time.Duration(h) * time.Hour) }
 
-func ran(h int, origin string, outcome runstatus.Outcome) runstatus.Run {
-	at := hour(h)
-	return runstatus.Run{ID: fmt.Sprintf("sheet/%d", h), Origin: origin, For: &at, Occurrence: occurrence.Key(at), StartedAt: at.Add(time.Minute), Outcome: outcome}
+func ran(at time.Time, origin string, outcome runstatus.Outcome) runstatus.Run {
+	end := at.Add(time.Minute)
+	return runstatus.Run{ID: fmt.Sprint(at.Unix(), origin), Occurrence: occurrence.Key(at), For: &at, StartedAt: at, FinishedAt: &end, Origin: origin, Outcome: outcome}
 }
 
-func shown(gs []runstatus.Gap) string {
-	var out []string
-	for _, g := range gs {
-		out = append(out, fmt.Sprintf("%s/%s/%s", g.At.Format("15"), g.Origin, g.Outcome))
+func shown(l Log) string {
+	var out string
+	for _, g := range l.Shown(time.Time{}) {
+		out += fmt.Sprintf("%s %s %s|", g.At.Format("15"), g.Outcome, g.Reason)
 	}
-	return strings.Join(out, " ")
+	return out
 }
 
-func TestTheRule(t *testing.T) {
-	o := Since(hour(-1))
-	for h := range 8 {
-		o.Due(hour(h), occurrence.StoredClock)
+func TestWhatOpensAGapAndWhatClosesIt(t *testing.T) {
+	l := InMemory()
+	for _, err := range []error{
+		l.Opened(Missed(hour(0), occurrence.StoredClock)),
+		l.Opened(Missed(hour(0), occurrence.StoredClock)),
+		l.Ended(ran(hour(1), occurrence.StoredClock, runstatus.OutcomeSuccess)),
+		l.Ended(ran(hour(2), occurrence.StoredClock, runstatus.OutcomeFailed)),
+		l.Ended(ran(hour(3), occurrence.Manual, runstatus.OutcomeFailed)),
+		l.Ended(ran(hour(4), occurrence.CatchUp, runstatus.OutcomeFailed)),
+		l.Opened(Missed(hour(5), occurrence.Backfill)),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
-	o.Due(hour(-5), occurrence.Backfill)
-	o.Ran(ran(-2, occurrence.StoredClock, runstatus.OutcomeFailed))
-	o.Ran(ran(0, occurrence.StoredClock, runstatus.OutcomeFailed))
-	o.Ran(ran(1, occurrence.StoredClock, runstatus.OutcomeSuccess))
-	o.Ran(ran(1, occurrence.CatchUp, runstatus.OutcomeFailed))
-	o.Ran(ran(2, occurrence.Manual, runstatus.OutcomeFailed))
-	o.Ran(ran(3, occurrence.CatchUp, runstatus.OutcomeStopped))
-	o.Ran(ran(4, occurrence.StoredClock, runstatus.OutcomeNeedsReauth))
-	o.Ran(ran(4, occurrence.StoredClock, runstatus.OutcomeSuccess))
-	o.Ran(ran(5, occurrence.Manual, runstatus.OutcomeSuccess))
-	o.Dismiss([]string{occurrence.Key(hour(6))})
-	now := hour(7).Add(30 * time.Minute)
-	want := "04/backfill/ 09/schedule/failed 11/schedule/failed 12/schedule/stopped"
-	if got := shown(o.Shown(now, 14*24*time.Hour, time.Hour, nil)); got != want {
-		t.Fatalf("got %s, want %s", got, want)
+	if got := shown(l); got != "09 missed not run|11 failed |14  not run yet|" {
+		t.Fatalf("opened: %s", got)
 	}
-	if got := shown(o.Shown(now.Add(time.Hour), 14*24*time.Hour, time.Hour, nil)); got != want+" 16/schedule/missed" {
-		t.Fatalf("its newest occurrence, once it can't run any more: %s", got)
+	if err := l.Ended(ran(hour(0), occurrence.CatchUp, runstatus.OutcomeSuccess)); err != nil {
+		t.Fatal(err)
 	}
-	running := ran(7, occurrence.StoredClock, runstatus.OutcomeRunning)
-	if got := shown(o.Shown(now.Add(time.Hour), 14*24*time.Hour, time.Hour, &running)); got != want {
-		t.Fatalf("while it runs: %s", got)
+	if err := l.Dismiss([]string{occurrence.Key(hour(2)), occurrence.Key(hour(7))}, hour(8)); err != nil {
+		t.Fatal(err)
 	}
-	if got := shown(o.Shown(now, 5*time.Hour, time.Hour, nil)); got != "04/backfill/ 12/schedule/stopped" {
-		t.Fatalf("past its window, its backfilled ones kept: %s", got)
+	if got := shown(l); got != "14  not run yet|" {
+		t.Fatalf("closed by a success and a dismissal: %s", got)
+	}
+	if err := l.Ended(ran(hour(2), occurrence.CatchUp, runstatus.OutcomeFailed)); err != nil || shown(l) != "14  not run yet|" {
+		t.Fatalf("a catch-up's run of a closed gap reopens it: %s %v", shown(l), err)
 	}
 }
 
-func TestTheNewestThousand(t *testing.T) {
-	o := Since(hour(-2000))
-	for h := range runstatus.MaxGaps + 10 {
-		o.Due(hour(-h), occurrence.Backfill)
+func TestOnlySoManyAreOpen(t *testing.T) {
+	l := InMemory()
+	for i := range runstatus.MaxGaps + 2 {
+		if err := l.Opened(Missed(t0.Add(time.Duration(i)*time.Minute), occurrence.StoredClock)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got := o.Shown(hour(0), time.Hour, time.Hour, nil); len(got) != runstatus.MaxGaps || !got[0].At.Equal(hour(-runstatus.MaxGaps+1)) {
-		t.Fatalf("%d, the oldest %s", len(got), got[0].At)
+	open := l.Shown(time.Time{})
+	if len(open) != runstatus.MaxGaps || !open[0].At.Equal(t0.Add(2*time.Minute)) {
+		t.Fatalf("%d open, the oldest %v", len(open), open[0].At)
 	}
-	if o.Closed(occurrence.Key(hour(-runstatus.MaxGaps-5)), hour(-runstatus.MaxGaps-5)) || o.Closed(occurrence.Key(hour(-3)), hour(-3)) {
-		t.Fatal("one dropped for the count, or one open, counts as closed")
+}
+
+func TestACatchUpsProgressIsOnTheGapsItTook(t *testing.T) {
+	l := InMemory()
+	for h := range 3 {
+		if err := l.Opened(Missed(hour(h), occurrence.StoredClock)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	o.Ran(runstatus.Run{Occurrence: occurrence.Key(hour(-3)), Outcome: runstatus.OutcomeSuccess})
-	if !o.Closed(occurrence.Key(hour(-3)), hour(-3)) {
-		t.Fatal("a success didn't close it")
+	if err := l.Take([]string{occurrence.Key(hour(0)), occurrence.Key(hour(1))}, hour(5)); err != nil {
+		t.Fatal(err)
+	}
+	if c := l.CatchingUp(); c == nil || c.Left != 2 || !c.StartedAt.Equal(hour(5)) || len(l.Taken()) != 2 {
+		t.Fatalf("taken: %+v", c)
+	}
+	for _, err := range []error{
+		l.Ended(ran(hour(0), occurrence.CatchUp, runstatus.OutcomeSuccess)),
+		l.Ended(ran(hour(1), occurrence.CatchUp, runstatus.OutcomeFailed)),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if c := l.CatchingUp(); c.Done != 1 || c.Failed != 1 || c.Left != 0 || len(l.Taken()) != 0 {
+		t.Fatalf("ran: %+v", c)
+	}
+	if stale, err := l.Stale(hour(10)); err != nil || len(stale) != 1 {
+		t.Fatalf("only the gap it didn't take ages out while it catches up: %v %v", stale, err)
+	}
+	if err := l.CaughtUp(); err != nil || l.CatchingUp() != nil || len(l.Kept()) != 2 {
+		t.Fatalf("caught up: %+v %v", l.Kept(), err)
 	}
 }

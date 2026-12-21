@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const navKeys = "executable: ./watch\nmode: live\nevents:\n  key.home: Home key pressed\n  key.end: End key pressed\n"
@@ -24,11 +24,11 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	addOnEvents(t, a, "on-end", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.end}\n", "true\n")
 	addOnEvents(t, a, "on-any", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys}\n", "true\n")
 
-	err := a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.pgup"})
+	err := a.CheckOn(automations.On{Stream: "nav-keys", Type: "key.pgup"})
 	if err == nil || !strings.Contains(err.Error(), "key.home (Home key pressed), key.end (End key pressed)") {
 		t.Fatalf("an undeclared type: %v", err)
 	}
-	if a.CheckOn(hooks.On{Stream: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(hooks.On{Stream: "nowhere", Type: "x"}) != nil {
+	if a.CheckOn(automations.On{Stream: "nav-keys", Type: "key.end"}) != nil || a.CheckOn(automations.On{Stream: "nowhere", Type: "x"}) != nil {
 		t.Fatal("a declared type, or a missing stream, refused")
 	}
 	a.LoadInstallations()
@@ -38,7 +38,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 		t.Fatalf("%+v", evs)
 	}
 
-	x, _ := a.Runnable("on-end")
+	x, _ := a.InstalledAutomation("on-end")
 	if _, err := a.RunNow(x, &occurrence.Observed{ID: "1", Type: "key.pgup", At: time.Now()}, time.Now()); err == nil ||
 		!strings.Contains(err.Error(), "doesn't print key.pgup events") {
 		t.Fatalf("fired an undeclared type: %v", err)
@@ -46,11 +46,11 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 
 	src := t.TempDir()
 	writeExe(t, src, "watch", "sleep 60\n")
-	desc := filepath.Join(src, store.StreamFile)
+	desc := filepath.Join(src, streams.File)
 	if err := os.WriteFile(desc, []byte("executable: ./watch\nmode: live\nevents:\n  key.home: Home pressed\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.StreamsIn(a.Layout.Streams()).Add("nav-keys", desc, true); err != nil {
+	if err := writeStream(a, "nav-keys", desc); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()

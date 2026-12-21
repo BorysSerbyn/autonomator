@@ -3,9 +3,12 @@ package engine
 import (
 	"context"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
@@ -25,18 +28,13 @@ const readingRelease = "read the latest release"
 
 type releaseRead struct{ update.Reading }
 
-func (c *releaseRead) changed(g *graph) []statustree.Node { return []statustree.Node{g.appUpdate()} }
-
-func (c *releaseRead) Apply(g *graph) error {
+func (c *releaseRead) apply(g *graph) (effect, error) {
 	n := g.appUpdate()
 	if was := n.release.Load(); c.Error != "" && was != nil {
 		c.Latest, c.Downloadable = was.Latest, was.Downloadable
 	}
 	n.release.Store(&c.Reading)
-	if h := g.hook(readingRelease); h != nil {
-		h.last.Store(new(runOutcome(c.At, c.At, nil, c.Err())))
-	}
-	return nil
+	return changed(n), nil
 }
 
 var readLatestRelease = func(ctx context.Context, a *App) error {
@@ -44,26 +42,25 @@ var readLatestRelease = func(ctx context.Context, a *App) error {
 	return err
 }
 
-func readRelease(ctx context.Context, a *App) error {
+func readRelease(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	if r := a.graph.appUpdate().release.Load(); r != nil && time.Since(r.At) < releaseKept {
-		return r.Err()
+		return nil, r.Err()
 	}
 	ctx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
 	defer cancel()
-	return readLatestRelease(ctx, a)
+	return nil, readLatestRelease(ctx, a)
 }
 
-func (n *appUpdate) react(_ context.Context, a *App) (bool, error) {
+func (n *appUpdate) install(a *App, d dispatch.Due) error {
 	_, plan, err := a.graph.updates(time.Now())
-	if plan.Install == "" {
-		return err != nil || n.hook.failed(), err
+	if plan.Install != "" {
+		logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
+		err = a.StartDetachedUpdate(plan.Install, true)
 	}
-	logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
-	if err := a.StartDetachedUpdate(plan.Install, true); err != nil {
-		a.recordUpdate("Couldn't update to "+plan.Install, err.Error()+"\n"+product.Name+" "+product.Version+" keeps working.")
-		return true, err
+	if err != nil || plan.Waiting != "" {
+		d.Again(updateWaitsEvery)
 	}
-	return true, nil
+	return err
 }
 
 type updateAsked struct{}
@@ -76,29 +73,55 @@ func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 }
 
 const (
-	readingUpdate   = "read the update"
-	updateReadEvery = 30 * time.Second
+	readingUpdate    = "read the update"
+	rereadingUpdate  = "read the update again"
+	updateReadEvery  = 30 * time.Second
+	updateWaitsEvery = time.Minute
 )
 
 type appUpdate struct {
-	appsOwn
-	release atomic.Pointer[update.Reading]
-	attempt atomic.Pointer[update.Attempt]
+	kindless
+	installer *Actuator
+	release   atomic.Pointer[update.Reading]
+	attempt   atomic.Pointer[update.Attempt]
+	took      atomic.Pointer[time.Time]
+	updated   atomic.Pointer[runstatus.Updated]
 }
 
-func newAppUpdate() *appUpdate {
-	n := &appUpdate{}
-	n.hook = newStateReactor("install updates", n)
-	return n
+func (n *appUpdate) Updated() *runstatus.Updated { return n.updated.Load() }
+
+func (n *appUpdate) installedSince(p update.Progress) bool {
+	took := n.took.Load()
+	return p.Installed() && p.Detached && (took == nil || !took.Equal(*p.FinishedAt))
+}
+
+func (n *appUpdate) saved() any {
+	if took := n.took.Load(); took != nil {
+		return took
+	}
+	return nil
+}
+
+func (n *appUpdate) restore(s atomicfile.States, key string) error {
+	took, err := atomicfile.Load[*time.Time](s, key)
+	n.took.Store(took)
+	return err
 }
 
 func (g *graph) appUpdate() *appUpdate {
-	n, _ := known(g, newAppUpdate())
+	n, _ := known(g, &appUpdate{})
 	return n
 }
 
-func (*appUpdate) Name() string             { return "" }
-func (*appUpdate) Kind() runstatus.Kind     { return runstatus.KindUpdate }
+func (n *appUpdate) bring(g *graph) {
+	n.installer = g.actuator("install updates", changeTo(n), said.Text{}, func(_ context.Context, d dispatch.Due) error { return n.install(g.app, d) })
+}
+
+func (n *appUpdate) components() []hookOwner  { return []hookOwner{n.installer} }
+func (n *appUpdate) Below() []statustree.Node { return brought(n.installer) }
+
+func (*appUpdate) Name() string             { return "installed app" }
+func (n *appUpdate) Key() string            { return n.Name() }
 func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-updates"} }
 
 func (n *appUpdate) Problems() []problem.Problem {
@@ -108,29 +131,30 @@ func (n *appUpdate) Problems() []problem.Problem {
 				Severity: problem.Attention, Opens: runstatus.Target{Action: "show-updates"}}}
 		}
 	}
-	return n.appsOwn.Problems()
+	return nil
 }
 
-func readUpdate(_ context.Context, a *App) error {
+func readUpdate(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	attempt, err := a.readAttempt()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return a.change(&updateRead{Attempt: attempt})
+	return []Mutation{&updateRead{Attempt: attempt}}, nil
 }
 
 type updateRead struct{ Attempt update.Attempt }
 
-func (c *updateRead) Apply(g *graph) error {
-	g.appUpdate().attempt.Store(&c.Attempt)
-	return nil
-}
-
-func (c *updateRead) changed(g *graph) []statustree.Node { return []statustree.Node{g.appUpdate()} }
-
-func (c *updateRead) unchanged(g *graph) bool {
-	was := g.appUpdate().attempt.Load()
-	return was != nil && reflect.DeepEqual(*was, c.Attempt)
+func (c *updateRead) apply(g *graph) (effect, error) {
+	n, p := g.appUpdate(), c.Attempt.Progress
+	installed := n.installedSince(p)
+	if installed {
+		n.took.Store(p.FinishedAt)
+		n.updated.Store(&runstatus.Updated{Tag: p.Tag, At: *p.FinishedAt, Automatic: p.Automatic, Text: product.Name + " updated to " + strings.TrimPrefix(p.Tag, "v")})
+	}
+	if was := n.attempt.Swap(&c.Attempt); was != nil && reflect.DeepEqual(*was, c.Attempt) && !installed {
+		return effect{}, nil
+	}
+	return changed(n), nil
 }
 
 func watchingUpdate(l Layout) streams.Run {
@@ -138,11 +162,9 @@ func watchingUpdate(l Layout) streams.Run {
 }
 
 func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan, error) {
-	a := g.current()
+	a := g.app
 	out := UpdateFacts{Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, AutomaticBlocked: autoBlocked()}
-	if vals, err := a.Settings(); err == nil {
-		out.Automatic = vals.Bool(AutoUpdateSetting)
-	}
+	out.Automatic = a.Settings().Bool(AutoUpdateSetting)
 	n := g.appUpdate()
 	r := n.release.Load()
 	if r == nil {

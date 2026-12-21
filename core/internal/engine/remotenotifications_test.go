@@ -3,6 +3,8 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+
 	"slices"
 	"strings"
 	"testing"
@@ -10,7 +12,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
@@ -33,7 +34,7 @@ func ids(list []notifications.Notification) string {
 
 func listed(t *testing.T, a *App, pending bool) string {
 	t.Helper()
-	list, err := reloaded(t, a).ListNotifications([]string{"homelab"}, notifications.Filter{Pending: pending}, 0)
+	list, err := a.ListNotifications([]string{"homelab"}, notifications.Filter{Pending: pending}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func notify(t *testing.T, there *App, title string, waits bool, at time.Time) no
 	if waits {
 		body = "look"
 	}
-	n, err := there.addRunNotification("nightly", "routines", "r-"+title, pluginapi.Notice{Title: title, Body: body, Acknowledge: waits}, func() time.Time { return at })
+	n, err := notifyAt(there, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: body, Acknowledge: waits, Target: runstatus.Target{Hook: "nightly", Section: "routines", Run: "r-" + title}}, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	all := q(first) + " " + q(second) + " " + q(third)
 	waitUntil(t, "pending on both", func() bool { return listed(t, here, true) == all && listed(t, other, true) == all })
 
-	if err := reloaded(t, here).MarkDelivered([]string{q(first)}, time.Now()); err != nil {
+	if err := here.MarkDelivered([]string{q(first)}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
@@ -107,7 +108,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if n, _ := ok(there.Notifications())(t).Get(second.ID); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")
 	}
-	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
+	if _, err := config.RemoveRemote(here.Layout.Config(), "homelab"); err != nil {
 		t.Fatal(err)
 	}
 	setRemote(t, here, "me@homelab")
@@ -115,7 +116,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
 		t.Fatalf("removed and added again between passes: %s", got)
 	}
-	if err := reloaded(t, here).RemoveRemote("homelab"); err != nil {
+	if err := here.RemoveRemote("homelab"); err != nil {
 		t.Fatal(err)
 	}
 	pass()
@@ -196,16 +197,11 @@ func TestARemoteIsFollowed(t *testing.T) {
 
 	reset := notify(t, there, "reset", true, time.Now())
 	waitUntil(t, "one to lose", mirrors(t, here, there))
-	if err := there.graph.apply(changing(func(g *graph) error {
-		return g.changeNotes(func(f *notifications.File) error {
-			f.Notifications = slices.DeleteFunc(f.Notifications, func(n notifications.Notification) bool { return n.ID == reset.ID })
-			return nil
-		})
-	})); err != nil {
+	if err := there.graph.loop.apply(&notificationsDropped{IDs: []string{reset.ID}}); err != nil {
 		t.Fatal(err)
 	}
 	p.drop()
-	missed := notify(t, there, "missed", true, time.Now())
+	missed := notify(t, there, "missed", true, time.Now().Add(time.Second))
 	waitUntil(t, "back on reconnecting", func() bool {
 		f, _ := snapshot(t, here)
 		return strings.Contains(ids(f.Notifications), missed.ID)

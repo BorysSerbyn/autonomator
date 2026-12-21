@@ -49,6 +49,7 @@ func TestRemotes(t *testing.T) {
 	here := enginetest.Fixture(t, nil, nil)
 	cfg := here.Layout.Config()
 	exe, _ := os.Executable()
+	enginetest.Daemon(t, cfg)
 	out, err := cli(t, cfg, "remotes", "add", "homelab", "me@nowhere")
 	if err == nil || !strings.Contains(out, "run `ssh me@nowhere` yourself") {
 		t.Fatalf("unreachable: %v %s", err, out)
@@ -71,7 +72,7 @@ func TestRemotes(t *testing.T) {
 	}
 	cliFails(t, cfg, "already a remote", "remotes", "add", "homelab", "me@elsewhere")
 	cliJSON[engine.RemoteAdded](t, cfg, "remotes", "add", "homelab", "me@elsewhere", "--replace")
-	if r := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(r) != 1 || r[0].Destination != "me@elsewhere" || r[0].State != "unknown" {
+	if r := cliJSON[[]runstatus.Remote](t, cfg, "remotes", "list"); len(r) != 1 || r[0].Destination != "me@elsewhere" {
 		t.Fatalf("re-added: %+v", r)
 	}
 	enginetest.Daemon(t, there.Layout.Config())

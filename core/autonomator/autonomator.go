@@ -9,10 +9,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli"
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type App struct {
@@ -24,7 +22,6 @@ type App struct {
 	PublicReleases bool
 	BugReports     string
 	TeamID         string
-	Plugins        []pluginapi.Plugin
 }
 
 var (
@@ -45,7 +42,7 @@ func Main(app App) error {
 		return err
 	}
 	app.apply()
-	return cli.Main(app.Plugins)
+	return cli.Main()
 }
 
 func (a App) apply() {
@@ -81,9 +78,6 @@ func (a App) Validate() error {
 	}
 	if owner, name, ok := strings.Cut(a.BugReports, "/"); a.BugReports != "" && (!ok || owner == "" || name == "" || strings.Contains(name, "/")) {
 		errs = append(errs, fmt.Errorf("BugReports %q: expected owner/name", a.BugReports))
-	}
-	if err := config.ValidatePlugins(a.Plugins); err != nil {
-		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

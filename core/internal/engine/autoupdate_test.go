@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -37,10 +37,11 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	if err := a.change(&releaseRead{update.Reading{At: now, Latest: "v2.0.0", Downloadable: true}}); err != nil {
 		t.Fatal(err)
 	}
+	var failed error
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
-		_, _ = a.graph.appUpdate().react(context.Background(), a)
+		failed = a.graph.appUpdate().install(a, dispatch.Due{})
 	}
 	waiting := func() string {
 		t.Helper()
@@ -77,10 +78,8 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 		t.Fatal(err)
 	}
 	install()
-	list := ok(a.Notifications())(t).Notifications
-	if len(started) != 2 || len(list) != 1 || list[0].Action != "show-updates" || !strings.Contains(list[0].Title, "v2.0.0") ||
-		!strings.Contains(list[0].Body, "keeps working") {
-		t.Fatalf("couldn't start: started %v, %+v", started, list)
+	if list := ok(a.Notifications())(t).Notifications; len(started) != 2 || failed == nil || len(list) != 0 {
+		t.Fatalf("couldn't start: started %v, failed %v, told %+v", started, failed, list)
 	}
 	install()
 	if len(started) != 2 || !strings.Contains(waiting(), "didn't finish") {
@@ -136,7 +135,7 @@ func TestAnUpdateThatFailedOrDiedNeedsAttention(t *testing.T) {
 
 func readUpdateNow(t *testing.T, a *App) {
 	t.Helper()
-	if err := readUpdate(context.Background(), a); err != nil {
+	if err := sensedNow(a, readUpdate); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -154,5 +153,34 @@ func TestRunning(t *testing.T) {
 	s.Hooks = map[string]runstatus.Ran{"h": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
 	if busy := running(s, now); busy != "h is running" {
 		t.Fatalf("a hook running: %q", busy)
+	}
+}
+
+func TestAnUpdateThatFinishedInTheBackgroundIsInTheStatusUntilTheDaemonStops(t *testing.T) {
+	a := testApp(t)
+	finished := time.Now().Truncate(time.Second)
+	updated := func(b *App, p update.Progress) *runstatus.Updated {
+		t.Helper()
+		if err := atomicfile.WriteJSON(b.Layout.UpdateProgress(), p); err != nil {
+			t.Fatal(err)
+		}
+		readUpdateNow(t, b)
+		return judgedStatus(t, b, time.Now()).Updated
+	}
+	if u := updated(a, update.Progress{Tag: "v2.0.0", StartedAt: finished, FinishedAt: &finished}); u != nil {
+		t.Fatalf("one installed in a terminal: %+v", u)
+	}
+	later := finished.Add(time.Minute)
+	background := update.Progress{Tag: "v2.1.0", StartedAt: later, FinishedAt: &later, Detached: true, Automatic: true}
+	if u := updated(a, background); u == nil || !u.At.Equal(later) || *u != (runstatus.Updated{Tag: "v2.1.0", At: u.At, Automatic: true, Text: product.Name + " updated to 2.1.0"}) {
+		t.Fatalf("one installed in the background: %+v", u)
+	}
+	restarted(a)
+	if u := updated(a, background); u != nil {
+		t.Fatalf("the same update, after the daemon started again: %+v", u)
+	}
+	failed := update.Progress{Tag: "v2.2.0", StartedAt: later, FinishedAt: &later, Detached: true, Error: "no disk"}
+	if u := updated(a, failed); u != nil {
+		t.Fatalf("one that failed: %+v", u)
 	}
 }

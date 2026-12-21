@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,11 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type photos struct {
@@ -33,12 +35,12 @@ func photosApp(t *testing.T, a *App) photos {
 	src := t.TempDir()
 	writeExe(t, src, "start", "echo >> '"+p.starts+"'; [ ! -e '"+p.broken+"' ] || { echo 'no disk' >&2; exit 1; }; touch '"+p.marker+"'\n")
 	writeExe(t, src, "stop", "echo >> '"+p.stops+"'; rm -f '"+p.marker+"'\n")
-	desc := filepath.Join(src, store.AppFile)
+	desc := filepath.Join(src, apps.File)
 	writeExe(t, src, "running", "[ -e '"+p.marker+"' ]\n")
 	if err := os.WriteFile(desc, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.AddExternalApp(store.Writers(), "photos", desc, false); err != nil {
+	if _, err := a.AddExternalApp(context.Background(), "photos", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()
@@ -58,7 +60,7 @@ func (p photos) open(t *testing.T) {
 	touch(t, p.marker)
 }
 
-func trustedProgram(t *testing.T, a *App, name, desc, body string) *Automation {
+func trustedProgram(t *testing.T, a *App, name, desc, body string) *automationInstallation {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "prog", body)
@@ -66,10 +68,10 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Automation {
 	if err := os.WriteFile(path, []byte("executable: ./prog\nwrites: false\n"+desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := storeAdd(a, name, path, false); err != nil {
+	if _, err := storeAdd(a, name, path); err != nil {
 		t.Fatal(err)
 	}
-	x, err := a.Runnable(name)
+	x, err := a.InstalledAutomation(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +81,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *Automation {
 	return x
 }
 
-func holder(t *testing.T, a *App, name string) (x *Automation, release func()) {
+func holder(t *testing.T, a *App, name string) (x *automationInstallation, release func()) {
 	t.Helper()
 	gate := filepath.Join(t.TempDir(), "go")
 	x = trustedProgram(t, a, name, "holds: [photos]\n", untilExists(gate))
@@ -90,13 +92,23 @@ func holder(t *testing.T, a *App, name string) (x *Automation, release func()) {
 	}
 }
 
-func inBackground(a *App, x *Automation, dryRun bool) chan error {
+func byDaemon(a *App, name string, dryRun bool) chan error {
 	done := make(chan error, 1)
 	go func() {
-		_, err := a.Run(context.Background(), x, RunOptions{DryRun: dryRun})
+		_, err := a.RunByDaemon(context.Background(), RunAsked{Name: name, DryRun: dryRun}, io.Discard)
 		done <- err
 	}()
 	return done
+}
+
+func changeSetting(t *testing.T, a *App, extra []settings.Setting, key, value string) {
+	t.Helper()
+	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: extra}).Set(key, value); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.graph.loop.changed(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func eventually(t *testing.T, what string, ok func() bool) {
@@ -124,31 +136,23 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	FastPolls(t)
 	a := testApp(t)
 	p := photosApp(t, a)
-	backup, release := holder(t, a, "backup")
+	_, release := holder(t, a, "backup")
 	viewer := trustedProgram(t, a, "viewer", "needs: [photos]\n", "true\n")
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: backup.Settings()}).Set("routines.backup.enabled", "true"); err != nil {
-		t.Fatal(err)
-	}
-	if keepAppOpen(a.reloaded(t), "photos"); starts(p.stops) != 0 {
-		t.Fatal("the keeper quit an app a routine holds")
-	}
-	held := inBackground(a, backup, false)
+	startDaemon(t, a, "backup")
+	held := byDaemon(a, "backup", false)
 	eventually(t, "backup never held photos closed", func() bool { return starts(p.stops) == 1 && !a.ExternalAppRunning("photos") })
 
-	needing := inBackground(a, viewer, false)
+	needing := byDaemon(a, "viewer", false)
 	eventually(t, "viewer isn't waiting for photos", func() bool {
 		r := lastRunOf(a, "viewer")
 		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: backup holds it closed"
 	})
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: viewer.Settings()}).Set("routines.viewer.enabled", "true"); err != nil {
-		t.Fatal(err)
-	}
-	keepAppOpen(a.reloaded(t), "photos")
-	if err := a.openUnheld(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
+	changeSetting(t, a, viewer.Settings(), "routines.viewer.enabled", "true")
+	if err := a.OpenExternalApp(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
 		t.Fatalf("opened while held: %v", err)
 	}
 	if starts(p.starts) != 0 {
-		t.Fatal("photos was opened while held")
+		t.Fatal("photos was opened while held, or while kept open")
 	}
 
 	release()
@@ -158,15 +162,16 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 		t.Fatalf("photos wasn't reopened once: %d starts", starts(p.starts))
 	}
 
+	changeSetting(t, a, nil, "apps.keep-open", "false")
 	if err := os.Remove(p.marker); err != nil {
 		t.Fatal(err)
 	}
-	finished(t, inBackground(a, backup, false))
+	finished(t, byDaemon(a, "backup", false))
 	if starts(p.starts) != 1 || starts(p.stops) != 1 {
 		t.Fatalf("a hold of a closed app opened or quit it: %d starts, %d stops", starts(p.starts), starts(p.stops))
 	}
 	p.open(t)
-	if _, err := a.Run(context.Background(), backup, RunOptions{DryRun: true}); err != nil || starts(p.stops) != 1 || !a.reloaded(t).ExternalAppRunning("photos") {
+	if err := <-byDaemon(a, "backup", true); err != nil || starts(p.stops) != 1 {
 		t.Fatalf("a dry run held photos: %v, %d stops", err, starts(p.stops))
 	}
 }
@@ -176,12 +181,13 @@ func TestAHoldWaitsForRunsThatNeedTheApp(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
 	gate := filepath.Join(t.TempDir(), "go")
-	viewer := trustedProgram(t, a, "viewer", "needs: [photos]\n", untilExists(gate))
-	backup, release := holder(t, a, "backup")
+	trustedProgram(t, a, "viewer", "needs: [photos]\n", untilExists(gate))
+	_, release := holder(t, a, "backup")
 	release()
-	needing := inBackground(a, viewer, false)
+	startDaemon(t, a, "backup")
+	needing := byDaemon(a, "viewer", false)
 	eventually(t, "viewer never started", func() bool { r := lastRunOf(a, "viewer"); return r != nil && r.Outcome == runstatus.OutcomeRunning })
-	holding := inBackground(a, backup, false)
+	holding := byDaemon(a, "backup", false)
 	eventually(t, "backup isn't waiting for viewer", func() bool {
 		r := lastRunOf(a, "backup")
 		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: a run that needs it running is using it"
@@ -203,11 +209,12 @@ func TestOverlappingHoldsReopenOnceTheLastIsDone(t *testing.T) {
 	FastPolls(t)
 	a := testApp(t)
 	p := photosApp(t, a)
-	backup, releaseBackup := holder(t, a, "backup")
-	sync, releaseSync := holder(t, a, "sync")
-	first := inBackground(a, backup, false)
+	_, releaseBackup := holder(t, a, "backup")
+	_, releaseSync := holder(t, a, "sync")
+	startDaemon(t, a, "backup")
+	first := byDaemon(a, "backup", false)
 	eventually(t, "backup never held photos", func() bool { return len(a.heldBy("photos")) == 1 })
-	second := inBackground(a, sync, false)
+	second := byDaemon(a, "sync", false)
 	eventually(t, "the holds didn't overlap", func() bool { return slices.Equal(a.heldBy("photos"), []string{"backup", "sync"}) })
 
 	releaseBackup()
@@ -225,19 +232,17 @@ func TestOverlappingHoldsReopenOnceTheLastIsDone(t *testing.T) {
 func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
-	if err := os.Remove(p.marker); err != nil {
-		t.Fatal(err)
-	}
-	live, err := a.claimsOn("photos").Hold("live")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.changeClosed("photos", &closedApp{WasRunning: true})
 	keepAppOpen(a, "photos")
-	if starts(p.starts) != 0 {
-		t.Fatal("reopened while a hold remained")
+	if err := a.graph.loop.apply(&appsClaimed{ID: "live", By: "live", Hold: []string{"photos"}}); err != nil {
+		t.Fatal(err)
 	}
-	live()
+	keepAppOpen(a, "photos")
+	if starts(p.stops) != 1 || starts(p.starts) != 0 {
+		t.Fatalf("not quit once for the hold: %d stops, %d starts", starts(p.stops), starts(p.starts))
+	}
+	if err := a.graph.loop.apply(&appsReleased{ID: "live", Apps: []string{"photos"}}); err != nil {
+		t.Fatal(err)
+	}
 	keepAppOpen(a, "photos")
 	if starts(p.starts) != 1 || len(a.graph.closedApps()) != 0 {
 		t.Fatalf("not reopened once the last hold was gone: %d starts", starts(p.starts))
@@ -255,25 +260,16 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 		if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\n"+file), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, _, err := a.Add(context.Background(), store.Writers(), "backup", desc, false)
+		_, _, err := a.Add(context.Background(), "backup", desc, false)
 		return err
 	}
 	if err := add("needs: [photos]\nholds: [photos]\n"); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {
 		t.Fatalf("added a program that needs and holds one app: %v", err)
 	}
-	lens := pluginapi.Plugin{Name: "lens", Dependencies: []pluginapi.Dependency{pluginapi.App("photos")}, InProcess: &pluginapi.InProcess{Serve: serving("lens")}}
-	shutter := pluginapi.Plugin{Name: "shutter", Dependencies: []pluginapi.Dependency{pluginapi.App("photos").Off()}, InProcess: &pluginapi.InProcess{Serve: serving("shutter")}}
-	b := permApp(t, "", lens, shutter)
-	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
-	if !slices.ContainsFunc(b.Assess(both).Problems(), func(p problem.Problem) bool {
-		return strings.HasPrefix(p.What.String(), "both: needs the app photos running and holds it closed")
-	}) {
-		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems())
-	}
 	if err := add("holds: [photos, albums]\n"); err != nil {
 		t.Fatal(err)
 	}
-	x, err := a.Runnable("backup")
+	x, err := a.InstalledAutomation("backup")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,20 +289,23 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 }
 
 func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
-	FastPolls(t)
 	a := testApp(t)
 	judgingOnChange(t, a)
+	retryingAppsSoon(t)
 	p := photosApp(t, a)
 	touch(t, p.broken)
-	finished(t, inBackground(a, trustedProgram(t, a, "backup", "holds: [photos]\n", "true\n"), false))
+	keepAppOpen(a, "photos")
+	if err := a.graph.loop.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
+		t.Fatal(err)
+	}
+	keepAppOpen(a, "photos")
+	if err := a.graph.loop.apply(&appsReleased{ID: "backup", Apps: []string{"photos"}}); err != nil {
+		t.Fatal(err)
+	}
+	keepAppOpen(a, "photos")
 	view := func() AppFacts {
 		t.Helper()
-		b := a.reloaded(t)
-		d, err := b.FindExternalApp("photos")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return ok(b.AppView(d.Name()))(t)
+		return ok(a.AppView("photos"))(t)
 	}
 	told := func() int {
 		f, err := a.Notifications()
@@ -315,27 +314,24 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		}
 		n := 0
 		for _, x := range f.Notifications {
-			if strings.HasPrefix(x.Title, "the app photos couldn't be opened") && strings.Contains(x.Title, "no disk") {
+			if strings.HasPrefix(x.Title, "can't keep photos open: its start script failed") && strings.Contains(x.Title, "no disk") {
 				n++
 			}
 		}
 		return n
 	}
-	if p := problemSaying(view().Problems, "couldn't be opened"); p == nil || p.Fix != "autono apps open photos" || told() != 1 {
+	if problemSaying(view().Problems, "can't keep photos open") == nil || told() != 1 {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", view(), told())
 	}
 
-	keepAppOpen(a.reloaded(t), "photos")
-	if starts(p.starts) != 1 {
-		t.Fatalf("tried again at once: %d starts", starts(p.starts))
-	}
-	retryingAppsAtOnce(t)
-	keepAppOpen(a.reloaded(t), "photos")
+	time.Sleep(appRetry)
+	keepAppOpen(a, "photos")
 	if starts(p.starts) != 2 || told() != 1 {
 		t.Fatalf("a second failure: %d starts, %d notifications", starts(p.starts), told())
 	}
 	_ = os.Remove(p.broken)
-	keepAppOpen(a.reloaded(t), "photos")
+	time.Sleep(appRetry)
+	keepAppOpen(a, "photos")
 	if v := view(); starts(p.starts) != 3 || !v.Running || len(v.Problems) > 0 {
 		t.Fatalf("not reopened once it could be: %d starts, %+v", starts(p.starts), v)
 	}
@@ -361,8 +357,8 @@ func TestAClosedRecordFromBeforeIsKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted(a)
-	if c, failed := a.closedRecord("photos"), a.graph.externalApp("photos").openFailed.Load(); c == nil || !c.WasRunning || failed == nil || failed.Why.String() != "its start script failed" {
-		t.Fatalf("the record: %+v, %+v", c, failed)
+	if c := a.graph.externalApp("photos").closed.Load(); c == nil || !c.WasRunning {
+		t.Fatalf("the record: %+v", c)
 	}
 	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the files stayed: %v", err)
@@ -371,12 +367,42 @@ func TestAClosedRecordFromBeforeIsKept(t *testing.T) {
 
 func keepAppOpen(a *App, name string) {
 	e := a.graph.externalApp(name)
-	_ = readApp(context.Background(), a, e)
-	_, _ = e.react(context.Background(), a)
+	read := func() {
+		if m, err := readApp(context.Background(), a, e, false); err == nil {
+			_ = a.graph.loop.apply(m)
+		}
+	}
+	read()
+	_ = a.graph.runOwn(context.Background(), e.keeper, e.keeper.hook, dispatch.Due{})
+	read()
 }
 
-func retryingAppsAtOnce(t *testing.T) {
+func retryingAppsSoon(t *testing.T) {
 	was := appRetry
-	appRetry = 0
+	appRetry = time.Millisecond
 	t.Cleanup(func() { appRetry = was })
+}
+
+func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
+	addApp(t, a, "cal-app", "true\n", "true\n", true)
+	a.LoadInstallations()
+	s, app := keep(a.graph, newStream("cal")), a.graph.externalApp("cal-app")
+	s.read.Store(&streams.StreamState{Error: "the calendar went away"})
+	app.running.Store(new(false))
+	judged := func() []string {
+		var out []string
+		for _, p := range statustree.NewTree(time.Now()).Combined(s) {
+			out = append(out, p.What.String())
+		}
+		return out
+	}
+	if got := judged(); !slices.Equal(got, []string{"the stream cal needs the app cal-app running, and it isn't", "the stream cal is failing: the calendar went away"}) {
+		t.Fatalf("closed and not held: %q", got)
+	}
+	app.claims.Store(&[]appClaim{{ID: "1", By: "backup", Holds: true}})
+	if got := judged(); got != nil {
+		t.Fatalf("held closed, the stream's failure is the hold's: %q", got)
+	}
 }

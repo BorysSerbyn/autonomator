@@ -19,7 +19,6 @@ var described = map[string]string{
 	"queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. Runs of one prompt never overlap either way.":                                                                                         edge.Fill("queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. An {Noun} never overlaps itself either way."),
 	"Whether the stream runs (while something that's on listens to it).":                                       edge.Fill("Whether the stream runs (while a {EventNoun} that's on listens to it)."),
 	"Values that differ per person or project, each a setting of its own (its params.<name>); see Parameters.": edge.Fill("Values that differ per person or project, each a per-{ClockNoun} setting ({ClockNouns}.<{ClockNoun}>.params.<name>); see Parameters."),
-	"Settings for an in-process plugin that takes them from prompts; the plugin must be one of its servers.":   edge.Fill("Settings for an in-process plugin that takes them from {Nouns}; the plugin must be one of its servers."),
 }
 
 func Describe(description string) string {

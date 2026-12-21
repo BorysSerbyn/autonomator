@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"io"
 	"strings"
 	"testing"
 
@@ -12,16 +13,15 @@ import (
 func TestTrust(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"old": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.Daemon(t, cfg)
 	withNotesServer(t, cfg)
+	enginetest.Daemon(t, cfg)
 	src := func(tools string) string {
 		return "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\nautonomator.schedule: \"0 9 * * *\"\ntools: [" + tools + "]\n---\nGo. {{> memories}}\n"
 	}
 	mustCLI(t, cfg, "routines", "create", "fresh", "--source", src("list_notes"))
 	run := func(name string, dry bool) error {
 		a := enginetest.Load(t, cfg)
-		r, _ := a.Runnable(name)
-		_, err := a.Run(context.Background(), r, engine.RunOptions{DryRun: dry})
+		_, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: name, DryRun: dry}, io.Discard)
 		return err
 	}
 	if err := run("old", false); err != nil {

@@ -5,7 +5,14 @@ import (
 )
 
 func programDependencies(name string, p programs.Program) Dependencies {
-	ds := declared(p.Dependencies, func([]string) bool { return true })
+	var ds Dependencies
+	for _, d := range p.Dependencies {
+		if d.Permission != "" {
+			ds.Add(&Permission{id: d.Permission}, false)
+		} else {
+			ds.Add(newExternalApp(d.App), d.TurnedOff)
+		}
+	}
 	if len(p.Secrets) > 0 {
 		ds.Add(&SignIn{name: name}, false)
 	}

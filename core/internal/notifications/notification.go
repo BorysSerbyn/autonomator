@@ -1,8 +1,6 @@
 package notifications
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"net/url"
 	"strings"
@@ -30,7 +28,7 @@ type Notification struct {
 }
 
 func New(n Notification, now time.Time) Notification {
-	n.ID, n.At = idAt(now), now
+	n.At = now
 	n.DeliveredAt, n.AcknowledgedAt = nil, nil
 	if n.Source != SourceRun {
 		n.URL, n.Acknowledge = "", false
@@ -39,12 +37,6 @@ func New(n Notification, now time.Time) Notification {
 		n.Target = n.Aimed("show-app")
 	}
 	return n
-}
-
-func idAt(now time.Time) string {
-	random := make([]byte, 8)
-	_, _ = rand.Read(random)
-	return now.UTC().Format("20060102T150405") + "-" + hex.EncodeToString(random)
 }
 
 func Valid(title, body, link string, acknowledge bool) error {
@@ -67,7 +59,12 @@ func checkLink(link string) error {
 	return nil
 }
 
+func (n Notification) Filed() (string, time.Time)     { return n.ID, n.At }
+func (n Notification) FiledAs(id string) Notification { n.ID = id; return n }
+
 func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
+
+func (n Notification) Pending() bool { return n.DeliveredAt == nil && n.AcknowledgedAt == nil }
 
 func (n Notification) Readable() Notification {
 	if n.Source != SourceRun {

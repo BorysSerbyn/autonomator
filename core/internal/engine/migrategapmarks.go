@@ -8,16 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 func gapMarksInState(a *App, _ secrets.Store) error {
-	read := map[string]func(raw []byte) (gapMarks, error){
-		"dismissed":  func(raw []byte) (m gapMarks, err error) { return m, json.Unmarshal(raw, &m.Dismissed) },
-		"backfilled": func(raw []byte) (m gapMarks, err error) { return m, json.Unmarshal(raw, &m.Backfilled) },
-	}
 	var files []string
-	for folder := range read {
+	for _, folder := range []string{"dismissed", "backfilled"} {
 		found, _ := filepath.Glob(filepath.Join(a.Layout.in(folder), "*.json"))
 		files = append(files, found...)
 	}
@@ -31,22 +28,9 @@ func gapMarksInState(a *App, _ secrets.Store) error {
 	var moved []string
 	var left []error
 	for _, path := range files {
-		var marks gapMarks
 		raw, err := os.ReadFile(path)
 		if err == nil {
-			marks, err = read[filepath.Base(filepath.Dir(path))](raw)
-		}
-		if err == nil {
-			err = g.edit("automation:"+strings.TrimSuffix(filepath.Base(path), ".json"), func(raw json.RawMessage) (json.RawMessage, error) {
-				var saved savedAutomation
-				if len(raw) > 0 {
-					if err := json.Unmarshal(raw, &saved); err != nil {
-						return nil, err
-					}
-				}
-				saved.gapMarks = saved.with(marks)
-				return json.Marshal(saved)
-			})
+			err = g.markGaps("automation:"+strings.TrimSuffix(filepath.Base(path), ".json"), filepath.Base(filepath.Dir(path)), raw)
 		}
 		if err != nil {
 			left = append(left, leftAsIs(fmt.Errorf("%s: %w", path, err)))
@@ -54,16 +38,33 @@ func gapMarksInState(a *App, _ secrets.Store) error {
 		}
 		moved = append(moved, path)
 	}
-	if err := g.save(); err != nil {
-		return err
-	}
 	for _, path := range moved {
 		if err := os.Remove(path); err != nil {
 			left = append(left, err)
 		}
 	}
-	for folder := range read {
+	for _, folder := range []string{"dismissed", "backfilled"} {
 		_ = os.Remove(a.Layout.in(folder))
 	}
 	return errors.Join(left...)
+}
+
+func (g *graph) markGaps(key, field string, marks json.RawMessage) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	entry := map[string]json.RawMessage{}
+	if raw := g.saved[key]; len(raw) > 0 {
+		if err := json.Unmarshal(raw, &entry); err != nil {
+			return err
+		}
+	}
+	entry[field] = marks
+	raw, err := json.Marshal(entry)
+	if err == nil {
+		if g.saved == nil {
+			g.saved = atomicfile.States{}
+		}
+		g.saved[key] = raw
+	}
+	return err
 }

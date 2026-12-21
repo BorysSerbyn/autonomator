@@ -21,6 +21,22 @@ function Backend-Chosen([string]$cli) {
     return (Native { & $cli settings get llm.backend --json }) -match '"isDefault":\s*false'
 }
 
+function Daemon-Up([string]$cli) {
+    Native { & $cli setup --json } | Out-Null
+    return $LASTEXITCODE -eq 0
+}
+
+function With-Daemon([string]$cli, [scriptblock]$work) {
+    $daemon = $null
+    if (-not (Daemon-Up $cli)) {
+        $daemon = Start-Process -FilePath $cli -ArgumentList 'daemon' -PassThru -WindowStyle Hidden
+        for ($i = 0; $i -lt 50 -and -not (Daemon-Up $cli); $i++) { Start-Sleep -Milliseconds 200 }
+    }
+    try { & $work } finally {
+        if ($daemon) { Stop-Process -Id $daemon.Id -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 function Latest-Tag {
     if (-not $PUBLIC) {
         if (-not (Have gh)) { Die "$REPO's releases are private: install the GitHub CLI (gh) and sign in" }
@@ -126,17 +142,18 @@ function Main([string[]]$argv) {
     $cli = Join-Path $bin "$COMMAND.exe"
     if (-not (($env:Path -split ';') -contains $bin)) { $env:Path = "$env:Path;$bin" }
     $interactive = -not $yes -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected
-    $steps = "model backend, sign-ins, trusting what's installed"
-    if ($interactive -and -not (Backend-Chosen $cli)) {
-        & $cli setup --backend
-        & $cli templates install
-        $steps = "sign-ins, trusting what's installed"
-    }
-    if ($interactive) {
+    $next = "Next: ``$COMMAND setup`` sets up the model backend, sign-ins and what's installed (``$COMMAND setup --json`` lists what's left)."
+    if (-not $interactive) { Say $next; return }
+    With-Daemon $cli {
+        $steps = "model backend, sign-ins, trusting what's installed"
+        if (-not (Backend-Chosen $cli)) {
+            & $cli setup --backend
+            & $cli templates install
+            $steps = "sign-ins, trusting what's installed"
+        }
         $answer = Read-Host "Set it up now ($steps)? [Y/n]"
-        if ($answer -notmatch '^(n|no)$') { & $cli setup; return }
+        if ($answer -notmatch '^(n|no)$') { & $cli setup } else { Say $next }
     }
-    Say "Next: ``$COMMAND setup`` sets up the model backend, sign-ins and what's installed (``$COMMAND setup --json`` lists what's left)."
 }
 
 try {

@@ -1,0 +1,3 @@
+keep: a node joining the graph takes its facts from their backup, state.json
+migrate*.go: a migration converts what was saved once, as the daemon starts
+graph.hold*: what the app holds whatever is installed; the holding mutation applies it through alwaysHeld, a list the wiring sets, which this check cannot follow into

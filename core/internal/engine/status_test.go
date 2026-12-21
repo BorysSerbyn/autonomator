@@ -15,7 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reactors"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -32,7 +32,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 		t.Helper()
 		b := a.reloaded(t)
 		whole, _ := b.graph.tops()
-		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return statustree.Key(p.On.(statustree.Node)) != "app:cal-app" })
+		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return (p.On.(statustree.Node)).Key() != "app:cal-app" })
 	}
 	top := func(n statustree.Node) statustree.Node { return n }
 	hook := func(name string) func(statustree.Node) statustree.Node {
@@ -50,7 +50,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	}
 
 	for _, name := range []string{"brief", "digest"} {
-		x, _ := a.Runnable(name)
+		x, _ := a.InstalledAutomation(name)
 		if err := a.SetEnabled(x, false); err != nil {
 			t.Fatal(err)
 		}
@@ -63,13 +63,13 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 	}
 }
 
-func TestAGathererThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
+func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	store := &failingSecrets{Store: secrets.NewMemory()}
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, store)
+	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
+	withGraph(a)
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
 	setEnabled(t, a, "backup", true)
 	store.failing = true
@@ -157,10 +157,10 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	if slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "cal can't be reached") }) {
 		t.Fatalf("a paused automation passed its plugin's problem up: %+v", s.Reasons)
 	}
-	out := &toldOutside{}
-	reactors.Notifying(reactors.Memory{}, s, out)
-	if len(out.told) > 0 {
-		t.Fatalf("told %q, which the status doesn't show", out.told)
+	for _, n := range reporters.Told(s) {
+		if n.Problem != "" {
+			t.Fatalf("told %q, which the status doesn't show", n.Title)
+		}
 	}
 }
 
@@ -169,7 +169,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	writeUntrusted(t, a, "notes", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
 	setEnabled(t, a, "notes", false)
 	now := time.Now()
-	record(a, occurrence.At("notes", occurrence.Manual, now), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed, Reason: "fell over"})
+	recordRun(a, occurrence.At("notes", occurrence.Manual, now), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed, Reason: "fell over"})
 	s := judgedStatus(t, a, now)
 	e := s.Entry("notes")
 	if e.Health != runstatus.HealthError || !strings.HasPrefix(e.Summary, "notes isn't trusted") {
@@ -179,16 +179,16 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	trusting := func(rs []runstatus.Reason) bool {
 		return slices.ContainsFunc(rs, func(r runstatus.Reason) bool { return r.Setup && r.Target == review })
 	}
-	setup := ok(a.Setup())(t)
+	setup := ok(setupOf(a.graph))(t)
 	if !trusting(s.Reasons) || !trusting(e.Problems) || !slices.ContainsFunc(setup, func(p SetupProblem) bool { return p.Target == review }) {
 		t.Fatalf("its trust doesn't open its review: %+v, %+v, %+v", s.Reasons, e.Problems, setup)
 	}
 }
 
 func gather(g *graph, what string) {
-	for _, h := range g.gatheringHooks() {
-		if h.Name == "check "+what {
-			h.run(context.Background(), g.current(), dispatch.Due{}, func(run runstatus.Run) { h.last.Store(&run) })
+	for _, n := range installed[*Sensor](g) {
+		if n.Name() == "check "+what {
+			_ = g.runOwn(context.Background(), n, n.hook, dispatch.Due{})
 		}
 	}
 }
@@ -196,7 +196,7 @@ func gather(g *graph, what string) {
 func gatheringGraph() *graph {
 	g := newGraph()
 	g.hold(&appNode{})
-	return g.gathering(Layout{}, func() error { return nil }, func() <-chan struct{} { return nil })
+	return g.sensing(Layout{}, func() <-chan struct{} { return nil })
 }
 
 func TestOnlyATickMovesValidUntil(t *testing.T) {
@@ -223,9 +223,6 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	}
 	ticked := func(at time.Time) {
 		tick(t, a, job{Name: "backup", Schedule: "0 * * * *", Enabled: true}, at)
-		if err := readClock(context.Background(), a); err != nil {
-			t.Fatal(err)
-		}
 	}
 	ticked(now.Add(-time.Minute))
 	if didnt() {
@@ -234,5 +231,36 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	ticked(now.Add(-3 * time.Hour))
 	if !didnt() {
 		t.Fatal("not red once the clock stopped past its time")
+	}
+}
+
+func TestAnAutomationsDefinitionIsWorkedOutOnceUntilAFileChanges(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "brief", "schedule: \"0 9 * * *\"\n")
+	g := loaded(a)
+	n := installed[*automation](g)[0]
+	first := n.def()
+	if first != n.def() {
+		t.Fatal("an automation's definition was worked out twice with no file changed")
+	}
+	a.files.Drop(a.Layout.Config())
+	if first == n.def() {
+		t.Fatal("a changed config kept the definition worked out from it")
+	}
+}
+
+func TestOneJudgementGivesTheWholeStatusInEveryDetail(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "brief", "schedule: \"0 9 * * *\"\n")
+	g := loaded(a)
+	j := newJudging(g, nil)
+	problems := ok(j.judge())(t)
+	all := ok(j.view(StatusQuery{Detail: runstatus.DetailAll}, problems))(t)
+	fresh := ok(g.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll}))(t)
+	if len(all.Nodes) == 0 || len(all.Nodes) != len(fresh.Nodes) || all.ValidUntil != nil {
+		t.Fatalf("the judged status in all detail: %d nodes, valid until %v; asked afresh, %d nodes", len(all.Nodes), all.ValidUntil, len(fresh.Nodes))
+	}
+	if problems.Nodes != nil || len(problems.Entries) != len(all.Entries) || problems.ValidUntil == nil {
+		t.Fatalf("the judged status's problems: %+v", problems)
 	}
 }

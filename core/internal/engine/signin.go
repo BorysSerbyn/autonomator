@@ -19,12 +19,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (a *App) Forget(name string, all bool) error {
+func (a *App) Forgetting() func(name string, all bool) error {
 	signIns := a.SignIns()
-	if x, ok := signIns.Find(name); ok {
-		return signIns.Forget(x, all)
+	return func(name string, all bool) error {
+		if x, ok := signIns.Find(name); ok {
+			return signIns.Forget(x, all)
+		}
+		return nil
 	}
-	return nil
 }
 
 func (a *App) secretEnv(secretPrefix, name string, secrets []programs.Secret, vars map[string]string) error {
@@ -51,8 +53,12 @@ func (s *SignIn) Name() string           { return s.name }
 func (*SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 func (*SignIn) Below() []statustree.Node { return nil }
 
+func (*SignIn) called() string             { return "sign-in" }
 func (*SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
-func (*SignIn) Kind() runstatus.Kind       { return runstatus.KindSignIn }
+
+const signInKey = "sign-in:"
+
+func (s *SignIn) Key() string { return signInKey + s.Name() }
 func (s *SignIn) describe(_ *App, r *DependencyFacts) {
 	v := s.view(dependents{})
 	r.SignIn = &v
@@ -64,7 +70,7 @@ type signInReading struct {
 	state  signin.State
 }
 
-func readSignIn(_ context.Context, a *App, o *SignIn) error {
+func readSignIn(_ context.Context, a *App, o *SignIn, _ bool) (Mutation, error) {
 	set := a.SignIns()
 	x, found := set.Find(o.name)
 	st := signin.State{SignedIn: true}
@@ -78,11 +84,11 @@ func readSignIn(_ context.Context, a *App, o *SignIn) error {
 			st.SignedIn = true
 		}
 	}
-	o.state.Store(&signInReading{signIn: x, found: found, state: st})
+	read := foundOn(o, &o.state, signInReading{signIn: x, found: found, state: st})
 	if st.Problem != "" {
-		return errors.New(st.Problem)
+		return read, errors.New(st.Problem)
 	}
-	return nil
+	return read, nil
 }
 
 func (s *SignIn) Problems() []problem.Problem {
@@ -92,8 +98,8 @@ func (s *SignIn) Problems() []problem.Problem {
 	return nil
 }
 
-func (g *graph) holdSignIns() {
-	for _, x := range g.current().SignIns().List {
+func (g *graph) holdSignIns(definitions) {
+	for _, x := range g.app.SignIns().List {
 		g.hold(&SignIn{name: x.Name})
 	}
 }
@@ -123,7 +129,7 @@ func (a *App) SignInViews() ([]SignInFacts, error) {
 }
 
 func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
-	set, users := g.current().SignIns(), g.dependents()
+	set, users := g.app.SignIns(), g.dependents()
 	out := []SignInFacts{}
 	for _, x := range set.List {
 		s := g.signIn(x.Name)

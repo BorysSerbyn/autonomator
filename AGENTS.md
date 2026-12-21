@@ -3,7 +3,7 @@
 Follow this when someone asks you to install autonomator for them. (Working on the code instead? See `docs/Guides/Developing.md`.)
 
 ## What the app does
-Autonomator runs **routines**: prompt files that a model (Claude, through Claude Code or Anthropic's API; or, experimental and untested, a model on their own server such as Ollama, or OpenAI's through the Codex CLI) runs in the background, on a schedule or when something happens, with tools from **plugins** (MCP servers: `notify`, which ships with the app, plus any MCP server they add). Out of the box it does nothing: anything a prompt plus tools can do, a routine can do. Around that it has:
+Autonomator runs **routines**: prompt files that a model (Claude, through Claude Code or Anthropic's API; or, experimental and untested, a model on their own server such as Ollama, or OpenAI's through the Codex CLI) runs in the background, on a schedule or when something happens, with tools from **plugins** (any MCP server they add) and the app's own `notify_me`. Out of the box it does nothing: anything a prompt plus tools can do, a routine can do. Around that it has:
 - **routines:** create, edit, run now or as a dry run (nothing posted), pause, stop, delete; schedules in plain words; run history with every tool call, output and cost;
 - **plugins:** add any MCP server (remote, local, or a folder they wrote), try it before it's installed, sign in;
 - **settings:** app-wide and per routine (schedule, model, effort, timeout, working folder, which tools it may use, ...);

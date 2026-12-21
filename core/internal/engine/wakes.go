@@ -6,15 +6,18 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-const wakesEvery = time.Second
+const (
+	WakeSettle       = 15 * time.Second
+	wakesEvery       = time.Second
+	watchingForWakes = "watch for wakes"
+)
 
 func watchingWakes() streams.Run {
-	return ownStream("watch for wakes", func(ctx context.Context, _ string, w io.Writer) error {
+	return ownStream(watchingForWakes, func(ctx context.Context, _ string, w io.Writer) error {
 		events := streams.NewEmitter(w)
 		return sysenv.Wakes(ctx, wakesEvery, func(asleep time.Duration) error {
 			return events.Emit("woke", map[string]string{"asleep": asleep.Round(time.Second).String()})
@@ -22,16 +25,31 @@ func watchingWakes() streams.Run {
 	})
 }
 
-type wakeHeard struct{}
-
-func (wakeHeard) Run(_ context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
-	started := time.Now()
-	var err error
+func readWakes(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
+	var woke []Mutation
 	for _, ev := range d.Occurrence.Observed() {
 		logf("the computer woke up (asleep %v)", ev.Data["asleep"])
-		err = a.change(&wokeUp{At: ev.At})
+		woke = append(woke, &wokeUp{At: ev.At})
 	}
-	note(runOutcome(started, time.Now(), nil, err))
+	return woke, nil
 }
 
-func (wakeHeard) Missed(*App, dispatch.Due, time.Duration) {}
+type wokeUp struct{ At time.Time }
+
+func (c *wokeUp) apply(g *graph) (effect, error) {
+	g.changeStreamRead(watchingForWakes, func(s *streams.StreamState) { s.LastEventAt = &c.At })
+	return changed(g.streamNode(watchingForWakes)), nil
+}
+
+func (a *App) untilSettled(ctx context.Context, name string) bool {
+	woke := a.graph.streamRead(watchingForWakes).LastEventAt
+	if woke == nil {
+		return true
+	}
+	left := time.Until(woke.Add(WakeSettle))
+	if left <= 0 {
+		return true
+	}
+	logf("%s: waiting %s for the network, as the computer just woke", name, left.Round(time.Second))
+	return sysenv.Wait(ctx, left)
+}

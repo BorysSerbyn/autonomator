@@ -1,24 +1,28 @@
 package enginetest
 
 import (
+	"cmp"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/wire"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -28,7 +32,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var Secrets secrets.Store = secrets.NewMemory()
@@ -37,13 +40,12 @@ var AssetName = update.AssetName
 
 func init() { wire.Connect() }
 
-func Load(t *testing.T, cfg string, plugins ...pluginapi.Plugin) *engine.App {
+func Load(t testing.TB, cfg string) *engine.App {
 	t.Helper()
-	a, err := engine.Load(cfg, plugins, Secrets)
+	a, err := engine.Load(cfg, Secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
 	return a
 }
 
@@ -52,19 +54,21 @@ func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	if _, err := (settings.Store{Path: cfg, Extra: extra}).Set(key, value); err != nil {
 		t.Fatal(err)
 	}
-	if a, err := engine.Load(cfg, nil, Secrets); err == nil {
+	if a, err := engine.Load(cfg, Secrets); err == nil {
 		told(t, a)
 	}
 }
 
 type Backend struct {
+	As        string
+	Costs     []float64
 	Gates     map[string]chan struct{}
 	Jobs      chan<- llm.Job
 	SessionID string
 	KilledErr error
 }
 
-func (*Backend) Name() string { return "fake" }
+func (b *Backend) Name() string { return cmp.Or(b.As, "fake") }
 
 func (b *Backend) PicksSessionID() bool { return b.SessionID != "" }
 
@@ -90,6 +94,9 @@ func (b *Backend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		}
 	}
 	out := &llm.Output{Text: "ok"}
+	if len(b.Costs) > 0 {
+		out.CostUSD, b.Costs = b.Costs[0], b.Costs[1:]
+	}
 	if j.SaveSession {
 		out.SessionID = j.SessionID
 		if b.SessionID != "" {
@@ -100,21 +107,25 @@ func (b *Backend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 }
 
 func UseBackend(t *testing.T, r llm.Runner) {
-	UnreadablePlanUsage()
 	t.Cleanup(registry.ReplaceForTests(claudecode.Name, func(e llm.Env) llm.Backend {
 		return &testBackend{Backend: claudecode.New(e), runner: r}
 	}))
 }
 
-func UsePlanUsage(limits ...usage.Limit) {
+func UseAPI(t *testing.T, r llm.Runner) {
+	t.Cleanup(registry.ReplaceForTests(api.APIBackend, func(e llm.Env) llm.Backend {
+		return &testBackend{Backend: api.New(e), runner: r}
+	}))
+}
+
+func UsePlanUsage(t *testing.T, limits ...usage.Limit) {
 	planUsage = func() ([]usage.Limit, error) { return limits, nil }
+	t.Cleanup(func() { planUsage = noPlan })
 }
 
-func UnreadablePlanUsage() {
-	planUsage = func() ([]usage.Limit, error) { return nil, usage.Unreadable("no Claude plan in tests") }
-}
+func noPlan() ([]usage.Limit, error) { return nil, usage.Unreadable("no Claude plan in tests") }
 
-var planUsage func() ([]usage.Limit, error)
+var planUsage = noPlan
 
 type testBackend struct {
 	llm.Backend
@@ -139,14 +150,11 @@ func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, g
 	}
 	UseBackend(t, &Backend{Gates: gates})
 	a := Load(t, cfg)
+	if len(hooksByConcurrency) > 0 {
+		defer Daemon(t, cfg)()
+	}
 	for name := range hooksByConcurrency {
-		x, err := a.Runnable(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := a.Trust(x); err != nil {
-			t.Fatal(err)
-		}
+		trust(t, a, engine.Hooks, name)
 	}
 	return a
 }
@@ -159,27 +167,69 @@ func LastRun(a *engine.App, name string) *runstatus.Run {
 	return f.Ran(name).LastRun
 }
 
-func Record(t *testing.T, a *engine.App, name string, run runstatus.Run) {
+func SaveNotification(t testing.TB, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
 	t.Helper()
-	if err := a.Ran(name, run); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func CatchingUp(t *testing.T, a *engine.App, name string, c *runstatus.CatchingUp) {
-	t.Helper()
-	if err := a.CatchingUp(name, c); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func Notify(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
-	t.Helper()
-	n, err := a.Notify(n, at)
-	if err != nil {
-		t.Fatal(err)
-	}
+	savedWhileStopped(t, a, func() error {
+		inbox, err := archive.Open(a.Layout.Inbox(), archive.Keep[notifications.Notification]{})
+		if err == nil {
+			n, err = inbox.Append(notifications.New(n, at))
+		}
+		return err
+	})
 	return n
+}
+
+func SaveGap(t testing.TB, a *engine.App, name string, at time.Time) {
+	t.Helper()
+	savedWhileStopped(t, a, func() error {
+		log, err := gaps.Open(a.Layout.Gaps(name))
+		if err != nil {
+			return err
+		}
+		return log.Opened(gaps.Missed(at, occurrence.StoredClock))
+	})
+}
+
+func SaveRun(t testing.TB, a *engine.App, e history.Entry) string {
+	t.Helper()
+	savedWhileStopped(t, a, func() error {
+		runs, err := history.Runs(a.Layout.History(), e.Hook, archive.Keep[history.Entry]{})
+		if err == nil {
+			e, err = runs.Append(e)
+		}
+		return err
+	})
+	return e.ID
+}
+
+func StopDaemon(cfg string) {
+	if r, ok := running.Load(cfg); ok {
+		r.(*daemonRun).stop()
+	}
+}
+
+func Follow(t testing.TB, cfg string, f engine.Followed, notes ...notifications.Notification) {
+	t.Helper()
+	r, ok := running.Load(cfg)
+	if !ok {
+		t.Fatal("no daemon follows its remotes")
+	}
+	if err := r.(*daemonRun).app.ChangeFollowed(f, notes...); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func savedWhileStopped(t testing.TB, a *engine.App, save func() error) {
+	t.Helper()
+	cfg := a.Layout.Config()
+	was, ran := running.Load(cfg)
+	StopDaemon(cfg)
+	if err := save(); err != nil {
+		t.Fatal(err)
+	}
+	if ran {
+		RunDaemon(t, cfg, was.(*daemonRun).serve...)
+	}
 }
 
 func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {
@@ -212,33 +262,23 @@ func WritePrompt(t *testing.T, storeDir, name, src string) string {
 	return path
 }
 
-func Start(t *testing.T, a *engine.App, name string) chan error {
-	t.Helper()
-	return RunNamed(t, a, name, engine.RunOptions{})
-}
-
 func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bool) programs.Program {
 	t.Helper()
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, store.ProgramFile)
+	path := filepath.Join(src, automations.ProgramFile)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return *addFrom(t, a, name, path, trusted).Program
 }
 
-func RunNamed(t *testing.T, a *engine.App, name string, o engine.RunOptions) chan error {
-	t.Helper()
-	x, err := a.Runnable(name)
-	if err != nil {
-		t.Fatal(err)
-	}
+func RunByDaemon(a *engine.App, name string) chan error {
 	done := make(chan error, 1)
 	go func() {
-		_, err := a.Run(context.Background(), x, o)
+		_, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: name}, io.Discard)
 		done <- err
 	}()
 	return done
@@ -250,24 +290,21 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, store.StreamFile)
+	path := filepath.Join(src, streams.File)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, false)
-	if err != nil {
-		t.Fatal(err)
-	}
+	w := written(t, a.Layout.Streams(), name, path, streams.Parse, streams.Stage, streams.Write)
+	w.File = w.At(filepath.Join(a.Layout.Streams(), name, streams.File))
+	w.Executable = filepath.Join(a.Layout.Streams(), name, filepath.Base(w.Executable))
 	told(t, a)
 	if trusted {
-		if err := a.Trust(engine.StreamInstallation(w)); err != nil {
-			t.Fatal(err)
-		}
+		trust(t, a, engine.Streams, name)
 	}
 	return w
 }
 
-func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) hooks.Definition {
+func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) automations.Definition {
 	t.Helper()
 	src := t.TempDir()
 	if body != "" {
@@ -282,23 +319,49 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 	return addFrom(t, a, name, path, trusted)
 }
 
-func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) hooks.Definition {
+func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) automations.Definition {
 	t.Helper()
-	h, err := store.Automations{Dir: a.Layout.Automations()}.Add(name, path, false)
+	written(t, a.Layout.Automations(), name, path, automations.Parse, automations.Stage, automations.Write)
+	told(t, a)
+	if trusted {
+		trust(t, a, engine.Hooks, name)
+	}
+	h, err := automations.Read(automations.OnDisk, a.Layout.Automations(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	told(t, a)
-	if trusted {
-		x, err := a.Runnable(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := a.Trust(x); err != nil {
-			t.Fatal(err)
-		}
-	}
 	return h
+}
+
+func trust(t *testing.T, a *engine.App, s engine.Store, name string) {
+	t.Helper()
+	x, err := a.Installation(s, name)
+	if err == nil {
+		err = a.Trust(x)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func written[D any](t *testing.T, dir, name, path string, parse func(name, path, source string) (D, error), stage func(dir string, d D) (string, error), write func(dir string, d D, staged string) error) D {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := parse(name, path, string(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged, err := stage(dir, d)
+	if err == nil {
+		err = write(dir, d, staged)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
 
 func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
@@ -313,9 +376,7 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (store.Automations{Dir: a.Layout.Automations()}).Add(name, path, true); err != nil {
-		t.Fatal(err)
-	}
+	written(t, a.Layout.Automations(), name, path, automations.Parse, automations.Stage, automations.Write)
 	told(t, a)
 }
 
@@ -325,13 +386,11 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(src, store.StreamFile)
+	path := filepath.Join(src, streams.File)
 	if err := os.WriteFile(path, []byte(desc), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.StreamsIn(a.Layout.Streams()).Add(name, path, true); err != nil {
-		t.Fatal(err)
-	}
+	written(t, a.Layout.Streams(), name, path, streams.Parse, streams.Stage, streams.Write)
 	told(t, a)
 }
 
@@ -342,37 +401,53 @@ func told(t *testing.T, a *engine.App) {
 	}
 }
 
-func TurnOn(t *testing.T, a *engine.App, name, schedule string, since time.Time) {
+func Daemon(t testing.TB, cfg string) (stop func()) {
 	t.Helper()
-	c := &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: &dispatch.Dispatcher{Run: func(context.Context, dispatch.Due) {}, Missed: func(dispatch.Due, time.Duration) {}}}
-	h := clock.Hook{Name: name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(schedule)}, On: true, Keep: 14 * 24 * time.Hour}
-	if err := c.Tick(context.Background(), []clock.Hook{h}, since); err != nil {
-		t.Fatal(err)
-	}
+	return RunDaemon(t, cfg)
 }
 
-func Daemon(t *testing.T, cfg string, plugins ...pluginapi.Plugin) (stop func()) {
-	t.Helper()
-	return RunDaemon(t, Load(t, cfg, plugins...))
+type daemonRun struct {
+	app   *engine.App
+	stop  func()
+	serve []engine.ServeMCP
 }
 
-func RunDaemon(t *testing.T, a *engine.App, beside ...engine.Beside) (stop func()) {
+var running sync.Map
+
+func RunDaemon(t testing.TB, cfg string, serve ...engine.ServeMCP) (stop func()) {
 	t.Helper()
+	StopDaemon(cfg)
+	a, asking := Load(t, cfg), Load(t, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- a.Daemon(ctx, beside...) }()
+	graphed := make(chan struct{})
+	go func() {
+		done <- a.Daemon(ctx, append(slices.Clone(serve), func(context.Context) (func(), error) {
+			close(graphed)
+			return func() {}, nil
+		})...)
+	}()
+	run := &daemonRun{app: a, serve: serve}
 	var once sync.Once
-	stop = func() {
+	run.stop = func() {
 		once.Do(func() {
+			running.CompareAndDelete(cfg, run)
 			cancel()
 			if err := <-done; err != nil {
 				t.Error(err)
 			}
 		})
 	}
-	t.Cleanup(stop)
+	running.Store(cfg, run)
+	t.Cleanup(run.stop)
+	select {
+	case <-graphed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the daemon never started")
+	}
+	stop = func() { StopDaemon(cfg) }
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if s, err := a.Status(ctx, engine.StatusQuery{}); err == nil && s.ValidUntil != nil {
+		if s, err := asking.Status(ctx, engine.StatusQuery{}); err == nil && s.ValidUntil != nil {
 			return stop
 		}
 	}

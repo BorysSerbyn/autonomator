@@ -21,21 +21,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type Plugin struct {
 	name  string
-	state atomic.Pointer[pluginState]
+	g     *graph
 	reach atomic.Pointer[pluginReach]
-	links
 	met
 }
 
-func (p *Plugin) Name() string           { return p.name }
-func (*Plugin) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (p *Plugin) Named() said.Text       { return said.T("its plugin " + p.name) }
+func (p *Plugin) joined(g *graph) { p.g = g }
+
+func (p *Plugin) Name() string     { return p.name }
+func (p *Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
 
 type pluginState struct {
 	installed, strict bool
@@ -44,6 +43,7 @@ type pluginState struct {
 
 type pluginReach struct {
 	spec        string
+	builtAt     string
 	unreachable string
 	signIn      bool
 	listed      bool
@@ -58,9 +58,21 @@ type pluginReach struct {
 
 const reachedKept = 5 * time.Minute
 
+func (p *Plugin) found() (plugins.Plugin, bool) {
+	if p.g == nil {
+		return plugins.Plugin{}, false
+	}
+	return p.g.app.Plugins.Find(p.name)
+}
+
+func (p *Plugin) state() pluginState {
+	found, ok := p.found()
+	return pluginState{installed: ok, strict: ok && p.g.app.Plugins.Managed(found.Spec), spec: specOf(found)}
+}
+
 func (p *Plugin) reading() *pluginReach {
-	r, s := p.reach.Load(), p.state.Load()
-	if r == nil || s == nil || r.spec != s.spec {
+	r := p.reach.Load()
+	if r == nil || r.spec != p.state().spec {
 		return nil
 	}
 	return r
@@ -68,14 +80,16 @@ func (p *Plugin) reading() *pluginReach {
 
 func reachKept(o *Plugin) bool {
 	r := o.reading()
-	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept
+	found, _ := o.found()
+	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept && r.builtAt == builtAt(found)
 }
 
-func reachPlugin(ctx context.Context, a *App, o *Plugin) error {
-	s := o.state.Load()
-	if s == nil || !s.installed || !appsRunning(a, o.name) {
-		return nil
+func reachPlugin(ctx context.Context, a *App, o *Plugin, scheduled bool) (Mutation, error) {
+	s := o.state()
+	if !s.installed || scheduled && reachKept(o) {
+		return nil, nil
 	}
+	found, _ := o.found()
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)
 	defer cancel()
 	var list *sdk.ListToolsResult
@@ -84,7 +98,7 @@ func reachPlugin(ctx context.Context, a *App, o *Plugin) error {
 		list, err = session.ListTools(ctx, nil)
 		_ = session.Close()
 	}
-	r := &pluginReach{spec: s.spec, at: time.Now()}
+	r := &pluginReach{spec: s.spec, builtAt: builtAt(found), at: time.Now()}
 	var reauth *mcp.NeedsReauthError
 	switch {
 	case ctx.Err() != nil:
@@ -92,8 +106,7 @@ func reachPlugin(ctx context.Context, a *App, o *Plugin) error {
 			*r = *last
 		}
 		r.couldnt, r.couldntAt = fmt.Sprintf("it didn't answer within %s", plugins.TrialTimeout), time.Now()
-		o.reach.Store(r)
-		return errors.New(r.couldnt)
+		return foundOn(o, &o.reach, *r), errors.New(r.couldnt)
 	case err == nil:
 		r.listed, r.offered = true, list.Tools
 		r.tools, r.broken, r.warnings = plugins.Judge(list.Tools, s.strict)
@@ -102,48 +115,41 @@ func reachPlugin(ctx context.Context, a *App, o *Plugin) error {
 	default:
 		r.unreachable = words.Clip(err.Error(), words.LineCap)
 	}
-	o.reach.Store(r)
-	return nil
-}
-
-func appsRunning(a *App, plugin string) bool {
-	return !slices.ContainsFunc(pluginApps(a, plugin), func(app string) bool {
-		return len(a.heldBy(app)) > 0 || !a.ExternalAppRunning(app)
-	})
-}
-
-func pluginApps(a *App, plugin string) []string {
-	found, _ := a.Plugins.Find(plugin)
-	var out []string
-	for _, d := range found.Dependencies {
-		if d.App != "" && len(d.Tools) == 0 && !d.TurnedOff {
-			out = append(out, d.App)
-		}
-	}
-	return out
+	return foundOn(o, &o.reach, *r), nil
 }
 
 func specOf(found plugins.Plugin) string {
-	b, _ := json.Marshal(found.External)
-	if spec := found.External; spec != nil && spec.Dir != "" {
-		if info, err := os.Stat(spec.Dir); err == nil {
-			b = append(b, info.ModTime().String()...)
-		}
-	}
+	b, _ := json.Marshal(found.Spec)
 	return string(b)
 }
 
-func (p *Plugin) define(g *graph) {
-	a := g.current()
-	found, ok := a.Plugins.Find(p.name)
-	ds := declared(found.Dependencies, func(tools []string) bool { return len(tools) == 0 })
-	ds.Add(&SignIn{name: p.name}, false)
-	p.link(g.nodes(ds))
-	p.state.Store(&pluginState{installed: ok, strict: found.External != nil && a.Plugins.Managed(*found.External), spec: specOf(found)})
+func builtAt(found plugins.Plugin) string {
+	if dir := found.Spec.Dir; dir != "" {
+		if info, err := os.Stat(dir); err == nil {
+			return info.ModTime().String()
+		}
+	}
+	return ""
 }
 
+func (p *Plugin) needs() Dependencies {
+	found, _ := p.found()
+	ds := permissionsNeeded(found.Permissions)
+	ds.Add(&SignIn{name: p.name}, false)
+	return ds
+}
+
+func (p *Plugin) edges() []edge {
+	if p.g == nil {
+		return nil
+	}
+	return p.g.lookup(p.needs())
+}
+
+func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
+
 func (p *Plugin) Problems() []problem.Problem {
-	if s := p.state.Load(); s != nil && !s.installed {
+	if !p.state().installed {
 		return []problem.Problem{{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error, Blocks: true}}
 	}
 	r := p.reading()
@@ -157,60 +163,48 @@ func (p *Plugin) Problems() []problem.Problem {
 	return nil
 }
 
+func (*Plugin) called() string             { return "plugin" }
 func (*Plugin) outcome() runstatus.Outcome { return "" }
-func (*Plugin) Kind() runstatus.Kind       { return runstatus.KindPlugin }
+
+const pluginKey = "plugin:"
+
+func (p *Plugin) Key() string { return pluginKey + p.Name() }
 func (p *Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
 	v.Dependencies = nil
 	r.Plugin = &v
 }
 
-func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dependencies {
+func permissionsNeeded(names []string) Dependencies {
 	var ds Dependencies
-	for _, d := range list {
-		if !needed(d.Tools) {
-			continue
-		}
-		switch {
-		case d.Permission != "":
-			ds.Add(newPermission(d.Permission), false)
-		case d.Server != "":
-			ds.Add(&Plugin{name: d.Server}, false)
-		default:
-			ds.Add(newExternalApp(d.App), d.TurnedOff)
-		}
+	for _, name := range names {
+		ds.Add(&Permission{id: name}, false)
 	}
 	return ds
 }
 
-func pluginDependencies(a *App, r prompts.Prompt) Dependencies {
+func promptDependencies(r prompts.Prompt) Dependencies {
 	var ds Dependencies
 	for _, s := range r.Servers {
 		ds.Add(&Plugin{name: s}, false)
-		found, _ := a.Plugins.Find(s)
-		ds = append(ds, declared(found.Dependencies, func(tools []string) bool {
-			return slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(r.Tools, t) })
-		})...)
 	}
-	return ds
+	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 
-func PluginViewOf(p pluginapi.Plugin) PluginFacts {
-	v := PluginFacts{Name: p.Name, Description: p.Description}
-	switch spec := p.External; {
-	case spec != nil && config.Remote(*spec):
-		v.Kind, v.Endpoint = "remote", spec.URL
-	case spec != nil:
-		v.Kind, v.Endpoint = "local", spec.Command
-	case p.InProcess != nil:
-		v.Kind = "in-process"
+func PluginViewOf(p plugins.Plugin) PluginFacts {
+	v := PluginFacts{Name: p.Name, Description: p.Spec.Description}
+	switch {
+	case config.Remote(p.Spec):
+		v.Kind, v.Endpoint = "remote", p.Spec.URL
+	case p.Spec.Command != "":
+		v.Kind, v.Endpoint = "local", p.Spec.Command
 	}
 	return v
 }
 
 func (p *Plugin) view(a *App, users dependents) PluginFacts {
 	found, _ := a.Plugins.Find(p.name)
-	v := PluginViewOf(found.Plugin)
+	v := PluginViewOf(found)
 	v.Name, v.AccountOf, v.Dependents, v.Problems = p.name, found.AccountOf, users.on(p), problem.Reasons(statustree.ProblemsBelow(p))
 	if r := p.reading(); r != nil {
 		v.Tools, v.Warnings = r.tools, r.warnings
@@ -219,18 +213,16 @@ func (p *Plugin) view(a *App, users dependents) PluginFacts {
 	return v
 }
 
-func (p *Plugin) checked(a *App, since time.Time, unopened error) PluginChecked {
+func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	c := PluginChecked{PluginFacts: p.view(a, dependents{})}
 	r, own := p.reading(), p.Problems()
-	switch s := p.state.Load(); {
-	case s != nil && !s.installed:
+	switch {
+	case !p.state().installed:
 		c.Problem = own[0].What
 	case r != nil && !r.couldntAt.Before(since):
 		c.Problem = said.T("its tools couldn't be read: " + r.couldnt)
-	case unopened != nil:
-		c.Problem = said.T("its tools weren't read: ", said.TextOf(unopened))
 	case r == nil || r.at.Before(since):
-		c.Problem = said.T("its tools weren't read: the apps it needs aren't running")
+		c.Problem = said.T("its tools weren't read")
 	case len(own) > 0:
 		c.Problem = own[0].What
 	case r.signIn:
@@ -239,9 +231,9 @@ func (p *Plugin) checked(a *App, since time.Time, unopened error) PluginChecked 
 	return c
 }
 
-func (g *graph) holdPlugins() {
-	for _, p := range g.current().Plugins.List {
-		g.hold(&Plugin{name: p.Name})
+func (g *graph) holdPlugins(d definitions) {
+	for _, p := range d.plugins {
+		g.nodes(g.hold(&Plugin{name: p.Name}).(*Plugin).needs())
 	}
 }
 
@@ -252,8 +244,8 @@ func (a *App) PluginViews(names ...string) ([]PluginFacts, error) {
 }
 
 func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.current()
-	list := slices.SortedFunc(slices.Values(a.Plugins.List), func(x, y plugins.Plugin) int { return strings.Compare(x.Name, y.Name) })
+	a := g.app
+	list := a.plugins()
 	users := g.dependents()
 	out := []PluginFacts{}
 	for _, p := range list {
@@ -264,5 +256,3 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 	}
 	return out, nil
 }
-
-func needsApps(a *App, plugin string) bool { return len(pluginApps(a, plugin)) > 0 }

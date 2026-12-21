@@ -223,7 +223,6 @@ type HookView struct {
 	Batch         bool            `json:"batch,omitempty"`
 	Tools         []string        `json:"tools"`
 	BuiltinTools  []string        `json:"builtinTools"`
-	Plugins       map[string]any  `json:"plugins,omitempty"`
 	Model         string          `json:"model,omitempty"`
 	Schedule      string          `json:"schedule,omitempty"`
 	ScheduleText  string          `json:"scheduleText,omitempty"`
@@ -507,6 +506,8 @@ type RunRecord struct {
 	Program       *ProgramExecution `json:"program,omitempty"`
 	Events        []Event           `json:"events,omitempty"`
 	EventsNotKept int               `json:"eventsNotKept,omitempty"`
+	Unpriced      string            `json:"unpriced,omitempty"`
+	Counted       bool              `json:"counted,omitempty"`
 }
 
 type RunStatus struct {
@@ -523,6 +524,7 @@ type RunStatus struct {
 	Reasons                 []RunStatusReason `json:"reasons,omitempty"`
 	Remotes                 []RunStatusRemote `json:"remotes,omitempty"`
 	Nodes                   []RunStatusNode   `json:"nodes,omitempty"`
+	Updated                 *RunStatusUpdated `json:"updated,omitempty"`
 	Graph                   *RunStatusGraph   `json:"graph,omitempty"`
 }
 
@@ -532,6 +534,11 @@ type RunStatusCatchingUp struct {
 	Failed    int       `json:"failed"`
 	Left      int       `json:"left"`
 	Text      string    `json:"text,omitempty"`
+}
+
+type RunStatusCaughtUp struct {
+	RunStatusCatchingUp
+	Stopped bool `json:"stopped,omitempty"`
 }
 
 type RunStatusDrawn struct {
@@ -596,7 +603,6 @@ type RunStatusLegendKind struct {
 
 type RunStatusNode struct {
 	Key      string            `json:"key"`
-	Kind     string            `json:"kind"`
 	Name     string            `json:"name"`
 	Health   string            `json:"health"`
 	Held     bool              `json:"held,omitempty"`
@@ -618,6 +624,7 @@ type RunStatusRan struct {
 	Gaps       int                  `json:"gaps,omitempty"`
 	OldestGap  *RunStatusGap        `json:"oldestGap,omitempty"`
 	CatchingUp *RunStatusCatchingUp `json:"catchingUp,omitempty"`
+	CaughtUp   *RunStatusCaughtUp   `json:"caughtUp,omitempty"`
 }
 
 type RunStatusReason struct {
@@ -680,6 +687,13 @@ type RunStatusTarget struct {
 	Stream  string `json:"stream,omitempty"`
 	Remote  string `json:"remote,omitempty"`
 	Review  bool   `json:"review,omitempty"`
+}
+
+type RunStatusUpdated struct {
+	Tag       string    `json:"tag"`
+	At        time.Time `json:"at"`
+	Automatic bool      `json:"automatic,omitempty"`
+	Text      string    `json:"text"`
 }
 
 type RunSummary struct {

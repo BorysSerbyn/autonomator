@@ -6,7 +6,7 @@ A plugin is any MCP server: one that exists, or one you write. How to add one is
 autono guide plugins
 ```
 
-It covers the three ways `autono plugins add <name>` adds a server (`--url`, `--command`, `--dir`), a minimal plugin folder with its `plugin.yaml`, the permissions a server can declare, the annotation and secret rules, and the commands to check it. `plugins add --help` lists every flag. `autono plugins remove <name>` takes a server out again and forgets its credentials. `autono plugins add <name> --account-of <plugin>` adds a second account of a plugin, signed in with its own credentials (`auth login <name>`). Names are lowercase letters, digits and dashes; `notify` is taken by the plugin the app ships with.
+It covers the three ways `autono plugins add <name>` adds a server (`--url`, `--command`, `--dir`), a minimal plugin folder with its `plugin.yaml`, the permissions a server can declare, the annotation and secret rules, and the commands to check it. `plugins add --help` lists every flag. `autono plugins remove <name>` takes a server out again and forgets its credentials. `autono plugins add <name> --account-of <plugin>` adds a second account of a plugin, signed in with its own credentials (`auth login <name>`). Names are lowercase letters, digits and dashes.
 
 ## Plugin folders
 - The folder is copied into the app, so where it was written doesn't matter; the server runs from the copy, which is its working directory. `--replace` installs a new version (the old one stays if the new one fails its trial); `plugins remove` deletes the copy

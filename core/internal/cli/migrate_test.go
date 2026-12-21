@@ -4,9 +4,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
-	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -86,7 +84,11 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	if hook := cliJSON[views.HookView](t, cfg, "hooks", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !rowsCalled(hook.Dependencies, "stream")[0].Stream.Trusted {
 		t.Fatalf("the hook from before: %+v", hook)
 	}
-	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", "n1"); click.Action != "show-stream" || click.Stream != "cal" {
+	told := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list")
+	if len(told) != 1 {
+		t.Fatalf("the notifications from before: %+v", told)
+	}
+	if click := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", told[0].ID); click.Action != "show-stream" || click.Stream != "cal" {
 		t.Fatalf("a notification from before: %+v", click)
 	}
 	for key, want := range map[string]any{"llm.backend": "api", api.URLSetting: settings.OllamaURL, api.ModelSetting: "qwen3:8b",
@@ -105,7 +107,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s: %q, want %q", k, got, want)
 		}
 	}
-	for former, now := range map[string]string{"watchers": "streams/cal/stream.yaml", "watcher-data/cal/seen": "stream-data/cal/seen", "watcher-state.json": "stream-state.json"} {
+	for former, now := range map[string]string{"watchers": "streams/cal/stream.yaml", "watcher-data/cal/seen": "stream-data/cal/seen", "watcher-state.json": "state.json"} {
 		if _, err := os.Stat(filepath.Join(data, former)); err == nil {
 			t.Errorf("%s is still there", former)
 		}
@@ -113,7 +115,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s: %v", now, err)
 		}
 	}
-	for _, path := range []string{run, installs, red, filepath.Join(data, "trust.json"), filepath.Join(data, "stream-state.json"), cfg} {
+	for _, path := range []string{run, installs, red, filepath.Join(data, "trust.json"), filepath.Join(data, "state.json"), cfg} {
 		if b, _ := os.ReadFile(path); strings.Contains(string(b), "watcher") || strings.Contains(string(b), "claude-api") || strings.Contains(string(b), "llm.local") {
 			t.Errorf("%s still has former names:\n%s", path, b)
 		}
@@ -156,6 +158,8 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 		t.Helper()
 		must(t, os.Chtimes(put(path, body, 0o600), when, when))
 	}
+	at("streams/cal/stream.yaml", "executable: ./watch\nmode: live\nevents: {meeting.started: A meeting starts}\n", now)
+	must(t, os.WriteFile(filepath.Join(data, "streams/cal/watch"), []byte("#!/bin/sh\ntrue\n"), 0o700))
 	at("stream-data/cal/seen", "new", now)
 	at("watcher-data/cal/seen", "former", now)
 	at("watcher-data/mail/seen", "former", now)
@@ -167,7 +171,7 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 			t.Errorf("%s: %q, want %q", path, b, want)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(data, "stream-state.json")); !strings.Contains(string(b), "c-2") || strings.Contains(string(b), "watchers") {
+	if b, _ := os.ReadFile(filepath.Join(data, "state.json")); !strings.Contains(string(b), "c-2") || strings.Contains(string(b), "c-1") {
 		t.Errorf("the state saved last wasn't kept as it is now: %s", b)
 	}
 }
@@ -180,7 +184,9 @@ type settingOut struct {
 func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg, data := a.Layout.Config(), a.Layout.Data()
+	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", true)
+	enginetest.StopDaemon(cfg)
 	exited := func(cmd *exec.Cmd) chan error {
 		done := make(chan error, 1)
 		go func() {
@@ -208,34 +214,23 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 		return cmd, done
 	}
 	_, running := daemon(func(status string) bool { return !strings.Contains(status, "the daemon isn't running") })
-	snapshot := func(settling bool) map[string]string {
+	files := func() map[string]string {
 		out := map[string]string{}
 		must(t, filepath.WalkDir(data, func(path string, d os.DirEntry, err error) error {
 			if err != nil || !d.Type().IsRegular() || strings.HasSuffix(path, ".lock") {
 				return err
 			}
 			b, err := os.ReadFile(path)
-			if settling && errors.Is(err, fs.ErrNotExist) {
-				return nil
-			}
 			out[path] = string(b)
 			return err
 		}))
 		return out
 	}
-	files := func() map[string]string { return snapshot(false) }
-	for settled, deadline := snapshot(true), time.Now().Add(10*time.Second); ; {
-		time.Sleep(300 * time.Millisecond)
-		now := snapshot(true)
-		if maps.Equal(now, settled) || time.Now().After(deadline) {
-			break
-		}
-		settled = now
+	newer := map[string]string{a.Layout.Migrated(): "1000", a.Layout.MigrationLeft(): `{"999": ["a step this version doesn't have"]}`}
+	for path, text := range newer {
+		must(t, os.WriteFile(path, []byte(text), 0o600))
 	}
-	must(t, os.WriteFile(a.Layout.Migrated(), []byte("1000"), 0o600))
-	must(t, os.WriteFile(a.Layout.MigrationLeft(), []byte(`{"999": ["a step this version doesn't have"]}`), 0o600))
-	was := files()
-	_ = ok(loadTest(cfg, nil))(t).Changed()
+	_ = ok(loadTest(cfg))(t).Changed()
 	select {
 	case err := <-running:
 		if err == nil {
@@ -243,6 +238,12 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("the running daemon went on with data a newer version converted")
+	}
+	was := files()
+	for path, text := range newer {
+		if was[path] != text {
+			t.Fatalf("the running daemon changed %s to %q", path, was[path])
+		}
 	}
 	const refused = "✗ the data folder was converted by a newer version of Autonomator than this one"
 	refusing, done := daemon(func(status string) bool { return strings.Contains(status, refused) })

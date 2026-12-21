@@ -389,16 +389,12 @@ func iconSymbol(_ icon: String) -> String {
     case "clock": "clock"
     case "bolt": "bolt"
     case "wave": "waveform"
-    case "search": "magnifyingglass"
     case "gear": "gearshape"
-    case "eye": "eye"
     case "key": "key"
     case "plug": "powerplug"
     case "lock": "lock"
     case "window": "macwindow"
     case "server": "server.rack"
-    case "link": "link"
-    case "history": "clock.arrow.circlepath"
     default: "circle"
     }
 }

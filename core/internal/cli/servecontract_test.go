@@ -79,15 +79,13 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	src := "---\nautonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n---\nhi"
 	enginetest.WritePrompt(t, a.Layout.Automations(), "timesheet", src)
 	lastHoursGap(t, a, "timesheet")
-	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
-	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	started := time.Now().Add(-time.Minute)
 	finished := started.Add(time.Second)
-	if err := history.Save(a.Layout.History(), history.Entry{Run: runstatus.Run{Hook: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed."}}); err != nil {
-		t.Fatal(err)
-	}
+	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "timesheet", Origin: occurrence.Manual, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess}, Result: &llm.Result{Backend: "claude-code", Outcome: llm.OutcomeDone, Text: "Filed."}})
+	enginetest.Daemon(t, a.Layout.Config())
+	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
+	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
 	id := history.RunID("timesheet", started)
-	enginetest.Record(t, a, "timesheet", runstatus.Run{ID: id, StartedAt: started, FinishedAt: &finished, Outcome: runstatus.OutcomeSuccess})
 
 	message := contractSchema(t, contractFile(t, "serve-message.schema.json"))
 	request := contractSchema(t, contractFile(t, "serve-request.schema.json"))
@@ -127,7 +125,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		{"automations show", map[string]any{"automation": "open-meet"}},
 		{"streams show", map[string]any{"stream": "cal"}},
 		{"runs", map[string]any{"routine": "timesheet"}}, {"runs show", map[string]any{"id": id}},
-		{"status", map[string]any{"detail": "graph", "hide": []any{"stream"}, "show": []any{"gatherer"}}},
+		{"status", map[string]any{"detail": "graph", "hide": []any{"stream"}, "show": []any{"component"}}},
 	} {
 		validates(t, request, q.command+" request", serve.Request{ID: 1, Command: q.command, Args: q.args})
 		if q.args != nil {

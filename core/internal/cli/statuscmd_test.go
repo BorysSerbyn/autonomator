@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
@@ -14,6 +15,7 @@ import (
 func TestWithoutTheDaemonCommandsSaySoAndDoNothingElse(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.StopDaemon(cfg)
 	if out := mustCLI(t, cfg, "status"); !strings.Contains(out, "✗ the daemon isn't running") || strings.Count(out, "✗") != 1 {
 		t.Fatalf("status: %q", out)
 	}
@@ -27,7 +29,7 @@ func TestWithoutTheDaemonCommandsSaySoAndDoNothingElse(t *testing.T) {
 	for _, args := range [][]string{{"run", "backup", "--dry-run"}, {"automations", "delete", "backup"}} {
 		cliFails(t, cfg, "the daemon isn't running", args...)
 	}
-	if _, err := a.Runnable("backup"); err != nil {
+	if _, err := a.Installation(engine.Hooks, "backup"); err != nil {
 		t.Fatalf("deleted without the daemon: %v", err)
 	}
 }
@@ -35,9 +37,9 @@ func TestWithoutTheDaemonCommandsSaySoAndDoNothingElse(t *testing.T) {
 func TestStatusOfOneThingAtEachDetail(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
 	enginetest.AddProgram(t, a, "notes", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", false)
-	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "automations", "resume", "backup")
 	mustCLI(t, cfg, "automations", "resume", "notes")
 	whole := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all")
@@ -71,11 +73,11 @@ func onIcon(p runstatus.Point, n *runstatus.Drawn, size float64) bool {
 func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
-	enginetest.Daemon(t, cfg)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "gatherer", "--show", "reactor")
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "component", "--show", "kindless")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {
 		t.Fatalf("status --detail graph: %+v", s)
@@ -120,12 +122,12 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	if len(one.Nodes) != 1 || one.Nodes[0].Drawn.X != one.Graph.IconSize/2 || one.Graph.Width != one.Graph.IconSize {
 		t.Fatalf("a graph of one node: %+v", one)
 	}
-	if all := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); all.Graph != nil || all.Nodes[0].Drawn != nil || all.Nodes[0].Kind != "core" {
+	if all := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); all.Graph != nil || all.Nodes[0].Drawn != nil || all.Nodes[0].Key != "core" {
 		t.Fatalf("status --detail all is drawn: %+v", all)
 	}
 }
 
-func TestTheGraphHidesGatherersAndStatusReactorsUnlessAsked(t *testing.T) {
+func TestTheGraphHidesTheAppsOwnWorkUnlessAsked(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
@@ -139,8 +141,8 @@ func TestTheGraphHidesGatherersAndStatusReactorsUnlessAsked(t *testing.T) {
 			t.Fatalf("%s is drawn, though the legend says its kind is hidden", n.Key)
 		}
 	}
-	gatherer, reactor, permission, head := legend["Gatherer"], legend["Status reactor"], legend["Permission"], legend["Autonomator"]
-	if gatherer.Word != "gatherer" || gatherer.Shown || reactor.Word != "reactor" || reactor.Shown || permission.Word != "permission" || !permission.Shown ||
+	component, permission, head := legend["Component"], legend["Permission"], legend["Autonomator"]
+	if component.Word != "component" || component.Shown || legend["Sensor"].Word != "" || permission.Word != "permission" || !permission.Shown ||
 		head.Word != "" || !head.Shown {
 		t.Fatalf("the legend: %+v", s.Graph.Legend)
 	}

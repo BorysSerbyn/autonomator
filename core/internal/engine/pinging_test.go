@@ -14,18 +14,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func addPinged(t *testing.T, a *App, name, from string, trusted bool) *Automation {
+func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automationInstallation {
 	t.Helper()
-	if _, _, err := a.Add(context.Background(), store.Writers(), name, from, false); err != nil {
+	if _, _, err := a.Add(context.Background(), name, from, false); err != nil {
 		t.Fatal(err)
 	}
-	x := ok(a.Runnable(name))(t)
+	x := ok(a.InstalledAutomation(name))(t)
 	if trusted {
 		if err := a.Trust(x); err != nil {
 			t.Fatal(err)
@@ -35,17 +35,22 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *Automatio
 		t.Fatal(err)
 	}
 	told(t, a)
+	for range 2 {
+		if err := sensedNow(a, readPings); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return x
 }
 
-func pingURLOf(t *testing.T, a *App, x *Automation) string {
+func pingURLOf(t *testing.T, a *App, x *automationInstallation) string {
 	t.Helper()
 	return ok(a.ShownHook(x.Name()))(t).PingURL
 }
 
 func TestTheHealthCheckExampleRunsOnItsThreeEvents(t *testing.T) {
 	a := testApp(t)
-	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "health-check", store.ProgramFile), true)
+	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "health-check", automations.ProgramFile), true)
 	if url := pingURLOf(t, a, x); !strings.HasPrefix(url, "http://127.0.0.1:") || !strings.Contains(url, "/ping/") {
 		t.Fatalf("its URL: %q", url)
 	}
@@ -80,7 +85,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	}
 	src := t.TempDir()
 	writeExe(t, src, "act", "cat >> got.jsonl\n")
-	desc := filepath.Join(src, store.ProgramFile)
+	desc := filepath.Join(src, automations.ProgramFile)
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")
 	backup, other, untrusted := addPinged(t, a, "backup-check", desc, true), addPinged(t, a, "other-check", desc, true), addPinged(t, a, "edited-check", desc, false)
 	url := pingURLOf(t, a, backup)
@@ -133,10 +138,10 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	}
 	was := pingURLOf(t, a, other)
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: cal}\n")
-	if _, _, err := a.Add(context.Background(), store.Writers(), other.Name(), desc, true); err != nil {
+	if _, _, err := a.Add(context.Background(), other.Name(), desc, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Delete(store.Writers(), Hooks, other.Name()); err != nil {
+	if _, err := a.Delete(Hooks, other.Name()); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")
@@ -160,9 +165,7 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 		t.Helper()
 		ps := daemonPass(t, a)
 		ps.now = now
-		if err := p.tick(context.Background(), ps); err != nil {
-			t.Fatal(err)
-		}
+		p.tick(context.Background(), ps)
 		p.disp.Wait()
 	}
 	tick(at(18, 8, 0, 0))

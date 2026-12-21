@@ -1,7 +1,6 @@
 package plugins
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,7 +16,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
-
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -27,57 +25,43 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-type Run struct {
-	pluginapi.Run
-	Plugins map[string]any
-}
-
 type Plugin struct {
-	pluginapi.Plugin
-	AccountOf string
+	Name        string
+	AccountOf   string
+	Spec        mcp.ServerSpec
+	Permissions []string
 }
 
 type Set struct {
-	List       []Plugin
-	builtin    []pluginapi.Plugin
-	Secrets    secrets.Store
-	Client     *mcp.Client
-	Serve      func(p pluginapi.Plugin, run Run) (*sdk.Server, error)
-	OpenApps   func(ctx context.Context, plugin string) error
-	Config     string
-	Dir        string
-	ReadFolder func(dir string) (Manifest, error)
+	Listed  func() []Plugin
+	Secrets secrets.Store
+	Client  *mcp.Client
+	Config  string
+	Dir     string
+	Writes  func(write func() error) error
 }
 
-func New(cfg config.Config, builtin []pluginapi.Plugin, store secrets.Store, path, dir, lockDir string) (*Set, error) {
-	list, err := listOf(cfg, builtin)
-	return &Set{List: list, builtin: builtin, Secrets: store, Config: path, Dir: dir,
-		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir}}, err
-}
-
-func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]Plugin, error) {
-	var list []Plugin
-	for _, p := range builtin {
-		list = append(list, Plugin{Plugin: p})
+func (s *Set) write(w func() error) error {
+	if s.Writes == nil {
+		return w()
 	}
-	var errs []error
+	return s.Writes(w)
+}
+
+func New(store secrets.Store, path, dir, lockDir string) *Set {
+	return &Set{Secrets: store, Config: path, Dir: dir,
+		Client: &mcp.Client{Name: product.Command, Version: product.Version, Tokens: tokens{store}, LockDir: lockDir}}
+}
+
+func ListOf(cfg config.Config) ([]Plugin, error) {
+	var list []Plugin
 	for _, name := range slices.Sorted(maps.Keys(cfg.MCPServers)) {
 		srv := cfg.MCPServers[name]
-		spec := srv.ServerSpec
-		i := slices.IndexFunc(list, func(p Plugin) bool { return p.Name == name })
-		switch {
-		case i < 0:
-			list = append(list, Plugin{Plugin: pluginapi.Plugin{Name: name, Description: spec.Description, Dependencies: pluginapi.Permissions(srv.Permissions), External: &spec}})
-		case list[i].InProcess != nil:
-			errs = append(errs, fmt.Errorf("config mcpServers.%s clashes with the in-process %s plugin; use another name", name, name))
-		default:
-			list[i].External, list[i].Dependencies = &spec, withPermissions(list[i].Dependencies, srv.Permissions)
-			list[i].Description = cmp.Or(list[i].Description, spec.Description)
-		}
+		list = append(list, Plugin{Name: name, Spec: srv.ServerSpec, Permissions: srv.Permissions})
 	}
+	var errs []error
 	for _, name := range slices.Sorted(maps.Keys(cfg.Accounts)) {
 		of := cfg.Accounts[name]
 		bad := func(format string, args ...any) {
@@ -85,53 +69,31 @@ func listOf(cfg config.Config, builtin []pluginapi.Plugin) ([]Plugin, error) {
 		}
 		i := slices.IndexFunc(list, func(p Plugin) bool { return p.Name == of })
 		switch {
-		case slices.ContainsFunc(builtin, func(p pluginapi.Plugin) bool { return p.Name == name }):
-			bad("%s is a plugin's name; use another", name)
 		case cfg.Accounts[of] != "":
 			bad("%s is an account itself (of %s); make it an account of %s", of, cfg.Accounts[of], cfg.Accounts[of])
 		case i < 0:
 			bad("no plugin %q", of)
 		default:
 			acct := list[i]
-			acct.Name, acct.AccountOf = name, of
-			if acct.External != nil {
-				spec := config.AccountSpec(name, *acct.External)
-				acct.External = &spec
-			} else if _, own := cfg.Plugins[name]; !own {
-				if section, ok := cfg.Plugins[of]; ok {
-					cfg.Plugins[name] = section
-				}
-			}
+			acct.Name, acct.AccountOf, acct.Spec = name, of, config.AccountSpec(name, acct.Spec)
 			list = append(list, acct)
 		}
 	}
 	return list, errors.Join(errs...)
 }
 
-func withPermissions(ds []pluginapi.Dependency, perms []string) []pluginapi.Dependency {
-	out := slices.Clone(ds)
-	for _, d := range pluginapi.Permissions(perms) {
-		if !slices.ContainsFunc(out, func(o pluginapi.Dependency) bool { return o.Permission == d.Permission && len(o.Tools) == 0 }) {
-			out = append(out, d)
-		}
-	}
-	return out
-}
-
 func (s *Set) Find(name string) (Plugin, bool) {
-	i := slices.IndexFunc(s.List, func(p Plugin) bool { return p.Name == name })
+	list := s.Listed()
+	i := slices.IndexFunc(list, func(p Plugin) bool { return p.Name == name })
 	if i < 0 {
 		return Plugin{}, false
 	}
-	return s.List[i], true
+	return list[i], true
 }
 
-func (s *Set) server(name string) (pluginapi.ServerSpec, bool) {
+func (s *Set) server(name string) (mcp.ServerSpec, bool) {
 	p, ok := s.Find(name)
-	if !ok || p.External == nil {
-		return pluginapi.ServerSpec{}, false
-	}
-	return *p.External, true
+	return p.Spec, ok
 }
 
 func (s *Set) accountOf(name string) (string, bool) {
@@ -141,32 +103,13 @@ func (s *Set) accountOf(name string) (string, bool) {
 
 func (s *Set) AccountsOf(name string) []string {
 	var out []string
-	for _, p := range s.List {
+	for _, p := range s.Listed() {
 		if p.AccountOf == name {
 			out = append(out, p.Name)
 		}
 	}
 	slices.Sort(out)
 	return out
-}
-
-func SignsIn(p pluginapi.Plugin) bool {
-	if p.External == nil {
-		return len(p.InProcess.Secrets) > 0
-	}
-	return config.SignsIn(*p.External)
-}
-
-func TakesHookSettings(p pluginapi.Plugin) bool {
-	return p.InProcess != nil && p.InProcess.HookSection
-}
-
-func (s *Set) builtIn(name string) (pluginapi.Plugin, bool) {
-	i := slices.IndexFunc(s.builtin, func(p pluginapi.Plugin) bool { return p.Name == name })
-	if i < 0 {
-		return pluginapi.Plugin{}, false
-	}
-	return s.builtin[i], true
 }
 
 func (s *Set) AddAccount(name, of string) error {
@@ -186,21 +129,18 @@ func (s *Set) AddAccount(name, of string) error {
 	switch {
 	case !ok:
 		return fmt.Errorf("no plugin %q", of)
-	case !SignsIn(p.Plugin):
+	case !config.SignsIn(p.Spec):
 		return fmt.Errorf("%s has no credentials of its own: an account of it would be the same server again", of)
 	}
-	return config.SetAccount(s.Config, name, of)
+	return s.write(func() error { return config.SetAccount(s.Config, name, of) })
 }
 
-func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, trying func()) (server config.Server, trial Trial, err error) {
+func (s *Set) Add(ctx context.Context, name string, spec mcp.ServerSpec, perms []string, staging string, replace bool, trying func()) (server config.Server, trial Trial, err error) {
 	if of, ok := s.accountOf(name); ok {
 		return server, trial, fmt.Errorf("%q is an account of %s; choose another name", name, of)
 	}
 	if !names.Valid(name) {
-		return server, trial, fmt.Errorf("%q can't name a plugin: lowercase letters, digits and dashes", name)
-	}
-	if p, ok := s.Find(name); ok && p.External == nil {
-		return server, trial, fmt.Errorf("%q is a built-in plugin; choose another name", name)
+		return server, trial, notAName(name)
 	}
 	prev, exists := s.server(name)
 	if exists && !replace {
@@ -213,14 +153,14 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 	if server.Permissions, err = permissions.Check("--permission", perms); err != nil {
 		return server, trial, err
 	}
-	finish := func(bool) {}
-	if dir != "" {
+	if staging != "" {
 		if spec.URL != "" || spec.Command != "" || len(spec.Args)+len(spec.Env)+len(spec.Headers)+len(perms) > 0 {
 			return server, trial, errors.New("--dir takes everything from the folder's plugin.yaml; don't combine it with --url, --command, --arg, --env, --header or --permission")
 		}
-		if server, trial, finish, err = s.install(ctx, name, dir); err != nil {
+		if server, trial, err = s.install(ctx, name, staging); err != nil {
 			return server, trial, err
 		}
+		defer func() { _ = os.RemoveAll(staging) }()
 	} else {
 		if err := config.ValidateServer(name, spec); err != nil {
 			return server, trial, err
@@ -230,65 +170,60 @@ func (s *Set) Add(ctx context.Context, name string, spec pluginapi.ServerSpec, p
 		}
 		server.ServerSpec = spec
 	}
-	if err := config.SetServer(s.Config, name, server); err != nil {
-		finish(false)
-		return server, trial, err
-	}
-	finish(true)
-	if exists && s.Managed(prev) && filepath.Clean(prev.Dir) != filepath.Clean(server.Dir) {
-		_ = os.RemoveAll(prev.Dir)
-	}
-	return server, trial, nil
+	return server, trial, s.write(func() error {
+		finish := func(bool) {}
+		if staging != "" {
+			var err error
+			if finish, err = placeFolder(staging, filepath.Join(s.Dir, name)); err != nil {
+				return err
+			}
+		}
+		if err := config.SetServer(s.Config, name, server); err != nil {
+			finish(false)
+			return err
+		}
+		finish(true)
+		if exists && s.Managed(prev) && filepath.Clean(prev.Dir) != filepath.Clean(server.Dir) {
+			_ = os.RemoveAll(prev.Dir)
+		}
+		return nil
+	})
 }
 
-func (s *Set) Remove(name string, forget func(name string, all bool) error) (accountOf string, preset *pluginapi.ServerSpec, err error) {
+func (s *Set) Remove(name string, forget func(name string, all bool) error) (accountOf string, err error) {
 	if of, ok := s.accountOf(name); ok {
-		if _, err := config.RemoveAccount(s.Config, name); err != nil {
-			return "", nil, err
+		if err := s.write(func() error { _, err := config.RemoveAccount(s.Config, name); return err }); err != nil {
+			return "", err
 		}
 		if err := forget(name, true); err != nil {
-			return "", nil, errors.Join(fmt.Errorf("removed %s, but couldn't forget its credentials", name), err)
+			return "", errors.Join(fmt.Errorf("removed %s, but couldn't forget its credentials", name), err)
 		}
-		return of, nil, nil
+		return of, nil
 	}
-	p, bundled := s.builtIn(name)
-	if bundled && p.External == nil {
-		return "", nil, fmt.Errorf("%q is a built-in plugin; it can't be removed", name)
-	}
-	if accts := s.AccountsOf(name); len(accts) > 0 && !bundled {
-		return "", nil, fmt.Errorf("%s has accounts (%s): remove them first", name, strings.Join(accts, ", "))
+	if accts := s.AccountsOf(name); len(accts) > 0 {
+		return "", fmt.Errorf("%s has accounts (%s): remove them first", name, strings.Join(accts, ", "))
 	}
 	spec, _ := s.server(name)
-	removed, err := config.RemoveServer(s.Config, name)
-	if err != nil {
-		return "", nil, err
-	}
-	if removed && !bundled {
-		if err := forget(name, false); err != nil {
-			return "", nil, fmt.Errorf("removed %s, but couldn't forget its credentials: %w", name, err)
+	removed := false
+	if err := s.write(func() error {
+		var err error
+		if removed, err = config.RemoveServer(s.Config, name); err != nil || !removed || !s.Managed(spec) {
+			return err
 		}
-	}
-	if removed && s.Managed(spec) {
 		if err := os.RemoveAll(spec.Dir); err != nil {
-			return "", nil, fmt.Errorf("removed %s, but not its folder: %w", name, err)
+			return fmt.Errorf("removed %s, but not its folder: %w", name, err)
 		}
+		return nil
+	}); err != nil {
+		return "", err
 	}
-	switch {
-	case !removed && bundled:
-		return "", nil, fmt.Errorf("%q is a built-in preset, not added in config; it can't be removed", name)
-	case !removed:
-		return "", nil, fmt.Errorf("no plugin %q in config", name)
+	if !removed {
+		return "", fmt.Errorf("no plugin %q in config", name)
 	}
-	return "", p.External, nil
-}
-
-func SecretKey(plugin, name string) string { return "plugin/" + plugin + "/" + name }
-
-func (s *Set) Secret(p pluginapi.Plugin, name string) (string, error) {
-	if !slices.ContainsFunc(p.InProcess.Secrets, func(sec pluginapi.SecretSpec) bool { return sec.Name == name }) {
-		return "", fmt.Errorf("plugin %s didn't declare secret %q", p.Name, name)
+	if err := forget(name, false); err != nil {
+		return "", fmt.Errorf("removed %s, but couldn't forget its credentials: %w", name, err)
 	}
-	return s.secret(p.Name, SecretKey(p.Name, name), name)
+	return "", nil
 }
 
 func (s *Set) secret(server, key, name string) (string, error) {
@@ -300,23 +235,6 @@ func (s *Set) secret(server, key, name string) (string, error) {
 }
 
 func (s *Set) Connect(ctx context.Context, name string) (*mcp.Session, error) {
-	return s.ConnectFor(ctx, name, Run{})
-}
-
-func (s *Set) ConnectFor(ctx context.Context, name string, run Run) (*mcp.Session, error) {
-	if s.OpenApps != nil {
-		if err := s.OpenApps(ctx, name); err != nil {
-			return nil, fmt.Errorf("connect %s: %w", name, err)
-		}
-	}
-	p, ok := s.Find(name)
-	if ok && p.External == nil {
-		srv, err := s.Serve(p.Plugin, run)
-		if err != nil {
-			return nil, fmt.Errorf("start %s: %w", name, err)
-		}
-		return s.Client.Serve(ctx, name, srv)
-	}
 	spec, err := s.resolved(name)
 	if err != nil {
 		return nil, err
@@ -324,13 +242,13 @@ func (s *Set) ConnectFor(ctx context.Context, name string, run Run) (*mcp.Sessio
 	return s.Client.Connect(ctx, name, spec)
 }
 
-func (s *Set) resolved(name string) (pluginapi.ServerSpec, error) {
+func (s *Set) resolved(name string) (mcp.ServerSpec, error) {
 	spec, ok := s.server(name)
 	if !ok {
 		return spec, fmt.Errorf("unknown plugin %q", name)
 	}
 	if config.OAuth(spec) {
-		spec.Auth = pluginapi.AuthOAuth
+		spec.Auth = mcp.AuthOAuth
 	}
 	fill := func(m map[string]string) (map[string]string, error) {
 		out := make(map[string]string, len(m))
@@ -416,13 +334,14 @@ type Trial struct {
 	Warnings    []string   `json:"warnings,omitempty"`
 }
 
-func (s *Set) Try(ctx context.Context, name string, spec *pluginapi.ServerSpec, strict bool) (Trial, error) {
+func (s *Set) Try(ctx context.Context, name string, spec *mcp.ServerSpec, strict bool) (Trial, error) {
 	var t Trial
 	conn := s
 	if spec != nil {
 		c := *s
-		c.List = append(slices.DeleteFunc(slices.Clone(s.List), func(p Plugin) bool { return p.Name == name }),
-			Plugin{Plugin: pluginapi.Plugin{Name: name, External: spec}})
+		list := append(slices.DeleteFunc(slices.Clone(s.Listed()), func(p Plugin) bool { return p.Name == name }),
+			Plugin{Name: name, Spec: *spec})
+		c.Listed = func() []Plugin { return list }
 		conn = &c
 	}
 	ctx, cancel := context.WithTimeout(ctx, TrialTimeout)
@@ -514,15 +433,6 @@ func checkInputSchema(schema any) error {
 	return nil
 }
 
-type Manifest struct {
-	Description string
-	Command     string
-	Args        []string
-	Env         map[string]string
-	Pairing     string
-	Permissions []string
-}
-
 const PathSeparators = "/" + string(filepath.Separator)
 
 func rooted(path string) bool {
@@ -534,15 +444,15 @@ func InsideDir(base, rel string) bool {
 	return err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator))
 }
 
-func (m Manifest) spec(dir string) pluginapi.ServerSpec {
+func (m Manifest) spec(dir string) mcp.ServerSpec {
 	cmd := m.Command
 	if !filepath.IsAbs(cmd) && strings.ContainsAny(cmd, PathSeparators) {
 		cmd = filepath.Join(dir, cmd)
 	}
-	return pluginapi.ServerSpec{Description: m.Description, Command: cmd, Args: m.Args, Env: m.Env, Pairing: m.Pairing, Dir: dir}
+	return mcp.ServerSpec{Description: m.Description, Command: cmd, Args: m.Args, Env: m.Env, Pairing: m.Pairing, Dir: dir}
 }
 
-func (s *Set) Managed(spec pluginapi.ServerSpec) bool {
+func (s *Set) Managed(spec mcp.ServerSpec) bool {
 	if spec.Dir == "" {
 		return false
 	}
@@ -550,46 +460,61 @@ func (s *Set) Managed(spec pluginapi.ServerSpec) bool {
 	return filepath.Dir(d) == s.Dir && names.Valid(filepath.Base(d))
 }
 
-func (s *Set) install(ctx context.Context, name, src string) (spec config.Server, trial Trial, finish func(ok bool), err error) {
-	dir := s.Dir
+func (s *Set) Stage(name, src string) (staging string, err error) {
+	if !names.Valid(name) {
+		return "", notAName(name)
+	}
 	if src, err = filepath.Abs(src); err != nil {
-		return spec, trial, nil, err
+		return "", err
 	}
 	if src, err = filepath.EvalSymlinks(src); err != nil {
-		return spec, trial, nil, err
+		return "", err
 	}
-	if s.ReadFolder == nil {
-		return spec, trial, nil, errors.New("plugin folders can't be read here")
+	if _, err := ReadManifest(src); err != nil {
+		return "", err
 	}
-	m, err := s.ReadFolder(src)
-	if err != nil {
-		return spec, trial, nil, err
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return "", err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return spec, trial, nil, err
+	if staging, err = os.MkdirTemp(s.Dir, stagingPrefix(name)); err != nil {
+		return "", err
 	}
-	staging, err := os.MkdirTemp(dir, ".staging-"+name+"-")
-	if err != nil {
-		return spec, trial, nil, err
-	}
-	defer func() { _ = os.RemoveAll(staging) }()
 	if err := copyTree(src, staging); err != nil {
-		return spec, trial, nil, fmt.Errorf("copy %s: %w", src, err)
+		_ = os.RemoveAll(staging)
+		return "", fmt.Errorf("copy %s: %w", src, err)
 	}
-	staged := m.spec(staging)
-	if err := config.ValidateServer(name, staged); err != nil {
-		return spec, trial, nil, err
+	return staging, nil
+}
+
+func stagingPrefix(name string) string { return ".staging-" + name + "-" }
+
+func (s *Set) install(ctx context.Context, name, staging string) (spec config.Server, trial Trial, err error) {
+	if filepath.Dir(staging) != s.Dir || !strings.HasPrefix(filepath.Base(staging), stagingPrefix(name)) {
+		return spec, trial, fmt.Errorf("%s isn't a folder staged for %s", staging, name)
 	}
-	if trial, err = s.Try(ctx, name, &staged, true); err != nil {
-		return spec, trial, nil, fmt.Errorf("trial failed, nothing installed: %w", err)
+	m, err := ReadManifest(staging)
+	if err == nil {
+		staged := m.spec(staging)
+		if err = config.ValidateServer(name, staged); err == nil {
+			if trial, err = s.Try(ctx, name, &staged, true); err != nil {
+				err = fmt.Errorf("trial failed, nothing installed: %w", err)
+			}
+		}
 	}
-	final := filepath.Join(dir, name)
+	if err != nil {
+		_ = os.RemoveAll(staging)
+		return spec, trial, err
+	}
+	return config.Server{ServerSpec: m.spec(filepath.Join(s.Dir, name)), Permissions: m.Permissions}, trial, nil
+}
+
+func placeFolder(staging, final string) (finish func(ok bool), err error) {
 	old := final + ".old"
 	_ = os.RemoveAll(old)
 	hadOld := false
 	if _, err := os.Stat(final); err == nil {
 		if err := os.Rename(final, old); err != nil {
-			return spec, trial, nil, err
+			return nil, err
 		}
 		hadOld = true
 	}
@@ -597,7 +522,7 @@ func (s *Set) install(ctx context.Context, name, src string) (spec config.Server
 		if hadOld {
 			_ = os.Rename(old, final)
 		}
-		return spec, trial, nil, err
+		return nil, err
 	}
 	finish = func(ok bool) {
 		if ok {
@@ -609,7 +534,7 @@ func (s *Set) install(ctx context.Context, name, src string) (spec config.Server
 			_ = os.Rename(old, final)
 		}
 	}
-	return config.Server{ServerSpec: m.spec(final), Permissions: m.Permissions}, trial, finish, nil
+	return finish, nil
 }
 
 func copyTree(src, dst string) error {
@@ -650,4 +575,8 @@ func copyTree(src, dst string) error {
 		}
 		return nil
 	})
+}
+
+func notAName(name string) error {
+	return fmt.Errorf("%q can't name a plugin: lowercase letters, digits and dashes", name)
 }

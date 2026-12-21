@@ -468,11 +468,10 @@
         "kind": {
           "type": "string",
           "enum": [
-            "in-process",
             "remote",
             "local"
           ],
-          "description": "Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."
+          "description": "Kind and Endpoint are where it runs: at a URL (remote), or as a command\n(local); absent while no plugin has its name."
         },
         "endpoint": {
           "type": "string"
@@ -619,6 +618,39 @@
         "left"
       ],
       "description": "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left)."
+    },
+    "RunStatusCaughtUp": {
+      "properties": {
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "done": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says how far it got, in words (\"Caught up 3 of 10; 1 failed\")."
+        },
+        "stopped": {
+          "type": "boolean",
+          "description": "Stopped is true for one stopped before it ran all it took (`stop`)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "startedAt",
+        "done",
+        "failed",
+        "left"
+      ]
     },
     "RunStatusGap": {
       "properties": {
@@ -941,14 +973,13 @@
           "enum": [
             "remote",
             "local",
-            "in-process",
             "api-key",
             "token",
             "program",
             "hook",
             "stream"
           ],
-          "description": "Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."
+          "description": "Kind is what it signs in: a remote or local server, a model API's key\nor a token, or a program's, hook's or stream's own secrets."
         },
         "signedIn": {
           "type": "boolean",
@@ -1277,6 +1308,10 @@
       "$ref": "#/$defs/RunStatusCatchingUp",
       "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
     },
+    "caughtUp": {
+      "$ref": "#/$defs/RunStatusCaughtUp",
+      "description": "CaughtUp is how its latest catch-up ended, since the daemon started."
+    },
     "enabled": {
       "type": "boolean"
     },
@@ -1460,10 +1495,6 @@
       },
       "type": "array",
       "description": "BuiltinTools are the agent CLI built-in tools its runs may use."
-    },
-    "plugins": {
-      "type": "object",
-      "description": "Plugins are its settings for the plugins that read them, in a trust review."
     },
     "model": {
       "type": "string",

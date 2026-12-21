@@ -23,17 +23,22 @@ type recorder struct {
 func newRecorder() *recorder {
 	r := &recorder{gates: map[string]chan struct{}{}}
 	r.d = &Dispatcher{
-		Run: func(_ context.Context, d Due) {
+		Run: func(ctx context.Context, d Due) error {
 			r.mu.Lock()
 			g := r.gates[label(d)]
 			r.started = append(r.started, label(d))
 			r.mu.Unlock()
 			if g != nil {
-				<-g
+				select {
+				case <-g:
+				case <-ctx.Done():
+					return context.Cause(ctx)
+				}
 			}
 			r.mu.Lock()
 			r.ran = append(r.ran, label(d))
 			r.mu.Unlock()
+			return nil
 		},
 		Missed: func(d Due, _ time.Duration) {
 			r.mu.Lock()
@@ -172,6 +177,27 @@ func TestPendingCapAndDrop(t *testing.T) {
 	}
 }
 
+func TestWaitingListsOnlyWhatHasADueNotRunYet(t *testing.T) {
+	r := newRecorder()
+	ctx := context.Background()
+	g := r.gate("first")
+	r.d.Submit(ctx, due("a", "first", false))
+	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
+	if w := r.d.Waiting(); len(w) != 0 {
+		t.Fatalf("a run already going is waiting: %v", w)
+	}
+	r.d.Submit(ctx, due("a", "more", true))
+	r.d.Submit(ctx, due("b", "b", false))
+	if w := r.d.Waiting(); !slices.Equal(w, []string{"a", "b"}) {
+		t.Fatalf("waiting %v, want [a b]", w)
+	}
+	close(g)
+	r.d.Wait()
+	if w := r.d.Waiting(); len(w) != 0 {
+		t.Fatalf("still waiting once all ran: %v", w)
+	}
+}
+
 func TestSubmitAll(t *testing.T) {
 	r := newRecorder()
 	var queued []string
@@ -276,5 +302,70 @@ func TestABatchOfTheNewestKeepsOnlyIt(t *testing.T) {
 	r.d.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"t1", "t4"}) {
 		t.Fatalf("ran %v", ran)
+	}
+}
+
+func TestAwaitingARunAndStoppingOne(t *testing.T) {
+	r := newRecorder()
+	g := r.gate("a")
+	r.d.Submit(context.Background(), due("h", "a", true))
+	waitFor(t, func() bool { return r.d.Busy("h") })
+	batched := due("h", "b", true)
+	batched.Batch = true
+	awaited := make(chan error, 1)
+	go func() { awaited <- r.d.Await(context.Background(), []Due{batched}) }()
+	waitFor(t, func() bool { r.d.mu.Lock(); defer r.d.mu.Unlock(); return len(r.d.targets["h"].pending) == 1 })
+	close(g)
+	if err := <-awaited; err != nil {
+		t.Fatalf("awaiting the run that took it: %v", err)
+	}
+
+	r.gate("c")
+	go r.d.Submit(context.Background(), due("h", "c", true))
+	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "c") })
+	if !r.d.Stop(context.Background(), "h", context.Canceled) || r.d.Busy("h") {
+		t.Fatal("stopping the run didn't wait for it to end")
+	}
+	if r.d.Stop(context.Background(), "h", context.Canceled) {
+		t.Fatal("stopped a hook with no run")
+	}
+}
+
+func TestARunThatAsksToBeTriedAgainRunsAgainUnlessADueComesFirst(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var mu sync.Mutex
+	var ran []string
+	pause := 10 * time.Millisecond
+	d := &Dispatcher{Ctx: ctx, Missed: func(Due, time.Duration) {}, Run: func(_ context.Context, due Due) error {
+		mu.Lock()
+		defer mu.Unlock()
+		ran = append(ran, label(due))
+		due.Again(pause)
+		return nil
+	}}
+	runs := func() []string { mu.Lock(); defer mu.Unlock(); return slices.Clone(ran) }
+	d.Submit(ctx, due("h", "failed", true))
+	waitFor(t, func() bool { return len(runs()) >= 3 })
+	mu.Lock()
+	pause = time.Hour
+	mu.Unlock()
+	waitFor(t, func() bool { return slices.Equal(d.Waiting(), []string{"h"}) && !d.Busy("h") })
+	before := len(runs())
+	d.Submit(ctx, due("h", "changed", true))
+	waitFor(t, func() bool { return len(runs()) == before+1 })
+	if got := runs(); got[0] != "failed" || got[1] != "failed" || got[before] != "changed" {
+		t.Fatalf("ran %v", got)
+	}
+	waitFor(t, func() bool { return !d.Busy("h") })
+	cancel()
+	stopped := make(chan struct{})
+	go func() { d.Wait(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stopping didn't end the wait to try again")
+	}
+	if got := runs(); len(got) != before+1 {
+		t.Fatalf("ran again after it stopped: %v", got)
 	}
 }

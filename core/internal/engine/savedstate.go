@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -18,26 +17,32 @@ import (
 func (g *graph) readSaved(a *App) *graph {
 	s, err := atomicfile.ReadStates(a.Layout.State())
 	g.mu.Lock()
-	g.kept, g.installed, g.saved, g.written, g.refused = map[string]statustree.Node{}, map[string]bool{}, s, nil, nil
+	g.app, g.kept, g.installed, g.saved, g.refused = a, map[string]statustree.Node{}, map[string]bool{}, s, nil
 	if err != nil {
 		g.refused = a.Layout.setAside(a.Layout.State(), false, "state.json couldn't be read, so nothing it held is loaded: "+err.Error())
 	}
 	g.mu.Unlock()
-	g.on.Store(a)
-	_ = g.install()
 	return g
 }
 
 func (g *graph) save() error {
+	b, err := g.toSave()
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(g.app.Layout.State(), b)
+}
+
+func (g *graph) toSave() ([]byte, error) {
 	g.mu.Lock()
+	defer g.mu.Unlock()
 	if len(g.unreadable) > 0 && g.refused == nil {
-		l := g.current().Layout
+		l := g.app.Layout
 		g.refused = l.setAside(l.State(), true, "state.json's "+strings.Join(g.unreadable, "; ")+", so each was started afresh")
 	}
 	g.unreadable = nil
 	if g.refused != nil {
-		g.mu.Unlock()
-		return g.refused
+		return nil, g.refused
 	}
 	values := map[string]any{}
 	for key, raw := range g.saved {
@@ -51,16 +56,7 @@ func (g *graph) save() error {
 			}
 		}
 	}
-	g.mu.Unlock()
-	b, err := json.MarshalIndent(values, "", "  ")
-	if err != nil || bytes.Equal(b, g.written) {
-		return err
-	}
-	if err := atomicfile.Write(g.current().Layout.State(), b); err != nil {
-		return err
-	}
-	g.written = b
-	return nil
+	return json.MarshalIndent(values, "", "  ")
 }
 
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {

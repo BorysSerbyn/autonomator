@@ -13,9 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const AutoUpdateSetting = "update.auto"
@@ -98,10 +96,8 @@ func (p UpdatePlan) Install(ctx context.Context, appRoot string, step func(strin
 }
 
 func (a *App) sourceDir() (string, error) {
-	if vals, err := a.Settings(); err == nil {
-		if dir := vals.String("update.source-dir"); dir != "" {
-			return dir, nil
-		}
+	if dir := a.Settings().String("update.source-dir"); dir != "" {
+		return dir, nil
 	}
 	if product.SourceDir == "" {
 		return "", errors.New("no source checkout is known to build from: set one with `" + product.Command + " settings set update.source-dir <path>`")
@@ -213,13 +209,6 @@ func (a *App) startDetachedUpdate(automatic bool) error {
 	return startDetached(cmd, a.Layout.UpdateLog())
 }
 
-func (a *App) recordUpdate(title, body string) {
-	n := notifications.Notification{Source: notifications.SourceSystem, Target: runstatus.Target{Action: "show-updates"}, Title: title, Body: body}
-	if _, err := a.notify(n, time.Now()); err != nil {
-		fmt.Fprintln(os.Stderr, "warning: could not record a notification:", err)
-	}
-}
-
 type UpdateOutput struct {
 	Current         string `json:"current"`
 	Latest          string `json:"latest" desc:"Latest is the newest release tag, empty when there are none."`
@@ -317,23 +306,15 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		} else {
 			defer unlock()
 			progress = update.NewReporter(a.Layout.UpdateProgress(), "Checking for the latest release")
+			if detached {
+				progress.Detached(automatic)
+			}
 		}
 	}
 	latest := ""
 	failed := func(err error) (UpdateOutput, error) {
 		progress.Finish("", err)
 		_ = a.Changed()
-		if detached {
-			title, body := "Couldn't update", err.Error()
-			if latest != "" {
-				title = "Couldn't update to " + latest
-			}
-			if automatic {
-				title += " automatically"
-				body += "\n" + product.Name + " " + product.Version + " keeps working."
-			}
-			a.recordUpdate(title, body)
-		}
 		return UpdateOutput{}, err
 	}
 	plan, err := a.planUpdate(ctx)
@@ -371,14 +352,6 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 			return failed(err)
 		}
 		res.Updated = true
-		if detached {
-			title := product.Name + " updated to " + strings.TrimPrefix(latest, "v")
-			body := "Click to see what's new."
-			if automatic {
-				body = "Installed automatically. " + body
-			}
-			a.recordUpdate(title, body)
-		}
 	}
 	if !r.Check {
 		progress.Finish(strings.TrimSuffix(DescribeUpdate(res), "."), nil)

@@ -14,59 +14,49 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func readGapsAt(t testing.TB, a *App, now time.Time) {
-	t.Helper()
-	loaded(a)
-	all, _, err := a.Runnables()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, x := range all {
-		if err := a.findGaps(x, true, now); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
 	var reacting atomic.Bool
-	a.graph.onEachChange(func([]string, bool) {
+	a.graph.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
+		ran := a.graph.holdingAfter(changed, same)
 		if !reacting.CompareAndSwap(false, true) {
-			return
+			return ran
 		}
 		defer reacting.Store(false)
 		now := time.Now()
 		g := a.graph
 		if _, err := g.status(now, StatusQuery{}); err != nil {
 			t.Error(err)
-			return
+			return ran
 		}
 		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Error(err)
-			return
+			return ran
 		}
 		var data map[string]any
-		if raw, err := json.Marshal(s); err != nil || json.Unmarshal(raw, &data) != nil {
+		if raw, err := json.Marshal(statusChange{Is: s}); err != nil || json.Unmarshal(raw, &data) != nil {
 			t.Errorf("the status isn't an event's data: %v", err)
-			return
+			return ran
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
-		for _, r := range installed[*statusReactor](g) {
-			r.hook.action().Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)}, func(runstatus.Run) {})
+		for _, r := range installed[*Reporter](g) {
+			_ = g.runOwn(context.Background(), r, r.hook, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)})
 		}
-	}, nil, nil)
+		return ran
+	}, func(context.Context) error { return a.graph.reload() }, (&daemon{live: a.graph}).act)
 }
 
 func signInsRead(a *App) {
 	g := loaded(a)
 	for _, n := range allKept[*SignIn](g) {
-		_ = readSignIn(context.Background(), a, n)
+		if m, _ := readSignIn(context.Background(), a, n, false); m != nil {
+			_ = g.loop.apply(m)
+		}
 	}
 }
 
-func viewOf(t testing.TB, a *App, x *Automation) HookFacts {
+func viewOf(t testing.TB, a *App, x *automationInstallation) HookFacts {
 	t.Helper()
 	vs, err := a.HookViews(x.Name())
 	if err != nil || len(vs) != 1 {
@@ -75,7 +65,7 @@ func viewOf(t testing.TB, a *App, x *Automation) HookFacts {
 	return vs[0]
 }
 
-func reviewOf(t testing.TB, a *App, x *Automation, r *TrustReview) HookFacts {
+func reviewOf(t testing.TB, a *App, x *automationInstallation, r *TrustReview) HookFacts {
 	t.Helper()
-	return ok(x.ReviewView(a, r))(t)
+	return ok(a.ReviewView(x.Name(), r))(t)
 }

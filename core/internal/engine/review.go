@@ -34,11 +34,11 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	t, err := x.turnOn(g.current())
+	t, err := x.turnOn(g.app)
 	if err != nil {
 		return nil, err
 	}
-	rv := o.own().review()
+	rv := o.installed().review()
 	if rv.Problem != nil && rv.Why.IsZero() {
 		return nil, &said.Error{Text: rv.Problem.What}
 	}
@@ -54,33 +54,32 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 	}
 	for _, n := range needsBelow(o) {
-		y, ok := n.to.(owner)
+		y, ok := n.to.(UserDefined)
 		if _, seen := r.Approvals[n.to.Name()]; seen || !ok {
 			continue
 		}
-		if rv := y.own().review(); !rv.Why.IsZero() {
-			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, string(n.to.Kind())+" "+n.to.Name())
+		if rv := y.installed().review(); !rv.Why.IsZero() {
+			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.to.called()+" "+n.to.Name())
 		}
 	}
 	r.Trusted = r.Trusted && len(r.Also) == 0
 	return r, nil
 }
 
-func (x *Automation) ReviewView(a *App, r *TrustReview) (HookFacts, error) {
-	vs, err := a.HookViews(x.Name())
+func (a *App) ReviewView(name string, r *TrustReview) (HookFacts, error) {
+	vs, err := a.HookViews(name)
 	if err != nil || len(vs) == 0 {
 		return HookFacts{}, err
 	}
 	v := vs[0]
-	if r.Approval.Surface != nil {
-		v.Plugins = r.Approval.Surface.Plugins
-	}
 	v.Changes = r.Changes
 	return v, nil
 }
 
-func (a *App) InspectTrust(ctx context.Context, x *Automation, v *HookFacts) {
-	x.action.inspect(ctx, a, x, v)
+func (a *App) InspectTrust(ctx context.Context, name string, v *HookFacts) {
+	if d, err := a.readAutomation(name); err == nil && d.Prompt != nil {
+		inspectPrompt(ctx, a, d, v)
+	}
 }
 
 func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text, error) {
@@ -97,9 +96,6 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 	}
 	if resume {
 		if err := a.SetEnabled(x, true); err != nil {
-			return said.Text{}, err
-		}
-		if err := a.Changed(); err != nil {
 			return said.Text{}, err
 		}
 		done = append(done, r.TurnOn.Resumed)

@@ -1,52 +1,44 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"time"
+	"strconv"
+	"sync/atomic"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func takeTurn(ctx context.Context, a *App, x *Automation, dryRun bool, waiting func(reason string)) (release func(), err error) {
-	var action []edge
-	if n, err := a.graph.automationNamed(x.Name()); err == nil && n.def.Load() != nil {
-		action = n.def.Load().action
-	}
-	steps, err := meet(ctx, a, needsOf(action), claim{by: x.Name(), holds: !dryRun})
-	if err != nil {
-		return nil, err
-	}
-	var unlocks []func()
-	release = func() {
-		for i := len(unlocks) - 1; i >= 0; i-- {
-			unlocks[i]()
+var claimsMade atomic.Uint64
+
+func newClaim(by string) *appsClaimed {
+	return &appsClaimed{ID: by + "#" + strconv.FormatUint(claimsMade.Add(1), 10), By: by}
+}
+
+func claimFor(ns []need, by string, holds bool) (*appsClaimed, error) {
+	c := newClaim(by)
+	for _, n := range ns {
+		if p := blocking(n.to); p != nil {
+			return nil, unmetError{*p, cmp.Or(n.to.outcome(), runstatus.OutcomeFailed)}
+		}
+		if holds || !n.off {
+			n.to.claim(c, n.off)
 		}
 	}
-	said := "-"
-	for _, step := range steps {
-		for {
-			unlock, err := step()
-			if err == nil {
-				unlocks = append(unlocks, unlock)
-				break
-			}
-			var wait waitError
-			if !errors.As(err, &wait) {
-				release()
-				return nil, err
-			}
-			if wait.reason != said {
-				said = wait.reason
-				waiting(wait.reason)
-			}
-			select {
-			case <-ctx.Done():
-				release()
-				return nil, context.Cause(ctx)
-			case <-time.After(turnPoll):
-			}
-		}
+	return c, nil
+}
+
+type turns func(ctx context.Context, c *appsClaimed, waiting func(reason string)) (release func(), err error)
+
+func (r *automationRun) takeTurn(ctx context.Context, c *appsClaimed, waiting func(reason string)) (release func(), err error) {
+	switch {
+	case len(c.apps()) == 0:
+		return func() {}, nil
+	case r.turns == nil:
+		return nil, errors.New("only the daemon opens and closes the apps a run needs")
 	}
-	return release, nil
+	return r.turns(ctx, c, waiting)
 }
 
 var ErrStopped = errors.New("stopped on request")

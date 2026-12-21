@@ -3,6 +3,8 @@ package engine
 import (
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -20,27 +22,28 @@ type RunConfig struct {
 	LLM              *LLMConfig
 }
 
-func (a *App) RunConfig(x *Automation) (RunConfig, error) {
-	vals, err := a.settingsWith(x.Settings()).Values()
+func (a *App) runConfig(d automations.Definition) (RunConfig, error) {
+	vals, err := a.settingsWith(d.Settings()).Values()
 	if err != nil {
 		return RunConfig{}, err
 	}
-	return x.config(a, vals)
-}
-
-func (h *Automation) config(a *App, vals settings.Values) (RunConfig, error) {
-	c := RunConfig{Enabled: vals.Bool(h.key("enabled")), StandsAlone: vals.String(h.key("each-run")) == settings.EachRunStandsAlone}
-	var err error
-	if c.Timeout, err = vals.Duration(h.key("timeout")); err != nil {
+	c := RunConfig{Enabled: vals.Bool(d.Key("enabled")), StandsAlone: vals.String(d.Key("each-run")) == settings.EachRunStandsAlone}
+	if c.Timeout, err = vals.Duration(d.Key("timeout")); err != nil {
 		return c, err
 	}
-	if c.CatchUpWindow, err = vals.Duration(h.key("catch-up-window")); err != nil {
+	if c.CatchUpWindow, err = vals.Duration(d.Key("catch-up-window")); err != nil {
 		return c, err
 	}
-	if err := h.action.config(a, vals, h.dataDir(a.Layout), &c); err != nil {
-		return c, err
+	if d.Prompt != nil {
+		lc, err := llmConfigFrom(a, d, vals)
+		c.UsesModel, c.LLM, c.WorkFolder, c.Queued = true, &lc, lc.WorkFolder, lc.Queued
+		if err != nil {
+			return c, err
+		}
+	} else {
+		c.WorkFolder, c.DryRunsNeedTrust = a.Layout.in(d.Stored.Data, d.Name()), true
 	}
-	c.Trigger, err = h.trigger.config(vals, h.key)
+	c.Trigger, err = triggerConfig(d, vals)
 	return c, err
 }
 

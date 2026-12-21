@@ -3,10 +3,10 @@ package engine
 import (
 	"context"
 	"fmt"
-	"slices"
+	"os"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
@@ -16,10 +16,7 @@ import (
 const PlanUsageMaxAge = 10 * time.Minute
 
 func (a *App) measuredUsage(ctx context.Context, now time.Time) (usage.Report, error) {
-	vals, err := a.Settings()
-	if err != nil {
-		return usage.Report{}, err
-	}
+	vals := a.Settings()
 	b, ok := registry.Get(vals.String("llm.backend"), a.LLMEnv())
 	if !ok {
 		return usage.Report{}, fmt.Errorf("no backend %q", vals.String("llm.backend"))
@@ -30,6 +27,7 @@ func (a *App) measuredUsage(ctx context.Context, now time.Time) (usage.Report, e
 		Runs: func(since time.Time) ([]usage.Run, error) {
 			return answered[[]usage.Run](a, &spendAsked{Backend: b.Name(), Since: since})
 		}}
+	var err error
 	if in.Budgets.Window, err = vals.Duration("llm.budget.window"); err != nil {
 		return usage.Report{}, err
 	}
@@ -75,21 +73,6 @@ func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
 	return out, nil
 }
 
-func (n *appNode) spending() []spend {
-	if held := n.spent.Load(); held != nil {
-		return *held
-	}
-	return nil
-}
-
-func (n *appNode) spend(s spend) { n.setSpent(append(slices.Clone(n.spending()), s)) }
-
-func (n *appNode) setSpent(runs []spend) {
-	from := time.Now().Add(-usage.Week)
-	runs = slices.DeleteFunc(runs, func(s spend) bool { return s.StartedAt.Before(from) })
-	n.spent.Store(&runs)
-}
-
 type spendAsked struct {
 	Backend string
 	Since   time.Time
@@ -97,7 +80,7 @@ type spendAsked struct {
 
 func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
 	runs := []usage.Run{}
-	for _, s := range g.top().spending() {
+	for _, s := range g.backend().spending() {
 		if s.Backend == q.Backend && !s.StartedAt.Before(q.Since) {
 			runs = append(runs, s.Run)
 		}
@@ -105,30 +88,29 @@ func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
 	return runs, nil
 }
 
-func (a *App) readSpend() error {
-	if a.graph.top().spent.Load() != nil {
-		return nil
-	}
-	var read []spend
-	err := history.Scan(a.Layout.History(), "", time.Now().Add(-usage.Week), func(b history.Summary) {
-		if b.CostUSD > 0 {
-			read = append(read, spend{Run: usage.Run{StartedAt: b.StartedAt, CostUSD: b.CostUSD}, Backend: b.Backend})
-		}
-	})
-	a.graph.top().setSpent(read)
-	return err
-}
-
 const checkingUsage = "check plan usage"
 
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.measuredUsage(ctx, time.Now()) }
 
-func readUsage(ctx context.Context, a *App) error {
-	n := a.graph.top()
+const usageEvery = 5 * time.Minute
+
+func readUsage(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+	vals := a.Settings()
+	n, now := a.graph.backend(), time.Now()
+	var planned, spent time.Time
+	if info, err := os.Stat(a.Layout.PlanUsage()); err == nil {
+		planned = info.ModTime()
+	}
+	if ss := n.spending(); len(ss) > 0 {
+		spent = ss[len(ss)-1].StartedAt
+	}
+	readFor := fmt.Sprint(vals.String("llm.backend"), vals.Float("llm.usage-limit"), vals.Float("llm.budget.window-usd"), vals.Float("llm.budget.weekly-usd"), planned.UnixNano(), spent.UnixNano())
+	if !byHand(d) && !n.usage.Load().due(now, usageEvery, readFor) {
+		return nil, nil
+	}
 	r, err := measureUsage(ctx, a)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	n.usage.Store(&r)
-	return nil
+	return []Mutation{stampedOn(n, &n.usage, r, readFor, now)}, nil
 }

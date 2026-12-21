@@ -19,8 +19,7 @@ type node struct {
 }
 
 func (n *node) Name() string                            { return n.key }
-func (n *node) Kind() runstatus.Kind                    { return "thing" }
-func (n *node) Target() runstatus.Target                { return runstatus.Target{Action: "show-app"} }
+func (n *node) Key() string                             { return "thing:" + n.key }
 func (n *node) Problems() []problem.Problem             { return n.problems }
 func (n *node) Below() []statustree.Node                { return n.below }
 func (n *node) Shows(*statustree.Tree) runstatus.Status { return n.shows }
@@ -167,8 +166,7 @@ type leaf struct {
 }
 
 func (n *leaf) Name() string                { return n.key }
-func (n *leaf) Kind() runstatus.Kind        { return "leaf" }
-func (n *leaf) Target() runstatus.Target    { return runstatus.Target{Action: "show-app"} }
+func (n *leaf) Key() string                 { return "leaf:" + n.key }
 func (n *leaf) Problems() []problem.Problem { return nil }
 func (n *leaf) Below() []statustree.Node    { return n.below }
 
@@ -208,5 +206,48 @@ func TestEveryReasonIsOneOfItsNodesOwnProblems(t *testing.T) {
 	s := statustree.NewTree(time.Now()).Status(&node{key: "", below: []statustree.Node{notes}}, runstatus.DetailAll)
 	if len(s.Reasons) != 1 || !slices.Contains(s.Nodes[1].Problems, s.Reasons[0]) {
 		t.Fatalf("reasons %+v drifted from %+v", s.Reasons, s.Nodes[1].Problems)
+	}
+}
+
+type offering struct {
+	node
+	offer string
+}
+
+func (o *offering) Offers() any {
+	if o.offer == "" {
+		return nil
+	}
+	return o.offer
+}
+
+type asking struct {
+	node
+	wants string
+}
+
+func (a *asking) Combined(offered []any) []problem.Problem {
+	if slices.Contains(offered, any(a.wants)) {
+		return nil
+	}
+	return []problem.Problem{wrong(a.key+" wants "+a.wants, problem.Error)}
+}
+
+func TestWhatTwoNodesJudgeIsCombinedByTheWalk(t *testing.T) {
+	far := &offering{node: node{key: "far"}, offer: "tea"}
+	silent := &offering{node: node{key: "silent"}}
+	near := &offering{node: node{key: "near", below: []statustree.Node{far}}, offer: "coffee"}
+	coffee := &asking{node: node{key: "coffee", below: []statustree.Node{near, silent}}, wants: "coffee"}
+	tea := &asking{node: node{key: "tea", below: []statustree.Node{near, silent}}, wants: "tea"}
+	top := &node{key: "top", below: []statustree.Node{coffee, tea}}
+
+	if got := whats(statustree.ProblemsBelow(top)); !slices.Equal(got, []string{"tea wants tea"}) {
+		t.Fatalf("only what the nodes directly below offer counts: %q", got)
+	}
+	if got := whats(statustree.NewTree(time.Time{}).Combined(coffee)); got != nil {
+		t.Fatalf("met by the node below: %q", got)
+	}
+	if got := statustree.NewTree(time.Time{}).Offered(tea); !slices.Equal(got, []any{"coffee"}) {
+		t.Fatalf("a node that offers nothing yet isn't handed over: %q", got)
 	}
 }

@@ -14,15 +14,8 @@ import (
 func (g *graph) telling(lines streams.Lines) *graph {
 	told := appevents.Stream
 	told.Open = streams.Reading(lines)
-	g.top().streams = append(g.top().streams, streams.Run{Stream: told})
+	g.ownRuns = append(g.ownRuns, streams.Run{Stream: told})
 	return g
-}
-
-func doing(s streams.Stream) string {
-	if b, ok := builtIn(s.Name); ok {
-		return b.doing
-	}
-	return s.Name
 }
 
 func ownStream(name string, lines streams.Lines) streams.Run {
@@ -42,7 +35,7 @@ func watchingInstallations(l Layout) streams.Run {
 }
 
 func (g *graph) ownStreams() []streams.Run {
-	out := slices.DeleteFunc(slices.Clone(g.top().streams), func(r streams.Run) bool { return Streams.Exists(g.current(), r.Stream.Name) })
+	out := slices.DeleteFunc(slices.Clone(g.ownRuns), func(r streams.Run) bool { return Streams.Exists(g.app, r.Stream.Name) })
 	if r, ok := g.pinging(); ok {
 		out = append(out, r)
 	}

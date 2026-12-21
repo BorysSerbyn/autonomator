@@ -49,11 +49,7 @@ func newRunCmd() *cobra.Command {
 				}
 				return showRun(cmd, out)
 			}
-			x, err := autos.find(a, args[0])
-			if err != nil {
-				return err
-			}
-			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Extra: extra}, cmd.ErrOrStderr())
+			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -79,12 +75,8 @@ func newStartCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			out, err := remoteOr(cmd, a, args, func() (StartOutput, error) {
-				x, err := autos.find(a, args[0])
-				if err != nil {
-					return StartOutput{}, err
-				}
-				_, err = a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Extra: extra, Detach: true}, io.Discard)
-				return StartOutput{Hook: x.Name(), DryRun: dryRun}, err
+				_, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra, Detach: true}, io.Discard)
+				return StartOutput{Hook: args[0], DryRun: dryRun}, err
 			})
 			if err != nil {
 				return err
@@ -137,16 +129,12 @@ func newFireCmd() *cobra.Command {
 				}
 				return showRun(cmd, out)
 			}
-			x, err := autos.find(a, args[0])
-			if err != nil {
-				return err
-			}
-			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: x.Name(), DryRun: dryRun, Event: &ev, Extra: extra, Detach: detach}, cmd.ErrOrStderr())
+			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Event: &ev, Extra: extra, Detach: detach}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
 			if detach {
-				out.Started = &StartOutput{Hook: x.Name(), DryRun: dryRun}
+				out.Started = &StartOutput{Hook: args[0], DryRun: dryRun}
 				return showRun(cmd, out)
 			}
 			return showRun(cmd, RunOutput{ID: res.ID, Result: res.Agent, Program: res.Program})

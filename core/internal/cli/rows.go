@@ -12,16 +12,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/spf13/cobra"
 )
 
-func hookViews(cmd *cobra.Command, a *engine.App, xs ...*engine.Automation) ([]views.HookView, error) {
-	names := make([]string, len(xs))
-	for i, x := range xs {
-		names[i] = x.Name()
-		warnUnconfigured(cmd, a, x)
-	}
-	if len(xs) == 0 {
+func hookViews(a *engine.App, names ...string) ([]views.HookView, error) {
+	if len(names) == 0 {
 		return []views.HookView{}, nil
 	}
 	facts, err := a.HookViews(names...)
@@ -30,18 +24,6 @@ func hookViews(cmd *cobra.Command, a *engine.App, xs ...*engine.Automation) ([]v
 		out[i] = views.Hook(f, time.Now())
 	}
 	return out, err
-}
-
-func shownHook(cmd *cobra.Command, a *engine.App, x *engine.Automation) (views.HookView, error) {
-	warnUnconfigured(cmd, a, x)
-	f, err := a.ShownHook(x.Name())
-	return views.Hook(f, time.Now()), err
-}
-
-func warnUnconfigured(cmd *cobra.Command, a *engine.App, x *engine.Automation) {
-	if _, err := a.RunConfig(x); err != nil && !wantsJSON(cmd) {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s: %v\n", x.Name(), err)
-	}
 }
 
 type Change struct {

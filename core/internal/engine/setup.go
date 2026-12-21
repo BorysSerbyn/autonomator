@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"time"
 
@@ -17,17 +16,13 @@ type SetupProblem struct {
 	FixSaid said.Text `json:"fixSaid"`
 }
 
-type setupAsked struct{}
-
-func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](a, &setupAsked{}) }
-
-func (*setupAsked) answer(_ context.Context, g *graph) (any, error) {
+func setupOf(g *graph) ([]SetupProblem, error) {
 	out := []SetupProblem{}
-	err := g.judged(func(top, _ *topNode) error {
+	err := g.loop.judged(func(top, _ *topNode) error {
 		t, opens := statustree.NewTree(time.Now()), map[problem.Thing]runstatus.Target{}
 		for _, n := range top.Below() {
 			if x, ok := n.(*automation); ok {
-				at := runstatus.Target{Hook: x.name, Section: x.def.Load().section}.Aimed("")
+				at := runstatus.Target{Hook: x.name, Section: x.def().section}.Aimed("")
 				for _, p := range t.PassedUp(x) {
 					if _, seen := opens[p.On]; !seen {
 						opens[p.On] = at

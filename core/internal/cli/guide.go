@@ -11,10 +11,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 
+	"github.com/spf13/cobra"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
@@ -26,8 +30,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
-	"github.com/spf13/cobra"
 )
 
 //go:embed guide/automations.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
@@ -40,7 +42,7 @@ type guideTopic struct {
 var guideTopics = []guideTopic{
 	{Name: edge.Tree, Summary: "Writing an " + edge.Noun + ": its file, what sets it off, and its prompt (keys, inputs, models and tools, how a run ends); turning it on", file: edge.Tree + ".md"},
 	{Name: "plugins", Summary: "Giving " + edge.Nouns + " new tools: adding an MCP server, or writing one and installing it as a plugin folder", file: "plugins.md"},
-	{Name: "programs", Summary: "Writing an " + edge.Noun + " that runs a program (an executable) rather than a prompt: its " + store.ProgramFile, file: "programs.md"},
+	{Name: "programs", Summary: "Writing an " + edge.Noun + " that runs a program (an executable) rather than a prompt: its " + automations.ProgramFile, file: "programs.md"},
 	{Name: edge.EventNouns, Summary: "Writing a " + edge.EventNoun + " (a prompt or a program run on a stream's events), the stream it acts on (a program that prints events), and the event format", file: edge.EventNouns + ".md"},
 	{Name: "apps", Summary: "Adding an app (software outside " + product.Command + " that installations depend on): its app.yaml and its start and stop scripts", file: "apps.md"},
 }
@@ -109,7 +111,7 @@ func newGuideCmd() *cobra.Command {
 				return emit(cmd, GuideOutput{Topic: args[0], Title: c.Short, Sections: []GuideSection{{Title: c.CommandPath(), Text: help}}}, help)
 			}
 			i := slices.Index(names, cmp.Or(formerTopics[args[0]], args[0]))
-			out, err := renderGuide(guideTopics[i], guideSources{plugins: pluginsFrom(cmd.Context())})
+			out, err := renderGuide(guideTopics[i])
 			if err != nil {
 				return err
 			}
@@ -135,11 +137,7 @@ func toolCommand(root *cobra.Command, name string) *cobra.Command {
 	return nil
 }
 
-type guideSources struct {
-	plugins []pluginapi.Plugin
-}
-
-func renderGuide(t guideTopic, src guideSources) (GuideOutput, error) {
+func renderGuide(t guideTopic) (GuideOutput, error) {
 	raw, err := guideFiles.ReadFile("guide/" + t.file)
 	if err != nil {
 		return GuideOutput{}, err
@@ -169,7 +167,7 @@ func renderGuide(t guideTopic, src guideSources) (GuideOutput, error) {
 			return out, fmt.Errorf("guide/%s: text before the title", t.file)
 		}
 		if id, ok := placeholder(line, "table"); ok {
-			tbl, err := src.table(id)
+			tbl, err := guideTable(id)
 			if err != nil {
 				return out, fmt.Errorf("guide/%s: %w", t.file, err)
 			}
@@ -247,6 +245,7 @@ func guideValues() map[string]string {
 		"runIDEnv":       programs.RunIDEnv,
 		"notifyEnv":      programs.NotifyEnv,
 		"notifyLimit":    fmt.Sprint(notifications.MaxPerRun),
+		"notifyTool":     engine.NotifyTool,
 		"dryRunFlag":     programs.DryRunFlag,
 		"programPath":    programs.DefaultPath,
 		"outputHalf":     fmt.Sprint(programs.OutputCap / 2 >> 10),
@@ -271,12 +270,10 @@ func codeList(items []string, last string) string {
 	return strings.Join(quoted[:len(quoted)-1], ", ") + " " + last + " " + quoted[len(quoted)-1]
 }
 
-func (s guideSources) table(id string) (GuideTable, error) {
+func guideTable(id string) (GuideTable, error) {
 	switch id {
 	case "fields":
 		return hookFieldsTable(), nil
-	case "plugins":
-		return s.pluginsTable(), nil
 	case "inputs":
 		return inputsTable()
 	case "backends":
@@ -288,11 +285,11 @@ func (s guideSources) table(id string) (GuideTable, error) {
 	case "programFields":
 		return fieldsTable(id, programs.Fields), nil
 	case "triggerFields":
-		return fieldsTable(id, store.TriggerFields), nil
+		return fieldsTable(id, automations.TriggerFields), nil
 	case "streamFields":
-		return fieldsTable(id, store.StreamFields), nil
+		return fieldsTable(id, streams.Fields), nil
 	case "appFields":
-		return fieldsTable(id, store.AppFields), nil
+		return fieldsTable(id, apps.Fields), nil
 	case "eventSettings":
 		return settingsTable(id, settings.EventFields), nil
 	case "permissions":
@@ -337,7 +334,7 @@ func fieldDefault(f settings.Field) string {
 func fieldsTable(id string, fields []programs.Field) GuideTable {
 	t := GuideTable{ID: id, Columns: []string{"Key", "Type", "Meaning"}}
 	for _, f := range fields {
-		t.Rows = append(t.Rows, []string{f.Name, f.Type, f.Description})
+		t.Rows = append(t.Rows, []string{f.Name, f.Type, edge.Fill(f.Description)})
 	}
 	return t
 }
@@ -346,14 +343,6 @@ func settingsTable(id string, fields []settings.Field) GuideTable {
 	t := GuideTable{ID: id, Columns: []string{"Key", "Type", "Default", "Meaning"}}
 	for _, f := range fields {
 		t.Rows = append(t.Rows, []string{f.Name, fieldType(f), fieldDefault(f), views.Describe(f.Description)})
-	}
-	return t
-}
-
-func (s guideSources) pluginsTable() GuideTable {
-	t := GuideTable{ID: "plugins", Columns: []string{"Server", "What it is"}}
-	for _, p := range s.plugins {
-		t.Rows = append(t.Rows, []string{p.Name, p.Description})
 	}
 	return t
 }
@@ -454,7 +443,7 @@ func permissionsTable() GuideTable {
 
 func manifestTable() (GuideTable, error) {
 	t := GuideTable{ID: "manifest", Columns: []string{"Field", "Type", "Meaning"}}
-	typ := reflect.TypeOf(store.PluginFileKeys{})
+	typ := reflect.TypeOf(plugins.Manifest{})
 	for i := range typ.NumField() {
 		f := typ.Field(i)
 		name, help := f.Tag.Get("yaml"), edge.Fill(f.Tag.Get("guide"))

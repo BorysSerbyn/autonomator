@@ -7,8 +7,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/spf13/cobra"
@@ -60,7 +60,7 @@ func newAppsListCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
 				fmt.Fprintf(out, "No apps. Add one with `%s apps add <name> --from <folder>/%s` (`%s guide apps`).\n",
-					product.Command, store.AppFile, product.Command)
+					product.Command, apps.File, product.Command)
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -120,12 +120,12 @@ func newAppsAddCmd(update bool) *cobra.Command {
 			" apps trust <app>`). Only you add an app, from a terminal.",
 		Example: "  " + product.Command + " apps add photos --from ./photos/app.yaml",
 		Args:    cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
-				return errors.New("an app is added from its description file's path (--from <path>/" + store.AppFile + "), in a terminal")
+				return errors.New("an app is added from its description file's path (--from <path>/" + apps.File + "), in a terminal")
 			}
-			path, err := a.AddExternalApp(store.Writers(), name, from, update)
+			path, err := a.AddExternalApp(cmd.Context(), name, from, update)
 			if err != nil {
 				return err
 			}
@@ -153,8 +153,8 @@ func newAppsDeleteCmd() *cobra.Command {
 		Use:   "delete <app>",
 		Short: "Delete an app: its copy and trust",
 		Args:  cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := a.Delete(store.Writers(), engine.Apps, args[0])
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			d, err := a.Delete(engine.Apps, args[0])
 			if err != nil {
 				return err
 			}
@@ -173,7 +173,7 @@ func newAppsTrustCmd() *cobra.Command {
 		Long: "Shows its running, start and stop scripts (their checksums) and what changed since you last " +
 			"trusted it, then asks. Another script or a changed app.yaml takes the trust away.",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := a.Installation(engine.Apps, args[0])
 			if err != nil {
 				return err

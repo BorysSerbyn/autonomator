@@ -721,6 +721,9 @@ components:
           description: |-
             CatchingUp is its catch-up while one runs (`catch-up`); absent
             otherwise.
+        caughtUp:
+          $ref: '#/components/schemas/RunStatusCaughtUp'
+          description: CaughtUp is how its latest catch-up ended, since the daemon started.
         changes:
           description: Changes since it was last trusted, in a trust review.
           items:
@@ -883,9 +886,6 @@ components:
             the pings stream (show only; absent for a remote's, whose address is on
             the remote's own loopback): ?fail at its end says the job failed.
           type: string
-        plugins:
-          description: Plugins are its settings for the plugins that read them, in a trust review.
-          type: object
         problems:
           description: |-
             Problems are what's wrong with it and with what it needs (its file or
@@ -1820,10 +1820,9 @@ components:
           type: string
         kind:
           description: |-
-            Kind and Endpoint are where it runs: in the app (in-process), at a URL
-            (remote), or as a command (local); absent while no plugin has its name.
+            Kind and Endpoint are where it runs: at a URL (remote), or as a command
+            (local); absent while no plugin has its name.
           enum:
-            - in-process
             - remote
             - local
           type: string
@@ -1890,10 +1889,9 @@ components:
           type: string
         kind:
           description: |-
-            Kind and Endpoint are where it runs: in the app (in-process), at a URL
-            (remote), or as a command (local); absent while no plugin has its name.
+            Kind and Endpoint are where it runs: at a URL (remote), or as a command
+            (local); absent while no plugin has its name.
           enum:
-            - in-process
             - remote
             - local
           type: string
@@ -1983,10 +1981,9 @@ components:
           type: string
         kind:
           description: |-
-            Kind and Endpoint are where it runs: in the app (in-process), at a URL
-            (remote), or as a command (local); absent while no plugin has its name.
+            Kind and Endpoint are where it runs: at a URL (remote), or as a command
+            (local); absent while no plugin has its name.
           enum:
-            - in-process
             - remote
             - local
           type: string
@@ -2279,6 +2276,12 @@ components:
             Backend is the model backend running it, or that ran it (llm.backend's
             value), once it got as far as the model.
           type: string
+        counted:
+          description: |-
+            Counted is true for a run its rate counts: one the daemon let through
+            on its schedule or its events, or dropped for its rate or for the runs
+            of it waiting already.
+          type: boolean
         deadline:
           description: Deadline is when a running run is stopped (its timeout).
           format: date-time
@@ -2395,6 +2398,9 @@ components:
         startedAt:
           format: date-time
           type: string
+        unpriced:
+          description: Unpriced is the model a prompt's run used that has no price, so its cost isn't known.
+          type: string
       required:
         - startedAt
         - outcome
@@ -2480,6 +2486,11 @@ components:
         summary:
           description: 'Summary is the state in a few words: its worst problem, or ("All good") when it has none.'
           type: string
+        updated:
+          $ref: '#/components/schemas/RunStatusUpdated'
+          description: |-
+            Updated is the update that finished installing in the background while
+            this daemon ran, if one did: what frontends and the inbox tell of.
         updatedAt:
           format: date-time
           type: string
@@ -2519,6 +2530,30 @@ components:
         - failed
         - left
       type: object
+    RunStatusCaughtUp:
+      additionalProperties: false
+      properties:
+        done:
+          type: integer
+        failed:
+          type: integer
+        left:
+          type: integer
+        startedAt:
+          format: date-time
+          type: string
+        stopped:
+          description: Stopped is true for one stopped before it ran all it took (`stop`).
+          type: boolean
+        text:
+          description: Text says how far it got, in words ("Caught up 3 of 10; 1 failed").
+          type: string
+      required:
+        - startedAt
+        - done
+        - failed
+        - left
+      type: object
     RunStatusDrawn:
       additionalProperties: false
       properties:
@@ -2539,16 +2574,13 @@ components:
             - clock
             - bolt
             - wave
-            - search
             - gear
-            - eye
             - key
             - plug
             - lock
             - window
             - server
-            - link
-            - history
+            - circle
           type: string
         label:
           description: |-
@@ -2605,6 +2637,9 @@ components:
           description: |-
             CatchingUp is its catch-up while one runs (`catch-up`); absent
             otherwise.
+        caughtUp:
+          $ref: '#/components/schemas/RunStatusCaughtUp'
+          description: CaughtUp is how its latest catch-up ended, since the daemon started.
         enabled:
           type: boolean
         gaps:
@@ -2793,16 +2828,13 @@ components:
             - clock
             - bolt
             - wave
-            - search
             - gear
-            - eye
             - key
             - plug
             - lock
             - window
             - server
-            - link
-            - history
+            - circle
           type: string
         shown:
           description: |-
@@ -2856,28 +2888,8 @@ components:
         key:
           description: |-
             Key names it in the tree, unique there: its kind and name
-            ("automation:standup", "sign-in:google"), or its kind alone for one
-            of a kind (core for the app, mcp connection, update, history).
-          type: string
-        kind:
-          description: |-
-            Kind is what it is: core (the app), automation, stream, gatherer, reactor
-            (a status reactor), sign-in, plugin, permission, app (another app one
-            needs), remote, mcp connection, update (the app's own) or history (of runs).
-          enum:
-            - core
-            - automation
-            - stream
-            - gatherer
-            - reactor
-            - sign-in
-            - plugin
-            - permission
-            - app
-            - remote
-            - mcp connection
-            - update
-            - history
+            ("automation:standup", "sign-in:google"), core for the app, or its
+            name alone when it has no kind ("backend", "inbox").
           type: string
         name:
           type: string
@@ -2889,7 +2901,9 @@ components:
         problems:
           description: |-
             Problems are its own, each with its fix; for a remote's automation,
-            added with detail graph, its entry's, which include what it needs.
+            added with detail graph, its entry's, which include what it needs. With
+            detail graph, the head also has those of every node hidden, and its
+            Health counts them.
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
@@ -2903,7 +2917,6 @@ components:
           type: array
       required:
         - key
-        - kind
         - name
         - health
         - target
@@ -3205,6 +3218,27 @@ components:
           type: string
       required:
         - action
+      type: object
+    RunStatusUpdated:
+      additionalProperties: false
+      properties:
+        at:
+          description: At is when it finished.
+          format: date-time
+          type: string
+        automatic:
+          description: Automatic is true for one the daemon started by itself (update.auto).
+          type: boolean
+        tag:
+          description: Tag is the release it installed.
+          type: string
+        text:
+          description: Text says it in words ("Autonomator updated to 2.1.0").
+          type: string
+      required:
+        - tag
+        - at
+        - text
       type: object
     RunSummary:
       additionalProperties: false
@@ -3698,12 +3732,11 @@ components:
           type: string
         kind:
           description: |-
-            Kind is what it signs in: a remote or local server, an in-process plugin, a
-            model API's key or a token, or a program's, hook's or stream's own secrets.
+            Kind is what it signs in: a remote or local server, a model API's key
+            or a token, or a program's, hook's or stream's own secrets.
           enum:
             - remote
             - local
-            - in-process
             - api-key
             - token
             - program

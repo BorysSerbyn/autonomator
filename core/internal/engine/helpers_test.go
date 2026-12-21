@@ -2,38 +2,64 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func testApp(t testing.TB) *App {
 	t.Helper()
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, secrets.NewMemory())
+	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownState(a)
+	return withGraph(a)
+}
+
+func withGraph(a *App) *App {
+	g := newGraph().readSaved(a)
+	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return g.reload() }, (&daemon{live: g}).act)
+	_ = g.reload()
+	a.graph = g
 	return a
 }
 
-func ownState(a *App) {
-	a.OwnState()
-	a.graph.onEachChange(nil, nil, (&daemon{live: a.graph}).act)
+var savingOneAtATime sync.Mutex
+
+func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
+	if len(changed) > 0 {
+		savingOneAtATime.Lock()
+		g.savedAtStop()
+		savingOneAtATime.Unlock()
+	}
+	if slices.Contains(changed, g.top().Key()) {
+		_ = g.loop.apply(&holding{})
+	}
+	if slices.Contains(changed, g.keychain().Key()) {
+		_ = g.keychain().keepInLine(g)
+	}
+	return nil
 }
 
 func restarted(a *App) {
-	owned.Delete(a.Layout.Data())
-	a.graph = nil
-	ownState(a)
+	withGraph(a)
+}
+
+func sensedNow(a *App, read mutating) error {
+	ms, err := read(context.Background(), a, dispatch.Due{})
+	return errors.Join(err, a.graph.loop.apply(ms...))
 }
 
 func ok[T any](v T, err error) func(testing.TB) T {
@@ -48,14 +74,7 @@ func ok[T any](v T, err error) func(testing.TB) T {
 
 func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	t.Helper()
-	if err := a.change(&ranRun{Name: name, Run: run}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func readRunsNow(t testing.TB, a *App) {
-	t.Helper()
-	if err := readRuns(context.Background(), loaded(a).current()); err != nil {
+	if err := a.change(&ranRun{Name: name, Entry: history.Entry{Run: run}}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -75,10 +94,6 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 		}
 	}
 	t.Fatalf("%s never became %s", name, want)
-}
-
-func record(a *App, occ occurrence.Actual, run runstatus.Run) {
-	recordRun(a, occ, run)
 }
 
 func daemonPass(t testing.TB, a *App) *pass {
@@ -108,13 +123,20 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	t.Helper()
-	g.on.Store(a)
+	if g.app == nil {
+		on, err := Load(a.Layout.Config(), a.Plugins.Secrets)
+		if err != nil {
+			t.Fatal(err)
+		}
+		on.graph, g.app = g, on
+	}
 	_ = g.reload()
 	s, err := g.status(now, StatusQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return next(nil, s, now, now.Add(HeartbeatTTL))
+	s, _ = next(nil, nil, s, now, now.Add(HeartbeatTTL))
+	return s
 }
 
 func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
@@ -144,7 +166,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	return out
 }
 
-func writePrompt(t testing.TB, a *App, name, front string) *Automation {
+func writePrompt(t testing.TB, a *App, name, front string) *automationInstallation {
 	t.Helper()
 	x := writeUntrusted(t, a, name, front)
 	if err := a.Trust(x); err != nil {
@@ -153,7 +175,7 @@ func writePrompt(t testing.TB, a *App, name, front string) *Automation {
 	return x
 }
 
-func writeUntrusted(t testing.TB, a *App, name, front string) *Automation {
+func writeUntrusted(t testing.TB, a *App, name, front string) *automationInstallation {
 	t.Helper()
 	src := "---\n" + front + "---\nGo."
 	if front == "" {
@@ -161,7 +183,7 @@ func writeUntrusted(t testing.TB, a *App, name, front string) *Automation {
 	}
 	writeFile(t, promptPath(a.Layout, name, src), src)
 	told(t, a)
-	x, err := a.Runnable(name)
+	x, err := a.InstalledAutomation(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,27 +200,46 @@ func writeFile(t testing.TB, path, src string) {
 	}
 }
 
-func storeAdd(a *App, name, path string, replace bool) (hooks.Definition, error) {
+func storeAdd(a *App, name, path string) (automations.Definition, error) {
+	defer func() { _ = a.graph.loop.changed(context.Background()) }()
+	dir := a.Layout.Automations()
+	if err := written(dir, name, path, automations.Parse, automations.Stage, automations.Write); err != nil {
+		return automations.Definition{}, err
+	}
+	return automations.Read(automations.OnDisk, dir, name)
+}
+
+func writeStream(a *App, name, path string) error {
+	return written(a.Layout.Streams(), name, path, streams.Parse, streams.Stage, streams.Write)
+}
+
+func written[D any](dir, name, path string, parse func(name, path, source string) (D, error), stage func(dir string, d D) (string, error), write func(dir string, d D, staged string) error) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return hooks.Definition{}, err
+		return err
 	}
-	defer a.Reread()
-	return store.Automations{Dir: a.Layout.Automations()}.Write(name, path, raw, replace)
+	d, err := parse(name, path, string(raw))
+	if err != nil {
+		return err
+	}
+	staged, err := stage(dir, d)
+	if err != nil {
+		return err
+	}
+	return write(dir, d, staged)
 }
 
 func promptPath(l Layout, name, _ string) string {
-	return filepath.Join(store.Automations{Dir: l.Automations()}.Prompts(), name+".prompt")
+	return automations.PromptPath(l.Automations(), name)
 }
 
 func reloaded(t *testing.T, a *App) *App {
 	t.Helper()
-	cur, err := Load(a.Layout.Config(), nil, secrets.NewMemory())
+	cur, err := Load(a.Layout.Config(), secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
-	cur.OwnState()
-	return cur
+	return withGraph(cur)
 }
 
 func loaded(a *App) *graph {
@@ -208,7 +249,7 @@ func loaded(a *App) *graph {
 
 func told(t testing.TB, a *App) {
 	t.Helper()
-	if err := a.Changed(); err != nil {
+	if err := a.graph.loop.changed(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -220,4 +261,13 @@ func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {
 		}
 	}
 	return nil
+}
+
+func (a *App) reloaded(t *testing.T) *App {
+	t.Helper()
+	b, err := Load(a.Layout.Config(), a.Plugins.Secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return withGraph(b)
 }

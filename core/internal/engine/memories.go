@@ -14,8 +14,8 @@ func (a *App) memoryOwner(name string) error {
 	if name == memory.Global {
 		return nil
 	}
-	x, err := a.Runnable(name)
-	if err != nil || x.action.memories() {
+	d, err := a.readAutomation(name)
+	if err != nil || d.Prompt != nil {
 		return err
 	}
 	return fmt.Errorf("%s is a program: only prompts have memories", name)
@@ -27,7 +27,7 @@ func (a *App) ListMemories(hook string) ([]memory.Memory, error) {
 		return nil, err
 	}
 	if hook != "" {
-		if _, err := a.Runnable(hook); err == nil {
+		if _, err := a.readAutomation(hook); err == nil {
 			if err := a.memoryOwner(hook); err != nil {
 				return nil, err
 			}
@@ -49,11 +49,7 @@ func (a *App) AddMemory(hook, text string) (memory.Memory, error) {
 	if err := a.memoryOwner(hook); err != nil {
 		return memory.Memory{}, err
 	}
-	vals, err := a.Settings()
-	if err != nil {
-		return memory.Memory{}, err
-	}
-	return a.Memories().AddWithin(hook, text, vals.Int("memories.max-chars"))
+	return a.Memories().AddWithin(hook, text, a.Settings().Int("memories.max-chars"))
 }
 
 type CompactOutput struct {

@@ -18,7 +18,7 @@ func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []Dependen
 			by[j] = who(d)
 		}
 		d := n.to
-		out[i] = DependencyFacts{Name: d.Name(), Called: string(d.Kind()), Off: n.off, By: by,
+		out[i] = DependencyFacts{Name: d.Name(), Called: d.called(), Off: n.off, By: by,
 			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == d })}
 		d.describe(a, &out[i])
 	}
@@ -29,7 +29,7 @@ type dependents map[Dependency][]DependentFacts
 
 func (g *graph) dependents() dependents {
 	out := dependents{}
-	for _, x := range installed[owner](g) {
+	for _, x := range installed[UserDefined](g) {
 		for _, n := range needsBelow(x) {
 			if row := (DependentFacts{x.Name(), n.off}); !slices.Contains(out[n.to], row) {
 				out[n.to] = append(out[n.to], row)
@@ -44,13 +44,13 @@ func (g *graph) dependents() dependents {
 
 func (d dependents) on(thing Dependency) []DependentFacts { return d[thing] }
 
-var forgetDependents = forgetter{able: func(a *App, d deletion) error {
-	by, err := answered[[]DependentFacts](a, &dependentsAsked{d.name})
-	if err != nil {
-		return err
+var forgetDependents = forgetter{able: func(g *graph, d deletion) error {
+	by := []DependentFacts{}
+	if n, ok := g.installedOwner(d.name).(Dependency); ok {
+		by = g.dependents().on(n)
 	}
 	return d.store.inUse(d.name, by)
-}, forget: func(*App, deletion) error { return nil }}
+}}
 
 type dependentsAsked struct{ Name string }
 

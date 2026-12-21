@@ -5,7 +5,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -26,13 +26,13 @@ type HookFacts struct {
 	FileFacts
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty"`
 	Called        string                `json:"called"`
-	On            *hooks.On             `json:"on,omitempty"`
-	Expect        *hooks.Expect         `json:"expect,omitempty"`
+	Source        string                `json:"source,omitempty"`
+	On            *automations.On       `json:"on,omitempty"`
+	Expect        *automations.Expect   `json:"expect,omitempty"`
 	PingURL       string                `json:"pingUrl,omitempty"`
 	Batch         bool                  `json:"batch,omitempty"`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools"`
-	Plugins       map[string]any        `json:"plugins,omitempty"`
 	Model         string                `json:"model,omitempty"`
 	Schedule      string                `json:"schedule,omitempty"`
 	Staleness     string                `json:"staleness,omitempty"`
@@ -49,7 +49,7 @@ type HookFacts struct {
 	Trusted       bool                  `json:"trusted"`
 	Changes       []string              `json:"changes,omitempty"`
 	Resumed       bool                  `json:"resumed,omitempty"`
-	Actions       Actions               `json:"actions,omitempty"`
+	Actions       Offers                `json:"actions,omitempty"`
 	Program       *ProgramFacts         `json:"program,omitempty"`
 	CheckedTools  []mcp.Tool            `json:"checkedTools,omitempty"`
 	ToolsError    string                `json:"toolsError,omitempty"`
@@ -107,7 +107,7 @@ type SignInFacts struct {
 	AccountOf  string             `json:"accountOf,omitempty"`
 	Fix        said.Text          `json:"fix"`
 	Problems   []runstatus.Reason `json:"problems,omitempty"`
-	Actions    Actions            `json:"actions,omitempty"`
+	Actions    Offers             `json:"actions,omitempty"`
 	Dependents []DependentFacts   `json:"dependents,omitempty"`
 }
 
@@ -132,7 +132,7 @@ type StreamFacts struct {
 	FailedAt     *time.Time         `json:"failedAt,omitempty"`
 	Dependencies []DependencyFacts  `json:"dependencies,omitempty"`
 	Held         string             `json:"held,omitempty"`
-	Actions      Actions            `json:"actions,omitempty"`
+	Actions      Offers             `json:"actions,omitempty"`
 	Events       []StreamEventFacts `json:"events,omitempty"`
 	Undeclared   bool               `json:"undeclared,omitempty"`
 	Health       runstatus.Health   `json:"health,omitempty"`
@@ -164,7 +164,7 @@ type PluginChecked struct {
 	Problem     said.Text `json:"problem,omitempty"`
 }
 
-type Action struct {
+type Offer struct {
 	Line    bool     `json:"line,omitempty"`
 	Name    string   `json:"name"`
 	Of      string   `json:"of,omitempty"`

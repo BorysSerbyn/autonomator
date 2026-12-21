@@ -4,11 +4,16 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -17,26 +22,26 @@ import (
 const StartShows = 30 * time.Second
 
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
-	a := p.a.graph.current()
+	a := p.a.graph.app
 	q.Extra = strings.TrimSpace(q.Extra)
-	x, err := a.Runnable(q.Name)
+	d, err := a.readAutomation(q.Name)
 	if err != nil {
 		return nil, err
 	}
-	occ, err := a.RunNow(x, q.Event, time.Now())
+	occ, err := runNow(a, d, q.Event, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	if err := a.CheckRun(x, q.DryRun); err != nil {
+	if err := a.checkRun(d, q.DryRun); err != nil {
 		return nil, err
 	}
 	if !q.Detach {
 		ask := newRunAsk(ctx, q.DryRun, q.Extra, log)
-		p.ask(x, occ, ask)
+		p.ask(d, occ, ask)
 		return ask.wait(ctx)
 	}
-	ask := newRunAsk(p.ctx, q.DryRun, q.Extra, logWriter{x.Name()})
-	p.ask(x, occ, ask)
+	ask := newRunAsk(p.ctx, q.DryRun, q.Extra, logWriter{d.Name()})
+	p.ask(d, occ, ask)
 	select {
 	case <-ask.begun:
 	case <-time.After(StartShows):
@@ -53,22 +58,19 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 		return Stopped{}, err
 	}
 	asked := time.Now()
-	catching := x.catchingUp.Load() != nil
+	catching := x.gaps.CatchingUp() != nil
 	if catching {
-		if err := p.a.graph.apply(&catchingUp{Name: name}); err != nil {
+		if err := p.a.graph.loop.apply(&caughtUp{Name: name, Stopped: true}); err != nil {
 			return Stopped{}, err
 		}
 	}
-	x.catchesUp.stop(ErrStopped)
+	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
+	defer cancel()
 	waiting := p.drop(name, stoppedWhileWaiting) > 0
-	running := x.hook.stop(ErrStopped)
+	running := p.disp.Stop(ctx, name, ErrStopped)
 	if !waiting && !running && !catching {
 		return Stopped{}, errors.New(name + " isn't running")
 	}
-	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
-	defer cancel()
-	x.hook.idle(ctx)
-	x.catchesUp.idle(ctx)
 	if ctx.Err() != nil {
 		return Stopped{}, errors.New("asked the run to stop, but it hasn't ended")
 	}
@@ -82,31 +84,93 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 }
 
 func (p *pipeline) stopGrace(name string) time.Duration {
-	if x, err := p.a.graph.current().Runnable(name); err == nil {
-		return x.action.stopGrace()
+	d, err := p.a.graph.app.readAutomation(name)
+	if err != nil {
+		return 0
 	}
-	return 0
+	return stopGraceOf(d)
 }
 
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
 
-func (r *gapRun) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	a := d.live.current()
-	x, err := a.Runnable(r.Name)
-	if err != nil {
-		return nil, err
-	}
-	occ, err := x.trigger.recall(a, r.Name, r.Gap)
-	if err != nil {
-		return nil, err
-	}
-	ask := newRunAsk(ctx, false, "", logWriter{r.Name})
-	d.pl.ask(x, occ, ask)
-	return ask.wait(ctx)
-}
-
 type act interface {
 	act(ctx context.Context, d *daemon, log io.Writer) (any, error)
+}
+
+func (x *defineAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.defineHere(ctx, *x)
+}
+
+type pluginAddAct struct {
+	Name, AccountOf string
+	Spec            mcp.ServerSpec
+	Perms           []string
+	Staged          string
+	Replace         bool
+}
+
+type PluginAdded struct {
+	Server config.Server `json:"server"`
+	Trial  plugins.Trial `json:"trial"`
+}
+
+func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	set := d.live.app.Plugins
+	if x.AccountOf != "" {
+		return PluginAdded{}, set.AddAccount(x.Name, x.AccountOf)
+	}
+	server, trial, err := set.Add(ctx, x.Name, x.Spec, x.Perms, x.Staged, x.Replace, func() {
+		fmt.Fprintf(log, "Trying %s: starting it, MCP handshake, listing its tools…\n", x.Name)
+	})
+	return PluginAdded{server, trial}, err
+}
+
+func (a *App) AddPlugin(ctx context.Context, name string, spec mcp.ServerSpec, perms []string, dir string, replace bool, log io.Writer) (PluginAdded, error) {
+	x := pluginAddAct{Name: name, Spec: spec, Perms: perms, Replace: replace}
+	if dir != "" {
+		if err := a.stagingAllowed(); err != nil {
+			return PluginAdded{}, err
+		}
+		var err error
+		if x.Staged, err = a.Plugins.Stage(name, dir); err != nil {
+			return PluginAdded{}, err
+		}
+		defer func() { _ = os.RemoveAll(x.Staged) }()
+	}
+	return requested[PluginAdded](ctx, a, &x, log)
+}
+
+func (a *App) AddAccount(ctx context.Context, name, of string) error {
+	_, err := requested[PluginAdded](ctx, a, &pluginAddAct{Name: name, AccountOf: of}, io.Discard)
+	return err
+}
+
+type pluginRemoveAct struct{ Name string }
+
+type PluginRemoved struct {
+	AccountOf string `json:"accountOf,omitempty"`
+}
+
+func (x *pluginRemoveAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	a := d.live.app
+	of, err := a.Plugins.Remove(x.Name, a.Forgetting())
+	return PluginRemoved{of}, err
+}
+
+func (a *App) RemovePlugin(ctx context.Context, name string) (PluginRemoved, error) {
+	return requested[PluginRemoved](ctx, a, &pluginRemoveAct{name}, io.Discard)
+}
+
+func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.live.app.installTemplateNamed(ctx, *x, log)
+}
+
+func (x *templatesOverrideAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.live.app.overrideFromTemplates(ctx, x.Names, log)
+}
+
+func (x *templatesSkipAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	return nil, d.live.app.skipTemplateUpdates(x.Names)
 }
 
 type runAct RunAsked
@@ -135,7 +199,7 @@ type catchUpAct struct {
 }
 
 func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.current().requestCatchUp(x.Name, x.Backfill)
+	return nil, d.live.app.requestCatchUp(x.Name, x.Backfill)
 }
 
 func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
@@ -161,33 +225,17 @@ func (a *App) OpenExternalApp(ctx context.Context, name string) error {
 type appOpenAct struct{ Name string }
 
 func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.current().openUnheld(ctx, x.Name)
-}
-
-func (a *App) openAppsOf(ctx context.Context, plugin string) error {
-	if !needsApps(a, plugin) {
-		return nil
-	}
-	_, err := requested[any](ctx, a, &pluginAppsAct{Plugin: plugin}, io.Discard)
-	return err
-}
-
-type pluginAppsAct struct{ Plugin string }
-
-func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.current().openPluginApps(ctx, x.Plugin)
+	return nil, d.pl.openApps(ctx, x.Name)
 }
 
 type usageAct struct{}
 
 func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	h := d.live.hook(checkingUsage)
-	d.pl.runNowAndWait(ctx, h)
-	if run := h.LastRun(); run != nil && run.Outcome == runstatus.OutcomeFailed {
-		return nil, errors.New(run.Reason)
+	if err := d.pl.runNowAndWait(ctx, d.live.hook(checkingUsage)); err != nil {
+		return nil, err
 	}
-	if r := d.live.top().usage.Load(); r != nil {
-		return *r, nil
+	if r := d.live.backend().usage.Load(); r != nil {
+		return r.Value, nil
 	}
 	return nil, errors.New("the usage isn't read yet")
 }
@@ -196,29 +244,29 @@ func (a *App) Usage(ctx context.Context) (usage.Report, error) {
 	return requested[usage.Report](ctx, a, &usageAct{}, io.Discard)
 }
 
-func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time, unopened map[string]error) {
-	a, since := d.live.current(), time.Now()
-	unopened = map[string]error{}
-	for _, name := range names {
-		if _, ok := a.Plugins.Find(name); ok {
-			if err := a.openPluginApps(ctx, name); err != nil {
-				unopened[name] = err
-			}
-		}
-	}
-	d.pl.askNowAndWait(ctx, d.live.hook(checkingMCPServers), names)
-	d.pl.runNowAndWait(ctx, d.live.hook(offeringTools))
-	return since, unopened
+type setupAct struct{}
+
+func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	d.readLocally(ctx, checkingPermissions)
+	return setupOf(d.live)
+}
+
+func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](a, &setupAct{}) }
+
+func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time) {
+	since = time.Now()
+	_ = d.pl.askNowAndWait(ctx, d.live.hook(checkingMCPServers), names)
+	return since
 }
 
 type pluginsCheckAct struct{ Names []string }
 
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	since, unopened := d.readPlugins(ctx, x.Names)
-	a, out := d.live.current(), []PluginChecked{}
+	since := d.readPlugins(ctx, x.Names)
+	a, out := d.live.app, []PluginChecked{}
 	for _, name := range x.Names {
 		if p, ok := known(d.live, &Plugin{name: name}); ok {
-			out = append(out, p.checked(a, since, unopened[name]))
+			out = append(out, p.checked(a, since))
 		}
 	}
 	return out, nil

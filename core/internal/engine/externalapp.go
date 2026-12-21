@@ -4,16 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/userfiles"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -36,10 +33,10 @@ func (x *appInstallation) secretPrefix() string         { return Apps.Noun() }
 func (x *appInstallation) secrets() []programs.Secret   { return nil }
 func (x *appInstallation) turnOn(*App) (TurnOn, error)  { return TurnOn{}, nil }
 
-func (x *appInstallation) approval(*App) (trust.Approval, error) {
+func (x *appInstallation) approval(a *App) (trust.Approval, error) {
 	sums := map[string]string{}
 	for what, path := range map[string]string{"running": x.Running, "start": x.Start, "stop": x.Stop} {
-		sum, err := programs.Checksum(path)
+		sum, err := a.files.Sum(path)
 		if err != nil {
 			return trust.Approval{}, fmt.Errorf("its %s script can't be read: %w", what, err)
 		}
@@ -51,19 +48,47 @@ func (x *appInstallation) approval(*App) (trust.Approval, error) {
 
 type appStore struct{ place }
 
-func (s *appStore) load(l Layout) ([]Installation, []installation.Broken, error) {
-	set, err := read.Apps(l.Apps())
-	return folderLoad(set, err, func(d apps.Definition) Installation { return &appInstallation{d} })
+func (s *appStore) load(a *App) ([]Installation, []installation.Broken, error) {
+	return placeLoad(a, s)
 }
 
-func (s *appStore) add(a *App, w userfiles.Writers, name, from string, replace bool) (string, error) {
-	return a.AddExternalApp(w, name, from, replace)
+func (s *appStore) read(a *App, name string) (Installation, error) {
+	return s.parsed(a, name, func(path string, raw []byte) (Installation, error) {
+		d, err := apps.Parse(name, path, string(raw))
+		if err != nil {
+			return nil, err
+		}
+		if err := a.placed(path, "script", &d.Running, &d.Start, &d.Stop); err != nil {
+			return nil, err
+		}
+		return &appInstallation{d}, nil
+	})
 }
 
-func (s *appStore) writer(w userfiles.Writers) userfiles.Writer { return w.Apps }
+func (s *appStore) parse(name, from string, raw []byte) (Installation, error) {
+	d, err := apps.Parse(name, from, string(raw))
+	return &appInstallation{d}, err
+}
+
+func (s *appStore) define(_ context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
+	path, err := a.written(x, staged, replace, false)
+	return Defined{Path: path}, err
+}
+
+func (s *appStore) stage(a *App, x Installation) (string, error) {
+	return apps.Stage(s.dir(a.Layout), x.(*appInstallation).Definition)
+}
+
+func (s *appStore) write(a *App, x Installation, staged string) (string, []string, error) {
+	return writeFolder(a, s.place, x.Name(), x.(*appInstallation).Definition, apps.Write, staged)
+}
+
+func (s *appStore) remove(a *App, name string) (string, []string, error) {
+	return removeFolder(a, s.place, name, apps.Delete)
+}
 
 func (s *appStore) Read(t *templates.Template, path, text string) error {
-	d, err := read.App(t.Name, path, text)
+	d, err := apps.Parse(t.Name, path, text)
 	if err != nil {
 		return err
 	}
@@ -72,16 +97,19 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
-func (s *appStore) node(_ *graph, name string) owner { return newExternalApp(name) }
+func (s *appStore) node(_ *graph, name string) UserDefined { return newExternalApp(name) }
 
-func (s *appStore) forget(a *App, name string) error { return a.forgetHolds(name) }
+func (s *appStore) forget(g *graph, name string) (effect, error) {
+	return (&appClosed{Name: name}).apply(g)
+}
 
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
 
 func ExternalAppInstallation(d apps.Definition) Installation { return &appInstallation{d} }
 
-func (a *App) AddExternalApp(w userfiles.Writers, name, from string, replace bool) (string, error) {
-	return addFolder(a, w.Apps, Apps, name, from, replace)
+func (a *App) AddExternalApp(ctx context.Context, name, from string, replace bool) (string, error) {
+	d, err := a.define(ctx, Apps, name, from, "", replace)
+	return d.Path, err
 }
 
 func (a *App) ExternalApps() ([]apps.Definition, []installation.Broken, error) {
@@ -113,30 +141,49 @@ func (a *App) installedApp(name string, what said.Text) (apps.Definition, error)
 	return d, err
 }
 
-func (a *App) openApp(ctx context.Context, name string) error {
-	d, err := a.installedApp(name, said.T("it needs the app "+name))
+func (e *ExternalApp) keepInLine(ctx context.Context, a *App) error {
+	running, wants := e.wanted(a)
+	if r := e.running.Load(); !wants || r != nil && *r == running {
+		return nil
+	}
+	d, err := a.installedApp(e.name, said.T("it's asked to open or close the app "+e.name))
 	if err != nil {
 		return err
 	}
 	if err := a.appScriptsTrusted(d); err != nil {
 		return err
 	}
-	err = a.startApp(ctx, d)
-	a.appOpened(name, err)
-	return err
+	now, err := e.checks.Check(ctx, d)
+	if err != nil || now == running {
+		return err
+	}
+	script, did := d.Start, "start"
+	if !running {
+		script, did = d.Stop, "stop"
+	}
+	if err := d.RunScript(ctx, script, scriptTimeout); err != nil {
+		return fmt.Errorf("its %s script failed: %w", did, err)
+	}
+	switch {
+	case e.await(ctx, d, running):
+		return nil
+	case running:
+		return fmt.Errorf("it isn't running: its running script didn't say so within %s of its start script", appWait)
+	}
+	return fmt.Errorf("it's still running: its running script still said so %s after its stop script", appWait)
 }
 
-func (a *App) startApp(ctx context.Context, d apps.Definition) error {
-	if running, err := a.running.Check(ctx, d); err != nil || running {
-		return wrapApp(d.Name(), err)
+func (e *ExternalApp) wanted(a *App) (running, wants bool) {
+	closed := e.closed.Load()
+	switch {
+	case len(e.holders()) > 0:
+		return false, true
+	case e.used():
+		return true, true
+	case blocking(e) != nil:
+		return false, false
 	}
-	if err := d.RunScript(ctx, d.Start, scriptTimeout); err != nil {
-		return fmt.Errorf("%s's start script failed: %w", d.Name(), err)
-	}
-	if !a.awaitApp(ctx, d, true) {
-		return fmt.Errorf("%s isn't running: its running script didn't say so within %s of its start script", d.Name(), appWait)
-	}
-	return nil
+	return true, closed != nil && closed.WasRunning || a.keptOpen(e)
 }
 
 func (a *App) appScriptsTrusted(d apps.Definition) error {
@@ -150,14 +197,14 @@ func (a *App) appRunning(d apps.Definition) bool {
 	if a.appScriptsTrusted(d) != nil {
 		return false
 	}
-	running, err := a.running.Recent(d)
+	running, err := a.graph.externalApp(d.Name()).checks.Recent(d)
 	return err == nil && running
 }
 
-func (a *App) awaitApp(ctx context.Context, d apps.Definition, running bool) bool {
+func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool) bool {
 	deadline := time.Now().Add(appWait)
 	for {
-		if now, err := a.running.Check(ctx, d); err == nil && now == running {
+		if now, err := e.checks.Check(ctx, d); err == nil && now == running {
 			return true
 		}
 		if time.Now().After(deadline) {
@@ -171,24 +218,17 @@ func (a *App) awaitApp(ctx context.Context, d apps.Definition, running bool) boo
 	}
 }
 
-func wrapApp(name string, err error) error {
-	if err == nil {
-		return nil
-	}
-	return fmt.Errorf("%s: %w", name, err)
-}
-
-func (a *App) heldBy(name string) []string { return a.claimsOn(name).Holders() }
-
-func heldText(name string, by []string) string {
-	return name + " held closed by " + strings.Join(by, ", ")
-}
+func (a *App) heldBy(name string) []string { return a.graph.externalApp(name).holders() }
 
 func (e *ExternalApp) state() (apps.Definition, *problem.Problem) {
-	if p := e.unusable(); p != nil {
+	x, p := e.loaded()
+	if p == nil {
+		p = e.review().Problem
+	}
+	if p != nil {
 		return apps.Definition{}, p
 	}
-	return *e.defined.Load().app(), nil
+	return x.(*appInstallation).Definition, nil
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
@@ -216,8 +256,8 @@ func shippedApp(name string) *templates.Template {
 
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: problem.Reasons(statustree.ProblemsBelow(e))}
-	if def := e.defined.Load(); def != nil && def.app() != nil {
-		d := def.app()
+	if x, p := e.loaded(); p == nil {
+		d := x.(*appInstallation).Definition
 		rv := e.review()
 		sums := rv.Approval.ExternalApp
 		if sums == nil {
@@ -229,7 +269,7 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 	d, p := e.state()
 	if v.Trusted = p == nil; v.Trusted {
 		var err error
-		if v.Running, err = a.running.Recent(d); err != nil {
+		if v.Running, err = a.graph.externalApp(d.Name()).checks.Recent(d); err != nil {
 			v.RunningError = err.Error()
 		}
 	}
@@ -237,13 +277,12 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 }
 
 type ExternalApp struct {
-	name       string
-	defined    atomic.Pointer[externalAppDefinition]
-	closed     atomic.Pointer[closedApp]
-	running    atomic.Pointer[bool]
-	openFailed atomic.Pointer[openFailure]
-	keeping    *Hook
-	installationState
+	Installed
+	closed  atomic.Pointer[closedApp]
+	running atomic.Pointer[bool]
+	claims  atomic.Pointer[[]appClaim]
+	keeper  *Actuator
+	checks  apps.RunningChecks
 }
 
 const (
@@ -258,34 +297,61 @@ type appRead struct {
 	Running *bool
 }
 
-func (c *appRead) Apply(g *graph) error {
-	keep(g, newExternalApp(c.Name)).running.Store(c.Running)
-	return nil
-}
-
-func (c *appRead) unchanged(g *graph) bool {
-	was := g.externalApp(c.Name).running.Load()
-	return was == c.Running || was != nil && c.Running != nil && *was == *c.Running
-}
-
-func (c *appRead) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.externalApp(c.Name)}
+func (c *appRead) apply(g *graph) (effect, error) {
+	e := keep(g, newExternalApp(c.Name))
+	reopened := c.Running != nil && *c.Running && e.closed.Load() != nil && len(e.holders()) == 0
+	if reopened {
+		e.closed.Store(nil)
+	}
+	if was := e.running.Swap(c.Running); !reopened && (was == c.Running || was != nil && c.Running != nil && *was == *c.Running) {
+		return effect{}, nil
+	}
+	return changed(e), nil
 }
 
 func newExternalApp(name string) *ExternalApp {
-	e := &ExternalApp{name: name}
-	e.keeping = newStateReactor("keep "+name+" open", e)
-	return e
+	return &ExternalApp{Installed: Installed{store: Apps, name: name}}
 }
 
-func (e *ExternalApp) ownHooks() []*Hook { return []*Hook{e.keeping} }
+func (e *ExternalApp) bring(g *graph) {
+	var last appTry
+	e.keeper = g.actuator("keep "+e.name+" open", changeTo(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context, d dispatch.Due) error {
+		now, asked := time.Now(), e.asked()
+		if wait := last.at.Add(appRetry).Sub(now); last.failed != nil && asked == last.asked && wait > 0 && !byHand(d) {
+			d.Again(wait)
+			return last.failed
+		}
+		err := e.keepInLine(ctx, g.app)
+		last = appTry{asked: asked, at: now, failed: err}
+		if err != nil {
+			d.Again(appRetry)
+		}
+		return err
+	})
+}
 
-func (e *ExternalApp) Name() string           { return e.name }
-func (*ExternalApp) Target() runstatus.Target { return runstatus.Target{Action: "show-app"} }
-func (*ExternalApp) Below() []statustree.Node { return nil }
+type appTry struct {
+	asked  string
+	at     time.Time
+	failed error
+}
 
+func (e *ExternalApp) asked() string {
+	return fmt.Sprint(e.claimsNow(), e.running.Load() != nil && *e.running.Load(), e.closed.Load() != nil)
+}
+
+func (e *ExternalApp) components() []hookOwner { return []hookOwner{e.keeper} }
+
+func (e *ExternalApp) keeping() *Hook { return e.keeper.hook }
+
+func (e *ExternalApp) Below() []statustree.Node { return brought(e.keeper) }
+
+func (*ExternalApp) called() string             { return "app" }
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
-func (*ExternalApp) Kind() runstatus.Kind       { return runstatus.KindApp }
+
+const appKey = "app:"
+
+func (e *ExternalApp) Key() string { return appKey + e.Name() }
 
 func (e *ExternalApp) describe(a *App, r *DependencyFacts) {
 	v := e.view(a, dependents{})
@@ -297,13 +363,12 @@ func (e *ExternalApp) installedWhenNeeded(a *App) bool {
 }
 
 type savedExternalApp struct {
-	Trust      *trust.Record `json:"trust,omitempty"`
-	Closed     *closedApp    `json:"closed,omitempty"`
-	OpenFailed *openFailure  `json:"openFailed,omitempty"`
+	Trust  *trust.Record `json:"trust,omitempty"`
+	Closed *closedApp    `json:"closed,omitempty"`
 }
 
 func (e *ExternalApp) saved() any {
-	v := savedExternalApp{Trust: e.trusted.Load(), Closed: e.closed.Load(), OpenFailed: e.openFailed.Load()}
+	v := savedExternalApp{Trust: e.trusted.Load(), Closed: e.closed.Load()}
 	if v == (savedExternalApp{}) {
 		return nil
 	}
@@ -314,105 +379,49 @@ func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedExternalApp](states, key)
 	e.trusted.Store(v.Trust)
 	e.closed.Store(v.Closed)
-	e.openFailed.Store(v.OpenFailed)
 	return err
 }
 
-type externalAppDefinition struct {
-	listed          *listing
-	unusable        *problem.Problem
-	installedOnNeed bool
-	streamsNeed     bool
-}
-
-func (d *externalAppDefinition) app() *apps.Definition {
-	if d.unusable != nil || d.listed == nil {
-		return nil
-	}
-	return &d.listed.x.(*appInstallation).Definition
-}
-
-func (e *ExternalApp) define(g *graph) {
-	a := g.current()
-	def := &externalAppDefinition{installedOnNeed: e.installedWhenNeeded(a), streamsNeed: g.neededRunning(e)}
-	var x Installation
-	if def.listed, def.unusable = g.loaded(e, Apps); def.unusable == nil {
-		x = def.listed.x
-	}
-	e.approve(a, x)
-	e.defined.Store(def)
-}
-
 func (e *ExternalApp) unusable() *problem.Problem {
-	switch d := e.defined.Load(); {
-	case d == nil:
-		return notLoaded()
-	case d.unusable != nil:
-		return d.unusable
+	if _, p := e.loaded(); p != nil {
+		return p
 	}
 	return e.review().Problem
 }
 
 func (e *ExternalApp) Problems() []problem.Problem {
 	var out []problem.Problem
-	d, unusable := e.defined.Load(), e.unusable()
-	if unusable != nil && (d == nil || !d.installedOnNeed) {
+	if unusable := e.unusable(); unusable != nil && (e.g == nil || !e.installedWhenNeeded(e.g.app)) {
 		out = append(out, blocks(e, *unusable))
-	}
-	if r := e.running.Load(); r != nil && !*r && e.streamsNeed() {
-		out = append(out, problem.Problem{What: said.T("the app " + e.name + " isn't running"), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})
-	}
-	if failed := e.openFailed.Load(); failed != nil {
-		out = append(out, problem.Problem{What: said.T("the app "+e.name+" couldn't be opened: ", failed.Why), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})
 	}
 	return out
 }
 
-func (e *ExternalApp) streamsNeed() bool {
-	d := e.defined.Load()
-	return d != nil && d.streamsNeed
+type appOffer struct {
+	name   string
+	closed bool
+	heldBy []string
 }
 
-func (e *ExternalApp) retryLater() bool {
-	failed := e.openFailed.Load()
-	return failed != nil && time.Since(failed.At) < appRetry
+func (e *ExternalApp) Offers() any {
+	r := e.running.Load()
+	return appOffer{name: e.name, closed: r != nil && !*r, heldBy: e.holders()}
 }
 
-func (e *ExternalApp) resolve(ctx context.Context, a *App, off bool, c claim) (func(), error) {
-	if off {
-		return a.hold(ctx, e.name, c)
-	}
-	if err := a.installShipped(ctx, e.name); err != nil {
-		a.appOpened(e.name, err)
-		return nil, err
-	}
-	release, err := use(ctx, a, e.name)
-	if err != nil {
-		return nil, err
-	}
-	if err := a.openApp(ctx, e.name); err != nil {
-		release()
-		return nil, err
-	}
-	return release, nil
+func (e *ExternalApp) watched(a *App) bool {
+	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || a.keptOpen(e)
 }
 
-var shippedWrites = userfiles.Writers{Apps: userfiles.Writer{Write: func(dir, name, from string, _ []byte, _ bool) (string, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	if err := os.CopyFS(filepath.Join(dir, name), os.DirFS(filepath.Dir(from))); err != nil {
-		return "", err
-	}
-	return filepath.Join(dir, name, filepath.Base(from)), nil
-}}}
+func (e *ExternalApp) streamsNeed() bool { return e.g != nil && e.g.neededRunning(e) }
+
+func (e *ExternalApp) claim(c *appsClaimed, off bool) { c.claim(e.name, off) }
 
 func (a *App) installShipped(ctx context.Context, name string) error {
 	t := shippedApp(name)
 	if t == nil || Apps.Exists(a, name) {
 		return nil
 	}
-	if _, _, err := a.InstallTemplate(ctx, shippedWrites, TemplatePlan{Name: name, Template: *t}, nil, io.Discard); err != nil {
+	if _, _, err := a.InstallTemplate(ctx, TemplatePlan{Name: name, Template: *t}, nil, io.Discard); err != nil {
 		return err
 	}
 	if err := a.trustNow(name); err != nil {
@@ -422,43 +431,23 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 	return nil
 }
 
-type openFailure struct {
-	Why said.Text `json:"why"`
-	At  time.Time `json:"at"`
+type keepsOpen interface {
+	statustree.Node
+	keepsOpen(e *ExternalApp) bool
 }
 
-type appOpenFailed struct {
-	Name   string
-	Failed *openFailure
-}
-
-func (c *appOpenFailed) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.externalApp(c.Name)}
-}
-
-func (c *appOpenFailed) Apply(g *graph) error {
-	keep(g, newExternalApp(c.Name)).openFailed.Store(c.Failed)
-	return nil
-}
-
-func (a *App) appOpened(name string, err error) {
-	var failed *openFailure
-	if err != nil {
-		logf("apps: %s couldn't be opened: %v", name, err)
-		failed = &openFailure{Why: openWhy(name, err), At: time.Now()}
-	} else if a.graph.externalApp(name).openFailed.Load() == nil {
-		return
+func (a *App) keptOpen(e *ExternalApp) bool {
+	if !a.Settings().Bool("apps.keep-open") {
+		return false
 	}
-	if err := a.change(&appOpenFailed{Name: name, Failed: failed}); err != nil {
-		logf("apps: %s: %v", name, err)
-	}
+	return slices.ContainsFunc(installed[keepsOpen](a.graph), func(n keepsOpen) bool { return n.keepsOpen(e) })
 }
 
 type runsWithApps interface {
 	statustree.Node
-	needsRunning(e *ExternalApp) bool
+	needsRunning(app string) bool
 }
 
 func (g *graph) neededRunning(e *ExternalApp) bool {
-	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e) })
+	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e.name) })
 }

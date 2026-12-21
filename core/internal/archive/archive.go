@@ -1,0 +1,302 @@
+package archive
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+)
+
+type Entry[E any] interface {
+	Filed() (id string, at time.Time)
+	FiledAs(id string) E
+}
+
+type Keep[E any] struct {
+	Newest int
+	Within time.Duration
+	While  func(E) bool
+	As     func(E) E
+}
+
+type Archive[E Entry[E]] struct {
+	dir  string
+	keep Keep[E]
+	mu   sync.RWMutex
+	kept []E
+}
+
+type Filing struct {
+	ID string
+	At time.Time
+}
+
+var ErrNone = errors.New("no such entry")
+
+func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
+	a := &Archive[E]{dir: dir, keep: keep}
+	filed, err := a.Listed()
+	errs := []error{err}
+	now := time.Now()
+	for i, f := range slices.Backward(filed) {
+		recent := a.recent(len(filed)-1-i, f.At, now)
+		if !recent && keep.While == nil {
+			continue
+		}
+		e, err := a.read(f.ID)
+		switch {
+		case err != nil:
+			errs = append(errs, err)
+		case recent || keep.While(e):
+			a.kept = append(a.kept, a.held(e))
+		}
+	}
+	slices.SortFunc(a.kept, order)
+	a.forget(now)
+	return a, errors.Join(errs...)
+}
+
+func InMemory[E Entry[E]](keep Keep[E]) *Archive[E] { return &Archive[E]{keep: keep} }
+
+func (a *Archive[E]) held(e E) E {
+	if a.keep.As != nil {
+		return a.keep.As(e)
+	}
+	return e
+}
+
+func (a *Archive[E]) Append(e E) (E, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, at := e.Filed()
+	at = at.Truncate(time.Second)
+	for {
+		if taken, _ := a.has(stamp(at)); !taken {
+			break
+		}
+		at = at.Add(1)
+	}
+	e = e.FiledAs(stamp(at))
+	return e, a.file(e)
+}
+
+func (a *Archive[E]) has(id string) (bool, error) {
+	if a.index(id) >= 0 {
+		return true, nil
+	}
+	if a.dir == "" {
+		return false, nil
+	}
+	_, err := os.Stat(a.path(id))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (a *Archive[E]) Change(e E) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, _ := e.Filed()
+	if has, err := a.has(id); !has {
+		return cmp.Or(err, fmt.Errorf("%w: %s", ErrNone, id))
+	}
+	return a.file(e)
+}
+
+func (a *Archive[E]) file(e E) error {
+	var err error
+	if a.dir != "" {
+		if err = os.MkdirAll(a.dir, 0o700); err == nil {
+			id, _ := e.Filed()
+			err = atomicfile.WriteJSON(a.path(id), e)
+		}
+	}
+	id, _ := e.Filed()
+	if i := a.index(id); i >= 0 {
+		a.kept = slices.Delete(a.kept, i, i+1)
+	}
+	i, _ := slices.BinarySearchFunc(a.kept, e, order)
+	a.kept = slices.Insert(a.kept, i, a.held(e))
+	a.forget(time.Now())
+	return err
+}
+
+func (a *Archive[E]) forget(now time.Time) {
+	kept := a.kept[:0]
+	for i, e := range a.kept {
+		_, at := e.Filed()
+		if a.recent(len(a.kept)-1-i, at, now) || a.keep.While != nil && a.keep.While(e) {
+			kept = append(kept, e)
+		}
+	}
+	clear(a.kept[len(kept):])
+	a.kept = kept
+}
+
+func (a *Archive[E]) recent(newer int, at, now time.Time) bool {
+	return newer < a.keep.Newest || a.keep.Within > 0 && now.Sub(at) < a.keep.Within
+}
+
+func (a *Archive[E]) Drop(ids ...string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	var errs []error
+	for _, id := range ids {
+		if a.dir != "" {
+			if err := os.Remove(a.path(id)); !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, err)
+			}
+		}
+		if i := a.index(id); i >= 0 {
+			a.kept = slices.Delete(a.kept, i, i+1)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (a *Archive[E]) DropAll() error {
+	listed, err := a.Listed()
+	ids := make([]string, len(listed))
+	for i, f := range listed {
+		ids[i] = f.ID
+	}
+	return errors.Join(err, a.Drop(ids...))
+}
+
+func (a *Archive[E]) Kept() []E {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return slices.Clone(a.kept)
+}
+
+func (a *Archive[E]) Newest(passes func(E) bool) (E, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	for _, e := range slices.Backward(a.kept) {
+		if passes(e) {
+			return e, true
+		}
+	}
+	var none E
+	return none, false
+}
+
+func (a *Archive[E]) Get(id string) (E, error) {
+	if a.dir != "" {
+		return a.read(id)
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if i := a.index(id); i >= 0 {
+		return a.kept[i], nil
+	}
+	var none E
+	return none, fmt.Errorf("%w: %s", ErrNone, id)
+}
+
+func (a *Archive[E]) From(at time.Time) ([]E, error) {
+	filed, err := a.Listed()
+	errs := []error{err}
+	var out []E
+	for _, f := range filed {
+		if f.At.Before(at.Truncate(time.Second)) {
+			continue
+		}
+		e, err := a.Get(f.ID)
+		_, when := e.Filed()
+		switch {
+		case err == nil && !when.Before(at):
+			out = append(out, e)
+		case err != nil && !errors.Is(err, ErrNone):
+			errs = append(errs, err)
+		}
+	}
+	return out, errors.Join(errs...)
+}
+
+func (a *Archive[E]) Listed() ([]Filing, error) {
+	if a.dir == "" {
+		a.mu.RLock()
+		defer a.mu.RUnlock()
+		var out []Filing
+		for _, e := range a.kept {
+			id, at := e.Filed()
+			out = append(out, Filing{id, at})
+		}
+		return out, nil
+	}
+	entries, err := os.ReadDir(a.dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var out []Filing
+	for _, e := range entries {
+		id, isJSON := strings.CutSuffix(e.Name(), ext)
+		if at, err := Stamped(id); isJSON && err == nil {
+			out = append(out, Filing{id, at})
+		}
+	}
+	slices.SortFunc(out, func(x, y Filing) int { return cmp.Or(x.At.Compare(y.At), strings.Compare(x.ID, y.ID)) })
+	return out, err
+}
+
+func (a *Archive[E]) read(id string) (E, error) {
+	var e E
+	b, err := os.ReadFile(a.path(id))
+	if errors.Is(err, fs.ErrNotExist) || err == nil && len(b) == 0 {
+		return e, fmt.Errorf("%w: %s", ErrNone, id)
+	}
+	if err == nil {
+		err = json.Unmarshal(b, &e)
+	}
+	if err != nil {
+		return e, fmt.Errorf("%s can't be read: %w", a.path(id), err)
+	}
+	return e.FiledAs(id), nil
+}
+
+func (a *Archive[E]) index(id string) int {
+	return slices.IndexFunc(a.kept, func(e E) bool { kept, _ := e.Filed(); return kept == id })
+}
+
+func (a *Archive[E]) path(id string) string { return filepath.Join(a.dir, id+ext) }
+
+func order[E Entry[E]](x, y E) int {
+	xid, xat := x.Filed()
+	yid, yat := y.Filed()
+	return cmp.Or(xat.Compare(yat), byID(xid, yid))
+}
+
+func byID(x, y string) int {
+	xat, _ := Stamped(x)
+	yat, _ := Stamped(y)
+	return cmp.Or(xat.Compare(yat), strings.Compare(x, y))
+}
+
+const (
+	utcStamp   = "2006-01-02T150405.999999999Z"
+	localStamp = "2006-01-02T150405"
+	ext        = ".json"
+)
+
+func stamp(at time.Time) string { return at.UTC().Format(utcStamp) }
+
+func Stamp(at time.Time) string { return stamp(at.Truncate(time.Second)) }
+
+func Stamped(id string) (time.Time, error) {
+	at, err := time.Parse(utcStamp, id)
+	if err != nil {
+		at, err = time.ParseInLocation(localStamp, id, time.Local)
+	}
+	return at, err
+}

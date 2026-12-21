@@ -2,7 +2,7 @@ package engine
 
 import (
 	"context"
-	"os"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -10,15 +10,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-var forgetTrust = forgetter{left: "but not its trust", forget: func(a *App, d deletion) error {
-	return a.change(&forgotten{Name: d.name})
+var forgetTrust = forgetter{left: "but not its trust", forget: func(g *graph, d deletion) (effect, error) {
+	return (&forgotten{Name: d.name}).apply(g)
 }}
 
 func (a *App) Trust(x Installation) error {
@@ -49,30 +46,27 @@ func approvalOf(a *App, x Installation) *approved {
 	return &approved{ap: ap, err: err, fix: TrustCommand(x)}
 }
 
-func (s *installationState) approve(a *App, x Installation) {
-	if x == nil {
-		s.approved.Store(nil)
-		return
-	}
-	s.approved.Store(approvalOf(a, x))
+type approved struct {
+	ap  trust.Approval
+	err error
+	fix said.Text
 }
 
-func (s *installationState) review() review { return s.reviewOf(s.approved.Load()) }
-
-func (s *installationState) reviewOf(ap *approved) review {
+func (in *Installed) reviewOf(ap *approved) review {
 	if ap == nil {
 		return review{Problem: notLoaded()}
 	}
 	r := review{Approval: ap.ap}
-	switch rec := s.trusted.Load(); {
+	switch rec := in.trusted.Load(); {
 	case ap.err != nil:
 		r.Problem = &problem.Problem{What: said.T("can't be checked: " + ap.err.Error()), Severity: problem.Error}
 		return r
 	case rec == nil:
 		r.Why = said.T("not trusted yet")
 	default:
-		r.Changes, r.Trusted = ap.ap.Changes(rec.Approval), ap.ap.Equal(rec.Approval)
+		r.Trusted = ap.ap.Equal(rec.Approval)
 		if !r.Trusted {
+			r.Changes = ap.ap.Changes(rec.Approval)
 			r.Why = said.T("changed since you trusted it (" + strings.Join(r.Changes, "; ") + ")")
 		}
 	}
@@ -103,32 +97,11 @@ func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return o.own().reviewOf(approvalOf(g.current(), x)).untrusted()
+	return o.installed().reviewOf(approvalOf(g.app, x)).untrusted()
 }
 
 func TrustCommand(x Installation) said.Text {
 	return said.T(said.Cmd(x.Store().Name(), "trust", x.Name()))
-}
-
-var whyNotEditable func(Layout) error
-
-func LoadForEdit(path string, plugins []pluginapi.Plugin, secrets secrets.Store) (a *App, unlock func(), err error) {
-	files := LayoutOf(path)
-	if err := whyNotEditable(files); err != nil {
-		return nil, nil, err
-	}
-	if err := os.MkdirAll(files.Data(), 0o700); err != nil {
-		return nil, nil, err
-	}
-	unlock, err = filelock.Lock(files.EditLock(), true)
-	if err != nil {
-		return nil, nil, err
-	}
-	if a, err = Load(path, plugins, secrets); err != nil {
-		unlock()
-		return nil, nil, err
-	}
-	return a, unlock, nil
 }
 
 type trusted struct {
@@ -136,36 +109,37 @@ type trusted struct {
 	At        time.Time
 }
 
-func (c *trusted) Apply(g *graph) error {
-	owners := map[string]owner{}
+func (c *trusted) apply(g *graph) (effect, error) {
+	owners := map[string]UserDefined{}
 	for name := range c.Approvals {
 		o, err := g.owner(name)
 		if err != nil {
-			return err
+			return effect{}, err
 		}
 		owners[name] = o
 	}
+	did := changed()
 	for name, ap := range c.Approvals {
-		owners[name].own().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		owners[name].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		did.nodes = append(did.nodes, owners[name])
 	}
-	return nil
+	return did, nil
 }
 
 type forgotten struct{ Name string }
 
-func (c *forgotten) Apply(g *graph) error {
-	g.forget(c.Name)
-	return nil
+func (c *forgotten) apply(g *graph) (effect, error) {
+	return changed(g.inbox()), errors.Join(g.inbox().forgotten(c.Name), g.forget(c.Name))
 }
 
 func untrustedIn(ns []need) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
-		o, ok := n.to.(owner)
+		o, ok := n.to.(UserDefined)
 		if !ok || slices.ContainsFunc(out, func(p problem.Problem) bool { return p.On == n.to }) {
 			continue
 		}
-		if o.own().review().Why.IsZero() {
+		if o.installed().review().Why.IsZero() {
 			continue
 		}
 		if p := blocking(n.to); p != nil {
@@ -182,4 +156,12 @@ func reasonsWithUntrusted(found, untrusted []problem.Problem) []runstatus.Reason
 		}
 	}
 	return problem.Reasons(found)
+}
+
+func (in *Installed) review() review {
+	x, p := in.loaded()
+	if p != nil {
+		return review{Problem: notLoaded()}
+	}
+	return in.reviewOf(approvalOf(in.g.app, x))
 }

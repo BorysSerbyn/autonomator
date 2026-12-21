@@ -302,7 +302,12 @@ case $out in *"left as it was"*) ;; *) fail "a failed copy didn't say the app wa
 "$cli" version >/dev/null || fail "a failed copy broke the installed app"
 [ ! -e "$app.new" ] && [ ! -e "$app.old" ] || fail "a failed copy left $app.new or $app.old"
 expect "uninstall without a terminal didn't ask for --yes" "--yes" "$cli" uninstall
+"$cli" daemon >/dev/null 2>&1 </dev/null &
+daemon=$!
+for _ in $(seq 50); do "$cli" setup --json >/dev/null 2>&1 && break; sleep 0.2; done
 "$cli" settings set history.retention-days 30 >/dev/null
+kill "$daemon" && wait "$daemon" 2>/dev/null || true
+daemon=""
 data=$(path data)
 [ -d "$data" ] || fail "no data folder at $data"
 

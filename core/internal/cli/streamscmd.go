@@ -8,8 +8,8 @@ import (
 	"text/tabwriter"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
 	"github.com/spf13/cobra"
 
@@ -62,7 +62,7 @@ func newStreamsListCmd() *cobra.Command {
 			out := cmd.OutOrStdout()
 			if len(rows) == 0 {
 				fmt.Fprintf(out, "No streams. Add one with `%s streams add <name> --from <folder>/%s` (`%s guide "+edge.EventNouns+"`).\n",
-					product.Command, store.StreamFile, product.Command)
+					product.Command, streams.File, product.Command)
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
@@ -148,12 +148,12 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			" streams trust <stream>`), and only while a " + edge.EventNoun + " that's on listens to it. Only you add a stream, from a terminal.",
 		Example: "  " + product.Command + " streams add calendar --from ./calendar/stream.yaml",
 		Args:    cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
-				return errors.New("a stream is added from its description file's path (--from <path>/" + store.StreamFile + "), in a terminal")
+				return errors.New("a stream is added from its description file's path (--from <path>/" + streams.File + "), in a terminal")
 			}
-			w, err := a.AddStream(store.Writers(), name, from, update)
+			w, err := a.AddStream(cmd.Context(), name, from, update)
 			if err != nil {
 				return err
 			}
@@ -177,10 +177,8 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 				return err
 			}
 			for _, h := range v.Dependents {
-				if x, err := a.Runnable(h.Name); err == nil && x.On != nil {
-					if err := a.CheckOn(*x.On); err != nil {
-						text += fmt.Sprintf("\nThe "+edge.EventNoun+" %s hears nothing: %v.", h.Name, err)
-					}
+				if err := a.CheckListening(h.Name); err != nil {
+					text += fmt.Sprintf("\nThe "+edge.EventNoun+" %s hears nothing: %v.", h.Name, err)
 				}
 			}
 			return emit(cmd, out, text+hint)
@@ -196,9 +194,9 @@ func newStreamsDeleteCmd() *cobra.Command {
 		Use:   "delete <stream>",
 		Short: "Delete a stream: its copy, settings, trust, secrets and state (the " + edge.EventNouns + " listening to it stay)",
 		Args:  cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
-			d, err := a.Delete(store.Writers(), engine.Streams, name)
+			d, err := a.Delete(engine.Streams, name)
 			if err != nil {
 				return err
 			}
@@ -237,7 +235,7 @@ func newStreamsTrustCmd() *cobra.Command {
 			"trusted it, then asks. Another executable or a changed description file takes the trust away. The " + edge.EventNouns + " that " +
 			"listen to it need trusting of their own.",
 		Args: cobra.ExactArgs(1),
-		RunE: withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			x, err := a.Installation(engine.Streams, args[0])
 			if err != nil {
 				return err

@@ -15,15 +15,12 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type fakeOS struct {
@@ -71,29 +68,17 @@ func (f *fakeOS) set(name string, s permissions.Status) {
 	f.states[name] = s
 }
 
-func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
+func permApp(t *testing.T, config string) *App {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := Load(path, plugins, secrets.NewMemory())
+	a, err := Load(path, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
-	return a
-}
-
-func (a *App) reloaded(t *testing.T) *App {
-	t.Helper()
-	b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.OwnState()
-	loaded(b)
-	return b
+	return withGraph(a)
 }
 
 func problemsAbout(rd readiness) map[string]problem.Problem {
@@ -162,7 +147,7 @@ func TestAPermissionAddedLaterAsksForNoTrust(t *testing.T) {
 	}
 	_ = os.WriteFile(a.Layout.Config(), []byte("mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars, contacts]\n"), 0o600)
 	b := a.reloaded(t)
-	x, _ = b.Runnable("agenda")
+	x, _ = b.InstalledAutomation("agenda")
 	if why, _ := b.Untrusted(x); !why.IsZero() {
 		t.Fatalf("a permission added after asks for trust again: %q", why)
 	}
@@ -187,7 +172,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if running() {
 		t.Fatal("started without its permission")
 	}
-	x, _ := a.Runnable("on-key")
+	x, _ := a.InstalledAutomation("on-key")
 	if probs := problemsAbout(a.Assess(x)); probs["input-monitoring"].What.String() != "the Input Monitoring permission isn't allowed for Autonomator" {
 		t.Fatalf("the hook's problem: %+v", probs)
 	}
@@ -206,10 +191,10 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 		t.Fatalf("granted: %v", reasons)
 	}
 	before := time.Now().Add(time.Millisecond)
-	record(a, occurrence.At("on-key", occurrence.OnEvent, before), runstatus.Run{
+	recordRun(a, occurrence.At("on-key", occurrence.OnEvent, before), runstatus.Run{
 		StartedAt: before, FinishedAt: &before, Outcome: runstatus.OutcomeFailed, Reason: "not allowed to listen"})
 	keyboard := errors.New("its stream ended: can't listen to the keyboard")
-	failStream(t, e, a, "keys", keyboard)
+	failStream(t, e, "keys", keyboard)
 	failing := "the stream keys is failing: " + keyboard.Error()
 	s, reasons := reasonTexts(t, a)
 	if !slices.Equal(reasons, []string{"on-key failed", failing}) || !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Text == failing && r.Stream == "keys" && r.Hook == "" }) {
@@ -243,11 +228,9 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 }
 
 func TestWhatAPromptsToolsNeedIsSaidToBeItsOwn(t *testing.T) {
-	fakePermissions(t, map[string]permissions.Status{"calendars": permissions.Missing})
-	cal := pluginapi.Plugin{Name: "cal", Dependencies: []pluginapi.Dependency{pluginapi.Permission("calendars").ForTools("events")},
-		InProcess: &pluginapi.InProcess{Serve: func(pluginapi.Host) (*sdk.Server, error) { return nil, nil }}}
-	a := permApp(t, "", cal)
-	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\ntools: [events]\n")
+	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
+	a := permApp(t, "")
+	x := writePrompt(t, a, "agenda", "tools: [notify_me]\n")
 	v := viewOf(t, a, x)
 	var by [][]string
 	for _, row := range v.Dependencies {
@@ -270,14 +253,14 @@ func sayAll(ts []said.Text) []string {
 
 func gatherPermissions(t *testing.T, a *App) {
 	t.Helper()
-	_ = checkPermissions(context.Background(), a)
+	_ = sensedNow(a, checkPermissions)
 }
 
 func TestTheAppsNotificationsNeedTheirPermissionWhileTheyreOn(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
 	for config, needed := range map[string]bool{"": true, "settings:\n  " + failureNotificationsSetting + ": false\n": false} {
 		a := permApp(t, config)
-		_ = checkPermissions(context.Background(), a.graph.reacting(nil).current())
+		_ = sensedNow(a, checkPermissions)
 		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "Notifications permission")
 		if needed != (r != nil && r.Setup) {
 			t.Fatalf("with %q: %+v", config, r)

@@ -293,6 +293,10 @@
           "type": "array",
           "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose kind isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies or Unmet."
         },
+        "updated": {
+          "$ref": "#/$defs/RunStatusUpdated",
+          "description": "Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and the inbox tell of."
+        },
         "graph": {
           "$ref": "#/$defs/RunStatusGraph",
           "description": "Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."
@@ -340,6 +344,39 @@
       ],
       "description": "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left)."
     },
+    "RunStatusCaughtUp": {
+      "properties": {
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "done": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "integer"
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says how far it got, in words (\"Caught up 3 of 10; 1 failed\")."
+        },
+        "stopped": {
+          "type": "boolean",
+          "description": "Stopped is true for one stopped before it ran all it took (`stop`)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "startedAt",
+        "done",
+        "failed",
+        "left"
+      ]
+    },
     "RunStatusDrawn": {
       "properties": {
         "icon": {
@@ -349,16 +386,13 @@
             "clock",
             "bolt",
             "wave",
-            "search",
             "gear",
-            "eye",
             "key",
             "plug",
             "lock",
             "window",
             "server",
-            "link",
-            "history"
+            "circle"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },
@@ -469,6 +503,10 @@
         "catchingUp": {
           "$ref": "#/$defs/RunStatusCatchingUp",
           "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
+        },
+        "caughtUp": {
+          "$ref": "#/$defs/RunStatusCaughtUp",
+          "description": "CaughtUp is how its latest catch-up ended, since the daemon started."
         },
         "enabled": {
           "type": "boolean"
@@ -624,16 +662,13 @@
             "clock",
             "bolt",
             "wave",
-            "search",
             "gear",
-            "eye",
             "key",
             "plug",
             "lock",
             "window",
             "server",
-            "link",
-            "history"
+            "circle"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
         },
@@ -662,26 +697,7 @@
       "properties": {
         "key": {
           "type": "string",
-          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), or its kind alone for one\nof a kind (core for the app, mcp connection, update, history)."
-        },
-        "kind": {
-          "type": "string",
-          "enum": [
-            "core",
-            "automation",
-            "stream",
-            "gatherer",
-            "reactor",
-            "sign-in",
-            "plugin",
-            "permission",
-            "app",
-            "remote",
-            "mcp connection",
-            "update",
-            "history"
-          ],
-          "description": "Kind is what it is: core (the app), automation, stream, gatherer, reactor\n(a status reactor), sign-in, plugin, permission, app (another app one\nneeds), remote, mcp connection, update (the app's own) or history (of runs)."
+          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"inbox\")."
         },
         "name": {
           "type": "string"
@@ -709,7 +725,7 @@
             "$ref": "#/$defs/RunStatusReason"
           },
           "type": "array",
-          "description": "Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."
+          "description": "Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs. With\ndetail graph, the head also has those of every node hidden, and its\nHealth counts them."
         },
         "unmet": {
           "items": {
@@ -738,7 +754,6 @@
       "type": "object",
       "required": [
         "key",
-        "kind",
         "name",
         "health",
         "target"
@@ -1057,6 +1072,34 @@
         "action"
       ],
       "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
+    },
+    "RunStatusUpdated": {
+      "properties": {
+        "tag": {
+          "type": "string",
+          "description": "Tag is the release it installed."
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "At is when it finished."
+        },
+        "automatic": {
+          "type": "boolean",
+          "description": "Automatic is true for one the daemon started by itself (update.auto)."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text says it in words (\"Autonomator updated to 2.1.0\")."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "tag",
+        "at",
+        "text"
+      ]
     },
     "Said": {
       "properties": {

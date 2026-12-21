@@ -12,27 +12,30 @@ import (
 )
 
 type graph struct {
-	on          atomic.Pointer[App]
-	loading     sync.Mutex
-	judging     sync.Mutex
-	mu          sync.Mutex
-	kept        map[string]statustree.Node
-	installed   map[string]bool
-	installing  map[string]bool
-	regather    atomic.Bool
-	appClaims   sync.Map
-	saved       atomicfile.States
-	written     []byte
-	refused     error
-	unreadable  []string
-	afterChange func(changed []string, same bool)
-	told        func(ctx context.Context) error
-	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
-	streams     atomic.Pointer[streams.Runner]
+	app        *App
+	ownRuns    []streams.Run
+	mu         sync.Mutex
+	kept       map[string]statustree.Node
+	installed  map[string]bool
+	installing map[string]bool
+	components []statustree.Node
+	sensed     atomic.Bool
+	saved      atomicfile.States
+	refused    error
+	unreadable []string
+	loop       *loop
 }
 
-func (g *graph) current() *App { return g.on.Load() }
+type loop struct {
+	g           *graph
+	mu          sync.Mutex
+	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
+	told        func(ctx context.Context) error
+	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
+}
 
 func newGraph() *graph {
-	return &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}}
+	g := &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}}
+	g.loop = &loop{g: g}
+	return g
 }

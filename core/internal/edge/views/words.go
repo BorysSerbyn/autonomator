@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/hooks"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
@@ -72,7 +72,7 @@ func readOnlyNote(name string) string {
 	return "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " " + edge.Tree + " update " + name + " --from <file>`)."
 }
 
-func sampleEvent(on *hooks.On) string {
+func sampleEvent(on *automations.On) string {
 	kind := "example"
 	if on != nil && on.Type != "" {
 		kind = on.Type

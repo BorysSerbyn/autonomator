@@ -2,7 +2,6 @@ package streams
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,18 +20,15 @@ const (
 )
 
 type Runner struct {
-	StatePath                     string
 	Awake                         func() bool
 	Slept                         func(since time.Time) bool
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
 	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time)
-	FailuresChanged               func()
+	State                         func(stream string) StreamState
+	Change                        func(stream string, r Read) (fresh []occurrence.Observed)
 
 	mu      sync.Mutex
-	state   *State
-	refused error
-	unsaved string
 	running map[string]*running
 	runs    sync.WaitGroup
 }
@@ -47,28 +43,7 @@ type running struct {
 	key    string
 }
 
-func (r *Runner) Load(setAside func(why error) error) {
-	st, err := LoadState(r.StatePath)
-	var refused error
-	if err != nil {
-		refused = setAside(err)
-		st, _ = LoadState("")
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.state, r.refused = st, refused
-}
-
-func (r *Runner) Unsaved() string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.unsaved
-}
-
 func (r *Runner) ready() {
-	if r.state == nil {
-		r.state, _ = LoadState("")
-	}
 	if r.running == nil {
 		r.running = map[string]*running{}
 	}
@@ -129,12 +104,10 @@ func (r *Runner) awake(ctx context.Context) bool {
 
 func (r *Runner) poll(ctx context.Context, run Run) {
 	stream := run.Stream
-	r.mu.Lock()
 	var last time.Time
-	if ws := r.state.Streams[stream.Name]; ws != nil && ws.LastPollAt != nil {
+	if ws := r.State(stream.Name); ws.LastPollAt != nil {
 		last = *ws.LastPollAt
 	}
-	r.mu.Unlock()
 	for {
 		checked := time.Now()
 		for !last.IsZero() && wallSince(last) < stream.Interval {
@@ -152,7 +125,7 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if !r.awake(ctx) {
 			return
 		}
-		cursor := r.cursor(stream.Name)
+		cursor := r.State(stream.Name).Cursor
 		lines, err := stream.Open()
 		var evs []occurrence.Observed
 		if err == nil {
@@ -162,7 +135,7 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if ctx.Err() != nil {
 			return
 		}
-		r.handle(ctx, stream.Name, evs, &cursor, err)
+		r.handle(ctx, stream, evs, &cursor, err)
 	}
 }
 
@@ -176,13 +149,11 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		lines, err := stream.Open()
 		started := time.Now()
 		if err == nil {
-			r.mu.Lock()
-			r.state.Of(stream.Name).StartedAt = &started
-			r.mu.Unlock()
-			err = r.readLive(ctx, stream, lines, r.cursor(stream.Name),
-				func(ev occurrence.Observed) { r.handle(ctx, stream.Name, []occurrence.Observed{ev}, nil, nil) },
-				func(c string) { r.update(stream.Name, func(ws *StreamState) { ws.Cursor = c }) },
-				func(err error) { r.handle(ctx, stream.Name, nil, nil, err) })
+			r.Change(stream.Name, Read{At: started, Started: true})
+			err = r.readLive(ctx, stream, lines, r.State(stream.Name).Cursor,
+				func(ev occurrence.Observed) { r.handle(ctx, stream, []occurrence.Observed{ev}, nil, nil) },
+				func(c string) { r.Change(stream.Name, Read{At: time.Now(), Cursor: &c}) },
+				func(err error) { r.handle(ctx, stream, nil, nil, err) })
 			if err == nil {
 				err = errors.New("it ended")
 			}
@@ -194,9 +165,9 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		if time.Since(started) >= liveUp {
 			backoff = r.MinBackoff
 			r.Log("stream %s: %v; starting it again", stream.Name, err)
-			r.update(stream.Name, (*StreamState).Worked)
+			r.Change(stream.Name, Read{At: time.Now(), Worked: true})
 		} else {
-			r.handle(ctx, stream.Name, nil, nil, err)
+			r.handle(ctx, stream, nil, nil, err)
 		}
 		if !sleepCtx(ctx, backoff) {
 			return
@@ -295,107 +266,15 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (r *Runner) States() map[string]*StreamState {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ready()
-	out := make(map[string]*StreamState, len(r.state.Streams))
-	for name, st := range r.state.Streams {
-		c := *st
-		c.Seen = nil
-		out[name] = &c
-	}
-	return out
-}
-
-func (r *Runner) cursor(stream string) string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if ws := r.state.Streams[stream]; ws != nil {
-		return ws.Cursor
-	}
-	return ""
-}
-
-func (r *Runner) update(stream string, change func(*StreamState)) {
-	r.mu.Lock()
-	ws := r.state.Of(stream)
-	was := ws.Failing().String()
-	change(ws)
-	r.save()
-	failing := ws.Failing().String()
-	r.mu.Unlock()
-	r.failingChanged(was, failing)
-}
-
-func (r *Runner) failingChanged(was, now string) {
-	if was != now && r.FailuresChanged != nil {
-		r.FailuresChanged()
-	}
-}
-
-func (r *Runner) save() {
-	err := r.refused
-	if err == nil {
-		err = r.state.Save(r.StatePath)
-	}
-	was := r.unsaved
-	r.unsaved = ""
-	if err != nil {
-		r.unsaved = err.Error()
-	}
-	if r.unsaved != was {
-		r.Log("stream state: %s", cmp.Or(r.unsaved, "saved again"))
-		if r.FailuresChanged != nil {
-			go r.FailuresChanged()
-		}
-	}
-}
-
-func (r *Runner) handle(ctx context.Context, stream string, evs []occurrence.Observed, cursor *string, err error) {
+func (r *Runner) handle(ctx context.Context, stream Stream, evs []occurrence.Observed, cursor *string, err error) {
 	now := time.Now()
-	r.mu.Lock()
-	r.ready()
-	ws := r.state.Of(stream)
-	was := ws.Failing().String()
+	reading := Read{At: now, Cursor: cursor, Polled: cursor != nil, Worked: cursor != nil, Events: evs}
 	if err != nil {
-		if was != said.TextOf(err).String() {
-			r.Log("stream %s: %v", stream, err)
+		if reading = (Read{At: now, Failed: said.TextOf(err)}); r.State(stream.Name).Failing().String() != reading.Failed.String() {
+			r.Log("stream %s: %v", stream.Name, err)
 		}
-		ws.Failed(err, now)
-		r.save()
-		failing := ws.Failing().String()
-		r.mu.Unlock()
-		r.failingChanged(was, failing)
-		return
 	}
-	if cursor != nil {
-		at := now
-		ws.LastPollAt, ws.Cursor = &at, *cursor
-		ws.Worked()
+	if fresh := r.Change(stream.Name, reading); len(fresh) > 0 {
+		r.Heard(ctx, stream.Name, fresh, now)
 	}
-	fresh := ws.New(evs, now)
-	if len(fresh) > 0 && cursor == nil {
-		ws.Worked()
-	}
-	r.save()
-	failing := ws.Failing().String()
-	r.mu.Unlock()
-	r.failingChanged(was, failing)
-	if len(fresh) > 0 {
-		r.Heard(ctx, stream, fresh, now)
-	}
-}
-
-func (r *Runner) Dismiss(name string) bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.ready()
-	ws := r.state.Streams[name]
-	if ws == nil || ws.Failing().IsZero() {
-		return false
-	}
-	ws.Worked()
-	r.save()
-	return true
 }

@@ -1,11 +1,7 @@
 package engine
 
 import (
-	"cmp"
-	"context"
 	"slices"
-	"strings"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -16,14 +12,30 @@ import (
 
 type Dependency interface {
 	statustree.Node
+	called() string
 	outcome() runstatus.Outcome
 	describe(a *App, r *DependencyFacts)
-	resolve(ctx context.Context, a *App, off bool, c claim) (release func(), err error)
+	claim(c *appsClaimed, off bool)
 }
+
+type appsClaimed struct {
+	ID, By    string
+	Use, Hold []string
+}
+
+func (c *appsClaimed) claim(name string, off bool) {
+	if off {
+		c.Hold = append(c.Hold, name)
+	} else {
+		c.Use = append(c.Use, name)
+	}
+}
+
+func (c *appsClaimed) apps() []string { return append(slices.Clone(c.Use), c.Hold...) }
 
 type met struct{}
 
-func (met) resolve(context.Context, *App, bool, claim) (func(), error) { return func() {}, nil }
+func (met) claim(*appsClaimed, bool) {}
 
 type Named interface{ Named() said.Text }
 
@@ -75,7 +87,7 @@ func needsBelow(n statustree.Node) []need {
 }
 
 func blocks(d Dependency, p problem.Problem) problem.Problem {
-	p.On, p.What, p.Blocks = d, said.T("the "+string(d.Kind())+" "+d.Name()+" ", p.What), true
+	p.On, p.What, p.Blocks = d, said.T("the "+d.called()+" "+d.Name()+" ", p.What), true
 	return p
 }
 
@@ -87,51 +99,12 @@ func blocking(n statustree.Node) *problem.Problem {
 	return p
 }
 
-func conflictIn(ns []need) *problem.Problem {
-	for _, n := range ns {
-		if !n.off && slices.ContainsFunc(ns, func(o need) bool { return o.edge == edge{n.to, true} }) {
-			return &problem.Problem{What: said.T("needs the app " + n.to.Name() + " running and holds it closed: an app can't be both for one run"), Severity: problem.Error}
-		}
-	}
-	return nil
-}
-
 type unmetError struct {
 	problem.Problem
 	outcome runstatus.Outcome
 }
 
 func (e unmetError) Error() string { return e.Err().Error() }
-
-type claim struct {
-	by    string
-	holds bool
-}
-
-var turnPoll = 500 * time.Millisecond
-
-type turnStep func() (release func(), err error)
-
-type waitError struct{ reason string }
-
-func (e waitError) Error() string { return e.reason }
-
-func meet(ctx context.Context, a *App, ns []need, c claim) ([]turnStep, error) {
-	if p := conflictIn(ns); p != nil {
-		return nil, p.Err()
-	}
-	slices.SortStableFunc(ns, func(x, y need) int { return strings.Compare(x.to.Name(), y.to.Name()) })
-	steps := make([]turnStep, len(ns))
-	for i, n := range ns {
-		steps[i] = func() (func(), error) {
-			if p := blocking(n.to); p != nil {
-				return nil, unmetError{*p, cmp.Or(n.to.outcome(), runstatus.OutcomeFailed)}
-			}
-			return n.to.resolve(ctx, a, n.off, c)
-		}
-	}
-	return steps, nil
-}
 
 func unmetWhats(unmet []problem.Problem) []said.Text {
 	var out []said.Text

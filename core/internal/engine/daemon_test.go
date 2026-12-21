@@ -29,12 +29,12 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	} {
 		writeFile(t, filepath.Join(rd, name+".prompt"), "---\n"+front+"---\nhi")
 	}
-	a, err := Load(cfg, nil, secrets.NewMemory())
+	a, err := Load(cfg, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.OwnState()
-	all, _, _ := a.Runnables()
+	withGraph(a)
+	all, _, _ := a.installed(Hooks)
 	for _, x := range all {
 		_ = a.Trust(x)
 	}
@@ -59,7 +59,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	}
 	config := func(name string) (RunConfig, LLMConfig) {
 		t.Helper()
-		x, _ := a.Runnable(name)
+		x, _ := a.InstalledAutomation(name)
 		c, err := a.RunConfig(x)
 		if err != nil {
 			t.Fatal(err)
@@ -81,7 +81,10 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
 	p := newPipeline(context.Background(), a)
-	p.disp.Run = func(context.Context, dispatch.Due) { <-release }
+	p.disp.Run = func(context.Context, dispatch.Due) error {
+		<-release
+		return nil
+	}
 	for _, name := range []string{"first", "second"} {
 		p.disp.Submit(context.Background(), dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale})
 	}

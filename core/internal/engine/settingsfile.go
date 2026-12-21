@@ -33,14 +33,6 @@ func (f SettingsFile) Get(key string) (settings.State, []installation.Broken, er
 	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Get(key) })
 }
 
-func (f SettingsFile) Set(key, value string) (settings.State, []installation.Broken, error) {
-	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Set(key, value) })
-}
-
-func (f SettingsFile) Reset(key string) (settings.State, []installation.Broken, error) {
-	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Reset(key) })
-}
-
 func (f SettingsFile) keyed(do func(settings.Store) (settings.State, error)) (settings.State, []installation.Broken, error) {
 	st, _, skipped, err := f.layout.settingsStore()
 	if err != nil {
@@ -50,9 +42,43 @@ func (f SettingsFile) keyed(do func(settings.Store) (settings.State, error)) (se
 	return s, skipped, err
 }
 
+type SettingChange struct {
+	State   settings.State `json:"state"`
+	Skipped []string       `json:"skipped,omitempty"`
+}
+
+type settingChanged struct {
+	Key, Value string
+	Reset      bool
+	Done       SettingChange
+}
+
+func (a *App) ChangeSetting(key, value string, reset bool) (SettingChange, error) {
+	c, err := asApplied(a, &settingChanged{Key: key, Value: value, Reset: reset})
+	return c.Done, err
+}
+
 func (a *App) SetSetting(key, value string) (settings.State, error) {
-	defer a.Reread()
-	return settings.Store{Path: a.Layout.Config()}.Set(key, value)
+	c, err := a.ChangeSetting(key, value, false)
+	return c.State, err
+}
+
+func (c *settingChanged) apply(g *graph) (effect, error) {
+	return g.configWritten(func() error {
+		st, _, skipped, err := g.app.Layout.settingsStore()
+		for _, b := range skipped {
+			c.Done.Skipped = append(c.Done.Skipped, b.Error())
+		}
+		if err != nil {
+			return err
+		}
+		if c.Reset {
+			c.Done.State, err = st.Reset(c.Key)
+		} else {
+			c.Done.State, err = st.Set(c.Key, c.Value)
+		}
+		return err
+	})
 }
 
 func (a *App) BackendChosen() (bool, error) {

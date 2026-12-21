@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
@@ -48,6 +48,18 @@ func changeSetting(cmd *cobra.Command, change func(engine.SettingsFile) (setting
 	return printState(cmd, s)
 }
 
+func settingChanged(cmd *cobra.Command) func(engine.SettingChange, error) error {
+	return func(c engine.SettingChange, err error) error {
+		for _, s := range c.Skipped {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %s\n", s)
+		}
+		if err != nil {
+			return err
+		}
+		return printState(cmd, c.State)
+	}
+}
+
 func newSettingsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "settings",
@@ -81,7 +93,7 @@ func newSettingsCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				x, err := a.Runnable(hook)
+				x, err := a.Installation(engine.Hooks, hook)
 				if err != nil {
 					return err
 				}
@@ -131,19 +143,17 @@ func newSettingsCmd() *cobra.Command {
 		Short:   "Change a setting (validated against its type and limits)",
 		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + edge.ClockNouns + ".standup.enabled false",
 		Args:    cobra.ExactArgs(2),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []installation.Broken, error) {
-				return f.Set(args[0], args[1])
-			})
-		},
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			return settingChanged(cmd)(a.ChangeSetting(args[0], args[1], false))
+		}),
 	}
 	reset := &cobra.Command{
 		Use:   "reset <key>",
 		Short: "Remove an override so the default applies",
 		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return changeSetting(cmd, func(f engine.SettingsFile) (settings.State, []installation.Broken, error) { return f.Reset(args[0]) })
-		},
+		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+			return settingChanged(cmd)(a.ChangeSetting(args[0], "", true))
+		}),
 	}
 	jsonFlag(cmd.PersistentFlags(), settings.State{})
 	jsonFlag(list.Flags(), []settings.State{})
@@ -171,4 +181,4 @@ func format(v any, s settings.Setting) string {
 	return fmt.Sprint(v)
 }
 
-var settingScopes = []string{"all", "app", store.Scheduled.Section, store.OnEvents.Section, engine.Streams.Name()}
+var settingScopes = []string{"all", "app", automations.Scheduled.Section, automations.OnEvents.Section, engine.Streams.Name()}

@@ -1,62 +1,73 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-func (g *graph) holdRemotes() {
-	a := g.current()
-	otherApps := a.remoteOtherApps()
-	for name, def := range a.Config.Remotes {
-		n := newRemoteNode(name, def)
+func (g *graph) holdRemotes(d definitions) {
+	otherApps := g.app.remoteOtherApps()
+	var agent *sshAgent
+	if len(d.remotes) > 0 {
+		agent = g.hold(&sshAgent{}).(*sshAgent)
+		g.hold(g.sensor(checkingSSHAgent, every(clock.TickInterval), readSSHAgent))
+	}
+	for name, def := range d.remotes {
+		n := newRemoteNode(name)
+		n.agent = agent
 		n.stream = ownStream("follow "+name, func(ctx context.Context, _ string, w io.Writer) error {
-			return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
+			return remote.Follow(ctx, w, RemoteTransport(n.def(), true), otherApps)
 		})
 		n.stream.Key = strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00")
-		n.hook = newHook("reach "+name, onStream(n.stream.Stream.Name), hearing{n}, false)
+		reach := g.sensor(reachingPrefix+name, onStream(n.stream.Stream.Name), func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
+			var heard []Mutation
+			for _, ev := range d.Occurrence.Observed() {
+				var h remote.Heard
+				if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &h) == nil {
+					heard = append(heard, &remoteHeard{Name: name, Heard: h, At: ev.At})
+				}
+			}
+			return heard, nil
+		})
 		if kept, ok := known(g, n); ok && kept.stream.Key != n.stream.Key {
 			g.mu.Lock()
-			g.drop(statustree.Key(n))
+			g.drop(n.Key())
 			g.mu.Unlock()
 		}
 		g.hold(n)
+		g.hold(reach)
 	}
 }
 
-type hearing struct{ n *remoteNode }
+const (
+	reachingPrefix   = "reach "
+	checkingSSHAgent = "check the SSH agent"
+)
 
-func (h hearing) Run(_ context.Context, a *App, d dispatch.Due, note func(runstatus.Run)) {
-	started, keep := time.Now(), notificationKeep(a.Layout)
-	for _, ev := range d.Occurrence.Observed() {
-		var heard remote.Heard
-		if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &heard) == nil {
-			h.hear(heard, keep, ev.At)
-		}
-	}
-	note(runOutcome(started, time.Now(), nil, h.unreachable()))
+type remoteHeard struct {
+	Name  string
+	Heard remote.Heard
+	At    time.Time
 }
 
-func (hearing) Missed(*App, dispatch.Due, time.Duration) {}
-
-func (h hearing) hear(heard remote.Heard, keep notifications.Keep, at time.Time) {
-	h.n.change(func(st *remoteState) {
+func (c *remoteHeard) apply(g *graph) (effect, error) {
+	n := g.remoteNode(c.Name)
+	if n == nil {
+		return effect{}, nil
+	}
+	heard, keep, at := c.Heard, g.app.notificationRetention(), c.At
+	n.change(func(st *remoteState) {
 		f := &st.followed
 		switch heard.Type {
 		case "replay":
@@ -85,11 +96,19 @@ func (h hearing) hear(heard remote.Heard, keep notifications.Keep, at time.Time)
 			}
 		}
 	})
+	return changed(n), nil
 }
 
-func (h hearing) unreachable() error {
-	if f := h.n.state.Load().followed; f.Down() {
-		return errors.New(cmp.Or(strings.TrimPrefix(f.Problem, serve.ErrUnreachable.Error()+": "), string(f.State)))
+const sshAgentEvery = 5 * time.Minute
+
+func readSSHAgent(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+	n, kept := known(a.graph, &sshAgent{})
+	if now := time.Now(); kept && (byHand(d) || n.missing.Load().due(now, sshAgentEvery, "")) {
+		p := remote.AgentProblem()
+		if p != "" {
+			p = "in the daemon, " + p
+		}
+		return []Mutation{stampedOn(n, &n.missing, p, "", now)}, nil
 	}
-	return nil
+	return nil, nil
 }

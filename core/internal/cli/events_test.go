@@ -3,6 +3,8 @@
 package cli
 
 import (
+	"errors"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -10,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -32,7 +34,7 @@ func TestRoutinesOnEvents(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
-	stream := routineFiles(t, store.StreamFile, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
+	stream := routineFiles(t, streams.File, "description: My calendar\nexecutable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "description: Opens Meet\nexecutable: ./act\nwrites: true\n"+
 		"on: {stream: cal, type: meeting.started}\nstaleness: 2m\n", "act", "echo \"args: $*\"\ncat\n")
 	prompt := routineFiles(t, "brief.prompt", "---\ndescription: Briefs me\nautonomator.on: {stream: cal, type: meeting.started}\nautonomator.outcome: {done: I have my brief, nothingToDo: []}\n"+
@@ -88,13 +90,12 @@ func TestRoutinesOnEvents(t *testing.T) {
 func TestChangesTellTheDaemon(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
+	enginetest.AddStream(t, a, "keys", "executable: ./watch\nmode: live\n", "true\n", false)
+	enginetest.AddHook(t, a, "on-key", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n", false)
+	enginetest.StopDaemon(cfg)
 	told := listening(t, a.Layout.DaemonSocket().Path)
 	woken := func() bool { return told() > 0 }
-	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\n", "watch", "true\n")
-	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	for _, args := range [][]string{
-		{"streams", "add", "keys", "--from", stream},
-		{"hooks", "add", "on-key", "--from", program},
 		{"hooks", "trust", "on-key", "--yes", "--resume"},
 		{"settings", "set", "hooks.on-key.rate", "10"},
 	} {
@@ -105,6 +106,27 @@ func TestChangesTellTheDaemon(t *testing.T) {
 	for _, args := range [][]string{{"routines", "list"}, {"setup", "--json"}} {
 		if out, err := cli(t, cfg, args...); err != nil || woken() {
 			t.Errorf("%v woke the daemon: %v %s", args, err, out)
+		}
+	}
+}
+
+func TestWithTheDaemonDownAChangeSaysSoAndChangesNothing(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: live\n", "watch", "true\n")
+	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\n", "act", "true\n")
+	for _, args := range [][]string{
+		{"streams", "add", "keys", "--from", stream},
+		{"hooks", "add", "on-key", "--from", program},
+		{"routines", "create", "brief", "--source", "---\nautonomator.outcome: {done: d, nothingToDo: []}\n---\nGo.\n"},
+		{"settings", "set", "llm.backend", "api"},
+		{"plugins", "add", "notes", "--command", "/bin/true"},
+		{"streams", "delete", "keys"},
+	} {
+		cliFails(t, cfg, "the daemon isn't running", args...)
+	}
+	for _, dir := range []string{"automations", "streams", "config.yaml"} {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), dir)); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("a change was written with the daemon down: %s %v", dir, err)
 		}
 	}
 }
@@ -154,7 +176,7 @@ func TestRoutinesSayTheirStreamsLabels(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
-	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\n"+
+	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: live\n"+
 		"events:\n  key.home: Home key pressed\n  key.end: End key pressed\n", "watch", "true\n")
 	cliJSON[Change](t, cfg, "streams", "add", "nav-keys", "--from", stream)
 	pgup := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: nav-keys, type: key.pgup}\n", "act", "true\n")
@@ -167,14 +189,15 @@ func TestRoutinesSayTheirStreamsLabels(t *testing.T) {
 	if w := cliJSON[views.StreamView](t, cfg, "streams", "show", "nav-keys"); len(w.Events) != 2 || strings.Join(w.Events[1].Hooks, ",") != "on-end" {
 		t.Fatalf("its events: %+v", w)
 	}
-	fewer := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: live\nevents: {key.home: Home key pressed}\n", "watch", "true\n")
+	fewer := routineFiles(t, streams.File, "executable: ./watch\nmode: live\nevents: {key.home: Home key pressed}\n", "watch", "true\n")
 	cliSays(t, cfg, "The hook on-end hears nothing", "streams", "update", "nav-keys", "--from", fewer)
-	old := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\n", "watch", "true\n")
+	old := routineFiles(t, streams.File, "executable: ./watch\nmode: poll\n", "watch", "true\n")
 	cliSays(t, cfg, "Hint: it doesn't declare the events it prints", "streams", "add", "cal", "--from", old)
 }
 
 func TestWhatHasSecretsCantTakeASignInsName(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
-	stream := routineFiles(t, store.StreamFile, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
+	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: poll\ninterval: 30s\nsecrets:\n  - name: token\n", "watch", "true\n")
+	enginetest.Daemon(t, a.Layout.Config())
 	cliFails(t, a.Layout.Config(), "already a sign-in's name", "streams", "add", "api", "--from", stream)
 }

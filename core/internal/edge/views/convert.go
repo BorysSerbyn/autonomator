@@ -9,6 +9,7 @@ func hookView(f engine.HookFacts) HookView {
 		Called:        f.Called,
 		Path:          f.Path,
 		Description:   f.Description,
+		Source:        f.Source,
 		On:            f.On,
 		Expect:        f.Expect,
 		PingURL:       f.PingURL,
@@ -20,7 +21,6 @@ func hookView(f engine.HookFacts) HookView {
 		Batch:         f.Batch,
 		Tools:         f.Tools,
 		BuiltinTools:  f.BuiltinTools,
-		Plugins:       f.Plugins,
 		Model:         f.Model,
 		Schedule:      f.Schedule,
 		ScheduleText:  scheduleText(f.Schedule),
@@ -165,7 +165,7 @@ func pluginView(f engine.PluginFacts) PluginView {
 	}
 }
 
-func action(f engine.Action) Action {
+func action(f engine.Offer) Action {
 	label := actionLabels[f.Name]
 	if f.Name == "turn-on" && f.Review {
 		label = reviewedTurnOnLabel

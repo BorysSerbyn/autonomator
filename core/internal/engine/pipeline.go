@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -23,80 +24,87 @@ type pipeline struct {
 	a         *App
 	ctx       context.Context
 	disp      *dispatch.Dispatcher
-	clock     *clock.Clock
 	runner    *streams.Runner
 	wake      *waker
 	mu        sync.Mutex
 	listening map[string][]*automation
 	given     map[string]bool
+	inCatchUp map[string]bool
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}}
-	p.runner = &streams.Runner{StatePath: a.Layout.StreamState(), Awake: sysenv.FullyAwake, Slept: sysenv.Slept,
-		Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second, Log: logf, Heard: p.heard,
-		FailuresChanged: func() { p.runNow(ctx, p.hook(readingStreams)) }}
-	p.runner.Load(func(why error) error {
-		return a.Layout.setAside(a.Layout.StreamState(), false, "stream-state.json couldn't be read, so the streams started afresh and events may be acted on again: "+why.Error())
-	})
-	a.graph.streams.Store(p.runner)
+	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}, inCatchUp: map[string]bool{}}
+	p.runner = &streams.Runner{Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
+		Log: logf, Heard: p.heard, State: a.graph.streamRead, Change: func(stream string, r streams.Read) []occurrence.Observed {
+			c := &streamReading{Name: stream, Read: r}
+			if err := a.graph.loop.apply(c); err != nil {
+				logf("stream %s: %v", stream, err)
+			}
+			return c.fresh
+		}}
 	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued}
-	p.clock = &clock.Clock{StatePath: a.Layout.SchedulerState(), Disp: p.disp, CameDue: func(hook string, at []time.Time) {
-		if err := a.change(&cameDue{Name: hook, At: at}); err != nil {
-			logf("%s: could not open the times it came due: %v", hook, err)
-		}
-	}}
 	return p
 }
 
-func (p *pipeline) tick(ctx context.Context, ps *pass) error {
+func (p *pipeline) tick(ctx context.Context, ps *pass) {
+	g := p.a.graph
 	clocked := slices.Clone(ps.clocked)
-	for _, h := range p.a.graph.ownHooks() {
-		if h.Trigger().Schedule != "" {
-			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: h.Trigger().Trigger, On: true, Parallel: true})
+	for _, o := range g.hookOwners() {
+		for _, h := range o.ownHooks() {
+			if t := h.Trigger(); t.schedule() != "" {
+				clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: t.occurrences(deliveryTo(o)), On: true, Parallel: true})
+			}
 		}
 	}
-	return p.clock.Tick(ctx, clocked, ps.now)
+	for i, c := range clocked {
+		clocked[i].Busy = p.disp.Busy(c.Name)
+	}
+	t := g.tick(clocked, ps.now)
+	for _, m := range t.Missed {
+		p.disp.Missed(m.Due, m.Late)
+	}
+	p.disp.SubmitAll(ctx, t.Due)
+	p.catchUp(ctx)
 }
 
-func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) {
+func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) error {
 	dues := make([]dispatch.Due, len(hooks))
 	for i, h := range hooks {
-		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: !h.Queued(), Batch: true}
+		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
 	}
-	p.disp.SubmitAll(ctx, dues)
+	return p.disp.Await(ctx, dues)
 }
 
-func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) {
+func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) error {
 	asked := time.Now()
 	evs := make([]occurrence.Observed, len(names))
 	for i, name := range names {
 		evs[i] = occurrence.Observed{ID: name, Type: askedCheck, At: asked}
 	}
-	var wg sync.WaitGroup
-	wg.Go(func() { h.ranSince(ctx, asked) })
-	p.disp.SubmitAll(ctx, []dispatch.Due{{Occurrence: occurrence.Of(h.Name, occurrence.Manual, evs...), Staleness: dispatch.NeverStale, Parallel: !h.Queued(), Batch: true}})
-	wg.Wait()
-}
-
-func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) {
-	asked := time.Now()
-	var wg sync.WaitGroup
-	for _, h := range hooks {
-		wg.Go(func() { h.ranSince(ctx, asked) })
-	}
-	p.runNow(ctx, hooks...)
-	wg.Wait()
+	return p.disp.Await(ctx, []dispatch.Due{{Occurrence: occurrence.Of(h.Name, occurrence.Manual, evs...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}})
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 	p.hold(ps)
+	for _, name := range p.disp.Waiting() {
+		if p.hook(name) == nil {
+			p.drop(name, name+" is no longer installed")
+		}
+	}
 	want, err := streamRuns(a, ps.listening)
 	if err != nil {
 		logf("streams: %v", err)
 		return
 	}
-	p.runner.Sync(ctx, append(want, p.a.graph.ownStreams()...))
+	own := p.a.graph.ownStreams()
+	var names []string
+	for _, r := range own {
+		names = append(names, r.Stream.Name)
+	}
+	if err := p.a.graph.runningOnly(names); err != nil {
+		logf("streams: %v", err)
+	}
+	p.runner.Sync(ctx, append(want, own...))
 }
 
 func (p *pipeline) hold(ps *pass) {
@@ -120,8 +128,8 @@ func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, erro
 	}
 	var want []streams.Run
 	for _, found := range all {
-		o, _ := known(a.graph, &Stream{name: found.Name()})
-		if len(listening[found.Name()]) == 0 || a.streamHeld(o) != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
+		o, _ := known(a.graph, newStream(found.Name()))
+		if len(listening[found.Name()]) == 0 || o.held() != "" || problem.Blocking(o.Problems()) != nil || len(statustree.Unmet(o.Below())) > 0 {
 			continue
 		}
 		if r := o.review(); r.Trusted {
@@ -139,16 +147,16 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 		targets := p.listening[stream]
 		p.mu.Unlock()
 		for _, n := range targets {
-			r := n.action.Load()
+			r := n.act()
 			if !r.hears(ev) {
 				continue
 			}
 			if r.c.Expect.Set() {
-				if err := p.clock.Heard(n.name, r.c.Expect, ev.At); err != nil {
+				if err := p.a.graph.loop.apply(&heardExpected{Name: n.name, Expect: r.c.Expect, At: ev.At}); err != nil {
 					logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
 				}
 			}
-			if due, ok := r.offer(p.a.graph.current(), ev, now); ok {
+			if due, ok := r.offer(p.a.graph.app, ev, now); ok {
 				p.disp.Submit(ctx, due)
 			}
 		}
@@ -156,52 +164,86 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 }
 
 func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence.Observed) {
-	for _, h := range p.a.graph.ownHooks() {
-		reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) })
-		if t := h.Trigger(); t.On != nil && t.On.Stream == stream && len(reaching) > 0 {
-			p.disp.Submit(ctx, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: t.Staleness, Parallel: !h.Queued(), Batch: true, Newest: t.Newest})
+	if stream != stateChanges {
+		p.disp.SubmitAll(ctx, p.ownDues(stream, evs))
+	}
+}
+
+func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.Due {
+	var dues []dispatch.Due
+	for _, o := range p.a.graph.hookOwners() {
+		for _, h := range o.ownHooks() {
+			reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
+			if len(reaching) > 0 {
+				d := deliveryTo(o)
+				dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: d.Staleness, Parallel: true, Batch: d.Batch, Newest: d.Newest})
+			}
 		}
 	}
+	return dues
 }
 
-func (p *pipeline) heardChanges(ctx context.Context, keys []string) {
+func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ctx context.Context) error) {
+	if len(keys) == 0 {
+		return nil
+	}
 	now := time.Now()
-	for _, key := range keys {
-		stream := changesTo(key)
-		p.ownHeard(ctx, stream, []occurrence.Observed{{ID: now.Format(time.RFC3339Nano), Type: "changed", At: now, Stream: stream}})
+	evs := make([]occurrence.Observed, len(keys))
+	for i, key := range keys {
+		evs[i] = occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + key, Type: key, At: now, Stream: stateChanges}
+	}
+	ended := p.disp.Awaiting(ctx, p.ownDues(stateChanges, evs))
+	return func(ctx context.Context) error {
+		if err := ended(ctx); ctx.Err() != nil {
+			return err
+		}
+		return nil
 	}
 }
 
-func (p *pipeline) run(ctx context.Context, d dispatch.Due) {
-	name := d.Hook()
+func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
+	defer p.settled(d)
+	name, g := d.Hook(), p.a.graph
 	h := p.hook(name)
+	owner := g.ownerOf(h)
+	own := owner != nil
 	switch {
 	case h == nil:
 		logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
-		askedBy(d).answer(nil, fmt.Errorf("%s isn't installed", name))
-		return
-	case d.Asked == nil && !p.gives(name) && !slices.Contains(p.a.graph.ownHooks(), h):
+		err := fmt.Errorf("%s isn't installed", name)
+		askedBy(d).answer(nil, err)
+		return err
+	case d.Run == nil && !d.Occurrence.CatchesUp() && !p.gives(name) && !own:
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
-		return
+		return nil
 	}
-	a, last := p.a.graph.current(), h.LastRun()
-	h.run(ctx, a, d, a.hookRan(name, d.Occurrence))
-	if h.LastRun() == last {
-		return
+	if !own {
+		n, err := g.automationNamed(name)
+		if err != nil {
+			askedBy(d).answer(nil, err)
+			return err
+		}
+		return g.letThrough(ctx, p.takeTurn, n, d)
 	}
-	if ended := time.Now(); slices.Contains(p.a.graph.ownHooks(), h) {
-		p.ownHeard(ctx, name, []occurrence.Observed{{ID: ended.Format(time.RFC3339Nano), Type: "ran", At: ended, Stream: name}})
+	return g.runOwn(ctx, owner, h, d)
+}
+
+func (p *pipeline) settled(d dispatch.Due) {
+	if d.Run == nil && d.Occurrence.CatchesUp() {
+		p.caughtUpOne(d.Hook())
 	}
-	p.wake.poke()
 }
 
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
+	defer p.settled(d)
 	if ask := askedBy(d); ask != nil {
 		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, d.Hook()))
 		return
 	}
-	if h := p.hook(d.Hook()); h != nil {
-		h.action().Missed(p.a.graph.current(), d, late)
+	if x, ok := known(p.a.graph, &automation{Installed: Installed{store: Hooks, name: d.Hook()}}); ok {
+		if r := x.act(); r != nil {
+			r.Missed(p.a.graph, d, late)
+		}
 	}
 }
 
@@ -220,18 +262,19 @@ func (p *pipeline) queued(d dispatch.Due) {
 func (p *pipeline) drop(name, why string) int {
 	dropped := p.disp.Drop(name)
 	for _, d := range dropped {
+		p.settled(d)
 		ask := askedBy(d)
 		ask.answer(nil, errors.New(why))
 		if d.QueuedAt != nil && ask.shows(d.Occurrence) {
-			recordRun(p.a.graph.current(), d.Occurrence, stoppedWaiting(d.QueuedAt, why))
+			recordRun(p.a.graph.app, d.Occurrence, stoppedWaiting(d.QueuedAt, why))
 		}
 	}
 	return len(dropped)
 }
 
-func (p *pipeline) ask(x *Automation, occ occurrence.Actual, ask *runAsk) {
-	c, err := p.a.graph.current().RunConfig(x)
-	p.disp.Submit(p.ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: err != nil || !c.Queued, Asked: ask})
+func (p *pipeline) ask(d automations.Definition, occ occurrence.Actual, ask *runAsk) {
+	c, err := p.a.graph.app.runConfig(d)
+	p.disp.Submit(p.ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: err != nil || !c.Queued, Run: ask})
 }
 
 func (p *pipeline) stop() {

@@ -32,7 +32,7 @@ import (
 const (
 	Ext             = ".prompt"
 	Namespace       = "autonomator"
-	partialPrefix   = "_"
+	PartialPrefix   = "_"
 	MemoriesPartial = "memories"
 )
 
@@ -43,7 +43,6 @@ type Prompt struct {
 	Params    []Param
 	Platforms []string
 	Backends  []string
-	Plugins   map[string]any
 	Outcome   llm.Contract
 }
 
@@ -64,15 +63,13 @@ type Field struct {
 }
 
 var Fields = []Field{
-	{Name: "servers", Type: "list", Description: "The servers its tools come from: the app's plugins and the MCP servers added " +
-		"with `plugins add`. Needed when it lists tools."},
+	{Name: "servers", Type: "list", Description: "The plugins its tools come from, the MCP servers added with `plugins add`. " +
+		"Needed for every tool it lists but the app's own."},
 	{Name: "parameters", Type: "list of parameters", Description: "Values that differ per person or project, each a " +
 		"setting of its own (its params.<name>); see Parameters."},
 	{Name: "platforms", Type: "list", Description: "The platforms it runs on (" + strings.Join(Platforms, ", ") + "); left out, all."},
 	{Name: "backends", Type: "list", Description: "The llm.backend values it works with; left out, all. A template " +
 		"that doesn't list the selected backend won't install."},
-	{Name: "plugins", Written: Namespace + ".plugins.<name>", Type: "section", Description: "Settings for an in-process " +
-		"plugin that takes them from prompts; the plugin must be one of its servers."},
 	{Name: "version", Type: "text", Description: "A template's version, shown beside it and what was installed from it " +
 		"(e.g. \"1.2.0\"); whether a template changed is told by its content, not this."},
 	{Name: "changes", Type: "text", Description: "A template's note of what changed in this version, shown when it's " +
@@ -152,7 +149,7 @@ func Load(dir string) (*Set, error) {
 			set.Broken = append(set.Broken, installation.Broken{Name: stem, Path: path, Err: err})
 		}
 
-		if name, ok := strings.CutPrefix(stem, partialPrefix); ok {
+		if name, ok := strings.CutPrefix(stem, PartialPrefix); ok {
 			src, err := loadPartial(path, name)
 			if err != nil {
 				fail(err)
@@ -194,14 +191,21 @@ func (s *Set) Find(name string) (Definition, error) {
 }
 
 func loadPartial(path, name string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return Partial(name, b)
+}
+
+func Partial(name string, raw []byte) (string, error) {
 	if !names.Valid(name) {
 		return "", errors.New("partial names are lowercase letters, digits and dashes")
 	}
 	if name == MemoriesPartial {
 		return "", fmt.Errorf("the %q partial is provided by the app", MemoriesPartial)
 	}
-	b, err := os.ReadFile(path)
-	return string(b), err
+	return string(raw), nil
 }
 
 func parse(path, name string) (Definition, error) {
@@ -227,7 +231,6 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 		return Definition{}, fmt.Errorf("write %s fields as dotted keys (%s.servers: [...]), not a nested %s: block", Namespace, Namespace, Namespace)
 	}
 	ext := doc.Ext[Namespace]
-	plugins := map[string]any{}
 	var outcome map[string]any
 	for ns, entries := range doc.Ext {
 		switch {
@@ -236,10 +239,6 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 			outcome = map[string]any{}
 			for field, v := range entries {
 				outcome[field] = v
-			}
-		case ns == Namespace+".plugins":
-			for name, section := range entries {
-				plugins[name] = section
 			}
 		case ns == Namespace+".on" || ns == Namespace+".expect":
 			key := strings.TrimPrefix(ns, Namespace+".")
@@ -302,17 +301,6 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 			for _, in := range written {
 				params = append(params, Param{Name: in.Name, Type: in.Type, Default: in.Default, Description: in.Description, Enum: in.Enum})
 			}
-		case k == "plugins":
-			m, ok := v.(map[string]any)
-			if !ok {
-				return Definition{}, fmt.Errorf("%s.plugins: want a section per plugin (%s.plugins.<name>: ...)", Namespace, Namespace)
-			}
-			for name, section := range m {
-				if _, dup := plugins[name]; dup {
-					return Definition{}, fmt.Errorf("%s.plugins.%s is written twice", Namespace, name)
-				}
-				plugins[name] = section
-			}
 		case k == "outcome":
 			m, ok := v.(map[string]any)
 			if !ok {
@@ -335,15 +323,12 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 				return Definition{}, fmt.Errorf("%s.backends: %w", Namespace, err)
 			}
 		case k == "permissions":
-			return Definition{}, fmt.Errorf("a prompt has no %s.permissions: it needs what the plugins in %s.servers declare (their plugin.yaml, config entry or Go plugin), shown when it's reviewed", Namespace, Namespace)
+			return Definition{}, fmt.Errorf("a prompt has no %s.permissions: it needs what the plugins in %s.servers declare (their plugin.yaml or config entry), shown when it's reviewed", Namespace, Namespace)
 		case fields[k]:
 			values[k] = v
 		default:
 			return Definition{}, fmt.Errorf("%s.* fields: unknown field %q", Namespace, k)
 		}
-	}
-	if len(servers) == 0 && len(doc.Tools) > 0 {
-		return Definition{}, fmt.Errorf("lists tools but no %s.servers", Namespace)
 	}
 	if err := llm.CheckToolNames(servers, doc.Tools); err != nil {
 		return Definition{}, fmt.Errorf("tools: %w", err)
@@ -353,16 +338,8 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 		return Definition{}, err
 	}
 	r := Prompt{Servers: servers, Tools: doc.Tools, Model: doc.Model, Params: params, Platforms: platforms, Backends: backends, Outcome: contract}
-	if len(plugins) > 0 {
-		r.Plugins = plugins
-	}
 	if _, err := CheckParams(params); err != nil {
 		return Definition{}, err
-	}
-	for name := range plugins {
-		if !slices.Contains(servers, name) {
-			return Definition{}, fmt.Errorf("%s.plugins.%s: %s isn't one of %s.servers", Namespace, name, name, Namespace)
-		}
 	}
 	for _, p := range platforms {
 		if !slices.Contains(Platforms, p) {
@@ -522,7 +499,7 @@ func (s *Set) PromptPartials(memories string) map[string]string {
 
 func Parse(path, name, source string) (Definition, error) {
 	if !names.Valid(name) {
-		return Definition{}, said.Errorf("%q can't name a %s: lowercase letters, digits and dashes", name, said.NounOf(""))
+		return Definition{}, said.Errorf("%q can't be the name of the %s: lowercase letters, digits and dashes", name, said.NounOf(""))
 	}
 	if strings.TrimSpace(source) == "" {
 		return Definition{}, errors.New("the prompt is empty")

@@ -11,7 +11,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -139,7 +138,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 			return install(cmd, args)
 		},
 	}
-	install = withAppForEdit(func(cmd *cobra.Command, a *engine.App, args []string) error {
+	install = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 		plan, err := a.PlanTemplate(args[0], as)
 		if err != nil {
 			return err
@@ -218,7 +217,7 @@ func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan
 	if t.Build != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Building %s (%s)…\n", t.ID, strings.Join(t.Build.Command, " "))
 	}
-	added, warning, err := a.InstallTemplate(cmd.Context(), store.Writers(), plan, values, cmd.ErrOrStderr())
+	added, warning, err := a.InstallTemplate(cmd.Context(), plan, values, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}

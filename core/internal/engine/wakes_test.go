@@ -7,7 +7,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestRunsWaitForTheNetworkAfterAWake(t *testing.T) {
@@ -17,10 +16,9 @@ func TestRunsWaitForTheNetworkAfterAWake(t *testing.T) {
 	}
 	woke := time.Now().Add(-WakeSettle + 300*time.Millisecond)
 	heard := occurrence.Observed{ID: "1", Type: "woke", At: woke, Data: map[string]any{"asleep": "1h0m0s"}}
-	var run runstatus.Run
-	(wakeHeard{}).Run(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(readingWakes, occurrence.OnEvent, heard)}, func(r runstatus.Run) { run = r })
-	if run.Reason != "" {
-		t.Fatalf("hearing the wake: %+v", run)
+	woken, err := readWakes(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(readingWakes, occurrence.OnEvent, heard)})
+	if err != nil || a.graph.loop.apply(woken...) != nil {
+		t.Fatalf("hearing the wake: %v", err)
 	}
 	a.untilSettled(context.Background(), "r")
 	if since := time.Since(woke); since < WakeSettle {

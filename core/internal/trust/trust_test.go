@@ -1,6 +1,7 @@
 package trust
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -20,6 +21,25 @@ func TestProgramChanges(t *testing.T) {
 	} {
 		if cur.Equal(old) || !strings.Contains(strings.Join(cur.Changes(old), "; "), want) {
 			t.Errorf("%s: %v", want, cur.Changes(old))
+		}
+	}
+}
+
+func TestAnApprovalSavedAndReadBackIsTheSame(t *testing.T) {
+	for _, ap := range []Approval{
+		{Surface: &Surface{Servers: []string{"b", "a"}}},
+		{Stream: &Stream{Program: Program{Executable: "aaa", Secrets: []string{}}, Events: map[string]string{}}, Trigger: &Trigger{Stream: "s"}},
+	} {
+		raw, err := json.Marshal(ap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var read Approval
+		if err := json.Unmarshal(raw, &read); err != nil {
+			t.Fatal(err)
+		}
+		if !ap.Equal(read) || !read.Equal(ap) {
+			t.Errorf("%s isn't the same once read back: %v", raw, ap.Changes(read))
 		}
 	}
 }

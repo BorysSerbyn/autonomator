@@ -585,7 +585,7 @@ commands:
         usage: what the OS must allow the server, e.g. input-monitoring (repeatable; `autono guide plugins` lists them)
       - name: --replace
         type: bool
-        usage: replace a server of the same name (a built-in preset is overridden)
+        usage: replace a server of the same name
       - name: --scope
         type: stringArray
         usage: an OAuth scope to request (repeatable)

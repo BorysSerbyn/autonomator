@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
 	"go.yaml.in/yaml/v3"
@@ -16,12 +17,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type Config struct {
 	MCPServers map[string]Server
-	Plugins    map[string]yaml.Node
 	Accounts   map[string]string
 	Remotes    map[string]RemoteCore
 }
@@ -37,15 +36,14 @@ type Account struct {
 
 type file struct {
 	MCPServers map[string]Server     `yaml:"mcpServers"`
-	Plugins    map[string]yaml.Node  `yaml:"plugins"`
 	Accounts   map[string]Account    `yaml:"accounts"`
 	Remotes    map[string]RemoteCore `yaml:"remotes"`
 	Settings   yaml.Node             `yaml:"settings"`
 }
 
 type Server struct {
-	pluginapi.ServerSpec `yaml:",inline"`
-	Permissions          []string `yaml:"permissions,omitempty"`
+	mcp.ServerSpec `yaml:",inline"`
+	Permissions    []string `yaml:"permissions,omitempty"`
 }
 
 func DefaultPath() (string, error) {
@@ -56,9 +54,9 @@ func DefaultPath() (string, error) {
 	return filepath.Join(dir, product.Folder, "config.yaml"), nil
 }
 
-func Load(path string) (Config, error) {
-	cfg := Config{MCPServers: map[string]Server{}, Plugins: map[string]yaml.Node{}, Accounts: map[string]string{}, Remotes: map[string]RemoteCore{}}
-	raw, err := os.ReadFile(path)
+func Load(path string, read func(path string) ([]byte, error)) (Config, error) {
+	cfg := Config{MCPServers: map[string]Server{}, Accounts: map[string]string{}, Remotes: map[string]RemoteCore{}}
+	raw, err := read(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return cfg, cfg.Validate()
 	}
@@ -75,9 +73,6 @@ func Load(path string) (Config, error) {
 		s.Permissions, err = permissions.Check(fmt.Sprintf("config mcpServers.%s", name), s.Permissions)
 		errs = append(errs, err)
 		cfg.MCPServers[name] = s
-	}
-	for name, n := range f.Plugins {
-		cfg.Plugins[name] = n
 	}
 	for name, acct := range f.Accounts {
 		switch {
@@ -109,17 +104,6 @@ func (c Config) Validate() error {
 		errs = append(errs, ValidateServer(name, s.ServerSpec))
 	}
 	return errors.Join(errs...)
-}
-
-func (c Config) DecodePlugin(name string, v any) error {
-	n, ok := c.Plugins[name]
-	if !ok {
-		return nil
-	}
-	if err := yamlfile.DecodeStrict(&n, v); err != nil {
-		return fmt.Errorf("config plugins.%s: %w", name, err)
-	}
-	return nil
 }
 
 func hasKey[V any](m map[string]V, k string) bool {

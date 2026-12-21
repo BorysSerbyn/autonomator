@@ -11,8 +11,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/store"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 )
 
 const pluginEnv = "AUTONO_TEST_AS_PLUGIN"
@@ -39,7 +39,7 @@ func pluginFolder(t *testing.T, mode string) string {
 	exe := ok(os.Executable())(t)
 	dir := t.TempDir()
 	manifest := fmt.Sprintf("description: a %s fixture\ncommand: %s\nenv:\n  %s: %s\n", mode, exe, pluginEnv, mode)
-	must(t, os.WriteFile(filepath.Join(dir, store.PluginFile), []byte(manifest), 0o600))
+	must(t, os.WriteFile(filepath.Join(dir, plugins.File), []byte(manifest), 0o600))
 	_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("fixture"), 0o600)
 	return dir
 }
@@ -47,6 +47,7 @@ func pluginFolder(t *testing.T, mode string) string {
 func TestPluginFolderTrial(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	installed := filepath.Join(filepath.Dir(cfg), "plugins", "fx")
+	enginetest.Daemon(t, cfg)
 	for _, mode := range []string{"unannotated", "empty"} {
 		cliFails(t, cfg, "nothing installed", "plugins", "add", "fx", "--dir", pluginFolder(t, mode))
 	}
@@ -55,7 +56,6 @@ func TestPluginFolderTrial(t *testing.T) {
 	}
 	cliSays(t, cfg, "1 read-only, 1 write", "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	cliFails(t, cfg, "", "plugins", "add", "fx", "--replace", "--dir", pluginFolder(t, "empty"))
-	enginetest.Daemon(t, cfg)
 	cliSays(t, cfg, "ok    fx", "plugins", "check", "fx")
 	exe, _ := os.Executable()
 	cliSays(t, cfg, "warning: tools without annotations: write_thing", "plugins", "add", "ext", "--command", exe, "--env", pluginEnv+"=unannotated")
@@ -67,9 +67,10 @@ func TestPluginFolderTrial(t *testing.T) {
 
 func TestPluginPathsStayInside(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.Daemon(t, cfg)
 	cliFails(t, cfg, "absolute path", "plugins", "add", "rel", "--command", "./server")
 	escape := pluginFolder(t, "good")
-	_ = os.WriteFile(filepath.Join(escape, store.PluginFile), []byte("command: ../outside\n"), 0o600)
+	_ = os.WriteFile(filepath.Join(escape, plugins.File), []byte("command: ../outside\n"), 0o600)
 	cliFails(t, cfg, "outside the folder", "plugins", "add", "esc", "--dir", escape)
 	linked := pluginFolder(t, "good")
 	_ = os.Symlink("/etc/hosts", filepath.Join(linked, "hosts"))
@@ -78,8 +79,8 @@ func TestPluginPathsStayInside(t *testing.T) {
 
 func TestRoutineToolsChecked(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	enginetest.Daemon(t, cfg)
+	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	file := filepath.Join(filepath.Dir(cfg), "routines", "r.prompt")
 	src := func(server, tool, writes string) string {
 		return "---\nautonomator.outcome: {done: It did it., nothingToDo: [], writes: [" + writes + "]}\nautonomator.servers: [" + server + "]\ntools: [" + tool + "]\n---\nGo. {{> memories}}\n"
@@ -105,13 +106,16 @@ func TestRoutineToolsChecked(t *testing.T) {
 	}
 	other := filepath.Join(t.TempDir(), "config.yaml")
 	withNotesServer(t, other)
+	enginetest.Daemon(t, other)
 	cliSays(t, other, "warning: n's tools weren't checked", "routines", "create", "n", "--source", src("notes", "list_notes", ""))
 }
 
 func TestAPluginsToolsAreItsStateAndAnAutomationJudgesItsAllowlistByThem(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	stop := enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	mustCLI(t, cfg, "routines", "create", "r", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [fx]\ntools: [read_thing]\n---\nGo. {{> memories}}\n")
+	stop()
 	good := ok(os.ReadFile(cfg))(t)
 	must(t, os.WriteFile(cfg, []byte(strings.Replace(string(good), pluginEnv+": good", pluginEnv+": empty", 1)), 0o600))
 	enginetest.Daemon(t, cfg)

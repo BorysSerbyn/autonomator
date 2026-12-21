@@ -3,35 +3,38 @@ package views_test
 import (
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestEveryKindIsDrawnWithATitleAndAnIcon(t *testing.T) {
-	for _, kind := range runstatus.Kinds {
-		s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: string(kind), Kind: kind}}}, runstatus.DetailGraph, views.Hiding{})
-		if d := s.Nodes[0].Drawn; d == nil || d.Title == "" || d.Icon == "" {
-			t.Errorf("%s is drawn as %+v", kind, d)
-		}
+func TestANodeOfAKeyTheEdgeDoesntKnowIsKindlessAndHidden(t *testing.T) {
+	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"inbox", "widget:w"}}, {Key: "inbox"}, {Key: "widget:w"}}}, runstatus.DetailGraph, views.Hiding{})
+	if s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil || len(s.Graph.Legend) != 2 || s.Graph.Legend[1].Word != "kindless" || s.Graph.Legend[1].Shown {
+		t.Fatalf("kindless nodes are drawn as %+v and %+v, in the legend %+v", s.Nodes[1].Drawn, s.Nodes[2].Drawn, s.Graph.Legend)
+	}
+	shown := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"inbox"}}, {Key: "inbox"}}}, runstatus.DetailGraph, views.Hiding{Show: []string{"kindless"}})
+	if d := shown.Nodes[1].Drawn; d == nil || d.Title != "Kindless" || d.Icon != "circle" {
+		t.Fatalf("shown, a kindless node is drawn as %+v", d)
 	}
 }
 
 func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
-	head := runstatus.Node{Key: "core", Kind: runstatus.KindCore}
+	head := runstatus.Node{Key: "core"}
 	nodes := []runstatus.Node{{}}
 	for i := range 80 {
 		key := fmt.Sprintf("automation:a%d", i)
 		head.Below = append(head.Below, key)
-		n := runstatus.Node{Key: key, Kind: runstatus.KindAutomation, Name: key}
+		n := runstatus.Node{Key: key, Name: key}
 		if i%20 == 0 {
 			n.Below = []string{"plugin:p"}
 		}
 		nodes = append(nodes, n)
 	}
 	nodes[0] = head
-	s := views.StatusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "plugin:p", Kind: runstatus.KindPlugin})}, runstatus.DetailGraph, views.Hiding{})
+	s := views.StatusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "plugin:p"})}, runstatus.DetailGraph, views.Hiding{})
 	g, centre := s.Graph, s.Nodes[0].Drawn
 	from := func(d *runstatus.Drawn) float64 { return math.Hypot(d.X-centre.X, d.Y-centre.Y) }
 	if g.Width > 1.2*g.Height || g.Height > 1.2*g.Width {
@@ -43,10 +46,10 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 		if a.Drawn.X < half || a.Drawn.Y < half || a.Drawn.X > g.Width-half || a.Drawn.Y > g.Height-half {
 			t.Fatalf("%s at %v,%v is outside %vx%v", a.Key, a.Drawn.X, a.Drawn.Y, g.Width, g.Height)
 		}
-		if a.Kind == runstatus.KindAutomation && math.Abs(from(a.Drawn)-ring) > 0.001 {
+		if strings.HasPrefix(a.Key, "automation:") && math.Abs(from(a.Drawn)-ring) > 0.001 {
 			t.Fatalf("%s is off the first ring: %v from the head, not %v", a.Key, from(a.Drawn), ring)
 		}
-		if a.Kind == runstatus.KindPlugin && from(a.Drawn) < ring+g.IconSize {
+		if strings.HasPrefix(a.Key, "plugin:") && from(a.Drawn) < ring+g.IconSize {
 			t.Fatalf("what the automations need isn't on a ring further out: %v from the head", from(a.Drawn))
 		}
 		for _, b := range s.Nodes[i+1:] {
@@ -59,25 +62,28 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 
 func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
-		{Key: "core", Kind: runstatus.KindCore, Below: []string{"gatherer:g", "plugin:p"}},
-		{Key: "gatherer:g", Kind: runstatus.KindGatherer, Below: []string{"plugin:p", "reactor:r"}},
-		{Key: "reactor:r", Kind: runstatus.KindStatusReactor, Below: []string{"permission:x", "gatherer:g"}},
-		{Key: "plugin:p", Kind: runstatus.KindPlugin},
-		{Key: "permission:x", Kind: runstatus.KindPermission},
+		{Key: "core", Below: []string{"sensor:g", "plugin:p"}},
+		{Key: "sensor:g", Below: []string{"plugin:p", "reporter:r"}, Health: runstatus.HealthError, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
+		{Key: "reporter:r", Below: []string{"permission:x", "sensor:g"}},
+		{Key: "plugin:p"},
+		{Key: "permission:x"},
 	}}, runstatus.DetailGraph, views.Hiding{})
 	var edges []string
 	for _, e := range s.Nodes[0].Drawn.Edges {
 		edges = append(edges, e.To)
 	}
 	if fmt.Sprint(edges) != "[plugin:p permission:x]" || s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil {
-		t.Fatalf("with gatherers and reactors hidden, the app's edges go to %v", edges)
+		t.Fatalf("with the components hidden, the app's edges go to %v", edges)
+	}
+	if head := s.Nodes[0]; head.Health != runstatus.HealthError || len(head.Problems) != 1 || head.Drawn.Summary != "g failed" {
+		t.Fatalf("the head doesn't show what's wrong with the hidden: %+v", head)
 	}
 }
 
 func TestTheHeadsKindIsNeverHidden(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
-		{Key: "plugin:a", Kind: runstatus.KindPlugin, Below: []string{"plugin:b"}},
-		{Key: "plugin:b", Kind: runstatus.KindPlugin},
+		{Key: "plugin:a", Below: []string{"plugin:b"}},
+		{Key: "plugin:b"},
 	}}, runstatus.DetailGraph, views.Hiding{Hide: []string{"plugin"}})
 	if s.Nodes[1].Drawn == nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Word != "" || !s.Graph.Legend[0].Shown {
 		t.Fatalf("hiding the head's kind draws %+v with the legend %+v", s.Nodes[1].Drawn, s.Graph.Legend)
@@ -92,13 +98,13 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 	status := func() *runstatus.Status {
 		return &runstatus.Status{
 			Nodes: []runstatus.Node{
-				{Key: "core", Kind: runstatus.KindCore, Below: []string{"automation:a", "automation:b", "remote:up", "remote:down", "remote:empty"}},
-				{Key: "automation:a", Kind: runstatus.KindAutomation, Name: "a", Below: []string{"plugin:p"}},
-				{Key: "automation:b", Kind: runstatus.KindAutomation, Name: "b"},
-				{Key: "plugin:p", Kind: runstatus.KindPlugin, Name: "p"},
-				{Key: "remote:up", Kind: runstatus.KindRemote, Name: "up"},
-				{Key: "remote:down", Kind: runstatus.KindRemote, Name: "down"},
-				{Key: "remote:empty", Kind: runstatus.KindRemote, Name: "empty"},
+				{Key: "core", Below: []string{"automation:a", "automation:b", "remote:up", "remote:down", "remote:empty"}},
+				{Key: "automation:a", Name: "a", Below: []string{"plugin:p"}},
+				{Key: "automation:b", Name: "b"},
+				{Key: "plugin:p", Name: "p"},
+				{Key: "remote:up", Name: "up"},
+				{Key: "remote:down", Name: "down"},
+				{Key: "remote:empty", Name: "empty"},
 			},
 			Remotes: []runstatus.Remote{{Name: "up", State: runstatus.RemoteConnected}, {Name: "down", State: runstatus.RemoteUnreachable}, {Name: "empty", State: runstatus.RemoteConnected}},
 			Entries: []runstatus.Entry{entry("", "a", "routines"), entry("", "b", "hooks"), entry("up", "up:z", "routines"), entry("up", "up:x", "hooks"),

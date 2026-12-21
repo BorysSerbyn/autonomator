@@ -26,42 +26,35 @@ func (v StatusQuery) normal() StatusQuery {
 }
 
 func (v StatusQuery) kept() bool {
-	return v.Head == "" && v.normal().Detail == runstatus.DetailProblems
+	d := v.normal().Detail
+	return v.Head == "" && (d == runstatus.DetailProblems || d == runstatus.DetailAll)
 }
 
 type topNode struct {
 	*appNode
-	below   []statustree.Node
-	waiting int
+	below []statustree.Node
 }
 
 func (n *topNode) Below() []statustree.Node { return n.below }
 
-func (n *topNode) Shows(*statustree.Tree) runstatus.Status {
-	return runstatus.Status{PendingAcknowledgements: n.waiting}
-}
-
-func (g *graph) judged(use func(whole, own *topNode) error) error {
-	g.judging.Lock()
-	defer g.judging.Unlock()
-	return use(g.tops())
-}
-
 func (g *graph) tops() (whole, own *topNode) {
 	app := g.top()
-	own = &topNode{appNode: app, waiting: len(app.read().Waiting())}
+	own = &topNode{appNode: app}
+	for _, n := range installed[underTheHead](g) {
+		own.below = append(own.below, n)
+	}
 	for _, n := range installed[*automation](g) {
-		if n.def.Load() != nil {
+		if n.def() != nil {
 			own.below = append(own.below, n)
 		}
 	}
-	for _, n := range installed[appsOwnNode](g) {
+	for _, n := range allKept[*appStream](g) {
 		own.below = append(own.below, n)
 	}
 	for _, e := range g.closedApps() {
 		own.below = append(own.below, e)
 	}
-	whole = &topNode{appNode: app, below: slices.Clone(own.below), waiting: own.waiting}
+	whole = &topNode{appNode: app, below: slices.Clone(own.below)}
 	for _, n := range installed[*remoteNode](g) {
 		whole.below = append(whole.below, n)
 	}
@@ -77,9 +70,9 @@ func (g *graph) status(now time.Time, v StatusQuery) (*runstatus.Status, error) 
 }
 
 func (g *graph) statuses(now time.Time, qs ...StatusQuery) (out []*runstatus.Status, err error) {
-	err = g.judged(func(whole, own *topNode) error {
+	err = g.loop.judged(func(whole, own *topNode) error {
 		t := statustree.NewTree(now)
-		gathering := slices.ContainsFunc(installed[*gatherer](g), (*gatherer).unread)
+		gathering := len(installed[*Sensor](g)) > 0 && !g.sensed.Load()
 		for _, q := range qs {
 			top := whole
 			if q.Own {
@@ -110,4 +103,10 @@ func changes(each func(*runstatus.Status) error) func(*runstatus.Status) error {
 		last = b
 		return each(s)
 	}
+}
+
+func (l *loop) judged(use func(whole, own *topNode) error) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return use(l.g.tops())
 }
