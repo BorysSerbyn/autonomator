@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -16,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-var forgetTrust = forgetter{left: "but not its trust", forget: func(g *graph, d deletion) error {
+var forgetTrust = forgetter{left: "but not its trust", forget: func(g *graph, d deletion) (effect, error) {
 	return (&forgotten{Name: d.name}).apply(g)
 }}
 
@@ -111,37 +109,27 @@ type trusted struct {
 	At        time.Time
 }
 
-func (c *trusted) changed(g *graph) []statustree.Node {
-	var out []statustree.Node
-	for name := range c.Approvals {
-		if o, err := g.owner(name); err == nil {
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
-func (c *trusted) apply(g *graph) error {
+func (c *trusted) apply(g *graph) (effect, error) {
 	owners := map[string]UserDefined{}
 	for name := range c.Approvals {
 		o, err := g.owner(name)
 		if err != nil {
-			return err
+			return effect{}, err
 		}
 		owners[name] = o
 	}
+	did := changed()
 	for name, ap := range c.Approvals {
 		owners[name].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		did.nodes = append(did.nodes, owners[name])
 	}
-	return nil
+	return did, nil
 }
 
 type forgotten struct{ Name string }
 
-func (*forgotten) changed(g *graph) []statustree.Node { return []statustree.Node{g.inbox()} }
-
-func (c *forgotten) apply(g *graph) error {
-	return errors.Join(g.inbox().forgotten(c.Name), g.forget(c.Name))
+func (c *forgotten) apply(g *graph) (effect, error) {
+	return changed(g.inbox()), errors.Join(g.inbox().forgotten(c.Name), g.forget(c.Name))
 }
 
 func untrustedIn(ns []need) []problem.Problem {

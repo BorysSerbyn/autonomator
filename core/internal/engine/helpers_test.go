@@ -57,7 +57,7 @@ func restarted(a *App) {
 	withGraph(a)
 }
 
-func sensedNow(a *App, read sense) error {
+func sensedNow(a *App, read mutating) error {
 	ms, err := read(context.Background(), a, dispatch.Due{})
 	return errors.Join(err, a.graph.loop.apply(ms...))
 }

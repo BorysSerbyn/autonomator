@@ -14,7 +14,7 @@ func (a *App) change(c Mutation) error {
 	return err
 }
 
-func changed[M Mutation](a *App, m M) (M, error) {
+func asApplied[M Mutation](a *App, m M) (M, error) {
 	out, err := requested[M](context.Background(), a, m, io.Discard)
 	if err != nil || reflect.ValueOf(out).IsNil() {
 		return m, err

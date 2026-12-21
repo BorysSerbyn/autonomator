@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type appClaim struct {
@@ -43,10 +41,11 @@ func (c *appsClaimed) refused(g *graph) error {
 	return nil
 }
 
-func (c *appsClaimed) apply(g *graph) error {
+func (c *appsClaimed) apply(g *graph) (effect, error) {
 	if err := c.refused(g); err != nil {
-		return err
+		return effect{}, err
 	}
+	did := changed()
 	for _, name := range c.apps() {
 		e := keep(g, newExternalApp(name))
 		holds := slices.Contains(c.Hold, name)
@@ -54,36 +53,27 @@ func (c *appsClaimed) apply(g *graph) error {
 		if r := e.running.Load(); holds && e.closed.Load() == nil {
 			e.closed.Store(&closedApp{WasRunning: r != nil && *r})
 		}
+		did.nodes = append(did.nodes, e)
 	}
-	return nil
+	return did, nil
 }
-
-func (c *appsClaimed) changed(g *graph) []statustree.Node { return appNodes(g, c.apps()) }
 
 type appsReleased struct {
 	ID   string
 	Apps []string
 }
 
-func (c *appsReleased) apply(g *graph) error {
+func (c *appsReleased) apply(g *graph) (effect, error) {
+	did := changed()
 	for _, name := range c.Apps {
 		e := g.externalApp(name)
+		did.nodes = append(did.nodes, e)
 		e.claims.Store(new(slices.DeleteFunc(e.claimsNow(), func(cl appClaim) bool { return cl.ID == c.ID })))
 		if closed := e.closed.Load(); closed != nil && !closed.WasRunning && len(e.holders()) == 0 {
 			e.closed.Store(nil)
 		}
 	}
-	return nil
-}
-
-func (c *appsReleased) changed(g *graph) []statustree.Node { return appNodes(g, c.Apps) }
-
-func appNodes(g *graph, names []string) []statustree.Node {
-	out := make([]statustree.Node, len(names))
-	for i, name := range names {
-		out[i] = g.externalApp(name)
-	}
-	return out
+	return did, nil
 }
 
 func (e *ExternalApp) claimsNow() []appClaim {
@@ -123,13 +113,10 @@ type appClosed struct {
 	Closed *closedApp
 }
 
-func (c *appClosed) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.externalApp(c.Name)}
-}
-
-func (c *appClosed) apply(g *graph) error {
-	keep(g, newExternalApp(c.Name)).closed.Store(c.Closed)
-	return nil
+func (c *appClosed) apply(g *graph) (effect, error) {
+	e := keep(g, newExternalApp(c.Name))
+	e.closed.Store(c.Closed)
+	return changed(e), nil
 }
 
 func (g *graph) externalApp(name string) *ExternalApp {

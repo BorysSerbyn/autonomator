@@ -197,11 +197,4 @@ func (l Log) Stale(from time.Time) ([]string, error) {
 
 func (l Log) Drop(ids ...string) error { return l.a.Drop(ids...) }
 
-func (l Log) DropAll() error {
-	listed, err := l.a.Listed()
-	ids := make([]string, len(listed))
-	for i, f := range listed {
-		ids[i] = f.ID
-	}
-	return errors.Join(err, l.a.Drop(ids...))
-}
+func (l Log) DropAll() error { return l.a.DropAll() }

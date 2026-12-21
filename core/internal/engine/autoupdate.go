@@ -28,15 +28,13 @@ const readingRelease = "read the latest release"
 
 type releaseRead struct{ update.Reading }
 
-func (c *releaseRead) changed(g *graph) []statustree.Node { return []statustree.Node{g.appUpdate()} }
-
-func (c *releaseRead) apply(g *graph) error {
+func (c *releaseRead) apply(g *graph) (effect, error) {
 	n := g.appUpdate()
 	if was := n.release.Load(); c.Error != "" && was != nil {
 		c.Latest, c.Downloadable = was.Latest, was.Downloadable
 	}
 	n.release.Store(&c.Reading)
-	return nil
+	return changed(n), nil
 }
 
 var readLatestRelease = func(ctx context.Context, a *App) error {
@@ -146,22 +144,17 @@ func readUpdate(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 
 type updateRead struct{ Attempt update.Attempt }
 
-func (c *updateRead) apply(g *graph) error {
+func (c *updateRead) apply(g *graph) (effect, error) {
 	n, p := g.appUpdate(), c.Attempt.Progress
-	if n.installedSince(p) {
+	installed := n.installedSince(p)
+	if installed {
 		n.took.Store(p.FinishedAt)
 		n.updated.Store(&runstatus.Updated{Tag: p.Tag, At: *p.FinishedAt, Automatic: p.Automatic, Text: product.Name + " updated to " + strings.TrimPrefix(p.Tag, "v")})
 	}
-	n.attempt.Store(&c.Attempt)
-	return nil
-}
-
-func (c *updateRead) changed(g *graph) []statustree.Node { return []statustree.Node{g.appUpdate()} }
-
-func (c *updateRead) unchanged(g *graph) bool {
-	n := g.appUpdate()
-	was := n.attempt.Load()
-	return was != nil && reflect.DeepEqual(*was, c.Attempt) && !n.installedSince(c.Attempt.Progress)
+	if was := n.attempt.Swap(&c.Attempt); was != nil && reflect.DeepEqual(*was, c.Attempt) && !installed {
+		return effect{}, nil
+	}
+	return changed(n), nil
 }
 
 func watchingUpdate(l Layout) streams.Run {

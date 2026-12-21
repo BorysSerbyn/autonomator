@@ -388,14 +388,13 @@ func (n *automation) Combined(offered []any) []problem.Problem {
 }
 
 func (n *automation) standing() []problem.Problem {
-	var out []problem.Problem
 	if why := n.pausedPastRate.Load(); why != nil {
-		return append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
+		return []problem.Problem{{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error}}
 	}
 	if err := n.inbox.kept().Full(n.name); err != nil && n.enabled() {
-		return append(out, problem.Problem{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error})
+		return []problem.Problem{{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error}}
 	}
-	return out
+	return nil
 }
 
 func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {

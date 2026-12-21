@@ -443,8 +443,7 @@ func editKey(text, key string, edit func(value string) string) string {
 
 func (g *graph) reload() error {
 	g.app.files.DropAll()
-	h := &holding{}
-	err := errors.Join(g.loop.apply(h), h.unread)
+	err := g.loop.apply(&holding{})
 	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}

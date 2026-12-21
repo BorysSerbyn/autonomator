@@ -50,7 +50,7 @@ func seenInAnArchive(a *App, _ secrets.Store) error {
 
 func (g *graph) archiveSeen(name string, seen map[string]time.Time) error {
 	archive := g.seenBy(name)
-	if g.installedStream(name) == nil {
+	if archive == (streams.Seen{}) {
 		var err error
 		if archive, err = streams.OpenSeen(g.app.Layout.Seen(name)); err != nil {
 			return err

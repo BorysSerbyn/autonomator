@@ -52,32 +52,25 @@ func (l *loop) applyThenRun(ctx context.Context, ms ...Mutation) error {
 func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) error), err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	g := l.g
-	same, bookkeeping, took := true, true, false
-	var changed []string
+	var keys []string
+	judge := false
 	for _, m := range ms {
-		r, reads := m.(reading)
-		unchanged := reads && r.unchanged(g)
-		if err = m.apply(g); err != nil {
-			break
-		}
-		took = true
-		if nc, ok := m.(nodesChange); ok && !unchanged {
-			for _, n := range nc.changed(g) {
-				if !slices.Contains(changed, n.Key()) {
-					changed = append(changed, n.Key())
-				}
+		var did effect
+		did, err = m.apply(l.g)
+		for _, n := range did.nodes {
+			if !slices.Contains(keys, n.Key()) {
+				keys = append(keys, n.Key())
 			}
 		}
-		rec, isRecord := m.(record)
-		same = same && unchanged
-		bookkeeping = bookkeeping && isRecord && rec.bookkeeping()
+		judge = judge || did.shown
+		if err != nil {
+			break
+		}
 	}
-	if !took || l.afterChange == nil {
+	if len(keys) == 0 && !judge || l.afterChange == nil {
 		return nil, err
 	}
-	judge := !same && !bookkeeping
-	return func() func(context.Context) error { return l.afterChange(changed, judge) }, err
+	return func() func(context.Context) error { return l.afterChange(keys, judge) }, err
 }
 
 func (l *loop) changed(ctx context.Context) error {

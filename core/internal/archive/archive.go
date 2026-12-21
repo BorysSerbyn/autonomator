@@ -164,6 +164,15 @@ func (a *Archive[E]) Drop(ids ...string) error {
 	return errors.Join(errs...)
 }
 
+func (a *Archive[E]) DropAll() error {
+	listed, err := a.Listed()
+	ids := make([]string, len(listed))
+	for i, f := range listed {
+		ids[i] = f.ID
+	}
+	return errors.Join(err, a.Drop(ids...))
+}
+
 func (a *Archive[E]) Kept() []E {
 	a.mu.RLock()
 	defer a.mu.RUnlock()

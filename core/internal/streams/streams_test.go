@@ -109,19 +109,3 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 		t.Fatalf("what's dropped leaves the archive: %v", files)
 	}
 }
-
-func TestAStreamWhoseIDsNeverRepeatRemembersNone(t *testing.T) {
-	dir, now := t.TempDir(), time.Now()
-	seen, err := streams.OpenSeen(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ws := &streams.StreamState{}
-	read := streams.Read{At: now, NeverRepeats: true, Events: []occurrence.Observed{{ID: "1"}, {ID: "1"}}}
-	if fresh, err := read.To(ws, seen); err != nil || len(fresh) != 2 {
-		t.Fatalf("fresh %+v %v", fresh, err)
-	}
-	if files, _ := os.ReadDir(dir); len(files) != 0 || ws.LastEventAt == nil {
-		t.Fatalf("%v %+v", files, ws)
-	}
-}

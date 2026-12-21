@@ -186,15 +186,11 @@ func (a *App) notification(id string) (notifications.Notification, error) {
 	return f.Notifications[0], nil
 }
 
-func (n Notification) apply(g *graph) error { return n.notified().apply(g) }
+func (n Notification) apply(g *graph) (effect, error) { return n.notified().apply(g) }
 
 func (n Notification) notified() *notified {
 	return &notified{Notification: notifications.New(n.Notification, time.Now()), Problem: n.Problem, Recovered: n.Recovered}
 }
-
-func (n Notification) unchanged(g *graph) bool { return n.notified().dropped(g) }
-
-func (Notification) changed(g *graph) []statustree.Node { return []statustree.Node{g.inbox()} }
 
 type notified struct {
 	Notification       notifications.Notification
@@ -212,26 +208,24 @@ func (c *notified) dropped(g *graph) bool {
 	return false
 }
 
-func (*notified) changed(g *graph) []statustree.Node { return []statustree.Node{g.inbox()} }
-
-func (c *notified) apply(g *graph) error {
+func (c *notified) apply(g *graph) (effect, error) {
 	in := g.inbox()
 	open := in.opened()
 	switch {
 	case c.dropped(g):
-		return nil
+		return effect{}, nil
 	case c.Problem != "":
 		in.open.Store(new(append(slices.Clone(open), c.Problem)))
 	case c.Recovered != "":
 		in.open.Store(new(slices.DeleteFunc(slices.Clone(open), func(k string) bool { return k == c.Recovered })))
 	}
 	if err := in.kept().Admits(c.Notification); err != nil {
-		return err
+		return changed(in), err
 	}
 	filed, err := in.notices().Append(c.Notification)
 	c.Notification = filed
 	in.filed(err)
-	return nil
+	return changed(in), nil
 }
 
 func (g *graph) acknowledge(ids []string, all bool, at time.Time) ([]notifications.Notification, error) {
@@ -257,7 +251,7 @@ type acknowledged struct {
 	done []notifications.Notification
 }
 
-func (c *acknowledged) apply(g *graph) error {
+func (c *acknowledged) apply(g *graph) (effect, error) {
 	told := g.inbox().notices()
 	c.done = []notifications.Notification{}
 	var errs []error
@@ -268,7 +262,7 @@ func (c *acknowledged) apply(g *graph) error {
 			errs = append(errs, told.Change(n))
 		}
 	}
-	return errors.Join(errs...)
+	return changed(), errors.Join(errs...)
 }
 
 type delivered struct {
@@ -277,19 +271,14 @@ type delivered struct {
 	At     time.Time
 }
 
-func (c *delivered) changed(g *graph) []statustree.Node {
-	if n := g.remoteNode(c.Remote); c.Remote != "" && n != nil {
-		return []statustree.Node{n}
-	}
-	return nil
-}
-
-func (c *delivered) apply(g *graph) error {
+func (c *delivered) apply(g *graph) (effect, error) {
 	if c.Remote != "" {
-		if n := g.remoteNode(c.Remote); n != nil {
-			n.change(func(st *remoteState) { st.notes.MarkDelivered(c.IDs, c.At) })
+		n := g.remoteNode(c.Remote)
+		if n == nil {
+			return effect{}, nil
 		}
-		return nil
+		n.change(func(st *remoteState) { st.notes.MarkDelivered(c.IDs, c.At) })
+		return changed(n), nil
 	}
 	told := g.inbox().notices()
 	var errs []error
@@ -299,7 +288,7 @@ func (c *delivered) apply(g *graph) error {
 			errs = append(errs, told.Change(n))
 		}
 	}
-	return errors.Join(errs...)
+	return changed(), errors.Join(errs...)
 }
 
 func (n *inbox) aged(retention time.Duration, now time.Time) ([]string, error) {
@@ -320,7 +309,9 @@ func (n *inbox) aged(retention time.Duration, now time.Time) ([]string, error) {
 
 type notificationsDropped struct{ IDs []string }
 
-func (c *notificationsDropped) apply(g *graph) error { return g.inbox().notices().Drop(c.IDs...) }
+func (c *notificationsDropped) apply(g *graph) (effect, error) {
+	return changed(), g.inbox().notices().Drop(c.IDs...)
+}
 
 func (a *App) notificationRetention() time.Duration {
 	return time.Duration(a.Settings().Int("notifications.retention-days")) * 24 * time.Hour

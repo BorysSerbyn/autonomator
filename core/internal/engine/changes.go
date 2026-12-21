@@ -15,21 +15,20 @@ import (
 )
 
 type Mutation interface {
-	apply(g *graph) error
+	apply(g *graph) (effect, error)
 }
 
-type nodesChange interface {
-	changed(g *graph) []statustree.Node
+type effect struct {
+	nodes []statustree.Node
+	shown bool
 }
 
-type reading interface {
-	nodesChange
-	unchanged(g *graph) bool
-}
+func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, shown: true} }
 
-type record interface {
-	Mutation
-	bookkeeping() bool
+func bookkeeping(nodes ...statustree.Node) effect { return effect{nodes: nodes} }
+
+func (e effect) and(o effect) effect {
+	return effect{nodes: append(e.nodes, o.nodes...), shown: e.shown || o.shown}
 }
 
 type Directness int
@@ -90,17 +89,12 @@ func foundOn[T any](n statustree.Node, field *atomic.Pointer[T], v T) *found[T] 
 	return &found[T]{node: n, field: field, value: &v}
 }
 
-func (f *found[T]) unchanged(*graph) bool {
-	was := f.field.Load()
-	return was != nil && reflect.DeepEqual(*was, *f.value)
+func (f *found[T]) apply(*graph) (effect, error) {
+	if was := f.field.Swap(f.value); was != nil && reflect.DeepEqual(*was, *f.value) {
+		return effect{}, nil
+	}
+	return changed(f.node), nil
 }
-
-func (f *found[T]) apply(*graph) error {
-	f.field.Store(f.value)
-	return nil
-}
-
-func (f *found[T]) changed(*graph) []statustree.Node { return []statustree.Node{f.node} }
 
 func byHand(d dispatch.Due) bool { return d.Occurrence.Origin() == occurrence.Manual }
 
@@ -124,14 +118,9 @@ func stampedOn[T any](n statustree.Node, field *atomic.Pointer[stamped[T]], v T,
 	return &restamped[T]{node: n, field: field, value: &stamped[T]{Value: v, For: readFor, At: at}}
 }
 
-func (r *restamped[T]) unchanged(*graph) bool {
-	was := r.field.Load()
-	return was != nil && reflect.DeepEqual(was.Value, r.value.Value)
+func (r *restamped[T]) apply(*graph) (effect, error) {
+	if was := r.field.Swap(r.value); was != nil && reflect.DeepEqual(was.Value, r.value.Value) {
+		return effect{}, nil
+	}
+	return changed(r.node), nil
 }
-
-func (r *restamped[T]) apply(*graph) error {
-	r.field.Store(r.value)
-	return nil
-}
-
-func (r *restamped[T]) changed(*graph) []statustree.Node { return []statustree.Node{r.node} }
