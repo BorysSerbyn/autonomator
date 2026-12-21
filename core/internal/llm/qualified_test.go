@@ -40,7 +40,11 @@ func serving(servers map[string]func() (*sdk.Server, error)) Connect {
 		if err != nil {
 			return nil, err
 		}
-		return (&mcp.Client{}).Serve(ctx, name, srv)
+		ct, st := sdk.NewInMemoryTransports()
+		if _, err := srv.Connect(ctx, st, nil); err != nil {
+			return nil, err
+		}
+		return sdk.NewClient(&sdk.Implementation{Name: name}, nil).Connect(ctx, ct, nil)
 	}
 }
 

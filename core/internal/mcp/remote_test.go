@@ -8,8 +8,6 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func testServer(t *testing.T, sse bool, wantKey, wantValue string) string {
@@ -43,7 +41,7 @@ func TestAcceptedConnectionClearsRejected(t *testing.T) {
 	a.Rejected = true
 	_ = saveAuth(store, "t", a)
 	c := &Client{Name: "test", Tokens: store}
-	s, err := c.Connect(context.Background(), "t", pluginapi.ServerSpec{URL: url, Auth: pluginapi.AuthOAuth})
+	s, err := c.Connect(context.Background(), "t", ServerSpec{URL: url, Auth: AuthOAuth})
 	if err != nil {
 		t.Fatal(err)
 	}

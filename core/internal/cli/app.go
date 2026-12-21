@@ -12,15 +12,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var secretStore = engine.SecretStore
 
-type pluginsKey struct{}
-
-func withPlugins(ctx context.Context, ps []pluginapi.Plugin) context.Context {
-	return context.WithValue(context.WithValue(ctx, pluginsKey{}, ps), usedKey{}, &usedApp{})
+func withUsedApp(ctx context.Context) context.Context {
+	return context.WithValue(ctx, usedKey{}, &usedApp{})
 }
 
 type usedKey struct{}
@@ -48,11 +45,6 @@ func secretsOf(cmd *cobra.Command, path string) secrets.Store {
 	return secrets.Remember(secretStore(path))
 }
 
-func pluginsFrom(ctx context.Context) []pluginapi.Plugin {
-	ps, _ := ctx.Value(pluginsKey{}).([]pluginapi.Plugin)
-	return ps
-}
-
 func configPath(cmd *cobra.Command) (string, error) {
 	if path, _ := cmd.Flags().GetString("config"); path != "" {
 		return path, nil
@@ -65,7 +57,7 @@ func loadApp(cmd *cobra.Command) (*engine.App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return engine.Load(path, pluginsFrom(cmd.Context()), secretsOf(cmd, path))
+	return engine.Load(path, secretsOf(cmd, path))
 }
 
 func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) func(*cobra.Command, []string) error {

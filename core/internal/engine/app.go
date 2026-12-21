@@ -1,106 +1,29 @@
 package engine
 
 import (
-	"context"
-	"fmt"
-	"os"
-
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/files"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
-	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type App struct {
 	Layout  Layout
 	Plugins *plugins.Set
-	builtin []pluginapi.Plugin
 	files   *files.Cache
 	graph   *graph
 }
 
-func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
+func Load(path string, store secrets.Store) (*App, error) {
 	layout := LayoutOf(path)
-	set := plugins.New(list, store, path, layout.Plugins(), layout.Locks())
-	a := &App{Layout: layout, Plugins: set, builtin: list, files: files.New()}
+	a := &App{Layout: layout, Plugins: plugins.New(store, path, layout.Plugins(), layout.Locks()), files: files.New()}
 	for _, f := range onLoad {
 		f(a)
-	}
-	set.Serve = func(p plugins.Plugin, run plugins.Run) (*sdk.Server, error) {
-		return p.InProcess.Serve(a.host(p, run))
 	}
 	return a, nil
 }
 
 var onLoad []func(a *App)
-
-func (a *App) host(p plugins.Plugin, run plugins.Run) *host {
-	return &host{plugin: p, a: a, dataDir: a.Layout.PluginData(p.Name), run: run}
-}
-
-type host struct {
-	plugin  plugins.Plugin
-	a       *App
-	dataDir string
-	run     plugins.Run
-}
-
-func (a *App) Connect(name string, r prompts.Prompt, folder, id string) llm.Connect {
-	run := plugins.Run{Run: pluginapi.Run{Hook: name, ID: id, Folder: folder}, Plugins: r.Plugins}
-	return func(ctx context.Context, server string) (*mcp.Session, error) {
-		return a.Plugins.ConnectFor(ctx, server, run)
-	}
-}
-
-func (h *host) DataDir() (string, error) {
-	if err := os.MkdirAll(h.dataDir, 0o700); err != nil {
-		return "", err
-	}
-	return h.dataDir, nil
-}
-
-func (h *host) Run() pluginapi.Run { return h.run.Run }
-
-func (h *host) HookConfig(v any) error {
-	section, ok := h.run.Plugins[h.plugin.Name]
-	if !ok {
-		return nil
-	}
-	if err := yamlfile.DecodeStrict(section, v); err != nil {
-		return fmt.Errorf("autonomator.plugins.%s: %w", h.plugin.Name, err)
-	}
-	return nil
-}
-
-func (h *host) Connect(ctx context.Context, name string) (*mcp.Session, error) {
-	return h.a.Plugins.Connect(ctx, name)
-}
-
-func (h *host) ConnectApp(ctx context.Context) (*mcp.Session, error) {
-	e, err := mcp.ReadEndpoint(h.a.Layout.MCPEndpoint())
-	if err == nil {
-		var s *mcp.Session
-		if s, err = h.a.Plugins.Client.ConnectEndpoint(ctx, e, mcp.ReadOnlyPath); err == nil {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("connect to the app's MCP server: %w", err)
-}
-
-func (h *host) Config(v any) error { return config.DecodePlugin(h.plugin.Name, h.plugin.Section, v) }
-
-func (h *host) AppName() string { return product.Name }
-
-func (h *host) Secret(name string) (string, error) { return h.a.Plugins.Secret(h.plugin.Plugin, name) }
 
 func (a *App) Memories() memory.Store {
 	return memory.Store{Dir: a.Layout.Memories()}

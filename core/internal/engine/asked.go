@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 const StartShows = 30 * time.Second
@@ -103,7 +103,7 @@ func (x *defineAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error
 
 type pluginAddAct struct {
 	Name, AccountOf string
-	Spec            pluginapi.ServerSpec
+	Spec            mcp.ServerSpec
 	Perms           []string
 	Staged          string
 	Replace         bool
@@ -125,7 +125,7 @@ func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, 
 	return PluginAdded{server, trial}, err
 }
 
-func (a *App) AddPlugin(ctx context.Context, name string, spec pluginapi.ServerSpec, perms []string, dir string, replace bool, log io.Writer) (PluginAdded, error) {
+func (a *App) AddPlugin(ctx context.Context, name string, spec mcp.ServerSpec, perms []string, dir string, replace bool, log io.Writer) (PluginAdded, error) {
 	x := pluginAddAct{Name: name, Spec: spec, Perms: perms, Replace: replace}
 	if dir != "" {
 		if err := a.stagingAllowed(); err != nil {
@@ -148,14 +148,13 @@ func (a *App) AddAccount(ctx context.Context, name, of string) error {
 type pluginRemoveAct struct{ Name string }
 
 type PluginRemoved struct {
-	AccountOf string                `json:"accountOf,omitempty"`
-	Preset    *pluginapi.ServerSpec `json:"preset,omitempty"`
+	AccountOf string `json:"accountOf,omitempty"`
 }
 
 func (x *pluginRemoveAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
 	a := d.live.app
-	of, preset, err := a.Plugins.Remove(x.Name, a.Forgetting())
-	return PluginRemoved{of, preset}, err
+	of, err := a.Plugins.Remove(x.Name, a.Forgetting())
+	return PluginRemoved{of}, err
 }
 
 func (a *App) RemovePlugin(ctx context.Context, name string) (PluginRemoved, error) {
@@ -229,20 +228,6 @@ func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, erro
 	return nil, d.pl.openApps(ctx, x.Name)
 }
 
-func (a *App) openAppsOf(ctx context.Context, plugin string) error {
-	if !needsApps(a, plugin) {
-		return nil
-	}
-	_, err := requested[any](ctx, a, &pluginAppsAct{Plugin: plugin}, io.Discard)
-	return err
-}
-
-type pluginAppsAct struct{ Plugin string }
-
-func (x *pluginAppsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.pl.openPluginApps(ctx, x.Plugin)
-}
-
 type usageAct struct{}
 
 func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
@@ -268,28 +253,20 @@ func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 
 func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](a, &setupAct{}) }
 
-func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time, unopened map[string]error) {
-	a, since := d.live.app, time.Now()
-	unopened = map[string]error{}
-	for _, name := range names {
-		if _, ok := a.Plugins.Find(name); ok {
-			if err := d.pl.openPluginApps(ctx, name); err != nil {
-				unopened[name] = err
-			}
-		}
-	}
+func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time) {
+	since = time.Now()
 	_ = d.pl.askNowAndWait(ctx, d.live.hook(checkingMCPServers), names)
-	return since, unopened
+	return since
 }
 
 type pluginsCheckAct struct{ Names []string }
 
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	since, unopened := d.readPlugins(ctx, x.Names)
+	since := d.readPlugins(ctx, x.Names)
 	a, out := d.live.app, []PluginChecked{}
 	for _, name := range x.Names {
 		if p, ok := known(d.live, &Plugin{name: name}); ok {
-			out = append(out, p.checked(a, since, unopened[name]))
+			out = append(out, p.checked(a, since))
 		}
 	}
 	return out, nil

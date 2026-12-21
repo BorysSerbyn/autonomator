@@ -140,7 +140,7 @@ func TestACommandLeavesTheOldStateFilesForTheDaemon(t *testing.T) {
 	if err := os.WriteFile(a.Layout.Migrated(), []byte(strconv.Itoa(slices.IndexFunc(migrations, func(m migration) bool { return reflect.ValueOf(m).Pointer() == reflect.ValueOf(oneStateFile).Pointer() }))), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(a.Layout.Config(), nil, secrets.NewMemory()); err != nil {
+	if _, err := Load(a.Layout.Config(), secrets.NewMemory()); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(a.Layout.RunFacts()) {
@@ -280,7 +280,7 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 	if err := a.Layout.migrate(store, nil); err != nil {
 		t.Fatal(err)
 	}
-	b, err := Load(a.Layout.Config(), nil, store)
+	b, err := Load(a.Layout.Config(), store)
 	if err != nil {
 		t.Fatal(err)
 	}

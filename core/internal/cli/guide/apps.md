@@ -42,17 +42,10 @@ executable: ./export
 writes: true
 needs: [photos]
 ```
-A plugin compiled into the app lists them in Go among its dependencies, each optionally with the tools that need it (connecting to the plugin then doesn't open it; only automations that allow one of those tools need it):
-```go
-p.Dependencies = []pluginapi.Dependency{
-	pluginapi.App("imcp"),
-	pluginapi.App("mail").ForTools("mail_messages_search"),
-}
-```
 A run opens the apps it needs first, with their start scripts, and waits up to 20 seconds for each to say it's running; while something that's on needs an app, the daemon keeps it open (`apps.keep-open`). `%{command} apps open <name>` opens one now. A hook whose stream needs an app that isn't running hears nothing until it is. An app something needs can't be deleted; `%{command} apps show <name>` says what needs it. Nothing stops the person quitting an app by hand: the daemon opens it again within five minutes.
 
 ## Holding an app closed
-Some work needs an app quit while it runs: backing up its library, say. A program lists those apps in its automation.yaml, and a plugin in Go among its dependencies (`pluginapi.App("photos").Off()`, with the same optional `ForTools`):
+Some work needs an app quit while it runs: backing up its library, say. A program lists those apps in its automation.yaml:
 ```yaml
 executable: ./backup
 writes: true

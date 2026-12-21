@@ -43,7 +43,6 @@ type HookView struct {
 	Batch         bool                  `json:"batch,omitempty" desc:"Batch (a prompt's on events) gives one run every event that waited for it."`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools" desc:"BuiltinTools are the agent CLI built-in tools its runs may use."`
-	Plugins       map[string]any        `json:"plugins,omitempty" desc:"Plugins are its settings for the plugins that read them, in a trust review."`
 	Model         string                `json:"model,omitempty" desc:"Model is its model as written in its file (empty: the backend's default)."`
 	Schedule      string                `json:"schedule,omitempty" desc:"Schedule is its cron schedule; absent for one on events or run only by hand."`
 	ScheduleText  string                `json:"scheduleText,omitempty" desc:"ScheduleText is the schedule in plain words (\"At 09:20, Monday through Friday\")."`
@@ -128,7 +127,7 @@ type PermissionView struct {
 
 type SignInView struct {
 	Name       string             `json:"name"`
-	Kind       string             `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=in-process,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."`
+	Kind       string             `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, a model API's key\nor a token, or a program's, hook's or stream's own secrets."`
 	SignedIn   bool               `json:"signedIn" desc:"SignedIn is false while it still needs signing in."`
 	Unreadable string             `json:"unreadable,omitempty" desc:"Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in, so SignedIn keeps what was last read."`
 	AccountOf  string             `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`
@@ -184,7 +183,7 @@ type StreamEvent struct {
 
 type PluginView struct {
 	Name         string             `json:"name"`
-	Kind         string             `json:"kind,omitempty" jsonschema:"enum=in-process,enum=remote,enum=local" desc:"Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."`
+	Kind         string             `json:"kind,omitempty" jsonschema:"enum=remote,enum=local" desc:"Kind and Endpoint are where it runs: at a URL (remote), or as a command\n(local); absent while no plugin has its name."`
 	Endpoint     string             `json:"endpoint,omitempty"`
 	Description  string             `json:"description,omitempty"`
 	AccountOf    string             `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`

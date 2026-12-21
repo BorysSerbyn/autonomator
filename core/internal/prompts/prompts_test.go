@@ -127,32 +127,6 @@ func TestParameters(t *testing.T) {
 	}
 }
 
-func TestPluginSections(t *testing.T) {
-	ok := "---\nautonomator.servers: [scripts]\nautonomator.outcome: {done: d, nothingToDo: []}\nautonomator.plugins:\n  scripts: {sweep: ./sweep.sh}\n---\nGo. {{> memories}}\n"
-	r, err := Parse("a.prompt", "a", ok)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sec, _ := r.Plugins["scripts"].(map[string]any); sec["sweep"] != "./sweep.sh" {
-		t.Fatalf("plugins: %#v", r.Plugins)
-	}
-	dotted, err := Parse("d.prompt", "d", "---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {sweep: ./sweep.sh}\n---\nGo.")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if sec, _ := dotted.Plugins["scripts"].(map[string]any); sec["sweep"] != "./sweep.sh" {
-		t.Fatalf("dotted plugins section lost: %#v", dotted.Plugins)
-	}
-	for _, bad := range []string{
-		"---\nautonomator.servers: [notes]\nautonomator.plugins:\n  scripts: {x: y}\n---\nGo.",
-		"---\nautonomator.servers: [scripts]\nautonomator.plugins.scripts: {x: y}\nautonomator.plugins:\n  scripts: {x: z}\n---\nGo.",
-	} {
-		if _, err := Parse("b.prompt", "b", bad); err == nil {
-			t.Errorf("accepted: %q", bad)
-		}
-	}
-}
-
 func TestParamsComputedFields(t *testing.T) {
 	src := "---\nautonomator.parameters:\n  - name: channel\n    type: string\n  - name: title\n    type: string\n    default: Daily\n---\nHi.\n"
 	r, err := Parse("p.prompt", "p", src)

@@ -31,4 +31,4 @@ An update restarts the daemon, and the client's next request starts a new sessio
 Everything Claude changes through the server's tools is logged in `mcp-changes.jsonl` in the data folder (`autono paths` shows where).
 
 ## Inside routines
-Routines don't get this server: it's the app's interface for you and Claude, not a plugin. A Go plugin compiled into a build can read it (`Host.ConnectApp`, read-only tools only).
+Routines don't get this server: it's the app's interface for you and Claude, not a plugin.

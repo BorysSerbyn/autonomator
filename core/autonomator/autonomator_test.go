@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var good = App{Name: "Acme Autonomator", Command: "acme-auto", Folder: "acme-auto", BundlePrefix: "com.acme", ReleaseRepo: "acme/autonomator"}
@@ -16,14 +15,13 @@ func TestValidate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(a *App){
-		"no name":        func(a *App) { a.Name = " " },
-		"bad command":    func(a *App) { a.Command = "Acme Auto" },
-		"bad folder":     func(a *App) { a.Folder = "" },
-		"no prefix":      func(a *App) { a.BundlePrefix = "" },
-		"bad repo":       func(a *App) { a.ReleaseRepo = "autonomator" },
-		"nested repo":    func(a *App) { a.ReleaseRepo = "acme/x/y" },
-		"bad bug repo":   func(a *App) { a.BugReports = "acme" },
-		"invalid plugin": func(a *App) { a.Plugins = []pluginapi.Plugin{{Name: "x"}} },
+		"no name":      func(a *App) { a.Name = " " },
+		"bad command":  func(a *App) { a.Command = "Acme Auto" },
+		"bad folder":   func(a *App) { a.Folder = "" },
+		"no prefix":    func(a *App) { a.BundlePrefix = "" },
+		"bad repo":     func(a *App) { a.ReleaseRepo = "autonomator" },
+		"nested repo":  func(a *App) { a.ReleaseRepo = "acme/x/y" },
+		"bad bug repo": func(a *App) { a.BugReports = "acme" },
 	} {
 		a := good
 		change(&a)

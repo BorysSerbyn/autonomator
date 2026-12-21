@@ -21,7 +21,7 @@ import (
 
 func testApp(t testing.TB) *App {
 	t.Helper()
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, secrets.NewMemory())
+	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 	t.Helper()
 	if g.app == nil {
-		on, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+		on, err := Load(a.Layout.Config(), a.Plugins.Secrets)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +235,7 @@ func promptPath(l Layout, name, _ string) string {
 
 func reloaded(t *testing.T, a *App) *App {
 	t.Helper()
-	cur, err := Load(a.Layout.Config(), nil, secrets.NewMemory())
+	cur, err := Load(a.Layout.Config(), secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {
 
 func (a *App) reloaded(t *testing.T) *App {
 	t.Helper()
-	b, err := Load(a.Layout.Config(), a.builtin, a.Plugins.Secrets)
+	b, err := Load(a.Layout.Config(), a.Plugins.Secrets)
 	if err != nil {
 		t.Fatal(err)
 	}

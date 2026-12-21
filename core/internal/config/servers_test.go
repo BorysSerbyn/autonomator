@@ -5,56 +5,28 @@ import (
 	"strings"
 	"testing"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
 
-func serve(pluginapi.Host) (*sdk.Server, error) { return nil, nil }
-
-func TestValidatePlugins(t *testing.T) {
-	ext := pluginapi.Plugin{Name: "tracker", External: &pluginapi.ServerSpec{URL: "https://x"}}
-	inproc := pluginapi.Plugin{Name: "notes", Dependencies: []pluginapi.Dependency{pluginapi.Permission("notifications")}, InProcess: &pluginapi.InProcess{Serve: serve, Secrets: []pluginapi.SecretSpec{{Name: "api-key", Prompt: "Token"}}}}
-	if err := ValidatePlugins([]pluginapi.Plugin{ext, inproc}); err != nil {
-		t.Fatal(err)
-	}
-	bad := map[string]pluginapi.Plugin{
-		"duplicate":       ext,
-		"both kinds":      {Name: "both", External: ext.External, InProcess: inproc.InProcess},
-		"no serve":        {Name: "x", InProcess: &pluginapi.InProcess{}},
-		"bad secret name": {Name: "y", InProcess: &pluginapi.InProcess{Serve: serve, Secrets: []pluginapi.SecretSpec{{Name: "API KEY"}}}},
-		"bad permission":  {Name: "z", Dependencies: []pluginapi.Dependency{pluginapi.Permission("keyboard")}, InProcess: &pluginapi.InProcess{Serve: serve}},
-	}
-	for what, p := range bad {
-		set := []pluginapi.Plugin{p}
-		if what == "duplicate" {
-			set = []pluginapi.Plugin{ext, ext}
-		}
-		if ValidatePlugins(set) == nil {
-			t.Errorf("%s accepted", what)
-		}
-	}
-}
-
 func TestValidateServer(t *testing.T) {
-	ok := map[string]pluginapi.ServerSpec{
+	ok := map[string]mcp.ServerSpec{
 		"local":                 {Command: "srv"},
 		"local with secret env": {Command: "srv", Env: map[string]string{"TOKEN": "{srv-token}", "MODE": "fast"}, Pairing: "approve it"},
-		"oauth client":          {URL: "https://x", OAuthClient: &pluginapi.OAuthClient{ClientIDKey: "id", RedirectPort: 8976}},
-		"api key header":        {URL: "https://x", Auth: pluginapi.AuthHeaders, Headers: map[string]string{"Authorization": "Bearer {x-key}"}},
-		"sse with key":          {URL: "https://x/sse", Transport: pluginapi.TransportSSE, Auth: pluginapi.AuthHeaders, Headers: map[string]string{"X-Key": "{k}"}},
+		"oauth client":          {URL: "https://x", OAuthClient: &mcp.OAuthClient{ClientIDKey: "id", RedirectPort: 8976}},
+		"api key header":        {URL: "https://x", Auth: mcp.AuthHeaders, Headers: map[string]string{"Authorization": "Bearer {x-key}"}},
+		"sse with key":          {URL: "https://x/sse", Transport: mcp.TransportSSE, Auth: mcp.AuthHeaders, Headers: map[string]string{"X-Key": "{k}"}},
 	}
 	for what, s := range ok {
 		if err := ValidateServer("s", s); err != nil {
 			t.Errorf("%s rejected: %v", what, err)
 		}
 	}
-	bad := map[string]pluginapi.ServerSpec{
+	bad := map[string]mcp.ServerSpec{
 		"both":                   {Command: "srv", URL: "https://x"},
 		"pairing without secret": {Command: "srv", Pairing: "approve"},
-		"oauth over sse":         {URL: "https://x", Transport: pluginapi.TransportSSE},
-		"headers auth, no ref":   {URL: "https://x", Auth: pluginapi.AuthHeaders, Headers: map[string]string{"A": "plain"}},
-		"none auth with secret":  {URL: "https://x", Auth: pluginapi.AuthNone, Headers: map[string]string{"A": "{k}"}},
+		"oauth over sse":         {URL: "https://x", Transport: mcp.TransportSSE},
+		"headers auth, no ref":   {URL: "https://x", Auth: mcp.AuthHeaders, Headers: map[string]string{"A": "plain"}},
+		"none auth with secret":  {URL: "https://x", Auth: mcp.AuthNone, Headers: map[string]string{"A": "{k}"}},
 	}
 	for what, s := range bad {
 		if ValidateServer("s", s) == nil {
@@ -64,7 +36,7 @@ func TestValidateServer(t *testing.T) {
 }
 
 func TestSecretKeysAndExpansion(t *testing.T) {
-	s := pluginapi.ServerSpec{URL: "https://x", Auth: pluginapi.AuthHeaders, Headers: map[string]string{
+	s := mcp.ServerSpec{URL: "https://x", Auth: mcp.AuthHeaders, Headers: map[string]string{
 		"X-Org":         "{org-id}",
 		"Authorization": "Bearer {api-key}",
 		"X-Also":        "{api-key}-{org-id}",
@@ -85,13 +57,13 @@ func TestSecretKeysAndExpansion(t *testing.T) {
 	if _, err := ExpandSecrets("{org-id}", get); err == nil {
 		t.Fatal("missing secret not reported")
 	}
-	if AuthMode(s) != pluginapi.AuthHeaders || !OAuth(pluginapi.ServerSpec{URL: "https://x"}) || AuthMode(pluginapi.ServerSpec{Command: "c"}) != "" {
+	if AuthMode(s) != mcp.AuthHeaders || !OAuth(mcp.ServerSpec{URL: "https://x"}) || AuthMode(mcp.ServerSpec{Command: "c"}) != "" {
 		t.Fatal("AuthMode defaults wrong")
 	}
 }
 
 func TestAccountSpecReadsOnlyItsOwnSecrets(t *testing.T) {
-	base := pluginapi.ServerSpec{Command: "srv", Args: []string{"-v"}, Env: map[string]string{"TOKEN": "{srv-token}", "MODE": "fast", "BOTH": "{a}:{b}"}}
+	base := mcp.ServerSpec{Command: "srv", Args: []string{"-v"}, Env: map[string]string{"TOKEN": "{srv-token}", "MODE": "fast", "BOTH": "{a}:{b}"}}
 	got := AccountSpec("srv-two", base)
 	if got.Env["TOKEN"] != "{account/srv-two/srv-token}" || got.Env["MODE"] != "fast" || got.Env["BOTH"] != "{account/srv-two/a}:{account/srv-two/b}" {
 		t.Fatalf("env: %v", got.Env)
@@ -104,7 +76,7 @@ func TestAccountSpecReadsOnlyItsOwnSecrets(t *testing.T) {
 			t.Errorf("%s isn't the account's", k)
 		}
 	}
-	oauth := AccountSpec("x-two", pluginapi.ServerSpec{URL: "https://x", OAuthClient: &pluginapi.OAuthClient{ClientIDKey: "id", RedirectPort: 1}})
+	oauth := AccountSpec("x-two", mcp.ServerSpec{URL: "https://x", OAuthClient: &mcp.OAuthClient{ClientIDKey: "id", RedirectPort: 1}})
 	if oauth.OAuthClient.ClientIDKey != "account/x-two/id" || oauth.OAuthClient.ClientSecretKey != "" {
 		t.Fatalf("oauth client: %+v", oauth.OAuthClient)
 	}

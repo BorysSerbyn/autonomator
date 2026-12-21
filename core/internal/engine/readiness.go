@@ -147,13 +147,9 @@ func (n *automation) read() *automationDef {
 	return def
 }
 
-func (n *automation) action(def *automationDef) []edge {
-	return n.g.lookup(actionDependencies(n.g.app, *def.parsed))
-}
-
 func (n *automation) checks(def *automationDef) []problem.Problem {
 	d := *def.parsed
-	out := fileProblems(n.g.app, d, needsOf(n.action(def)), def.config)
+	out := fileProblems(n.g.app, d, def.config)
 	if kept := n.ping.Load(); kept != nil && kept.unkept != nil && onPings(d.On) {
 		out = append(out, *kept.unkept)
 	}

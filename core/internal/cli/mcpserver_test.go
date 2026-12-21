@@ -33,7 +33,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/testhome"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -42,8 +41,8 @@ const cliEnv = "AUTONO_TEST_AS_CLI"
 
 var testSecrets = enginetest.Secrets
 
-func loadTest(cfg string, plugins []pluginapi.Plugin) (*engine.App, error) {
-	return engine.Load(cfg, plugins, testSecrets)
+func loadTest(cfg string) (*engine.App, error) {
+	return engine.Load(cfg, testSecrets)
 }
 
 func TestMain(m *testing.M) {
@@ -90,7 +89,7 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv(cliEnv) == "1" {
 		ctx, _ := signal.NotifyContext(context.Background(), syscall.SIGTERM)
-		root := NewRoot(nil)
+		root := NewRoot()
 		root.SetContext(ctx)
 		root.SetArgs(os.Args[1:])
 		if err := root.Execute(); err != nil {
@@ -156,7 +155,7 @@ func testServer(t *testing.T) *autonomatorServer {
 	t.Helper()
 	t.Setenv(cliEnv, "1")
 	return &autonomatorServer{
-		root: NewRoot(nil), exe: ok(os.Executable())(t), base: t.Context(),
+		root: NewRoot(), exe: ok(os.Executable())(t), base: t.Context(),
 		configPath: filepath.Join(t.TempDir(), "config.yaml"),
 	}
 }
@@ -272,7 +271,7 @@ func httpSession(t *testing.T, url, authorization string) *sdk.ClientSession {
 
 func servedEndpoint(t *testing.T, s *autonomatorServer) (e mcp.Endpoint, authorization string, stop func()) {
 	t.Helper()
-	stop = enginetest.RunDaemon(t, s.configPath, nil, servingMCP(s.root, s.exe, s.configPath))
+	stop = enginetest.RunDaemon(t, s.configPath, servingMCP(s.root, s.exe, s.configPath))
 	e = ok(mcp.ReadEndpoint(engine.LayoutOf(s.configPath).MCPEndpoint()))(t)
 	var header map[string]string
 	must(t, json.Unmarshal([]byte(mustCLI(t, s.configPath, "mcp", "token", e.URL)), &header))
@@ -397,44 +396,6 @@ func resultText(res *sdk.CallToolResult) string {
 		}
 	}
 	return b.String()
-}
-
-func TestPluginConnectsToTheApp(t *testing.T) {
-	served := testServer(t)
-	servedEndpoint(t, served)
-	type seen struct {
-		tools []string
-		runs  string
-		err   error
-	}
-	got := make(chan seen, 1)
-	probe := pluginapi.Plugin{Name: "probe", InProcess: &pluginapi.InProcess{Serve: func(h pluginapi.Host) (*sdk.Server, error) {
-		var s seen
-		defer func() { got <- s }()
-		ctx := context.Background()
-		app, err := h.ConnectApp(ctx)
-		if s.err = err; err != nil {
-			return sdk.NewServer(&sdk.Implementation{Name: "probe"}, nil), nil
-		}
-		defer func() { _ = app.Close() }()
-		for tool, err := range app.Tools(ctx, nil) {
-			if err == nil {
-				s.tools = append(s.tools, tool.Name)
-			}
-		}
-		res, err := app.CallTool(ctx, &sdk.CallToolParams{Name: "runs", Arguments: map[string]any{"limit": 0, "json": true}})
-		if err == nil {
-			s.runs = pluginapi.ResultText(res)
-		}
-		return sdk.NewServer(&sdk.Implementation{Name: "probe"}, nil), nil
-	}}}
-	a := ok(loadTest(served.configPath, []pluginapi.Plugin{probe}))(t)
-	s := ok(a.Plugins.Connect(context.Background(), "probe"))(t)
-	_ = s.Close()
-	r := <-got
-	if r.err != nil || !slices.Contains(r.tools, "runs_show") || slices.Contains(r.tools, "run") || !strings.Contains(r.runs, `"runs": []`) {
-		t.Fatalf("the app's read-only server: %+v", r)
-	}
 }
 
 const osAnswersEnv = "PA_TEST_PERMISSIONS"

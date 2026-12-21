@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type SignIn struct {
@@ -22,7 +21,6 @@ type SignIn struct {
 	Secrets   []Secret
 	OAuth     bool
 	Pairing   string
-	Prepare   string
 	Optional  bool
 	AccountOf string
 }
@@ -118,7 +116,6 @@ func (s *Set) Delete(keys []string) error {
 }
 
 type UI interface {
-	Prepare(ctx context.Context, server, steps string) error
 	Secret(ctx context.Context, key, label string) (string, error)
 	SignIn(ctx context.Context, server, url string) (string, error)
 	Say(format string, args ...any)
@@ -141,11 +138,6 @@ func (s *Set) Login(ctx context.Context, name string, ui UI) error {
 	}
 	if len(x.Secrets) == 0 && !x.OAuth {
 		return fmt.Errorf("%s needs no sign-in", x.Name)
-	}
-	if x.Prepare != "" && !s.State(x).SignedIn {
-		if err := ui.Prepare(ctx, x.Name, x.Prepare); err != nil {
-			return err
-		}
 	}
 	if x.Pairing != "" {
 		ui.Say("Connecting to %s so it can ask you to approve "+product.Command+"…\n%s", x.Name, x.Pairing)
@@ -182,36 +174,26 @@ func (s *Set) Login(ctx context.Context, name string, ui UI) error {
 func OfPlugins(ps *plugins.Set) []SignIn {
 	var out []SignIn
 	for _, p := range ps.Listed() {
-		if x, ok := ofPlugin(p.Plugin); ok {
-			x.Prepare, x.AccountOf = p.Prepare, p.AccountOf
-			out = append(out, x)
-		}
+		x := ofPlugin(p)
+		x.AccountOf = p.AccountOf
+		out = append(out, x)
 	}
 	return out
 }
 
-func ofPlugin(p pluginapi.Plugin) (SignIn, bool) {
-	x := SignIn{Name: p.Name, Kind: "in-process"}
-	srv := p.External
-	if srv == nil {
-		for _, sec := range p.InProcess.Secrets {
-			x.Secrets = append(x.Secrets, Secret{Key: plugins.SecretKey(p.Name, sec.Name), Label: sec.Prompt})
-		}
-		return x, len(x.Secrets) > 0
-	}
-	x.Kind = "local"
-	if srv.URL != "" {
+func ofPlugin(p plugins.Plugin) SignIn {
+	x := SignIn{Name: p.Name, Kind: "local", OAuth: config.OAuth(p.Spec), Pairing: p.Spec.Pairing}
+	if config.Remote(p.Spec) {
 		x.Kind = "remote"
 	}
-	x.OAuth, x.Pairing = config.OAuth(*srv), srv.Pairing
-	if oc := srv.OAuthClient; oc != nil && x.OAuth {
+	if oc := p.Spec.OAuthClient; oc != nil && x.OAuth {
 		x.Secrets = append(x.Secrets, Secret{Key: oc.ClientIDKey, Label: "the app's Client ID", Kept: true})
 		if oc.ClientSecretKey != "" {
 			x.Secrets = append(x.Secrets, Secret{Key: oc.ClientSecretKey, Label: "the app's Client Secret", Kept: true})
 		}
 	}
-	for _, k := range config.SecretKeys(*srv) {
+	for _, k := range config.SecretKeys(p.Spec) {
 		x.Secrets = append(x.Secrets, Secret{Key: k, Label: config.AccountKeyLabel(p.Name, k)})
 	}
-	return x, true
+	return x
 }

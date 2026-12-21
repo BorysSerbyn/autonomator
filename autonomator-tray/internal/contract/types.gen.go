@@ -223,7 +223,6 @@ type HookView struct {
 	Batch         bool            `json:"batch,omitempty"`
 	Tools         []string        `json:"tools"`
 	BuiltinTools  []string        `json:"builtinTools"`
-	Plugins       map[string]any  `json:"plugins,omitempty"`
 	Model         string          `json:"model,omitempty"`
 	Schedule      string          `json:"schedule,omitempty"`
 	ScheduleText  string          `json:"scheduleText,omitempty"`

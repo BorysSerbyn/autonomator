@@ -12,7 +12,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
@@ -69,7 +68,7 @@ func notify(t *testing.T, there *App, title string, waits bool, at time.Time) no
 	if waits {
 		body = "look"
 	}
-	n, err := there.addRunNotification("nightly", "routines", "r-"+title, pluginapi.Notice{Title: title, Body: body, Acknowledge: waits}, func() time.Time { return at })
+	n, err := notifyAt(there, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: body, Acknowledge: waits, Target: runstatus.Target{Hook: "nightly", Section: "routines", Run: "r-" + title}}, at)
 	if err != nil {
 		t.Fatal(err)
 	}

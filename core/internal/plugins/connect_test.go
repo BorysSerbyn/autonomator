@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func testServer(t *testing.T, sse bool, wantKey, wantValue string) string {
@@ -40,12 +39,12 @@ func testServer(t *testing.T, sse bool, wantKey, wantValue string) string {
 	return ts.URL
 }
 
-func connectAndPing(t *testing.T, spec pluginapi.ServerSpec, store secrets.Store) error {
+func connectAndPing(t *testing.T, spec mcp.ServerSpec, store secrets.Store) error {
 	t.Helper()
 	if err := config.ValidateServer("t", spec); err != nil {
 		t.Fatal(err)
 	}
-	set := &Set{Listed: listed([]Plugin{{Plugin: pluginapi.Plugin{Name: "t", External: &spec}}}), Secrets: store, Client: &mcp.Client{Name: "test", Tokens: tokens{store}}}
+	set := &Set{Listed: listed([]Plugin{{Name: "t", Spec: spec}}), Secrets: store, Client: &mcp.Client{Name: "test", Tokens: tokens{store}}}
 	s, err := set.Connect(context.Background(), "t")
 	if err != nil {
 		return err
@@ -55,7 +54,7 @@ func connectAndPing(t *testing.T, spec pluginapi.ServerSpec, store secrets.Store
 	if err != nil {
 		return err
 	}
-	if got := pluginapi.ResultText(res); got != "pong" {
+	if got := mcp.ResultText(res); got != "pong" {
 		t.Fatalf("ping = %q", got)
 	}
 	return nil
@@ -63,7 +62,7 @@ func connectAndPing(t *testing.T, spec pluginapi.ServerSpec, store secrets.Store
 
 func TestRemoteAPIKeyHeader(t *testing.T) {
 	url := testServer(t, false, "Authorization", "Bearer sk-1")
-	spec := pluginapi.ServerSpec{URL: url, Auth: pluginapi.AuthHeaders, Headers: map[string]string{"Authorization": "Bearer {t-key}"}}
+	spec := mcp.ServerSpec{URL: url, Auth: mcp.AuthHeaders, Headers: map[string]string{"Authorization": "Bearer {t-key}"}}
 
 	store := secrets.NewMemory()
 	if err := connectAndPing(t, spec, store); !errors.Is(err, mcp.ErrNeedsReauth) {
@@ -77,7 +76,7 @@ func TestRemoteAPIKeyHeader(t *testing.T) {
 
 func TestRemoteSSE(t *testing.T) {
 	url := testServer(t, true, "X-Key", "k1")
-	spec := pluginapi.ServerSpec{URL: url, Transport: pluginapi.TransportSSE, Auth: pluginapi.AuthHeaders, Headers: map[string]string{"X-Key": "{t-key}"}}
+	spec := mcp.ServerSpec{URL: url, Transport: mcp.TransportSSE, Auth: mcp.AuthHeaders, Headers: map[string]string{"X-Key": "{t-key}"}}
 	store := secrets.NewMemory()
 	_ = store.Set("t-key", "k1")
 	if err := connectAndPing(t, spec, store); err != nil {
@@ -87,7 +86,7 @@ func TestRemoteSSE(t *testing.T) {
 
 func TestCommandEnvSecrets(t *testing.T) {
 	store := secrets.NewMemory()
-	set := &Set{Listed: listed([]Plugin{{Plugin: pluginapi.Plugin{Name: "x", External: &pluginapi.ServerSpec{Command: "srv", Env: map[string]string{"TOKEN": "{tok}", "MODE": "fast"}}}}}), Secrets: store}
+	set := &Set{Listed: listed([]Plugin{{Name: "x", Spec: mcp.ServerSpec{Command: "srv", Env: map[string]string{"TOKEN": "{tok}", "MODE": "fast"}}}}), Secrets: store}
 	if _, err := set.resolved("x"); !errors.Is(err, mcp.ErrNeedsReauth) {
 		t.Fatalf("missing secret: %v", err)
 	}
@@ -102,53 +101,29 @@ func TestCommandEnvSecrets(t *testing.T) {
 }
 
 func TestConnectStdioMissingSecretNeedsReauth(t *testing.T) {
-	set := &Set{Listed: listed([]Plugin{{Plugin: pluginapi.Plugin{Name: "paired", External: &pluginapi.ServerSpec{Command: "/bin/true", Env: map[string]string{"CRED": "{paired-client-credential}"}}}}}),
+	set := &Set{Listed: listed([]Plugin{{Name: "paired", Spec: mcp.ServerSpec{Command: "/bin/true", Env: map[string]string{"CRED": "{paired-client-credential}"}}}}),
 		Secrets: secrets.NewMemory(), Client: &mcp.Client{}}
 	if _, err := set.Connect(context.Background(), "paired"); !errors.Is(err, mcp.ErrNeedsReauth) {
 		t.Fatalf("err = %v, want ErrNeedsReauth", err)
 	}
 }
 
-func TestConfigServersAndAccountsJoinTheBuiltinPlugins(t *testing.T) {
-	builtin := []pluginapi.Plugin{
-		{Name: "remote", Description: "Remote things", Dependencies: []pluginapi.Dependency{pluginapi.Permission("camera"), pluginapi.App("viewer")}, External: &pluginapi.ServerSpec{URL: "https://example.com/mcp"}},
-		{Name: "notes", InProcess: &pluginapi.InProcess{Secrets: []pluginapi.SecretSpec{{Name: "key"}}}},
-	}
+func TestAnAccountIsItsPluginUnderItsOwnNameAndSecrets(t *testing.T) {
 	cfg := config.Config{
 		MCPServers: map[string]config.Server{
-			"remote": {ServerSpec: pluginapi.ServerSpec{URL: "https://dev.example.com/mcp"}, Permissions: []string{"camera", "accessibility"}},
-			"extra":  {ServerSpec: pluginapi.ServerSpec{Command: "/bin/extra"}, Permissions: []string{"accessibility"}},
+			"remote": {ServerSpec: mcp.ServerSpec{URL: "https://example.com/mcp", Auth: mcp.AuthHeaders, Headers: map[string]string{"Authorization": "Bearer {key}"}}, Permissions: []string{"camera"}},
 		},
-		Accounts: map[string]string{"remote-work": "remote", "notes-work": "notes"},
+		Accounts: map[string]string{"remote-work": "remote", "loose": "nothing"},
 	}
-	list, err := ListOf(cfg, builtin)
-	if err != nil {
-		t.Fatal(err)
+	list, err := ListOf(cfg)
+	if err == nil || !strings.Contains(err.Error(), `no plugin "nothing"`) {
+		t.Fatalf("an account of no plugin: %v", err)
 	}
 	set := &Set{Listed: listed(list)}
-	find := func(name string) Plugin {
-		p, ok := set.Find(name)
-		if !ok {
-			t.Fatalf("no %s in %+v", name, list)
-		}
-		return p
-	}
-	if p := find("remote"); p.External.URL != "https://dev.example.com/mcp" || p.Description != "Remote things" ||
-		!reflect.DeepEqual(p.Dependencies, []pluginapi.Dependency{pluginapi.Permission("camera"), pluginapi.App("viewer"), pluginapi.Permission("accessibility")}) {
-		t.Fatalf("a config entry replaces the preset's server and adds its permissions to the preset's dependencies: %+v", p)
-	}
-	if p := find("extra"); p.External.Command != "/bin/extra" || p.Dependencies[0].Permission != "accessibility" {
-		t.Fatalf("an added server: %+v", p)
-	}
-	if p := find("remote-work"); p.External.URL != "https://dev.example.com/mcp" || p.AccountOf != "remote" {
+	p, ok := set.Find("remote-work")
+	if !ok || p.AccountOf != "remote" || p.Spec.URL != "https://example.com/mcp" || p.Spec.Headers["Authorization"] != "Bearer {account/remote-work/key}" ||
+		!reflect.DeepEqual(p.Permissions, []string{"camera"}) {
 		t.Fatalf("an account of a server: %+v", p)
-	}
-	if p := find("notes-work"); p.InProcess == nil || !SignsIn(p.Plugin) {
-		t.Fatalf("an account of an in-process plugin: %+v", p)
-	}
-	cfg.MCPServers["notes"] = config.Server{ServerSpec: pluginapi.ServerSpec{Command: "/bin/notes"}}
-	if _, err := ListOf(cfg, builtin); err == nil || !strings.Contains(err.Error(), "clashes with the in-process notes plugin") {
-		t.Fatalf("a config server named as an in-process plugin: %v", err)
 	}
 }
 

@@ -17,9 +17,6 @@ func newClaim(by string) *appsClaimed {
 }
 
 func claimFor(ns []need, by string, holds bool) (*appsClaimed, error) {
-	if p := conflictIn(ns); p != nil {
-		return nil, p.Err()
-	}
 	c := newClaim(by)
 	for _, n := range ns {
 		if p := blocking(n.to); p != nil {

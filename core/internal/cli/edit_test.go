@@ -17,7 +17,7 @@ import (
 
 func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
 	t.Helper()
-	root := NewRoot(nil)
+	root := NewRoot()
 	var out, errOut bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&errOut)
@@ -84,7 +84,7 @@ func cli(t *testing.T, cfg string, args ...string) (string, error) {
 
 func cliIn(t *testing.T, cfg, in string, args ...string) (string, error) {
 	t.Helper()
-	root := NewRoot(nil)
+	root := NewRoot()
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(&out)

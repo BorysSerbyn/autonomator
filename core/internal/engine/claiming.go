@@ -75,17 +75,6 @@ func (p *pipeline) openApps(ctx context.Context, names ...string) error {
 	return p.opened(ctx, c)
 }
 
-func (p *pipeline) openPluginApps(ctx context.Context, plugin string) error {
-	pl, _ := known(p.a.graph, &Plugin{name: plugin})
-	c := newClaim("plugin " + plugin)
-	for _, n := range needsBelow(pl) {
-		if !n.off {
-			n.to.claim(c, false)
-		}
-	}
-	return p.opened(ctx, c)
-}
-
 func (p *pipeline) opened(ctx context.Context, c *appsClaimed) error {
 	if len(c.Use) == 0 {
 		return nil

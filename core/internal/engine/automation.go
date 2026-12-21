@@ -84,15 +84,15 @@ func unusable(a *App, d automations.Definition) *problem.Problem {
 	return nil
 }
 
-func actionDependencies(a *App, d automations.Definition) Dependencies {
+func actionDependencies(d automations.Definition) Dependencies {
 	if d.Prompt != nil {
-		return promptDependencies(a, *d.Prompt)
+		return promptDependencies(*d.Prompt)
 	}
 	return programDependencies(d.Name(), *d.Program)
 }
 
 func dependenciesOf(a *App, d automations.Definition) Dependencies {
-	return append(actionDependencies(a, d), triggerDependencies(a, d)...)
+	return append(actionDependencies(d), triggerDependencies(a, d)...)
 }
 
 func actionApproval(a *App, d automations.Definition) (trust.Approval, error) {
@@ -102,16 +102,13 @@ func actionApproval(a *App, d automations.Definition) (trust.Approval, error) {
 	return programApproval(a, d)
 }
 
-func fileProblems(a *App, d automations.Definition, action []need, c RunConfig) []problem.Problem {
+func fileProblems(a *App, d automations.Definition, c RunConfig) []problem.Problem {
 	var own []problem.Problem
 	if d.Prompt != nil {
 		own = promptProblems(a, d)
 	}
 	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
 		own = append(own, problem.Problem{What: said.TextOf(err), Severity: problem.Error})
-	}
-	if p := conflictIn(action); p != nil {
-		own = append(own, *p)
 	}
 	own = append(own, triggerProblems(a, d)...)
 	if d.Prompt != nil && !d.Prompt.Outcome.Declared() {

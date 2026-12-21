@@ -99,15 +99,6 @@ func blocking(n statustree.Node) *problem.Problem {
 	return p
 }
 
-func conflictIn(ns []need) *problem.Problem {
-	for _, n := range ns {
-		if !n.off && slices.ContainsFunc(ns, func(o need) bool { return o.edge == edge{n.to, true} }) {
-			return &problem.Problem{What: said.T("needs the app " + n.to.Name() + " running and holds it closed: an app can't be both for one run"), Severity: problem.Error}
-		}
-	}
-	return nil
-}
-
 type unmetError struct {
 	problem.Problem
 	outcome runstatus.Outcome

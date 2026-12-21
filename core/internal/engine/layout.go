@@ -57,8 +57,6 @@ func (l Layout) Trust() string { return l.in("trust.json") }
 
 func (l Layout) Plugins() string { return l.in("plugins") }
 
-func (l Layout) PluginData(plugin string) string { return l.in("plugin-data", plugin) }
-
 func (l Layout) SessionFolder(hook string) string { return l.in("session-folders", hook) }
 
 func (l Layout) PlanUsage() string { return l.in("plan-usage.json") }

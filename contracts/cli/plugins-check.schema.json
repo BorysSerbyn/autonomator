@@ -340,11 +340,10 @@
         "kind": {
           "type": "string",
           "enum": [
-            "in-process",
             "remote",
             "local"
           ],
-          "description": "Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."
+          "description": "Kind and Endpoint are where it runs: at a URL (remote), or as a command\n(local); absent while no plugin has its name."
         },
         "endpoint": {
           "type": "string"
@@ -419,11 +418,10 @@
         "kind": {
           "type": "string",
           "enum": [
-            "in-process",
             "remote",
             "local"
           ],
-          "description": "Kind and Endpoint are where it runs: in the app (in-process), at a URL\n(remote), or as a command (local); absent while no plugin has its name."
+          "description": "Kind and Endpoint are where it runs: at a URL (remote), or as a command\n(local); absent while no plugin has its name."
         },
         "endpoint": {
           "type": "string"
@@ -631,14 +629,13 @@
           "enum": [
             "remote",
             "local",
-            "in-process",
             "api-key",
             "token",
             "program",
             "hook",
             "stream"
           ],
-          "description": "Kind is what it signs in: a remote or local server, an in-process plugin, a\nmodel API's key or a token, or a program's, hook's or stream's own secrets."
+          "description": "Kind is what it signs in: a remote or local server, a model API's key\nor a token, or a program's, hook's or stream's own secrets."
         },
         "signedIn": {
           "type": "boolean",

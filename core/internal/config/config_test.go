@@ -6,12 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
-	"go.yaml.in/yaml/v3"
 )
 
-func TestLoadServersAndPluginSections(t *testing.T) {
+func TestLoadServers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	err := os.WriteFile(path, []byte(`
 mcpServers:
@@ -19,9 +18,6 @@ mcpServers:
     url: https://dev.example.com/mcp
   extra:
     command: /usr/local/bin/extra-mcp
-plugins:
-  notes:
-    provider: cloud
 `), 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -32,28 +28,6 @@ plugins:
 	}
 	if cfg.MCPServers["remote"].URL != "https://dev.example.com/mcp" || cfg.MCPServers["extra"].Command == "" {
 		t.Fatalf("servers: %+v", cfg.MCPServers)
-	}
-	pc := struct {
-		Provider string `yaml:"provider"`
-		Server   string `yaml:"server"`
-	}{Provider: "local", Server: "files"}
-	section := func(name string) *yaml.Node {
-		if n, ok := cfg.Plugins[name]; ok {
-			return &n
-		}
-		return nil
-	}
-	if err := DecodePlugin("notes", section("notes"), &pc); err != nil || pc.Provider != "cloud" || pc.Server != "files" {
-		t.Fatalf("plugin section: %+v %v", pc, err)
-	}
-	if err := DecodePlugin("absent", section("absent"), &pc); err != nil {
-		t.Fatal(err)
-	}
-	var strict struct {
-		Server string `yaml:"server"`
-	}
-	if err := DecodePlugin("notes", section("notes"), &strict); err == nil {
-		t.Fatal("unknown field (provider) should be rejected")
 	}
 }
 
@@ -102,13 +76,13 @@ func TestServerPermissions(t *testing.T) {
 	if _, err := Load(path, os.ReadFile); err == nil || !strings.Contains(err.Error(), `unknown permission "keyboard"`) {
 		t.Fatalf("an unknown permission: %v", err)
 	}
-	if err := SetServer(path, "keys", Server{ServerSpec: pluginapi.ServerSpec{Command: "/z"}, Permissions: []string{"camera"}}); err != nil {
+	if err := SetServer(path, "keys", Server{ServerSpec: mcp.ServerSpec{Command: "/z"}, Permissions: []string{"camera"}}); err != nil {
 		t.Fatal(err)
 	}
 	if cfg, err := Load(path, os.ReadFile); err != nil || strings.Join(cfg.MCPServers["keys"].Permissions, ",") != "camera" {
 		t.Fatalf("written: %+v %v", cfg.MCPServers, err)
 	}
-	if err := SetServer(path, "keys", Server{ServerSpec: pluginapi.ServerSpec{Command: "/z"}, Permissions: []string{"keyboard"}}); err == nil {
+	if err := SetServer(path, "keys", Server{ServerSpec: mcp.ServerSpec{Command: "/z"}, Permissions: []string{"keyboard"}}); err == nil {
 		t.Fatal("wrote an unknown permission")
 	}
 }
