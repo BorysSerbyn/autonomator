@@ -138,11 +138,21 @@ func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
 		s.Nodes = t.nodes(head)
 	}
 	settle(s)
-	s.Health = Health(s.Reasons, t.on(head))
+	s.Health = t.health(head)
+	if p, ok := head.(Passer); ok && !p.On() {
+		s.Paused = true
+	}
 	return s
 }
 
+func (t *Tree) health(n Node) runstatus.Health {
+	return Health(problem.Reasons(t.PassedUp(n)), t.on(n))
+}
+
 func (t *Tree) on(n Node) bool {
+	if p, ok := n.(Passer); ok {
+		return p.On()
+	}
 	shows, enabled := false, false
 	t.walk([]Node{n}, func(below Node) bool {
 		if _, ok := below.(Shower); ok {
@@ -163,8 +173,7 @@ func (t *Tree) nodes(head Node) []runstatus.Node {
 			p.On = n
 			node.Problems = append(node.Problems, p.Reason())
 		}
-		passing, _ := passed(n, own)
-		node.Health = Health(problem.Reasons(passing), t.on(n))
+		node.Health = t.health(n)
 		for _, p := range t.unmet(t.below(n)) {
 			node.Unmet = append(node.Unmet, p.On.(Node).Key())
 		}

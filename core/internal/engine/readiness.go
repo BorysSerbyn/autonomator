@@ -374,7 +374,7 @@ func (n *automation) Passes(own problem.Problem) bool {
 	return n.enabled() || !n.pausedByMe() || own.PassesPause || own.Setup && n.trusted.Load() == nil
 }
 
-func (n *automation) PassesBelow() bool { return n.enabled() }
+func (n *automation) On() bool { return n.enabled() }
 
 func (n *automation) Problems() []problem.Problem {
 	out := n.ownProblems()

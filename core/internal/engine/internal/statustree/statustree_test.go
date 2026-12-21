@@ -27,7 +27,7 @@ func (n *node) Shows(*statustree.Tree) runstatus.Status { return n.shows }
 type paused struct{ node }
 
 func (*paused) Passes(problem.Problem) bool { return false }
-func (*paused) PassesBelow() bool           { return false }
+func (*paused) On() bool                    { return false }
 func (*paused) Held() bool                  { return true }
 
 type quiet struct{ node }
@@ -101,8 +101,11 @@ func TestTheStatusOfATree(t *testing.T) {
 	if len(s.Entries) != 1 || len(s.Remotes) != 0 || len(s.Nodes) != 2 || s.Health != runstatus.HealthError || s.Reasons[0].Health != runstatus.HealthAttention {
 		t.Fatalf("brief's status: %+v", s)
 	}
-	if n := s.Nodes[0]; n.Health != runstatus.HealthAttention || !slices.Equal(n.Unmet, []string{"thing:google"}) || !n.Notifies || n.Held {
-		t.Fatalf("brief's node: %+v", n)
+	if n := s.Nodes[0]; n.Health != runstatus.HealthError || len(n.Problems) != 1 || !slices.Equal(n.Unmet, []string{"thing:google"}) || !n.Notifies || n.Held {
+		t.Fatalf("brief's node shows its status, with only its own problems on it: %+v", n)
+	}
+	if n := tree.Status(top, runstatus.DetailAll).Nodes[0]; n.Health != runstatus.HealthError || len(n.Problems) != 0 {
+		t.Fatalf("the top's node, with nothing wrong of its own: %+v", n)
 	}
 	if s := tree.Status(digest, runstatus.DetailAll); s.Health != runstatus.HealthNone || !s.Nodes[0].Held || s.Nodes[0].Health != runstatus.HealthNone {
 		t.Fatalf("a paused node: %+v", s)
@@ -198,7 +201,7 @@ func TestANameIsWhatShowsRowsBeforeWhatItNeeds(t *testing.T) {
 type untrusted struct{ node }
 
 func (*untrusted) Passes(own problem.Problem) bool { return own.Setup }
-func (*untrusted) PassesBelow() bool               { return false }
+func (*untrusted) On() bool                        { return false }
 
 func TestEveryReasonIsOneOfItsNodesOwnProblems(t *testing.T) {
 	trust := problem.Problem{What: said.T("notes isn't trusted"), Severity: problem.Error, Setup: true, Opens: runstatus.Target{Hook: "notes", Review: true}}

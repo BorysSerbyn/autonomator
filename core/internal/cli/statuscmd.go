@@ -28,10 +28,11 @@ func newStatusCmd() *cobra.Command {
 		Short:   "Show the status of the app, or of one thing in it, and of what's below it",
 		Long: "The status the daemon judges, of the app or of the thing named (an " + edge.Noun + ", a remote, a sign-in, a " +
 			"permission, a plugin, a stream: its name, or its kind and name as in nodes, like sign-in:google) and " +
-			"everything below it. Health is error (something's wrong), attention (nothing is, but something waits for me: " +
-			"a notification to acknowledge, gaps to catch up), ok, or none (nothing on). --detail picks how much: line, " +
-			"the verdict and a line for each " + edge.Noun + " and remote below; problems (the default), also every problem " +
-			"below, each once, with its fix; all, also every node below, each with its own verdict, problems and what below " +
+			"everything below it. Health, the head's and each node's, is its status, what it passes up, itself and below: error " +
+			"(something's wrong), attention (nothing is, but something waits for me: a notification to acknowledge, gaps to " +
+			"catch up), ok, or none (it's off: paused, or nothing below it on). --detail picks how much: line, " +
+			"its status and a line for each " + edge.Noun + " and remote below; problems (the default), also every problem " +
+			"below, each once, with its fix; all, also every node below, each with its status, its own problems and what below " +
 			"it stops it; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
 			"the route of each edge down from it), the drawing's size and a legend of the groups in it. --hide and --show " +
 			"pick the groups drawn, from a default that hides the app's own machinery and the kindless: what a hidden node leads to hangs from what leads to it, and the legend still " +
