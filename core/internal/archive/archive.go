@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -77,17 +78,7 @@ func (a *Archive[E]) held(e E) E {
 func (a *Archive[E]) Append(e E) (E, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	id, at := e.Filed()
-	if id != "" {
-		var none E
-		if _, err := Stamped(id); err != nil {
-			return none, fmt.Errorf("%s isn't named by its time", id)
-		}
-		if taken, err := a.has(id); taken || err != nil {
-			return none, cmp.Or(err, fmt.Errorf("%s is filed already", id))
-		}
-		return e, a.file(e)
-	}
+	_, at := e.Filed()
 	at = at.Truncate(time.Second)
 	for {
 		if taken, _ := a.has(stamp(at)); !taken {
@@ -97,6 +88,23 @@ func (a *Archive[E]) Append(e E) (E, error) {
 	}
 	e = e.FiledAs(stamp(at))
 	return e, a.file(e)
+}
+
+func (a *Archive[E]) Refile(e E) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, _ := e.Filed()
+	if _, err := Stamped(id); err != nil {
+		return fmt.Errorf("%q doesn't read as a time", id)
+	}
+	if taken, err := a.has(id); taken || err != nil {
+		return cmp.Or(err, fmt.Errorf("%s is filed already", id))
+	}
+	if err := a.file(e.FiledAs(id)); err != nil {
+		a.unkeep(id)
+		return err
+	}
+	return nil
 }
 
 func (a *Archive[E]) has(id string) (bool, error) {
@@ -167,11 +175,15 @@ func (a *Archive[E]) Drop(ids ...string) error {
 				errs = append(errs, err)
 			}
 		}
-		if i := a.index(id); i >= 0 {
-			a.kept = slices.Delete(a.kept, i, i+1)
-		}
+		a.unkeep(id)
 	}
 	return errors.Join(errs...)
+}
+
+func (a *Archive[E]) unkeep(id string) {
+	if i := a.index(id); i >= 0 {
+		a.kept = slices.Delete(a.kept, i, i+1)
+	}
 }
 
 func (a *Archive[E]) DropAll() error {
@@ -296,9 +308,10 @@ func byID(x, y string) int {
 const (
 	utcStamp   = "2006-01-02T150405.999999999Z"
 	localStamp = "2006-01-02T150405"
-	basicStamp = "20060102T150405"
 	ext        = ".json"
 )
+
+var formerNotificationID = regexp.MustCompile(`^(\d{8}T\d{6})-[0-9a-f]{16}$`)
 
 func stamp(at time.Time) string { return at.UTC().Format(utcStamp) }
 
@@ -309,8 +322,8 @@ func Stamped(id string) (time.Time, error) {
 	if err != nil {
 		at, err = time.ParseInLocation(localStamp, id, time.Local)
 	}
-	if basic, _, ok := strings.Cut(id, "-"); err != nil && ok {
-		at, err = time.Parse(basicStamp, basic)
+	if former := formerNotificationID.FindStringSubmatch(id); err != nil && former != nil {
+		at, err = time.Parse("20060102T150405", former[1])
 	}
 	return at, err
 }

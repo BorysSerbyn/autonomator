@@ -237,3 +237,19 @@ func TestReadingFromATimeStartsAtIt(t *testing.T) {
 		}
 	}
 }
+
+func TestARunIDThatLeadsOutOfItsRoutinesFolderIsRefused(t *testing.T) {
+	data := t.TempDir()
+	dir := filepath.Join(data, "history")
+	if err := save(dir, Entry{Run: runstatus.Run{Hook: "standup", StartedAt: t0}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "state.json"), []byte(`{"hook":"standup","outcome":"success"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"standup/20261207T055448-", "standup/20261207T055448-x/y", "standup/20261207T055448-/../../../state", "standup/20261207T055448-0123456789abcdef/../../../state"} {
+		if e, err := Get(dir, bad); err == nil {
+			t.Errorf("%q was read: %+v", bad, e)
+		}
+	}
+}

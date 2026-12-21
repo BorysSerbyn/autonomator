@@ -56,7 +56,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			"trigger": map[string]any{"watcher": "cal", "type": "meeting.started"}, "permissions": []string{}, "trustedAt": time.Now()},
 	}})
 	put("trust.json", string(trusted), 0o600)
-	put("notifications.json", `{"schemaVersion": 1, "notifications": [{"id": "20261201T090000-0a", "at": "2026-12-01T09:00:00Z", "kind": "failure", "title": "cal is failing", "watcher": "cal"}]}`, 0o600)
+	put("notifications.json", `{"schemaVersion": 1, "notifications": [{"id": "20261201T090000-000000000000000a", "at": "2026-12-01T09:00:00Z", "kind": "failure", "title": "cal is failing", "watcher": "cal"}]}`, 0o600)
 	run := put("history/open/2026-12-01T090000.json", `{"id": "open/2026-12-01T090000", "routine": "open", "trigger": "event", "startedAt": "2026-12-01T09:00:00Z",
 		"outcome": "success", "hook": true, "events": [{"id": "e1", "type": "meeting.started", "at": "2026-12-01T09:00:00Z", "watcher": "cal"}],
 		"result": {"backend": "claude-api", "costUsd": 0.5}}`, 0o600)
