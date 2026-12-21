@@ -1572,7 +1572,7 @@
         },
         "summary": {
           "type": "string",
-          "description": "Summary is where it stands in a few words (\"Paused\", \"Stopped: …\"\nwhile an app it needs is held closed, its worst problem, or ModeText),\nand Health its status: the worst of its problems (a pause is one), none\nwhile it's stopped."
+          "description": "Summary is where it stands in a few words (\"Stopped: …\" while an app\nit needs is held closed, its worst problem, or ModeText),\nand Health its status: the worst of its problems (a pause is one), none\nwhile it's stopped."
         },
         "health": {
           "type": "string",

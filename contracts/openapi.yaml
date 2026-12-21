@@ -4094,8 +4094,8 @@ components:
           type: string
         summary:
           description: |-
-            Summary is where it stands in a few words ("Paused", "Stopped: …"
-            while an app it needs is held closed, its worst problem, or ModeText),
+            Summary is where it stands in a few words ("Stopped: …" while an app
+            it needs is held closed, its worst problem, or ModeText),
             and Health its status: the worst of its problems (a pause is one), none
             while it's stopped.
           type: string

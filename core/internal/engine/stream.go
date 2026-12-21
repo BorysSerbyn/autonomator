@@ -258,21 +258,26 @@ func (s *Stream) unusable() *problem.Problem {
 	if _, p := s.loaded(); p != nil {
 		return p
 	}
-	return s.review().Problem
+	if p := s.review().Problem; p != nil {
+		return p
+	}
+	if s.paused() {
+		return &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", s.name)), Severity: problem.Error}
+	}
+	return nil
 }
 
 func (s *Stream) Problems() []problem.Problem {
-	p := s.unusable()
-	if p == nil && s.paused() {
-		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", s.name)), Severity: problem.Error}
+	if p := s.unusable(); p != nil {
+		return []problem.Problem{blocks(s, *p)}
 	}
-	if p == nil {
-		return nil
-	}
-	return []problem.Problem{blocks(s, *p)}
+	return nil
 }
 
 func (s *Stream) Combined(offered []any) []problem.Problem {
+	if s.paused() {
+		return nil
+	}
 	var out []problem.Problem
 	held := false
 	for _, o := range offered {
