@@ -306,7 +306,7 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 	} {
 		writeFile(t, filepath.Join(a.Layout.History(), "standup", name), body)
 	}
-	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"a","kind":"acknowledge","title":"t","body":"b","acknowledge":true},{"id":"b","kind":"app","title":"u","update":true},{"id":"c","kind":"routine","title":"gone"}]}`)
+	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"20261118T092000-0a","kind":"acknowledge","title":"t","body":"b","acknowledge":true},{"id":"20261118T092000-0b","kind":"app","title":"u","update":true},{"id":"c","kind":"routine","title":"gone"}]}`)
 	a = a.asIfEarlier(t)
 	got, err := history.List(a.Layout.History(), history.Filter{})
 	if err != nil || len(got) != 3 {
@@ -466,7 +466,7 @@ func TestARemotesWindowAndItsShownMarkGoOnce(t *testing.T) {
 
 func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 	a := testApp(t)
-	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"s","title":"Finish setting up","action":"show-setup"},{"id":"k","title":"kept","action":"show-app"}]}`)
+	writeFile(t, a.Layout.Notifications(), `{"schemaVersion":1,"notifications":[{"id":"20261118T092000-05","title":"Finish setting up","action":"show-setup"},{"id":"20261118T092000-0c","title":"kept","action":"show-app"}]}`)
 	a = a.asIfEarlier(t)
 	f, err := a.Notifications()
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].Title != "kept" {
@@ -476,7 +476,7 @@ func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 
 func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 	a := testApp(t)
-	old := `{"schemaVersion":1,"notifications":[{"id":"w","title":"","says":{"parts":[{"text":"standup failed"}]},"bodySays":{"parts":[{"text":"` + strings.Repeat("x", 300) + `"}]},"action":"show-app"},{"id":"k","title":"kept","says":{"parts":[{"text":"other"}]}}]}`
+	old := `{"schemaVersion":1,"notifications":[{"id":"20261118T092000-0d","title":"","says":{"parts":[{"text":"standup failed"}]},"bodySays":{"parts":[{"text":"` + strings.Repeat("x", 300) + `"}]},"action":"show-app"},{"id":"20261118T092000-0e","title":"kept","says":{"parts":[{"text":"other"}]}}]}`
 	remote := a.Layout.RemoteNotifications("homelab")
 	writeFile(t, a.Layout.Notifications(), old)
 	writeFile(t, remote, old)
@@ -522,7 +522,7 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 	a := testApp(t)
 	cache := filepath.Join(a.Layout.in("remotes"), "homelab.json")
 	writeFile(t, cache, `{"name":"homelab","state":"connected"}`)
-	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"":{"notifications":[{"id":"m","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
+	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"":{"notifications":[{"id":"20261118T092000-0a","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
 	a = a.asIfEarlier(t)
 	if f, _ := a.Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].Title != "mine" {
 		t.Fatalf("cache %v, %+v", exists(cache), f)
@@ -696,8 +696,8 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")
 	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"notifications":[`+
-		`{"id":"one","at":"2026-12-01T09:00:00Z","source":"run","title":"one","routine":"sheet","acknowledge":true},`+
-		`{"id":"two","at":"2026-12-01T09:01:00Z","source":"system","title":"two","action":"show-app"}]}}}`)
+		`{"id":"20261201T090000-01","at":"2026-12-01T09:00:00Z","source":"run","title":"one","routine":"sheet","acknowledge":true},`+
+		`{"id":"20261201T090100-02","at":"2026-12-01T09:01:00Z","source":"system","title":"two","action":"show-app"}]}}}`)
 	if err := os.MkdirAll(a.Layout.Notices(), 0o500); err != nil {
 		t.Fatal(err)
 	}
@@ -724,15 +724,15 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 	}
 }
 
-func TestTheAppsNotificationsMoveToTheToolAndWaitOnWhatAsked(t *testing.T) {
+func TestTheAppsNotificationsMoveToTheToolUnderTheirIDsAndWaitOnWhatAsked(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
 	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"notifications":[`+
-		`{"id":"told","at":"2026-12-01T09:00:00Z","source":"system","title":"told","action":"show-app"},`+
-		`{"id":"asks","at":"2026-12-01T09:01:00Z","source":"run","title":"asks","routine":"sheet","acknowledge":true}]}}}`)
+		`{"id":"20261201T090000-0f","at":"2026-12-01T09:00:00Z","source":"system","title":"told","action":"show-app"},`+
+		`{"id":"20261201T090100-1a","at":"2026-12-01T09:01:00Z","source":"run","title":"asks","routine":"sheet","acknowledge":true}]}}}`)
 	a = a.asIfEarlier(t)
-	f, err := a.Notifications()
-	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Title != "told" || f.Notifications[1].Title != "asks" {
+	f, err := a.notesOf("", true)
+	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].ID != "20261201T090000-0f" || f.Notifications[1].ID != "20261201T090100-1a" {
 		t.Fatalf("%+v %v", f, err)
 	}
 	if b, _ := os.ReadFile(a.Layout.State()); strings.Contains(string(b), `"core"`) {

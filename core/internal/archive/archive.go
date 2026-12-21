@@ -77,7 +77,17 @@ func (a *Archive[E]) held(e E) E {
 func (a *Archive[E]) Append(e E) (E, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	_, at := e.Filed()
+	id, at := e.Filed()
+	if id != "" {
+		var none E
+		if _, err := Stamped(id); err != nil {
+			return none, fmt.Errorf("%s isn't named by its time", id)
+		}
+		if taken, err := a.has(id); taken || err != nil {
+			return none, cmp.Or(err, fmt.Errorf("%s is filed already", id))
+		}
+		return e, a.file(e)
+	}
 	at = at.Truncate(time.Second)
 	for {
 		if taken, _ := a.has(stamp(at)); !taken {
@@ -286,6 +296,7 @@ func byID(x, y string) int {
 const (
 	utcStamp   = "2006-01-02T150405.999999999Z"
 	localStamp = "2006-01-02T150405"
+	basicStamp = "20060102T150405"
 	ext        = ".json"
 )
 
@@ -297,6 +308,9 @@ func Stamped(id string) (time.Time, error) {
 	at, err := time.Parse(utcStamp, id)
 	if err != nil {
 		at, err = time.ParseInLocation(localStamp, id, time.Local)
+	}
+	if basic, _, ok := strings.Cut(id, "-"); err != nil && ok {
+		at, err = time.Parse(basicStamp, basic)
 	}
 	return at, err
 }
