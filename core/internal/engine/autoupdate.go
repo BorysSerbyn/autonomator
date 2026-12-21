@@ -90,7 +90,7 @@ func (c *updateStarting) apply(g *graph) (effect, error) {
 
 func (n *appUpdate) starting(now time.Time) *updateStarting {
 	s, a := n.start.made.Load(), n.attempt.Load()
-	if s == nil || now.Sub(s.At) >= startLapses || a != nil && a.Recorded && !a.Progress.StartedAt.Before(s.At) {
+	if s == nil || now.Before(s.At) || now.Sub(s.At) >= startLapses || a != nil && a.Recorded && !a.Progress.StartedAt.Before(s.At) {
 		return nil
 	}
 	return s

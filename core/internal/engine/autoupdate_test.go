@@ -97,15 +97,17 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 		t.Fatalf("a newer release: started %v", started)
 	}
 
-	if err := os.Remove(a.Layout.UpdateProgress()); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.change(&updateStarting{Tag: "v2.1.0", At: time.Now().Add(-startLapses)}); err != nil {
-		t.Fatal(err)
-	}
-	install()
-	if len(started) != 3 {
-		t.Fatalf("a start whose progress never came: started %v", started)
+	for i, at := range []time.Time{time.Now().Add(-startLapses), time.Now().Add(time.Hour)} {
+		if err := os.Remove(a.Layout.UpdateProgress()); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.change(&updateStarting{At: at}); err != nil {
+			t.Fatal(err)
+		}
+		install()
+		if len(started) != 3+i {
+			t.Fatalf("a start at %s whose progress never came: started %v", at, started)
+		}
 	}
 }
 
