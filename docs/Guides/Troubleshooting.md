@@ -5,7 +5,7 @@ Back to [[Home]]. See also [[Guides/The menu bar app|The menu bar app]], [[Guide
 autono status --check
 ```
 
-It lists every problem behind a red or yellow dot, the same ones the menu shows: the daemon, the backend, sign-ins, permissions, servers that can't be reached, streams, apps, each routine that's on (trust, settings, its last run, gaps) and your remotes. Each comes with its fix, often the command to run.
+It shows everything the app relies on as a tree, a mark on each, and under each thing its own problems, the ones behind a red or yellow dot: the daemon, the backend, sign-ins, permissions, servers that can't be reached, streams, apps, each routine that's on (trust, settings, its last run, gaps) and your remotes. Each comes with its fix, often the command to run.
 
 Narrower checks:
 - `autono automations check [<name>]`: whether a routine would run (file, settings, servers, allowed tools), paused or not
@@ -20,7 +20,6 @@ The menu lists each reason; click one to open the run it's about.
 |---|---|
 | Not responding | The daemon isn't running (after **Quit**, until you open the app or log in again). Open the app, or run `autono login-items start`. `autono login-items status` shows whether it starts at login; if it keeps stopping, `autono daemon` in a terminal shows why |
 | The daemon can't work | The detail says why (on hover, or in `status --check`) |
-| Finish Setup (N to do)… | Click it, or run `autono setup` ([[Guides/Getting started#Set it up\|Set it up]]) |
 | *routine* can't be scheduled | Usually not trusted (after a change to what it can reach), a missing folder, a server that isn't added, or a required parameter without a value. The detail says which; `automations trust <name>` for trust |
 | *routine* needs a sign-in | `autono auth login <server>` |
 | *routine* or *hook* needs a permission | A plugin, program or stream it uses needs something macOS hasn't allowed the app (Input Monitoring, Notifications, …). `autono permissions request <permission>` asks macOS; if it asked before, turn it on at the System Settings address the command prints. `autono permissions list` shows what needs what. "Not checked yet" means the daemon hasn't run yet |
