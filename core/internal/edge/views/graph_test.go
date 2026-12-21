@@ -80,6 +80,21 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	}
 }
 
+func TestANodeRedFromBelowSaysSoBesideItsOwnProblem(t *testing.T) {
+	attention := runstatus.Reason{Text: "2 notifications to acknowledge", Health: runstatus.HealthAttention}
+	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
+		{Key: "core", Health: runstatus.HealthError, Below: []string{"tool:notify_me"}},
+		{Key: "tool:notify_me", Health: runstatus.HealthError, Problems: []runstatus.Reason{attention}, Unmet: []string{"permission:notifications"}, Below: []string{"permission:notifications"}},
+		{Key: "permission:notifications", Health: runstatus.HealthError, Problems: []runstatus.Reason{{Text: "not granted", Health: runstatus.HealthError}}},
+	}}, runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
+	want := []string{"Something below it has a problem", "Stopped by permission notifications; 2 notifications to acknowledge", "not granted"}
+	for i, n := range s.Nodes {
+		if n.Drawn.Summary != want[i] {
+			t.Fatalf("%s, red, says %q", n.Key, n.Drawn.Summary)
+		}
+	}
+}
+
 func TestTheLegendIsFiveGroupsWhileEachNodeKeepsItsKindsIcon(t *testing.T) {
 	below := []struct {
 		key, group, icon string

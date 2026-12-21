@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const (
@@ -93,15 +94,30 @@ func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
 			return s.Remotes[i].Text
 		}
 	}
-	for _, p := range n.Problems {
-		if p.Health == n.Health {
-			return p.Text
-		}
+	if i := slices.IndexFunc(n.Problems, func(p runstatus.Reason) bool { return p.Health == n.Health }); i >= 0 {
+		return n.Problems[i].Text
 	}
-	if n.Health == runstatus.HealthNone {
+	said := []string{healthWords(n)}
+	if len(n.Problems) > 0 {
+		said = append(said, n.Problems[0].Text)
+	}
+	return strings.Join(said, "; ")
+}
+
+func healthWords(n runstatus.Node) string {
+	switch {
+	case n.Health == runstatus.HealthOK:
+		return "All good"
+	case n.Health == runstatus.HealthNone:
 		return "Off"
+	case len(n.Unmet) > 0:
+		named := make([]string, len(n.Unmet))
+		for i, key := range n.Unmet {
+			named[i] = strings.Replace(key, ":", " ", 1)
+		}
+		return "Stopped by " + words.And(named)
 	}
-	return "All good"
+	return "Something below it has a problem"
 }
 
 func nodeOpens(n runstatus.Node) *runstatus.Target {

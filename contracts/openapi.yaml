@@ -2581,8 +2581,10 @@ components:
         label:
           description: |-
             Label and Summary identify it where it's pointed at: its kind and name
-            ("Sign-in · google"), and its state in a few words (an automation's
-            or a remote's summary, else its worst problem, else whether it's on).
+            ("Sign-in · google"), and its state in a few words: an automation's
+            or a remote's summary, else its own problem of its colour, else why
+            it's that colour (on, off, or from below it, naming what stops it),
+            then its own problem if it has one.
           type: string
         opens:
           $ref: '#/components/schemas/RunStatusTarget'
