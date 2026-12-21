@@ -240,6 +240,8 @@ func describeSurface(cmd *cobra.Command, out views.HookView) {
 		for _, t := range out.CheckedTools {
 			if t.Reads() {
 				reads = append(reads, t.Name)
+			} else if t.Server == "" {
+				writes = append(writes, t.Name)
 			} else {
 				writes = append(writes, t.Name+" ("+t.Server+")")
 			}

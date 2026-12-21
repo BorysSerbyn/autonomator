@@ -65,7 +65,7 @@ type Field struct {
 
 var Fields = []Field{
 	{Name: "servers", Type: "list", Description: "The servers its tools come from: the app's plugins and the MCP servers added " +
-		"with `plugins add`. Needed when it lists tools."},
+		"with `plugins add`. Needed for every tool it lists but the app's own."},
 	{Name: "parameters", Type: "list of parameters", Description: "Values that differ per person or project, each a " +
 		"setting of its own (its params.<name>); see Parameters."},
 	{Name: "platforms", Type: "list", Description: "The platforms it runs on (" + strings.Join(Platforms, ", ") + "); left out, all."},
@@ -348,9 +348,6 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 		default:
 			return Definition{}, fmt.Errorf("%s.* fields: unknown field %q", Namespace, k)
 		}
-	}
-	if len(servers) == 0 && len(doc.Tools) > 0 {
-		return Definition{}, fmt.Errorf("lists tools but no %s.servers", Namespace)
 	}
 	if err := llm.CheckToolNames(servers, doc.Tools); err != nil {
 		return Definition{}, fmt.Errorf("tools: %w", err)

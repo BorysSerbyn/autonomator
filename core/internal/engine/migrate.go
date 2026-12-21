@@ -74,6 +74,7 @@ var migrations = []migration{
 	notificationsOnTheirNodes,
 	openRedsOnTheInbox,
 	seenInAnArchive,
+	notifyTheAppsOwn,
 }
 
 func retired(*App, secrets.Store) error { return nil }

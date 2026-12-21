@@ -4,8 +4,6 @@ import (
 	"os"
 
 	"github.com/BorysSerbyn/autonomator/core/autonomator"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
-	"github.com/BorysSerbyn/autonomator/core/plugins/notify"
 )
 
 var app = autonomator.App{
@@ -16,7 +14,6 @@ var app = autonomator.App{
 	ReleaseRepo:    "BorysSerbyn/autonomator",
 	PublicReleases: true,
 	BugReports:     "BorysSerbyn/autonomator",
-	Plugins:        []pluginapi.Plugin{notify.Plugin()},
 }
 
 func main() {
