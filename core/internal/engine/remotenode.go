@@ -40,7 +40,6 @@ type remoteNode struct {
 
 type remoteState struct {
 	followed            Followed
-	rows                []runstatus.Entry
 	refusedWithoutAgent bool
 	notes               notifications.File
 }
@@ -78,26 +77,11 @@ func (n *remoteNode) change(write func(*remoteState)) {
 	n.state.Store(&st)
 }
 
-func rowsOf(rows map[string]json.RawMessage) []runstatus.Entry {
-	var out []runstatus.Entry
-	_ = json.Unmarshal(rows["automations"], &out)
-	return out
-}
-
 func (n *remoteNode) followed() Followed {
 	f := n.state.Load().followed
 	def := n.def()
 	f.Destination, f.Command = def.Destination, def.Command
 	return f
-}
-
-func (n *remoteNode) Shows(*statustree.Tree) []runstatus.Entry {
-	f := n.state.Load().followed
-	var rows []runstatus.Entry
-	for _, e := range n.state.Load().rows {
-		rows = append(rows, e.OnRemote(n.name, f.State == runstatus.RemoteConnected))
-	}
-	return rows
 }
 
 func (n *remoteNode) notes() *notifications.File {
@@ -108,12 +92,27 @@ func (n *remoteNode) Name() string { return n.name }
 func (n *remoteNode) Target() runstatus.Target {
 	return runstatus.Target{Action: "show-remotes", Remote: n.name}
 }
-func (n *remoteNode) Below() []statustree.Node {
-	st := n.state.Load()
-	if st.followed.Down() {
+
+func (n *remoteNode) theirs() *runstatus.Status {
+	f := n.state.Load().followed
+	if f.Down() || f.Status == nil || len(f.Status.Nodes) == 0 {
 		return nil
 	}
-	return theirTree(n.name, st.followed.Status, st.rows)
+	return f.Status
+}
+
+func (n *remoteNode) Below() []statustree.Node {
+	if s := n.theirs(); s != nil {
+		return theirTree(n.name, s)
+	}
+	return nil
+}
+
+func (n *remoteNode) Judgement() *statustree.Judgement {
+	if s := n.theirs(); s != nil {
+		return &statustree.Judgement{Status: s.Head().Status, Passes: n.Verdict().Problems}
+	}
+	return nil
 }
 
 const remoteKey = "remote:"
@@ -132,7 +131,11 @@ func (n *remoteNode) Verdict() statustree.Verdict {
 		why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
 		return statustree.Verdict{Problems: []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r, n.state.Load().refusedWithoutAgent), Severity: problem.Error}}}
 	}
-	return statustree.Verdict{}
+	var v statustree.Verdict
+	for _, why := range n.theirs().Head().Problems {
+		v.Problems = append(v.Problems, theirProblem(n.name, why))
+	}
+	return v
 }
 
 func remoteDown(r runstatus.Remote, why string, now time.Time) said.Text {

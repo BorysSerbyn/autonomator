@@ -151,9 +151,8 @@ func TestARemoteIsFollowed(t *testing.T) {
 		t.Fatalf("made before the session, they don't pop up: %s", got)
 	}
 	waitUntil(t, "its status and rows", func() bool {
-		s, r := statusRemote(t, here)
-		return r != nil && r.State == runstatus.RemoteConnected && compact(followed(here).Rows["automations"]) == `[{"name":"nightly"}]` &&
-			slices.ContainsFunc(s.Rows, func(e runstatus.Entry) bool { return e.Name == "homelab:nightly" && e.Remote == "homelab" })
+		_, r := statusRemote(t, here)
+		return r != nil && r.State == runstatus.RemoteConnected && compact(followed(here).Rows["automations"]) == `[{"name":"nightly"}]`
 	})
 	if s, _ := statusRemote(t, here); fromRemote(s) {
 		t.Fatalf("connected and well, it's red: %+v", s)
@@ -164,8 +163,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 		s, _ := statusRemote(t, here)
 		return s.Head().Status.Health == runstatus.HealthError && fromRemote(s)
 	})
-	if own, err := here.graph.snapshot(time.Now(), StatusQuery{Own: true}); err != nil || own.Head().Status.Health == runstatus.HealthError || fromRemote(own) ||
-		slices.ContainsFunc(own.Rows, func(e runstatus.Entry) bool { return e.Remote != "" }) {
+	if own, err := here.graph.snapshot(time.Now(), StatusQuery{Own: true}); err != nil || own.Head().Status.Health == runstatus.HealthError || fromRemote(own) {
 		t.Fatalf("its own status, which it serves, has its remote's: %+v, %v", own, err)
 	}
 

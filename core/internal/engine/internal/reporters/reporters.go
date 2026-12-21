@@ -86,7 +86,7 @@ func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Snapsho
 
 func recovered(n runstatus.Node, heard *runstatus.Snapshot) Notice {
 	target := n.Target
-	if e := heard.Row(n.Name); e.LastRun != nil && e.Remote == "" {
+	if e := heard.Row(n.Name); e.LastRun != nil {
 		target = runstatus.Target{Hook: e.Name, Section: e.Section, Run: e.LastRun.ID}.Aimed("")
 	}
 	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.Name + " recovered", Target: target}, Recovered: n.Key}

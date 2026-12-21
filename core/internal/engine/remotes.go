@@ -232,7 +232,7 @@ func (c *followedRead) apply(g *graph) (effect, error) {
 		return effect{}, errors.New("no remote " + c.Followed.Name)
 	}
 	n.change(func(st *remoteState) {
-		st.followed, st.rows, st.notes = c.Followed, rowsOf(c.Followed.Rows), notifications.File{Notifications: c.Notes}
+		st.followed, st.notes = c.Followed, notifications.File{Notifications: c.Notes}
 	})
 	return changed(n), nil
 }

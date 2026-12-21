@@ -28,21 +28,28 @@ type Tree struct {
 	combined map[Node][]problem.Problem
 	shown    map[Node][]runstatus.Entry
 	under    map[Node][]Node
-	judged   map[Node]*judged
+	worked   map[Node]*worked
 }
 
-type judged struct {
+type worked struct {
 	runstatus.NodeStatus
-	up      []Node
-	worst   int
-	runs    bool
-	someOn  bool
-	judging bool
+	up          []Node
+	worst       int
+	automations automations
+	working     bool
 }
+
+type automations int
+
+const (
+	noAutomations automations = iota
+	allOff
+	someOn
+)
 
 func NewTree(now time.Time) *Tree {
 	return &Tree{now: now, asked: map[Node]answer{}, combined: map[Node][]problem.Problem{}, shown: map[Node][]runstatus.Entry{},
-		under: map[Node][]Node{}, judged: map[Node]*judged{}}
+		under: map[Node][]Node{}, worked: map[Node]*worked{}}
 }
 
 func (t *Tree) below(n Node) []Node {
@@ -64,65 +71,69 @@ func (t *Tree) verdict(n Node) answer {
 	return v
 }
 
-func (t *Tree) judge(n Node) *judged {
-	if j, ok := t.judged[n]; ok {
-		if j.judging {
-			return &judged{NodeStatus: runstatus.NodeStatus{Idling: true}}
+func (t *Tree) work(n Node) *worked {
+	if w, ok := t.worked[n]; ok {
+		if w.working {
+			return &worked{NodeStatus: runstatus.NodeStatus{Idling: true}}
 		}
-		return j
+		return w
 	}
-	j := &judged{judging: true}
-	t.judged[n] = j
+	w := &worked{working: true}
+	t.worked[n] = w
 	v := t.verdict(n)
 	own, passesBelow := t.passed(n)
 	_, runs := n.(RunNode)
-	j.up, j.Idling, j.runs, j.someOn, j.worst = []Node{n}, v.Idling, runs, runs && !v.Off, worst(own)
+	w.up, w.Idling, w.worst = []Node{n}, v.Idling, worst(own)
+	switch {
+	case runs && v.Off:
+		w.automations = allOff
+	case runs:
+		w.automations = someOn
+	}
 	passesBelow = passesBelow && problem.Blocking(own) == nil
 	for _, b := range t.below(n) {
-		below := t.judge(b)
-		j.Idling = j.Idling && below.Idling
+		below := t.work(b)
+		w.Idling = w.Idling && below.Idling
 		if !runs {
-			j.runs, j.someOn = j.runs || below.runs, j.someOn || below.someOn
+			w.automations = max(w.automations, below.automations)
 		}
 		if passesBelow {
-			j.worst = max(j.worst, below.worst)
+			w.worst = max(w.worst, below.worst)
 			for _, m := range below.up {
-				if !slices.Contains(j.up, m) {
-					j.up = append(j.up, m)
+				if !slices.Contains(w.up, m) {
+					w.up = append(w.up, m)
 				}
 			}
 		}
 	}
-	j.judging = false
-	if _, shows := n.(Shower); shows && !runs {
-		entries := t.shows(n)
-		j.runs, j.someOn = true, j.someOn || slices.ContainsFunc(entries, func(e runstatus.Entry) bool { return e.Enabled })
-		j.Idling = j.Idling && !slices.ContainsFunc(entries, func(e runstatus.Entry) bool { return e.Running })
+	w.working = false
+	w.Health = health(w.worst, w.automations)
+	if j := judgementOf(n); j != nil {
+		w.NodeStatus, w.automations = j.Status, someOn
+		if j.Status.Health == runstatus.HealthNone {
+			w.automations = allOff
+		}
 	}
-	j.Health = health(j.worst, j.someOn || !j.runs)
-	if g, ok := n.(Judged); ok {
-		j.NodeStatus = g.Given().Status
-	}
-	return j
+	return w
 }
 
 func (t *Tree) passed(n Node) ([]problem.Problem, bool) {
-	if g, ok := n.(Judged); ok {
-		return g.Given().Passes, true
+	if j := judgementOf(n); j != nil {
+		return j.Passes, true
 	}
 	return t.verdict(n).passed()
 }
 
-func health(worst int, on bool) runstatus.Health {
+func health(worst int, as automations) runstatus.Health {
 	switch {
 	case worst == 2:
 		return runstatus.HealthError
 	case worst == 1:
 		return runstatus.HealthAttention
-	case on:
-		return runstatus.HealthOK
+	case as == allOff:
+		return runstatus.HealthNone
 	}
-	return runstatus.HealthNone
+	return runstatus.HealthOK
 }
 
 func worst(ps []problem.Problem) int {
@@ -153,7 +164,7 @@ func (t *Tree) problemsOf(nodes, showingAll []Node) []problem.Problem {
 	return out
 }
 
-func (t *Tree) StatusOf(n Node) runstatus.NodeStatus { return t.judge(n).NodeStatus }
+func (t *Tree) StatusOf(n Node) runstatus.NodeStatus { return t.work(n).NodeStatus }
 
 func (t *Tree) Offered(n Node) []any {
 	var out []any
@@ -203,14 +214,14 @@ func (t *Tree) ProblemsBelow(heads ...Node) []problem.Problem {
 		add(h)
 		if problem.Blocking(t.verdict(h).Problems) == nil {
 			for _, b := range t.below(h) {
-				add(t.judge(b).up...)
+				add(t.work(b).up...)
 			}
 		}
 	}
 	return t.problemsOf(nodes, heads)
 }
 
-func (t *Tree) PassedUp(n Node) []problem.Problem { return t.problemsOf(t.judge(n).up, nil) }
+func (t *Tree) PassedUp(n Node) []problem.Problem { return t.problemsOf(t.work(n).up, nil) }
 
 func (t *Tree) Unmet(ns []Node) []problem.Problem { return t.unmet(ns) }
 
@@ -261,7 +272,7 @@ func (t *Tree) Judge(n Node) runstatus.Node {
 	_, userDefined := n.(UserDefined)
 	st, v := t.StatusOf(n), t.verdict(n)
 	node := runstatus.Node{Key: n.Key(), Name: n.Name(), Status: st,
-		UserDefined: userDefined, Target: problem.TargetOf(n), ProblemsBelow: reasons(t.problemsOf(t.judge(n).up[1:], nil))}
+		UserDefined: userDefined, Target: problem.TargetOf(n), ProblemsBelow: reasons(t.problemsOf(t.work(n).up[1:], nil))}
 	if sayer, ok := n.(Sayer); ok {
 		node.Says = sayer.Says(t)
 	}

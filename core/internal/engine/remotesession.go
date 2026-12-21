@@ -68,7 +68,7 @@ func (c *remoteHeard) apply(g *graph) (effect, error) {
 			}
 		case "rows":
 			if heard.Rows != nil {
-				f.Rows, st.rows = heard.Rows, rowsOf(heard.Rows)
+				f.Rows = heard.Rows
 			}
 		case "status":
 			if heard.Status != nil {

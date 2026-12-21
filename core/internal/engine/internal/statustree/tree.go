@@ -51,12 +51,19 @@ type UserDefined interface {
 
 type Offerer interface{ Offers() any }
 
-type Given struct {
+type JudgedElsewhere interface{ Judgement() *Judgement }
+
+type Judgement struct {
 	Status runstatus.NodeStatus
 	Passes []problem.Problem
 }
 
-type Judged interface{ Given() Given }
+func judgementOf(n Node) *Judgement {
+	if e, ok := n.(JudgedElsewhere); ok {
+		return e.Judgement()
+	}
+	return nil
+}
 
 type Combiner interface {
 	Combined(offered []any) []problem.Problem

@@ -164,6 +164,11 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 	if n := node(s, "homelab:backend"); n == nil || n.Status.Health != runstatus.HealthOK {
 		t.Fatalf("a node of theirs with no kind: %+v", n)
 	}
+	s = heard(remote.Heard{Message: remote.Message{Type: "status", Status: daemonDown()}})
+	if r := node(s, "remote:homelab"); s.Head().Status.Health != runstatus.HealthError || r.Status.Health != runstatus.HealthError || len(r.Below) != 0 ||
+		len(r.Problems) != 1 || !strings.HasPrefix(r.Problems[0].Text, "homelab: the daemon isn't running") || !slices.Contains(s.Reaching(), r.Problems[0]) {
+		t.Fatalf("a remote whose daemon is down, its serve still answering: the app %s, the remote %+v", s.Head().Status.Health, r)
+	}
 	s = heard(remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
 	if r := node(s, "remote:homelab"); len(r.Below) != 0 || len(r.Problems) != 1 || node(s, "plugin:homelab:gmail") != nil {
 		t.Fatalf("a remote that can't be reached has nothing below it: %+v", r)

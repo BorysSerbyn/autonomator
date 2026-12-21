@@ -36,9 +36,15 @@ func (n *running) Activity() statustree.Activity {
 	return statustree.Activity{}
 }
 
-type quiet struct{ node }
+type elsewhere struct {
+	node
+	status runstatus.NodeStatus
+}
 
-func (*quiet) Notifies() bool { return false }
+func (*elsewhere) Notifies() bool { return false }
+func (n *elsewhere) Judgement() *statustree.Judgement {
+	return &statustree.Judgement{Status: n.status, Passes: n.problems}
+}
 
 func wrong(what string, s problem.Severity) problem.Problem {
 	return problem.Problem{What: said.T(what), Severity: s}
@@ -82,8 +88,7 @@ func TestTheStatusOfATree(t *testing.T) {
 	brief := &node{key: "brief", problems: []problem.Problem{wrong("brief is slow", problem.Attention)}, below: []statustree.Node{signIn},
 		shows: []runstatus.Entry{{Name: "brief", Enabled: true, Health: runstatus.HealthError}}}
 	digest := &paused{node{key: "digest", shows: []runstatus.Entry{{Name: "digest"}}}}
-	homelab := &quiet{node{key: "homelab", problems: []problem.Problem{wrong("homelab: standup failed", problem.Error)},
-		shows: []runstatus.Entry{{Name: "homelab:standup", Remote: "homelab", Enabled: true, Running: true}, {Name: "homelab:alpha", Remote: "homelab", Enabled: true}}}}
+	homelab := &elsewhere{node{key: "homelab", problems: []problem.Problem{wrong("homelab: standup failed", problem.Error)}}, runstatus.NodeStatus{Health: runstatus.HealthError}}
 	top := &node{key: "", below: []statustree.Node{brief, digest, homelab}}
 	tree := statustree.NewTree(time.Now())
 
@@ -92,7 +97,7 @@ func TestTheStatusOfATree(t *testing.T) {
 	for _, e := range s.Rows {
 		names = append(names, e.Name)
 	}
-	if !slices.Equal(names, []string{"brief", "digest", "homelab:standup", "homelab:alpha"}) {
+	if !slices.Equal(names, []string{"brief", "digest"}) {
 		t.Fatalf("rows: %q", names)
 	}
 	if h := s.Head(); h.Status.Health != runstatus.HealthError || h.Status.Idling || len(s.Reaching()) != 3 || len(h.Problems) != 0 {
@@ -209,17 +214,26 @@ func (n *leaf) Key() string                 { return "leaf:" + n.key }
 func (n *leaf) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (n *leaf) Below() []statustree.Node    { return n.below }
 
-func TestOnlyWhatShowsRowsIsGreyWhileNoneIsOn(t *testing.T) {
-	signIn := &leaf{key: "google"}
-	plugin := &leaf{key: "gmail", below: []statustree.Node{signIn}}
-	app := &node{key: "", below: []statustree.Node{plugin}}
-	tree := statustree.NewTree(time.Now())
-	s := tree.Snapshot(app, false)
-	if s.Nodes[0].Status.Health != runstatus.HealthNone || s.Nodes[1].Status.Health != runstatus.HealthOK {
-		t.Fatalf("the app with nothing on: %+v", s)
+func TestANodeIsGreyOnlyWhileItHasAutomationsAndNoneIsOn(t *testing.T) {
+	plugin := &leaf{key: "gmail"}
+	off := &paused{node{key: "digest", below: []statustree.Node{plugin}}}
+	remote := func(h runstatus.Health) statustree.Node {
+		return &elsewhere{node{key: "homelab"}, runstatus.NodeStatus{Health: h, Idling: true}}
 	}
-	if s := tree.Snapshot(plugin, false); s.Head().Status.Health != runstatus.HealthOK {
-		t.Fatalf("a plugin with nothing wrong: %+v", s)
+	for what, c := range map[string]struct {
+		below []statustree.Node
+		want  runstatus.Health
+	}{
+		"no automations":                       {[]statustree.Node{plugin}, runstatus.HealthOK},
+		"one, paused":                          {[]statustree.Node{plugin, off}, runstatus.HealthNone},
+		"one, on":                              {[]statustree.Node{off, &running{node{key: "brief"}}}, runstatus.HealthOK},
+		"mine paused, some on a remote":        {[]statustree.Node{off, remote(runstatus.HealthOK)}, runstatus.HealthOK},
+		"mine paused, and so are all a remote": {[]statustree.Node{off, remote(runstatus.HealthNone)}, runstatus.HealthNone},
+	} {
+		app := &leaf{key: "", below: c.below}
+		if got := statustree.NewTree(time.Now()).StatusOf(app).Health; got != c.want {
+			t.Errorf("%s: %s, not %s", what, got, c.want)
+		}
 	}
 }
 
