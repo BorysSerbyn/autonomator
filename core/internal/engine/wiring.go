@@ -13,7 +13,7 @@ func init() {
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
 	requests = []any{&notesAsked{}, &followedAsked{}, &runsAsked{}, &hooksAsked{}, &streamsAsked{}, &appsAsked{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &spendAsked{}, &updateAsked{},
-		&dismissedGaps{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &releaseRead{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &turnedOn{}, &remoteSet{}, &remoteRemoved{}, &deleted{},
+		&dismissedGaps{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &turnedOn{}, &remoteSet{}, &remoteRemoved{}, &deleted{},
 		&stopAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &toolsAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &defineAct{}, &pluginAddAct{}, &pluginRemoveAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	toolsByDaemon = askTools
 	theAppsOwnTools = ownTools{notifyMe}

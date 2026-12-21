@@ -914,6 +914,8 @@ Reading the release and installing it are two hooks, as every hook belongs to a 
 
 Since "a hook the app owns is a gatherer or a reactor, and a state reactor hears its node's state", what was read is the update's own node's state (`update`), and `install updates` is that node's state reactor, deciding each time a reading of the release or of the update's progress is written, rather than every 30 seconds.
 
+Since "an update counts as installing from the moment it starts", `decide when to update` decides, writing the update's start, and `install updates` starts the release it names.
+
 ## Decision: release notes come from the GitHub API, kept a day
 Updates shows a release's notes as written on its GitHub release, Markdown included. They come from the API's release by tag, with no token for a public app (one request each, well within the unauthenticated limit) and the same sign-in as `update` for a private one, and are kept for a day, the copy kept standing in when GitHub can't be reached. Frontends render the Markdown themselves (headings, bullets, links): presentation, not logic.
 
@@ -3770,3 +3772,17 @@ A stream I paused was grey, a `Passer` that passed nothing up while off, and it 
 ### Rejected
 - **The stream grey and each hook red with a problem of its own** (what it was): one fact said on every hook that hears it, and told once for each
 - **A pause as a grey problem that travels up and turns a node red only where it depends on what's below**: each edge would have to say whether it's a dependency, for one case the walk already covers
+
+## Decision: an update counts as installing from the moment it starts
+The daemon learnt that an update was installing only once `read the update` read its progress, up to 2 seconds later at the file watcher's pace, while the reading of the release that an update sends the daemon as it begins arrives at once. A wake in between decided from the state before the update, through either door. When the daemon had started it, the actuator `install updates`, which decided and started in one run, started a second, which on Linux asked `systemd-run` for the unit name the first had taken that second, failed, and was told as a failed update ("exit status 1"). When I had started it (`update`, or Install Now), the daemon started an automatic one beside mine, which wrote over my update's progress and refused at its lock.
+
+Now an update's start is a fact from the moment it starts, on a node of its own (`update start`), and whatever starts an update writes it: the controller `decide when to update` as it decides, naming the release, and `update` as it begins an install (not a `--check`), once it holds the lock and before it reads the release. `install updates` hears the start and starts the release a start names, so a start written by `update` (mine, or the one it started) starts nothing. A start counts as an update installing until `read the update` reads one begun at or after it, so every wake before that sees it. It lapses after 5 minutes, longer than an update takes to write its progress and have it read, or at once when the clock is set back to before it, so a start whose progress never comes (the file deleted, its write failed) holds automatic updates back until the first reading of the release after that, within the hour, and not until the daemon restarts. It isn't saved: a daemon that starts again reads the progress itself.
+
+### Rejected
+- **A unit name no two starts share**: the second update still starts, writes over the first one's progress and refuses at the update lock; the name only hides the double start, and does nothing for one started by hand
+- **The installer remembering what it started**: a hook holds no state of its own, and the controller's next decision and `update status`'s `waiting` couldn't see it
+- **The installer hearing the update node, and starting while the start is newer than the progress read**: every reading of the release or the progress would wake it in the same gap, and only writing "started" would stop it starting twice, which an actuator can't do
+- **Reading the progress at once, on the file's events rather than every 2 seconds**: it narrows the gap without closing it, since a wake that came before the read still decides from the state before it
+- **The installer checking the update lock before it starts**: reading the outside isn't an actuator's, and an update takes the lock only once it runs, after the start
+- **A start that stands until a progress reading ends it**: a progress file deleted, or never written, would stop automatic updates silently until the daemon restarts, which is worse than the false notice it prevents
+- **One type for the update's start and a permission's request**: they share a shape and nothing else; a permission's request is followed until the permission changes, for 3 minutes at most, and a start ends when a progress reading begun since is read, and each is read by its own code
