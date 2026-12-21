@@ -180,7 +180,7 @@ func TestAPausedAutomationIsGreyWithItsProblemsOnIt(t *testing.T) {
 	}
 }
 
-func TestAPausedStreamIsGreyAndWhatHearsItIsRed(t *testing.T) {
+func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	a := testApp(t)
 	w := addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
@@ -212,12 +212,11 @@ func TestAPausedStreamIsGreyAndWhatHearsItIsRed(t *testing.T) {
 	}
 
 	s := pause(true)
-	if n := node(s, "stream:cal"); n.Health != runstatus.HealthNone || n.Held || len(n.Problems) != 0 {
+	if n := node(s, "stream:cal"); n.Health != runstatus.HealthError || n.Held || problemSaying(n.Problems, "the stream cal is paused") == nil {
 		t.Fatalf("the paused stream: %+v", n)
 	}
-	hook := node(s, "automation:brief")
-	if hook.Health != runstatus.HealthError || problemSaying(hook.Problems, "brief: its stream cal is paused") == nil || hook.Held {
-		t.Fatalf("what hears it: %+v", hook)
+	if hook := node(s, "automation:brief"); hook.Health != runstatus.HealthError || len(hook.Problems) != 0 || hook.Held {
+		t.Fatalf("what hears it, red from below: %+v", hook)
 	}
 	if s.Health != runstatus.HealthError || s.Entry("brief").Health != runstatus.HealthError {
 		t.Fatalf("the app and the hook's row: %s, %+v", s.Health, s.Entry("brief"))
@@ -225,15 +224,15 @@ func TestAPausedStreamIsGreyAndWhatHearsItIsRed(t *testing.T) {
 	if ok(a.graph.automationNamed("brief"))(t).assess().runs() {
 		t.Fatal("a hook on a paused stream can run")
 	}
-	if s, err := a.graph.status(time.Now(), StatusQuery{Head: "stream:cal"}); err != nil || s.Health != runstatus.HealthNone || !s.Paused {
-		t.Fatalf("the paused stream's own status: %+v %v", s, err)
+	if v := ok(a.StreamView("cal"))(t); v.Health != runstatus.HealthError {
+		t.Fatalf("the paused stream's row: %+v", v)
 	}
 
 	s = pause(false)
 	if s.Health != runstatus.HealthOK || node(s, "stream:cal").Health != runstatus.HealthOK || node(s, "automation:brief").Health != runstatus.HealthOK {
 		t.Fatalf("resumed: %+v", s.Nodes)
 	}
-	if want := []string{"brief: its stream cal is paused", "digest: its stream cal is paused", "brief recovered", "digest recovered"}; !slices.Equal(told, want) {
+	if want := []string{"the stream cal is paused", "cal recovered"}; !slices.Equal(told, want) {
 		t.Fatalf("told %q, want %q", told, want)
 	}
 }
