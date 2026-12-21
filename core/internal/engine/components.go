@@ -109,15 +109,15 @@ func brought(a *Actuator) []statustree.Node {
 	return []statustree.Node{a}
 }
 
-func (g *graph) runOwn(ctx context.Context, owner hookOwner, h *Hook, d dispatch.Due) (recorded bool, err error) {
+func (g *graph) runOwn(ctx context.Context, owner hookOwner, h *Hook, d dispatch.Due) error {
 	r := runOf(g, owner)
-	err = r.ran(h.action()(ctx, d, r.submit))
-	if recorded = r.submitted || err != nil || h.failed(); recorded {
+	err := r.ran(h.action()(ctx, d, r.submit))
+	if r.submitted || err != nil || h.failed() {
 		if err := g.loop.apply(&ranOwn{hook: h, run: taskOutcome(r.started, time.Now(), err)}); err != nil {
 			logf("%s: its run can't be recorded: %v", h.Name, err)
 		}
 	}
-	return recorded, err
+	return err
 }
 
 type ranOwn struct {

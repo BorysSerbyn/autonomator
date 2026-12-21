@@ -173,15 +173,11 @@ func inspectPrompt(ctx context.Context, a *App, d automations.Definition, v *Hoo
 	}
 }
 
-func promptProblems(a *App, d automations.Definition) []problem.Problem {
+func promptProblems(a *App, d automations.Definition, c LLMConfig) []problem.Problem {
 	if p := a.NoModel(); p != nil {
 		return []problem.Problem{*p}
 	}
 	r := *d.Prompt
-	c, err := llmConfigOf(a, d)
-	if err != nil {
-		return nil
-	}
 	var out []problem.Problem
 	if folder := c.Folder; folder != "" {
 		if info, err := os.Stat(folder); err != nil || !info.IsDir() {

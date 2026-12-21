@@ -225,11 +225,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 		}
 		return g.letThrough(ctx, p.takeTurn, n, d)
 	}
-	recorded, err := g.runOwn(ctx, owner, h, d)
-	if recorded {
-		p.wake.poke()
-	}
-	return err
+	return g.runOwn(ctx, owner, h, d)
 }
 
 func (p *pipeline) settled(d dispatch.Due) {

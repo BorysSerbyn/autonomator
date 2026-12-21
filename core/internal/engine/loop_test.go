@@ -56,7 +56,7 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 			return submit(c.changes)
 		}
 		g.hold(c.owner)
-		_, err := g.runOwn(context.Background(), c.owner, h, dispatch.Due{})
+		err := g.runOwn(context.Background(), c.owner, h, dispatch.Due{})
 		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.inbox().kept().Notifications) > 0 {
 			t.Errorf("%s: %v", h.Name, err)
 		}
@@ -81,7 +81,7 @@ func TestAComponentsRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T
 	ran := func(want string) {
 		t.Helper()
 		before := s.hook.LastRun()
-		_, _ = g.runOwn(context.Background(), s, s.hook, dispatch.Due{})
+		_ = g.runOwn(context.Background(), s, s.hook, dispatch.Due{})
 		after := s.hook.LastRun()
 		switch {
 		case want == "" && !reflect.DeepEqual(after, before):
