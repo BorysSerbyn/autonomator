@@ -185,11 +185,11 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
 	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found), unmetWhats(statustree.Unmet(s.Below()))
-	v.Held = s.held()
+	v.Held = s.appHeldClosed()
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
-	v.Enabled = !s.Held()
+	v.Enabled = !s.paused()
 	rv := s.review()
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
 	v.Problems = reasonsWithUntrusted(statustree.ProblemsBelow(s), untrusted)
@@ -245,7 +245,9 @@ func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func (s *Stream) Held() bool {
+func (s *Stream) Held() bool { return s.paused() }
+
+func (s *Stream) paused() bool {
 	x, p := s.loaded()
 	if p != nil {
 		return false
@@ -265,7 +267,7 @@ func (s *Stream) Problems() []problem.Problem {
 	name := s.name
 	var out []problem.Problem
 	p := s.unusable()
-	if p == nil && s.Held() {
+	if p == nil && s.paused() {
 		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}
 	}
 	if p != nil {
@@ -315,7 +317,7 @@ func (s *Stream) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (s *Stream) held() string {
+func (s *Stream) appHeldClosed() string {
 	for _, n := range needsBelow(s) {
 		if e, ok := n.to.(*ExternalApp); ok && !n.off {
 			if by := e.holders(); len(by) > 0 {

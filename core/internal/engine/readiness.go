@@ -365,7 +365,10 @@ func (n *automation) Target() runstatus.Target {
 	return t.Aimed("")
 }
 
-func (n *automation) Held() bool { return busy(n.runs()) }
+func (n *automation) Held() bool {
+	last := n.runs().LastRun
+	return last != nil && (last.Outcome == runstatus.OutcomeQueued || runningNow(last, time.Now()))
+}
 
 func (n *automation) Passes(own problem.Problem) bool {
 	return n.enabled() || !n.pausedByMe() || own.PassesPause || own.Setup && n.trusted.Load() == nil
