@@ -18,14 +18,15 @@ type Updater interface {
 }
 
 type Tree struct {
-	now   time.Time
-	asked map[Node][]problem.Problem
-	shown map[Node]runstatus.Status
-	under map[Node][]Node
+	now      time.Time
+	asked    map[Node][]problem.Problem
+	combined map[Node][]problem.Problem
+	shown    map[Node]runstatus.Status
+	under    map[Node][]Node
 }
 
 func NewTree(now time.Time) *Tree {
-	return &Tree{now: now, asked: map[Node][]problem.Problem{}, shown: map[Node]runstatus.Status{}, under: map[Node][]Node{}}
+	return &Tree{now: now, asked: map[Node][]problem.Problem{}, combined: map[Node][]problem.Problem{}, shown: map[Node]runstatus.Status{}, under: map[Node][]Node{}}
 }
 
 func (t *Tree) below(n Node) []Node {
@@ -40,8 +41,30 @@ func (t *Tree) below(n Node) []Node {
 func (t *Tree) problems(n Node) []problem.Problem {
 	ps, ok := t.asked[n]
 	if !ok {
-		ps = n.Problems()
+		ps = append(n.Problems(), t.Combined(n)...)
 		t.asked[n] = ps
+	}
+	return ps
+}
+
+func (t *Tree) Offered(n Node) []any {
+	var out []any
+	for _, b := range t.below(n) {
+		if o, ok := b.(Offerer); ok {
+			if offer := o.Offers(); offer != nil {
+				out = append(out, offer)
+			}
+		}
+	}
+	return out
+}
+
+func (t *Tree) Combined(n Node) []problem.Problem {
+	c, combines := n.(Combiner)
+	ps, ok := t.combined[n]
+	if combines && !ok {
+		ps = c.Combined(t.Offered(n))
+		t.combined[n] = ps
 	}
 	return ps
 }

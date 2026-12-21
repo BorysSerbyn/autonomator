@@ -17,8 +17,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type photos struct {
@@ -379,4 +381,28 @@ func retryingAppsSoon(t *testing.T) {
 	was := appRetry
 	appRetry = time.Millisecond
 	t.Cleanup(func() { appRetry = was })
+}
+
+func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
+	addApp(t, a, "cal-app", "true\n", "true\n", true)
+	a.LoadInstallations()
+	s, app := keep(a.graph, newStream("cal")), a.graph.externalApp("cal-app")
+	s.read.Store(&streams.StreamState{Error: "the calendar went away"})
+	app.running.Store(new(false))
+	judged := func() []string {
+		var out []string
+		for _, p := range statustree.NewTree(time.Now()).Combined(s) {
+			out = append(out, p.What.String())
+		}
+		return out
+	}
+	if got := judged(); !slices.Equal(got, []string{"the stream cal needs the app cal-app running, and it isn't", "the stream cal is failing: the calendar went away"}) {
+		t.Fatalf("closed and not held: %q", got)
+	}
+	app.claims.Store(&[]appClaim{{ID: "1", By: "backup", Holds: true}})
+	if got := judged(); got != nil {
+		t.Fatalf("held closed, the stream's failure is the hold's: %q", got)
+	}
 }

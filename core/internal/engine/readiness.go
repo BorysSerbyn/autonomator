@@ -93,7 +93,7 @@ func (n *automation) assessIn(t *statustree.Tree) readiness {
 func (n *automation) assessOf(def *automationDef, t *statustree.Tree) readiness {
 	rd := readiness{node: n, def: def, tree: t, Config: def.config}
 	rd.Config.Enabled = n.enabledBy(def)
-	own := n.problemsOf(def)
+	own := append(n.problemsOf(def), t.Combined(n)...)
 	below := below(n.edgesOf(def))
 	rd.found = append(slices.Clone(own), t.ProblemsBelow(below...)...)
 	for i := range rd.found {
@@ -378,8 +378,17 @@ func (n *automation) Problems() []problem.Problem {
 	return append(out, n.standing()...)
 }
 
+func (n *automation) Combined(offered []any) []problem.Problem {
+	def := n.def()
+	if def == nil || def.parsed == nil || def.broken != nil {
+		return nil
+	}
+	_, out := n.allowlist(offeredIn(offered))
+	return append(n.triggerProblems(*def.parsed, offered), out...)
+}
+
 func (n *automation) standing() []problem.Problem {
-	_, out := n.allowlist()
+	var out []problem.Problem
 	if why := n.pausedPastRate.Load(); why != nil {
 		return append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
 	}
