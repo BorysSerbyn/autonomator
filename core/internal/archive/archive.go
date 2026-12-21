@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -89,6 +90,23 @@ func (a *Archive[E]) Append(e E) (E, error) {
 	return e, a.file(e)
 }
 
+func (a *Archive[E]) Refile(e E) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, _ := e.Filed()
+	if _, err := Stamped(id); err != nil {
+		return fmt.Errorf("%q doesn't read as a time", id)
+	}
+	if taken, err := a.has(id); taken || err != nil {
+		return cmp.Or(err, fmt.Errorf("%s is filed already", id))
+	}
+	if err := a.file(e.FiledAs(id)); err != nil {
+		a.unkeep(id)
+		return err
+	}
+	return nil
+}
+
 func (a *Archive[E]) has(id string) (bool, error) {
 	if a.index(id) >= 0 {
 		return true, nil
@@ -157,11 +175,15 @@ func (a *Archive[E]) Drop(ids ...string) error {
 				errs = append(errs, err)
 			}
 		}
-		if i := a.index(id); i >= 0 {
-			a.kept = slices.Delete(a.kept, i, i+1)
-		}
+		a.unkeep(id)
 	}
 	return errors.Join(errs...)
+}
+
+func (a *Archive[E]) unkeep(id string) {
+	if i := a.index(id); i >= 0 {
+		a.kept = slices.Delete(a.kept, i, i+1)
+	}
 }
 
 func (a *Archive[E]) DropAll() error {
@@ -289,6 +311,8 @@ const (
 	ext        = ".json"
 )
 
+var formerNotificationID = regexp.MustCompile(`^(\d{8}T\d{6})-[0-9a-f]{16}$`)
+
 func stamp(at time.Time) string { return at.UTC().Format(utcStamp) }
 
 func Stamp(at time.Time) string { return stamp(at.Truncate(time.Second)) }
@@ -297,6 +321,9 @@ func Stamped(id string) (time.Time, error) {
 	at, err := time.Parse(utcStamp, id)
 	if err != nil {
 		at, err = time.ParseInLocation(localStamp, id, time.Local)
+	}
+	if former := formerNotificationID.FindStringSubmatch(id); err != nil && former != nil {
+		at, err = time.Parse("20060102T150405", former[1])
 	}
 	return at, err
 }

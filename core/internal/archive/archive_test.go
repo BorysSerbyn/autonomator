@@ -104,3 +104,24 @@ func TestAFolderItCantWriteFailsAnAppendRatherThanHangingIt(t *testing.T) {
 		t.Fatal("still appending after 5s")
 	}
 }
+
+func TestAnEntryNamedByAnEarlierVersionIsRefiledUnderItsNameAndNothingIsFiledOverIt(t *testing.T) {
+	dir := t.TempDir()
+	keep := archive.Keep[note]{Newest: 2}
+	a, _ := archive.Open(dir, keep)
+	at := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	former := note{ID: "20261120T090000-0123456789abcdef", At: at}
+	if err := a.Refile(former); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []note{{ID: former.ID, At: at, Open: true}, {ID: "20261120T090000-/../x", At: at}, {At: at}} {
+		if err := a.Refile(bad); err == nil {
+			t.Fatalf("refiled %+v", bad)
+		}
+	}
+	later, _ := a.Append(note{ID: former.ID, At: at.Add(time.Minute)})
+	reopened, err := archive.Open(dir, keep)
+	if got := ids(reopened.Kept()); err != nil || len(got) != 2 || got[0] != former.ID || got[1] != later.ID || later.ID == former.ID || reopened.Kept()[0].Open {
+		t.Fatalf("reopened, it keeps %v: %v", got, err)
+	}
+}

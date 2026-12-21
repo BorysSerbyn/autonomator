@@ -66,13 +66,12 @@ func moveToTheTool(g *graph, ns []formerNotification) error {
 		}) {
 			continue
 		}
-		filed, err := sent.Append(n.Notification)
-		if err != nil {
-			errs = append(errs, err, sent.Drop(filed.ID))
+		if err := sent.Refile(n.Notification); err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		if asker, ok := g.installedOwner(n.Hook).(keepsWaitingNotices); ok && n.Acknowledge && n.AcknowledgedAt == nil {
-			asker.waitingNotices().add(filed.ID)
+			asker.waitingNotices().add(n.ID)
 		}
 	}
 	return errors.Join(errs...)
