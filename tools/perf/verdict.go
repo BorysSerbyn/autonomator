@@ -63,6 +63,9 @@ func figures(values []float64) string {
 	words := make([]string, len(values))
 	for i, v := range values {
 		words[i] = fmt.Sprintf("%.3g", v)
+		if v >= 100 {
+			words[i] = fmt.Sprintf("%.0f", v)
+		}
 	}
 	return strings.Join(words, "  ")
 }
@@ -84,7 +87,7 @@ func report(out io.Writer, measures []measure) bool {
 		fmt.Fprintln(out, "\nRegressed: no")
 		return false
 	}
-	fmt.Fprintf(out, "\nRegressed: YES (%s)\n", strings.Join(regressed, ", "))
+	fmt.Fprintf(out, "\nRegressed: YES (%s)\n", strings.Join(regressed, "; "))
 	return true
 }
 

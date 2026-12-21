@@ -215,10 +215,10 @@ ci-package-linux:
 	  { echo "the Linux package lacks the tray, the windows app or the tray's icons"; exit 1; }
 
 perf: ## Whether the daemon got more expensive to run: CPU, memory and disk, idle and under load, CANDIDATE (this checkout) against BASE (origin/main), side by side in a container; about 7 minutes
-	BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh cost
+	@BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh cost
 
 perf-reads: ## Whether reads got slower to answer (the status in full, the automations list), at rest and under load, CANDIDATE (this checkout) against BASE (origin/main), side by side in a container; about 2 minutes
-	BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh reads
+	@BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh reads
 
 clean: ## Remove build output
 	rm -rf "$(BUILD)"
