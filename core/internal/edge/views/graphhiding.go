@@ -6,7 +6,23 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+)
+
+type legendGroup struct {
+	runstatus.GraphKind
+	word   string
+	hidden bool
+}
+
+var (
+	automationGroup = legendGroup{runstatus.GraphKind{Title: "Automation", Icon: edge.IconBolt}, "automation", false}
+	internalGroup   = legendGroup{runstatus.GraphKind{Title: "Internal", Icon: edge.IconGear}, "internal", true}
+	externalGroup   = legendGroup{runstatus.GraphKind{Title: "External", Icon: edge.IconPlug}, "external", false}
+	remoteGroup     = legendGroup{runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}, "remote", false}
+	kindlessGroup   = legendGroup{runstatus.GraphKind{Title: "Kindless", Icon: edge.IconCircle}, "kindless", true}
+	legendGroups    = []legendGroup{automationGroup, internalGroup, externalGroup, remoteGroup, kindlessGroup}
 )
 
 type Hiding struct{ Hide, Show []string }
@@ -15,10 +31,13 @@ func (h Hiding) Check(detail runstatus.Detail) error {
 	if detail != runstatus.DetailGraph && len(h.Hide)+len(h.Show) > 0 {
 		return errors.New("--hide and --show go with --detail graph")
 	}
-	words := kindWords()
+	var words []string
+	for _, g := range legendGroups {
+		words = append(words, g.word)
+	}
 	for _, word := range slices.Concat(h.Hide, h.Show) {
 		if !slices.Contains(words, word) {
-			return fmt.Errorf("%q isn't a kind the graph can hide: one of %s", word, strings.Join(words, ", "))
+			return fmt.Errorf("%q isn't a group the graph can hide: one of %s", word, strings.Join(words, ", "))
 		}
 		if slices.Contains(h.Hide, word) && slices.Contains(h.Show, word) {
 			return fmt.Errorf("%q is both hidden and shown", word)
@@ -27,35 +46,22 @@ func (h Hiding) Check(detail runstatus.Detail) error {
 	return nil
 }
 
-func (h Hiding) hides(word string) bool {
-	return word != "" && (slices.Contains(h.Hide, word) || graphKinds[word].hidden && !slices.Contains(h.Show, word))
+func (h Hiding) hides(g legendGroup) bool {
+	return slices.Contains(h.Hide, g.word) || g.hidden && !slices.Contains(h.Show, g.word)
 }
 
-func kindWords() []string {
-	var words []string
-	for prefix := range graphKinds {
-		for section := range shownWords {
-			if w := graphKind(runstatus.Node{Key: prefix + ":", Target: runstatus.Target{Section: section}}).Word; !slices.Contains(words, w) {
-				words = append(words, w)
-			}
-		}
-	}
-	return slices.Sorted(slices.Values(words))
-}
-
-func legendOf(nodes []runstatus.Node, h Hiding) ([]runstatus.LegendKind, map[string]bool) {
-	var legend []runstatus.LegendKind
+func legendOf(nodes []runstatus.Node, h Hiding) ([]runstatus.LegendGroup, map[string]bool) {
 	hidden := map[string]bool{}
-	head := graphKind(nodes[0]).Word
-	for _, n := range nodes {
-		kind := graphKind(n)
-		if kind.Word == head {
-			kind.Word = ""
-		}
-		kind.Shown = !h.hides(kind.Word)
-		hidden[n.Key] = !kind.Shown
-		if !slices.Contains(legend, kind) {
-			legend = append(legend, kind)
+	present := map[legendGroup]bool{}
+	for _, n := range nodes[1:] {
+		g := groupOf(n)
+		present[g] = true
+		hidden[n.Key] = h.hides(g)
+	}
+	legend := []runstatus.LegendGroup{}
+	for _, g := range legendGroups {
+		if present[g] {
+			legend = append(legend, runstatus.LegendGroup{GraphKind: g.GraphKind, Word: g.word, Shown: !h.hides(g)})
 		}
 	}
 	return legend, hidden

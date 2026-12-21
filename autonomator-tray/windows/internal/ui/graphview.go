@@ -40,7 +40,7 @@ type graphView struct {
 	origin  fyne.Position
 	moved   bool
 	hovered string
-	kind    *contract.RunStatusGraphKind
+	group   string
 }
 
 func newGraphView(open func(contract.RunStatusTarget)) *graphView {
@@ -90,15 +90,15 @@ func (v *graphView) at(p fyne.Position) (contract.RunStatusNode, bool) {
 }
 
 func (v *graphView) focus() map[string]bool {
-	if v.status == nil || (v.hovered == "" && v.kind == nil) {
+	if v.status == nil || (v.hovered == "" && v.group == "") {
 		return nil
 	}
 	in := map[string]bool{}
 	for _, n := range v.status.Nodes {
 		switch {
 		case n.Drawn == nil:
-		case v.kind != nil:
-			in[n.Key] = n.Drawn.RunStatusGraphKind == *v.kind
+		case v.group != "":
+			in[n.Key] = n.Drawn.Group == v.group
 		default:
 			in[v.hovered] = true
 			for _, e := range n.Drawn.Edges {
@@ -144,8 +144,8 @@ func (v *graphView) zoomAround(factor float32, p fyne.Position) {
 	v.Refresh()
 }
 
-func (v *graphView) pointKind(kind *contract.RunStatusGraphKind) {
-	v.kind = kind
+func (v *graphView) pointGroup(group string) {
+	v.group = group
 	v.Refresh()
 }
 

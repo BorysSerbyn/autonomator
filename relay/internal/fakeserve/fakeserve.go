@@ -19,6 +19,7 @@ type Serve struct {
 	Answers     map[string]json.RawMessage
 	Rows        map[string]json.RawMessage
 	Failures    map[string]string
+	Refuse      func(serve.Request) string
 	Notes       []wire.Notification
 	Unreachable error
 	Plain       bool
@@ -93,7 +94,11 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 			s.mu.Lock()
 			s.asked = append(s.asked, req)
 			res := serve.Response{ID: req.ID, Output: s.Answers[req.Command]}
-			if why, failed := s.Failures[req.Command]; failed {
+			why, failed := s.Failures[req.Command]
+			if s.Refuse != nil && s.Refuse(req) != "" {
+				why, failed = s.Refuse(req), true
+			}
+			if failed {
 				res = serve.Response{ID: req.ID, ExitCode: 1, Error: "Error: " + why}
 			}
 			s.mu.Unlock()

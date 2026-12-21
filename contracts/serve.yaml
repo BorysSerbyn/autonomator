@@ -237,12 +237,12 @@ commands:
           description: 'how much to show: line, problems, all or graph (default problems)'
           type: string
         hide:
-          description: with --detail graph, a kind not to draw, by its word in the legend (repeatable)
+          description: with --detail graph, a group not to draw, by its word in the legend (repeatable)
           items:
             type: string
           type: array
         show:
-          description: with --detail graph, a kind hidden by default to draw, by its word in the legend (repeatable)
+          description: with --detail graph, a group hidden by default to draw, by its word in the legend (repeatable)
           items:
             type: string
           type: array

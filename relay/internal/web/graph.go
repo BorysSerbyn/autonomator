@@ -74,6 +74,12 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
 	}
 	var st wire.RunStatus
 	_, err := s.ask(r, "status", args, &st)
+	if words := len(asked["hide"]) + len(asked["show"]); err != nil && words > 0 {
+		if taken, ok := s.takenWords(r, asked); ok && len(taken["hide"])+len(taken["show"]) < words {
+			http.Redirect(w, r, graphHref(c.Name, taken), http.StatusSeeOther)
+			return
+		}
+	}
 	switch {
 	case err != nil:
 		p.Error = err.Error()
@@ -85,6 +91,22 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
 		p.Graph = drawn(c.Name, st, asked)
 	}
 	render(w, http.StatusOK, "graph", p)
+}
+
+func (s *Server) takenWords(r *http.Request, asked url.Values) (url.Values, bool) {
+	var st wire.RunStatus
+	if _, err := s.ask(r, "status", map[string]any{"detail": "graph"}, &st); err != nil || st.Graph == nil {
+		return nil, false
+	}
+	taken := url.Values{}
+	for _, flag := range []string{"hide", "show"} {
+		for _, word := range asked[flag] {
+			if slices.ContainsFunc(st.Graph.Legend, func(k wire.RunStatusLegendGroup) bool { return k.Word == word }) {
+				taken[flag] = append(taken[flag], word)
+			}
+		}
+	}
+	return taken, true
 }
 
 func drawn(core string, st wire.RunStatus, asked url.Values) *graphView {

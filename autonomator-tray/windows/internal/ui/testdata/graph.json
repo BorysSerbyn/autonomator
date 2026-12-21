@@ -440,6 +440,7 @@
       "name": "backup",
       "health": "ok",
       "notifies": true,
+      "userDefined": true,
       "target": {
         "action": "show-run",
         "routine": "backup",
@@ -453,6 +454,7 @@
         "y": 143.63723660816828,
         "label": "Routine · backup",
         "summary": "Next: tomorrow 09:00",
+        "group": "automation",
         "opens": {
           "action": "show-run",
           "routine": "backup",
@@ -469,6 +471,7 @@
       "below": [
         "stream:cal"
       ],
+      "userDefined": true,
       "target": {
         "action": "show-run",
         "routine": "meet",
@@ -482,6 +485,7 @@
         "y": 137.46136066913687,
         "label": "Hook · meet",
         "summary": "Waiting for events",
+        "group": "automation",
         "opens": {
           "action": "show-run",
           "routine": "meet",
@@ -510,6 +514,7 @@
       "name": "cal",
       "health": "ok",
       "notifies": true,
+      "userDefined": true,
       "target": {
         "action": "show-stream",
         "stream": "cal"
@@ -521,6 +526,7 @@
         "y": 41.461360669136866,
         "label": "Stream · cal",
         "summary": "All good",
+        "group": "external",
         "opens": {
           "action": "show-stream",
           "stream": "cal"
@@ -540,7 +546,8 @@
         "x": 417.86483260918914,
         "y": 161.8644092927401,
         "label": "Component · check MCP servers",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -556,7 +563,8 @@
         "x": 465.53166310912087,
         "y": 191.2561304075504,
         "label": "Component · check permissions",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -572,7 +580,8 @@
         "x": 505.59570326217363,
         "y": 230.3824985831755,
         "label": "Component · check plan usage",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -588,7 +597,8 @@
         "x": 536.1078455065376,
         "y": 277.34002381246864,
         "label": "Component · check sign-ins",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -604,7 +614,8 @@
         "x": 555.5836802083286,
         "y": 329.8442318597149,
         "label": "Component · check the MCP connection",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -620,7 +631,8 @@
         "x": 563.0757118941794,
         "y": 385.3408034765112,
         "label": "Component · check the SSH agent",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -636,7 +648,8 @@
         "x": 558.2194547170207,
         "y": 441.1298415236876,
         "label": "Component · check the apps",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -652,7 +665,8 @@
         "x": 541.2511646198357,
         "y": 494.4972204285746,
         "label": "Component · check the backend",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -668,7 +682,8 @@
         "x": 512.9963455311618,
         "y": 542.846627852723,
         "label": "Component · check the data folder",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -684,7 +699,8 @@
         "x": 428.6076994207996,
         "y": 615.4413289899468,
         "label": "Component · read the installations",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -700,7 +716,8 @@
         "x": 376.5793631992467,
         "y": 636.1549049732735,
         "label": "Component · read the latest release",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -716,7 +733,8 @@
         "x": 321.2757482779774,
         "y": 644.9588913794395,
         "label": "Component · read the login shell's PATH",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -732,7 +750,8 @@
         "x": 120.75682202397272,
         "y": 561.4372655115938,
         "label": "Component · read the update",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -748,7 +767,8 @@
         "x": 88.05578364325964,
         "y": 515.9769301760167,
         "label": "Component · read the wakes",
-        "summary": "All good"
+        "summary": "All good",
+        "group": "internal"
       }
     },
     {
@@ -782,6 +802,7 @@
         "y": 353.41760099337085,
         "label": "Permission · notifications",
         "summary": "All good",
+        "group": "external",
         "opens": {
           "action": "show-setup"
         }
@@ -814,6 +835,7 @@
         "y": 102.55553916348106,
         "label": "Remote · lab",
         "summary": "connected · 6.6.0",
+        "group": "remote",
         "opens": {
           "action": "show-remotes",
           "remote": "lab"
@@ -866,6 +888,7 @@
         "y": 109.87355373925237,
         "label": "Routine · lab:sync",
         "summary": "All good",
+        "group": "automation",
         "opens": {
           "action": "show-run",
           "routine": "lab:sync",
@@ -893,6 +916,7 @@
         "y": 16,
         "label": "Hook · lab:watch",
         "summary": "All good",
+        "group": "automation",
         "opens": {
           "action": "show-run",
           "routine": "lab:watch",
@@ -909,44 +933,21 @@
     "iconSize": 32,
     "legend": [
       {
-        "icon": "home",
-        "title": "Autonomator",
-        "shown": true
-      },
-      {
-        "icon": "clock",
-        "title": "Routine",
-        "word": "routine",
-        "shown": true
-      },
-      {
         "icon": "bolt",
-        "title": "Hook",
-        "word": "hook",
-        "shown": true
-      },
-      {
-        "icon": "wave",
-        "title": "Stream",
-        "word": "stream",
+        "title": "Automation",
+        "word": "automation",
         "shown": true
       },
       {
         "icon": "gear",
-        "title": "Component",
-        "word": "component",
+        "title": "Internal",
+        "word": "internal",
         "shown": true
       },
       {
-        "icon": "circle",
-        "title": "Kindless",
-        "word": "kindless",
-        "shown": false
-      },
-      {
-        "icon": "lock",
-        "title": "Permission",
-        "word": "permission",
+        "icon": "plug",
+        "title": "External",
+        "word": "external",
         "shown": true
       },
       {
@@ -954,6 +955,12 @@
         "title": "Remote",
         "word": "remote",
         "shown": true
+      },
+      {
+        "icon": "circle",
+        "title": "Kindless",
+        "word": "kindless",
+        "shown": false
       }
     ]
   }

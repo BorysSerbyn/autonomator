@@ -141,8 +141,8 @@ func TestServe(t *testing.T) {
 		t.Errorf("read-only acknowledged: %+v", res)
 	}
 	var graph runstatus.Status
-	if res := ro.ask(t, "status", map[string]any{"detail": "graph", "hide": []any{"routine"}}); res.ExitCode != 0 || json.Unmarshal(res.Output, &graph) != nil ||
-		graph.Graph == nil || !slices.ContainsFunc(graph.Graph.Legend, func(k runstatus.LegendKind) bool { return k.Word == "routine" && !k.Shown }) {
+	if res := ro.ask(t, "status", map[string]any{"detail": "graph", "hide": []any{"automation"}}); res.ExitCode != 0 || json.Unmarshal(res.Output, &graph) != nil ||
+		graph.Graph == nil || !slices.ContainsFunc(graph.Graph.Legend, func(k runstatus.LegendGroup) bool { return k.Word == "automation" && !k.Shown }) {
 		t.Errorf("read-only drew no graph: %+v", res)
 	}
 	for _, more := range []map[string]any{{"watch": true}, {"check": true}, {"name": "standup"}} {

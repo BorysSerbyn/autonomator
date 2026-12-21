@@ -2426,7 +2426,7 @@ components:
           description: |-
             Nodes are every node at and below the one asked about, with detail all
             or graph: each with its own verdict, its own problems and what below it
-            stops it. With detail graph, a remote that isn't down, and whose kind isn't hidden,
+            stops it. With detail graph, a remote that isn't down, and whose group isn't hidden,
             also has its automations below it, as Entries give them, their names
             qualified; those carry their entry's Health, Problems and Target, and no
             Held, Notifies or Unmet.
@@ -2550,15 +2550,20 @@ components:
         edges:
           description: |-
             Edges are the lines down to the drawn nodes below it: one to each of
-            Below that's drawn, and for each that isn't (its kind hidden), one to
+            Below that's drawn, and for each that isn't (its group hidden), one to
             each drawn node it leads to.
           items:
             $ref: '#/components/schemas/RunStatusEdge'
           type: array
+        group:
+          description: |-
+            Group is the Word of its legend's entry; absent for the head, which
+            has none.
+          type: string
         icon:
           description: |-
-            Icon names the symbol the kind's nodes are drawn as; each frontend maps
-            it, one to one, to a symbol of its own.
+            Icon names the symbol it's drawn as; each frontend maps it, one to
+            one, to a symbol of its own.
           enum:
             - home
             - clock
@@ -2587,7 +2592,9 @@ components:
         summary:
           type: string
         title:
-          description: Title names the kind ("Routine", "Sign-in").
+          description: |-
+            Title names it: a node's kind ("Routine", "Sign-in"), or a legend's
+            group ("Automation", "External").
           type: string
         x:
           description: X and Y are its icon's centre.
@@ -2791,10 +2798,10 @@ components:
           type: number
         legend:
           description: |-
-            Legend is each kind of node in the tree, once, in the order they first
-            appear in Nodes, hidden ones included.
+            Legend is each group with a node in the tree below the head, once, in
+            the graph's order of groups, hidden ones included.
           items:
-            $ref: '#/components/schemas/RunStatusLegendKind'
+            $ref: '#/components/schemas/RunStatusLegendGroup'
           type: array
         width:
           description: |-
@@ -2807,13 +2814,13 @@ components:
         - iconSize
         - legend
       type: object
-    RunStatusLegendKind:
+    RunStatusLegendGroup:
       additionalProperties: false
       properties:
         icon:
           description: |-
-            Icon names the symbol the kind's nodes are drawn as; each frontend maps
-            it, one to one, to a symbol of its own.
+            Icon names the symbol it's drawn as; each frontend maps it, one to
+            one, to a symbol of its own.
           enum:
             - home
             - clock
@@ -2830,20 +2837,21 @@ components:
           type: string
         shown:
           description: |-
-            Shown is false while the kind is hidden: its nodes aren't drawn, and
+            Shown is false while the group is hidden: its nodes aren't drawn, and
             what they lead to hangs from what leads to them.
           type: boolean
         title:
-          description: Title names the kind ("Routine", "Sign-in").
+          description: |-
+            Title names it: a node's kind ("Routine", "Sign-in"), or a legend's
+            group ("Automation", "External").
           type: string
         word:
-          description: |-
-            Word names the kind as status takes it in --hide and --show; absent
-            for the head's own kind, which is always drawn.
+          description: Word names the group as status takes it in --hide and --show.
           type: string
       required:
         - icon
         - title
+        - word
         - shown
       type: object
     RunStatusNode:
@@ -2858,7 +2866,7 @@ components:
           $ref: '#/components/schemas/RunStatusDrawn'
           description: |-
             Drawn is where and how it's drawn, with detail graph; absent while its
-            kind is hidden.
+            group is hidden.
         health:
           description: |-
             Health is its own verdict: the worst of its own problems (and its runs',
@@ -2907,6 +2915,12 @@ components:
           items:
             type: string
           type: array
+        userDefined:
+          description: |-
+            UserDefined is true for a node a file of mine defines (an automation,
+            or a stream or app I installed), false for any other: a stream the app
+            has built in has it false.
+          type: boolean
       required:
         - key
         - name

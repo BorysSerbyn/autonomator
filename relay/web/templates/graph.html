@@ -14,7 +14,7 @@
 <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
 <a class="btn open" href="">Open</a></div>
 </div>
-<nav class="legend" aria-label="Kinds">{{range .Legend}}{{if .Href}}<a class="chip{{if not .Shown}} off{{end}}" id="kind-{{.Word}}" href="{{.Href}}" data-in-place{{else}}<span class="chip"{{end}}>
+<nav class="legend" aria-label="Groups">{{range .Legend}}{{if .Href}}<a class="chip{{if not .Shown}} off{{end}}" id="group-{{.Word}}" href="{{.Href}}" data-in-place{{else}}<span class="chip"{{end}}>
 <svg><use href="{{glyph .Icon}}"/></svg>{{.Title}}{{if not .Shown}}<span class="unseen"> (hidden)</span>{{end}}{{if .Href}}</a>{{else}}</span>{{end}}{{end}}</nav>
 {{else}}<div class="graph-problem">{{with .Error}}<p class="lede">{{$.Core.Name}} didn't send its graph: {{.}}.</p>{{else}}<p class="lede">{{$.Core.Name}} didn't send its graph.</p>{{with $.Reasons}}{{template "reasons" .}}{{end}}{{end}}</div>{{end}}
 </main>{{end}}

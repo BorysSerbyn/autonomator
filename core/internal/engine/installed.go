@@ -26,6 +26,7 @@ type Installed struct {
 
 func (in *Installed) Name() string          { return in.name }
 func (in *Installed) installed() *Installed { return in }
+func (*Installed) UserDefined()             {}
 
 func (in *Installed) joined(g *graph) { in.g = g }
 

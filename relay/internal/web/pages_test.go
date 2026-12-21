@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -315,15 +316,15 @@ func TestGraph(t *testing.T) {
 	if core := body(c.do("GET", "/cores/homelab", "", c.cookie)); !strings.Contains(core, `href="/cores/homelab/graph"`) {
 		t.Fatalf("no graph button: %s", core)
 	}
-	page := body(c.do("GET", "/cores/homelab/graph?hide=hook&show=permission", "", c.cookie))
+	page := body(c.do("GET", "/cores/homelab/graph?hide=remote&show=external", "", c.cookie))
 	if last := c.fake.Asked()[len(c.fake.Asked())-1]; last.Command != "status" ||
-		!reflect.DeepEqual(last.Args, map[string]any{"detail": "graph", "hide": []any{"hook"}, "show": []any{"permission"}}) {
+		!reflect.DeepEqual(last.Args, map[string]any{"detail": "graph", "hide": []any{"remote"}, "show": []any{"external"}}) {
 		t.Fatalf("%+v", last)
 	}
 	for _, want := range []string{
 		`data-key="automation:timesheet"`, `href="/cores/homelab/automations/timesheet"`, `data-summary="timesheet isn&#39;t trusted (not trusted yet)"`,
 		`class="health error"`, `graph.svg?v=` + pwa.Version + `#clock"`, `<path d="M99.1 192L99.1 128" data-from="core" data-to="automation:open-meet"`,
-		`href="/cores/homelab/graph?hide=hook&amp;hide=routine&amp;show=permission"`, `href="/cores/homelab/graph?hide=hook" data-in-place>`,
+		`href="/cores/homelab/graph?hide=remote&amp;hide=automation&amp;show=external"`, `href="/cores/homelab/graph?hide=remote" data-in-place>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %s in %s", want, page)
@@ -333,9 +334,21 @@ func TestGraph(t *testing.T) {
 		t.Error("a node the relay can't show opens something")
 	}
 	c.fake.Set(func(s *fakeserve.Serve) {
-		s.Answers["status"] = json.RawMessage(strings.ReplaceAll(string(s.Answers["status"]), `"lock"`, `"a kind drawn since"`))
+		s.Refuse = func(req serve.Request) string {
+			if strings.Contains(fmt.Sprint(req.Args), "plugin") {
+				return `"plugin" isn't a group the graph can hide`
+			}
+			return ""
+		}
 	})
-	if page := body(c.do("GET", "/cores/homelab/graph", "", c.cookie)); !strings.Contains(page, "#circle\"/></svg>Permission") {
+	if res := c.do("GET", "/cores/homelab/graph?hide=plugin&hide=automation&show=component", "", c.cookie); res.StatusCode != http.StatusSeeOther ||
+		res.Header.Get("Location") != "/cores/homelab/graph?hide=automation" {
+		t.Errorf("a word the core no longer takes goes to %d %s", res.StatusCode, res.Header.Get("Location"))
+	}
+	c.fake.Set(func(s *fakeserve.Serve) {
+		s.Answers["status"] = json.RawMessage(strings.ReplaceAll(string(s.Answers["status"]), `"plug"`, `"a kind drawn since"`))
+	})
+	if page := body(c.do("GET", "/cores/homelab/graph", "", c.cookie)); !strings.Contains(page, "#circle\"/></svg>External") {
 		t.Errorf("an icon the relay has no picture for: %s", page)
 	}
 	c.fake.Set(func(s *fakeserve.Serve) {

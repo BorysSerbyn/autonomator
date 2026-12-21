@@ -196,6 +196,7 @@
       "below": [
         "stream:cal"
       ],
+      "userDefined": true,
       "target": {
         "action": "show-run",
         "routine": "open-meet",
@@ -209,6 +210,7 @@
         "y": 112,
         "label": "Hook · open-meet",
         "summary": "Waiting for events",
+        "group": "automation",
         "opens": {
           "action": "show-run",
           "routine": "open-meet",
@@ -237,6 +239,7 @@
       "name": "cal",
       "health": "ok",
       "notifies": true,
+      "userDefined": true,
       "target": {
         "action": "show-stream",
         "stream": "cal"
@@ -248,6 +251,7 @@
         "y": 16,
         "label": "Stream · cal",
         "summary": "All good",
+        "group": "external",
         "opens": {
           "action": "show-stream",
           "stream": "cal"
@@ -288,6 +292,7 @@
           "health": "attention"
         }
       ],
+      "userDefined": true,
       "target": {
         "action": "show-run",
         "routine": "timesheet",
@@ -301,6 +306,7 @@
         "y": 160,
         "label": "Routine · timesheet",
         "summary": "timesheet isn't trusted (not trusted yet)",
+        "group": "automation",
         "opens": {
           "action": "show-run",
           "routine": "timesheet",
@@ -324,6 +330,7 @@
         "y": 256,
         "label": "Permission · notifications",
         "summary": "All good",
+        "group": "external",
         "opens": {
           "action": "show-setup"
         }
@@ -336,32 +343,15 @@
     "iconSize": 32,
     "legend": [
       {
-        "icon": "home",
-        "title": "Autonomator",
-        "shown": true
-      },
-      {
         "icon": "bolt",
-        "title": "Hook",
-        "word": "hook",
+        "title": "Automation",
+        "word": "automation",
         "shown": true
       },
       {
-        "icon": "wave",
-        "title": "Stream",
-        "word": "stream",
-        "shown": true
-      },
-      {
-        "icon": "clock",
-        "title": "Routine",
-        "word": "routine",
-        "shown": true
-      },
-      {
-        "icon": "lock",
-        "title": "Permission",
-        "word": "permission",
+        "icon": "plug",
+        "title": "External",
+        "word": "external",
         "shown": true
       }
     ]

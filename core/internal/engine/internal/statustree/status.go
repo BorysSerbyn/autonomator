@@ -156,7 +156,8 @@ func (t *Tree) on(n Node) bool {
 func (t *Tree) nodes(head Node) []runstatus.Node {
 	var out []runstatus.Node
 	t.walk([]Node{head}, func(n Node) bool {
-		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Held: held(n), Notifies: notifies(n), Target: problem.TargetOf(n)}
+		_, userDefined := n.(UserDefined)
+		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Held: held(n), Notifies: notifies(n), UserDefined: userDefined, Target: problem.TargetOf(n)}
 		for _, p := range t.problems(n) {
 			p.On = n
 			node.Problems = append(node.Problems, p.Reason())

@@ -304,6 +304,7 @@ type RunStatusDrawn struct {
 	Y       float64          `json:"y"`
 	Label   string           `json:"label"`
 	Summary string           `json:"summary"`
+	Group   string           `json:"group,omitempty"`
 	Opens   *RunStatusTarget `json:"opens,omitempty"`
 	Edges   []RunStatusEdge  `json:"edges,omitempty"`
 }
@@ -341,10 +342,10 @@ type RunStatusGap struct {
 }
 
 type RunStatusGraph struct {
-	Width    float64               `json:"width"`
-	Height   float64               `json:"height"`
-	IconSize float64               `json:"iconSize"`
-	Legend   []RunStatusLegendKind `json:"legend"`
+	Width    float64                `json:"width"`
+	Height   float64                `json:"height"`
+	IconSize float64                `json:"iconSize"`
+	Legend   []RunStatusLegendGroup `json:"legend"`
 }
 
 type RunStatusGraphKind struct {
@@ -352,23 +353,24 @@ type RunStatusGraphKind struct {
 	Title string `json:"title"`
 }
 
-type RunStatusLegendKind struct {
+type RunStatusLegendGroup struct {
 	RunStatusGraphKind
-	Word  string `json:"word,omitempty"`
+	Word  string `json:"word"`
 	Shown bool   `json:"shown"`
 }
 
 type RunStatusNode struct {
-	Key      string            `json:"key"`
-	Name     string            `json:"name"`
-	Health   string            `json:"health"`
-	Held     bool              `json:"held,omitempty"`
-	Notifies bool              `json:"notifies,omitempty"`
-	Problems []RunStatusReason `json:"problems,omitempty"`
-	Unmet    []string          `json:"unmet,omitempty"`
-	Below    []string          `json:"below,omitempty"`
-	Target   RunStatusTarget   `json:"target"`
-	Drawn    *RunStatusDrawn   `json:"drawn,omitempty"`
+	Key         string            `json:"key"`
+	Name        string            `json:"name"`
+	Health      string            `json:"health"`
+	Held        bool              `json:"held,omitempty"`
+	Notifies    bool              `json:"notifies,omitempty"`
+	Problems    []RunStatusReason `json:"problems,omitempty"`
+	Unmet       []string          `json:"unmet,omitempty"`
+	Below       []string          `json:"below,omitempty"`
+	UserDefined bool              `json:"userDefined,omitempty"`
+	Target      RunStatusTarget   `json:"target"`
+	Drawn       *RunStatusDrawn   `json:"drawn,omitempty"`
 }
 
 type RunStatusPoint struct {
