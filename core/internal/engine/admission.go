@@ -104,22 +104,12 @@ type rated struct {
 	At         time.Time
 	Entry      history.Entry
 	Why        string
-	paused     bool
-	filing
 }
 
-func (c *rated) changed(g *graph) []statustree.Node {
-	out := c.filing.changed(g)
-	if c.paused {
-		out = append(out, automationKept(g, c.Name)...)
-	}
-	return out
-}
-
-func (c *rated) apply(g *graph) error {
+func (c *rated) apply(g *graph) (effect, error) {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
-		return err
+		return effect{}, err
 	}
 	occ := c.Occurrence
 	attempts, started := n.counted(c.At)
@@ -131,19 +121,21 @@ func (c *rated) apply(g *graph) error {
 		}
 		reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", c.Name), "`")
 		n.pausedPastRate.Store(&why)
-		c.paused = true
-		c.file(g, n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
 		c.Why = reason.String()
+		_, did := g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
+		return did.and(changed(n)), nil
 	case c.Waiting:
 		c.Why = fmt.Sprintf("dropped %s: %d runs of it are waiting already", occ.ID(), dispatch.MaxPending)
-		c.file(g, n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
+		_, did := g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
+		return did, nil
 	case c.Rate > 0 && started >= c.Rate:
 		c.Why = fmt.Sprintf("dropped %s: it already ran %d times in the last hour (its rate)", occ.ID(), c.Rate)
-		c.file(g, n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
-	default:
-		c.Entry = c.file(g, n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true})
+		_, did := g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
+		return did, nil
 	}
-	return nil
+	var did effect
+	c.Entry, did = g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true})
+	return did, nil
 }
 
 func (r *automationAction) fresh(a *App, occ occurrence.Actual) (occurrence.Actual, bool) {
@@ -173,14 +165,13 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 	return attempts, started
 }
 
-func (f *filing) file(g *graph, n *automation, occ occurrence.Actual, e history.Entry) history.Entry {
+func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (history.Entry, effect) {
 	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
 	filed, err := n.hook.file(e)
 	if filed.FinishedAt != nil {
 		err = errors.Join(err, n.gapRan(filed.Run))
 	}
-	f.filed(g, n.name, err)
-	return filed
+	return filed, g.filed(n.name, err)
 }
 
 func (a *App) SetEnabled(x Installation, on bool) error {
@@ -188,33 +179,28 @@ func (a *App) SetEnabled(x Installation, on bool) error {
 }
 
 type turnedOn struct {
-	configChange
 	Name string
 	On   bool
 }
 
-func (c *turnedOn) changed(g *graph) []statustree.Node {
-	return append(c.configChange.changed(g), automationKept(g, c.Name)...)
-}
-
-func (c *turnedOn) apply(g *graph) error {
+func (c *turnedOn) apply(g *graph) (effect, error) {
 	a := g.app
 	x, err := a.findInstallation(c.Name)
 	if err != nil {
-		return err
+		return effect{}, err
 	}
-	if err := a.configWritten(func() error { return a.setEnabled(x.Section(), x.Name(), x.Settings(), c.On) }); err != nil {
-		return err
+	wrote, err := g.configWritten(func() error { return a.setEnabled(x.Section(), x.Name(), x.Settings(), c.On) })
+	if err != nil {
+		return wrote, err
 	}
-	return (&pausedPastRate{Name: c.Name}).apply(g)
+	resumed, err := (&pausedPastRate{Name: c.Name}).apply(g)
+	return wrote.and(resumed), err
 }
 
 type pausedPastRate struct {
 	Name string
 	Why  said.Text
 }
-
-func (c *pausedPastRate) changed(g *graph) []statustree.Node { return automationKept(g, c.Name) }
 
 func automationKept(g *graph, name string) []statustree.Node {
 	if n, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok {
@@ -223,21 +209,21 @@ func automationKept(g *graph, name string) []statustree.Node {
 	return nil
 }
 
-func (c *pausedPastRate) apply(g *graph) error {
+func (c *pausedPastRate) apply(g *graph) (effect, error) {
 	o, err := g.owner(c.Name)
 	if err != nil {
-		return err
+		return effect{}, err
 	}
 	n, ok := o.(*automation)
 	if !ok {
-		return nil
+		return effect{}, nil
 	}
 	var why *said.Text
 	if !c.Why.IsZero() {
 		why = &c.Why
 	}
 	n.pausedPastRate.Store(why)
-	return nil
+	return changed(n), nil
 }
 
 func (r *automationAction) Missed(g *graph, d dispatch.Due, late time.Duration) {

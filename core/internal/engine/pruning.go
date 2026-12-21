@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -38,10 +40,11 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 		}
 		err = errors.Join(err, listed)
 	}
-	for _, s := range installed[*Stream](a.graph) {
-		stale, listed := s.seenEvents().Stale(now)
+	seen := a.graph.seenArchives()
+	for _, name := range slices.Sorted(maps.Keys(seen)) {
+		stale, listed := seen[name].Stale(now)
 		if len(stale) > 0 {
-			pruned = append(pruned, &seenDropped{Stream: s.name, IDs: stale})
+			pruned = append(pruned, &seenDropped{Stream: name, IDs: stale})
 		}
 		err = errors.Join(err, listed)
 	}
@@ -72,15 +75,17 @@ func (a *App) catchUpFrom(hook string, now time.Time) time.Time {
 
 type spendDropped struct{ IDs []string }
 
-func (c *spendDropped) apply(g *graph) error { return g.backend().spends().Drop(c.IDs...) }
+func (c *spendDropped) apply(g *graph) (effect, error) {
+	return changed(), g.backend().spends().Drop(c.IDs...)
+}
 
 type runsDropped struct{ Drops map[string][]string }
 
-func (c *runsDropped) apply(g *graph) error {
+func (c *runsDropped) apply(g *graph) (effect, error) {
 	var errs []error
 	for hook, ids := range c.Drops {
 		runs, err := g.app.runsOf(hook)
 		errs = append(errs, err, runs.Drop(ids...))
 	}
-	return errors.Join(errs...)
+	return changed(), errors.Join(errs...)
 }

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -119,11 +118,12 @@ type defined struct {
 	path   string
 }
 
-func (c *defined) apply(g *graph) error {
-	return (&Installed{store: c.x.Store(), name: c.x.Name()}).Define(g.app, c)
+func (c *defined) apply(g *graph) (effect, error) {
+	if err := (&Installed{store: c.x.Store(), name: c.x.Name()}).Define(g.app, c); err != nil {
+		return effect{}, err
+	}
+	return changed(g.top()), nil
 }
-
-func (c *defined) changed(g *graph) []statustree.Node { return []statustree.Node{g.top()} }
 
 func (in *Installed) Define(a *App, c *defined) error {
 	if err := in.unchangedSince(a, c.was); err != nil {

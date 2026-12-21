@@ -131,7 +131,7 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !reflect.DeepEqual(woken, [][]string{{"probe"}, nil}) {
+	if !reflect.DeepEqual(woken, [][]string{{"probe"}}) {
 		t.Fatalf("woken: %q", woken)
 	}
 }

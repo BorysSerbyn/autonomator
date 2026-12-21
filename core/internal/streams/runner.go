@@ -268,7 +268,7 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 
 func (r *Runner) handle(ctx context.Context, stream Stream, evs []occurrence.Observed, cursor *string, err error) {
 	now := time.Now()
-	reading := Read{At: now, Cursor: cursor, Polled: cursor != nil, Worked: cursor != nil, Events: evs, NeverRepeats: stream.NeverRepeats}
+	reading := Read{At: now, Cursor: cursor, Polled: cursor != nil, Worked: cursor != nil, Events: evs}
 	if err != nil {
 		if reading = (Read{At: now, Failed: said.TextOf(err)}); r.State(stream.Name).Failing().String() != reading.Failed.String() {
 			r.Log("stream %s: %v", stream.Name, err)

@@ -6,16 +6,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-var forgetTrust = forgetter{left: "but not its trust", forget: func(g *graph, d deletion) error {
+var forgetTrust = forgetter{left: "but not its trust", forget: func(g *graph, d deletion) (effect, error) {
 	return (&forgotten{Name: d.name}).apply(g)
 }}
 
@@ -110,45 +109,33 @@ type trusted struct {
 	At        time.Time
 }
 
-func (c *trusted) changed(g *graph) []statustree.Node {
-	var out []statustree.Node
-	for name := range c.Approvals {
-		if o, err := g.owner(name); err == nil {
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
-func (c *trusted) apply(g *graph) error {
+func (c *trusted) apply(g *graph) (effect, error) {
 	owners := map[string]UserDefined{}
 	for name := range c.Approvals {
 		o, err := g.owner(name)
 		if err != nil {
-			return err
+			return effect{}, err
 		}
 		owners[name] = o
 	}
+	did := changed()
 	for name, ap := range c.Approvals {
 		owners[name].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		did.nodes = append(did.nodes, owners[name])
 	}
-	return nil
+	return did, nil
 }
 
-type forgotten struct {
-	Name string
-	gone []statustree.Node
-}
+type forgotten struct{ Name string }
 
-func (c *forgotten) changed(*graph) []statustree.Node { return c.gone }
-
-func (c *forgotten) apply(g *graph) error {
+func (c *forgotten) apply(g *graph) (effect, error) {
+	var gone []statustree.Node
 	for _, n := range allKept[UserDefined](g) {
 		if n.Name() == c.Name {
-			c.gone = append(c.gone, n)
+			gone = append(gone, n)
 		}
 	}
-	return g.forget(c.Name)
+	return changed(gone...), g.forget(c.Name)
 }
 
 func untrustedIn(ns []need) []problem.Problem {

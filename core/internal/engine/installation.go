@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -59,7 +58,7 @@ type Store interface {
 	missing(a *App, name string, have []string) error
 	installFix(name string) said.Text
 	inUse(name string, by []DependentFacts) error
-	forget(g *graph, name string) error
+	forget(g *graph, name string) (effect, error)
 	section(a *App, name string) string
 	folder(l Layout) string
 	node(g *graph, name string) UserDefined
@@ -140,8 +139,8 @@ func (a *App) placed(path, what string, at ...*string) error {
 	}
 	return nil
 }
-func (place) inUse(string, []DependentFacts) error { return nil }
-func (place) forget(*graph, string) error          { return nil }
+func (place) inUse(string, []DependentFacts) error  { return nil }
+func (place) forget(*graph, string) (effect, error) { return effect{}, nil }
 func (p place) missing(_ *App, name string, _ []string) error {
 	return said.Errorf("no %s %q", said.NounOf(p.name), name)
 }
@@ -263,7 +262,7 @@ type Deleted struct {
 }
 
 func (a *App) Delete(s Store, name string) (Deleted, error) {
-	c, err := changed(a, &deleted{Store: s.Name(), Name: name})
+	c, err := asApplied(a, &deleted{Store: s.Name(), Name: name})
 	if err != nil {
 		return Deleted{}, err
 	}
@@ -279,7 +278,7 @@ type deleted struct {
 	Left        []string
 }
 
-func (c *deleted) apply(g *graph) error {
+func (c *deleted) apply(g *graph) (effect, error) {
 	a, s := g.app, storeNamed(c.Store)
 	gone := deletion{store: s, name: c.Name, section: s.section(a, c.Name), installations: named(a, s, c.Name)}
 	for _, f := range forgetters {
@@ -287,32 +286,28 @@ func (c *deleted) apply(g *graph) error {
 			continue
 		}
 		if err := f.able(g, gone); err != nil {
-			return err
+			return effect{}, err
 		}
 	}
 	text := s.deleted(a, c.Name)
 	path, touched, err := s.remove(a, c.Name)
 	a.files.Drop(touched...)
 	if err != nil {
-		return err
+		return effect{}, err
 	}
 	c.Done = Deleted{Path: path, Text: text}
+	did := changed(g.top())
 	for _, f := range forgetters {
-		if err := f.forget(g, gone); err != nil {
+		if f.forget == nil {
+			continue
+		}
+		forgot, err := f.forget(g, gone)
+		did = did.and(forgot)
+		if err != nil {
 			c.Left = append(c.Left, fmt.Sprintf("%s: %v", f.left, err))
 		}
 	}
-	return nil
-}
-
-func (c *deleted) changed(g *graph) []statustree.Node {
-	out := []statustree.Node{g.top(), g.keychain()}
-	for _, f := range forgetters {
-		if f.changes != nil {
-			out = append(out, f.changes(g)...)
-		}
-	}
-	return out
+	return did, nil
 }
 
 type deletion struct {
@@ -322,24 +317,23 @@ type deletion struct {
 }
 
 type forgetter struct {
-	left    string
-	able    func(g *graph, d deletion) error
-	forget  func(g *graph, d deletion) error
-	changes func(g *graph) []statustree.Node
+	left   string
+	able   func(g *graph, d deletion) error
+	forget func(g *graph, d deletion) (effect, error)
 }
 
 var forgetters []forgetter
 
 var (
-	forgetSettings = forgetter{left: "but its settings remain", forget: func(g *graph, d deletion) error {
-		return g.app.configWritten(func() error {
+	forgetSettings = forgetter{left: "but its settings remain", forget: func(g *graph, d deletion) (effect, error) {
+		return g.configWritten(func() error {
 			return (settings.Store{Path: g.app.Layout.Config()}).ResetPrefix(settingKey(d.section, d.name, ""))
 		})
 	}}
-	forgetSecrets = forgetter{forget: func(g *graph, d deletion) error {
+	forgetSecrets = forgetter{forget: func(g *graph, d deletion) (effect, error) {
 		return (&secretsDropped{Keys: d.secretKeys()}).apply(g)
 	}}
-	forgetOwn = forgetter{left: "but not all it kept", forget: func(g *graph, d deletion) error {
+	forgetOwn = forgetter{left: "but not all it kept", forget: func(g *graph, d deletion) (effect, error) {
 		return d.store.forget(g, d.name)
 	}}
 )

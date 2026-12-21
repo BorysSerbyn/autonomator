@@ -276,33 +276,30 @@ func (r *automationRun) changed(c *runChanged) {
 }
 
 type runChanged struct {
-	filing
 	Hook, ID           string
 	Backend, SessionID string
 	Produced           *RunResult
 }
 
-func (c *runChanged) apply(g *graph) error {
+func (c *runChanged) apply(g *graph) (effect, error) {
 	n, err := g.automationNamed(c.Hook)
 	if err != nil {
-		return err
+		return effect{}, err
 	}
 	_, stamp, _ := strings.Cut(c.ID, "/")
 	e, err := n.hook.runs.Get(stamp)
 	if errors.Is(err, archive.ErrNone) {
-		return nil
+		return effect{}, nil
 	}
 	if err != nil {
-		c.filed(g, c.Hook, err)
-		return nil
+		return g.filed(c.Hook, err), nil
 	}
 	e.Backend, e.SessionID = cmp.Or(c.Backend, e.Backend), cmp.Or(c.SessionID, e.SessionID)
 	if res := c.Produced; res != nil {
 		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
 	}
 	_, err = n.hook.file(e)
-	c.filed(g, c.Hook, err)
-	return nil
+	return g.filed(c.Hook, err), nil
 }
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
@@ -365,37 +362,33 @@ func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {
 }
 
 type ranEnded struct {
-	filing
 	Entry history.Entry
 	Spend *spend
 }
 
-func (c *ranEnded) apply(g *graph) error {
+func (c *ranEnded) apply(g *graph) (effect, error) {
 	var spent error
 	if c.Spend != nil {
 		_, spent = g.backend().spends().Append(*c.Spend)
 	}
 	n, err := g.automationNamed(c.Entry.Hook)
 	if err != nil {
-		return err
+		return changed(), errors.Join(err, spent)
 	}
 	c.Entry, err = n.hook.file(c.Entry)
-	c.filed(g, c.Entry.Hook, errors.Join(err, spent, n.gapRan(c.Entry.Run)))
-	return nil
+	return g.filed(c.Entry.Hook, errors.Join(err, spent, n.gapRan(c.Entry.Run))), nil
 }
 
 type ranRun struct {
-	filing
 	Name  string
 	Entry history.Entry
 }
 
-func (c *ranRun) apply(g *graph) error {
+func (c *ranRun) apply(g *graph) (effect, error) {
 	h, err := g.hookNamed(c.Name)
 	if err != nil {
-		return err
+		return effect{}, err
 	}
 	c.Entry, err = h.file(c.Entry)
-	c.filed(g, c.Name, err)
-	return nil
+	return g.filed(c.Name, err), nil
 }

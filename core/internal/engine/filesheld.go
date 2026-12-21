@@ -41,40 +41,30 @@ type filesChanged struct {
 	All   bool
 }
 
-func (c *filesChanged) apply(g *graph) error {
+func (c *filesChanged) apply(g *graph) (effect, error) {
 	if c.All {
 		g.app.files.DropAll()
 	} else {
 		g.app.files.Drop(c.Paths...)
 	}
-	return nil
-}
-
-func (c *filesChanged) changed(g *graph) []statustree.Node {
-	out := []statustree.Node{g.top()}
+	did := changed(g.top())
 	for _, n := range installed[UserDefined](g) {
 		in := n.installed()
 		dir := filepath.Join(in.store.folder(g.app.Layout), in.name)
 		if c.All || slices.ContainsFunc(c.Paths, func(p string) bool { return p == dir || strings.HasPrefix(p, dir+string(filepath.Separator)) }) {
-			out = append(out, n)
+			did.nodes = append(did.nodes, n)
 		}
 	}
-	return out
+	return did, nil
 }
 
 func (g *graph) holder() *Controller {
-	return g.controller(holdingFiles, changeTo(&appNode{}), func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
-		h := &holding{}
-		return errors.Join(submit(Changes{Mutations: []Mutation{h}}), h.unread)
+	return g.controller(holdingFiles, changeTo(&appNode{}), func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
+		return []Mutation{&holding{}}, nil
 	})
 }
 
-type holding struct {
-	unread error
-	moved  []statustree.Node
-}
-
-func (h *holding) changed(*graph) []statustree.Node { return h.moved }
+type holding struct{}
 
 type needing interface {
 	needs(a *App) Dependencies
@@ -87,7 +77,7 @@ func (a *App) needs(x Installation) Dependencies {
 	return nil
 }
 
-func (h *holding) apply(g *graph) error {
+func (*holding) apply(g *graph) (effect, error) {
 	was := g.shapes()
 	a := g.app
 	defs, _ := a.definitions()
@@ -111,7 +101,6 @@ func (h *holding) apply(g *graph) error {
 		}
 		names = append(names, named[s]...)
 	}
-	h.unread = errors.Join(errs...)
 	g.mu.Lock()
 	g.installing = map[string]bool{}
 	g.mu.Unlock()
@@ -134,11 +123,11 @@ func (h *holding) apply(g *graph) error {
 	g.mu.Unlock()
 	g.defineAll()
 	g.forgetUnreached(g.reached())
-	h.moved = movedBetween(was, g.shapes())
-	if k := g.keychain(); k.claimed(names) && !slices.Contains(h.moved, statustree.Node(k)) {
-		h.moved = append(h.moved, k)
+	did := changed(movedBetween(was, g.shapes())...)
+	if k := g.keychain(); k.claimed(names) {
+		did.nodes = append(did.nodes, k)
 	}
-	return nil
+	return did, errors.Join(errs...)
 }
 
 type shape struct {

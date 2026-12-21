@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -58,18 +57,11 @@ type pingRead struct {
 	read pingKept
 }
 
-func (r *pingRead) unchanged(*graph) bool {
-	was := r.node.ping.Load()
-	return was != nil && reflect.DeepEqual(*was, r.read)
-}
-
-func (r *pingRead) apply(*graph) error {
-	r.node.ping.Store(&r.read)
-	return nil
-}
-
-func (r *pingRead) changed(g *graph) []statustree.Node {
-	return []statustree.Node{r.node, g.keychain()}
+func (r *pingRead) apply(g *graph) (effect, error) {
+	if was := r.node.ping.Swap(&r.read); was != nil && reflect.DeepEqual(*was, r.read) {
+		return effect{}, nil
+	}
+	return changed(r.node, g.keychain()), nil
 }
 
 func (n *automation) onPings() bool {

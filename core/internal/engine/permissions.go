@@ -166,32 +166,20 @@ type permissionsChecked struct {
 	At    time.Time
 }
 
-func (c *permissionsChecked) changed(g *graph) []statustree.Node {
-	var out []statustree.Node
-	for _, name := range permissions.Names() {
-		out = append(out, g.permission(name))
-	}
-	return out
-}
-
-func (c *permissionsChecked) unchanged(g *graph) bool {
+func (c *permissionsChecked) apply(g *graph) (effect, error) {
+	same := true
+	var checked []statustree.Node
 	for _, name := range permissions.Names() {
 		p := g.permission(name)
-		if p.status() != c.Found[name] {
-			return false
-		}
-		if r := p.request.made.Load(); r != nil && !p.checkedSince(r.at) && !c.At.Before(r.at) {
-			return false
-		}
+		r := p.request.made.Load()
+		same = same && p.status() == c.Found[name] && (r == nil || p.checkedSince(r.at) || c.At.Before(r.at))
+		p.state.Store(&permissionState{c.Found[name], c.At})
+		checked = append(checked, p)
 	}
-	return true
-}
-
-func (c *permissionsChecked) apply(g *graph) error {
-	for _, name := range permissions.Names() {
-		g.permission(name).state.Store(&permissionState{c.Found[name], c.At})
+	if same {
+		return effect{}, nil
 	}
-	return nil
+	return changed(checked...), nil
 }
 
 func (p *Permission) checkedSince(t time.Time) bool {
@@ -218,14 +206,10 @@ type permissionRequested struct {
 	At   time.Time
 }
 
-func (c *permissionRequested) apply(g *graph) error {
+func (c *permissionRequested) apply(g *graph) (effect, error) {
 	p := g.permission(c.Name)
 	p.request.made.Store(&askedFor{at: c.At, was: p.status()})
-	return nil
-}
-
-func (c *permissionRequested) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.permission(c.Name).request}
+	return changed(p.request), nil
 }
 
 func (p *Permission) view(users dependents) PermissionFacts {

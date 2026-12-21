@@ -20,14 +20,13 @@ type StreamState struct {
 }
 
 type Read struct {
-	At           time.Time
-	Started      bool
-	Cursor       *string
-	Polled       bool
-	Worked       bool
-	Failed       said.Text
-	Events       []occurrence.Observed
-	NeverRepeats bool
+	At      time.Time
+	Started bool
+	Cursor  *string
+	Polled  bool
+	Worked  bool
+	Failed  said.Text
+	Events  []occurrence.Observed
 }
 
 func (r Read) To(s *StreamState, seen Seen) (fresh []occurrence.Observed, err error) {
@@ -48,10 +47,7 @@ func (r Read) To(s *StreamState, seen Seen) (fresh []occurrence.Observed, err er
 	if r.Worked {
 		s.Worked()
 	}
-	fresh = r.Events
-	if !r.NeverRepeats {
-		fresh, err = seen.New(r.Events, at)
-	}
+	fresh, err = seen.New(r.Events, at)
 	if len(fresh) > 0 {
 		s.LastEventAt = &at
 		if !r.Polled {

@@ -74,10 +74,7 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 		g.sensor(readingRelease, every(time.Hour), readRelease),
 		g.sensor(readingUpdate, onStream(updateWatch.Stream.Name), readUpdate),
 		g.sensor(rereadingUpdate, every(updateReadEvery), readUpdate),
-		g.controller(pruningHistory, every(time.Hour), func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
-			ms, err := pruneHistory(ctx, g.app, d)
-			return errors.Join(err, submit(Changes{Mutations: ms}))
-		}),
+		g.controller(pruningHistory, every(time.Hour), pruneHistory),
 		g.sensor(readingPings, every(time.Second), readPings),
 	}
 	g.holdComponents(definitions{})

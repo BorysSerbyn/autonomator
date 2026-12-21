@@ -26,8 +26,6 @@ var seenKept = archive.Keep[seenEvent]{Newest: MaxSeen}
 
 type Seen struct{ a *archive.Archive[seenEvent] }
 
-func SeenInMemory() Seen { return Seen{archive.InMemory(seenKept)} }
-
 func OpenSeen(dir string) (Seen, error) {
 	a, err := archive.Open(dir, seenKept)
 	return Seen{a}, err
@@ -44,6 +42,9 @@ func (s Seen) Remember(id string, at time.Time) error {
 }
 
 func (s Seen) New(events []occurrence.Observed, now time.Time) ([]occurrence.Observed, error) {
+	if s.a == nil {
+		return events, nil
+	}
 	var fresh []occurrence.Observed
 	var errs []error
 	for _, e := range events {
@@ -67,9 +68,16 @@ func (s Seen) Stale(now time.Time) ([]string, error) {
 	return ids, err
 }
 
-func (s Seen) Drop(ids ...string) error { return s.a.Drop(ids...) }
+func (s Seen) Drop(ids ...string) error {
+	if s.a == nil {
+		return nil
+	}
+	return s.a.Drop(ids...)
+}
 
 func (s Seen) DropAll() error {
-	ids, err := s.Stale(time.Now().Add(SeenFor + time.Hour))
-	return errors.Join(err, s.Drop(ids...))
+	if s.a == nil {
+		return nil
+	}
+	return s.a.DropAll()
 }

@@ -112,7 +112,7 @@ var stoppedFirst = forgetter{able: func(g *graph, d deletion) error {
 		}
 	}
 	return nil
-}, forget: func(*graph, deletion) error { return nil }}
+}}
 
 func (n *automation) going() string {
 	_, open := n.hook.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil })

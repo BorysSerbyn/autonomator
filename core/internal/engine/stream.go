@@ -125,23 +125,27 @@ type Stream struct {
 	met
 }
 
-func (s *Stream) define(g *graph) {
-	if s.seen.Load() != nil {
+func (s *Stream) define(g *graph) { openSeen(g, s.name, &s.seen) }
+
+func openSeen(g *graph, stream string, seen *atomic.Pointer[streams.Seen]) {
+	if seen.Load() != nil {
 		return
 	}
-	seen, err := streams.OpenSeen(g.app.Layout.Seen(s.name))
+	opened, err := streams.OpenSeen(g.app.Layout.Seen(stream))
 	if err != nil {
-		logf("%s: the events it has seen can't all be read: %v", s.name, err)
+		logf("%s: the events it has seen can't all be read: %v", stream, err)
 	}
-	s.seen.Store(&seen)
+	seen.Store(&opened)
 }
 
-func (s *Stream) seenEvents() streams.Seen {
-	if seen := s.seen.Load(); seen != nil {
-		return *seen
+func seenIn(seen *atomic.Pointer[streams.Seen]) streams.Seen {
+	if s := seen.Load(); s != nil {
+		return *s
 	}
-	return streams.SeenInMemory()
+	return streams.Seen{}
 }
+
+func (s *Stream) seenEvents() streams.Seen { return seenIn(&s.seen) }
 
 func (s *Stream) forgotten() error { return s.seenEvents().DropAll() }
 

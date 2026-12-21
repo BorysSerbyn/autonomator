@@ -72,15 +72,17 @@ type installRecorded struct {
 	Record installs.Record
 }
 
-func (c *installRecorded) apply(g *graph) error { return g.app.installStore().Set(c.Name, c.Record) }
+func (c *installRecorded) apply(g *graph) (effect, error) {
+	return changed(), g.app.installStore().Set(c.Name, c.Record)
+}
 
 type updatesSkipped struct {
 	Hashes map[string]string
 	Was    map[string]installs.Record
 }
 
-func (c *updatesSkipped) apply(g *graph) error {
-	return g.app.installStore().Change(func(cur *installs.File) error {
+func (c *updatesSkipped) apply(g *graph) (effect, error) {
+	return changed(), g.app.installStore().Change(func(cur *installs.File) error {
 		for n, h := range c.Hashes {
 			rec, ok := cur.Installs[n]
 			if !ok {
@@ -95,9 +97,9 @@ func (c *updatesSkipped) apply(g *graph) error {
 
 func (a *App) forgetInstall(name string) error { return a.installStore().Forget(name) }
 
-var forgetInstall = forgetter{forget: func(g *graph, d deletion) error {
+var forgetInstall = forgetter{forget: func(g *graph, d deletion) (effect, error) {
 	_ = g.app.forgetInstall(d.name)
-	return nil
+	return changed(), nil
 }}
 
 func (a *App) installedHash(name string) (string, error) {
@@ -295,8 +297,8 @@ func matchInstalls(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 
 type installsMatched struct{ Records map[string]installs.Record }
 
-func (c *installsMatched) apply(g *graph) error {
-	return g.app.installStore().Change(func(cur *installs.File) error {
+func (c *installsMatched) apply(g *graph) (effect, error) {
+	return changed(), g.app.installStore().Change(func(cur *installs.File) error {
 		for n, rec := range c.Records {
 			if _, ok := cur.Installs[n]; !ok {
 				cur.Installs[n] = rec

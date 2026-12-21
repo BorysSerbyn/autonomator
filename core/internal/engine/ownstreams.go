@@ -19,7 +19,7 @@ func (g *graph) telling(lines streams.Lines) *graph {
 }
 
 func ownStream(name string, lines streams.Lines) streams.Run {
-	return streams.Run{Stream: streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage, NeverRepeats: true, Open: streams.Reading(lines)}}
+	return streams.Run{Stream: streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage, Open: streams.Reading(lines)}}
 }
 
 func watching(paths ...string) streams.Lines {

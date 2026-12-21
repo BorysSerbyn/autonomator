@@ -50,7 +50,7 @@ var forgetDependents = forgetter{able: func(g *graph, d deletion) error {
 		by = g.dependents().on(n)
 	}
 	return d.store.inUse(d.name, by)
-}, forget: func(*graph, deletion) error { return nil }}
+}}
 
 type dependentsAsked struct{ Name string }
 

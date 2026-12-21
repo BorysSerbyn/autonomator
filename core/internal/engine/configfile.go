@@ -5,7 +5,6 @@ import (
 	"os"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -50,9 +49,12 @@ func (a *App) configWritten(write func() error) error {
 	return err
 }
 
-type configChange struct{}
-
-func (configChange) changed(g *graph) []statustree.Node { return []statustree.Node{g.top()} }
+func (g *graph) configWritten(write func() error) (effect, error) {
+	if err := g.app.configWritten(write); err != nil {
+		return effect{}, err
+	}
+	return changed(g.top()), nil
+}
 
 func (a *App) writesConfig(w func() error) error {
 	if a.graph == nil {
@@ -63,6 +65,4 @@ func (a *App) writesConfig(w func() error) error {
 
 type configWrite func() error
 
-func (w configWrite) apply(g *graph) error { return g.app.configWritten(w) }
-
-func (configWrite) changed(g *graph) []statustree.Node { return []statustree.Node{g.top()} }
+func (w configWrite) apply(g *graph) (effect, error) { return g.configWritten(w) }

@@ -116,8 +116,9 @@ func (s *hookStore) node(g *graph, name string) UserDefined {
 	return g.newAutomation(name)
 }
 
-func (s *hookStore) forget(g *graph, name string) error {
-	return errors.Join((&secretsDropped{Keys: []string{pingKey(name)}}).apply(g), g.app.Memories().Forget(name))
+func (s *hookStore) forget(g *graph, name string) (effect, error) {
+	did, err := (&secretsDropped{Keys: []string{pingKey(name)}}).apply(g)
+	return did, errors.Join(err, g.app.Memories().Forget(name))
 }
 
 func (s *hookStore) deleted(a *App, name string) said.Text {
