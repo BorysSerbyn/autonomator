@@ -39,7 +39,6 @@ body {
   margin: 0; font: var(--fs-body)/1.3 var(--font); color: var(--label); background: var(--bg);
   -webkit-font-smoothing: antialiased;
   padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  min-height: 100dvh;
 }
 a { color: inherit; text-decoration: none; }
 main { max-width: 640px; margin: 0 auto; padding: 0 var(--page) 32px; }
@@ -108,7 +107,7 @@ a.row::after { content: ""; flex: none; width: 7px; height: 7px; border: solid v
 .output { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 12px var(--inset); margin: 0; background: var(--card); border-radius: var(--radius); }
 .reason { padding: 12px var(--inset); font-size: var(--fs-sub); }
 
-.signin { min-height: 100dvh; display: grid; place-items: center; padding: calc(env(safe-area-inset-top) + 24px) var(--page) 24px; }
+.signin { min-height: 100svh; display: grid; place-items: center; padding: calc(env(safe-area-inset-top) + 24px) var(--page) 24px; }
 .signin .box { width: 100%; max-width: 360px; text-align: center; }
 .logo { display: block; width: 112px; height: 112px; margin: 0 auto 12px; }
 .signin h1 { font-size: 28px; }
@@ -131,7 +130,7 @@ h1.hero .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-s
 .graph-link svg { width: 34px; height: 34px; padding: 7px; border-radius: 50%; fill: currentColor; background: color-mix(in srgb, var(--blue) 14%, transparent); }
 .graph-link:active svg { background: color-mix(in srgb, var(--blue) 28%, transparent); }
 
-body:has(main.graph-page) { position: fixed; inset: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+body:has(main.graph-page) { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 0; display: flex; flex-direction: column; }
 .graph { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .graph svg.drawing { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
@@ -186,7 +185,7 @@ span.chip { background: transparent; padding-left: 4px; }
 .chip.pending { opacity: .5; }
 a.chip:active { background: var(--fill); }
 
-.graph-problem { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 24px var(--page); text-align: center; }
+.graph-problem { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-auto-rows: max-content; align-content: safe center; justify-items: center; padding: 24px var(--page); text-align: center; }
 .graph-problem .card { width: min(100%, 480px); text-align: left; }
 
 @media (max-width: 370px) {
