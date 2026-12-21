@@ -8,7 +8,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -20,7 +19,7 @@ type stateFile struct {
 }
 
 func (*stateFile) Name() string                { return "state" }
-func (*stateFile) Problems() []problem.Problem { return nil }
+func (*stateFile) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (n *stateFile) Below() []statustree.Node  { return brought(n.saver) }
 func (n *stateFile) components() []hookOwner   { return []hookOwner{n.saver} }
 

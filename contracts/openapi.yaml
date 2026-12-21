@@ -2402,8 +2402,9 @@ components:
       properties:
         busy:
           description: |-
-            Busy is true while one of its entries is running (not counting runs
-            stuck past MaxRunDuration): frontends show activity from it.
+            Busy is true while what was asked about isn't idling: a run of an
+            automation at or below it is going (not stuck past MaxRunDuration) or
+            queued: frontends show activity from it.
           type: boolean
         graph:
           $ref: '#/components/schemas/RunStatusGraph'
@@ -2895,9 +2896,10 @@ components:
           type: string
         held:
           description: |-
-            Held is true while a change in it isn't one to tell: a run of it is
-            going and not stuck, or queued; or the daemon hasn't gathered
-            everything once since it started.
+            Held is true while a change in it isn't one to tell: while it isn't
+            idling (a run of it, or of an automation below it, is going and not
+            stuck, or queued), or the daemon hasn't gathered everything once since it
+            started.
           type: boolean
         key:
           description: |-

@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -22,9 +23,9 @@ func (g *graph) config() *configFile {
 	return n
 }
 
-func (n *configFile) Problems() []problem.Problem {
+func (n *configFile) Verdict() statustree.Verdict {
 	if n.g == nil {
-		return nil
+		return statustree.Verdict{}
 	}
 	a := n.g.app
 	_, err := a.definitions()
@@ -32,9 +33,9 @@ func (n *configFile) Problems() []problem.Problem {
 		_, err = a.settingsRead()
 	}
 	if err != nil {
-		return []problem.Problem{{What: said.T("the config file can't be read: " + err.Error()), Severity: problem.Error}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the config file can't be read: " + err.Error()), Severity: problem.Error}}}
 	}
-	return nil
+	return statustree.Verdict{}
 }
 
 func (n *configFile) Key() string { return n.Name() }

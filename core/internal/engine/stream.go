@@ -267,11 +267,11 @@ func (s *Stream) unusable() *problem.Problem {
 	return nil
 }
 
-func (s *Stream) Problems() []problem.Problem {
+func (s *Stream) Verdict() statustree.Verdict {
 	if p := s.unusable(); p != nil {
-		return []problem.Problem{blocks(s, *p)}
+		return statustree.Verdict{Problems: []problem.Problem{blocks(s, *p)}}
 	}
-	return nil
+	return statustree.Verdict{}
 }
 
 func (s *Stream) Combined(offered []any) []problem.Problem {

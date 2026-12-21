@@ -92,7 +92,7 @@ type Status struct {
 	Setup                   int        "json:\"setup,omitempty\" desc:\"Setup is how many of the problems are setup's (`setup`\\nlists them); none when setup is done.\""
 	PendingAcknowledgements int        `json:"pendingAcknowledgements,omitempty" desc:"PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."`
 	Open                    Target     `json:"open" desc:"Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."`
-	Busy                    bool       `json:"busy" desc:"Busy is true while one of its entries is running (not counting runs\nstuck past MaxRunDuration): frontends show activity from it."`
+	Busy                    bool       `json:"busy" desc:"Busy is true while what was asked about isn't idling: a run of an\nautomation at or below it is going (not stuck past MaxRunDuration) or\nqueued: frontends show activity from it."`
 	Paused                  bool       `json:"paused,omitempty" desc:"Paused is true when what was asked about is paused (a routine or hook,\nby me or past its rate): its none is its pause, not\nthat nothing below it is on."`
 	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words: its worst problem, or (\"All good\") when it has none."`
 	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."`
@@ -159,7 +159,7 @@ type Node struct {
 	Key         string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."`
 	Name        string   `json:"name"`
 	Health      Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up. For a remote's automation, added\nwith detail graph, its entry's."`
-	Held        bool     `json:"held,omitempty" desc:"Held is true while a change in it isn't one to tell: a run of it is\ngoing and not stuck, or queued; or the daemon hasn't gathered\neverything once since it started."`
+	Held        bool     `json:"held,omitempty" desc:"Held is true while a change in it isn't one to tell: while it isn't\nidling (a run of it, or of an automation below it, is going and not\nstuck, or queued), or the daemon hasn't gathered everything once since it\nstarted."`
 	Notifies    bool     `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
 	Problems    []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."`
 	Unmet       []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`

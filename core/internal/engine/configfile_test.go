@@ -22,7 +22,7 @@ func TestAConfigFileThatCantBeReadIsAnErrorOnIt(t *testing.T) {
 		t.Fatalf("%+v", s.Reasons)
 	}
 	writeFile(t, a.Layout.Config(), "settings: {}\n")
-	if err := a.graph.reload(); err != nil || len(a.graph.config().Problems()) > 0 {
-		t.Fatalf("mended, still: %v %+v", err, a.graph.config().Problems())
+	if err := a.graph.reload(); err != nil || len(a.graph.config().Verdict().Problems) > 0 {
+		t.Fatalf("mended, still: %v %+v", err, a.graph.config().Verdict().Problems)
 	}
 }

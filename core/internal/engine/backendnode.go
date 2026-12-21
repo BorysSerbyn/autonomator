@@ -9,6 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -59,7 +60,7 @@ func (b *backendReading) choose() said.Text {
 	return t
 }
 
-func (n *backendNode) Problems() []problem.Problem {
+func (n *backendNode) Verdict() statustree.Verdict {
 	var out []problem.Problem
 	b := n.reading.Load()
 	switch {
@@ -85,7 +86,7 @@ func (n *backendNode) Problems() []problem.Problem {
 	if u != nil && u.Over {
 		out = append(out, problem.Problem{What: said.T("scheduled runs don't start: " + u.Reason), Fix: said.T(u.Fix), Severity: problem.Attention})
 	}
-	return out
+	return statustree.Verdict{Problems: out}
 }
 
 func (n *backendNode) overBudget() string {

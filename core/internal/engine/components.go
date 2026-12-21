@@ -32,8 +32,8 @@ type component struct{ hook *Hook }
 func (c component) Name() string           { return c.hook.Name }
 func (component) Below() []statustree.Node { return nil }
 func (component) Notifies() bool           { return false }
-func (c component) Problems() []problem.Problem {
-	return failedRun(c.hook, c.hook.Name, problem.Attention)
+func (c component) Verdict() statustree.Verdict {
+	return statustree.Verdict{Problems: failedRun(c.hook, c.hook.Name, problem.Attention)}
 }
 func (c component) ownHooks() []*Hook { return []*Hook{c.hook} }
 func (component) belowTheApp()        {}
@@ -57,12 +57,12 @@ type Actuator struct {
 
 func (c *Actuator) Key() string { return "actuator:" + c.Name() }
 
-func (c *Actuator) Problems() []problem.Problem {
+func (c *Actuator) Verdict() statustree.Verdict {
 	out := failedRun(c.hook, c.Name(), problem.Error)
 	for i := range out {
 		out[i].Fix = c.fix
 	}
-	return out
+	return statustree.Verdict{Problems: out}
 }
 func (*Actuator) Notifies() bool { return true }
 func (*Actuator) Flow() Flow     { return actuating }

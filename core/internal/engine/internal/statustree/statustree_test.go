@@ -20,15 +20,19 @@ type node struct {
 
 func (n *node) Name() string                            { return n.key }
 func (n *node) Key() string                             { return "thing:" + n.key }
-func (n *node) Problems() []problem.Problem             { return n.problems }
+func (n *node) Verdict() statustree.Verdict             { return statustree.Verdict{Problems: n.problems} }
 func (n *node) Below() []statustree.Node                { return n.below }
 func (n *node) Shows(*statustree.Tree) runstatus.Status { return n.shows }
 
 type paused struct{ node }
 
-func (*paused) Passes(problem.Problem) bool { return false }
-func (*paused) On() bool                    { return false }
-func (*paused) Held() bool                  { return true }
+func (n *paused) Verdict() statustree.RunVerdict {
+	return statustree.RunVerdict{Verdict: n.node.Verdict(), Off: true, Idling: true}
+}
+
+type running struct{ node }
+
+func (n *running) Verdict() statustree.RunVerdict { return statustree.RunVerdict{Verdict: n.node.Verdict()} }
 
 type quiet struct{ node }
 
@@ -107,7 +111,7 @@ func TestTheStatusOfATree(t *testing.T) {
 	if n := tree.Status(top, runstatus.DetailAll).Nodes[0]; n.Health != runstatus.HealthError || len(n.Problems) != 0 {
 		t.Fatalf("the top's node, with nothing wrong of its own: %+v", n)
 	}
-	if s := tree.Status(digest, runstatus.DetailAll); s.Health != runstatus.HealthNone || !s.Nodes[0].Held || s.Nodes[0].Health != runstatus.HealthNone {
+	if s := tree.Status(digest, runstatus.DetailAll); s.Health != runstatus.HealthNone || !s.Paused || s.Nodes[0].Held || s.Nodes[0].Health != runstatus.HealthNone {
 		t.Fatalf("a paused node: %+v", s)
 	}
 	if n := tree.Status(homelab, runstatus.DetailAll).Nodes[0]; n.Notifies || n.Health != runstatus.HealthError {
@@ -120,12 +124,12 @@ type flipping struct {
 	asked int
 }
 
-func (n *flipping) Problems() []problem.Problem {
+func (n *flipping) Verdict() statustree.Verdict {
 	n.asked++
 	if n.asked%2 == 1 {
-		return []problem.Problem{{What: said.T("it's closed"), Severity: problem.Error, Blocks: true}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("it's closed"), Severity: problem.Error, Blocks: true}}}
 	}
-	return nil
+	return statustree.Verdict{}
 }
 
 func TestAStateChangeMidWalkSaysWhatItRead(t *testing.T) {
@@ -170,7 +174,7 @@ type leaf struct {
 
 func (n *leaf) Name() string                { return n.key }
 func (n *leaf) Key() string                 { return "leaf:" + n.key }
-func (n *leaf) Problems() []problem.Problem { return nil }
+func (n *leaf) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (n *leaf) Below() []statustree.Node    { return n.below }
 
 func TestOnlyWhatShowsRowsIsGreyWhileNoneIsOn(t *testing.T) {
@@ -200,11 +204,12 @@ func TestANameIsWhatShowsRowsBeforeWhatItNeeds(t *testing.T) {
 
 type untrusted struct{ node }
 
-func (*untrusted) Passes(own problem.Problem) bool { return own.Setup }
-func (*untrusted) On() bool                        { return false }
+func (n *untrusted) Verdict() statustree.RunVerdict {
+	return statustree.RunVerdict{Verdict: n.node.Verdict(), Off: true, Idling: true}
+}
 
 func TestEveryReasonIsOneOfItsNodesOwnProblems(t *testing.T) {
-	trust := problem.Problem{What: said.T("notes isn't trusted"), Severity: problem.Error, Setup: true, Opens: runstatus.Target{Hook: "notes", Review: true}}
+	trust := problem.Problem{What: said.T("notes isn't trusted"), Severity: problem.Error, Setup: true, PassesPause: true, Opens: runstatus.Target{Hook: "notes", Review: true}}
 	notes := &untrusted{node{key: "notes", problems: []problem.Problem{wrong("notes failed", problem.Error), trust}}}
 	s := statustree.NewTree(time.Now()).Status(&node{key: "", below: []statustree.Node{notes}}, runstatus.DetailAll)
 	if len(s.Reasons) != 1 || !slices.Contains(s.Nodes[1].Problems, s.Reasons[0]) {
@@ -252,5 +257,19 @@ func TestWhatTwoNodesJudgeIsCombinedByTheWalk(t *testing.T) {
 	}
 	if got := statustree.NewTree(time.Time{}).Offered(tea); !slices.Equal(got, []any{"coffee"}) {
 		t.Fatalf("a node that offers nothing yet isn't handed over: %q", got)
+	}
+}
+
+func TestIdlingIsTrueOnlyWhileANodeAndAllBelowItAre(t *testing.T) {
+	signIn := &leaf{key: "google"}
+	brief := &running{node{key: "brief", below: []statustree.Node{signIn}}}
+	digest := &paused{node{key: "digest", below: []statustree.Node{signIn}}}
+	top := &leaf{key: "", below: []statustree.Node{brief, digest}}
+	tree := statustree.NewTree(time.Now())
+	if s := tree.Status(top, runstatus.DetailAll); !s.Busy || s.Health != runstatus.HealthOK || !s.Nodes[0].Held || !s.Nodes[1].Held || s.Nodes[2].Held || s.Nodes[3].Held {
+		t.Fatalf("one run going: %+v", s)
+	}
+	if s := tree.Status(digest, runstatus.DetailLine); s.Busy {
+		t.Fatalf("beside what runs: %+v", s)
 	}
 }

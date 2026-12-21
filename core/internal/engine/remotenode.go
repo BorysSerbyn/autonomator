@@ -110,7 +110,7 @@ func (n *sshAgent) Key() string               { return n.Name() }
 func (*sshAgent) Target() runstatus.Target    { return runstatus.Target{Action: "show-remotes"} }
 func (*sshAgent) Below() []statustree.Node    { return nil }
 func (*sshAgent) Notifies() bool              { return false }
-func (*sshAgent) Problems() []problem.Problem { return nil }
+func (*sshAgent) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 type agentOffer struct{ missing string }
 
@@ -172,10 +172,10 @@ func (n *remoteNode) Combined(offered []any) []problem.Problem {
 	return []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: fix, Severity: problem.Error}}
 }
 
-func (n *remoteNode) Problems() []problem.Problem {
+func (n *remoteNode) Verdict() statustree.Verdict {
 	f := n.state.Load().followed
 	if n.remote().Down() || f.Status == nil {
-		return nil
+		return statustree.Verdict{}
 	}
 	var out []problem.Problem
 	for _, why := range f.Status.Reasons {
@@ -189,7 +189,7 @@ func (n *remoteNode) Problems() []problem.Problem {
 	if f.Status.Health == runstatus.HealthError && problem.Errors(out) == nil {
 		out = append([]problem.Problem{{What: said.T(n.name + " has a problem"), Severity: problem.Error}}, out...)
 	}
-	return out
+	return statustree.Verdict{Problems: out}
 }
 
 func remoteDown(r runstatus.Remote, why string, now time.Time) said.Text {

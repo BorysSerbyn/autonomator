@@ -148,19 +148,19 @@ func (p *Plugin) edges() []edge {
 
 func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
 
-func (p *Plugin) Problems() []problem.Problem {
+func (p *Plugin) Verdict() statustree.Verdict {
 	if !p.state().installed {
-		return []problem.Problem{{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error, Blocks: true}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error, Blocks: true}}}
 	}
 	r := p.reading()
 	switch {
 	case r == nil:
 	case r.unreachable != "":
-		return []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}}
 	case len(r.broken) > 0:
-		return []problem.Problem{{What: said.T("the plugin " + p.name + "'s tools are broken: " + strings.Join(r.broken, "; ")), Severity: problem.Error}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + "'s tools are broken: " + strings.Join(r.broken, "; ")), Severity: problem.Error}}}
 	}
-	return nil
+	return statustree.Verdict{}
 }
 
 func (*Plugin) called() string             { return "plugin" }
@@ -215,7 +215,7 @@ func (p *Plugin) view(a *App, users dependents) PluginFacts {
 
 func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	c := PluginChecked{PluginFacts: p.view(a, dependents{})}
-	r, own := p.reading(), p.Problems()
+	r, own := p.reading(), p.Verdict().Problems
 	switch {
 	case !p.state().installed:
 		c.Problem = own[0].What

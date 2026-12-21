@@ -30,8 +30,8 @@ func (n *appStream) Name() string           { return n.name }
 func (n *appStream) Key() string            { return streamKey + n.Name() }
 func (*appStream) Below() []statustree.Node { return nil }
 func (*appStream) Notifies() bool           { return false }
-func (n *appStream) Problems() []problem.Problem {
-	return streamFailing(doing(streams.Stream{Name: n.name}), n.reading())
+func (n *appStream) Verdict() statustree.Verdict {
+	return statustree.Verdict{Problems: streamFailing(doing(streams.Stream{Name: n.name}), n.reading())}
 }
 
 func streamFailing(doing string, st streams.StreamState) []problem.Problem {

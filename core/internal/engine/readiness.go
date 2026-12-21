@@ -365,23 +365,19 @@ func (n *automation) Target() runstatus.Target {
 	return t.Aimed("")
 }
 
-func (n *automation) Held() bool {
-	last := n.runs().LastRun
-	return last != nil && (last.Outcome == runstatus.OutcomeQueued || runningNow(last, time.Now()))
-}
-
-func (n *automation) Passes(own problem.Problem) bool {
-	return n.enabled() || !n.pausedByMe() || own.PassesPause || own.Setup && n.trusted.Load() == nil
-}
-
-func (n *automation) On() bool { return n.enabled() }
-
-func (n *automation) Problems() []problem.Problem {
+func (n *automation) Verdict() statustree.RunVerdict {
 	out := n.ownProblems()
 	if e := n.entry(); e.Enabled {
 		out = append(out, n.runProblems(e)...)
 	}
-	return append(out, n.factProblems()...)
+	out = append(out, n.factProblems()...)
+	off := !n.enabled()
+	for i, p := range out {
+		out[i].PassesPause = p.PassesPause || off && (!n.pausedByMe() || p.Setup && n.trusted.Load() == nil)
+	}
+	last := n.runs().LastRun
+	busy := last != nil && (last.Outcome == runstatus.OutcomeQueued || runningNow(last, time.Now()))
+	return statustree.RunVerdict{Verdict: statustree.Verdict{Problems: out}, Off: off, Idling: !busy}
 }
 
 func (n *automation) Combined(offered []any) []problem.Problem {

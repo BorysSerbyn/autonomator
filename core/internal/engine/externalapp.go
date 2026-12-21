@@ -389,12 +389,12 @@ func (e *ExternalApp) unusable() *problem.Problem {
 	return e.review().Problem
 }
 
-func (e *ExternalApp) Problems() []problem.Problem {
+func (e *ExternalApp) Verdict() statustree.Verdict {
 	var out []problem.Problem
 	if unusable := e.unusable(); unusable != nil && (e.g == nil || !e.installedWhenNeeded(e.g.app)) {
 		out = append(out, blocks(e, *unusable))
 	}
-	return out
+	return statustree.Verdict{Problems: out}
 }
 
 type appOffer struct {

@@ -158,7 +158,7 @@
         },
         "busy": {
           "type": "boolean",
-          "description": "Busy is true while one of its entries is running (not counting runs\nstuck past MaxRunDuration): frontends show activity from it."
+          "description": "Busy is true while what was asked about isn't idling: a run of an\nautomation at or below it is going (not stuck past MaxRunDuration) or\nqueued: frontends show activity from it."
         },
         "paused": {
           "type": "boolean",
@@ -623,7 +623,7 @@
         },
         "held": {
           "type": "boolean",
-          "description": "Held is true while a change in it isn't one to tell: a run of it is\ngoing and not stuck, or queued; or the daemon hasn't gathered\neverything once since it started."
+          "description": "Held is true while a change in it isn't one to tell: while it isn't\nidling (a run of it, or of an automation below it, is going and not\nstuck, or queued), or the daemon hasn't gathered everything once since it\nstarted."
         },
         "notifies": {
           "type": "boolean",

@@ -10,16 +10,38 @@ import (
 type Node interface {
 	Key() string
 	Name() string
-	Problems() []problem.Problem
 	Below() []Node
 }
 
-type Passer interface {
-	Passes(own problem.Problem) bool
-	On() bool
+type Verdict struct {
+	Problems []problem.Problem
 }
 
-type Holder interface{ Held() bool }
+type RunVerdict struct {
+	Verdict
+	Off    bool
+	Idling bool
+}
+
+type SteadyNode interface {
+	Node
+	Verdict() Verdict
+}
+
+type RunNode interface {
+	Node
+	Verdict() RunVerdict
+}
+
+func VerdictOf(n Node) RunVerdict {
+	switch n := n.(type) {
+	case RunNode:
+		return n.Verdict()
+	case SteadyNode:
+		return RunVerdict{Verdict: n.Verdict(), Idling: true}
+	}
+	return RunVerdict{Idling: true}
+}
 
 type Notifier interface{ Notifies() bool }
 
@@ -50,34 +72,17 @@ func (t *Tree) walk(heads []Node, visit func(n Node) (below bool)) {
 	down(heads)
 }
 
-func passed(n Node, own []problem.Problem) ([]problem.Problem, bool) {
-	p, ok := n.(Passer)
-	if !ok {
-		return own, true
+func (v RunVerdict) passed() (problems []problem.Problem, below bool) {
+	if !v.Off {
+		return v.Problems, true
 	}
-	return slices.DeleteFunc(slices.Clone(own), func(o problem.Problem) bool { return !p.Passes(o) }), p.On()
-}
-
-func (t *Tree) from(start []Node, headsShowAll bool) []problem.Problem {
-	var out []problem.Problem
-	t.walk(start, func(n Node) bool {
-		ps, below := t.problems(n), true
-		if !headsShowAll || !slices.Contains(start, n) {
-			ps, below = passed(n, ps)
-		}
-		for _, p := range ps {
-			p.On = n
-			out = append(out, p)
-		}
-		return below && problem.Blocking(ps) == nil
-	})
-	return out
+	return slices.DeleteFunc(slices.Clone(v.Problems), func(p problem.Problem) bool { return !p.PassesPause }), false
 }
 
 func (t *Tree) unmet(ns []Node) []problem.Problem {
 	var out []problem.Problem
 	t.walk(ns, func(n Node) bool {
-		p := problem.Blocking(t.problems(n))
+		p := problem.Blocking(t.verdict(n).Problems)
 		if p != nil {
 			p.On = n
 			out = append(out, *p)
