@@ -245,8 +245,6 @@ func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func (s *Stream) Held() bool { return s.paused() }
-
 func (s *Stream) paused() bool {
 	x, p := s.loaded()
 	if p != nil {
@@ -264,17 +262,15 @@ func (s *Stream) unusable() *problem.Problem {
 }
 
 func (s *Stream) Problems() []problem.Problem {
-	name := s.name
-	var out []problem.Problem
-	p := s.unusable()
-	if p == nil && s.paused() {
-		p = &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", name)), Severity: problem.Error}
+	if p := s.unusable(); p != nil {
+		return []problem.Problem{blocks(s, *p)}
 	}
-	if p != nil {
-		out = append(out, blocks(s, *p))
-	}
-	return out
+	return nil
 }
+
+func (s *Stream) Passes(problem.Problem) bool { return s.On() }
+
+func (s *Stream) On() bool { return !s.paused() }
 
 func (s *Stream) Combined(offered []any) []problem.Problem {
 	var out []problem.Problem

@@ -178,6 +178,56 @@ func TestAPausedAutomationIsGreyWithItsProblemsOnIt(t *testing.T) {
 	}
 }
 
+func TestAPausedStreamIsGreyAndWhatHearsItIsRed(t *testing.T) {
+	a := testApp(t)
+	w := addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
+	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
+	setEnabled(t, a, "brief", true)
+	setEnabled(t, a, "digest", true)
+	var red, told []string
+	paused := func(on bool) *runstatus.Status {
+		t.Helper()
+		if err := a.SetEnabled(StreamInstallation(w), !on); err != nil {
+			t.Fatal(err)
+		}
+		s, err := a.graph.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range reporters.Told(s, red) {
+			red, told = slices.DeleteFunc(append(red, n.Problem), func(k string) bool { return k == "" || k == n.Recovered }), append(told, n.Title)
+		}
+		return s
+	}
+	node := func(s *runstatus.Status, key string) runstatus.Node {
+		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key })]
+	}
+
+	s := paused(true)
+	if n := node(s, "stream:cal"); n.Health != runstatus.HealthNone || n.Held || len(n.Problems) != 0 {
+		t.Fatalf("the paused stream: %+v", n)
+	}
+	hook := node(s, "automation:brief")
+	if hook.Health != runstatus.HealthError || problemSaying(hook.Problems, "brief: its stream cal is paused") == nil || hook.Held {
+		t.Fatalf("what hears it: %+v", hook)
+	}
+	if s.Health != runstatus.HealthError || s.Entry("brief").Health != runstatus.HealthError {
+		t.Fatalf("the app and the hook's row: %s, %+v", s.Health, s.Entry("brief"))
+	}
+	if ok(a.graph.automationNamed("brief"))(t).assess().runs() {
+		t.Fatal("a hook on a paused stream can run")
+	}
+
+	s = paused(false)
+	if s.Health != runstatus.HealthOK || node(s, "stream:cal").Health != runstatus.HealthOK || node(s, "automation:brief").Health != runstatus.HealthOK {
+		t.Fatalf("resumed: %+v", s.Nodes)
+	}
+	if want := []string{"brief: its stream cal is paused", "digest: its stream cal is paused", "brief recovered", "digest recovered"}; !slices.Equal(told, want) {
+		t.Fatalf("told %q, want %q", told, want)
+	}
+}
+
 func TestAStuckRunIsToldOnce(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "autonomator.schedule: \"0 9 * * *\"\nautonomator.outcome: {done: Done, nothingToDo: []}\n")

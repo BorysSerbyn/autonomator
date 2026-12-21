@@ -109,34 +109,40 @@ func recall(a *App, d automations.Definition, g runstatus.Gap) (occurrence.Actua
 type streamOffer struct {
 	name   string
 	events streams.Events
+	paused bool
 }
 
 func (s *Stream) Offers() any {
 	if d, p := s.definition(); p == nil {
-		return streamOffer{s.name, d.Events}
+		return streamOffer{s.name, d.Events, s.paused()}
 	}
 	return nil
 }
 
 func (n *automation) triggerProblems(d automations.Definition, offered []any) []problem.Problem {
 	on := d.On
-	if on == nil || on.Type == "" {
+	if on == nil {
 		return nil
 	}
 	declared, known := streams.Events(nil), false
 	if b, ok := builtIn(on.Stream); ok && !slices.ContainsFunc(n.edges(), func(e edge) bool { return e.to.Key() == streamKey+on.Stream }) {
 		declared, known = b.Events, true
 	}
+	var out []problem.Problem
 	for _, o := range offered {
 		if s, ok := o.(streamOffer); ok && s.name == on.Stream {
 			declared, known = s.events, true
+			if s.paused {
+				out = append(out, problem.Problem{What: said.T(d.Name() + ": its stream " + on.Stream + " is paused"),
+					Fix: said.T(said.Cmd("streams", "resume", on.Stream)), Severity: problem.Error, Opens: runstatus.Target{Stream: on.Stream}.Aimed("")})
+			}
 		}
 	}
-	if !known || declared.Prints(on.Type) {
-		return nil
+	if !known || on.Type == "" || declared.Prints(on.Type) {
+		return out
 	}
-	return []problem.Problem{{What: said.T(d.Name() + ": it listens for " + on.Type + ", which its stream " + on.Stream + " doesn't print (it declares " + declaredText(declared) + ")"),
-		Fix: said.T("edit on.type in its file to one of them and `", said.Cmd(Hooks.Name(), "update", d.Name(), "--from", "<file>"), "`"), Severity: problem.Error}}
+	return append(out, problem.Problem{What: said.T(d.Name() + ": it listens for " + on.Type + ", which its stream " + on.Stream + " doesn't print (it declares " + declaredText(declared) + ")"),
+		Fix: said.T("edit on.type in its file to one of them and `", said.Cmd(Hooks.Name(), "update", d.Name(), "--from", "<file>"), "`"), Severity: problem.Error})
 }
 
 func triggerDependencies(a *App, d automations.Definition) Dependencies {

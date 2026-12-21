@@ -3,6 +3,7 @@ package appevents
 import (
 	"encoding/json"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -80,7 +81,7 @@ func Print(w io.Writer, cursor string, now time.Time, hear func(func(Heard) erro
 
 type health struct {
 	told  runstatus.Health
-	nodes map[string]runstatus.Health
+	nodes map[string][]runstatus.Reason
 }
 
 func (h *health) changed(st *runstatus.Status) bool {
@@ -89,15 +90,15 @@ func (h *health) changed(st *runstatus.Status) bool {
 	}
 	if h.nodes != nil && st.Health != h.told {
 		for _, n := range st.Nodes {
-			if n.Held && h.nodes[n.Key] != n.Health {
+			if n.Held && !slices.Equal(h.nodes[n.Key], n.Problems) {
 				return false
 			}
 		}
 	}
 	changed := h.nodes != nil && st.Health != h.told
-	h.told, h.nodes = st.Health, map[string]runstatus.Health{}
+	h.told, h.nodes = st.Health, map[string][]runstatus.Reason{}
 	for _, n := range st.Nodes {
-		h.nodes[n.Key] = n.Health
+		h.nodes[n.Key] = n.Problems
 	}
 	return changed
 }

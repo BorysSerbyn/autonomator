@@ -456,11 +456,11 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: the worst of the problems of its own it passes\nup (and its runs', for an automation), not counting what's below it; for a\nremote's automation, added with detail graph, its entry's, which counts\nwhat it needs."
+          "description": "Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up. For a remote's automation, added\nwith detail graph, its entry's."
         },
         "held": {
           "type": "boolean",
-          "description": "Held is true while a change in it isn't one to tell: a run of it is\ngoing and not stuck, or queued; it's a stream I paused; or the daemon\nhasn't gathered everything once since it started."
+          "description": "Held is true while a change in it isn't one to tell: a run of it is\ngoing and not stuck, or queued; or the daemon hasn't gathered\neverything once since it started."
         },
         "notifies": {
           "type": "boolean",
@@ -886,7 +886,7 @@
         "attention",
         "none"
       ],
-      "description": "Health is the app's verdict: the worst of its own problems, the\nautomations that are on (or the app paused past their rate) and the remotes (error, or attention while\nnothing is wrong but something waits for me: a notification to\nacknowledge, gaps to catch up); ok while what runs is on and fine;\nnone while none is on."
+      "description": "Health is the status of what was asked about, the app unless a head\nis named: the worst of what it passes up, itself and below. For the app,\nits own problems, the automations that are on (or the app paused past\ntheir rate) and the remotes (error, or attention while nothing is wrong\nbut something waits for me: a notification to acknowledge, gaps to catch\nup); ok while it's on and fine; none while it's off: nothing is on, or\nthe head is paused."
     },
     "setup": {
       "type": "integer",
@@ -920,7 +920,7 @@
         "$ref": "#/$defs/RunStatusReason"
       },
       "type": "array",
-      "description": "Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."
+      "description": "Reasons are the problems of what was asked about and those the nodes\nbelow it pass up, each once however many things it holds up, in words\nfor frontends to show as they are. They are what makes health error or\nattention, but for a head that's paused, which passes them up only in\npart: its health is its status, and its reasons still say its branch."
     },
     "remotes": {
       "items": {
@@ -933,7 +933,7 @@
         "$ref": "#/$defs/RunStatusNode"
       },
       "type": "array",
-      "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose group isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies, Unmet or UserDefined (a file on the remote defines them)."
+      "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its status, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose group isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies, Unmet or UserDefined (a file on the remote defines them)."
     },
     "updated": {
       "$ref": "#/$defs/RunStatusUpdated",
