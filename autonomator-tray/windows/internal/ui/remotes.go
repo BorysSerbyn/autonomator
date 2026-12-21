@@ -17,10 +17,9 @@ type remotes struct {
 	redraw  func()
 	confirm func(title, message, action string, yes func())
 
-	list         []contract.RunStatusRemote
-	problem      string
-	agentProblem string
-	checking     bool
+	list     []contract.RunStatusRemote
+	problem  string
+	checking bool
 
 	name, destination, command string
 	adding                     bool
@@ -47,7 +46,7 @@ func (r *remotes) check() {
 	r.async(func() func() {
 		out, err := r.cli.RemotesCheck("")
 		return func() {
-			r.checking, r.problem, r.agentProblem = false, errText(err), out.AgentProblem
+			r.checking, r.problem = false, errText(err)
 			if err == nil {
 				r.list = out.Remotes
 			}
@@ -109,10 +108,8 @@ func (r *remotes) view() fyne.CanvasObject {
 	for _, rm := range r.list {
 		objects = append(objects, divider(), r.row(rm))
 	}
-	for _, p := range []string{r.agentProblem, r.problem} {
-		if p != "" {
-			objects = append(objects, padded(0, 0, rowInset, rowInset, errorRow(p)))
-		}
+	if r.problem != "" {
+		objects = append(objects, padded(0, 0, rowInset, rowInset, errorRow(r.problem)))
 	}
 	objects = append(objects, divider(), r.form())
 	if a := r.added; a != nil {

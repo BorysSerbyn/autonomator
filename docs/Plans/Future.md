@@ -19,5 +19,4 @@ Planned in [[Plans/MCP Server|The MCP server]]: one process for every session, a
 Found by the pressure test; each behaves the same as before the problems plan:
 - **A restart with runs still queued** records each as missed and notifies, then "recovered" a minute later: about 60 notifications for 30 queued runs.
 - **A hook flooded past its rate** flaps "missed / recovered / missed" within a second.
-- **A remote that can't be reached** ("No route to host") gets a fix that starts with `SSH_AUTH_SOCK`.
 - **An upgrade leaves `*.json.lock` files behind.**

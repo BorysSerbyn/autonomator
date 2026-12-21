@@ -104,9 +104,6 @@ func newRemotesCmd() *cobra.Command {
 				err = writeJSON(cmd.OutOrStdout(), out)
 			} else {
 				printRemotes(cmd.OutOrStdout(), out.Remotes)
-				if out.AgentProblem != "" {
-					fmt.Fprintln(cmd.OutOrStdout(), "Note:", out.AgentProblem)
-				}
 			}
 			if err != nil {
 				return err

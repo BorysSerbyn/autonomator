@@ -2152,10 +2152,8 @@ components:
       type: object
     RemotesCheck:
       additionalProperties: false
-      description: RemotesCheck is each remote as it answered now, and what keeps the daemon's ssh from the SSH agent.
+      description: RemotesCheck is each remote as it answered now.
       properties:
-        agentProblem:
-          type: string
         remotes:
           items:
             $ref: '#/components/schemas/RunStatusRemote'
