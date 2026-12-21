@@ -4,10 +4,9 @@ import SwiftUI
 
 @MainActor
 final class RoutinesModel: ObservableObject {
-    @Published var routines: [HookView] = []
+    @Published var routines: [HookView]?
     @Published var streams: [StreamView] = []
     @Published var status: RunStatus?
-    @Published var loadError: String?
     @Published var streamsError: String?
     @Published var loaded = false
     @Published var words: [String: Components.Schemas.Section] = [:]
@@ -25,9 +24,9 @@ final class RoutinesModel: ObservableObject {
 
     private func makeTurnOn(_ name: String) {
         let made = TurnOn(name: name, cli: cli) { $0.automationsShow(name) }
-        made.view = { [weak self] in self?.routines.first { $0.name == name } }
+        made.view = { [weak self] in self?.routines?.first { $0.name == name } }
         made.reviewElsewhere = { [weak self] in
-            guard let self, let view = self.routines.first(where: { $0.name == name }) else { return }
+            guard let self, let view = self.routines?.first(where: { $0.name == name }) else { return }
             self.review(view.destination)
         }
         made.turnedOn = { [weak self] in await self?.read() }
@@ -42,18 +41,12 @@ final class RoutinesModel: ObservableObject {
     private func read() async {
         generation += 1
         let mine = generation
-        async let routines = cli.background { $0.automationsList() }
         async let sections = cli.background { $0.paths().map(\.sections) }
         async let streams = cli.background { $0.streamsList() }
-        let (r, s, w) = await (routines, streams, sections)
+        let (s, w) = await (streams, sections)
         guard mine == generation else { return }
         if case .success(let list) = w {
             words = Dictionary(list.map { ($0.name.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
-        }
-        switch r {
-        case .success(let list): listed(list)
-        case .failure(let failure):
-            loadError = failure.message
         }
         switch s {
         case .success(let list):
@@ -67,7 +60,6 @@ final class RoutinesModel: ObservableObject {
 
     private func listed(_ list: [HookView]) {
         routines = list
-        loadError = nil
         for routine in list where routine.can("turn-on") && turnOns[routine.name] == nil {
             makeTurnOn(routine.name)
         }
@@ -103,7 +95,7 @@ struct RoutinesListView: View {
                         title: "Couldn't turn on \(turnOn.name): \(turnOn.error ?? "")", message: nil,
                         systemImage: "xmark.octagon.fill", tint: .red)
                 }
-                if !model.loaded && model.loadError == nil {
+                if !model.loaded || model.routines == nil {
                     Loading()
                 }
                 routines
@@ -125,20 +117,16 @@ struct RoutinesListView: View {
     }
 
     @ViewBuilder private var routines: some View {
-        if let error = model.loadError {
-            Banner(
-                title: words?.errorTitle ?? "", message: error,
-                systemImage: "xmark.octagon.fill", tint: .red)
-        } else {
-            let sections = RemoteSection.grouped(model.routines)
-            if model.loaded && sections[0].rows.isEmpty {
+        if let routines = model.routines {
+            let sections = RemoteSection.grouped(routines, in: model.status)
+            if sections[0].rows.isEmpty {
                 SettingsCard {
                     Text(words?.empty ?? "")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(24)
                 }
-            } else if !sections[0].rows.isEmpty {
+            } else {
                 RowsCard(rows: sections[0].rows, row: row)
             }
             RemoteSectionsView(sections: Array(sections.dropFirst()), status: model.status, row: row)
@@ -160,7 +148,7 @@ struct RoutinesListView: View {
                 title: streamWords?.errorTitle ?? "", message: error,
                 systemImage: "xmark.octagon.fill", tint: .red)
         } else {
-            let sections = RemoteSection.grouped(model.streams)
+            let sections = RemoteSection.grouped(model.streams, in: model.status)
             if model.loaded && sections[0].rows.isEmpty {
                 SettingsCard {
                     Text(streamWords?.empty ?? "").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)

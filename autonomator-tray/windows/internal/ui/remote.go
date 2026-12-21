@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -19,9 +20,13 @@ type section[T any] struct {
 	rows   []T
 }
 
-func sections[T any](rows []T, remoteOf func(T) string) []section[T] {
+func sections[T any](rows []T, remoteOf func(T) string, s *contract.RunStatus) []section[T] {
 	out := []section[T]{{}}
 	index := map[string]int{"": 0}
+	for _, remote := range cli.Remotes(s) {
+		index[remote] = len(out)
+		out = append(out, section[T]{remote: remote})
+	}
 	for _, row := range rows {
 		remote := remoteOf(row)
 		i, ok := index[remote]
@@ -32,12 +37,12 @@ func sections[T any](rows []T, remoteOf func(T) string) []section[T] {
 		}
 		out[i].rows = append(out[i].rows, row)
 	}
-	return out
+	return append(out[:1], slices.DeleteFunc(out[1:], func(sec section[T]) bool { return len(sec.rows) == 0 })...)
 }
 
 func grouped[T any](rows []T, remoteOf func(T) string, s *contract.RunStatus, empty string,
 	row func(T) fyne.CanvasObject, gap func() fyne.CanvasObject) []fyne.CanvasObject {
-	all := sections(rows, remoteOf)
+	all := sections(rows, remoteOf, s)
 	out := []fyne.CanvasObject{rowsCard(all[0].rows, empty, row, gap)}
 	for _, sec := range all[1:] {
 		out = append(out, remoteHeader(s, sec.remote), rowsCard(sec.rows, "", row, gap))

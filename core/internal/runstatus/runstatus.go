@@ -151,7 +151,7 @@ type NodeStatus struct {
 type Node struct {
 	Key           string     `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."`
 	Name          string     `json:"name"`
-	Status        NodeStatus `json:"status,omitzero" desc:"Status is its verdict combined with the statuses below it."`
+	Status        NodeStatus `json:"status" desc:"Status is its verdict combined with the statuses below it."`
 	Summary       string     `json:"summary,omitempty" desc:"Summary says its status in a few words, for frontends to show as is:\nthe worst problem at or below it of its colour, else what it says of\nitself (an automation's next run, \"Waiting for events\"), else that it's\nfine, paused or has nothing on."`
 	Says          said.Text  `json:"says,omitzero" desc:"Says is what it says of itself while nothing's wrong, as a value, when\nthe core gave it one; frontends read Summary."`
 	ProblemsBelow []Reason   `json:"problemsBelow,omitempty" desc:"ProblemsBelow are the problems that reach it from the nodes below it,\neach naming its node, with detail all: with its own, what makes its\nhealth."`

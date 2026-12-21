@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -96,4 +97,17 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 	s.refresh()
 	test.Tap(button(t, s.Content(), "Remove…"))
 	f.mustHaveRun(t, "remotes remove -- homelab")
+}
+
+func TestTheSectionsOfRemotesKeepTheStatussOrderAsRowsMove(t *testing.T) {
+	st := &contract.RunStatus{Nodes: []contract.RunStatusNode{{Key: "core", Below: []string{"automation:brief", "remote:attic", "remote:homelab", "remote:nas"}}}}
+	for _, rows := range [][]string{{"homelab", "", "attic"}, {"attic", "homelab", ""}} {
+		var got []string
+		for _, sec := range sections(rows, func(remote string) string { return remote }, st) {
+			got = append(got, sec.remote)
+		}
+		if !slices.Equal(got, []string{"", "attic", "homelab"}) {
+			t.Errorf("%q in sections %q", rows, got)
+		}
+	}
 }

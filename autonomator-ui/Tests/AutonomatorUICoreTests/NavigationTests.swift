@@ -82,18 +82,17 @@ import Testing
     #expect(nav.shown == .automations)
 }
 
-@Test func theSidebarCountsTheSetupStepsThatReachTheApp() throws {
+@Test func theSectionsOfRemotesKeepTheStatussOrderAsRowsMove() throws {
     let status = try RunStatus.decode(
         Data(
             """
             {"schemaVersion":5,"updatedAt":"2026-11-18T09:30:00Z",
-             "nodes":[{"key":"core","name":"","status":{"health":"error","idling":true},"target":{"action":"show-app"},
-                       "problemsBelow":[{"action":"show-setup","text":"sign in to google","health":"error","setup":true},
-                                        {"action":"show-run","routine":"standup","text":"standup isn't trusted","health":"error","setup":true},
-                                        {"action":"show-run","routine":"standup","text":"standup failed","health":"error"}]}]}
+             "nodes":[{"key":"core","name":"","status":{"health":"ok","idling":true},"target":{"action":"show-app"},
+                       "below":["automation:brief","remote:attic","remote:homelab","remote:nas"]}]}
             """.utf8))
-    #expect(SidebarSection.setup.badge(for: status) == "2 to do")
-    #expect(SidebarSection.notifications.badge(for: status) == nil)
-    #expect(SidebarSection.automations.badge(for: status) == nil)
-    #expect(SidebarSection.setup.badge(for: nil) == nil)
+    struct Row: RemoteRow { let remote: String? }
+    for remotes in [["homelab", nil, "attic"], ["attic", "homelab", nil]] {
+        let sections = RemoteSection.grouped(remotes.map { Row(remote: $0) }, in: status)
+        #expect(sections.map(\.remote) == [nil, "attic", "homelab"])
+    }
 }

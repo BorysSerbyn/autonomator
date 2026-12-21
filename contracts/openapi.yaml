@@ -2731,6 +2731,7 @@ components:
       required:
         - key
         - name
+        - status
         - target
       type: object
     RunStatusNodeStatus:
@@ -3428,6 +3429,11 @@ components:
       additionalProperties: false
       description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps).'
       properties:
+        badge:
+          description: |-
+            Badge says how many are left in a word or two ("2 to do"), for a frontend
+            to show beside its setup; absent with none.
+          type: string
         open:
           $ref: '#/components/schemas/RunStatusTarget'
           description: |-

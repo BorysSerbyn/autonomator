@@ -20,6 +20,9 @@ extension RunStatus {
 
     public var head: StatusNode? { nodes.first }
 
+    public var remotes: [String] {
+        (head?.below ?? []).filter { $0.hasPrefix("remote:") }.map { String($0.dropFirst("remote:".count)) }
+    }
     public var reaching: [RunStatusReason] { (head?.problems ?? []) + (head?.problemsBelow ?? []) }
 
     public func summary(of key: String) -> String? { nodes.first { $0.key == key }?.summary }
@@ -39,7 +42,7 @@ extension RunStatus {
 
     public static func pulsing(for status: RunStatus?, now: Date = Date()) -> Bool {
         guard let status, responding(status, now: now) else { return false }
-        return status.head?.status?.idling == false
+        return status.head?.status.idling == false
     }
 
     public static func responding(_ status: RunStatus?, now: Date = Date()) -> Bool {
@@ -49,7 +52,7 @@ extension RunStatus {
 
     public static func light(for status: RunStatus?, now: Date = Date()) -> Light {
         guard let status, responding(status, now: now) else { return .red }
-        return Light(health: status.head?.status?.health.rawValue)
+        return Light(health: status.head?.status.health.rawValue)
     }
 }
 

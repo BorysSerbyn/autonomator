@@ -352,7 +352,7 @@ type RunStatusLegendGroup struct {
 type RunStatusNode struct {
 	Key           string              `json:"key"`
 	Name          string              `json:"name"`
-	Status        RunStatusNodeStatus `json:"status,omitzero"`
+	Status        RunStatusNodeStatus `json:"status"`
 	Summary       string              `json:"summary,omitempty"`
 	Says          Said                `json:"says,omitzero"`
 	ProblemsBelow []RunStatusReason   `json:"problemsBelow,omitempty"`

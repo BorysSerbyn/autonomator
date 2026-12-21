@@ -9,7 +9,7 @@ import Testing
         .appending(path: "../../../contracts/examples/run-status.json")
     let status = try RunStatus.decode(Data(contentsOf: url))
     #expect(status.schemaVersion == RunStatus.supportedSchemaVersion)
-    #expect(status.head?.status?.health == .error)
+    #expect(status.head?.status.health == .error)
     #expect(status.validUntil != nil)
 }
 
@@ -21,7 +21,7 @@ import Testing
                   {"key":"automation:standup","name":"standup","status":{"health":"ok","idling":true},"summary":"Next: tomorrow 09:20","target":{"action":"show-run","routine":"standup"}}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
-    #expect(status.head?.status?.health == .ok)
+    #expect(status.head?.status.health == .ok)
     #expect(status.validUntil == CoreJSON.parseDate("2026-11-18T16:29:03.713458Z"))
     #expect(status.summary(of: "automation:standup") == "Next: tomorrow 09:20")
 }
@@ -147,7 +147,7 @@ import Testing
     var buffer = Data((one + "\n" + one.prefix(20)).utf8)
     let lines = Following.lines(from: &buffer)
     #expect(lines.count == 1)
-    #expect(RunStatus.read(lines[0])?.head?.status?.health == .ok)
+    #expect(RunStatus.read(lines[0])?.head?.status.health == .ok)
     buffer.append(Data((one.dropFirst(20) + "\n").utf8))
     #expect(Following.lines(from: &buffer).count == 1)
     #expect(buffer.isEmpty)

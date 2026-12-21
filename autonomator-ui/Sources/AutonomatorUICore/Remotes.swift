@@ -40,8 +40,9 @@ public struct RemoteSection<Row: RemoteRow> {
     public let remote: String?
     public var rows: [Row]
 
-    public static func grouped(_ rows: [Row]) -> [RemoteSection] {
+    public static func grouped(_ rows: [Row], in status: RunStatus?) -> [RemoteSection] {
         var sections = [RemoteSection(remote: nil, rows: [])]
+        sections += (status?.remotes ?? []).map { RemoteSection(remote: $0, rows: []) }
         for row in rows {
             let remote = row.isRemote ? row.remote : nil
             if let index = sections.firstIndex(where: { $0.remote == remote }) {
@@ -50,7 +51,7 @@ public struct RemoteSection<Row: RemoteRow> {
                 sections.append(RemoteSection(remote: remote, rows: [row]))
             }
         }
-        return sections
+        return sections.filter { $0.remote == nil || !$0.rows.isEmpty }
     }
 
     public func text(_ status: RunStatus?) -> String {

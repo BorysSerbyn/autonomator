@@ -31,7 +31,7 @@ func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\necho '{}'\n", log)
+	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; *) echo '{}' ;; esac\n", log)
 	path := filepath.Join(dir, "acme-auto")
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -211,11 +211,16 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 }
 
 func TestTheSidebarSaysWhatWaits(t *testing.T) {
-	s, _, _ := newShell(t)
+	s, _, ran := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
-	s.Update(&contract.RunStatus{Nodes: []contract.RunStatusNode{{Key: "core", Status: contract.RunStatusNodeStatus{Health: "error"},
-		Problems:      []contract.RunStatusReason{{Text: "the backend isn't chosen", Health: "error", Setup: true}},
-		ProblemsBelow: []contract.RunStatusReason{{Text: "standup failed", Health: "error"}, {Text: "digest isn't trusted", Health: "error", Setup: true}}}}})
+	st := contract.RunStatus{Nodes: []contract.RunStatusNode{{Key: "core", Status: contract.RunStatusNodeStatus{Health: "error"},
+		ProblemsBelow: []contract.RunStatusReason{{Text: "digest isn't trusted", Health: "error", Setup: true}}}}}
+	s.Update(&st)
+	beat := st
+	s.Update(&beat)
+	if asked := slices.DeleteFunc(ran(), func(c string) bool { return c != "setup --json" }); len(asked) != 1 {
+		t.Errorf("asked for setup %d times while what reaches the app stayed the same", len(asked))
+	}
 	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true, Badge: "New"})
 	got := texts(s.sidebar)
 	for _, want := range []string{"2 to do", "New"} {

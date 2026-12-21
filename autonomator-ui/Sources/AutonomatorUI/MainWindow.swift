@@ -12,6 +12,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     @Published private(set) var nav = NavigationState()
     @Published private(set) var status: RunStatus?
+    @Published private(set) var setupBadge: String?
+    private var readingSetupBadge: Task<Void, Never>?
     private var rows: [HookView]?
 
     private var automationsModel: RoutinesModel?
@@ -196,8 +198,18 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
     }
 
+    private func readSetupBadge() {
+        readingSetupBadge?.cancel()
+        readingSetupBadge = Task {
+            guard case .success(let setup) = await cli.background({ $0.setup() }), !Task.isCancelled else { return }
+            setupBadge = setup.badge
+        }
+    }
+
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
+        let changed = self.status?.reaching != status?.reaching
         self.status = status
+        if changed && window != nil { readSetupBadge() }
         self.rows = rows
         automationsModel?.update(status, rows)
         for model in routineModels.values { model.update(rows) }
@@ -217,6 +229,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         window.delegate = self
         self.window = window
         watchMouse()
+        readSetupBadge()
     }
 
     private func watchMouse() {
@@ -334,8 +347,11 @@ struct MainView: View {
     }
 
     private func badge(_ section: SidebarSection) -> String? {
-        guard section == .updates else { return section.badge(for: main.status) }
-        return updates.status?.badge
+        switch section {
+        case .setup: main.setupBadge
+        case .updates: updates.status?.badge
+        default: nil
+        }
     }
 
     private var bar: some View {

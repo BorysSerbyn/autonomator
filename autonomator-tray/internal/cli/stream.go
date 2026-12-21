@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
@@ -85,6 +86,18 @@ func Head(s *contract.RunStatus) contract.RunStatusNode { return s.Nodes[0] }
 func Reaching(s *contract.RunStatus) []contract.RunStatusReason {
 	h := Head(s)
 	return append(append([]contract.RunStatusReason{}, h.Problems...), h.ProblemsBelow...)
+}
+
+func Remotes(s *contract.RunStatus) []string {
+	var out []string
+	if s != nil {
+		for _, key := range Head(s).Below {
+			if remote, ok := strings.CutPrefix(key, "remote:"); ok {
+				out = append(out, remote)
+			}
+		}
+	}
+	return out
 }
 
 func NodeSummary(s *contract.RunStatus, key string) string {
