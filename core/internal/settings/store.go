@@ -37,37 +37,13 @@ func (s Store) all() []Setting { return append(append([]Setting{}, Registry...),
 func (s Store) lookup(key string) (Setting, bool) { return lookupIn(s.all(), key) }
 
 func (s Store) List() ([]State, error) {
-	values, err := s.read()
+	v, err := s.Values()
 	defs := s.all()
 	out := make([]State, 0, len(defs))
 	for _, def := range defs {
-		st := State{Setting: def, Value: def.Default, IsDefault: true, DefaultText: def.Text(def.Default)}
-		if raw, ok := values[def.Key]; ok {
-			if v, bad := def.Normalize(raw); bad != nil {
-				err = errors.Join(err, fmt.Errorf("config %s: %w", s.Path, bad))
-			} else {
-				st.Value, st.IsDefault = v, false
-			}
-		}
-		st.ValueText = def.Text(st.Value)
-		out = append(out, st)
+		out = append(out, v.state(def))
 	}
-	markInactive(out)
 	return out, err
-}
-
-func markInactive(states []State) {
-	backend := ""
-	for _, st := range states {
-		if st.Key == "llm.backend" {
-			backend, _ = st.Value.(string)
-		}
-	}
-	for i, st := range states {
-		if st.Backend != "" && st.Backend != backend {
-			states[i].Inactive = "only used with llm.backend " + st.Backend
-		}
-	}
 }
 
 func (s Store) RawKeys() ([]string, error) {

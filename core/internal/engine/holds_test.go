@@ -371,7 +371,7 @@ func keepAppOpen(a *App, name string) {
 		}
 	}
 	read()
-	_, _ = a.graph.runOwn(context.Background(), e.keeper, e.keeper.hook, dispatch.Due{})
+	_ = a.graph.runOwn(context.Background(), e.keeper, e.keeper.hook, dispatch.Due{})
 	read()
 }
 

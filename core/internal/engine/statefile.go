@@ -74,7 +74,7 @@ func (c *stateCopy) keep(g *graph, d dispatch.Due) error {
 
 func (g *graph) savedAtStop() {
 	h := g.stateFile().saver.hook
-	if _, err := g.runOwn(context.Background(), g.stateFile().saver, h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())}); err != nil {
+	if err := g.runOwn(context.Background(), g.stateFile().saver, h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())}); err != nil {
 		logf("%s: %v", h.Name, err)
 	}
 }
