@@ -211,7 +211,7 @@ func declared(list []pluginapi.Dependency, needed func(tools []string) bool) Dep
 	return ds
 }
 
-func pluginDependencies(a *App, r prompts.Prompt) Dependencies {
+func promptDependencies(a *App, r prompts.Prompt) Dependencies {
 	var ds Dependencies
 	for _, s := range r.Servers {
 		ds.Add(&Plugin{name: s}, false)
@@ -219,6 +219,9 @@ func pluginDependencies(a *App, r prompts.Prompt) Dependencies {
 		ds = append(ds, declared(found.Dependencies, func(tools []string) bool {
 			return slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(r.Tools, t) })
 		})...)
+	}
+	if slices.Contains(r.Tools, NotifyTool) {
+		ds.Add(&Permission{id: notificationsPermission}, false)
 	}
 	return ds
 }

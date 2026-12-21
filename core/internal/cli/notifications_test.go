@@ -2,14 +2,18 @@ package cli
 
 import (
 	"context"
+	"io"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -140,4 +144,67 @@ func names[T any](rows []T, name func(T) string) []string {
 		out = append(out, name(r))
 	}
 	return out
+}
+
+type notifyingBackend struct{ calls []map[string]any }
+
+func (notifyingBackend) Name() string { return "fake" }
+
+func (b notifyingBackend) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
+	var told []string
+	for _, tool := range j.Tools {
+		if tool.Name == engine.NotifyTool {
+			for _, args := range b.calls {
+				res, err := tool.Call(ctx, args)
+				if err != nil {
+					return nil, err
+				}
+				told = append(told, res.Content[0].(*sdk.TextContent).Text)
+			}
+		}
+	}
+	for _, tool := range j.Tools {
+		if tool.Name == llm.OutcomeTool {
+			_, _ = tool.Call(ctx, map[string]any{"outcome": "done", "reason": strings.Join(told, " | ")})
+		}
+	}
+	return &llm.Output{Text: "ok"}, nil
+}
+
+func TestAPromptNotifiesMeWithTheAppsOwnTool(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	enginetest.UseBackend(t, notifyingBackend{calls: []map[string]any{
+		{"title": "x", "url": "file:///etc/passwd"},
+		{"title": "Ana asked for the report", "body": "in #team", "acknowledge": true},
+	}})
+	enginetest.Daemon(t, cfg)
+	mustCLI(t, cfg, "routines", "create", "tell", "--source", "---\nautonomator.outcome: {done: Told., nothingToDo: [], writes: [notify_me]}\ntools: [notify_me]\n---\nTell me. {{> memories}}\n")
+	review := ok(cli(t, cfg, "routines", "trust", "tell", "--check"))(t)
+	for _, want := range []string{"Notifications", "writes   notify_me\n"} {
+		if !strings.Contains(review, want) {
+			t.Errorf("the review lacks %q:\n%s", want, review)
+		}
+	}
+	mustCLI(t, cfg, "routines", "trust", "tell", "--yes")
+	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "tell", DryRun: true}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := a.Notifications(); err != nil || len(f.Notifications) != 0 {
+		t.Fatalf("a dry run notified: %+v %v", f, err)
+	}
+	res, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "tell"}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res.Agent.Reason, "http or https URL with a host: file:///etc/passwd | Shown; it waits for me to acknowledge it.") {
+		t.Errorf("what the model was told: %s", res.Agent.Reason)
+	}
+	f, err := a.Notifications()
+	if err != nil || len(f.Notifications) != 1 {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if n := f.Notifications[0]; n.Title != "Ana asked for the report" || !n.Waiting() || n.Source != notifications.SourceRun || n.Hook != "tell" || n.Run != res.ID {
+		t.Errorf("the notification: %+v", n)
+	}
 }

@@ -62,11 +62,8 @@ func TestCRLFAndToolsWithoutServers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(set.Prompts) != 1 || set.Prompts[0].Tools[0] != "list_notes" {
-		t.Fatalf("CRLF routine not parsed: %+v", set.Prompts)
-	}
-	if len(set.Broken) != 1 || !strings.Contains(set.Broken[0].Error(), "servers") {
-		t.Fatalf("want tools-without-servers error, got %v", set.Broken)
+	if len(set.Prompts) != 2 || len(set.Broken) != 0 {
+		t.Fatalf("a CRLF prompt, and one listing a tool with no servers: %+v %v", set.Prompts, set.Broken)
 	}
 }
 

@@ -4,7 +4,7 @@ Back to [[Home]]. Next: [[Guides/Routines|Routines]], [[Guides/The menu bar app|
 Autonomator runs **routines**: prompt files that a model (Claude) runs on a schedule in the background, with the tools you allow. Out of the box it does nothing; the routines you add give it a purpose (e.g. a morning digest of your open issues, a weekly report, a stand-up draft).
 
 - **Routines** are prompt files (or programs) in a routines folder on your machine; **hooks**, run when something happens, are kept the same way in a hooks folder. You write them ([[Guides/Writing a routine|Writing a routine]]), install them from templates your team shares, or ask Claude to write them
-- **Plugins** are MCP servers that give routines their tools: any server you add ([[Guides/Adding a plugin|Adding a plugin]]), plus `notify` (desktop notifications), which ships with the app ([[Guides/Plugins and sign-ins|Plugins and sign-ins]])
+- **Plugins** are MCP servers that give routines their tools: any server you add ([[Guides/Adding a plugin|Adding a plugin]], [[Guides/Plugins and sign-ins|Plugins and sign-ins]]); none ships with the app. A routine notifies you with the app's own tool, `notify_me` ([[Guides/Writing a routine|Writing a routine]])
 - **The model backend** runs routines: `claude-code` (Claude Code on your Claude plan), `api` (a model API with your key: Anthropic's, paid per token, or any OpenAI-compatible one, hosted or your own such as Ollama; experimental, untested) or `codex` (OpenAI's Codex CLI on your Codex sign-in; experimental, untested)
 - **The daemon** starts at login and runs enabled routines on their schedules
 - **The `autono` CLI** does everything; every command has `--help`

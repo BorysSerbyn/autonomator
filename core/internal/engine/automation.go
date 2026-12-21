@@ -86,7 +86,7 @@ func unusable(a *App, d automations.Definition) *problem.Problem {
 
 func actionDependencies(a *App, d automations.Definition) Dependencies {
 	if d.Prompt != nil {
-		return pluginDependencies(a, *d.Prompt)
+		return promptDependencies(a, *d.Prompt)
 	}
 	return programDependencies(d.Name(), *d.Program)
 }

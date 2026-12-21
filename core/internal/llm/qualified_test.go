@@ -66,12 +66,12 @@ func offeredBy(t *testing.T, ag *Agent) map[string][]*sdk.Tool {
 
 func TestAToolTwoServersOfferMustNameItsServer(t *testing.T) {
 	ag := twoAccounts(false, nil)
-	_, err := MatchTools(bothAccounts, offeredBy(t, ag), []string{"search", "react"})
+	_, err := MatchTools(bothAccounts, offeredBy(t, ag), []string{"search", "react"}, nil)
 	var wrong *ToolsError
 	if !errors.As(err, &wrong) || !strings.Contains(err.Error(), "chat/search or chat-work/search") {
 		t.Fatalf("an ambiguous tool: %v", err)
 	}
-	got, err := MatchTools(bothAccounts, offeredBy(t, ag), []string{"chat/search", "chat-work/search", "react"})
+	got, err := MatchTools(bothAccounts, offeredBy(t, ag), []string{"chat/search", "chat-work/search", "react"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestAToolTwoServersOfferMustNameItsServer(t *testing.T) {
 			t.Errorf("tool %d: got %+v, want %+v", i, got[i], want[i])
 		}
 	}
-	if _, err := MatchTools(bothAccounts, offeredBy(t, ag), []string{"chat-work/react"}); err == nil || !strings.Contains(err.Error(), "chat-work/react") {
+	if _, err := MatchTools(bothAccounts, offeredBy(t, ag), []string{"chat-work/react"}, nil); err == nil || !strings.Contains(err.Error(), "chat-work/react") {
 		t.Fatalf("a tool its server doesn't offer: %v", err)
 	}
 }

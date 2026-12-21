@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,9 +36,13 @@ func withGraph(a *App) *App {
 	return a
 }
 
+var savingOneAtATime sync.Mutex
+
 func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
 	if len(changed) > 0 {
+		savingOneAtATime.Lock()
 		g.savedAtStop()
+		savingOneAtATime.Unlock()
 	}
 	if slices.Contains(changed, g.top().Key()) {
 		_ = g.loop.apply(&holding{})

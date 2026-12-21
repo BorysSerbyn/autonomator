@@ -787,3 +787,45 @@ func must[T any](v T, err error) T {
 	}
 	return v
 }
+
+func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotificationsPermission(t *testing.T) {
+	a := testApp(t)
+	outcome := "autonomator.outcome:\n  done: Told.\n  nothingToDo: []\n"
+	writePrompt(t, a, "standup", "autonomator.servers: [notify]\ntools: [notify_me]\n"+outcome)
+	writePrompt(t, a, "digest", "autonomator.servers:\n  - notes\n  - 'notify'  # tells me\ntools: [list_notes, notify/notify_me]\n"+outcome+"  writes: [notify/notify_me]\n")
+	writePrompt(t, a, "quiet", "autonomator.servers: [notes]\ntools: [list_notes]\n"+outcome)
+	if err := a.graph.save(); err != nil {
+		t.Fatal(err)
+	}
+	step := slices.IndexFunc(migrations, func(m migration) bool {
+		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(notifyTheAppsOwn).Pointer()
+	})
+	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
+	a = a.reloaded(t)
+	for name, want := range map[string]string{
+		"standup": "autonomator.servers: []\ntools: [notify_me]\n" + outcome,
+		"digest":  "autonomator.servers:\n  - notes\ntools: [list_notes, notify_me]\n" + outcome + "  writes: [notify_me]\n",
+		"quiet":   "autonomator.servers: [notes]\ntools: [list_notes]\n" + outcome,
+	} {
+		if b, _ := os.ReadFile(promptPath(a.Layout, name, "")); string(b) != "---\n"+want+"---\nGo." {
+			t.Errorf("%s:\n%s", name, b)
+		}
+		n, err := a.graph.automationNamed(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := n.review(); !r.Trusted {
+			t.Errorf("%s isn't trusted: %s", name, r.Why)
+		}
+		below := map[string]bool{}
+		for _, b := range n.Below() {
+			below[b.Key()] = true
+		}
+		if below["plugin:notify"] || below[(&Permission{id: notificationsPermission}).Key()] != (name != "quiet") {
+			t.Errorf("%s needs %v", name, below)
+		}
+	}
+	if _, ok := known(a.graph, &Plugin{name: formerNotifyServer}); ok || len(a.Layout.LeftAsIs()) != 0 {
+		t.Fatalf("the notify plugin is still held, or something was left: %q", a.Layout.LeftAsIs())
+	}
+}

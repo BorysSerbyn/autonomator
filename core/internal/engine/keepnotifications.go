@@ -100,7 +100,7 @@ func (g *graph) holdInbox() {
 	n := g.hold(&inbox{}).(*inbox)
 	var below []edge
 	if g.app.failureNotifications() {
-		below = append(below, edge{to: g.permission("notifications")})
+		below = append(below, edge{to: g.permission(notificationsPermission)})
 	}
 	n.link(below)
 }

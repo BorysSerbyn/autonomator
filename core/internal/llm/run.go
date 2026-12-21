@@ -50,6 +50,7 @@ type Request struct {
 	SessionID    string
 	BuiltinTools []string
 	Contract     Contract
+	AppTools     []Tool
 }
 
 type Result struct {
@@ -128,12 +129,16 @@ type Tool struct {
 	Call        func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error)
 }
 
+func (t Tool) definition() *sdk.Tool {
+	return &sdk.Tool{Name: t.Name, Description: t.Description, InputSchema: t.InputSchema, Annotations: t.Annotations}
+}
+
 func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 	if a.Backend == nil {
 		return nil, errors.New("no model backend configured")
 	}
 	res := &Result{DryRun: a.DryRun, PromptSource: req.Origin, Backend: a.Backend.Name(), Calls: []Call{}}
-	tools, sessions, err := a.gateway(ctx, req.Servers, req.Tools, res)
+	tools, sessions, err := a.gateway(ctx, req, res)
 	defer closeSessions(sessions)
 	if err != nil {
 		return nil, err
@@ -168,10 +173,10 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 func (r *Result) Unpriced() string { return r.unpriced }
 
 type discovered struct {
-	server  string
-	session *sdk.ClientSession
-	tool    *sdk.Tool
-	entry   string
+	server string
+	call   func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error)
+	tool   *sdk.Tool
+	entry  string
 }
 
 type ToolsError struct{ msg string }
@@ -209,14 +214,14 @@ func CheckToolNames(servers, allowed []string) error {
 	return nil
 }
 
-func discover(ctx context.Context, connect Connect, servers, allowed []string) (map[string]discovered, []*sdk.ClientSession, error) {
-	if err := CheckToolNames(servers, allowed); err != nil {
+func discover(ctx context.Context, connect Connect, req Request) (map[string]discovered, []*sdk.ClientSession, error) {
+	if err := CheckToolNames(req.Servers, req.Tools); err != nil {
 		return nil, nil, &ToolsError{err.Error()}
 	}
 	offered := map[string][]*sdk.Tool{}
 	sessionOf := map[string]*sdk.ClientSession{}
 	var sessions []*sdk.ClientSession
-	for _, name := range servers {
+	for _, name := range req.Servers {
 		s, err := connect(ctx, name)
 		if err != nil {
 			return nil, sessions, err
@@ -228,19 +233,29 @@ func discover(ctx context.Context, connect Connect, servers, allowed []string) (
 		}
 		offered[name], sessionOf[name] = list.Tools, s
 	}
-	byName, err := match(servers, offered, allowed)
+	byName, err := match(req.Servers, offered, req.Tools, req.AppTools)
 	for name, d := range byName {
-		d.session = sessionOf[d.server]
+		if session := sessionOf[d.server]; session != nil {
+			toolName := d.tool.Name
+			d.call = func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error) {
+				return session.CallTool(ctx, &sdk.CallToolParams{Name: toolName, Arguments: args})
+			}
+		}
 		byName[name] = d
 	}
 	return byName, sessions, err
 }
 
-func match(servers []string, offered map[string][]*sdk.Tool, allowed []string) (map[string]discovered, error) {
+func match(servers []string, offered map[string][]*sdk.Tool, allowed []string, app []Tool) (map[string]discovered, error) {
+	byName := map[string]discovered{}
 	bare := map[string]bool{}
 	qualified := map[string]map[string]bool{}
 	for _, e := range allowed {
 		server, tool := SplitTool(e)
+		if i := slices.IndexFunc(app, func(t Tool) bool { return t.Name == tool }); server == "" && i >= 0 {
+			byName[tool] = discovered{tool: app[i].definition(), call: app[i].Call, entry: tool}
+			continue
+		}
 		if server == "" {
 			bare[tool] = true
 			continue
@@ -250,7 +265,6 @@ func match(servers []string, offered map[string][]*sdk.Tool, allowed []string) (
 		}
 		qualified[server][tool] = true
 	}
-	byName := map[string]discovered{}
 	offeredBy := map[string][]string{}
 	for _, name := range servers {
 		for _, t := range offered[name] {
@@ -287,8 +301,8 @@ func match(servers []string, offered map[string][]*sdk.Tool, allowed []string) (
 	return byName, nil
 }
 
-func MatchTools(servers []string, offered map[string][]*sdk.Tool, allowed []string) ([]mcp.Tool, error) {
-	found, err := match(servers, offered, allowed)
+func MatchTools(servers []string, offered map[string][]*sdk.Tool, allowed []string, app []Tool) ([]mcp.Tool, error) {
+	found, err := match(servers, offered, allowed, app)
 	if err != nil {
 		return nil, err
 	}
@@ -308,8 +322,8 @@ func checked(found map[string]discovered) []mcp.Tool {
 	return out
 }
 
-func (a *Agent) gateway(ctx context.Context, servers, allowed []string, res *Result) ([]Tool, []*sdk.ClientSession, error) {
-	byName, sessions, err := discover(ctx, a.Connect, servers, allowed)
+func (a *Agent) gateway(ctx context.Context, req Request, res *Result) ([]Tool, []*sdk.ClientSession, error) {
+	byName, sessions, err := discover(ctx, a.Connect, req)
 	if err != nil {
 		return nil, sessions, err
 	}
@@ -327,7 +341,7 @@ func (a *Agent) gateway(ctx context.Context, servers, allowed []string, res *Res
 			return nil, sessions, err
 		}
 		readOnly := f.tool.Annotations != nil && f.tool.Annotations.ReadOnlyHint
-		session, toolName, entry, server := f.session, f.tool.Name, f.entry, f.server
+		do, toolName, entry, server := f.call, f.tool.Name, f.entry, f.server
 		desc := f.tool.Description
 		if entry != toolName {
 			desc = strings.TrimSpace(fmt.Sprintf("[%s] %s", server, desc))
@@ -345,7 +359,7 @@ func (a *Agent) gateway(ctx context.Context, servers, allowed []string, res *Res
 					res.endCall(call, callEnd{result: intercepted, intercepted: true})
 					return textResult(intercepted, false), nil
 				}
-				out, err := session.CallTool(ctx, &sdk.CallToolParams{Name: toolName, Arguments: args})
+				out, err := do(ctx, args)
 				switch {
 				case err != nil:
 					var reauth error

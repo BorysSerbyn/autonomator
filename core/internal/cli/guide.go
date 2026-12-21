@@ -250,6 +250,7 @@ func guideValues() map[string]string {
 		"runIDEnv":       programs.RunIDEnv,
 		"notifyEnv":      programs.NotifyEnv,
 		"notifyLimit":    fmt.Sprint(notifications.MaxPerRun),
+		"notifyTool":     engine.NotifyTool,
 		"dryRunFlag":     programs.DryRunFlag,
 		"programPath":    programs.DefaultPath,
 		"outputHalf":     fmt.Sprint(programs.OutputCap / 2 >> 10),
