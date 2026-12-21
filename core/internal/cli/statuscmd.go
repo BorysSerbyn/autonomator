@@ -35,7 +35,7 @@ func newStatusCmd() *cobra.Command {
 			"it stops it; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
 			"the route of each edge down from it), the drawing's size and a legend of the groups in it. --hide and --show " +
 			"pick the groups drawn, from a default that hides the app's own machinery and the kindless: what a hidden node leads to hangs from what leads to it, and the legend still " +
-			"lists its group, with its word for them. --local leaves out its " +
+			"lists its group, with the word --hide and --show take for it. --local leaves out its " +
 			"remotes, as serve does: only this core's own tree. Past validUntil the " +
 			"daemon isn't responding; with all and graph there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +

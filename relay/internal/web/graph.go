@@ -73,8 +73,8 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var st wire.RunStatus
-	_, err := s.ask(r, "status", args, &st)
-	if words := len(asked["hide"]) + len(asked["show"]); err != nil && words > 0 {
+	code, err := s.ask(r, "status", args, &st)
+	if words := len(asked["hide"]) + len(asked["show"]); code == http.StatusBadGateway && words > 0 {
 		if taken, ok := s.takenWords(r, asked); ok && len(taken["hide"])+len(taken["show"]) < words {
 			http.Redirect(w, r, graphHref(c.Name, taken), http.StatusSeeOther)
 			return

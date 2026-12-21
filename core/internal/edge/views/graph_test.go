@@ -81,20 +81,29 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 }
 
 func TestTheLegendIsFiveGroupsWhileEachNodeKeepsItsKindsIcon(t *testing.T) {
-	groups := map[string]string{"automation:a": "automation", "sensor:s": "internal", "tool:notify_me": "internal", "stream:pings": "internal",
-		"stream:cal": "external", "plugin:p": "external", "sign-in:g": "external", "permission:x": "external", "app:mail": "external",
-		"remote:r": "remote", "backend": "kindless"}
-	icons := map[string]string{"automation:a": "clock", "sensor:s": "gear", "tool:notify_me": "wrench", "stream:pings": "wave", "stream:cal": "wave",
-		"plugin:p": "plug", "sign-in:g": "key", "permission:x": "lock", "app:mail": "window", "remote:r": "server", "backend": "circle"}
+	below := []struct {
+		key, group, icon string
+		userDefined      bool
+	}{
+		{"automation:a", "automation", "clock", true},
+		{"sensor:s", "internal", "gear", false},
+		{"tool:notify_me", "internal", "wrench", false},
+		{"stream:pings", "internal", "wave", false},
+		{"stream:cal", "external", "wave", true},
+		{"plugin:p", "external", "plug", false},
+		{"sign-in:g", "external", "key", false},
+		{"permission:x", "external", "lock", false},
+		{"app:mail", "external", "window", true},
+		{"remote:r", "remote", "server", false},
+		{"backend", "kindless", "circle", false},
+	}
 	status := func() *runstatus.Status {
-		head := runstatus.Node{Key: "core"}
-		nodes := []runstatus.Node{{}}
-		for _, key := range []string{"backend", "remote:r", "app:mail", "permission:x", "sign-in:g", "plugin:p", "stream:cal", "stream:pings", "tool:notify_me", "sensor:s", "automation:a"} {
-			head.Below = append(head.Below, key)
-			nodes = append(nodes, runstatus.Node{Key: key, UserDefined: key == "stream:cal" || key == "app:mail" || key == "automation:a"})
+		s := &runstatus.Status{Nodes: []runstatus.Node{{Key: "core"}}}
+		for _, b := range below {
+			s.Nodes[0].Below = append(s.Nodes[0].Below, b.key)
+			s.Nodes = append(s.Nodes, runstatus.Node{Key: b.key, UserDefined: b.userDefined})
 		}
-		nodes[0] = head
-		return &runstatus.Status{Nodes: nodes}
+		return s
 	}
 	s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{})
 	var legend []string
@@ -105,9 +114,9 @@ func TestTheLegendIsFiveGroupsWhileEachNodeKeepsItsKindsIcon(t *testing.T) {
 		t.Fatalf("the legend is %s", got)
 	}
 	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{"internal", "kindless"}})
-	for _, n := range s.Nodes[1:] {
-		if n.Drawn == nil || n.Drawn.Group != groups[n.Key] || n.Drawn.Icon != icons[n.Key] {
-			t.Fatalf("%s is drawn as %+v, not a %s in %s", n.Key, n.Drawn, icons[n.Key], groups[n.Key])
+	for i, b := range below {
+		if d := s.Nodes[i+1].Drawn; d == nil || d.Group != b.group || d.Icon != b.icon {
+			t.Fatalf("%s is drawn as %+v, not a %s in %s", b.key, d, b.icon, b.group)
 		}
 	}
 	if head := s.Nodes[0].Drawn; head.Icon != "home" || head.Group != "" {

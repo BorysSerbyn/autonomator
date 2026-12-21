@@ -71,11 +71,15 @@ func drawnKind(n runstatus.Node) runstatus.GraphKind {
 	return kindOf(n.Key).GraphKind
 }
 
-func groupOf(n runstatus.Node) legendGroup {
-	if g := kindOf(n.Key).group; g != internalGroup || !n.UserDefined {
-		return g
+func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
+	groups := map[string]legendGroup{}
+	for _, n := range nodes[1:] {
+		groups[n.Key] = kindOf(n.Key).group
+		if n.UserDefined && groups[n.Key].word == internalGroup.word {
+			groups[n.Key] = externalGroup
+		}
 	}
-	return externalGroup
+	return groups
 }
 
 func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
@@ -324,18 +328,17 @@ func draw(s *runstatus.Status, h Hiding) {
 	if len(s.Nodes) == 0 {
 		return
 	}
-	s.Nodes = withRemoteAutomations(s, h)
-	legend, hidden := legendOf(s.Nodes, h)
-	showsHidden(&s.Nodes[0], s.Nodes[1:], hidden)
+	s.Nodes = withRemoteAutomations(s, h.hidden(groupsBelowHead(s.Nodes)))
+	groups := groupsBelowHead(s.Nodes)
+	hidden := h.hidden(groups)
+	showsHidden(&s.Nodes[0], s.Nodes, hidden)
 	below := drawnBelow(s.Nodes, hidden)
 	d := laidOut(s.Nodes, below)
-	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: legend}
+	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: h.legend(groups)}
 	for i, n := range s.Nodes {
 		if !hidden[n.Key] {
 			s.Nodes[i].Drawn = drawnNode(s, n, d, below[n.Key])
-			if i > 0 {
-				s.Nodes[i].Drawn.Group = groupOf(n).word
-			}
+			s.Nodes[i].Drawn.Group = groups[n.Key].word
 		}
 	}
 }

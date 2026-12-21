@@ -8,11 +8,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func withRemoteAutomations(s *runstatus.Status, h Hiding) []runstatus.Node {
+func withRemoteAutomations(s *runstatus.Status, hidden map[string]bool) []runstatus.Node {
 	nodes := slices.Clone(s.Nodes)
 	for i, n := range s.Nodes {
-		hidden := i > 0 && h.hides(groupOf(n))
-		if !isOfKind(n.Key, remotePrefix) || hidden || slices.ContainsFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name && r.Down() }) {
+		if !isOfKind(n.Key, remotePrefix) || hidden[n.Key] || slices.ContainsFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name && r.Down() }) {
 			continue
 		}
 		var automations []runstatus.Node

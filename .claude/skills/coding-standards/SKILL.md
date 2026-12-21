@@ -57,7 +57,7 @@ A command asks the daemon over its socket: a question for what it holds, `status
 
 A fact is plain data, swapped whole; whatever is worked out from it belongs in `Problems()`, never in the state.
 
-**8. A node, a hook and an installation are three things.** A **node** is a thing in the graph: `Key()`, `Name()`, `Problems()` and `Below()`. It has no kind; how it's drawn is the edge's, from its key. A **hook** is only what runs: a name, the stream and event it hears, an action, and the handle on its runs (`engine.Hook`). It's never a node, and it holds no state of its own. An **installation** is only how a thing got here: where its file is, and whether it's trusted (`Installed`).
+**8. A node, a hook and an installation are three things.** A **node** is a thing in the graph: `Key()`, `Name()`, `Problems()` and `Below()`. It has no kind; how it's drawn is the edge's, from its key and whether a file of mine defines it (`userDefined`). A **hook** is only what runs: a name, the stream and event it hears, an action, and the handle on its runs (`engine.Hook`). It's never a node, and it holds no state of its own. An **installation** is only how a thing got here: where its file is, and whether it's trusted (`Installed`).
 
 Two sorts of node come with more, and they mirror each other:
 

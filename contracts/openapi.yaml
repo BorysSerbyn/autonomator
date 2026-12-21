@@ -2429,7 +2429,7 @@ components:
             stops it. With detail graph, a remote that isn't down, and whose group isn't hidden,
             also has its automations below it, as Entries give them, their names
             qualified; those carry their entry's Health, Problems and Target, and no
-            Held, Notifies or Unmet.
+            Held, Notifies, Unmet or UserDefined (a file on the remote defines them).
           items:
             $ref: '#/components/schemas/RunStatusNode'
           type: array

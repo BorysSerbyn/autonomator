@@ -50,21 +50,26 @@ func (h Hiding) hides(g legendGroup) bool {
 	return slices.Contains(h.Hide, g.word) || g.hidden && !slices.Contains(h.Show, g.word)
 }
 
-func legendOf(nodes []runstatus.Node, h Hiding) ([]runstatus.LegendGroup, map[string]bool) {
+func (h Hiding) hidden(groups map[string]legendGroup) map[string]bool {
 	hidden := map[string]bool{}
-	present := map[legendGroup]bool{}
-	for _, n := range nodes[1:] {
-		g := groupOf(n)
-		present[g] = true
-		hidden[n.Key] = h.hides(g)
+	for key, g := range groups {
+		hidden[key] = h.hides(g)
+	}
+	return hidden
+}
+
+func (h Hiding) legend(groups map[string]legendGroup) []runstatus.LegendGroup {
+	present := map[string]bool{}
+	for _, g := range groups {
+		present[g.word] = true
 	}
 	legend := []runstatus.LegendGroup{}
 	for _, g := range legendGroups {
-		if present[g] {
+		if present[g.word] {
 			legend = append(legend, runstatus.LegendGroup{GraphKind: g.GraphKind, Word: g.word, Shown: !h.hides(g)})
 		}
 	}
-	return legend, hidden
+	return legend
 }
 
 func showsHidden(head *runstatus.Node, nodes []runstatus.Node, hidden map[string]bool) {
