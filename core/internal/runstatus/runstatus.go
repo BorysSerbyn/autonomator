@@ -98,7 +98,7 @@ type Status struct {
 	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."`
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems of what was asked about and those the nodes\nbelow it pass up, each once however many things it holds up, in words\nfor frontends to show as they are. They are what makes health error or\nattention, but for a head that's paused, which passes them up only in\npart: its health is its status, and its reasons still say its branch."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
-	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are the tree: with detail minimum, the one asked about; with\ntree, all or graph, it first, then every node below it, each once: each\nwith its status and a summary, and with all or graph its own problems,\nthose below it that reach it and what below it stops it. With detail graph, a remote that isn't down, and whose group isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies, Unmet or UserDefined (a file on the remote defines them)."`
+	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are the tree: with detail minimum, the one asked about; with\ntree, all or graph, it first, then every node below it, each once: each\nwith its status and a summary, and with all or graph its own problems,\nthose below it that reach it and what below it stops it."`
 	Updated                 *Updated   `json:"updated,omitempty" desc:"Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and a notification tell of."`
 	Graph                   *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."`
 }
@@ -125,7 +125,7 @@ type Drawn struct {
 	GraphKind
 	X       float64 `json:"x" desc:"X and Y are its icon's centre."`
 	Y       float64 `json:"y"`
-	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words: an automation's\nor a remote's summary, else its own problem of its colour, else why\nit's that colour (on, off, or from below it, naming what stops it),\nthen its own problem if it has one."`
+	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its node's Summary."`
 	Summary string  `json:"summary"`
 	Group   string  `json:"group,omitempty" desc:"Group is the Word of its legend's entry; absent for the head, which\nhas none."`
 	Opens   *Target `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
@@ -167,13 +167,13 @@ type NodeStatus struct {
 type Node struct {
 	Key           string     `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."`
 	Name          string     `json:"name"`
-	Health        Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up. For a remote's automation, added\nwith detail graph, its entry's."`
+	Health        Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up."`
 	Status        NodeStatus `json:"status,omitzero" desc:"Status is its verdict combined with the statuses below it."`
 	Summary       string     `json:"summary,omitempty" desc:"Summary says its status in a few words, for frontends to show as is:\nthe worst problem at or below it of its colour, else that it's fine,\npaused or has nothing on."`
 	ProblemsBelow []Reason   `json:"problemsBelow,omitempty" desc:"ProblemsBelow are the problems that reach it from the nodes below it,\neach naming its node, with detail all: with its own, what makes its\nhealth."`
 	Held          bool       `json:"held,omitempty" desc:"Held is true while a change in it isn't one to tell: while its own\nverdict isn't idling (a run of it is going and not stuck, or queued), or\nthe daemon hasn't gathered everything once since it started."`
 	Notifies      bool       `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
-	Problems      []Reason   `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."`
+	Problems      []Reason   `json:"problems,omitempty" desc:"Problems are its own, each with its fix."`
 	Unmet         []string   `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
 	Below         []string   `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
 	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`

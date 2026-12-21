@@ -84,7 +84,7 @@ struct GraphView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Destination.graph.title).font(.title2.weight(.semibold))
-                if let summary = model.status?.summary {
+                if let summary = model.status?.nodes?.first?.summary {
                     Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -297,7 +297,7 @@ struct GraphNodeView: View {
             .overlay(
                 Circle().strokeBorder(lit ? Color.accentColor : Color.primary.opacity(0.2), lineWidth: lit ? 2 : 1))
             .overlay(alignment: .bottomTrailing) {
-                HealthDot(health: node.health.rawValue, size: max(size * 0.3, 6))
+                HealthDot(health: node.status?.health.rawValue, size: max(size * 0.3, 6))
                     .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(-1.5))
             }
             .overlay(alignment: .top) {
@@ -326,7 +326,7 @@ struct GraphCard: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(drawn.label).font(.headline)
             HStack(spacing: 6) {
-                HealthDot(health: node.health.rawValue, size: 8)
+                HealthDot(health: node.status?.health.rawValue, size: 8)
                 Text(drawn.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .font(.subheadline)

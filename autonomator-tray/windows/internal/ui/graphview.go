@@ -253,7 +253,7 @@ func (r *graphRenderer) build() {
 		if n.Drawn == nil {
 			continue
 		}
-		colour, ok := healthColours[n.Health]
+		colour, ok := healthColours[n.Status.Health]
 		if !ok {
 			colour = theme.ColorNamePlaceHolder
 		}

@@ -84,7 +84,7 @@ func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		p.Error = err.Error()
 	case st.Graph == nil:
-		for _, why := range st.Reasons {
+		for _, why := range reaching(&st) {
 			p.Reasons = append(p.Reasons, reason(c.Name, why))
 		}
 	default:
@@ -118,7 +118,7 @@ func drawn(core string, st wire.RunStatus, asked url.Values) *graphView {
 			continue
 		}
 		node := graphNode{Key: n.Key, Icon: iconOf(d.Icon), Name: shortened(cmp.Or(n.Name, d.Title)), Label: d.Label,
-			Summary: oneLine(d.Summary), Health: cmp.Or(n.Health, "none"), X: d.X, Y: d.Y}
+			Summary: oneLine(d.Summary), Health: cmp.Or(n.Status.Health, "none"), X: d.X, Y: d.Y}
 		if d.Opens != nil {
 			node.Href = targetHref(core, *d.Opens)
 		}

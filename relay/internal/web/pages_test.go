@@ -133,11 +133,13 @@ func TestPages(t *testing.T) {
 	}
 	c.has(t, "/cores/pi/runs/x/1", http.StatusNotFound, "no such core")
 
-	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "standup failed\nand more", Entries: []wire.RunStatusEntry{}}})
+	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Nodes: []wire.RunStatusNode{{Key: "core",
+		Status: wire.RunStatusNodeStatus{Health: "error", Idling: true}, Summary: "standup failed\nand more"}}}})
 	c.until(t, func(l []Core) bool { return l[0].Health == "error" })
 	c.has(t, "/", 200, "homelab standup failed nas")
-	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "error", Summary: "the daemon isn't running", Entries: []wire.RunStatusEntry{},
-		Reasons: []wire.RunStatusReason{{Text: "the daemon isn't running", Fix: "autono login-items start", Health: "error"}}}})
+	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Nodes: []wire.RunStatusNode{{Key: "core",
+		Status: wire.RunStatusNodeStatus{Health: "error", Idling: true}, Summary: "the daemon isn't running",
+		Problems: []wire.RunStatusReason{{Text: "the daemon isn't running", Fix: "autono login-items start", Health: "error"}}}}}})
 	c.until(t, func(l []Core) bool { return l[0].Summary == "the daemon isn't running" })
 	c.has(t, "/cores/homelab", 200, "autono login-items start")
 }
@@ -175,7 +177,7 @@ func TestChanges(t *testing.T) {
 	if event, _ := next(); event != "ping" {
 		t.Fatal(event)
 	}
-	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Entries: []wire.RunStatusEntry{}}})
+	c.fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Nodes: []wire.RunStatusNode{{Key: "core", Status: wire.RunStatusNodeStatus{Health: "ok", Idling: true}}}}})
 	pings := 0
 	for {
 		event, data := next()
@@ -352,7 +354,8 @@ func TestGraph(t *testing.T) {
 		t.Errorf("an icon the relay has no picture for: %s", page)
 	}
 	c.fake.Set(func(s *fakeserve.Serve) {
-		s.Answers["status"] = json.RawMessage(`{"health": "error", "reasons": [{"text": "the daemon isn't running", "fix": "login-items start", "health": "error"}]}`)
+		s.Answers["status"] = json.RawMessage(`{"nodes": [{"key": "core", "status": {"health": "error", "idling": true},
+			"problems": [{"text": "the daemon isn't running", "fix": "login-items start", "health": "error"}]}]}`)
 	})
 	c.has(t, "/cores/homelab/graph", 200, "homelab didn't send its graph.", "the daemon isn't running", "login-items start")
 	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["status"] = "serve doesn't run status" })

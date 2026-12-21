@@ -149,7 +149,7 @@
         },
         "label": {
           "type": "string",
-          "description": "Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words: an automation's\nor a remote's summary, else its own problem of its colour, else why\nit's that colour (on, off, or from below it, naming what stops it),\nthen its own problem if it has one."
+          "description": "Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its node's Summary."
         },
         "summary": {
           "type": "string"
@@ -456,7 +456,7 @@
             "attention",
             "none"
           ],
-          "description": "Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up. For a remote's automation, added\nwith detail graph, its entry's."
+          "description": "Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up."
         },
         "status": {
           "$ref": "#/$defs/RunStatusNodeStatus",
@@ -486,7 +486,7 @@
             "$ref": "#/$defs/RunStatusReason"
           },
           "type": "array",
-          "description": "Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."
+          "description": "Problems are its own, each with its fix."
         },
         "unmet": {
           "items": {
@@ -980,7 +980,7 @@
         "$ref": "#/$defs/RunStatusNode"
       },
       "type": "array",
-      "description": "Nodes are the tree: with detail minimum, the one asked about; with\ntree, all or graph, it first, then every node below it, each once: each\nwith its status and a summary, and with all or graph its own problems,\nthose below it that reach it and what below it stops it. With detail graph, a remote that isn't down, and whose group isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies, Unmet or UserDefined (a file on the remote defines them)."
+      "description": "Nodes are the tree: with detail minimum, the one asked about; with\ntree, all or graph, it first, then every node below it, each once: each\nwith its status and a summary, and with all or graph its own problems,\nthose below it that reach it and what below it stops it."
     },
     "updated": {
       "$ref": "#/$defs/RunStatusUpdated",

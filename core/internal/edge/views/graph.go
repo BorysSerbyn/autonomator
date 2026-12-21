@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 const (
@@ -81,43 +80,6 @@ func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
 		}
 	}
 	return groups
-}
-
-func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
-	switch {
-	case isOfKind(n.Key, automationPrefix):
-		if i := slices.IndexFunc(s.Entries, func(e runstatus.Entry) bool { return e.Name == n.Name }); i >= 0 {
-			return s.Entries[i].Summary
-		}
-	case isOfKind(n.Key, remotePrefix):
-		if i := slices.IndexFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name }); i >= 0 {
-			return s.Remotes[i].Text
-		}
-	}
-	if i := slices.IndexFunc(n.Problems, func(p runstatus.Reason) bool { return p.Health == n.Health }); i >= 0 {
-		return n.Problems[i].Text
-	}
-	said := []string{healthWords(n)}
-	if len(n.Problems) > 0 {
-		said = append(said, n.Problems[0].Text)
-	}
-	return strings.Join(said, "; ")
-}
-
-func healthWords(n runstatus.Node) string {
-	switch {
-	case n.Health == runstatus.HealthOK:
-		return "All good"
-	case n.Health == runstatus.HealthNone:
-		return "Off"
-	case len(n.Unmet) > 0:
-		named := make([]string, len(n.Unmet))
-		for i, key := range n.Unmet {
-			named[i] = strings.Replace(key, ":", " ", 1)
-		}
-		return "Stopped by " + words.And(named)
-	}
-	return "Something below it has a problem"
 }
 
 func nodeOpens(n runstatus.Node) *runstatus.Target {
@@ -344,7 +306,6 @@ func draw(s *runstatus.Status, h Hiding) {
 	if len(s.Nodes) == 0 {
 		return
 	}
-	s.Nodes = withRemoteAutomations(s, h.hidden(groupsBelowHead(s.Nodes)))
 	groups := groupsBelowHead(s.Nodes)
 	hidden := h.hidden(groups)
 	below := drawnBelow(s.Nodes, hidden)
@@ -352,15 +313,15 @@ func draw(s *runstatus.Status, h Hiding) {
 	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: h.legend(groups)}
 	for i, n := range s.Nodes {
 		if !hidden[n.Key] {
-			s.Nodes[i].Drawn = drawnNode(s, n, d, below[n.Key])
+			s.Nodes[i].Drawn = drawnNode(n, d, below[n.Key])
 			s.Nodes[i].Drawn.Group = groups[n.Key].word
 		}
 	}
 }
 
-func drawnNode(s *runstatus.Status, n runstatus.Node, d drawing, below []string) *runstatus.Drawn {
+func drawnNode(n runstatus.Node, d drawing, below []string) *runstatus.Drawn {
 	kind := drawnKind(n)
-	drawn := &runstatus.Drawn{GraphKind: kind, X: d.at[n.Key].X, Y: d.at[n.Key].Y, Label: kind.Title, Summary: nodeSummary(s, n), Opens: nodeOpens(n)}
+	drawn := &runstatus.Drawn{GraphKind: kind, X: d.at[n.Key].X, Y: d.at[n.Key].Y, Label: kind.Title, Summary: n.Summary, Opens: nodeOpens(n)}
 	if n.Name != "" {
 		drawn.Label += " · " + n.Name
 	}

@@ -98,6 +98,13 @@ var dotLabels = map[string]string{"ok": "OK", "attention": "Needs attention", "e
 
 func dotLabel(health string) string { return cmp.Or(dotLabels[health], health) }
 
+func reaching(st *wire.RunStatus) []wire.RunStatusReason {
+	if len(st.Nodes) == 0 {
+		return nil
+	}
+	return slices.Concat(st.Nodes[0].Problems, st.Nodes[0].ProblemsBelow)
+}
+
 func oneLine(s string) string {
 	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(s)
@@ -113,9 +120,10 @@ func view(c keeper.Core) Core {
 		os := cmp.Or(map[string]string{"linux": "Linux", "darwin": "macOS"}[h.OS], h.OS)
 		v.About = os + " · " + h.App + " " + h.Version
 	}
-	if st := c.Status; st != nil {
-		v.Health, v.Summary, v.Running = st.Health, oneLine(st.Summary), st.Busy
-		for _, r := range st.Reasons {
+	if st := c.Status; st != nil && len(st.Nodes) > 0 {
+		head := st.Nodes[0]
+		v.Health, v.Summary, v.Running = head.Status.Health, oneLine(head.Summary), !head.Status.Idling
+		for _, r := range reaching(st) {
 			v.Reasons = append(v.Reasons, reason(c.Name, r))
 		}
 	}
@@ -124,7 +132,7 @@ func view(c keeper.Core) Core {
 		v.Health, v.Summary = "offline", "Offline"
 	case c.State == serve.Incompatible:
 		v.Health, v.Summary = "incompatible", "Incompatible"
-	case c.Status == nil:
+	case v.Health == "":
 		v.Health, v.Summary = "none", "Connecting"
 	}
 	v.Running = v.Running && !v.Away()

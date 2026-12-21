@@ -1,113 +1,15 @@
 {
   "schemaVersion": 4,
   "updatedAt": "2026-12-19T15:14:55.832242807-05:00",
-  "health": "error",
-  "setup": 1,
-  "open": {
-    "action": "show-setup"
-  },
-  "busy": false,
-  "summary": "the plan's usage can't be read: no Claude plan in tests",
-  "routines": [
-    {
-      "name": "backup",
-      "section": "routines",
-      "sectionTitle": "Routine",
-      "noun": "routine",
-      "icon": "clock",
-      "enabled": true,
-      "nextRunAt": "2026-12-20T09:00:00-05:00",
-      "health": "ok",
-      "summary": "Next: tomorrow 09:00",
-      "target": {
-        "action": "show-run",
-        "routine": "backup",
-        "section": "routines",
-        "review": true
-      }
-    },
-    {
-      "name": "meet",
-      "section": "hooks",
-      "sectionTitle": "Hook",
-      "noun": "hook",
-      "icon": "bolt",
-      "enabled": true,
-      "stream": "cal",
-      "health": "ok",
-      "summary": "Waiting for events",
-      "target": {
-        "action": "show-run",
-        "routine": "meet",
-        "section": "hooks",
-        "review": true
-      }
-    },
-    {
-      "name": "lab:sync",
-      "remote": "lab",
-      "section": "routines",
-      "sectionTitle": "Routine",
-      "noun": "routine",
-      "icon": "clock",
-      "enabled": true,
-      "health": "ok",
-      "summary": "All good",
-      "target": {
-        "action": "show-run",
-        "routine": "lab:sync",
-        "section": "routines",
-        "remote": "lab",
-        "review": true
-      }
-    },
-    {
-      "name": "lab:watch",
-      "remote": "lab",
-      "section": "hooks",
-      "sectionTitle": "Hook",
-      "noun": "hook",
-      "icon": "bolt",
-      "enabled": true,
-      "health": "ok",
-      "summary": "All good",
-      "target": {
-        "action": "show-run",
-        "routine": "lab:watch",
-        "section": "hooks",
-        "remote": "lab",
-        "review": true
-      }
-    }
-  ],
-  "reasons": [
-    {
-      "action": "show-setup",
-      "text": "the plan's usage can't be read: no Claude plan in tests",
-      "fix": "read it from the Claude Code status line instead: `autono usage statusline install`",
-      "health": "error",
-      "setup": true
-    }
-  ],
-  "remotes": [
-    {
-      "name": "lab",
-      "destination": "lab",
-      "version": "6.6.0",
-      "state": "connected",
-      "text": "connected · 6.6.0",
-      "stateText": "connected · 6.6.0"
-    }
-  ],
   "nodes": [
     {
       "key": "core",
       "name": "",
-      "health": "error",
       "status": {
         "health": "error",
         "idling": true
       },
+      "summary": "the plan's usage can't be read: no Claude plan in tests",
       "problems": [
         {
           "action": "show-setup",
@@ -125,7 +27,6 @@
         "sensor:check plan usage",
         "sensor:check sign-ins",
         "sensor:check the MCP connection",
-        "sensor:check the SSH agent",
         "sensor:check the apps",
         "sensor:check the backend",
         "sensor:check the data folder",
@@ -145,8 +46,8 @@
       "drawn": {
         "icon": "home",
         "title": "Autonomator",
-        "x": 309.25578398331805,
-        "y": 391.3524710928865,
+        "x": 313.69744686574006,
+        "y": 285.9174845515224,
         "label": "Autonomator",
         "summary": "the plan's usage can't be read: no Claude plan in tests",
         "edges": [
@@ -154,12 +55,12 @@
             "to": "automation:backup",
             "points": [
               {
-                "x": 312.7633292128811,
-                "y": 375.7416694971141
+                "x": 318.7821095790505,
+                "y": 270.74691419006695
               },
               {
-                "x": 361.40664832846073,
-                "y": 159.24803820394067
+                "x": 363.8822684581714,
+                "y": 136.18634013321454
               }
             ]
           },
@@ -167,12 +68,12 @@
             "to": "automation:meet",
             "points": [
               {
-                "x": 309.25578398331805,
-                "y": 375.3524710928865
+                "x": 313.69744686574006,
+                "y": 269.9174845515224
               },
               {
-                "x": 309.25578398331805,
-                "y": 153.46136066913687
+                "x": 313.69744686574006,
+                "y": 127.99999999999997
               }
             ]
           },
@@ -180,12 +81,12 @@
             "to": "sensor:check MCP servers",
             "points": [
               {
-                "x": 316.1002330666814,
-                "y": 376.8903302850653
+                "x": 323.3396010478082,
+                "y": 273.14920891503857
               },
               {
-                "x": 411.02038352582576,
-                "y": 176.3265501005613
+                "x": 408.86399274637364,
+                "y": 159.8966113906464
               }
             ]
           },
@@ -193,12 +94,12 @@
             "to": "sensor:check permissions",
             "points": [
               {
-                "x": 319.1041558378489,
-                "y": 378.74257133853143
+                "x": 326.8974064593129,
+                "y": 276.87530192076093
               },
               {
-                "x": 455.68329125459,
-                "y": 203.86603016190546
+                "x": 443.9789728156625,
+                "y": 196.67256355744
               }
             ]
           },
@@ -206,12 +107,12 @@
             "to": "sensor:check plan usage",
             "points": [
               {
-                "x": 321.62895728276345,
-                "y": 381.2082814997307
+                "x": 329.08665715650517,
+                "y": 281.5388767103691
               },
               {
-                "x": 493.22252996272823,
-                "y": 240.52668817633133
+                "x": 465.5865330127418,
+                "y": 242.7013135444908
               }
             ]
           },
@@ -219,12 +120,12 @@
             "to": "sensor:check sign-ins",
             "points": [
               {
-                "x": 323.55180631475605,
-                "y": 384.1675044611598
+                "x": 329.680374462578,
+                "y": 286.65641988985425
               },
               {
-                "x": 521.8118231750996,
-                "y": 284.5249904441954
+                "x": 471.4464294821001,
+                "y": 293.21066016874687
               }
             ]
           },
@@ -232,25 +133,12 @@
             "to": "sensor:check the MCP connection",
             "points": [
               {
-                "x": 324.7791567119738,
-                "y": 387.476274616026
+                "x": 328.6170025362098,
+                "y": 291.69735121051684
               },
               {
-                "x": 540.0603074796728,
-                "y": 333.7204283365754
-              }
-            ]
-          },
-          {
-            "to": "sensor:check the SSH agent",
-            "points": [
-              {
-                "x": 325.2512981224137,
-                "y": 390.9736209563005
-              },
-              {
-                "x": 547.0801977550838,
-                "y": 385.7196536130972
+                "x": 460.9511157474261,
+                "y": 342.96385979099836
               }
             ]
           },
@@ -258,12 +146,12 @@
             "to": "sensor:check the apps",
             "points": [
               {
-                "x": 324.9452609606365,
-                "y": 394.48939828015017
+                "x": 326.0067904014661,
+                "y": 296.1390334419538
               },
               {
-                "x": 542.5299777397022,
-                "y": 437.99291433642395
+                "x": 435.1887323433903,
+                "y": 386.80256511385545
               }
             ]
           },
@@ -271,12 +159,12 @@
             "to": "sensor:check the backend",
             "points": [
               {
-                "x": 323.87593387351706,
-                "y": 397.85256472206714
+                "x": 322.12036147177776,
+                "y": 299.52095872319626
               },
               {
-                "x": 526.6310147296367,
-                "y": 487.997126799394
+                "x": 396.8302898143495,
+                "y": 420.18163594854343
               }
             ]
           },
@@ -284,25 +172,12 @@
             "to": "sensor:check the data folder",
             "points": [
               {
-                "x": 322.0953394105433,
-                "y": 400.8995029055082
+                "x": 317.3606556649422,
+                "y": 301.4924934212935
               },
               {
-                "x": 500.1567901039365,
-                "y": 533.2995960401014
-              }
-            ]
-          },
-          {
-            "to": "sensor:read the clock",
-            "points": [
-              {
-                "x": 319.69010313716103,
-                "y": 403.4819798956264
-              },
-              {
-                "x": 464.3952696097873,
-                "y": 571.6963659665395
+                "x": 349.8527418005529,
+                "y": 439.6403734628912
               }
             ]
           },
@@ -310,12 +185,12 @@
             "to": "sensor:read the installations",
             "points": [
               {
-                "x": 316.7772393182941,
-                "y": 405.47435870198325
+                "x": 312.22115311432725,
+                "y": 301.84923137224297
               },
               {
-                "x": 421.0862440858235,
-                "y": 601.3194413808501
+                "x": 299.1266596355998,
+                "y": 443.16132095401645
               }
             ]
           },
@@ -323,12 +198,12 @@
             "to": "sensor:read the latest release",
             "points": [
               {
-                "x": 313.4984581976969,
-                "y": 406.7797104930723
+                "x": 307.23471078778977,
+                "y": 300.5541864473308
               },
               {
-                "x": 372.3366889848678,
-                "y": 620.7276655730876
+                "x": 249.91125781884716,
+                "y": 430.37943114630696
               }
             ]
           },
@@ -336,51 +211,12 @@
             "to": "sensor:read the login shell's PATH",
             "points": [
               {
-                "x": 310.013271822863,
-                "y": 407.3345301646376
+                "x": 302.91831656739515,
+                "y": 297.74162722705296
               },
               {
-                "x": 320.51826043843243,
-                "y": 628.9768323076884
-              }
-            ]
-          },
-          {
-            "to": "sensor:read the runs",
-            "points": [
-              {
-                "x": 306.49123381573247,
-                "y": 407.1118258503283
-              },
-              {
-                "x": 268.15191465899926,
-                "y": 625.6656212684879
-              }
-            ]
-          },
-          {
-            "to": "sensor:read the streams",
-            "points": [
-              {
-                "x": 303.10369062280586,
-                "y": 406.12243207061226
-              },
-              {
-                "x": 217.78526392314188,
-                "y": 610.9551222120512
-              }
-            ]
-          },
-          {
-            "to": "sensor:read the tools servers offer",
-            "points": [
-              {
-                "x": 300.01544554470064,
-                "y": 404.4144826355169
-              },
-              {
-                "x": 171.86863574244592,
-                "y": 585.5609979831477
+                "x": 207.30912546775687,
+                "y": 402.6199138201532
               }
             ]
           },
@@ -388,12 +224,12 @@
             "to": "sensor:read the update",
             "points": [
               {
-                "x": 297.37674108844953,
-                "y": 402.0710689443722
+                "x": 299.7194886153982,
+                "y": 293.70315620859213
               },
               {
-                "x": 132.63586491884124,
-                "y": 550.7186676601082
+                "x": 175.7371964869779,
+                "y": 362.7608397783056
               }
             ]
           },
@@ -401,25 +237,12 @@
             "to": "sensor:read the wakes",
             "points": [
               {
-                "x": 295.3159496995027,
-                "y": 399.20619760580803
+                "x": 297.9698772707976,
+                "y": 288.8574768365876
               },
               {
-                "x": 101.99561792707499,
-                "y": 508.1232036630952
-              }
-            ]
-          },
-          {
-            "to": "permission:notifications",
-            "points": [
-              {
-                "x": 293.435388229926,
-                "y": 388.96184811841835
-              },
-              {
-                "x": 74.03506441346767,
-                "y": 355.808223967839
+                "x": 158.46880758184537,
+                "y": 314.93474619267045
               }
             ]
           },
@@ -427,12 +250,12 @@
             "to": "remote:lab",
             "points": [
               {
-                "x": 300.22279706312736,
-                "y": 378.1462169949349
+                "x": 301.388103330014,
+                "y": 275.695935661091
               },
               {
-                "x": 120.75365690671345,
-                "y": 115.76179326143267
+                "x": 118.35010017373358,
+                "y": 123.703110646601
               }
             ]
           }
@@ -442,12 +265,11 @@
     {
       "key": "automation:backup",
       "name": "backup",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
-      "notifies": true,
+      "summary": "All good",
       "userDefined": true,
       "target": {
         "action": "show-run",
@@ -458,10 +280,10 @@
       "drawn": {
         "icon": "clock",
         "title": "Routine",
-        "x": 364.9141935580238,
-        "y": 143.63723660816828,
+        "x": 368.96693117148186,
+        "y": 121.0157697717591,
         "label": "Routine · backup",
-        "summary": "Next: tomorrow 09:00",
+        "summary": "All good",
         "group": "automation",
         "opens": {
           "action": "show-run",
@@ -474,12 +296,11 @@
     {
       "key": "automation:meet",
       "name": "meet",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
-      "notifies": true,
+      "summary": "All good",
       "below": [
         "stream:cal"
       ],
@@ -493,10 +314,10 @@
       "drawn": {
         "icon": "bolt",
         "title": "Hook",
-        "x": 309.25578398331805,
-        "y": 137.46136066913687,
+        "x": 313.69744686574006,
+        "y": 111.99999999999997,
         "label": "Hook · meet",
-        "summary": "Waiting for events",
+        "summary": "All good",
         "group": "automation",
         "opens": {
           "action": "show-run",
@@ -509,12 +330,12 @@
             "to": "stream:cal",
             "points": [
               {
-                "x": 309.25578398331805,
-                "y": 121.46136066913687
+                "x": 313.69744686574006,
+                "y": 95.99999999999997
               },
               {
-                "x": 309.25578398331805,
-                "y": 57.461360669136866
+                "x": 313.69744686574006,
+                "y": 32
               }
             ]
           }
@@ -524,12 +345,11 @@
     {
       "key": "stream:cal",
       "name": "cal",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
-      "notifies": true,
+      "summary": "All good",
       "userDefined": true,
       "target": {
         "action": "show-stream",
@@ -538,8 +358,8 @@
       "drawn": {
         "icon": "wave",
         "title": "Stream",
-        "x": 309.25578398331805,
-        "y": 41.461360669136866,
+        "x": 313.69744686574006,
+        "y": 16,
         "label": "Stream · cal",
         "summary": "All good",
         "group": "external",
@@ -552,19 +372,19 @@
     {
       "key": "sensor:check MCP servers",
       "name": "check MCP servers",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 417.86483260918914,
-        "y": 161.8644092927401,
+        "x": 418.50614692844175,
+        "y": 147.12833575416258,
         "label": "Component · check MCP servers",
         "summary": "All good",
         "group": "internal"
@@ -573,19 +393,19 @@
     {
       "key": "sensor:check permissions",
       "name": "check permissions",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 465.53166310912087,
-        "y": 191.2561304075504,
+        "x": 457.17893240923536,
+        "y": 187.63038092667853,
         "label": "Component · check permissions",
         "summary": "All good",
         "group": "internal"
@@ -594,19 +414,19 @@
     {
       "key": "sensor:check plan usage",
       "name": "check plan usage",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 505.59570326217363,
-        "y": 230.3824985831755,
+        "x": 480.975743303507,
+        "y": 238.32270570333748,
         "label": "Component · check plan usage",
         "summary": "All good",
         "group": "internal"
@@ -615,19 +435,19 @@
     {
       "key": "sensor:check sign-ins",
       "name": "check sign-ins",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 536.1078455065376,
-        "y": 277.34002381246864,
+        "x": 487.42935707893804,
+        "y": 293.9495955070787,
         "label": "Component · check sign-ins",
         "summary": "All good",
         "group": "internal"
@@ -636,41 +456,20 @@
     {
       "key": "sensor:check the MCP connection",
       "name": "check the MCP connection",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 555.5836802083286,
-        "y": 329.8442318597149,
+        "x": 475.8706714178958,
+        "y": 348.74372644999283,
         "label": "Component · check the MCP connection",
-        "summary": "All good",
-        "group": "internal"
-      }
-    },
-    {
-      "key": "sensor:check the SSH agent",
-      "name": "check the SSH agent",
-      "health": "ok",
-      "status": {
-        "health": "ok",
-        "idling": true
-      },
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "icon": "gear",
-        "title": "Component",
-        "x": 563.0757118941794,
-        "y": 385.3408034765112,
-        "label": "Component · check the SSH agent",
         "summary": "All good",
         "group": "internal"
       }
@@ -678,19 +477,19 @@
     {
       "key": "sensor:check the apps",
       "name": "check the apps",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 558.2194547170207,
-        "y": 441.1298415236876,
+        "x": 447.49807587911636,
+        "y": 397.02411400428684,
         "label": "Component · check the apps",
         "summary": "All good",
         "group": "internal"
@@ -699,19 +498,19 @@
     {
       "key": "sensor:check the backend",
       "name": "check the backend",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 541.2511646198357,
-        "y": 494.4972204285746,
+        "x": 405.2532044203872,
+        "y": 433.78511012021727,
         "label": "Component · check the backend",
         "summary": "All good",
         "group": "internal"
@@ -720,19 +519,19 @@
     {
       "key": "sensor:check the data folder",
       "name": "check the data folder",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 512.9963455311618,
-        "y": 542.846627852723,
+        "x": 353.51595059975506,
+        "y": 455.21538233266233,
         "label": "Component · check the data folder",
         "summary": "All good",
         "group": "internal"
@@ -741,19 +540,19 @@
     {
       "key": "sensor:read the installations",
       "name": "read the installations",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 428.6076994207996,
-        "y": 615.4413289899468,
+        "x": 297.65036588418695,
+        "y": 459.09306777473705,
         "label": "Component · read the installations",
         "summary": "All good",
         "group": "internal"
@@ -762,19 +561,19 @@
     {
       "key": "sensor:read the latest release",
       "name": "read the latest release",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 376.5793631992467,
-        "y": 636.1549049732735,
+        "x": 243.44852174089684,
+        "y": 445.01613304211526,
         "label": "Component · read the latest release",
         "summary": "All good",
         "group": "internal"
@@ -783,19 +582,19 @@
     {
       "key": "sensor:read the login shell's PATH",
       "name": "read the login shell's PATH",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 321.2757482779774,
-        "y": 644.9588913794395,
+        "x": 196.52999516941196,
+        "y": 414.44405649568375,
         "label": "Component · read the login shell's PATH",
         "summary": "All good",
         "group": "internal"
@@ -804,19 +603,19 @@
     {
       "key": "sensor:read the update",
       "name": "read the update",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 120.75682202397272,
-        "y": 561.4372655115938,
+        "x": 161.75923823663598,
+        "y": 370.5465114353753,
         "label": "Component · read the update",
         "summary": "All good",
         "group": "internal"
@@ -825,19 +624,19 @@
     {
       "key": "sensor:read the wakes",
       "name": "read the wakes",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       },
       "drawn": {
         "icon": "gear",
         "title": "Component",
-        "x": 88.05578364325964,
-        "y": 515.9769301760167,
+        "x": 142.74123798690295,
+        "y": 317.87473847773555,
         "label": "Component · read the wakes",
         "summary": "All good",
         "group": "internal"
@@ -846,11 +645,11 @@
     {
       "key": "run history",
       "name": "run history",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       }
@@ -858,11 +657,11 @@
     {
       "key": "MCP endpoint",
       "name": "MCP endpoint",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-app"
       }
@@ -870,20 +669,19 @@
     {
       "key": "permission:notifications",
       "name": "notifications",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
-      "notifies": true,
+      "summary": "All good",
       "target": {
         "action": "show-setup"
       },
       "drawn": {
         "icon": "lock",
         "title": "Permission",
-        "x": 58.21466866007563,
-        "y": 353.41760099337085,
+        "x": 0,
+        "y": 0,
         "label": "Permission · notifications",
         "summary": "All good",
         "group": "external",
@@ -895,11 +693,11 @@
     {
       "key": "installed app",
       "name": "installed app",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-updates"
       }
@@ -907,11 +705,11 @@
     {
       "key": "remote:lab",
       "name": "lab",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "below": [
         "automation:lab:sync",
         "automation:lab:watch"
@@ -923,10 +721,10 @@
       "drawn": {
         "icon": "server",
         "title": "Remote",
-        "x": 111.72066998652275,
-        "y": 102.55553916348106,
+        "x": 106.04075663800751,
+        "y": 113.48156175616961,
         "label": "Remote · lab",
-        "summary": "connected · 6.6.0",
+        "summary": "All good",
         "group": "remote",
         "opens": {
           "action": "show-remotes",
@@ -937,12 +735,12 @@
             "to": "automation:lab:sync",
             "points": [
               {
-                "x": 95.76722498876896,
-                "y": 103.77520825944293
+                "x": 91.03396386500626,
+                "y": 119.03099151680246
               },
               {
-                "x": 31.95344499775382,
-                "y": 108.6538846432905
+                "x": 31.006792773001223,
+                "y": 141.22871055933382
               }
             ]
           },
@@ -950,12 +748,12 @@
             "to": "automation:lab:watch",
             "points": [
               {
-                "x": 118.64112806408585,
-                "y": 88.12961596956757
+                "x": 108.73820587528269,
+                "y": 97.7105831051054
               },
               {
-                "x": 146.32296037433827,
-                "y": 30.42592319391349
+                "x": 119.52800282438344,
+                "y": 34.626668500848496
               }
             ]
           }
@@ -965,11 +763,11 @@
     {
       "key": "automation:lab:sync",
       "name": "lab:sync",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-run",
         "routine": "lab:sync",
@@ -981,7 +779,7 @@
         "icon": "clock",
         "title": "Routine",
         "x": 16,
-        "y": 109.87355373925237,
+        "y": 146.77814031996667,
         "label": "Routine · lab:sync",
         "summary": "All good",
         "group": "automation",
@@ -997,11 +795,11 @@
     {
       "key": "automation:lab:watch",
       "name": "lab:watch",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
+      "summary": "All good",
       "target": {
         "action": "show-run",
         "routine": "lab:watch",
@@ -1012,8 +810,8 @@
       "drawn": {
         "icon": "bolt",
         "title": "Hook",
-        "x": 153.24341845190136,
-        "y": 16,
+        "x": 122.22545206165861,
+        "y": 18.855689849784255,
         "label": "Hook · lab:watch",
         "summary": "All good",
         "group": "automation",
@@ -1028,8 +826,8 @@
     }
   ],
   "graph": {
-    "width": 579.0757118941794,
-    "height": 660.9588913794395,
+    "width": 503.42935707893804,
+    "height": 475.09306777473705,
     "iconSize": 32,
     "legend": [
       {
