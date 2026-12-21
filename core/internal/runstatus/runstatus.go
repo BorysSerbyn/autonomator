@@ -179,7 +179,6 @@ type Remote struct {
 	State       RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the daemon has tried it."`
 	Since       time.Time   `json:"since,omitzero" desc:"Since is when it got to State."`
 	Problem     string      `json:"problem,omitempty" desc:"Problem is what its session last said went wrong, as it said it."`
-	Text        string      `json:"text,omitempty" desc:"Text heads its section, under its name: its worst problem, or StateText\nwhen it has none."`
 	StateText   string      `json:"stateText,omitempty" desc:"StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
 }
 

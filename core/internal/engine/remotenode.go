@@ -84,15 +84,10 @@ func rowsOf(rows map[string]json.RawMessage) []runstatus.Entry {
 	return out
 }
 
-func (n *remoteNode) followed() Followed { return n.followedWith(statustree.ProblemsBelow(n)) }
-
-func (n *remoteNode) followedWith(ps []problem.Problem) Followed {
+func (n *remoteNode) followed() Followed {
 	f := n.state.Load().followed
 	def := n.def()
 	f.Destination, f.Command = def.Destination, def.Command
-	if len(ps) > 0 {
-		f.Text = append(problem.Errors(ps), ps...)[0].What.String()
-	}
 	return f
 }
 

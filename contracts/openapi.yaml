@@ -2137,11 +2137,6 @@ components:
             StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
           type: string
-        text:
-          description: |-
-            Text heads its section, under its name: its worst problem, or StateText
-            when it has none.
-          type: string
         version:
           description: Version is its core's, as it last said.
           type: string
@@ -2888,11 +2883,6 @@ components:
           description: |-
             StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
-          type: string
-        text:
-          description: |-
-            Text heads its section, under its name: its worst problem, or StateText
-            when it has none.
           type: string
         version:
           description: Version is its core's, as it last said.

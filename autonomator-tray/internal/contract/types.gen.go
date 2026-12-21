@@ -639,7 +639,6 @@ type RunStatusRemote struct {
 	State       string    `json:"state"`
 	Since       time.Time `json:"since,omitzero"`
 	Problem     string    `json:"problem,omitempty"`
-	Text        string    `json:"text,omitempty"`
 	StateText   string    `json:"stateText,omitempty"`
 }
 
