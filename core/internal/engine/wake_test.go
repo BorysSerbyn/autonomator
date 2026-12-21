@@ -35,7 +35,11 @@ func streamPID(a *App, name string) int {
 }
 
 func statusHook(a *App, hook string) *runstatus.Entry {
-	vs, err := a.HookViews(hook)
+	asker, err := Load(a.Layout.Config(), a.Plugins.Secrets)
+	if err != nil {
+		return nil
+	}
+	vs, err := asker.HookViews(hook)
 	if err != nil || len(vs) == 0 {
 		return nil
 	}
