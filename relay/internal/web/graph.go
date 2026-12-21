@@ -55,7 +55,7 @@ func iconOf(name string) string {
 	if slices.Contains(drawnIcons, name) {
 		return name
 	}
-	return "fallback"
+	return "circle"
 }
 
 func (s *Server) graph(w http.ResponseWriter, r *http.Request) {
