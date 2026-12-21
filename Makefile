@@ -154,16 +154,18 @@ test-windows:
 test-relay:
 	cd relay && go test $(RACE) ./...
 
-lint: ## Lint Go, and Swift on macOS (the tray as built for Linux and Windows, too; the windows app as built here, with cgo)
+lint: ## Lint Go, and Swift on macOS (the tray as built for Linux and Windows, too; the windows app as built here, with cgo; the perf harness)
 	cd core && golangci-lint run
 	cd autonomator-tray && golangci-lint run && GOOS=linux golangci-lint run && GOOS=windows golangci-lint run
 	cd autonomator-tray/windows && golangci-lint run
 	cd relay && golangci-lint run
+	cd tools/perf && golangci-lint run --config ../../core/.golangci.yml
 
 fmt: ## Format Go, and Swift on macOS
 	cd core && gofmt -w .
 	cd autonomator-tray && gofmt -w .
 	cd relay && gofmt -w .
+	cd tools/perf && gofmt -w .
 
 uninstall: ## Remove the app, CLI link and login items; PURGE=1 also removes config, data, routines folder, logs and secrets
 	"$(BIN_DIR)/$(CLI)" uninstall --yes $(if $(PURGE),--purge)
@@ -214,10 +216,10 @@ ci-package-linux:
 	  tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/share/[^/]+/tray/status-green-dim\.png$$' || \
 	  { echo "the Linux package lacks the tray, the windows app or the tray's icons"; exit 1; }
 
-perf: ## Whether the daemon got more expensive to run: CPU, memory and disk, idle and under load, CANDIDATE (this checkout) against BASE (origin/main), side by side in a container; about 7 minutes
+perf: ## Whether the daemon got more expensive to run (CPU, memory and disk, idle and under load): CANDIDATE (this checkout) against BASE (where it left origin/main), in a container
 	@BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh cost
 
-perf-reads: ## Whether reads got slower to answer (the status in full, the automations list), at rest and under load, CANDIDATE (this checkout) against BASE (origin/main), side by side in a container; about 2 minutes
+perf-reads: ## Whether reads got slower to answer (the status in full, the automations list, at rest and under load): CANDIDATE against BASE, in a container
 	@BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh reads
 
 clean: ## Remove build output

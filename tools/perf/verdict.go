@@ -13,33 +13,41 @@ type margin struct {
 	absolute float64
 }
 
-type measure struct {
-	name      string
-	unit      string
-	margin    margin
-	base      []float64
-	candidate []float64
+type figure struct {
+	name   string
+	unit   string
+	margin margin
+	of     func(*daemon) float64
 }
 
-func (m *measure) add(d *daemon, value float64) {
-	if d.build.isBase {
-		m.base = append(m.base, value)
-	} else {
-		m.candidate = append(m.candidate, value)
+func (f figure) values(daemons []*daemon, build string) []float64 {
+	var values []float64
+	for _, d := range daemons {
+		if d.build == build {
+			values = append(values, f.of(d))
+		}
 	}
+	return values
 }
 
-func (m measure) regressed() bool {
-	worstBase, bestCandidate := slices.Max(m.base), slices.Min(m.candidate)
-	return bestCandidate > worstBase*(1+m.margin.relative) && bestCandidate-worstBase > m.margin.absolute
+func (m margin) exceeded(base, candidate []float64) bool {
+	worstBase, bestCandidate := slices.Max(base), slices.Min(candidate)
+	return bestCandidate > worstBase*(1+m.relative) && bestCandidate-worstBase > m.absolute
 }
 
-func (m measure) change() string {
-	base, candidate := mean(m.base), mean(m.candidate)
-	if base == 0 {
+func (m margin) String() string {
+	return fmt.Sprintf("%.0f%% and %g", m.relative*100, m.absolute)
+}
+
+func change(base, candidate []float64) string {
+	if mean(base) == 0 {
 		return "-"
 	}
-	return fmt.Sprintf("%+.0f%%", (candidate/base-1)*100)
+	percent := fmt.Sprintf("%+.0f%%", (mean(candidate)/mean(base)-1)*100)
+	if percent == "-0%" || percent == "+0%" {
+		return "0%"
+	}
+	return percent
 }
 
 func mean(values []float64) float64 {
@@ -62,25 +70,26 @@ func median(values []float64) float64 {
 func figures(values []float64) string {
 	words := make([]string, len(values))
 	for i, v := range values {
-		words[i] = fmt.Sprintf("%.3g", v)
-		if v >= 100 {
+		words[i] = fmt.Sprintf("%#.3g", v)
+		if v >= 100 || v == 0 {
 			words[i] = fmt.Sprintf("%.0f", v)
 		}
 	}
 	return strings.Join(words, "  ")
 }
 
-func report(out io.Writer, measures []measure) bool {
+func report(out io.Writer, figs []figure, daemons []*daemon) bool {
 	table := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
 	fmt.Fprintln(table, "\tbase\tcandidate\tchange\tregressed (if worse than both base daemons by)")
 	var regressed []string
-	for _, m := range measures {
+	for _, f := range figs {
+		base, candidate := f.values(daemons, "base"), f.values(daemons, "candidate")
 		verdict := "no"
-		if m.regressed() {
+		if f.margin.exceeded(base, candidate) {
 			verdict = "YES"
-			regressed = append(regressed, m.name)
+			regressed = append(regressed, f.name)
 		}
-		fmt.Fprintf(table, "%s (%s)\t%s\t%s\t%s\t%s (%s)\n", m.name, m.unit, figures(m.base), figures(m.candidate), m.change(), verdict, m.margin)
+		fmt.Fprintf(table, "%s (%s)\t%s\t%s\t%s\t%s (%s)\n", f.name, f.unit, figures(base), figures(candidate), change(base, candidate), verdict, f.margin)
 	}
 	_ = table.Flush()
 	if len(regressed) == 0 {
@@ -89,8 +98,4 @@ func report(out io.Writer, measures []measure) bool {
 	}
 	fmt.Fprintf(out, "\nRegressed: YES (%s)\n", strings.Join(regressed, "; "))
 	return true
-}
-
-func (m margin) String() string {
-	return fmt.Sprintf("%.0f%% and %g", m.relative*100, m.absolute)
 }

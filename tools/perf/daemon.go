@@ -1,19 +1,23 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
 type daemon struct {
-	build   build
-	home    string
-	process *exec.Cmd
+	build     string
+	binary    string
+	home      string
+	process   *exec.Cmd
+	idle      window
+	load      window
+	readTimes map[string][]float64
 }
 
 func (d *daemon) path(parts ...string) string {
@@ -23,7 +27,7 @@ func (d *daemon) path(parts ...string) string {
 func (d *daemon) config() string { return d.path("cfg", "config.yaml") }
 
 func (d *daemon) command(args ...string) *exec.Cmd {
-	cmd := exec.Command(d.build.binary, append([]string{"--config", d.config()}, args...)...)
+	cmd := exec.Command(d.binary, append([]string{"--config", d.config()}, args...)...)
 	cmd.Dir = d.home
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
@@ -40,7 +44,7 @@ func (d *daemon) command(args ...string) *exec.Cmd {
 func (d *daemon) run(args ...string) error {
 	out, err := d.command(args...).CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("%s %s: %w\n%s", d.build.name, strings.Join(args, " "), err, out)
+		return fmt.Errorf("%s %s: %w\n%s", d.build, strings.Join(args, " "), err, out)
 	}
 	return nil
 }
@@ -61,22 +65,31 @@ func (d *daemon) start() error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return fmt.Errorf("%s: the daemon didn't answer within 30 s (%s)", d.build.name, d.path("daemon.log"))
+	return fmt.Errorf("a %s daemon didn't answer within 30 s", d.build)
 }
 
-func (d *daemon) stop() {
-	if d.process == nil || d.process.Process == nil {
-		return
+func (d *daemon) healthy() error {
+	out, err := d.command("status", "--json").Output()
+	if err != nil {
+		return fmt.Errorf("a %s daemon's status: %w", d.build, err)
 	}
-	_ = d.process.Process.Signal(syscall.SIGTERM)
-	done := make(chan struct{})
-	go func() { _ = d.process.Wait(); close(done) }()
-	select {
-	case <-done:
-	case <-time.After(30 * time.Second):
-		_ = d.process.Process.Kill()
-		<-done
+	var status struct{ Health, Summary string }
+	if err := json.Unmarshal(out, &status); err != nil {
+		return fmt.Errorf("a %s daemon's status: %w", d.build, err)
 	}
+	if status.Health != "ok" {
+		return fmt.Errorf("a %s daemon isn't healthy, so what it costs isn't what a healthy one does: %s: %s", d.build, status.Health, status.Summary)
+	}
+	return nil
+}
+
+func allHealthy(daemons []*daemon) error {
+	for _, d := range daemons {
+		if err := d.healthy(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (d *daemon) usage() (usage, error) {
@@ -84,7 +97,7 @@ func (d *daemon) usage() (usage, error) {
 	if err != nil {
 		log, _ := os.ReadFile(d.path("daemon.log"))
 		lines := strings.Split(strings.TrimSpace(string(log)), "\n")
-		return u, fmt.Errorf("a %s daemon is gone (%w); its log ends:\n%s", d.build.name, err, strings.Join(lines[max(0, len(lines)-20):], "\n"))
+		return u, fmt.Errorf("a %s daemon is gone (%w); its log ends:\n%s", d.build, err, strings.Join(lines[max(0, len(lines)-20):], "\n"))
 	}
 	return u, nil
 }

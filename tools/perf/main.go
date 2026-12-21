@@ -9,47 +9,32 @@ import (
 
 const replicas = 2
 
-type build struct {
-	name   string
-	binary string
-	isBase bool
+func main() {
+	tests := map[string]func([]*daemon) ([]figure, error){"cost": measureCost, "reads": measureReads}
+	if len(os.Args) != 5 || tests[os.Args[1]] == nil {
+		fmt.Fprintln(os.Stderr, "usage: perf cost|reads <work folder> <base binary> <candidate binary>")
+		os.Exit(2)
+	}
+	daemons, err := setUp(os.Args[2], map[string]string{"base": os.Args[3], "candidate": os.Args[4]})
+	if err != nil {
+		fail(err)
+	}
+	figures, err := tests[os.Args[1]](daemons)
+	if err != nil {
+		fail(err)
+	}
+	if report(os.Stdout, figures, daemons) {
+		os.Exit(1)
+	}
 }
 
-func main() { os.Exit(run()) }
-
-func run() int {
-	if len(os.Args) != 6 || (os.Args[1] != "cost" && os.Args[1] != "reads") {
-		fmt.Fprintln(os.Stderr, "usage: perf cost|reads <work folder> <base binary> <candidate binary> <what is compared>")
-		return 2
-	}
-	test, work := os.Args[1], os.Args[2]
-	builds := []build{{name: "base", binary: os.Args[3], isBase: true}, {name: "candidate", binary: os.Args[4]}}
-	fmt.Printf("%s: %s\n", test, os.Args[5])
-	daemons, err := setUp(work, builds)
-	defer func() {
-		for _, d := range daemons {
-			d.stop()
-		}
-	}()
-	if err != nil {
-		return fail(err)
-	}
-	measureTest := map[string]func([]*daemon) ([]measure, error){"cost": measureCost, "reads": measureReads}[test]
-	measures, err := measureTest(daemons)
-	if err != nil {
-		return fail(err)
-	}
-	if report(os.Stdout, measures) {
-		return 1
-	}
-	return 0
-}
-
-func setUp(work string, builds []build) ([]*daemon, error) {
+func setUp(work string, binaries map[string]string) ([]*daemon, error) {
 	var daemons []*daemon
-	for _, b := range builds {
+	for _, build := range []string{"base", "candidate"} {
 		for n := range replicas {
-			daemons = append(daemons, &daemon{build: b, home: filepath.Join(work, fmt.Sprintf("%s-%d", b.name, n+1))})
+			daemons = append(daemons, &daemon{
+				build: build, binary: binaries[build], home: filepath.Join(work, fmt.Sprintf("%s-%d", build, n+1)), readTimes: map[string][]float64{},
+			})
 		}
 	}
 	fmt.Printf("Setting up %d daemons: %d of each build, side by side\n", len(daemons), replicas)
@@ -61,13 +46,13 @@ func setUp(work string, builds []build) ([]*daemon, error) {
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
-			return daemons, err
+			return nil, err
 		}
 	}
 	return daemons, nil
 }
 
-func fail(err error) int {
+func fail(err error) {
 	fmt.Fprintln(os.Stderr, "perf:", err)
-	return 2
+	os.Exit(2)
 }
