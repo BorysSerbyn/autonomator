@@ -87,6 +87,65 @@
       ],
       "description": "Confirm is what to ask before taking an action."
     },
+    "RunStatusTarget": {
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is the section Hook is shown in."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "action"
+      ],
+      "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
+    },
     "SetupProblem": {
       "properties": {
         "action": {
@@ -157,6 +216,10 @@
           "type": "boolean",
           "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
         },
+        "node": {
+          "type": "string",
+          "description": "Node is the key of the node in the status tree it's a problem of."
+        },
         "actions": {
           "items": {
             "$ref": "#/$defs/Action"
@@ -183,12 +246,17 @@
       },
       "type": "array",
       "description": "Problems are the setup problems still open, in the status's order;\nsetup is done when there are none."
+    },
+    "open": {
+      "$ref": "#/$defs/RunStatusTarget",
+      "description": "Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "problems"
+    "problems",
+    "open"
   ],
   "title": "autono setup --json",
   "description": "SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps)."

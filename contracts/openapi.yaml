@@ -2426,9 +2426,10 @@ components:
           type: string
         nodes:
           description: |-
-            Nodes are every node at and below the one asked about, with detail all
-            or graph: each with its status, its own problems and what below it
-            stops it. With detail graph, a remote that isn't down, and whose group isn't hidden,
+            Nodes are the tree: with detail minimum, the one asked about; with
+            tree, all or graph, it first, then every node below it, each once: each
+            with its status and a summary, and with all or graph its own problems,
+            those below it that reach it and what below it stops it. With detail graph, a remote that isn't down, and whose group isn't hidden,
             also has its automations below it, as Entries give them, their names
             qualified; those carry their entry's Health, Problems and Target, and no
             Held, Notifies, Unmet or UserDefined (a file on the remote defines them).
@@ -2918,6 +2919,23 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
+        problemsBelow:
+          description: |-
+            ProblemsBelow are the problems that reach it from the nodes below it,
+            each naming its node, with detail all: with its own, what makes its
+            health.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        status:
+          $ref: '#/components/schemas/RunStatusNodeStatus'
+          description: Status is its verdict combined with the statuses below it.
+        summary:
+          description: |-
+            Summary says its status in a few words, for frontends to show as is:
+            the worst problem at or below it of its colour, else that it's fine,
+            paused or has nothing on.
+          type: string
         target:
           $ref: '#/components/schemas/RunStatusTarget'
           description: Target is what choosing it shows.
@@ -2937,6 +2955,30 @@ components:
         - name
         - health
         - target
+      type: object
+    RunStatusNodeStatus:
+      additionalProperties: false
+      properties:
+        health:
+          description: |-
+            Health is the worst of what it passes up, itself and below (error, or
+            attention while nothing is wrong but something waits for me); ok while
+            it's on and fine; none while it's off: an automation paused, or nothing
+            on below what has automations below it.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        idling:
+          description: |-
+            Idling is true while it and everything below it are idle: false while
+            a run of an automation at or below it is going (not stuck) or queued.
+          type: boolean
+      required:
+        - health
+        - idling
       type: object
     RunStatusPoint:
       additionalProperties: false
@@ -2986,6 +3028,9 @@ components:
           enum:
             - error
             - attention
+          type: string
+        node:
+          description: Node is the key of the node in the status tree it's a problem of.
           type: string
         remote:
           description: Remote is the remote it's about, or the one it comes from.
@@ -3632,6 +3677,11 @@ components:
       additionalProperties: false
       description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps).'
       properties:
+        open:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: |-
+            Open is what opening the app shows: setup while a setup problem is open
+            (show-setup), else the app's main window (show-app).
         problems:
           description: |-
             Problems are the setup problems still open, in the status's order;
@@ -3641,6 +3691,7 @@ components:
           type: array
       required:
         - problems
+        - open
       type: object
     SetupProblem:
       additionalProperties: false
@@ -3687,6 +3738,9 @@ components:
           enum:
             - error
             - attention
+          type: string
+        node:
+          description: Node is the key of the node in the status tree it's a problem of.
           type: string
         remote:
           description: Remote is the remote it's about, or the one it comes from.

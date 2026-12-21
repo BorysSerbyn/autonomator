@@ -222,7 +222,8 @@ type SetupProblem struct {
 }
 
 type SetupOutput struct {
-	Problems []SetupProblem `json:"problems" desc:"Problems are the setup problems still open, in the status's order;\nsetup is done when there are none."`
+	Problems []SetupProblem   `json:"problems" desc:"Problems are the setup problems still open, in the status's order;\nsetup is done when there are none."`
+	Open     runstatus.Target `json:"open" desc:"Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."`
 }
 
 type Section struct {

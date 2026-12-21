@@ -89,3 +89,43 @@ func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 	go func() { _, _ = io.Copy(io.Discard, r) }()
 	<-done
 }
+
+func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
+	r, w := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		root := NewRoot()
+		root.SetOut(w)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{"--config", cfg, "automations", "list", "--watch"})
+		_ = root.ExecuteContext(ctx)
+		_ = w.Close()
+		close(done)
+	}()
+	lines := bufio.NewScanner(r)
+	next := func() []views.HookView {
+		t.Helper()
+		if !lines.Scan() {
+			t.Fatal("no line")
+		}
+		var rows []views.HookView
+		must(t, json.Unmarshal(lines.Bytes(), &rows))
+		return rows
+	}
+	if rows := next(); len(rows) != 1 || rows[0].Name != "standup" || !rows[0].Enabled {
+		t.Fatalf("first: %+v", rows)
+	}
+	if out, err := cli(t, cfg, "automations", "pause", "standup"); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if rows := next(); len(rows) != 1 || rows[0].Enabled {
+		t.Fatalf("after pausing it: %+v", rows)
+	}
+	cancel()
+	go func() { _, _ = io.Copy(io.Discard, r) }()
+	<-done
+}

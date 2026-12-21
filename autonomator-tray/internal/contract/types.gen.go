@@ -601,17 +601,25 @@ type RunStatusLegendGroup struct {
 }
 
 type RunStatusNode struct {
-	Key         string            `json:"key"`
-	Name        string            `json:"name"`
-	Health      string            `json:"health"`
-	Held        bool              `json:"held,omitempty"`
-	Notifies    bool              `json:"notifies,omitempty"`
-	Problems    []RunStatusReason `json:"problems,omitempty"`
-	Unmet       []string          `json:"unmet,omitempty"`
-	Below       []string          `json:"below,omitempty"`
-	UserDefined bool              `json:"userDefined,omitempty"`
-	Target      RunStatusTarget   `json:"target"`
-	Drawn       *RunStatusDrawn   `json:"drawn,omitempty"`
+	Key           string              `json:"key"`
+	Name          string              `json:"name"`
+	Health        string              `json:"health"`
+	Status        RunStatusNodeStatus `json:"status,omitzero"`
+	Summary       string              `json:"summary,omitempty"`
+	ProblemsBelow []RunStatusReason   `json:"problemsBelow,omitempty"`
+	Held          bool                `json:"held,omitempty"`
+	Notifies      bool                `json:"notifies,omitempty"`
+	Problems      []RunStatusReason   `json:"problems,omitempty"`
+	Unmet         []string            `json:"unmet,omitempty"`
+	Below         []string            `json:"below,omitempty"`
+	UserDefined   bool                `json:"userDefined,omitempty"`
+	Target        RunStatusTarget     `json:"target"`
+	Drawn         *RunStatusDrawn     `json:"drawn,omitempty"`
+}
+
+type RunStatusNodeStatus struct {
+	Health string `json:"health"`
+	Idling bool   `json:"idling"`
 }
 
 type RunStatusPoint struct {
@@ -633,6 +641,7 @@ type RunStatusReason struct {
 	Fix    string `json:"fix,omitempty"`
 	Health string `json:"health"`
 	Setup  bool   `json:"setup,omitempty"`
+	Node   string `json:"node,omitempty"`
 }
 
 type RunStatusRemote struct {
@@ -779,7 +788,8 @@ type SettingState struct {
 }
 
 type SetupOutput struct {
-	Problems []SetupProblem `json:"problems"`
+	Problems []SetupProblem  `json:"problems"`
+	Open     RunStatusTarget `json:"open"`
 }
 
 type SetupProblem struct {

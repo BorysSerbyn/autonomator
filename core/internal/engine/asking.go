@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -61,6 +62,33 @@ func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstat
 	if err := refused.Load(); err != nil {
 		return *err
 	}
+	return nil
+}
+
+func (a *App) WatchJudgements(ctx context.Context, each func()) error {
+	var one sync.Mutex
+	each = func(each func()) func() {
+		return func() {
+			one.Lock()
+			defer one.Unlock()
+			each()
+		}
+	}(each)
+	l := serve.NewLink(a.Layout.DaemonSocket(), nil, func(st remote.LinkState) {
+		if st.State == serve.Connected {
+			go func() {
+				if res, err := st.Client.Do(ctx, askJudged, nil); err == nil && res.Err() == nil {
+					each()
+				}
+			}()
+		}
+	}, func(m remote.Message) {
+		if m.Type == "ping" {
+			each()
+		}
+	})
+	l.MinBackoff, l.MaxBackoff = watchRetry, watchRetry
+	l.Run(ctx)
 	return nil
 }
 

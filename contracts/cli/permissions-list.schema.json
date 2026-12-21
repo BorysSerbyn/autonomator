@@ -158,6 +158,10 @@
         "setup": {
           "type": "boolean",
           "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
+        },
+        "node": {
+          "type": "string",
+          "description": "Node is the key of the node in the status tree it's a problem of."
         }
       },
       "additionalProperties": false,

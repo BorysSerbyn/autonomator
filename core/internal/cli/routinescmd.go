@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"slices"
 
 	"github.com/spf13/cobra"
@@ -41,6 +45,7 @@ func newAutomationsCmd(use string, g group) *cobra.Command {
 func newRunnablesListCmd(g group) *cobra.Command {
 	var scope listScope
 	var kind string
+	var watch bool
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
@@ -51,18 +56,26 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows, err := scoped(cmd, a, scope, g.name(), func() ([]views.HookView, error) {
-				all, broken, err := g.all(a)
-				if err != nil {
-					return nil, err
-				}
-				warnBroken(cmd, broken)
-				return hookViews(a, all...)
-			})
+			listed := func() ([]views.HookView, error) {
+				rows, err := scoped(cmd, a, scope, g.name(), func() ([]views.HookView, error) {
+					all, broken, err := g.all(a)
+					if err != nil {
+						return nil, err
+					}
+					if !watch {
+						warnBroken(cmd, broken)
+					}
+					return hookViews(a, all...)
+				})
+				return slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) }), err
+			}
+			if watch {
+				return watchRows(cmd.Context(), a, listed, cmd.OutOrStdout())
+			}
+			rows, err := listed()
 			if err != nil {
 				return err
 			}
-			rows = slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -88,6 +101,8 @@ func newRunnablesListCmd(g group) *cobra.Command {
 		}),
 	}
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
+	list.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
+	hideFromTools(list, "watch")
 	jsonFlag(list.Flags(), []views.HookView{})
 	scope.flags(list)
 	return mcpTool(list)
@@ -129,4 +144,24 @@ func warnBroken(cmd *cobra.Command, broken []installation.Broken) {
 	for _, b := range broken {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
 	}
+}
+
+func watchRows[T any](ctx context.Context, a *engine.App, listed func() ([]T, error), w io.Writer) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	var last []byte
+	return a.WatchJudgements(ctx, func() {
+		rows, err := listed()
+		if err != nil {
+			return
+		}
+		b, err := json.Marshal(rows)
+		if err != nil || bytes.Equal(b, last) {
+			return
+		}
+		last = b
+		if _, err := w.Write(append(b, '\n')); err != nil {
+			stop()
+		}
+	})
 }

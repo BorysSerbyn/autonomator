@@ -121,6 +121,40 @@ func TestTheStatusOfATree(t *testing.T) {
 	}
 }
 
+func TestTheTreeAtEachLevel(t *testing.T) {
+	signIn := &node{key: "google", problems: []problem.Problem{{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, Blocks: true}}}
+	brief := &running{node{key: "brief", problems: []problem.Problem{wrong("brief is slow", problem.Attention)}, below: []statustree.Node{signIn},
+		shows: runstatus.Status{Entries: []runstatus.Entry{{Name: "brief", Enabled: true}}}}}
+	digest := &paused{node{key: "digest", below: []statustree.Node{signIn}}}
+	top := &node{key: "top", below: []statustree.Node{brief, digest}}
+	tree := statustree.NewTree(time.Now())
+
+	if s := tree.Status(top, runstatus.DetailMinimum); len(s.Nodes) != 1 || len(s.Entries) != 0 || len(s.Reasons) != 2 ||
+		s.Nodes[0].Status != (runstatus.NodeStatus{Health: runstatus.HealthError}) || len(s.Nodes[0].ProblemsBelow) != 2 {
+		t.Fatalf("minimum is the head alone, with its status: %+v", s)
+	}
+	s := tree.Status(top, runstatus.DetailTree)
+	var keys []string
+	for _, n := range s.Nodes {
+		keys = append(keys, n.Key)
+	}
+	if !slices.Equal(keys, []string{"thing:top", "thing:brief", "thing:google", "thing:digest"}) || len(s.Entries) != 0 {
+		t.Fatalf("the tree is every node once, the head first: %q", keys)
+	}
+	if n := s.Nodes[3]; n.Status != (runstatus.NodeStatus{Health: runstatus.HealthNone, Idling: true}) || len(n.Problems) != 0 || len(n.ProblemsBelow) != 0 {
+		t.Fatalf("what's off passes nothing up, and so has nothing from below: %+v", n)
+	}
+	if n := s.Nodes[0]; len(n.Problems) != 0 || len(n.ProblemsBelow) != 2 || n.ProblemsBelow[0].Node != "thing:brief" || n.ProblemsBelow[1].Node != "thing:google" {
+		t.Fatalf("what reaches the top from below, each naming its node: %+v", n.ProblemsBelow)
+	}
+	if n := s.Nodes[1]; len(n.Problems) != 1 || n.Problems[0].Node != "thing:brief" || len(n.ProblemsBelow) != 1 || n.Status.Idling {
+		t.Fatalf("brief's own problem and the one from below: %+v", n)
+	}
+	if r := s.Reasons; r[0].Node != "thing:brief" || r[1].Node != "thing:google" {
+		t.Fatalf("each reason names its node: %+v", r)
+	}
+}
+
 type flipping struct {
 	node
 	asked int

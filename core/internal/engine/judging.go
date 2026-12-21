@@ -106,7 +106,7 @@ func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status,
 		return nil, err
 	}
 	s, _ = next(was, bodyOf(was), s, now, validUntilAfter(j.kept(false).problems, now))
-	if v.Detail.Nodes() {
+	if v.Detail == runstatus.DetailAll || v.Detail == runstatus.DetailGraph {
 		s.ValidUntil = nil
 	}
 	return s, nil

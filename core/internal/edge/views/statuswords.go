@@ -3,6 +3,7 @@ package views
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -23,6 +24,21 @@ func statusSummary(s *runstatus.Status) string {
 	case s.Health == runstatus.HealthOK:
 		return "All good"
 	case s.Paused:
+		return "Paused"
+	}
+	return "No " + edge.Nouns + " enabled"
+}
+
+func treeNodeSummary(n runstatus.Node) string {
+	for _, why := range slices.Concat(n.Problems, n.ProblemsBelow) {
+		if why.Health == n.Status.Health {
+			return why.Text
+		}
+	}
+	switch {
+	case n.Status.Health == runstatus.HealthOK:
+		return "All good"
+	case isOfKind(n.Key, automationPrefix):
 		return "Paused"
 	}
 	return "No " + edge.Nouns + " enabled"

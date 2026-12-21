@@ -193,7 +193,7 @@
             "$ref": "#/$defs/RunStatusNode"
           },
           "type": "array",
-          "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its status, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose group isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies, Unmet or UserDefined (a file on the remote defines them)."
+          "description": "Nodes are the tree: with detail minimum, the one asked about; with\ntree, all or graph, it first, then every node below it, each once: each\nwith its status and a summary, and with all or graph its own problems,\nthose below it that reach it and what below it stops it. With detail graph, a remote that isn't down, and whose group isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies, Unmet or UserDefined (a file on the remote defines them)."
         },
         "updated": {
           "$ref": "#/$defs/RunStatusUpdated",
@@ -621,6 +621,21 @@
           ],
           "description": "Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up. For a remote's automation, added\nwith detail graph, its entry's."
         },
+        "status": {
+          "$ref": "#/$defs/RunStatusNodeStatus",
+          "description": "Status is its verdict combined with the statuses below it."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Summary says its status in a few words, for frontends to show as is:\nthe worst problem at or below it of its colour, else that it's fine,\npaused or has nothing on."
+        },
+        "problemsBelow": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "ProblemsBelow are the problems that reach it from the nodes below it,\neach naming its node, with detail all: with its own, what makes its\nhealth."
+        },
         "held": {
           "type": "boolean",
           "description": "Held is true while a change in it isn't one to tell: while its own\nverdict isn't idling (a run of it is going and not stuck, or queued), or\nthe daemon hasn't gathered everything once since it started."
@@ -670,6 +685,30 @@
         "name",
         "health",
         "target"
+      ]
+    },
+    "RunStatusNodeStatus": {
+      "properties": {
+        "health": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "error",
+            "attention",
+            "none"
+          ],
+          "description": "Health is the worst of what it passes up, itself and below (error, or\nattention while nothing is wrong but something waits for me); ok while\nit's on and fine; none while it's off: an automation paused, or nothing\non below what has automations below it."
+        },
+        "idling": {
+          "type": "boolean",
+          "description": "Idling is true while it and everything below it are idle: false while\na run of an automation at or below it is going (not stuck) or queued."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "health",
+        "idling"
       ]
     },
     "RunStatusPoint": {
@@ -757,6 +796,10 @@
         "setup": {
           "type": "boolean",
           "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
+        },
+        "node": {
+          "type": "string",
+          "description": "Node is the key of the node in the status tree it's a problem of."
         }
       },
       "additionalProperties": false,

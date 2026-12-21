@@ -225,6 +225,9 @@ commands:
       - name: --remote
         type: string
         usage: only this remote's rows (as it last gave them)
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/automations-list.schema.json
   - command: automations logs
     usage: autono automations logs <automation> [flags]
@@ -818,7 +821,7 @@ commands:
       - name: --detail
         type: string
         default: problems
-        usage: 'how much to show: line, problems, all or graph'
+        usage: 'how much to show: minimum, tree, line, problems, all or graph'
       - name: --hide
         type: stringSlice
         usage: with --detail graph, a group not to draw, by its word in the legend (repeatable)

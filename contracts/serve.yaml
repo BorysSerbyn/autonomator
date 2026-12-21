@@ -234,7 +234,7 @@ commands:
       additionalProperties: false
       properties:
         detail:
-          description: 'how much to show: line, problems, all or graph (default problems)'
+          description: 'how much to show: minimum, tree, line, problems, all or graph (default problems)'
           type: string
         hide:
           description: with --detail graph, a group not to draw, by its word in the legend (repeatable)

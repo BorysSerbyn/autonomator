@@ -40,7 +40,19 @@ func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus
 	if s == nil {
 		return nil
 	}
+	for i := range s.Nodes {
+		n := &s.Nodes[i]
+		n.Summary = treeNodeSummary(*n)
+		if detail == runstatus.DetailMinimum || detail == runstatus.DetailTree {
+			n.Problems, n.ProblemsBelow, n.Unmet, n.Held, n.Notifies, n.UserDefined = nil, nil, nil, false, false, false
+		}
+		if detail == runstatus.DetailMinimum {
+			n.Below = nil
+		}
+	}
 	switch detail {
+	case runstatus.DetailMinimum, runstatus.DetailTree:
+		s.Reasons, s.Summary = nil, ""
 	case runstatus.DetailLine:
 		s.Reasons = nil
 	case runstatus.DetailGraph:

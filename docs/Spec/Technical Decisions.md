@@ -3792,3 +3792,17 @@ A node gave its problems (`Problems()`), and three more interfaces said the rest
 - **Every node's health from a walk of its own** (what it was): the same nodes walked once per node above them
 - **Busy from the rows** (what it was): a second rule for what the head's idling says
 - **Held while a node's status isn't idling**: everything above a run would wait on it to tell what it has to, a remote's problems mid-run among them
+
+## Decision: a node's summary is the edge's, from the problems it carries
+At `minimum` and `tree` a node says what it is in one line for the UI, and that line is words, which are the edge's. So the core gives each node the problems it would show at `all` (its own, and those that reach it from below, each naming its node), the edge picks the first whose health is the node's, own before below, or says "All good", "Paused" for an automation that's off, or "No automations enabled", and then drops what the level doesn't show. Nothing new is judged for it: it's the rule the app's summary already followed, asked of every node.
+
+### Rejected
+- **The summary worked out in the engine**, as a node's verdict says its own problems: a line of words in the engine, beside the words every other line gets in the edge
+- **A summary only for nodes with problems**: a frontend would say what a fine or grey node is in words of its own, three times over
+
+## Decision: `automations list --watch` lists again at each judgement
+A frontend that stops reading the rows from `status` follows them in `automations list --watch`. The rows are the list's, as it prints them with `--json`, built in the CLI from what the daemon answers; the daemon knows when they may have changed, since every change is judged. So the CLI asks the daemon to say each judgement (`judged` on its socket, a `ping` each time), lists again on each, and prints the list only when it differs from the last.
+
+### Rejected
+- **The daemon sending the rows**: the list's views and words in the daemon, or a second shape of the rows to keep in step with the list's
+- **Listing again on a timer**, as `serve` does for its `rows`: a change seen up to a poll late, and a list asked for while nothing changed

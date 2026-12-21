@@ -4,11 +4,15 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func Setup(ps []engine.SetupProblem) SetupOutput {
-	out := SetupOutput{Problems: make([]SetupProblem, len(ps))}
+	out := SetupOutput{Problems: make([]SetupProblem, len(ps)), Open: runstatus.Target{Action: "show-app"}}
+	if len(ps) > 0 {
+		out.Open.Action = "show-setup"
+	}
 	for i, p := range ps {
 		out.Problems[i] = SetupProblem{Reason: p.Reason, Actions: fixActions(p.FixSaid)}
 	}

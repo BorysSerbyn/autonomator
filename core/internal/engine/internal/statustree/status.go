@@ -26,13 +26,8 @@ type Tree struct {
 	judged   map[Node]*judged
 }
 
-type Status struct {
-	Health runstatus.Health
-	Idling bool
-}
-
 type judged struct {
-	Status
+	runstatus.NodeStatus
 	up      []Node
 	worst   int
 	runs    bool
@@ -67,7 +62,7 @@ func (t *Tree) verdict(n Node) RunVerdict {
 func (t *Tree) judge(n Node) *judged {
 	if j, ok := t.judged[n]; ok {
 		if j.judging {
-			return &judged{Status: Status{Idling: true}}
+			return &judged{NodeStatus: runstatus.NodeStatus{Idling: true}}
 		}
 		return j
 	}
@@ -143,7 +138,7 @@ func (t *Tree) problemsOf(nodes, showingAll []Node) []problem.Problem {
 	return out
 }
 
-func (t *Tree) StatusOf(n Node) Status { return t.judge(n).Status }
+func (t *Tree) StatusOf(n Node) runstatus.NodeStatus { return t.judge(n).NodeStatus }
 
 func (t *Tree) Offered(n Node) []any {
 	var out []any
@@ -233,13 +228,16 @@ func preference(n Node, name string) int {
 }
 
 func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
-	s := &runstatus.Status{Reasons: problem.Reasons(t.ProblemsBelow(head)), Open: runstatus.Target{Action: "show-app"}}
+	s := &runstatus.Status{Reasons: reasons(t.ProblemsBelow(head)), Open: runstatus.Target{Action: "show-app"}}
 	for _, why := range s.Reasons {
 		if why.Setup {
 			s.Setup, s.Open.Action = s.Setup+1, "show-setup"
 		}
 	}
 	t.walk([]Node{head}, func(n Node) bool {
+		if !detail.Rows() {
+			return false
+		}
 		shown := t.shows(n)
 		s.Entries, s.Remotes = append(s.Entries, shown.Entries...), append(s.Remotes, shown.Remotes...)
 		s.PendingAcknowledgements += shown.PendingAcknowledgements
@@ -248,7 +246,10 @@ func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
 		}
 		return true
 	})
-	if detail.Nodes() {
+	switch {
+	case detail == runstatus.DetailMinimum:
+		s.Nodes = []runstatus.Node{t.node(head)}
+	case detail.Nodes():
 		s.Nodes = t.nodes(head)
 	}
 	settle(s)
@@ -260,23 +261,43 @@ func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
 func (t *Tree) nodes(head Node) []runstatus.Node {
 	var out []runstatus.Node
 	t.walk([]Node{head}, func(n Node) bool {
-		_, userDefined := n.(UserDefined)
-		st := t.StatusOf(n)
-		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Health: st.Health, Held: !t.verdict(n).Idling, Notifies: notifies(n), UserDefined: userDefined, Target: problem.TargetOf(n)}
-		own := t.verdict(n).Problems
-		for _, p := range own {
-			p.On = n
-			node.Problems = append(node.Problems, p.Reason())
-		}
-		for _, p := range t.unmet(t.below(n)) {
-			node.Unmet = append(node.Unmet, p.On.(Node).Key())
-		}
-		for _, b := range t.below(n) {
-			node.Below = append(node.Below, b.Key())
-		}
-		out = append(out, node)
+		out = append(out, t.node(n))
 		return true
 	})
+	return out
+}
+
+func (t *Tree) node(n Node) runstatus.Node {
+	_, userDefined := n.(UserDefined)
+	st, v := t.StatusOf(n), t.verdict(n)
+	node := runstatus.Node{Key: n.Key(), Name: n.Name(), Health: st.Health, Status: st, Held: !v.Idling, Notifies: notifies(n),
+		UserDefined: userDefined, Target: problem.TargetOf(n), ProblemsBelow: reasons(t.problemsOf(t.judge(n).up[1:], nil))}
+	for _, p := range v.Problems {
+		p.On = n
+		node.Problems = append(node.Problems, reason(p))
+	}
+	for _, p := range t.unmet(t.below(n)) {
+		node.Unmet = append(node.Unmet, p.On.(Node).Key())
+	}
+	for _, b := range t.below(n) {
+		node.Below = append(node.Below, b.Key())
+	}
+	return node
+}
+
+func reason(p problem.Problem) runstatus.Reason {
+	r := p.Reason()
+	if n, ok := p.On.(Node); ok {
+		r.Node = n.Key()
+	}
+	return r
+}
+
+func reasons(ps []problem.Problem) []runstatus.Reason {
+	out := []runstatus.Reason{}
+	for _, p := range ps {
+		out = append(out, reason(p))
+	}
 	return out
 }
 
