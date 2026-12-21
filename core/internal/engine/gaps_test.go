@@ -40,7 +40,7 @@ func tick(t testing.TB, a *App, j job, now time.Time) {
 
 func entryOf(t *testing.T, a *App, name string) runstatus.Entry {
 	t.Helper()
-	return judgedStatus(t, a, time.Now()).Entry(name)
+	return judgedStatus(t, a, time.Now()).Row(name)
 }
 
 func TestGapsByEachRun(t *testing.T) {

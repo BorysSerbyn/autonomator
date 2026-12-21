@@ -40,15 +40,15 @@ func printed(t *testing.T, cursor string, now time.Time, heard ...Heard) (events
 	return events, cursors
 }
 
-func node(key string, health runstatus.Health, held bool) runstatus.Node {
-	n := runstatus.Node{Key: key, Status: runstatus.NodeStatus{Health: health}, Held: held}
+func node(key string, health runstatus.Health, held bool) runstatus.Judged {
+	n := runstatus.Judged{Node: runstatus.Node{Key: key, Status: runstatus.NodeStatus{Health: health}}, Held: held}
 	if health != runstatus.HealthOK {
 		n.Problems = []runstatus.Reason{{Text: key + " is wrong", Health: health}}
 	}
 	return n
 }
 
-func status(health runstatus.Health, at time.Time, nodes ...runstatus.Node) *runstatus.Snapshot {
+func status(health runstatus.Health, at time.Time, nodes ...runstatus.Judged) *runstatus.Snapshot {
 	nodes[0].Status.Health = health
 	return &runstatus.Snapshot{At: at, Nodes: nodes}
 }

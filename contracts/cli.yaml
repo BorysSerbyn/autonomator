@@ -820,8 +820,8 @@ commands:
         usage: check everything again first, and fail if a problem is an error
       - name: --detail
         type: string
-        default: problems
-        usage: 'how much to show: minimum, tree, line, problems, all or graph'
+        default: tree
+        usage: 'how much to show: minimum, tree, all or graph'
       - name: --hide
         type: stringSlice
         usage: with --detail graph, a group not to draw, by its word in the legend (repeatable)

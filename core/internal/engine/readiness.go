@@ -480,8 +480,15 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	return e
 }
 
-func (n *automation) Shows(t *statustree.Tree) runstatus.Status {
-	return runstatus.Status{Entries: []runstatus.Entry{n.assessIn(t).entry(t.Now())}, PendingAcknowledgements: len(n.waiting.ids())}
+func (n *automation) Shows(t *statustree.Tree) []runstatus.Entry {
+	return []runstatus.Entry{n.assessIn(t).entry(t.Now())}
+}
+
+func (n *automation) Says(t *statustree.Tree) said.Text {
+	if e := t.Shown(n)[0]; e.Enabled {
+		return calm(e, t.Now())
+	}
+	return said.Text{}
 }
 
 type runsAsked struct{}

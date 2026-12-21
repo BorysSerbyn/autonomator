@@ -51,7 +51,7 @@ func TestTheExamplesRead(t *testing.T) {
 	example(t, "runs.json", &runs)
 	example(t, "runs-show.json", &run)
 	if hello.Hello == nil || !hello.Hello.ReadOnlyKey || hello.Hello.Protocol != serve.Protocol || status.Status == nil ||
-		status.Status.Health != "attention" || status.Status.Entries[0].Gaps != 1 || !status.Status.Reasons[0].Gaps ||
+		status.Status.Nodes[0].Status.Health != "attention" || !status.Status.Nodes[0].ProblemsBelow[0].Gaps ||
 		len(list) < 2 || list[0].When != "Every hour" || list[0].SectionTitle == "" || list[len(list)-1].On == nil ||
 		list[len(list)-1].On.Stream != "cal" || list[0].SectionTitle == list[len(list)-1].SectionTitle || runs.Runs[0].Outcome != "success" ||
 		run.Result == nil || run.Result.Text == "" {

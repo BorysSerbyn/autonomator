@@ -25,17 +25,17 @@ func judgingOnChange(t *testing.T, a *App) {
 		defer reacting.Store(false)
 		now := time.Now()
 		g := a.graph
-		if _, err := g.status(now, StatusQuery{}); err != nil {
+		if _, err := g.snapshot(now, StatusQuery{}); err != nil {
 			t.Error(err)
 			return ran
 		}
-		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
+		s, err := g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Error(err)
 			return ran
 		}
 		var data map[string]any
-		if raw, err := json.Marshal(statusChange{Is: runstatus.SnapshotOf(s)}); err != nil || json.Unmarshal(raw, &data) != nil {
+		if raw, err := json.Marshal(statusChange{Is: s}); err != nil || json.Unmarshal(raw, &data) != nil {
 			t.Errorf("the status isn't an event's data: %v", err)
 			return ran
 		}

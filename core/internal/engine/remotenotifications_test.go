@@ -153,7 +153,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 	waitUntil(t, "its status and rows", func() bool {
 		s, r := statusRemote(t, here)
 		return r != nil && r.State == runstatus.RemoteConnected && compact(followed(here).Rows["automations"]) == `[{"name":"nightly"}]` &&
-			slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Name == "homelab:nightly" && e.Remote == "homelab" })
+			slices.ContainsFunc(s.Rows, func(e runstatus.Entry) bool { return e.Name == "homelab:nightly" && e.Remote == "homelab" })
 	})
 	if s, _ := statusRemote(t, here); fromRemote(s) {
 		t.Fatalf("connected and well, it's red: %+v", s)
@@ -162,10 +162,10 @@ func TestARemoteIsFollowed(t *testing.T) {
 	setSetup(p, "Sign in")
 	waitUntil(t, "its red", func() bool {
 		s, _ := statusRemote(t, here)
-		return s.Health == runstatus.HealthError && fromRemote(s)
+		return s.Head().Status.Health == runstatus.HealthError && fromRemote(s)
 	})
-	if own, err := here.graph.status(time.Now(), StatusQuery{Own: true}); err != nil || own.Health == runstatus.HealthError || fromRemote(own) || own.Remotes != nil ||
-		slices.ContainsFunc(own.Entries, func(e runstatus.Entry) bool { return e.Remote != "" }) {
+	if own, err := here.graph.snapshot(time.Now(), StatusQuery{Own: true}); err != nil || own.Head().Status.Health == runstatus.HealthError || fromRemote(own) ||
+		slices.ContainsFunc(own.Rows, func(e runstatus.Entry) bool { return e.Remote != "" }) {
 		t.Fatalf("its own status, which it serves, has its remote's: %+v, %v", own, err)
 	}
 
@@ -174,7 +174,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 	setSetup(p, "again")
 	waitUntil(t, "its status, its rows kept while a list is refused", func() bool {
 		s, _ := statusRemote(t, here)
-		return slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasSuffix(r.Text, "again") })
+		return slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasSuffix(r.Text, "again") })
 	})
 	if got := compact(followed(here).Rows["automations"]); got != `[{"name":"nightly"}]` {
 		t.Fatalf("half the lists were published: %s", got)
@@ -212,20 +212,17 @@ func TestARemoteIsFollowed(t *testing.T) {
 	if got := listed(t, here, true); got != q(after) {
 		t.Fatalf("what came while disconnected popped up: %s", got)
 	}
-	if f, _ := snapshot(t, here); strings.Contains(ids(f.Notifications), reset.ID) || judgedStatus(t, here, time.Now()).PendingAcknowledgements != 1 {
+	if f, _ := snapshot(t, here); strings.Contains(ids(f.Notifications), reset.ID) {
 		t.Fatalf("one the remote no longer keeps still waits here: %s", ids(f.Notifications))
-	}
-	if own, err := here.graph.status(time.Now(), StatusQuery{Own: true}); err != nil || own.PendingAcknowledgements != 0 {
-		t.Fatalf("what it serves counts its remote's waiting notifications: %+v, %v", own, err)
 	}
 
 	setRemote(t, here, "me@moved")
 	pass()
 	waitUntil(t, "moved, unreachable", func() bool {
 		s, r := statusRemote(t, here)
-		return r != nil && r.State == runstatus.RemoteUnreachable && s.Health == runstatus.HealthError && fromRemote(s)
+		return r != nil && r.State == runstatus.RemoteUnreachable && s.Head().Status.Health == runstatus.HealthError && fromRemote(s)
 	})
-	if s, _ := statusRemote(t, here); !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Fix, "me@moved") }) {
-		t.Fatalf("%+v", s.Reasons)
+	if s, _ := statusRemote(t, here); !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return r.Remote == "homelab" && strings.Contains(r.Fix, "me@moved") }) {
+		t.Fatalf("%+v", s.Reaching())
 	}
 }

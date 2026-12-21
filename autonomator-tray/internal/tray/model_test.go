@@ -13,7 +13,7 @@ import (
 
 const (
 	head      = `"key":"core","name":"Acme Autonomator","target":{"action":"show-app"}`
-	heartbeat = `"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z"`
+	heartbeat = `"schemaVersion":5,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z"`
 	lineOK    = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"ok","idling":true},"summary":"All good"}]}`
 	lineBusy  = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"ok","idling":false},"summary":"All good"}]}`
 	lineNone  = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"none","idling":true},"summary":"No automations enabled"}]}`
@@ -33,7 +33,7 @@ const (
 		`"problemsBelow":[{"action":"show-run","routine":"standup","text":"standup failed","run":"r1","health":"error","node":"automation:standup"},` +
 		`{"action":"show-run","remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","health":"error","node":"automation:homelab:backup"},` +
 		`{"action":"show-remotes","remote":"nas","text":"nas can't be reached (since 2 minutes ago)","health":"error","node":"remote:nas"}]}]}`
-	lineNoHeartbeat = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","nodes":[{` + head + `,"status":{"health":"ok","idling":false}}]}`
+	lineNoHeartbeat = `{"schemaVersion":5,"updatedAt":"2026-11-17T08:05:00Z","nodes":[{` + head + `,"status":{"health":"ok","idling":false}}]}`
 )
 
 var (

@@ -245,14 +245,15 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 			t.Fatalf("the running daemon changed %s to %q", path, was[path])
 		}
 	}
-	const refused = "✗ the data folder was converted by a newer version of Autonomator than this one"
+	const refused = "the data folder was converted by a newer version of Autonomator than this one"
 	refusing, done := daemon(func(status string) bool { return strings.Contains(status, refused) })
-	for _, args := range [][]string{{"status"}, {"doctor"}} {
-		if out, _ := cli(t, cfg, args...); !strings.Contains(out, "fix: run the version that converted it, or a later one") || strings.Count(out, "✗") != 1 || strings.Contains(out, "warning") {
-			t.Fatalf("%s: %q", args, out)
-		}
+	if out, _ := cli(t, cfg, "status"); !strings.HasPrefix(out, "✗ core: "+refused) || !strings.Contains(out, "\n  ✗ data folder: "+refused) || strings.Contains(out, "warning") {
+		t.Fatalf("status: %q", out)
 	}
-	cliFails(t, cfg, "1 problem", "doctor")
+	if out, _ := cli(t, cfg, "doctor"); !strings.Contains(out, "    ✗ "+refused) || !strings.Contains(out, "fix: run the version that converted it, or a later one") || strings.Contains(out, "warning") {
+		t.Fatalf("doctor: %q", out)
+	}
+	cliFails(t, cfg, refused, "doctor")
 	cliFails(t, cfg, "converted by a newer version", "run", "backup")
 	cliFails(t, cfg, "converted by a newer version", "automations", "delete", "backup")
 	cliFails(t, cfg, "converted by a newer version", "automations", "trust", "backup", "--yes")

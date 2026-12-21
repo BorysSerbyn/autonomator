@@ -62,8 +62,8 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 
 func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
-		{Key: "core", Health: runstatus.HealthOK, Below: []string{"sensor:g", "plugin:p"}},
-		{Key: "sensor:g", Below: []string{"plugin:p", "reporter:r"}, Health: runstatus.HealthError, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
+		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}, Below: []string{"sensor:g", "plugin:p"}},
+		{Key: "sensor:g", Below: []string{"plugin:p", "reporter:r"}, Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
 		{Key: "reporter:r", Below: []string{"permission:x", "sensor:g"}},
 		{Key: "plugin:p"},
 		{Key: "permission:x"},
@@ -75,7 +75,7 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	if fmt.Sprint(edges) != "[plugin:p permission:x]" || s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil {
 		t.Fatalf("with the components hidden, the app's edges go to %v", edges)
 	}
-	if head := s.Nodes[0]; head.Health != runstatus.HealthOK || len(head.Problems) != 0 {
+	if head := s.Nodes[0]; head.Status.Health != runstatus.HealthOK || len(head.Problems) != 0 {
 		t.Fatalf("hiding a failing component changed the head: %+v", head)
 	}
 }

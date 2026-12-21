@@ -26,7 +26,7 @@ func (p pipeTo) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	dir := p.t.TempDir()
 	srv := *p.srv
-	srv.In, srv.Out, srv.Status, srv.Notifications = fromClient, toClient, noStatus, fileNotes(filepath.Join(dir, "n.json"))
+	srv.In, srv.Out, srv.Status, srv.Judged, srv.Notifications = fromClient, toClient, noStatus, neverJudged, fileNotes(filepath.Join(dir, "n.json"))
 	srv.Poll, srv.Ping = time.Hour, time.Hour
 	go func() {
 		_ = srv.Serve(context.Background())

@@ -31,7 +31,10 @@ func (a *App) Changed() error {
 	a.files.DropAll()
 	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
 	defer cancel()
-	_, err := a.ask(ctx, askChanged, nil)
+	_, err := a.askFor(ctx, askChanged, nil, io.Discard)
+	if errors.Is(err, errDaemonDown) {
+		return nil
+	}
 	return err
 }
 
@@ -107,5 +110,6 @@ func (a *App) ask(ctx context.Context, command string, args map[string]any) (*ru
 func daemonDown() *runstatus.Status {
 	why := []runstatus.Reason{problem.Problem{What: said.T("the daemon isn't running, or stopped responding"), Fix: said.T(said.Cmd("login-items", "start")),
 		Severity: problem.Error, Opens: runstatus.Target{Action: "show-app"}}.Reason()}
-	return &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: statustree.Health(why, false), Reasons: why, Entries: []runstatus.Entry{}, Open: runstatus.Target{Action: "show-app"}}
+	return &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{{Key: "core",
+		Status: runstatus.NodeStatus{Health: statustree.Health(why, false), Idling: true}, Problems: why, Target: runstatus.Target{Action: "show-app"}}}}
 }

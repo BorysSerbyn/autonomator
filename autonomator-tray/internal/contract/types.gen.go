@@ -508,22 +508,11 @@ type RunRecord struct {
 }
 
 type RunStatus struct {
-	SchemaVersion           int               `json:"schemaVersion"`
-	UpdatedAt               time.Time         `json:"updatedAt"`
-	ValidUntil              *time.Time        `json:"validUntil,omitempty"`
-	Health                  string            `json:"health"`
-	Setup                   int               `json:"setup,omitempty"`
-	PendingAcknowledgements int               `json:"pendingAcknowledgements,omitempty"`
-	Open                    RunStatusTarget   `json:"open"`
-	Busy                    bool              `json:"busy"`
-	Paused                  bool              `json:"paused,omitempty"`
-	Summary                 string            `json:"summary,omitempty"`
-	Entries                 []RunStatusEntry  `json:"routines"`
-	Reasons                 []RunStatusReason `json:"reasons,omitempty"`
-	Remotes                 []RunStatusRemote `json:"remotes,omitempty"`
-	Nodes                   []RunStatusNode   `json:"nodes,omitempty"`
-	Updated                 *RunStatusUpdated `json:"updated,omitempty"`
-	Graph                   *RunStatusGraph   `json:"graph,omitempty"`
+	SchemaVersion int             `json:"schemaVersion"`
+	UpdatedAt     time.Time       `json:"updatedAt"`
+	ValidUntil    *time.Time      `json:"validUntil,omitempty"`
+	Nodes         []RunStatusNode `json:"nodes"`
+	Graph         *RunStatusGraph `json:"graph,omitempty"`
 }
 
 type RunStatusCatchingUp struct {
@@ -603,14 +592,11 @@ type RunStatusLegendGroup struct {
 type RunStatusNode struct {
 	Key           string              `json:"key"`
 	Name          string              `json:"name"`
-	Health        string              `json:"health"`
 	Status        RunStatusNodeStatus `json:"status,omitzero"`
 	Summary       string              `json:"summary,omitempty"`
+	Says          Said                `json:"says,omitzero"`
 	ProblemsBelow []RunStatusReason   `json:"problemsBelow,omitempty"`
-	Held          bool                `json:"held,omitempty"`
-	Notifies      bool                `json:"notifies,omitempty"`
 	Problems      []RunStatusReason   `json:"problems,omitempty"`
-	Unmet         []string            `json:"unmet,omitempty"`
 	Below         []string            `json:"below,omitempty"`
 	UserDefined   bool                `json:"userDefined,omitempty"`
 	Target        RunStatusTarget     `json:"target"`
@@ -696,13 +682,6 @@ type RunStatusTarget struct {
 	Stream  string `json:"stream,omitempty"`
 	Remote  string `json:"remote,omitempty"`
 	Review  bool   `json:"review,omitempty"`
-}
-
-type RunStatusUpdated struct {
-	Tag       string    `json:"tag"`
-	At        time.Time `json:"at"`
-	Automatic bool      `json:"automatic,omitempty"`
-	Text      string    `json:"text"`
 }
 
 type RunSummary struct {

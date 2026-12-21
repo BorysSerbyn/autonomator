@@ -79,7 +79,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 	}
 	status := followStatus(ctx, a)
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, Status: status, Notifications: a.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
+		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, Status: status, Judged: followJudgements(ctx, a), Notifications: a.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
 		Commands: commands, FileCommands: files,
 		Poll: time.Second, Ping: 15 * time.Second, Worded: func(s *runstatus.Status) *runstatus.Status {
 			return views.StatusAt(s, runstatus.DetailAll, views.Hiding{})
@@ -134,6 +134,12 @@ func followStatus(ctx context.Context, a *engine.App) func() *runstatus.Status {
 	case <-ctx.Done():
 	}
 	return latest.Load
+}
+
+func followJudgements(ctx context.Context, a *engine.App) func() uint64 {
+	var n atomic.Uint64
+	go func() { _ = a.WatchJudgements(ctx, func() { n.Add(1) }) }()
+	return n.Load
 }
 
 func serveTools(root *cobra.Command, commands []string) (map[string]cliTool, error) {

@@ -134,70 +134,12 @@
           "format": "date-time",
           "description": "ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."
         },
-        "health": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "attention",
-            "none"
-          ],
-          "description": "Health is the status of what was asked about, the app unless a head\nis named: the worst of what it passes up, itself and below. For the app,\nits own problems, the automations that are on (or the app paused past\ntheir rate) and the remotes (error, or attention while nothing is wrong\nbut something waits for me: a notification to acknowledge, gaps to catch\nup); ok while it's on and fine; none while it's off: nothing is on, or\nthe head is paused."
-        },
-        "setup": {
-          "type": "integer",
-          "description": "Setup is how many of the problems are setup's (`setup`\nlists them); none when setup is done."
-        },
-        "pendingAcknowledgements": {
-          "type": "integer",
-          "description": "PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."
-        },
-        "open": {
-          "$ref": "#/$defs/RunStatusTarget",
-          "description": "Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."
-        },
-        "busy": {
-          "type": "boolean",
-          "description": "Busy is true while what was asked about isn't idling: a run of an\nautomation at or below it is going (not stuck past MaxRunDuration) or\nqueued: frontends show activity from it."
-        },
-        "paused": {
-          "type": "boolean",
-          "description": "Paused is true when what was asked about is paused (a routine or hook,\nby me or past its rate): its none is its pause, not\nthat nothing below it is on."
-        },
-        "summary": {
-          "type": "string",
-          "description": "Summary is the state in a few words: its worst problem, or (\"All good\") when it has none."
-        },
-        "routines": {
-          "items": {
-            "$ref": "#/$defs/RunStatusEntry"
-          },
-          "type": "array",
-          "description": "Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."
-        },
-        "reasons": {
-          "items": {
-            "$ref": "#/$defs/RunStatusReason"
-          },
-          "type": "array",
-          "description": "Reasons are the problems of what was asked about and those the nodes\nbelow it pass up, each once however many things it holds up, in words\nfor frontends to show as they are. They are what makes health error or\nattention, but for a head that's paused, which passes them up only in\npart: its health is its status, and its reasons still say its branch."
-        },
-        "remotes": {
-          "items": {
-            "$ref": "#/$defs/RunStatusRemote"
-          },
-          "type": "array"
-        },
         "nodes": {
           "items": {
             "$ref": "#/$defs/RunStatusNode"
           },
           "type": "array",
-          "description": "Nodes are the tree: with detail minimum, the one asked about; with\ntree, all or graph, it first, then every node below it, each once: each\nwith its status and a summary, and with all or graph its own problems,\nthose below it that reach it and what below it stops it."
-        },
-        "updated": {
-          "$ref": "#/$defs/RunStatusUpdated",
-          "description": "Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and a notification tell of."
+          "description": "Nodes are the tree: the one asked about first (core, the app, unless\na head is named), then with tree, all or graph every node below it, each\nonce. Each has its status and a summary; with all or graph also its own\nproblems and those below it that reach it."
         },
         "graph": {
           "$ref": "#/$defs/RunStatusGraph",
@@ -209,75 +151,9 @@
       "required": [
         "schemaVersion",
         "updatedAt",
-        "health",
-        "open",
-        "busy",
-        "routines"
+        "nodes"
       ],
       "description": "Status is the whole record."
-    },
-    "RunStatusCatchingUp": {
-      "properties": {
-        "startedAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "done": {
-          "type": "integer"
-        },
-        "failed": {
-          "type": "integer"
-        },
-        "left": {
-          "type": "integer"
-        },
-        "text": {
-          "type": "string",
-          "description": "Text says how far it got, in words (\"Caught up 3 of 10; 1 failed\")."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "startedAt",
-        "done",
-        "failed",
-        "left"
-      ],
-      "description": "CatchingUp is a catch-up under way: of the gaps it took, how many were caught up (Done), failed (Failed) and are still to run (Left)."
-    },
-    "RunStatusCaughtUp": {
-      "properties": {
-        "startedAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "done": {
-          "type": "integer"
-        },
-        "failed": {
-          "type": "integer"
-        },
-        "left": {
-          "type": "integer"
-        },
-        "text": {
-          "type": "string",
-          "description": "Text says how far it got, in words (\"Caught up 3 of 10; 1 failed\")."
-        },
-        "stopped": {
-          "type": "boolean",
-          "description": "Stopped is true for one stopped before it ran all it took (`stop`)."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "startedAt",
-        "done",
-        "failed",
-        "left"
-      ]
     },
     "RunStatusDrawn": {
       "properties": {
@@ -365,171 +241,6 @@
         "points"
       ]
     },
-    "RunStatusEntry": {
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "remote": {
-          "type": "string",
-          "description": "Remote is the remote it runs on, as its status last said; absent for this\ncore's own. Its name, and the names in its target and last run, are then\nqualified (\u003cremote\u003e:\u003cname\u003e)."
-        },
-        "section": {
-          "type": "string",
-          "enum": [
-            "routines",
-            "hooks"
-          ],
-          "description": "Section is which of the two it is shown as: one for what runs on a\nschedule, or by hand, the other for what runs on a stream's events.\nSectionTitle names it (\"Routine\", \"Hook\"), and Icon is what it's\nshown with: routine (a clock) or hook (a bolt)."
-        },
-        "sectionTitle": {
-          "type": "string"
-        },
-        "noun": {
-          "type": "string",
-          "description": "Noun is its kind in a sentence (\"routine\", \"hook\")."
-        },
-        "icon": {
-          "type": "string",
-          "enum": [
-            "clock",
-            "bolt"
-          ]
-        },
-        "lastRun": {
-          "$ref": "#/$defs/RunStatusRun",
-          "description": "LastRun is its latest run."
-        },
-        "gaps": {
-          "type": "integer",
-          "description": "Gaps is how many gaps it has (each-run stands-alone), and OldestGap\nthe oldest of them."
-        },
-        "oldestGap": {
-          "$ref": "#/$defs/RunStatusGap"
-        },
-        "catchingUp": {
-          "$ref": "#/$defs/RunStatusCatchingUp",
-          "description": "CatchingUp is its catch-up while one runs (`catch-up`); absent\notherwise."
-        },
-        "caughtUp": {
-          "$ref": "#/$defs/RunStatusCaughtUp",
-          "description": "CaughtUp is how its latest catch-up ended, since the daemon started."
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "problems": {
-          "items": {
-            "$ref": "#/$defs/RunStatusReason"
-          },
-          "type": "array",
-          "description": "Problems are what's wrong with it and with what it needs (its file or\nsettings broken, it or what it depends on not trusted, a sign-in\nmissing, its stream failing, ...), as a check finds them too: current\nstate, gone as soon as each is fixed. Its runs are LastRun and Gaps."
-        },
-        "stream": {
-          "type": "string",
-          "description": "Stream is the stream it listens to (on events)."
-        },
-        "nextRunAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only)."
-        },
-        "gapsText": {
-          "type": "string",
-          "description": "GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."
-        },
-        "health": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "attention",
-            "none"
-          ],
-          "description": "Health is its status: the worst of what it passes up, its problems,\nits runs' and those of what it needs, only an error counting while its run\nis going or queued; ok while it's enabled and fine; none while I\npaused it, its setup problems' while it's never been started (error while\nthe app has paused it, past its rate)."
-        },
-        "summary": {
-          "type": "string",
-          "description": "Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."
-        },
-        "target": {
-          "$ref": "#/$defs/RunStatusTarget",
-          "description": "Target is what choosing its row shows: its window, on its review."
-        },
-        "running": {
-          "type": "boolean",
-          "description": "Running is true while a run of it is going (not stuck): frontends\npulse its dot."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "name",
-        "section",
-        "sectionTitle",
-        "noun",
-        "icon",
-        "enabled",
-        "target"
-      ],
-      "description": "Entry is one automation's entry."
-    },
-    "RunStatusGap": {
-      "properties": {
-        "occurrence": {
-          "type": "string",
-          "description": "Occurrence identifies it: its time (RFC 3339) on a schedule, its\nevent (\u003cstream\u003e:\u003cevent ID\u003e) on events."
-        },
-        "at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "At is when it was due: its time, or the event's."
-        },
-        "origin": {
-          "type": "string",
-          "enum": [
-            "schedule",
-            "backfill",
-            "event"
-          ],
-          "description": "Origin is where it comes from: schedule, backfill, or (on events)\nevent."
-        },
-        "outcome": {
-          "type": "string",
-          "enum": [
-            "missed",
-            "failed",
-            "needs-reauth",
-            "skipped",
-            "stopped"
-          ],
-          "description": "Outcome and Reason are its latest record's; with none, missed \"not\nrun\" (on its schedule) or no outcome, \"not run yet\" (backfilled)."
-        },
-        "reason": {
-          "type": "string"
-        },
-        "reasonSays": {
-          "$ref": "#/$defs/Said",
-          "description": "ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."
-        },
-        "run": {
-          "type": "string",
-          "description": "Run is that record's history ID."
-        },
-        "health": {
-          "type": "string",
-          "description": "Health is its outcome's: what colour to show it in."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "occurrence",
-        "at",
-        "origin"
-      ],
-      "description": "Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss."
-    },
     "RunStatusGraph": {
       "properties": {
         "width": {
@@ -611,23 +322,17 @@
         "name": {
           "type": "string"
         },
-        "health": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "attention",
-            "none"
-          ],
-          "description": "Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up."
-        },
         "status": {
           "$ref": "#/$defs/RunStatusNodeStatus",
           "description": "Status is its verdict combined with the statuses below it."
         },
         "summary": {
           "type": "string",
-          "description": "Summary says its status in a few words, for frontends to show as is:\nthe worst problem at or below it of its colour, else that it's fine,\npaused or has nothing on."
+          "description": "Summary says its status in a few words, for frontends to show as is:\nthe worst problem at or below it of its colour, else what it says of\nitself (an automation's next run, \"Waiting for events\"), else that it's\nfine, paused or has nothing on."
+        },
+        "says": {
+          "$ref": "#/$defs/Said",
+          "description": "Says is what it says of itself while nothing's wrong, as a value, when\nthe core gave it one; frontends read Summary."
         },
         "problemsBelow": {
           "items": {
@@ -636,27 +341,12 @@
           "type": "array",
           "description": "ProblemsBelow are the problems that reach it from the nodes below it,\neach naming its node, with detail all: with its own, what makes its\nhealth."
         },
-        "held": {
-          "type": "boolean",
-          "description": "Held is true while a change in it isn't one to tell: while its own\nverdict isn't idling (a run of it is going and not stuck, or queued), or\nthe daemon hasn't gathered everything once since it started."
-        },
-        "notifies": {
-          "type": "boolean",
-          "description": "Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."
-        },
         "problems": {
           "items": {
             "$ref": "#/$defs/RunStatusReason"
           },
           "type": "array",
           "description": "Problems are its own, each with its fix."
-        },
-        "unmet": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Unmet are the keys of the nodes below it whose problems stop it."
         },
         "below": {
           "items": {
@@ -683,7 +373,6 @@
       "required": [
         "key",
         "name",
-        "health",
         "target"
       ]
     },
@@ -811,165 +500,6 @@
       ],
       "description": "Reason is one problem, the one shape every problem has: what's wrong, its fix, its severity and where choosing it leads."
     },
-    "RunStatusRemote": {
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "destination": {
-          "type": "string",
-          "description": "Destination and Command are how it's reached: the ssh destination, and\nits core's command there."
-        },
-        "command": {
-          "type": "string"
-        },
-        "app": {
-          "type": "string",
-          "description": "App is its app's name when it's another app built on the same engine."
-        },
-        "version": {
-          "type": "string",
-          "description": "Version is its core's, as it last said."
-        },
-        "state": {
-          "type": "string",
-          "enum": [
-            "connected",
-            "unreachable",
-            "incompatible",
-            "unknown"
-          ],
-          "description": "State is how its session stands: unknown until the daemon has tried it."
-        },
-        "since": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Since is when it got to State."
-        },
-        "problem": {
-          "type": "string",
-          "description": "Problem is what its session last said went wrong, as it said it."
-        },
-        "text": {
-          "type": "string",
-          "description": "Text heads its section, under its name: its worst problem, or StateText\nwhen it has none."
-        },
-        "stateText": {
-          "type": "string",
-          "description": "StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "name",
-        "state"
-      ],
-      "description": "Remote is another core: how it's reached, and its state as its session last gave it (one row of `remotes list --json`, and of run status's remotes)."
-    },
-    "RunStatusRun": {
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "ID is the run's history ID, \"\u003cname\u003e/\u003cstarted\u003e\" (as `runs show` takes it),\ne.g. \"standup/2026-11-19T172022Z\" (its start in UTC)."
-        },
-        "routine": {
-          "type": "string"
-        },
-        "origin": {
-          "type": "string",
-          "description": "Origin is what started the run: \"schedule\", \"manual\", \"backfill\" (a\ncatch-up of one on a schedule, as of its occurrence's time) or\n\"event\" (one on events)."
-        },
-        "occurrenceId": {
-          "type": "string",
-          "description": "OccurrenceID identifies the occurrence, e.g. \"schedule:2026-11-19T09:20:00\"."
-        },
-        "for": {
-          "type": "string",
-          "format": "date-time",
-          "description": "For is the time the run is for: the time on its schedule, the occurrence a\ncatch-up ran, or the start of a manual run. Its inputs (today, since) follow it."
-        },
-        "occurrence": {
-          "type": "string",
-          "description": "Occurrence is the one time it was due that the run is about: its\nFor (occurrence.Key) on a schedule, or its event (\u003cstream\u003e:\u003cevent ID\u003e,\nits batch's latest) on events."
-        },
-        "extra": {
-          "type": "string",
-          "description": "Extra is what it was run by hand with, for that run alone: a prompt's\nextra instructions, or a program's extra arguments."
-        },
-        "dismissed": {
-          "type": "boolean",
-          "description": "Dismissed is true, when it's shown, for a run whose occurrence I\ndismissed; never kept."
-        },
-        "sessionId": {
-          "type": "string",
-          "description": "SessionID is the run's saved agent CLI session (prompts with\nsession: save): set when the run starts if the app picks its ID, when\nit ends if the CLI does (Backend says which CLI resumes it)."
-        },
-        "backend": {
-          "type": "string",
-          "description": "Backend is the model backend running it, or that ran it (llm.backend's\nvalue), once it got as far as the model."
-        },
-        "folder": {
-          "type": "string",
-          "description": "Folder is the folder the run worked in (where its session resumes\nfrom), unless it was an empty temporary one."
-        },
-        "startedAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "finishedAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "deadline": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Deadline is when a running run is stopped (its timeout)."
-        },
-        "queuedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "QueuedAt is when the run started waiting for its turn, if it had to."
-        },
-        "outcome": {
-          "type": "string",
-          "enum": [
-            "success",
-            "failed",
-            "skipped",
-            "missed",
-            "needs-reauth",
-            "running",
-            "queued",
-            "stopped"
-          ],
-          "description": "Outcome and Reason are the run's result."
-        },
-        "reason": {
-          "type": "string"
-        },
-        "reasonSays": {
-          "$ref": "#/$defs/Said",
-          "description": "ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."
-        },
-        "health": {
-          "type": "string",
-          "enum": [
-            "ok",
-            "error",
-            "none"
-          ],
-          "description": "Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "startedAt",
-        "outcome"
-      ],
-      "description": "Run is one run as its record has it: the head that history's records and listings, and run status's last run, share."
-    },
     "RunStatusTarget": {
       "properties": {
         "action": {
@@ -1028,34 +558,6 @@
         "action"
       ],
       "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
-    },
-    "RunStatusUpdated": {
-      "properties": {
-        "tag": {
-          "type": "string",
-          "description": "Tag is the release it installed."
-        },
-        "at": {
-          "type": "string",
-          "format": "date-time",
-          "description": "At is when it finished."
-        },
-        "automatic": {
-          "type": "boolean",
-          "description": "Automatic is true for one the daemon started by itself (update.auto)."
-        },
-        "text": {
-          "type": "string",
-          "description": "Text says it in words (\"Autonomator updated to 2.1.0\")."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "tag",
-        "at",
-        "text"
-      ]
     },
     "Said": {
       "properties": {

@@ -16,7 +16,7 @@ const remoteRoutines = `[{"name":"standup","path":"p","servers":[],"tools":[],"e
 
 func remoteStatus() *contract.RunStatus {
 	until := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
-	return &contract.RunStatus{SchemaVersion: 4, ValidUntil: &until, Nodes: []contract.RunStatusNode{
+	return &contract.RunStatus{SchemaVersion: 5, ValidUntil: &until, Nodes: []contract.RunStatusNode{
 		{Key: "core", Status: contract.RunStatusNodeStatus{Health: "error", Idling: true}, Summary: "can't reach homelab", Below: []string{"remote:homelab"}},
 		{Key: "remote:homelab", Name: "homelab", Status: contract.RunStatusNodeStatus{Health: "error", Idling: true}, Summary: "can't reach homelab"}}}
 }

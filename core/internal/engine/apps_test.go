@@ -122,7 +122,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	retryingAppsSoon(t)
 	triedByTheDispatcher(t, a, a.graph.externalApp("bridge-app").keeper, func() bool { return starts(log) >= 3 })
 	var saying int
-	for _, r := range judgedStatus(t, a, time.Now()).Reasons {
+	for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
 		if strings.Contains(r.Text, "can't keep bridge-app open") {
 			saying++
 		}
@@ -137,7 +137,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if n := starts(log); n != tried {
 		t.Fatalf("opened with apps.keep-open off: %d", n)
 	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep bridge-app open") != nil {
+	if problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep bridge-app open") != nil {
 		t.Fatal("still a problem once nothing tries again")
 	}
 

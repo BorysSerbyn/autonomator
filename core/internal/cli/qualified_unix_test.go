@@ -103,14 +103,14 @@ func TestRemoteLists(t *testing.T) {
 		c.Status = &runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
 			ProblemsBelow: []runstatus.Reason{{Text: "backup failed", Health: runstatus.HealthError}}}}}
 	})
-	if s := cliJSON[runstatus.Status](t, cfg, "status"); len(s.Remotes) != 1 || !fromRemotes(s) {
+	if s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); !fromRemotes(s) {
 		t.Fatalf("its remote isn't in its status: %+v", s)
 	}
 	served := startServe(t, cfg, false)
 	if rows := served.rows(t); strings.Contains(string(rows["automations"]), "homelab") {
 		t.Fatalf("serve published its remotes' rows: %s", rows["automations"])
 	}
-	if s := served.status(t); len(s.Remotes) != 0 || fromRemotes(*s) || s.Busy {
+	if s := served.status(t); fromRemotes(*s) || !s.Head().Status.Idling {
 		t.Fatalf("serve published its remotes' status: %+v", s)
 	}
 	var graph runstatus.Status
@@ -121,8 +121,8 @@ func TestRemoteLists(t *testing.T) {
 }
 
 func fromRemotes(s runstatus.Status) bool {
-	return slices.ContainsFunc(s.Entries, func(e runstatus.Entry) bool { return e.Remote != "" }) ||
-		slices.ContainsFunc(s.Reasons, func(why runstatus.Reason) bool { return why.Remote != "" })
+	return slices.ContainsFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "remote:homelab" }) ||
+		slices.ContainsFunc(s.Reaching(), func(why runstatus.Reason) bool { return why.Remote != "" })
 }
 
 func TestRowActions(t *testing.T) {

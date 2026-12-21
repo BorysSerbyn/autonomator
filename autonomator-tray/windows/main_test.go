@@ -47,7 +47,7 @@ func TestTheArgumentNamesAWindow(t *testing.T) {
 }
 
 func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
-	line := `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","nodes":[{"key":"core","name":"Acme",` +
+	line := `{"schemaVersion":5,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","nodes":[{"key":"core","name":"Acme",` +
 		`"status":{"health":"error","idling":true},"target":{"action":"show-app"},` +
 		`"problemsBelow":[{"action":"show-stream","stream":"home-key","health":"error","text":"home-key is failing: can't listen (home-joke and say-hi listen to it)","node":"stream:home-key"}]}]}`
 	s := cli.ParseStatus([]byte(line))

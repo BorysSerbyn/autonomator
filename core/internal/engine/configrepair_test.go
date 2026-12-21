@@ -23,11 +23,11 @@ func TestAConfigBrokenAtStartAndMendedByHandClearsWithinSeconds(t *testing.T) {
 	}
 	enginetest.Daemon(t, cfg)
 	health := func() (runstatus.Health, []runstatus.Reason) {
-		s, err := a.Status(context.Background(), engine.StatusQuery{})
+		s, err := a.Status(context.Background(), engine.StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return s.Health, s.Reasons
+		return s.Head().Status.Health, s.Reaching()
 	}
 	if h, _ := health(); h != runstatus.HealthError {
 		t.Fatalf("a broken config is %s", h)

@@ -15,14 +15,14 @@ type node struct {
 	key      string
 	problems []problem.Problem
 	below    []statustree.Node
-	shows    runstatus.Status
+	shows    []runstatus.Entry
 }
 
-func (n *node) Name() string                            { return n.key }
-func (n *node) Key() string                             { return "thing:" + n.key }
-func (n *node) Verdict() statustree.Verdict             { return statustree.Verdict{Problems: n.problems} }
-func (n *node) Below() []statustree.Node                { return n.below }
-func (n *node) Shows(*statustree.Tree) runstatus.Status { return n.shows }
+func (n *node) Name() string                             { return n.key }
+func (n *node) Key() string                              { return "thing:" + n.key }
+func (n *node) Verdict() statustree.Verdict              { return statustree.Verdict{Problems: n.problems} }
+func (n *node) Below() []statustree.Node                 { return n.below }
+func (n *node) Shows(*statustree.Tree) []runstatus.Entry { return n.shows }
 
 type paused struct{ node }
 
@@ -80,43 +80,42 @@ func TestWhatPassesUp(t *testing.T) {
 func TestTheStatusOfATree(t *testing.T) {
 	signIn := &node{key: "google", problems: []problem.Problem{{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, Blocks: true}}}
 	brief := &node{key: "brief", problems: []problem.Problem{wrong("brief is slow", problem.Attention)}, below: []statustree.Node{signIn},
-		shows: runstatus.Status{Entries: []runstatus.Entry{{Name: "brief", Enabled: true, Health: runstatus.HealthError}}}}
-	digest := &paused{node{key: "digest", shows: runstatus.Status{Entries: []runstatus.Entry{{Name: "digest"}}}}}
+		shows: []runstatus.Entry{{Name: "brief", Enabled: true, Health: runstatus.HealthError}}}
+	digest := &paused{node{key: "digest", shows: []runstatus.Entry{{Name: "digest"}}}}
 	homelab := &quiet{node{key: "homelab", problems: []problem.Problem{wrong("homelab: standup failed", problem.Error)},
-		shows: runstatus.Status{Remotes: []runstatus.Remote{{Name: "homelab"}}, Entries: []runstatus.Entry{
-			{Name: "homelab:standup", Remote: "homelab", Enabled: true, Running: true}, {Name: "homelab:alpha", Remote: "homelab", Enabled: true}}}}}
+		shows: []runstatus.Entry{{Name: "homelab:standup", Remote: "homelab", Enabled: true, Running: true}, {Name: "homelab:alpha", Remote: "homelab", Enabled: true}}}}
 	top := &node{key: "", below: []statustree.Node{brief, digest, homelab}}
 	tree := statustree.NewTree(time.Now())
 
-	s := tree.Status(top, runstatus.DetailProblems)
+	s := tree.Snapshot(top, false)
 	var names []string
-	for _, e := range s.Entries {
+	for _, e := range s.Rows {
 		names = append(names, e.Name)
 	}
-	if !slices.Equal(names, []string{"homelab:standup", "brief", "digest", "homelab:alpha"}) {
-		t.Fatalf("entries: %q", names)
+	if !slices.Equal(names, []string{"brief", "digest", "homelab:alpha", "homelab:standup"}) {
+		t.Fatalf("rows: %q", names)
 	}
-	if s.Health != runstatus.HealthError || !s.Busy || s.Setup != 1 || s.Open.Action != "show-setup" || len(s.Remotes) != 1 || len(s.Reasons) != 3 || s.Nodes != nil {
-		t.Fatalf("the app's status: %+v", s)
+	if h := s.Head(); h.Status.Health != runstatus.HealthError || h.Status.Idling || len(s.Reaching()) != 3 || len(h.Problems) != 0 {
+		t.Fatalf("the top's node, with nothing wrong of its own: %+v", h)
 	}
 	if statustree.Find(top, "thing:brief") != brief || statustree.Find(top, "digest") != digest || statustree.Find(top, "") != top || statustree.Find(brief, "digest") != nil {
 		t.Fatal("not found by its name or key")
 	}
 
-	s = tree.Status(brief, runstatus.DetailAll)
-	if len(s.Entries) != 1 || len(s.Remotes) != 0 || len(s.Nodes) != 2 || s.Health != runstatus.HealthError || s.Reasons[0].Health != runstatus.HealthAttention {
+	s = tree.Snapshot(brief, false)
+	if len(s.Rows) != 1 || len(s.Nodes) != 2 || s.Reaching()[0].Health != runstatus.HealthAttention {
 		t.Fatalf("brief's status: %+v", s)
 	}
-	if n := s.Nodes[0]; n.Health != runstatus.HealthError || len(n.Problems) != 1 || !slices.Equal(n.Unmet, []string{"thing:google"}) || !n.Notifies || n.Held {
+	if n := s.Nodes[0]; n.Status.Health != runstatus.HealthError || len(n.Problems) != 1 || !n.Notifies || n.Held {
 		t.Fatalf("brief's node shows its status, with only its own problems on it: %+v", n)
 	}
-	if n := tree.Status(top, runstatus.DetailAll).Nodes[0]; n.Health != runstatus.HealthError || len(n.Problems) != 0 {
-		t.Fatalf("the top's node, with nothing wrong of its own: %+v", n)
-	}
-	if s := tree.Status(digest, runstatus.DetailAll); s.Health != runstatus.HealthNone || !s.Paused || s.Nodes[0].Held || s.Nodes[0].Health != runstatus.HealthNone {
+	if s := tree.Snapshot(digest, false); s.Nodes[0].Held || s.Nodes[0].Status.Health != runstatus.HealthNone {
 		t.Fatalf("a paused node: %+v", s)
 	}
-	if n := tree.Status(homelab, runstatus.DetailAll).Nodes[0]; n.Notifies || n.Health != runstatus.HealthError {
+	if s := tree.Snapshot(digest, true); !s.Nodes[0].Held {
+		t.Fatalf("a node while the daemon gathers everything the first time: %+v", s)
+	}
+	if n := tree.Snapshot(homelab, false).Nodes[0]; n.Notifies || n.Status.Health != runstatus.HealthError {
 		t.Fatalf("a node that isn't told: %+v", n)
 	}
 }
@@ -124,21 +123,21 @@ func TestTheStatusOfATree(t *testing.T) {
 func TestTheTreeAtEachLevel(t *testing.T) {
 	signIn := &node{key: "google", problems: []problem.Problem{{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, Blocks: true}}}
 	brief := &running{node{key: "brief", problems: []problem.Problem{wrong("brief is slow", problem.Attention)}, below: []statustree.Node{signIn},
-		shows: runstatus.Status{Entries: []runstatus.Entry{{Name: "brief", Enabled: true}}}}}
+		shows: []runstatus.Entry{{Name: "brief", Enabled: true}}}}
 	digest := &paused{node{key: "digest", below: []statustree.Node{signIn}}}
 	top := &node{key: "top", below: []statustree.Node{brief, digest}}
-	tree := statustree.NewTree(time.Now())
+	snap := statustree.NewTree(time.Now()).Snapshot(top, false)
 
-	if s := tree.Status(top, runstatus.DetailMinimum); len(s.Nodes) != 1 || len(s.Entries) != 0 || len(s.Reasons) != 2 ||
+	if s := snap.Status(runstatus.DetailMinimum); len(s.Nodes) != 1 ||
 		s.Nodes[0].Status != (runstatus.NodeStatus{Health: runstatus.HealthError}) || len(s.Nodes[0].ProblemsBelow) != 2 {
 		t.Fatalf("minimum is the head alone, with its status: %+v", s)
 	}
-	s := tree.Status(top, runstatus.DetailTree)
+	s := snap.Status(runstatus.DetailAll)
 	var keys []string
 	for _, n := range s.Nodes {
 		keys = append(keys, n.Key)
 	}
-	if !slices.Equal(keys, []string{"thing:top", "thing:brief", "thing:google", "thing:digest"}) || len(s.Entries) != 0 {
+	if !slices.Equal(keys, []string{"thing:top", "thing:brief", "thing:google", "thing:digest"}) {
 		t.Fatalf("the tree is every node once, the head first: %q", keys)
 	}
 	if n := s.Nodes[3]; n.Status != (runstatus.NodeStatus{Health: runstatus.HealthNone, Idling: true}) || len(n.Problems) != 0 || len(n.ProblemsBelow) != 0 {
@@ -149,9 +148,6 @@ func TestTheTreeAtEachLevel(t *testing.T) {
 	}
 	if n := s.Nodes[1]; len(n.Problems) != 1 || n.Problems[0].Node != "thing:brief" || len(n.ProblemsBelow) != 1 || n.Status.Idling {
 		t.Fatalf("brief's own problem and the one from below: %+v", n)
-	}
-	if r := s.Reasons; r[0].Node != "thing:brief" || r[1].Node != "thing:google" {
-		t.Fatalf("each reason names its node: %+v", r)
 	}
 }
 
@@ -177,8 +173,8 @@ func TestAStateChangeMidWalkSaysWhatItRead(t *testing.T) {
 
 type row struct{ node }
 
-func (r *row) Shows(t *statustree.Tree) runstatus.Status {
-	return runstatus.Status{Entries: []runstatus.Entry{{Name: r.key, Problems: problem.Reasons(t.PassedUp(r))}}}
+func (r *row) Shows(t *statustree.Tree) []runstatus.Entry {
+	return []runstatus.Entry{{Name: r.key, Problems: problem.Reasons(t.PassedUp(r))}}
 }
 
 func TestEverythingTakenFromATreeSaysWhatItReadOnce(t *testing.T) {
@@ -188,17 +184,17 @@ func TestEverythingTakenFromATreeSaysWhatItReadOnce(t *testing.T) {
 	own := &node{key: "", below: []statustree.Node{brief}}
 	whole := &node{key: "", below: []statustree.Node{brief, homelab}}
 	tree := statustree.NewTree(time.Now())
-	all, served := tree.Status(whole, runstatus.DetailProblems), tree.Status(own, runstatus.DetailProblems)
+	all, served := tree.Snapshot(whole, false), tree.Snapshot(own, false)
 	texts := func(rs []runstatus.Reason) (out []string) {
 		for _, r := range rs {
 			out = append(out, r.Text)
 		}
 		return out
 	}
-	if !slices.Equal(texts(all.Reasons), []string{"it's closed", "homelab can't be reached"}) || !slices.Equal(texts(served.Reasons), []string{"it's closed"}) {
-		t.Fatalf("whole %q, served %q", texts(all.Reasons), texts(served.Reasons))
+	if !slices.Equal(texts(all.Reaching()), []string{"it's closed", "homelab can't be reached"}) || !slices.Equal(texts(served.Reaching()), []string{"it's closed"}) {
+		t.Fatalf("whole %q, served %q", texts(all.Reaching()), texts(served.Reaching()))
 	}
-	if got := texts(all.Entries[0].Problems); !slices.Equal(got, []string{"it's closed"}) {
+	if got := texts(all.Rows[0].Problems); !slices.Equal(got, []string{"it's closed"}) {
 		t.Fatalf("the row read the tree again: %q", got)
 	}
 }
@@ -218,11 +214,11 @@ func TestOnlyWhatShowsRowsIsGreyWhileNoneIsOn(t *testing.T) {
 	plugin := &leaf{key: "gmail", below: []statustree.Node{signIn}}
 	app := &node{key: "", below: []statustree.Node{plugin}}
 	tree := statustree.NewTree(time.Now())
-	s := tree.Status(app, runstatus.DetailAll)
-	if s.Health != runstatus.HealthNone || s.Nodes[0].Health != runstatus.HealthNone || s.Nodes[1].Health != runstatus.HealthOK {
+	s := tree.Snapshot(app, false)
+	if s.Nodes[0].Status.Health != runstatus.HealthNone || s.Nodes[1].Status.Health != runstatus.HealthOK {
 		t.Fatalf("the app with nothing on: %+v", s)
 	}
-	if s := tree.Status(plugin, runstatus.DetailLine); s.Health != runstatus.HealthOK {
+	if s := tree.Snapshot(plugin, false); s.Head().Status.Health != runstatus.HealthOK {
 		t.Fatalf("a plugin with nothing wrong: %+v", s)
 	}
 }
@@ -247,9 +243,9 @@ func (n *untrusted) Verdict() statustree.RunVerdict {
 func TestEveryReasonIsOneOfItsNodesOwnProblems(t *testing.T) {
 	trust := problem.Problem{What: said.T("notes isn't trusted"), Severity: problem.Error, Setup: true, PassesPause: true, Opens: runstatus.Target{Hook: "notes", Review: true}}
 	notes := &untrusted{node{key: "notes", problems: []problem.Problem{wrong("notes failed", problem.Error), trust}}}
-	s := statustree.NewTree(time.Now()).Status(&node{key: "", below: []statustree.Node{notes}}, runstatus.DetailAll)
-	if len(s.Reasons) != 1 || !slices.Contains(s.Nodes[1].Problems, s.Reasons[0]) {
-		t.Fatalf("reasons %+v drifted from %+v", s.Reasons, s.Nodes[1].Problems)
+	s := statustree.NewTree(time.Now()).Snapshot(&node{key: "", below: []statustree.Node{notes}}, false)
+	if len(s.Reaching()) != 1 || !slices.Contains(s.Nodes[1].Problems, s.Reaching()[0]) {
+		t.Fatalf("reasons %+v drifted from %+v", s.Reaching(), s.Nodes[1].Problems)
 	}
 }
 
@@ -302,10 +298,10 @@ func TestIdlingIsTrueOnlyWhileANodeAndAllBelowItAreAndOnlyANodesOwnRunHoldsIt(t 
 	digest := &paused{node{key: "digest", below: []statustree.Node{signIn}}}
 	top := &leaf{key: "", below: []statustree.Node{brief, digest}}
 	tree := statustree.NewTree(time.Now())
-	if s := tree.Status(top, runstatus.DetailAll); !s.Busy || s.Health != runstatus.HealthOK || s.Nodes[0].Held || !s.Nodes[1].Held || s.Nodes[2].Held || s.Nodes[3].Held {
+	if s := tree.Snapshot(top, false); s.Head().Status.Idling || s.Head().Status.Health != runstatus.HealthOK || s.Nodes[0].Held || !s.Nodes[1].Held || s.Nodes[2].Held || s.Nodes[3].Held {
 		t.Fatalf("one run going: %+v", s)
 	}
-	if s := tree.Status(digest, runstatus.DetailLine); s.Busy {
+	if s := tree.Snapshot(digest, false); !s.Head().Status.Idling {
 		t.Fatalf("beside what runs: %+v", s)
 	}
 }

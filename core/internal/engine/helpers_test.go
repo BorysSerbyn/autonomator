@@ -87,7 +87,7 @@ func lastRunOf(a *App, name string) *runstatus.Run {
 func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		for _, r := range judgedStatus(t, a, time.Now()).Entries {
+		for _, r := range judgedStatus(t, a, time.Now()).Rows {
 			if r.Name == name && r.LastRun != nil && r.LastRun.Outcome == want {
 				return
 			}
@@ -116,12 +116,12 @@ func jobsOf(t testing.TB, a *App) []job {
 	return out
 }
 
-func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Status {
+func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Snapshot {
 	t.Helper()
 	return judgedOn(t, a, a.graph, now)
 }
 
-func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
+func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot {
 	t.Helper()
 	if g.app == nil {
 		on, err := Load(a.Layout.Config(), a.Plugins.Secrets)
@@ -131,11 +131,10 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Status {
 		on.graph, g.app = g, on
 	}
 	_ = g.reload()
-	s, err := g.status(now, StatusQuery{})
+	s, err := g.snapshot(now, StatusQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, _ = next(nil, nil, s, now, now.Add(HeartbeatTTL))
 	return s
 }
 
@@ -143,7 +142,7 @@ func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
 	t.Helper()
 	s := judgedStatus(t, a, now)
 	out := map[string]runstatus.Entry{}
-	for _, r := range s.Entries {
+	for _, r := range s.Rows {
 		out[r.Name] = r
 	}
 	return out
@@ -152,7 +151,7 @@ func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {
 func statusProblems(t testing.TB, a *App) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	for _, r := range judgedStatus(t, a, time.Now()).Entries {
+	for _, r := range judgedStatus(t, a, time.Now()).Rows {
 		var own []string
 		for _, p := range r.Problems {
 			if p.Health == runstatus.HealthError {
@@ -270,4 +269,21 @@ func (a *App) reloaded(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	return withGraph(b)
+}
+
+func published(s *runstatus.Status, key string) runstatus.Node {
+	if i := slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key }); i >= 0 {
+		return s.Nodes[i]
+	}
+	return runstatus.Node{}
+}
+
+func waiting(s *runstatus.Snapshot) int {
+	n := 0
+	for _, r := range s.Reaching() {
+		if strings.Contains(r.Text, "to acknowledge") {
+			n++
+		}
+	}
+	return n
 }

@@ -7,23 +7,23 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func tree(nodes ...runstatus.Node) *runstatus.Snapshot {
-	head := runstatus.Node{Key: "core", Name: "autonomator", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
+func tree(nodes ...runstatus.Judged) *runstatus.Snapshot {
+	head := runstatus.Judged{Node: runstatus.Node{Key: "core", Name: "autonomator", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}}
 	for _, n := range nodes {
 		head.ProblemsBelow = append(head.ProblemsBelow, n.Problems...)
 	}
-	return &runstatus.Snapshot{Nodes: append([]runstatus.Node{head}, nodes...)}
+	return &runstatus.Snapshot{Nodes: append([]runstatus.Judged{head}, nodes...)}
 }
 
-func failing(held bool) runstatus.Node {
-	return runstatus.Node{Key: "automation:standup", Name: "standup", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Held: held, Notifies: true,
-		Problems: []runstatus.Reason{{Text: "standup failed", Health: runstatus.HealthError, Node: "automation:standup"}}}
+func failing(held bool) runstatus.Judged {
+	return runstatus.Judged{Node: runstatus.Node{Key: "automation:standup", Name: "standup", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
+		Problems: []runstatus.Reason{{Text: "standup failed", Health: runstatus.HealthError, Node: "automation:standup"}}}, Held: held, Notifies: true}
 }
 
 func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
-	ok := runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}, Notifies: true}
-	onlyPausedNeedIt := runstatus.Node{Key: "plugin:cal", Name: "cal", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Notifies: true,
-		Problems: []runstatus.Reason{{Text: "the plugin cal can't be reached", Health: runstatus.HealthError, Node: "plugin:cal"}}}
+	ok := runstatus.Judged{Node: runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}, Notifies: true}
+	onlyPausedNeedIt := runstatus.Judged{Node: runstatus.Node{Key: "plugin:cal", Name: "cal", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
+		Problems: []runstatus.Reason{{Text: "the plugin cal can't be reached", Health: runstatus.HealthError, Node: "plugin:cal"}}}, Notifies: true}
 	heard := tree(failing(false), ok, failing(true))
 	heard.Nodes = append(heard.Nodes, onlyPausedNeedIt)
 	toldOf := func(toldRed ...string) []string {
@@ -42,7 +42,7 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 }
 
 func TestEachChangeInAVerdictIsLogged(t *testing.T) {
-	fine := runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
+	fine := runstatus.Judged{Node: runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}}
 	var logged []string
 	var was *runstatus.Snapshot
 	for _, is := range []*runstatus.Snapshot{tree(), tree(fine, failing(false)), tree(fine, failing(false)), tree(fine, failing(true))} {

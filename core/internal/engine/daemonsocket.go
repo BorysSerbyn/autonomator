@@ -130,8 +130,8 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case err != nil:
 	case req.Command == askStatus:
 		q := queryOf(req.Args)
-		if q.Check && d.refused == nil {
-			_ = d.pl.runNowAndWait(ctx, d.live.sensorHooks()...)
+		if q.Check && d.refused == nil && d.pl.runNowAndWait(ctx, d.live.sensorHooks()...) == nil {
+			d.live.sensed.Store(true)
 		}
 		out, err = d.judged.view(q, nil)
 	case req.Command == askWatch:
@@ -140,7 +140,7 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case d.refused != nil:
 		err = d.refused
 	case req.Command == askChanged:
-		out, err = d.changed(ctx)
+		err = d.changed(ctx)
 	case req.Command == askDaemon:
 		var x any
 		if x, err = requestOf(req.Args); err == nil {

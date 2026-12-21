@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,6 +30,7 @@ type Server struct {
 	In            io.Reader
 	Out           io.Writer
 	Status        func() *runstatus.Status
+	Judged        func() uint64
 	Notifications func() (*notifications.File, error)
 	ReadOnly      bool
 	ReadOnlyKey   bool
@@ -45,6 +47,7 @@ type Server struct {
 
 type watched struct {
 	status []byte
+	judged uint64
 	rows   []byte
 	sent   map[string][]byte
 }
@@ -53,7 +56,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s.conn = serve.NewConn(s.In, s.Out, serve.MaxRequest)
-	w := &watched{}
+	w := &watched{judged: math.MaxUint64}
 	err := s.conn.Send(Message{Type: "hello", Hello: &serve.Hello{
 		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, OS: s.OS, Protocol: serve.Protocol,
 		ReadOnlyKey: s.ReadOnlyKey, StartedAt: time.Now(),
@@ -216,6 +219,15 @@ func (s *Server) changes(ctx context.Context, w *watched) []Message {
 	if f, err := s.Notifications(); err == nil {
 		msgs = w.noteMessages(f)
 	}
+	if n := s.Judged(); n != w.judged {
+		w.judged = n
+		if rows := s.rows(ctx); rows != nil {
+			if b, _ := json.Marshal(rows); !bytes.Equal(b, w.rows) {
+				w.rows = b
+				msgs = append(msgs, Message{Type: "rows", Rows: rows})
+			}
+		}
+	}
 	st := s.Status()
 	if st == nil {
 		return msgs
@@ -226,12 +238,6 @@ func (s *Server) changes(ctx context.Context, w *watched) []Message {
 	was := w.status
 	if w.status, _ = json.Marshal(quiet); bytes.Equal(w.status, was) {
 		return msgs
-	}
-	if rows := s.rows(ctx); rows != nil {
-		if b, _ := json.Marshal(rows); !bytes.Equal(b, w.rows) {
-			w.rows = b
-			msgs = append(msgs, Message{Type: "rows", Rows: rows})
-		}
 	}
 	return append(msgs, Message{Type: "status", Status: own})
 }

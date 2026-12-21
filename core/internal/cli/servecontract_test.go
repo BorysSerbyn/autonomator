@@ -113,7 +113,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 		_ = json.Unmarshal(raw, &m)
 		validates(t, message, m.Type+" message", raw)
 		rows(m.Type+" message", raw)
-		if m.Type == "status" && slices.ContainsFunc(m.Status.Reasons, func(r runstatus.Reason) bool { return r.Gaps && r.Health == runstatus.HealthAttention }) {
+		if m.Type == "status" && slices.ContainsFunc(m.Status.Reaching(), func(r runstatus.Reason) bool { return r.Gaps && r.Health == runstatus.HealthAttention }) {
 			break
 		}
 	}

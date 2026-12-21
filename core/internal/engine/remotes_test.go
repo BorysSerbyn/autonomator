@@ -56,8 +56,8 @@ func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {
 	heard("homelab", remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
 	heard("nas", remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "me@nas: Permission denied (publickey).", RefusedWithoutAgent: true})
 	heard("pi", remote.Heard{Message: remote.Message{Type: "connected"}})
-	heard("pi", remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Health: runstatus.HealthOK}}})
-	reasons := judgedOn(t, reloaded(t, a), g, now).Reasons
+	heard("pi", remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}}}}}})
+	reasons := judgedOn(t, reloaded(t, a), g, now).Reaching()
 	if !slices.ContainsFunc(reasons, func(r runstatus.Reason) bool {
 		return strings.HasPrefix(r.Text, "can't reach homelab (since ") && strings.HasSuffix(r.Text, "): timed out") &&
 			strings.HasPrefix(r.Fix, "run `ssh me@homelab` yourself")
@@ -77,20 +77,20 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 	g := newGraph().readSaved(reloaded(t, a))
 	_ = g.reload()
 	g.sensed.Store(true)
-	heard := func(h remote.Heard) *runstatus.Status {
+	heard := func(h remote.Heard) *runstatus.Snapshot {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
 		_ = json.Unmarshal(raw, &data)
 		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
 		_ = g.reload()
-		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
+		s, err := g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return s
 	}
-	node := func(s *runstatus.Status) runstatus.Node {
-		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "remote:homelab" })]
+	node := func(s *runstatus.Snapshot) runstatus.Judged {
+		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Judged) bool { return n.Key == "remote:homelab" })]
 	}
 	heard(remote.Heard{Message: remote.Message{Type: "connected"}})
 	heard(remote.Heard{Message: remote.Message{Type: "rows", Rows: map[string]json.RawMessage{"automations": json.RawMessage(`[{"name":"nightly","enabled":true,"running":true}]`)}}})
@@ -98,12 +98,12 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 	s := heard(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, ProblemsBelow: []runstatus.Reason{broke}, Below: []string{"automation:nightly"}},
 		{Key: "automation:nightly", Name: "nightly", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{broke}}}}}})
-	if n := node(s); !s.Busy || n.Held || s.Nodes[0].Held || len(n.ProblemsBelow) == 0 || n.Status.Idling {
-		t.Fatalf("a run going on the remote: busy %v, the remote %+v, the app held %v", s.Busy, n, s.Nodes[0].Held)
+	if n := node(s); s.Head().Status.Idling || n.Held || s.Nodes[0].Held || len(n.ProblemsBelow) == 0 || n.Status.Idling {
+		t.Fatalf("a run going on the remote: busy %v, the remote %+v, the app held %v", !s.Head().Status.Idling, n, s.Nodes[0].Held)
 	}
 	was := s
 	s = heard(remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
-	if n := node(s); n.Held || !slices.ContainsFunc(reporters.Logged(runstatus.SnapshotOf(was), runstatus.SnapshotOf(s)), func(line string) bool { return strings.Contains(line, "can't reach homelab") }) {
+	if n := node(s); n.Held || !slices.ContainsFunc(reporters.Logged(was, s), func(line string) bool { return strings.Contains(line, "can't reach homelab") }) {
 		t.Fatalf("unreachable mid-run, it's told at once: %+v", n)
 	}
 }
@@ -117,16 +117,16 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 	g := newGraph().readSaved(reloaded(t, a))
 	_ = g.reload()
 	g.sensed.Store(true)
-	heard := func(h remote.Heard) *runstatus.Status {
+	heard := func(h remote.Heard) *runstatus.Snapshot {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
 		_ = json.Unmarshal(raw, &data)
 		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
 		_ = g.reload()
-		return ok(g.status(now, StatusQuery{Detail: runstatus.DetailAll}))(t)
+		return ok(g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll}))(t)
 	}
-	node := func(s *runstatus.Status, key string) *runstatus.Node {
-		if i := slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key }); i >= 0 {
+	node := func(s *runstatus.Snapshot, key string) *runstatus.Judged {
+		if i := slices.IndexFunc(s.Nodes, func(n runstatus.Judged) bool { return n.Key == key }); i >= 0 {
 			return &s.Nodes[i]
 		}
 		return nil

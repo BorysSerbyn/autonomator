@@ -96,13 +96,13 @@ func (n *remoteNode) followedWith(ps []problem.Problem) Followed {
 	return f
 }
 
-func (n *remoteNode) Shows(t *statustree.Tree) runstatus.Status {
-	f := n.followedWith(t.ProblemsBelow(n))
-	s := runstatus.Status{Remotes: []runstatus.Remote{f.Remote}, PendingAcknowledgements: len(n.state.Load().notes.Waiting())}
+func (n *remoteNode) Shows(*statustree.Tree) []runstatus.Entry {
+	f := n.state.Load().followed
+	var rows []runstatus.Entry
 	for _, e := range n.state.Load().rows {
-		s.Entries = append(s.Entries, e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))
+		rows = append(rows, e.OnRemote(n.name, f.State == runstatus.RemoteConnected))
 	}
-	return s
+	return rows
 }
 
 func (n *remoteNode) notes() *notifications.File {

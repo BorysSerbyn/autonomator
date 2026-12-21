@@ -1,64 +1,13 @@
 {
   "type": "status",
   "status": {
-    "schemaVersion": 3,
+    "schemaVersion": 5,
     "updatedAt": "2026-12-08T14:05:00-05:00",
     "validUntil": "2026-12-08T14:06:00-05:00",
-    "health": "attention",
-    "summary": "timesheet: 1 run to catch up, Tue 8 Dec 13:00",
-    "busy": false,
-    "open": {
-      "action": "show-app"
-    },
-    "routines": [
-      {
-        "name": "timesheet",
-        "enabled": true,
-        "lastRun": {
-          "id": "timesheet/2026-12-08T090000.000000000",
-          "startedAt": "2026-12-08T09:00:00-05:00",
-          "finishedAt": "2026-12-08T09:00:41-05:00",
-          "outcome": "success",
-          "health": "ok"
-        },
-        "gaps": 1,
-        "oldestGap": {
-          "occurrence": "2026-12-08T18:00:00Z",
-          "at": "2026-12-08T13:00:00-05:00",
-          "origin": "schedule",
-          "outcome": "missed",
-          "reason": "not run"
-        },
-        "health": "attention",
-        "summary": "1 run to catch up, Tue 8 Dec 13:00",
-        "section": "routines",
-        "sectionTitle": "Routine",
-        "noun": "routine",
-        "icon": "clock",
-        "target": {
-          "action": "show-run",
-          "routine": "timesheet",
-          "section": "routines",
-          "review": true
-        }
-      }
-    ],
-    "reasons": [
-      {
-        "action": "show-run",
-        "routine": "timesheet",
-        "text": "timesheet: 1 run to catch up, Tue 8 Dec 13:00",
-        "fix": "`autono automations catch-up timesheet`, or dismiss them: `autono automations dismiss timesheet`",
-        "gaps": true,
-        "health": "attention",
-        "node": "automation:timesheet"
-      }
-    ],
     "nodes": [
       {
         "key": "core",
         "name": "",
-        "health": "attention",
         "status": {
           "health": "attention",
           "idling": true
@@ -75,7 +24,6 @@
             "node": "automation:timesheet"
           }
         ],
-        "notifies": false,
         "below": [
           "automation:timesheet"
         ],
@@ -86,7 +34,6 @@
       {
         "key": "automation:timesheet",
         "name": "timesheet",
-        "health": "attention",
         "status": {
           "health": "attention",
           "idling": true
@@ -103,7 +50,6 @@
             "node": "automation:timesheet"
           }
         ],
-        "notifies": true,
         "userDefined": true,
         "target": {
           "action": "show-run",

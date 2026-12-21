@@ -25,6 +25,7 @@ import (
 type pipeRemote struct {
 	core     *App
 	status   atomic.Pointer[runstatus.Status]
+	judged   atomic.Uint64
 	mu       sync.Mutex
 	rows     map[string]string
 	sessions []*io.PipeWriter
@@ -42,7 +43,7 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"automations show", "notifications ack", "run"}
-	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Notifications: p.core.Notifications, Commands: commands,
+	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Judged: p.judged.Load, Notifications: p.core.Notifications, Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run, Lists: []string{"automations list", "streams list"}}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil
@@ -69,6 +70,7 @@ func (p *pipeRemote) setRows(command, rows string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.rows[command] = rows
+	p.judged.Add(1)
 }
 
 func (p *pipeRemote) drop() {
@@ -135,17 +137,18 @@ func following(t *testing.T, a *App) (pass func()) {
 	return pass
 }
 
-func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
+func statusRemote(t *testing.T, a *App) (*runstatus.Snapshot, *runstatus.Remote) {
 	t.Helper()
 	s := judgedOn(t, a, a.graph, time.Now())
-	if len(s.Remotes) == 0 {
+	rs := a.Remotes()
+	if len(rs) == 0 {
 		return s, nil
 	}
-	return s, &s.Remotes[0]
+	return s, &rs[0]
 }
 
-func fromRemote(s *runstatus.Status) bool {
-	for _, why := range s.Reasons {
+func fromRemote(s *runstatus.Snapshot) bool {
+	for _, why := range s.Reaching() {
 		if why.Remote != "" {
 			return true
 		}
@@ -189,4 +192,5 @@ func setSetup(p *pipeRemote, left ...string) {
 	until := time.Now().Add(time.Hour)
 	s.UpdatedAt, s.ValidUntil = time.Now(), &until
 	p.status.Store(s)
+	p.judged.Add(1)
 }

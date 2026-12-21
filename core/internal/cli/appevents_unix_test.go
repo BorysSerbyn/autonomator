@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -37,15 +35,8 @@ func TestAHookHearsTheAppsEvents(t *testing.T) {
 	if streams := cliJSON[[]views.StreamView](t, cfg, "streams", "list"); len(streams) != 0 {
 		t.Fatalf("streams list: %+v", streams)
 	}
-	gathered := func() string {
-		st, err := a.Status(t.Context(), engine.StatusQuery{Detail: runstatus.DetailAll})
-		if err == nil && slices.ContainsFunc(st.Nodes, func(n runstatus.Node) bool { return !n.Held }) {
-			return "gathered"
-		}
-		return "gathering"
-	}
-	if got := waitFor(t, gathered, "gathered"); got != "gathered" {
-		t.Fatal("the daemon's first gathering never ended")
+	if _, err := a.Status(t.Context(), engine.StatusQuery{Check: true}); err != nil {
+		t.Fatal(err)
 	}
 	mustCLI(t, cfg, "run", "asker")
 	got := waitFor(t, func() string {

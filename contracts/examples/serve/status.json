@@ -1,131 +1,15 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "updatedAt": "2026-12-19T18:21:34.707483447-05:00",
-  "health": "error",
-  "setup": 2,
-  "open": {
-    "action": "show-setup"
-  },
-  "busy": false,
-  "summary": "the plan's usage can't be read: no Claude plan in tests",
-  "routines": [
-    {
-      "name": "timesheet",
-      "section": "routines",
-      "sectionTitle": "Routine",
-      "noun": "routine",
-      "icon": "clock",
-      "lastRun": {
-        "id": "timesheet/2026-12-19T232033Z",
-        "startedAt": "2026-12-19T18:20:33.584291181-05:00",
-        "finishedAt": "2026-12-19T18:20:34.584291181-05:00",
-        "outcome": "success",
-        "health": "ok"
-      },
-      "gaps": 1,
-      "oldestGap": {
-        "occurrence": "2026-12-19T22:00:00Z",
-        "at": "2026-12-19T17:00:00-05:00",
-        "origin": "schedule",
-        "outcome": "missed",
-        "reason": "not run",
-        "health": "error"
-      },
-      "enabled": true,
-      "problems": [
-        {
-          "action": "show-run",
-          "routine": "timesheet",
-          "section": "routines",
-          "review": true,
-          "text": "timesheet isn't trusted (not trusted yet)",
-          "fix": "autono automations trust timesheet",
-          "health": "error",
-          "setup": true
-        },
-        {
-          "action": "show-run",
-          "routine": "timesheet",
-          "section": "routines",
-          "review": true,
-          "text": "timesheet: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
-          "health": "attention"
-        }
-      ],
-      "nextRunAt": "2026-12-19T19:00:00-05:00",
-      "gapsText": "1 run to catch up, Sat 19 Dec 17:00",
-      "health": "error",
-      "summary": "timesheet isn't trusted (not trusted yet)",
-      "target": {
-        "action": "show-run",
-        "routine": "timesheet",
-        "section": "routines",
-        "review": true
-      }
-    },
-    {
-      "name": "open-meet",
-      "section": "hooks",
-      "sectionTitle": "Hook",
-      "noun": "hook",
-      "icon": "bolt",
-      "enabled": true,
-      "stream": "cal",
-      "health": "ok",
-      "summary": "Waiting for events",
-      "target": {
-        "action": "show-run",
-        "routine": "open-meet",
-        "section": "hooks",
-        "review": true
-      }
-    }
-  ],
-  "reasons": [
-    {
-      "action": "show-setup",
-      "text": "the plan's usage can't be read: no Claude plan in tests",
-      "fix": "read it from the Claude Code status line instead: `autono usage statusline install`",
-      "health": "error",
-      "setup": true
-    },
-    {
-      "action": "show-run",
-      "routine": "timesheet",
-      "section": "routines",
-      "review": true,
-      "text": "timesheet isn't trusted (not trusted yet)",
-      "fix": "autono automations trust timesheet",
-      "health": "error",
-      "setup": true
-    },
-    {
-      "action": "show-run",
-      "routine": "timesheet",
-      "section": "routines",
-      "gaps": true,
-      "text": "timesheet: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
-      "health": "attention"
-    },
-    {
-      "action": "show-run",
-      "routine": "timesheet",
-      "section": "routines",
-      "gaps": true,
-      "text": "timesheet: 1 run to catch up, Sat 19 Dec 17:00",
-      "fix": "autono automations catch-up timesheet",
-      "health": "attention"
-    }
-  ],
   "nodes": [
     {
       "key": "core",
       "name": "",
-      "health": "error",
       "status": {
         "health": "error",
         "idling": true
       },
+      "summary": "the plan's usage can't be read: no Claude plan in tests",
       "problems": [
         {
           "action": "show-setup",
@@ -195,12 +79,11 @@
     {
       "key": "automation:open-meet",
       "name": "open-meet",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
-      "notifies": true,
+      "summary": "Waiting for events",
       "below": [
         "stream:cal"
       ],
@@ -245,12 +128,11 @@
     {
       "key": "stream:cal",
       "name": "cal",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
-      "notifies": true,
+      "summary": "All good",
       "userDefined": true,
       "target": {
         "action": "show-stream",
@@ -273,12 +155,11 @@
     {
       "key": "automation:timesheet",
       "name": "timesheet",
-      "health": "error",
       "status": {
         "health": "error",
         "idling": true
       },
-      "notifies": true,
+      "summary": "timesheet isn't trusted (not trusted yet)",
       "problems": [
         {
           "action": "show-run",
@@ -334,12 +215,11 @@
     {
       "key": "permission:notifications",
       "name": "notifications",
-      "health": "ok",
       "status": {
         "health": "ok",
         "idling": true
       },
-      "notifies": true,
+      "summary": "All good",
       "target": {
         "action": "show-setup"
       },

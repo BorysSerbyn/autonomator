@@ -13,18 +13,20 @@ import (
 type theirNode struct {
 	key, name string
 	given     statustree.Given
+	says      said.Text
 	own       []problem.Problem
 	target    runstatus.Target
 	below     []statustree.Node
 }
 
-func (n *theirNode) Key() string                 { return n.key }
-func (n *theirNode) Name() string                { return n.name }
-func (n *theirNode) Below() []statustree.Node    { return n.below }
-func (n *theirNode) Verdict() statustree.Verdict { return statustree.Verdict{Problems: n.own} }
-func (n *theirNode) Given() statustree.Given     { return n.given }
-func (n *theirNode) Target() runstatus.Target    { return n.target }
-func (*theirNode) Notifies() bool                { return false }
+func (n *theirNode) Key() string                     { return n.key }
+func (n *theirNode) Name() string                    { return n.name }
+func (n *theirNode) Below() []statustree.Node        { return n.below }
+func (n *theirNode) Verdict() statustree.Verdict     { return statustree.Verdict{Problems: n.own} }
+func (n *theirNode) Given() statustree.Given         { return n.given }
+func (n *theirNode) Target() runstatus.Target        { return n.target }
+func (*theirNode) Notifies() bool                    { return false }
+func (n *theirNode) Says(*statustree.Tree) said.Text { return n.says }
 
 type theirAutomation struct {
 	*theirNode
@@ -59,7 +61,7 @@ func theirTree(remote string, s *runstatus.Status, rows []runstatus.Entry) []sta
 			}
 			built[k] = nil
 			t := &theirNode{key: theirKey(remote, n.Key), name: remote + ":" + n.Name, target: n.Target.OnRemote(remote),
-				given: statustree.Given{Status: n.Status}, below: build(n.Below)}
+				given: statustree.Given{Status: n.Status}, says: said.T(n.Summary), below: build(n.Below)}
 			for _, why := range n.Problems {
 				p := theirProblem(remote, why)
 				t.own = append(t.own, p)

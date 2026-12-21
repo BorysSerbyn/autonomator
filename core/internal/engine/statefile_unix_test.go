@@ -5,6 +5,7 @@ package engine_test
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,11 +35,11 @@ func TestDeletingStateJSONWhileTheDaemonRunsChangesNothing(t *testing.T) {
 	if err := os.Remove(a.Layout.State()); err != nil {
 		t.Fatal(err)
 	}
-	s, err := a.Status(context.Background(), engine.StatusQuery{})
+	s, err := a.Status(context.Background(), engine.StatusQuery{Detail: runstatus.DetailAll})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := s.Entry("backup"); h.Name == "" || h.Health != runstatus.HealthOK {
+	if h := s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "automation:backup" })]; h.Status.Health != runstatus.HealthOK {
 		t.Fatalf("its trust went with the file: %+v", h)
 	}
 	enginetest.Set(t, a.Layout.Config(), "history.retention-days", "20")

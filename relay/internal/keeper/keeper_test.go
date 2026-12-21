@@ -38,11 +38,11 @@ func TestCoresAreKept(t *testing.T) {
 		return c.State == serve.Connected && len(c.Hooks) == 2 && c.Status != nil
 	})
 	c, _ := k.Core("homelab")
-	if c.Status.Health != "attention" || c.Status.Entries[0].Gaps != 1 || c.Hooks[1].Section != "hooks" || c.Hooks[1].On == nil || c.Hooks[1].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
+	if c.Status.Nodes[0].Status.Health != "attention" || c.Hooks[1].Section != "hooks" || c.Hooks[1].On == nil || c.Hooks[1].On.Stream != "cal" || c.Hello.Version != "6.1.0" || c.LastSeen == nil {
 		t.Fatalf("%+v", c)
 	}
-	fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Health: "ok", Entries: []wire.RunStatusEntry{{Name: "timesheet"}}}})
-	eventually(t, "the new status", func() bool { c, _ := k.Core("homelab"); return c.Status.Health == "ok" })
+	fake.Send(wire.Message{Type: "status", Status: &wire.RunStatus{Nodes: []wire.RunStatusNode{{Key: "core", Status: wire.RunStatusNodeStatus{Health: "ok", Idling: true}}}}})
+	eventually(t, "the new status", func() bool { c, _ := k.Core("homelab"); return c.Status.Nodes[0].Status.Health == "ok" })
 	var runs wire.RunsPage
 	if err := k.Ask(ctx, "homelab", "runs", map[string]any{"routine": "timesheet"}, &runs); err != nil || runs.Runs[0].Outcome != "success" {
 		t.Fatalf("%+v %v", runs, err)
@@ -57,13 +57,13 @@ func TestCoresAreKept(t *testing.T) {
 	}
 
 	kept := keeper.Load(paths, "homelab")
-	if kept.Status.Health != "ok" || len(kept.Hooks) != 2 {
+	if kept.Status.Nodes[0].Status.Health != "ok" || len(kept.Hooks) != 2 {
 		t.Fatalf("kept %+v", kept)
 	}
 	fake.Set(func(s *fakeserve.Serve) { s.Unreachable = context.DeadlineExceeded })
 	k = keeper.New(paths, remotes, func(config.Remote) serve.Transport { return fake }, nil)
 	c, _ = k.Core("homelab")
-	if c.State != serve.Unreachable || c.Status.Health != "ok" || c.LastSeen == nil {
+	if c.State != serve.Unreachable || c.Status.Nodes[0].Status.Health != "ok" || c.LastSeen == nil {
 		t.Fatalf("offline %+v", c)
 	}
 	if err := k.Ask(context.Background(), "homelab", "runs", nil, &runs); err != serve.ErrUnreachable {
@@ -83,7 +83,7 @@ func TestWhatWasKeptOnAnotherProtocolIsDropped(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			paths := config.Paths{State: t.TempDir()}
 			core := keeper.Core{Name: "homelab", State: serve.Unreachable, Hello: &serve.Hello{App: "Autonomator", Protocol: c.protocol},
-				Status: &wire.RunStatus{Health: "ok"}, Hooks: []wire.HookView{{RunStatusEntry: wire.RunStatusEntry{Name: "standup"}}}}
+				Status: &wire.RunStatus{Nodes: []wire.RunStatusNode{{Key: "core", Status: wire.RunStatusNodeStatus{Health: "ok", Idling: true}}}}, Hooks: []wire.HookView{{RunStatusEntry: wire.RunStatusEntry{Name: "standup"}}}}
 			b, err := json.Marshal(core)
 			if err != nil {
 				t.Fatal(err)

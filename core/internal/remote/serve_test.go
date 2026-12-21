@@ -32,6 +32,8 @@ type client struct {
 
 func noStatus() *runstatus.Status { return &runstatus.Status{SchemaVersion: runstatus.SchemaVersion} }
 
+func neverJudged() uint64 { return 0 }
+
 func fileNotes(path string) func() (*notifications.File, error) {
 	return func() (*notifications.File, error) {
 		f := &notifications.File{}
@@ -65,6 +67,9 @@ func startSession(t *testing.T, srv *Server) *client {
 	dir := t.TempDir()
 	if srv.Status == nil {
 		srv.Status = noStatus
+	}
+	if srv.Judged == nil {
+		srv.Judged = neverJudged
 	}
 	if srv.Notifications == nil {
 		srv.Notifications = fileNotes(filepath.Join(dir, "notifications.json"))
@@ -149,11 +154,17 @@ func TestASession(t *testing.T) {
 	dir := t.TempDir()
 	notes := filepath.Join(dir, "notifications.json")
 	var status atomic.Pointer[runstatus.Status]
-	status.Store(&runstatus.Status{Entries: []runstatus.Entry{{Name: "backup"}}})
+	status.Store(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}}}})
+	var judged atomic.Uint64
+	var listed atomic.Value
+	listed.Store(`[]`)
 	var ran []string
 	var out string
-	c := startSession(t, &Server{Status: status.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
+	c := startSession(t, &Server{Status: status.Load, Judged: judged.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
+			if command == "automations list" {
+				return Ran{Stdout: []byte(listed.Load().(string))}, nil
+			}
 			ran = append(ran, command+" "+mustJSON(t, args)+" "+strings.Join(extra, " "))
 			if command == "automations logs" {
 				out = strings.TrimPrefix(extra[0], "--out=")
@@ -168,7 +179,7 @@ func TestASession(t *testing.T) {
 	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != "[]" {
 		t.Fatalf("its rows on connecting: %s", rows)
 	}
-	if st := c.next(t, "status").Status; len(st.Entries) != 1 {
+	if st := c.next(t, "status").Status; len(st.Nodes) != 1 {
 		t.Fatalf("its status on connecting: %+v", st)
 	}
 	ran = nil
@@ -206,9 +217,14 @@ func TestASession(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.next(t, "notification")
-	status.Store(&runstatus.Status{Setup: 1})
-	if st := c.next(t, "status").Status; st.Setup != 1 {
+	status.Store(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}}}})
+	if st := c.next(t, "status").Status; st.Nodes[0].Status.Health != runstatus.HealthError {
 		t.Fatalf("%+v", st)
+	}
+	listed.Store(`[{"name":"backup"}]`)
+	judged.Add(1)
+	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != `[{"name":"backup"}]` {
+		t.Fatalf("its rows after a judgement that left its status as it was: %s", rows)
 	}
 	c.next(t, "ping")
 
@@ -223,8 +239,8 @@ func TestASession(t *testing.T) {
 
 func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 	e := history.Entry{Run: runstatus.Run{ID: "r/1", Hook: "r", Outcome: runstatus.OutcomeSuccess}, Inputs: map[string]any{"since": "secret input"}, Result: &llm.Result{Text: "Posted the report", Evidence: "secret evidence", Calls: []llm.Call{{Tool: "secret_call"}}}}
-	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, PendingAcknowledgements: 1,
-		Reasons: []runstatus.Reason{{Target: runstatus.Target{Action: "show-notifications"}, Text: "Fix the build waits for me to acknowledge it", Health: runstatus.HealthAttention}}}
+	st := runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthAttention, Idling: true},
+		ProblemsBelow: []runstatus.Reason{{Target: runstatus.Target{Action: "show-notifications"}, Text: "Fix the build waits for me to acknowledge it", Health: runstatus.HealthAttention}}}}}
 	answers := map[string]Ran{
 		"runs show": {Stdout: []byte(mustJSON(t, e))},
 		"status":    {Stdout: []byte(mustJSON(t, st))},
