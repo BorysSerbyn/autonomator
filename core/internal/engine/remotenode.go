@@ -113,7 +113,13 @@ func (n *remoteNode) Name() string { return n.name }
 func (n *remoteNode) Target() runstatus.Target {
 	return runstatus.Target{Action: "show-remotes", Remote: n.name}
 }
-func (*remoteNode) Below() []statustree.Node { return nil }
+func (n *remoteNode) Below() []statustree.Node {
+	st := n.state.Load()
+	if st.followed.Down() {
+		return nil
+	}
+	return theirTree(n.name, st.followed.Status, st.rows)
+}
 
 const remoteKey = "remote:"
 
@@ -131,23 +137,7 @@ func (n *remoteNode) Verdict() statustree.Verdict {
 		why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
 		return statustree.Verdict{Problems: []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r, n.state.Load().refusedWithoutAgent), Severity: problem.Error}}}
 	}
-	heard := runstatus.SnapshotOf(n.state.Load().followed.Status)
-	if heard == nil {
-		return statustree.Verdict{}
-	}
-	var out []problem.Problem
-	for _, why := range heard.Reaching() {
-		why = runstatus.OnRemote(n.name, why)
-		p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Fix), Severity: problem.Attention, Opens: why.Target}
-		if why.Health == runstatus.HealthError {
-			p.Severity = problem.Error
-		}
-		out = append(out, p)
-	}
-	if heard.Head().Status.Health == runstatus.HealthError && problem.Errors(out) == nil {
-		out = append([]problem.Problem{{What: said.T(n.name + " has a problem"), Severity: problem.Error}}, out...)
-	}
-	return statustree.Verdict{Problems: out}
+	return statustree.Verdict{}
 }
 
 func remoteDown(r runstatus.Remote, why string, now time.Time) said.Text {

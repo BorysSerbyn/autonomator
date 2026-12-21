@@ -63,7 +63,7 @@ The [[#^daemon|daemon]] holds a live object for every thing the app knows of, ea
 - **Backfill**: occurrences added for times a routine never had; gaps until each succeeds or is dismissed. ^backfill
 
 ## Remotes
-- **Remote**: another core I reach over SSH (`remotes add`), a node below the app holding its connection and the latest of what it published, in memory. Its session is the app's own stream `follow <remote>`, and the sensor `reach <remote>` submits each event onto it. A remote runs its own sensors and judges its own tree. ^remote
+- **Remote**: another core I reach over SSH (`remotes add`), a node below the app holding its connection and the latest of what it published, in memory. Its session is the app's own stream `follow <remote>`, and the sensor `reach <remote>` submits each event onto it. A remote runs its own sensors and judges its own tree, which is below its node here as it judged it, while it can be reached. ^remote
 - **The three ways in**: a remote is reached only through its protocol, as a command reaches its own daemon: **what it publishes** (its verdict, problems, rows and notifications waiting, followed through its session), **a question** (a remote automation's runs, a run's details: answered by the remote, shown and not kept) and **a state change** (pausing, running, acknowledging: sent for the remote to apply). Its definitions are changed only on that machine. ^three-ways-in
 - **Relay**: an app of its own (`autono-relay`) showing my cores read-only on a web page, each core apart, in the core's words; its own words are only for its connection to a core. ^relay
 

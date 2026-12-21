@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Node interface {
@@ -51,6 +52,13 @@ type UserDefined interface {
 }
 
 type Offerer interface{ Offers() any }
+
+type Given struct {
+	Status runstatus.NodeStatus
+	Passes []problem.Problem
+}
+
+type Judged interface{ Given() Given }
 
 type Combiner interface {
 	Combined(offered []any) []problem.Problem

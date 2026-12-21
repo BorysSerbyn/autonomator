@@ -24,6 +24,8 @@ func (r Entry) OnRemote(remote string, connected bool) Entry {
 	return r
 }
 
+func (t Target) OnRemote(remote string) Target { return t.onRemote(remote) }
+
 func (t Target) onRemote(remote string) Target {
 	t.Remote = remote
 	if t.Action == "show-setup" {

@@ -3825,3 +3825,11 @@ A server published its status at `problems`: its rows, a flat list of reasons an
 - **Publishing at `tree`**: no problems, so a follower couldn't say why a server is red
 - **The status's rows kept over the list's**: two sources for one row; the list is sent before the status it goes with, so it's never the staler
 - **Protocol 7, its old fields kept for a while**: a follower on 7 would go on reading what's leaving, and no one would know when it could go
+
+## Decision: a remote's tree is below its node, as its core judged it
+A remote's node held its core's problems as its own, copied from what its core published, and nothing was below it, so its problems weren't on their nodes, and the graph drew its automations from the rows. Borys: "a remote is just a node in the graph, it has a status, a list of problems and nodes below it, end of story." Now the tree its core publishes is below its node: each of its nodes keeps the status its core gave it and passes up only those of its own problems that reached its core's head, so the remote's status is its core's, and its problems are on their nodes, named under the remote. The remote's own verdict is only what's its own: that it can't be reached, or runs another protocol. A remote that can't be reached has nothing below it: the last tree it sent says what was, not what is, and the status says what is; its rows, which say what it has, still list its automations as last seen.
+
+### Rejected
+- **Judging its nodes again here, from their own problems**: whether one of its automations is off, or below one that stops it, isn't in what it publishes, so a node passing up what its core held back would turn the remote red where its core is fine
+- **The last tree kept below a remote that can't be reached**: statuses nobody can vouch for, beside the one problem that's true
+- **A remote's problems on the remote** (what it was): a second home for problems that have one on the server

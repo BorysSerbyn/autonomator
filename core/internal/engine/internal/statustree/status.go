@@ -69,7 +69,7 @@ func (t *Tree) judge(n Node) *judged {
 	j := &judged{judging: true}
 	t.judged[n] = j
 	v := t.verdict(n)
-	own, passesBelow := v.passed()
+	own, passesBelow := t.passed(n)
 	_, runs := n.(RunNode)
 	j.up, j.Idling, j.runs, j.someOn, j.worst = []Node{n}, v.Idling, runs, runs && !v.Off, worst(own)
 	passesBelow = passesBelow && problem.Blocking(own) == nil
@@ -95,7 +95,17 @@ func (t *Tree) judge(n Node) *judged {
 		j.Idling = j.Idling && !slices.ContainsFunc(entries, func(e runstatus.Entry) bool { return e.Running })
 	}
 	j.Health = health(j.worst, j.someOn || !j.runs)
+	if g, ok := n.(Judged); ok {
+		j.NodeStatus = g.Given().Status
+	}
 	return j
+}
+
+func (t *Tree) passed(n Node) ([]problem.Problem, bool) {
+	if g, ok := n.(Judged); ok {
+		return g.Given().Passes, true
+	}
+	return t.verdict(n).passed()
 }
 
 func health(worst int, on bool) runstatus.Health {
@@ -126,7 +136,7 @@ func worst(ps []problem.Problem) int {
 func (t *Tree) problemsOf(nodes, showingAll []Node) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range nodes {
-		ps, _ := t.verdict(n).passed()
+		ps, _ := t.passed(n)
 		if slices.Contains(showingAll, n) {
 			ps = t.verdict(n).Problems
 		}

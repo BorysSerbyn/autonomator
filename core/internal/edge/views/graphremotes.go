@@ -16,7 +16,7 @@ func withRemoteAutomations(s *runstatus.Status, hidden map[string]bool) []runsta
 		}
 		var automations []runstatus.Node
 		for _, e := range s.Entries {
-			if e.Remote == n.Name {
+			if e.Remote == n.Name && !slices.ContainsFunc(s.Nodes, func(m runstatus.Node) bool { return m.Key == automationPrefix+":"+e.Name }) {
 				automations = append(automations, runstatus.Node{Key: automationPrefix + ":" + e.Name,
 					Name: e.Name, Health: e.Health, Problems: e.Problems, Target: e.Target})
 			}

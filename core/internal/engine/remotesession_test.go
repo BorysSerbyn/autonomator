@@ -177,12 +177,15 @@ func setRemote(t *testing.T, a *App, destination string) {
 }
 
 func setSetup(p *pipeRemote, left ...string) {
-	head := runstatus.Node{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}}
+	head := runstatus.Node{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}, Below: []string{"backend", "automation:nightly"}}
+	backend := runstatus.Node{Key: "backend", Name: "backend", Status: head.Status}
+	nightly := runstatus.Node{Key: "automation:nightly", Name: "nightly", Status: head.Status}
 	for _, step := range left {
-		head.Status.Health = runstatus.HealthError
-		head.ProblemsBelow = append(head.ProblemsBelow, runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true})
+		why := runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true, Node: "backend"}
+		head.Status.Health, backend.Status.Health = runstatus.HealthError, runstatus.HealthError
+		head.ProblemsBelow, backend.Problems = append(head.ProblemsBelow, why), append(backend.Problems, why)
 	}
-	s := &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{head}}
+	s := &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{head, backend, nightly}}
 	until := time.Now().Add(time.Hour)
 	s.UpdatedAt, s.ValidUntil = time.Now(), &until
 	p.status.Store(s)

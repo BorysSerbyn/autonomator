@@ -94,14 +94,78 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 	}
 	heard(remote.Heard{Message: remote.Message{Type: "connected"}})
 	heard(remote.Heard{Message: remote.Message{Type: "rows", Rows: map[string]json.RawMessage{"automations": json.RawMessage(`[{"name":"nightly","enabled":true,"running":true}]`)}}})
-	s := heard(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{{Key: "core",
-		Status: runstatus.NodeStatus{Health: runstatus.HealthError}, ProblemsBelow: []runstatus.Reason{{Text: "its plugin broke", Health: runstatus.HealthError}}}}}}})
-	if n := node(s); !s.Busy || n.Held || s.Nodes[0].Held || len(n.Problems) == 0 {
+	broke := runstatus.Reason{Text: "its plugin broke", Health: runstatus.HealthError, Node: "automation:nightly"}
+	s := heard(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{
+		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, ProblemsBelow: []runstatus.Reason{broke}, Below: []string{"automation:nightly"}},
+		{Key: "automation:nightly", Name: "nightly", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{broke}}}}}})
+	if n := node(s); !s.Busy || n.Held || s.Nodes[0].Held || len(n.ProblemsBelow) == 0 || n.Status.Idling {
 		t.Fatalf("a run going on the remote: busy %v, the remote %+v, the app held %v", s.Busy, n, s.Nodes[0].Held)
 	}
 	was := s
 	s = heard(remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
 	if n := node(s); n.Held || !slices.ContainsFunc(reporters.Logged(runstatus.SnapshotOf(was), runstatus.SnapshotOf(s)), func(line string) bool { return strings.Contains(line, "can't reach homelab") }) {
 		t.Fatalf("unreachable mid-run, it's told at once: %+v", n)
+	}
+}
+
+func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
+	a := testApp(t)
+	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: "autono"}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	g := newGraph().readSaved(reloaded(t, a))
+	_ = g.reload()
+	g.sensed.Store(true)
+	heard := func(h remote.Heard) *runstatus.Status {
+		raw, _ := json.Marshal(h)
+		var data map[string]any
+		_ = json.Unmarshal(raw, &data)
+		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
+		_ = g.reload()
+		return ok(g.status(now, StatusQuery{Detail: runstatus.DetailAll}))(t)
+	}
+	node := func(s *runstatus.Status, key string) *runstatus.Node {
+		if i := slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key }); i >= 0 {
+			return &s.Nodes[i]
+		}
+		return nil
+	}
+	broke := runstatus.Reason{Text: "gmail can't be reached", Health: runstatus.HealthError, Node: "plugin:gmail"}
+	trust := runstatus.Reason{Text: "digest isn't trusted", Health: runstatus.HealthError, Node: "automation:digest"}
+	slow := runstatus.Reason{Text: "digest is slow", Health: runstatus.HealthAttention, Node: "automation:digest"}
+	heard(remote.Heard{Message: remote.Message{Type: "connected"}})
+	heard(remote.Heard{Message: remote.Message{Type: "rows", Rows: map[string]json.RawMessage{"automations": json.RawMessage(`[{"name":"brief","enabled":true},{"name":"digest"}]`)}}})
+	s := heard(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{
+		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, ProblemsBelow: []runstatus.Reason{broke, trust},
+			Below: []string{"automation:brief", "automation:digest", "backend"}},
+		{Key: "automation:brief", Name: "brief", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Below: []string{"plugin:gmail"},
+			Target: runstatus.Target{Action: "show-run", Hook: "brief"}},
+		{Key: "plugin:gmail", Name: "gmail", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Problems: []runstatus.Reason{broke}},
+		{Key: "automation:digest", Name: "digest", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Problems: []runstatus.Reason{trust, slow},
+			Target: runstatus.Target{Action: "show-run", Hook: "digest"}},
+		{Key: "backend", Name: "backend", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}},
+	}}}})
+	r := node(s, "remote:homelab")
+	if r == nil || len(r.Problems) != 0 || !slices.Equal(r.Below, []string{"automation:homelab:brief", "automation:homelab:digest", "homelab:backend"}) || r.Status.Health != runstatus.HealthError {
+		t.Fatalf("the remote, with its core's tree below it and nothing of its own: %+v", r)
+	}
+	var below []string
+	for _, why := range r.ProblemsBelow {
+		below = append(below, why.Node+" "+why.Text)
+	}
+	if !slices.Equal(below, []string{"plugin:homelab:gmail homelab: gmail can't be reached", "automation:homelab:digest homelab: digest isn't trusted"}) {
+		t.Fatalf("what reaches it is what reached its core's head, each on its node: %q", below)
+	}
+	if d := node(s, "automation:homelab:digest"); d == nil || len(d.Problems) != 2 || d.Status.Health != runstatus.HealthError || d.Name != "homelab:digest" ||
+		d.Target.Hook != "homelab:digest" || d.Notifies {
+		t.Fatalf("a paused automation of theirs, with its own problems as they were judged: %+v", d)
+	}
+	if n := node(s, "homelab:backend"); n == nil || n.Status.Health != runstatus.HealthOK {
+		t.Fatalf("a node of theirs with no kind: %+v", n)
+	}
+	s = heard(remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
+	if r := node(s, "remote:homelab"); len(r.Below) != 0 || len(r.Problems) != 1 || node(s, "plugin:homelab:gmail") != nil {
+		t.Fatalf("a remote that can't be reached has nothing below it: %+v", r)
 	}
 }
