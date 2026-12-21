@@ -15,7 +15,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Distribution|Functiona
 |---|---|
 | CLI | `autono` (`Command`) |
 | Bundle ID | `<BUNDLE_PREFIX>.autono` (`BUNDLE_PREFIX` defaults to `dev`) |
-| The core's signing identifier | The bundle ID, so the notify plugin's notifications are the app's |
+| The core's signing identifier | The bundle ID, so macOS takes the core for the app (its permissions are the app's) |
 | macOS login items | `<prefix>.autono.ui`, `<prefix>.autono.daemon` |
 | Linux login items | `autono-tray.desktop` (XDG autostart entry), `autono-daemon.service` (systemd user unit) |
 | Secrets service | `<prefix>.autono`, the bundle ID |

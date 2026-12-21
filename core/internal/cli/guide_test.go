@@ -81,7 +81,7 @@ func TestGuideExamplesParse(t *testing.T) {
 		}
 		return out
 	}
-	if r, err := automations.Parse("new-notes", "routine.prompt", read("new-notes.prompt")); err != nil || len(r.Prompt.Servers) != 2 || len(r.Prompt.Tools) == 0 {
+	if r, err := automations.Parse("new-notes", "routine.prompt", read("new-notes.prompt")); err != nil || len(r.Prompt.Servers) != 1 || len(r.Prompt.Tools) != 2 {
 		t.Errorf("the example routine: %+v %v", r, err)
 	}
 	if _, err := automations.Parse("backup", "routine.yaml", blocks(read("programs.md"), "yaml")[0]); err != nil {

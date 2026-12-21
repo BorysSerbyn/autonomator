@@ -7,13 +7,10 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -93,24 +90,10 @@ func runProgram(ctx context.Context, a *App, rc runContext) (*RunResult, error) 
 	return res, err
 }
 
-type programNotice struct {
-	Title       string `json:"title"`
-	Body        string `json:"body"`
-	URL         string `json:"url"`
-	Urgent      bool   `json:"urgent"`
-	Acknowledge bool   `json:"acknowledge"`
-}
-
 func notifyFrom(rc runContext, lines []string) (notified, problems []string) {
 	dropped := 0
 	for i, line := range lines {
-		var n programNotice
-		dec := json.NewDecoder(strings.NewReader(line))
-		dec.DisallowUnknownFields()
-		err := dec.Decode(&n)
-		if err == nil {
-			err = notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge)
-		}
+		n, err := noticeIn([]byte(line))
 		switch {
 		case err != nil:
 			problems = append(problems, fmt.Sprintf("$%s line %d: %v", programs.NotifyEnv, i+1, err))
@@ -119,9 +102,7 @@ func notifyFrom(rc runContext, lines []string) (notified, problems []string) {
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			err := rc.submit(Changes{Notifications: []Notification{{Notification: notifications.Notification{
-				Source: notifications.SourceRun, Title: words.Clip(n.Title, words.LineCap), Body: words.Clip(n.Body, words.BodyCap), Urgent: n.Urgent, Acknowledge: n.Acknowledge,
-				Target: runstatus.Target{URL: n.URL}}}}})
+			err := rc.submit(n.told())
 			if errors.Is(err, notifications.ErrRunLimit) {
 				dropped++
 				continue
