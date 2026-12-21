@@ -28,13 +28,14 @@ const (
 )
 
 type Problem struct {
-	On       Thing `json:"-"`
-	What     said.Text
-	Fix      said.Text
-	Severity Severity
-	Setup    bool
-	Blocks   bool
-	Opens    runstatus.Target
+	On          Thing `json:"-"`
+	What        said.Text
+	Fix         said.Text
+	Severity    Severity
+	Setup       bool
+	PassesPause bool
+	Blocks      bool
+	Opens       runstatus.Target
 }
 
 func (p Problem) Target() runstatus.Target {

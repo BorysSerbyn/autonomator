@@ -185,7 +185,7 @@ func TestAProgramsRun(t *testing.T) {
 	}
 	f, _ := a.Notifications()
 	if first := f.Notifications[0]; len(f.Notifications) != 20 || first.Source != notifications.SourceRun || first.URL != "https://github.com/acme/app/pull/7" ||
-		first.Hook != "backup" || first.Run == "" || !f.Notifications[1].Waiting() {
+		first.Hook != "backup" || first.Run == "" || !f.Notifications[1].Waiting {
 		t.Fatalf("%+v", f.Notifications[:2])
 	}
 	if e := latest(t, a, "backup"); e.Program == nil || e.Program.Summary != "Copied 3 files" || e.Program.Checksum == "" || len(e.Program.NotifyProblems) != 4 {

@@ -19,7 +19,7 @@ type Notice struct {
 	Problem, Recovered string
 }
 
-func Told(heard *runstatus.Status) []Notice {
+func Told(heard *runstatus.Status, toldRed []string) []Notice {
 	var out []Notice
 	seen := map[string]bool{}
 	for _, n := range heard.Nodes {
@@ -27,10 +27,11 @@ func Told(heard *runstatus.Status) []Notice {
 			continue
 		}
 		seen[n.Key] = true
-		switch why, unseen := red(n, heard); {
-		case why != nil:
+		why, unseen := red(n, heard)
+		switch told := slices.Contains(toldRed, n.Key); {
+		case why != nil && !told:
 			out = append(out, turnedRed(n, why, heard))
-		case !unseen && n.Health == runstatus.HealthOK:
+		case why == nil && told && !unseen && n.Health == runstatus.HealthOK:
 			out = append(out, recovered(n, heard))
 		}
 	}

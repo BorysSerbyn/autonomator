@@ -32,12 +32,14 @@ func notificationsOnTheirNodes(a *App, _ secrets.Store) error {
 		return nil
 	}
 	var old struct {
-		Notifications notifications.File `json:"notifications"`
+		Notifications struct {
+			Notifications []formerNotification `json:"notifications"`
+		} `json:"notifications"`
 	}
 	if err := json.Unmarshal(raw, &old); err != nil {
 		return leftAsIs(fmt.Errorf("state.json's entry for the app's node: %w", err))
 	}
-	if err := moveIntoInbox(g, old.Notifications.Notifications); err != nil {
+	if err := moveToTheTool(g, old.Notifications.Notifications); err != nil {
 		return leftAsIs(fmt.Errorf("the notifications kept on the app's node: %w", err))
 	}
 	g.mu.Lock()
@@ -46,9 +48,14 @@ func notificationsOnTheirNodes(a *App, _ secrets.Store) error {
 	return g.save()
 }
 
-func moveIntoInbox(g *graph, ns []notifications.Notification) error {
-	told := g.inbox().notices()
-	had, err := told.From(time.Time{})
+type formerNotification struct {
+	notifications.Notification
+	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty"`
+}
+
+func moveToTheTool(g *graph, ns []formerNotification) error {
+	sent := g.notifyTool().notices()
+	had, err := sent.From(time.Time{})
 	if err != nil {
 		return err
 	}
@@ -59,8 +66,13 @@ func moveIntoInbox(g *graph, ns []notifications.Notification) error {
 		}) {
 			continue
 		}
-		if filed, err := told.Append(n); err != nil {
-			errs = append(errs, err, told.Drop(filed.ID))
+		filed, err := sent.Append(n.Notification)
+		if err != nil {
+			errs = append(errs, err, sent.Drop(filed.ID))
+			continue
+		}
+		if asker, ok := g.installedOwner(n.Hook).(keepsWaitingNotices); ok && n.Acknowledge && n.AcknowledgedAt == nil {
+			asker.waitingNotices().add(filed.ID)
 		}
 	}
 	return errors.Join(errs...)

@@ -21,7 +21,7 @@ func TestRemoteNotifications(t *testing.T) {
 	now := time.Now()
 	look := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "look", Body: "now", Acknowledge: true, Hook: "backup", Run: "r1"}, now.Add(-3*time.Minute))
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
-	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true}, now.Add(-4*time.Minute))
+	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true, Target: runstatus.Target{Hook: "open-meet"}}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
 	f := ok(there.Notifications())(t)
 	enginetest.Daemon(t, cfg)
@@ -57,7 +57,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if got := waitFor(t, func() string { return ids("--waiting") }, ""); got != "" {
 		t.Fatalf("opened there, still waiting here: %s", got)
 	}
-	waits := addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "waits", Body: "here", Acknowledge: true}, now)
+	waits := addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "waits", Body: "here", Acknowledge: true, Target: runstatus.Target{Hook: "mine"}}, now)
 	if out, err := cli(t, cfg, "notifications", "ack", waits, q("nope")); err == nil || !strings.Contains(out, "Acknowledged 1: waits") || !strings.Contains(out, q("nope")) {
 		t.Fatalf("a part failing hid what was acknowledged: %v %s", err, out)
 	}
@@ -71,8 +71,8 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
 	now := time.Now()
-	theirs := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "theirs", Body: "b", Acknowledge: true}, now.Add(-time.Minute))
-	addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "mine", Body: "b", Acknowledge: true}, now)
+	theirs := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "theirs", Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "backup"}}, now.Add(-time.Minute))
+	addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "mine", Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "mine"}}, now)
 	f, _ := there.Notifications()
 	enginetest.Daemon(t, cfg)
 	follow(t, here, f)

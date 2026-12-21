@@ -33,6 +33,7 @@ var graphKinds = map[string]graphKindOf{
 	"sign-in":        {GraphKind: runstatus.GraphKind{Title: "Sign-in", Icon: edge.IconKey}},
 	"plugin":         {GraphKind: runstatus.GraphKind{Title: "Plugin", Icon: edge.IconPlug}},
 	"permission":     {GraphKind: runstatus.GraphKind{Title: "Permission", Icon: edge.IconLock}},
+	"tool":           {GraphKind: runstatus.GraphKind{Title: "Tool", Icon: edge.IconWrench}},
 	"app":            {GraphKind: runstatus.GraphKind{Title: "App", Icon: edge.IconWindow}},
 	remotePrefix:     {GraphKind: runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}},
 	kindlessWord:     {GraphKind: runstatus.GraphKind{Title: "Kindless", Icon: edge.IconCircle}, hidden: true},

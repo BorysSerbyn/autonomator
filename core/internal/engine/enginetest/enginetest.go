@@ -3,6 +3,7 @@ package enginetest
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -170,13 +172,36 @@ func LastRun(a *engine.App, name string) *runstatus.Run {
 func SaveNotification(t testing.TB, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
 	t.Helper()
 	savedWhileStopped(t, a, func() error {
-		inbox, err := archive.Open(a.Layout.Inbox(), archive.Keep[notifications.Notification]{})
+		told, err := archive.Open(a.Layout.Notices(), archive.Keep[notifications.Notification]{})
 		if err == nil {
-			n, err = inbox.Append(notifications.New(n, at))
+			n, err = told.Append(notifications.New(n, at))
+		}
+		if err == nil && n.Acknowledge {
+			err = waitsOn(a.Layout.State(), n.Hook, n.ID)
 		}
 		return err
 	})
 	return n
+}
+
+func waitsOn(path, hook, id string) error {
+	states, err := atomicfile.ReadStates(path)
+	if err != nil {
+		return err
+	}
+	key := "automation:" + hook
+	entry := map[string]any{}
+	if raw := states[key]; len(raw) > 0 {
+		if err := json.Unmarshal(raw, &entry); err != nil {
+			return err
+		}
+	}
+	waiting, _ := entry["waiting"].([]any)
+	entry["waiting"] = append(waiting, id)
+	if states[key], err = json.Marshal(entry); err != nil {
+		return err
+	}
+	return atomicfile.WriteJSON(path, states)
 }
 
 func SaveGap(t testing.TB, a *engine.App, name string, at time.Time) {
@@ -208,7 +233,7 @@ func StopDaemon(cfg string) {
 	}
 }
 
-func Follow(t testing.TB, cfg string, f engine.Followed, notes ...notifications.Notification) {
+func Follow(t testing.TB, cfg string, f engine.Followed, notes ...notifications.Standing) {
 	t.Helper()
 	r, ok := running.Load(cfg)
 	if !ok {

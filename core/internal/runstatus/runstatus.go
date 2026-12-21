@@ -98,7 +98,7 @@ type Status struct {
 	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems that make health error or attention, each\nonce however many things it holds up, in words for frontends to show as\nthey are; empty when it's neither."`
 	Remotes                 []Remote   `json:"remotes,omitempty"`
 	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose kind isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies or Unmet."`
-	Updated                 *Updated   `json:"updated,omitempty" desc:"Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and the inbox tell of."`
+	Updated                 *Updated   `json:"updated,omitempty" desc:"Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and a notification tell of."`
 	Graph                   *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."`
 }
 
@@ -116,7 +116,7 @@ type LegendKind struct {
 }
 
 type GraphKind struct {
-	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=circle" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
+	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=wrench,enum=circle" desc:"Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."`
 	Title string `json:"title" desc:"Title names the kind (\"Routine\", \"Sign-in\")."`
 }
 
@@ -154,7 +154,7 @@ var Details = []Detail{DetailLine, DetailProblems, DetailAll, DetailGraph}
 func (d Detail) Nodes() bool { return d == DetailAll || d == DetailGraph }
 
 type Node struct {
-	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"inbox\")."`
+	Key      string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."`
 	Name     string   `json:"name"`
 	Health   Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it; for a remote's\nautomation, added with detail graph, its entry's, which counts what it\nneeds."`
 	Held     bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`

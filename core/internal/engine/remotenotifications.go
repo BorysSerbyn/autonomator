@@ -30,7 +30,7 @@ func (a *App) ListNotifications(sources []string, filter notifications.Filter, l
 	return list, nil
 }
 
-func (a *App) notificationsOf(r string, all bool) ([]notifications.Notification, error) {
+func (a *App) notificationsOf(r string, all bool) ([]notifications.Standing, error) {
 	if _, ok := a.remotes()[r]; !ok && r != "" {
 		return nil, fmt.Errorf("no remote %q", r)
 	}
@@ -40,15 +40,10 @@ func (a *App) notificationsOf(r string, all bool) ([]notifications.Notification,
 	}
 	if r != "" {
 		for i := range f.Notifications {
-			f.Notifications[i] = Qualified(r, f.Notifications[i])
+			f.Notifications[i].Qualify(func(s *string) { *s = remote.Join(r, *s) })
 		}
 	}
 	return f.Notifications, nil
-}
-
-func Qualified(r string, n notifications.Notification) notifications.Notification {
-	n.Qualify(func(s *string) { *s = remote.Join(r, *s) })
-	return n
 }
 
 func (a *App) MarkDelivered(ids []string, now time.Time) error {

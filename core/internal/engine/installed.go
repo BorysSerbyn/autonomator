@@ -65,23 +65,25 @@ func (in *Installed) restore(states atomicfile.States, key string) error {
 }
 
 type keepsLogs interface {
-	forgotten() error
+	forgotten(g *graph) error
 }
 
-func (g *graph) forget(name string) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
+func (g *graph) forget(name string) (effect, error) {
+	gone := changed()
 	var errs []error
-	for key, n := range g.kept {
-		if _, ok := n.(UserDefined); !ok || n.Name() != name {
+	for _, n := range allKept[UserDefined](g) {
+		if n.Name() != name {
 			continue
 		}
 		if logs, ok := n.(keepsLogs); ok {
-			errs = append(errs, logs.forgotten())
+			errs = append(errs, logs.forgotten(g))
 		}
-		g.drop(key)
+		g.mu.Lock()
+		g.drop(n.Key())
+		g.mu.Unlock()
+		gone.nodes = append(gone.nodes, n)
 	}
-	return errors.Join(errs...)
+	return gone, errors.Join(errs...)
 }
 
 func (g *graph) owner(name string) (UserDefined, error) {

@@ -180,10 +180,9 @@ type Notification struct {
 	Title  string    `json:"title"`
 	Body   string    `json:"body,omitempty"`
 	RunStatusTarget
-	Urgent         bool       `json:"urgent,omitempty"`
-	DeliveredAt    *time.Time `json:"deliveredAt,omitempty"`
-	Acknowledge    bool       `json:"acknowledge,omitempty"`
-	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty"`
+	Urgent      bool       `json:"urgent,omitempty"`
+	DeliveredAt *time.Time `json:"deliveredAt,omitempty"`
+	Acknowledge bool       `json:"acknowledge,omitempty"`
 }
 
 type Noun struct {
@@ -480,6 +479,11 @@ type SignInView struct {
 	Problems   []RunStatusReason `json:"problems,omitempty"`
 	Actions    []Action          `json:"actions,omitempty"`
 	Dependents []DependentRow    `json:"dependents,omitempty"`
+}
+
+type Standing struct {
+	Notification
+	Waiting bool `json:"waiting"`
 }
 
 type StreamEvent struct {

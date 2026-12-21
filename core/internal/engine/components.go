@@ -76,7 +76,9 @@ func (r *Reporter) delivery() Delivery {
 	return Delivery{Staleness: dispatch.NeverStale, Batch: true, Newest: !r.every}
 }
 
-func (r *Reporter) Key() string { return "reporter:" + r.Name() }
+const reporterKey = "reporter:"
+
+func (r *Reporter) Key() string { return reporterKey + r.Name() }
 func (*Reporter) Flow() Flow    { return reporting }
 
 type mutating func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)

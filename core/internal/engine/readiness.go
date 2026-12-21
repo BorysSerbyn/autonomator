@@ -3,8 +3,10 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -21,6 +23,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -176,7 +179,7 @@ type automation struct {
 	heard          atomic.Pointer[clock.Marks]
 	ping           atomic.Pointer[pingKept]
 	clock          *atomic.Pointer[clock.State]
-	inbox          *inbox
+	waiting        waitingNotices
 }
 
 type automationDef struct {
@@ -195,7 +198,7 @@ func (g *graph) newAutomation(name string) *automation {
 	if err != nil {
 		logf("%s: its gaps can't all be read: %v", name, err)
 	}
-	n := &automation{Installed: Installed{store: Hooks, name: name}, gaps: open, clock: &g.clock().state, inbox: g.inbox()}
+	n := &automation{Installed: Installed{store: Hooks, name: name}, gaps: open, clock: &g.clock().state}
 	n.hook = &Hook{Name: name, trigger: n.trigger, runs: runs, act: func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
 		return carryOut(ctx, g.app, d, submit)
 	}}
@@ -322,14 +325,15 @@ type savedAutomation struct {
 	savedInstallation
 	PausedPastRate *said.Text   `json:"pausedPastRate,omitempty"`
 	Clock          *clock.Marks `json:"clock,omitempty"`
+	Waiting        []string     `json:"waiting,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: savedInstallation{Trust: n.trusted.Load()}, PausedPastRate: n.pausedPastRate.Load()}
+	v := savedAutomation{savedInstallation: savedInstallation{Trust: n.trusted.Load()}, PausedPastRate: n.pausedPastRate.Load(), Waiting: n.waiting.ids()}
 	if m := n.heard.Load(); m != nil && *m != (clock.Marks{}) {
 		v.Clock = m
 	}
-	if v.Trust == nil && v.PausedPastRate == nil && v.Clock == nil {
+	if v.Trust == nil && v.PausedPastRate == nil && v.Clock == nil && len(v.Waiting) == 0 {
 		return nil
 	}
 	return v
@@ -340,6 +344,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.trusted.Store(v.Trust)
 	n.pausedPastRate.Store(v.PausedPastRate)
 	n.heard.Store(v.Clock)
+	n.waiting.held.Store(&v.Waiting)
 	return err
 }
 
@@ -365,7 +370,7 @@ func (n *automation) Held() bool {
 }
 
 func (n *automation) Passes(own problem.Problem) bool {
-	return n.enabled() || !n.pausedByMe() || own.Setup && n.trusted.Load() == nil
+	return n.enabled() || !n.pausedByMe() || own.PassesPause || own.Setup && n.trusted.Load() == nil
 }
 
 func (n *automation) PassesBelow() bool { return n.enabled() }
@@ -375,7 +380,7 @@ func (n *automation) Problems() []problem.Problem {
 	if e := n.entry(); e.Enabled {
 		out = append(out, n.runProblems(e)...)
 	}
-	return append(out, n.standing()...)
+	return append(out, n.factProblems()...)
 }
 
 func (n *automation) Combined(offered []any) []problem.Problem {
@@ -387,15 +392,31 @@ func (n *automation) Combined(offered []any) []problem.Problem {
 	return append(n.triggerProblems(*def.parsed, offered), out...)
 }
 
-func (n *automation) standing() []problem.Problem {
+func (n *automation) factProblems() []problem.Problem {
+	var out []problem.Problem
 	if why := n.pausedPastRate.Load(); why != nil {
-		return []problem.Problem{{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error}}
+		out = append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
 	}
-	if err := n.inbox.kept().Full(n.name); err != nil && n.enabled() {
-		return []problem.Problem{{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error}}
+	waiting := len(n.waiting.ids())
+	if err := notifications.Full(n.name, waiting); err != nil && n.enabled() {
+		out = append(out, problem.Problem{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error})
 	}
-	return nil
+	return append(out, waitingProblems(n.name, waiting)...)
 }
+
+func waitingProblems(name string, waiting int) []problem.Problem {
+	if waiting == 0 {
+		return nil
+	}
+	what := name + ": 1 notification waits for me to acknowledge it"
+	if waiting > 1 {
+		what = name + ": " + strconv.Itoa(waiting) + " notifications wait for me to acknowledge them"
+	}
+	return []problem.Problem{{What: said.T(what), Fix: said.T(said.Cmd("notifications", "list", "--waiting")),
+		Severity: problem.Attention, PassesPause: true, Opens: runstatus.Target{Action: "show-notifications"}}}
+}
+
+func (n *automation) waitingNotices() *waitingNotices { return &n.waiting }
 
 func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 	var out []problem.Problem
@@ -434,11 +455,11 @@ func (rd *readiness) Check(ctx context.Context, a *App, d automations.Definition
 func (rd readiness) entry(now time.Time) runstatus.Entry {
 	n, def := rd.node, rd.def
 	e := runstatus.Entry{Name: n.name, Shown: runstatus.Shown{Section: def.section}, Enabled: n.enabled(), Ran: n.runs()}
-	standing := n.standing()
-	for i := range standing {
-		standing[i].On = n
+	facts := n.factProblems()
+	for i := range facts {
+		facts[i].On = n
 	}
-	e.Problems = reasonsWithUntrusted(append(slices.Clone(rd.found), standing...), rd.untrusted)
+	e.Problems = reasonsWithUntrusted(append(slices.Clone(rd.found), facts...), rd.untrusted)
 	if d := def.parsed; d != nil && d.On != nil {
 		e.Stream = d.On.Stream
 	}
@@ -463,7 +484,7 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 }
 
 func (n *automation) Shows(t *statustree.Tree) runstatus.Status {
-	return runstatus.Status{Entries: []runstatus.Entry{n.assessIn(t).entry(t.Now())}}
+	return runstatus.Status{Entries: []runstatus.Entry{n.assessIn(t).entry(t.Now())}, PendingAcknowledgements: len(n.waiting.ids())}
 }
 
 type runsAsked struct{}
@@ -566,4 +587,6 @@ func (n *automation) staleGaps(now time.Time) ([]string, error) {
 	return n.gaps.Stale(now.Add(-def.config.gapWindow()))
 }
 
-func (n *automation) forgotten() error { return n.gaps.DropAll() }
+func (n *automation) forgotten(g *graph) error {
+	return errors.Join(n.gaps.DropAll(), g.notifyTool().notices().Drop(n.waiting.ids()...))
+}

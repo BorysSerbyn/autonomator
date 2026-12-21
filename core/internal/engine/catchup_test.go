@@ -52,7 +52,7 @@ func caughtUpBy(t *testing.T, a *App, name string) *runstatus.CaughtUp {
 	return nil
 }
 
-func notificationsOf(t *testing.T, a *App) []notifications.Notification {
+func notificationsOf(t *testing.T, a *App) []notifications.Standing {
 	t.Helper()
 	f, err := a.Notifications()
 	if err != nil {

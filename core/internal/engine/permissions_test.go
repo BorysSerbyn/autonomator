@@ -227,7 +227,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 }
 
-func TestWhatAPromptsToolsNeedIsSaidToBeItsOwn(t *testing.T) {
+func TestThePermissionAPromptsToolNeedsIsSaidToBeTheTools(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
 	a := permApp(t, "")
 	x := writePrompt(t, a, "agenda", "tools: [notify_me]\n")
@@ -238,7 +238,7 @@ func TestWhatAPromptsToolsNeedIsSaidToBeItsOwn(t *testing.T) {
 			by = append(by, sayAll(row.By))
 		}
 	}
-	if len(by) != 1 || !slices.Equal(by[0], []string{"it"}) {
+	if len(by) != 1 || !slices.Equal(by[0], []string{"its tool notify_me"}) {
 		t.Fatalf("by %+v", v.Dependencies)
 	}
 }
@@ -260,6 +260,9 @@ func TestTheAppsNotificationsNeedTheirPermissionWhileTheyreOn(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
 	for config, needed := range map[string]bool{"": true, "settings:\n  " + failureNotificationsSetting + ": false\n": false} {
 		a := permApp(t, config)
+		writePrompt(t, a, "agenda", "tools: [notify_me]\nschedule: \"0 9 * * *\"\n")
+		setEnabled(t, a, "agenda", false)
+		a = a.reloaded(t)
 		_ = sensedNow(a, checkPermissions)
 		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "Notifications permission")
 		if needed != (r != nil && r.Setup) {

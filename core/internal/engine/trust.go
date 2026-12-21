@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -14,7 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-var forgetTrust = forgetter{left: "but not its trust", forget: func(g *graph, d deletion) (effect, error) {
+var forgetTrust = forgetter{left: "but not all it logged", forget: func(g *graph, d deletion) (effect, error) {
 	return (&forgotten{Name: d.name}).apply(g)
 }}
 
@@ -128,9 +127,7 @@ func (c *trusted) apply(g *graph) (effect, error) {
 
 type forgotten struct{ Name string }
 
-func (c *forgotten) apply(g *graph) (effect, error) {
-	return changed(g.inbox()), errors.Join(g.inbox().forgotten(c.Name), g.forget(c.Name))
-}
+func (c *forgotten) apply(g *graph) (effect, error) { return g.forget(c.Name) }
 
 func untrustedIn(ns []need) []problem.Problem {
 	var out []problem.Problem

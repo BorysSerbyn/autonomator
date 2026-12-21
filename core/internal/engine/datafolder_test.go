@@ -53,9 +53,9 @@ func TestARunNamesTheDataFolderOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 	}
 }
 
-func TestANotificationThatCantBeSavedIsShownAndTheInboxSaysSoUntilOneIs(t *testing.T) {
+func TestANotificationThatCantBeSavedIsShownAndItsToolSaysSoUntilOneIs(t *testing.T) {
 	g := loaded(testApp(t))
-	dir := g.app.Layout.Inbox()
+	dir := g.app.Layout.Notices()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -70,19 +70,19 @@ func TestANotificationThatCantBeSavedIsShownAndTheInboxSaysSoUntilOneIs(t *testi
 		}
 	}
 	unsaved := func() bool {
-		return slices.ContainsFunc(g.inbox().Problems(), func(p problem.Problem) bool {
+		return slices.ContainsFunc(g.notifyTool().Problems(), func(p problem.Problem) bool {
 			return strings.HasPrefix(p.What.String(), "notifications can't be saved")
 		})
 	}
 	tell("lost at a restart")
-	if !unsaved() || len(g.inbox().notices().Kept()) != 1 {
-		t.Fatalf("a notification that can't be saved: problems %v, kept %d", g.inbox().Problems(), len(g.inbox().notices().Kept()))
+	if !unsaved() || len(g.notifyTool().notices().Kept()) != 1 {
+		t.Fatalf("a notification that can't be saved: problems %v, kept %d", g.notifyTool().Problems(), len(g.notifyTool().notices().Kept()))
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	tell("saved")
 	if unsaved() {
-		t.Fatal("the inbox still says notifications can't be saved")
+		t.Fatal("the tool still says notifications can't be saved")
 	}
 }

@@ -57,7 +57,7 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 		}
 		g.hold(c.owner)
 		err := g.runOwn(context.Background(), c.owner, h, dispatch.Due{})
-		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.inbox().kept().Notifications) > 0 {
+		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.notifyTool().notices().Kept()) > 0 {
 			t.Errorf("%s: %v", h.Name, err)
 		}
 		if run := h.LastRun(); run == nil || run.Outcome != runstatus.OutcomeFailed {
@@ -100,45 +100,21 @@ func TestAComponentsRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T
 	ran(string(runstatus.OutcomeSuccess))
 }
 
-func TestAProblemIsToldAgainOnceItsNodeWasDroppedAndCameBackRed(t *testing.T) {
+func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	g := loaded(testApp(t))
-	red := func() int {
-		t.Helper()
-		n := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, Problem: "probe"}
-		if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{n}}); err != nil {
-			t.Fatal(err)
-		}
-		return len(g.inbox().kept().Notifications)
-	}
 	probed(g)
-	if first, again := red(), red(); first != 1 || again != 1 {
-		t.Fatal("a red is told once while it's open")
+	n := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, Problem: "probe"}
+	if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{n}}); err != nil {
+		t.Fatal(err)
+	}
+	if told := toldRed(g); !slices.Equal(told, []string{"probe"}) {
+		t.Fatalf("told red: %q", told)
 	}
 	g.mu.Lock()
 	g.drop("probe")
 	g.mu.Unlock()
-	probed(g)
-	if red() != 2 {
-		t.Fatal("a node that came back red after it was dropped isn't told")
-	}
-}
-
-func TestANoticeTheInboxAlreadyHasChangesNothing(t *testing.T) {
-	g := loaded(testApp(t))
-	probed(g)
-	var judged []bool
-	g.loop.onEachChange(func(_ []string, judge bool) func(context.Context) error {
-		judged = append(judged, judge)
-		return nil
-	}, nil, nil)
-	n := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, Problem: "probe"}
-	for range 2 {
-		if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{n}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if !reflect.DeepEqual(judged, []bool{true}) {
-		t.Fatalf("a red told twice changed memory each time: %v", judged)
+	if told := toldRed(g); len(told) != 0 {
+		t.Fatalf("told red after it was dropped: %q", told)
 	}
 }
 
@@ -195,4 +171,9 @@ func TestHoldingNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	if got := held(); !slices.Contains(got, p) {
 		t.Fatalf("dropping p named %q", got)
 	}
+}
+
+func toldRed(g *graph) []string {
+	n, _ := known(g, &statusNotifier{})
+	return n.toldRed()
 }

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -45,11 +44,13 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		move(path, func([]byte) error { return nil })
 	}
 	move(a.Layout.Notifications(), func(raw []byte) error {
-		var f notifications.File
+		var f struct {
+			Notifications []formerNotification `json:"notifications"`
+		}
 		if err := json.Unmarshal(raw, &f); err != nil {
 			return err
 		}
-		return moveIntoInbox(g, f.Notifications)
+		return moveToTheTool(g, f.Notifications)
 	})
 	if len(moved) == 0 {
 		return errors.Join(failed...)

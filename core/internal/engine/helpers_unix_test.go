@@ -40,8 +40,11 @@ func judgingOnChange(t *testing.T, a *App) {
 			return ran
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
-		for _, r := range installed[*Reporter](g) {
-			_ = g.runOwn(context.Background(), r, r.hook, dispatch.Due{Occurrence: occurrence.Of(r.hook.Name, occurrence.OnEvent, heard)})
+		for _, c := range installed[AppComponent](g) {
+			if c.Flow() == reporting {
+				h := c.ownHooks()[0]
+				_ = g.runOwn(context.Background(), c, h, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, heard)})
+			}
 		}
 		return ran
 	}, func(context.Context) error { return a.graph.reload() }, (&daemon{live: a.graph}).act)

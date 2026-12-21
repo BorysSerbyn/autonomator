@@ -15,7 +15,7 @@ hooks by name: hooknamed.go
 sensors: sensors.go
 components: components.go
 pruning: pruning.go
-reporters: reporting.go
+reporters: reporting.go toldred.go
 the MCP endpoint: mcpendpoint.go
 changes: changes.go
 the loop: loop.go statechanges.go savedstate.go
@@ -41,7 +41,7 @@ the keychain: keychain.go
 apps: apps.go
 setup: setup.go
 templates: templates.go templateupdates.go
-notifications: runnotifications.go keepnotifications.go
+notifications: runnotifications.go keepnotifications.go waitingnotices.go
 the app's own tools: owntools.go
 acknowledging: acknowledging.go
 remotes: remotes.go remotesession.go remotenotifications.go qualify.go

@@ -23,12 +23,13 @@ func ids(list []ListedNotification) string {
 func added(t *testing.T, f *File, n Notification, at time.Time) Notification {
 	t.Helper()
 	n = New(n, at)
-	if err := f.Admits(n); err != nil {
-		t.Fatal(err)
-	}
 	n.ID = fmt.Sprint(len(f.Notifications))
-	f.Notifications = append(f.Notifications, n)
+	f.Notifications = append(f.Notifications, Standing{Notification: n, Waiting: n.Acknowledge})
 	return n
+}
+
+func acknowledged(f *File, id string) {
+	f.Notifications[f.index(id)].Waiting = false
 }
 
 func asks(title, hook string) Notification {
@@ -42,7 +43,7 @@ func TestNewStampsAndAims(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	system := New(Notification{Source: SourceSystem, Title: "x", Acknowledge: true, Target: runstatus.Target{URL: "https://example.com", Hook: "r"}}, t0)
-	if system.Waiting() || system.URL != "" || system.Action != "show-run" || !system.Review {
+	if system.Acknowledge || system.URL != "" || system.Action != "show-run" || !system.Review {
 		t.Fatalf("a system one: %+v", system)
 	}
 	if n := New(Notification{Source: SourceSystem, Title: "x", Target: runstatus.Target{Action: "show-updates"}}, t0); n.Action != "show-updates" {
@@ -62,57 +63,21 @@ func TestValid(t *testing.T) {
 	}
 }
 
-func TestARunAsksForSoMany(t *testing.T) {
-	f := &File{}
+func TestTheCaps(t *testing.T) {
+	var kept []Notification
 	for i := range MaxPerRun {
-		added(t, f, Notification{Source: SourceRun, Title: fmt.Sprint(i), Target: runstatus.Target{Hook: "r", Run: "r/1"}}, t0)
+		kept = append(kept, New(Notification{Source: SourceRun, Title: fmt.Sprint(i), Target: runstatus.Target{Hook: "r", Run: "r/1"}}, t0))
 	}
-	if err := f.Admits(New(Notification{Source: SourceRun, Title: "more", Target: runstatus.Target{Hook: "r", Run: "r/1"}}, t0)); !errors.Is(err, ErrRunLimit) {
+	if err := Admits(kept, New(Notification{Source: SourceRun, Title: "more", Target: runstatus.Target{Hook: "r", Run: "r/1"}}, t0)); !errors.Is(err, ErrRunLimit) {
 		t.Fatalf("past the run's limit: %v", err)
 	}
-	added(t, f, Notification{Source: SourceRun, Title: "next run", Target: runstatus.Target{Hook: "r", Run: "r/2"}}, t0)
-	added(t, f, Notification{Source: SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r", Run: "r/1"}}, t0)
-}
-
-func TestARoutineHasSoManyWaiting(t *testing.T) {
-	f := &File{}
-	var first Notification
-	for i := range MaxWaiting {
-		n := added(t, f, asks(fmt.Sprint(i), "scout"), t0)
-		if i == 0 {
-			first = n
+	for _, n := range []Notification{{Source: SourceRun, Title: "next run", Target: runstatus.Target{Hook: "r", Run: "r/2"}}, {Source: SourceSystem, Title: "r failed", Target: runstatus.Target{Hook: "r", Run: "r/1"}}} {
+		if err := Admits(kept, New(n, t0)); err != nil {
+			t.Fatalf("%s: %v", n.Title, err)
 		}
 	}
-	if err := f.Full("scout"); err == nil || !strings.Contains(err.Error(), "can't ask for more") {
+	if err := Full("scout", MaxWaiting); err == nil || !strings.Contains(err.Error(), "can't ask for more") || Full("scout", MaxWaiting-1) != nil {
 		t.Fatalf("full: %v", err)
-	}
-	if err := f.Admits(New(asks("one more", "scout"), t0)); err == nil {
-		t.Fatal("past the cap")
-	}
-	added(t, f, Notification{Source: SourceRun, Title: "plain", Target: runstatus.Target{Hook: "scout"}}, t0)
-	added(t, f, asks("another routine's", "standup"), t0)
-	if _, err := f.Acknowledge([]string{first.ID}, false, t0); err != nil || f.Full("scout") != nil {
-		t.Fatalf("acknowledged one: %v %v", err, f.Full("scout"))
-	}
-}
-
-func TestAcknowledge(t *testing.T) {
-	f := &File{}
-	ana, ben, plain := added(t, f, asks("ana", "r"), t0), added(t, f, asks("ben", "r"), t0), added(t, f, says("plain"), t0)
-	if done, err := f.Acknowledge([]string{ana.ID, "nope"}, false, t0); err == nil || len(done) != 0 || len(f.Waiting()) != 2 {
-		t.Fatalf("an unknown one: %v %v", done, err)
-	}
-	if done, err := f.Acknowledge([]string{ana.ID, ana.ID, plain.ID}, false, t0); err != nil || len(done) != 1 || done[0].ID != ana.ID {
-		t.Fatalf("%+v %v", done, err)
-	}
-	if done, err := f.Acknowledge(nil, true, t0.Add(time.Hour)); err != nil || len(done) != 1 || done[0].ID != ben.ID {
-		t.Fatalf("all: %+v %v", done, err)
-	}
-	if done, err := f.Acknowledge(nil, true, t0); err != nil || done == nil {
-		t.Fatalf("nothing waiting is an empty list, never null: %v %v", done, err)
-	}
-	if n, _ := f.Get(ana.ID); !n.AcknowledgedAt.Equal(t0) {
-		t.Fatalf("acknowledged again: %v", n.AcknowledgedAt)
 	}
 }
 
@@ -132,9 +97,7 @@ func TestListedInOneOrder(t *testing.T) {
 	if got := ids(f.List(Filter{Pending: true}, 0)); got != "asked first second" {
 		t.Fatalf("pending: %s", got)
 	}
-	if _, err := f.Acknowledge([]string{asked.ID}, false, t0); err != nil {
-		t.Fatal(err)
-	}
+	acknowledged(f, asked.ID)
 	if got := ids(f.List(Filter{Pending: true}, 0)) + "|" + ids(f.List(Filter{Waiting: true}, 0)) + "|" + ids(f.List(Filter{Acknowledged: true}, 0)); got != "first second||asked" {
 		t.Fatalf("pending|waiting|acknowledged: %s", got)
 	}
@@ -156,9 +119,7 @@ func TestKeptAreTheRecentAndTheWaiting(t *testing.T) {
 	if n := f.Notifications[3]; !n.At.Equal(t0) {
 		t.Fatalf("its time changed: %v", n.At)
 	}
-	if _, err := f.Acknowledge([]string{waits.ID}, false, t0); err != nil {
-		t.Fatal(err)
-	}
+	acknowledged(f, waits.ID)
 	f.Prune(keep, t0)
 	if got := ids(f.List(Filter{}, 0)); got != "ahead 2 1 0" {
 		t.Fatalf("acknowledged, it ages out: %s", got)
@@ -167,20 +128,20 @@ func TestKeptAreTheRecentAndTheWaiting(t *testing.T) {
 
 func TestARemotesCopy(t *testing.T) {
 	f := &File{}
-	old, live := New(asks("old", "r"), t0), New(says("live"), t0)
+	old, live := Standing{New(asks("old", "r"), t0), true}, Standing{New(says("live"), t0), false}
 	old.ID, live.ID = "old", "live"
-	f.Replayed([]Notification{old}, DefaultRetention, t0)
+	f.Replayed([]Standing{old}, DefaultRetention, t0)
 	f.Heard(live, DefaultRetention, t0)
 	if got := ids(f.List(Filter{Pending: true}, 0)); got != "live" {
 		t.Fatalf("replayed delivered, heard pending: %s", got)
 	}
 	f.MarkDelivered([]string{live.ID}, t0)
 	acked := old
-	acked.AcknowledgedAt = &t0
+	acked.Waiting = false
 	theirs := t0.Add(time.Minute)
 	live.DeliveredAt = &theirs
 	f.Heard(acked, DefaultRetention, t0)
-	f.Replayed([]Notification{live}, DefaultRetention, t0.Add(time.Hour))
+	f.Replayed([]Standing{live}, DefaultRetention, t0.Add(time.Hour))
 	if l, _ := f.Get(live.ID); len(f.Notifications) != 1 || !l.DeliveredAt.Equal(t0) {
 		t.Fatalf("the replay is the remote's whole set, delivered as it was here: %+v", f.Notifications)
 	}

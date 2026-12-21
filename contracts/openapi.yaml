@@ -1083,15 +1083,10 @@ components:
       properties:
         acknowledge:
           description: |-
-            Acknowledge is true when it waits for me to acknowledge it (only source
-            run may): frontends show it with an Acknowledge action that runs
-            `notifications ack <id>`, and health is attention (unless something
-            makes it error) until then.
+            Acknowledge is true when what sent it asked for it to wait for me to
+            acknowledge it (only source run may): frontends show it with an
+            Acknowledge action that runs `notifications ack <id>` while it waits.
           type: boolean
-        acknowledgedAt:
-          description: AcknowledgedAt is when I acknowledged it; absent while it waits.
-          format: date-time
-          type: string
         action:
           description: |-
             Action is what choosing it shows, worked out by the core: open-url
@@ -1187,8 +1182,8 @@ components:
         - source
         - title
         - action
-        - icon
         - waiting
+        - icon
       type: object
     LogFile:
       additionalProperties: false
@@ -1370,15 +1365,10 @@ components:
       properties:
         acknowledge:
           description: |-
-            Acknowledge is true when it waits for me to acknowledge it (only source
-            run may): frontends show it with an Acknowledge action that runs
-            `notifications ack <id>`, and health is attention (unless something
-            makes it error) until then.
+            Acknowledge is true when what sent it asked for it to wait for me to
+            acknowledge it (only source run may): frontends show it with an
+            Acknowledge action that runs `notifications ack <id>` while it waits.
           type: boolean
-        acknowledgedAt:
-          description: AcknowledgedAt is when I acknowledged it; absent while it waits.
-          format: date-time
-          type: string
         action:
           description: |-
             Action is what choosing it shows, worked out by the core: open-url
@@ -1468,7 +1458,7 @@ components:
       properties:
         notifications:
           items:
-            $ref: '#/components/schemas/Notification'
+            $ref: '#/components/schemas/Standing'
           type: array
       required:
         - notifications
@@ -2490,7 +2480,7 @@ components:
           $ref: '#/components/schemas/RunStatusUpdated'
           description: |-
             Updated is the update that finished installing in the background while
-            this daemon ran, if one did: what frontends and the inbox tell of.
+            this daemon ran, if one did: what frontends and a notification tell of.
         updatedAt:
           format: date-time
           type: string
@@ -2580,6 +2570,7 @@ components:
             - lock
             - window
             - server
+            - wrench
             - circle
           type: string
         label:
@@ -2834,6 +2825,7 @@ components:
             - lock
             - window
             - server
+            - wrench
             - circle
           type: string
         shown:
@@ -2889,7 +2881,7 @@ components:
           description: |-
             Key names it in the tree, unique there: its kind and name
             ("automation:standup", "sign-in:google"), core for the app, or its
-            name alone when it has no kind ("backend", "inbox").
+            name alone when it has no kind ("backend", "data folder").
           type: string
         name:
           type: string
@@ -3776,6 +3768,102 @@ components:
           type: array
       required:
         - skipped
+      type: object
+    Standing:
+      additionalProperties: false
+      properties:
+        acknowledge:
+          description: |-
+            Acknowledge is true when what sent it asked for it to wait for me to
+            acknowledge it (only source run may): frontends show it with an
+            Acknowledge action that runs `notifications ack <id>` while it waits.
+          type: boolean
+        action:
+          description: |-
+            Action is what choosing it shows, worked out by the core: open-url
+            (open URL with the system's default handler), show-run (Hook's
+            window, on Run if there's one, on its gaps with Gaps), show-stream
+            (Stream's window), show-updates (the app's updates), show-setup
+            (setup), show-notifications (the notifications waiting for me to
+            acknowledge them), show-remotes (Remote, among the remotes) or show-app
+            (the app). Frontends map it one to one.
+          enum:
+            - open-url
+            - show-run
+            - show-stream
+            - show-updates
+            - show-setup
+            - show-notifications
+            - show-remotes
+            - show-app
+          type: string
+        at:
+          format: date-time
+          type: string
+        body:
+          type: string
+        deliveredAt:
+          description: DeliveredAt is when a frontend showed it; absent until then.
+          format: date-time
+          type: string
+        gaps:
+          description: |-
+            Gaps is true, with show-run, when it's about its gaps: show its window
+            on them.
+          type: boolean
+        id:
+          type: string
+        remote:
+          description: Remote is the remote it's about, or the one it comes from.
+          type: string
+        review:
+          description: |-
+            Review is true, with show-run, when it's about neither a run nor gaps:
+            show its window on its review.
+          type: boolean
+        routine:
+          description: Hook and Run (a history ID, as `runs show` takes it) are what it's about.
+          type: string
+        run:
+          type: string
+        section:
+          description: Section is the section Hook is shown in.
+          enum:
+            - routines
+            - hooks
+          type: string
+        source:
+          description: |-
+            Source is "system" (the app's own: something that turned red or recovered, a catch-up's end,
+            an app not reopened, an update) or "run" (what was asked for in a run:
+            a plugin's, such as notify_me's, or a program's through $PA_NOTIFY).
+          enum:
+            - system
+            - run
+          type: string
+        stream:
+          description: Stream is the stream it's about.
+          type: string
+        title:
+          type: string
+        urgent:
+          description: |-
+            Urgent breaks through focus modes where the OS allows (macOS
+            time-sensitive, Linux critical urgency).
+          type: boolean
+        url:
+          description: 'URL, for open-url: an http or https link.'
+          type: string
+        waiting:
+          description: Waiting is true while it waits for me to acknowledge it.
+          type: boolean
+      required:
+        - id
+        - at
+        - source
+        - title
+        - action
+        - waiting
       type: object
     StartOutput:
       additionalProperties: false

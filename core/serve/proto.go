@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const Protocol = 6
+const Protocol = 7
 
 const (
 	MaxMessage = 64 << 20

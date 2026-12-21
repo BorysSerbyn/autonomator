@@ -43,7 +43,7 @@ func (l Layout) Spent() string   { return l.in("spent") }
 
 func (l Layout) Gaps(hook string) string { return l.in("gaps", hook) }
 
-func (l Layout) Inbox() string { return l.in("notifications") }
+func (l Layout) Notices() string { return l.in("notifications") }
 
 func (l Layout) MCPChanges() string { return l.in("mcp-changes.jsonl") }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func notifyAt(a *App, n notifications.Notification, at time.Time) (notifications.Notification, error) {
@@ -42,7 +43,7 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 	if e := entryOf(t, a, "scout"); !strings.Contains(e.Summary, "can't ask for more") {
 		t.Fatalf("no problem: %+v", e)
 	}
-	if _, err := a.Acknowledge(ids[:1], false, time.Now()); err != nil {
+	if _, err := a.Acknowledge(ids[:1], false); err != nil {
 		t.Fatal(err)
 	}
 	if e := entryOf(t, a, "scout"); strings.Contains(e.Summary, "can't ask for more") {
@@ -51,8 +52,9 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 }
 func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
 	a := testApp(t)
+	writePrompt(t, a, "triage", "autonomator.schedule: \"0 9 * * *\"\n")
 	for range 20 {
-		n, err := notifyAt(a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, time.Now())
+		n, err := notifyAt(a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true, Target: runstatus.Target{Hook: "triage"}}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +62,7 @@ func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
 		var clicks sync.WaitGroup
 		for range 8 {
 			clicks.Go(func() {
-				if c, err := a.Click(n.ID, time.Now()); err == nil && c.Acknowledged {
+				if c, err := a.Click(n.ID); err == nil && c.Acknowledged {
 					acknowledged.Add(1)
 				}
 			})
@@ -75,11 +77,12 @@ func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
 func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")
+	writePrompt(t, a, "triage", "autonomator.schedule: \"0 9 * * *\"\n")
 	if err := a.graph.reload(); err != nil {
 		t.Fatal(err)
 	}
 	var ids []string
-	for _, hook := range []string{"sheet", "gone"} {
+	for _, hook := range []string{"sheet", "triage"} {
 		n, err := notifyAt(a, notifications.Notification{Source: notifications.SourceRun, Title: "asks", Acknowledge: true, Target: runstatus.Target{Hook: hook}}, time.Now())
 		if err != nil {
 			t.Fatal(err)
@@ -89,7 +92,7 @@ func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T
 	if s := judgedStatus(t, a, time.Now()); s.PendingAcknowledgements != 2 {
 		t.Fatalf("waiting: %d", s.PendingAcknowledgements)
 	}
-	if done, err := a.Acknowledge(ids, false, time.Now()); err != nil || len(done) != 2 {
+	if done, err := a.Acknowledge(ids, false); err != nil || len(done) != 2 {
 		t.Fatalf("acknowledged %+v, %v", done, err)
 	}
 	if s := judgedStatus(t, a, time.Now()); s.PendingAcknowledgements != 0 || len(ok(a.Notifications())(t).Waiting()) != 0 || len(ok(a.Notifications())(t).Notifications) != 2 {
@@ -97,8 +100,9 @@ func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T
 	}
 }
 
-func TestTheInboxKeepsEveryRecentNotificationAndWhatWaits(t *testing.T) {
+func TestTheToolKeepsEveryRecentNotificationAndWhatWaits(t *testing.T) {
 	a := testApp(t)
+	writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
 	now := time.Now()
 	old := now.Add(-31 * 24 * time.Hour)
 	said := func(title string, waits bool, at time.Time) {
@@ -123,7 +127,7 @@ func TestTheInboxKeepsEveryRecentNotificationAndWhatWaits(t *testing.T) {
 	}
 }
 
-func TestDeletingARoutineDropsWhatItAskedToBeAcknowledged(t *testing.T) {
+func TestDeletingARoutineDropsWhatWaitedOnIt(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
 	writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
@@ -138,5 +142,37 @@ func TestDeletingARoutineDropsWhatItAskedToBeAcknowledged(t *testing.T) {
 	}
 	if list, err := a.ListNotifications([]string{""}, notifications.Filter{Waiting: true}, 0); err != nil || len(list) != 1 || list[0].Title != "standup" {
 		t.Fatalf("%+v %v", list, err)
+	}
+	if list, err := a.ListNotifications([]string{""}, notifications.Filter{Acknowledged: true}, 0); err != nil || len(list) != 0 {
+		t.Fatalf("what waited on a routine deleted reads as acknowledged: %+v %v", list, err)
+	}
+	if all, err := a.ListNotifications([]string{""}, notifications.Filter{}, 0); err != nil || len(all) != 1 {
+		t.Fatalf("what waited on a routine deleted is still kept: %+v %v", all, err)
+	}
+}
+
+func TestWhatWaitsIsShownWhilePaused(t *testing.T) {
+	a := testApp(t)
+	paused := writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
+	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
+	if err := a.SetEnabled(x, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetEnabled(paused, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.change(&pausedPastRate{Name: "standup", Why: said.T("too many runs")}); err != nil {
+		t.Fatal(err)
+	}
+	for _, hook := range []string{"scout", "standup"} {
+		if _, err := notifyAt(a, runNotice(hook, hook+"/1", hook, true), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := judgedStatus(t, a, time.Now())
+	for _, hook := range []string{"scout", "standup"} {
+		if problemSaying(s.Reasons, hook+": 1 notification waits for me to acknowledge it") == nil || s.PendingAcknowledgements != 2 {
+			t.Fatalf("%s's paused: %d wait, %+v", hook, s.PendingAcknowledgements, s.Reasons)
+		}
 	}
 }

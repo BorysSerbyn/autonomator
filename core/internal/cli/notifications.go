@@ -71,7 +71,7 @@ func newNotificationsListCmd() *cobra.Command {
 				switch {
 				case n.Waiting:
 					acked = "waiting"
-				case n.AcknowledgedAt != nil:
+				case n.Acknowledged():
 					acked = "yes"
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", n.ID, n.At.Local().Format("Mon Jan 2 15:04"), n.Source, n.Title, delivered, acked)
@@ -113,7 +113,7 @@ func newNotificationsOpenCmd() *cobra.Command {
 			"dismissing one.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, err := remoteOr(cmd, a, args, func() (engine.ClickOutput, error) { return a.Click(args[0], time.Now()) })
+			out, err := remoteOr(cmd, a, args, func() (engine.ClickOutput, error) { return a.Click(args[0]) })
 			if err != nil {
 				return err
 			}
@@ -197,7 +197,7 @@ func acknowledge(cmd *cobra.Command, a *engine.App, ids []string, all bool) ([]n
 	done := []notifications.Notification{}
 	if len(mine) > 0 || all {
 		var err error
-		if done, err = a.Acknowledge(mine, all, time.Now()); err != nil {
+		if done, err = a.Acknowledge(mine, all); err != nil {
 			return nil, err
 		}
 	}

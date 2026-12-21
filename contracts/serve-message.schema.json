@@ -68,108 +68,6 @@
       ],
       "description": "Hello is serve's first message."
     },
-    "Notification": {
-      "properties": {
-        "id": {
-          "type": "string"
-        },
-        "at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "source": {
-          "type": "string",
-          "enum": [
-            "system",
-            "run"
-          ],
-          "description": "Source is \"system\" (the app's own: something that turned red or recovered, a catch-up's end,\nan app not reopened, an update) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
-        },
-        "title": {
-          "type": "string"
-        },
-        "body": {
-          "type": "string"
-        },
-        "action": {
-          "type": "string",
-          "enum": [
-            "open-url",
-            "show-run",
-            "show-stream",
-            "show-updates",
-            "show-setup",
-            "show-notifications",
-            "show-remotes",
-            "show-app"
-          ],
-          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
-        },
-        "url": {
-          "type": "string",
-          "description": "URL, for open-url: an http or https link."
-        },
-        "routine": {
-          "type": "string",
-          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
-        },
-        "section": {
-          "type": "string",
-          "enum": [
-            "routines",
-            "hooks"
-          ],
-          "description": "Section is the section Hook is shown in."
-        },
-        "run": {
-          "type": "string"
-        },
-        "gaps": {
-          "type": "boolean",
-          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
-        },
-        "stream": {
-          "type": "string",
-          "description": "Stream is the stream it's about."
-        },
-        "remote": {
-          "type": "string",
-          "description": "Remote is the remote it's about, or the one it comes from."
-        },
-        "review": {
-          "type": "boolean",
-          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
-        },
-        "urgent": {
-          "type": "boolean",
-          "description": "Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."
-        },
-        "deliveredAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "DeliveredAt is when a frontend showed it; absent until then."
-        },
-        "acknowledge": {
-          "type": "boolean",
-          "description": "Acknowledge is true when it waits for me to acknowledge it (only source\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
-        },
-        "acknowledgedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "AcknowledgedAt is when I acknowledged it; absent while it waits."
-        }
-      },
-      "additionalProperties": false,
-      "type": "object",
-      "required": [
-        "id",
-        "at",
-        "source",
-        "title",
-        "action"
-      ],
-      "description": "Notification is one thing to tell me."
-    },
     "Noun": {
       "properties": {
         "section": {
@@ -295,7 +193,7 @@
         },
         "updated": {
           "$ref": "#/$defs/RunStatusUpdated",
-          "description": "Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and the inbox tell of."
+          "description": "Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and a notification tell of."
         },
         "graph": {
           "$ref": "#/$defs/RunStatusGraph",
@@ -392,6 +290,7 @@
             "lock",
             "window",
             "server",
+            "wrench",
             "circle"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
@@ -668,6 +567,7 @@
             "lock",
             "window",
             "server",
+            "wrench",
             "circle"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
@@ -697,7 +597,7 @@
       "properties": {
         "key": {
           "type": "string",
-          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"inbox\")."
+          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."
         },
         "name": {
           "type": "string"
@@ -1113,6 +1013,107 @@
       "additionalProperties": false,
       "type": "object",
       "description": "Said is a sentence as a value: its kind, what it's about (Args) and the sentences it holds (Of); the edge words it."
+    },
+    "Standing": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "system",
+            "run"
+          ],
+          "description": "Source is \"system\" (the app's own: something that turned red or recovered, a catch-up's end,\nan app not reopened, an update) or \"run\" (what was asked for in a run:\na plugin's, such as notify_me's, or a program's through $PA_NOTIFY)."
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "open-url",
+            "show-run",
+            "show-stream",
+            "show-updates",
+            "show-setup",
+            "show-notifications",
+            "show-remotes",
+            "show-app"
+          ],
+          "description": "Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."
+        },
+        "url": {
+          "type": "string",
+          "description": "URL, for open-url: an http or https link."
+        },
+        "routine": {
+          "type": "string",
+          "description": "Hook and Run (a history ID, as `runs show` takes it) are what it's about."
+        },
+        "section": {
+          "type": "string",
+          "enum": [
+            "routines",
+            "hooks"
+          ],
+          "description": "Section is the section Hook is shown in."
+        },
+        "run": {
+          "type": "string"
+        },
+        "gaps": {
+          "type": "boolean",
+          "description": "Gaps is true, with show-run, when it's about its gaps: show its window\non them."
+        },
+        "stream": {
+          "type": "string",
+          "description": "Stream is the stream it's about."
+        },
+        "remote": {
+          "type": "string",
+          "description": "Remote is the remote it's about, or the one it comes from."
+        },
+        "review": {
+          "type": "boolean",
+          "description": "Review is true, with show-run, when it's about neither a run nor gaps:\nshow its window on its review."
+        },
+        "urgent": {
+          "type": "boolean",
+          "description": "Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."
+        },
+        "deliveredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "DeliveredAt is when a frontend showed it; absent until then."
+        },
+        "acknowledge": {
+          "type": "boolean",
+          "description": "Acknowledge is true when what sent it asked for it to wait for me to\nacknowledge it (only source run may): frontends show it with an\nAcknowledge action that runs `notifications ack \u003cid\u003e` while it waits."
+        },
+        "waiting": {
+          "type": "boolean",
+          "description": "Waiting is true while it waits for me to acknowledge it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "at",
+        "source",
+        "title",
+        "action",
+        "waiting"
+      ]
     }
   },
   "properties": {
@@ -1140,13 +1141,13 @@
     },
     "replay": {
       "items": {
-        "$ref": "#/$defs/Notification"
+        "$ref": "#/$defs/Standing"
       },
       "type": "array",
       "description": "Replay is every notification the core keeps (type replay), sent once:\nright after hello, or, while its daemon isn't answering, as soon as it\ndoes, before any notification."
     },
     "notification": {
-      "$ref": "#/$defs/Notification",
+      "$ref": "#/$defs/Standing",
       "description": "Notification is one notification, whole (type notification), new or\nchanged since the replay: an upsert by its ID."
     },
     "rows": {

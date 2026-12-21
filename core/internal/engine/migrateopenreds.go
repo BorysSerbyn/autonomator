@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -10,7 +11,7 @@ import (
 
 const formerNotifyingKey = "reactor:notify of status changes"
 
-func openRedsOnTheInbox(a *App, _ secrets.Store) error {
+func openRedsOnTheReporter(a *App, _ secrets.Store) error {
 	if a.graph == nil {
 		if states, err := atomicfile.ReadStates(a.Layout.State()); err != nil || states[formerNotifyingKey] == nil {
 			return nil
@@ -32,14 +33,26 @@ func openRedsOnTheInbox(a *App, _ secrets.Store) error {
 	if err := json.Unmarshal(raw, &memory); err != nil {
 		return leftAsIs(fmt.Errorf("state.json's entry for %s: %w", formerNotifyingKey, err))
 	}
-	in := keep(g, &inbox{})
-	open := in.opened()
+	var told []string
 	for key, v := range memory {
 		if v.Told {
-			open = append(open, key)
+			told = append(told, key)
 		}
 	}
-	in.open.Store(&open)
+	slices.Sort(told)
+	err = g.edit((&statusNotifier{}).Key(), func(raw json.RawMessage) (json.RawMessage, error) {
+		var saved statusNotifierSaved
+		if len(raw) > 0 {
+			if err := json.Unmarshal(raw, &saved); err != nil {
+				return nil, err
+			}
+		}
+		saved.Told = append(saved.Told, told...)
+		return json.Marshal(saved)
+	})
+	if err != nil {
+		return leftAsIs(fmt.Errorf("what the status reactor had told: %w", err))
+	}
 	g.mu.Lock()
 	delete(g.saved, formerNotifyingKey)
 	delete(g.saved, "reactor:log status changes")

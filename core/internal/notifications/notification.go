@@ -21,15 +21,14 @@ type Notification struct {
 	Title  string    `json:"title"`
 	Body   string    `json:"body,omitempty"`
 	runstatus.Target
-	Urgent         bool       `json:"urgent,omitempty" desc:"Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."`
-	DeliveredAt    *time.Time `json:"deliveredAt,omitempty" desc:"DeliveredAt is when a frontend showed it; absent until then."`
-	Acknowledge    bool       "json:\"acknowledge,omitempty\" desc:\"Acknowledge is true when it waits for me to acknowledge it (only source\\nrun may): frontends show it with an Acknowledge action that runs\\n`notifications ack <id>`, and health is attention (unless something\\nmakes it error) until then.\""
-	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty" desc:"AcknowledgedAt is when I acknowledged it; absent while it waits."`
+	Urgent      bool       `json:"urgent,omitempty" desc:"Urgent breaks through focus modes where the OS allows (macOS\ntime-sensitive, Linux critical urgency)."`
+	DeliveredAt *time.Time `json:"deliveredAt,omitempty" desc:"DeliveredAt is when a frontend showed it; absent until then."`
+	Acknowledge bool       "json:\"acknowledge,omitempty\" desc:\"Acknowledge is true when what sent it asked for it to wait for me to\\nacknowledge it (only source run may): frontends show it with an\\nAcknowledge action that runs `notifications ack <id>` while it waits.\""
 }
 
 func New(n Notification, now time.Time) Notification {
 	n.At = now
-	n.DeliveredAt, n.AcknowledgedAt = nil, nil
+	n.DeliveredAt = nil
 	if n.Source != SourceRun {
 		n.URL, n.Acknowledge = "", false
 	}
@@ -61,10 +60,6 @@ func checkLink(link string) error {
 
 func (n Notification) Filed() (string, time.Time)     { return n.ID, n.At }
 func (n Notification) FiledAs(id string) Notification { n.ID = id; return n }
-
-func (n Notification) Waiting() bool { return n.Acknowledge && n.AcknowledgedAt == nil }
-
-func (n Notification) Pending() bool { return n.DeliveredAt == nil && n.AcknowledgedAt == nil }
 
 func (n Notification) Readable() Notification {
 	if n.Source != SourceRun {
