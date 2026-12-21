@@ -185,16 +185,6 @@ func movedBetween(was, is map[string]shape) []statustree.Node {
 
 var alwaysHeld []func(g *graph, d definitions)
 
-func (g *graph) reload() error {
-	g.app.files.DropAll()
-	h := &holding{}
-	err := errors.Join(g.loop.apply(h), h.unread)
-	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
-		logf("migrating what an earlier version left: %v", err)
-	}
-	return err
-}
-
 func (g *graph) reached() map[string]bool {
 	out := map[string]bool{}
 	var heads []edge

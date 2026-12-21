@@ -55,35 +55,33 @@ var noticeSchema = func() map[string]any {
 	return m
 }()
 
-func appTools(submit func(Changes) error) []llm.Tool {
-	return []llm.Tool{{
-		Name: NotifyTool,
-		Description: "Notify me with a desktop notification. Keep it brief; use it for what needs my attention, " +
-			"not for progress reports. Give url when it's about something with a link (a pull request, a thread): " +
-			"clicking the notification opens it; without one, clicking opens this run's details. " +
-			"Set acknowledge for what I must act on and mustn't miss (one notification per thing, e.g. each request " +
-			"someone made of me): it waits for me to acknowledge it, and the app's status asks for my attention until I do; " +
-			"plain notifications are for what's only worth knowing.",
-		InputSchema: noticeSchema,
-		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), OpenWorldHint: new(false)},
-		Call: func(_ context.Context, args map[string]any) (*sdk.CallToolResult, error) {
-			raw, _ := json.Marshal(args)
-			n, err := noticeIn(raw)
-			if err == nil {
-				err = submit(n.told())
-			}
-			text := "Shown; clicking it opens the run."
-			switch {
-			case err != nil:
-				text = err.Error()
-			case n.Acknowledge:
-				text = "Shown; it waits for me to acknowledge it."
-			case n.URL != "":
-				text = "Shown; clicking it opens the link."
-			}
-			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: text}}, IsError: err != nil}, nil
-		},
-	}}
+var notifyMe = ownTool{
+	name: NotifyTool,
+	description: "Notify me with a desktop notification. Keep it brief; use it for what needs my attention, " +
+		"not for progress reports. Give url when it's about something with a link (a pull request, a thread): " +
+		"clicking the notification opens it; without one, clicking opens this run's details. " +
+		"Set acknowledge for what I must act on and mustn't miss (one notification per thing, e.g. each request " +
+		"someone made of me): it waits for me to acknowledge it, and the app's status asks for my attention until I do; " +
+		"plain notifications are for what's only worth knowing.",
+	input:       noticeSchema,
+	annotations: &sdk.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), OpenWorldHint: new(false)},
+	permission:  notificationsPermission,
+	call: func(_ context.Context, args map[string]any, submit func(Changes) error) (string, error) {
+		raw, _ := json.Marshal(args)
+		n, err := noticeIn(raw)
+		if err == nil {
+			err = submit(n.told())
+		}
+		switch {
+		case err != nil:
+			return "", err
+		case n.Acknowledge:
+			return "Shown; it waits for me to acknowledge it.", nil
+		case n.URL != "":
+			return "Shown; clicking it opens the link.", nil
+		}
+		return "Shown; clicking it opens the run.", nil
+	},
 }
 
 func (h *host) Notify(n pluginapi.Notice) (string, error) {

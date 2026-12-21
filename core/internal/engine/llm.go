@@ -286,7 +286,7 @@ func matchTools(servers, tools []string, offered offeredTools) ToolsChecked {
 		return c
 	}
 	var err error
-	if c.Tools, err = llm.MatchTools(servers, offered, tools, appTools(nil)); err != nil {
+	if c.Tools, err = llm.MatchTools(servers, offered, tools, theAppsOwnTools.offered()); err != nil {
 		c.Wrong = err.Error()
 	}
 	return c
@@ -348,7 +348,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 			Partials: automations.Partials(a.files, a.Layout.Automations()).PromptPartials(mem),
 			Effort:   cfg.Effort,
 			Folder:   cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
-			Contract: r.Outcome, AppTools: appTools(rc.submit),
+			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.submit),
 		})
 	}
 	out, err := attempt()

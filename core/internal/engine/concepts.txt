@@ -43,6 +43,7 @@ apps: apps.go
 setup: setup.go
 templates: templates.go templateupdates.go
 notifications: runnotifications.go keepnotifications.go
+the app's own tools: owntools.go
 acknowledging: acknowledging.go
 remotes: remotes.go remotesession.go remotenotifications.go qualify.go
 update: update.go autoupdate.go updatedetach_*.go
@@ -55,4 +56,4 @@ dialling the daemon: dialing.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go migrateopenreds.go
+migrations: migrate.go migratenotify.go migrateseen.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go migrateopenreds.go

@@ -220,10 +220,7 @@ func promptDependencies(a *App, r prompts.Prompt) Dependencies {
 			return slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(r.Tools, t) })
 		})...)
 	}
-	if slices.Contains(r.Tools, NotifyTool) {
-		ds.Add(&Permission{id: notificationsPermission}, false)
-	}
-	return ds
+	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 
 func PluginViewOf(p pluginapi.Plugin) PluginFacts {
