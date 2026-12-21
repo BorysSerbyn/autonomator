@@ -220,7 +220,7 @@ func promptDependencies(a *App, r prompts.Prompt) Dependencies {
 			return slices.ContainsFunc(tools, func(t string) bool { return slices.Contains(r.Tools, t) })
 		})...)
 	}
-	return append(ds, a.ownTools.needs(r.Tools)...)
+	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 
 func PluginViewOf(p pluginapi.Plugin) PluginFacts {

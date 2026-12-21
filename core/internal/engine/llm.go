@@ -262,7 +262,7 @@ func (n *automation) allowlist() (ToolsChecked, []problem.Problem) {
 	if r == nil || len(r.Tools) == 0 {
 		return ToolsChecked{}, nil
 	}
-	c := matchTools(n.g.app.ownTools, r.Servers, r.Tools, n.g.offeredBy(r.Servers))
+	c := matchTools(r.Servers, r.Tools, n.g.offeredBy(r.Servers))
 	if c.Wrong != "" {
 		return c, []problem.Problem{{What: said.T(n.name + ": " + c.Wrong), Severity: problem.Error}}
 	}
@@ -275,7 +275,7 @@ func (n *automation) allowlist() (ToolsChecked, []problem.Problem) {
 	return c, out
 }
 
-func matchTools(own ownTools, servers, tools []string, offered offeredTools) ToolsChecked {
+func matchTools(servers, tools []string, offered offeredTools) ToolsChecked {
 	var c ToolsChecked
 	for _, s := range servers {
 		if _, ok := offered[s]; !ok {
@@ -286,7 +286,7 @@ func matchTools(own ownTools, servers, tools []string, offered offeredTools) Too
 		return c
 	}
 	var err error
-	if c.Tools, err = llm.MatchTools(servers, offered, tools, own.offered()); err != nil {
+	if c.Tools, err = llm.MatchTools(servers, offered, tools, theAppsOwnTools.offered()); err != nil {
 		c.Wrong = err.Error()
 	}
 	return c
@@ -348,7 +348,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 			Partials: automations.Partials(a.files, a.Layout.Automations()).PromptPartials(mem),
 			Effort:   cfg.Effort,
 			Folder:   cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
-			Contract: r.Outcome, AppTools: a.ownTools.forRun(rc.submit),
+			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.submit),
 		})
 	}
 	out, err := attempt()

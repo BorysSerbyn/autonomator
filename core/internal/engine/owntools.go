@@ -19,6 +19,8 @@ type ownTool struct {
 
 type ownTools []ownTool
 
+var theAppsOwnTools ownTools
+
 func (ts ownTools) offered() []llm.Tool { return ts.forRun(nil) }
 
 func (ts ownTools) forRun(submit func(Changes) error) []llm.Tool {
