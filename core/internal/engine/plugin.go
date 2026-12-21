@@ -222,7 +222,7 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	case r != nil && !r.couldntAt.Before(since):
 		c.Problem = said.T("its tools couldn't be read: " + r.couldnt)
 	case r == nil || r.at.Before(since):
-		c.Problem = said.T("its tools weren't read: the apps it needs aren't running")
+		c.Problem = said.T("its tools weren't read")
 	case len(own) > 0:
 		c.Problem = own[0].What
 	case r.signIn:
