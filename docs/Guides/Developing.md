@@ -18,6 +18,17 @@ autonomator-ui is macOS-only: on Linux, its tests are left to the CI workflow's 
 
 Development builds are signed with a self-signed certificate so macOS keeps permission grants across rebuilds: create it once as in [[Guides/Getting started#Building it from the checkout|Building it from the checkout]], or use another identity with `make install SIGN_IDENTITY="..."`. Build identifiers derive from `BUNDLE_PREFIX` (default `dev`); set your own reverse-DNS prefix with `make install BUNDLE_PREFIX=com.example`.
 
+## Did it get more expensive to run?
+Before a merge that touches the engine, two commands say whether this checkout's daemon costs more to run, or answers slower, than where it left `origin/main`, with the figures and a yes or no:
+
+```sh
+make perf          # CPU, memory and disk, idle and under load: about 7 minutes
+make perf-reads    # how long the status in full and the automations list take to answer, at rest and under load: about 4 minutes
+make perf BASE=<commit> CANDIDATE=<commit>   # any two
+```
+
+They need Docker or Podman running, and nothing else: both builds are made and measured in a container. What they compare, set up and measure, and when a figure has regressed, are in [[Spec/Requirements/Technical/Distribution#Repository|Technical: Distribution]].
+
 ## The Linux windows app needs Docker
 The Linux package's windows app (`autonomator-tray/windows`, Fyne) needs cgo against Linux's OpenGL, X11 and Wayland libraries, so `make package-linux` (and so `make ci` and `make publish`) builds it in a Docker container, for amd64 and arm64 alike: any Docker engine that runs Linux containers (OrbStack, Docker Desktop, Colima; on Linux, Docker itself), running. The first build makes the image (`scripts/linux-windows.Dockerfile`) and fills Go's caches (Docker volumes `autonomator-windows-gomod-go<version>` and `autonomator-windows-gocache-go<version>`, or the folder `LINUX_WINDOWS_GO_CACHE` names), a few minutes; later ones take seconds, and a binary built before from the same sources is copied from the user cache folder's `autonomator-build` (`~/Library/Caches` on macOS, `~/.cache` on Linux) without starting Docker (`NO_BUILD_CACHE=1` builds anyway). Without Docker, on Linux, `make package-linux LINUX_WINDOWS=native` builds it with this machine's libraries (`make deps` installs them), for this machine's architecture. The tray and the core stay CGO-free.
 
