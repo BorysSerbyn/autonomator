@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -68,7 +69,12 @@ func (g *graph) holder() *Controller {
 	})
 }
 
-type holding struct{ unread error }
+type holding struct {
+	unread error
+	moved  []statustree.Node
+}
+
+func (h *holding) changed(*graph) []statustree.Node { return h.moved }
 
 type needing interface {
 	needs(a *App) Dependencies
@@ -82,6 +88,7 @@ func (a *App) needs(x Installation) Dependencies {
 }
 
 func (h *holding) apply(g *graph) error {
+	was := g.shapes()
 	a := g.app
 	defs, _ := a.definitions()
 	named, unread := map[Store][]string{}, map[Store]bool{}
@@ -127,7 +134,53 @@ func (h *holding) apply(g *graph) error {
 	g.mu.Unlock()
 	g.defineAll()
 	g.forgetUnreached(g.reached())
-	return (&secretsClaimed{Names: names}).apply(g)
+	h.moved = movedBetween(was, g.shapes())
+	if k := g.keychain(); k.claimed(names) && !slices.Contains(h.moved, statustree.Node(k)) {
+		h.moved = append(h.moved, k)
+	}
+	return nil
+}
+
+type shape struct {
+	node      statustree.Node
+	installed bool
+	below     []string
+}
+
+func (g *graph) shapes() map[string]shape {
+	g.mu.Lock()
+	kept, installed := maps.Clone(g.kept), maps.Clone(g.installed)
+	g.mu.Unlock()
+	out := make(map[string]shape, len(kept))
+	for key, n := range kept {
+		s := shape{node: n, installed: installed[key]}
+		if l, ok := n.(linked); ok {
+			for _, e := range l.edges() {
+				s.below = append(s.below, fmt.Sprintf("%s off=%t", e.to.Key(), e.off))
+			}
+		} else {
+			for _, b := range n.Below() {
+				s.below = append(s.below, b.Key())
+			}
+		}
+		out[key] = s
+	}
+	return out
+}
+
+func movedBetween(was, is map[string]shape) []statustree.Node {
+	var out []statustree.Node
+	for _, key := range slices.Sorted(maps.Keys(is)) {
+		if w, ok := was[key]; !ok || w.node != is[key].node || w.installed != is[key].installed || !slices.Equal(w.below, is[key].below) {
+			out = append(out, is[key].node)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(was)) {
+		if _, ok := is[key]; !ok {
+			out = append(out, was[key].node)
+		}
+	}
+	return slices.DeleteFunc(out, func(n statustree.Node) bool { _, app := n.(*appNode); return app })
 }
 
 var alwaysHeld []func(g *graph, d definitions)

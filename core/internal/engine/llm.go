@@ -237,21 +237,6 @@ func promptApproval(a *App, d automations.Definition) (trust.Approval, error) {
 
 type offeredTools = map[string][]*sdk.Tool
 
-type toolsOffered struct{}
-
-func (*toolsOffered) apply(g *graph) error {
-	for _, n := range installed[*automation](g) {
-		var offered offeredTools
-		if r := n.promptOf(); r != nil {
-			offered = g.offeredBy(r.Servers)
-		}
-		n.offered.Store(&offered)
-	}
-	return nil
-}
-
-func (*toolsOffered) bookkeeping() bool { return true }
-
 func (g *graph) offeredBy(servers []string) offeredTools {
 	offered := offeredTools{}
 	for _, s := range servers {
@@ -273,14 +258,11 @@ func (n *automation) promptOf() *prompts.Prompt {
 }
 
 func (n *automation) allowlist() (ToolsChecked, []problem.Problem) {
-	r, offered := n.promptOf(), n.offered.Load()
+	r := n.promptOf()
 	if r == nil || len(r.Tools) == 0 {
 		return ToolsChecked{}, nil
 	}
-	if offered == nil {
-		return ToolsChecked{Unread: r.Servers}, nil
-	}
-	c := matchTools(r.Servers, r.Tools, *offered)
+	c := matchTools(r.Servers, r.Tools, n.g.offeredBy(r.Servers))
 	if c.Wrong != "" {
 		return c, []problem.Problem{{What: said.T(n.name + ": " + c.Wrong), Severity: problem.Error}}
 	}

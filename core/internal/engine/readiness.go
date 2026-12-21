@@ -179,7 +179,6 @@ type automation struct {
 	caughtUp       atomic.Pointer[runstatus.CaughtUp]
 	heard          atomic.Pointer[clock.Marks]
 	ping           atomic.Pointer[pingKept]
-	offered        atomic.Pointer[offeredTools]
 	clock          *atomic.Pointer[clock.State]
 	inbox          *inbox
 }

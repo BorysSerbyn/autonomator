@@ -3,7 +3,9 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -155,5 +157,42 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 	}
 	if !reflect.DeepEqual(woken, [][]string{{"probe"}, nil}) {
 		t.Fatalf("woken: %q", woken)
+	}
+}
+
+func TestHoldingNamesWhatItAddsDropsAndChanges(t *testing.T) {
+	a := testApp(t)
+	g := loaded(a)
+	var woken [][]string
+	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+		woken = append(woken, changed)
+		return nil
+	}, nil, nil)
+	held := func() []string {
+		t.Helper()
+		woken = nil
+		a.files.DropAll()
+		if err := g.loop.apply(&holding{}); err != nil {
+			t.Fatal(err)
+		}
+		return woken[0]
+	}
+	if got := held(); len(got) != 0 {
+		t.Fatalf("holding what was held already named %q", got)
+	}
+	forgotten := []string{"autonomator/p/token"}
+	g.keychain().forgetting.Store(&forgotten)
+	src := "Go.\n"
+	writeFile(t, promptPath(a.Layout, "p", src), src)
+	added := held()
+	p := "automation:p"
+	if !slices.Contains(added, p) || !slices.Contains(added, g.keychain().Key()) || slices.Contains(added, g.top().Key()) {
+		t.Fatalf("adding p named %q", added)
+	}
+	if err := os.Remove(promptPath(a.Layout, "p", src)); err != nil {
+		t.Fatal(err)
+	}
+	if got := held(); !slices.Contains(got, p) {
+		t.Fatalf("dropping p named %q", got)
 	}
 }

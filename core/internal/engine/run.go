@@ -276,6 +276,7 @@ func (r *automationRun) changed(c *runChanged) {
 }
 
 type runChanged struct {
+	filing
 	Hook, ID           string
 	Backend, SessionID string
 	Produced           *RunResult
@@ -292,7 +293,7 @@ func (c *runChanged) apply(g *graph) error {
 		return nil
 	}
 	if err != nil {
-		g.dataFolder().filed(c.Hook, err)
+		c.filed(g, c.Hook, err)
 		return nil
 	}
 	e.Backend, e.SessionID = cmp.Or(c.Backend, e.Backend), cmp.Or(c.SessionID, e.SessionID)
@@ -300,7 +301,7 @@ func (c *runChanged) apply(g *graph) error {
 		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
 	}
 	_, err = n.hook.file(e)
-	g.dataFolder().filed(c.Hook, err)
+	c.filed(g, c.Hook, err)
 	return nil
 }
 
@@ -364,6 +365,7 @@ func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {
 }
 
 type ranEnded struct {
+	filing
 	Entry history.Entry
 	Spend *spend
 }
@@ -378,11 +380,12 @@ func (c *ranEnded) apply(g *graph) error {
 		return err
 	}
 	c.Entry, err = n.hook.file(c.Entry)
-	g.dataFolder().filed(c.Entry.Hook, errors.Join(err, spent, n.gapRan(c.Entry.Run)))
+	c.filed(g, c.Entry.Hook, errors.Join(err, spent, n.gapRan(c.Entry.Run)))
 	return nil
 }
 
 type ranRun struct {
+	filing
 	Name  string
 	Entry history.Entry
 }
@@ -393,6 +396,6 @@ func (c *ranRun) apply(g *graph) error {
 		return err
 	}
 	c.Entry, err = h.file(c.Entry)
-	g.dataFolder().filed(c.Name, err)
+	c.filed(g, c.Name, err)
 	return nil
 }
