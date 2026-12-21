@@ -55,6 +55,10 @@ func (*followedAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
+type sshAgentAsked struct{}
+
+func (*sshAgentAsked) answer(context.Context, *graph) (any, error) { return remote.AgentProblem(), nil }
+
 func (a *App) Followed() []Followed {
 	all, _ := answered[[]Followed](a, &followedAsked{})
 	return all
@@ -172,10 +176,8 @@ type checkedRemote struct {
 }
 
 func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
-	out := RemotesCheck{Remotes: []runstatus.Remote{}}
-	for _, f := range a.Followed() {
-		out.AgentProblem = cmp.Or(out.AgentProblem, f.Agent)
-	}
+	agent, _ := answered[string](a, &sshAgentAsked{})
+	out := RemotesCheck{Remotes: []runstatus.Remote{}, AgentProblem: agent}
 	defs, names := a.remotes(), []string{name}
 	if name == "" {
 		names = slices.Sorted(maps.Keys(defs))

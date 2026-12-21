@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -30,11 +31,18 @@ func Follow(ctx context.Context, w io.Writer, t serve.Transport, otherApps bool)
 		}
 	}
 	NewLink(t, otherApps,
-		func(s LinkState) { say(Heard{Message: Message{Type: s.State, Hello: s.Hello}, Problem: s.Problem}) },
+		func(s LinkState) { say(Heard{Message: Message{Type: s.State, Hello: s.Hello}, Problem: explained(s)}) },
 		func(m Message) {
 			if slices.Contains(published, m.Type) {
 				say(Heard{Message: m})
 			}
 		}).Run(ctx)
 	return failed
+}
+
+func explained(s LinkState) string {
+	if agent := AgentProblem(); agent != "" && s.State == serve.Unreachable && strings.Contains(s.Problem, "Permission denied") {
+		return s.Problem + "; " + agent
+	}
+	return s.Problem
 }
