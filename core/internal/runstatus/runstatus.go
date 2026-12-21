@@ -125,7 +125,7 @@ type Drawn struct {
 	GraphKind
 	X       float64 `json:"x" desc:"X and Y are its icon's centre."`
 	Y       float64 `json:"y"`
-	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words (an automation's\nor a remote's summary, else its worst problem, else whether it's on)."`
+	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words: an automation's\nor a remote's summary, else its own problem of its colour, else why\nit's that colour (on, off, or from below it, naming what stops it),\nthen its own problem if it has one."`
 	Summary string  `json:"summary"`
 	Group   string  `json:"group,omitempty" desc:"Group is the Word of its legend's entry; absent for the head, which\nhas none."`
 	Opens   *Target `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
@@ -161,7 +161,7 @@ type Node struct {
 	Health      Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up. For a remote's automation, added\nwith detail graph, its entry's."`
 	Held        bool     `json:"held,omitempty" desc:"Held is true while a change in it isn't one to tell: a run of it is\ngoing and not stuck, or queued; or the daemon hasn't gathered\neverything once since it started."`
 	Notifies    bool     `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
-	Problems    []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs. With\ndetail graph, the head also has those of every node hidden, and its\nHealth counts them."`
+	Problems    []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."`
 	Unmet       []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
 	Below       []string `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
 	UserDefined bool     `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`

@@ -149,7 +149,7 @@
         },
         "label": {
           "type": "string",
-          "description": "Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words (an automation's\nor a remote's summary, else its worst problem, else whether it's on)."
+          "description": "Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words: an automation's\nor a remote's summary, else its own problem of its colour, else why\nit's that colour (on, off, or from below it, naming what stops it),\nthen its own problem if it has one."
         },
         "summary": {
           "type": "string"
@@ -471,7 +471,7 @@
             "$ref": "#/$defs/RunStatusReason"
           },
           "type": "array",
-          "description": "Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs. With\ndetail graph, the head also has those of every node hidden, and its\nHealth counts them."
+          "description": "Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."
         },
         "unmet": {
           "items": {

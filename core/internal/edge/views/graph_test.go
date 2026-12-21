@@ -62,7 +62,7 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 
 func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
-		{Key: "core", Below: []string{"sensor:g", "plugin:p"}},
+		{Key: "core", Health: runstatus.HealthOK, Below: []string{"sensor:g", "plugin:p"}},
 		{Key: "sensor:g", Below: []string{"plugin:p", "reporter:r"}, Health: runstatus.HealthError, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
 		{Key: "reporter:r", Below: []string{"permission:x", "sensor:g"}},
 		{Key: "plugin:p"},
@@ -75,8 +75,23 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	if fmt.Sprint(edges) != "[plugin:p permission:x]" || s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil {
 		t.Fatalf("with the components hidden, the app's edges go to %v", edges)
 	}
-	if head := s.Nodes[0]; head.Health != runstatus.HealthError || len(head.Problems) != 1 || head.Drawn.Summary != "g failed" {
-		t.Fatalf("the head doesn't show what's wrong with the hidden: %+v", head)
+	if head := s.Nodes[0]; head.Health != runstatus.HealthOK || len(head.Problems) != 0 {
+		t.Fatalf("hiding a failing component changed the head: %+v", head)
+	}
+}
+
+func TestANodeRedFromBelowSaysSoBesideItsOwnProblem(t *testing.T) {
+	attention := runstatus.Reason{Text: "2 notifications to acknowledge", Health: runstatus.HealthAttention}
+	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
+		{Key: "core", Health: runstatus.HealthError, Below: []string{"tool:notify_me"}},
+		{Key: "tool:notify_me", Health: runstatus.HealthError, Problems: []runstatus.Reason{attention}, Unmet: []string{"permission:notifications"}, Below: []string{"permission:notifications"}},
+		{Key: "permission:notifications", Health: runstatus.HealthError, Problems: []runstatus.Reason{{Text: "not granted", Health: runstatus.HealthError}}},
+	}}, runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
+	want := []string{"Something below it has a problem", "Stopped by permission notifications; 2 notifications to acknowledge", "not granted"}
+	for i, n := range s.Nodes {
+		if n.Drawn.Summary != want[i] {
+			t.Fatalf("%s, red, says %q", n.Key, n.Drawn.Summary)
+		}
 	}
 }
 
