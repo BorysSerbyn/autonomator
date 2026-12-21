@@ -2,7 +2,6 @@ package engine
 
 import (
 	"errors"
-	"maps"
 	"slices"
 	"sync/atomic"
 
@@ -83,7 +82,6 @@ func (g *graph) installedStream(name string) *Stream {
 func (g *graph) changeStreamRead(name string, change func(*streams.StreamState)) (was, is streams.StreamState) {
 	was = g.streamRead(name)
 	is = was
-	is.Seen = maps.Clone(was.Seen)
 	change(&is)
 	if s := g.installedStream(name); s != nil {
 		s.read.Store(&is)
@@ -101,10 +99,25 @@ type streamReading struct {
 }
 
 func (c *streamReading) apply(g *graph) error {
-	was, is := g.changeStreamRead(c.Name, func(s *streams.StreamState) { c.fresh = c.Read.To(s) })
+	var err error
+	was, is := g.changeStreamRead(c.Name, func(s *streams.StreamState) { c.fresh, err = c.Read.To(s, g.seenBy(c.Name)) })
 	c.unfailed = was.Failing().String() == is.Failing().String()
-	return nil
+	return err
 }
+
+func (g *graph) seenBy(stream string) streams.Seen {
+	if s := g.installedStream(stream); s != nil {
+		return s.seenEvents()
+	}
+	return streams.SeenInMemory()
+}
+
+type seenDropped struct {
+	Stream string
+	IDs    []string
+}
+
+func (c *seenDropped) apply(g *graph) error { return g.seenBy(c.Stream).Drop(c.IDs...) }
 
 func (c *streamReading) bookkeeping() bool { return c.unfailed }
 

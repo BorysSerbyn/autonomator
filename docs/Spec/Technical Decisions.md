@@ -3566,3 +3566,10 @@ The loop saved `state.json` itself, after each change that changed what's saved,
 - **Reading the file back to see whether it changed**: the file is the outside; the actuator compares with what it wrote, and nothing watches the file
 - **The conversions leaving the write to the actuator**: a conversion that removes the old file before the new one is written would lose it to a crash
 
+## Decision: a stream's seen IDs are an archive, not part of its reading
+A stream's reading in `state.json` held the IDs it had printed in the last week, up to 5000, so that each event is handed on once. Every event a busy stream printed changed that list, so the whole of it went into each save of `state.json`, a file the size of the list times every stream, written once a second while the stream prints. The list is a log of what came, not the stream's state: it grows with each event and is only ever looked up and trimmed. So it's an archive (`seen/<stream>/`, `streams.Seen`), one entry per new event, written once as the event comes; the stream keeps the newest 5000 in memory, an ID counts as seen for 7 days, and the hourly prune drops the entries past either. Removing the stream removes its archive. A `state.json` that still holds a list is converted once, as the daemon loads, into the stream's archive.
+
+### Rejected
+- **One file per stream holding the whole list**: the same rewrite of every ID for each event, moved from one file to another
+- **Keeping the list in `state.json` and saving it less often**: the saver's once a second is what every fact gets; a list that big makes each save cost the size of the list
+

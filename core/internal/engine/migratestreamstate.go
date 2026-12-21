@@ -8,7 +8,6 @@ import (
 	"os"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func streamStateInState(a *App, _ secrets.Store) error {
@@ -18,8 +17,8 @@ func streamStateInState(a *App, _ secrets.Store) error {
 		return nil
 	}
 	var old struct {
-		Version int                            `json:"version"`
-		Streams map[string]streams.StreamState `json:"streams"`
+		Version int                        `json:"version"`
+		Streams map[string]json.RawMessage `json:"streams"`
 	}
 	if err == nil {
 		err = json.Unmarshal(raw, &old)
@@ -36,13 +35,16 @@ func streamStateInState(a *App, _ secrets.Store) error {
 	}
 	for name, st := range old.Streams {
 		if err := g.edit(streamKey+name, func(raw json.RawMessage) (json.RawMessage, error) {
-			var v savedStream
+			var v map[string]json.RawMessage
 			if len(raw) > 0 {
 				if err := json.Unmarshal(raw, &v); err != nil {
 					return nil, err
 				}
 			}
-			v.Read = &st
+			if v == nil {
+				v = map[string]json.RawMessage{}
+			}
+			v["read"] = st
 			return json.Marshal(v)
 		}); err != nil {
 			return leftAsIs(fmt.Errorf("%s: the stream %s: %w", path, name, err))

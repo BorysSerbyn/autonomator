@@ -38,6 +38,13 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 		}
 		err = errors.Join(err, listed)
 	}
+	for _, s := range installed[*Stream](a.graph) {
+		stale, listed := s.seenEvents().Stale(now)
+		if len(stale) > 0 {
+			pruned = append(pruned, &seenDropped{Stream: s.name, IDs: stale})
+		}
+		err = errors.Join(err, listed)
+	}
 	spent, spentListed := a.graph.backend().spends().Listed()
 	var old []string
 	for _, s := range spent {
