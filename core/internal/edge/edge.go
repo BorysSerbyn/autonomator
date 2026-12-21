@@ -40,6 +40,7 @@ const (
 	IconLock   = "lock"
 	IconWindow = "window"
 	IconServer = "server"
+	IconWrench = "wrench"
 	IconCircle = "circle"
 )
 

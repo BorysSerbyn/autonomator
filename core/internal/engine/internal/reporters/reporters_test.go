@@ -20,19 +20,25 @@ func failing(held bool) runstatus.Node {
 		Problems: []runstatus.Reason{{Text: "standup failed", Health: runstatus.HealthError}}}
 }
 
-func TestEachRedIsToldAndEachNodeThatsWellIsToldRecovered(t *testing.T) {
+func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 	ok := runstatus.Node{Key: "automation:backup", Name: "backup", Health: runstatus.HealthOK, Notifies: true}
 	plugin := runstatus.Node{Key: "plugin:cal", Name: "cal", Health: runstatus.HealthError, Notifies: true,
 		Problems: []runstatus.Reason{{Text: "the plugin cal can't be reached", Health: runstatus.HealthError}}}
 	onlyPausedNeedIt := &runstatus.Status{Nodes: []runstatus.Node{plugin}}
 	heard := tree(failing(false), ok, failing(true))
 	heard.Nodes = append(heard.Nodes, onlyPausedNeedIt.Nodes...)
-	var told []string
-	for _, n := range Told(heard) {
-		told = append(told, n.Title+" ["+n.Problem+n.Recovered+"]")
+	toldOf := func(toldRed ...string) []string {
+		var told []string
+		for _, n := range Told(heard, toldRed) {
+			told = append(told, n.Title+" ["+n.Problem+n.Recovered+"]")
+		}
+		return told
 	}
-	if want := []string{"standup failed [automation:standup]", "backup recovered [automation:backup]"}; !slices.Equal(told, want) {
+	if told, want := toldOf("automation:backup"), []string{"standup failed [automation:standup]", "backup recovered [automation:backup]"}; !slices.Equal(told, want) {
 		t.Fatalf("told %q, want %q", told, want)
+	}
+	if told := toldOf("automation:standup"); len(told) != 0 {
+		t.Fatalf("told again what was told, or a recovery of what wasn't told red: %q", told)
 	}
 }
 

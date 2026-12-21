@@ -530,23 +530,15 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 }
 
 func TestARedTheReactorHadToldIsntToldAgainAfterAnUpgrade(t *testing.T) {
-	for upgraded, want := range map[bool]int{false: 1, true: 0} {
-		a := testApp(t)
-		if upgraded {
-			step := slices.IndexFunc(migrations, func(m migration) bool {
-				return reflect.ValueOf(m).Pointer() == reflect.ValueOf(openRedsOnTheInbox).Pointer()
-			})
-			writeFile(t, a.Layout.State(), `{"reactor:notify of status changes": {"automation:r": {"health": "error", "red": true, "told": true}}}`)
-			writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
-			restarted(a)
-		}
-		red := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "r failed"}, Problem: "automation:r"}
-		if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{red}}); err != nil {
-			t.Fatal(err)
-		}
-		if told := len(a.graph.inbox().kept().Notifications); told != want {
-			t.Errorf("upgraded %v: told %d", upgraded, told)
-		}
+	a := testApp(t)
+	step := slices.IndexFunc(migrations, func(m migration) bool {
+		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(openRedsOnTheReporter).Pointer()
+	})
+	writeFile(t, a.Layout.State(), `{"reactor:notify of status changes": {"automation:r": {"health": "error", "red": true, "told": true}, "automation:s": {"told": false}}}`)
+	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
+	restarted(a)
+	if told := a.graph.statusNotifier().toldRed(); !slices.Equal(told, []string{"automation:r"}) {
+		t.Fatalf("told red: %q", told)
 	}
 }
 
@@ -705,17 +697,17 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"notifications":[`+
 		`{"id":"one","at":"2026-12-01T09:00:00Z","source":"system","title":"one","action":"show-app"},`+
 		`{"id":"two","at":"2026-12-01T09:01:00Z","source":"system","title":"two","action":"show-app"}]}}}`)
-	if err := os.MkdirAll(a.Layout.Inbox(), 0o500); err != nil {
+	if err := os.MkdirAll(a.Layout.Notices(), 0o500); err != nil {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)
-	if left, kept := a.Layout.LeftAsIs(), a.graph.inbox().kept().Notifications; len(left) != 1 || len(kept) != 0 {
+	if left, kept := a.Layout.LeftAsIs(), a.graph.notifyTool().notices().Kept(); len(left) != 1 || len(kept) != 0 {
 		t.Fatalf("left %q, kept %+v", left, kept)
 	}
-	if err := os.Chmod(a.Layout.Inbox(), 0o700); err != nil {
+	if err := os.Chmod(a.Layout.Notices(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	earlier, _ := archive.Open(a.Layout.Inbox(), archive.Keep[notifications.Notification]{})
+	earlier, _ := archive.Open(a.Layout.Notices(), archive.Keep[notifications.Notification]{})
 	if _, err := earlier.Append(notifications.Notification{At: at, Source: notifications.SourceSystem, Title: "one"}); err != nil {
 		t.Fatal(err)
 	}
@@ -728,7 +720,7 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 	}
 }
 
-func TestTheAppsNotificationsMoveToTheInboxAndWaitOnWhatAsked(t *testing.T) {
+func TestTheAppsNotificationsMoveToTheToolAndWaitOnWhatAsked(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
 	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"notifications":[`+
@@ -742,7 +734,7 @@ func TestTheAppsNotificationsMoveToTheInboxAndWaitOnWhatAsked(t *testing.T) {
 	if b, _ := os.ReadFile(a.Layout.State()); strings.Contains(string(b), `"core"`) {
 		t.Fatalf("state.json: %s", b)
 	}
-	if r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "1 notification waits for me to acknowledge it"); r == nil {
+	if r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "sheet: 1 notification waits for me to acknowledge it"); r == nil || !f.Notifications[1].Waiting {
 		t.Fatal("what asked doesn't wait")
 	}
 }
@@ -788,7 +780,7 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotificationsPermission(t *testing.T) {
+func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *testing.T) {
 	a := testApp(t)
 	outcome := "autonomator.outcome:\n  done: Told.\n  nothingToDo: []\n"
 	writePrompt(t, a, "standup", "autonomator.servers: [notify]\ntools: [notify_me]\n"+outcome)
@@ -821,7 +813,7 @@ func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotificationsPerm
 		for _, b := range n.Below() {
 			below[b.Key()] = true
 		}
-		if below["plugin:notify"] || below[(&Permission{id: notificationsPermission}).Key()] != (name != "quiet") {
+		if below["plugin:notify"] || below[(&notifyTool{}).Key()] != (name != "quiet") {
 			t.Errorf("%s needs %v", name, below)
 		}
 	}

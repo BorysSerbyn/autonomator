@@ -13,7 +13,7 @@ type ownTool struct {
 	name, description string
 	input             map[string]any
 	annotations       *sdk.ToolAnnotations
-	permission        string
+	node              func() Dependency
 	call              func(ctx context.Context, args map[string]any, submit func(Changes) error) (reply string, err error)
 }
 
@@ -44,8 +44,8 @@ func (ts ownTools) forRun(submit func(Changes) error) []llm.Tool {
 func (ts ownTools) needs(allowed []string) Dependencies {
 	var ds Dependencies
 	for _, t := range ts {
-		if t.permission != "" && slices.Contains(allowed, t.name) {
-			ds.Add(&Permission{id: t.permission}, false)
+		if slices.Contains(allowed, t.name) {
+			ds.Add(t.node(), false)
 		}
 	}
 	return ds

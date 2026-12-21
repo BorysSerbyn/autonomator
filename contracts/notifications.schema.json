@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "notifications.schema.json",
   "$defs": {
-    "Notification": {
+    "Standing": {
       "properties": {
         "id": {
           "type": "string"
@@ -85,12 +85,11 @@
         },
         "acknowledge": {
           "type": "boolean",
-          "description": "Acknowledge is true when it waits for me to acknowledge it (only source\nrun may): frontends show it with an Acknowledge action that runs\n`notifications ack \u003cid\u003e`, and health is attention (unless something\nmakes it error) until then."
+          "description": "Acknowledge is true when what sent it asked for it to wait for me to\nacknowledge it (only source run may): frontends show it with an\nAcknowledge action that runs `notifications ack \u003cid\u003e` while it waits."
         },
-        "acknowledgedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "AcknowledgedAt is when I acknowledged it; absent while it waits."
+        "waiting": {
+          "type": "boolean",
+          "description": "Waiting is true while it waits for me to acknowledge it."
         }
       },
       "additionalProperties": false,
@@ -100,15 +99,15 @@
         "at",
         "source",
         "title",
-        "action"
-      ],
-      "description": "Notification is one thing to tell me."
+        "action",
+        "waiting"
+      ]
     }
   },
   "properties": {
     "notifications": {
       "items": {
-        "$ref": "#/$defs/Notification"
+        "$ref": "#/$defs/Standing"
       },
       "type": "array"
     }

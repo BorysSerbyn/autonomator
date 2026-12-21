@@ -13,7 +13,7 @@ import (
 func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	var pruned []Mutation
 	now := time.Now()
-	aged, listed := a.graph.inbox().aged(a.notificationRetention(), now)
+	aged, listed := a.graph.agedNotices(a.notificationRetention(), now)
 	if len(aged) > 0 {
 		pruned = append(pruned, &notificationsDropped{IDs: aged})
 	}

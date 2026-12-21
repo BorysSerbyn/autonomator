@@ -31,13 +31,22 @@ func (g *graph) holdReporters(definitions) {
 		}
 		return out
 	}))
-	g.hold(heard.reporter("notify of status changes", func(c statusChange) []Notification {
+	notifier := &statusNotifier{}
+	notifier.Reporter = heard.reporter(notifyingOfStatusChanges, func(c statusChange) []Notification {
 		var out []Notification
-		for _, n := range reporters.Told(c.Is) {
-			out = append(out, Notification{Notification: n.Notification, Problem: n.Problem, Recovered: n.Recovered})
+		for _, n := range reporters.Told(c.Is, notifier.toldRed()) {
+			if n.Problem == "" || g.app.failureNotifications() {
+				out = append(out, Notification{Notification: n.Notification, Problem: n.Problem, Recovered: n.Recovered})
+			}
 		}
 		return out
-	}))
+	})
+	notifier = g.hold(notifier).(*statusNotifier)
+	var below []edge
+	if g.app.failureNotifications() {
+		below = append(below, edge{to: g.notifyTool()})
+	}
+	notifier.link(below)
 	for name, tell := range map[string]func(was, is *runstatus.Status) []notifications.Notification{
 		"tell how catch-ups ended": reporters.CaughtUp,
 		"tell of updates":          reporters.Updated,

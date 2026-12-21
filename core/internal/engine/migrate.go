@@ -72,7 +72,7 @@ var migrations = []migration{
 	clockInState,
 	streamStateInState,
 	notificationsOnTheirNodes,
-	openRedsOnTheInbox,
+	openRedsOnTheReporter,
 	seenInAnArchive,
 	notifyTheAppsOwn,
 }

@@ -63,7 +63,7 @@ var notifyMe = ownTool{
 		"plain notifications are for what's only worth knowing.",
 	input:       noticeSchema,
 	annotations: &sdk.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), OpenWorldHint: new(false)},
-	permission:  notificationsPermission,
+	node:        func() Dependency { return &notifyTool{} },
 	call: func(_ context.Context, args map[string]any, submit func(Changes) error) (string, error) {
 		raw, _ := json.Marshal(args)
 		n, err := noticeIn(raw)

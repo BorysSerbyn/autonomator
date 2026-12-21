@@ -157,7 +157,7 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	if slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "cal can't be reached") }) {
 		t.Fatalf("a paused automation passed its plugin's problem up: %+v", s.Reasons)
 	}
-	for _, n := range reporters.Told(s) {
+	for _, n := range reporters.Told(s, nil) {
 		if n.Problem != "" {
 			t.Fatalf("told %q, which the status doesn't show", n.Title)
 		}

@@ -99,20 +99,16 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", asked); !got.Acknowledged || waiting() != 0 {
 		t.Fatalf("a waiting click: %+v, %d waiting", got, waiting())
 	}
-	n := ok(ok(a.Notifications())(t).Get(asked))(t)
-	if out := mustCLI(t, cfg, "notifications", "open", asked); strings.Contains(out, "acknowledged") || n.AcknowledgedAt == nil {
+	if out := mustCLI(t, cfg, "notifications", "open", asked); strings.Contains(out, "acknowledged") || !ok(ok(a.Notifications())(t).Get(asked))(t).Acknowledged() {
 		t.Fatalf("clicked again: %s", out)
-	}
-	if again := ok(ok(a.Notifications())(t).Get(asked))(t); !again.AcknowledgedAt.Equal(*n.AcknowledgedAt) {
-		t.Fatalf("time moved: %v, was %v", again.AcknowledgedAt, n.AcknowledgedAt)
 	}
 }
 
 func TestEachNotificationFilterListsWithItsFlags(t *testing.T) {
-	a := enginetest.Fixture(t, nil, nil)
+	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
 	now := time.Now()
-	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "asks", Body: "b", Acknowledge: true}, now)
+	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "asks", Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "r"}}, now)
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "says", Body: "b"}, now)
 	addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now)
 	enginetest.Daemon(t, cfg)
@@ -204,7 +200,7 @@ func TestAPromptNotifiesMeWithTheAppsOwnTool(t *testing.T) {
 	if err != nil || len(f.Notifications) != 1 {
 		t.Fatalf("%+v %v", f, err)
 	}
-	if n := f.Notifications[0]; n.Title != "Ana asked for the report" || !n.Waiting() || n.Source != notifications.SourceRun || n.Hook != "tell" || n.Run != res.ID {
+	if n := f.Notifications[0]; n.Title != "Ana asked for the report" || !n.Waiting || n.Source != notifications.SourceRun || n.Hook != "tell" || n.Run != res.ID {
 		t.Errorf("the notification: %+v", n)
 	}
 }

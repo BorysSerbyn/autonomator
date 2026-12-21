@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -136,12 +135,20 @@ func (c *trusted) apply(g *graph) error {
 	return nil
 }
 
-type forgotten struct{ Name string }
+type forgotten struct {
+	Name string
+	gone []statustree.Node
+}
 
-func (*forgotten) changed(g *graph) []statustree.Node { return []statustree.Node{g.inbox()} }
+func (c *forgotten) changed(*graph) []statustree.Node { return c.gone }
 
 func (c *forgotten) apply(g *graph) error {
-	return errors.Join(g.inbox().forgotten(c.Name), g.forget(c.Name))
+	for _, n := range allKept[UserDefined](g) {
+		if n.Name() == c.Name {
+			c.gone = append(c.gone, n)
+		}
+	}
+	return g.forget(c.Name)
 }
 
 func untrustedIn(ns []need) []problem.Problem {

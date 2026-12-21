@@ -395,6 +395,7 @@ func iconSymbol(_ icon: String) -> String {
     case "lock": "lock"
     case "window": "macwindow"
     case "server": "server.rack"
+    case "wrench": "wrench.and.screwdriver"
     default: "circle"
     }
 }

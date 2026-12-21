@@ -11,11 +11,11 @@ import (
 )
 
 func TestANodeOfAKeyTheEdgeDoesntKnowIsKindlessAndHidden(t *testing.T) {
-	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"inbox", "widget:w"}}, {Key: "inbox"}, {Key: "widget:w"}}}, runstatus.DetailGraph, views.Hiding{})
+	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"backend", "widget:w"}}, {Key: "backend"}, {Key: "widget:w"}}}, runstatus.DetailGraph, views.Hiding{})
 	if s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil || len(s.Graph.Legend) != 2 || s.Graph.Legend[1].Word != "kindless" || s.Graph.Legend[1].Shown {
 		t.Fatalf("kindless nodes are drawn as %+v and %+v, in the legend %+v", s.Nodes[1].Drawn, s.Nodes[2].Drawn, s.Graph.Legend)
 	}
-	shown := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"inbox"}}, {Key: "inbox"}}}, runstatus.DetailGraph, views.Hiding{Show: []string{"kindless"}})
+	shown := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"backend"}}, {Key: "backend"}}}, runstatus.DetailGraph, views.Hiding{Show: []string{"kindless"}})
 	if d := shown.Nodes[1].Drawn; d == nil || d.Title != "Kindless" || d.Icon != "circle" {
 		t.Fatalf("shown, a kindless node is drawn as %+v", d)
 	}

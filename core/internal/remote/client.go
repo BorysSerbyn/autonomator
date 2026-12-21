@@ -12,9 +12,9 @@ import (
 )
 
 type (
-	Message   = serve.Message[runstatus.Status, notifications.Notification]
-	Client    = serve.Client[runstatus.Status, notifications.Notification]
-	LinkState = serve.LinkState[runstatus.Status, notifications.Notification]
+	Message   = serve.Message[runstatus.Status, notifications.Standing]
+	Client    = serve.Client[runstatus.Status, notifications.Standing]
+	LinkState = serve.LinkState[runstatus.Status, notifications.Standing]
 )
 
 func Accept(otherApps bool) func(serve.Hello) error {
@@ -30,10 +30,10 @@ func Accept(otherApps bool) func(serve.Hello) error {
 }
 
 func Dial(ctx context.Context, t serve.Transport, otherApps bool) (*Client, error) {
-	return serve.Dial[runstatus.Status, notifications.Notification](ctx, t, Accept(otherApps))
+	return serve.Dial[runstatus.Status, notifications.Standing](ctx, t, Accept(otherApps))
 }
 
-func NewLink(t serve.Transport, otherApps bool, onState func(LinkState), onMessage func(Message)) *serve.Link[runstatus.Status, notifications.Notification] {
+func NewLink(t serve.Transport, otherApps bool, onState func(LinkState), onMessage func(Message)) *serve.Link[runstatus.Status, notifications.Standing] {
 	l := serve.NewLink(t, Accept(otherApps), onState, onMessage)
 	l.Slept = sysenv.Slept
 	return l

@@ -225,13 +225,13 @@ func (a *App) checkRemote(ctx context.Context, name string, r config.RemoteCore)
 	return checkedRemote{Remote: info, executable: c.Hello.Executable}
 }
 
-func (a *App) ChangeFollowed(f Followed, notes ...notifications.Notification) error {
+func (a *App) ChangeFollowed(f Followed, notes ...notifications.Standing) error {
 	return a.graph.loop.apply(&followedRead{Followed: f, Notes: notes})
 }
 
 type followedRead struct {
 	Followed Followed
-	Notes    []notifications.Notification
+	Notes    []notifications.Standing
 }
 
 func (c *followedRead) changed(g *graph) []statustree.Node {

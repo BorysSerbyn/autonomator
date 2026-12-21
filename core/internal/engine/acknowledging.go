@@ -4,27 +4,25 @@ import (
 	"context"
 	"errors"
 	"io"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (a *App) Acknowledge(ids []string, all bool, now time.Time) ([]notifications.Notification, error) {
+func (a *App) Acknowledge(ids []string, all bool) ([]notifications.Notification, error) {
 	if len(ids) == 0 && !all {
 		return nil, errors.New("name the notifications to acknowledge, or all of them")
 	}
-	return answered[[]notifications.Notification](a, &acknowledgeAct{IDs: ids, All: all, At: now})
+	return answered[[]notifications.Notification](a, &acknowledgeAct{IDs: ids, All: all})
 }
 
 type acknowledgeAct struct {
 	IDs []string
 	All bool
-	At  time.Time
 }
 
 func (x *acknowledgeAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.live.acknowledge(x.IDs, x.All, x.At)
+	return d.live.acknowledge(x.IDs, x.All)
 }
 
 type ClickOutput struct {
@@ -33,8 +31,8 @@ type ClickOutput struct {
 	Acknowledged bool `json:"acknowledged,omitempty" desc:"Acknowledged is true when the click acknowledged it: it was waiting\nfor me to acknowledge it, and no longer is."`
 }
 
-func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
-	done, err := a.Acknowledge([]string{id}, false, now)
+func (a *App) Click(id string) (ClickOutput, error) {
+	done, err := a.Acknowledge([]string{id}, false)
 	if err != nil {
 		return ClickOutput{Target: runstatus.Target{Action: "show-app"}}, err
 	}
@@ -42,7 +40,9 @@ func (a *App) Click(id string, now time.Time) (ClickOutput, error) {
 	if acked {
 		n = done[0]
 	} else {
-		n, err = a.notification(id)
+		var standing notifications.Standing
+		standing, err = a.notification(id)
+		n = standing.Notification
 	}
 	return ClickOutput{Notification: n.ID, Target: n.Readable().Target, Acknowledged: acked}, err
 }

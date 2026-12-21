@@ -227,7 +227,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 }
 
-func TestWhatAPromptsToolsNeedIsSaidToBeItsOwn(t *testing.T) {
+func TestThePermissionAPromptsToolNeedsIsSaidToBeTheTools(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
 	a := permApp(t, "")
 	x := writePrompt(t, a, "agenda", "tools: [notify_me]\n")
@@ -238,7 +238,7 @@ func TestWhatAPromptsToolsNeedIsSaidToBeItsOwn(t *testing.T) {
 			by = append(by, sayAll(row.By))
 		}
 	}
-	if len(by) != 1 || !slices.Equal(by[0], []string{"it"}) {
+	if len(by) != 1 || !slices.Equal(by[0], []string{"its tool notify_me"}) {
 		t.Fatalf("by %+v", v.Dependencies)
 	}
 }

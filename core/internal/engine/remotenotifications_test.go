@@ -24,7 +24,7 @@ func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
 	return f, len(f.Notifications) > 0
 }
 
-func ids(list []notifications.Notification) string {
+func ids(list []notifications.Standing) string {
 	out := make([]string, len(list))
 	for i, n := range list {
 		out[i] = n.ID
@@ -53,8 +53,8 @@ func mirrors(t *testing.T, here, there *App) func() bool {
 			return false
 		}
 		for _, n := range theirs.Notifications {
-			i := slices.IndexFunc(copied.Notifications, func(c notifications.Notification) bool { return c.ID == n.ID })
-			if i < 0 || copied.Notifications[i].Waiting() != n.Waiting() || copied.Notifications[i].Title != n.Title {
+			i := slices.IndexFunc(copied.Notifications, func(c notifications.Standing) bool { return c.ID == n.ID })
+			if i < 0 || copied.Notifications[i].Waiting != n.Waiting || copied.Notifications[i].Title != n.Title {
 				return false
 			}
 		}
@@ -67,6 +67,9 @@ func notify(t *testing.T, there *App, title string, waits bool, at time.Time) no
 	body := ""
 	if waits {
 		body = "look"
+	}
+	if _, err := there.graph.automationNamed("nightly"); err != nil {
+		writePrompt(t, there, "nightly", "autonomator.schedule: \"0 9 * * *\"\n")
 	}
 	n, err := notifyAt(there, notifications.Notification{Source: notifications.SourceRun, Title: title, Body: body, Acknowledge: waits, Target: runstatus.Target{Hook: "nightly", Section: "routines", Run: "r-" + title}}, at)
 	if err != nil {
@@ -187,7 +190,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 	if got := listed(t, here, true); got != q(after) {
 		t.Fatalf("made in the session, it's pending: %s", got)
 	}
-	if _, err := there.Acknowledge([]string{before.ID}, false, time.Now()); err != nil {
+	if _, err := there.Acknowledge([]string{before.ID}, false); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "acknowledged there", mirrors(t, here, there))

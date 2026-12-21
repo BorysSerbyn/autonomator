@@ -131,6 +131,7 @@
             "lock",
             "window",
             "server",
+            "wrench",
             "circle"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
@@ -407,6 +408,7 @@
             "lock",
             "window",
             "server",
+            "wrench",
             "circle"
           ],
           "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
@@ -436,7 +438,7 @@
       "properties": {
         "key": {
           "type": "string",
-          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"inbox\")."
+          "description": "Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."
         },
         "name": {
           "type": "string"
@@ -926,7 +928,7 @@
     },
     "updated": {
       "$ref": "#/$defs/RunStatusUpdated",
-      "description": "Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and the inbox tell of."
+      "description": "Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and a notification tell of."
     },
     "graph": {
       "$ref": "#/$defs/RunStatusGraph",

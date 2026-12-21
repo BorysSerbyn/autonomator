@@ -257,10 +257,9 @@ type InstallOutput struct {
 }
 
 type ListedNotification struct {
-	Notification
-	Icon    string `json:"icon"`
-	Waiting bool   `json:"waiting"`
-	Remote  string `json:"remote,omitempty"`
+	Standing
+	Icon   string `json:"icon"`
+	Remote string `json:"remote,omitempty"`
 }
 
 type LogFile struct {
@@ -326,14 +325,13 @@ type Notification struct {
 	Title  string    `json:"title"`
 	Body   string    `json:"body,omitempty"`
 	RunStatusTarget
-	Urgent         bool       `json:"urgent,omitempty"`
-	DeliveredAt    *time.Time `json:"deliveredAt,omitempty"`
-	Acknowledge    bool       `json:"acknowledge,omitempty"`
-	AcknowledgedAt *time.Time `json:"acknowledgedAt,omitempty"`
+	Urgent      bool       `json:"urgent,omitempty"`
+	DeliveredAt *time.Time `json:"deliveredAt,omitempty"`
+	Acknowledge bool       `json:"acknowledge,omitempty"`
 }
 
 type NotificationsFile struct {
-	Notifications []Notification `json:"notifications"`
+	Notifications []Standing `json:"notifications"`
 }
 
 type Noun struct {
@@ -818,6 +816,11 @@ type SignInView struct {
 
 type SkipOutput struct {
 	Skipped []string `json:"skipped"`
+}
+
+type Standing struct {
+	Notification
+	Waiting bool `json:"waiting"`
 }
 
 type StartOutput struct {

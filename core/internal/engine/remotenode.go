@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -72,7 +73,7 @@ func (n *remoteNode) change(write func(*remoteState)) {
 	n.writing.Lock()
 	defer n.writing.Unlock()
 	st := *n.state.Load()
-	st.notes.Notifications = append([]notifications.Notification(nil), st.notes.Notifications...)
+	st.notes.Notifications = slices.Clone(st.notes.Notifications)
 	write(&st)
 	n.state.Store(&st)
 }
@@ -131,7 +132,7 @@ func (n *sshAgent) Offers() any {
 }
 
 func (n *remoteNode) notes() *notifications.File {
-	return &notifications.File{Notifications: append([]notifications.Notification(nil), n.state.Load().notes.Notifications...)}
+	return &notifications.File{Notifications: slices.Clone(n.state.Load().notes.Notifications)}
 }
 
 func (n *remoteNode) Name() string { return n.name }
