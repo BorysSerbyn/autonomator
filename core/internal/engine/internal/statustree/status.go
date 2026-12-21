@@ -262,7 +262,7 @@ func (t *Tree) nodes(head Node) []runstatus.Node {
 	t.walk([]Node{head}, func(n Node) bool {
 		_, userDefined := n.(UserDefined)
 		st := t.StatusOf(n)
-		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Health: st.Health, Held: !st.Idling, Notifies: notifies(n), UserDefined: userDefined, Target: problem.TargetOf(n)}
+		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Health: st.Health, Held: !t.verdict(n).Idling, Notifies: notifies(n), UserDefined: userDefined, Target: problem.TargetOf(n)}
 		own := t.verdict(n).Problems
 		for _, p := range own {
 			p.On = n

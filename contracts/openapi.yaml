@@ -2894,10 +2894,9 @@ components:
           type: string
         held:
           description: |-
-            Held is true while a change in it isn't one to tell: while it isn't
-            idling (a run of it, or of an automation below it, is going and not
-            stuck, or queued), or the daemon hasn't gathered everything once since it
-            started.
+            Held is true while a change in it isn't one to tell: while its own
+            verdict isn't idling (a run of it is going and not stuck, or queued), or
+            the daemon hasn't gathered everything once since it started.
           type: boolean
         key:
           description: |-

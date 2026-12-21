@@ -460,7 +460,7 @@
         },
         "held": {
           "type": "boolean",
-          "description": "Held is true while a change in it isn't one to tell: while it isn't\nidling (a run of it, or of an automation below it, is going and not\nstuck, or queued), or the daemon hasn't gathered everything once since it\nstarted."
+          "description": "Held is true while a change in it isn't one to tell: while its own\nverdict isn't idling (a run of it is going and not stuck, or queued), or\nthe daemon hasn't gathered everything once since it started."
         },
         "notifies": {
           "type": "boolean",

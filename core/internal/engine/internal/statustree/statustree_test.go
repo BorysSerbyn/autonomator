@@ -262,13 +262,13 @@ func TestWhatTwoNodesJudgeIsCombinedByTheWalk(t *testing.T) {
 	}
 }
 
-func TestIdlingIsTrueOnlyWhileANodeAndAllBelowItAre(t *testing.T) {
+func TestIdlingIsTrueOnlyWhileANodeAndAllBelowItAreAndOnlyANodesOwnRunHoldsIt(t *testing.T) {
 	signIn := &leaf{key: "google"}
 	brief := &running{node{key: "brief", below: []statustree.Node{signIn}}}
 	digest := &paused{node{key: "digest", below: []statustree.Node{signIn}}}
 	top := &leaf{key: "", below: []statustree.Node{brief, digest}}
 	tree := statustree.NewTree(time.Now())
-	if s := tree.Status(top, runstatus.DetailAll); !s.Busy || s.Health != runstatus.HealthOK || !s.Nodes[0].Held || !s.Nodes[1].Held || s.Nodes[2].Held || s.Nodes[3].Held {
+	if s := tree.Status(top, runstatus.DetailAll); !s.Busy || s.Health != runstatus.HealthOK || s.Nodes[0].Held || !s.Nodes[1].Held || s.Nodes[2].Held || s.Nodes[3].Held {
 		t.Fatalf("one run going: %+v", s)
 	}
 	if s := tree.Status(digest, runstatus.DetailLine); s.Busy {

@@ -159,7 +159,7 @@ type Node struct {
 	Key         string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."`
 	Name        string   `json:"name"`
 	Health      Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up. For a remote's automation, added\nwith detail graph, its entry's."`
-	Held        bool     `json:"held,omitempty" desc:"Held is true while a change in it isn't one to tell: while it isn't\nidling (a run of it, or of an automation below it, is going and not\nstuck, or queued), or the daemon hasn't gathered everything once since it\nstarted."`
+	Held        bool     `json:"held,omitempty" desc:"Held is true while a change in it isn't one to tell: while its own\nverdict isn't idling (a run of it is going and not stuck, or queued), or\nthe daemon hasn't gathered everything once since it started."`
 	Notifies    bool     `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
 	Problems    []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."`
 	Unmet       []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`

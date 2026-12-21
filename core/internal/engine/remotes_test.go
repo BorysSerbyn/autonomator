@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -64,5 +65,43 @@ func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {
 		return strings.HasSuffix(r.Text, "): me@nas: Permission denied (publickey).") && strings.HasPrefix(r.Fix, "the daemon has no SSH agent")
 	}) || slices.ContainsFunc(reasons, func(r runstatus.Reason) bool { return r.Remote == "pi" || strings.Contains(r.Text, " pi") }) {
 		t.Fatalf("%+v", reasons)
+	}
+}
+
+func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
+	a := testApp(t)
+	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: "autono"}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	g := newGraph().readSaved(reloaded(t, a))
+	_ = g.reload()
+	g.sensed.Store(true)
+	heard := func(h remote.Heard) *runstatus.Status {
+		raw, _ := json.Marshal(h)
+		var data map[string]any
+		_ = json.Unmarshal(raw, &data)
+		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
+		_ = g.reload()
+		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	node := func(s *runstatus.Status) runstatus.Node {
+		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "remote:homelab" })]
+	}
+	running := runstatus.Entry{Name: "nightly", Enabled: true, Running: true}
+	heard(remote.Heard{Message: remote.Message{Type: "connected"}})
+	s := heard(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Health: runstatus.HealthError, Busy: true, Entries: []runstatus.Entry{running},
+		Reasons: []runstatus.Reason{{Text: "its plugin broke", Health: runstatus.HealthError}}}}})
+	if n := node(s); !s.Busy || n.Held || s.Nodes[0].Held || len(n.Problems) == 0 {
+		t.Fatalf("a run going on the remote: busy %v, the remote %+v, the app held %v", s.Busy, n, s.Nodes[0].Held)
+	}
+	was := s
+	s = heard(remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
+	if n := node(s); n.Held || !slices.ContainsFunc(reporters.Logged(was, s), func(line string) bool { return strings.Contains(line, "can't reach homelab") }) {
+		t.Fatalf("unreachable mid-run, it's told at once: %+v", n)
 	}
 }
