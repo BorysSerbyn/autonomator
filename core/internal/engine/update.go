@@ -301,6 +301,7 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		if err != nil {
 			return UpdateOutput{}, err
 		}
+		_ = a.change(&updateStarting{At: time.Now()})
 		if r.Detach {
 			unlock()
 		} else {
