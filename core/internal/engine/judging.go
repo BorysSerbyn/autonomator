@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"reflect"
 	"sync"
 	"time"
 
@@ -33,16 +32,13 @@ type judged struct {
 }
 
 func (j judged) next(s *runstatus.Snapshot, until time.Time) judged {
-	body := nodesOf(s)
+	undated := *s
+	undated.At = time.Time{}
+	body, _ := json.Marshal(undated)
 	if j.snap != nil && bytes.Equal(body, j.body) {
-		s.At = j.snap.At
+		s = j.snap
 	}
 	return judged{snap: s, body: body, until: until}
-}
-
-func nodesOf(s *runstatus.Snapshot) []byte {
-	b, _ := json.Marshal(s.Status(runstatus.DetailAll).Nodes)
-	return b
 }
 
 func newJudging(live *graph, ready <-chan struct{}) *judging {
@@ -190,7 +186,7 @@ func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error 
 	var was *runstatus.Snapshot
 	return j.whenJudged(ctx, func() error {
 		is := j.kept(false).snap
-		if is == nil || reflect.DeepEqual(was, is) {
+		if is == was {
 			return nil
 		}
 		defer func() { was = is }()

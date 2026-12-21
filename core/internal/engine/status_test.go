@@ -335,6 +335,9 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(judged()))(t); !bytes.Equal(again, was) {
 		t.Fatalf("judging again with nothing changed: %s, was %s", again, was)
 	}
+	if was := j.kept(false).snap; judged() == nil || j.kept(false).snap != was {
+		t.Fatal("judging again with nothing changed is a change to whoever follows the snapshot")
+	}
 	tick := first.ValidUntil.Add(clock.TickInterval)
 	if err := j.ticked(tick); err != nil {
 		t.Fatal(err)
