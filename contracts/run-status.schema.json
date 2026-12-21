@@ -906,7 +906,7 @@
     },
     "paused": {
       "type": "boolean",
-      "description": "Paused is true when what was asked about is paused (a routine or hook,\nby me or past its rate, or a stream I paused): its none is its pause, not\nthat nothing below it is on."
+      "description": "Paused is true when what was asked about is paused (a routine or hook,\nby me or past its rate): its none is its pause, not\nthat nothing below it is on."
     },
     "summary": {
       "type": "string",

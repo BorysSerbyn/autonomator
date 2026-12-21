@@ -169,7 +169,7 @@ type StreamView struct {
 	TrustNote    string                `json:"trustNote" desc:"TrustNote says what trusting it trusts, beside turning on what listens."`
 	Hint         string                `json:"hint,omitempty" desc:"Hint is a nudge about how it's written that doesn't keep it from\nrunning (it doesn't declare its events), as a sentence: never a problem."`
 	ModeText     string                `json:"modeText,omitempty" desc:"ModeText says how it runs, in words (\"Polls every 5m\", \"Runs live\")."`
-	Summary      string                `json:"summary,omitempty" desc:"Summary is where it stands in a few words (\"Paused\", \"Stopped: …\"\nwhile an app it needs is held closed, its worst problem, or ModeText),\nand Health its verdict: the worst of its problems, none while it's\npaused or stopped."`
+	Summary      string                `json:"summary,omitempty" desc:"Summary is where it stands in a few words (\"Stopped: …\" while an app\nit needs is held closed, its worst problem, or ModeText),\nand Health its status: the worst of its problems (a pause is one), none\nwhile it's stopped."`
 	Health       runstatus.Health      `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none"`
 	WontRun      string                `json:"wontRun,omitempty" desc:"WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."`
 }

@@ -68,8 +68,6 @@ func StreamHint() string {
 
 func streamSummary(f engine.StreamFacts) string {
 	switch {
-	case !f.Enabled:
-		return "Paused"
 	case f.Held != "":
 		return "Stopped: " + f.Held
 	case f.Worst != "":
