@@ -33,7 +33,7 @@ func TestAuthorizedKeys(t *testing.T) {
 func hearOn(g *graph, n *remoteNode, evs ...occurrence.Observed) {
 	reach, _ := known(g, &Sensor{component{hook: &Hook{Name: reachingPrefix + n.name}}})
 	d := dispatch.Due{Occurrence: occurrence.Of(reach.Name(), occurrence.OnEvent, evs...)}
-	_, _ = g.runOwn(context.Background(), reach, reach.hook, d)
+	_ = g.runOwn(context.Background(), reach, reach.hook, d)
 }
 
 func TestARemoteThatCantBeReachedSaysWhyAndHowToLook(t *testing.T) {

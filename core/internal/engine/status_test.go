@@ -188,7 +188,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 func gather(g *graph, what string) {
 	for _, n := range installed[*Sensor](g) {
 		if n.Name() == "check "+what {
-			_, _ = g.runOwn(context.Background(), n, n.hook, dispatch.Due{})
+			_ = g.runOwn(context.Background(), n, n.hook, dispatch.Due{})
 		}
 	}
 }

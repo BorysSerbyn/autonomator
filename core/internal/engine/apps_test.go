@@ -304,7 +304,7 @@ func triedByTheDispatcher(t *testing.T, a *App, c *Actuator, until func() bool) 
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &dispatch.Dispatcher{Ctx: ctx, Missed: func(dispatch.Due, time.Duration) {}, Run: func(ctx context.Context, due dispatch.Due) error {
-		_, err := a.graph.runOwn(ctx, c, c.hook, due)
+		err := a.graph.runOwn(ctx, c, c.hook, due)
 		return err
 	}}
 	d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(c.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
@@ -327,7 +327,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := a.graph.externalApp("cal-app")
-	if _, err := a.graph.runOwn(context.Background(), e.keeper, e.keeper.hook, dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := a.graph.runOwn(context.Background(), e.keeper, e.keeper.hook, dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	d, _ := a.FindExternalApp("cal-app")

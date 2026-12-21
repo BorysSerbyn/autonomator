@@ -105,7 +105,7 @@ func actionApproval(a *App, d automations.Definition) (trust.Approval, error) {
 func fileProblems(a *App, d automations.Definition, c RunConfig) []problem.Problem {
 	var own []problem.Problem
 	if d.Prompt != nil {
-		own = promptProblems(a, d)
+		own = promptProblems(a, d, *c.LLM)
 	}
 	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
 		own = append(own, problem.Problem{What: said.TextOf(err), Severity: problem.Error})
