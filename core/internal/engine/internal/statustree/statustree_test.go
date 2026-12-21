@@ -32,7 +32,9 @@ func (n *paused) Verdict() statustree.RunVerdict {
 
 type running struct{ node }
 
-func (n *running) Verdict() statustree.RunVerdict { return statustree.RunVerdict{Verdict: n.node.Verdict()} }
+func (n *running) Verdict() statustree.RunVerdict {
+	return statustree.RunVerdict{Verdict: n.node.Verdict()}
+}
 
 type quiet struct{ node }
 
