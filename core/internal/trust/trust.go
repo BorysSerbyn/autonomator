@@ -1,7 +1,6 @@
 package trust
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
@@ -33,12 +32,6 @@ func (s Surface) Normalized() Surface {
 		s.BuiltinTools = nil
 	}
 	return s
-}
-
-func (s Surface) Equal(o Surface) bool {
-	a, _ := json.Marshal(s.Normalized())
-	b, _ := json.Marshal(o.Normalized())
-	return string(a) == string(b)
 }
 
 func (s Surface) Changes(old Surface) []string {

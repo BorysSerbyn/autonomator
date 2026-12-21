@@ -79,15 +79,15 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	heartbeat := time.NewTicker(clock.TickInterval)
 	defer heartbeat.Stop()
 	var planned *pass
-	replan := true
+	beat := true
 	for {
 		if err := a.Layout.migratedByNewer(); err != nil {
 			logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
 			shutdown(d.pl)
 			return err
 		}
-		planned = d.tick(ctx, planned, replan)
-		replan = true
+		planned = d.tick(ctx, planned, beat)
+		beat = false
 		asked.started()
 		select {
 		case <-ctx.Done():
@@ -95,7 +95,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 			live.savedAtStop()
 			return nil
 		case <-heartbeat.C:
-			replan = false
+			beat = true
 		case <-d.pl.wake.c:
 		}
 	}
@@ -194,19 +194,17 @@ func (a *App) recordInterrupted() {
 	}
 }
 
-func (d *daemon) tick(ctx context.Context, p *pass, replan bool) *pass {
-	heartbeat := !replan || p == nil
-	if replan || p == nil {
+func (d *daemon) tick(ctx context.Context, p *pass, beat bool) *pass {
+	if p == nil || !beat {
 		p = d.live.plan(time.Now())
 		d.pl.sync(ctx, p.app, p)
 	}
 	p.app, p.now = d.live.app, time.Now()
 	d.pl.tick(ctx, p)
-	if !heartbeat {
-		return p
-	}
-	if _, err := d.judged.ticked(p.now); err != nil {
-		logf("run status: %v", err)
+	if beat {
+		if _, err := d.judged.ticked(p.now); err != nil {
+			logf("run status: %v", err)
+		}
 	}
 	return p
 }

@@ -228,15 +228,13 @@ func promptApproval(a *App, d automations.Definition) (trust.Approval, error) {
 type offeredTools = map[string][]*sdk.Tool
 
 func (g *graph) offeredBy(servers []string) offeredTools {
-	offered := offeredTools{}
+	var offers []any
 	for _, s := range servers {
 		if p, ok := known(g, &Plugin{name: s}); ok {
-			if r := p.reading(); r != nil && r.listed {
-				offered[s] = r.offered
-			}
+			offers = append(offers, p.Offers())
 		}
 	}
-	return offered
+	return offeredIn(offers)
 }
 
 func (n *automation) promptOf() *prompts.Prompt {
