@@ -47,15 +47,16 @@ private let timesheet = """
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":4,"updatedAt":"2026-11-23T09:00:00Z","health":"attention","busy":false,"open":{"action":"show-app"},"routines":[],
-             "reasons":[{"action":"show-run","routine":"timesheet","text":"timesheet: 2 runs to catch up","gaps":true,"health":"attention"},
-                        {"action":"show-run","routine":"tell","text":"tell: 1 run to catch up","gaps":true,"health":"attention"}]}
+            {"schemaVersion":5,"updatedAt":"2026-11-23T09:00:00Z",
+             "nodes":[{"key":"core","name":"","status":{"health":"attention","idling":true},"target":{"action":"show-app"},
+              "problemsBelow":[{"action":"show-run","routine":"timesheet","text":"timesheet: 2 runs to catch up","gaps":true,"health":"attention"},
+                               {"action":"show-run","routine":"tell","text":"tell: 1 run to catch up","gaps":true,"health":"attention"}]}]}
             """.utf8))
     #expect(
-        status.reasons?.map(\.target) == [
+        status.reaching.map(\.target) == [
             .show(.automation("timesheet"), gaps: true), .show(.automation("tell"), gaps: true),
         ])
-    #expect(status.reasons?.map(\.dot) == [.yellow, .yellow])
+    #expect(status.reaching.map(\.dot) == [.yellow, .yellow])
 }
 
 private func logged(_ log: URL) -> [String] {

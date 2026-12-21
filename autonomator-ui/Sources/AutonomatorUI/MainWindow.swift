@@ -12,6 +12,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     @Published private(set) var nav = NavigationState()
     @Published private(set) var status: RunStatus?
+    private var rows: [HookView]?
 
     private var automationsModel: RoutinesModel?
     private var notificationsModel: NotificationsModel?
@@ -122,7 +123,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         switch destination {
         case .automations:
             guard automationsModel == nil else { return false }
-            let model = RoutinesModel(cli: cli, status: status)
+            let model = RoutinesModel(cli: cli, status: status, rows: rows)
             model.review = { [weak self] in self?.push($0, review: true) }
             automationsModel = model
         case .notifications:
@@ -147,13 +148,13 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             graphModel = GraphModel(cli: cli)
         case .automation(let name):
             guard routineModels[destination] == nil else { return false }
-            let model = RoutineModel(name: name, cli: cli, status: status)
+            let model = RoutineModel(name: name, cli: cli, rows: rows)
             model.onDeleted = { [weak self] in self?.deleted(destination) }
             frontOnGrant(model.turnOn.granter)
             routineModels[destination] = model
         case .stream(let name):
             guard streamModels[name] == nil else { return false }
-            let model = StreamModel(name: name, cli: cli, status: status)
+            let model = StreamModel(name: name, cli: cli, rows: rows)
             model.onDeleted = { [weak self] in self?.deleted(.stream(name)) }
             frontOnGrant(model.turnOn.granter)
             streamModels[name] = model
@@ -165,7 +166,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         switch destination {
         case .automations: automationsModel?.load()
         case .notifications:
-            if let model = notificationsModel { Task { await model.update(status) } }
+            if let model = notificationsModel { Task { await model.load() } }
         case .setup: setupModel?.load()
         case .settings: settingsModel?.load()
         case .updates: updates.opened()
@@ -195,12 +196,13 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
     }
 
-    func update(_ status: RunStatus?) {
+    func update(_ status: RunStatus?, _ rows: [HookView]?) {
         self.status = status
-        automationsModel?.update(status)
-        for model in routineModels.values { model.update(status) }
-        for model in streamModels.values { model.update(status) }
-        if let model = notificationsModel { Task { await model.update(status) } }
+        self.rows = rows
+        automationsModel?.update(status, rows)
+        for model in routineModels.values { model.update(rows) }
+        for model in streamModels.values { model.update(rows) }
+        if let model = notificationsModel { Task { await model.load() } }
     }
 
     private func makeWindow() {

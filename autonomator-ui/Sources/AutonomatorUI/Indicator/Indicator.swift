@@ -24,6 +24,7 @@ final class Indicator: NSObject, NSMenuDelegate {
     private let openNotifications: () -> Void
     private let open: (Target) -> Void
     private var status: RunStatus?
+    private var rows: [HookView]?
 
     private static let iconSize = NSSize(width: 18, height: 18)
     private static let pulseKey = "pulse"
@@ -49,8 +50,9 @@ final class Indicator: NSObject, NSMenuDelegate {
         statusItem.menu = menu
     }
 
-    func show(_ status: RunStatus?) {
+    func show(_ status: RunStatus?, _ rows: [HookView]?) {
         self.status = status
+        self.rows = rows
         setLight(RunStatus.light(for: status))
         setPulsing(RunStatus.pulsing(for: status))
     }
@@ -65,7 +67,7 @@ final class Indicator: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(automationsItem())
         let notifications = NSMenuItem(
-            title: SidebarSection.notifications.menuTitle(for: status), action: #selector(notificationsChosen),
+            title: SidebarSection.notifications.title, action: #selector(notificationsChosen),
             keyEquivalent: "")
         notifications.target = self
         menu.addItem(notifications)
@@ -88,12 +90,12 @@ final class Indicator: NSObject, NSMenuDelegate {
 
     private func automationsItem() -> NSMenuItem {
         let submenu = rowsMenu(SidebarSection.automations.title, all: #selector(automationsChosen))
-        let rows = MenuRow.list(status?.routines ?? [])
-        if rows.rows.isEmpty {
-            let none = status == nil ? "Not responding" : "No automations"
+        let listed = MenuRow.list(rows ?? [])
+        if listed.rows.isEmpty {
+            let none = rows == nil ? "Not responding" : "No automations"
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
         }
-        addRows(rows, to: submenu, action: #selector(automationChosen(_:)), all: #selector(automationsChosen)) {
+        addRows(listed, to: submenu, action: #selector(automationChosen(_:)), all: #selector(automationsChosen)) {
             [weak self] in self?.open($0)
         }
         return item(submenu)
@@ -150,8 +152,9 @@ final class Indicator: NSObject, NSMenuDelegate {
         guard RunStatus.responding(status), let status else {
             return [NSMenuItem(title: "Not responding", action: nil, keyEquivalent: "")]
         }
-        if let reasons = status.reasons, !reasons.isEmpty { return reasons.map(reasonItem) }
-        return [NSMenuItem(title: status.summary ?? "", action: nil, keyEquivalent: "")]
+        let reaching = status.reaching
+        if !reaching.isEmpty { return reaching.map(reasonItem) }
+        return [NSMenuItem(title: status.head?.summary ?? "", action: nil, keyEquivalent: "")]
     }
 
     private func reasonItem(_ reason: RunStatusReason) -> NSMenuItem {

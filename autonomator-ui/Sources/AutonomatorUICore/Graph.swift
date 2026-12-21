@@ -1,6 +1,5 @@
 import CoreGraphics
 
-public typealias GraphNode = Components.Schemas.RunStatusNode
 public typealias GraphDrawing = Components.Schemas.RunStatusGraph
 public typealias GraphLegendGroup = Components.Schemas.RunStatusLegendGroup
 

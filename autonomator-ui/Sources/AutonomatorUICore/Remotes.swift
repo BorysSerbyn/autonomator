@@ -22,7 +22,7 @@ public struct MenuRow: Equatable, Sendable {
 
     public static let shown = 10
 
-    public static func list(_ entries: [Components.Schemas.RunStatusEntry]) -> (rows: [MenuRow], more: Int) {
+    public static func list(_ entries: [HookView]) -> (rows: [MenuRow], more: Int) {
         let rows = entries.prefix(shown).map {
             MenuRow(
                 name: $0.name, summary: $0.summary, health: $0.health?.rawValue, running: $0.running == true,
@@ -31,8 +31,6 @@ public struct MenuRow: Equatable, Sendable {
         return (rows, entries.count - rows.count)
     }
 }
-
-extension Components.Schemas.RunStatusEntry: RemoteRow {}
 
 extension HookView: Actionable {}
 
@@ -57,7 +55,7 @@ public struct RemoteSection<Row: RemoteRow> {
 
     public func text(_ status: RunStatus?) -> String {
         guard let remote else { return "" }
-        return status?.remotes?.first { $0.name == remote }?.text ?? ""
+        return status?.summary(of: "remote:\(remote)") ?? ""
     }
 }
 

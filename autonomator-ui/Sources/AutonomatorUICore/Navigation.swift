@@ -28,20 +28,9 @@ public enum SidebarSection: String, CaseIterable, Hashable, Sendable {
     ]
 
     public func badge(for status: RunStatus?) -> String? {
-        switch self {
-        case .notifications:
-            let n = status?.pendingAcknowledgements ?? 0
-            return n > 0 ? "\(n)" : nil
-        case .setup:
-            let n = status?.setup ?? 0
-            return n > 0 ? "\(n) to do" : nil
-        default: return nil
-        }
-    }
-
-    public func menuTitle(for status: RunStatus?) -> String {
-        guard self == .notifications, let waiting = badge(for: status) else { return title }
-        return "\(title) (\(waiting))"
+        guard self == .setup else { return nil }
+        let n = status?.reaching.filter { $0.setup == true }.count ?? 0
+        return n > 0 ? "\(n) to do" : nil
     }
 }
 

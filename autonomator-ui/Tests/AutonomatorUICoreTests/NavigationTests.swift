@@ -82,18 +82,18 @@ import Testing
     #expect(nav.shown == .automations)
 }
 
-@Test func theSidebarCountsWhatWaits() throws {
+@Test func theSidebarCountsTheSetupStepsThatReachTheApp() throws {
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"open":{"action":"show-app"},"routines":[],
-             "setup":2,"pendingAcknowledgements":60}
+            {"schemaVersion":5,"updatedAt":"2026-11-18T09:30:00Z",
+             "nodes":[{"key":"core","name":"","status":{"health":"error","idling":true},"target":{"action":"show-app"},
+                       "problemsBelow":[{"action":"show-setup","text":"sign in to google","health":"error","setup":true},
+                                        {"action":"show-run","routine":"standup","text":"standup isn't trusted","health":"error","setup":true},
+                                        {"action":"show-run","routine":"standup","text":"standup failed","health":"error"}]}]}
             """.utf8))
-    #expect(SidebarSection.notifications.badge(for: status) == "60")
-    #expect(SidebarSection.notifications.menuTitle(for: status) == "Notifications (60)")
-    #expect(SidebarSection.notifications.menuTitle(for: nil) == "Notifications")
-    #expect(SidebarSection.settings.menuTitle(for: status) == "Settings")
     #expect(SidebarSection.setup.badge(for: status) == "2 to do")
+    #expect(SidebarSection.notifications.badge(for: status) == nil)
     #expect(SidebarSection.automations.badge(for: status) == nil)
     #expect(SidebarSection.setup.badge(for: nil) == nil)
 }

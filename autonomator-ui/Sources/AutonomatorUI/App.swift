@@ -9,8 +9,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updates: Updates!
     private let notifier = Notifier()
 
-    private var statusStream: StatusStream?
+    private var following: [Following] = []
     private var status: RunStatus?
+    private var rows: [HookView]?
     private var refreshTimer: Timer?
     private var ticks = 0
 
@@ -62,7 +63,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         startDaemon()
         if reopenedByNotificationClick() { return false }
-        window?.open(status?.open.opens ?? .show(.automations))
+        Task {
+            let setup = await cli?.background { $0.setup() }
+            if case .success(let output) = setup {
+                window?.open(output.open.opens)
+            } else {
+                window?.open(.show(.automations))
+            }
+        }
         return false
     }
 
@@ -85,8 +93,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func reload() {
-        indicator.show(status)
-        window?.update(status)
+        indicator.show(status, rows)
+        window?.update(status, rows)
         notifier.deliver()
     }
 
@@ -95,16 +103,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.ticks += 1
-                self.indicator.show(self.status)
-                self.window?.update(self.status)
+                self.indicator.show(self.status, self.rows)
+                self.window?.update(self.status, self.rows)
                 if self.ticks % 4 == 0 { self.notifier.deliver() }
             }
         }
         guard let cli else {
-            indicator.show(nil)
+            indicator.show(nil, nil)
             return
         }
-        let stream = StatusStream(cli: cli) { [weak self] status in
+        let statusStream = Following.status(cli: cli, arguments: ["--detail", "all"]) { [weak self] status in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
@@ -113,8 +121,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        statusStream = stream
-        stream.start()
+        let rowsStream = Following.rows(cli: cli) { [weak self] rows in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.rows = rows
+                    self.reload()
+                }
+            }
+        }
+        following = [statusStream, rowsStream]
+        for stream in following { stream.start() }
         reload()
     }
 }

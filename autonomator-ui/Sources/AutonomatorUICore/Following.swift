@@ -1,18 +1,31 @@
 import Foundation
 
-public final class StatusStream: @unchecked Sendable {
+public final class Following: @unchecked Sendable {
     private let cli: CLI
     private let arguments: [String]
-    private let onStatus: @Sendable (RunStatus?) -> Void
-    private let queue = DispatchQueue(label: "status-stream")
+    private let onLine: @Sendable (Data?) -> Void
+    private let queue = DispatchQueue(label: "following")
     private var process: Process?
     private var buffer = Data()
     private var stopped = false
 
-    public init(cli: CLI, arguments: [String] = [], onStatus: @escaping @Sendable (RunStatus?) -> Void) {
+    public init(cli: CLI, arguments: [String], onLine: @escaping @Sendable (Data?) -> Void) {
         self.cli = cli
         self.arguments = arguments
-        self.onStatus = onStatus
+        self.onLine = onLine
+    }
+
+    public static func status(
+        cli: CLI, arguments: [String] = [], onStatus: @escaping @Sendable (RunStatus?) -> Void
+    ) -> Following {
+        Following(cli: cli, arguments: ["status", "--watch"] + arguments) { onStatus($0.flatMap(RunStatus.read)) }
+    }
+
+    public static func rows(cli: CLI, onRows: @escaping @Sendable ([HookView]?) -> Void) -> Following {
+        Following(cli: cli, arguments: ["automations", "list", "--watch"]) { line in
+            guard let line else { return onRows(nil) }
+            if let rows = HookView.rows(line) { onRows(rows) }
+        }
     }
 
     public func start() { queue.async { self.launch() } }
@@ -29,7 +42,7 @@ public final class StatusStream: @unchecked Sendable {
         buffer = Data()
         let process = Process()
         process.executableURL = cli.executable
-        process.arguments = ["status", "--watch"] + arguments
+        process.arguments = arguments
         let out = Pipe()
         process.standardOutput = out
         process.standardError = FileHandle.nullDevice
@@ -48,7 +61,7 @@ public final class StatusStream: @unchecked Sendable {
             self.process = process
         } catch {
             out.fileHandleForReading.readabilityHandler = nil
-            onStatus(nil)
+            onLine(nil)
             queue.asyncAfter(deadline: .now() + 5) { [weak self] in self?.launch() }
         }
     }
@@ -57,7 +70,7 @@ public final class StatusStream: @unchecked Sendable {
         guard !data.isEmpty else { return }
         buffer.append(data)
         for line in Self.lines(from: &buffer) {
-            onStatus(Self.status(from: line))
+            onLine(line)
         }
     }
 
@@ -69,11 +82,5 @@ public final class StatusStream: @unchecked Sendable {
             buffer.removeSubrange(buffer.startIndex...newline)
         }
         return out
-    }
-
-    public static func status(from line: Data) -> RunStatus? {
-        guard let status = try? RunStatus.decode(line), status.schemaVersion == RunStatus.supportedSchemaVersion
-        else { return nil }
-        return status
     }
 }

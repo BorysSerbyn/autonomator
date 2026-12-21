@@ -17,9 +17,10 @@ final class RoutinesModel: ObservableObject {
     private var generation = 0
     private var turnOnChanges: [String: AnyCancellable] = [:]
 
-    init(cli: CLI, status: RunStatus?) {
+    init(cli: CLI, status: RunStatus?, rows: [HookView]?) {
         self.cli = cli
         self.status = status
+        if let rows { listed(rows) }
     }
 
     private func makeTurnOn(_ name: String) {
@@ -50,12 +51,7 @@ final class RoutinesModel: ObservableObject {
             words = Dictionary(list.map { ($0.name.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
         }
         switch r {
-        case .success(let list):
-            self.routines = list
-            loadError = nil
-            for routine in list where routine.can("turn-on") && turnOns[routine.name] == nil {
-                makeTurnOn(routine.name)
-            }
+        case .success(let list): listed(list)
         case .failure(let failure):
             loadError = failure.message
         }
@@ -69,9 +65,18 @@ final class RoutinesModel: ObservableObject {
         loaded = true
     }
 
-    func update(_ status: RunStatus?) {
-        let changed = self.status?.routines != status?.routines
+    private func listed(_ list: [HookView]) {
+        routines = list
+        loadError = nil
+        for routine in list where routine.can("turn-on") && turnOns[routine.name] == nil {
+            makeTurnOn(routine.name)
+        }
+    }
+
+    func update(_ status: RunStatus?, _ rows: [HookView]?) {
+        let changed = self.status?.nodes != status?.nodes
         self.status = status
+        if let rows, rows != routines { listed(rows) }
         if changed { load() }
     }
 }
@@ -181,7 +186,7 @@ struct RoutinesListView: View {
                     Text(subtitle)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                } else if let summary = model.status?.summary, RunStatus.responding(model.status) {
+                } else if let summary = model.status?.head?.summary, RunStatus.responding(model.status) {
                     Text(summary).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
