@@ -23,8 +23,9 @@ const failureNotificationsSetting = "runs.failure-notifications"
 type inbox struct {
 	kindless
 	links
-	told atomic.Pointer[archive.Archive[notifications.Notification]]
-	open atomic.Pointer[[]string]
+	told    atomic.Pointer[archive.Archive[notifications.Notification]]
+	open    atomic.Pointer[[]string]
+	unfiled atomic.Pointer[string]
 }
 
 type inboxSaved struct {
@@ -88,7 +89,22 @@ func (n *inbox) opened() []string {
 func (*inbox) Name() string               { return "inbox" }
 func (n *inbox) Below() []statustree.Node { return n.links.Below() }
 
-func (n *inbox) Problems() []problem.Problem { return waitingProblems(n.kept().Waiting()) }
+func (n *inbox) Problems() []problem.Problem {
+	out := waitingProblems(n.kept().Waiting())
+	if why := n.unfiled.Load(); why != nil {
+		out = append(out, problem.Problem{What: said.T("notifications can't be saved, so they're lost when the daemon stops: " + *why), Severity: problem.Error})
+	}
+	return out
+}
+
+func (n *inbox) filed(err error) {
+	if err == nil {
+		n.unfiled.Store(nil)
+		return
+	}
+	logf("a notification can't be saved: %v", err)
+	n.unfiled.Store(new(innermost(err)))
+}
 
 func (n *inbox) Shows(*statustree.Tree) runstatus.Status {
 	return runstatus.Status{PendingAcknowledgements: len(n.kept().Waiting())}
@@ -220,7 +236,8 @@ func (c *notified) apply(g *graph) error {
 	}
 	filed, err := in.notices().Append(c.Notification)
 	c.Notification = filed
-	return err
+	in.filed(err)
+	return nil
 }
 
 func (g *graph) acknowledge(ids []string, all bool, at time.Time) ([]notifications.Notification, error) {
