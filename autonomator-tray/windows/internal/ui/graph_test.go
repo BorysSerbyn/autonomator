@@ -190,30 +190,30 @@ func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) 
 	}
 }
 
-func TestPointingAtAKindInTheLegendFadesTheOthers(t *testing.T) {
+func TestPointingAtAGroupInTheLegendFadesTheOthers(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
 	meet, clock := s.node("Hook · meet"), s.node("Component · read the wakes")
 	was := []color.NRGBA{s.pixel(meet), s.pixel(clock)}
-	s.point(s.text("Hook"))
+	s.point(s.text("Automation"))
 	if s.pixel(meet) != was[0] || s.pixel(clock) == was[1] {
-		t.Fatal("pointing at Hook in the legend doesn't fade the components and only them")
+		t.Fatal("pointing at Automation in the legend doesn't fade the components and only them")
 	}
 }
 
-func TestPressingAKindInTheLegendHidesOrShowsIt(t *testing.T) {
+func TestPressingAGroupInTheLegendHidesOrShowsIt(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
 	kindless := s.text("Kindless")
 	for _, o := range s.shown() {
 		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "Kindless" && txt.Color != theme.Color(theme.ColorNameDisabled) {
-			t.Fatal("a hidden kind isn't greyed in the legend")
+			t.Fatal("a hidden group isn't greyed in the legend")
 		}
 	}
-	test.TapCanvas(s.w.Canvas(), s.text("Component"))
+	test.TapCanvas(s.w.Canvas(), s.text("Internal"))
 	test.TapCanvas(s.w.Canvas(), kindless)
-	test.TapCanvas(s.w.Canvas(), s.text("Component"))
-	want := []string{"--detail graph", "--detail graph --hide component", "--detail graph --hide component --show kindless", "--detail graph --show component --show kindless"}
+	test.TapCanvas(s.w.Canvas(), s.text("Internal"))
+	want := []string{"--detail graph", "--detail graph --hide internal", "--detail graph --hide internal --show kindless", "--detail graph --show internal --show kindless"}
 	if !slices.Equal(s.asked, want) {
-		t.Fatalf("pressing Component, Kindless and Component again asks for %q", s.asked)
+		t.Fatalf("pressing Internal, Kindless and Internal again asks for %q", s.asked)
 	}
 }
 

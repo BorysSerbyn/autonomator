@@ -33,9 +33,9 @@ func newStatusCmd() *cobra.Command {
 			"the verdict and a line for each " + edge.Noun + " and remote below; problems (the default), also every problem " +
 			"below, each once, with its fix; all, also every node below, each with its own verdict, problems and what below " +
 			"it stops it; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
-			"the route of each edge down from it), the drawing's size and a legend of the kinds in it. --hide and --show " +
-			"pick the kinds drawn, from a default that hides the app's own machinery: what a hidden node leads to hangs " +
-			"from what leads to it, and the legend still lists its kind, with its word for them. --local leaves out its " +
+			"the route of each edge down from it), the drawing's size and a legend of the groups in it. --hide and --show " +
+			"pick the groups drawn, from a default that hides the app's own machinery and the kindless: what a hidden node leads to hangs from what leads to it, and the legend still " +
+			"lists its group, with the word --hide and --show take for it. --local leaves out its " +
 			"remotes, as serve does: only this core's own tree. Past validUntil the " +
 			"daemon isn't responding; with all and graph there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
@@ -79,8 +79,8 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
 	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
 	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailProblems), "how much to show: line, problems, all or graph")
-	cmd.Flags().StringSliceVar(&hiding.Hide, "hide", nil, "with --detail graph, a kind not to draw, by its word in the legend (repeatable)")
-	cmd.Flags().StringSliceVar(&hiding.Show, "show", nil, "with --detail graph, a kind hidden by default to draw, by its word in the legend (repeatable)")
+	cmd.Flags().StringSliceVar(&hiding.Hide, "hide", nil, "with --detail graph, a group not to draw, by its word in the legend (repeatable)")
+	cmd.Flags().StringSliceVar(&hiding.Show, "show", nil, "with --detail graph, a group hidden by default to draw, by its word in the legend (repeatable)")
 	cmd.Flags().BoolVar(&local, "local", false, "only this core's own tree, not its remotes'")
 	hideFromTools(cmd, "watch")
 	keepFromMCP(cmd, "hide")

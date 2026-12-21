@@ -23,6 +23,11 @@ type Holder interface{ Held() bool }
 
 type Notifier interface{ Notifies() bool }
 
+type UserDefined interface {
+	Node
+	DefinedByAFile()
+}
+
 type Offerer interface{ Offers() any }
 
 type Combiner interface {

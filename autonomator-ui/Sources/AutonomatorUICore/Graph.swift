@@ -2,9 +2,9 @@ import CoreGraphics
 
 public typealias GraphNode = Components.Schemas.RunStatusNode
 public typealias GraphDrawing = Components.Schemas.RunStatusGraph
-public typealias GraphLegendKind = Components.Schemas.RunStatusLegendKind
+public typealias GraphLegendGroup = Components.Schemas.RunStatusLegendGroup
 
-public struct GraphKinds: Equatable, Sendable {
+public struct GraphGroups: Equatable, Sendable {
     private var shown: [String: Bool] = [:]
 
     public init() {}
@@ -13,9 +13,8 @@ public struct GraphKinds: Equatable, Sendable {
         ["--detail", "graph"] + shown.sorted { $0.key < $1.key }.flatMap { [$0.value ? "--show" : "--hide", $0.key] }
     }
 
-    public mutating func toggle(_ kind: GraphLegendKind) {
-        guard let word = kind.word else { return }
-        shown[word] = !(shown[word] ?? kind.shown)
+    public mutating func toggle(_ group: GraphLegendGroup) {
+        shown[group.word] = !(shown[group.word] ?? group.shown)
     }
 }
 

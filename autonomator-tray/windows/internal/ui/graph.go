@@ -65,22 +65,22 @@ func (g *Graph) Load() {
 
 func (g *Graph) asked() []string {
 	args := []string{"--detail", "graph"}
-	for _, kind := range slices.Sorted(maps.Keys(g.shown)) {
-		if g.shown[kind] {
-			args = append(args, "--show", kind)
+	for _, group := range slices.Sorted(maps.Keys(g.shown)) {
+		if g.shown[group] {
+			args = append(args, "--show", group)
 		} else {
-			args = append(args, "--hide", kind)
+			args = append(args, "--hide", group)
 		}
 	}
 	return args
 }
 
-func (g *Graph) toggle(kind contract.RunStatusLegendKind) {
-	shown, chosen := g.shown[kind.Word]
+func (g *Graph) toggle(group contract.RunStatusLegendGroup) {
+	shown, chosen := g.shown[group.Word]
 	if !chosen {
-		shown = kind.Shown
+		shown = group.Shown
 	}
-	g.shown[kind.Word] = !shown
+	g.shown[group.Word] = !shown
 	g.Left()
 	g.Load()
 }
@@ -106,7 +106,7 @@ func (g *Graph) refresh(s *contract.RunStatus) {
 	if s != nil {
 		rows := container.NewVBox()
 		for _, k := range s.Graph.Legend {
-			rows.Add(newLegendRow(k, g.view.pointKind, g.toggle))
+			rows.Add(newLegendRow(k, g.view.pointGroup, g.toggle))
 		}
 		g.legend.Objects = []fyne.CanvasObject{overlaid(padded(4, 4, 4, 8, rows))}
 	}
@@ -128,47 +128,40 @@ func overlaid(o fyne.CanvasObject) fyne.CanvasObject {
 
 type legendRow struct {
 	widget.BaseWidget
-	kind   contract.RunStatusLegendKind
-	point  func(*contract.RunStatusGraphKind)
-	toggle func(contract.RunStatusLegendKind)
+	group  contract.RunStatusLegendGroup
+	point  func(group string)
+	toggle func(contract.RunStatusLegendGroup)
 }
 
-func newLegendRow(kind contract.RunStatusLegendKind, point func(*contract.RunStatusGraphKind), toggle func(contract.RunStatusLegendKind)) *legendRow {
-	r := &legendRow{kind: kind, point: point, toggle: toggle}
+func newLegendRow(group contract.RunStatusLegendGroup, point func(group string), toggle func(contract.RunStatusLegendGroup)) *legendRow {
+	r := &legendRow{group: group, point: point, toggle: toggle}
 	r.ExtendBaseWidget(r)
 	return r
 }
 
 func (r *legendRow) CreateRenderer() fyne.WidgetRenderer {
-	icon, colour := graphIcon(r.kind.Icon), theme.Color(theme.ColorNameForeground)
-	if !r.kind.Shown {
+	icon, colour := graphIcon(r.group.Icon), theme.Color(theme.ColorNameForeground)
+	if !r.group.Shown {
 		icon, colour = theme.NewDisabledResource(icon), theme.Color(theme.ColorNameDisabled)
 	}
-	title := canvas.NewText(r.kind.Title, colour)
+	title := canvas.NewText(r.group.Title, colour)
 	title.TextSize = theme.CaptionTextSize()
 	return widget.NewSimpleRenderer(container.NewHBox(container.NewCenter(sized(16, widget.NewIcon(icon))), container.NewCenter(title)))
 }
 
 func (r *legendRow) Tapped(*fyne.PointEvent) {
-	if r.kind.Word != "" {
-		r.point(nil)
-		r.toggle(r.kind)
-	}
+	r.point("")
+	r.toggle(r.group)
 }
 
-func (r *legendRow) Cursor() desktop.Cursor {
-	if r.kind.Word != "" {
-		return desktop.PointerCursor
-	}
-	return desktop.DefaultCursor
-}
+func (r *legendRow) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
 func (r *legendRow) MouseIn(*desktop.MouseEvent) {
-	if r.kind.Shown {
-		r.point(&r.kind.RunStatusGraphKind)
+	if r.group.Shown {
+		r.point(r.group.Word)
 	}
 }
 
 func (r *legendRow) MouseMoved(*desktop.MouseEvent) {}
 
-func (r *legendRow) MouseOut() { r.point(nil) }
+func (r *legendRow) MouseOut() { r.point("") }

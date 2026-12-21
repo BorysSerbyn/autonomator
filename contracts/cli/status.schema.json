@@ -134,11 +134,11 @@
             "wrench",
             "circle"
           ],
-          "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
+          "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
         "title": {
           "type": "string",
-          "description": "Title names the kind (\"Routine\", \"Sign-in\")."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), or a legend's\ngroup (\"Automation\", \"External\")."
         },
         "x": {
           "type": "number",
@@ -154,6 +154,10 @@
         "summary": {
           "type": "string"
         },
+        "group": {
+          "type": "string",
+          "description": "Group is the Word of its legend's entry; absent for the head, which\nhas none."
+        },
         "opens": {
           "$ref": "#/$defs/RunStatusTarget",
           "description": "Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."
@@ -163,7 +167,7 @@
             "$ref": "#/$defs/RunStatusEdge"
           },
           "type": "array",
-          "description": "Edges are the lines down to the drawn nodes below it: one to each of\nBelow that's drawn, and for each that isn't (its kind hidden), one to\neach drawn node it leads to."
+          "description": "Edges are the lines down to the drawn nodes below it: one to each of\nBelow that's drawn, and for each that isn't (its group hidden), one to\neach drawn node it leads to."
         }
       },
       "additionalProperties": false,
@@ -378,10 +382,10 @@
         },
         "legend": {
           "items": {
-            "$ref": "#/$defs/RunStatusLegendKind"
+            "$ref": "#/$defs/RunStatusLegendGroup"
           },
           "type": "array",
-          "description": "Legend is each kind of node in the tree, once, in the order they first\nappear in Nodes, hidden ones included."
+          "description": "Legend is each group with a node in the tree below the head, once, in\nthe graph's order of groups, hidden ones included."
         }
       },
       "additionalProperties": false,
@@ -393,7 +397,7 @@
         "legend"
       ]
     },
-    "RunStatusLegendKind": {
+    "RunStatusLegendGroup": {
       "properties": {
         "icon": {
           "type": "string",
@@ -411,19 +415,19 @@
             "wrench",
             "circle"
           ],
-          "description": "Icon names the symbol the kind's nodes are drawn as; each frontend maps\nit, one to one, to a symbol of its own."
+          "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
         "title": {
           "type": "string",
-          "description": "Title names the kind (\"Routine\", \"Sign-in\")."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), or a legend's\ngroup (\"Automation\", \"External\")."
         },
         "word": {
           "type": "string",
-          "description": "Word names the kind as status takes it in --hide and --show; absent\nfor the head's own kind, which is always drawn."
+          "description": "Word names the group as status takes it in --hide and --show."
         },
         "shown": {
           "type": "boolean",
-          "description": "Shown is false while the kind is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them."
+          "description": "Shown is false while the group is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them."
         }
       },
       "additionalProperties": false,
@@ -431,6 +435,7 @@
       "required": [
         "icon",
         "title",
+        "word",
         "shown"
       ]
     },
@@ -482,13 +487,17 @@
           "type": "array",
           "description": "Below are the keys of the nodes directly below it."
         },
+        "userDefined": {
+          "type": "boolean",
+          "description": "UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."
+        },
         "target": {
           "$ref": "#/$defs/RunStatusTarget",
           "description": "Target is what choosing it shows."
         },
         "drawn": {
           "$ref": "#/$defs/RunStatusDrawn",
-          "description": "Drawn is where and how it's drawn, with detail graph; absent while its\nkind is hidden."
+          "description": "Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden."
         }
       },
       "additionalProperties": false,
@@ -924,7 +933,7 @@
         "$ref": "#/$defs/RunStatusNode"
       },
       "type": "array",
-      "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose kind isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies or Unmet."
+      "description": "Nodes are every node at and below the one asked about, with detail all\nor graph: each with its own verdict, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose group isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies, Unmet or UserDefined (a file on the remote defines them)."
     },
     "updated": {
       "$ref": "#/$defs/RunStatusUpdated",

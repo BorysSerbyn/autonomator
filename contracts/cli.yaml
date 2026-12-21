@@ -821,7 +821,7 @@ commands:
         usage: 'how much to show: line, problems, all or graph'
       - name: --hide
         type: stringSlice
-        usage: with --detail graph, a kind not to draw, by its word in the legend (repeatable)
+        usage: with --detail graph, a group not to draw, by its word in the legend (repeatable)
       - name: --json
         type: bool
         usage: machine-readable output
@@ -830,7 +830,7 @@ commands:
         usage: only this core's own tree, not its remotes'
       - name: --show
         type: stringSlice
-        usage: with --detail graph, a kind hidden by default to draw, by its word in the legend (repeatable)
+        usage: with --detail graph, a group hidden by default to draw, by its word in the legend (repeatable)
       - name: --watch
         type: bool
         usage: print it again, as one JSON line, each time it changes (until stopped)

@@ -77,7 +77,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "component", "--show", "kindless")
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "internal", "--show", "kindless")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {
 		t.Fatalf("status --detail graph: %+v", s)
@@ -106,17 +106,13 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 			}
 		}
 	}
-	icons := map[string]bool{}
+	var words []string
 	for _, k := range g.Legend {
-		if icons[k.Icon] {
-			t.Fatalf("the legend has %s twice: %+v", k.Icon, g.Legend)
-		}
-		icons[k.Icon] = true
+		words = append(words, k.Word)
 	}
-	for _, want := range []string{"home", "clock", "bolt", "wave"} {
-		if !icons[want] {
-			t.Fatalf("the legend lacks %s: %+v", want, g.Legend)
-		}
+	if strings.Join(words, " ") != "automation internal external kindless" || stream.Group != "external" || drawn["stream:app-events"].Drawn.Group != "internal" ||
+		drawn["stream:app-events"].Drawn.Icon != "wave" {
+		t.Fatalf("the legend's groups are %v, cal's is %q and app-events' %+v", words, stream.Group, drawn["stream:app-events"].Drawn)
 	}
 	one := cliJSON[runstatus.Status](t, cfg, "status", "stream:cal", "--detail", "graph")
 	if len(one.Nodes) != 1 || one.Nodes[0].Drawn.X != one.Graph.IconSize/2 || one.Graph.Width != one.Graph.IconSize {
@@ -132,21 +128,19 @@ func TestTheGraphHidesTheAppsOwnWorkUnlessAsked(t *testing.T) {
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
 	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph")
-	legend := map[string]runstatus.LegendKind{}
+	legend := map[string]runstatus.LegendGroup{}
 	for _, k := range s.Graph.Legend {
-		legend[k.Title] = k
+		legend[k.Word] = k
 	}
-	for _, n := range s.Nodes {
-		if n.Drawn != nil && !legend[n.Drawn.Title].Shown {
-			t.Fatalf("%s is drawn, though the legend says its kind is hidden", n.Key)
+	for _, n := range s.Nodes[1:] {
+		if n.Drawn != nil && !legend[n.Drawn.Group].Shown {
+			t.Fatalf("%s is drawn, though the legend says its group is hidden", n.Key)
 		}
 	}
-	component, permission, head := legend["Component"], legend["Permission"], legend["Autonomator"]
-	if component.Word != "component" || component.Shown || legend["Sensor"].Word != "" || permission.Word != "permission" || !permission.Shown ||
-		head.Word != "" || !head.Shown {
+	if internal, external := legend["internal"], legend["external"]; internal.Title != "Internal" || internal.Shown || external.Title != "External" || !external.Shown {
 		t.Fatalf("the legend: %+v", s.Graph.Legend)
 	}
-	cliFails(t, cfg, "isn't a kind", "status", "--detail", "graph", "--hide", "core")
-	cliFails(t, cfg, "both hidden and shown", "status", "--detail", "graph", "--hide", "stream", "--show", "stream")
-	cliFails(t, cfg, "--detail graph", "status", "--hide", "stream")
+	cliFails(t, cfg, "isn't a group", "status", "--detail", "graph", "--hide", "component")
+	cliFails(t, cfg, "both hidden and shown", "status", "--detail", "graph", "--hide", "external", "--show", "external")
+	cliFails(t, cfg, "--detail graph", "status", "--hide", "external")
 }

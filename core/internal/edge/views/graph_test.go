@@ -12,7 +12,7 @@ import (
 
 func TestANodeOfAKeyTheEdgeDoesntKnowIsKindlessAndHidden(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"backend", "widget:w"}}, {Key: "backend"}, {Key: "widget:w"}}}, runstatus.DetailGraph, views.Hiding{})
-	if s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil || len(s.Graph.Legend) != 2 || s.Graph.Legend[1].Word != "kindless" || s.Graph.Legend[1].Shown {
+	if s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Word != "kindless" || s.Graph.Legend[0].Shown {
 		t.Fatalf("kindless nodes are drawn as %+v and %+v, in the legend %+v", s.Nodes[1].Drawn, s.Nodes[2].Drawn, s.Graph.Legend)
 	}
 	shown := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"backend"}}, {Key: "backend"}}}, runstatus.DetailGraph, views.Hiding{Show: []string{"kindless"}})
@@ -80,13 +80,57 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	}
 }
 
-func TestTheHeadsKindIsNeverHidden(t *testing.T) {
+func TestTheLegendIsFiveGroupsWhileEachNodeKeepsItsKindsIcon(t *testing.T) {
+	below := []struct {
+		key, group, icon string
+		userDefined      bool
+	}{
+		{"automation:a", "automation", "clock", true},
+		{"sensor:s", "internal", "gear", false},
+		{"tool:notify_me", "internal", "wrench", false},
+		{"stream:pings", "internal", "wave", false},
+		{"stream:cal", "external", "wave", true},
+		{"plugin:p", "external", "plug", false},
+		{"sign-in:g", "external", "key", false},
+		{"permission:x", "external", "lock", false},
+		{"app:mail", "external", "window", true},
+		{"remote:r", "remote", "server", false},
+		{"backend", "kindless", "circle", false},
+	}
+	status := func() *runstatus.Status {
+		s := &runstatus.Status{Nodes: []runstatus.Node{{Key: "core"}}}
+		for _, b := range below {
+			s.Nodes[0].Below = append(s.Nodes[0].Below, b.key)
+			s.Nodes = append(s.Nodes, runstatus.Node{Key: b.key, UserDefined: b.userDefined})
+		}
+		return s
+	}
+	s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{})
+	var legend []string
+	for _, g := range s.Graph.Legend {
+		legend = append(legend, fmt.Sprintf("%s %s %s %t", g.Word, g.Title, g.Icon, g.Shown))
+	}
+	if got := strings.Join(legend, ", "); got != "automation Automation bolt true, internal Internal gear false, external External plug true, remote Remote server true, kindless Kindless circle false" {
+		t.Fatalf("the legend is %s", got)
+	}
+	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{"internal", "kindless"}})
+	for i, b := range below {
+		if d := s.Nodes[i+1].Drawn; d == nil || d.Group != b.group || d.Icon != b.icon {
+			t.Fatalf("%s is drawn as %+v, not a %s in %s", b.key, d, b.icon, b.group)
+		}
+	}
+	if head := s.Nodes[0].Drawn; head.Icon != "home" || head.Group != "" {
+		t.Fatalf("the head is drawn as %+v", head)
+	}
+}
+
+func TestTheHeadIsNeverHiddenAndHasNoLegendEntry(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "plugin:a", Below: []string{"plugin:b"}},
 		{Key: "plugin:b"},
-	}}, runstatus.DetailGraph, views.Hiding{Hide: []string{"plugin"}})
-	if s.Nodes[1].Drawn == nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Word != "" || !s.Graph.Legend[0].Shown {
-		t.Fatalf("hiding the head's kind draws %+v with the legend %+v", s.Nodes[1].Drawn, s.Graph.Legend)
+	}}, runstatus.DetailGraph, views.Hiding{Hide: []string{"external"}})
+	if s.Nodes[0].Drawn == nil || s.Nodes[1].Drawn != nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Shown {
+		t.Fatalf("hiding the head's group draws %+v and %+v with the legend %+v", s.Nodes[0].Drawn, s.Nodes[1].Drawn, s.Graph.Legend)
 	}
 }
 
@@ -157,10 +201,10 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 		}
 	}
 
-	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Hide: []string{"routine"}})
-	for _, n := range s.Nodes {
-		if (n.Drawn != nil) == (n.Target.Section == "routines") {
-			t.Fatalf("with routines hidden, %s is drawn: %v", n.Key, n.Drawn != nil)
+	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Hide: []string{"automation"}})
+	for _, n := range s.Nodes[1:] {
+		if (n.Drawn != nil) == strings.HasPrefix(n.Key, "automation:") {
+			t.Fatalf("with automations hidden, %s is drawn: %v", n.Key, n.Drawn != nil)
 		}
 	}
 	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Hide: []string{"remote"}})

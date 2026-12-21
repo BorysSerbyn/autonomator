@@ -7,7 +7,7 @@ final class GraphModel: ObservableObject {
     @Published private(set) var status: RunStatus?
     @Published private(set) var read = false
     @Published var viewport: GraphViewport?
-    @Published var kinds = GraphKinds()
+    @Published var groups = GraphGroups()
     private let cli: CLI
 
     init(cli: CLI) {
@@ -18,7 +18,7 @@ final class GraphModel: ObservableObject {
     var nodes: [GraphNode] { status?.nodes?.filter { $0.drawn != nil } ?? [] }
 
     func follow() async {
-        let asked = kinds
+        let asked = groups
         let stream = StatusStream(cli: cli, arguments: asked.arguments) { [weak self] status in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.followed(status, asked: asked) }
@@ -29,8 +29,8 @@ final class GraphModel: ObservableObject {
         stream.stop()
     }
 
-    private func followed(_ status: RunStatus?, asked: GraphKinds) {
-        guard asked == kinds else { return }
+    private func followed(_ status: RunStatus?, asked: GraphGroups) {
+        guard asked == groups else { return }
         read = true
         self.status = status
     }
@@ -59,7 +59,7 @@ struct GraphView: View {
 
     @State private var area = CGSize.zero
     @State private var hovered: String?
-    @State private var hoveredKind: String?
+    @State private var hoveredGroup: String?
     @State private var dragFrom: GraphViewport?
     @State private var pinchFrom: GraphViewport?
 
@@ -77,7 +77,7 @@ struct GraphView: View {
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 520, minHeight: 320)
-        .task(id: model.kinds) { await model.follow() }
+        .task(id: model.groups) { await model.follow() }
     }
 
     private var header: some View {
@@ -166,7 +166,7 @@ struct GraphView: View {
 
     private func dimmed(_ node: GraphNode, near: Set<String>?) -> Bool {
         if let near { return !near.contains(node.key) }
-        if let hoveredKind { return node.drawn?.title != hoveredKind }
+        if let hoveredGroup { return node.drawn?.group != hoveredGroup }
         return false
     }
 
@@ -181,7 +181,7 @@ struct GraphView: View {
     }
 
     private func drawEdges(of nodes: [GraphNode], in context: inout GraphicsContext, _ viewport: GraphViewport) {
-        let quiet = hovered != nil || hoveredKind != nil
+        let quiet = hovered != nil || hoveredGroup != nil
         for lit in [false, true] {
             for node in nodes {
                 for edge in node.drawn?.edges ?? [] where (hovered == node.key || hovered == edge.to) == lit {
@@ -244,20 +244,16 @@ struct GraphView: View {
 
     private func legend(_ drawing: GraphDrawing) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            ForEach(drawing.legend, id: \.title) { kind in
-                if kind.word == nil {
-                    legendEntry(kind)
-                } else {
-                    Button {
-                        hoveredKind = nil
-                        model.kinds.toggle(kind)
-                    } label: {
-                        legendEntry(kind)
-                    }
-                    .buttonStyle(.plain)
-                    .help(kind.shown ? "Click to hide" : "Click to show")
-                    .accessibilityValue(kind.shown ? "Shown" : "Hidden")
+            ForEach(drawing.legend, id: \.word) { group in
+                Button {
+                    hoveredGroup = nil
+                    model.groups.toggle(group)
+                } label: {
+                    legendEntry(group)
                 }
+                .buttonStyle(.plain)
+                .help(group.shown ? "Click to hide" : "Click to show")
+                .accessibilityValue(group.shown ? "Shown" : "Hidden")
             }
         }
         .padding(10)
@@ -265,21 +261,21 @@ struct GraphView: View {
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
     }
 
-    private func legendEntry(_ kind: GraphLegendKind) -> some View {
+    private func legendEntry(_ group: GraphLegendGroup) -> some View {
         Label {
-            Text(kind.title)
+            Text(group.title)
         } icon: {
-            Image(systemName: iconSymbol(kind.icon.rawValue)).foregroundStyle(.secondary).frame(width: 18)
+            Image(systemName: iconSymbol(group.icon.rawValue)).foregroundStyle(.secondary).frame(width: 18)
         }
         .font(.callout)
-        .foregroundStyle(hoveredKind == kind.title ? Color.accentColor : Color.primary)
-        .opacity(kind.shown ? 1 : 0.35)
+        .foregroundStyle(hoveredGroup == group.word ? Color.accentColor : Color.primary)
+        .opacity(group.shown ? 1 : 0.35)
         .contentShape(Rectangle())
         .onHover { inside in
-            if inside, kind.shown {
-                hoveredKind = kind.title
-            } else if hoveredKind == kind.title {
-                hoveredKind = nil
+            if inside, group.shown {
+                hoveredGroup = group.word
+            } else if hoveredGroup == group.word {
+                hoveredGroup = nil
             }
         }
     }

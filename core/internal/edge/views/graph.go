@@ -21,67 +21,74 @@ const (
 	curveStep    = 12.0
 )
 
-type graphKindOf struct {
+type nodeKind struct {
 	runstatus.GraphKind
-	hidden bool
+	group legendGroup
 }
 
-var graphKinds = map[string]graphKindOf{
-	automationPrefix: {GraphKind: runstatus.GraphKind{Title: edge.Title, Icon: edge.IconClock}},
-	"stream":         {GraphKind: runstatus.GraphKind{Title: "Stream", Icon: edge.IconWave}},
-	componentWord:    {GraphKind: runstatus.GraphKind{Title: "Component", Icon: edge.IconGear}, hidden: true},
-	"sign-in":        {GraphKind: runstatus.GraphKind{Title: "Sign-in", Icon: edge.IconKey}},
-	"plugin":         {GraphKind: runstatus.GraphKind{Title: "Plugin", Icon: edge.IconPlug}},
-	"permission":     {GraphKind: runstatus.GraphKind{Title: "Permission", Icon: edge.IconLock}},
-	"tool":           {GraphKind: runstatus.GraphKind{Title: "Tool", Icon: edge.IconWrench}},
-	"app":            {GraphKind: runstatus.GraphKind{Title: "App", Icon: edge.IconWindow}},
-	remotePrefix:     {GraphKind: runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}},
-	kindlessWord:     {GraphKind: runstatus.GraphKind{Title: "Kindless", Icon: edge.IconCircle}, hidden: true},
+var component = nodeKind{runstatus.GraphKind{Title: "Component", Icon: edge.IconGear}, internalGroup}
+
+var nodeKinds = map[string]nodeKind{
+	automationPrefix: {runstatus.GraphKind{Title: edge.Title, Icon: edge.IconClock}, automationGroup},
+	"sensor":         component,
+	"controller":     component,
+	"actuator":       component,
+	"reporter":       component,
+	"stream":         {runstatus.GraphKind{Title: "Stream", Icon: edge.IconWave}, internalGroup},
+	"tool":           {runstatus.GraphKind{Title: "Tool", Icon: edge.IconWrench}, internalGroup},
+	"sign-in":        {runstatus.GraphKind{Title: "Sign-in", Icon: edge.IconKey}, externalGroup},
+	"plugin":         {runstatus.GraphKind{Title: "Plugin", Icon: edge.IconPlug}, externalGroup},
+	"permission":     {runstatus.GraphKind{Title: "Permission", Icon: edge.IconLock}, externalGroup},
+	"app":            {runstatus.GraphKind{Title: "App", Icon: edge.IconWindow}, externalGroup},
+	remotePrefix:     {runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}, remoteGroup},
 }
+
+var kindless = nodeKind{runstatus.GraphKind{Title: "Kindless", Icon: edge.IconCircle}, kindlessGroup}
 
 const (
 	headKey          = "core"
 	automationPrefix = "automation"
 	remotePrefix     = "remote"
-	kindlessWord     = "kindless"
-	componentWord    = "component"
 )
 
-var componentPrefixes = []string{"sensor", "controller", "actuator", "reporter"}
-
-func legendWord(key string) string {
+func kindOf(key string) nodeKind {
 	prefix, _, ok := strings.Cut(key, ":")
-	_, known := graphKinds[prefix]
-	switch {
-	case !ok:
-	case slices.Contains(componentPrefixes, prefix):
-		return componentWord
-	case known:
-		return prefix
+	if k, known := nodeKinds[prefix]; ok && known {
+		return k
 	}
-	return kindlessWord
+	return kindless
 }
 
-func graphKind(n runstatus.Node) runstatus.LegendKind {
-	word := legendWord(n.Key)
-	switch {
-	case n.Key == headKey:
-		return runstatus.LegendKind{GraphKind: runstatus.GraphKind{Title: product.Name, Icon: edge.IconHome}}
-	case word == automationPrefix:
-		if w, ok := shownWords[n.Target.Section]; ok {
-			return runstatus.LegendKind{GraphKind: runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}, Word: w.Noun}
+func isOfKind(key, prefix string) bool { return strings.HasPrefix(key, prefix+":") }
+
+func drawnKind(n runstatus.Node) runstatus.GraphKind {
+	if n.Key == headKey {
+		return runstatus.GraphKind{Title: product.Name, Icon: edge.IconHome}
+	}
+	if w, ok := shownWords[n.Target.Section]; ok && isOfKind(n.Key, automationPrefix) {
+		return runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}
+	}
+	return kindOf(n.Key).GraphKind
+}
+
+func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
+	groups := map[string]legendGroup{}
+	for _, n := range nodes[1:] {
+		groups[n.Key] = kindOf(n.Key).group
+		if n.UserDefined && groups[n.Key].word == internalGroup.word {
+			groups[n.Key] = externalGroup
 		}
 	}
-	return runstatus.LegendKind{GraphKind: graphKinds[word].GraphKind, Word: word}
+	return groups
 }
 
 func nodeSummary(s *runstatus.Status, n runstatus.Node) string {
-	switch legendWord(n.Key) {
-	case automationPrefix:
+	switch {
+	case isOfKind(n.Key, automationPrefix):
 		if i := slices.IndexFunc(s.Entries, func(e runstatus.Entry) bool { return e.Name == n.Name }); i >= 0 {
 			return s.Entries[i].Summary
 		}
-	case remotePrefix:
+	case isOfKind(n.Key, remotePrefix):
 		if i := slices.IndexFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name }); i >= 0 {
 			return s.Remotes[i].Text
 		}
@@ -321,21 +328,23 @@ func draw(s *runstatus.Status, h Hiding) {
 	if len(s.Nodes) == 0 {
 		return
 	}
-	s.Nodes = withRemoteAutomations(s, h)
-	legend, hidden := legendOf(s.Nodes, h)
-	showsHidden(&s.Nodes[0], s.Nodes[1:], hidden)
+	s.Nodes = withRemoteAutomations(s, h.hidden(groupsBelowHead(s.Nodes)))
+	groups := groupsBelowHead(s.Nodes)
+	hidden := h.hidden(groups)
+	showsHidden(&s.Nodes[0], s.Nodes, hidden)
 	below := drawnBelow(s.Nodes, hidden)
 	d := laidOut(s.Nodes, below)
-	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: legend}
+	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: h.legend(groups)}
 	for i, n := range s.Nodes {
 		if !hidden[n.Key] {
 			s.Nodes[i].Drawn = drawnNode(s, n, d, below[n.Key])
+			s.Nodes[i].Drawn.Group = groups[n.Key].word
 		}
 	}
 }
 
 func drawnNode(s *runstatus.Status, n runstatus.Node, d drawing, below []string) *runstatus.Drawn {
-	kind := graphKind(n).GraphKind
+	kind := drawnKind(n)
 	drawn := &runstatus.Drawn{GraphKind: kind, X: d.at[n.Key].X, Y: d.at[n.Key].Y, Label: kind.Title, Summary: nodeSummary(s, n), Opens: nodeOpens(n)}
 	if n.Name != "" {
 		drawn.Label += " · " + n.Name

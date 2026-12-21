@@ -44,28 +44,26 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 &&
     }
 }
 
-@Test func pressingAKindInTheLegendTurnsItFromWhatItShowsAndAsksForThat() throws {
-    func kind(_ json: String) throws -> GraphLegendKind {
-        try JSONDecoder().decode(GraphLegendKind.self, from: Data(json.utf8))
+@Test func pressingAGroupInTheLegendTurnsItFromWhatItShowsAndAsksForThat() throws {
+    func group(_ json: String) throws -> GraphLegendGroup {
+        try JSONDecoder().decode(GraphLegendGroup.self, from: Data(json.utf8))
     }
-    let kindless = try kind(#"{"icon":"circle","title":"Kindless","word":"kindless","shown":true}"#)
-    let component = try kind(#"{"icon":"gear","title":"Component","word":"component","shown":false}"#)
-    let app = try kind(#"{"icon":"home","title":"Autonomator","shown":true}"#)
-    var kinds = GraphKinds()
-    #expect(kinds.arguments == ["--detail", "graph"])
-    kinds.toggle(kindless)
-    kinds.toggle(component)
-    kinds.toggle(app)
-    #expect(kinds.arguments == ["--detail", "graph", "--show", "component", "--hide", "kindless"])
-    kinds.toggle(kindless)
-    #expect(kinds.arguments == ["--detail", "graph", "--show", "component", "--show", "kindless"])
+    let kindless = try group(#"{"icon":"circle","title":"Kindless","word":"kindless","shown":true}"#)
+    let internalGroup = try group(#"{"icon":"gear","title":"Internal","word":"internal","shown":false}"#)
+    var groups = GraphGroups()
+    #expect(groups.arguments == ["--detail", "graph"])
+    groups.toggle(kindless)
+    groups.toggle(internalGroup)
+    #expect(groups.arguments == ["--detail", "graph", "--show", "internal", "--hide", "kindless"])
+    groups.toggle(kindless)
+    #expect(groups.arguments == ["--detail", "graph", "--show", "internal", "--show", "kindless"])
 }
 
-@Test func aNodeOfNoKindIsReadAndDrawnUnderTheKindlessEntry() throws {
+@Test func aNodeOfNoKindIsReadAndDrawnInTheKindlessGroup() throws {
     let node = try JSONDecoder().decode(
         GraphNode.self,
         from: Data(
-            #"{"key":"backend","name":"backend","health":"ok","target":{"action":"show-app"},"drawn":{"icon":"circle","title":"Kindless","x":1,"y":2,"label":"Kindless · backend","summary":"All good"}}"#
+            #"{"key":"backend","name":"backend","health":"ok","target":{"action":"show-app"},"drawn":{"icon":"circle","title":"Kindless","x":1,"y":2,"label":"Kindless · backend","summary":"All good","group":"kindless"}}"#
                 .utf8))
-    #expect(node.key == "backend" && node.drawn?.label == "Kindless · backend")
+    #expect(node.key == "backend" && node.drawn?.label == "Kindless · backend" && node.drawn?.group == "kindless")
 }

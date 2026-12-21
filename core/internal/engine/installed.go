@@ -13,7 +13,7 @@ import (
 )
 
 type UserDefined interface {
-	statustree.Node
+	statustree.UserDefined
 	installed() *Installed
 }
 
@@ -26,6 +26,7 @@ type Installed struct {
 
 func (in *Installed) Name() string          { return in.name }
 func (in *Installed) installed() *Installed { return in }
+func (*Installed) DefinedByAFile()          {}
 
 func (in *Installed) joined(g *graph) { in.g = g }
 

@@ -12,8 +12,8 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - **A node says its kind.** `statustree.Node` answers `Kind()`, and its key is worked out from its kind and name. No new types and no type checks.
 - **A `graph` detail.** `status --detail graph` is `all` with the drawing added by the edge as the status is printed, so the daemon and the reactors don't change, and `line`, `problems` and `all` print as they did, with no layout run.
   - Each node's `drawn`: its kind's icon and title, its place, a label and a summary for the overlay, and each edge down from it with its route.
-  - The status's `graph`: the drawing's size, the icon size and a legend of the kinds present.
-- **Kinds can be hidden.** `--hide <kind>` and `--show <kind>` pick the kinds drawn, changes to the edge's default, which hides gatherers and status reactors (the app's own machinery, most of the first ring). A hidden node isn't laid out; what it leads to hangs from what leads to it. The legend lists every kind present, hidden ones included, each with its word for the flags and whether it's shown.
+  - The status's `graph`: the drawing's size, the icon size and a legend of the groups present (see the legend, below).
+- **Groups can be hidden.** `--hide <group>` and `--show <group>` pick the groups drawn, changes to the edge's default, which hides Internal and Kindless (the app's own machinery, most of the first ring). A hidden node isn't laid out; what it leads to hangs from what leads to it. The legend lists every group present, hidden ones included, each with its word for the flags and whether it's shown.
 - **One table in the edge** gives each kind its title and icon, as `shownWords` does for routines and hooks (an automation is drawn as its section: a routine or a hook).
 - **The layout is layered**, computed once in the edge by `github.com/nulab/autog` (MIT, pure Go, no dependencies beyond its tests'). Its layers are drawn as rings: the head at the centre, each layer a ring around it. Positions are points at zoom 1, from 0,0, which each frontend scales for zoom and pan.
 - `make contracts` regenerates the contract, and from it the Go types and the Swift clients.
@@ -25,7 +25,7 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - Pointing at a node highlights its edges and shows the overlay (its label and summary).
 - Clicking a node opens its target when the target is one the frontend can open; otherwise the click does nothing.
 - It has a legend, + and − buttons, scroll-wheel zoom and drag to pan.
-- Clicking a kind in the legend hides it, or brings it back, by following again with a `--hide` or `--show` for each kind clicked; the choice is kept while the graph is open, as its zoom is, and a newly opened graph starts from the core's default.
+- Clicking a group in the legend hides it, or brings it back, by following again with a `--hide` or `--show` for each group clicked; the choice is kept while the graph is open, as its zoom is, and a newly opened graph starts from the core's default.
 - SwiftUI: `Canvas` for the edges, views for the nodes, `onContinuousHover`, scroll and magnify for zoom. Icons are SF Symbols, mapped one to one from the core's icon names. No package.
 - Fyne: one custom widget that zooms on scroll, pans on drag, highlights on hover and opens on tap, built from `canvas.Line` and the icons. Icons Fyne's theme lacks get SVGs beside `ui/icons.go`.
 - Rejected: Grape (SwiftUI), which lays out its own force-directed graph and would fight the core's positions; fyne-x's `diagramwidget`, which is experimental, lets nodes be dragged and has no zoom.
@@ -34,13 +34,21 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - The app stays the centre; each remote is a sub-centre with its routines and hooks on a circle around it, one layer and no other kinds, to keep the drawing quiet.
 - **No protocol change, nothing new in the daemon.** The status's `routines` already list every remote's automations with their remote, qualified names, verdicts and targets; the edge adds them as nodes below their remote at `--detail graph`, keyed `automation:<remote>:<name>`. A remote that's down, or runs nothing, is its node alone; hiding remotes hides what they run too.
 - **The layout**: each remote and its automations stay out of autog's; the turn is the app's widest row followed by each remote's wedge, as wide as its circle; the remotes sit on a ring a layer past the first, each with its automations around it, the place facing the app left empty for the spoke.
-- The legend, pointing, clicking and the health dots work as for the app's own: a remote's routine hides with Routine, and opens on its remote.
+- The legend, pointing, clicking and the health dots work as for the app's own: a remote's routine hides with Automation, and opens on its remote.
 - The frontends draw it as given; the windows app's test drawing has a remote in it.
+
+## The legend: five groups (decided)
+- **Five entries, in this order**, each one word for `--hide` and `--show`: Automation (routines, hooks, an automation of neither; a bolt), Internal (the app's components, its built-in streams, its tools; a gear; hidden by default), External (plugins, permissions, sign-ins, apps, installed streams; a plug), Remote (a server) and Kindless (a circle; hidden by default). Titles name the group alone.
+- **Nodes keep their kind's icon and title**: a routine is still a clock, a sign-in a key; each kind names its group in the edge's table of kinds, and each drawn node carries its group's word, which the desktop apps light by when I point at an entry.
+- **The head has no entry**, and is never hidden.
+- **A built-in stream is Internal, an installed one External**: the status's nodes say `userDefined`, true for one a file of mine defines, and the edge moves an Internal kind's user-defined node to External.
+- **The old words are refused**, as any word that names no group; the relay, whose page keeps them in its address, asks again without them and sends the page to itself with only the words the legend has.
+- See "the graph's legend is five groups" in [[Spec/Technical Decisions|Technical Decisions]].
 
 ## The relay (decided)
 - **Asked of each core over serve**: `status` is served read-only, and the relay asks it for `detail: graph` with the page's `hide` and `show`, always `--local` (the core's own tree); the core's edge lays it out, the relay draws it. No new protocol: an older core refuses it, and the page says so.
 - **A page per core**, `/cores/<name>/graph`, opened by a graph button beside the core's name; asked again on each live swap, so it follows the core.
-- **Made for a phone**: the drawing fills the screen, pinch, drag, double tap and + − move it; a tap picks the nearest node and shows a card (Open when the relay has a page for it); the legend is a row of chips along the bottom that hides and shows kinds through the page's address. Icons are an SVG sprite named as the core names them, a name it has no picture for drawn as a circle, as a kindless node is.
+- **Made for a phone**: the drawing fills the screen, pinch, drag, double tap and + − move it; a tap picks the nearest node and shows a card (Open when the relay has a page for it); the legend is a row of chips along the bottom that hides and shows groups through the page's address. Icons are an SVG sprite named as the core names them, a name it has no picture for drawn as a circle, as a kindless node is.
 - On `main` directly, as a simple change; see "the relay asks a core for its graph as `status`" and "on a phone the graph is a map" in [[Spec/Technical Decisions|Technical Decisions]].
 
 ## Phases
