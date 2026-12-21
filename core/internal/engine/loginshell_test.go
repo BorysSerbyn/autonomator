@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -28,10 +29,14 @@ func TestTheDaemonUsesTheLoginShellsPATHAndKeepsItForCommands(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	waitUntil(t, "the login shell's PATH kept for commands", func() bool {
-		b, _ := os.ReadFile(a.Layout.LoginPath())
-		return string(b) == dir
-	})
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if b, _ := os.ReadFile(a.Layout.LoginPath()); string(b) == dir {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the login shell's PATH was never kept for commands")
+		}
+	}
 	if !strings.Contains(os.Getenv("PATH"), dir) {
 		t.Fatalf("the daemon's PATH lacks the login shell's: %s", os.Getenv("PATH"))
 	}
