@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -24,7 +25,10 @@ type judging struct {
 	changed chan struct{}
 }
 
-type judged struct{ problems, all *runstatus.Status }
+type judged struct {
+	problems, all         *runstatus.Status
+	problemsBody, allBody []byte
+}
 
 func (j judged) of(d runstatus.Detail) *runstatus.Status {
 	if d == runstatus.DetailAll {
@@ -36,7 +40,8 @@ func (j judged) of(d runstatus.Detail) *runstatus.Status {
 func (j judged) next(s *runstatus.Status, now, until time.Time) judged {
 	problems := *s
 	problems.Nodes = nil
-	j.problems, j.all = next(j.problems, &problems, now, until), next(j.all, s, now, until)
+	j.problems, j.problemsBody = next(j.problems, j.problemsBody, &problems, now, until)
+	j.all, j.allBody = next(j.all, j.allBody, s, now, until)
 	j.all.ValidUntil = nil
 	return j
 }
@@ -100,7 +105,7 @@ func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status,
 	if err != nil {
 		return nil, err
 	}
-	s = next(was, s, now, validUntilAfter(j.kept(false).problems, now))
+	s, _ = next(was, bodyOf(was), s, now, validUntilAfter(j.kept(false).problems, now))
 	if v.Detail.Nodes() {
 		s.ValidUntil = nil
 	}
@@ -116,17 +121,24 @@ func (j *judging) kept(own bool) judged {
 	return j.latest
 }
 
-func next(was, s *runstatus.Status, now, validUntil time.Time) *runstatus.Status {
-	if was == nil {
-		was = &runstatus.Status{}
-	}
-	s.UpdatedAt, s.ValidUntil = was.UpdatedAt, was.ValidUntil
-	before, _ := json.Marshal(was)
-	if after, _ := json.Marshal(s); string(before) != string(after) {
-		s.UpdatedAt = now
+func next(was *runstatus.Status, wasBody []byte, s *runstatus.Status, now, validUntil time.Time) (*runstatus.Status, []byte) {
+	body := bodyOf(s)
+	s.UpdatedAt = now
+	if was != nil && bytes.Equal(body, wasBody) {
+		s.UpdatedAt = was.UpdatedAt
 	}
 	s.ValidUntil = &validUntil
-	return s
+	return s, body
+}
+
+func bodyOf(s *runstatus.Status) []byte {
+	if s == nil {
+		return nil
+	}
+	c := *s
+	c.UpdatedAt, c.ValidUntil = time.Time{}, nil
+	b, _ := json.Marshal(c)
+	return b
 }
 
 func validUntilAfter(latest *runstatus.Status, now time.Time) time.Time {
