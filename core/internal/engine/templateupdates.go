@@ -281,7 +281,7 @@ func matchInstalls(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 	if err != nil {
 		return nil, err
 	}
-	onDisk := &App{Layout: a.Layout, Plugins: a.Plugins, builtin: a.builtin, files: files.New()}
+	onDisk := &App{Layout: a.Layout, Plugins: a.Plugins, builtin: a.builtin, ownTools: a.ownTools, files: files.New()}
 	f, matched, err := onDisk.installRecords(list)
 	if err != nil || len(matched) == 0 {
 		return nil, err

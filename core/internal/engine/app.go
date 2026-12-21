@@ -21,17 +21,18 @@ import (
 )
 
 type App struct {
-	Layout  Layout
-	Plugins *plugins.Set
-	builtin []pluginapi.Plugin
-	files   *files.Cache
-	graph   *graph
+	Layout   Layout
+	Plugins  *plugins.Set
+	builtin  []pluginapi.Plugin
+	ownTools ownTools
+	files    *files.Cache
+	graph    *graph
 }
 
 func Load(path string, list []pluginapi.Plugin, store secrets.Store) (*App, error) {
 	layout := LayoutOf(path)
 	set := plugins.New(list, store, path, layout.Plugins(), layout.Locks())
-	a := &App{Layout: layout, Plugins: set, builtin: list, files: files.New()}
+	a := &App{Layout: layout, Plugins: set, builtin: list, ownTools: ownTools{notifyMe}, files: files.New()}
 	for _, f := range onLoad {
 		f(a)
 	}

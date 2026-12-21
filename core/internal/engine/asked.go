@@ -323,7 +323,7 @@ type toolsAct struct{ Servers, Tools []string }
 
 func (x *toolsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	d.readPlugins(ctx, x.Servers)
-	return matchTools(x.Servers, x.Tools, d.live.offeredBy(x.Servers)), nil
+	return matchTools(d.live.app.ownTools, x.Servers, x.Tools, d.live.offeredBy(x.Servers)), nil
 }
 
 func askTools(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error) {
