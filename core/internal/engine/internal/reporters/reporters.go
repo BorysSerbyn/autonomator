@@ -9,11 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-type verdict struct {
-	health   runstatus.Health
-	problems []string
-}
-
 type Notice struct {
 	notifications.Notification
 	Problem, Recovered string
@@ -27,11 +22,11 @@ func Told(heard *runstatus.Status, toldRed []string) []Notice {
 			continue
 		}
 		seen[n.Key] = true
-		why, unseen := red(n, heard)
+		why := red(n, heard)
 		switch told := slices.Contains(toldRed, n.Key); {
 		case why != nil && !told:
 			out = append(out, turnedRed(n, why, heard))
-		case why == nil && told && !unseen && n.Health == runstatus.HealthOK:
+		case told && len(n.Problems) == 0 && n.Health != runstatus.HealthNone:
 			out = append(out, recovered(n, heard))
 		}
 	}
@@ -42,9 +37,9 @@ func Logged(was, is *runstatus.Status) []string {
 	if was == nil {
 		return nil
 	}
-	before := map[string]verdict{}
+	before := map[string]runstatus.Node{}
 	for _, n := range was.Nodes {
-		before[n.Key] = verdictOf(n)
+		before[n.Key] = n
 	}
 	var lines []string
 	seen := map[string]bool{}
@@ -54,33 +49,30 @@ func Logged(was, is *runstatus.Status) []string {
 		}
 		seen[n.Key] = true
 		old, known := before[n.Key]
-		now := verdictOf(n)
-		if known && (old.health != now.health || !slices.Equal(old.problems, now.problems)) || !known && len(now.problems) > 0 {
-			lines = append(lines, changeLine(n.Key, old, now, known))
+		if known && (off(old) != off(n) || !slices.Equal(texts(old), texts(n))) || !known && len(n.Problems) > 0 {
+			lines = append(lines, changeLine(old, n, known))
 		}
 	}
 	return lines
 }
 
-func verdictOf(n runstatus.Node) verdict {
-	v := verdict{health: n.Health}
+func off(n runstatus.Node) bool { return n.Health == runstatus.HealthNone }
+
+func texts(n runstatus.Node) []string {
+	var out []string
 	for _, p := range n.Problems {
-		v.problems = append(v.problems, p.Text)
+		out = append(out, p.Text)
 	}
-	return v
+	return out
 }
 
-func red(n runstatus.Node, heard *runstatus.Status) (why *runstatus.Reason, unseen bool) {
+func red(n runstatus.Node, heard *runstatus.Status) *runstatus.Reason {
 	for _, p := range n.Problems {
-		switch {
-		case p.Health != runstatus.HealthError || p.Setup:
-		case slices.Contains(heard.Reasons, p):
-			return &p, false
-		default:
-			unseen = true
+		if p.Health == runstatus.HealthError && !p.Setup && slices.Contains(heard.Reasons, p) {
+			return &p
 		}
 	}
-	return nil, unseen
+	return nil
 }
 
 func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Status) Notice {
@@ -99,16 +91,16 @@ func recovered(n runstatus.Node, heard *runstatus.Status) Notice {
 	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.Name + " recovered", Target: target}, Recovered: n.Key}
 }
 
-func changeLine(key string, old, is verdict, known bool) string {
-	from := string(old.health)
+func changeLine(old, is runstatus.Node, known bool) string {
+	from := string(old.Health)
 	if !known {
 		from = "new"
 	}
-	line := fmt.Sprintf("status: %s %s → %s", key, from, is.health)
-	if added := missing(is.problems, old.problems); len(added) > 0 {
+	line := fmt.Sprintf("status: %s %s → %s", is.Key, from, is.Health)
+	if added := missing(texts(is), texts(old)); len(added) > 0 {
 		line += "; appeared: " + strings.Join(added, "; ")
 	}
-	if gone := missing(old.problems, is.problems); len(gone) > 0 {
+	if gone := missing(texts(old), texts(is)); len(gone) > 0 {
 		line += "; cleared: " + strings.Join(gone, "; ")
 	}
 	return line

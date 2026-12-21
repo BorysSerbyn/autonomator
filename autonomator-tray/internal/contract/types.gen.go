@@ -517,6 +517,7 @@ type RunStatus struct {
 	PendingAcknowledgements int               `json:"pendingAcknowledgements,omitempty"`
 	Open                    RunStatusTarget   `json:"open"`
 	Busy                    bool              `json:"busy"`
+	Paused                  bool              `json:"paused,omitempty"`
 	Summary                 string            `json:"summary,omitempty"`
 	Entries                 []RunStatusEntry  `json:"routines"`
 	Reasons                 []RunStatusReason `json:"reasons,omitempty"`
