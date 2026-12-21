@@ -22,7 +22,10 @@ type daemonSocket struct {
 	ready     chan struct{}
 	once      sync.Once
 	startedAt time.Time
+	answering sync.WaitGroup
 }
+
+const answersWait = 5 * time.Second
 
 func (s *daemonSocket) listen(ctx context.Context, at SocketPath) (stopListening func(), err error) {
 	if err := at.prepare(); err != nil {
@@ -35,18 +38,30 @@ func (s *daemonSocket) listen(ctx context.Context, at SocketPath) (stopListening
 		return nil, err
 	}
 	_ = os.Chmod(path, 0o600)
+	ctx, cancel := context.WithCancel(ctx)
 	var once sync.Once
-	stopListening = func() { once.Do(func() { _ = l.Close(); _ = os.Remove(path) }) }
-	context.AfterFunc(ctx, stopListening)
-	go func() {
+	closed := func() { once.Do(func() { _ = l.Close(); _ = os.Remove(path) }) }
+	context.AfterFunc(ctx, closed)
+	stopListening = func() {
+		cancel()
+		closed()
+		answered := make(chan struct{})
+		go func() { s.answering.Wait(); close(answered) }()
+		select {
+		case <-answered:
+		case <-time.After(answersWait):
+			logf("stopping with a command still being answered")
+		}
+	}
+	s.answering.Go(func() {
 		for {
 			c, err := l.Accept()
 			if err != nil {
 				return
 			}
-			go s.serve(ctx, c)
+			s.answering.Go(func() { s.serve(ctx, c) })
 		}
-	}()
+	})
 	return stopListening, nil
 }
 
@@ -71,11 +86,7 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 		res := s.answer(ctx, req, connLog{conn})
 		if (req.Command == askWatch || req.Command == askJudgements) && res.ExitCode == 0 && !watching {
 			watching = true
-			if req.Command == askJudgements {
-				defer s.tellJudgements(ctx, conn)()
-			} else {
-				defer s.follow(ctx, conn, queryOf(req.Args))()
-			}
+			s.answering.Go(func() { s.follow(ctx, conn, req) })
 		}
 		if conn.Send(remote.Message{Type: "response", Response: res}) != nil {
 			return
@@ -83,20 +94,12 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 	}
 }
 
-func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, v StatusQuery) (stop func()) {
-	ctx, stop = context.WithCancel(ctx)
-	go func() {
-		_ = s.daemon.judging.each(ctx, v, func(st *runstatus.Status) error { return conn.Send(remote.Message{Type: "status", Status: st}) })
-	}()
-	return stop
-}
-
-func (s *daemonSocket) tellJudgements(ctx context.Context, conn *serve.Conn) (stop func()) {
-	ctx, stop = context.WithCancel(ctx)
-	go func() {
+func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, req serve.Request) {
+	if req.Command == askJudgements {
 		_ = s.daemon.judging.whenJudged(ctx, func() error { return conn.Send(remote.Message{Type: "ping"}) })
-	}()
-	return stop
+		return
+	}
+	_ = s.daemon.judging.each(ctx, queryOf(req.Args), func(st *runstatus.Status) error { return conn.Send(remote.Message{Type: "status", Status: st}) })
 }
 
 func queryOf(args map[string]any) StatusQuery {
