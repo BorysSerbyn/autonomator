@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func notifyAt(a *App, n notifications.Notification, at time.Time) (notifications.Notification, error) {
@@ -141,5 +142,31 @@ func TestDeletingARoutineForgetsWhatWaitedOnIt(t *testing.T) {
 	}
 	if list, err := a.ListNotifications([]string{""}, notifications.Filter{Waiting: true}, 0); err != nil || len(list) != 1 || list[0].Title != "standup" {
 		t.Fatalf("%+v %v", list, err)
+	}
+}
+
+func TestWhatWaitsIsShownWhilePaused(t *testing.T) {
+	a := testApp(t)
+	paused := writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
+	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
+	if err := a.SetEnabled(x, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetEnabled(paused, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.change(&pausedPastRate{Name: "standup", Why: said.T("too many runs")}); err != nil {
+		t.Fatal(err)
+	}
+	for _, hook := range []string{"scout", "standup"} {
+		if _, err := notifyAt(a, runNotice(hook, hook+"/1", hook, true), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := judgedStatus(t, a, time.Now())
+	for _, hook := range []string{"scout", "standup"} {
+		if problemSaying(s.Reasons, hook+": 1 notification waits for me to acknowledge it") == nil || s.PendingAcknowledgements != 2 {
+			t.Fatalf("%s's paused: %d wait, %+v", hook, s.PendingAcknowledgements, s.Reasons)
+		}
 	}
 }

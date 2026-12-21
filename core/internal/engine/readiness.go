@@ -394,7 +394,7 @@ func (n *automation) Combined(offered []any) []problem.Problem {
 func (n *automation) standing() []problem.Problem {
 	var out []problem.Problem
 	if why := n.pausedPastRate.Load(); why != nil {
-		return append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
+		out = append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
 	}
 	waiting := len(n.waiting.ids())
 	if err := notifications.Full(n.name, waiting); err != nil && n.enabled() {
@@ -412,7 +412,7 @@ func waitingProblems(name string, waiting int) []problem.Problem {
 		what = name + ": " + strconv.Itoa(waiting) + " notifications wait for me to acknowledge them"
 	}
 	return []problem.Problem{{What: said.T(what), Fix: said.T(said.Cmd("notifications", "list", "--waiting")),
-		Severity: problem.Attention, Opens: runstatus.Target{Action: "show-notifications"}}}
+		Severity: problem.Attention, Waits: true, Opens: runstatus.Target{Action: "show-notifications"}}}
 }
 
 func (n *automation) waitingNotices() *waitingNotices { return &n.waiting }

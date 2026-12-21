@@ -33,6 +33,7 @@ type Problem struct {
 	Fix      said.Text
 	Severity Severity
 	Setup    bool
+	Waits    bool
 	Blocks   bool
 	Opens    runstatus.Target
 }
