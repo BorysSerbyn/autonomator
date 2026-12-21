@@ -213,7 +213,7 @@ func checkPrompt(ctx context.Context, a *App, d automations.Definition, rd *read
 	if a.NoModel() != nil {
 		return
 	}
-	c, _ := rd.node.allowlist()
+	c, _ := rd.node.allowlist(offeredIn(rd.tree.Offered(rd.node)))
 	rd.Tools = c.Tools
 	if len(c.Unread) > 0 {
 		rd.found = append(rd.found, problem.Problem{What: said.T(d.Name()+"'s tools weren't checked: ", unreadText(c.Unread))})
@@ -251,12 +251,34 @@ func (n *automation) promptOf() *prompts.Prompt {
 	return def.parsed.Prompt
 }
 
-func (n *automation) allowlist() (ToolsChecked, []problem.Problem) {
+type pluginOffer struct {
+	name  string
+	tools []*sdk.Tool
+}
+
+func (p *Plugin) Offers() any {
+	if r := p.reading(); r != nil && r.listed {
+		return pluginOffer{p.name, r.offered}
+	}
+	return nil
+}
+
+func offeredIn(offered []any) offeredTools {
+	out := offeredTools{}
+	for _, o := range offered {
+		if p, ok := o.(pluginOffer); ok {
+			out[p.name] = p.tools
+		}
+	}
+	return out
+}
+
+func (n *automation) allowlist(offered offeredTools) (ToolsChecked, []problem.Problem) {
 	r := n.promptOf()
 	if r == nil || len(r.Tools) == 0 {
 		return ToolsChecked{}, nil
 	}
-	c := matchTools(r.Servers, r.Tools, n.g.offeredBy(r.Servers))
+	c := matchTools(r.Servers, r.Tools, offered)
 	if c.Wrong != "" {
 		return c, []problem.Problem{{What: said.T(n.name + ": " + c.Wrong), Severity: problem.Error}}
 	}

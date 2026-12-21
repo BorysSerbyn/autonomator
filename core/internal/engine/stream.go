@@ -191,7 +191,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v.Problems = reasonsWithUntrusted(statustree.ProblemsBelow(s), untrusted)
 	if st := s.read.Load(); st != nil {
 		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
-		if !s.failing().IsZero() {
+		if !st.Failing().IsZero() && v.Held == "" {
 			v.FailedAt = st.ErrorAt
 		}
 	}
@@ -267,17 +267,28 @@ func (s *Stream) Problems() []problem.Problem {
 	if p != nil {
 		out = append(out, blocks(s, *p))
 	}
-	if failing := s.failing(); !failing.IsZero() {
-		out = append(out, problem.Problem{What: said.T("the stream "+name+" is failing: ", failing), Severity: problem.Error})
-	}
 	return out
 }
 
-func (s *Stream) failing() said.Text {
-	if st := s.read.Load(); st != nil && s.held() == "" {
-		return st.Failing()
+func (s *Stream) Combined(offered []any) []problem.Problem {
+	var out []problem.Problem
+	held := false
+	for _, o := range offered {
+		app, ok := o.(appOffer)
+		if !ok || !s.needsRunning(app.name) {
+			continue
+		}
+		held = held || len(app.heldBy) > 0
+		if app.closed && len(app.heldBy) == 0 {
+			out = append(out, problem.Problem{What: said.T("the stream " + s.name + " needs the app " + app.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", app.name)), Severity: problem.Error})
+		}
 	}
-	return said.Text{}
+	if st := s.read.Load(); st != nil && !held {
+		if failing := st.Failing(); !failing.IsZero() {
+			out = append(out, problem.Problem{What: said.T("the stream "+s.name+" is failing: ", failing), Severity: problem.Error})
+		}
+	}
+	return out
 }
 
 type savedStream struct {
@@ -437,8 +448,8 @@ func (v *StreamFacts) stand() {
 	}
 }
 
-func (s *Stream) needsRunning(e *ExternalApp) bool {
-	return slices.ContainsFunc(needsBelow(s), func(n need) bool { return n.edge == edge{e, false} })
+func (s *Stream) needsRunning(app string) bool {
+	return slices.ContainsFunc(s.edges(), func(e edge) bool { return !e.off && e.to.Key() == appKey+app })
 }
 
 func doing(s streams.Stream) string {

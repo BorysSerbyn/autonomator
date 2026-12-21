@@ -77,7 +77,7 @@ func (n *remoteNode) change(write func(*remoteState)) {
 	n.state.Store(&st)
 }
 
-func (n *remoteNode) followed() Followed { return n.followedWith(n.Problems()) }
+func (n *remoteNode) followed() Followed { return n.followedWith(statustree.ProblemsBelow(n)) }
 
 func (n *remoteNode) followedWith(ps []problem.Problem) Followed {
 	f := n.state.Load().followed
@@ -111,6 +111,8 @@ func (*sshAgent) Below() []statustree.Node    { return nil }
 func (*sshAgent) Notifies() bool              { return false }
 func (*sshAgent) Problems() []problem.Problem { return nil }
 
+type agentOffer struct{ missing string }
+
 func (n *sshAgent) problem() string {
 	if n == nil {
 		return ""
@@ -119,6 +121,13 @@ func (n *sshAgent) problem() string {
 		return p.Value
 	}
 	return ""
+}
+
+func (n *sshAgent) Offers() any {
+	if p := n.problem(); p != "" {
+		return agentOffer{p}
+	}
+	return nil
 }
 
 func (n *remoteNode) notes() *notifications.File {
@@ -141,19 +150,30 @@ const remoteKey = "remote:"
 func (n *remoteNode) Key() string  { return remoteKey + n.name }
 func (*remoteNode) Notifies() bool { return false }
 
+func (n *remoteNode) remote() runstatus.Remote {
+	r := n.state.Load().followed.Remote
+	r.Destination = n.def().Destination
+	return r
+}
+
+func (n *remoteNode) Combined(offered []any) []problem.Problem {
+	r := n.remote()
+	if !r.Down() {
+		return nil
+	}
+	fix := remoteFix(r)
+	for _, o := range offered {
+		if agent, ok := o.(agentOffer); ok && agent.missing != "" && r.State == runstatus.RemoteUnreachable {
+			fix = said.T(agent.missing+"; ", fix)
+		}
+	}
+	why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
+	return []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: fix, Severity: problem.Error}}
+}
+
 func (n *remoteNode) Problems() []problem.Problem {
 	f := n.state.Load().followed
-	r := f.Remote
-	r.Destination = n.def().Destination
-	if r.Down() {
-		fix := remoteFix(r)
-		if agent := n.agent.problem(); agent != "" && r.State == runstatus.RemoteUnreachable {
-			fix = said.T(agent+"; ", fix)
-		}
-		why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
-		return []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: fix, Severity: problem.Error}}
-	}
-	if f.Status == nil {
+	if n.remote().Down() || f.Status == nil {
 		return nil
 	}
 	var out []problem.Problem

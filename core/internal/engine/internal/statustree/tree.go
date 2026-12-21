@@ -23,6 +23,12 @@ type Holder interface{ Held() bool }
 
 type Notifier interface{ Notifies() bool }
 
+type Offerer interface{ Offers() any }
+
+type Combiner interface {
+	Combined(offered []any) []problem.Problem
+}
+
 func (t *Tree) walk(heads []Node, visit func(n Node) (below bool)) {
 	seen := map[Node]bool{}
 	var down func(ns []Node)
