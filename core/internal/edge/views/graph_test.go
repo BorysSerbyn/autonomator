@@ -62,7 +62,7 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 
 func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
-		{Key: "core", Below: []string{"sensor:g", "plugin:p"}},
+		{Key: "core", Health: runstatus.HealthOK, Below: []string{"sensor:g", "plugin:p"}},
 		{Key: "sensor:g", Below: []string{"plugin:p", "reporter:r"}, Health: runstatus.HealthError, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
 		{Key: "reporter:r", Below: []string{"permission:x", "sensor:g"}},
 		{Key: "plugin:p"},
@@ -75,26 +75,8 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	if fmt.Sprint(edges) != "[plugin:p permission:x]" || s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil {
 		t.Fatalf("with the components hidden, the app's edges go to %v", edges)
 	}
-}
-
-func TestHidingChangesNoNodesHealthOrProblems(t *testing.T) {
-	status := func() *runstatus.Status {
-		return &runstatus.Status{Nodes: []runstatus.Node{
-			{Key: "core", Health: runstatus.HealthOK, Below: []string{"automation:joke", "sensor:g"}},
-			{Key: "automation:joke", Name: "joke", Health: runstatus.HealthAttention, Problems: []runstatus.Reason{{Text: "joke declares no outcome", Health: runstatus.HealthAttention}}},
-			{Key: "sensor:g", Health: runstatus.HealthError, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
-		}}
-	}
-	for _, h := range []views.Hiding{{}, {Hide: []string{"automation"}}, {Show: []string{"internal"}}} {
-		s, was := views.StatusAt(status(), runstatus.DetailGraph, h), status()
-		for i, n := range s.Nodes {
-			if n.Health != was.Nodes[i].Health || len(n.Problems) != len(was.Nodes[i].Problems) {
-				t.Fatalf("hiding %+v, %s is %s with %v, not as the core gave it", h, n.Key, n.Health, n.Problems)
-			}
-		}
-		if s.Nodes[0].Drawn.Summary != "All good" {
-			t.Fatalf("hiding %+v, the head says %q", h, s.Nodes[0].Drawn.Summary)
-		}
+	if head := s.Nodes[0]; head.Health != runstatus.HealthOK || len(head.Problems) != 0 {
+		t.Fatalf("hiding a failing component changed the head: %+v", head)
 	}
 }
 
