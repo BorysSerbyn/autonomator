@@ -131,7 +131,7 @@ h1.hero .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-s
 .graph-link svg { width: 34px; height: 34px; padding: 7px; border-radius: 50%; fill: currentColor; background: color-mix(in srgb, var(--blue) 14%, transparent); }
 .graph-link:active svg { background: color-mix(in srgb, var(--blue) 28%, transparent); }
 
-body:has(main.graph-page) { height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+body:has(main.graph-page) { position: fixed; inset: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
 main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding: 0; display: flex; flex-direction: column; }
 .graph { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .graph svg.drawing { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
