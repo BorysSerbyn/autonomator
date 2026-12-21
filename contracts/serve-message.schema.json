@@ -615,11 +615,11 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it; for a remote's\nautomation, added with detail graph, its entry's, which counts what it\nneeds."
+          "description": "Health is its own verdict: the worst of the problems of its own it passes\nup (and its runs', for an automation), not counting what's below it; for a\nremote's automation, added with detail graph, its entry's, which counts\nwhat it needs."
         },
         "held": {
           "type": "boolean",
-          "description": "Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."
+          "description": "Held is true while a change in it isn't one to tell: a run of it is\ngoing and not stuck, or queued; it's a stream I paused; or the daemon\nhasn't gathered everything once since it started."
         },
         "notifies": {
           "type": "boolean",

@@ -164,6 +164,40 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	}
 }
 
+func TestAPausedAutomationIsGreyWithItsProblemsOnIt(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "nightly", "autonomator.schedule: \"0 9 * * *\"\n")
+	setEnabled(t, a, "nightly", false)
+	s, err := a.graph.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "automation:nightly" })]
+	if n.Health != runstatus.HealthNone || s.Entry("nightly").Health != runstatus.HealthNone || problemSaying(n.Problems, "declares no autonomator.outcome") == nil || n.Held {
+		t.Fatalf("a paused automation's node: %+v", n)
+	}
+}
+
+func TestAStuckRunIsToldOnce(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "backup", "autonomator.schedule: \"0 9 * * *\"\nautonomator.outcome: {done: Done, nothingToDo: []}\n")
+	setEnabled(t, a, "backup", true)
+	recordRan(t, a, "backup", runstatus.Run{StartedAt: time.Now().Add(-3 * time.Hour), Outcome: runstatus.OutcomeRunning})
+	var told []string
+	for range 2 {
+		s, err := a.graph.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range reporters.Told(s, told) {
+			told = append(told, n.Problem)
+		}
+	}
+	if !slices.Equal(told, []string{"automation:backup"}) {
+		t.Fatalf("a stuck run told %q", told)
+	}
+}
+
 func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	a := testApp(t)
 	writeUntrusted(t, a, "notes", "autonomator.outcome: {done: Done, nothingToDo: []}\n")

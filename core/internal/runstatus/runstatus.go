@@ -157,8 +157,8 @@ func (d Detail) Nodes() bool { return d == DetailAll || d == DetailGraph }
 type Node struct {
 	Key         string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."`
 	Name        string   `json:"name"`
-	Health      Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of its own problems (and its runs',\nfor an automation), not counting what's below it; for a remote's\nautomation, added with detail graph, its entry's, which counts what it\nneeds."`
-	Held        bool     `json:"held,omitempty" desc:"Held is true while its verdict is passing: a run of it is going, I\npaused it, or the daemon hasn't gathered everything once since it started. A\nchange in it then isn't one to tell."`
+	Health      Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its own verdict: the worst of the problems of its own it passes\nup (and its runs', for an automation), not counting what's below it; for a\nremote's automation, added with detail graph, its entry's, which counts\nwhat it needs."`
+	Held        bool     `json:"held,omitempty" desc:"Held is true while a change in it isn't one to tell: a run of it is\ngoing and not stuck, or queued; it's a stream I paused; or the daemon\nhasn't gathered everything once since it started."`
 	Notifies    bool     `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
 	Problems    []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."`
 	Unmet       []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
