@@ -1,6 +1,8 @@
 package views
 
 import (
+	"slices"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -26,8 +28,10 @@ func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus
 	if s == nil {
 		return nil
 	}
-	for i := range s.Nodes {
-		n := &s.Nodes[i]
+	worded := *s
+	worded.Nodes = slices.Clone(s.Nodes)
+	for i := range worded.Nodes {
+		n := &worded.Nodes[i]
 		n.Summary, n.Says = nodeSummary(*n), said.Text{}
 		if detail == runstatus.DetailMinimum || detail == runstatus.DetailTree {
 			n.Problems, n.ProblemsBelow, n.UserDefined = nil, nil, false
@@ -37,7 +41,7 @@ func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus
 		}
 	}
 	if detail == runstatus.DetailGraph {
-		draw(s, h)
+		draw(&worded, h)
 	}
-	return s
+	return &worded
 }

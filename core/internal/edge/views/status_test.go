@@ -1,6 +1,7 @@
 package views_test
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -37,6 +38,16 @@ func TestEachNodeSaysItsWorstOfItsColour(t *testing.T) {
 	}
 	if len(s.Nodes[0].ProblemsBelow) != 2 || len(s.Nodes[1].Problems) != 1 || !s.Nodes[2].Says.IsZero() {
 		t.Fatalf("all keeps every problem, and says what a node says of itself only in its summary: %+v", s)
+	}
+}
+
+func TestWordingAStatusLeavesItAsItWas(t *testing.T) {
+	for _, detail := range runstatus.Details {
+		s := tree()
+		views.StatusAt(s, detail, views.Hiding{})
+		if !reflect.DeepEqual(s, tree()) {
+			t.Fatalf("worded at %s, it was changed: %+v", detail, s)
+		}
 	}
 }
 

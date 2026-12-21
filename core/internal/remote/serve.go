@@ -40,7 +40,6 @@ type Server struct {
 	OS            string
 	Poll, Ping    time.Duration
 	Run           func(ctx context.Context, command string, args map[string]any, extra []string) (Ran, error)
-	Worded        func(*runstatus.Status) *runstatus.Status
 	Lists         []string
 	conn          *serve.Conn
 }
@@ -185,13 +184,6 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 	return json.Marshal(f(&v))
 }
 
-func (s *Server) status(st *runstatus.Status) *runstatus.Status {
-	if s.Worded != nil {
-		return s.Worded(st)
-	}
-	return st
-}
-
 func (s *Server) watch(ctx context.Context, w *watched) error {
 	poll, ping := time.NewTicker(s.Poll), time.NewTicker(s.Ping)
 	defer poll.Stop()
@@ -232,14 +224,13 @@ func (s *Server) changes(ctx context.Context, w *watched) []Message {
 	if st == nil {
 		return msgs
 	}
-	own := s.status(st)
-	quiet := *own
+	quiet := *st
 	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
 	was := w.status
 	if w.status, _ = json.Marshal(quiet); bytes.Equal(w.status, was) {
 		return msgs
 	}
-	return append(msgs, Message{Type: "status", Status: own})
+	return append(msgs, Message{Type: "status", Status: st})
 }
 
 func (s *Server) rows(ctx context.Context) map[string]json.RawMessage {
