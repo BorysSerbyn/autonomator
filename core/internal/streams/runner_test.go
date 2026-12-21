@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ type heard struct {
 	held   sync.Mutex
 	states map[string]streams.StreamState
 	seen   map[string]streams.Seen
+	dir    string
 }
 
 func (h *heard) state(name string) streams.StreamState {
@@ -36,7 +38,7 @@ func (h *heard) change(name string, r streams.Read) []occurrence.Observed {
 	defer h.held.Unlock()
 	st := h.states[name]
 	if _, ok := h.seen[name]; !ok {
-		h.seen[name] = streams.SeenInMemory()
+		h.seen[name], _ = streams.OpenSeen(filepath.Join(h.dir, name))
 	}
 	fresh, _ := r.To(&st, h.seen[name])
 	h.states[name] = st
@@ -52,7 +54,7 @@ func (h *heard) Logged() string {
 
 func testRunner(t *testing.T) (*streams.Runner, *heard) {
 	t.Helper()
-	h := &heard{states: map[string]streams.StreamState{}, seen: map[string]streams.Seen{}}
+	h := &heard{states: map[string]streams.StreamState{}, seen: map[string]streams.Seen{}, dir: t.TempDir()}
 	r := &streams.Runner{State: h.state, Change: h.change, Awake: func() bool { return true },
 		Slept: func(time.Time) bool { return false }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
 		Log: func(format string, args ...any) {

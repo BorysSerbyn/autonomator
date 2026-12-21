@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"sync/atomic"
 
@@ -16,6 +17,13 @@ import (
 type appStream struct {
 	name string
 	read atomic.Pointer[streams.StreamState]
+	seen atomic.Pointer[streams.Seen]
+}
+
+func (n *appStream) joined(g *graph) {
+	if _, ok := builtIn(n.name); ok {
+		openSeen(g, n.name, &n.seen)
+	}
 }
 
 func (n *appStream) Name() string           { return n.name }
@@ -111,7 +119,22 @@ func (g *graph) seenBy(stream string) streams.Seen {
 	if s := g.installedStream(stream); s != nil {
 		return s.seenEvents()
 	}
-	return streams.SeenInMemory()
+	if n, ok := known(g, &appStream{name: stream}); ok {
+		return seenIn(&n.seen)
+	}
+	return streams.Seen{}
+}
+
+func (g *graph) seenArchives() map[string]streams.Seen {
+	out := map[string]streams.Seen{}
+	for _, n := range allKept[*appStream](g) {
+		out[n.name] = seenIn(&n.seen)
+	}
+	for _, s := range installed[*Stream](g) {
+		out[s.name] = s.seenEvents()
+	}
+	maps.DeleteFunc(out, func(_ string, s streams.Seen) bool { return s == streams.Seen{} })
+	return out
 }
 
 type seenDropped struct {

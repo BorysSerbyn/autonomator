@@ -23,7 +23,6 @@ type Stream struct {
 	Mode              string
 	Interval, Timeout time.Duration
 	LineCap           int
-	NeverRepeats      bool
 	Events            Events
 	Open              func() (Lines, error)
 }
