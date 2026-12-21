@@ -47,11 +47,11 @@ func TestTheArgumentNamesAWindow(t *testing.T) {
 }
 
 func TestAReasonAboutAStreamOpensItsWindow(t *testing.T) {
-	line := `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error",` +
-		`"busy":false,"routines":[{"name":"home-joke","stream":"home-key","enabled":true,"health":"error"},{"name":"say-hi","stream":"home-key","enabled":true,"health":"error"}],` +
-		`"reasons":[{"action":"show-stream","stream":"home-key","health":"error","text":"home-key is failing: can't listen (home-joke and say-hi listen to it)"}]}`
+	line := `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","nodes":[{"key":"core","name":"Acme",` +
+		`"status":{"health":"error","idling":true},"target":{"action":"show-app"},` +
+		`"problemsBelow":[{"action":"show-stream","stream":"home-key","health":"error","text":"home-key is failing: can't listen (home-joke and say-hi listen to it)","node":"stream:home-key"}]}]}`
 	s := cli.ParseStatus([]byte(line))
-	menu := tray.Menu("Acme", "1.0", s, time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC), false, tray.MenuItem{})
+	menu := tray.Menu("Acme", "1.0", s, nil, time.Date(2026, 11, 17, 8, 5, 30, 0, time.UTC), false, tray.MenuItem{})
 	reason := menu[1]
 	if reason.Text != "home-key is failing: can't listen (home-joke and say-hi listen to it)" || reason.Action.Kind != tray.ShowWindow {
 		t.Fatalf("the reason: %+v", reason)

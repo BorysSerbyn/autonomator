@@ -25,14 +25,13 @@ type Hooks struct {
 	turning    map[string]*turnOn
 	now        func() time.Time
 
-	words        map[string]contract.Section
-	hooks        []contract.HookView
-	streams      []contract.StreamView
-	status       *contract.RunStatus
-	loadError    string
-	streamsError string
-	loaded       bool
-	generation   int
+	words         map[string]contract.Section
+	hooks         []contract.HookView
+	streams       []contract.StreamView
+	status        *contract.RunStatus
+	streamsError  string
+	streamsLoaded bool
+	generation    int
 
 	scroll *container.Scroll
 }
@@ -57,7 +56,6 @@ func (r *Hooks) reload(then func()) {
 		if r.words == nil {
 			paths, _ = r.cli.Paths()
 		}
-		list, err := r.cli.AutomationsList(cli.AutomationsListFlags{})
 		streams, serr := r.cli.StreamsList(cli.StreamsListFlags{})
 		return func() {
 			if mine != r.generation {
@@ -72,18 +70,13 @@ func (r *Hooks) reload(then func()) {
 					r.words[w.Name] = w
 				}
 			}
-			r.loadError, r.streamsError = "", ""
-			if err != nil {
-				r.loadError = err.Error()
-			} else {
-				r.hooks = list
-			}
+			r.streamsError = ""
 			if serr != nil {
 				r.streamsError = serr.Error()
 			} else {
 				r.streams = streams
 			}
-			r.loaded = true
+			r.streamsLoaded = true
 			r.refresh()
 			if then != nil {
 				then()
@@ -93,14 +86,18 @@ func (r *Hooks) reload(then func()) {
 }
 
 func (r *Hooks) Update(s *contract.RunStatus) {
-	changed := !reflect.DeepEqual(entries(r.status), entries(s))
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
 	if shown {
 		r.refresh()
-	}
-	if changed {
 		r.Load()
+	}
+}
+
+func (r *Hooks) UpdateRows(rows []contract.HookView) {
+	if !reflect.DeepEqual(rows, r.hooks) {
+		r.hooks = rows
+		r.refresh()
 	}
 }
 
@@ -114,12 +111,9 @@ func (r *Hooks) render() fyne.CanvasObject {
 	if !tray.Responding(r.status, r.now()) {
 		box.Add(banner(words.StaleTitle, words.StaleText))
 	}
-	switch {
-	case r.loadError != "":
-		box.Add(banner(words.ErrorTitle, r.loadError))
-	case !r.loaded:
+	if r.hooks == nil {
 		box.Add(spinner())
-	default:
+	} else {
 		for _, o := range grouped(r.hooks, func(rt contract.HookView) string { return rt.Remote }, r.status, words.Empty, r.row, listDivider) {
 			box.Add(o)
 		}
@@ -129,7 +123,7 @@ func (r *Hooks) render() fyne.CanvasObject {
 	switch {
 	case r.streamsError != "":
 		box.Add(banner(streams.ErrorTitle, r.streamsError))
-	case r.loaded:
+	case r.streamsLoaded:
 		for _, o := range grouped(r.streams, func(w contract.StreamView) string { return w.Remote }, r.status, streams.Empty, r.streamRow, divider) {
 			box.Add(o)
 		}
@@ -145,8 +139,8 @@ func (r *Hooks) header(words contract.Section) fyne.CanvasObject {
 	if words.Subtitle != "" {
 		title.Add(secondary(words.Subtitle))
 	}
-	if r.status != nil && r.status.Summary != "" && tray.Responding(r.status, r.now()) {
-		title.Add(secondary(r.status.Summary))
+	if tray.Responding(r.status, r.now()) {
+		title.Add(secondary(cli.Head(r.status).Summary))
 	}
 	return title
 }

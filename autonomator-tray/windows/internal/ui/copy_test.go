@@ -29,6 +29,7 @@ func TestListRowsCopyTheirStatus(t *testing.T) {
 	h.now = noon
 	h.Load()
 	h.Update(statusFrom(t, "status-routines.json"))
+	h.UpdateRows(rowsFrom(t, "automations.json"))
 	w.SetContent(h.Content())
 	rows := all[*linkRow](h.Content())
 	if len(rows) != 6 {

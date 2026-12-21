@@ -41,7 +41,7 @@ func newStatusCmd() *cobra.Command {
 			"pick the groups drawn, from a default that hides the app's own machinery and the kindless: what a hidden node leads to hangs from what leads to it, and the legend still " +
 			"lists its group, with the word --hide and --show take for it. --local leaves out its " +
 			"remotes, as serve does: only this core's own tree. Past validUntil the " +
-			"daemon isn't responding; with all and graph there's no validUntil. --watch prints it " +
+			"daemon isn't responding; with graph there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
 			"everything again first (every sign-in, permission, server, the backend, …) and fails if any problem is an error; " +
 			"attention ones (a notification waiting, gaps to catch up) don't make it fail. " + formerCheck + " is its former name.",

@@ -379,7 +379,7 @@ func TestOneJudgementGivesTheWholeStatusInEveryDetail(t *testing.T) {
 	problems := ok(j.judge())(t)
 	all := ok(j.view(StatusQuery{Detail: runstatus.DetailAll}, problems))(t)
 	fresh := ok(g.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll}))(t)
-	if len(all.Nodes) == 0 || len(all.Nodes) != len(fresh.Nodes) || all.ValidUntil != nil {
+	if len(all.Nodes) == 0 || len(all.Nodes) != len(fresh.Nodes) || all.ValidUntil == nil {
 		t.Fatalf("the judged status in all detail: %d nodes, valid until %v; asked afresh, %d nodes", len(all.Nodes), all.ValidUntil, len(fresh.Nodes))
 	}
 	if problems.Nodes != nil || len(problems.Entries) != len(all.Entries) || problems.ValidUntil == nil {

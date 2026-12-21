@@ -34,6 +34,7 @@ type Tray struct {
 
 	mu        sync.Mutex
 	status    *contract.RunStatus
+	rows      []contract.HookView
 	pulse     bool
 	pulsing   chan struct{}
 	shownIcon *Frame
@@ -59,7 +60,8 @@ func (t *Tray) Run(ctx context.Context) {
 	started.Go(t.offerTemplateUpdates)
 	t.render()
 	t.updates.Start(ctx.Done())
-	started.Go(func() { t.cli.Follow(ctx, t.Show) })
+	started.Go(func() { t.cli.Follow(ctx, t.Show, "--detail", "all") })
+	started.Go(func() { t.cli.FollowRows(ctx, t.ShowRows) })
 	tick := time.NewTicker(RefreshEvery)
 	defer tick.Stop()
 	for n := 1; ; n++ {
@@ -87,6 +89,13 @@ func (t *Tray) Show(s *contract.RunStatus) {
 	}
 }
 
+func (t *Tray) ShowRows(rows []contract.HookView) {
+	t.mu.Lock()
+	t.rows = rows
+	t.mu.Unlock()
+	t.render()
+}
+
 func sameStatus(a, b *contract.RunStatus) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -109,7 +118,7 @@ func (t *Tray) render() {
 		t.view.SetIcon(frame)
 		t.shownIcon = &frame
 	}
-	menu := Menu(t.info.Name, t.info.Version, t.status, now, t.pulse, update)
+	menu := Menu(t.info.Name, t.info.Version, t.status, t.rows, now, t.pulse, update)
 	if !reflect.DeepEqual(menu, t.shownMenu) {
 		t.view.SetMenu(menu)
 		t.shownMenu = menu
@@ -196,10 +205,10 @@ func (t *Tray) quitApp() {
 func (t *Tray) OpenApp() {
 	t.startDaemon()
 	var open contract.RunStatusTarget
-	if s, err := t.cli.Status("", cli.StatusFlags{}); err == nil {
+	if s, err := t.cli.Setup(cli.SetupFlags{}); err == nil {
 		open = s.Open
 	} else {
-		log.Printf("opening the app: the status: %v", err)
+		log.Printf("opening the app: setup: %v", err)
 	}
 	t.Choose(Target(open))
 }

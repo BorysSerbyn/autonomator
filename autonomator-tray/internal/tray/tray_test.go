@@ -172,21 +172,21 @@ func TestRunOffersTemplateUpdates(t *testing.T) {
 	}
 }
 
-func TestOpeningTheAppOpensWhatItsStatusSays(t *testing.T) {
+func TestOpeningTheAppOpensWhatSetupSays(t *testing.T) {
 	f := newFakeCLI(t)
 	tr, _, _, w := newTray(t, f)
-	f.answer("status --json", `{"schemaVersion":4,"health":"error","busy":false,"setup":1,"open":{"action":"show-setup"},"routines":[]}`)
+	f.answer("setup --json", `{"problems":[{"action":"show-setup","text":"Turn on standup…","health":"error","setup":true,"actions":[]}],"open":{"action":"show-setup"}}`)
 	tr.OpenApp()
 	if !f.hasRun("login-items start --json") || !w.has(Window{Kind: SetupWindow}) {
 		t.Fatalf("%q %+v", f.ran(), w.opened)
 	}
-	f.answer("status --json", `{"schemaVersion":4,"health":"ok","busy":false,"open":{"action":"show-app"},"routines":[]}`)
+	f.answer("setup --json", `{"problems":[],"open":{"action":"show-app"}}`)
 	tr.OpenApp()
 	if !w.has(Window{Kind: AutomationsWindow}) {
 		t.Fatalf("%+v", w.opened)
 	}
 	w.opened = nil
-	f.fail("status --json", "no status")
+	f.fail("setup --json", "no daemon")
 	f.fail("login-items start --json", "no systemd user session")
 	tr.OpenApp()
 	if !w.has(Window{Kind: AutomationsWindow}) {

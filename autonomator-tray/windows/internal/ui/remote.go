@@ -61,8 +61,8 @@ func rowsCard[T any](rows []T, empty string, row func(T) fyne.CanvasObject, gap 
 
 func remoteHeader(s *contract.RunStatus, remote string) fyne.CanvasObject {
 	header := container.NewVBox(heading(remote, false))
-	if r := cli.RemoteEntry(s, remote); r != nil && r.Text != "" {
-		header.Add(quiet(r.Text))
+	if summary := cli.NodeSummary(s, "remote:"+remote); summary != "" {
+		header.Add(quiet(summary))
 	}
 	return padded(8, 0, 0, 0, header)
 }
@@ -106,23 +106,17 @@ func toggle(t *turnOn, can func(string) bool, p *pendingAction, paused func(bool
 	return offer(widget.NewButtonWithIcon(p.title("Pause", "pause"), theme.MediaPauseIcon(), func() { paused(true) }), can("pause"))
 }
 
-func entries(s *contract.RunStatus) []contract.RunStatusEntry {
-	if s == nil {
-		return nil
+func rowNamed(rows []contract.HookView, name string) *contract.HookView {
+	for i := range rows {
+		if rows[i].Name == name {
+			return &rows[i]
+		}
 	}
-	return s.Entries
+	return nil
 }
 
-func entryChanged(a, b *contract.RunStatus, name string) bool {
-	find := func(s *contract.RunStatus) *contract.RunStatusEntry {
-		for _, e := range entries(s) {
-			if e.Name == name {
-				return &e
-			}
-		}
-		return nil
-	}
-	return !reflect.DeepEqual(find(a), find(b))
+func rowChanged(a, b []contract.HookView, name string) bool {
+	return !reflect.DeepEqual(rowNamed(a, name), rowNamed(b, name))
 }
 
 func shownChanged(was, is *contract.RunStatus, now time.Time) bool {

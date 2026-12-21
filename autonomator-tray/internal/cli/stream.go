@@ -15,9 +15,22 @@ import (
 var RestartDelay = 5 * time.Second
 
 func (c CLI) Follow(ctx context.Context, onStatus func(*contract.RunStatus), args ...string) {
+	c.follow(ctx, append([]string{"status", "--watch"}, args...), func(line []byte) { onStatus(ParseStatus(line)) }, func() { onStatus(nil) })
+}
+
+func (c CLI) FollowRows(ctx context.Context, onRows func([]contract.HookView)) {
+	c.follow(ctx, []string{"automations", "list", "--watch"}, func(line []byte) {
+		var rows []contract.HookView
+		if json.Unmarshal(line, &rows) == nil {
+			onRows(rows)
+		}
+	}, func() { onRows(nil) })
+}
+
+func (c CLI) follow(ctx context.Context, args []string, onLine func([]byte), failed func()) {
 	for {
-		if err := c.watch(ctx, onStatus, args); err != nil {
-			onStatus(nil)
+		if err := c.watch(ctx, args, onLine); err != nil {
+			failed()
 		}
 		select {
 		case <-ctx.Done():
@@ -27,8 +40,8 @@ func (c CLI) Follow(ctx context.Context, onStatus func(*contract.RunStatus), arg
 	}
 }
 
-func (c CLI) watch(ctx context.Context, onStatus func(*contract.RunStatus), args []string) error {
-	cmd := exec.CommandContext(ctx, c.Path, append([]string{"status", "--watch"}, args...)...)
+func (c CLI) watch(ctx context.Context, args []string, onLine func([]byte)) error {
+	cmd := exec.CommandContext(ctx, c.Path, args...)
 	endWithParent(cmd)
 	noWindow(cmd)
 	out, err := cmd.StdoutPipe()
@@ -42,7 +55,7 @@ func (c CLI) watch(ctx context.Context, onStatus func(*contract.RunStatus), args
 	for {
 		line, err := r.ReadBytes('\n')
 		if line = bytes.TrimSpace(line); len(line) > 0 && err == nil {
-			onStatus(ParseStatus(line))
+			onLine(line)
 		}
 		if err != nil {
 			if err != io.EOF {
@@ -57,12 +70,30 @@ func (c CLI) watch(ctx context.Context, onStatus func(*contract.RunStatus), args
 
 func ParseStatus(line []byte) *contract.RunStatus {
 	var s contract.RunStatus
-	if err := json.Unmarshal(line, &s); err != nil || s.SchemaVersion != SupportedSchemaVersion {
+	if err := json.Unmarshal(line, &s); err != nil || s.SchemaVersion != SupportedSchemaVersion || len(s.Nodes) == 0 {
 		return nil
 	}
-	switch s.Health {
+	switch s.Nodes[0].Status.Health {
 	case "ok", "error", "attention", "none":
 		return &s
 	}
 	return nil
+}
+
+func Head(s *contract.RunStatus) contract.RunStatusNode { return s.Nodes[0] }
+
+func Reaching(s *contract.RunStatus) []contract.RunStatusReason {
+	h := Head(s)
+	return append(append([]contract.RunStatusReason{}, h.Problems...), h.ProblemsBelow...)
+}
+
+func NodeSummary(s *contract.RunStatus, key string) string {
+	if s != nil {
+		for _, n := range s.Nodes {
+			if n.Key == key {
+				return n.Summary
+			}
+		}
+	}
+	return ""
 }

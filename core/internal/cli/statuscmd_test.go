@@ -43,7 +43,7 @@ func TestStatusOfOneThingAtEachDetail(t *testing.T) {
 	mustCLI(t, cfg, "automations", "resume", "backup")
 	mustCLI(t, cfg, "automations", "resume", "notes")
 	whole := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all")
-	if whole.Health != runstatus.HealthError || whole.ValidUntil != nil || !slices.ContainsFunc(whole.Nodes, func(n runstatus.Node) bool {
+	if whole.Health != runstatus.HealthError || whole.ValidUntil == nil || !slices.ContainsFunc(whole.Nodes, func(n runstatus.Node) bool {
 		return n.Key == "automation:notes" && n.Health == runstatus.HealthError
 	}) || whole.Nodes[0].Key != "core" || !slices.Contains(whole.Nodes[0].Below, "automation:backup") {
 		t.Fatalf("status --detail all: %+v", whole)

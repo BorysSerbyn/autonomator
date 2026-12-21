@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"reflect"
 	"sync"
 	"time"
 
@@ -42,7 +43,6 @@ func (j judged) next(s *runstatus.Status, now, until time.Time) judged {
 	problems.Nodes = nil
 	j.problems, j.problemsBody = next(j.problems, j.problemsBody, &problems, now, until)
 	j.all, j.allBody = next(j.all, j.allBody, s, now, until)
-	j.all.ValidUntil = nil
 	return j
 }
 
@@ -106,7 +106,7 @@ func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status,
 		return nil, err
 	}
 	s, _ = next(was, bodyOf(was), s, now, validUntilAfter(j.kept(false).problems, now))
-	if v.Detail == runstatus.DetailAll || v.Detail == runstatus.DetailGraph {
+	if v.Detail == runstatus.DetailGraph {
 		s.ValidUntil = nil
 	}
 	return s, nil
@@ -190,11 +190,14 @@ func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.
 func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error {
 	events := streams.NewEmitter(w)
 	var was *runstatus.Snapshot
-	return j.each(ctx, StatusQuery{Detail: runstatus.DetailAll}.normal(), changes(func(st *runstatus.Status) error {
+	return j.each(ctx, StatusQuery{Detail: runstatus.DetailAll}.normal(), func(st *runstatus.Status) error {
 		is := runstatus.SnapshotOf(st)
+		if reflect.DeepEqual(was, is) {
+			return nil
+		}
 		defer func() { was = is }()
 		return events.Emit("status", statusChange{Was: was, Is: is})
-	}))
+	})
 }
 
 func (j *judging) appEventLines(ctx context.Context, cursor string, w io.Writer) error {

@@ -159,11 +159,12 @@ func TestSigningInAndFiringHaveNoTimeLimit(t *testing.T) {
 
 func TestParseStatus(t *testing.T) {
 	for line, ok := range map[string]bool{
-		`{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        true,
-		`{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"attention","busy":false,"routines":[]}`: true,
-		`{"schemaVersion":2,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":false,"routines":[]}`:        false,
-		`{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"great","busy":false,"routines":[]}`:     false,
-		`not json`: false,
+		`{"schemaVersion":4,"nodes":[{"key":"core","status":{"health":"ok","idling":true}}]}`:        true,
+		`{"schemaVersion":4,"nodes":[{"key":"core","status":{"health":"attention","idling":true}}]}`: true,
+		`{"schemaVersion":2,"nodes":[{"key":"core","status":{"health":"ok","idling":true}}]}`:        false,
+		`{"schemaVersion":4,"nodes":[{"key":"core","status":{"health":"great","idling":true}}]}`:     false,
+		`{"schemaVersion":4,"nodes":[]}`: false,
+		`not json`:                       false,
 	} {
 		if got := ParseStatus([]byte(line)) != nil; got != ok {
 			t.Errorf("%s: read %v", line, got)
@@ -175,8 +176,8 @@ func TestFollowRestartsTheWatch(t *testing.T) {
 	saved := RestartDelay
 	RestartDelay = 10 * time.Millisecond
 	t.Cleanup(func() { RestartDelay = saved })
-	c := fake(t, `[ "$*" = "status --watch" ] || exit 2
-echo '{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[{"name":"a","enabled":true}]}'
+	c := fake(t, `[ "$*" = "status --watch --detail all" ] || exit 2
+echo '{"schemaVersion":4,"nodes":[{"key":"core","name":"a","status":{"health":"ok","idling":false}}]}'
 echo 'garbage'
 `)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -191,7 +192,7 @@ echo 'garbage'
 			if len(got) == 4 {
 				cancel()
 			}
-		})
+		}, "--detail", "all")
 		close(done)
 	}()
 	select {
@@ -201,7 +202,7 @@ echo 'garbage'
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if got[0] == nil || !got[0].Busy || got[0].Entries[0].Name != "a" || got[1] != nil || got[2] == nil {
+	if got[0] == nil || Head(got[0]).Status.Idling || Head(got[0]).Name != "a" || got[1] != nil || got[2] == nil {
 		t.Fatalf("got %+v", got)
 	}
 }

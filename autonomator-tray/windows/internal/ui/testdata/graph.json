@@ -104,6 +104,10 @@
       "key": "core",
       "name": "",
       "health": "error",
+      "status": {
+        "health": "error",
+        "idling": true
+      },
       "problems": [
         {
           "action": "show-setup",
@@ -439,6 +443,10 @@
       "key": "automation:backup",
       "name": "backup",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "notifies": true,
       "userDefined": true,
       "target": {
@@ -467,6 +475,10 @@
       "key": "automation:meet",
       "name": "meet",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "notifies": true,
       "below": [
         "stream:cal"
@@ -513,6 +525,10 @@
       "key": "stream:cal",
       "name": "cal",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "notifies": true,
       "userDefined": true,
       "target": {
@@ -537,6 +553,10 @@
       "key": "sensor:check MCP servers",
       "name": "check MCP servers",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -554,6 +574,10 @@
       "key": "sensor:check permissions",
       "name": "check permissions",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -571,6 +595,10 @@
       "key": "sensor:check plan usage",
       "name": "check plan usage",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -588,6 +616,10 @@
       "key": "sensor:check sign-ins",
       "name": "check sign-ins",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -605,6 +637,10 @@
       "key": "sensor:check the MCP connection",
       "name": "check the MCP connection",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -622,6 +658,10 @@
       "key": "sensor:check the SSH agent",
       "name": "check the SSH agent",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -639,6 +679,10 @@
       "key": "sensor:check the apps",
       "name": "check the apps",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -656,6 +700,10 @@
       "key": "sensor:check the backend",
       "name": "check the backend",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -673,6 +721,10 @@
       "key": "sensor:check the data folder",
       "name": "check the data folder",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -690,6 +742,10 @@
       "key": "sensor:read the installations",
       "name": "read the installations",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -707,6 +763,10 @@
       "key": "sensor:read the latest release",
       "name": "read the latest release",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -724,6 +784,10 @@
       "key": "sensor:read the login shell's PATH",
       "name": "read the login shell's PATH",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -741,6 +805,10 @@
       "key": "sensor:read the update",
       "name": "read the update",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -758,6 +826,10 @@
       "key": "sensor:read the wakes",
       "name": "read the wakes",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       },
@@ -775,6 +847,10 @@
       "key": "run history",
       "name": "run history",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       }
@@ -783,6 +859,10 @@
       "key": "MCP endpoint",
       "name": "MCP endpoint",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-app"
       }
@@ -791,6 +871,10 @@
       "key": "permission:notifications",
       "name": "notifications",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "notifies": true,
       "target": {
         "action": "show-setup"
@@ -812,6 +896,10 @@
       "key": "installed app",
       "name": "installed app",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-updates"
       }
@@ -820,6 +908,10 @@
       "key": "remote:lab",
       "name": "lab",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "below": [
         "automation:lab:sync",
         "automation:lab:watch"
@@ -874,6 +966,10 @@
       "key": "automation:lab:sync",
       "name": "lab:sync",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-run",
         "routine": "lab:sync",
@@ -902,6 +998,10 @@
       "key": "automation:lab:watch",
       "name": "lab:watch",
       "health": "ok",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
       "target": {
         "action": "show-run",
         "routine": "lab:watch",

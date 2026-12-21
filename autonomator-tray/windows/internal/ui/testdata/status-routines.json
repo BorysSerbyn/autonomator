@@ -2,66 +2,18 @@
   "schemaVersion": 4,
   "updatedAt": "2026-11-21T11:59:30Z",
   "validUntil": "2099-01-01T00:00:00Z",
-  "health": "error",
-  "busy": false,
-  "summary": "1 routine needs you",
-  "routines": [
+  "nodes": [
     {
-      "name": "standup",
-      "enabled": true,
-      "health": "ok",
-      "summary": "Next: Monday 09:20",
-      "nextRunAt": "2026-11-23T09:20:00Z",
-      "lastRun": {
-        "id": "standup/2026-11-21T092001",
-        "origin": "schedule",
-        "startedAt": "2026-11-21T09:20:01Z",
-        "outcome": "success",
-        "health": "ok"
+      "key": "core",
+      "name": "Acme",
+      "status": {
+        "health": "error",
+        "idling": true
       },
-      "section": "routines"
-    },
-    {
-      "name": "digest",
-      "enabled": false,
-      "health": "error",
-      "summary": "digest can't be scheduled",
-      "problems": [
-        {
-          "action": "show-run",
-          "routine": "digest",
-          "review": true,
-          "text": "digest isn't trusted (not trusted yet)",
-          "fix": "autono automations trust digest",
-          "health": "error",
-          "setup": true
-        }
-      ],
-      "section": "routines"
-    },
-    {
-      "name": "brief",
-      "stream": "cal",
-      "enabled": false,
-      "health": "none",
-      "summary": "Paused",
-      "section": "hooks"
-    },
-    {
-      "name": "open-meet",
-      "stream": "cal",
-      "enabled": true,
-      "health": "ok",
-      "summary": "Waiting for events",
-      "lastRun": {
-        "id": "open-meet/2026-11-21T093000",
-        "origin": "event",
-        "startedAt": "2026-11-21T09:30:00Z",
-        "outcome": "success",
-        "reason": "Opened Meet",
-        "health": "ok"
-      },
-      "section": "hooks"
+      "summary": "1 routine needs you",
+      "target": {
+        "action": "show-app"
+      }
     }
   ]
 }

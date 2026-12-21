@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -15,16 +16,22 @@ const remoteRoutines = `[{"name":"standup","path":"p","servers":[],"tools":[],"e
 
 func remoteStatus() *contract.RunStatus {
 	until := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
-	return &contract.RunStatus{SchemaVersion: 3, ValidUntil: &until, Health: "error", Entries: []contract.RunStatusEntry{{Name: "homelab:backup", Remote: "homelab"}},
-		Remotes: []contract.RunStatusRemote{{Name: "homelab", State: "unreachable", Text: "can't reach homelab"}}}
+	return &contract.RunStatus{SchemaVersion: 4, ValidUntil: &until, Nodes: []contract.RunStatusNode{
+		{Key: "core", Status: contract.RunStatusNodeStatus{Health: "error", Idling: true}, Summary: "can't reach homelab", Below: []string{"remote:homelab"}},
+		{Key: "remote:homelab", Name: "homelab", Status: contract.RunStatusNodeStatus{Health: "error", Idling: true}, Summary: "can't reach homelab"}}}
 }
 
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"automations list --json": remoteRoutines, "paths --json": "@paths.json"})
+	f := newFakeCLI(t, map[string]string{"paths --json": "@paths.json"})
 	var opened []string
 	r := NewHooks(f.CLI, window(t), now, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
 	r.now = noon
+	var rows []contract.HookView
+	if err := json.Unmarshal([]byte(remoteRoutines), &rows); err != nil {
+		t.Fatal(err)
+	}
 	r.Update(remoteStatus())
+	r.UpdateRows(rows)
 	c := r.Content()
 	mustShow(t, c, "standup", "can't reach homelab", "homelab:backup")
 	if len(buttons(c, "Turn On…")) != 0 {

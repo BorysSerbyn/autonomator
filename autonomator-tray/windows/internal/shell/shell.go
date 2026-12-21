@@ -26,6 +26,8 @@ type View interface {
 
 type statusFollower interface{ Update(*contract.RunStatus) }
 
+type rowsFollower interface{ UpdateRows([]contract.HookView) }
+
 type reviewer interface{ Review() }
 
 type resolver interface{ Resolve() }
@@ -50,6 +52,7 @@ type Shell struct {
 	before  *nav.State
 	views   map[nav.Destination]View
 	status  *contract.RunStatus
+	rows    []contract.HookView
 	updates *contract.UpdateStatus
 
 	side         *fyne.Container
@@ -172,6 +175,15 @@ func (s *Shell) Update(st *contract.RunStatus) {
 	s.drawSidebar()
 }
 
+func (s *Shell) UpdateRows(rows []contract.HookView) {
+	s.rows = rows
+	for _, v := range s.views {
+		if f, ok := v.(rowsFollower); ok {
+			f.UpdateRows(rows)
+		}
+	}
+}
+
 func (s *Shell) UpdateStatus(u *contract.UpdateStatus) {
 	s.updates = u
 	s.drawSidebar()
@@ -200,6 +212,9 @@ func (s *Shell) apply(next nav.State, except nav.Destination) {
 			s.views[d] = v
 			if f, ok := v.(statusFollower); ok && s.status != nil {
 				f.Update(s.status)
+			}
+			if f, ok := v.(rowsFollower); ok && s.rows != nil {
+				f.UpdateRows(s.rows)
 			}
 		}
 		if d != except && (!kept || d == next.Shown()) {

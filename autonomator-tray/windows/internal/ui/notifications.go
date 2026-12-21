@@ -62,7 +62,12 @@ func (n *Notifications) Load() {
 			paths, _ = n.cli.Paths()
 		}
 		list, err := n.cli.NotificationsList(flags)
+		waiting, werr := n.cli.NotificationsList(cli.NotificationsListFlags{Waiting: true})
 		return func() {
+			if werr == nil && len(waiting) != n.waiting {
+				n.waiting = len(waiting)
+				n.refresh()
+			}
 			changed := false
 			for _, w := range paths.Sections {
 				if w.Name == "notifications" && n.words == nil {
@@ -92,17 +97,7 @@ func (n *Notifications) Load() {
 	})
 }
 
-func (n *Notifications) Update(s *contract.RunStatus) {
-	waiting := 0
-	if s != nil {
-		waiting = s.PendingAcknowledgements
-	}
-	if waiting != n.waiting {
-		n.waiting = waiting
-		n.refresh()
-	}
-	n.Load()
-}
+func (n *Notifications) Update(*contract.RunStatus) { n.Load() }
 
 func (n *Notifications) wording() contract.Section {
 	if n.words == nil {

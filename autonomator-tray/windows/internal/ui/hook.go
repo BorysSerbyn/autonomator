@@ -41,6 +41,7 @@ type Hook struct {
 	detail    *contract.HookView
 	loadError string
 	status    *contract.RunStatus
+	rows      []contract.HookView
 
 	settings []contract.SettingState
 	errors   map[string]string
@@ -145,12 +146,16 @@ func (r *Hook) tabs() []string {
 }
 
 func (r *Hook) Update(s *contract.RunStatus) {
-	changed := entryChanged(r.status, s, r.name)
 	shown := shownChanged(r.status, s, r.now())
 	r.status = s
 	if shown {
 		r.refresh()
 	}
+}
+
+func (r *Hook) UpdateRows(rows []contract.HookView) {
+	changed := r.rows != nil && rowChanged(r.rows, rows, r.name)
+	r.rows = rows
 	if changed {
 		r.loadDetail()
 		r.history.load()

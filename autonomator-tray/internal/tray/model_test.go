@@ -3,7 +3,6 @@ package tray
 import (
 	"fmt"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -13,41 +12,28 @@ import (
 )
 
 const (
-	lineOK = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":false,` +
-		`"summary":"All good","routines":[{"name":"weekly_report","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
-		`{"name":"standup","enabled":false,"health":"none","summary":"Paused"}]}`
-	lineBusy = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"ok","busy":true,` +
-		`"summary":"Running standup","routines":[]}`
-	lineError = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":true,` +
-		`"setup":1,"routines":[{"name":"standup","enabled":true,"health":"error","summary":"standup failed"}],` +
-		`"reasons":[{"action":"show-run","routine":"standup","text":"standup needs a sign-in","fix":"tracker: token expired","run":"r-42","health":"error"},` +
-		`{"action":"show-setup","text":"Finish Setup (1 to do)…","health":"error"}]}`
-	lineNone = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"none","busy":false,` +
-		`"summary":"No automations enabled","routines":[]}`
-	lineHooks = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
-		`"routines":[{"name":"standup","enabled":true,"health":"ok","summary":"Next: tomorrow 09:20"},` +
-		`{"name":"brief","section":"hooks","stream":"cal","enabled":false,"health":"none","summary":"Paused"},` +
-		`{"name":"open-meet","section":"hooks","stream":"cal","enabled":true,"health":"error","summary":"open-meet can't run"}],` +
-		`"reasons":[{"action":"show-run","routine":"open-meet","section":"hooks","review":true,"text":"open-meet can't run","fix":"it isn't trusted","health":"error"},` +
-		`{"action":"show-run","routine":"brief","section":"hooks","text":"brief failed","run":"brief/r1","health":"error"},` +
-		`{"action":"show-stream","stream":"cal","text":"cal is failing: no network (open-meet and brief listen to it)","health":"error"},` +
-		`{"action":"show-setup","text":"Turn on standup…","health":"attention"},` +
-		`{"action":"show-notifications","text":"Needs acknowledgement","fix":"a\nb","health":"attention"}],` +
-		`"pendingAcknowledgements":73}`
-	lineAttention = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
-		`"routines":[],"reasons":[{"action":"show-notifications","text":"Needs acknowledgement","fix":"a","health":"attention"}],"pendingAcknowledgements":1}`
-	lineGaps = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"attention","busy":false,` +
-		`"routines":[{"name":"timesheet","enabled":true,"health":"attention","summary":"3 runs to catch up","gaps":3}],` +
-		`"reasons":[{"action":"show-run","routine":"timesheet","text":"timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00","gaps":true,"health":"attention"},` +
-		`{"action":"show-run","routine":"homelab:tell","remote":"homelab","text":"homelab: tell: 1 run to catch up","gaps":true,"health":"attention"}]}`
-	lineRemotes = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z","health":"error","busy":false,` +
-		`"routines":[],"reasons":[{"action":"show-run","routine":"standup","text":"standup failed","run":"r1","health":"error"},` +
-		`{"action":"show-run","remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","health":"error"},` +
-		`{"action":"show-run","remote":"homelab","routine":"homelab:tell","section":"hooks","review":true,"text":"homelab: tell can't run","health":"error"},` +
-		`{"action":"show-remotes","remote":"nas","text":"nas can't be reached (since 2 minutes ago)","health":"error"}],` +
-		`"remotes":[{"name":"homelab","state":"connected","since":"2026-11-17T08:00:00Z","health":"error","rowsRevision":3,"notificationsRevision":1},` +
-		`{"name":"nas","state":"unreachable","since":"2026-11-17T08:03:00Z","health":"error","rowsRevision":0,"notificationsRevision":0}]}`
-	lineNoHeartbeat = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","health":"ok","busy":true,"routines":[]}`
+	head      = `"key":"core","name":"Acme Autonomator","target":{"action":"show-app"}`
+	heartbeat = `"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","validUntil":"2026-11-17T08:06:00Z"`
+	lineOK    = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"ok","idling":true},"summary":"All good"}]}`
+	lineBusy  = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"ok","idling":false},"summary":"All good"}]}`
+	lineNone  = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"none","idling":true},"summary":"No automations enabled"}]}`
+	lineHooks = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"error","idling":true},"summary":"open-meet can't run",` +
+		`"problemsBelow":[{"action":"show-run","routine":"open-meet","section":"hooks","review":true,"text":"open-meet can't run","fix":"it isn't trusted","health":"error","node":"automation:open-meet"},` +
+		`{"action":"show-run","routine":"brief","section":"hooks","text":"brief failed","run":"brief/r1","health":"error","node":"automation:brief"},` +
+		`{"action":"show-stream","stream":"cal","text":"cal is failing: no network","health":"error","node":"stream:cal"},` +
+		`{"action":"show-setup","text":"Turn on standup…","health":"attention","setup":true,"node":"automation:standup"},` +
+		`{"action":"show-notifications","text":"Needs acknowledgement","fix":"a\nb","health":"attention","node":"automation:brief"}]}]}`
+	lineAttention = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"attention","idling":true},"summary":"Needs acknowledgement",` +
+		`"problemsBelow":[{"action":"show-notifications","text":"Needs acknowledgement","fix":"a","health":"attention","node":"automation:brief"}]}]}`
+	lineGaps = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"attention","idling":true},"summary":"timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00",` +
+		`"problemsBelow":[{"action":"show-run","routine":"timesheet","text":"timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00","gaps":true,"health":"attention","node":"automation:timesheet"},` +
+		`{"action":"show-run","routine":"homelab:tell","remote":"homelab","text":"homelab: tell: 1 run to catch up","gaps":true,"health":"attention","node":"automation:homelab:tell"}]}]}`
+	lineRemotes = `{` + heartbeat + `,"nodes":[{` + head + `,"status":{"health":"error","idling":true},"summary":"core can't save its history",` +
+		`"problems":[{"action":"show-app","text":"core can't save its history","health":"error","node":"core"}],` +
+		`"problemsBelow":[{"action":"show-run","routine":"standup","text":"standup failed","run":"r1","health":"error","node":"automation:standup"},` +
+		`{"action":"show-run","remote":"homelab","routine":"homelab:backup","text":"homelab: backup failed","run":"homelab:r2","health":"error","node":"automation:homelab:backup"},` +
+		`{"action":"show-remotes","remote":"nas","text":"nas can't be reached (since 2 minutes ago)","health":"error","node":"remote:nas"}]}]}`
+	lineNoHeartbeat = `{"schemaVersion":4,"updatedAt":"2026-11-17T08:05:00Z","nodes":[{` + head + `,"status":{"health":"ok","idling":false}}]}`
 )
 
 var (
@@ -61,10 +47,16 @@ func status(t *testing.T, line string) *contract.RunStatus {
 	if s == nil {
 		t.Fatalf("unreadable: %s", line)
 	}
-	for i := range s.Entries {
-		s.Entries[i].Target = rowTarget(s.Entries[i].Name)
-	}
 	return s
+}
+
+func listed(entries ...contract.RunStatusEntry) []contract.HookView {
+	rows := []contract.HookView{}
+	for _, e := range entries {
+		e.Target = rowTarget(e.Name)
+		rows = append(rows, contract.HookView{RunStatusEntry: e})
+	}
+	return rows
 }
 
 func rowTarget(name string) contract.RunStatusTarget {
@@ -137,73 +129,59 @@ func tail(rows ...MenuItem) []MenuItem {
 
 func TestTheMenu(t *testing.T) {
 	version := MenuItem{Text: "Acme Autonomator 2.1.0" + strings.Repeat("\u2007", 12)}
-	theirs := []contract.RunStatusEntry{
-		{Name: "homelab:backup", Remote: "homelab", Health: "ok", Summary: "Next: 02:00", Target: rowTarget("homelab:backup")},
-		{Name: "nas:sync", Remote: "nas", Health: "none", Target: rowTarget("nas:sync")},
-		{Name: "homelab:tell", Remote: "homelab", Health: "error", Summary: "tell can't run", Target: rowTarget("homelab:tell")},
-	}
+	hooks := listed(
+		contract.RunStatusEntry{Name: "standup", Health: "ok", Summary: "Next: tomorrow 09:20"},
+		contract.RunStatusEntry{Name: "brief", Health: "none", Summary: "Paused"},
+		contract.RunStatusEntry{Name: "open-meet", Health: "error", Summary: "open-meet can't run"},
+		contract.RunStatusEntry{Name: "homelab:backup", Remote: "homelab", Health: "ok", Summary: "Next: 02:00"},
+		contract.RunStatusEntry{Name: "nas:sync", Remote: "nas", Health: "none"},
+	)
 	for _, c := range []struct {
-		name   string
-		line   string
-		now    time.Time
-		want   []MenuItem
-		remote []contract.RunStatusEntry
+		name string
+		line string
+		rows []contract.HookView
+		want []MenuItem
 	}{
-		{"ok: the summary, and each routine with its health and summary", lineOK, fresh, append([]MenuItem{
-			version, {Text: "All good"},
-		}, tail(
+		{"ok: the head's summary, and each row with its health and summary", lineOK, listed(
+			contract.RunStatusEntry{Name: "weekly_report", Health: "ok", Summary: "Next: tomorrow 09:20"},
+			contract.RunStatusEntry{Name: "standup", Health: "none", Summary: "Paused"},
+		), append([]MenuItem{version, {Text: "All good"}}, tail(
 			MenuItem{Text: "weekly_report — Next: tomorrow 09:20", Health: "ok", Action: row("weekly_report")},
 			MenuItem{Text: "standup — Paused", Health: "none", Action: row("standup")},
-		)...), nil},
-		{"reasons: each opens what its action says, dotted by its health; Notifications counts every pending acknowledgement", lineHooks, fresh, append([]MenuItem{
+		)...)},
+		{"problems reaching the head: each opens what its action says, dotted by its health; rows in the list's order, a remote's named with it", lineHooks, hooks, append([]MenuItem{
 			version,
 			{Text: "open-meet can't run", Health: "error", Action: review(AutomationWindow, "open-meet")},
 			{Text: "brief failed", Health: "error", Action: onRun(AutomationWindow, "brief", "brief/r1")},
-			{Text: "cal is failing: no network (open-meet and brief listen to it)", Health: "error", Action: window(StreamWindow, "cal")},
+			{Text: "cal is failing: no network", Health: "error", Action: window(StreamWindow, "cal")},
 			{Text: "Turn on standup…", Health: "attention", Action: window(SetupWindow, "")},
 			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
-		}, waiting(73, tail(
-			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: row("standup")},
-			MenuItem{Text: "brief — Paused", Health: "none", Action: row("brief")},
-			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: row("open-meet")},
-		))...), nil},
-		{"remotes: their reasons as the core words them, opening what they're about there; one about the remote itself, Settings", lineRemotes, fresh, append([]MenuItem{
-			version,
-			{Text: "standup failed", Health: "error", Action: onRun(AutomationWindow, "standup", "r1")},
-			{Text: "homelab: backup failed", Health: "error", Action: onRun(AutomationWindow, "homelab:backup", "homelab:r2")},
-			{Text: "homelab: tell can't run", Health: "error", Action: review(AutomationWindow, "homelab:tell")},
-			{Text: "nas can't be reached (since 2 minutes ago)", Health: "error", Action: window(SettingsWindow, "")},
-		}, tail(MenuItem{Text: "No automations"})...), nil},
-		{"gaps: a yellow reason, opening its window on resolving them", lineGaps, fresh, append([]MenuItem{
-			version,
-			{Text: "timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00", Health: "attention", Action: onGaps(AutomationWindow, "timesheet")},
-			{Text: "homelab: tell: 1 run to catch up", Health: "attention", Action: onGaps(AutomationWindow, "homelab:tell")},
 		}, tail(
-			MenuItem{Text: "timesheet — 3 runs to catch up", Health: "attention", Action: row("timesheet")},
-		)...), nil},
-		{"remote rows: in the status's order with mine, named with their remote, opening theirs", lineHooks, fresh, append([]MenuItem{
-			version,
-			{Text: "open-meet can't run", Health: "error", Action: review(AutomationWindow, "open-meet")},
-			{Text: "brief failed", Health: "error", Action: onRun(AutomationWindow, "brief", "brief/r1")},
-			{Text: "cal is failing: no network (open-meet and brief listen to it)", Health: "error", Action: window(StreamWindow, "cal")},
-			{Text: "Turn on standup…", Health: "attention", Action: window(SetupWindow, "")},
-			{Text: "Needs acknowledgement", Health: "attention", Action: window(NotificationsWindow, "")},
-		}, waiting(73, tail(
 			MenuItem{Text: "standup — Next: tomorrow 09:20", Health: "ok", Action: row("standup")},
 			MenuItem{Text: "brief — Paused", Health: "none", Action: row("brief")},
 			MenuItem{Text: "open-meet — open-meet can't run", Health: "error", Action: row("open-meet")},
 			MenuItem{Text: "homelab:backup — Next: 02:00", Health: "ok", Action: row("homelab:backup")},
 			MenuItem{Text: "nas:sync", Health: "none", Action: row("nas:sync")},
-			MenuItem{Text: "homelab:tell — tell can't run", Health: "error", Action: row("homelab:tell")},
-		))...), theirs},
-		{"no status", "", fresh, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...), nil},
+		)...)},
+		{"the head's own problems first, then those from below; a remote's open what they're about there, one about the remote itself Settings", lineRemotes, []contract.HookView{}, append([]MenuItem{
+			version,
+			{Text: "core can't save its history", Health: "error", Action: window(AutomationsWindow, "")},
+			{Text: "standup failed", Health: "error", Action: onRun(AutomationWindow, "standup", "r1")},
+			{Text: "homelab: backup failed", Health: "error", Action: onRun(AutomationWindow, "homelab:backup", "homelab:r2")},
+			{Text: "nas can't be reached (since 2 minutes ago)", Health: "error", Action: window(SettingsWindow, "")},
+		}, tail(MenuItem{Text: "No automations"})...)},
+		{"gaps: a yellow problem, opening its window on resolving them", lineGaps, nil, append([]MenuItem{
+			version,
+			{Text: "timesheet: 3 runs to catch up, the oldest Mon 1 Dec 09:00", Health: "attention", Action: onGaps(AutomationWindow, "timesheet")},
+			{Text: "homelab: tell: 1 run to catch up", Health: "attention", Action: onGaps(AutomationWindow, "homelab:tell")},
+		}, tail(MenuItem{Text: "Not responding"})...)},
+		{"no status", "", nil, append([]MenuItem{version, {Text: "Not responding"}}, tail(MenuItem{Text: "Not responding"})...)},
 	} {
 		var s *contract.RunStatus
 		if c.line != "" {
 			s = status(t, c.line)
-			s.Entries = append(s.Entries, c.remote...)
 		}
-		got := Menu("Acme Autonomator", "2.1.0", s, c.now, false, updatesItem)
+		got := Menu("Acme Autonomator", "2.1.0", s, c.rows, fresh, false, updatesItem)
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
@@ -211,13 +189,12 @@ func TestTheMenu(t *testing.T) {
 }
 
 func TestTheMenuShowsTheFirstTenRowsAndTheCountBeyond(t *testing.T) {
-	s := status(t, lineOK)
-	s.Entries = nil
+	var entries []contract.RunStatusEntry
 	for i := 1; i <= 12; i++ {
-		s.Entries = append(s.Entries, contract.RunStatusEntry{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
+		entries = append(entries, contract.RunStatusEntry{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
 	}
 	var got []string
-	for _, it := range Menu("Acme", "1.0", s, fresh, true, updatesItem)[5].Submenu[2:] {
+	for _, it := range Menu("Acme", "1.0", status(t, lineOK), listed(entries...), fresh, true, updatesItem)[5].Submenu[2:] {
 		got = append(got, it.Text)
 	}
 	want := []string{}
@@ -236,15 +213,6 @@ func onRun(k WindowKind, name, run string) Action {
 
 func onGaps(k WindowKind, name string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Name: name, Gaps: true}}
-}
-
-func waiting(n int, tail []MenuItem) []MenuItem {
-	for i := range tail {
-		if tail[i].Text == "Notifications" {
-			tail[i].Text = "Notifications (" + strconv.Itoa(n) + ")"
-		}
-	}
-	return tail
 }
 
 func TestATargetOpensWhatItsActionSays(t *testing.T) {
