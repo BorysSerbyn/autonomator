@@ -28,7 +28,7 @@ func TestTheReviewAsksForPermissions(t *testing.T) {
 	h.turnOn.granter.openURL = func(u string) error { opened = append(opened, u); return nil }
 	test.Tap(button(t, h.Content(), "Turn On…"))
 	c := review(t, h.turnOn)
-	mustShow(t, c, "Input Monitoring", "for its stream home-key · Not allowed", "Notifications", "for its plugin notify · Not checked yet",
+	mustShow(t, c, "Input Monitoring", "for its stream home-key · Not allowed", "Notifications", "for it · Not checked yet",
 		"It won't run: the Input Monitoring permission isn't allowed for Autonomator; the Notifications permission isn't allowed for Autonomator.")
 	mustNotShow(t, c, "Full Disk Access")
 	mustNotShow(t, c, "Camera")

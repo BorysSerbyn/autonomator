@@ -114,13 +114,18 @@
   "when": "At 09:20, Monday through Friday",
   "dependencies": [
    {
-    "name": "notify",
-    "called": "plugin",
+    "name": "notifications",
+    "called": "permission",
     "by": [
      "it"
     ],
-    "plugin": {
-     "name": "notify"
+    "permission": {
+     "permission": "notifications",
+     "label": "Notifications",
+     "state": "granted",
+     "where": "in System Settings > Notifications",
+     "settingsUrl": "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+     "blocks": false
     }
    },
    {
@@ -271,13 +276,18 @@
   "when": "By hand",
   "dependencies": [
    {
-    "name": "notify",
-    "called": "plugin",
+    "name": "notifications",
+    "called": "permission",
     "by": [
      "it"
     ],
-    "plugin": {
-     "name": "notify"
+    "permission": {
+     "permission": "notifications",
+     "label": "Notifications",
+     "state": "granted",
+     "where": "in System Settings > Notifications",
+     "settingsUrl": "x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+     "blocks": false
     }
    }
   ],

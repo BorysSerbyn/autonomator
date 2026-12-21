@@ -106,18 +106,14 @@ func (n *keychain) keepInLine(g *graph) error {
 	return failed
 }
 
-type secretsClaimed struct{ Names []string }
-
-func (*secretsClaimed) changed(g *graph) []statustree.Node { return []statustree.Node{g.keychain()} }
-
-func (c *secretsClaimed) apply(g *graph) error {
-	n := g.keychain()
+func (n *keychain) claimed(names []string) (moved bool) {
 	left := slices.DeleteFunc(slices.Clone(n.left()), func(k string) bool {
 		_, rest, _ := strings.Cut(k, "/")
-		return slices.ContainsFunc(c.Names, func(name string) bool { return rest == name || strings.HasPrefix(rest, name+"/") })
+		return slices.ContainsFunc(names, func(name string) bool { return rest == name || strings.HasPrefix(rest, name+"/") })
 	})
-	if len(left) != len(n.left()) {
-		n.forgetting.Store(&left)
+	if len(left) == len(n.left()) {
+		return false
 	}
-	return nil
+	n.forgetting.Store(&left)
+	return true
 }

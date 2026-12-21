@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -33,18 +34,41 @@ func (g *graph) dataFolder() *dataFolder {
 	return n
 }
 
-func (n *dataFolder) filed(hook string, err error) {
+type filing struct{ unfiledMoved bool }
+
+func (f *filing) filed(g *graph, hook string, err error) {
+	if g.dataFolder().filed(hook, err) {
+		f.unfiledMoved = true
+	}
+}
+
+func (f *filing) changed(g *graph) []statustree.Node {
+	if f.unfiledMoved {
+		return []statustree.Node{g.dataFolder()}
+	}
+	return nil
+}
+
+func (n *dataFolder) filed(hook string, err error) (moved bool) {
 	unfiled := map[string]string{}
 	if was := n.unfiled.Load(); was != nil {
 		unfiled = maps.Clone(*was)
 	}
+	why, had := unfiled[hook]
 	if err == nil {
+		if !had {
+			return false
+		}
 		delete(unfiled, hook)
 	} else {
 		logf("%s: could not save run history: %v", hook, err)
+		if had && why == innermost(err) {
+			return false
+		}
 		unfiled[hook] = innermost(err)
 	}
 	n.unfiled.Store(&unfiled)
+	return true
 }
 
 func innermost(err error) string {

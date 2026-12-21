@@ -64,10 +64,7 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 		g.sensor(checkingPermissions, every(time.Minute), checkPermissions),
 		g.sensor(checkingAsked, onStream(requests.Stream.Name), checkPermissions),
 		g.sensor(checkingApps, every(appsEvery), apps.sense),
-		g.sensor(checkingMCPServers, every(time.Minute), func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
-			ms, err := servers.sense(ctx, a, d)
-			return append(ms, &toolsOffered{}), err
-		}),
+		g.sensor(checkingMCPServers, every(time.Minute), servers.sense),
 		g.sensor(checkingBackend, every(time.Minute), readBackend),
 		g.sensor(recheckingBackend, changeTo(&appNode{}), readBackend),
 		g.sensor(checkingDataFolder, every(5*time.Minute), readDataFolder),

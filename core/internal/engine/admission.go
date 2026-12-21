@@ -105,13 +105,15 @@ type rated struct {
 	Entry      history.Entry
 	Why        string
 	paused     bool
+	filing
 }
 
 func (c *rated) changed(g *graph) []statustree.Node {
+	out := c.filing.changed(g)
 	if c.paused {
-		return automationKept(g, c.Name)
+		out = append(out, automationKept(g, c.Name)...)
 	}
-	return nil
+	return out
 }
 
 func (c *rated) apply(g *graph) error {
@@ -130,16 +132,16 @@ func (c *rated) apply(g *graph) error {
 		reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", c.Name), "`")
 		n.pausedPastRate.Store(&why)
 		c.paused = true
-		n.file(g, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
+		c.file(g, n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
 		c.Why = reason.String()
 	case c.Waiting:
 		c.Why = fmt.Sprintf("dropped %s: %d runs of it are waiting already", occ.ID(), dispatch.MaxPending)
-		n.file(g, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
+		c.file(g, n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
 	case c.Rate > 0 && started >= c.Rate:
 		c.Why = fmt.Sprintf("dropped %s: it already ran %d times in the last hour (its rate)", occ.ID(), c.Rate)
-		n.file(g, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
+		c.file(g, n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
 	default:
-		c.Entry = n.file(g, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true})
+		c.Entry = c.file(g, n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true})
 	}
 	return nil
 }
@@ -171,13 +173,13 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 	return attempts, started
 }
 
-func (n *automation) file(g *graph, occ occurrence.Actual, e history.Entry) history.Entry {
+func (f *filing) file(g *graph, n *automation, occ occurrence.Actual, e history.Entry) history.Entry {
 	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
 	filed, err := n.hook.file(e)
 	if filed.FinishedAt != nil {
 		err = errors.Join(err, n.gapRan(filed.Run))
 	}
-	g.dataFolder().filed(n.name, err)
+	f.filed(g, n.name, err)
 	return filed
 }
 
