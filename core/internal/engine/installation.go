@@ -306,7 +306,13 @@ func (c *deleted) apply(g *graph) error {
 }
 
 func (c *deleted) changed(g *graph) []statustree.Node {
-	return []statustree.Node{g.top(), g.keychain()}
+	out := []statustree.Node{g.top(), g.keychain()}
+	for _, f := range forgetters {
+		if f.changes != nil {
+			out = append(out, f.changes(g)...)
+		}
+	}
+	return out
 }
 
 type deletion struct {
@@ -316,9 +322,10 @@ type deletion struct {
 }
 
 type forgetter struct {
-	left   string
-	able   func(g *graph, d deletion) error
-	forget func(g *graph, d deletion) error
+	left    string
+	able    func(g *graph, d deletion) error
+	forget  func(g *graph, d deletion) error
+	changes func(g *graph) []statustree.Node
 }
 
 var forgetters []forgetter

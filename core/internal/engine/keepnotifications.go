@@ -292,6 +292,19 @@ func (g *graph) agedNotices(retention time.Duration, now time.Time) ([]string, e
 	return old, err
 }
 
+var forgetWaiting = forgetter{left: "but the notifications that waited on it remain", forget: func(g *graph, d deletion) error {
+	var ids []string
+	for _, n := range allKept[keepsWaitingNotices](g) {
+		if n.Name() == d.name {
+			ids = append(ids, n.waitingNotices().ids()...)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	return g.notifyTool().notices().Drop(ids...)
+}, changes: func(g *graph) []statustree.Node { return []statustree.Node{g.notifyTool()} }}
+
 type notificationsDropped struct{ IDs []string }
 
 func (c *notificationsDropped) apply(g *graph) error { return g.notifyTool().notices().Drop(c.IDs...) }

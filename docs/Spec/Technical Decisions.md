@@ -3643,7 +3643,8 @@ The app's notifications were kept by a node of their own below the app, the inbo
 - **The inbox kept as a node**: a node with three owners' facts, judged for each, and a permission below it that no one asked for
 - **A pause hiding what waits, as it hides the routine's other problems**: the status would count notifications waiting with no reason saying where; before, the inbox showed them whatever the routine did
 - **What waits as fields on the routine**: every node that may one day ask would grow them; a type of its own behind an interface is one thing any node can hold
-- **The notifications that wait moved onto their routine** (what "the inbox is an archive" rejected): two places for one kind of thing; the routine keeps only IDs, so the notification stays in one archive and a routine deleted forgets its IDs, with nothing to move
+- **The notifications that wait moved onto their routine** (what "the inbox is an archive" rejected): two places for one kind of thing; the routine keeps only IDs, so the notification stays in one archive, and deleting a routine drops the ones that waited on it, with nothing to move
+- **Keeping what waited on a routine deleted**: with no routine to wait on, it would read as acknowledged, which nobody did
 - **Keeping `acknowledgedAt` on the notification**: a second record of what the routine's waiting already says, and the two could disagree; knowing when would take each node keeping the IDs it was told were acknowledged, with their times, until the retention drops them
 - **The loop dropping a red notification for a problem already open**: the reporter would depend on another node's memory to know what it said
 - **Publishing on protocol 6, with the notification as it is and what waits beside it**: a follower on an older version would read every notification that ever asked to wait as still waiting, since none says when it was acknowledged any more

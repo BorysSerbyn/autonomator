@@ -19,7 +19,7 @@ func init() {
 	theAppsOwnTools = ownTools{notifyMe}
 	alwaysHeld = []func(g *graph, d definitions){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdPlugins, (*graph).holdRemotes, (*graph).holdReporters, (*graph).holdComponents}
 	onLoad = []func(a *App){func(a *App) { a.Plugins.Listed = a.plugins }, func(a *App) { _ = a.Layout.migrateOnce(a.Plugins.Secrets, nil) }, func(a *App) { a.Plugins.Writes = a.writesConfig }}
-	forgetters = []forgetter{stoppedFirst, forgetDependents, forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}
+	forgetters = []forgetter{stoppedFirst, forgetDependents, forgetInstall, forgetSettings, forgetWaiting, forgetTrust, forgetSecrets, forgetOwn}
 	keychainHolds = []func(g *graph) []keptSecret{pingsToKeep}
 }
 

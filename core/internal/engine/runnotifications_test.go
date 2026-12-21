@@ -127,7 +127,7 @@ func TestTheToolKeepsEveryRecentNotificationAndWhatWaits(t *testing.T) {
 	}
 }
 
-func TestDeletingARoutineForgetsWhatWaitedOnIt(t *testing.T) {
+func TestDeletingARoutineDropsWhatWaitedOnIt(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
 	writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
@@ -142,6 +142,12 @@ func TestDeletingARoutineForgetsWhatWaitedOnIt(t *testing.T) {
 	}
 	if list, err := a.ListNotifications([]string{""}, notifications.Filter{Waiting: true}, 0); err != nil || len(list) != 1 || list[0].Title != "standup" {
 		t.Fatalf("%+v %v", list, err)
+	}
+	if list, err := a.ListNotifications([]string{""}, notifications.Filter{Acknowledged: true}, 0); err != nil || len(list) != 0 {
+		t.Fatalf("what waited on a routine deleted reads as acknowledged: %+v %v", list, err)
+	}
+	if all, err := a.ListNotifications([]string{""}, notifications.Filter{}, 0); err != nil || len(all) != 1 {
+		t.Fatalf("what waited on a routine deleted is still kept: %+v %v", all, err)
 	}
 }
 
