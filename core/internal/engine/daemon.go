@@ -72,6 +72,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		return err
 	}, d.act)
 	d.readLocally(ctx, readingLoginPath, checkingPermissions)
+	_ = d.pl.runNowAndWait(ctx, live.hook(keepingLoginPath))
 	asked.daemon = d
 	go d.readEverything(ctx)
 
