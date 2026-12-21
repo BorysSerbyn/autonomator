@@ -59,8 +59,8 @@ func (c *filesChanged) apply(g *graph) (effect, error) {
 }
 
 func (g *graph) holder() *Controller {
-	return g.controller(holdingFiles, changeTo(&appNode{}), func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
-		return submit(Changes{Mutations: []Mutation{&holding{}}})
+	return g.controller(holdingFiles, changeTo(&appNode{}), func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
+		return []Mutation{&holding{}}, nil
 	})
 }
 
