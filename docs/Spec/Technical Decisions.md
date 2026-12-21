@@ -1824,6 +1824,14 @@ The pages are rendered on the relay, which can't know the browser's zone without
 - **Converting times in the browser**: a script on every page, for what `TZ` already says
 - **A time zone setting in `relay.yaml`**: a second way to say what `TZ` says
 
+## Decision: the installed relay's colours are black
+An app installed from Chromium on Android colours the system's navigation bar from its manifest, not from the page, and no browser yet reads a colour per scheme from a manifest. The pages follow the phone's light or dark setting, and the manifest names the dark colours for both `theme_color` and `background_color` (which of the two colours the bar isn't settled, and the launch screen is the other), so in dark mode the bar matches the page; in light mode the bar is black under a light page and the app opens on a black screen. An install keeps the colours it was made with until it's removed and added again.
+
+### Rejected
+- **The light colours**: a white band under every page in dark mode
+- **A packaged Android app (a TWA), which can set the bar per scheme**: an app to build and sign, for a strip of colour
+- **A manifest member per scheme** (Chromium's dark-mode experiment, `color_scheme_dark` in w3c/manifest #975): no browser ships it yet; once one does, it replaces this
+
 ## Decision: the relay pushes system notifications, filtered in its own code, missed ones counted by IDs
 Every core streams all its notifications; what reaches my phone is the relay's choice, made in its own code: `system` ones only, so it never sends what a routine wrote, and later per subscriber if it needs to. It goes by membership, not by order: a core can write a notification stamped earlier than one it already wrote (a clock step, a remote's notification), and that one must still go out. What it has seen is the IDs the core replayed on the last connection plus each heard since, the newest 5000, as a stream keeps its seen IDs, so a relay that stays connected for months doesn't grow it. On the very first connection to a core, and on the first after the relay was upgraded from its window-following state (a `count` in its file, a one-time conversion of the relay's own state), it takes what was replayed as seen and pushes nothing, so adding a core (or a relay's first start) doesn't flood my phone with its history. After an outage the replay holds everything the core kept, so what was missed is known exactly: the newest 10 are pushed, and one summary gives the exact count of the rest.
 
