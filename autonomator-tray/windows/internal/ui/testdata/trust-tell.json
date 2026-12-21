@@ -20,16 +20,6 @@
   "stream": "home-key",
   "dependencies": [
     {
-      "name": "notify",
-      "called": "plugin",
-      "by": [
-        "it"
-      ],
-      "plugin": {
-        "name": "notify"
-      }
-    },
-    {
       "name": "input-monitoring",
       "called": "permission",
       "by": [
@@ -50,7 +40,7 @@
       "name": "notifications",
       "called": "permission",
       "by": [
-        "its plugin notify"
+        "it"
       ],
       "permission": {
         "permission": "notifications",
