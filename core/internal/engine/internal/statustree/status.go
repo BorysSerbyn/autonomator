@@ -158,11 +158,13 @@ func (t *Tree) nodes(head Node) []runstatus.Node {
 	t.walk([]Node{head}, func(n Node) bool {
 		_, userDefined := n.(UserDefined)
 		node := runstatus.Node{Key: n.Key(), Name: n.Name(), Held: held(n), Notifies: notifies(n), UserDefined: userDefined, Target: problem.TargetOf(n)}
-		for _, p := range t.problems(n) {
+		own := t.problems(n)
+		for _, p := range own {
 			p.On = n
 			node.Problems = append(node.Problems, p.Reason())
 		}
-		node.Health = Health(node.Problems, t.on(n))
+		passing, _ := passed(n, own)
+		node.Health = Health(problem.Reasons(passing), t.on(n))
 		for _, p := range t.unmet(t.below(n)) {
 			node.Unmet = append(node.Unmet, p.On.(Node).Key())
 		}

@@ -258,7 +258,7 @@ func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	if st != nil {
 		ticked = st.Ticked
 	}
-	if def == nil || ticked == nil || def.broken != nil || def.config.Schedule == "" || n.Held() {
+	if def == nil || ticked == nil || def.broken != nil || def.config.Schedule == "" || busy(n.runs()) {
 		return time.Time{}, false
 	}
 	next, err := def.config.Schedule.Next(n.name, *ticked)
@@ -366,7 +366,8 @@ func (n *automation) Target() runstatus.Target {
 }
 
 func (n *automation) Held() bool {
-	return n.pausedByMe() || busy(n.runs())
+	last := n.runs().LastRun
+	return last != nil && (last.Outcome == runstatus.OutcomeQueued || runningNow(last, time.Now()))
 }
 
 func (n *automation) Passes(own problem.Problem) bool {
