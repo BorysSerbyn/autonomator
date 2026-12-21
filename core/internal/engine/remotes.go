@@ -41,8 +41,7 @@ type RemoteAdded struct {
 }
 
 type RemotesCheck struct {
-	Remotes      []runstatus.Remote `json:"remotes"`
-	AgentProblem string             `json:"agentProblem,omitempty"`
+	Remotes []runstatus.Remote `json:"remotes"`
 }
 
 type followedAsked struct{}
@@ -54,10 +53,6 @@ func (*followedAsked) answer(_ context.Context, g *graph) (any, error) {
 	}
 	return out, nil
 }
-
-type sshAgentAsked struct{}
-
-func (*sshAgentAsked) answer(context.Context, *graph) (any, error) { return remote.AgentProblem(), nil }
 
 func (a *App) Followed() []Followed {
 	all, _ := answered[[]Followed](a, &followedAsked{})
@@ -176,8 +171,7 @@ type checkedRemote struct {
 }
 
 func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
-	agent, _ := answered[string](a, &sshAgentAsked{})
-	out := RemotesCheck{Remotes: []runstatus.Remote{}, AgentProblem: agent}
+	out := RemotesCheck{Remotes: []runstatus.Remote{}}
 	defs, names := a.remotes(), []string{name}
 	if name == "" {
 		names = slices.Sorted(maps.Keys(defs))

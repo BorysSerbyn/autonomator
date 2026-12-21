@@ -12,7 +12,8 @@ import (
 
 type Heard struct {
 	Message
-	Problem string `json:"problem,omitempty"`
+	Problem             string `json:"problem,omitempty"`
+	RefusedWithoutAgent bool   `json:"refusedWithoutAgent,omitempty"`
 }
 
 var published = []string{"status", "rows", "replay", "notification"}
@@ -31,7 +32,9 @@ func Follow(ctx context.Context, w io.Writer, t serve.Transport, otherApps bool)
 		}
 	}
 	NewLink(t, otherApps,
-		func(s LinkState) { say(Heard{Message: Message{Type: s.State, Hello: s.Hello}, Problem: explained(s)}) },
+		func(s LinkState) {
+			say(Heard{Message: Message{Type: s.State, Hello: s.Hello}, Problem: s.Problem, RefusedWithoutAgent: refusedWithoutAgent(s)})
+		},
 		func(m Message) {
 			if slices.Contains(published, m.Type) {
 				say(Heard{Message: m})
@@ -40,9 +43,6 @@ func Follow(ctx context.Context, w io.Writer, t serve.Transport, otherApps bool)
 	return failed
 }
 
-func explained(s LinkState) string {
-	if agent := AgentProblem(); agent != "" && s.State == serve.Unreachable && strings.Contains(s.Problem, "Permission denied") {
-		return s.Problem + "; " + agent
-	}
-	return s.Problem
+func refusedWithoutAgent(s LinkState) bool {
+	return s.State == serve.Unreachable && strings.Contains(s.Problem, "Permission denied (") && !hasAgent()
 }

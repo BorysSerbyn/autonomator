@@ -75,7 +75,7 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 		"remotes add --command /opt/autono --json -- nas me@nas": `{"name":"nas","destination":"me@nas","command":"/opt/autono","state":"connected",
 		 "authorizedKeys":"restrict,command=\"/opt/autono serve\" ssh-ed25519 KEY"}`,
 		"settings list --scope app --json": "[]",
-		"remotes check --json":             `{"remotes":[],"agentProblem":"no SSH agent"}`,
+		"remotes check --json":             `{"remotes":[]}`,
 	})
 	s.remotes.confirm = func(_, _, _ string, yes func()) { yes() }
 	c := s.Content()
@@ -84,7 +84,7 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 	test.Tap(button(t, c, "Add"))
 	mustShow(t, s.Content(), `restrict,command="/opt/autono serve" ssh-ed25519 KEY`)
 	test.Tap(button(t, s.Content(), "Check"))
-	mustShow(t, s.Content(), "no SSH agent", "No remotes.")
+	mustShow(t, s.Content(), "No remotes.")
 	s.remotes.list = []contract.RunStatusRemote{{Name: "homelab"}}
 	s.refresh()
 	test.Tap(button(t, s.Content(), "Remove…"))

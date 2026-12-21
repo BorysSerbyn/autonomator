@@ -25,7 +25,7 @@ func (w *firstEvent) Write(b []byte) (int, error) {
 	return w.Buffer.Write(b)
 }
 
-func TestARefusedSessionSaysWhenTheDaemonHasNoSSHAgent(t *testing.T) {
+func TestASessionSaysWhenSSHRefusedItWithoutAnAgent(t *testing.T) {
 	for _, c := range []struct {
 		agent, ssh string
 		told       bool
@@ -33,12 +33,14 @@ func TestARefusedSessionSaysWhenTheDaemonHasNoSSHAgent(t *testing.T) {
 		{"", "me@pi: Permission denied (publickey).", true},
 		{"/run/agent.sock", "me@pi: Permission denied (publickey).", false},
 		{"", "ssh: connect to host pi port 22: No route to host", false},
+		{"", "ssh: connect to host pi port 22: Permission denied", false},
+		{"", "bash: line 1: /opt/autono: Permission denied", false},
 	} {
 		t.Setenv("SSH_AUTH_SOCK", c.agent)
 		ctx, cancel := context.WithCancel(context.Background())
 		w := &firstEvent{cancel: cancel}
 		_ = Follow(ctx, w, refused(c.ssh), false)
-		if said := w.String(); !strings.Contains(said, c.ssh) || strings.Contains(said, "in the daemon, SSH_AUTH_SOCK isn't set") != c.told {
+		if said := w.String(); !strings.Contains(said, c.ssh) || strings.Contains(said, `"refusedWithoutAgent":true`) != c.told {
 			t.Errorf("agent %q, ssh said %q: %s", c.agent, c.ssh, said)
 		}
 	}

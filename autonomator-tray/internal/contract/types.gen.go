@@ -477,8 +477,7 @@ type RemoteAdded struct {
 }
 
 type RemotesCheck struct {
-	Remotes      []RunStatusRemote `json:"remotes"`
-	AgentProblem string            `json:"agentProblem,omitempty"`
+	Remotes []RunStatusRemote `json:"remotes"`
 }
 
 type ReportOutput struct {

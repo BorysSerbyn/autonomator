@@ -2,4 +2,4 @@
 
 package remote
 
-func AgentProblem() string { return "" }
+func hasAgent() bool { return true }

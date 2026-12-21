@@ -65,9 +65,6 @@
         "$ref": "#/$defs/RunStatusRemote"
       },
       "type": "array"
-    },
-    "agentProblem": {
-      "type": "string"
     }
   },
   "additionalProperties": false,
@@ -76,5 +73,5 @@
     "remotes"
   ],
   "title": "autono remotes check --json",
-  "description": "RemotesCheck is each remote as it answered now, and what keeps the daemon's ssh from the SSH agent."
+  "description": "RemotesCheck is each remote as it answered now."
 }

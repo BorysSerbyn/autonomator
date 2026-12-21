@@ -5,7 +5,6 @@ import SwiftUI
 final class RemotesModel: ObservableObject {
     @Published var remotes: [Remote] = []
     @Published var error: String?
-    @Published var agentProblem: String?
     @Published var added: RemoteAdded?
     @Published var working = false
     @Published var name = ""
@@ -23,7 +22,6 @@ final class RemotesModel: ObservableObject {
         Task {
             guard let check = await perform({ $0.remotesCheck() }) else { return }
             remotes = check.remotes
-            agentProblem = check.agentProblem
         }
     }
 
@@ -124,7 +122,6 @@ struct RemotesCard: View {
             .textFieldStyle(.roundedBorder)
             if model.working { ProgressView().controlSize(.small) }
             if let error = model.error { RowError(message: error) }
-            if let problem = model.agentProblem, !problem.isEmpty { RowError(message: problem) }
             if let added = model.added {
                 Text("On the remote, put this before your key's line in ~/.ssh/authorized_keys:")
                     .font(.subheadline)

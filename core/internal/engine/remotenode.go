@@ -39,8 +39,9 @@ type remoteNode struct {
 }
 
 type remoteState struct {
-	followed Followed
-	notes    notifications.File
+	followed            Followed
+	refusedWithoutAgent bool
+	notes               notifications.File
 }
 
 func newRemoteNode(name string) *remoteNode {
@@ -123,7 +124,7 @@ func (n *remoteNode) remote() runstatus.Remote {
 func (n *remoteNode) Problems() []problem.Problem {
 	if r := n.remote(); r.Down() {
 		why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
-		return []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r), Severity: problem.Error}}
+		return []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r, n.state.Load().refusedWithoutAgent), Severity: problem.Error}}
 	}
 	f := n.state.Load().followed
 	if f.Status == nil {
@@ -148,9 +149,13 @@ func remoteDown(r runstatus.Remote, why string, now time.Time) said.Text {
 	return said.F("can't reach %s (since %s): %s", r.Name, words.Soon(r.Since, now), why)
 }
 
-func remoteFix(r runstatus.Remote) said.Text {
-	if r.State == runstatus.RemoteIncompatible {
+func remoteFix(r runstatus.Remote, refusedWithoutAgent bool) said.Text {
+	switch {
+	case r.State == runstatus.RemoteIncompatible:
 		return said.T("update " + product.Name + " here or on " + r.Name + ", so both speak the same protocol")
+	case refusedWithoutAgent:
+		return said.T("the daemon has no SSH agent (SSH_AUTH_SOCK isn't set where it runs), so its ssh can't use a key with a passphrase: set SSH_AUTH_SOCK where the daemon starts and restart it (`",
+			said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`), or give `ssh "+r.Destination+"` a key without a passphrase")
 	}
 	return said.T("run `ssh "+r.Destination+"` yourself to see why, then `", said.Cmd("remotes", "check", r.Name), "`")
 }
