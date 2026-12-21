@@ -51,13 +51,55 @@ func readRelease(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 	return nil, readLatestRelease(ctx, a)
 }
 
-func (n *appUpdate) install(a *App, d dispatch.Due) error {
+const decidingUpdate = "decide when to update"
+
+func decideUpdate(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	_, plan, err := a.graph.updates(time.Now())
-	if plan.Install != "" {
-		logf("update: installing %s automatically (this is %s)", plan.Install, product.Version)
-		err = a.StartDetachedUpdate(plan.Install, true)
+	if plan.Waiting != "" {
+		d.Again(updateWaitsEvery)
 	}
-	if err != nil || plan.Waiting != "" {
+	if plan.Install == "" {
+		return nil, err
+	}
+	return []Mutation{&updateRequested{Tag: plan.Install, At: time.Now()}}, err
+}
+
+type updateRequest struct {
+	kindless
+	made atomic.Pointer[updateRequested]
+}
+
+func (*updateRequest) Name() string                { return "update request" }
+func (r *updateRequest) Key() string               { return r.Name() }
+func (*updateRequest) Problems() []problem.Problem { return nil }
+
+type updateRequested struct {
+	Tag string
+	At  time.Time
+}
+
+func (c *updateRequested) apply(g *graph) (effect, error) {
+	r := &g.appUpdate().request
+	r.made.Store(c)
+	return changed(r), nil
+}
+
+func (n *appUpdate) requested() string {
+	r, a := n.request.made.Load(), n.attempt.Load()
+	if r == nil || a != nil && a.Recorded && !a.Progress.StartedAt.Before(r.At) {
+		return ""
+	}
+	return r.Tag
+}
+
+func (n *appUpdate) install(a *App, d dispatch.Due) error {
+	tag := n.requested()
+	if tag == "" {
+		return nil
+	}
+	logf("update: installing %s automatically (this is %s)", tag, product.Version)
+	err := a.StartDetachedUpdate(tag, true)
+	if err != nil {
 		d.Again(updateWaitsEvery)
 	}
 	return err
@@ -81,6 +123,7 @@ const (
 
 type appUpdate struct {
 	kindless
+	request   updateRequest
 	installer *Actuator
 	release   atomic.Pointer[update.Reading]
 	attempt   atomic.Pointer[update.Attempt]
@@ -114,7 +157,7 @@ func (g *graph) appUpdate() *appUpdate {
 }
 
 func (n *appUpdate) bring(g *graph) {
-	n.installer = g.actuator("install updates", changeTo(n), said.Text{}, func(_ context.Context, d dispatch.Due) error { return n.install(g.app, d) })
+	n.installer = g.actuator("install updates", changeTo(&n.request), said.Text{}, func(_ context.Context, d dispatch.Due) error { return n.install(g.app, d) })
 }
 
 func (n *appUpdate) components() []hookOwner  { return []hookOwner{n.installer} }
@@ -180,7 +223,7 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan, error) {
 	out.Progress = progressOf(*attempt, now)
 	f := update.Facts{
 		Now: now, Enabled: out.Automatic, Current: product.Version, Latest: r.Latest, Downloadable: r.Downloadable, Blocked: out.AutomaticBlocked,
-		Installing: out.Progress.State == update.StateInstalling, Busy: running(g.runs(), now), When: words.Soon,
+		Installing: out.Progress.State == update.StateInstalling || n.requested() != "", Busy: running(g.runs(), now), When: words.Soon,
 	}
 	f.Failed, _, f.FailedAt = attempt.Failed(now)
 	plan := update.Decide(f)

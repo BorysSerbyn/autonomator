@@ -74,6 +74,7 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 		g.sensor(readingRelease, every(time.Hour), readRelease),
 		g.sensor(readingUpdate, onStream(updateWatch.Stream.Name), readUpdate),
 		g.sensor(rereadingUpdate, every(updateReadEvery), readUpdate),
+		g.controller(decidingUpdate, changeTo(&appUpdate{}), decideUpdate),
 		g.controller(pruningHistory, every(time.Hour), pruneHistory),
 		g.sensor(readingPings, every(time.Second), readPings),
 	}

@@ -41,6 +41,9 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
+		if err := sensedNow(a, decideUpdate); err != nil {
+			t.Fatal(err)
+		}
 		failed = a.graph.appUpdate().install(a, dispatch.Due{})
 	}
 	waiting := func() string {
