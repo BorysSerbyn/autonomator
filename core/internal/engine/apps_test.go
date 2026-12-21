@@ -204,7 +204,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			func() { addApp(t, a, "cal-app", "[ -e '"+marker+"' ]\n", "true\n", false) }},
 		{"untrusted, opened by hand", "the app cal-app isn't trusted (not trusted yet)", "autono apps trust cal-app",
 			func() { touch(t, marker) }},
-		{"trusted, not running", "the app cal-app isn't running", "autono apps open cal-app", func() {
+		{"trusted, not running", "the stream cal needs the app cal-app running, and it isn't", "autono apps open cal-app", func() {
 			_ = os.Remove(marker)
 			d, _ := a.FindExternalApp("cal-app")
 			if err := a.Trust(ExternalAppInstallation(d)); err != nil {

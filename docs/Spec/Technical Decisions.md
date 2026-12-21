@@ -3601,3 +3601,14 @@ A stream's reading in `state.json` held the IDs it had printed in the last week,
 - **One file per stream holding the whole list**: the same rewrite of every ID for each event, moved from one file to another
 - **Keeping the list in `state.json` and saving it less often**: the saver's once a second is what every fact gets; a list that big makes each save cost the size of the list
 
+## Decision: what takes two nodes to judge, the walk combines from what the nodes below offer
+A few judgements need facts from two nodes: whether a prompt's tools are among those its plugins offer (and none is offered by two of them, and none it writes with is read-only), whether an event type an automation listens for is one its stream declares, whether a stream needs an app running that isn't (and whether its failure is only an app held closed under it), and the fix for a remote that can't be reached, which names a missing SSH agent. Each was judged by a node reaching into another: a prompt looked its plugins up in the graph, an automation read its stream's file, a stream read the holds on its apps and an app looked for the streams above it. A node that reads another judges from facts it doesn't own, can't be judged alone, and hides the dependency from the walk.
+
+So a node that has something to say to the nodes above it offers it (`statustree.Offerer`: a plugin its tools once read, a stream the events it declares, an app whether it's closed and who holds it, the SSH agent what's missing), and a node whose judgement needs what's below it is a `statustree.Combiner`: the walk hands it what the nodes directly below it offer, and it judges from that and its own file. It never sees a node, only offers, and only from the nodes its own edges reach. The walk asks once per node per tree, as it asks for problems. An automation's combined problems are its own as much as its file's: an error among them stops it from running, so a prompt that lists a tool none of its plugins offers waits, rather than starting a run that fails on it. That the app a stream needs isn't running is the stream's problem now, said with the stream's name, so two streams needing it say it once each.
+
+### Rejected
+- **Copying each plugin's tools onto the automations that use it**: two copies of one fact, kept in line by whatever changes either
+- **The node reading its plugins as it's judged**: a node then judges from facts it doesn't own, and the judgement depends on nodes the walk doesn't know it read
+- **The walk matching tools, events and holds itself**: it would know every kind of node it combines; it hands offers over and knows none
+- **The plugin judging the tools asked of it**: a bare tool name is matched across all of a prompt's plugins, so one plugin can't tell whether a name is offered elsewhere too, or nowhere
+

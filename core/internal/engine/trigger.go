@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -11,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -104,16 +106,37 @@ func recall(a *App, d automations.Definition, g runstatus.Gap) (occurrence.Actua
 	return occurrence.Of(d.Name(), occurrence.CatchUp, e.Events...), nil
 }
 
-func triggerProblems(a *App, d automations.Definition) []problem.Problem {
-	if d.On == nil {
-		return nil
-	}
-	if err := a.CheckOn(*d.On); err != nil {
-		found, _ := a.heardEvents(d.On.Stream)
-		return []problem.Problem{{What: said.T("it listens for " + d.On.Type + ", which its stream " + d.On.Stream + " doesn't print (it declares " + declaredText(found) + ")"),
-			Fix: said.T("edit on.type in its file to one of them and `", said.Cmd(Hooks.Name(), "update", d.Name(), "--from", "<file>"), "`"), Severity: problem.Error}}
+type streamOffer struct {
+	name   string
+	events streams.Events
+}
+
+func (s *Stream) Offers() any {
+	if d, p := s.definition(); p == nil {
+		return streamOffer{s.name, d.Events}
 	}
 	return nil
+}
+
+func (n *automation) triggerProblems(d automations.Definition, offered []any) []problem.Problem {
+	on := d.On
+	if on == nil || on.Type == "" {
+		return nil
+	}
+	declared, known := streams.Events(nil), false
+	if b, ok := builtIn(on.Stream); ok && !slices.ContainsFunc(n.edges(), func(e edge) bool { return e.to.Key() == streamKey+on.Stream }) {
+		declared, known = b.Events, true
+	}
+	for _, o := range offered {
+		if s, ok := o.(streamOffer); ok && s.name == on.Stream {
+			declared, known = s.events, true
+		}
+	}
+	if !known || declared.Prints(on.Type) {
+		return nil
+	}
+	return []problem.Problem{{What: said.T(d.Name() + ": it listens for " + on.Type + ", which its stream " + on.Stream + " doesn't print (it declares " + declaredText(declared) + ")"),
+		Fix: said.T("edit on.type in its file to one of them and `", said.Cmd(Hooks.Name(), "update", d.Name(), "--from", "<file>"), "`"), Severity: problem.Error}}
 }
 
 func triggerDependencies(a *App, d automations.Definition) Dependencies {

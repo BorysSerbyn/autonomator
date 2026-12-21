@@ -110,7 +110,6 @@ func fileProblems(a *App, d automations.Definition, c RunConfig) []problem.Probl
 	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
 		own = append(own, problem.Problem{What: said.TextOf(err), Severity: problem.Error})
 	}
-	own = append(own, triggerProblems(a, d)...)
 	if d.Prompt != nil && !d.Prompt.Outcome.Declared() {
 		own = append(own, problem.Problem{What: said.T(prompts.ErrNoOutcome.Error() +
 			"; until it does, it can report only done or failed, told nothing of what done means"), Severity: problem.Attention})

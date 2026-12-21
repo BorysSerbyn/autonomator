@@ -403,10 +403,18 @@ func (e *ExternalApp) Problems() []problem.Problem {
 	if unusable := e.unusable(); unusable != nil && (e.g == nil || !e.installedWhenNeeded(e.g.app)) {
 		out = append(out, blocks(e, *unusable))
 	}
-	if r := e.running.Load(); r != nil && !*r && e.streamsNeed() && len(e.holders()) == 0 {
-		out = append(out, problem.Problem{What: said.T("the app " + e.name + " isn't running"), Fix: said.T(said.Cmd("apps", "open", e.name)), Severity: problem.Error})
-	}
 	return out
+}
+
+type appOffer struct {
+	name   string
+	closed bool
+	heldBy []string
+}
+
+func (e *ExternalApp) Offers() any {
+	r := e.running.Load()
+	return appOffer{name: e.name, closed: r != nil && !*r, heldBy: e.holders()}
 }
 
 func (e *ExternalApp) watched(a *App) bool {
@@ -446,9 +454,9 @@ func (a *App) keptOpen(e *ExternalApp) bool {
 
 type runsWithApps interface {
 	statustree.Node
-	needsRunning(e *ExternalApp) bool
+	needsRunning(app string) bool
 }
 
 func (g *graph) neededRunning(e *ExternalApp) bool {
-	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e) })
+	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e.name) })
 }
