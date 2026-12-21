@@ -44,7 +44,7 @@ autono run backup --extra '--only "My Photos"'
 ```
 
 ## Trust it
-A routine runs for real only once you've trusted it with what it can reach: for a prompt, its servers, the tools it may call (split into writes and reads), the agent CLI's built-in tools it may use, its plugin sections and its folder; for a program, its executable and file. Trusting it trusts the apps it needs while they aren't trusted, in the same review, which shows their scripts and checksums.
+A routine runs for real only once you've trusted it with what it can reach: for a prompt, its servers, the tools it may call (split into writes and reads), the agent CLI's built-in tools it may use and its folder; for a program, its executable and file. Trusting it trusts the apps it needs while they aren't trusted, in the same review, which shows their scripts and checksums.
 
 ```sh
 autono automations trust digest     # shows what it can reach and what changed, then asks
@@ -52,7 +52,7 @@ autono automations trust digest     # shows what it can reach and what changed, 
 
 In the menu bar app: **Turn On…** (on the routine's screen, beside it in Routines, or from the menu), then **Trust and Turn On**, which also resumes it; Setup's Trust and Turn On does the same. Claude trusts a routine only when you ask it to.
 
-**Trust is taken away** when any of what it can reach changes (a new server, tool, built-in tool, plugin section or folder; a program's executable or file). Its prompt, schedule, model and other settings don't affect it. An untrusted routine isn't scheduled (the dot turns red: "can't be scheduled"), and running it for real is refused, until you trust it again.
+**Trust is taken away** when any of what it can reach changes (a new server, tool, built-in tool or folder; a program's executable or file). Its prompt, schedule, model and other settings don't affect it. An untrusted routine isn't scheduled (the dot turns red: "can't be scheduled"), and running it for real is refused, until you trust it again.
 
 ## Turn it on
 New routines start paused and untrusted. Turning one on is one step: trusting it with what it can reach, and running it on its schedule.

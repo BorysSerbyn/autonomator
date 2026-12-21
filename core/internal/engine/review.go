@@ -72,9 +72,6 @@ func (a *App) ReviewView(name string, r *TrustReview) (HookFacts, error) {
 		return HookFacts{}, err
 	}
 	v := vs[0]
-	if r.Approval.Surface != nil {
-		v.Plugins = r.Approval.Surface.Plugins
-	}
 	v.Changes = r.Changes
 	return v, nil
 }

@@ -1,7 +1,6 @@
 package osboundary
 
 import (
-	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -55,10 +54,7 @@ var perOS = regexp.MustCompile(`_(darwin|linux|windows|freebsd|unix|other|bsd)\.
 func TestSharedFilesStayOSNeutral(t *testing.T) {
 	root := filepath.Join("..", "..")
 	var found []string
-	for _, dir := range []string{"internal", "cmd", "autonomator", "pluginapi", "plugins", "serve"} {
-		if _, err := os.Stat(filepath.Join(root, dir)); errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
+	for _, dir := range []string{"internal", "cmd", "autonomator", "serve"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || perOS.MatchString(path) {
 				return err

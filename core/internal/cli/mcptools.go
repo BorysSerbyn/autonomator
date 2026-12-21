@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func newMCPCmd() *cobra.Command {
@@ -75,7 +74,7 @@ func newMCPCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), pluginapi.ResultText(res))
+			fmt.Fprintln(cmd.OutOrStdout(), mcp.ResultText(res))
 			if res.IsError {
 				return fmt.Errorf("%s returned an error", args[1])
 			}

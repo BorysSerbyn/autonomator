@@ -16,8 +16,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 )
@@ -195,7 +195,7 @@ func (s *autonomatorServer) logChange(t cliTool, args map[string]any, res *sdk.C
 	}
 	c := mcpChange{At: time.Now(), Tool: t.name(), Args: logged, OK: !res.IsError}
 	if res.IsError {
-		c.Error = pluginapi.ResultText(res)
+		c.Error = mcp.ResultText(res)
 		if len(c.Error) > 500 {
 			c.Error = c.Error[:500] + "…"
 		}

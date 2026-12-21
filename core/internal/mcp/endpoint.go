@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -59,10 +58,6 @@ func (e Endpoint) Authorization() string { return "Bearer " + e.Token }
 
 func (e Endpoint) HTTPClient() *http.Client {
 	return &http.Client{Transport: headerTransport{headers: http.Header{"Authorization": {e.Authorization()}}, next: http.DefaultTransport}}
-}
-
-func (c *Client) ConnectEndpoint(ctx context.Context, e Endpoint, path string) (*Session, error) {
-	return c.connect(ctx, product.Command, &sdk.StreamableClientTransport{Endpoint: e.URL + path, HTTPClient: e.HTTPClient()})
 }
 
 type Listener struct {

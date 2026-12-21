@@ -13,8 +13,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 const testAuthURL = "https://auth.example.com/authorize?client_id=c&state=s1"
@@ -113,7 +111,7 @@ func TestSigningInWithAPastedRedirectChecksItsState(t *testing.T) {
 		{"another state", func(string) string { return "forged" }, false},
 	} {
 		c := &Client{Name: "test", Tokens: newTokens()}
-		err := c.Login(context.Background(), "t", pluginapi.ServerSpec{URL: oauthProvider(t), Auth: pluginapi.AuthOAuth}, nil, func(authURL string) (string, error) {
+		err := c.Login(context.Background(), "t", ServerSpec{URL: oauthProvider(t), Auth: AuthOAuth}, nil, func(authURL string) (string, error) {
 			return "http://127.0.0.1:1/callback?code=c&state=" + url.QueryEscape(tc.state(authURL)), nil
 		})
 		signedIn, _ := c.SignedIn("t")

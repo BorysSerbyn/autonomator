@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/firebase/genkit/go/ai"
@@ -22,7 +23,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 const (
@@ -110,9 +110,9 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 					return "", err
 				}
 				if out.IsError {
-					return "Tool error: " + pluginapi.ResultText(out), nil
+					return "Tool error: " + mcp.ResultText(out), nil
 				}
-				return pluginapi.ResultText(out), nil
+				return mcp.ResultText(out), nil
 			},
 			ai.WithInputSchema(t.InputSchema),
 		)

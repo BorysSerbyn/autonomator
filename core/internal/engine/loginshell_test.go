@@ -16,7 +16,7 @@ func TestTheDaemonUsesTheLoginShellsPATHAndKeepsItForCommands(t *testing.T) {
 	readLoginShellPath = func() (string, error) { return dir, nil }
 	t.Cleanup(func() { readLoginShellPath = func() (string, error) { return "", nil } })
 	t.Setenv("PATH", os.Getenv("PATH"))
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, secrets.NewMemory())
+	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}

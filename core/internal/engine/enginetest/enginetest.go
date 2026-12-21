@@ -32,7 +32,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var Secrets secrets.Store = secrets.NewMemory()
@@ -41,9 +40,9 @@ var AssetName = update.AssetName
 
 func init() { wire.Connect() }
 
-func Load(t testing.TB, cfg string, plugins ...pluginapi.Plugin) *engine.App {
+func Load(t testing.TB, cfg string) *engine.App {
 	t.Helper()
-	a, err := engine.Load(cfg, plugins, Secrets)
+	a, err := engine.Load(cfg, Secrets)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +54,7 @@ func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 	if _, err := (settings.Store{Path: cfg, Extra: extra}).Set(key, value); err != nil {
 		t.Fatal(err)
 	}
-	if a, err := engine.Load(cfg, nil, Secrets); err == nil {
+	if a, err := engine.Load(cfg, Secrets); err == nil {
 		told(t, a)
 	}
 }
@@ -229,7 +228,7 @@ func savedWhileStopped(t testing.TB, a *engine.App, save func() error) {
 		t.Fatal(err)
 	}
 	if ran {
-		RunDaemon(t, cfg, was.(*daemonRun).plugins, was.(*daemonRun).serve...)
+		RunDaemon(t, cfg, was.(*daemonRun).serve...)
 	}
 }
 
@@ -402,24 +401,23 @@ func told(t *testing.T, a *engine.App) {
 	}
 }
 
-func Daemon(t testing.TB, cfg string, plugins ...pluginapi.Plugin) (stop func()) {
+func Daemon(t testing.TB, cfg string) (stop func()) {
 	t.Helper()
-	return RunDaemon(t, cfg, plugins)
+	return RunDaemon(t, cfg)
 }
 
 type daemonRun struct {
-	app     *engine.App
-	stop    func()
-	plugins []pluginapi.Plugin
-	serve   []engine.ServeMCP
+	app   *engine.App
+	stop  func()
+	serve []engine.ServeMCP
 }
 
 var running sync.Map
 
-func RunDaemon(t testing.TB, cfg string, plugins []pluginapi.Plugin, serve ...engine.ServeMCP) (stop func()) {
+func RunDaemon(t testing.TB, cfg string, serve ...engine.ServeMCP) (stop func()) {
 	t.Helper()
 	StopDaemon(cfg)
-	a, asking := Load(t, cfg, plugins...), Load(t, cfg)
+	a, asking := Load(t, cfg), Load(t, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	graphed := make(chan struct{})
@@ -429,7 +427,7 @@ func RunDaemon(t testing.TB, cfg string, plugins []pluginapi.Plugin, serve ...en
 			return func() {}, nil
 		})...)
 	}()
-	run := &daemonRun{app: a, plugins: plugins, serve: serve}
+	run := &daemonRun{app: a, serve: serve}
 	var once sync.Once
 	run.stop = func() {
 		once.Do(func() {

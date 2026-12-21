@@ -13,11 +13,10 @@ import (
 )
 
 type Surface struct {
-	Servers      []string       `json:"servers"`
-	Tools        []string       `json:"tools"`
-	BuiltinTools []string       `json:"builtinTools,omitempty"`
-	Folder       string         `json:"folder,omitempty"`
-	Plugins      map[string]any `json:"plugins,omitempty"`
+	Servers      []string `json:"servers"`
+	Tools        []string `json:"tools"`
+	BuiltinTools []string `json:"builtinTools,omitempty"`
+	Folder       string   `json:"folder,omitempty"`
 }
 
 func (s Surface) Normalized() Surface {
@@ -32,9 +31,6 @@ func (s Surface) Normalized() Surface {
 	s.Servers, s.Tools, s.BuiltinTools = sorted(s.Servers), sorted(s.Tools), sorted(s.BuiltinTools)
 	if len(s.BuiltinTools) == 0 {
 		s.BuiltinTools = nil
-	}
-	if len(s.Plugins) == 0 {
-		s.Plugins = nil
 	}
 	return s
 }
@@ -65,23 +61,6 @@ func (s Surface) Changes(old Surface) []string {
 	list("built-in tool", s.BuiltinTools, old.BuiltinTools)
 	if s.Folder != old.Folder {
 		out = append(out, fmt.Sprintf("changes its folder from %q to %q", old.Folder, s.Folder))
-	}
-	names := map[string]bool{}
-	for n := range s.Plugins {
-		names[n] = true
-	}
-	for n := range old.Plugins {
-		names[n] = true
-	}
-	sorted := make([]string, 0, len(names))
-	for n := range names {
-		sorted = append(sorted, n)
-	}
-	sort.Strings(sorted)
-	for _, n := range sorted {
-		if !reflect.DeepEqual(s.Plugins[n], old.Plugins[n]) {
-			out = append(out, fmt.Sprintf("changes its %s plugin settings", n))
-		}
 	}
 	return out
 }
@@ -235,24 +214,7 @@ func (a Approval) Normalized() Approval {
 
 func (a Approval) Equal(o Approval) bool {
 	a, o = a.Normalized(), o.Normalized()
-	if a.Surface != nil && o.Surface != nil {
-		if !samePlugins(a.Surface.Plugins, o.Surface.Plugins) {
-			return false
-		}
-		x, y := *a.Surface, *o.Surface
-		x.Plugins, y.Plugins = nil, nil
-		a.Surface, o.Surface = &x, &y
-	}
 	return reflect.DeepEqual(a, o)
-}
-
-func samePlugins(x, y map[string]any) bool {
-	if len(x) == 0 || len(y) == 0 {
-		return len(x) == len(y)
-	}
-	a, _ := json.Marshal(x)
-	b, _ := json.Marshal(y)
-	return string(a) == string(b)
 }
 
 func (a Approval) Changes(old Approval) []string {

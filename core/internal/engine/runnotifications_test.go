@@ -3,8 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -14,59 +12,17 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func TestRunNotification(t *testing.T) {
-	a := testApp(t)
-	h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: "scout/2026-11-23T090000"}}}
-	for _, bad := range []pluginapi.Notice{{Title: " "}, {Title: "x", Acknowledge: true}, {Title: "x", URL: "file:///etc/passwd"}, {Title: "x", URL: "https://"}} {
-		if _, err := h.Notify(bad); err == nil {
-			t.Fatalf("accepted %+v", bad)
-		}
-	}
-	id, err := h.Notify(pluginapi.Notice{Title: "Ana asked for the report", Body: "in #team", Urgent: true, Acknowledge: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	n, err := ok(a.notesOf("", false))(t).Get(id)
-	if err != nil || n.Source != notifications.SourceRun || !n.Waiting() || !n.Urgent ||
-		n.Hook != "scout" || n.Run != "scout/2026-11-23T090000" || n.Body != "in #team" {
-		t.Fatalf("%+v %v", n, err)
-	}
-	s := judgedStatus(t, a, time.Now())
-	if s.PendingAcknowledgements != 1 || len(s.Reasons) != 1 || s.Reasons[0].Text != "1 notification waits for me to acknowledge it" {
-		t.Fatalf("status: %+v", s)
-	}
-	for range notifications.MaxPerRun - 1 {
-		if _, err := h.Notify(pluginapi.Notice{Title: "more"}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := h.Notify(pluginapi.Notice{Title: "one too many"}); err == nil {
-		t.Fatal("a run notified past its limit")
-	}
+func notifyAt(a *App, n notifications.Notification, at time.Time) (notifications.Notification, error) {
+	c := &notified{Notification: notifications.New(n, at)}
+	return c.Notification, a.change(c)
 }
 
-func TestANotificationOfARunOnEventsSaysItsRoutine(t *testing.T) {
-	a := testApp(t)
-	path := filepath.Join(t.TempDir(), "scout.prompt")
-	if err := os.WriteFile(path, []byte("---\nautonomator.on: {stream: cal}\nautonomator.outcome: {done: Scouted, nothingToDo: []}\n---\nScout.\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := storeAdd(a, "scout", path); err != nil {
-		t.Fatal(err)
-	}
-	h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: "scout/2026-11-23T090000"}}}
-	id, err := h.Notify(pluginapi.Notice{Title: "Ana joined"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n, err := ok(a.Notifications())(t).Get(id); err != nil || n.Hook != "scout" {
-		t.Fatalf("%+v %v", n, err)
-	}
+func runNotice(hook, run, title string, waits bool) notifications.Notification {
+	return notifications.Notification{Source: notifications.SourceRun, Title: title, Body: "b", Acknowledge: waits,
+		Target: runstatus.Target{Hook: hook, Section: "routines", Run: run}}
 }
 
 func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
@@ -77,12 +33,11 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 	}
 	var ids []string
 	for i := range notifications.MaxWaiting + 1 {
-		h := &host{a: a, run: plugins.Run{Run: pluginapi.Run{Hook: "scout", ID: fmt.Sprintf("scout/2026-11-23T09000%d", i)}}}
-		id, err := h.Notify(pluginapi.Notice{Title: "Reply to Ana", Body: "in #team", Acknowledge: true})
+		n, err := notifyAt(a, runNotice("scout", fmt.Sprintf("scout/2026-11-23T09000%d", i), "Reply to Ana", true), time.Now())
 		if (err != nil) != (i == notifications.MaxWaiting) {
 			t.Fatalf("ask %d: %v", i, err)
 		}
-		ids = append(ids, id)
+		ids = append(ids, n.ID)
 	}
 	if e := entryOf(t, a, "scout"); !strings.Contains(e.Summary, "can't ask for more") {
 		t.Fatalf("no problem: %+v", e)
@@ -97,7 +52,7 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
 	a := testApp(t)
 	for range 20 {
-		n, err := a.notify(notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, time.Now())
+		n, err := notifyAt(a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,7 +80,7 @@ func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T
 	}
 	var ids []string
 	for _, hook := range []string{"sheet", "gone"} {
-		n, err := a.notify(notifications.Notification{Source: notifications.SourceRun, Title: "asks", Acknowledge: true, Target: runstatus.Target{Hook: hook}}, time.Now())
+		n, err := notifyAt(a, notifications.Notification{Source: notifications.SourceRun, Title: "asks", Acknowledge: true, Target: runstatus.Target{Hook: hook}}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -148,7 +103,7 @@ func TestTheInboxKeepsEveryRecentNotificationAndWhatWaits(t *testing.T) {
 	old := now.Add(-31 * 24 * time.Hour)
 	said := func(title string, waits bool, at time.Time) {
 		t.Helper()
-		if _, err := a.addRunNotification("scout", "routines", "scout/"+title, pluginapi.Notice{Title: title, Body: "b", Acknowledge: waits}, func() time.Time { return at }); err != nil {
+		if _, err := notifyAt(a, runNotice("scout", "scout/"+title, title, waits), at); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -174,7 +129,7 @@ func TestDeletingARoutineDropsWhatItAskedToBeAcknowledged(t *testing.T) {
 	writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
 	a.LoadInstallations()
 	for _, hook := range []string{"scout", "standup"} {
-		if _, err := a.addRunNotification(hook, "routines", hook+"/1", pluginapi.Notice{Title: hook, Body: "b", Acknowledge: true}, time.Now); err != nil {
+		if _, err := notifyAt(a, runNotice(hook, hook+"/1", hook, true), time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}

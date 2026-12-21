@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
-
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type tokens struct {
@@ -163,7 +161,7 @@ func TestConcurrentRefreshesShareOneRotation(t *testing.T) {
 }
 
 func TestConnectWithoutStoredAuthNeedsReauth(t *testing.T) {
-	_, err := (&Client{Tokens: newTokens()}).Connect(context.Background(), "remote", pluginapi.ServerSpec{URL: "https://example.com/mcp", Auth: pluginapi.AuthOAuth})
+	_, err := (&Client{Tokens: newTokens()}).Connect(context.Background(), "remote", ServerSpec{URL: "https://example.com/mcp", Auth: AuthOAuth})
 	var nr *NeedsReauthError
 	if !errors.As(err, &nr) || nr.Server != "remote" {
 		t.Fatalf("err = %v, want NeedsReauthError for remote", err)

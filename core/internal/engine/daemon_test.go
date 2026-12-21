@@ -29,7 +29,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	} {
 		writeFile(t, filepath.Join(rd, name+".prompt"), "---\n"+front+"---\nhi")
 	}
-	a, err := Load(cfg, nil, secrets.NewMemory())
+	a, err := Load(cfg, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}

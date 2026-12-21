@@ -31,7 +31,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &countedSecrets{Store: a.Plugins.Secrets, gets: map[string]int{}}
-	b, err := Load(a.Layout.Config(), nil, store)
+	b, err := Load(a.Layout.Config(), store)
 	if err != nil {
 		t.Fatal(err)
 	}

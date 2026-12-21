@@ -65,7 +65,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 
 func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	store := &failingSecrets{Store: secrets.NewMemory()}
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), nil, store)
+	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), store)
 	if err != nil {
 		t.Fatal(err)
 	}

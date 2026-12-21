@@ -16,7 +16,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 var envRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -26,7 +25,7 @@ type Program struct {
 	Args         []string
 	Writes       bool
 	Secrets      []Secret
-	Dependencies []pluginapi.Dependency
+	Dependencies []Dependency
 	StopGrace    time.Duration
 }
 
@@ -84,6 +83,11 @@ func CheckValues(file string, defs []settings.Setting) error {
 	return nil
 }
 
+type Dependency struct {
+	App, Permission string
+	TurnedOff       bool
+}
+
 type Keys struct {
 	Executable string   `yaml:"executable"`
 	Args       []string `yaml:"args"`
@@ -98,12 +102,15 @@ type Declared struct {
 	Holds       []string `yaml:"holds"`
 }
 
-func (d Declared) Rows(file string) ([]pluginapi.Dependency, error) {
+func (d Declared) Rows(file string) ([]Dependency, error) {
 	granted, err := permissions.Check(file, d.Permissions)
 	if err != nil {
 		return nil, err
 	}
-	out := pluginapi.Permissions(granted)
+	var out []Dependency
+	for _, p := range granted {
+		out = append(out, Dependency{Permission: p})
+	}
 	for _, key := range []struct {
 		name string
 		apps []string
@@ -113,16 +120,12 @@ func (d Declared) Rows(file string) ([]pluginapi.Dependency, error) {
 			switch {
 			case !names.Valid(app):
 				return nil, fmt.Errorf("%s: %s %q: an app's name is lowercase letters, digits and dashes", file, key.name, app)
-			case slices.ContainsFunc(out, func(o pluginapi.Dependency) bool { return o.App == app && o.TurnedOff == key.off }):
+			case slices.ContainsFunc(out, func(o Dependency) bool { return o.App == app && o.TurnedOff == key.off }):
 				return nil, fmt.Errorf("%s: %s %s twice", file, key.name, app)
-			case slices.ContainsFunc(out, func(o pluginapi.Dependency) bool { return o.App == app }):
+			case slices.ContainsFunc(out, func(o Dependency) bool { return o.App == app }):
 				return nil, fmt.Errorf("%s: both needs and holds %s: an app it holds closed can't be running for it", file, app)
 			}
-			row := pluginapi.App(app)
-			if key.off {
-				row = row.Off()
-			}
-			out = append(out, row)
+			out = append(out, Dependency{App: app, TurnedOff: key.off})
 		}
 	}
 	return out, nil

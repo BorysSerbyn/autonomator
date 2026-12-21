@@ -21,7 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -91,11 +90,6 @@ func llmConfigFrom(a *App, d automations.Definition, vals settings.Values) (LLMC
 		}
 		if !filepath.IsAbs(c.Folder) {
 			return c, fmt.Errorf("%s %q: use an absolute path (or one starting with ~/)", key("folder"), folder)
-		}
-	}
-	for name := range r.Plugins {
-		if p, ok := a.Plugins.Find(name); !ok || !plugins.TakesHookSettings(p.Plugin) {
-			return c, said.Errorf("autonomator.plugins.%s: the %s plugin takes no settings from %ss", name, name, said.NounOf(""))
 		}
 	}
 	c.SaveSession = vals.String(key("session")) == "save"
@@ -232,7 +226,7 @@ func promptApproval(a *App, d automations.Definition) (trust.Approval, error) {
 	if err != nil {
 		return trust.Approval{}, err
 	}
-	return trust.Approval{Surface: &trust.Surface{Servers: d.Prompt.Servers, Tools: d.Prompt.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder, Plugins: d.Prompt.Plugins}}, nil
+	return trust.Approval{Surface: &trust.Surface{Servers: d.Prompt.Servers, Tools: d.Prompt.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder}}, nil
 }
 
 type offeredTools = map[string][]*sdk.Tool
@@ -340,7 +334,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 			return res, err
 		}
 	}
-	ag := &llm.Agent{Connect: a.Connect(d.Name(), r, cfg.WorkFolder, rc.id), Backend: backend, DryRun: rc.dryRun, Log: rc.log}
+	ag := &llm.Agent{Connect: a.Plugins.Connect, Backend: backend, DryRun: rc.dryRun, Log: rc.log}
 	attempt := func() (*llm.Result, error) {
 		return ag.Run(ctx, llm.Request{
 			Name: d.Name(), Section: d.Stored.Section, Source: source, Origin: d.Path(),

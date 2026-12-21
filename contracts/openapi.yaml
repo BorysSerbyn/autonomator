@@ -886,9 +886,6 @@ components:
             the pings stream (show only; absent for a remote's, whose address is on
             the remote's own loopback): ?fail at its end says the job failed.
           type: string
-        plugins:
-          description: Plugins are its settings for the plugins that read them, in a trust review.
-          type: object
         problems:
           description: |-
             Problems are what's wrong with it and with what it needs (its file or
@@ -1823,10 +1820,9 @@ components:
           type: string
         kind:
           description: |-
-            Kind and Endpoint are where it runs: in the app (in-process), at a URL
-            (remote), or as a command (local); absent while no plugin has its name.
+            Kind and Endpoint are where it runs: at a URL (remote), or as a command
+            (local); absent while no plugin has its name.
           enum:
-            - in-process
             - remote
             - local
           type: string
@@ -1893,10 +1889,9 @@ components:
           type: string
         kind:
           description: |-
-            Kind and Endpoint are where it runs: in the app (in-process), at a URL
-            (remote), or as a command (local); absent while no plugin has its name.
+            Kind and Endpoint are where it runs: at a URL (remote), or as a command
+            (local); absent while no plugin has its name.
           enum:
-            - in-process
             - remote
             - local
           type: string
@@ -1986,10 +1981,9 @@ components:
           type: string
         kind:
           description: |-
-            Kind and Endpoint are where it runs: in the app (in-process), at a URL
-            (remote), or as a command (local); absent while no plugin has its name.
+            Kind and Endpoint are where it runs: at a URL (remote), or as a command
+            (local); absent while no plugin has its name.
           enum:
-            - in-process
             - remote
             - local
           type: string
@@ -3738,12 +3732,11 @@ components:
           type: string
         kind:
           description: |-
-            Kind is what it signs in: a remote or local server, an in-process plugin, a
-            model API's key or a token, or a program's, hook's or stream's own secrets.
+            Kind is what it signs in: a remote or local server, a model API's key
+            or a token, or a program's, hook's or stream's own secrets.
           enum:
             - remote
             - local
-            - in-process
             - api-key
             - token
             - program

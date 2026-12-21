@@ -16,15 +16,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func appFolder(t *testing.T, dir, running, start string) string {
@@ -64,12 +61,6 @@ func starts(log string) int {
 	return strings.Count(string(b), "\n")
 }
 
-func serving(name string) func(pluginapi.Host) (*sdk.Server, error) {
-	return func(pluginapi.Host) (*sdk.Server, error) {
-		return sdk.NewServer(&sdk.Implementation{Name: name}, nil), nil
-	}
-}
-
 func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 	t.Helper()
 	ps, err := setupOf(a.graph)
@@ -85,16 +76,14 @@ func setupAbout(t *testing.T, a *App, name string) *SetupProblem {
 }
 
 func TestTheDaemonKeepsAppsOpen(t *testing.T) {
-	bridge := pluginapi.Plugin{Name: "bridge", Dependencies: []pluginapi.Dependency{pluginapi.App("bridge-app")}, InProcess: &pluginapi.InProcess{Serve: serving("bridge")}}
-	calendar := pluginapi.Plugin{Name: "calendar", InProcess: &pluginapi.InProcess{Serve: serving("calendar"),
-		Dependencies: func(pluginapi.Host) []pluginapi.Dependency { return []pluginapi.Dependency{pluginapi.Server("bridge")} }}}
-	a := permApp(t, "", bridge, calendar)
+	a := permApp(t, "")
 	log, broken := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "broken")
 	shortAppWait(t)
 	if p := setupAbout(t, a, "bridge-app"); p != nil {
 		t.Fatalf("a setup problem with nothing using it: %+v", p)
 	}
-	x := writePrompt(t, a, "standup", "autonomator.servers: [calendar]\n")
+	addOnEvents(t, a, "standup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 9 * * *\"\nneeds: [bridge-app]\n", "true\n")
+	x, _ := a.InstalledAutomation("standup")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
 	if p := setupAbout(t, a, "bridge-app"); p == nil || !strings.Contains(p.Fix, "apps trust bridge-app") || p.Hook != "standup" || !p.Review {
 		t.Fatalf("an untrusted app isn't setup, opening the review of what needs it: %+v", p)
@@ -348,10 +337,9 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 }
 
 func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
-	imcp := pluginapi.Plugin{Name: "imcp", Dependencies: []pluginapi.Dependency{pluginapi.App("mail")}, InProcess: &pluginapi.InProcess{Serve: serving("imcp")}}
-	a := permApp(t, "", imcp)
+	a := permApp(t, "")
 	w := addStream(t, a, "mail-watch", "executable: ./watch\nmode: live\nneeds: [mail]\n", "true\n")
-	addOnEvents(t, a, "triage", "hook.prompt", "---\nautonomator.on: {stream: mail-watch}\nautonomator.servers: [imcp]\nautonomator.outcome: {done: Triaged, nothingToDo: []}\n---\nTriage.\n", "")
+	addOnEvents(t, a, "triage", "hook.yaml", "executable: ./act\nwrites: false\non: {stream: mail-watch}\nneeds: [mail]\n", "true\n")
 	said := func() []string {
 		t.Helper()
 		hook, err := a.InstalledAutomation("triage")

@@ -186,12 +186,6 @@ func (a *App) notification(id string) (notifications.Notification, error) {
 	return f.Notifications[0], nil
 }
 
-func (a *App) notify(n notifications.Notification, now time.Time) (notifications.Notification, error) {
-	c := &notified{Notification: notifications.New(n, now)}
-	err := a.change(c)
-	return c.Notification, err
-}
-
 func (n Notification) apply(g *graph) error { return n.notified().apply(g) }
 
 func (n Notification) notified() *notified {

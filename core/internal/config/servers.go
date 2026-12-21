@@ -1,37 +1,33 @@
 package config
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/names"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
+	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 )
 
-func Remote(s pluginapi.ServerSpec) bool { return s.URL != "" }
+func Remote(s mcp.ServerSpec) bool { return s.URL != "" }
 
-func AuthMode(s pluginapi.ServerSpec) string {
+func AuthMode(s mcp.ServerSpec) string {
 	switch {
 	case !Remote(s):
 		return ""
 	case s.Auth == "":
-		return pluginapi.AuthOAuth
+		return mcp.AuthOAuth
 	default:
 		return s.Auth
 	}
 }
 
-func OAuth(s pluginapi.ServerSpec) bool { return AuthMode(s) == pluginapi.AuthOAuth }
+func OAuth(s mcp.ServerSpec) bool { return AuthMode(s) == mcp.AuthOAuth }
 
 var secretRef = regexp.MustCompile(`\{([a-z0-9][a-z0-9/-]*)\}`)
 
-func SecretKeys(s pluginapi.ServerSpec) []string {
+func SecretKeys(s mcp.ServerSpec) []string {
 	seen := map[string]bool{}
 	var keys []string
 	for _, m := range []map[string]string{s.Env, s.Headers} {
@@ -70,7 +66,7 @@ func AccountKeyLabel(account, key string) string {
 	return strings.TrimPrefix(key, "account/"+account+"/")
 }
 
-func AccountSpec(account string, s pluginapi.ServerSpec) pluginapi.ServerSpec {
+func AccountSpec(account string, s mcp.ServerSpec) mcp.ServerSpec {
 	own := func(m map[string]string) map[string]string {
 		if m == nil {
 			return nil
@@ -96,9 +92,9 @@ func AccountSpec(account string, s pluginapi.ServerSpec) pluginapi.ServerSpec {
 	return s
 }
 
-func SignsIn(s pluginapi.ServerSpec) bool { return OAuth(s) || len(SecretKeys(s)) > 0 }
+func SignsIn(s mcp.ServerSpec) bool { return OAuth(s) || len(SecretKeys(s)) > 0 }
 
-func ValidateServer(name string, s pluginapi.ServerSpec) error {
+func ValidateServer(name string, s mcp.ServerSpec) error {
 	bad := func(format string, args ...any) error {
 		return fmt.Errorf("server %q: "+format, append([]any{name}, args...)...)
 	}
@@ -119,24 +115,24 @@ func ValidateServer(name string, s pluginapi.ServerSpec) error {
 		return bad("args, env, dir and pairing are for command servers")
 	}
 	switch s.Transport {
-	case "", pluginapi.TransportStreamable, pluginapi.TransportSSE:
+	case "", mcp.TransportStreamable, mcp.TransportSSE:
 	default:
 		return bad("transport must be streamable or sse")
 	}
 	switch AuthMode(s) {
-	case pluginapi.AuthOAuth:
-		if s.Transport == pluginapi.TransportSSE {
+	case mcp.AuthOAuth:
+		if s.Transport == mcp.TransportSSE {
 			return bad("oauth isn't supported over sse; use auth: headers or none")
 		}
 		if c := s.OAuthClient; c != nil && (c.ClientIDKey == "" || c.RedirectPort <= 0) {
 			return bad("oauthClient needs clientIdKey and redirectPort")
 		}
 		return nil
-	case pluginapi.AuthHeaders:
+	case mcp.AuthHeaders:
 		if !refs {
 			return bad("auth: headers needs a secret referenced in headers, e.g. Authorization: \"Bearer {my-api-key}\"")
 		}
-	case pluginapi.AuthNone:
+	case mcp.AuthNone:
 		if refs {
 			return bad("auth: none can't reference secrets; use auth: headers")
 		}
@@ -145,63 +141,6 @@ func ValidateServer(name string, s pluginapi.ServerSpec) error {
 	}
 	if len(s.Scopes) > 0 || s.OAuthClient != nil {
 		return bad("scopes and oauthClient are for auth: oauth")
-	}
-	return nil
-}
-
-func ValidatePlugins(ps []pluginapi.Plugin) error {
-	seen := map[string]bool{}
-	var errs []error
-	for _, p := range ps {
-		if err := validatePlugin(p); err != nil {
-			errs = append(errs, err)
-		}
-		if seen[p.Name] {
-			errs = append(errs, fmt.Errorf("plugin %q registered twice", p.Name))
-		}
-		seen[p.Name] = true
-	}
-	return errors.Join(errs...)
-}
-
-func validatePlugin(p pluginapi.Plugin) error {
-	if !names.Valid(p.Name) {
-		return fmt.Errorf("plugin %q: names are lowercase letters, digits and dashes", p.Name)
-	}
-	for i, d := range p.Dependencies {
-		named := d.App + d.Permission + d.Server
-		switch {
-		case named != d.App && named != d.Permission && named != d.Server || named == "":
-			return fmt.Errorf("plugin %q: a dependency is an app, a permission or another plugin (pluginapi.App, pluginapi.Permission, pluginapi.Server)", p.Name)
-		case d.TurnedOff && d.App == "":
-			return fmt.Errorf("plugin %q: %s: only an app can be turned off", p.Name, named)
-		case d.App != "" && !names.Valid(d.App):
-			return fmt.Errorf("plugin %q: app %q: an app's name is lowercase letters, digits and dashes", p.Name, d.App)
-		case d.Server == p.Name:
-			return fmt.Errorf("plugin %q: it can't depend on itself", p.Name)
-		case slices.ContainsFunc(p.Dependencies[:i], func(o pluginapi.Dependency) bool {
-			return o.App == d.App && o.Permission == d.Permission && o.Server == d.Server
-		}):
-			return fmt.Errorf("plugin %q: %s twice", p.Name, named)
-		}
-		if d.Permission != "" {
-			if _, err := permissions.Check(fmt.Sprintf("plugin %q", p.Name), []string{d.Permission}); err != nil {
-				return err
-			}
-		}
-	}
-	switch {
-	case (p.External == nil) == (p.InProcess == nil):
-		return fmt.Errorf("plugin %q: set exactly one of External or InProcess", p.Name)
-	case p.External != nil:
-		return ValidateServer(p.Name, *p.External)
-	case p.InProcess.Serve == nil:
-		return fmt.Errorf("plugin %q: InProcess needs Serve", p.Name)
-	}
-	for _, s := range p.InProcess.Secrets {
-		if !names.Valid(s.Name) {
-			return fmt.Errorf("plugin %q: secret %q: names are lowercase letters, digits and dashes", p.Name, s.Name)
-		}
 	}
 	return nil
 }

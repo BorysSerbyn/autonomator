@@ -23,14 +23,9 @@ func (a *App) definitions() (definitions, error) {
 	if err != nil {
 		return definitions{}, err
 	}
-	list, err := plugins.ListOf(cfg, a.builtin)
+	list, err := plugins.ListOf(cfg)
 	if err != nil {
 		return definitions{}, err
-	}
-	for i, p := range list {
-		if p.InProcess != nil && p.InProcess.Dependencies != nil {
-			list[i].Dependencies = slices.Concat(p.Dependencies, p.InProcess.Dependencies(a.host(p, plugins.Run{})))
-		}
 	}
 	_, err = a.savedSettings()
 	return definitions{remotes: cfg.Remotes, plugins: list}, err

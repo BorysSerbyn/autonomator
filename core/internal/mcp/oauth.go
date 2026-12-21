@@ -21,7 +21,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type storedAuth struct {
@@ -148,7 +147,7 @@ func (p *persistingTokenSource) Token() (*oauth2.Token, error) {
 	return t, nil
 }
 
-func (c *Client) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.OAuthHandler, error) {
+func (c *Client) unattendedAuth(name string, srv ServerSpec) (auth.OAuthHandler, error) {
 	stored, err := loadAuth(c.Tokens, name)
 	if errors.Is(err, errNotSignedIn) {
 		return nil, &NeedsReauthError{Server: name, Cause: err}
@@ -171,9 +170,9 @@ func (c *Client) unattendedAuth(name string, srv pluginapi.ServerSpec) (auth.OAu
 
 const loginTimeout = 10 * time.Minute
 
-func (c *Client) Login(ctx context.Context, name string, srv pluginapi.ServerSpec, creds *oauthex.ClientCredentials,
+func (c *Client) Login(ctx context.Context, name string, srv ServerSpec, creds *oauthex.ClientCredentials,
 	signIn func(string) (string, error)) error {
-	if srv.Auth != pluginapi.AuthOAuth {
+	if srv.Auth != AuthOAuth {
 		return fmt.Errorf("%s doesn't use OAuth sign-in", name)
 	}
 	port := 0

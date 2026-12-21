@@ -33,7 +33,6 @@ type HookFacts struct {
 	Batch         bool                  `json:"batch,omitempty"`
 	Tools         []string              `json:"tools"`
 	BuiltinTools  []string              `json:"builtinTools"`
-	Plugins       map[string]any        `json:"plugins,omitempty"`
 	Model         string                `json:"model,omitempty"`
 	Schedule      string                `json:"schedule,omitempty"`
 	Staleness     string                `json:"staleness,omitempty"`

@@ -27,7 +27,7 @@ func TestProgramChanges(t *testing.T) {
 
 func TestAnApprovalSavedAndReadBackIsTheSame(t *testing.T) {
 	for _, ap := range []Approval{
-		{Surface: &Surface{Servers: []string{"b", "a"}, Plugins: map[string]any{"mail": map[string]any{"most": 3, "to": []any{"me"}}}}},
+		{Surface: &Surface{Servers: []string{"b", "a"}}},
 		{Stream: &Stream{Program: Program{Executable: "aaa", Secrets: []string{}}, Events: map[string]string{}}, Trigger: &Trigger{Stream: "s"}},
 	} {
 		raw, err := json.Marshal(ap)

@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -16,8 +15,6 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
@@ -29,7 +26,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 func TestSetupIsTheSetupProblems(t *testing.T) {
@@ -139,7 +135,7 @@ func TestPlanUsageFallback(t *testing.T) {
 	if p := step(); p != nil {
 		t.Errorf("installed, yet: %+v", p)
 	}
-	root := NewRoot(nil)
+	root := NewRoot()
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetArgs([]string{"--config", cfg, "usage", "statusline"})
@@ -156,37 +152,10 @@ func TestPlanUsageFallback(t *testing.T) {
 	}
 }
 
-func TestSignInPrepares(t *testing.T) {
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	p := pluginapi.Plugin{Name: "pt-app", Prepare: "1. Create the app.", InProcess: &pluginapi.InProcess{
-		Serve:   func(pluginapi.Host) (*sdk.Server, error) { return nil, nil },
-		Secrets: []pluginapi.SecretSpec{{Name: "token", Prompt: "the token"}},
-	}}
-	a := enginetest.Load(t, cfg, p)
-	t.Cleanup(func() { _ = logout(a, "pt-app") })
-	var out bytes.Buffer
-	ui := &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("n\n")), out: &out}}
-	if err := a.SignIns().Login(context.Background(), "pt-app", ui); err == nil || strings.Contains(out.String(), "Paste the token") {
-		t.Fatalf("went on without the preparation done: %v\n%s", err, out.String())
-	}
-	if !strings.Contains(out.String(), "1. Create the app.") {
-		t.Errorf("preparation not shown:\n%s", out.String())
-	}
-	out.Reset()
-	ui = &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("y\nsecret\n")), out: &out}}
-	must(t, a.SignIns().Login(context.Background(), "pt-app", ui))
-	out.Reset()
-	ui = &terminalUI{prompt: &prompt{in: bufio.NewReader(strings.NewReader("other\n")), out: &out}}
-	_ = a.SignIns().Login(context.Background(), "pt-app", ui)
-	if strings.Contains(out.String(), "Create the app") {
-		t.Errorf("preparation shown once signed in:\n%s", out.String())
-	}
-}
-
 func setupWith(t *testing.T, cfg, input string, backendOnly bool) string {
 	t.Helper()
 	a := enginetest.Load(t, cfg)
-	cmd, _, err := NewRoot(nil).Find([]string{"setup"})
+	cmd, _, err := NewRoot().Find([]string{"setup"})
 	if err != nil {
 		t.Fatal(err)
 	}

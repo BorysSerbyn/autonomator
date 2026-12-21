@@ -30,7 +30,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 //go:embed guide/automations.md guide/plugins.md guide/programs.md guide/hooks.md guide/apps.md guide/new-notes.prompt guide/testdata/notes-server/main.go guide/testdata/notes-server/plugin.yaml
@@ -112,7 +111,7 @@ func newGuideCmd() *cobra.Command {
 				return emit(cmd, GuideOutput{Topic: args[0], Title: c.Short, Sections: []GuideSection{{Title: c.CommandPath(), Text: help}}}, help)
 			}
 			i := slices.Index(names, cmp.Or(formerTopics[args[0]], args[0]))
-			out, err := renderGuide(guideTopics[i], guideSources{plugins: pluginsFrom(cmd.Context())})
+			out, err := renderGuide(guideTopics[i])
 			if err != nil {
 				return err
 			}
@@ -138,11 +137,7 @@ func toolCommand(root *cobra.Command, name string) *cobra.Command {
 	return nil
 }
 
-type guideSources struct {
-	plugins []pluginapi.Plugin
-}
-
-func renderGuide(t guideTopic, src guideSources) (GuideOutput, error) {
+func renderGuide(t guideTopic) (GuideOutput, error) {
 	raw, err := guideFiles.ReadFile("guide/" + t.file)
 	if err != nil {
 		return GuideOutput{}, err
@@ -172,7 +167,7 @@ func renderGuide(t guideTopic, src guideSources) (GuideOutput, error) {
 			return out, fmt.Errorf("guide/%s: text before the title", t.file)
 		}
 		if id, ok := placeholder(line, "table"); ok {
-			tbl, err := src.table(id)
+			tbl, err := guideTable(id)
 			if err != nil {
 				return out, fmt.Errorf("guide/%s: %w", t.file, err)
 			}
@@ -275,12 +270,10 @@ func codeList(items []string, last string) string {
 	return strings.Join(quoted[:len(quoted)-1], ", ") + " " + last + " " + quoted[len(quoted)-1]
 }
 
-func (s guideSources) table(id string) (GuideTable, error) {
+func guideTable(id string) (GuideTable, error) {
 	switch id {
 	case "fields":
 		return hookFieldsTable(), nil
-	case "plugins":
-		return s.pluginsTable(), nil
 	case "inputs":
 		return inputsTable()
 	case "backends":
@@ -350,14 +343,6 @@ func settingsTable(id string, fields []settings.Field) GuideTable {
 	t := GuideTable{ID: id, Columns: []string{"Key", "Type", "Default", "Meaning"}}
 	for _, f := range fields {
 		t.Rows = append(t.Rows, []string{f.Name, fieldType(f), fieldDefault(f), views.Describe(f.Description)})
-	}
-	return t
-}
-
-func (s guideSources) pluginsTable() GuideTable {
-	t := GuideTable{ID: "plugins", Columns: []string{"Server", "What it is"}}
-	for _, p := range s.plugins {
-		t.Rows = append(t.Rows, []string{p.Name, p.Description})
 	}
 	return t
 }

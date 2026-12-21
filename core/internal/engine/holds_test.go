@@ -17,10 +17,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type photos struct {
@@ -265,15 +263,6 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	}
 	if err := add("needs: [photos]\nholds: [photos]\n"); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {
 		t.Fatalf("added a program that needs and holds one app: %v", err)
-	}
-	lens := pluginapi.Plugin{Name: "lens", Dependencies: []pluginapi.Dependency{pluginapi.App("photos")}, InProcess: &pluginapi.InProcess{Serve: serving("lens")}}
-	shutter := pluginapi.Plugin{Name: "shutter", Dependencies: []pluginapi.Dependency{pluginapi.App("photos").Off()}, InProcess: &pluginapi.InProcess{Serve: serving("shutter")}}
-	b := permApp(t, "", lens, shutter)
-	both := writePrompt(t, b, "both", "autonomator.servers: [lens, shutter]\n")
-	if !slices.ContainsFunc(b.Assess(both).Problems(), func(p problem.Problem) bool {
-		return strings.HasPrefix(p.What.String(), "both: needs the app photos running and holds it closed")
-	}) {
-		t.Fatalf("a routine whose plugins need and hold one app: %+v", b.Assess(both).Problems())
 	}
 	if err := add("holds: [photos, albums]\n"); err != nil {
 		t.Fatal(err)

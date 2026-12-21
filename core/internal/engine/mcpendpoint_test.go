@@ -13,7 +13,7 @@ import (
 
 func TestAnMCPEndpointThatCantServeIsAnError(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
-	enginetest.RunDaemon(t, a.Layout.Config(), nil, func(context.Context) (func(), error) {
+	enginetest.RunDaemon(t, a.Layout.Config(), func(context.Context) (func(), error) {
 		return nil, errors.New("no port is free")
 	})
 	s, err := a.Status(context.Background(), engine.StatusQuery{})

@@ -6,15 +6,13 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func stuck() pluginapi.ServerSpec {
+func stuck() ServerSpec {
 	if runtime.GOOS == "windows" {
-		return pluginapi.ServerSpec{Command: "powershell.exe", Args: []string{"-NoProfile", "-Command", "Start-Sleep 60"}}
+		return ServerSpec{Command: "powershell.exe", Args: []string{"-NoProfile", "-Command", "Start-Sleep 60"}}
 	}
-	return pluginapi.ServerSpec{Command: "/bin/sh", Args: []string{"-c", "cat >/dev/null"}}
+	return ServerSpec{Command: "/bin/sh", Args: []string{"-c", "cat >/dev/null"}}
 }
 
 func TestConnectGivesUpOnAServerThatNeverAnswers(t *testing.T) {

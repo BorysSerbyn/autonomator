@@ -15,15 +15,12 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
 type fakeOS struct {
@@ -71,13 +68,13 @@ func (f *fakeOS) set(name string, s permissions.Status) {
 	f.states[name] = s
 }
 
-func permApp(t *testing.T, config string, plugins ...pluginapi.Plugin) *App {
+func permApp(t *testing.T, config string) *App {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := Load(path, plugins, secrets.NewMemory())
+	a, err := Load(path, secrets.NewMemory())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,11 +228,9 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 }
 
 func TestWhatAPromptsToolsNeedIsSaidToBeItsOwn(t *testing.T) {
-	fakePermissions(t, map[string]permissions.Status{"calendars": permissions.Missing})
-	cal := pluginapi.Plugin{Name: "cal", Dependencies: []pluginapi.Dependency{pluginapi.Permission("calendars").ForTools("events")},
-		InProcess: &pluginapi.InProcess{Serve: func(pluginapi.Host) (*sdk.Server, error) { return nil, nil }}}
-	a := permApp(t, "", cal)
-	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\ntools: [events]\n")
+	fakePermissions(t, map[string]permissions.Status{"notifications": permissions.Missing})
+	a := permApp(t, "")
+	x := writePrompt(t, a, "agenda", "tools: [notify_me]\n")
 	v := viewOf(t, a, x)
 	var by [][]string
 	for _, row := range v.Dependencies {

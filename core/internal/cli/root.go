@@ -17,10 +17,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/pluginapi"
 )
 
-func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
+func NewRoot() *cobra.Command {
 	root := &cobra.Command{
 		Use:           product.Command,
 		Short:         edge.Titles + ", each an LLM prompt or a program, run on a schedule, by hand or on a stream's events",
@@ -33,7 +32,7 @@ func NewRoot(plugins []pluginapi.Plugin) *cobra.Command {
 	root.PersistentPostRun = func(cmd *cobra.Command, _ []string) { refreshStatus(cmd) }
 	root.AddCommand(newAutomationsCmds()...)
 	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStartCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(), newRemotesCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd())
-	root.SetContext(withPlugins(context.Background(), plugins))
+	root.SetContext(withUsedApp(context.Background()))
 	refuseRemoteNames(root)
 	worded(root)
 	return root
@@ -54,11 +53,11 @@ func worded(c *cobra.Command) {
 	}
 }
 
-func Main(plugins []pluginapi.Plugin) error {
+func Main() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	root := NewRoot(plugins)
-	root.SetContext(withPlugins(ctx, plugins))
+	root := NewRoot()
+	root.SetContext(withUsedApp(ctx))
 	return execute(root)
 }
 

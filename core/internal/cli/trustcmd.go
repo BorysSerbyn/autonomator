@@ -258,9 +258,6 @@ func describeSurface(cmd *cobra.Command, out views.HookView) {
 		folder = "(an empty temporary folder)"
 	}
 	fmt.Fprintf(tw, "  folder\t%s\n", folder)
-	for name, section := range out.Plugins {
-		fmt.Fprintf(tw, "  %s plugin\t%v\n", name, section)
-	}
 	_ = tw.Flush()
 	if len(out.Changes) > 0 {
 		fmt.Fprintf(w, "\nSince you last trusted it, it %s.\n", strings.Join(out.Changes, "; "))
