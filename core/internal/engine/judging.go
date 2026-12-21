@@ -189,17 +189,18 @@ func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.
 
 func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error {
 	events := streams.NewEmitter(w)
-	var was *runstatus.Status
+	var was *runstatus.Snapshot
 	return j.each(ctx, StatusQuery{Detail: runstatus.DetailAll}.normal(), changes(func(st *runstatus.Status) error {
-		defer func() { was = st }()
-		return events.Emit("status", statusChange{Was: was, Is: st})
+		is := runstatus.SnapshotOf(st)
+		defer func() { was = is }()
+		return events.Emit("status", statusChange{Was: was, Is: is})
 	}))
 }
 
 func (j *judging) appEventLines(ctx context.Context, cursor string, w io.Writer) error {
 	return appevents.Print(w, cursor, time.Now(), func(heard func(appevents.Heard) error) error {
 		return j.each(ctx, StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(st *runstatus.Status) error {
-			return heard(appevents.Heard{Status: st, Notifications: j.live.notifyTool().notices().Kept()})
+			return heard(appevents.Heard{Status: runstatus.SnapshotOf(st), Notifications: j.live.notifyTool().notices().Kept()})
 		})
 	})
 }

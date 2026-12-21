@@ -40,6 +40,7 @@ type remoteNode struct {
 
 type remoteState struct {
 	followed            Followed
+	rows                []runstatus.Entry
 	refusedWithoutAgent bool
 	notes               notifications.File
 }
@@ -77,6 +78,12 @@ func (n *remoteNode) change(write func(*remoteState)) {
 	n.state.Store(&st)
 }
 
+func rowsOf(rows map[string]json.RawMessage) []runstatus.Entry {
+	var out []runstatus.Entry
+	_ = json.Unmarshal(rows["automations"], &out)
+	return out
+}
+
 func (n *remoteNode) followed() Followed { return n.followedWith(statustree.ProblemsBelow(n)) }
 
 func (n *remoteNode) followedWith(ps []problem.Problem) Followed {
@@ -92,10 +99,8 @@ func (n *remoteNode) followedWith(ps []problem.Problem) Followed {
 func (n *remoteNode) Shows(t *statustree.Tree) runstatus.Status {
 	f := n.followedWith(t.ProblemsBelow(n))
 	s := runstatus.Status{Remotes: []runstatus.Remote{f.Remote}, PendingAcknowledgements: len(n.state.Load().notes.Waiting())}
-	if f.Status != nil {
-		for _, e := range f.Status.Entries {
-			s.Entries = append(s.Entries, e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))
-		}
+	for _, e := range n.state.Load().rows {
+		s.Entries = append(s.Entries, e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))
 	}
 	return s
 }
@@ -126,12 +131,12 @@ func (n *remoteNode) Verdict() statustree.Verdict {
 		why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
 		return statustree.Verdict{Problems: []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r, n.state.Load().refusedWithoutAgent), Severity: problem.Error}}}
 	}
-	f := n.state.Load().followed
-	if f.Status == nil {
+	heard := runstatus.SnapshotOf(n.state.Load().followed.Status)
+	if heard == nil {
 		return statustree.Verdict{}
 	}
 	var out []problem.Problem
-	for _, why := range f.Status.Reasons {
+	for _, why := range heard.Reaching() {
 		why = runstatus.OnRemote(n.name, why)
 		p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Fix), Severity: problem.Attention, Opens: why.Target}
 		if why.Health == runstatus.HealthError {
@@ -139,7 +144,7 @@ func (n *remoteNode) Verdict() statustree.Verdict {
 		}
 		out = append(out, p)
 	}
-	if f.Status.Health == runstatus.HealthError && problem.Errors(out) == nil {
+	if heard.Head().Status.Health == runstatus.HealthError && problem.Errors(out) == nil {
 		out = append([]problem.Problem{{What: said.T(n.name + " has a problem"), Severity: problem.Error}}, out...)
 	}
 	return statustree.Verdict{Problems: out}

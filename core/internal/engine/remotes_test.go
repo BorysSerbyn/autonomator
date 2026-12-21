@@ -92,16 +92,16 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 	node := func(s *runstatus.Status) runstatus.Node {
 		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "remote:homelab" })]
 	}
-	running := runstatus.Entry{Name: "nightly", Enabled: true, Running: true}
 	heard(remote.Heard{Message: remote.Message{Type: "connected"}})
-	s := heard(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Health: runstatus.HealthError, Busy: true, Entries: []runstatus.Entry{running},
-		Reasons: []runstatus.Reason{{Text: "its plugin broke", Health: runstatus.HealthError}}}}})
+	heard(remote.Heard{Message: remote.Message{Type: "rows", Rows: map[string]json.RawMessage{"automations": json.RawMessage(`[{"name":"nightly","enabled":true,"running":true}]`)}}})
+	s := heard(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{{Key: "core",
+		Status: runstatus.NodeStatus{Health: runstatus.HealthError}, ProblemsBelow: []runstatus.Reason{{Text: "its plugin broke", Health: runstatus.HealthError}}}}}}})
 	if n := node(s); !s.Busy || n.Held || s.Nodes[0].Held || len(n.Problems) == 0 {
 		t.Fatalf("a run going on the remote: busy %v, the remote %+v, the app held %v", s.Busy, n, s.Nodes[0].Held)
 	}
 	was := s
 	s = heard(remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
-	if n := node(s); n.Held || !slices.ContainsFunc(reporters.Logged(was, s), func(line string) bool { return strings.Contains(line, "can't reach homelab") }) {
+	if n := node(s); n.Held || !slices.ContainsFunc(reporters.Logged(runstatus.SnapshotOf(was), runstatus.SnapshotOf(s)), func(line string) bool { return strings.Contains(line, "can't reach homelab") }) {
 		t.Fatalf("unreachable mid-run, it's told at once: %+v", n)
 	}
 }

@@ -20,7 +20,7 @@ var Stream = streams.Stream{Name: "app-events", Mode: streams.ModeLive, LineCap:
 const Slack = time.Hour
 
 type Heard struct {
-	Status        *runstatus.Status
+	Status        *runstatus.Snapshot
 	Notifications []notifications.Notification
 }
 
@@ -72,8 +72,8 @@ func Print(w io.Writer, cursor string, now time.Time, hear func(func(Heard) erro
 			}
 		}
 		if st := heard.Status; h.changed(st) {
-			at := st.UpdatedAt.Format(time.RFC3339Nano)
-			return out.Encode(event{ID: "status:" + at, Type: "status", At: at, Data: healthChange{Health: st.Health, Reasons: st.Reasons}})
+			at := st.At.Format(time.RFC3339Nano)
+			return out.Encode(event{ID: "status:" + at, Type: "status", At: at, Data: healthChange{Health: st.Head().Status.Health, Reasons: append([]runstatus.Reason{}, st.Reaching()...)}})
 		}
 		return nil
 	})
@@ -84,26 +84,27 @@ type health struct {
 	nodes map[string][]runstatus.Reason
 }
 
-func (h *health) changed(st *runstatus.Status) bool {
+func (h *health) changed(st *runstatus.Snapshot) bool {
 	if st == nil || gathering(st) {
 		return false
 	}
-	if h.nodes != nil && st.Health != h.told {
+	health := st.Head().Status.Health
+	if h.nodes != nil && health != h.told {
 		for _, n := range st.Nodes {
 			if n.Held && !slices.Equal(h.nodes[n.Key], n.Problems) {
 				return false
 			}
 		}
 	}
-	changed := h.nodes != nil && st.Health != h.told
-	h.told, h.nodes = st.Health, map[string][]runstatus.Reason{}
+	changed := h.nodes != nil && health != h.told
+	h.told, h.nodes = health, map[string][]runstatus.Reason{}
 	for _, n := range st.Nodes {
 		h.nodes[n.Key] = n.Problems
 	}
 	return changed
 }
 
-func gathering(st *runstatus.Status) bool {
+func gathering(st *runstatus.Snapshot) bool {
 	for _, n := range st.Nodes {
 		if !n.Held {
 			return false

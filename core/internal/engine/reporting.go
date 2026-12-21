@@ -47,7 +47,7 @@ func (g *graph) holdReporters(definitions) {
 		below = append(below, edge{to: g.notifyTool()})
 	}
 	notifier.link(below)
-	for name, tell := range map[string]func(was, is *runstatus.Status) []notifications.Notification{
+	for name, tell := range map[string]func(was, is *runstatus.Snapshot) []notifications.Notification{
 		"tell how catch-ups ended": reporters.CaughtUp,
 		"tell of updates":          reporters.Updated,
 	} {
@@ -64,8 +64,8 @@ func (g *graph) holdReporters(definitions) {
 }
 
 type statusChange struct {
-	Was *runstatus.Status `json:"was,omitempty"`
-	Is  *runstatus.Status `json:"is"`
+	Was *runstatus.Snapshot `json:"was,omitempty"`
+	Is  *runstatus.Snapshot `json:"is"`
 }
 
 type statusHeard struct {

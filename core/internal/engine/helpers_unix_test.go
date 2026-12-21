@@ -35,7 +35,7 @@ func judgingOnChange(t *testing.T, a *App) {
 			return ran
 		}
 		var data map[string]any
-		if raw, err := json.Marshal(statusChange{Is: s}); err != nil || json.Unmarshal(raw, &data) != nil {
+		if raw, err := json.Marshal(statusChange{Is: runstatus.SnapshotOf(s)}); err != nil || json.Unmarshal(raw, &data) != nil {
 			t.Errorf("the status isn't an event's data: %v", err)
 			return ran
 		}

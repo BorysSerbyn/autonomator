@@ -1689,6 +1689,8 @@ A remote runs its own gatherers, keeps its own state and judges its own tree; th
 - **A remote's setup counted with mine**: its fixes can only be done on it, so here they're its problems, said as done there, and my setup is only mine
 - **Whether its daemon runs, apart from its status** (the hello's `schedulerAlive`, a `scheduler` message): a problem like any other, already in the status it publishes
 
+Since "a server publishes its tree, and its automations only in its rows", its status is its tree at `all`, and its automations reach the desktop only as its rows.
+
 ## Decision: acknowledging is a request to the core that owns the notification
 Delivery is each follower's (every desktop pops a notification up once, by its own copy); acknowledging is the owner's, since it's about the thing I had to act on and every desktop must agree. So acknowledging one from a remote is `notifications ack` sent to that core, on a session of its own (not the stream's, which may be read-only), and the desktop shows it acknowledged when the stream's upsert says so, moments later. `ack --all` acknowledges what `list --waiting` shows, remotes' included, each sent to the core it came from, and **Acknowledge All** is that command: both frontends used to list the waiting ones and acknowledge each, the same rule written twice outside the core.
 
@@ -3170,6 +3172,8 @@ The notify reactor took red from every node of the tree it heard, and `all` list
 - **`notifies` false for what nothing that's on reaches**: `notifies` is the node's kind's, and what's reached changes with every pause
 - **Such a red taken as well**: pausing and resuming the one routine that needs a broken plugin would tell it again
 
+Since "the core's own readers hear a snapshot of the tree", the status's reasons are the head's two bags: a red is told when its error reaches the head, the same rule read off the tree.
+
 ## Decision: a name in `status <name>` is what shows rows before what it needs
 Names are unique among installations, not across kinds: an automation, a plugin and the plugin's sign-in can share one. The head was the first node so called in a depth-first walk from the app, so `status gmail` was the plugin gmail whenever an automation sorted before the automation gmail used it. Now a key names its node, and a name the node so called that shows rows (an automation, a remote) before what they need, then the first by key, so the answer depends on what things are, not on how the tree's edges reach them.
 
@@ -3806,3 +3810,18 @@ A frontend that stops reading the rows from `status` follows them in `automation
 ### Rejected
 - **The daemon sending the rows**: the list's views and words in the daemon, or a second shape of the rows to keep in step with the list's
 - **Listing again on a timer**, as `serve` does for its `rows`: a change seen up to a poll late, and a list asked for while nothing changed
+
+## Decision: the core's own readers hear a snapshot of the tree
+The notifier, the log, the catch-up and update notices and the app's events read `status` at `all` as their picture of the app: its flat list of reasons, its rows, its `held` and its update notice, the very parts leaving `status`. Now they hear a snapshot of their own (`runstatus.Snapshot`): the tree's nodes, the head first, each with its status and whether it's held, the automations' rows and the update just installed. What reaches the app is read off the head (its own problems and those that reach it from below), where the reasons were a second list of the same. While the old shape still prints, the snapshot is taken from `status` at `all`; once `status` is the tree alone, the tree makes it, and nothing that reads it changes.
+
+### Rejected
+- **The readers going on reading `status`**: every part they need but the nodes is leaving it, and `held` is the readers' own: a frontend blinks on `idling`, which is a node's and everything below it
+- **The reasons kept as the readers' list of what reaches the app**: the head already carries them, in its two bags
+
+## Decision: a server publishes its tree, and its automations only in its rows
+A server published its status at `problems`: its rows, a flat list of reasons and its health, beside its rows as `automations list` prints them. A follower took the server's automations from the status and the rest of each row from the list, the CLI putting the status's entry over the list's, so a row had two sources sent a moment apart. Now `serve` publishes its tree at `all`, worded as `status --detail all` prints it, so a follower reads the server's health and what reaches its head off its head node, and takes its automations only from the `rows` it publishes, as they print, `running` and all. A follower before this reads reasons and rows from the status, so the protocol is 8: a peer on 7 is incompatible until it updates, as with every change of the protocol.
+
+### Rejected
+- **Publishing at `tree`**: no problems, so a follower couldn't say why a server is red
+- **The status's rows kept over the list's**: two sources for one row; the list is sent before the status it goes with, so it's never the staler
+- **Protocol 7, its old fields kept for a while**: a follower on 7 would go on reading what's leaving, and no one would know when it could go

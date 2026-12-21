@@ -86,7 +86,12 @@ func TestRemoteLists(t *testing.T) {
 		t.Fatalf("%+v", ws)
 	}
 	running := func(c *engine.Followed) {
-		c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Running: true, Shown: runstatus.Shown{Section: "routines"}}}}
+		var rows []map[string]any
+		must(t, json.Unmarshal(c.Rows["automations"], &rows))
+		for _, r := range rows {
+			r["running"] = r["name"] == "backup"
+		}
+		c.Rows["automations"] = ok(json.Marshal(rows))(t)
 	}
 	for state, want := range map[runstatus.RemoteState]bool{runstatus.RemoteConnected: true, runstatus.RemoteUnreachable: false} {
 		keepRows(t, here, there, state, running)
@@ -95,7 +100,8 @@ func TestRemoteLists(t *testing.T) {
 		}
 	}
 	keepRows(t, here, there, runstatus.RemoteConnected, running, func(c *engine.Followed) {
-		c.Status.Reasons = []runstatus.Reason{{Text: "backup failed", Health: runstatus.HealthError}}
+		c.Status = &runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
+			ProblemsBelow: []runstatus.Reason{{Text: "backup failed", Health: runstatus.HealthError}}}}}
 	})
 	if s := cliJSON[runstatus.Status](t, cfg, "status"); len(s.Remotes) != 1 || !fromRemotes(s) {
 		t.Fatalf("its remote isn't in its status: %+v", s)
@@ -159,7 +165,14 @@ func TestRowActions(t *testing.T) {
 	status := func(readOnly bool) func(*engine.Followed) {
 		return func(c *engine.Followed) {
 			c.Hello = &serve.Hello{ReadOnlyKey: readOnly}
-			c.Status = &runstatus.Status{Entries: []runstatus.Entry{{Name: "backup", Health: runstatus.HealthError, Summary: "backup failed", Shown: runstatus.Shown{Section: "routines"}}}}
+			var rows []map[string]any
+			must(t, json.Unmarshal(c.Rows["automations"], &rows))
+			for _, r := range rows {
+				if r["name"] == "backup" {
+					r["health"], r["summary"] = runstatus.HealthError, "backup failed"
+				}
+			}
+			c.Rows["automations"] = ok(json.Marshal(rows))(t)
 		}
 	}
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))
@@ -174,7 +187,7 @@ func TestRowActions(t *testing.T) {
 		"stream homelab:cal": "",
 	})
 	if theirs := cliJSON[[]views.HookView](t, cfg, "routines", "list", "--remote", "homelab")[0]; theirs.Health != runstatus.HealthError || theirs.Summary != "backup failed" {
-		t.Fatalf("not from the remote's status: %+v", theirs)
+		t.Fatalf("not as the remote published it: %+v", theirs)
 	}
 	cliJSON[Change](t, thereCfg, "routines", "pause", "raw")
 	keepRows(t, here, there, runstatus.RemoteConnected, status(false))

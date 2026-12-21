@@ -7,26 +7,25 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func tree(nodes ...runstatus.Node) *runstatus.Status {
-	s := &runstatus.Status{Nodes: nodes}
+func tree(nodes ...runstatus.Node) *runstatus.Snapshot {
+	head := runstatus.Node{Key: "core", Name: "autonomator", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
 	for _, n := range nodes {
-		s.Reasons = append(s.Reasons, n.Problems...)
+		head.ProblemsBelow = append(head.ProblemsBelow, n.Problems...)
 	}
-	return s
+	return &runstatus.Snapshot{Nodes: append([]runstatus.Node{head}, nodes...)}
 }
 
 func failing(held bool) runstatus.Node {
-	return runstatus.Node{Key: "automation:standup", Name: "standup", Health: runstatus.HealthError, Held: held, Notifies: true,
-		Problems: []runstatus.Reason{{Text: "standup failed", Health: runstatus.HealthError}}}
+	return runstatus.Node{Key: "automation:standup", Name: "standup", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Held: held, Notifies: true,
+		Problems: []runstatus.Reason{{Text: "standup failed", Health: runstatus.HealthError, Node: "automation:standup"}}}
 }
 
 func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
-	ok := runstatus.Node{Key: "automation:backup", Name: "backup", Health: runstatus.HealthOK, Notifies: true}
-	plugin := runstatus.Node{Key: "plugin:cal", Name: "cal", Health: runstatus.HealthError, Notifies: true,
-		Problems: []runstatus.Reason{{Text: "the plugin cal can't be reached", Health: runstatus.HealthError}}}
-	onlyPausedNeedIt := &runstatus.Status{Nodes: []runstatus.Node{plugin}}
+	ok := runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}, Notifies: true}
+	onlyPausedNeedIt := runstatus.Node{Key: "plugin:cal", Name: "cal", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Notifies: true,
+		Problems: []runstatus.Reason{{Text: "the plugin cal can't be reached", Health: runstatus.HealthError, Node: "plugin:cal"}}}
 	heard := tree(failing(false), ok, failing(true))
-	heard.Nodes = append(heard.Nodes, onlyPausedNeedIt.Nodes...)
+	heard.Nodes = append(heard.Nodes, onlyPausedNeedIt)
 	toldOf := func(toldRed ...string) []string {
 		var told []string
 		for _, n := range Told(heard, toldRed) {
@@ -43,11 +42,10 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 }
 
 func TestEachChangeInAVerdictIsLogged(t *testing.T) {
-	core := runstatus.Node{Key: "core", Name: "autonomator", Health: runstatus.HealthOK}
-	fine := runstatus.Node{Key: "automation:backup", Name: "backup", Health: runstatus.HealthOK}
+	fine := runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
 	var logged []string
-	var was *runstatus.Status
-	for _, is := range []*runstatus.Status{tree(core), tree(core, fine, failing(false)), tree(core, fine, failing(false)), tree(core, fine, failing(true))} {
+	var was *runstatus.Snapshot
+	for _, is := range []*runstatus.Snapshot{tree(), tree(fine, failing(false)), tree(fine, failing(false)), tree(fine, failing(true))} {
 		logged = append(logged, Logged(was, is)...)
 		was = is
 	}
@@ -57,9 +55,9 @@ func TestEachChangeInAVerdictIsLogged(t *testing.T) {
 }
 
 func TestAnUpdateIsToldOnceWhenTheStatusFirstHasIt(t *testing.T) {
-	is := &runstatus.Status{Updated: &runstatus.Updated{Tag: "v2.1.0", Automatic: true, Text: "Autonomator updated to 2.1.0"}}
+	is := &runstatus.Snapshot{Updated: &runstatus.Updated{Tag: "v2.1.0", Automatic: true, Text: "Autonomator updated to 2.1.0"}}
 	var told []string
-	for _, was := range []*runstatus.Status{nil, {}, is} {
+	for _, was := range []*runstatus.Snapshot{nil, {}, is} {
 		for _, n := range Updated(was, is) {
 			told = append(told, n.Title+": "+n.Body)
 		}

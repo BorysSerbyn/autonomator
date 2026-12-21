@@ -41,15 +41,16 @@ func printed(t *testing.T, cursor string, now time.Time, heard ...Heard) (events
 }
 
 func node(key string, health runstatus.Health, held bool) runstatus.Node {
-	n := runstatus.Node{Key: key, Health: health, Held: held}
+	n := runstatus.Node{Key: key, Status: runstatus.NodeStatus{Health: health}, Held: held}
 	if health != runstatus.HealthOK {
 		n.Problems = []runstatus.Reason{{Text: key + " is wrong", Health: health}}
 	}
 	return n
 }
 
-func status(health runstatus.Health, at time.Time, nodes ...runstatus.Node) *runstatus.Status {
-	return &runstatus.Status{Health: health, UpdatedAt: at, Nodes: nodes}
+func status(health runstatus.Health, at time.Time, nodes ...runstatus.Node) *runstatus.Snapshot {
+	nodes[0].Status.Health = health
+	return &runstatus.Snapshot{At: at, Nodes: nodes}
 }
 
 func TestARestartPrintsWhatTheRunnerMayHaveMissedAndNoHealthItHad(t *testing.T) {
