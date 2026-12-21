@@ -3288,3 +3288,27 @@ Every gatherer's reading is a state change, so its node's reactor hears it, and 
 ### Rejected
 - **Not telling the reactor of a reading that changes nothing**: a reactor waiting out a pause (an app's 5 minutes after a failed open, the MCP server's next try) would wait for a change that may never come
 - **Readings back in memory, outside state changes**: a second way to write state, which no reactor could hear
+
+## Decision: the notifier is a program of its own, a command over a folder
+Notifying was compiled into the app twice over: a plugin built in, then a tool the app hands a run. Neither was anything in the graph, so a broken one couldn't turn anything red, and an automation that notified depended on a part of the app with no way to say so. The notifier is a separate program with a protocol anyone can speak: the app, an automation, a script. It's a command, not a service: each use works on its folder and is done, so nothing keeps it running and it can't be down, only missing or broken. Its whole state is one log, the notices, each changed as it's shown or answered, one file per notice, and writers take turns through a lock in the folder, so it needs no loop, cache or state file of its own: it takes the app's rules (one log, one writer at a time, problems worked out when asked) without its machinery. It lives in the core's module, as `autonomator-start` does, to share the release and a few file helpers, and its tests hold that it reaches nothing of the app and nothing of the app reaches it. The same verbs are commands and MCP tools, one behaviour each in `Folder`.
+
+### Rejected
+- **A service of its own (a login item, a socket)**: a second daemon to install, restart on updates and judge for being up, for a program that holds nothing between uses
+- **A module of its own beside the relay**: Go would hold the separation, but it would need its own build, release and contract checks, and its own lock for each OS
+- **The app's archive for its notices**: it keeps entries in one process's memory, where the notifier's writers are many short processes
+
+## Decision: a notice knows nothing of what it's about
+A notice is a title, a body, a link a click opens, buttons that are each a label and a link, and flags any display understands (urgent, stays). Acknowledging, a run, a failure mean nothing to the notifier: whoever owns a link gives it its meaning, and the notifier records only when a notice was shown, clicked or a button chosen, the first time each. A sender may choose its notice's ID, and sending one the notifier already has changes nothing, as does reporting a delivery or a choice again, so a sender can retry until it knows a notice arrived. A notice that stays is kept until it's answered, however old, so what waits for an answer can't be dropped from under whoever waits.
+
+### Rejected
+- **Callbacks the notifier runs**: it would have to be running to run them, and would run whatever a sender gave it
+- **Acknowledging as a field of the notice**: a meaning of the app's inside a program that's meant to know none
+- **A choice recorded each time**: a retried report would read as a second answer
+- **Times as the marker of what changed**: a clock that steps back would hide a change; the marker grows by one with each write
+
+## Decision: a subscriber to the notices hears once as it subscribes
+A session can subscribe to `notices://` to hear when anyone changes the notices, then read the newest marker and list what changed since the last it read. Under the newer MCP protocol a client's subscribe returns before the server has taken it, so a change in between would be heard by nobody. The notifier tells a new subscriber once as it subscribes, and from then on at every change, so the first thing a subscriber does on any notice is the same: read the marker and list since. It reads the marker every half second only while someone is subscribed.
+
+### Rejected
+- **Telling only of changes after the subscription**: a change between the subscribe and the server taking it would be lost
+- **Watching the folder for the life of every session**: most sessions send one notice and end
