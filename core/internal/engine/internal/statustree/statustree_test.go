@@ -28,7 +28,6 @@ type paused struct{ node }
 
 func (*paused) Passes(problem.Problem) bool { return false }
 func (*paused) PassesBelow() bool           { return false }
-func (*paused) Held() bool                  { return true }
 
 type quiet struct{ node }
 
@@ -75,7 +74,7 @@ func TestTheStatusOfATree(t *testing.T) {
 	signIn := &node{key: "google", problems: []problem.Problem{{What: said.T("sign in to google"), Severity: problem.Error, Setup: true, Blocks: true}}}
 	brief := &node{key: "brief", problems: []problem.Problem{wrong("brief is slow", problem.Attention)}, below: []statustree.Node{signIn},
 		shows: runstatus.Status{Entries: []runstatus.Entry{{Name: "brief", Enabled: true, Health: runstatus.HealthError}}}}
-	digest := &paused{node{key: "digest", shows: runstatus.Status{Entries: []runstatus.Entry{{Name: "digest"}}}}}
+	digest := &paused{node{key: "digest", problems: []problem.Problem{wrong("digest is slow", problem.Attention)}, shows: runstatus.Status{Entries: []runstatus.Entry{{Name: "digest"}}}}}
 	homelab := &quiet{node{key: "homelab", problems: []problem.Problem{wrong("homelab: standup failed", problem.Error)},
 		shows: runstatus.Status{Remotes: []runstatus.Remote{{Name: "homelab"}}, Entries: []runstatus.Entry{
 			{Name: "homelab:standup", Remote: "homelab", Enabled: true, Running: true}, {Name: "homelab:alpha", Remote: "homelab", Enabled: true}}}}}
@@ -104,8 +103,8 @@ func TestTheStatusOfATree(t *testing.T) {
 	if n := s.Nodes[0]; n.Health != runstatus.HealthAttention || !slices.Equal(n.Unmet, []string{"thing:google"}) || !n.Notifies || n.Held {
 		t.Fatalf("brief's node: %+v", n)
 	}
-	if s := tree.Status(digest, runstatus.DetailAll); s.Health != runstatus.HealthNone || !s.Nodes[0].Held || s.Nodes[0].Health != runstatus.HealthNone {
-		t.Fatalf("a paused node: %+v", s)
+	if n := tree.Status(digest, runstatus.DetailAll).Nodes[0]; n.Health != runstatus.HealthNone || len(n.Problems) != 1 {
+		t.Fatalf("a paused node: %+v", n)
 	}
 	if n := tree.Status(homelab, runstatus.DetailAll).Nodes[0]; n.Notifies || n.Health != runstatus.HealthError {
 		t.Fatalf("a node that isn't told: %+v", n)
