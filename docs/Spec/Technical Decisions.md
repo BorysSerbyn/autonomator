@@ -3813,26 +3813,37 @@ A node gave its problems (`Problems()`), and three more interfaces said the rest
 ## Decision: a node's summary is the edge's, from the problems it carries
 At `minimum` and `tree` a node says what it is in one line for the UI, and that line is words, which are the edge's. So the core gives each node the problems it would show at `all` (its own, and those that reach it from below, each naming its node), the edge picks the first whose health is the node's, own before below; else what the node says of itself while nothing's wrong (`says`: an automation's next run or "Waiting for events", a remote's node what its own core summed it up as), so forty green automations each say something of their own; else "All good", "Paused" for an automation that's off, or "No automations enabled". Then it drops what the level doesn't show. Nothing new is judged for it: it's the rule the app's summary already followed, asked of every node.
 
+Since, a paused automation's problems list first those it passes up: its health comes from those alone, so the first problem of its health could be one it doesn't pass up, and the summary named the wrong one.
+
 ### Rejected
 - **The summary worked out in the engine**, as a node's verdict says its own problems: a line of words in the engine, beside the words every other line gets in the edge
 - **A summary only for nodes with problems**: a frontend would say what a fine or grey node is in words of its own, three times over
+- **A mark on each problem that isn't passed up**: a field for one reader, where the order already says it
 
 ## Decision: `automations list --watch` lists again at each judgement
 A frontend that stops reading the rows from `status` follows them in `automations list --watch`. The rows are the list's, as it prints them with `--json`, built in the CLI from what the daemon answers; the daemon knows when they may have changed, since every change is judged. So the CLI asks the daemon to say each judgement (`judged` on its socket, a `ping` each time), lists again on each, and prints the list only when it differs from the last.
 
+Since, a list that can't be had is printed empty: with the daemon gone nothing pinged, so the menu went on showing the last rows, one pulsing as running among them, beside a status that said the daemon isn't running. `serve` publishes its lists by the same rule, so a remote whose daemon stopped has no rows here either; one that can't be reached at all still has its last ones, since nobody there said otherwise.
+
 ### Rejected
 - **The daemon sending the rows**: the list's views and words in the daemon, or a second shape of the rows to keep in step with the list's
 - **Listing again on a timer**, as `serve` does for its `rows`: a change seen up to a poll late, and a list asked for while nothing changed
+- **The command ending while the daemon is down**: each frontend would need a rule of its own for a list that ended
+- **A time the rows hold until, as a status has**: a second heartbeat for each frontend to judge, when the list can say it itself
 
 ## Decision: the core's own readers hear a snapshot of the tree
 The notifier, the log, the catch-up and update notices and the app's events read `status` at `all` as their picture of the app: its flat list of reasons, its rows, its `held` and its update notice, the very parts leaving `status`. Now they hear a snapshot of their own (`runstatus.Snapshot`): the tree's nodes, the head first, each with its status and whether it's held, the automations' rows and the update just installed. What reaches the app is read off the head (its own problems and those that reach it from below), where the reasons were a second list of the same. The tree makes it as it judges (`Tree.Snapshot`), and the daemon keeps it beside its judgement: the nodes with `held` and `notifies`, which `status` doesn't publish, the rows from what shows them, and the update from the node that knows it. `status` at any level is cut from the kept snapshot.
+
+Since, a snapshot is the status itself, with the keys of the nodes that are held and of those nothing is told of beside it (`held`, `untold`): it had nodes of its own, a published node with two marks more, which `status` was copied from one by one. A remote's rows aren't in it: its core tells how its own catch-ups ended, and its notice comes here, so telling it from the rows as well said it twice.
 
 ### Rejected
 - **The readers going on reading `status`**: every part they need but the nodes is leaving it, and `held` is the readers' own: a frontend blinks on `idling`, which is a node's and everything below it
 - **The reasons kept as the readers' list of what reaches the app**: the head already carries them, in its two bags
 
 ## Decision: a server publishes its tree, and its automations only in its rows
-A server published its status at `problems`: its rows, a flat list of reasons and its health, beside its rows as `automations list` prints them. A follower took the server's automations from the status and the rest of each row from the list, the CLI putting the status's entry over the list's, so a row had two sources sent a moment apart. Now `serve` publishes its tree at `all`, worded as `status --detail all` prints it, so a follower reads the server's health and what reaches its head off its head node, and takes its automations only from the `rows` it publishes, as they print, `running` and all, listed again after each of its daemon's judgements (`remote.Server.Judged`), as `automations list --watch` lists them. A follower before this reads reasons and rows from the status, so the protocol is 8: a peer on 7 is incompatible until it updates, as with every change of the protocol.
+A server published its status at `problems`: its rows, a flat list of reasons and its health, beside its rows as `automations list` prints them. A follower took the server's automations from the status and the rest of each row from the list, the CLI putting the status's entry over the list's, so a row had two sources sent a moment apart. Now `serve` publishes its tree at `all`, worded as `status --detail all` prints it, so a follower reads the server's health and what reaches its head off its head node, and takes its automations only from the `rows` it publishes, as they print, `running` and all, listed again after each of its daemon's judgements (`remote.Server.Judgements`), as `automations list --watch` lists them. A follower before this reads reasons and rows from the status, so the protocol is 8: a peer on 7 is incompatible until it updates, as with every change of the protocol.
+
+Since "`automations list --watch` lists again at each judgement" prints a list that can't be had as empty, a server publishes such a list as empty too, and the others as they are; it published none until all could be had.
 
 ### Rejected
 - **Publishing at `tree`**: no problems, so a follower couldn't say why a server is red
@@ -3854,6 +3865,8 @@ Since, the remote's node stands for its core's head: while it's connected, its s
 ## Decision: `status` is the tree, and nothing else
 `status` had grown into the frontends' whole picture of the app: every automation's row (44 on my machine, most of the 54 KB it printed), a flat list of the reasons, the remotes, `busy`, `paused`, a summary, how many setup steps and notifications waited, what opening the app shows and the update just installed. Each was a second copy of something another command owns, and most weren't a status. What I expect of `status` is the tree with each node's status, not its verdict, so working a status out is all the core's and a reader only rebuilds the tree and reads it. Now `status [<node>]` answers one question, the status of a node and of everything below it, and its answer is that tree and the time it holds until: `schemaVersion`, `updatedAt`, `validUntil`, `nodes`, and with `graph` the drawing. Each node has its key, name, target, status (`health` and `idling`) and a one-line summary; the level says how much else: `minimum` is the head alone; `tree`, the default, every node below it once, each with the keys of the nodes directly below; `all` adds each node's two bags, its own problems and those that reach it from below, each naming its node; `graph` is `all` drawn. What left went where it belongs: the rows to `automations list --watch`; the flat list to the head's two bags; the remotes to `remotes list` and each remote's node; `busy` and `held` to `idling` (held is the core's own readers', in their snapshot); the update just installed to its notification; a notification waiting to the problem on what asked for it; setup's count and what opening the app shows to `setup --json`; the summary and `paused` to the head's summary. So a frontend follows two things, `status --watch --detail all` for its dot, its pulse and its menu's problems, and `automations list --watch` for its rows; each row carries its own status, so neither needs the other to draw itself. Printed, it's the tree, a line and a mark per node. `doctor`, which is `status --check`, prints at `all`, each node's own problems under it with their fixes, and fails with the head's summary, or with how many errors reach it when there are more than one. Every reader of `status` breaks (the frontends, the relay, the MCP `status` tool, anyone's scripts), so it's version 9, with schema 5.
 
+Since, setup's count is a badge it words itself (`setup --json`'s `badge`, "2 to do"), as `update status` words its own: the frontends counted the head's problems marked `setup`, a rule of the core's worked out in each. They ask again when what reaches the head changes. Asking reads the sign-ins, the backend and the permissions again first ("setup reads what it lists before it answers"), which takes about 20 ms on Linux, so opening the app and the badge ask as anyone does.
+
 ### Rejected
 - **The old fields kept beside the tree for a while**: every reader would go on reading what's leaving, and no one would know when it could go
 - **`default` as the middle level's name**: `tree` says what it gives, whichever level is the default
@@ -3861,6 +3874,7 @@ Since, the remote's node stands for its core's head: while it's connected, its s
 - **A count of the notifications waiting**: each is already a problem on the automation that asked, so a count beside it is a second rule for one fact; the notifications screen counts `notifications list --waiting`
 - **The rows at a level of `status`**: a row is the list's, with its words and actions, and two sources for one row is what a server's rows had just stopped being
 - **`doctor` at `tree`**: one short command should still say what's wrong and how to fix it
+- **Setup as last judged, by a flag, for the badge and for opening the app**: a second answer to one question, to save a wait nobody sees
 
 ## Decision: an update counts as installing from the moment it starts
 The daemon learnt that an update was installing only once `read the update` read its progress, up to 2 seconds later at the file watcher's pace, while the reading of the release that an update sends the daemon as it begins arrives at once. A wake in between decided from the state before the update, through either door. When the daemon had started it, the actuator `install updates`, which decided and started in one run, started a second, which on Linux asked `systemd-run` for the unit name the first had taken that second, failed, and was told as a failed update ("exit status 1"). When I had started it (`update`, or Install Now), the daemon started an automatic one beside mine, which wrote over my update's progress and refused at its lock.
@@ -3878,6 +3892,8 @@ Now an update's start is a fact from the moment it starts, on a node of its own 
 
 ## Decision: a row's colour and words are its node's
 An automation's row worked out its own health and summary, by a rule beside its node's: while its run was going or queued only an error counted, so a row said "Running since 09:20" in green where its node, in the same status, was yellow for its gaps. Now a row's `health` is its node's status and its `summary` the one the edge words from its node, so the menu, the window, the CLI, the tree and the graph say the same of one automation. A running automation with runs to catch up shows yellow and says so; its dot still pulses, which is what says it's running.
+
+Since, a stream's row reads its node too, where it worked its health out by a second rule from its problems. One thing is the row's own: while a run holds an app it needs closed, it's grey and says so ("Stopped: …"), which its node, with nothing wrong, doesn't. And a list ranked by what matters moves rows, not sections: a frontend that shows a section per remote keeps them in the order of the remotes below the head.
 
 ### Rejected
 - **A run hiding what only needs attention** (what it was): gaps are there whether or not it's running, and a row turning green for the length of a run says they went
