@@ -255,5 +255,7 @@ func TestStartingAnswersOnceTheRunBegins(t *testing.T) {
 	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "r", Detach: true}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	enginetest.WaitOutcome(t, a, "r", runstatus.OutcomeRunning)
+	if run := enginetest.LastRun(a, "r"); run == nil || run.Outcome != runstatus.OutcomeRunning {
+		t.Fatalf("start answered before its run was the last one: %+v", run)
+	}
 }
