@@ -78,7 +78,7 @@ ifeq ($(origin GOTOOLCHAIN)$(shell go env GOTOOLCHAIN 2>/dev/null),undefinedloca
 export GOTOOLCHAIN := auto
 endif
 
-.PHONY: contracts coupling help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release ci version clean
+.PHONY: contracts coupling perf perf-reads help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release ci version clean
 
 help: ## Show targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -213,6 +213,12 @@ ci-package-linux:
 	  tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/bin/autonomator-windows$$' && \
 	  tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/share/[^/]+/tray/status-green-dim\.png$$' || \
 	  { echo "the Linux package lacks the tray, the windows app or the tray's icons"; exit 1; }
+
+perf: ## Whether the daemon got more expensive to run: CPU, memory and disk, idle and under load, CANDIDATE (this checkout) against BASE (origin/main), side by side in a container; about 7 minutes
+	BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh cost
+
+perf-reads: ## Whether reads got slower to answer (the status in full, the automations list), at rest and under load, CANDIDATE (this checkout) against BASE (origin/main), side by side in a container; about 2 minutes
+	BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh reads
 
 clean: ## Remove build output
 	rm -rf "$(BUILD)"

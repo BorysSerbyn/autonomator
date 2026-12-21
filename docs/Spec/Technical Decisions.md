@@ -686,6 +686,20 @@ The timings found a second cost: autonomator-ui's release build, sharing `.build
 - **BuildKit cache mounts**: they'd need the build in a Dockerfile `RUN` with the sources copied in, rather than a `docker run` on the mounted folder; named volumes do the same for Go's caches
 - **Keying the cache on the commit**: a commit that doesn't touch the tray would build it again, and an app's checkout of the engine is a different repository at the same sources
 
+## Decision: what the daemon costs is measured by hand, two builds side by side in one container
+The engine's reshaping regressed what the daemon costs several times, and each was found late, by measurements made by hand: idle CPU from 0.15% of a core to 8.8%, each run under load costing 1.5 times main's, `state.json` rewritten on every event (12 GB an hour from one stream printing 10 events a second). `make perf` and `make perf-reads` make those measurements something anyone can run before a merge, in one command, with a yes or no.
+
+The figures are only ever compared within a run. One build measured 0.14% and 0.26% idle on different days, so a figure stored from another day or machine says nothing; the base is built and run beside the candidate, at the same moments, under whatever else the machine is doing. Each build runs twice, and a figure regresses only when both candidate daemons are worse than both base daemons by more than its margin: two daemons of one build that disagree raise the bar, so a noisy machine makes the harness slower to call a regression, not quicker to cry wolf. The margins sit above what daemons of one build differed by in runs of `main` against itself, and below the regressions above. The load is a fixed amount of work, so its CPU is CPU seconds for the same events and runs, which a busy machine stretches in time but hardly changes. Disk is what the daemon writes (`wchar`): what reached the page cache (`write_bytes`, by page) differed from 2 to 6 MB an hour between idle daemons of one build, with when the kernel wrote pages back, while `wchar` stayed within 1.3 to 1.5; it counts sockets and pipes too, but nothing talks to the daemon while it's measured, so what it counts is the daemon's files and its log. Reads are timed at rest and under the load: a command that goes through the daemon can wait on it while it's busy, which a person opening the status mid-run would feel.
+
+A container keeps it off the machine's own setup: on Linux the daemon keeps secrets in the session's Secret Service by name, whatever its config, and there's no session bus inside; it needs nothing installed but Docker or Podman, and runs the same on a Mac, in its Linux VM. `make perf` takes 7 minutes and `make perf-reads` 1, against the 25 to 30 the hand measurements took: the minute's settling and 3 idle minutes of runs of `main` against itself already agreed to a few percent.
+
+### Rejected
+- **In CI**: 7 minutes on every push, on shared runners whose neighbours are the noise; a merge blocked by noise teaches everyone to ignore it
+- **Figures stored and compared over time**: not comparable across days, let alone machines
+- **One daemon per build**: nothing in the run would say how far apart one build's daemons fall, so every margin would be a guess
+- **Prompts in the load, against a fake model**: what regressed was the engine (judging, waking, saving), which program hooks exercise; a model's requests would count among what it writes, and its time would be the fake's
+- **A single timing of a read**: tens of milliseconds, of which process start is part; the median of 40, taken in turn across the daemons, is what's compared
+
 ## Decision: templates name the backends they work with
 A template can list the backends it works with (`autonomator.backends`), and installing it on another backend is refused, saying how to switch. Some routines only make sense on an agent CLI (built-in tools, a folder, a saved session, effort): on `api` they'd install and set up fine, then fail every run. Setup only offers templates that can be installed; `templates list` still shows the others, marked, since the backend can change.
 
