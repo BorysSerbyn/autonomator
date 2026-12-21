@@ -9,11 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-type verdict struct {
-	on       bool
-	problems []string
-}
-
 type Notice struct {
 	notifications.Notification
 	Problem, Recovered string
@@ -54,20 +49,21 @@ func Logged(was, is *runstatus.Status) []string {
 		}
 		seen[n.Key] = true
 		old, known := before[n.Key]
-		was, now := verdictOf(old), verdictOf(n)
-		if known && (was.on != now.on || !slices.Equal(was.problems, now.problems)) || !known && len(now.problems) > 0 {
+		if known && (off(old) != off(n) || !slices.Equal(texts(old), texts(n))) || !known && len(n.Problems) > 0 {
 			lines = append(lines, changeLine(old, n, known))
 		}
 	}
 	return lines
 }
 
-func verdictOf(n runstatus.Node) verdict {
-	v := verdict{on: n.Health != runstatus.HealthNone}
+func off(n runstatus.Node) bool { return n.Health == runstatus.HealthNone }
+
+func texts(n runstatus.Node) []string {
+	var out []string
 	for _, p := range n.Problems {
-		v.problems = append(v.problems, p.Text)
+		out = append(out, p.Text)
 	}
-	return v
+	return out
 }
 
 func red(n runstatus.Node, heard *runstatus.Status) *runstatus.Reason {
@@ -101,11 +97,10 @@ func changeLine(old, is runstatus.Node, known bool) string {
 		from = "new"
 	}
 	line := fmt.Sprintf("status: %s %s → %s", is.Key, from, is.Health)
-	was, now := verdictOf(old), verdictOf(is)
-	if added := missing(now.problems, was.problems); len(added) > 0 {
+	if added := missing(texts(is), texts(old)); len(added) > 0 {
 		line += "; appeared: " + strings.Join(added, "; ")
 	}
-	if gone := missing(was.problems, now.problems); len(gone) > 0 {
+	if gone := missing(texts(old), texts(is)); len(gone) > 0 {
 		line += "; cleared: " + strings.Join(gone, "; ")
 	}
 	return line

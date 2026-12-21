@@ -139,6 +139,9 @@ func (t *Tree) Status(head Node, detail runstatus.Detail) *runstatus.Status {
 	}
 	settle(s)
 	s.Health = t.health(head)
+	if p, ok := head.(Passer); ok && !p.On() {
+		s.Paused = true
+	}
 	return s
 }
 

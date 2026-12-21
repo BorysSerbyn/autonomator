@@ -160,6 +160,10 @@
           "type": "boolean",
           "description": "Busy is true while one of its entries is running (not counting runs\nstuck past MaxRunDuration): frontends show activity from it."
         },
+        "paused": {
+          "type": "boolean",
+          "description": "Paused is true when what was asked about is paused (a routine or hook,\nby me or past its rate, or a stream I paused): its none is its pause, not\nthat nothing below it is on."
+        },
         "summary": {
           "type": "string",
           "description": "Summary is the state in a few words: its worst problem, or (\"All good\") when it has none."
@@ -442,7 +446,7 @@
             "attention",
             "none"
           ],
-          "description": "Health is its own verdict: the worst of its problems, its runs' and\nthose of what it needs; ok while it's enabled and fine; none while I\npaused it, its setup problems' while it's never been started (error while\nthe app has paused it, past its rate)."
+          "description": "Health is its status: the worst of what it passes up, its problems,\nits runs' and those of what it needs, only an error counting while its run\nis going or queued; ok while it's enabled and fine; none while I\npaused it, its setup problems' while it's never been started (error while\nthe app has paused it, past its rate)."
         },
         "summary": {
           "type": "string",

@@ -268,7 +268,9 @@ func (s *Stream) Problems() []problem.Problem {
 	return nil
 }
 
-func (s *Stream) Passes(problem.Problem) bool { return s.On() }
+func (s *Stream) Passes(own problem.Problem) bool {
+	return s.On() || own.Setup && s.trusted.Load() == nil
+}
 
 func (s *Stream) On() bool { return !s.paused() }
 

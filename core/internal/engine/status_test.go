@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -185,18 +187,23 @@ func TestAPausedStreamIsGreyAndWhatHearsItIsRed(t *testing.T) {
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
 	setEnabled(t, a, "brief", true)
 	setEnabled(t, a, "digest", true)
-	var red, told []string
-	paused := func(on bool) *runstatus.Status {
+	var toldRed, told []string
+	pause := func(paused bool) *runstatus.Status {
 		t.Helper()
-		if err := a.SetEnabled(StreamInstallation(w), !on); err != nil {
+		if err := a.SetEnabled(StreamInstallation(w), !paused); err != nil {
 			t.Fatal(err)
 		}
 		s, err := a.graph.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, n := range reporters.Told(s, red) {
-			red, told = slices.DeleteFunc(append(red, n.Problem), func(k string) bool { return k == "" || k == n.Recovered }), append(told, n.Title)
+		for _, n := range reporters.Told(s, toldRed) {
+			told = append(told, n.Title)
+			if n.Problem != "" {
+				toldRed = append(toldRed, n.Problem)
+			} else {
+				toldRed = slices.DeleteFunc(toldRed, func(key string) bool { return key == n.Recovered })
+			}
 		}
 		return s
 	}
@@ -204,7 +211,7 @@ func TestAPausedStreamIsGreyAndWhatHearsItIsRed(t *testing.T) {
 		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key })]
 	}
 
-	s := paused(true)
+	s := pause(true)
 	if n := node(s, "stream:cal"); n.Health != runstatus.HealthNone || n.Held || len(n.Problems) != 0 {
 		t.Fatalf("the paused stream: %+v", n)
 	}
@@ -218,13 +225,45 @@ func TestAPausedStreamIsGreyAndWhatHearsItIsRed(t *testing.T) {
 	if ok(a.graph.automationNamed("brief"))(t).assess().runs() {
 		t.Fatal("a hook on a paused stream can run")
 	}
+	if s, err := a.graph.status(time.Now(), StatusQuery{Head: "stream:cal"}); err != nil || s.Health != runstatus.HealthNone || !s.Paused {
+		t.Fatalf("the paused stream's own status: %+v %v", s, err)
+	}
 
-	s = paused(false)
+	s = pause(false)
 	if s.Health != runstatus.HealthOK || node(s, "stream:cal").Health != runstatus.HealthOK || node(s, "automation:brief").Health != runstatus.HealthOK {
 		t.Fatalf("resumed: %+v", s.Nodes)
 	}
 	if want := []string{"brief: its stream cal is paused", "digest: its stream cal is paused", "brief recovered", "digest recovered"}; !slices.Equal(told, want) {
 		t.Fatalf("told %q, want %q", told, want)
+	}
+}
+
+func TestAStreamNeverTrustedIsSetupWhilePaused(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
+	setEnabled(t, a, "brief", true)
+	src := t.TempDir()
+	writeExe(t, src, "watch", "true\n")
+	if err := os.WriteFile(filepath.Join(src, streams.File), []byte("executable: ./watch\nmode: live\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeStream(a, "cal", filepath.Join(src, streams.File)); err != nil {
+		t.Fatal(err)
+	}
+	told(t, a)
+	x, err := a.Installation(Streams, "cal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetEnabled(x, false); err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.graph.status(time.Now(), StatusQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Setup == 0 || s.Open.Action != "show-setup" || problemSaying(s.Reasons, "the stream cal isn't trusted") == nil {
+		t.Fatalf("setup lost the paused stream: %+v", s)
 	}
 }
 

@@ -19,8 +19,11 @@ func statusSummary(s *runstatus.Status) string {
 			return why.Text
 		}
 	}
-	if s.Health == runstatus.HealthOK {
+	switch {
+	case s.Health == runstatus.HealthOK:
 		return "All good"
+	case s.Paused:
+		return "Paused"
 	}
 	return "No " + edge.Nouns + " enabled"
 }
