@@ -537,7 +537,7 @@ func TestARedTheReactorHadToldIsntToldAgainAfterAnUpgrade(t *testing.T) {
 	writeFile(t, a.Layout.State(), `{"reactor:notify of status changes": {"automation:r": {"health": "error", "red": true, "told": true}, "automation:s": {"told": false}}}`)
 	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
 	restarted(a)
-	if told := a.graph.statusNotifier().toldRed(); !slices.Equal(told, []string{"automation:r"}) {
+	if told := toldRed(a.graph); !slices.Equal(told, []string{"automation:r"}) {
 		t.Fatalf("told red: %q", told)
 	}
 }
@@ -694,8 +694,9 @@ func TestHistoryReadAgainForWhatItLeftAddsNothingTwice(t *testing.T) {
 func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 	a := testApp(t)
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")
 	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"notifications":[`+
-		`{"id":"one","at":"2026-12-01T09:00:00Z","source":"system","title":"one","action":"show-app"},`+
+		`{"id":"one","at":"2026-12-01T09:00:00Z","source":"run","title":"one","routine":"sheet","acknowledge":true},`+
 		`{"id":"two","at":"2026-12-01T09:01:00Z","source":"system","title":"two","action":"show-app"}]}}}`)
 	if err := os.MkdirAll(a.Layout.Notices(), 0o500); err != nil {
 		t.Fatal(err)
@@ -708,7 +709,7 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 		t.Fatal(err)
 	}
 	earlier, _ := archive.Open(a.Layout.Notices(), archive.Keep[notifications.Notification]{})
-	if _, err := earlier.Append(notifications.Notification{At: at, Source: notifications.SourceSystem, Title: "one"}); err != nil {
+	if _, err := earlier.Append(notifications.Notification{At: at, Source: notifications.SourceRun, Title: "one", Target: runstatus.Target{Hook: "sheet"}, Acknowledge: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Layout.migrate(nil, a.graph); err != nil {
@@ -717,6 +718,9 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 	f, err := a.notesOf("", true)
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Title != "one" || f.Notifications[1].Title != "two" || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("%+v %v, left %q", f, err, a.Layout.LeftAsIs())
+	}
+	if f.Notifications[0].Waiting {
+		t.Fatal("one the first try moved, and that I acknowledged since, waits again")
 	}
 }
 

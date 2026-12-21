@@ -107,13 +107,13 @@ func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{n}}); err != nil {
 		t.Fatal(err)
 	}
-	if told := g.statusNotifier().toldRed(); !slices.Equal(told, []string{"probe"}) {
+	if told := toldRed(g); !slices.Equal(told, []string{"probe"}) {
 		t.Fatalf("told red: %q", told)
 	}
 	g.mu.Lock()
 	g.drop("probe")
 	g.mu.Unlock()
-	if told := g.statusNotifier().toldRed(); len(told) != 0 {
+	if told := toldRed(g); len(told) != 0 {
 		t.Fatalf("told red after it was dropped: %q", told)
 	}
 }
@@ -171,4 +171,9 @@ func TestHoldingNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	if got := held(); !slices.Contains(got, p) {
 		t.Fatalf("dropping p named %q", got)
 	}
+}
+
+func toldRed(g *graph) []string {
+	n, _ := known(g, &statusNotifier{})
+	return n.toldRed()
 }

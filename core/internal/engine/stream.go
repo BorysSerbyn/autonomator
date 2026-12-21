@@ -147,7 +147,7 @@ func seenIn(seen *atomic.Pointer[streams.Seen]) streams.Seen {
 
 func (s *Stream) seenEvents() streams.Seen { return seenIn(&s.seen) }
 
-func (s *Stream) forgotten() error { return s.seenEvents().DropAll() }
+func (s *Stream) forgotten(*graph) error { return s.seenEvents().DropAll() }
 
 func (s *Stream) definition() (streams.Definition, *problem.Problem) {
 	x, p := s.loaded()

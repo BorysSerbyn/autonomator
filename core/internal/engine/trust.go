@@ -9,12 +9,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-var forgetTrust = forgetter{left: "but not its trust", forget: func(g *graph, d deletion) (effect, error) {
+var forgetTrust = forgetter{left: "but not all it logged", forget: func(g *graph, d deletion) (effect, error) {
 	return (&forgotten{Name: d.name}).apply(g)
 }}
 
@@ -128,15 +127,7 @@ func (c *trusted) apply(g *graph) (effect, error) {
 
 type forgotten struct{ Name string }
 
-func (c *forgotten) apply(g *graph) (effect, error) {
-	var gone []statustree.Node
-	for _, n := range allKept[UserDefined](g) {
-		if n.Name() == c.Name {
-			gone = append(gone, n)
-		}
-	}
-	return changed(gone...), g.forget(c.Name)
-}
+func (c *forgotten) apply(g *graph) (effect, error) { return g.forget(c.Name) }
 
 func untrustedIn(ns []need) []problem.Problem {
 	var out []problem.Problem

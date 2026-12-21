@@ -54,25 +54,24 @@ type formerNotification struct {
 }
 
 func moveToTheTool(g *graph, ns []formerNotification) error {
-	told := g.notifyTool().notices()
-	had, err := told.From(time.Time{})
+	sent := g.notifyTool().notices()
+	had, err := sent.From(time.Time{})
 	if err != nil {
 		return err
 	}
-	waiting := g.waiting()
 	var errs []error
 	for _, n := range ns {
-		i := slices.IndexFunc(had, func(h notifications.Notification) bool {
+		if slices.ContainsFunc(had, func(h notifications.Notification) bool {
 			return h.At.Equal(n.At) && h.Source == n.Source && h.Hook == n.Hook && h.Title == n.Title && h.Body == n.Body
-		})
-		filed := n.Notification
-		if i >= 0 {
-			filed = had[i]
-		} else if filed, err = told.Append(n.Notification); err != nil {
-			errs = append(errs, err, told.Drop(filed.ID))
+		}) {
 			continue
 		}
-		if asker, ok := g.installedOwner(n.Hook).(keepsWaitingNotices); ok && n.Acknowledge && n.AcknowledgedAt == nil && !waiting[filed.ID] {
+		filed, err := sent.Append(n.Notification)
+		if err != nil {
+			errs = append(errs, err, sent.Drop(filed.ID))
+			continue
+		}
+		if asker, ok := g.installedOwner(n.Hook).(keepsWaitingNotices); ok && n.Acknowledge && n.AcknowledgedAt == nil {
 			asker.waitingNotices().add(filed.ID)
 		}
 	}

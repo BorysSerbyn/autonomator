@@ -40,7 +40,7 @@ func openRedsOnTheReporter(a *App, _ secrets.Store) error {
 		}
 	}
 	slices.Sort(told)
-	err = g.edit((&Reporter{component: component{hook: &Hook{Name: notifyingOfStatusChanges}}}).Key(), func(raw json.RawMessage) (json.RawMessage, error) {
+	err = g.edit((&statusNotifier{}).Key(), func(raw json.RawMessage) (json.RawMessage, error) {
 		var saved statusNotifierSaved
 		if len(raw) > 0 {
 			if err := json.Unmarshal(raw, &saved); err != nil {

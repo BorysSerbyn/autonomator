@@ -22,39 +22,34 @@ const failureNotificationsSetting = "runs.failure-notifications"
 type notifyTool struct {
 	met
 	links
-	told    atomic.Pointer[archive.Archive[notifications.Notification]]
+	sent    atomic.Pointer[archive.Archive[notifications.Notification]]
 	unfiled atomic.Pointer[string]
 }
 
-var toldKept = archive.Keep[notifications.Notification]{Within: streams.SeenFor, While: func(n notifications.Notification) bool { return n.Acknowledge || n.DeliveredAt == nil }}
+var sentKept = archive.Keep[notifications.Notification]{Within: streams.SeenFor, While: func(n notifications.Notification) bool { return n.Acknowledge || n.DeliveredAt == nil }}
 
 func (n *notifyTool) define(g *graph) {
-	if n.told.Load() == nil {
-		told, err := archive.Open(g.app.Layout.Notices(), toldKept)
+	if n.sent.Load() == nil {
+		sent, err := archive.Open(g.app.Layout.Notices(), sentKept)
 		if err != nil {
 			logf("the notifications can't all be read: %v", err)
 		}
-		n.told.CompareAndSwap(nil, told)
+		n.sent.CompareAndSwap(nil, sent)
 	}
-	var below []edge
-	if g.reached()[n.Key()] {
-		below = append(below, edge{to: g.permission(notificationsPermission)})
-	}
-	n.link(below)
+	n.link([]edge{{to: g.permission(notificationsPermission)}})
 }
 
 func (n *notifyTool) notices() *archive.Archive[notifications.Notification] {
-	if told := n.told.Load(); told != nil {
-		return told
+	if sent := n.sent.Load(); sent != nil {
+		return sent
 	}
-	return archive.InMemory(toldKept)
+	return archive.InMemory(sentKept)
 }
 
 func (*notifyTool) Name() string                    { return NotifyTool }
 func (*notifyTool) Key() string                     { return toolKey + NotifyTool }
 func (n *notifyTool) Below() []statustree.Node      { return n.links.Below() }
 func (*notifyTool) Notifies() bool                  { return false }
-func (*notifyTool) belowTheApp()                    {}
 func (*notifyTool) called() string                  { return "tool" }
 func (*notifyTool) outcome() runstatus.Outcome      { return "" }
 func (*notifyTool) describe(*App, *DependencyFacts) {}
@@ -109,7 +104,7 @@ type notesAsked struct {
 }
 
 func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
-	told := g.notifyTool().notices()
+	sent := g.notifyTool().notices()
 	switch {
 	case q.Remote != "":
 		if n := g.remoteNode(q.Remote); n != nil {
@@ -117,13 +112,13 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 		return &notifications.File{}, nil
 	case q.ID != "":
-		n, err := told.Get(q.ID)
+		n, err := sent.Get(q.ID)
 		return g.standing([]notifications.Notification{n}), err
 	case q.All:
-		all, err := told.From(time.Time{})
+		all, err := sent.From(time.Time{})
 		return g.standing(all), err
 	}
-	return g.standing(told.Kept()), nil
+	return g.standing(sent.Kept()), nil
 }
 
 func (a *App) notesOf(remote string, all bool) (*notifications.File, error) {
@@ -188,18 +183,24 @@ func (c *notified) apply(g *graph) (effect, error) {
 		asker.waitingNotices().add(filed.ID)
 		nodes = append(nodes, asker)
 	}
-	if c.Problem != "" || c.Recovered != "" {
-		g.statusNotifier().tells(c.Problem, c.Recovered)
-		nodes = append(nodes, g.statusNotifier())
+	for _, n := range allKept[keepsWhatItTold](g) {
+		if n.tells(c.Problem, c.Recovered) {
+			nodes = append(nodes, n)
+		}
 	}
 	return changed(nodes...), nil
 }
 
+type keepsWhatItTold interface {
+	statustree.Node
+	tells(red, recovered string) bool
+}
+
 func (g *graph) acknowledge(ids []string, all bool) ([]notifications.Notification, error) {
-	told := g.notifyTool().notices()
+	sent := g.notifyTool().notices()
 	var unknown []error
 	for _, id := range ids {
-		if _, err := told.Get(id); err != nil {
+		if _, err := sent.Get(id); err != nil {
 			unknown = append(unknown, err)
 		}
 	}
@@ -218,7 +219,7 @@ type acknowledged struct {
 }
 
 func (c *acknowledged) apply(g *graph) (effect, error) {
-	told := g.notifyTool().notices()
+	sent := g.notifyTool().notices()
 	c.done = []notifications.Notification{}
 	var errs []error
 	var askers []statustree.Node
@@ -229,7 +230,7 @@ func (c *acknowledged) apply(g *graph) (effect, error) {
 		}
 		askers = append(askers, n)
 		for _, id := range done {
-			n, err := told.Get(id)
+			n, err := sent.Get(id)
 			errs = append(errs, err)
 			if err == nil {
 				c.done = append(c.done, n)
@@ -254,12 +255,12 @@ func (c *delivered) apply(g *graph) (effect, error) {
 		n.change(func(st *remoteState) { st.notes.MarkDelivered(c.IDs, c.At) })
 		return changed(n), nil
 	}
-	told := g.notifyTool().notices()
+	sent := g.notifyTool().notices()
 	var errs []error
-	for _, n := range told.Kept() {
+	for _, n := range sent.Kept() {
 		if n.DeliveredAt == nil && slices.Contains(c.IDs, n.ID) {
 			n.DeliveredAt = &c.At
-			errs = append(errs, told.Change(n))
+			errs = append(errs, sent.Change(n))
 		}
 	}
 	return changed(), errors.Join(errs...)
@@ -276,19 +277,6 @@ func (g *graph) agedNotices(retention time.Duration, now time.Time) ([]string, e
 	}
 	return old, err
 }
-
-var forgetWaiting = forgetter{left: "but the notifications that waited on it remain", forget: func(g *graph, d deletion) (effect, error) {
-	var ids []string
-	for _, n := range allKept[keepsWaitingNotices](g) {
-		if n.Name() == d.name {
-			ids = append(ids, n.waitingNotices().ids()...)
-		}
-	}
-	if len(ids) == 0 {
-		return effect{}, nil
-	}
-	return changed(), g.notifyTool().notices().Drop(ids...)
-}}
 
 type notificationsDropped struct{ IDs []string }
 

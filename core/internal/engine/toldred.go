@@ -20,6 +20,7 @@ type statusNotifierSaved struct {
 	Told []string `json:"told,omitempty"`
 }
 
+func (*statusNotifier) Key() string                { return reporterKey + notifyingOfStatusChanges }
 func (r *statusNotifier) Below() []statustree.Node { return r.links.Below() }
 
 func (r *statusNotifier) toldRed() []string {
@@ -29,14 +30,17 @@ func (r *statusNotifier) toldRed() []string {
 	return nil
 }
 
-func (r *statusNotifier) tells(red, recovered string) {
+func (r *statusNotifier) tells(red, recovered string) bool {
 	told := r.toldRed()
 	switch {
 	case red != "" && !slices.Contains(told, red):
 		r.told.Store(new(append(slices.Clone(told), red)))
-	case recovered != "":
+	case slices.Contains(told, recovered):
 		r.told.Store(new(slices.DeleteFunc(slices.Clone(told), func(k string) bool { return k == recovered })))
+	default:
+		return false
 	}
+	return true
 }
 
 func (r *statusNotifier) dropped(keys []string) {
@@ -63,9 +67,4 @@ func (r *statusNotifier) restore(s atomicfile.States, key string) error {
 	saved, err := atomicfile.Load[statusNotifierSaved](s, key)
 	r.told.Store(&saved.Told)
 	return err
-}
-
-func (g *graph) statusNotifier() *statusNotifier {
-	n, _ := known(g, &statusNotifier{Reporter: &Reporter{component: component{hook: &Hook{Name: notifyingOfStatusChanges}}}})
-	return n
 }

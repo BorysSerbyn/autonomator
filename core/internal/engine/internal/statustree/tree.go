@@ -50,7 +50,7 @@ func passed(n Node, own []problem.Problem) ([]problem.Problem, bool) {
 	if !ok {
 		return own, true
 	}
-	return slices.DeleteFunc(slices.Clone(own), func(o problem.Problem) bool { return !o.Waits && !p.Passes(o) }), p.PassesBelow()
+	return slices.DeleteFunc(slices.Clone(own), func(o problem.Problem) bool { return !p.Passes(o) }), p.PassesBelow()
 }
 
 func (t *Tree) from(start []Node, headsShowAll bool) []problem.Problem {
