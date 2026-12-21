@@ -331,7 +331,6 @@ func draw(s *runstatus.Status, h Hiding) {
 	s.Nodes = withRemoteAutomations(s, h.hidden(groupsBelowHead(s.Nodes)))
 	groups := groupsBelowHead(s.Nodes)
 	hidden := h.hidden(groups)
-	showsHidden(&s.Nodes[0], s.Nodes, hidden)
 	below := drawnBelow(s.Nodes, hidden)
 	d := laidOut(s.Nodes, below)
 	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: h.legend(groups)}

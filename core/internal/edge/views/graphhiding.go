@@ -71,16 +71,3 @@ func (h Hiding) legend(groups map[string]legendGroup) []runstatus.LegendGroup {
 	}
 	return legend
 }
-
-func showsHidden(head *runstatus.Node, nodes []runstatus.Node, hidden map[string]bool) {
-	for _, n := range nodes {
-		if hidden[n.Key] {
-			head.Problems = append(head.Problems, n.Problems...)
-		}
-	}
-	for _, p := range head.Problems {
-		if p.Health == runstatus.HealthError || head.Health != runstatus.HealthError {
-			head.Health = p.Health
-		}
-	}
-}

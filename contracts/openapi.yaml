@@ -2901,9 +2901,7 @@ components:
         problems:
           description: |-
             Problems are its own, each with its fix; for a remote's automation,
-            added with detail graph, its entry's, which include what it needs. With
-            detail graph, the head also has those of every node hidden, and its
-            Health counts them.
+            added with detail graph, its entry's, which include what it needs.
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
