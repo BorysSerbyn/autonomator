@@ -156,7 +156,7 @@ func watchRows[T any](ctx context.Context, a *engine.App, listed func() ([]T, er
 	return a.WatchJudgements(ctx, func() {
 		rows, err := listed()
 		if err != nil {
-			return
+			rows = []T{}
 		}
 		b, err := json.Marshal(rows)
 		if err != nil || bytes.Equal(b, last) {

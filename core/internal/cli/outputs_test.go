@@ -97,7 +97,7 @@ func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
-	enginetest.Daemon(t, cfg)
+	enginetest.StopDaemon(cfg)
 	r, w := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -120,6 +120,10 @@ func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 		must(t, json.Unmarshal(lines.Bytes(), &rows))
 		return rows
 	}
+	if rows := next(); rows == nil || len(rows) != 0 {
+		t.Fatalf("no daemon: %+v", rows)
+	}
+	enginetest.Daemon(t, cfg)
 	if rows := next(); len(rows) != 1 || rows[0].Name != "standup" || !rows[0].Enabled {
 		t.Fatalf("first: %+v", rows)
 	}
@@ -128,6 +132,10 @@ func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 	}
 	if rows := next(); len(rows) != 1 || rows[0].Enabled {
 		t.Fatalf("after pausing it: %+v", rows)
+	}
+	enginetest.StopDaemon(cfg)
+	if rows := next(); rows == nil || len(rows) != 0 {
+		t.Fatalf("the daemon stopped: %+v", rows)
 	}
 	cancel()
 	go func() { _, _ = io.Copy(io.Discard, r) }()

@@ -20,25 +20,25 @@ type judging struct {
 	ready   <-chan struct{}
 	begun   int
 	ended   int
-	latest  judged
-	own     judged
+	latest  keptSnapshot
+	own     keptSnapshot
 	changed chan struct{}
 }
 
-type judged struct {
+type keptSnapshot struct {
 	snap  *runstatus.Snapshot
 	body  []byte
 	until time.Time
 }
 
-func (j judged) next(s *runstatus.Snapshot, until time.Time) judged {
+func (j keptSnapshot) next(s *runstatus.Snapshot, until time.Time) keptSnapshot {
 	undated := *s
-	undated.At = time.Time{}
+	undated.UpdatedAt = time.Time{}
 	body, _ := json.Marshal(undated)
 	if j.snap != nil && bytes.Equal(body, j.body) {
 		s = j.snap
 	}
-	return judged{snap: s, body: body, until: until}
+	return keptSnapshot{snap: s, body: body, until: until}
 }
 
 func newJudging(live *graph, ready <-chan struct{}) *judging {
@@ -95,7 +95,7 @@ func (j *judging) validUntil(now time.Time) time.Time {
 
 func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status, error) {
 	v = v.normal()
-	var kept judged
+	var kept keptSnapshot
 	if v.Head == "" {
 		if was == nil {
 			if err := j.judge(); err != nil {
@@ -110,20 +110,23 @@ func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status,
 			return nil, err
 		}
 		j.mu.Lock()
-		kept = judged{snap: snap, until: j.validUntil(now)}
+		kept = keptSnapshot{snap: snap, until: j.validUntil(now)}
 		j.mu.Unlock()
 	}
-	s := kept.snap.Status(v.Detail)
-	if was != nil && bytes.Equal(bodyOf(s), bodyOf(was)) {
+	s := kept.snap.Status
+	if v.Detail == runstatus.DetailMinimum {
+		s.Nodes = s.Nodes[:1]
+	}
+	if was != nil && bytes.Equal(bodyOf(&s), bodyOf(was)) {
 		s.UpdatedAt = was.UpdatedAt
 	}
 	if v.Detail != runstatus.DetailGraph {
 		s.ValidUntil = &kept.until
 	}
-	return s, nil
+	return &s, nil
 }
 
-func (j *judging) kept(own bool) judged {
+func (j *judging) kept(own bool) keptSnapshot {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if own {
@@ -154,7 +157,7 @@ func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.
 	var sent *runstatus.Status
 	return j.whenJudged(ctx, func() error {
 		st, err := j.view(v, sent)
-		if err != nil || st == nil {
+		if err != nil {
 			return nil
 		}
 		sent = st

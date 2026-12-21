@@ -7,24 +7,30 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func tree(nodes ...runstatus.Judged) *runstatus.Snapshot {
-	head := runstatus.Judged{Node: runstatus.Node{Key: "core", Name: "autonomator", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}}
+func tree(nodes ...runstatus.Node) *runstatus.Snapshot {
+	head := runstatus.Node{Key: "core", Name: "autonomator", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
 	for _, n := range nodes {
 		head.ProblemsBelow = append(head.ProblemsBelow, n.Problems...)
 	}
-	return &runstatus.Snapshot{Nodes: append([]runstatus.Judged{head}, nodes...)}
+	return &runstatus.Snapshot{Status: runstatus.Status{Nodes: append([]runstatus.Node{head}, nodes...)}, Held: map[string]bool{}}
 }
 
-func failing(held bool) runstatus.Judged {
-	return runstatus.Judged{Node: runstatus.Node{Key: "automation:standup", Name: "standup", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
-		Problems: []runstatus.Reason{{Text: "standup failed", Health: runstatus.HealthError, Node: "automation:standup"}}}, Held: held, Notifies: true}
+func failing(name string) runstatus.Node {
+	return runstatus.Node{Key: "automation:" + name, Name: name, Status: runstatus.NodeStatus{Health: runstatus.HealthError},
+		Problems: []runstatus.Reason{{Text: name + " failed", Health: runstatus.HealthError, Node: "automation:" + name}}}
+}
+
+func holding(s *runstatus.Snapshot, key string) *runstatus.Snapshot {
+	s.Held[key] = true
+	return s
 }
 
 func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
-	ok := runstatus.Judged{Node: runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}, Notifies: true}
-	onlyPausedNeedIt := runstatus.Judged{Node: runstatus.Node{Key: "plugin:cal", Name: "cal", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
-		Problems: []runstatus.Reason{{Text: "the plugin cal can't be reached", Health: runstatus.HealthError, Node: "plugin:cal"}}}, Notifies: true}
-	heard := tree(failing(false), ok, failing(true))
+	ok := runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
+	onlyPausedNeedIt := runstatus.Node{Key: "plugin:cal", Name: "cal", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
+		Problems: []runstatus.Reason{{Text: "the plugin cal can't be reached", Health: runstatus.HealthError, Node: "plugin:cal"}}}
+	heard := holding(tree(failing("standup"), ok, failing("running"), failing("theirs")), "automation:running")
+	heard.Untold = map[string]bool{"automation:theirs": true}
 	heard.Nodes = append(heard.Nodes, onlyPausedNeedIt)
 	toldOf := func(toldRed ...string) []string {
 		var told []string
@@ -42,10 +48,10 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 }
 
 func TestEachChangeInAVerdictIsLogged(t *testing.T) {
-	fine := runstatus.Judged{Node: runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}}
+	fine := runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
 	var logged []string
 	var was *runstatus.Snapshot
-	for _, is := range []*runstatus.Snapshot{tree(), tree(fine, failing(false)), tree(fine, failing(false)), tree(fine, failing(true))} {
+	for _, is := range []*runstatus.Snapshot{tree(), tree(fine, failing("standup")), tree(fine, failing("standup")), holding(tree(fine), "automation:standup")} {
 		logged = append(logged, Logged(was, is)...)
 		was = is
 	}

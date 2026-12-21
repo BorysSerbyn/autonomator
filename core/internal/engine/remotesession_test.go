@@ -43,7 +43,7 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"automations show", "notifications ack", "run"}
-	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Judged: p.judged.Load, Notifications: p.core.Notifications, Commands: commands,
+	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Judgements: p.judged.Load, Notifications: p.core.Notifications, Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run, Lists: []string{"automations list", "streams list"}}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil

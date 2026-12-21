@@ -205,7 +205,7 @@ func PluginViewOf(p plugins.Plugin) PluginFacts {
 func (p *Plugin) view(a *App, users dependents) PluginFacts {
 	found, _ := a.Plugins.Find(p.name)
 	v := PluginViewOf(found)
-	v.Name, v.AccountOf, v.Dependents, v.Problems = p.name, found.AccountOf, users.on(p), problem.Reasons(statustree.ProblemsBelow(p))
+	v.Name, v.AccountOf, v.Dependents, v.Problems = p.name, found.AccountOf, users.on(p), problem.Reasons(statustree.Reaching(p))
 	if r := p.reading(); r != nil {
 		v.Tools, v.Warnings = r.tools, r.warnings
 	}

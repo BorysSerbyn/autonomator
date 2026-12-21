@@ -98,7 +98,7 @@ func (n *automation) assessOf(def *automationDef, t *statustree.Tree) readiness 
 	rd.Config.Enabled = n.enabledBy(def)
 	own := append(n.problemsOf(def), t.Combined(n)...)
 	below := below(n.edgesOf(def))
-	rd.found = append(slices.Clone(own), t.ProblemsBelow(below...)...)
+	rd.found = append(slices.Clone(own), t.Reaching(below...)...)
 	for i := range rd.found {
 		if rd.found[i].On == nil {
 			rd.found[i].On = n

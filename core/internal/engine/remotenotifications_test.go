@@ -170,17 +170,15 @@ func TestARemoteIsFollowed(t *testing.T) {
 	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)
 	p.setRows("streams list", "!")
 	setSetup(p, "again")
-	waitUntil(t, "its status, its rows kept while a list is refused", func() bool {
+	waitUntil(t, "its status, a list that can't be had empty", func() bool {
 		s, _ := statusRemote(t, here)
-		return slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasSuffix(r.Text, "again") })
+		return slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasSuffix(r.Text, "again") }) &&
+			compact(followed(here).Rows["streams"]) == `[]`
 	})
-	if got := compact(followed(here).Rows["automations"]); got != `[{"name":"nightly"}]` {
-		t.Fatalf("half the lists were published: %s", got)
-	}
-	p.setRows("streams list", `[]`)
+	p.setRows("streams list", `[{"name":"cal"}]`)
 	setSetup(p)
 	waitUntil(t, "the new rows", func() bool {
-		return compact(followed(here).Rows["automations"]) == `[{"name":"nightly"},{"name":"backup"}]`
+		return compact(followed(here).Rows["automations"]) == `[{"name":"nightly"},{"name":"backup"}]` && compact(followed(here).Rows["streams"]) == `[{"name":"cal"}]`
 	})
 
 	after := notify(t, there, "after", false, time.Now())

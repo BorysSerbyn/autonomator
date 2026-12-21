@@ -30,7 +30,7 @@ type Server struct {
 	In            io.Reader
 	Out           io.Writer
 	Status        func() *runstatus.Status
-	Judged        func() uint64
+	Judgements    func() uint64
 	Notifications func() (*notifications.File, error)
 	ReadOnly      bool
 	ReadOnlyKey   bool
@@ -211,13 +211,12 @@ func (s *Server) changes(ctx context.Context, w *watched) []Message {
 	if f, err := s.Notifications(); err == nil {
 		msgs = w.noteMessages(f)
 	}
-	if n := s.Judged(); n != w.judged {
+	if n := s.Judgements(); n != w.judged {
 		w.judged = n
-		if rows := s.rows(ctx); rows != nil {
-			if b, _ := json.Marshal(rows); !bytes.Equal(b, w.rows) {
-				w.rows = b
-				msgs = append(msgs, Message{Type: "rows", Rows: rows})
-			}
+		rows := s.rows(ctx)
+		if b, _ := json.Marshal(rows); !bytes.Equal(b, w.rows) {
+			w.rows = b
+			msgs = append(msgs, Message{Type: "rows", Rows: rows})
 		}
 	}
 	st := s.Status()
@@ -236,11 +235,11 @@ func (s *Server) changes(ctx context.Context, w *watched) []Message {
 func (s *Server) rows(ctx context.Context) map[string]json.RawMessage {
 	rows := map[string]json.RawMessage{}
 	for _, command := range s.Lists {
-		ran, err := s.Run(ctx, command, nil, nil)
-		if err != nil || ran.ExitCode != 0 || !json.Valid(ran.Stdout) {
-			return nil
+		list := json.RawMessage("[]")
+		if ran, err := s.Run(ctx, command, nil, nil); err == nil && ran.ExitCode == 0 && json.Valid(ran.Stdout) {
+			list = bytes.TrimSpace(ran.Stdout)
 		}
-		rows[strings.Fields(command)[0]] = bytes.TrimSpace(ran.Stdout)
+		rows[strings.Fields(command)[0]] = list
 	}
 	return rows
 }

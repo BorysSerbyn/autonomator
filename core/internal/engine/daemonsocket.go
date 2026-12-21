@@ -69,10 +69,10 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 			return
 		}
 		res := s.answer(ctx, req, connLog{conn})
-		if (req.Command == askWatch || req.Command == askJudged) && res.ExitCode == 0 && !watching {
+		if (req.Command == askWatch || req.Command == askJudgements) && res.ExitCode == 0 && !watching {
 			watching = true
-			if req.Command == askJudged {
-				defer s.tellJudged(ctx, conn)()
+			if req.Command == askJudgements {
+				defer s.tellJudgements(ctx, conn)()
 			} else {
 				defer s.follow(ctx, conn, queryOf(req.Args))()
 			}
@@ -86,24 +86,15 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, v StatusQuery) (stop func()) {
 	ctx, stop = context.WithCancel(ctx)
 	go func() {
-		_ = s.daemon.judged.each(ctx, v, func(st *runstatus.Status) error { return conn.Send(remote.Message{Type: "status", Status: st}) })
+		_ = s.daemon.judging.each(ctx, v, func(st *runstatus.Status) error { return conn.Send(remote.Message{Type: "status", Status: st}) })
 	}()
 	return stop
 }
 
-func (s *daemonSocket) tellJudged(ctx context.Context, conn *serve.Conn) (stop func()) {
+func (s *daemonSocket) tellJudgements(ctx context.Context, conn *serve.Conn) (stop func()) {
 	ctx, stop = context.WithCancel(ctx)
 	go func() {
-		for changed := s.daemon.judged.changes(); ; changed = s.daemon.judged.changes() {
-			select {
-			case <-ctx.Done():
-				return
-			case <-changed:
-			}
-			if conn.Send(remote.Message{Type: "ping"}) != nil {
-				return
-			}
-		}
+		_ = s.daemon.judging.whenJudged(ctx, func() error { return conn.Send(remote.Message{Type: "ping"}) })
 	}()
 	return stop
 }
@@ -133,10 +124,10 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		if q.Check && d.refused == nil && d.pl.runNowAndWait(ctx, d.live.sensorHooks()...) == nil {
 			d.live.sensed.Store(true)
 		}
-		out, err = d.judged.view(q, nil)
+		out, err = d.judging.view(q, nil)
 	case req.Command == askWatch:
-		_, err = d.judged.view(queryOf(req.Args), nil)
-	case req.Command == askJudged:
+		_, err = d.judging.view(queryOf(req.Args), nil)
+	case req.Command == askJudgements:
 	case d.refused != nil:
 		err = d.refused
 	case req.Command == askChanged:

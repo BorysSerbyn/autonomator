@@ -54,14 +54,14 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	ctx, stopServing := context.WithCancel(ctx)
 	defer live.serveMCP(ctx, serve)()
 	defer stopServing()
-	d := &daemon{live: live, judged: newJudging(live, asked.ready)}
-	live.sensing(a.Layout, d.judged.changes).reporting(d.judged.statusLines).telling(d.judged.appEventLines)
+	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
+	live.sensing(a.Layout, d.judging.changes).reporting(d.judging.statusLines).telling(d.judging.appEventLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
-			if err := d.judged.judge(); err != nil {
+			if err := d.judging.judge(); err != nil {
 				logf("run status: %v", err)
 			}
 			d.pl.wake.poke()
@@ -100,7 +100,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 
 type daemon struct {
 	live    *graph
-	judged  *judging
+	judging *judging
 	pl      *pipeline
 	refused error
 }
@@ -110,12 +110,12 @@ func refusing(a *App, why error, ready <-chan struct{}) *daemon {
 	g.app = a
 	g.hold(&appNode{})
 	g.hold(&dataFolder{refused: why})
-	return &daemon{live: g, judged: newJudging(g, ready), refused: why}
+	return &daemon{live: g, judging: newJudging(g, ready), refused: why}
 }
 
 func (d *daemon) keepRefusing(ctx context.Context) {
 	for {
-		if err := d.judged.ticked(time.Now()); err != nil {
+		if err := d.judging.ticked(time.Now()); err != nil {
 			logf("run status: %v", err)
 		}
 		if !sysenv.Wait(ctx, clock.TickInterval) {
@@ -135,7 +135,7 @@ func (d *daemon) changed(ctx context.Context) error {
 	if read != nil {
 		return read
 	}
-	return d.judged.judge()
+	return d.judging.judge()
 }
 
 func (d *daemon) readEverything(ctx context.Context) {
@@ -145,7 +145,7 @@ func (d *daemon) readEverything(ctx context.Context) {
 		logf("reading everything as the daemon started: %v", err)
 	}
 	d.live.sensed.Store(true)
-	if err := d.judged.judge(); err != nil {
+	if err := d.judging.judge(); err != nil {
 		logf("run status: %v", err)
 	}
 }
@@ -199,7 +199,7 @@ func (d *daemon) tick(ctx context.Context, p *pass, beat bool) *pass {
 	p.app, p.now = d.live.app, time.Now()
 	d.pl.tick(ctx, p)
 	if beat {
-		if err := d.judged.ticked(p.now); err != nil {
+		if err := d.judging.ticked(p.now); err != nil {
 			logf("run status: %v", err)
 		}
 	}

@@ -89,8 +89,8 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 		}
 		return s
 	}
-	node := func(s *runstatus.Snapshot) runstatus.Judged {
-		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Judged) bool { return n.Key == "remote:homelab" })]
+	node := func(s *runstatus.Snapshot) runstatus.Node {
+		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "remote:homelab" })]
 	}
 	heard(remote.Heard{Message: remote.Message{Type: "connected"}})
 	heard(remote.Heard{Message: remote.Message{Type: "rows", Rows: map[string]json.RawMessage{"automations": json.RawMessage(`[{"name":"nightly","enabled":true,"running":true}]`)}}})
@@ -98,12 +98,12 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 	s := heard(remote.Heard{Message: remote.Message{Type: "status", Status: &runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, ProblemsBelow: []runstatus.Reason{broke}, Below: []string{"automation:nightly"}},
 		{Key: "automation:nightly", Name: "nightly", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{broke}}}}}})
-	if n := node(s); s.Head().Status.Idling || n.Held || s.Nodes[0].Held || len(n.ProblemsBelow) == 0 || n.Status.Idling {
-		t.Fatalf("a run going on the remote: busy %v, the remote %+v, the app held %v", !s.Head().Status.Idling, n, s.Nodes[0].Held)
+	if n := node(s); s.Head().Status.Idling || s.Held[n.Key] || s.Held["core"] || len(n.ProblemsBelow) == 0 || n.Status.Idling {
+		t.Fatalf("a run going on the remote: busy %v, the remote %+v, the app held %v", !s.Head().Status.Idling, n, s.Held["core"])
 	}
 	was := s
 	s = heard(remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})
-	if n := node(s); n.Held || !slices.ContainsFunc(reporters.Logged(was, s), func(line string) bool { return strings.Contains(line, "can't reach homelab") }) {
+	if n := node(s); s.Held[n.Key] || !slices.ContainsFunc(reporters.Logged(was, s), func(line string) bool { return strings.Contains(line, "can't reach homelab") }) {
 		t.Fatalf("unreachable mid-run, it's told at once: %+v", n)
 	}
 }
@@ -125,8 +125,8 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 		_ = g.reload()
 		return ok(g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll}))(t)
 	}
-	node := func(s *runstatus.Snapshot, key string) *runstatus.Judged {
-		if i := slices.IndexFunc(s.Nodes, func(n runstatus.Judged) bool { return n.Key == key }); i >= 0 {
+	node := func(s *runstatus.Snapshot, key string) *runstatus.Node {
+		if i := slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key }); i >= 0 {
 			return &s.Nodes[i]
 		}
 		return nil
@@ -158,7 +158,7 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 		t.Fatalf("what reaches it is what reached its core's head, each on its node: %q", below)
 	}
 	if d := node(s, "automation:homelab:digest"); d == nil || len(d.Problems) != 2 || d.Status.Health != runstatus.HealthError || d.Name != "homelab:digest" ||
-		d.Target.Hook != "homelab:digest" || d.Notifies {
+		d.Target.Hook != "homelab:digest" || !s.Untold[d.Key] {
 		t.Fatalf("a paused automation of theirs, with its own problems as they were judged: %+v", d)
 	}
 	if n := node(s, "homelab:backend"); n == nil || n.Status.Health != runstatus.HealthOK {

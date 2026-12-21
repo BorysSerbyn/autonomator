@@ -18,7 +18,7 @@ type SetupProblem struct {
 
 func setupOf(g *graph) ([]SetupProblem, error) {
 	out := []SetupProblem{}
-	err := g.loop.judged(func(top, _ *topNode) error {
+	err := g.loop.withTops(func(top, _ *topNode) error {
 		t, opens := statustree.NewTree(time.Now()), map[problem.Thing]runstatus.Target{}
 		for _, n := range top.Below() {
 			if x, ok := n.(*automation); ok {
@@ -30,7 +30,7 @@ func setupOf(g *graph) ([]SetupProblem, error) {
 				}
 			}
 		}
-		for _, p := range t.ProblemsBelow(top) {
+		for _, p := range t.Reaching(top) {
 			if !p.Setup {
 				continue
 			}

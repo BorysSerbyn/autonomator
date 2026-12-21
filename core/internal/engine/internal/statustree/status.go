@@ -66,9 +66,22 @@ func (t *Tree) verdict(n Node) answer {
 	if !ok {
 		v = ask(n)
 		v.Problems = append(slices.Clone(v.Problems), t.Combined(n)...)
+		if v.Off {
+			slices.SortStableFunc(v.Problems, passedUpFirst)
+		}
 		t.asked[n] = v
 	}
 	return v
+}
+
+func passedUpFirst(a, b problem.Problem) int {
+	switch {
+	case a.PassesPause == b.PassesPause:
+		return 0
+	case a.PassesPause:
+		return -1
+	}
+	return 1
 }
 
 func (t *Tree) work(n Node) *worked {
@@ -201,7 +214,7 @@ func (t *Tree) Now() time.Time { return t.now }
 
 func (t *Tree) Shown(n Node) []runstatus.Entry { return t.shows(n) }
 
-func (t *Tree) ProblemsBelow(heads ...Node) []problem.Problem {
+func (t *Tree) Reaching(heads ...Node) []problem.Problem {
 	var nodes []Node
 	add := func(ns ...Node) {
 		for _, n := range ns {
@@ -256,9 +269,15 @@ func preference(n Node, name string) int {
 }
 
 func (t *Tree) Snapshot(head Node, gathering bool) *runstatus.Snapshot {
-	s := &runstatus.Snapshot{}
+	s := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}, Untold: map[string]bool{}}
 	t.walk([]Node{head}, func(n Node) bool {
-		s.Nodes = append(s.Nodes, runstatus.Judged{Node: t.Judge(n), Held: !t.verdict(n).Idling || gathering, Notifies: notifies(n)})
+		s.Nodes = append(s.Nodes, t.Describe(n))
+		if gathering || !t.verdict(n).Idling {
+			s.Held[n.Key()] = true
+		}
+		if !notifies(n) {
+			s.Untold[n.Key()] = true
+		}
 		s.Rows = append(s.Rows, t.shows(n)...)
 		if u, ok := n.(Updater); ok && s.Updated == nil {
 			s.Updated = u.Updated()
@@ -268,7 +287,7 @@ func (t *Tree) Snapshot(head Node, gathering bool) *runstatus.Snapshot {
 	return s
 }
 
-func (t *Tree) Judge(n Node) runstatus.Node {
+func (t *Tree) Describe(n Node) runstatus.Node {
 	_, userDefined := n.(UserDefined)
 	st, v := t.StatusOf(n), t.verdict(n)
 	node := runstatus.Node{Key: n.Key(), Name: n.Name(), Status: st,
@@ -305,26 +324,4 @@ func reasons(ps []problem.Problem) []runstatus.Reason {
 func notifies(n Node) bool {
 	t, ok := n.(Notifier)
 	return !ok || t.Notifies()
-}
-
-func Health(reasons []runstatus.Reason, on bool) runstatus.Health {
-	if w := Worst(reasons); w != nil {
-		return w.Health
-	}
-	if on {
-		return runstatus.HealthOK
-	}
-	return runstatus.HealthNone
-}
-
-func Worst(reasons []runstatus.Reason) *runstatus.Reason {
-	for i, why := range reasons {
-		if why.Health == runstatus.HealthError {
-			return &reasons[i]
-		}
-	}
-	if len(reasons) > 0 {
-		return &reasons[0]
-	}
-	return nil
 }

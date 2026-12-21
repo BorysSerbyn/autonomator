@@ -105,8 +105,8 @@ func (t *Tree) unmet(ns []Node) []problem.Problem {
 	return out
 }
 
-func ProblemsBelow(heads ...Node) []problem.Problem {
-	return NewTree(time.Time{}).ProblemsBelow(heads...)
+func Reaching(heads ...Node) []problem.Problem {
+	return NewTree(time.Time{}).Reaching(heads...)
 }
 
 func PassedUp(n Node) []problem.Problem { return NewTree(time.Time{}).PassedUp(n) }

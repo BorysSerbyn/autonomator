@@ -34,7 +34,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 		t.Helper()
 		b := a.reloaded(t)
 		whole, _ := b.graph.tops()
-		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return (p.On.(statustree.Node)).Key() != "app:cal-app" })
+		return slices.DeleteFunc(statustree.Reaching(of(whole)), func(p problem.Problem) bool { return (p.On.(statustree.Node)).Key() != "app:cal-app" })
 	}
 	top := func(n statustree.Node) statustree.Node { return n }
 	hook := func(name string) func(statustree.Node) statustree.Node {
@@ -174,8 +174,8 @@ func TestAPausedAutomationIsGreyWithItsProblemsOnIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Judged) bool { return n.Key == "automation:nightly" })]
-	if n.Status.Health != runstatus.HealthNone || s.Row("nightly").Health != runstatus.HealthNone || problemSaying(n.Problems, "declares no autonomator.outcome") == nil || n.Held {
+	n := s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "automation:nightly" })]
+	if n.Status.Health != runstatus.HealthNone || s.Row("nightly").Health != runstatus.HealthNone || problemSaying(n.Problems, "declares no autonomator.outcome") == nil || s.Held[n.Key] {
 		t.Fatalf("a paused automation's node: %+v", n)
 	}
 }
@@ -207,15 +207,15 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 		}
 		return s
 	}
-	node := func(s *runstatus.Snapshot, key string) runstatus.Judged {
-		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Judged) bool { return n.Key == key })]
+	node := func(s *runstatus.Snapshot, key string) runstatus.Node {
+		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key })]
 	}
 
 	s := pause(true)
-	if n := node(s, "stream:cal"); n.Status.Health != runstatus.HealthError || n.Held || problemSaying(n.Problems, "the stream cal is paused") == nil {
+	if n := node(s, "stream:cal"); n.Status.Health != runstatus.HealthError || s.Held[n.Key] || problemSaying(n.Problems, "the stream cal is paused") == nil {
 		t.Fatalf("the paused stream: %+v", n)
 	}
-	if hook := node(s, "automation:brief"); hook.Status.Health != runstatus.HealthError || len(hook.Problems) != 0 || hook.Held {
+	if hook := node(s, "automation:brief"); hook.Status.Health != runstatus.HealthError || len(hook.Problems) != 0 || s.Held[hook.Key] {
 		t.Fatalf("what hears it, red from below: %+v", hook)
 	}
 	if s.Head().Status.Health != runstatus.HealthError || s.Row("brief").Health != runstatus.HealthError {
@@ -224,7 +224,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	if ok(a.graph.automationNamed("brief"))(t).assess().runs() {
 		t.Fatal("a hook on a paused stream can run")
 	}
-	if v := ok(a.StreamView("cal"))(t); v.Health != runstatus.HealthError {
+	if v := ok(a.StreamView("cal"))(t); v.Node.Status.Health != runstatus.HealthError {
 		t.Fatalf("the paused stream's row: %+v", v)
 	}
 

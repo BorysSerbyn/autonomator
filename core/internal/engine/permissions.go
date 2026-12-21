@@ -214,7 +214,7 @@ func (c *permissionRequested) apply(g *graph) (effect, error) {
 
 func (p *Permission) view(users dependents) PermissionFacts {
 	where, url := permissionPane(p.id)
-	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: problem.Reasons(statustree.ProblemsBelow(p)), Dependents: users.on(p)}
+	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: problem.Reasons(statustree.Reaching(p)), Dependents: users.on(p)}
 	v.stated(p.status())
 	return v
 }

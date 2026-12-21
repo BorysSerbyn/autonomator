@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -69,22 +67,12 @@ func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstat
 }
 
 func (a *App) WatchJudgements(ctx context.Context, each func()) error {
-	var one sync.Mutex
-	each = func(each func()) func() {
-		return func() {
-			one.Lock()
-			defer one.Unlock()
-			each()
-		}
-	}(each)
 	l := serve.NewLink(a.Layout.DaemonSocket(), nil, func(st remote.LinkState) {
-		if st.State == serve.Connected {
-			go func() {
-				if res, err := st.Client.Do(ctx, askJudged, nil); err == nil && res.Err() == nil {
-					each()
-				}
-			}()
+		if st.State != serve.Connected {
+			each()
+			return
 		}
+		go func() { _, _ = st.Client.Do(ctx, askJudgements, nil) }()
 	}, func(m remote.Message) {
 		if m.Type == "ping" {
 			each()
@@ -111,5 +99,5 @@ func daemonDown() *runstatus.Status {
 	why := []runstatus.Reason{problem.Problem{What: said.T("the daemon isn't running, or stopped responding"), Fix: said.T(said.Cmd("login-items", "start")),
 		Severity: problem.Error, Opens: runstatus.Target{Action: "show-app"}}.Reason()}
 	return &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{{Key: "core",
-		Status: runstatus.NodeStatus{Health: statustree.Health(why, false), Idling: true}, Problems: why, Target: runstatus.Target{Action: "show-app"}}}}
+		Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Problems: why, Target: runstatus.Target{Action: "show-app"}}}}
 }

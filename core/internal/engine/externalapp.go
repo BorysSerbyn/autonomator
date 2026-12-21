@@ -255,7 +255,7 @@ func shippedApp(name string) *templates.Template {
 }
 
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
-	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: problem.Reasons(statustree.ProblemsBelow(e))}
+	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: problem.Reasons(statustree.Reaching(e))}
 	if x, p := e.loaded(); p == nil {
 		d := x.(*appInstallation).Definition
 		rv := e.review()

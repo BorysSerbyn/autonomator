@@ -72,7 +72,7 @@ func Print(w io.Writer, cursor string, now time.Time, hear func(func(Heard) erro
 			}
 		}
 		if st := heard.Status; h.changed(st) {
-			at := st.At.Format(time.RFC3339Nano)
+			at := st.UpdatedAt.Format(time.RFC3339Nano)
 			return out.Encode(event{ID: "status:" + at, Type: "status", At: at, Data: healthChange{Health: st.Head().Status.Health, Reasons: append([]runstatus.Reason{}, st.Reaching()...)}})
 		}
 		return nil
@@ -91,7 +91,7 @@ func (h *health) changed(st *runstatus.Snapshot) bool {
 	health := st.Head().Status.Health
 	if h.nodes != nil && health != h.told {
 		for _, n := range st.Nodes {
-			if n.Held && !slices.Equal(h.nodes[n.Key], n.Problems) {
+			if st.Held[n.Key] && !slices.Equal(h.nodes[n.Key], n.Problems) {
 				return false
 			}
 		}
@@ -106,7 +106,7 @@ func (h *health) changed(st *runstatus.Snapshot) bool {
 
 func gathering(st *runstatus.Snapshot) bool {
 	for _, n := range st.Nodes {
-		if !n.Held {
+		if !st.Held[n.Key] {
 			return false
 		}
 	}

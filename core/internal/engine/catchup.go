@@ -156,7 +156,7 @@ func (g *graph) mayCatchUp(d automations.Definition, c RunConfig, configErr erro
 	var stream []problem.Problem
 	if on := d.On; on != nil {
 		s, _ := known(g, newStream(on.Stream))
-		stream = statustree.ProblemsBelow(s)
+		stream = statustree.Reaching(s)
 	}
 	rd, err := g.assess(name)
 	if err != nil {

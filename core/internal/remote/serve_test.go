@@ -68,8 +68,8 @@ func startSession(t *testing.T, srv *Server) *client {
 	if srv.Status == nil {
 		srv.Status = noStatus
 	}
-	if srv.Judged == nil {
-		srv.Judged = neverJudged
+	if srv.Judgements == nil {
+		srv.Judgements = neverJudged
 	}
 	if srv.Notifications == nil {
 		srv.Notifications = fileNotes(filepath.Join(dir, "notifications.json"))
@@ -160,7 +160,7 @@ func TestASession(t *testing.T) {
 	listed.Store(`[]`)
 	var ran []string
 	var out string
-	c := startSession(t, &Server{Status: status.Load, Judged: judged.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
+	c := startSession(t, &Server{Status: status.Load, Judgements: judged.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
 			if command == "automations list" {
 				return Ran{Stdout: []byte(listed.Load().(string))}, nil

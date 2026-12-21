@@ -1,47 +1,13 @@
 package runstatus
 
-import (
-	"slices"
-	"time"
-)
+import "slices"
 
 type Snapshot struct {
-	At      time.Time `json:"at"`
-	Nodes   []Judged  `json:"nodes"`
-	Rows    []Entry   `json:"rows,omitempty"`
-	Updated *Updated  `json:"updated,omitempty"`
-}
-
-type Judged struct {
-	Node
-	Held     bool `json:"held,omitempty"`
-	Notifies bool `json:"notifies,omitempty"`
-}
-
-func (s *Snapshot) Head() Judged {
-	if s == nil || len(s.Nodes) == 0 {
-		return Judged{}
-	}
-	return s.Nodes[0]
-}
-
-func (s *Snapshot) Status(d Detail) *Status {
-	if s == nil {
-		return nil
-	}
-	st := &Status{SchemaVersion: SchemaVersion, UpdatedAt: s.At, Nodes: []Node{}}
-	for _, n := range s.Nodes {
-		st.Nodes = append(st.Nodes, n.Node)
-		if d == DetailMinimum {
-			break
-		}
-	}
-	return st
-}
-
-func (s *Snapshot) Reaching() []Reason {
-	h := s.Head()
-	return slices.Concat(h.Problems, h.ProblemsBelow)
+	Status
+	Held    map[string]bool `json:"held,omitempty"`
+	Untold  map[string]bool `json:"untold,omitempty"`
+	Rows    []Entry         `json:"rows,omitempty"`
+	Updated *Updated        `json:"updated,omitempty"`
 }
 
 func (s *Snapshot) Row(name string) Entry {

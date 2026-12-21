@@ -16,18 +16,16 @@ type Notice struct {
 
 func Told(heard *runstatus.Snapshot, toldRed []string) []Notice {
 	var out []Notice
-	seen := map[string]bool{}
 	for _, n := range heard.Nodes {
-		if seen[n.Key] || n.Held || !n.Notifies {
+		if heard.Held[n.Key] || heard.Untold[n.Key] {
 			continue
 		}
-		seen[n.Key] = true
-		why := red(n.Node, heard)
+		why := red(n, heard)
 		switch told := slices.Contains(toldRed, n.Key); {
 		case why != nil && !told:
-			out = append(out, turnedRed(n.Node, why, heard))
+			out = append(out, turnedRed(n, why, heard))
 		case told && len(n.Problems) == 0 && n.Status.Health != runstatus.HealthNone:
-			out = append(out, recovered(n.Node, heard))
+			out = append(out, recovered(n, heard))
 		}
 	}
 	return out
@@ -39,18 +37,16 @@ func Logged(was, is *runstatus.Snapshot) []string {
 	}
 	before := map[string]runstatus.Node{}
 	for _, n := range was.Nodes {
-		before[n.Key] = n.Node
+		before[n.Key] = n
 	}
 	var lines []string
-	seen := map[string]bool{}
 	for _, n := range is.Nodes {
-		if seen[n.Key] || n.Held {
+		if is.Held[n.Key] {
 			continue
 		}
-		seen[n.Key] = true
 		old, known := before[n.Key]
-		if known && (off(old) != off(n.Node) || !slices.Equal(texts(old), texts(n.Node))) || !known && len(n.Problems) > 0 {
-			lines = append(lines, changeLine(old, n.Node, known))
+		if known && (off(old) != off(n) || !slices.Equal(texts(old), texts(n))) || !known && len(n.Problems) > 0 {
+			lines = append(lines, changeLine(old, n, known))
 		}
 	}
 	return lines

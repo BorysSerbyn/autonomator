@@ -65,7 +65,7 @@ func (g *graph) snapshot(now time.Time, v StatusQuery) (*runstatus.Snapshot, err
 }
 
 func (g *graph) snapshots(now time.Time, qs ...StatusQuery) (out []*runstatus.Snapshot, err error) {
-	err = g.loop.judged(func(whole, own *topNode) error {
+	err = g.loop.withTops(func(whole, own *topNode) error {
 		t := statustree.NewTree(now)
 		gathering := len(installed[*Sensor](g)) > 0 && !g.sensed.Load()
 		for _, q := range qs {
@@ -78,7 +78,7 @@ func (g *graph) snapshots(now time.Time, qs ...StatusQuery) (out []*runstatus.Sn
 				return fmt.Errorf("nothing called %s is in the status", q.Head)
 			}
 			s := t.Snapshot(head, gathering)
-			s.At = now
+			s.UpdatedAt = now
 			out = append(out, s)
 		}
 		return nil
@@ -98,7 +98,7 @@ func changes(each func(*runstatus.Status) error) func(*runstatus.Status) error {
 	}
 }
 
-func (l *loop) judged(use func(whole, own *topNode) error) error {
+func (l *loop) withTops(use func(whole, own *topNode) error) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return use(l.g.tops())
