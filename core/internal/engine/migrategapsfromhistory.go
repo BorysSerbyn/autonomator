@@ -102,23 +102,23 @@ func (a *App) weekOfSpendFromHistory(g *graph, now time.Time) error {
 }
 
 func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticked, now time.Time) error {
-	def := n.def()
-	if def == nil || def.broken != nil || !def.config.StandsAlone {
+	def := n.runnable()
+	if def == nil || !def.Config.StandsAlone {
 		return nil
 	}
 	var marks formerGapMarks
 	g.mu.Lock()
-	raw := g.saved[n.Key()]
+	raw := g.things[n.Key()]
 	g.mu.Unlock()
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &marks); err != nil {
 			return err
 		}
 	}
-	from := now.Add(-def.config.CatchUpWindow)
+	from := now.Add(-def.Config.CatchUpWindow)
 	scratch := gaps.InMemory()
 	var errs []error
-	if c := def.config; def.parsed.On == nil && on.Schedule == c.Schedule {
+	if c := def.Config; def.On == nil && on.Schedule == c.Schedule {
 		for e := range (occurrence.Listening{Schedule: c.Schedule, Since: occurrence.Later(on.Since, from)}).Replay(n.name, ticked) {
 			if !on.off(e.At()) {
 				errs = append(errs, scratch.Opened(gaps.Missed(e.At(), occurrence.StoredClock)))

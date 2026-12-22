@@ -110,7 +110,7 @@ func (g *graph) permission(name string) *Permission {
 	return p
 }
 
-func (g *graph) holdPermissions(definitions) {
+func (g *graph) holdPermissions() {
 	for _, name := range permissions.Names() {
 		g.hold(&Permission{id: name})
 	}

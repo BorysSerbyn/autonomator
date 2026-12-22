@@ -23,64 +23,61 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type appInstallation struct{ apps.Definition }
+type appDefinition struct {
+	apps.Definition
+	Approval trust.Approval
+}
 
-func (x *appInstallation) Settings() []settings.Setting { return nil }
-func (x *appInstallation) Store() Store                 { return Apps }
-func (x *appInstallation) Section() string              { return Apps.Name() }
-func (x *appInstallation) secretPrefix() string         { return Apps.Noun() }
-func (x *appInstallation) secrets() []programs.Secret   { return nil }
-func (x *appInstallation) turnOn(*App) (TurnOn, error)  { return TurnOn{}, nil }
+func (x *appDefinition) Settings() []settings.Setting      { return nil }
+func (x *appDefinition) Store() Store                      { return Apps }
+func (x *appDefinition) Section() string                   { return Apps.Name() }
+func (x *appDefinition) secretPrefix() string              { return Apps.Noun() }
+func (x *appDefinition) secrets() []programs.Secret        { return nil }
+func (x *appDefinition) turnOn(*App) (TurnOn, error)       { return TurnOn{}, nil }
+func (x *appDefinition) approved() (trust.Approval, error) { return x.Approval, nil }
 
-func (x *appInstallation) approval(a *App) (trust.Approval, error) {
-	sums := map[string]string{}
-	for what, path := range map[string]string{"running": x.Running, "start": x.Start, "stop": x.Stop} {
-		sum, err := a.files.Sum(path)
-		if err != nil {
-			return trust.Approval{}, fmt.Errorf("its %s script can't be read: %w", what, err)
-		}
-		sums[what] = sum
-	}
-	return trust.Approval{ExternalApp: &trust.ExternalApp{Running: sums["running"], Start: sums["start"], Stop: sums["stop"],
-		Description: programs.ChecksumText(x.Source())}}, nil
+func appApproval(d apps.Definition) trust.Approval {
+	return trust.Approval{ExternalApp: &trust.ExternalApp{Running: d.Checksums[d.Running], Start: d.Checksums[d.Start], Stop: d.Checksums[d.Stop],
+		Description: programs.ChecksumText(d.Source())}}
 }
 
 type appStore struct{ place }
 
-func (s *appStore) read(a *App, name string) (Installation, error) {
-	return s.parsed(a, name, func(path string, raw []byte) (Installation, error) {
-		d, err := apps.Parse(name, path, string(raw))
-		if err != nil {
-			return nil, err
-		}
-		if err := a.placed(path, "script", &d.Running, &d.Start, &d.Stop); err != nil {
-			return nil, err
-		}
-		return &appInstallation{d}, nil
-	})
+func (x *appDefinition) executables() map[string]string { return x.Checksums }
+
+func (s *appStore) read(l Layout, name string) (Installation, error) {
+	return approvedApp(apps.ReadIn(s.dir(l), name))
+}
+
+func (s *appStore) placed(l Layout, x Installation, staged string) (Installation, error) {
+	return approvedApp(apps.Placed(s.dir(l), x.(*appDefinition).Definition, staged))
+}
+
+func approvedApp(d apps.Definition, err error) (Installation, error) {
+	if err != nil {
+		return nil, err
+	}
+	return &appDefinition{d, appApproval(d)}, nil
 }
 
 func (s *appStore) parse(name, from string, raw []byte) (Installation, error) {
 	d, err := apps.Parse(name, from, string(raw))
-	return &appInstallation{d}, err
+	return &appDefinition{Definition: d}, err
 }
 
 func (s *appStore) define(_ context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
-	path, err := a.written(x, staged, replace, false)
-	return Defined{Path: path}, err
+	return Defined{Path: s.file(a.Layout, x.Name())}, a.written(x, staged, replace, false)
 }
 
-func (s *appStore) stage(a *App, x Installation) (string, error) {
-	return apps.Stage(s.dir(a.Layout), x.(*appInstallation).Definition)
+func (s *appStore) stage(l Layout, x Installation) (string, error) {
+	return apps.Stage(s.dir(l), x.(*appDefinition).Definition)
 }
 
-func (s *appStore) write(a *App, x Installation, staged string) (string, []string, error) {
-	return writeFolder(a, s.place, x.Name(), x.(*appInstallation).Definition, apps.Write, staged)
+func (s *appStore) write(l Layout, x Installation, staged string) error {
+	return apps.Write(s.dir(l), x.(*appDefinition).Definition, staged)
 }
 
-func (s *appStore) remove(a *App, name string) (string, []string, error) {
-	return removeFolder(a, s.place, name, apps.Delete)
-}
+func (s *appStore) remove(l Layout, name string) error { return apps.Delete(s.dir(l), name) }
 
 func (s *appStore) Read(t *templates.Template, path, text string) error {
 	d, err := apps.Parse(t.Name, path, text)
@@ -100,45 +97,20 @@ func (s *appStore) forget(g *graph, name string) (effect, error) {
 
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
 
-func ExternalAppInstallation(d apps.Definition) Installation { return &appInstallation{d} }
-
-func (a *App) AddExternalApp(ctx context.Context, name, from string, replace bool) (string, error) {
-	d, err := a.define(ctx, Apps, name, from, "", replace)
-	return d.Path, err
-}
-
-func (a *App) FindExternalApp(name string) (apps.Definition, error) {
-	x, err := a.find(Apps, name)
-	if err != nil {
-		return apps.Definition{}, err
-	}
-	return x.(*appInstallation).Definition, nil
-}
-
 const scriptTimeout = 30 * time.Second
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
-
-func (a *App) installedApp(name string, what said.Text) (apps.Definition, error) {
-	d, err := a.FindExternalApp(name)
-	if err != nil && !Apps.Exists(a, name) {
-		return d, (&problem.Problem{What: said.T(what, ", which isn't installed"), Fix: appInstallFix(name)}).Err()
-	}
-	return d, err
-}
 
 func (e *ExternalApp) keepInLine(ctx context.Context, a *App) error {
 	running, wants := e.wanted(a)
 	if r := e.running.Load(); !wants || r != nil && *r == running {
 		return nil
 	}
-	d, err := a.installedApp(e.name, said.T("it's asked to open or close the app "+e.name))
-	if err != nil {
-		return err
+	def, p := e.trustedDefinition()
+	if p != nil {
+		return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
 	}
-	if err := a.appScriptsTrusted(d); err != nil {
-		return err
-	}
+	d := def.Definition
 	now, err := e.checks.Check(ctx, d)
 	if err != nil || now == running {
 		return err
@@ -172,19 +144,15 @@ func (e *ExternalApp) wanted(a *App) (running, wants bool) {
 	return true, closed != nil && closed.WasRunning || a.keptOpen(e)
 }
 
-func (a *App) appScriptsTrusted(d apps.Definition) error {
-	if p := a.graph.externalApp(d.Name()).reviewOf(approvalOf(a, ExternalAppInstallation(d))).Problem; p != nil {
-		return (&problem.Problem{What: said.T(d.Name()+" ", p.What), Fix: p.Fix}).Err()
+func (e *ExternalApp) trustedDefinition() (*appDefinition, *problem.Problem) {
+	def := e.definition.Load()
+	if p := e.notLoading(def != nil); p != nil {
+		return nil, p
 	}
-	return nil
-}
-
-func (a *App) appRunning(d apps.Definition) bool {
-	if a.appScriptsTrusted(d) != nil {
-		return false
+	if p := e.reviewOf(def).Problem; p != nil {
+		return nil, p
 	}
-	running, err := a.graph.externalApp(d.Name()).checks.Recent(d)
-	return err == nil && running
+	return def, nil
 }
 
 func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool) bool {
@@ -206,20 +174,14 @@ func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool
 
 func (a *App) heldBy(name string) []string { return a.graph.externalApp(name).holders() }
 
-func (e *ExternalApp) state() (apps.Definition, *problem.Problem) {
-	x, p := e.loaded()
-	if p == nil {
-		p = e.review().Problem
-	}
-	if p != nil {
-		return apps.Definition{}, p
-	}
-	return x.(*appInstallation).Definition, nil
-}
-
 func (a *App) ExternalAppRunning(name string) bool {
-	d, err := a.FindExternalApp(name)
-	return err == nil && a.appRunning(d)
+	e := a.graph.externalApp(name)
+	def, p := e.trustedDefinition()
+	if p != nil {
+		return false
+	}
+	running, err := e.checks.Recent(def.Definition)
+	return err == nil && running
 }
 
 func appInstallFix(name string) said.Text {
@@ -242,20 +204,15 @@ func shippedApp(name string) *templates.Template {
 
 func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: problem.Reasons(statustree.Reaching(e))}
-	if x, p := e.loaded(); p == nil {
-		d := x.(*appInstallation).Definition
-		rv := e.review()
-		sums := rv.Approval.ExternalApp
-		if sums == nil {
-			sums = &trust.ExternalApp{}
-		}
-		v.FileFacts, v.Changes = fileFacts(d.File), rv.Changes
-		v.RunningScript, v.Start, v.Stop = &ScriptFacts{d.Running, sums.Running}, &ScriptFacts{d.Start, sums.Start}, &ScriptFacts{d.Stop, sums.Stop}
+	if d := e.definition.Load(); d != nil {
+		script := func(path string) *ScriptFacts { return &ScriptFacts{path, d.Checksums[path]} }
+		v.FileFacts, v.Changes = fileFacts(d.File), e.reviewOf(d).Changes
+		v.RunningScript, v.Start, v.Stop = script(d.Running), script(d.Start), script(d.Stop)
 	}
-	d, p := e.state()
-	if v.Trusted = p == nil; v.Trusted {
+	if def, p := e.trustedDefinition(); p == nil {
 		var err error
-		if v.Running, err = a.graph.externalApp(d.Name()).checks.Recent(d); err != nil {
+		v.Trusted = true
+		if v.Running, err = e.checks.Recent(def.Definition); err != nil {
 			v.RunningError = err.Error()
 		}
 	}
@@ -264,11 +221,12 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 
 type ExternalApp struct {
 	Installed
-	closed  atomic.Pointer[closedApp]
-	running atomic.Pointer[bool]
-	claims  atomic.Pointer[[]appClaim]
-	keeper  *Actuator
-	checks  apps.RunningChecks
+	definition atomic.Pointer[appDefinition]
+	closed     atomic.Pointer[closedApp]
+	running    atomic.Pointer[bool]
+	claims     atomic.Pointer[[]appClaim]
+	keeper     *Actuator
+	checks     apps.RunningChecks
 }
 
 const (
@@ -297,6 +255,21 @@ func (c *appRead) apply(g *graph) (effect, error) {
 
 func newExternalApp(name string) *ExternalApp {
 	return &ExternalApp{Installed: Installed{store: Apps, name: name}}
+}
+
+func (e *ExternalApp) present() bool     { return hasFile(e) }
+func (*ExternalApp) needs() Dependencies { return nil }
+
+func (e *ExternalApp) defined() Installation {
+	if def := e.definition.Load(); def != nil {
+		return def
+	}
+	return nil
+}
+
+func (e *ExternalApp) take(x Installation, why *unloaded) bool {
+	def, _ := x.(*appDefinition)
+	return takeInto(&e.Installed, &e.definition, def, why)
 }
 
 func (e *ExternalApp) bring(g *graph) {
@@ -344,18 +317,18 @@ func (e *ExternalApp) describe(a *App, r *DependencyFacts) {
 	r.App = &v
 }
 
-func (e *ExternalApp) installedWhenNeeded(a *App) bool {
-	return !Apps.Exists(a, e.name) && shippedApp(e.name) != nil
+func (e *ExternalApp) installedWhenNeeded() bool {
+	return !e.present() && shippedApp(e.name) != nil
 }
 
 type savedExternalApp struct {
-	Trust  *trust.Record `json:"trust,omitempty"`
-	Closed *closedApp    `json:"closed,omitempty"`
+	savedInstallation
+	Closed *closedApp `json:"closed,omitempty"`
 }
 
 func (e *ExternalApp) saved() any {
-	v := savedExternalApp{Trust: e.trusted.Load(), Closed: e.closed.Load()}
-	if v == (savedExternalApp{}) {
+	v := savedExternalApp{savedInstallation: e.kept(), Closed: e.closed.Load()}
+	if v.empty() && v.Closed == nil {
 		return nil
 	}
 	return v
@@ -363,21 +336,19 @@ func (e *ExternalApp) saved() any {
 
 func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedExternalApp](states, key)
-	e.trusted.Store(v.Trust)
+	e.keep(v.savedInstallation)
 	e.closed.Store(v.Closed)
 	return err
 }
 
 func (e *ExternalApp) unusable() *problem.Problem {
-	if _, p := e.loaded(); p != nil {
-		return p
-	}
-	return e.review().Problem
+	_, p := e.trustedDefinition()
+	return p
 }
 
 func (e *ExternalApp) Verdict() statustree.Verdict {
 	var out []problem.Problem
-	if unusable := e.unusable(); unusable != nil && (e.g == nil || !e.installedWhenNeeded(e.g.app)) {
+	if unusable := e.unusable(); unusable != nil && !e.installedWhenNeeded() {
 		out = append(out, blocks(e, *unusable))
 	}
 	return statustree.Verdict{Problems: out}
@@ -404,7 +375,7 @@ func (e *ExternalApp) claim(c *appsClaimed, off bool) { c.claim(e.name, off) }
 
 func (a *App) installShipped(ctx context.Context, name string) error {
 	t := shippedApp(name)
-	if t == nil || Apps.Exists(a, name) {
+	if t == nil || a.graph.at(Apps, name) != nil {
 		return nil
 	}
 	if _, _, err := a.InstallTemplate(ctx, TemplatePlan{Name: name, Template: *t}, nil, io.Discard); err != nil {

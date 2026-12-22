@@ -3,26 +3,24 @@ package engine
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"io/fs"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type file interface {
+type Installation interface {
 	Name() string
 	Path() string
 	Description() string
@@ -30,12 +28,9 @@ type file interface {
 	Settings() []settings.Setting
 	Store() Store
 	Section() string
-}
-
-type Installation interface {
-	file
-	approval(a *App) (trust.Approval, error)
+	approved() (trust.Approval, error)
 	secrets() []programs.Secret
+	executables() map[string]string
 	secretPrefix() string
 	turnOn(a *App) (TurnOn, error)
 }
@@ -43,25 +38,27 @@ type Installation interface {
 type Store interface {
 	templates.Form
 	Name() string
-	Exists(a *App, name string) bool
-	hash(a *App, name string) (string, error)
-	names(a *App) ([]string, error)
-	read(a *App, name string) (Installation, error)
+	key(name string) string
+	section() string
+	folder(l Layout) string
+	named(rel string) (name string, all bool)
+	names(l Layout) ([]string, error)
+	read(l Layout, name string) (Installation, error)
+	placed(l Layout, x Installation, staged string) (Installation, error)
+	onDisk(l Layout, name string) (string, error)
+	file(l Layout, name string) string
 	parse(name, from string, raw []byte) (Installation, error)
+	stage(l Layout, x Installation) (string, error)
+	write(l Layout, x Installation, staged string) error
+	remove(l Layout, name string) error
+	node(g *graph, name string) UserDefined
 	define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error)
-	file(a *App, name string) string
-	stage(a *App, x Installation) (string, error)
-	write(a *App, x Installation, staged string) (path string, touched []string, err error)
-	remove(a *App, name string) (path string, touched []string, err error)
-	deleted(a *App, name string) said.Text
-	installed(a *App, id, name, path string) said.Text
+	deleted(a *App, o UserDefined) said.Text
+	installed(a *App, id string, x Installation) said.Text
 	missing(a *App, name string, have []string) error
 	installFix(name string) said.Text
 	inUse(name string, by []DependentFacts) error
 	forget(g *graph, name string) (effect, error)
-	section(a *App, name string) string
-	folder(l Layout) string
-	node(g *graph, name string) UserDefined
 }
 
 type place struct {
@@ -71,75 +68,32 @@ type place struct {
 	required   bool
 }
 
-func (p place) Name() string                   { return p.name }
-func (p place) Noun() string                   { return p.noun }
-func (p place) Required() bool                 { return p.required }
-func (p place) DescriptionFiles() []string     { return p.descFiles }
-func (p place) folder(l Layout) string         { return p.dir(l) }
-func (p place) section(*App, string) string    { return p.name }
-func (p place) names(a *App) ([]string, error) { return a.files.Folders(p.dir(a.Layout)) }
-func (p place) hash(a *App, name string) (string, error) {
-	return dirHash(filepath.Join(p.dir(a.Layout), name))
-}
-func (p place) Exists(a *App, name string) bool {
-	names, _ := a.files.Folders(p.dir(a.Layout))
-	return slices.Contains(names, name)
+func (p place) Name() string               { return p.name }
+func (p place) Noun() string               { return p.noun }
+func (p place) Required() bool             { return p.required }
+func (p place) DescriptionFiles() []string { return p.descFiles }
+func (p place) key(name string) string     { return p.noun + ":" + name }
+func (p place) section() string            { return p.name }
+func (p place) folder(l Layout) string     { return p.dir(l) }
+
+func (p place) named(rel string) (name string, all bool) {
+	name, _, _ = strings.Cut(rel, string(filepath.Separator))
+	if strings.HasPrefix(name, ".") {
+		return "", rel == "."
+	}
+	return name, false
 }
 
-func (p place) path(l Layout, name string) string {
+func (p place) names(l Layout) ([]string, error) { return programs.Folders(p.dir(l)) }
+
+func (p place) onDisk(l Layout, name string) (string, error) {
+	return programs.FolderOnDisk(filepath.Join(p.dir(l), name))
+}
+
+func (p place) file(l Layout, name string) string {
 	return filepath.Join(p.dir(l), name, p.DescriptionFiles()[0])
 }
 
-func removeFolder(a *App, p place, name string, remove func(dir, name string) error) (string, []string, error) {
-	return p.path(a.Layout, name), []string{filepath.Join(p.dir(a.Layout), name)}, remove(p.dir(a.Layout), name)
-}
-
-func (p place) file(a *App, name string) string { return p.path(a.Layout, name) }
-
-func writeFolder[D any](a *App, p place, name string, d D, write func(dir string, d D, staged string) error, staged string) (string, []string, error) {
-	return p.path(a.Layout, name), []string{filepath.Join(p.dir(a.Layout), name)}, write(p.dir(a.Layout), d, staged)
-}
-
-func (p place) raw(a *App, name string) (path string, raw []byte, err error) {
-	path = p.path(a.Layout, name)
-	raw, _, err = a.files.Read(path)
-	return path, raw, err
-}
-
-func (p place) parsed(a *App, name string, parse func(path string, raw []byte) (Installation, error)) (Installation, error) {
-	return files.Parsed(a.files, filepath.Join(p.dir(a.Layout), name), p.name, func() (Installation, error) {
-		path, raw, err := p.raw(a, name)
-		if err != nil {
-			return nil, err
-		}
-		return parse(path, raw)
-	})
-}
-
-func (a *App) load(s Store) ([]Installation, []installation.Broken, error) {
-	names, err := s.names(a)
-	var all []Installation
-	var broken []installation.Broken
-	for _, name := range names {
-		x, err := s.read(a, name)
-		if err != nil {
-			broken = append(broken, installation.Broken{Name: name, Path: s.file(a, name), Why: said.TextOf(err)})
-			continue
-		}
-		all = append(all, x)
-	}
-	return all, broken, err
-}
-
-func (a *App) placed(path, what string, at ...*string) error {
-	for _, p := range at {
-		*p = filepath.Join(filepath.Dir(path), filepath.Base(*p))
-		if _, err := a.files.Sum(*p); err != nil {
-			return fmt.Errorf("its %s %s is missing: add it again", what, *p)
-		}
-	}
-	return nil
-}
 func (place) inUse(string, []DependentFacts) error  { return nil }
 func (place) forget(*graph, string) (effect, error) { return effect{}, nil }
 func (p place) missing(_ *App, name string, _ []string) error {
@@ -149,12 +103,12 @@ func (p place) installFix(name string) said.Text {
 	return said.T(said.CmdFrom(p.name, p.noun, "add", name))
 }
 
-func (p place) deleted(_ *App, name string) said.Text {
-	return said.T("Deleted the ", said.NounOf(p.name), " "+name+".")
+func (p place) deleted(_ *App, o UserDefined) said.Text {
+	return said.T("Deleted the ", said.NounOf(p.name), " "+o.Name()+".")
 }
 
-func (p place) installed(_ *App, id, name, path string) said.Text {
-	return said.F("Installed %s as the %s %q (%s), not trusted.\nTrust it: %s", id, said.NounOf(p.name), name, path, said.Cmd(p.name, "trust", name))
+func (p place) installed(_ *App, id string, x Installation) said.Text {
+	return said.F("Installed %s as the %s %q (%s), not trusted.\nTrust it: %s", id, said.NounOf(p.name), x.Name(), x.Path(), said.Cmd(p.name, "trust", x.Name()))
 }
 
 func settingKey(section, name, field string) string { return section + "." + name + "." + field }
@@ -166,230 +120,97 @@ var (
 	promptStore     Store
 )
 
-func (a *App) Reread() {
-	a.files.DropAll()
-	secrets.ReadAgain(a.Plugins.Secrets)
-}
-
-func (a *App) installed(s Store) ([]Installation, []installation.Broken, error) {
-	all, broken, err := a.load(s)
-	return a.unclaimed(s, all, broken, err)
-}
+func (a *App) Reread() { secrets.ReadAgain(a.Plugins.Secrets) }
 
 type Listed[T any] struct {
 	Rows   []T                   `json:"rows"`
 	Broken []installation.Broken `json:"broken,omitempty"`
 }
 
-func listedIn[N UserDefined, T any](g *graph, s Store, row func(n N, x Installation) T) (Listed[T], error) {
+func listedIn[N UserDefined, T any](g *graph, row func(N, Installation) T) (any, error) {
 	out := Listed[T]{Rows: []T{}}
-	if _, err := s.names(g.app); err != nil {
-		return out, err
-	}
 	for _, n := range installed[N](g) {
-		x, p := n.installed().loaded()
-		switch {
-		case p == nil:
+		if x := n.defined(); x != nil {
 			out.Rows = append(out.Rows, row(n, x))
-		case s.Exists(g.app, n.Name()):
-			out.Broken = append(out.Broken, installation.Broken{Name: n.Name(), Path: s.file(g.app, n.Name()), Why: p.What})
+		} else {
+			out.Broken = append(out.Broken, notLoaded(n)...)
 		}
 	}
 	return out, nil
 }
 
-func (a *App) unclaimed(s Store, all []Installation, broken []installation.Broken, err error) ([]Installation, []installation.Broken, error) {
-	if err != nil {
-		return nil, nil, err
+func notLoaded(o UserDefined) []installation.Broken {
+	b := brokenOf(o)
+	if b == nil {
+		return nil
 	}
-	kept := all[:0]
-	for _, x := range all {
-		if why := a.takenElsewhere(x.Name(), s); !why.IsZero() {
-			broken = append(broken, installation.Broken{Name: x.Name(), Path: x.Path(), Why: said.T(why, ": delete one (neither runs until then)")})
-			continue
-		}
-		kept = append(kept, x)
+	b.Why = o.installed().notLoading(false).What
+	return []installation.Broken{*b}
+}
+
+func brokenOf(o UserDefined) *installation.Broken {
+	if u := o.installed().unloaded.Load(); u != nil {
+		return &installation.Broken{Name: o.Name(), Path: u.path, Why: u.why}
 	}
-	sort.Slice(kept, func(i, j int) bool { return kept[i].Name() < kept[j].Name() })
-	sort.Slice(broken, func(i, j int) bool { return broken[i].Name < broken[j].Name })
-	return kept, broken, nil
+	return nil
 }
 
 func (a *App) find(s Store, name string) (Installation, error) {
-	if s.Exists(a, name) && a.takenElsewhere(name, s).IsZero() {
-		if x, err := s.read(a, name); err == nil {
+	if o := a.graph.at(s, name); o != nil {
+		if x := o.defined(); x != nil {
 			return x, nil
 		}
-	}
-	all, broken, err := a.installed(s)
-	if err != nil {
-		return nil, err
-	}
-	have := make([]string, 0, len(all))
-	for _, x := range all {
-		if x.Name() == name {
-			return x, nil
+		if b := brokenOf(o); b != nil {
+			return nil, *b
 		}
-		have = append(have, x.Name())
 	}
-	for _, b := range broken {
-		if b.Name == name {
-			return nil, b
+	var have []string
+	for _, o := range installed[UserDefined](a.graph) {
+		if o.installed().store == s && o.defined() != nil {
+			have = append(have, o.Name())
 		}
 	}
 	return nil, s.missing(a, name, have)
 }
 
-func (a *App) Installation(s Store, name string) (Installation, error) { return a.find(s, name) }
-
-func (a *App) findInstallation(name string) (Installation, error) {
-	for _, s := range stores {
-		if s.Exists(a, name) {
-			return a.find(s, name)
-		}
-	}
-	return a.find(installedStores[0], name)
+type Defined struct {
+	Path       string    `json:"path"`
+	Warning    said.Text `json:"warning"`
+	Text       said.Text `json:"text"`
+	Enabled    bool      `json:"enabled"`
+	Untrusted  said.Text `json:"untrusted"`
+	LeftBehind []string  `json:"leftBehind,omitempty"`
+	Unheard    []Unheard `json:"unheard,omitempty"`
+	Undeclared bool      `json:"undeclared,omitempty"`
 }
 
-func (a *App) pathOf(name string) string {
-	x, err := a.findInstallation(name)
-	if err != nil {
+type Unheard struct{ Hook, Why string }
+
+func storeNamed(name string) Store {
+	for _, s := range stores {
+		if s.Name() == name {
+			return s
+		}
+	}
+	return nil
+}
+
+func (g *graph) nameTaken(name string) said.Text {
+	if g.installedOwner(name) == nil {
+		return said.Text{}
+	}
+	return said.F("a %s named %q already exists", said.NounOf(g.sectionOf(name)), name)
+}
+
+func (g *graph) sectionOf(name string) string {
+	o := g.installedOwner(name)
+	if o == nil {
 		return ""
 	}
-	return x.Path()
-}
-
-func (a *App) SectionOf(name string) string {
-	for _, s := range installedStores {
-		if s.Exists(a, name) {
-			return s.section(a, name)
-		}
+	if x := o.defined(); x != nil {
+		return x.Section()
 	}
-	return ""
-}
-
-func (a *App) takenElsewhere(name string, s Store) said.Text {
-	for _, other := range stores {
-		if other != s && other.Exists(a, name) {
-			return said.F("a %s named %q already exists", said.NounOf(other.section(a, name)), name)
-		}
-	}
-	return said.Text{}
-}
-
-func (a *App) NameTaken(name string) said.Text { return a.takenElsewhere(name, nil) }
-
-type Deleted struct {
-	Path string
-	Text said.Text
-}
-
-func (a *App) Delete(s Store, name string) (Deleted, error) {
-	c, err := asApplied(a, &deleted{Store: s.Name(), Name: name})
-	if err != nil {
-		return Deleted{}, err
-	}
-	if len(c.Left) > 0 {
-		err = fmt.Errorf("deleted %s, %s", c.Done.Path, strings.Join(c.Left, "; "))
-	}
-	return c.Done, err
-}
-
-type deleted struct {
-	Store, Name string
-	Done        Deleted
-	Left        []string
-}
-
-func (c *deleted) apply(g *graph) (effect, error) {
-	a, s := g.app, storeNamed(c.Store)
-	gone := deletion{store: s, name: c.Name, section: s.section(a, c.Name), installations: named(a, s, c.Name)}
-	for _, f := range forgetters {
-		if f.able == nil {
-			continue
-		}
-		if err := f.able(g, gone); err != nil {
-			return effect{}, err
-		}
-	}
-	text := s.deleted(a, c.Name)
-	path, touched, err := s.remove(a, c.Name)
-	a.files.Drop(touched...)
-	if err != nil {
-		return effect{}, err
-	}
-	c.Done = Deleted{Path: path, Text: text}
-	did := changed(g.top())
-	for _, f := range forgetters {
-		if f.forget == nil {
-			continue
-		}
-		forgot, err := f.forget(g, gone)
-		did = did.and(forgot)
-		if err != nil {
-			c.Left = append(c.Left, fmt.Sprintf("%s: %v", f.left, err))
-		}
-	}
-	return did, nil
-}
-
-type deletion struct {
-	store         Store
-	name, section string
-	installations []Installation
-}
-
-type forgetter struct {
-	left   string
-	able   func(g *graph, d deletion) error
-	forget func(g *graph, d deletion) (effect, error)
-}
-
-var forgetters []forgetter
-
-var (
-	forgetSettings = forgetter{left: "but its settings remain", forget: func(g *graph, d deletion) (effect, error) {
-		return g.configWritten(func() error {
-			return (settings.Store{Path: g.app.Layout.Config()}).ResetPrefix(settingKey(d.section, d.name, ""))
-		})
-	}}
-	forgetSecrets = forgetter{forget: func(g *graph, d deletion) (effect, error) {
-		return (&secretsDropped{Keys: d.secretKeys()}).apply(g)
-	}}
-	forgetOwn = forgetter{left: "but not all it kept", forget: func(g *graph, d deletion) (effect, error) {
-		return d.store.forget(g, d.name)
-	}}
-)
-
-func (a *App) Enabled(x Installation) (bool, error) {
-	vals, err := a.settingsWith(x.Settings()).Values()
-	if err != nil {
-		return false, err
-	}
-	return vals.Bool(settingKey(x.Section(), x.Name(), "enabled")), nil
-}
-
-func (a *App) setEnabled(section, name string, defs []settings.Setting, on bool) error {
-	_, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Set(settingKey(section, name, "enabled"), fmt.Sprint(on))
-	return err
-}
-
-func (l Layout) settingsStore() (st settings.Store, owners map[string]string, broken []installation.Broken, err error) {
-	st, owners = settings.Store{Path: l.Config()}, map[string]string{}
-	var all []Installation
-	for _, s := range installedStores {
-		found, unread, err := (&App{Layout: l, files: files.New()}).load(s)
-		if err != nil {
-			return st, owners, nil, err
-		}
-		all, broken = append(all, found...), append(broken, unread...)
-	}
-	for _, x := range all {
-		for _, def := range x.Settings() {
-			st.Extra, owners[def.Key] = append(st.Extra, def), x.Section()
-		}
-	}
-	return st, owners, broken, nil
+	return o.installed().store.section()
 }
 
 func SecretKey(noun, name, secret string) string { return noun + "/" + name + "/" + secret }
@@ -398,29 +219,36 @@ func secretOf(prefix, name string, sec programs.Secret) signin.Secret {
 	return signin.Secret{Key: SecretKey(prefix, name, sec.Name), Label: cmp.Or(sec.Prompt, sec.Name)}
 }
 
-func named(a *App, s Store, name string) []Installation {
-	installations, _, _ := a.load(s)
-	var out []Installation
-	for _, x := range installations {
-		if x.Name() == name {
-			out = append(out, x)
-		}
+func contentsOf(x Installation) string {
+	source, executables := templates.TextHash(x.Source()), x.executables()
+	if len(executables) == 0 {
+		return source
 	}
-	return out
+	files := map[string]string{filepath.Base(x.Path()): source}
+	for path, sum := range executables {
+		files[filepath.Base(path)] = templates.HashOf(sum)
+	}
+	return hashOfFiles(files)
 }
 
-func (d deletion) secretKeys() []string {
-	var keys []string
-	for _, x := range d.installations {
-		for _, sec := range x.secrets() {
-			keys = append(keys, secretOf(x.secretPrefix(), d.name, sec).Key)
-		}
+func hashOfFiles(files map[string]string) string {
+	var lines []string
+	for name, hash := range files {
+		lines = append(lines, name+" "+hash)
 	}
-	return keys
+	sort.Strings(lines)
+	return templates.TextHash(strings.Join(lines, "\n"))
+}
+
+func contentsAt(path string) (string, error) {
+	if filepath.Ext(path) == prompts.Ext {
+		return templates.FileHash(path)
+	}
+	return dirHash(filepath.Dir(path))
 }
 
 func dirHash(dir string) (string, error) {
-	var lines []string
+	files := map[string]string{}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -439,21 +267,11 @@ func dirHash(dir string) (string, error) {
 			return err
 		}
 		rel, _ := filepath.Rel(dir, path)
-		lines = append(lines, filepath.ToSlash(rel)+" "+h)
+		files[filepath.ToSlash(rel)] = h
 		return nil
 	})
 	if err != nil {
 		return "", err
 	}
-	sort.Strings(lines)
-	return templates.TextHash(strings.Join(lines, "\n")), nil
-}
-
-func (a *App) storeHaving(name string) Store {
-	for _, s := range stores {
-		if s.Exists(a, name) {
-			return s
-		}
-	}
-	return nil
+	return hashOfFiles(files), nil
 }

@@ -63,12 +63,6 @@
         "prompt"
       ]
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.enabled$": {
-      "default": true,
-      "description": "Whether it runs: on its schedule, or when its events come. Defaults to `autonomator.enabled` (or `enabled`) in the routine's file.",
-      "type": "boolean",
-      "x-type": "bool"
-    },
     "^routines\\.[a-z0-9][a-z0-9-]*\\.folder$": {
       "description": "Folder the run works in (agent CLI backends), with its project instructions added to the automation's (CLAUDE.md on claude-code, AGENTS.md on codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the automation's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the routine's file.",
       "type": "string",

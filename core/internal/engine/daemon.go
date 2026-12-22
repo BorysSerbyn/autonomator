@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
@@ -46,8 +47,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		d.keepRefusing(ctx)
 		return nil
 	}
-	a.graph = newGraph()
-	live := a.graph.readSaved(a)
+	live := a.loadSaved()
 	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
 	}
@@ -98,6 +98,20 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	}
 }
 
+func (a *App) loadSaved() *graph {
+	if err := a.Layout.migrateOnce(a.Plugins.Secrets, nil); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+	return a.hold(newGraph()).readSaved(a)
+}
+
+func (a *App) hold(g *graph) *graph {
+	g.app, a.graph = a, g
+	a.Plugins.Listed = func() []plugins.Plugin { return g.config().read().plugins }
+	a.Plugins.Writes = a.writesConfig
+	return g
+}
+
 type daemon struct {
 	live    *graph
 	judging *judging
@@ -106,8 +120,7 @@ type daemon struct {
 }
 
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
-	g := newGraph()
-	g.app = a
+	g := a.hold(newGraph())
 	g.hold(&appNode{})
 	g.hold(&dataFolder{refused: why})
 	return &daemon{live: g, judging: newJudging(g, ready), refused: why}
@@ -125,16 +138,8 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 }
 
 func (d *daemon) changed(ctx context.Context) error {
-	g := d.live
-	read := errors.Join(d.pl.runNowAndWait(ctx, g.hook(noticingFiles)), d.pl.runNowAndWait(ctx, g.hook(holdingFiles)))
 	d.readLocally(ctx)
 	d.pl.wake.poke()
-	if _, err := g.app.definitions(); err != nil {
-		return err
-	}
-	if read != nil {
-		return read
-	}
 	return d.judging.judge()
 }
 
@@ -169,7 +174,7 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 }
 
 func (a *App) recordInterrupted() {
-	for _, n := range installed[*automation](a.graph) {
+	for _, n := range allKept[*automation](a.graph) {
 		for _, e := range n.hook.runs.Kept() {
 			run, now := e.Run, time.Now()
 			if run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {

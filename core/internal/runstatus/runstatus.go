@@ -296,8 +296,15 @@ type Run struct {
 	FinishedAt   *time.Time `json:"finishedAt,omitempty"`
 	Deadline     *time.Time `json:"deadline,omitempty" desc:"Deadline is when a running run is stopped (its timeout)."`
 	QueuedAt     *time.Time `json:"queuedAt,omitempty" desc:"QueuedAt is when the run started waiting for its turn, if it had to."`
-	Outcome      Outcome    `json:"outcome" jsonschema:"enum=success,enum=failed,enum=skipped,enum=missed,enum=needs-reauth,enum=running,enum=queued,enum=stopped" desc:"Outcome and Reason are the run's result."`
+	Outcome      Outcome    `json:"outcome" jsonschema:"enum=success,enum=failed,enum=skipped,enum=missed,enum=needs-reauth,enum=running,enum=queued,enum=stopped" desc:"Outcome and Reason are the run's result. While it's queued, Reason says\nwhat it waits for; while it runs, that its file was edited or deleted\nsince it started."`
 	Reason       string     `json:"reason,omitempty"`
 	ReasonSays   said.Text  `json:"reasonSays,omitzero" desc:"ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."`
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
+}
+
+func (r Run) WhileRunning(what string) string {
+	if r.Outcome != OutcomeRunning || r.Reason == "" {
+		return what
+	}
+	return what + ", " + r.Reason
 }

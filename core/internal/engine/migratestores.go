@@ -69,7 +69,7 @@ func (a *App) hashAnywhere(name string) (string, error) {
 			return f.hash()
 		}
 	}
-	return a.installedHash(name)
+	return a.Layout.hashOnDisk(name)
 }
 
 func (f formerHook) hash() (string, error) {
@@ -116,13 +116,13 @@ func automationsFolder(a *App, _ secrets.Store) error {
 	if len(former) == 0 {
 		return errors.Join(l.formerLeftovers(nil)...)
 	}
-	records, err := a.installStore().Load()
+	records, err := a.formerRecords()
 	if err != nil {
 		return err
 	}
 	unedited := map[string]installs.Record{}
 	for _, f := range former {
-		if rec, ok := records.Installs[f.name]; ok {
+		if rec, ok := records[f.name]; ok {
 			if h, err := f.hash(); err == nil && h == rec.Installed {
 				unedited[f.name] = rec
 			}
@@ -144,20 +144,15 @@ func automationsFolder(a *App, _ secrets.Store) error {
 		_ = os.Remove(dir)
 	}
 	errs = append(errs, l.formerLeftovers(stayed)...)
-	errs = append(errs, a.installStore().Change(func(f *installs.File) error {
-		for name, rec := range unedited {
-			fh, ok := moved[name]
-			if !ok {
-				continue
-			}
+	for name, rec := range unedited {
+		if fh, ok := moved[name]; ok {
 			if h, err := fh.movedHash(); err == nil {
 				rec.Installed = h
-				f.Installs[name] = rec
+				unedited[name] = rec
 			}
 		}
-		return nil
-	}))
-	return errors.Join(errs...)
+	}
+	return errors.Join(append(errs, a.keepFormerRecords(unedited))...)
 }
 
 func (l Layout) formerLeftovers(reported map[string]bool) []error {

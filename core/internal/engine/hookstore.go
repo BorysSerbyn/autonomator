@@ -7,8 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/files"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -22,51 +20,78 @@ type hookStore struct{ place }
 var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations,
 	descFiles: append(slices.Clone(automations.ProgramFiles), "hook.prompt")}}
 
-func (s *hookStore) read(a *App, name string) (Installation, error) {
-	dir := a.Layout.Automations()
-	h, err := files.Parsed(a.files, dir, name, func() (automations.Definition, error) { return automations.Read(a.files, dir, name) })
+func (s *hookStore) key(name string) string { return automationKey + name }
+
+func (s *hookStore) section() string { return automations.Scheduled.Section }
+
+func (s *hookStore) named(rel string) (name string, all bool) {
+	kind, file, _ := strings.Cut(rel, string(filepath.Separator))
+	file, _, _ = strings.Cut(file, string(filepath.Separator))
+	switch kind {
+	case filepath.Base(automations.Programs("")):
+	case filepath.Base(automations.Prompts("")):
+		stem, prompt := strings.CutSuffix(file, prompts.Ext)
+		if file != "" && !prompt {
+			return "", false
+		}
+		if strings.HasPrefix(stem, prompts.PartialPrefix) {
+			return "", true
+		}
+		file = stem
+	default:
+		return "", rel == "."
+	}
+	if strings.HasPrefix(file, ".") {
+		return "", false
+	}
+	return file, file == ""
+}
+
+func (s *hookStore) names(l Layout) ([]string, error) { return automations.Names(l.Automations()) }
+
+func (s *hookStore) read(l Layout, name string) (Installation, error) {
+	d, err := automations.ReadIn(l.Automations(), name)
+	return withPartials(l, d, err)
+}
+
+func (s *hookStore) placed(l Layout, x Installation, staged string) (Installation, error) {
+	d, err := automations.Placed(l.Automations(), x.(*automationDefinition).Definition, staged)
+	return withPartials(l, d, err)
+}
+
+func withPartials(l Layout, d automations.Definition, err error) (Installation, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &automationInstallation{h}, nil
-}
-
-func (s *hookStore) names(a *App) ([]string, error) {
-	return automations.Names(a.files, a.Layout.Automations())
-}
-
-func (a *App) stored(name string) (automations.Stored, string, bool) {
-	dir := a.Layout.Automations()
-	if !automations.Exists(a.files, dir, name) {
-		return automations.Stored{}, "", false
+	def := &automationDefinition{Definition: d}
+	if d.Prompt != nil {
+		def.Partials = automations.Partials(l.Automations(), d.Source())
 	}
-	path := automations.Path(a.files, dir, name)
-	if x, err := Hooks.read(a, name); err == nil {
-		return x.(*automationInstallation).Stored, path, true
-	}
-	return automations.Scheduled, path, true
+	return def, nil
 }
 
-func (s *hookStore) Exists(a *App, name string) bool {
-	return automations.Exists(a.files, a.Layout.Automations(), name)
+func (s *hookStore) file(l Layout, name string) string {
+	return automations.Path(l.Automations(), name)
 }
 
-func (s *hookStore) section(a *App, name string) string {
-	st, _, _ := a.stored(name)
-	return st.Section
-}
-
-func (s *hookStore) hash(a *App, name string) (string, error) {
-	_, path, _ := a.stored(name)
-	if filepath.Ext(path) == prompts.Ext {
-		return templates.FileHash(path)
-	}
-	return dirHash(filepath.Dir(path))
+func (s *hookStore) onDisk(l Layout, name string) (string, error) {
+	return automations.OnDisk(l.Automations(), name)
 }
 
 func (s *hookStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
-	path, warning, err := a.writeHook(ctx, x.(*automationInstallation).Definition, staged, replace)
-	return Defined{Path: path, Warning: warning}, err
+	d := x.(*automationDefinition).Definition
+	warning, err := a.writeHook(ctx, d, staged, replace)
+	done := Defined{Warning: warning}
+	if err != nil {
+		return done, err
+	}
+	done.Path = s.file(a.Layout, d.Name())
+	if replace {
+		done.LeftBehind = a.leftBehind(d)
+	} else {
+		done.Text = a.addedText(d, done.Path)
+	}
+	return done, nil
 }
 
 func (s *hookStore) parse(name, from string, raw []byte) (Installation, error) {
@@ -74,32 +99,22 @@ func (s *hookStore) parse(name, from string, raw []byte) (Installation, error) {
 	if err == nil {
 		err = automations.RequireOutcome(d)
 	}
-	return &automationInstallation{d}, err
+	return &automationDefinition{Definition: d}, err
 }
 
-func (s *hookStore) file(a *App, name string) string {
-	return automations.Path(a.files, a.Layout.Automations(), name)
+func (s *hookStore) stage(l Layout, x Installation) (string, error) {
+	return automations.Stage(l.Automations(), x.(*automationDefinition).Definition)
 }
 
-func (s *hookStore) stage(a *App, x Installation) (string, error) {
-	return automations.Stage(a.Layout.Automations(), x.(*automationInstallation).Definition)
+func (s *hookStore) write(l Layout, x Installation, staged string) error {
+	return automations.Write(l.Automations(), x.(*automationDefinition).Definition, staged)
 }
 
-func (s *hookStore) write(a *App, x Installation, staged string) (string, []string, error) {
-	dir, name := a.Layout.Automations(), x.Name()
-	err := automations.Write(dir, x.(*automationInstallation).Definition, staged)
-	return automations.Path(automations.OnDisk, dir, name), []string{automations.PromptPath(dir, name), filepath.Join(automations.Programs(dir), name)}, err
-}
-
-func (s *hookStore) remove(a *App, name string) (string, []string, error) {
-	dir := a.Layout.Automations()
-	return automations.Path(a.files, dir, name), []string{automations.PromptPath(dir, name), filepath.Join(automations.Programs(dir), name)}, automations.Delete(dir, name)
+func (s *hookStore) remove(l Layout, name string) error {
+	return automations.Delete(l.Automations(), name)
 }
 
 func (s *hookStore) node(g *graph, name string) UserDefined {
-	if n, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok {
-		return n
-	}
 	return g.newAutomation(name)
 }
 
@@ -108,38 +123,41 @@ func (s *hookStore) forget(g *graph, name string) (effect, error) {
 	return did, errors.Join(err, g.app.Memories().Forget(name))
 }
 
-func (s *hookStore) deleted(a *App, name string) said.Text {
-	st, path, _ := a.stored(name)
-	switch d, err := a.readAutomation(name); {
-	case err == nil && d.On != nil:
-		return said.T("Deleted the ", said.NounOf(st.Section), " "+name+" and its settings.")
+func (s *hookStore) deleted(a *App, o UserDefined) said.Text {
+	name, path := o.Name(), s.file(a.Layout, o.Name())
+	d, _ := o.defined().(*automationDefinition)
+	switch {
+	case d != nil && d.On != nil:
+		return said.T("Deleted the ", said.NounOf(d.Section()), " "+name+" and its settings.")
 	case filepath.Ext(path) == prompts.Ext:
 		return said.T("Deleted " + name + " (" + path + ") and its settings.")
 	}
-	return said.T("Deleted the program " + name + " and its settings (its data folder " + a.Layout.in(st.Data, name) + " is kept).")
+	stored := automations.Scheduled
+	if d != nil {
+		stored = d.Stored
+	}
+	return said.T("Deleted the program " + name + " and its settings (its data folder " + a.Layout.in(stored.Data, name) + " is kept).")
 }
 
-func (s *hookStore) installed(a *App, id, name, path string) said.Text {
+func (s *hookStore) installed(_ *App, id string, x Installation) said.Text {
 	return said.F("Installed %s as the %s %q (%s), paused and not trusted.\nTurn it on (trust it, and what it depends on): %s",
-		id, said.NounOf(s.section(a, name)), name, path, said.Cmd(Hooks.Name(), "trust", name, "--resume"))
+		id, said.NounOf(x.Section()), x.Name(), x.Path(), said.Cmd(Hooks.Name(), "trust", x.Name(), "--resume"))
 }
 
 func (s *hookStore) installFix(name string) said.Text {
 	return said.T(said.CmdFrom(Hooks.Name(), "program", "create", name))
 }
 
-func (a *App) AddedText(name, path string) said.Text {
+func (a *App) addedText(d automations.Definition, path string) said.Text {
+	name := d.Name()
 	turnOn := said.Cmd(Hooks.Name(), "trust", name, "--resume")
-	d, err := a.readAutomation(name)
 	switch {
-	case err != nil:
-		return said.F("Added %s (%s), paused and not trusted.", name, path)
 	case d.On != nil:
 		return said.F("Added the %s %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s",
 			said.NounOf(d.Stored.Section), name, path, a.LabeledOn(*d.On).String(), turnOn)
 	case d.Program != nil:
 		return said.F("Added the program %s (%s), paused and not trusted: it runs only once you trust it, dry runs too.\n"+
-			"Turn it on (trust it and run it on its schedule): %s", name, d.Program.Executable, turnOn)
+			"Turn it on (trust it and run it on its schedule): %s", name, filepath.Join(filepath.Dir(path), filepath.Base(d.Program.Executable)), turnOn)
 	}
 	return said.F("Added %s (%s), paused and not trusted.\nTry it: %s\nTurn it on (trust it, and what it depends on): %s",
 		name, path, said.Cmd("run", name, "--dry-run"), turnOn)
@@ -171,7 +189,7 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 
 func (s *hookStore) missing(a *App, name string, have []string) error {
 	for _, other := range stores {
-		if other != s && other.Exists(a, name) {
+		if other != s && a.graph.at(other, name) != nil {
 			return said.Errorf("%s is a %s, not an %s (`%s`)", name, said.NounOf(other.Name()), said.NounOf(""), said.Cmd(other.Name(), "show", name))
 		}
 	}

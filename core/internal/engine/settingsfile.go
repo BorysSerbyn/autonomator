@@ -2,44 +2,79 @@ package engine
 
 import (
 	"cmp"
+	"context"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-type SettingsFile struct{ layout Layout }
+type SettingsFound struct {
+	States []settings.State      `json:"states"`
+	Broken []installation.Broken `json:"broken,omitempty"`
+}
 
-func OpenSettings(configPath string) SettingsFile { return SettingsFile{LayoutOf(configPath)} }
+type settingsAsked struct{ Scope, Of, Key string }
 
-func (f SettingsFile) List(scope string) ([]settings.State, []installation.Broken, error) {
-	st, owners, broken, err := f.layout.settingsStore()
+func (a *App) ListSettings(scope string) (SettingsFound, error) {
+	return answered[SettingsFound](a, &settingsAsked{Scope: scope})
+}
+
+func (a *App) ListSettingsOf(name string) (SettingsFound, error) {
+	return answered[SettingsFound](a, &settingsAsked{Of: name})
+}
+
+func (a *App) GetSetting(key string) (SettingChange, error) {
+	found, err := answered[SettingsFound](a, &settingsAsked{Key: key})
 	if err != nil {
-		return nil, broken, err
+		return SettingChange{}, err
 	}
-	all, err := st.List()
-	if err != nil || scope == "all" {
-		return all, broken, err
+	return SettingChange{State: found.States[0], Broken: found.Broken}, nil
+}
+
+func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
+	a := g.app
+	st, owners, broken := a.settingsStore()
+	out := SettingsFound{Broken: broken}
+	if q.Key != "" {
+		s, err := st.Get(q.Key)
+		out.States = []settings.State{s}
+		return out, err
 	}
-	kept := all[:0]
-	for _, s := range all {
-		if cmp.Or(owners[s.Key], "app") == scope {
-			kept = append(kept, s)
+	kept := func(s settings.State) bool { return q.Scope == "all" || cmp.Or(owners[s.Key], "app") == q.Scope }
+	if q.Of != "" {
+		x, err := a.find(installedStores[0], q.Of)
+		if err != nil {
+			return out, err
+		}
+		own := x.Settings()
+		kept = func(s settings.State) bool {
+			return slices.ContainsFunc(own, func(d settings.Setting) bool { return d.Key == s.Key })
 		}
 	}
-	return kept, broken, nil
+	all, err := st.List()
+	out.States = slices.DeleteFunc(all, func(s settings.State) bool { return !kept(s) })
+	return out, err
 }
 
-func (f SettingsFile) Get(key string) (settings.State, []installation.Broken, error) {
-	return f.keyed(func(st settings.Store) (settings.State, error) { return st.Get(key) })
-}
-
-func (f SettingsFile) keyed(do func(settings.Store) (settings.State, error)) (settings.State, []installation.Broken, error) {
-	st, _, broken, err := f.layout.settingsStore()
-	if err != nil {
-		return settings.State{}, broken, err
+func (a *App) settingsStore() (st settings.Store, owners map[string]string, broken []installation.Broken) {
+	st, owners = a.settingsWith(nil), map[string]string{}
+	for _, s := range installedStores {
+		for _, o := range installed[UserDefined](a.graph) {
+			if o.installed().store != s {
+				continue
+			}
+			if b := brokenOf(o); b != nil {
+				broken = append(broken, *b)
+			}
+			if x := o.defined(); x != nil {
+				for _, def := range x.Settings() {
+					st.Extra, owners[def.Key] = append(st.Extra, def), x.Section()
+				}
+			}
+		}
 	}
-	s, err := do(st)
-	return s, broken, err
+	return st, owners, broken
 }
 
 type SettingChange struct {
@@ -65,11 +100,9 @@ func (a *App) SetSetting(key, value string) (settings.State, error) {
 
 func (c *settingChanged) apply(g *graph) (effect, error) {
 	return g.configWritten(func() error {
-		st, _, broken, err := g.app.Layout.settingsStore()
+		st, _, broken := g.app.settingsStore()
 		c.Done.Broken = broken
-		if err != nil {
-			return err
-		}
+		var err error
 		if c.Reset {
 			c.Done.State, err = st.Reset(c.Key)
 		} else {
@@ -77,9 +110,4 @@ func (c *settingChanged) apply(g *graph) (effect, error) {
 		}
 		return err
 	})
-}
-
-func (a *App) BackendChosen() (bool, error) {
-	st, err := settings.Store{Path: a.Layout.Config()}.Get("llm.backend")
-	return err == nil && !st.IsDefault, err
 }

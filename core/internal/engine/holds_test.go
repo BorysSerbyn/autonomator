@@ -40,15 +40,15 @@ func photosApp(t *testing.T, a *App) photos {
 	if err := os.WriteFile(desc, []byte("running: ./running\nstart: ./start\nstop: ./stop\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.AddExternalApp(context.Background(), "photos", desc, false); err != nil {
+	if _, err := a.Add(context.Background(), Apps, "photos", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	a.LoadInstallations()
-	x, err := a.Installation(Apps, "photos")
+	x, err := a.find(Apps, "photos")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	p.open(t)
@@ -60,7 +60,7 @@ func (p photos) open(t *testing.T) {
 	touch(t, p.marker)
 }
 
-func trustedProgram(t *testing.T, a *App, name, desc, body string) *automationInstallation {
+func trustedProgram(t *testing.T, a *App, name, desc, body string) *automationDefinition {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "prog", body)
@@ -75,13 +75,13 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *automationIn
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	return x
 }
 
-func holder(t *testing.T, a *App, name string) (x *automationInstallation, release func()) {
+func holder(t *testing.T, a *App, name string) (x *automationDefinition, release func()) {
 	t.Helper()
 	gate := filepath.Join(t.TempDir(), "go")
 	x = trustedProgram(t, a, name, "holds: [photos]\n", untilExists(gate))
@@ -106,9 +106,7 @@ func changeSetting(t *testing.T, a *App, extra []settings.Setting, key, value st
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: extra}).Set(key, value); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.graph.loop.changed(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	told(t, a)
 }
 
 func eventually(t *testing.T, what string, ok func() bool) {
@@ -137,7 +135,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
 	_, release := holder(t, a, "backup")
-	viewer := trustedProgram(t, a, "viewer", "needs: [photos]\n", "true\n")
+	trustedProgram(t, a, "viewer", "needs: [photos]\n", "true\n")
 	startDaemon(t, a, "backup")
 	held := byDaemon(a, "backup", false)
 	eventually(t, "backup never held photos closed", func() bool { return starts(p.stops) == 1 && !a.ExternalAppRunning("photos") })
@@ -147,7 +145,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 		r := lastRunOf(a, "viewer")
 		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: backup holds it closed"
 	})
-	changeSetting(t, a, viewer.Settings(), "routines.viewer.enabled", "true")
+	setEnabled(t, a, "viewer", true)
 	if err := a.OpenExternalApp(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
 		t.Fatalf("opened while held: %v", err)
 	}
@@ -260,7 +258,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 		if err := os.WriteFile(desc, []byte("executable: ./prog\nwrites: false\n"+file), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		_, _, err := a.Add(context.Background(), "backup", desc, false)
+		_, err := a.Add(context.Background(), Hooks, "backup", desc, false)
 		return err
 	}
 	if err := add("needs: [photos]\nholds: [photos]\n"); err == nil || !strings.Contains(err.Error(), "both needs and holds photos") {
@@ -273,12 +271,12 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := a.ReviewTrust(x)
+	r, err := a.ReviewTrust(x.Store(), x.Name())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var h []AppFacts
-	for _, row := range reviewOf(t, a, x, r).Dependencies {
+	for _, row := range reviewed(t, a, x, r).Dependencies {
 		if row.Off {
 			h = append(h, *row.App)
 		}
@@ -401,13 +399,13 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if got := judged(); !slices.Equal(got, []string{"the stream cal needs the app cal-app running, and it isn't", "the stream cal is failing: the calendar went away"}) {
 		t.Fatalf("closed and not held: %q", got)
 	}
-	if err := a.SetEnabled(StreamInstallation(w), false); err != nil {
+	if _, err := a.SetEnabled(Streams, w.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	if got := judged(); got != nil {
 		t.Fatalf("paused, the stream reads nothing, so says only its pause: %q", got)
 	}
-	if err := a.SetEnabled(StreamInstallation(w), true); err != nil {
+	if _, err := a.SetEnabled(Streams, w.Name(), true); err != nil {
 		t.Fatal(err)
 	}
 	app.claims.Store(&[]appClaim{{ID: "1", By: "backup", Holds: true}})

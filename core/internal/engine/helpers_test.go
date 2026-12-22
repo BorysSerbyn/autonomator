@@ -29,10 +29,9 @@ func testApp(t testing.TB) *App {
 }
 
 func withGraph(a *App) *App {
-	g := newGraph().readSaved(a)
-	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return g.reload() }, (&daemon{live: g}).act)
+	g := a.loadSaved()
+	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return nil }, (&daemon{live: g}).act)
 	_ = g.reload()
-	a.graph = g
 	return a
 }
 
@@ -43,9 +42,6 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 		savingOneAtATime.Lock()
 		g.savedAtStop()
 		savingOneAtATime.Unlock()
-	}
-	if slices.Contains(changed, g.top().Key()) {
-		_ = g.loop.apply(&holding{})
 	}
 	if slices.Contains(changed, g.keychain().Key()) {
 		_ = g.keychain().keepInLine(g)
@@ -128,7 +124,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot
 		if err != nil {
 			t.Fatal(err)
 		}
-		on.graph, g.app = g, on
+		on.hold(g)
 	}
 	_ = g.reload()
 	s, err := g.snapshot(now, StatusQuery{})
@@ -165,16 +161,16 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	return out
 }
 
-func writePrompt(t testing.TB, a *App, name, front string) *automationInstallation {
+func writePrompt(t testing.TB, a *App, name, front string) *automationDefinition {
 	t.Helper()
 	x := writeUntrusted(t, a, name, front)
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	return x
 }
 
-func writeUntrusted(t testing.TB, a *App, name, front string) *automationInstallation {
+func writeUntrusted(t testing.TB, a *App, name, front string) *automationDefinition {
 	t.Helper()
 	src := "---\n" + front + "---\nGo."
 	if front == "" {
@@ -200,12 +196,12 @@ func writeFile(t testing.TB, path, src string) {
 }
 
 func storeAdd(a *App, name, path string) (automations.Definition, error) {
-	defer func() { _ = a.graph.loop.changed(context.Background()) }()
+	defer func() { _ = a.graph.reload() }()
 	dir := a.Layout.Automations()
 	if err := written(dir, name, path, automations.Parse, automations.Stage, automations.Write); err != nil {
 		return automations.Definition{}, err
 	}
-	return automations.Read(automations.OnDisk, dir, name)
+	return automations.ReadIn(dir, name)
 }
 
 func writeStream(a *App, name, path string) error {
@@ -248,9 +244,18 @@ func loaded(a *App) *graph {
 
 func told(t testing.TB, a *App) {
 	t.Helper()
+	_ = a.graph.reload()
 	if err := a.graph.loop.changed(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
+	t.Helper()
+	if _, err := a.SetEnabled(Hooks, hook, on); err != nil {
+		t.Fatal(err)
+	}
+	return time.Now()
 }
 
 func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {

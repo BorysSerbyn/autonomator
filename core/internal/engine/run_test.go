@@ -88,7 +88,7 @@ func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	r, _ := a.InstalledAutomation("r")
 	_, _ = a.RunByDaemon(context.Background(), engine.RunAsked{Name: r.Name()}, io.Discard)
 	redNotifications(t, a, 1)
-	if err := a.SetEnabled(r, false); err != nil {
+	if _, err := a.SetEnabled(r.Store(), r.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Changed(); err != nil {
@@ -151,7 +151,7 @@ func TestSessionWithoutFolder(t *testing.T) {
 		t.Errorf("history: %+v", list)
 	}
 	x, _ = a.InstalledAutomation("sweep")
-	if why, err := a.Untrusted(x); err != nil || !why.IsZero() {
+	if why, err := a.Untrusted(x.Store(), x.Name()); err != nil || !why.IsZero() {
 		t.Error("saving its session changed what it's trusted with")
 	}
 }

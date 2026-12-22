@@ -2,21 +2,16 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
-
-type Defined struct {
-	Path    string    `json:"path"`
-	Warning said.Text `json:"warning"`
-}
 
 type defineAct struct {
 	Store, Name string
@@ -57,7 +52,7 @@ func (x *defineAct) readFrom(a *App, s Store) error {
 	if err := a.stagingAllowed(); err != nil {
 		return err
 	}
-	x.Staged, err = s.stage(a, parsed)
+	x.Staged, err = s.stage(a.Layout, parsed)
 	return err
 }
 
@@ -73,7 +68,16 @@ func (a *App) defineHere(ctx context.Context, x defineAct) (Defined, error) {
 	if err != nil {
 		return Defined{}, err
 	}
-	return s.define(ctx, a, parsed, x.Staged, x.Replace)
+	d, err := s.define(ctx, a, parsed, x.Staged, x.Replace)
+	if err != nil {
+		return d, err
+	}
+	if o, _, err := a.graph.installationIn(s, x.Name); err == nil {
+		p, pauses := o.(pausable)
+		d.Enabled = !pauses || p.pausing().Load() == nil
+		d.Untrusted, _ = reviewOf(o).untrusted()
+	}
+	return d, nil
 }
 
 func stagedFor(dir, name, path string) bool {
@@ -81,102 +85,81 @@ func stagedFor(dir, name, path string) bool {
 	return err == nil && filepath.IsLocal(rel) && strings.HasPrefix(filepath.Base(path), "."+name+"-")
 }
 
-func storeNamed(name string) Store {
-	for _, s := range stores {
-		if s.Name() == name {
-			return s
-		}
-	}
-	return nil
-}
-
-func (a *App) written(x Installation, staged string, replace, off bool) (string, error) {
+func (a *App) written(x Installation, staged string, replace, off bool) error {
 	return a.writtenWith(x, staged, replace, off, nil)
 }
 
-func (a *App) writtenWith(x Installation, staged string, replace, off bool, values map[string]string) (string, error) {
-	s, name := x.Store(), x.Name()
-	c := &defined{x: x, staged: staged, off: off, values: values}
+func (a *App) writtenWith(x Installation, staged string, replace, off bool, values map[string]string) error {
+	placed, err := x.Store().placed(a.Layout, x, staged)
+	if err != nil {
+		return err
+	}
+	c := &defined{x: placed, staged: staged, off: off, values: values, read: a.Layout.readFor(takenIn{Names: []string{x.Name()}}).read}
 	if replace {
-		if !s.Exists(a, name) {
-			return "", said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
+		o := a.graph.at(x.Store(), x.Name())
+		if o == nil {
+			return said.Errorf("no %s %q to update; add it instead", said.NounOf(x.Store().Name()), x.Name())
 		}
-		_, c.was, _ = a.files.Read(s.file(a, name))
+		c.was = asRead(o)
 	}
-	if err := a.change(c); err != nil {
-		return "", err
-	}
-	return c.path, nil
+	return a.change(c)
 }
 
 type defined struct {
 	x      Installation
 	staged string
-	was    string
+	was    any
 	off    bool
 	values map[string]string
-	path   string
+	read   filesRead
 }
 
 func (c *defined) apply(g *graph) (effect, error) {
-	if err := (&Installed{store: c.x.Store(), name: c.x.Name()}).Define(g.app, c); err != nil {
-		return effect{}, err
+	l, s, name := g.app.Layout, c.x.Store(), c.x.Name()
+	did, err := g.takeIn(takenIn{Names: []string{name}, read: c.read})
+	if err == nil {
+		err = c.unchanged(g)
 	}
-	return changed(g.top()), nil
-}
-
-func (in *Installed) Define(a *App, c *defined) error {
-	if err := in.unchangedSince(a, c.was); err != nil {
-		return err
-	}
-	x := c.x
-	if err := a.configWritten(func() error { return in.setUp(a, c) }); err != nil {
-		return err
-	}
-	path, touched, err := in.store.write(a, x, c.staged)
-	a.files.Drop(touched...)
 	if err != nil {
-		if c.off {
-			_ = a.configWritten(func() error {
-				return (settings.Store{Path: a.Layout.Config()}).ResetPrefix(settingKey(x.Section(), in.name, ""))
-			})
+		return did, err
+	}
+	if err = c.setUp(l); err == nil {
+		if err = s.write(l, c.x, c.staged); err != nil && c.off {
+			_ = (settings.Store{Path: l.Config()}).ResetPrefix(settingKey(c.x.Section(), name, ""))
 		}
-		return err
 	}
-	a.files.Put(path, []byte(x.Source()))
-	if c.staged != "" {
-		a.files.HoldFolder(filepath.Dir(path))
+	is := takenIn{Config: true, Names: []string{name}}
+	if there, unread := s.onDisk(l, name); err == nil && unread == nil {
+		is.read = filesRead{name: {s: {onDisk: there, x: c.x}}}
 	}
-	c.path = path
-	return nil
+	took, terr := g.takeIn(is)
+	if n, ok := g.at(s, name).(pausable); ok && c.off && err == nil {
+		n.pausing().Store(&pause{})
+		took = took.and(changed(n))
+	}
+	return did.and(took), errors.Join(err, terr)
 }
 
-func (in *Installed) setUp(a *App, c *defined) error {
-	st := settings.Store{Path: a.Layout.Config(), Extra: c.x.Settings()}
-	if c.off {
-		if _, err := st.Set(settingKey(c.x.Section(), in.name, "enabled"), "false"); err != nil {
-			return err
-		}
-	}
-	for k, v := range c.values {
-		if _, err := st.Set(settingKey(c.x.Section(), in.name, "params."+k), v); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (in *Installed) unchangedSince(a *App, was string) error {
-	if was == "" {
-		if why := a.NameTaken(in.name); !why.IsZero() {
+func (c *defined) unchanged(g *graph) error {
+	name := c.x.Name()
+	if c.was == nil {
+		if why := g.nameTaken(name); !why.IsZero() {
 			return &said.Error{Text: why}
 		}
 		return nil
 	}
-	path := in.store.file(a, in.name)
-	raw, err := os.ReadFile(path)
-	if err != nil || files.Hash(raw) != was {
-		return said.Errorf("%s changed on disk while it was being replaced: try again", path)
+	if o := g.at(c.x.Store(), name); o == nil || !same(asRead(o), c.was) {
+		return said.Errorf("%s changed on disk while it was being replaced: try again", c.x.Store().file(g.app.Layout, name))
+	}
+	return nil
+}
+
+func (c *defined) setUp(l Layout) error {
+	st := settings.Store{Path: l.Config(), Extra: c.x.Settings()}
+	for k, v := range c.values {
+		if _, err := st.Set(settingKey(c.x.Section(), c.x.Name(), "params."+k), v); err != nil {
+			return err
+		}
 	}
 	return nil
 }

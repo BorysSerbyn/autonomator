@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -87,15 +86,11 @@ func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) e
 func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 	p.hold(ps)
 	for _, name := range p.disp.Waiting() {
-		if p.hook(name) == nil {
+		if n := p.a.graph.automation(name); p.hook(name) == nil || n != nil && !hasFile(n) {
 			p.drop(name, name+" is no longer installed")
 		}
 	}
-	want, err := streamRuns(a, ps.listening)
-	if err != nil {
-		logf("streams: %v", err)
-		return
-	}
+	want := streamRuns(a, ps.listening)
 	own := p.a.graph.ownStreams()
 	var names []string
 	for _, r := range own {
@@ -121,23 +116,19 @@ func (p *pipeline) gives(name string) bool {
 	return p.given[name]
 }
 
-func streamRuns(a *App, listening map[string][]*automation) ([]streams.Run, error) {
-	all, _, err := a.Streams()
-	if err != nil {
-		return nil, err
-	}
+func streamRuns(a *App, listening map[string][]*automation) []streams.Run {
 	var want []streams.Run
-	for _, found := range all {
-		o, _ := known(a.graph, newStream(found.Name()))
-		if len(listening[found.Name()]) == 0 || o.appHeldClosed() != "" || problem.Blocking(o.Verdict().Problems) != nil || len(statustree.Unmet(o.Below())) > 0 {
+	for _, o := range installed[*Stream](a.graph) {
+		def := o.definition.Load()
+		if def == nil || len(listening[o.name]) == 0 || o.appHeldClosed() != "" || problem.Blocking(o.Verdict().Problems) != nil || len(statustree.Unmet(o.Below())) > 0 {
 			continue
 		}
-		if r := o.review(); r.Trusted {
-			b, _ := json.Marshal(r.Approval)
-			want = append(want, streams.Run{Stream: found.Stream(a.openProgram(found)), Key: string(b) + found.Mode})
+		if o.reviewOf(def).Trusted {
+			b, _ := json.Marshal(def.Approval)
+			want = append(want, streams.Run{Stream: def.Stream(a.openProgram(def)), Key: string(b) + def.Mode})
 		}
 	}
-	return want, nil
+	return want
 }
 
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time) {
@@ -147,16 +138,16 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 		targets := p.listening[stream]
 		p.mu.Unlock()
 		for _, n := range targets {
-			r := n.act()
-			if !r.hears(ev) {
+			def := n.runnable()
+			if def == nil || def.On == nil || !def.hears(ev) {
 				continue
 			}
-			if r.c.Expect.Set() {
-				if err := p.a.graph.loop.apply(&heardExpected{Name: n.name, Expect: r.c.Expect, At: ev.At}); err != nil {
+			if def.Config.Expect.Set() {
+				if err := p.a.graph.loop.apply(&heardExpected{Name: n.name, Expect: def.Config.Expect, At: ev.At}); err != nil {
 					logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
 				}
 			}
-			if due, ok := r.offer(p.a.graph.app, ev, now); ok {
+			if due, ok := n.offer(def, ev, now); ok {
 				p.disp.Submit(ctx, due)
 			}
 		}
@@ -210,18 +201,16 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 	switch {
 	case h == nil:
 		logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
-		err := fmt.Errorf("%s isn't installed", name)
-		askedBy(d).answer(nil, err)
-		return err
+		return notRun(g.app, d, fmt.Errorf("%s isn't installed", name))
 	case d.Run == nil && !d.Occurrence.CatchesUp() && !p.gives(name) && !own:
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
+		_ = notRun(g.app, d, fmt.Errorf("%s was no longer due to run once its turn came", name))
 		return nil
 	}
 	if !own {
 		n, err := g.automationNamed(name)
 		if err != nil {
-			askedBy(d).answer(nil, err)
-			return err
+			return notRun(g.app, d, err)
 		}
 		return g.letThrough(ctx, p.takeTurn, n, d)
 	}
@@ -240,9 +229,9 @@ func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
 		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, d.Hook()))
 		return
 	}
-	if x, ok := known(p.a.graph, &automation{Installed: Installed{store: Hooks, name: d.Hook()}}); ok {
-		if r := x.act(); r != nil {
-			r.Missed(p.a.graph, d, late)
+	if n := p.a.graph.automation(d.Hook()); n != nil {
+		if def := n.runnable(); def != nil {
+			n.missed(def, d, late)
 		}
 	}
 }
@@ -263,18 +252,13 @@ func (p *pipeline) drop(name, why string) int {
 	dropped := p.disp.Drop(name)
 	for _, d := range dropped {
 		p.settled(d)
-		ask := askedBy(d)
-		ask.answer(nil, errors.New(why))
-		if d.QueuedAt != nil && ask.shows(d.Occurrence) {
-			recordRun(p.a.graph.app, d.Occurrence, stoppedWaiting(d.QueuedAt, why))
-		}
+		_ = notRun(p.a.graph.app, d, errors.New(why))
 	}
 	return len(dropped)
 }
 
-func (p *pipeline) ask(d automations.Definition, occ occurrence.Actual, ask *runAsk) {
-	c, err := p.a.graph.app.runConfig(d)
-	p.disp.Submit(p.ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: err != nil || !c.Queued, Run: ask})
+func (p *pipeline) ask(def *automationDefinition, occ occurrence.Actual, ask *runAsk) {
+	p.disp.Submit(p.ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: !def.Config.Queued, Run: ask})
 }
 
 func (p *pipeline) stop() {

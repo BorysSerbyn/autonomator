@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"text/tabwriter"
 
@@ -212,29 +211,15 @@ func newPluginsCheckCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			var names []string
-			if len(args) == 1 {
-				names = args
-			} else {
-				for _, p := range a.Plugins.Listed() {
-					names = append(names, p.Name)
-				}
-				sort.Strings(names)
-			}
-			checked, err := a.CheckPlugins(cmd.Context(), names...)
+			checked, err := a.CheckPlugins(cmd.Context(), args...)
 			if err != nil {
 				return err
 			}
-			byName := map[string]engine.PluginChecked{}
-			for _, c := range checked {
-				byName[c.Name] = c
+			if len(checked) < len(args) {
+				checked = []engine.PluginChecked{{Name: args[0], Problem: said.T("no such plugin")}}
 			}
 			var rows []views.PluginCheck
-			for _, name := range names {
-				c, found := byName[name]
-				if !found {
-					c.Name, c.Problem = name, said.T("no such plugin")
-				}
+			for _, c := range checked {
 				rows = append(rows, views.PluginChecked(c))
 			}
 			return reportChecks(cmd, rows, "plugins", func(r views.PluginCheck) (bool, string) {

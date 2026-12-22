@@ -173,7 +173,7 @@ func TestRoutineCreateAndDelete(t *testing.T) {
 			n++
 		}
 	}
-	if out, _ := cli(t, cfg, "settings", "get", "routines.dup.enabled"); n != 1 || !strings.Contains(out, "false") {
+	if out, _ := cli(t, cfg, "routines", "show", "dup", "--json"); n != 1 || !strings.Contains(out, `"enabled": false`) {
 		t.Fatalf("%d creates succeeded; enabled: %s", n, out)
 	}
 	mustCLI(t, cfg, "routines", "delete", "dup")

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -22,6 +23,7 @@ var envRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type Program struct {
 	Executable   string
+	Checksum     string
 	Args         []string
 	Writes       bool
 	Secrets      []Secret
@@ -187,10 +189,12 @@ func CheckSecrets(file string, in []Secret) ([]Secret, error) {
 	return out, nil
 }
 
-func Locate(p Program, dir string) (Program, error) {
-	p.Executable = filepath.Join(dir, filepath.Base(p.Executable))
-	if info, err := os.Stat(p.Executable); err != nil || !info.Mode().IsRegular() {
-		return Program{}, fmt.Errorf("its executable %s is missing: add it again", p.Executable)
+func (p Program) In(dir, from string) (Program, error) {
+	name := filepath.Base(p.Executable)
+	p.Executable = filepath.Join(dir, name)
+	var err error
+	if p.Checksum, err = Checksum(filepath.Join(from, name)); err != nil {
+		return Program{}, Unread("executable", p.Executable, err)
 	}
 	return p, nil
 }
@@ -203,6 +207,11 @@ func Beside(descPath, path string) string {
 }
 
 func Checksum(path string) (string, error) {
+	if info, err := os.Stat(path); err != nil {
+		return "", err
+	} else if !info.Mode().IsRegular() {
+		return "", &fs.PathError{Op: "read", Path: path, Err: fs.ErrInvalid}
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err

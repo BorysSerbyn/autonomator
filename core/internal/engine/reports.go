@@ -3,6 +3,7 @@ package engine
 import (
 	"archive/zip"
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -166,20 +167,14 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 	if c.runs, err = history.List(a.Layout.History(), f); err != nil {
 		return nil, err
 	}
-	d, findErr := a.readAutomation(name)
-	if findErr != nil && len(c.runs) == 0 {
-		return nil, findErr
+	about, err := answered[exported](a, &exportAsked{name})
+	c.kind, c.backend = about.Kind, about.Backend
+	if err != nil {
+		return nil, err
 	}
-	if findErr != nil {
-		c.problem = findErr.Error()
-	} else {
-		c.source, c.sourceName = d.Source(), filepath.Base(d.Path())
-		c.kind = kindText(d)
-		if cfg, err := a.runConfig(d); err == nil && cfg.UsesModel {
-			if b, err := a.Backend(); err == nil {
-				c.backend = b.Name()
-			}
-		}
+	c.problem, c.source, c.sourceName = about.Problem, about.Source, about.File
+	if c.source == "" && len(c.runs) == 0 {
+		return nil, errors.New(c.problem)
 	}
 	for _, r := range c.runs {
 		e, err := a.runEntry(r.ID)
@@ -189,6 +184,30 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 		c.entries = append(c.entries, e)
 	}
 	return c, nil
+}
+
+type exportAsked struct{ Name string }
+
+type exported struct{ Kind, Backend, Problem, File, Source string }
+
+func (q *exportAsked) answer(_ context.Context, g *graph) (any, error) {
+	d, err := g.app.readAutomation(q.Name)
+	if err != nil {
+		out := exported{Problem: err.Error()}
+		if o := g.at(Hooks, q.Name); o != nil {
+			if u := o.installed().unloaded.Load(); u != nil {
+				out.File, out.Source = filepath.Base(u.path), u.source
+			}
+		}
+		return out, nil
+	}
+	out := exported{Kind: kindText(d.Definition), File: filepath.Base(d.Path()), Source: d.Source()}
+	if d.Prompt != nil {
+		if b, err := g.app.Backend(); err == nil {
+			out.Backend = b.Name()
+		}
+	}
+	return out, nil
 }
 
 func (a *App) ExportLogs(name string, o LogOptions, out string, now time.Time) (*LogsOutput, error) {

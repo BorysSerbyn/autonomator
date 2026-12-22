@@ -44,12 +44,17 @@ func readBackend(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) 
 	b, err := a.Backend()
 	if err == nil {
 		r.state, r.settings = llm.StateOf(b), b.Info().Settings
-		r.chosen, err = a.BackendChosen()
+		r.chosen, err = a.backendChosen()
 	}
 	r.err = err
 	r.statusLineMissing, err = a.statusLineMissing()
 	n := a.graph.backend()
 	return []Mutation{foundOn(n, &n.reading, r)}, err
+}
+
+type BackendState struct {
+	llm.State
+	Chosen bool
 }
 
 func (b *backendReading) choose() said.Text {

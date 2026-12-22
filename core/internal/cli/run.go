@@ -30,7 +30,7 @@ func newRunCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:         "run <" + edge.ClockNoun + ">",
 		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
-		Short:       "Run an " + edge.Noun + " now (either kind), whatever its schedule and enabled flag",
+		Short:       "Run an " + edge.Noun + " now (either kind), whatever its schedule, paused or not",
 		Long: "Runs an " + edge.Noun + " now; `" + edge.Tree + " backfill` runs one as of past days. A program runs its executable; on a dry " +
 			"run, one that writes is passed --dry-run and one that doesn't runs as it is. It's told what the run is for in " +
 			"$PA_TRIGGER and $PA_FOR, and runs only while trusted, dry runs included. An LLM " + edge.Noun + "'s dry run intercepts " +

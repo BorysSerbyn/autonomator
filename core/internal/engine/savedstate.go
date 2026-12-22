@@ -6,88 +6,109 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
-func (g *graph) readSaved(a *App) *graph {
-	s, err := atomicfile.ReadStates(a.Layout.State())
-	g.mu.Lock()
-	g.app, g.kept, g.installed, g.saved, g.refused = a, map[string]statustree.Node{}, map[string]bool{}, s, nil
-	if err != nil {
-		g.refused = a.Layout.setAside(a.Layout.State(), false, "state.json couldn't be read, so nothing it held is loaded: "+err.Error())
-	}
-	g.mu.Unlock()
-	return g
+type savedFile struct {
+	path string
+	raw  []byte
 }
 
-func (g *graph) save() error {
-	b, err := g.toSave()
-	if err != nil {
-		return err
-	}
-	return atomicfile.Write(g.app.Layout.State(), b)
-}
-
-func (g *graph) toSave() ([]byte, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if len(g.unreadable) > 0 && g.refused == nil {
-		l := g.app.Layout
-		g.refused = l.setAside(l.State(), true, "state.json's "+strings.Join(g.unreadable, "; ")+", so each was started afresh")
-	}
-	g.unreadable = nil
-	if g.refused != nil {
-		return nil, g.refused
-	}
-	values := map[string]any{}
-	for key, raw := range g.saved {
-		values[key] = raw
-	}
-	for key, n := range g.kept {
-		if sv, ok := n.(saver); ok {
-			delete(values, key)
-			if v := sv.saved(); v != nil {
-				values[key] = v
+func (l Layout) savedOfThings() map[string][]byte {
+	out := map[string][]byte{}
+	for _, d := range stateFolders {
+		files, _ := os.ReadDir(l.in("state", d.folder))
+		for _, f := range files {
+			name, ok := strings.CutSuffix(f.Name(), ".json")
+			if !ok || strings.HasPrefix(name, ".") {
+				continue
+			}
+			key := d.key + name
+			if raw, err := os.ReadFile(l.StateOf(key)); !errors.Is(err, fs.ErrNotExist) {
+				out[key] = raw
 			}
 		}
 	}
-	return json.MarshalIndent(values, "", "  ")
+	return out
 }
 
-func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
+func (g *graph) readSaved(a *App) *graph {
+	l := a.Layout
+	states, err := atomicfile.ReadStates(l.State())
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	raw := g.saved[key]
-	sv, kept := g.kept[key].(saver)
-	if kept {
-		var err error
-		if raw, err = json.Marshal(sv.saved()); err != nil {
-			return err
+	g.app, g.kept, g.installed, g.saved, g.things = a, map[string]statustree.Node{}, map[string]bool{}, atomicfile.States{}, atomicfile.States{}
+	g.refused, g.unreadable = map[string]error{}, map[string][]string{}
+	if err != nil {
+		g.setAside(l.State(), false, "state.json couldn't be read, so nothing it held is loaded: "+err.Error())
+	}
+	maps.Copy(g.saved, states)
+	for key, raw := range l.savedOfThings() {
+		if path := l.StateOf(key); json.Unmarshal(raw, new(map[string]json.RawMessage)) != nil {
+			g.setAside(path, false, l.called(path)+" couldn't be read, so it starts afresh")
+			continue
+		}
+		g.things[key] = raw
+	}
+	return g
+}
+
+func (g *graph) setAside(path string, copied bool, what string) {
+	if err := g.app.Layout.setAside(path, copied, what); err != nil {
+		g.refused[path] = err
+	}
+}
+
+func (g *graph) toSave() (files []savedFile, refused map[string]error, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	l := g.app.Layout
+	for path, why := range g.unreadable {
+		if g.refused[path] == nil {
+			g.setAside(path, true, strings.Join(why, "; ")+", so it starts afresh")
 		}
 	}
-	raw, err := change(raw)
-	if err != nil {
-		return err
+	clear(g.unreadable)
+	states, things := map[string]any{}, map[string]any{}
+	for key, raw := range g.saved {
+		states[key] = raw
 	}
-	if g.saved == nil {
-		g.saved = atomicfile.States{}
+	for key, raw := range g.things {
+		things[key] = raw
 	}
-	g.saved[key] = raw
-	if kept {
-		return sv.restore(g.saved, key)
+	for key, n := range g.kept {
+		sv, ok := n.(saver)
+		if !ok {
+			continue
+		}
+		in := states
+		if _, thing := n.(statustree.UserDefined); thing {
+			in = things
+		}
+		delete(in, key)
+		if v := sv.saved(); v != nil {
+			in[key] = v
+		}
 	}
-	return nil
+	for _, key := range slices.Sorted(maps.Keys(things)) {
+		raw, merr := json.MarshalIndent(things[key], "", "  ")
+		files, err = append(files, savedFile{l.StateOf(key), raw}), errors.Join(err, merr)
+	}
+	raw, merr := json.MarshalIndent(states, "", "  ")
+	return append(files, savedFile{l.State(), raw}), maps.Clone(g.refused), errors.Join(err, merr)
 }
 
 func (l Layout) setAsideWhys() string { return l.in("set-aside.json") }
 
 func (l Layout) setAside(path string, copied bool, what string) error {
-	kept, err := atomicfile.SetAside(path, copied)
+	kept, err := atomicfile.SetAside(path, l.Data(), copied)
 	if err != nil {
 		return fmt.Errorf("%s; and it couldn't be set aside, so it isn't written over: %w", what, err)
 	}

@@ -307,7 +307,7 @@ func hookFieldsTable() GuideTable {
 		}
 		t.Rows = append(t.Rows, []string{key, f.Type, "", "no", views.Describe(f.Description)})
 	}
-	for _, f := range slices.Concat(settings.EnabledFields, settings.ScheduleFields, settings.RunFields, settings.PromptFields) {
+	for _, f := range slices.Concat(settings.ScheduleFields, settings.RunFields, settings.PromptFields) {
 		t.Rows = append(t.Rows, []string{prompts.Namespace + "." + f.Name, fieldType(f), fieldDefault(f), "yes", views.Describe(f.Description)})
 	}
 	return t

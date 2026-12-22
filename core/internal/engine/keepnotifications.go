@@ -110,7 +110,7 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 		if n := g.remoteNode(q.Remote); n != nil {
 			return n.notes(), nil
 		}
-		return &notifications.File{}, nil
+		return nil, fmt.Errorf("no remote %q", q.Remote)
 	case q.ID != "":
 		n, err := sent.Get(q.ID)
 		return g.standing([]notifications.Notification{n}), err
@@ -150,15 +150,12 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 	if !c.Notification.Acknowledge {
 		return nil, nil
 	}
-	o, err := g.owner(c.Notification.Hook)
-	if err != nil {
-		return nil, err
+	for _, asker := range allKept[keepsWaitingNotices](g) {
+		if asker.Name() == c.Notification.Hook {
+			return asker, nil
+		}
 	}
-	asker, ok := o.(keepsWaitingNotices)
-	if !ok {
-		return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Notification.Hook)
-	}
-	return asker, nil
+	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Notification.Hook)
 }
 
 func (c *notified) apply(g *graph) (effect, error) {

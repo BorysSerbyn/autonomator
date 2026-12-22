@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -25,9 +24,10 @@ import (
 )
 
 type Plugin struct {
-	name  string
-	g     *graph
-	reach atomic.Pointer[pluginReach]
+	name       string
+	g          *graph
+	definition atomic.Pointer[plugins.Plugin]
+	reach      atomic.Pointer[pluginReach]
 	met
 }
 
@@ -35,14 +35,10 @@ func (p *Plugin) joined(g *graph) { p.g = g }
 
 func (p *Plugin) Name() string     { return p.name }
 func (p *Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
-
-type pluginState struct {
-	installed, strict bool
-	spec              string
-}
+func (p *Plugin) present() bool    { return p.definition.Load() != nil }
 
 type pluginReach struct {
-	spec        string
+	of          *plugins.Plugin
 	builtAt     string
 	unreachable string
 	signIn      bool
@@ -58,21 +54,9 @@ type pluginReach struct {
 
 const reachedKept = 5 * time.Minute
 
-func (p *Plugin) found() (plugins.Plugin, bool) {
-	if p.g == nil {
-		return plugins.Plugin{}, false
-	}
-	return p.g.app.Plugins.Find(p.name)
-}
-
-func (p *Plugin) state() pluginState {
-	found, ok := p.found()
-	return pluginState{installed: ok, strict: ok && p.g.app.Plugins.Managed(found.Spec), spec: specOf(found)}
-}
-
 func (p *Plugin) reading() *pluginReach {
 	r := p.reach.Load()
-	if r == nil || r.spec != p.state().spec {
+	if r == nil || !same(r.of, p.definition.Load()) {
 		return nil
 	}
 	return r
@@ -80,16 +64,14 @@ func (p *Plugin) reading() *pluginReach {
 
 func reachKept(o *Plugin) bool {
 	r := o.reading()
-	found, _ := o.found()
-	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept && r.builtAt == builtAt(found)
+	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
 }
 
 func reachPlugin(ctx context.Context, a *App, o *Plugin, scheduled bool) (Mutation, error) {
-	s := o.state()
-	if !s.installed || scheduled && reachKept(o) {
+	def := o.definition.Load()
+	if def == nil || scheduled && reachKept(o) {
 		return nil, nil
 	}
-	found, _ := o.found()
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)
 	defer cancel()
 	var list *sdk.ListToolsResult
@@ -98,7 +80,7 @@ func reachPlugin(ctx context.Context, a *App, o *Plugin, scheduled bool) (Mutati
 		list, err = session.ListTools(ctx, nil)
 		_ = session.Close()
 	}
-	r := &pluginReach{spec: s.spec, builtAt: builtAt(found), at: time.Now()}
+	r := &pluginReach{of: def, builtAt: builtAt(*def), at: time.Now()}
 	var reauth *mcp.NeedsReauthError
 	switch {
 	case ctx.Err() != nil:
@@ -109,18 +91,13 @@ func reachPlugin(ctx context.Context, a *App, o *Plugin, scheduled bool) (Mutati
 		return foundOn(o, &o.reach, *r), errors.New(r.couldnt)
 	case err == nil:
 		r.listed, r.offered = true, list.Tools
-		r.tools, r.broken, r.warnings = plugins.Judge(list.Tools, s.strict)
+		r.tools, r.broken, r.warnings = plugins.Judge(list.Tools, a.Plugins.Managed(def.Spec))
 	case errors.As(err, &reauth):
 		r.signIn = true
 	default:
 		r.unreachable = words.Clip(err.Error(), words.LineCap)
 	}
 	return foundOn(o, &o.reach, *r), nil
-}
-
-func specOf(found plugins.Plugin) string {
-	b, _ := json.Marshal(found.Spec)
-	return string(b)
 }
 
 func builtAt(found plugins.Plugin) string {
@@ -133,8 +110,10 @@ func builtAt(found plugins.Plugin) string {
 }
 
 func (p *Plugin) needs() Dependencies {
-	found, _ := p.found()
-	ds := permissionsNeeded(found.Permissions)
+	var ds Dependencies
+	if def := p.definition.Load(); def != nil {
+		ds = permissionsNeeded(def.Permissions)
+	}
 	ds.Add(&SignIn{name: p.name}, false)
 	return ds
 }
@@ -149,7 +128,7 @@ func (p *Plugin) edges() []edge {
 func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
 
 func (p *Plugin) Verdict() statustree.Verdict {
-	if !p.state().installed {
+	if !p.present() {
 		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error, Blocks: true}}}
 	}
 	r := p.reading()
@@ -203,7 +182,10 @@ func PluginViewOf(p plugins.Plugin) PluginFacts {
 }
 
 func (p *Plugin) view(a *App, users dependents) PluginFacts {
-	found, _ := a.Plugins.Find(p.name)
+	var found plugins.Plugin
+	if def := p.definition.Load(); def != nil {
+		found = *def
+	}
 	v := PluginViewOf(found)
 	v.Name, v.AccountOf, v.Dependents, v.Problems = p.name, found.AccountOf, users.on(p), problem.Reasons(statustree.Reaching(p))
 	if r := p.reading(); r != nil {
@@ -217,7 +199,7 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	c := PluginChecked{PluginFacts: p.view(a, dependents{})}
 	r, own := p.reading(), p.Verdict().Problems
 	switch {
-	case !p.state().installed:
+	case !p.present():
 		c.Problem = own[0].What
 	case r != nil && !r.couldntAt.Before(since):
 		c.Problem = said.T("its tools couldn't be read: " + r.couldnt)
@@ -231,10 +213,22 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	return c
 }
 
-func (g *graph) holdPlugins(d definitions) {
-	for _, p := range d.plugins {
-		g.nodes(g.hold(&Plugin{name: p.Name}).(*Plugin).needs())
+type pluginsSection struct{}
+
+func (pluginsSection) take(g *graph, c *configRead) (did []statustree.Node) {
+	named := map[string]*plugins.Plugin{}
+	for i := range c.plugins {
+		p := &c.plugins[i]
+		named[p.Name] = p
+		keep(g, &Plugin{name: p.Name})
 	}
+	for _, p := range allKept[*Plugin](g) {
+		if was, is := p.definition.Load(), named[p.name]; !same(was, is) {
+			p.definition.Store(is)
+			did = append(did, p)
+		}
+	}
+	return did
 }
 
 type pluginsAsked struct{ Names []string }
@@ -244,14 +238,11 @@ func (a *App) PluginViews(names ...string) ([]PluginFacts, error) {
 }
 
 func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.app
-	list := a.plugins()
 	users := g.dependents()
 	out := []PluginFacts{}
-	for _, p := range list {
-		if len(q.Names) == 0 || slices.Contains(q.Names, p.Name) {
-			n, _ := known(g, &Plugin{name: p.Name})
-			out = append(out, n.view(a, users))
+	for _, p := range installed[*Plugin](g) {
+		if len(q.Names) == 0 || slices.Contains(q.Names, p.name) {
+			out = append(out, p.view(g.app, users))
 		}
 	}
 	return out, nil

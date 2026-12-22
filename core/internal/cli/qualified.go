@@ -64,9 +64,9 @@ func doneOnRemote(cmd *cobra.Command, r string, args []string) error {
 	if err != nil {
 		return err
 	}
-	command, ok := a.RemoteCommand(r)
-	if !ok {
-		return fmt.Errorf("no remote %q", r)
+	command, err := a.RemoteCommand(r)
+	if err != nil {
+		return err
 	}
 	words := append(append([]string{command}, strings.Fields(commandKey(cmd))...), args...)
 	visitSet(cmd, func(f *pflag.Flag) { words = append(words, flagWords(f)...) })
@@ -258,14 +258,15 @@ func (s *listScope) flags(cmd *cobra.Command) {
 	keepFromMCP(cmd, "local")
 }
 
-func (s listScope) sources(a *engine.App) []string {
+func (s listScope) sources(a *engine.App) ([]string, error) {
 	switch {
 	case s.local:
-		return []string{""}
+		return []string{""}, nil
 	case s.remote != "":
-		return []string{s.remote}
+		return []string{s.remote}, nil
 	}
-	return append([]string{""}, a.RemoteNames()...)
+	remotes, err := a.RemoteNames()
+	return append([]string{""}, remotes...), err
 }
 
 func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, local func() ([]T, error)) ([]T, error) {

@@ -31,7 +31,7 @@ autono settings reset llm.backend         # back to the default
 | `update.source-dir` | | The checkout `update` builds from when no release has a download for this machine (empty: the one this build came from) |
 
 ## Per routine
-Each routine has settings `routines.<name>.<field>`: `enabled`, `schedule`, `staleness`, `timeout`, `each-run`, `catch-up-window`, and for a prompt `effort`, `folder`, `session`, `concurrency`, `builtinTools`, and `params.<param>` for each parameter. A hook has `hooks.<name>.<field>` (`enabled`, `staleness`, `rate`, `timeout`, …: `autono guide hooks`), a stream `streams.<name>.enabled`. The routine's file gives the defaults; a setting overrides the file without editing it. `autono guide automations` says what each one means ([[Guides/Writing a routine|Writing a routine]]).
+Each routine has settings `routines.<name>.<field>`: `schedule`, `staleness`, `timeout`, `each-run`, `catch-up-window`, and for a prompt `effort`, `folder`, `session`, `concurrency`, `builtinTools`, and `params.<param>` for each parameter. A hook has `hooks.<name>.<field>` (`staleness`, `rate`, `timeout`, …: `autono guide hooks`). Pausing isn't a setting: `autono automations pause <name>` and `resume`, and the same for a stream. The routine's file gives the defaults; a setting overrides the file without editing it. `autono guide automations` says what each one means ([[Guides/Writing a routine|Writing a routine]]).
 
 ```sh
 autono settings set routines.digest.timeout 30m

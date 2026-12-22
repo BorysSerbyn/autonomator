@@ -10,8 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-const schedulerGrace = 2 * time.Minute
-
 const stuckGrace = 5 * time.Minute
 
 const maxRunDuration = 25 * time.Minute
@@ -69,7 +67,7 @@ func calm(e runstatus.Entry, now time.Time) said.Text {
 	if run := e.LastRun; run != nil {
 		switch run.Outcome {
 		case runstatus.OutcomeRunning:
-			return said.T("Running since " + run.StartedAt.Local().Format("15:04"))
+			return said.T(run.WhileRunning("Running since " + run.StartedAt.Local().Format("15:04")))
 		case runstatus.OutcomeQueued:
 			if !run.ReasonSays.IsZero() {
 				return capitalized(run.ReasonSays)
@@ -106,15 +104,15 @@ func gapsText(n int, oldest time.Time) string {
 }
 
 var stoppedFirst = forgetter{able: func(g *graph, d deletion) error {
-	if n, ok := g.installedOwner(d.name).(interface{ going() string }); ok {
-		if what := n.going(); what != "" {
+	if n, ok := g.installedOwner(d.name).(interface{ busyWith() string }); ok {
+		if what := n.busyWith(); what != "" {
 			return said.Errorf("%s: stop it first (`%s`), then delete it", what, said.Cmd("stop", d.name))
 		}
 	}
 	return nil
 }}
 
-func (n *automation) going() string {
+func (n *automation) busyWith() string {
 	_, open := n.hook.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil })
 	switch {
 	case n.gaps.CatchingUp() != nil:

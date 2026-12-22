@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"io"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -19,18 +20,33 @@ type TrustReview struct {
 	Approvals map[string]trust.Approval
 }
 
-type reviewAsked struct{ Name string }
+type (
+	reviewAsked struct{ Store, Name string }
+	reviewAct   struct{ Store, Name string }
+)
 
-func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
-	if err := a.Changed(); err != nil {
-		return nil, err
-	}
-	r, err := answered[TrustReview](a, &reviewAsked{x.Name()})
+func (a *App) ReviewTrust(s Store, name string) (*TrustReview, error) {
+	r, err := requested[TrustReview](context.Background(), a, &reviewAct{s.Name(), name}, io.Discard)
 	return &r, err
 }
 
+func (x *reviewAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	g := d.live
+	if err := g.takeInNow(x.Name); err != nil {
+		return nil, err
+	}
+	if p := g.config().problem(); p != nil {
+		return nil, p.Err()
+	}
+	return g.review(storeNamed(x.Store), x.Name)
+}
+
 func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
-	o, x, err := g.installation(q.Name)
+	return g.review(storeNamed(q.Store), q.Name)
+}
+
+func (g *graph) review(s Store, name string) (any, error) {
+	o, x, err := g.installationIn(s, name)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +54,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rv := o.installed().review()
+	rv := reviewOf(o)
 	if rv.Problem != nil && rv.Why.IsZero() {
 		return nil, &said.Error{Text: rv.Problem.What}
 	}
@@ -58,7 +74,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 		if _, seen := r.Approvals[n.to.Name()]; seen || !ok {
 			continue
 		}
-		if rv := y.installed().review(); !rv.Why.IsZero() {
+		if rv := reviewOf(y); !rv.Why.IsZero() {
 			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.to.called()+" "+n.to.Name())
 		}
 	}
@@ -72,15 +88,8 @@ func (a *App) ReviewView(name string, r *TrustReview) (HookFacts, error) {
 	return v, err
 }
 
-func (a *App) InspectTrust(ctx context.Context, name string, v *HookFacts) {
-	if d, err := a.readAutomation(name); err == nil && d.Prompt != nil {
-		inspectPrompt(ctx, a, d, v)
-	}
-}
-
-func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text, error) {
-	name := x.Name()
-	if err := a.TrustWith(r.Approvals); err != nil {
+func (a *App) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (said.Text, error) {
+	if err := a.trustWith(r.Approvals); err != nil {
 		return said.Text{}, err
 	}
 	var done []said.Text
@@ -91,12 +100,12 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 		done = append(done, said.T("Trusted its "+also))
 	}
 	if resume {
-		if err := a.SetEnabled(x, true); err != nil {
+		if _, err := a.SetEnabled(s, name, true); err != nil {
 			return said.Text{}, err
 		}
 		done = append(done, r.TurnOn.Resumed)
 	}
-	after, err := answered[TrustReview](a, &reviewAsked{name})
+	after, err := answered[TrustReview](a, &reviewAsked{s.Name(), name})
 	if err != nil {
 		return said.Text{}, err
 	}

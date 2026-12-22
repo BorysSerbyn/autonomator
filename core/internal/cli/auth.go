@@ -41,10 +41,14 @@ func newAuthLoginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if s, ok := a.SignIns().Find(args[0]); ok && kind != "" && s.Kind != kind {
+			signIns, err := a.SignIns()
+			if err != nil {
+				return err
+			}
+			if s, ok := signIns.Find(args[0]); ok && kind != "" && s.Kind != kind {
 				return fmt.Errorf("%s is a %s sign-in, not %s", args[0], s.Kind, kind)
 			}
-			return a.SignIns().Login(cmd.Context(), args[0], ui)
+			return signIns.Login(cmd.Context(), args[0], ui)
 		}),
 	}
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
@@ -116,7 +120,10 @@ func newAuthLogoutCmd() *cobra.Command {
 }
 
 func logout(a *engine.App, name string) error {
-	signIns := a.SignIns()
+	signIns, err := a.SignIns()
+	if err != nil {
+		return err
+	}
 	s, ok := signIns.Find(name)
 	if !ok {
 		return fmt.Errorf("unknown server %q", name)

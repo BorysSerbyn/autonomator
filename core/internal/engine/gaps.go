@@ -31,8 +31,8 @@ func (q *gapsAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if def := n.def(); q.StandAlone && def != nil && def.broken != nil {
-		return nil, def.broken.Err()
+	if wrong := n.wrongIn(n.definition.Load()); q.StandAlone && wrong != nil {
+		return nil, wrong.Err()
 	}
 	if _, alone := n.standsAlone(); q.StandAlone && !alone {
 		return nil, errSupersedes(q.Name)

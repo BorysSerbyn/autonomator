@@ -46,14 +46,14 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Definition
 		t.Fatal(err)
 	}
 	told(t, a)
-	x, err := a.Installation(Streams, name)
+	x, err := a.find(Streams, name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
-	return x.(*stream).Definition
+	return x.(*streamDefinition).Definition
 }
 
 func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
@@ -74,7 +74,7 @@ func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -141,10 +141,6 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 	fire("4")
-	x, _ := a.InstalledAutomation("open-meet")
-	if on, _ := a.Enabled(x); !on {
-		t.Fatal("the app's pause turned it off in my config")
-	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
 	if len(runs) != 4 || runs[1].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[1].Reason, "its rate") || runs[0].Outcome != runstatus.OutcomeSkipped || !strings.Contains(runs[0].Reason, "autono automations resume open-meet") {
 		t.Fatalf("runs %+v", runs)
@@ -160,11 +156,10 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if e := s.Row("open-meet"); e.Enabled || e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) || problemSaying(e.Problems, "open-meet was paused: ") == nil {
 		t.Fatalf("paused past its rate, it isn't red: %+v %v", e, reasons)
 	}
-	if err := a.SetEnabled(x, true); err != nil {
+	if _, err := a.SetEnabled(Hooks, "open-meet", true); err != nil {
 		t.Fatal(err)
 	}
-	x, _ = a.InstalledAutomation("open-meet")
-	if err := a.SetEnabled(x, false); err != nil {
+	if _, err := a.SetEnabled(Hooks, "open-meet", false); err != nil {
 		t.Fatal(err)
 	}
 	if s, reasons := reasonTexts(t, a); s.Row("open-meet").Health != runstatus.HealthNone || slices.ContainsFunc(reasons, func(r string) bool { return strings.Contains(r, "paused") }) {
@@ -208,7 +203,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\nautonomator.staleness: 1h\nautonomator.outcome: {done: It is done, nothingToDo: []}\n")
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	p := listen(t, a)
@@ -367,9 +362,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	h := a.graph.hook("standup")
 	before := a.graph.marks(h)
 	tick(morning.Add(3 * time.Hour))
-	if err := a.graph.mark("standup", before); err != nil {
-		t.Fatal(err)
-	}
+	a.graph.mark("standup", before)
 	tick(morning.Add(3*time.Hour + time.Minute))
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !runs[0].StartedAt.Equal(morning.Add(20*time.Minute)) {
@@ -444,7 +437,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
-			x := Installation(StreamInstallation(w))
+			x := Installation(&streamDefinition{Definition: w})
 			switch how {
 			case "shutdown":
 				stop()
@@ -452,7 +445,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				x, _ = a.InstalledAutomation("open-meet")
 				fallthrough
 			default:
-				if err := a.SetEnabled(x, false); err != nil {
+				if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(dataOf(a, "open-meet"), "go"), nil, 0o600); err != nil {
@@ -561,7 +554,7 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	now := at(12).Add(30 * time.Minute)
 	gapsNow := func() string {
 		var out []string
-		for _, x := range []*automationInstallation{sheet, notes} {
+		for _, x := range []*automationDefinition{sheet, notes} {
 			gaps, err := a.Gaps(x.Name(), now)
 			if err != nil {
 				t.Fatal(err)

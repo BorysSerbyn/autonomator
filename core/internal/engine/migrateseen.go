@@ -1,16 +1,15 @@
 package engine
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -23,7 +22,7 @@ type formerSeen struct {
 }
 
 func seenInAnArchive(a *App, _ secrets.Store) error {
-	if raw, err := os.ReadFile(a.Layout.State()); err != nil || !bytes.Contains(raw, []byte(`"seen":`)) {
+	if !a.savedSays(`"seen"`) {
 		return nil
 	}
 	g, err := a.state()
@@ -32,10 +31,12 @@ func seenInAnArchive(a *App, _ secrets.Store) error {
 	}
 	g.mu.Lock()
 	held := map[string]map[string]time.Time{}
-	for key, raw := range g.saved {
-		var v formerSeen
-		if name, ok := strings.CutPrefix(key, streamKey); ok && json.Unmarshal(raw, &v) == nil && len(v.Read.Seen) > 0 {
-			held[name] = v.Read.Seen
+	for _, entries := range []atomicfile.States{g.saved, g.things} {
+		for key, raw := range entries {
+			var v formerSeen
+			if name, ok := strings.CutPrefix(key, streamKey); ok && json.Unmarshal(raw, &v) == nil && len(v.Read.Seen) > 0 {
+				held[name] = v.Read.Seen
+			}
 		}
 	}
 	g.mu.Unlock()

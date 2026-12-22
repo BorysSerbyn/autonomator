@@ -26,7 +26,7 @@ func run(ctx context.Context, t *testing.T, body string, args ...string) (*Execu
 	dir := t.TempDir()
 	exe := script(t, dir, "prog", body)
 	var log bytes.Buffer
-	res, err := Exec(ctx, Invocation{Executable: exe, Args: args, Dir: dir, Env: Environment(dir, "", map[string]string{"GREETING": "hi"}), Log: &log})
+	res, err := Exec(ctx, Invocation{Executable: exe, Checksum: checksum(t, exe), Args: args, Dir: dir, Env: Environment(dir, "", map[string]string{"GREETING": "hi"}), Log: &log})
 	return res, log.String(), err
 }
 
@@ -64,7 +64,7 @@ func TestAStoppedProgramGetsItsStopGraceToEndCleanly(t *testing.T) {
 			}
 			cancel()
 		}()
-		res, err := Exec(ctx, Invocation{Executable: exe, Dir: dir, Env: Environment(dir, "", nil), StopGrace: c.grace})
+		res, err := Exec(ctx, Invocation{Executable: exe, Checksum: checksum(t, exe), Dir: dir, Env: Environment(dir, "", nil), StopGrace: c.grace})
 		if err == nil || (res.ExitCode == 3 && strings.Contains(res.Output, "cleaned up")) != c.clean {
 			t.Errorf("a %s grace: %v, exit %d, %q", c.grace, err, res.ExitCode, res.Output)
 		}
@@ -86,4 +86,13 @@ func TestEnvironmentPassesTheDisplay(t *testing.T) {
 			t.Errorf("has %s:\n%s", not, env)
 		}
 	}
+}
+
+func checksum(t *testing.T, path string) string {
+	t.Helper()
+	sum, err := Checksum(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sum
 }

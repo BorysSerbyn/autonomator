@@ -42,8 +42,7 @@ func notifyTheAppsOwn(a *App, _ secrets.Store) error {
 			rewrites[path] = []byte(to)
 		}
 	}
-	state, _ := os.ReadFile(a.Layout.State())
-	if len(rewrites) == 0 && !bytes.Contains(state, []byte(`"`+formerNotifyServer+`"`)) && !bytes.Contains(state, []byte(`"`+formerNotifyTool+`"`)) {
+	if len(rewrites) == 0 && !a.savedSays(`"`+formerNotifyServer+`"`) && !a.savedSays(`"`+formerNotifyTool+`"`) {
 		return nil
 	}
 	g, err := a.state()
@@ -62,7 +61,7 @@ func notifyTheAppsOwn(a *App, _ secrets.Store) error {
 		return errors.Join(errs...)
 	})
 	g.mu.Lock()
-	keys := slices.Sorted(maps.Keys(g.saved))
+	keys := slices.Sorted(maps.Keys(g.things))
 	g.mu.Unlock()
 	errs := []error{written}
 	for _, key := range keys {
@@ -72,7 +71,7 @@ func notifyTheAppsOwn(a *App, _ secrets.Store) error {
 			}
 		}
 	}
-	return errors.Join(append(errs, g.loop.apply(&filesChanged{All: true}, &holding{}), g.save())...)
+	return errors.Join(append(errs, g.loop.apply(a.Layout.readFor(takenIn{All: true})), g.save())...)
 }
 
 func withoutNotifyServer(src string) string {

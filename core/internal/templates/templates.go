@@ -201,7 +201,7 @@ func checkOne(set *prompts.Set, r prompts.Definition, now time.Time) error {
 	}
 	const memories = "MEMORIES-HERE"
 	g := genkit.Init(context.Background())
-	for name, src := range set.PromptPartials(memories) {
+	for name, src := range prompts.WithMemories(set.Partials, memories) {
 		genkit.DefinePartial(g, name, src)
 	}
 	p, err := genkit.LoadPromptFromSource(g, r.Source(), r.Name(), "")

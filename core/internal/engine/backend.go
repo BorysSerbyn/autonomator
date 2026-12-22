@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -19,7 +18,7 @@ import (
 
 func (a *App) LLMEnv() llm.Env {
 	return llm.Env{
-		ReadSettings: func() (settings.Values, error) { return a.Settings(), nil }, Secrets: a.Plugins.Secrets,
+		ReadSettings: a.ReadSettings, Secrets: a.Plugins.Secrets,
 		CLIVersions: a.Layout.CLIVersions(), LoginPath: a.Layout.LoginPath(), StatusLine: a.Layout.StatusLine(),
 		SaveLoginPath: func(path string) error { return saveLoginPath(path) },
 	}
@@ -27,12 +26,13 @@ func (a *App) LLMEnv() llm.Env {
 
 func (a *App) Backend() (llm.Backend, error) { return registry.Select(a.LLMEnv()) }
 
-func (a *App) BackendReady() (llm.State, error) {
-	b, err := a.Backend()
+func (a *App) backendChosen() (bool, error) {
+	vals, err := a.settingsRead()
 	if err != nil {
-		return llm.State{}, err
+		return false, err
 	}
-	return llm.StateOf(b), nil
+	set, err := vals.Get("llm.backend")
+	return err == nil && !set.IsDefault, err
 }
 
 func (a *App) NoModel() *problem.Problem {

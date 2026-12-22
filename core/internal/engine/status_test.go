@@ -53,7 +53,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 
 	for _, name := range []string{"brief", "digest"} {
 		x, _ := a.InstalledAutomation(name)
-		if err := a.SetEnabled(x, false); err != nil {
+		if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -145,11 +145,11 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nschedule: \"0 9 * * *\"\n")
-	setEnabled(t, a, "agenda", false)
 	live := gatheringGraph()
 	b := a.reloaded(t)
 	now := time.Now()
 	judgedOn(t, b, live, now)
+	live.automation("agenda").paused.Store(&pause{})
 	gather(live, "MCP servers")
 	judgedOn(t, b, live, now)
 	s, err := live.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
@@ -190,7 +190,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	var toldRed, told []string
 	pause := func(paused bool) *runstatus.Snapshot {
 		t.Helper()
-		if err := a.SetEnabled(StreamInstallation(w), !paused); err != nil {
+		if _, err := a.SetEnabled(Streams, w.Name(), !paused); err != nil {
 			t.Fatal(err)
 		}
 		s, err := a.graph.snapshot(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
@@ -250,11 +250,11 @@ func TestAStreamNeverTrustedIsSetupWhilePaused(t *testing.T) {
 		t.Fatal(err)
 	}
 	told(t, a)
-	x, err := a.Installation(Streams, "cal")
+	x, err := a.find(Streams, "cal")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetEnabled(x, false); err != nil {
+	if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	s, err := a.graph.snapshot(time.Now(), StatusQuery{})
@@ -365,21 +365,6 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	ticked(now.Add(-3 * time.Hour))
 	if !didnt() {
 		t.Fatal("not red once the clock stopped past its time")
-	}
-}
-
-func TestAnAutomationsDefinitionIsWorkedOutOnceUntilAFileChanges(t *testing.T) {
-	a := testApp(t)
-	writePrompt(t, a, "brief", "schedule: \"0 9 * * *\"\n")
-	g := loaded(a)
-	n := installed[*automation](g)[0]
-	first := n.def()
-	if first != n.def() {
-		t.Fatal("an automation's definition was worked out twice with no file changed")
-	}
-	a.files.Drop(a.Layout.Config())
-	if first == n.def() {
-		t.Fatal("a changed config kept the definition worked out from it")
 	}
 }
 

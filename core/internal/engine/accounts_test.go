@@ -31,8 +31,8 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = loadAccounts(t, mustRead(t, a.Layout.Config()), store)
-	acct, _ := a.SignIns().Find("chat-work")
-	base, _ := a.SignIns().Find("chat")
+	acct, _ := a.signIns().Find("chat-work")
+	base, _ := a.signIns().Find("chat")
 	for _, s := range append(acct.Secrets, base.Secrets...) {
 		_ = store.Set(s.Key, "v-"+s.Key)
 	}

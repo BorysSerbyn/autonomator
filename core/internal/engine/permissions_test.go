@@ -142,13 +142,13 @@ func TestAPermissionAddedLaterAsksForNoTrust(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n")
 	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
-	if why, _ := a.Untrusted(x); !why.IsZero() {
+	if why, _ := a.Untrusted(x.Store(), x.Name()); !why.IsZero() {
 		t.Fatalf("not trusted: %s", why)
 	}
 	_ = os.WriteFile(a.Layout.Config(), []byte("mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars, contacts]\n"), 0o600)
 	b := a.reloaded(t)
 	x, _ = b.InstalledAutomation("agenda")
-	if why, _ := b.Untrusted(x); !why.IsZero() {
+	if why, _ := b.Untrusted(x.Store(), x.Name()); !why.IsZero() {
 		t.Fatalf("a permission added after asks for trust again: %q", why)
 	}
 }
@@ -163,10 +163,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	gatherPermissions(t, a)
 	running := func() bool {
 		t.Helper()
-		runs, err := streamRuns(a, daemonPass(t, a).listening)
-		if err != nil {
-			t.Fatal(err)
-		}
+		runs := streamRuns(a, daemonPass(t, a).listening)
 		return slices.ContainsFunc(runs, func(r streams.Run) bool { return r.Stream.Name == "keys" })
 	}
 	if running() {

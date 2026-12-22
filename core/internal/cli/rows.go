@@ -67,5 +67,5 @@ func lastRunCell(l *runstatus.Run) string {
 	if l == nil {
 		return "-"
 	}
-	return fmt.Sprintf("%s %s", l.Outcome, l.StartedAt.Local().Format("Mon Jan 2 15:04"))
+	return l.WhileRunning(fmt.Sprintf("%s %s", l.Outcome, l.StartedAt.Local().Format("Mon Jan 2 15:04")))
 }

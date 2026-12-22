@@ -1,12 +1,14 @@
-app: app.go definitions.go livegraph.go layout.go server.go
+app: app.go livegraph.go layout.go server.go
 usage: usage.go
 the backend: backend.go backendnode.go
 the clock: clockstream.go
 the data folder: datafolder.go
 the login shell: loginshell.go
-the config file: configfile.go
-installations: installation.go installed.go define.go settingsfile.go
-holding what the files need: filesheld.go
+the config file: configfile.go configured.go
+installations: installation.go installed.go
+changing settings: settingsfile.go
+adding and deleting: define.go deleting.go
+taking files in: takein.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go remotetree.go
 the app's own hooks: ownhooks.go
@@ -19,7 +21,7 @@ reporters: reporting.go toldred.go
 the MCP endpoint: mcpendpoint.go
 changes: changes.go
 the loop: loop.go statechanges.go savedstate.go
-the state file: statefile.go
+the state files: statefile.go
 dependents: dependents.go
 hooks: hook.go
 automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go
@@ -43,6 +45,7 @@ setup: setup.go
 templates: templates.go templateupdates.go
 notifications: runnotifications.go keepnotifications.go waitingnotices.go
 the app's own tools: owntools.go
+pausing: pausing.go
 acknowledging: acknowledging.go
 remotes: remotes.go remotesession.go remotenotifications.go qualify.go
 update: update.go autoupdate.go updatedetach_*.go
@@ -55,4 +58,4 @@ dialling the daemon: dialing.go
 memories: memories.go
 words: words.go
 wiring: wiring.go
-migrations: migrate.go migratenotify.go migrateseen.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go migrateopenreds.go
+migrations: migrate.go migratenotify.go migrateseen.go migrateremotecopies.go migratesetupnotifications.go migratenames.go migratestreams.go migratesettings.go migrateprompts.go migrateprocess.go migrateprocess_*.go migraterunnables.go migratestores.go migraterecords.go migraterunfacts.go migratestatusfile.go migratestate.go migratelocks.go migrateapprecords.go migratepermissions.go migratewrites.go migratenotificationwords.go migratefollowed.go migratedaemonfiles.go migratereactors.go migrategapmarks.go migrateappevents.go migrateclock.go migrategapsfromhistory.go migratestreamstate.go migrateinbox.go migrateopenreds.go migratestatefiles.go

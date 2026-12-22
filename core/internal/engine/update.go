@@ -96,7 +96,11 @@ func (p UpdatePlan) Install(ctx context.Context, appRoot string, step func(strin
 }
 
 func (a *App) sourceDir() (string, error) {
-	if dir := a.Settings().String("update.source-dir"); dir != "" {
+	vals, err := a.ReadSettings()
+	if err != nil {
+		return "", err
+	}
+	if dir := vals.String("update.source-dir"); dir != "" {
 		return dir, nil
 	}
 	if product.SourceDir == "" {

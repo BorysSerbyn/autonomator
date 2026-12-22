@@ -91,7 +91,7 @@ func TestProgramTrust(t *testing.T) {
 		}
 	}
 	x, _ := a.InstalledAutomation("backup")
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := run(t, a, engine.RunAsked{Name: "backup"}); err != nil {
@@ -100,10 +100,8 @@ func TestProgramTrust(t *testing.T) {
 	if err := os.WriteFile(p.Executable, []byte("#!/bin/sh\necho swapped\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Changed(); err != nil {
-		t.Fatal(err)
-	}
-	why, err := a.Untrusted(x)
+	enginetest.FilesChanged(t, a)
+	why, err := a.Untrusted(x.Store(), x.Name())
 	if err != nil || !strings.Contains(why.String(), "has another executable") {
 		t.Fatalf("%q %v", why, err)
 	}
@@ -125,11 +123,9 @@ func TestProgramTrust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Changed(); err != nil {
-		t.Fatal(err)
-	}
+	enginetest.FilesChanged(t, a)
 	y, _ := a.InstalledAutomation("other")
-	if why, _ := a.Untrusted(y); !strings.Contains(why.String(), "now writes") || strings.Contains(why.String(), "description file") {
+	if why, _ := a.Untrusted(y.Store(), y.Name()); !strings.Contains(why.String(), "now writes") || strings.Contains(why.String(), "description file") {
 		t.Fatalf("%q", why)
 	}
 }
@@ -258,9 +254,7 @@ func TestARunWhoseHistoryCantBeSavedRunsAndTheDataFolderSaysSoUntilItCan(t *test
 	if !unsaved() {
 		t.Fatal("the status doesn't say the run's history can't be saved")
 	}
-	if err := a.Changed(); err != nil {
-		t.Fatal(err)
-	}
+	enginetest.FilesChanged(t, a)
 	if !unsaved() {
 		t.Fatal("the app's own runs cleared it")
 	}

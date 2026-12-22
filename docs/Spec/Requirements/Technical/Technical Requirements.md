@@ -21,7 +21,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `program-data/<name>/`, `hook-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
 | `history/<name>/`, `gaps/<name>/`, `notifications/` | Runs, gaps and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
-| `state.json`, `seen/`, `spent/`, `template-installs.json` | What the daemon must know after a restart: its state, the events seen, the week's spend, and what came from a template | |
+| `state.json`, `state/`, `seen/`, `spent/` | What the daemon must know after a restart: its own state, what it keeps of each thing I installed (its trust, its pause, the template it came from), a file each, the events seen, and the week's spend | |
 | `daemon.sock` | Where commands reach the daemon | |
 | `secrets.json` | A server's secrets; a desktop keeps them in the OS's store | |
 | `mcp.json` | Where the daemon serves MCP, and its token | |
@@ -38,13 +38,13 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Every command a frontend needs has `--json`**, with a stable shape. A command that fails prints `{"error": "..."}`
 - **`contracts/` is generated from the code** and committed: every command and flag, a schema for each `--json` output, every setting, run status, notifications, and the serve protocol. A test fails when it's out of date, and frontends generate their types from it
 - **`status --watch` and `automations list --watch`** print a JSON line each time what they show changes, the list at most once a second. A list that can't be had prints as empty, and the status says why. A status says until when it's valid (`validUntil`), so a daemon that hangs shows as red
-- **The daemon makes the changes** to automations, streams, apps, plugins, remotes, templates and settings: with it down, a command that changes one says so and changes nothing
+- **The daemon answers for what's installed**: a command that shows or changes automations, streams, apps, plugins, remotes, templates or settings asks it, and reads none of my files itself. With it down, such a command says so and changes nothing. `runs`, `paths`, `guide`, `version` and `update` need no daemon
 - **Commands find what a terminal finds**: the daemon and what a frontend starts use my login shell's `PATH`
 - **Commands' former names still work** (`routines`, `hooks`, `watchers`, `doctor`), so what I scripted goes on working
 
 ## Settings
 - **Under `settings:` in `config.yaml`**, changed with `settings set` or by hand. Every one, with its type, default and limits, is in `contracts/settings.schema.json` and `settings list`
-- **An automation's own** are `routines.<name>.<field>`, or `hooks.<name>.<field>` for one on events, and win over its file. A stream has `streams.<name>.enabled`
+- **An automation's own** are `routines.<name>.<field>`, or `hooks.<name>.<field>` for one on events, and win over its file. Pausing isn't a setting
 
 ## Automations' files
 - **A prompt** is a Dotprompt file, with the app's own fields as `autonomator.<field>`. An unknown field, invalid YAML or an empty file is refused

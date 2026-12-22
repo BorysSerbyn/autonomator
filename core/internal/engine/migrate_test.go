@@ -55,7 +55,7 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 		writeFile(t, p, src)
 	}
 	h, _ := templates.FileHash(routine)
-	if err := a.installStore().Set("standup", installs.Record{Template: "t", Installed: h}); err != nil {
+	if err := a.formerInstalls().Set("standup", installs.Record{Template: "t", Installed: h}); err != nil {
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t).asIfEarlier(t)
@@ -66,9 +66,8 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 			t.Errorf("%s:\n%s", p, got)
 		}
 	}
-	f, _ := a.installStore().Load()
-	if h, _ := a.installedHash("standup"); f.Installs["standup"].Installed != h {
-		t.Error("the migrated install counts as edited")
+	if h, err := a.installedHash("standup"); err != nil || a.graph.installedOwner("standup").installed().template.Load().Installed != h {
+		t.Error("the migrated install counts as edited", err)
 	}
 }
 
@@ -94,9 +93,9 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	trustFormerly(t, a, map[string]trust.Approval{"photos": was})
 
 	a = a.asIfEarlier(t)
-	d, err := a.FindExternalApp("photos")
-	if err != nil {
-		t.Fatal(err)
+	d, p := a.graph.externalApp("photos").trustedDefinition()
+	if p != nil {
+		t.Fatal(p.What)
 	}
 	script, _ := os.ReadFile(d.Running)
 	if d.Source() != "description: Photos\nrunning: ./running\nstart: ./start\nstop: ./stop\n" || !strings.Contains(string(script), "pgrep -x 'Photos'") {
@@ -127,31 +126,6 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 		if _, err := os.Stat(a.Layout.in(gone)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s is still there: %v", gone, err)
 		}
-	}
-}
-
-func TestACommandLeavesTheOldStateFilesForTheDaemon(t *testing.T) {
-	a := testApp(t)
-	writeUntrusted(t, a, "open-meet", "")
-	facts := `{"hooks": {"open-meet": {"catchingUp": {"startedAt": "2026-12-01T09:00:00Z"}}}}`
-	if err := os.WriteFile(a.Layout.RunFacts(), []byte(facts), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(a.Layout.Migrated(), []byte(strconv.Itoa(slices.IndexFunc(migrations, func(m migration) bool { return reflect.ValueOf(m).Pointer() == reflect.ValueOf(oneStateFile).Pointer() }))), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(a.Layout.Config(), secrets.NewMemory()); err != nil {
-		t.Fatal(err)
-	}
-	if !exists(a.Layout.RunFacts()) {
-		t.Fatal("a command moved run-facts.json")
-	}
-	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.CatchingUp != nil {
-		t.Fatalf("a command wrote the daemon's state: %+v", ran)
-	}
-	restarted(a)
-	if exists(a.Layout.RunFacts()) {
-		t.Error("run-facts.json is still there")
 	}
 }
 
@@ -199,7 +173,7 @@ func write660(t *testing.T, a *App) {
 	}
 	trustFormerly(t, a, approvals)
 	h, _ := dirHash(backup)
-	if err := a.installStore().Set("backup", installs.Record{Template: "t", Installed: h}); err != nil {
+	if err := a.formerInstalls().Set("backup", installs.Record{Template: "t", Installed: h}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -227,26 +201,25 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 	}
 	for _, name := range []string{"standup", "backup", "open-meet"} {
 		x, _ := a.InstalledAutomation(name)
-		if why, err := a.Untrusted(x); !why.IsZero() || err != nil {
+		if why, err := a.Untrusted(x.Store(), x.Name()); !why.IsZero() || err != nil {
 			t.Errorf("%s isn't trusted any more: %s %v", name, why, err)
 		}
 	}
 	meetX, _ := a.InstalledAutomation("open-meet")
-	if c, err := a.RunConfig(meetX); err != nil || c.Rate != 3 || !c.Enabled || c.WorkFolder != filepath.Join(data, "hook-data", "open-meet") {
+	if c, err := a.RunConfig(meetX); err != nil || c.Rate != 3 || !a.graph.automation("open-meet").enabled() || c.WorkFolder != filepath.Join(data, "hook-data", "open-meet") {
 		t.Errorf("its settings: %+v %v", c, err)
 	}
 	backupX, _ := a.InstalledAutomation("backup")
-	if on, _ := a.Enabled(backupX); on {
+	if a.graph.automation("backup").enabled() {
 		t.Error("the paused program was turned on")
 	}
 	signInsRead(a)
-	for name, x := range map[string]*automationInstallation{"backup": backupX, "open-meet": meetX} {
+	for name, x := range map[string]*automationDefinition{"backup": backupX, "open-meet": meetX} {
 		if v := viewOf(t, a, x); v.Program == nil || len(v.Program.Secrets) != 1 || !v.Program.Secrets[0].Stored {
 			t.Errorf("%s lost its secret: %+v", name, v.Program)
 		}
 	}
-	f, _ := a.installStore().Load()
-	if h, _ := a.installedHash("backup"); f.Installs["backup"].Installed != h {
+	if h, _ := a.installedHash("backup"); a.graph.installedOwner("backup").installed().template.Load().Installed != h {
 		t.Error("the moved install counts as edited")
 	}
 }
@@ -329,14 +302,13 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := a.change(&forgotten{Name: "standup"}); err != nil {
-		t.Fatal(err)
-	}
+	n := a.graph.automation("standup")
+	n.trusted.Store(nil)
 	told(t, a)
-	if why, err := a.Untrusted(x); why.IsZero() || err != nil {
+	if why, err := a.Untrusted(x.Store(), x.Name()); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
-	if err := a.checkRun(x.Definition, false); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
+	if err := n.mayRun(x, false); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
 		t.Fatalf("ran for real: %v", err)
 	}
 	if exists(a.Layout.Trust()) {
@@ -602,16 +574,13 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	}
 	writeFile(t, filepath.Join(shipped, "events"), formerAppEventsScript)
 	writeFile(t, filepath.Join(mine, "events"), "#!/bin/sh\nexec mine\n")
-	if err := a.installStore().Set(formerAppEvents, installs.Record{Template: formerAppEvents}); err != nil {
+	if err := a.formerInstalls().Set(formerAppEvents, installs.Record{Template: formerAppEvents}); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, a.Layout.StreamState(), `{"version": 1, "streams": {"app-events": {"cursor": "c", "seen": {"n": "2026-12-18T09:00:00Z"}, "error": "unknown command", "errorAt": "2026-12-18T09:00:00Z"}}}`)
 	a = a.asIfEarlier(t)
-	if _, broken, _ := a.Streams(); exists(shipped) || len(broken) != 0 {
-		t.Fatalf("left %v, broken %+v", exists(shipped), broken)
-	}
-	if f, err := a.installStore().Load(); err != nil || len(f.Installs) != 0 {
-		t.Fatalf("its install record: %+v %v", f, err)
+	if o := a.graph.at(Streams, formerAppEvents); exists(shipped) || o != nil {
+		t.Fatalf("left %v, %+v", exists(shipped), o)
 	}
 	if st := a.graph.streamRead(formerAppEvents); exists(a.Layout.StreamState()) || st.Error != "" || st.Cursor != "c" {
 		t.Fatalf("its state: %+v", st)
@@ -746,26 +715,22 @@ func TestTheAppsNotificationsMoveToTheToolUnderTheirIDsAndWaitOnWhatAsked(t *tes
 func TestASeenListInStateJSONMovesToItsStreamsArchiveOnce(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
-	states, err := atomicfile.ReadStates(a.Layout.State())
-	if err != nil {
-		t.Fatal(err)
-	}
+	a.graph.savedAtStop()
 	hour, week := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), time.Now().AddDate(0, 0, -8).UTC().Format(time.RFC3339)
-	var cal map[string]json.RawMessage
-	if err := json.Unmarshal(states["stream:cal"], &cal); err != nil {
+	cal := must(atomicfile.ReadStates(a.Layout.StateOf("stream:cal")))
+	cal["read"] = json.RawMessage(fmt.Sprintf(`{"cursor": "c", "seen": {"a": %q, "old": %q}}`, hour, week))
+	if err := os.RemoveAll(a.Layout.in("state")); err != nil {
 		t.Fatal(err)
 	}
-	cal["read"] = json.RawMessage(fmt.Sprintf(`{"cursor": "c", "seen": {"a": %q, "old": %q}}`, hour, week))
-	states["stream:cal"] = must(json.Marshal(cal))
-	states["stream:gone"] = json.RawMessage(fmt.Sprintf(`{"read": {"seen": {"x": %q}}}`, hour))
-	writeFile(t, a.Layout.State(), string(must(json.Marshal(states))))
+	writeFile(t, a.Layout.State(), string(must(json.Marshal(map[string]any{"stream:cal": cal,
+		"stream:gone": json.RawMessage(fmt.Sprintf(`{"read": {"seen": {"x": %q}}}`, hour))}))))
 	step := slices.IndexFunc(migrations, func(m migration) bool {
 		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(seenInAnArchive).Pointer()
 	})
 	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
 	a = a.reloaded(t)
-	if b, _ := os.ReadFile(a.Layout.State()); bytes.Contains(b, []byte(`"seen"`)) || a.graph.streamRead("cal").Cursor != "c" {
-		t.Fatalf("state.json still holds a seen list, or lost the rest: %s", b)
+	if b, _ := os.ReadFile(a.Layout.StateOf("stream:cal")); bytes.Contains(b, []byte(`"seen"`)) || a.graph.streamRead("cal").Cursor != "c" {
+		t.Fatalf("it still holds a seen list, or lost the rest: %s", b)
 	}
 	for stream, want := range map[string]int{"cal": 1, "gone": 1} {
 		if files, _ := os.ReadDir(a.Layout.Seen(stream)); len(files) != want {
@@ -810,7 +775,7 @@ func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *tes
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r := n.review(); !r.Trusted {
+		if r := reviewOf(n); !r.Trusted {
 			t.Errorf("%s isn't trusted: %s", name, r.Why)
 		}
 		below := map[string]bool{}

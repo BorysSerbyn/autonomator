@@ -1597,8 +1597,9 @@ components:
           type: array
         state:
           description: |-
-            State is where the daemon saves what must outlive a restart: runs, trust,
-            notifications.
+            State is where the daemon saves what must outlive a restart; what it keeps of
+            each automation, stream and app (trust, a pause) is in a file each, in the
+            state folder beside it.
           type: string
         streams:
           type: string
@@ -2340,7 +2341,10 @@ components:
             "event" (one on events).
           type: string
         outcome:
-          description: Outcome and Reason are the run's result.
+          description: |-
+            Outcome and Reason are the run's result. While it's queued, Reason says
+            what it waits for; while it runs, that its file was edited or deleted
+            since it started.
           enum:
             - success
             - failed
@@ -2963,7 +2967,10 @@ components:
             "event" (one on events).
           type: string
         outcome:
-          description: Outcome and Reason are the run's result.
+          description: |-
+            Outcome and Reason are the run's result. While it's queued, Reason says
+            what it waits for; while it runs, that its file was edited or deleted
+            since it started.
           enum:
             - success
             - failed
@@ -3129,7 +3136,10 @@ components:
             "event" (one on events).
           type: string
         outcome:
-          description: Outcome and Reason are the run's result.
+          description: |-
+            Outcome and Reason are the run's result. While it's queued, Reason says
+            what it waits for; while it runs, that its file was edited or deleted
+            since it started.
           enum:
             - success
             - failed

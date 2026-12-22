@@ -30,29 +30,54 @@ import (
 
 var slept = sysenv.Slept
 
-type automationInstallation struct{ automations.Definition }
-
-func (x *automationInstallation) Store() Store               { return Hooks }
-func (x *automationInstallation) Section() string            { return x.Stored.Section }
-func (x *automationInstallation) secretPrefix() string       { return x.Stored.Secret }
-func (x *automationInstallation) secrets() []programs.Secret { return secretsOf(x.Definition) }
-func (x *automationInstallation) needs(a *App) Dependencies  { return dependenciesOf(a, x.Definition) }
-
-func (x *automationInstallation) approval(a *App) (trust.Approval, error) {
-	ap, err := actionApproval(a, x.Definition)
-	ap.Trigger = triggerApproval(x.Definition)
-	return ap, err
+type automationDefinition struct {
+	automations.Definition
+	Partials   map[string]string
+	Config     RunConfig
+	Approval   trust.Approval
+	BadSetting error
 }
 
-func (x *automationInstallation) turnOn(a *App) (TurnOn, error) {
+func (x *automationDefinition) Store() Store               { return Hooks }
+func (x *automationDefinition) Section() string            { return x.Stored.Section }
+func (x *automationDefinition) secretPrefix() string       { return x.Stored.Secret }
+func (x *automationDefinition) secrets() []programs.Secret { return secretsOf(x.Definition) }
+
+func (x *automationDefinition) executables() map[string]string {
+	if x.Program == nil {
+		return nil
+	}
+	return map[string]string{x.Program.Executable: x.Program.Checksum}
+}
+
+func (x *automationDefinition) approved() (trust.Approval, error) {
+	if x.Prompt != nil {
+		return x.Approval, x.BadSetting
+	}
+	return x.Approval, nil
+}
+
+func (x *automationDefinition) turnOn(a *App) (TurnOn, error) {
 	rd, err := a.graph.assess(x.Name())
 	if err != nil {
 		return TurnOn{}, err
 	}
 	if rd.broken() {
-		return TurnOn{}, rd.Err()
+		return TurnOn{}, rd.wrong.Err()
 	}
 	return turnOnOf(a, x.Definition, rd), nil
+}
+
+func (a *App) settled(def *automationDefinition) *automationDefinition {
+	now := *def
+	now.Config, now.BadSetting = a.runConfig(def.Definition)
+	if now.Prompt != nil {
+		now.Approval = promptApproval(*now.Prompt, now.Config.LLM)
+	} else {
+		now.Approval = programApproval(now.Definition)
+	}
+	now.Approval.Trigger = triggerApproval(now.Definition)
+	return &now
 }
 
 func calledOf(d automations.Definition) string {
@@ -94,13 +119,6 @@ func dependenciesOf(a *App, d automations.Definition) Dependencies {
 	return append(actionDependencies(d), triggerDependencies(a, d)...)
 }
 
-func actionApproval(a *App, d automations.Definition) (trust.Approval, error) {
-	if d.Prompt != nil {
-		return promptApproval(a, d)
-	}
-	return programApproval(a, d)
-}
-
 func fileProblems(a *App, d automations.Definition, c RunConfig) []problem.Problem {
 	var own []problem.Problem
 	if d.Prompt != nil {
@@ -133,25 +151,24 @@ func (a *App) ShownHook(name string) (HookFacts, error) {
 }
 
 func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
-	d, rd, err := g.readAndAssessed(q.Name)
+	rd, err := g.readAndAssessed(q.Name)
 	if err != nil {
 		return HookFacts{}, err
 	}
 	now := time.Now()
-	v := viewWarned(g.app, d, rd, now)
+	v := viewWarned(g.app, rd, now)
 	if q.Shown {
-		v.PingURL, v.Source, v.GapList = g.app.pingURL(rd.node), d.Source(), rd.node.openGaps(now)
+		v.PingURL, v.Source, v.GapList = g.app.pingURL(rd.node), rd.def.Source(), rd.node.openGaps(now)
 	}
 	return v, nil
 }
 
-func (g *graph) readAndAssessed(name string) (automations.Definition, readiness, error) {
-	d, err := g.app.readAutomation(name)
-	if err != nil {
-		return d, readiness{}, err
+func (g *graph) readAndAssessed(name string) (readiness, error) {
+	if n := g.automation(name); n != nil && n.shown() != nil {
+		return n.assess(), nil
 	}
-	rd, err := g.assess(name)
-	return d, rd, err
+	_, err := g.app.readAutomation(name)
+	return readiness{}, err
 }
 
 type hooksListed struct{}
@@ -161,21 +178,28 @@ func (a *App) ListHooks() (Listed[HookFacts], error) {
 }
 
 func (*hooksListed) answer(_ context.Context, g *graph) (any, error) {
-	now := time.Now()
-	return listedIn(g, Hooks, func(n *automation, x Installation) HookFacts {
-		return viewWarned(g.app, x.(*automationInstallation).Definition, n.assess(), now)
-	})
+	now, out := time.Now(), Listed[HookFacts]{Rows: []HookFacts{}}
+	for _, n := range installed[*automation](g) {
+		if rd := n.assess(); rd.def != nil {
+			out.Rows = append(out.Rows, viewWarned(g.app, rd, now))
+		} else {
+			out.Broken = append(out.Broken, notLoaded(n)...)
+		}
+	}
+	return out, nil
 }
 
-func viewWarned(a *App, d automations.Definition, rd readiness, now time.Time) HookFacts {
-	v := view(a, d, rd, now)
+func viewWarned(a *App, rd readiness, now time.Time) HookFacts {
+	v := view(a, rd, now)
 	if rd.broken() {
-		v.Warnings = append(v.Warnings, rd.def.broken.What.String())
+		v.Warnings = append(v.Warnings, rd.wrong.What.String())
 	}
 	return v
 }
 
-func view(a *App, d automations.Definition, rd readiness, now time.Time) HookFacts {
+func view(a *App, rd readiness, now time.Time) HookFacts {
+	def := rd.def
+	d := def.Definition
 	v := HookFacts{Entry: rd.entry(now), Node: rd.tree.Describe(rd.node), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
 	v.Dependencies, v.Trusted, v.Unmet = a.dependencyRows(needsBelow(rd.node), rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(rd.tree.Unmet(rd.node.Below()))
 	c := rd.Config
@@ -185,7 +209,7 @@ func view(a *App, d automations.Definition, rd readiness, now time.Time) HookFac
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
 	}
 	if d.Prompt != nil {
-		describePrompt(a, d, &v)
+		describePrompt(a, def, &v)
 	} else {
 		v.Program = programView(a, d.Stored.Secret, d.Name(), *d.Program)
 	}
@@ -197,7 +221,13 @@ func view(a *App, d automations.Definition, rd readiness, now time.Time) HookFac
 func actions(d automations.Definition, v HookFacts, rd readiness, turnOn bool) Offers {
 	name, tree := v.Name, Hooks.Name()
 	var as Offers
-	selfTrusted := !rd.broken() && rd.node.review().Trusted
+	if rd.node.gone() {
+		as.add("stop", "", name)
+		as.add("logs", tree, name)
+		as.add("report", tree, name)
+		return as
+	}
+	selfTrusted := !rd.broken() && rd.node.reviewOf(rd.def).Trusted
 	offerRuns(&as, d, selfTrusted, selfTrusted || !rd.broken() && !rd.Config.DryRunsNeedTrust)
 	going := v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued
 	if going {
@@ -225,14 +255,6 @@ func actions(d automations.Definition, v HookFacts, rd readiness, turnOn bool) O
 	return as
 }
 
-func (a *App) LeftBehind(name string) []string {
-	d, err := a.readAutomation(name)
-	if err != nil {
-		return nil
-	}
-	return a.leftBehind(d)
-}
-
 func (a *App) leftBehind(d automations.Definition) []string {
 	now, was := automations.Scheduled, automations.OnEvents
 	if d.Stored.Section != now.Section {
@@ -240,7 +262,7 @@ func (a *App) leftBehind(d automations.Definition) []string {
 	}
 	var left []string
 	prefix := was.Section + "." + d.Name() + "."
-	if keys, _ := (settings.Store{Path: a.Layout.Config()}).RawKeys(); slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, prefix) }) {
+	if keys, _ := a.settingsWith(nil).RawKeys(); slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, prefix) }) {
 		left = append(left, prefix+"*")
 	}
 	if data := filepath.Join(a.Layout.Data(), was.Data, d.Name()); pathExists(data) {
@@ -267,19 +289,17 @@ func (a *App) needsTurnOn(d automations.Definition, rd readiness) bool {
 }
 
 type runContext struct {
-	occ          occurrence.Actual
-	started      time.Time
-	dryRun       bool
-	extra        string
-	log          io.Writer
-	cfg          RunConfig
-	events       []occurrence.Observed
-	d            automations.Definition
-	id           string
-	note         func(backend, sessionID string) error
-	produced     func(*RunResult) error
-	submit       func(Changes) error
-	trustCommand said.Text
+	occ      occurrence.Actual
+	started  time.Time
+	dryRun   bool
+	extra    string
+	log      io.Writer
+	events   []occurrence.Observed
+	def      *automationDefinition
+	id       string
+	note     func(backend, sessionID string) error
+	produced func(*RunResult) error
+	submit   func(Changes) error
 }
 
 type givesItsRun interface {
@@ -292,13 +312,13 @@ func carryOut(ctx context.Context, a *App, d dispatch.Due, submit func(Changes) 
 		return fmt.Errorf("%s runs only when the daemon lets it through", d.Hook())
 	}
 	rc := r.context(submit)
-	evs, err := eventsOf(rc.d, rc.occ)
+	evs, err := eventsOf(rc.def.Definition, rc.occ)
 	if err != nil {
 		return err
 	}
 	rc.events = evs
 	run := runProgram
-	if rc.d.Prompt != nil {
+	if rc.def.Prompt != nil {
 		run = runPrompt
 	}
 	res, err := run(ctx, a, rc)
@@ -317,19 +337,19 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) CheckListening(name string) error {
-	if d, err := a.readAutomation(name); err == nil && d.On != nil {
-		return a.CheckOn(*d.On)
+func (n *automation) checkListening() error {
+	if def := n.definition.Load(); def != nil && def.On != nil {
+		return n.g.app.CheckOn(*def.On)
 	}
 	return nil
 }
 
-func (a *App) readAutomation(name string) (automations.Definition, error) {
+func (a *App) readAutomation(name string) (*automationDefinition, error) {
 	x, err := a.find(Hooks, name)
 	if err != nil {
-		return automations.Definition{}, err
+		return nil, err
 	}
-	return x.(*automationInstallation).Definition, nil
+	return x.(*automationDefinition), nil
 }
 
 func (a *App) labeledOn(t *trust.Trigger) *automations.On {
@@ -363,51 +383,49 @@ func ErrFromAFile() error {
 	return said.Errorf("a program is added from its file's path (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
 }
 
-func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace bool) (path string, warning said.Text, err error) {
+func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace bool) (Defined, error) {
 	if replace {
-		if d, err := a.readAutomation(name); err == nil && d.Prompt == nil {
-			return "", warning, said.Errorf("%s is a program: it's changed from its file's path (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
+		if v, err := a.HookView(name); err == nil && v.Program != nil {
+			return Defined{}, said.Errorf("%s is a program: it's changed from its file's path (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
 		}
 	}
 	parsed, err := automations.Parse(name, file, source)
 	if err != nil {
-		return "", warning, err
+		return Defined{}, err
 	}
 	if parsed.Prompt == nil {
-		return "", warning, ErrFromAFile()
+		return Defined{}, ErrFromAFile()
 	}
-	d, err := a.define(ctx, Hooks, name, name+prompts.Ext, source, replace)
-	return d.Path, d.Warning, err
+	return a.define(ctx, Hooks, name, name+prompts.Ext, source, replace)
 }
 
-func (a *App) Add(ctx context.Context, name, from string, replace bool) (path string, warning said.Text, err error) {
-	d, err := a.define(ctx, Hooks, name, from, "", replace)
-	return d.Path, d.Warning, err
+func (a *App) Add(ctx context.Context, s Store, name, from string, replace bool) (Defined, error) {
+	return a.define(ctx, s, name, from, "", replace)
 }
 
-func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (path string, warning said.Text, err error) {
+func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (warning said.Text, err error) {
 	name := parsed.Name()
 	if p := parsed.Prompt; p != nil {
 		if p := a.NoModel(); p != nil {
-			return "", warning, p.Err()
+			return warning, p.Err()
 		}
 		if warning, err = a.checkTools(ctx, parsed); err != nil {
-			return "", warning, err
+			return warning, err
 		}
 	}
 	if parsed.On != nil {
 		if err := a.CheckOn(*parsed.On); err != nil {
-			return "", warning, err
+			return warning, err
 		}
 	}
 	if p := parsed.Program; p != nil {
 		if err := a.secretNameFree(Hooks, name, p.Secrets); err != nil {
-			return "", warning, err
+			return warning, err
 		}
 	}
-	moved := replace && a.SectionOf(name) != parsed.Stored.Section
-	path, err = a.written(&automationInstallation{parsed}, staged, replace, !replace || moved)
-	return path, warning, err
+	was, _ := a.readAutomation(name)
+	moved := was != nil && was.Section() != parsed.Stored.Section
+	return warning, a.written(&automationDefinition{Definition: parsed}, staged, replace, !replace || moved)
 }
 
 func declaredText(es streams.Events) string {

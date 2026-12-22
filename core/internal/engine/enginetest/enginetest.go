@@ -33,6 +33,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	approvals "github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -57,7 +58,7 @@ func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
 		t.Fatal(err)
 	}
 	if a, err := engine.Load(cfg, Secrets); err == nil {
-		told(t, a)
+		FilesChanged(t, a)
 	}
 }
 
@@ -177,31 +178,26 @@ func SaveNotification(t testing.TB, a *engine.App, n notifications.Notification,
 			n, err = told.Append(notifications.New(n, at))
 		}
 		if err == nil && n.Acknowledge {
-			err = waitsOn(a.Layout.State(), n.Hook, n.ID)
+			err = waitsOn(a.Layout.StateOf("automation:"+n.Hook), n.ID)
 		}
 		return err
 	})
 	return n
 }
 
-func waitsOn(path, hook, id string) error {
-	states, err := atomicfile.ReadStates(path)
+func waitsOn(path, id string) error {
+	entry, err := atomicfile.ReadStates(path)
 	if err != nil {
 		return err
 	}
-	key := "automation:" + hook
-	entry := map[string]any{}
-	if raw := states[key]; len(raw) > 0 {
-		if err := json.Unmarshal(raw, &entry); err != nil {
-			return err
-		}
-	}
-	waiting, _ := entry["waiting"].([]any)
-	entry["waiting"] = append(waiting, id)
-	if states[key], err = json.Marshal(entry); err != nil {
+	waiting, err := atomicfile.Load[[]string](entry, "waiting")
+	if err != nil {
 		return err
 	}
-	return atomicfile.WriteJSON(path, states)
+	if entry["waiting"], err = json.Marshal(append(waiting, id)); err != nil {
+		return err
+	}
+	return atomicfile.WriteJSON(path, entry)
 }
 
 func SaveGap(t testing.TB, a *engine.App, name string, at time.Time) {
@@ -322,7 +318,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	w := written(t, a.Layout.Streams(), name, path, streams.Parse, streams.Stage, streams.Write)
 	w.File = w.At(filepath.Join(a.Layout.Streams(), name, streams.File))
 	w.Executable = filepath.Join(a.Layout.Streams(), name, filepath.Base(w.Executable))
-	told(t, a)
+	FilesChanged(t, a)
 	if trusted {
 		trust(t, a, engine.Streams, name)
 	}
@@ -347,11 +343,11 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) automations.Definition {
 	t.Helper()
 	written(t, a.Layout.Automations(), name, path, automations.Parse, automations.Stage, automations.Write)
-	told(t, a)
+	FilesChanged(t, a)
 	if trusted {
 		trust(t, a, engine.Hooks, name)
 	}
-	h, err := automations.Read(automations.OnDisk, a.Layout.Automations(), name)
+	h, err := automations.ReadIn(a.Layout.Automations(), name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,9 +356,10 @@ func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) autom
 
 func trust(t *testing.T, a *engine.App, s engine.Store, name string) {
 	t.Helper()
-	x, err := a.Installation(s, name)
+	r, err := a.ReviewTrust(s, name)
 	if err == nil {
-		err = a.Trust(x)
+		r.Approvals = map[string]approvals.Approval{name: r.Approval}
+		_, err = a.ApplyTrust(s, name, r, false)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -402,7 +399,7 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 		t.Fatal(err)
 	}
 	written(t, a.Layout.Automations(), name, path, automations.Parse, automations.Stage, automations.Write)
-	told(t, a)
+	FilesChanged(t, a)
 }
 
 func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
@@ -416,12 +413,12 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 		t.Fatal(err)
 	}
 	written(t, a.Layout.Streams(), name, path, streams.Parse, streams.Stage, streams.Write)
-	told(t, a)
+	FilesChanged(t, a)
 }
 
-func told(t *testing.T, a *engine.App) {
+func FilesChanged(t testing.TB, a *engine.App) {
 	t.Helper()
-	if err := a.Changed(); err != nil {
+	if _, err := a.Status(context.Background(), engine.StatusQuery{Check: true}); err != nil {
 		t.Fatal(err)
 	}
 }

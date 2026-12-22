@@ -18,7 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/files"
+	"github.com/BorysSerbyn/autonomator/core/internal/names"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -75,11 +75,10 @@ var migrations = []migration{
 	openRedsOnTheReporter,
 	seenInAnArchive,
 	notifyTheAppsOwn,
+	stateFiles,
 }
 
 func retired(*App, secrets.Store) error { return nil }
-
-func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s, nil) }
 
 var attempted sync.Map
 
@@ -124,7 +123,7 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 	if err := l.migratedByNewer(); err != nil {
 		return err
 	}
-	a := &App{Layout: l, files: files.New(), graph: state}
+	a := &App{Layout: l, graph: state}
 	left := map[int][]string{}
 	run := func(i int) error {
 		err := migrations[i](a, s)
@@ -251,26 +250,76 @@ func migratedUpTo(l Layout) int {
 }
 
 func (a *App) keepingUnedited(change func() error) error {
-	f, err := a.installStore().Load()
+	recs, err := a.formerRecords()
 	if err != nil {
 		return err
 	}
 	unedited := map[string]installs.Record{}
-	for name, rec := range f.Installs {
+	for name, rec := range recs {
 		if h, err := a.hashAnywhere(name); err == nil && h == rec.Installed {
 			unedited[name] = rec
 		}
 	}
 	changed := change()
-	return errors.Join(changed, a.installStore().Change(func(f *installs.File) error {
-		for name, rec := range unedited {
-			if h, err := a.hashAnywhere(name); err == nil {
-				rec.Installed = h
-				f.Installs[name] = rec
+	for name, rec := range unedited {
+		if h, err := a.hashAnywhere(name); err == nil {
+			rec.Installed = h
+			unedited[name] = rec
+		}
+	}
+	return errors.Join(changed, a.keepFormerRecords(unedited))
+}
+
+func (a *App) formerRecords() (map[string]installs.Record, error) {
+	f, err := a.formerInstalls().Load()
+	if err != nil {
+		return nil, err
+	}
+	if a.graph != nil {
+		for _, o := range allKept[UserDefined](a.graph) {
+			if rec := o.installed().template.Load(); rec != nil {
+				f.Installs[o.Name()] = *rec
+			}
+		}
+	}
+	return f.Installs, nil
+}
+
+func (a *App) keepFormerRecords(recs map[string]installs.Record) error {
+	if a.graph != nil {
+		for name, rec := range recs {
+			if o := a.graph.installedOwner(name); o != nil {
+				o.installed().template.Store(&rec)
 			}
 		}
 		return nil
-	}))
+	}
+	if len(recs) == 0 {
+		return nil
+	}
+	return a.formerInstalls().Change(func(f *installs.File) error {
+		maps.Copy(f.Installs, recs)
+		return nil
+	})
+}
+
+func (a *App) savedSays(what string) bool {
+	if g := a.graph; g != nil {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		for _, raw := range slices.Concat(slices.Collect(maps.Values(g.saved)), slices.Collect(maps.Values(g.things))) {
+			if bytes.Contains(raw, []byte(what)) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, raw := range a.Layout.onDisk() {
+		if bytes.Contains(raw, []byte(what)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *App) rewrite(name, path string, raw, to []byte, edit func(*trust.Approval)) error {
@@ -442,10 +491,64 @@ func editKey(text, key string, edit func(value string) string) string {
 }
 
 func (g *graph) reload() error {
-	g.app.files.DropAll()
-	err := g.loop.apply(&holding{})
+	err := g.loop.apply(g.app.Layout.readFor(takenIn{All: true}))
 	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
 	return err
+}
+
+func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	in := g.saved
+	if g.app.Layout.isAThing(key) {
+		in = g.things
+	}
+	raw := in[key]
+	sv, kept := g.kept[key].(saver)
+	if kept {
+		var err error
+		if raw, err = json.Marshal(sv.saved()); err != nil {
+			return err
+		}
+	}
+	raw, err := change(raw)
+	if err != nil {
+		return err
+	}
+	in[key] = raw
+	if kept {
+		return sv.restore(in, key)
+	}
+	return nil
+}
+
+func (l Layout) isAThing(key string) bool {
+	for _, s := range stores {
+		if name, ok := strings.CutPrefix(key, s.key("")); ok {
+			if _, own := builtIn(name); own && s == Streams && l.storeHaving(name) != Streams {
+				return false
+			}
+			return names.Valid(name)
+		}
+	}
+	return false
+}
+
+func (l Layout) storeHaving(name string) Store {
+	for _, s := range stores {
+		if names, _ := s.names(l); slices.Contains(names, name) {
+			return s
+		}
+	}
+	return nil
+}
+
+func (l Layout) hashOnDisk(name string) (string, error) {
+	s := l.storeHaving(name)
+	if s == nil {
+		return "", fmt.Errorf("nothing named %q is installed", name)
+	}
+	return contentsAt(s.file(l, name))
 }

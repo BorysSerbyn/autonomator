@@ -47,7 +47,7 @@ func judgingOnChange(t *testing.T, a *App) {
 			}
 		}
 		return ran
-	}, func(context.Context) error { return a.graph.reload() }, (&daemon{live: a.graph}).act)
+	}, func(context.Context) error { return nil }, (&daemon{live: a.graph}).act)
 }
 
 func signInsRead(a *App) {
@@ -59,12 +59,12 @@ func signInsRead(a *App) {
 	}
 }
 
-func viewOf(t testing.TB, a *App, x *automationInstallation) HookFacts {
+func viewOf(t testing.TB, a *App, x *automationDefinition) HookFacts {
 	t.Helper()
 	return ok(a.HookView(x.Name()))(t)
 }
 
-func reviewOf(t testing.TB, a *App, x *automationInstallation, r *TrustReview) HookFacts {
+func reviewed(t testing.TB, a *App, x *automationDefinition, r *TrustReview) HookFacts {
 	t.Helper()
 	return ok(a.ReviewView(x.Name(), r))(t)
 }

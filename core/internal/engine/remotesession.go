@@ -11,35 +11,52 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func (g *graph) holdRemotes(d definitions) {
-	otherApps := g.app.remoteOtherApps()
-	for name, def := range d.remotes {
-		n := newRemoteNode(name)
-		n.stream = ownStream("follow "+name, func(ctx context.Context, _ string, w io.Writer) error {
-			return remote.Follow(ctx, w, RemoteTransport(n.def(), true), otherApps)
-		})
-		n.stream.Key = strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00")
-		reach := g.sensor(reachingPrefix+name, onStream(n.stream.Stream.Name), func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
+type remotesSection struct{}
+
+func (remotesSection) take(g *graph, c *configRead) (did []statustree.Node) {
+	for name := range c.remotes {
+		keep(g, newRemoteNode(name))
+	}
+	for _, n := range allKept[*remoteNode](g) {
+		if was, is := n.definition.Load(), c.remotes[n.name]; !same(was, is) {
+			n.definition.Store(is)
+			n.change(func(st *remoteState) { *st = *n.unheard() })
+			did = append(did, n)
+		}
+	}
+	return did
+}
+
+func (n *remoteNode) follow() streams.Run {
+	def, otherApps := n.def(), n.g.app.Settings().Bool(OtherAppsSetting)
+	r := ownStream("follow "+n.name, func(ctx context.Context, _ string, w io.Writer) error {
+		return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
+	})
+	r.Key = strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00")
+	return r
+}
+
+func (g *graph) holdRemotes() {
+	for _, n := range allKept[*remoteNode](g) {
+		if !n.present() {
+			continue
+		}
+		g.hold(g.sensor(reachingPrefix+n.name, onStream(n.follow().Stream.Name), func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
 			var heard []Mutation
 			for _, ev := range d.Occurrence.Observed() {
 				var h remote.Heard
 				if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &h) == nil {
-					heard = append(heard, &remoteHeard{Name: name, Heard: h, At: ev.At})
+					heard = append(heard, &remoteHeard{Name: n.name, Heard: h, At: ev.At})
 				}
 			}
 			return heard, nil
-		})
-		if kept, ok := known(g, n); ok && kept.stream.Key != n.stream.Key {
-			g.mu.Lock()
-			g.drop(n.Key())
-			g.mu.Unlock()
-		}
-		g.hold(n)
-		g.hold(reach)
+		}))
 	}
 }
 

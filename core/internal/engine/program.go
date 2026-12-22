@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -18,42 +17,31 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-func programApproval(a *App, d automations.Definition) (trust.Approval, error) {
-	sum, err := a.files.Sum(d.Program.Executable)
-	if err != nil {
-		return trust.Approval{}, fmt.Errorf("its executable can't be read: %w", err)
-	}
-	tp := &trust.Program{Executable: sum, Description: programs.ChecksumText(d.Source()), Writes: d.Program.Writes}
+func programApproval(d automations.Definition) trust.Approval {
+	tp := &trust.Program{Executable: d.Program.Checksum, Description: programs.ChecksumText(d.Source()), Writes: d.Program.Writes}
 	for _, s := range d.Program.Secrets {
 		tp.Secrets = append(tp.Secrets, s.Name)
 	}
-	return trust.Approval{Program: tp}, nil
+	return trust.Approval{Program: tp}
 }
 
 func runProgram(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	p := *rc.d.Program
+	def, folder := rc.def, rc.def.Config.WorkFolder
+	p := *def.Program
 	res := &RunResult{}
-	rec := a.graph.trustRecord(rc.d.Name())
-	sum, err := programs.Checksum(p.Executable)
-	if err != nil {
-		return res, fmt.Errorf("its executable can't be read: %w", err)
-	}
-	if rec == nil || rec.Program == nil || rec.Program.Executable != sum {
-		return res, said.Errorf("its executable isn't the one you trusted: review it with `%s`", rc.trustCommand)
-	}
 	vars := map[string]string{
 		programs.TriggerEnv: rc.occ.Stored(),
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
-	if err := a.secretEnv(rc.d.Stored.Secret, rc.d.Name(), p.Secrets, vars); err != nil {
+	if err := a.secretEnv(def.Stored.Secret, def.Name(), p.Secrets, vars); err != nil {
 		return res, err
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return res, err
 	}
-	if err := os.MkdirAll(rc.cfg.WorkFolder, 0o700); err != nil {
+	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return res, err
 	}
 	args := slices.Clone(p.Args)
@@ -62,7 +50,7 @@ func runProgram(ctx context.Context, a *App, rc runContext) (*RunResult, error) 
 	}
 	args = append(args, programs.SplitArgs(rc.extra)...)
 	inv := programs.Invocation{
-		Executable: p.Executable, Args: args, Dir: rc.cfg.WorkFolder,
+		Executable: p.Executable, Checksum: p.Checksum, Args: args, Dir: folder,
 		Env: programs.Environment(home, a.Layout.Config(), vars), Log: rc.log, StopGrace: p.StopGrace,
 	}
 	if len(rc.events) > 0 {
@@ -79,7 +67,7 @@ func runProgram(ctx context.Context, a *App, rc runContext) (*RunResult, error) 
 		out, err = programs.Exec(ctx, inv)
 	}
 	if out != nil {
-		out.DryRun, out.Checksum = rc.dryRun, sum
+		out.DryRun, out.Checksum = rc.dryRun, p.Checksum
 		out.Notified, out.NotifyProblems = notifyFrom(rc, out.NotifyLines)
 		res.Program, res.Note = out, out.Summary
 		res.Line = fmt.Sprintf("exit %d", out.ExitCode)
@@ -87,7 +75,7 @@ func runProgram(ctx context.Context, a *App, rc runContext) (*RunResult, error) 
 			res.Line += " · " + out.Summary
 		}
 	}
-	return res, err
+	return res, notTrusted(err, def)
 }
 
 func notifyFrom(rc runContext, lines []string) (notified, problems []string) {
