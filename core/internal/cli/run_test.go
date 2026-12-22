@@ -58,7 +58,7 @@ func TestSetupIsTheSetupProblems(t *testing.T) {
 	mustCLI(t, cfg, "settings", "set", "routines.old.timeout", "1h")
 	raw, _ := os.ReadFile(cfg)
 	_ = os.WriteFile(cfg, []byte(strings.Replace(string(raw), "1h", "bogus", 1)), 0o600)
-	must(t, a.Changed())
+	enginetest.FilesChanged(t, a)
 	if p := setupAbout(t, cfg, "old"); p != nil {
 		t.Errorf("a broken routine is setup: %+v", p)
 	}
@@ -85,7 +85,7 @@ func TestAnAutomationGoingIsntDeleted(t *testing.T) {
 	mustCLI(t, cfg, "stop", "r")
 	mustCLI(t, cfg, "automations", "delete", "r")
 	enginetest.WritePrompt(t, a.Layout.Automations(), "r", "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n")
-	must(t, a.Changed())
+	enginetest.FilesChanged(t, a)
 	if run := enginetest.LastRun(a, "r"); run == nil || run.FinishedAt == nil {
 		t.Fatalf("made again, it shows a run that never ends: %+v", run)
 	}

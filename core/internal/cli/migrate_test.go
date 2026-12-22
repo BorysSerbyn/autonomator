@@ -239,7 +239,7 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 	for path, text := range newer {
 		must(t, os.WriteFile(path, []byte(text), 0o600))
 	}
-	_ = ok(loadTest(cfg))(t).Changed()
+	enginetest.FilesChanged(t, ok(loadTest(cfg))(t))
 	select {
 	case err := <-running:
 		if err == nil {

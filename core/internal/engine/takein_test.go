@@ -175,3 +175,27 @@ func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
 		t.Fatalf("its run's end: %+v", runs)
 	}
 }
+
+func TestAskingForAThingJustEditedTakesTheEdit(t *testing.T) {
+	a := testApp(t)
+	said := filepath.Join(t.TempDir(), "said")
+	trustedProgram(t, a, "backup", "", "echo old >> '"+said+"'\n")
+	startDaemon(t, a, "backup")
+
+	swapExecutable(t, a, "backup", "echo new >> '"+said+"'\n")
+	if err := <-byDaemon(a, "backup", false); err == nil || !strings.Contains(err.Error(), "changed since you trusted it") {
+		t.Fatalf("a run asked for right after an edit: %v", err)
+	}
+	swapExecutable(t, a, "backup", "echo newer >> '"+said+"'\n")
+	r, err := a.ReviewTrust(Hooks, "backup")
+	if err != nil || r.Trusted {
+		t.Fatalf("reviewed %+v: %v", r, err)
+	}
+	if _, err := a.ApplyTrust(Hooks, "backup", r, false); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, byDaemon(a, "backup", false))
+	if out, _ := os.ReadFile(said); string(out) != "newer\n" {
+		t.Fatalf("it ran %q", out)
+	}
+}

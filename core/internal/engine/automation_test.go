@@ -113,9 +113,7 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Changed(); err != nil {
-		t.Fatal(err)
-	}
+	enginetest.FilesChanged(t, a)
 	if all := problemsOf(t, a, "open-meet"); len(all) != 1 || all[0].Text != "the stream cal is paused" ||
 		all[0].Fix != "autono streams resume cal" {
 		t.Fatalf("a paused stream: %+v", all)

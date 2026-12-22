@@ -138,16 +138,8 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 }
 
 func (d *daemon) changed(ctx context.Context) error {
-	g := d.live
-	read := d.pl.runNowAndWait(ctx, g.hook(takingFilesIn))
 	d.readLocally(ctx)
 	d.pl.wake.poke()
-	if p := g.config().problem(); p != nil {
-		return p.Err()
-	}
-	if read != nil {
-		return read
-	}
 	return d.judging.judge()
 }
 

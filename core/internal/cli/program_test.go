@@ -54,7 +54,7 @@ func TestProgramCommands(t *testing.T) {
 	key := engine.SecretKey("program", "backup", "api-token")
 	must(t, enginetest.Secrets.Set(key, "tok"))
 	t.Cleanup(func() { _ = enginetest.Secrets.Delete(key) })
-	must(t, a.Changed())
+	enginetest.FilesChanged(t, a)
 	if ran := cliJSON[RunOutput](t, cfg, "run", "backup", "--dry-run"); ran.Program == nil || !strings.Contains(ran.Program.Output, "args: [--dry-run]\n") {
 		t.Fatalf("%+v", ran)
 	}
