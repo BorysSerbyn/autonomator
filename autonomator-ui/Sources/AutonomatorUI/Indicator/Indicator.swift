@@ -98,7 +98,7 @@ final class Indicator: NSObject, NSMenuDelegate {
         addRows(listed, to: submenu, action: #selector(automationChosen(_:)), all: #selector(automationsChosen)) {
             [weak self] in self?.open($0)
         }
-        return item(submenu)
+        return item(submenu, action: #selector(automationsChosen))
     }
 
     @objc private func automationsChosen() { openAutomations() }
@@ -138,9 +138,10 @@ final class Indicator: NSObject, NSMenuDelegate {
         menu.addItem(more)
     }
 
-    private func item(_ submenu: NSMenu) -> NSMenuItem {
-        let item = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
+    private func item(_ submenu: NSMenu, action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: submenu.title, action: action, keyEquivalent: "")
         item.submenu = submenu
+        item.target = self
         return item
     }
 
