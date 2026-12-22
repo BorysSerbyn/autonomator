@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -109,16 +108,14 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	if all := problemsOf(t, a, "open-meet"); len(all) != 0 {
 		t.Fatalf("still a problem: %+v", all)
 	}
-	st := settings.Store{Path: a.Layout.Config(), Extra: settings.StreamSettings("streams.cal.")}
-	if _, err := st.Set("streams.cal.enabled", "false"); err != nil {
+	if _, err := a.SetEnabled(engine.Streams, "cal", false); err != nil {
 		t.Fatal(err)
 	}
-	enginetest.FilesChanged(t, a)
 	if all := problemsOf(t, a, "open-meet"); len(all) != 1 || all[0].Text != "the stream cal is paused" ||
 		all[0].Fix != "autono streams resume cal" {
 		t.Fatalf("a paused stream: %+v", all)
 	}
-	if _, err := st.Set("streams.cal.enabled", "true"); err != nil {
+	if _, err := a.SetEnabled(engine.Streams, "cal", true); err != nil {
 		t.Fatal(err)
 	}
 

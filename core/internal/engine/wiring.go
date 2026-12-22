@@ -18,7 +18,7 @@ func init() {
 	toolsByDaemon = askTools
 	theAppsOwnTools = ownTools{notifyMe}
 	alwaysHeld = []func(g *graph){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdRemotes, (*graph).holdReporters, (*graph).holdComponents}
-	forgetters = []forgetter{stoppedFirst, forgetDependents, forgetInstall, forgetSettings, forgetSecrets, forgetOwn}
+	forgetters = []forgetter{stoppedFirst, forgetDependents, forgetSettings, forgetSecrets, forgetOwn}
 	sections = []section{pluginsSection{}, remotesSection{}}
 	keychainHolds = []func(g *graph) []keptSecret{pingsToKeep}
 }

@@ -160,9 +160,8 @@ func TestWhatWaitsIsShownWhilePaused(t *testing.T) {
 	if _, err := a.SetEnabled(paused.Store(), paused.Name(), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.change(&pausedPastRate{Name: "standup", Why: said.T("too many runs")}); err != nil {
-		t.Fatal(err)
-	}
+	why := said.T("too many runs")
+	a.graph.automation("standup").paused.Store(&pause{PastRate: &why})
 	for _, hook := range []string{"scout", "standup"} {
 		if _, err := notifyAt(a, runNotice(hook, hook+"/1", hook, true), time.Now()); err != nil {
 			t.Fatal(err)

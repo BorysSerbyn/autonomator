@@ -99,10 +99,11 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 }
 
 func (a *App) loadSaved() *graph {
-	if err := a.Layout.migrateOnce(a.Plugins.Secrets, nil); err != nil {
-		logf("migrating what an earlier version left: %v", err)
+	unconverted := a.Layout.migrateOnce(a.Plugins.Secrets, nil)
+	if unconverted != nil {
+		logf("migrating what an earlier version left: %v", unconverted)
 	}
-	return a.hold(newGraph()).readSaved(a)
+	return a.hold(newGraph()).readSaved(a, unconverted)
 }
 
 func (a *App) hold(g *graph) *graph {
@@ -174,7 +175,7 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 }
 
 func (a *App) recordInterrupted() {
-	for _, n := range installed[*automation](a.graph) {
+	for _, n := range allKept[*automation](a.graph) {
 		for _, e := range n.hook.runs.Kept() {
 			run, now := e.Run, time.Now()
 			if run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {

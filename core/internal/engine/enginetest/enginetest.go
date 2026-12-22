@@ -178,31 +178,26 @@ func SaveNotification(t testing.TB, a *engine.App, n notifications.Notification,
 			n, err = told.Append(notifications.New(n, at))
 		}
 		if err == nil && n.Acknowledge {
-			err = waitsOn(a.Layout.State(), n.Hook, n.ID)
+			err = waitsOn(a.Layout.StateOf("automation:"+n.Hook), n.ID)
 		}
 		return err
 	})
 	return n
 }
 
-func waitsOn(path, hook, id string) error {
-	states, err := atomicfile.ReadStates(path)
+func waitsOn(path, id string) error {
+	entry, err := atomicfile.ReadStates(path)
 	if err != nil {
 		return err
 	}
-	key := "automation:" + hook
-	entry := map[string]any{}
-	if raw := states[key]; len(raw) > 0 {
-		if err := json.Unmarshal(raw, &entry); err != nil {
-			return err
-		}
-	}
-	waiting, _ := entry["waiting"].([]any)
-	entry["waiting"] = append(waiting, id)
-	if states[key], err = json.Marshal(entry); err != nil {
+	waiting, err := atomicfile.Load[[]string](entry, "waiting")
+	if err != nil {
 		return err
 	}
-	return atomicfile.WriteJSON(path, states)
+	if entry["waiting"], err = json.Marshal(append(waiting, id)); err != nil {
+		return err
+	}
+	return atomicfile.WriteJSON(path, entry)
 }
 
 func SaveGap(t testing.TB, a *engine.App, name string, at time.Time) {

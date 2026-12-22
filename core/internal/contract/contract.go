@@ -398,7 +398,7 @@ func settingsSchema() ([]byte, error) {
 	for _, part := range []struct {
 		when   string
 		fields []settings.Field
-	}{{"", settings.EnabledFields}, {"schedule", settings.ScheduleFields}, {"events", settings.EventFields}, {"", settings.RunFields}, {"prompt", settings.PromptFields}} {
+	}{{"schedule", settings.ScheduleFields}, {"events", settings.EventFields}, {"", settings.RunFields}, {"prompt", settings.PromptFields}} {
 		for _, f := range part.fields {
 			key := `^` + edge.ClockNouns + `\.[a-z0-9][a-z0-9-]*\.` + f.Name + `$`
 			if had, ok := patterns[key].(map[string]any); ok {

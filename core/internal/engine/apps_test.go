@@ -101,13 +101,12 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	set("routines.standup.enabled", "false")
-	told(t, a)
+	setEnabled(t, a, "standup", false)
 	keepAppOpen(a, "bridge-app")
 	if n := starts(log); n != 0 {
 		t.Fatalf("opened for a routine that's off: %d", n)
 	}
-	set("routines.standup.enabled", "true")
+	setEnabled(t, a, "standup", true)
 	a = a.reloaded(t)
 	x, _ = a.InstalledAutomation("standup")
 	if err := a.TrustNow(x.Name()); err != nil {
@@ -240,9 +239,9 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	if err := a.installShipped(context.Background(), "imcp"); err != nil {
 		t.Fatal(err)
 	}
-	recs, err := a.installStore().Load()
-	if _, p := a.graph.externalApp("imcp").trustedDefinition(); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
-		t.Fatalf("not installed, trusted and recorded: %+v %+v %v", p, recs.Installs, err)
+	app := a.graph.externalApp("imcp")
+	if _, p := app.trustedDefinition(); p != nil || app.template.Load() == nil || app.template.Load().Template != "apps/imcp" {
+		t.Fatalf("not installed, trusted and recorded: %+v %+v", p, app.template.Load())
 	}
 }
 

@@ -47,10 +47,6 @@ type Overridden struct {
 	Trusted bool   `json:"trusted" desc:"Trusted is whether it's trusted now: kept when it was before."`
 }
 
-func (a *App) installStore() installs.Store {
-	return installs.Store{Path: a.Layout.TemplateInstalls()}
-}
-
 func (a *App) RecordInstall(name string, t templates.Template, values map[string]string) error {
 	h, err := a.installedHash(name)
 	if err != nil {
@@ -74,7 +70,12 @@ type installRecorded struct {
 }
 
 func (c *installRecorded) apply(g *graph) (effect, error) {
-	return changed(), g.app.installStore().Set(c.Name, c.Record)
+	o, err := g.owner(c.Name)
+	if err != nil {
+		return effect{}, err
+	}
+	o.installed().template.Store(&c.Record)
+	return bookkeeping(o), nil
 }
 
 type updatesSkipped struct {
@@ -83,25 +84,22 @@ type updatesSkipped struct {
 }
 
 func (c *updatesSkipped) apply(g *graph) (effect, error) {
-	return changed(), g.app.installStore().Change(func(cur *installs.File) error {
-		for n, h := range c.Hashes {
-			rec, ok := cur.Installs[n]
-			if !ok {
-				rec = c.Was[n]
-			}
-			rec.Skipped = h
-			cur.Installs[n] = rec
+	did := changed()
+	for name, hash := range c.Hashes {
+		o, err := g.owner(name)
+		if err != nil {
+			return did, err
 		}
-		return nil
-	})
+		rec := c.Was[name]
+		if now := o.installed().template.Load(); now != nil {
+			rec = *now
+		}
+		rec.Skipped = hash
+		o.installed().template.Store(&rec)
+		did.nodes = append(did.nodes, o)
+	}
+	return did, nil
 }
-
-func (a *App) forgetInstall(name string) error { return a.installStore().Forget(name) }
-
-var forgetInstall = forgetter{forget: func(g *graph, d deletion) (effect, error) {
-	_ = g.app.forgetInstall(d.name)
-	return changed(), nil
-}}
 
 func (a *App) installedHash(name string) (string, error) {
 	s := a.Layout.storeHaving(name)
@@ -149,29 +147,25 @@ func shipped() ([]templates.Template, error) {
 	return slices.Clone(list), nil
 }
 
-func (a *App) installRecords(list []templates.Template) (f *installs.File, matched []string, err error) {
-	if f, err = a.installStore().Load(); err != nil {
-		return nil, nil, err
-	}
+func (a *App) installRecords(list []templates.Template) (recs map[string]installs.Record, matched []string) {
 	byName := map[string][]templates.Template{}
 	for _, t := range list {
 		byName[t.Name] = append(byName[t.Name], t)
 	}
-	names := make([]string, 0, len(byName))
-	for n := range byName {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		if _, ok := f.Installs[name]; ok {
+	recs = map[string]installs.Record{}
+	for _, o := range allKept[UserDefined](a.graph) {
+		if !hasFile(o) {
 			continue
 		}
-		if rec, ok := a.match(name, byName[name]); ok {
-			f.Installs[name] = rec
+		name := o.Name()
+		if rec := o.installed().template.Load(); rec != nil {
+			recs[name] = *rec
+		} else if rec, ok := a.match(name, byName[name]); ok && len(byName[name]) > 0 {
+			recs[name] = rec
 			matched = append(matched, name)
 		}
 	}
-	return f, matched, nil
+	return recs, matched
 }
 
 func (a *App) match(name string, cands []templates.Template) (installs.Record, bool) {
@@ -283,13 +277,13 @@ func matchInstalls(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 	if err != nil {
 		return nil, err
 	}
-	f, matched, err := a.installRecords(list)
-	if err != nil || len(matched) == 0 {
-		return nil, err
+	recs, matched := a.installRecords(list)
+	if len(matched) == 0 {
+		return nil, nil
 	}
 	c := &installsMatched{Records: map[string]installs.Record{}}
 	for _, n := range matched {
-		c.Records[n] = f.Installs[n]
+		c.Records[n] = recs[n]
 	}
 	return []Mutation{c}, nil
 }
@@ -297,14 +291,13 @@ func matchInstalls(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 type installsMatched struct{ Records map[string]installs.Record }
 
 func (c *installsMatched) apply(g *graph) (effect, error) {
-	return changed(), g.app.installStore().Change(func(cur *installs.File) error {
-		for n, rec := range c.Records {
-			if _, ok := cur.Installs[n]; !ok {
-				cur.Installs[n] = rec
-			}
+	did := bookkeeping()
+	for name, rec := range c.Records {
+		if o := g.installedOwner(name); o != nil && o.installed().template.CompareAndSwap(nil, &rec) {
+			did.nodes = append(did.nodes, o)
 		}
-		return nil
-	})
+	}
+	return did, nil
 }
 
 type templateUpdatesAsked struct{ All bool }
@@ -322,10 +315,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, _, err := a.installRecords(list)
-	if err != nil {
-		return nil, err
-	}
+	recs, _ := a.installRecords(list)
 	byID := map[string]templates.Template{}
 	for _, t := range list {
 		byID[t.ID] = t
@@ -335,7 +325,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 		return nil, err
 	}
 	out := []TemplateUpdate{}
-	for name, rec := range f.Installs {
+	for name, rec := range recs {
 		t, ok := byID[rec.Template]
 		if !ok || t.Hash == rec.Hash || a.graph.at(formStore(t), name) == nil {
 			continue
@@ -358,7 +348,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 			if !ok || !formStore(w).Required() {
 				continue
 			}
-			if rec, ok := f.Installs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && a.graph.at(formStore(w), w.Name) != nil {
+			if rec, ok := recs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && a.graph.at(formStore(w), w.Name) != nil {
 				u.With = append(u.With, w.Name)
 			}
 		}
@@ -409,10 +399,7 @@ func (a *App) skipTemplateUpdates(names []string) error {
 	if err != nil {
 		return err
 	}
-	f, _, err := a.installRecords(list)
-	if err != nil {
-		return err
-	}
+	recs, _ := a.installRecords(list)
 	c := &updatesSkipped{Hashes: map[string]string{}, Was: map[string]installs.Record{}}
 	for _, n := range names {
 		i := slices.IndexFunc(ups, func(u TemplateUpdate) bool { return u.Name == n })
@@ -423,7 +410,7 @@ func (a *App) skipTemplateUpdates(names []string) error {
 		if err != nil {
 			return err
 		}
-		c.Hashes[n], c.Was[n] = t.Hash, f.Installs[n]
+		c.Hashes[n], c.Was[n] = t.Hash, recs[n]
 	}
 	return a.change(c)
 }
@@ -452,10 +439,7 @@ func (a *App) overrideFromTemplates(ctx context.Context, names []string, log io.
 	if err != nil {
 		return nil, err
 	}
-	f, _, err := a.installRecords(list)
-	if err != nil {
-		return nil, err
-	}
+	recs, _ := a.installRecords(list)
 	var order []string
 	for _, n := range names {
 		i := slices.IndexFunc(ups, func(u TemplateUpdate) bool { return u.Name == n })
@@ -476,7 +460,7 @@ func (a *App) overrideFromTemplates(ctx context.Context, names []string, log io.
 	}
 	var done []Overridden
 	for _, n := range order {
-		rec := f.Installs[n]
+		rec := recs[n]
 		t, err := findShipped(list, rec.Template)
 		if err != nil {
 			return done, err

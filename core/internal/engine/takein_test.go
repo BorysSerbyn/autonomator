@@ -149,6 +149,11 @@ func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
 	if v, _ := row(); !v.Running || v.LastRun.Reason != "" {
 		t.Fatalf("as it runs what the file says: %+v", v.LastRun)
 	}
+	setEnabled(t, a, "backup", false)
+	if v, _ := row(); v.LastRun.Reason != "" || v.Enabled {
+		t.Fatalf("a pause counts as an edit: %+v", v.LastRun)
+	}
+	setEnabled(t, a, "backup", true)
 	changeSetting(t, a, ok(a.InstalledAutomation("backup"))(t).Settings(), "routines.backup.timeout", "7m")
 	if v, _ := row(); v.LastRun.Reason != "on the version before your edit" || !strings.HasSuffix(v.Node.Says.String(), ", on the version before your edit") {
 		t.Fatalf("after an edit: %+v, %q", v.LastRun, v.Node.Says)

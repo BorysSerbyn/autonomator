@@ -145,11 +145,11 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nschedule: \"0 9 * * *\"\n")
-	setEnabled(t, a, "agenda", false)
 	live := gatheringGraph()
 	b := a.reloaded(t)
 	now := time.Now()
 	judgedOn(t, b, live, now)
+	live.automation("agenda").paused.Store(&pause{})
 	gather(live, "MCP servers")
 	judgedOn(t, b, live, now)
 	s, err := live.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})

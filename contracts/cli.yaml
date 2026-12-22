@@ -661,7 +661,7 @@ commands:
     summary: Remove a remote
   - command: run
     usage: autono run <routine> [flags]
-    summary: Run an automation now (either kind), whatever its schedule and enabled flag
+    summary: Run an automation now (either kind), whatever its schedule, paused or not
     example: |-
       autono run standup --dry-run   # everything except posting
       autono run standup --extra 'Only the #eng channel today'
@@ -780,7 +780,7 @@ commands:
     summary: Change a setting (validated against its type and limits)
     example: |-
       autono settings set llm.backend claude-code
-      autono settings set routines.standup.enabled false
+      autono settings set routines.standup.timeout 30m
     flags:
       - name: --json
         type: bool

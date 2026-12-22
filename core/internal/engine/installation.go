@@ -3,7 +3,6 @@ package engine
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
@@ -210,19 +209,6 @@ func (g *graph) sectionOf(name string) string {
 		return x.Section()
 	}
 	return o.installed().store.section()
-}
-
-func (a *App) enabled(x Installation) (bool, error) {
-	vals, err := a.settingsWith(x.Settings()).Values()
-	if err != nil {
-		return false, err
-	}
-	return vals.Bool(settingKey(x.Section(), x.Name(), "enabled")), nil
-}
-
-func (a *App) setEnabled(section, name string, defs []settings.Setting, on bool) error {
-	_, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Set(settingKey(section, name, "enabled"), fmt.Sprint(on))
-	return err
 }
 
 func SecretKey(noun, name, secret string) string { return noun + "/" + name + "/" + secret }

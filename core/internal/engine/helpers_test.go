@@ -251,6 +251,14 @@ func told(t testing.TB, a *App) {
 	}
 }
 
+func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
+	t.Helper()
+	if _, err := a.SetEnabled(Hooks, hook, on); err != nil {
+		t.Fatal(err)
+	}
+	return time.Now()
+}
+
 func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {
 	for i := range ps {
 		if strings.Contains(ps[i].Text, text) {

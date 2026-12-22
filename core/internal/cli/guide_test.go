@@ -31,7 +31,7 @@ func TestGuide(t *testing.T) {
 	for _, f := range prompts.Fields {
 		documented["routines"] = append(documented["routines"], "`autonomator."+f.Name)
 	}
-	for _, f := range slices.Concat(settings.EnabledFields, settings.ScheduleFields, settings.RunFields, settings.PromptFields) {
+	for _, f := range slices.Concat(settings.ScheduleFields, settings.RunFields, settings.PromptFields) {
 		documented["routines"] = append(documented["routines"], "`autonomator."+f.Name+"`")
 	}
 	typ := reflect.TypeFor[plugins.Manifest]()

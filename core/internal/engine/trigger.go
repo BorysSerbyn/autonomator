@@ -162,13 +162,13 @@ func sampled(a *App, d automations.Definition, ev occurrence.Observed) (occurren
 }
 
 func turnOnOf(a *App, d automations.Definition, rd readiness) TurnOn {
-	c, name := rd.Config, d.Name()
+	c, name, off := rd.Config, d.Name(), !rd.node.enabled()
 	if d.On == nil {
-		return TurnOn{Resumes: c.Schedule != "" && !c.Enabled, Resume: said.T("run it on its schedule (", said.ScheduleOf(string(c.Schedule)), ")"),
+		return TurnOn{Resumes: c.Schedule != "" && off, Resume: said.T("run it on its schedule (", said.ScheduleOf(string(c.Schedule)), ")"),
 			Resumed: said.T("Resumed " + name + ": it runs on its schedule")}
 	}
 	when := a.LabeledOn(*d.On).String()
-	return TurnOn{Resumes: !c.Enabled, Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
+	return TurnOn{Resumes: off, Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
 }
 
 func writeWarning(d automations.Definition, writes []string) string {

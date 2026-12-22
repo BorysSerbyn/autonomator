@@ -67,11 +67,7 @@ func (r Definition) Key(field string) string { return r.Stored.Key(r.Name(), fie
 func (r Definition) Settings() []settings.Setting { return r.SettingsAt(r.Key("")) }
 
 func (r Definition) SettingsAt(prefix string) []settings.Setting {
-	enabled := settings.ScheduleEnabled
-	if r.On != nil {
-		enabled = settings.EventEnabled
-	}
-	out := settings.FieldSettings(prefix, r.Values, enabled, r.triggerFields(), settings.RunFields)
+	out := settings.FieldSettings(prefix, r.Values, r.triggerFields(), settings.RunFields)
 	if r.Prompt != nil {
 		out = append(out, settings.FieldSettings(prefix, r.Values, settings.PromptFields)...)
 		for _, p := range r.Prompt.Params {

@@ -187,6 +187,7 @@ func (g *graph) takeDefinitionsIn(c takenIn) (did []statustree.Node, err error) 
 		}
 	}
 	if c.All {
+		g.keepSaved()
 		for _, o := range allKept[UserDefined](g) {
 			names[o.Name()] = true
 		}

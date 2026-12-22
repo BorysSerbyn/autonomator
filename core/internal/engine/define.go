@@ -73,8 +73,9 @@ func (a *App) defineHere(ctx context.Context, x defineAct) (Defined, error) {
 	if err != nil {
 		return d, err
 	}
-	if o, now, err := a.graph.installationIn(s, x.Name); err == nil {
-		d.Enabled, _ = a.enabled(now)
+	if o, _, err := a.graph.installationIn(s, x.Name); err == nil {
+		p, pauses := o.(pausable)
+		d.Enabled = !pauses || p.pausing().Load() == nil
 		d.Untrusted, _ = reviewOf(o).untrusted()
 	}
 	return d, nil
@@ -129,6 +130,10 @@ func (c *defined) apply(g *graph) (effect, error) {
 		}
 	}
 	took, terr := g.takeIn(takenIn{Config: true, Names: []string{name}, sums: c.sums})
+	if n, ok := g.at(s, name).(pausable); ok && c.off && err == nil {
+		n.pausing().Store(&pause{})
+		took = took.and(changed(n))
+	}
 	return did.and(took), errors.Join(err, terr)
 }
 
@@ -148,11 +153,6 @@ func (c *defined) unchanged(g *graph) error {
 
 func (c *defined) setUp(l Layout) error {
 	st := settings.Store{Path: l.Config(), Extra: c.x.Settings()}
-	if c.off {
-		if _, err := st.Set(settingKey(c.x.Section(), c.x.Name(), "enabled"), "false"); err != nil {
-			return err
-		}
-	}
 	for k, v := range c.values {
 		if _, err := st.Set(settingKey(c.x.Section(), c.x.Name(), "params."+k), v); err != nil {
 			return err

@@ -75,6 +75,7 @@ func (g *graph) forgetUnreached(reached map[string]bool) {
 func (g *graph) drop(key string) {
 	delete(g.kept, key)
 	delete(g.saved, key)
+	delete(g.things, key)
 	g.dropped([]string{key})
 }
 
@@ -120,8 +121,9 @@ func keep[T statustree.Node](g *graph, n T) T {
 		kept = n
 		g.kept[key] = n
 		if sv, saves := statustree.Node(n).(saver); saves {
-			if err := sv.restore(g.saved, key); err != nil {
-				g.unreadable = append(g.unreadable, "entry for "+key+" couldn't be read: "+err.Error())
+			entries, path, called := g.savedFor(n)
+			if err := sv.restore(entries, key); err != nil {
+				g.unreadable[path] = append(g.unreadable[path], called+" couldn't be read: "+err.Error())
 			}
 		}
 	}
@@ -132,6 +134,15 @@ func keep[T statustree.Node](g *graph, n T) T {
 		}
 	}
 	return kept
+}
+
+func (g *graph) savedFor(n statustree.Node) (entries atomicfile.States, path, entry string) {
+	l := g.app.Layout
+	if _, thing := n.(statustree.UserDefined); thing {
+		path = l.StateOf(n.Key())
+		return g.things, path, l.called(path)
+	}
+	return g.saved, l.State(), "state.json's entry for " + n.Key()
 }
 
 func known[T statustree.Node](g *graph, n T) (T, bool) {

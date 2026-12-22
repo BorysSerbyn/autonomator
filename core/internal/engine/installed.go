@@ -3,10 +3,14 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
+	"strings"
 	"sync/atomic"
+	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -27,6 +31,8 @@ type Installed struct {
 	name     string
 	unloaded atomic.Pointer[unloaded]
 	trusted  atomic.Pointer[trust.Record]
+	template atomic.Pointer[installs.Record]
+	fileGone atomic.Pointer[time.Time]
 }
 
 type unloaded struct {
@@ -51,9 +57,10 @@ func (in *Installed) notLoading(defined bool) *problem.Problem {
 }
 
 func takeInto[D any](in *Installed, at *atomic.Pointer[D], d *D, why *unloaded) bool {
+	moved := in.fileThere(d != nil || why != nil)
 	was := at.Load()
 	if same := reflect.DeepEqual(was, d); same && reflect.DeepEqual(in.unloaded.Load(), why) {
-		return false
+		return moved
 	} else if same {
 		d = was
 	}
@@ -77,20 +84,51 @@ func asRead(o UserDefined) any {
 }
 
 type savedInstallation struct {
-	Trust *trust.Record `json:"trust,omitempty"`
+	Trust    *trust.Record    `json:"trust,omitempty"`
+	Template *installs.Record `json:"template,omitempty"`
+	FileGone *time.Time       `json:"fileGone,omitempty"`
 }
 
-func (in *Installed) saved() any {
-	if t := in.trusted.Load(); t != nil {
-		return savedInstallation{Trust: t}
-	}
-	return nil
+func (v savedInstallation) empty() bool { return v.Trust == nil && v.Template == nil }
+
+func (in *Installed) kept() savedInstallation {
+	return savedInstallation{Trust: in.trusted.Load(), Template: in.template.Load(), FileGone: in.fileGone.Load()}
 }
 
-func (in *Installed) restore(states atomicfile.States, key string) error {
-	v, err := atomicfile.Load[savedInstallation](states, key)
+func (in *Installed) keep(v savedInstallation) {
 	in.trusted.Store(v.Trust)
-	return err
+	in.template.Store(v.Template)
+	in.fileGone.Store(v.FileGone)
+}
+
+func (in *Installed) goneBefore(t time.Time) bool {
+	at := in.fileGone.Load()
+	return at != nil && at.Before(t)
+}
+
+func (in *Installed) fileThere(there bool) (moved bool) {
+	was := in.fileGone.Load()
+	switch {
+	case there && was != nil:
+		in.fileGone.Store(nil)
+	case !there && was == nil:
+		now := time.Now()
+		in.fileGone.Store(&now)
+	}
+	return there != (was == nil)
+}
+
+func (g *graph) keepSaved() {
+	g.mu.Lock()
+	keys := slices.Sorted(maps.Keys(g.things))
+	g.mu.Unlock()
+	for _, key := range keys {
+		for _, s := range stores {
+			if name, ok := strings.CutPrefix(key, s.key("")); ok {
+				keep(g, s.node(g, name))
+			}
+		}
+	}
 }
 
 type keepsLogs interface {

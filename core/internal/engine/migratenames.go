@@ -31,7 +31,7 @@ func originKeys(a *App, _ secrets.Store) error {
 }
 
 func installKinds(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.TemplateInstalls(), []string{`"kind"`}, func(v any) bool {
+	return editJSON(a.formerInstalls().Path, []string{`"kind"`}, func(v any) bool {
 		changed := false
 		for _, rec := range items(field(v, "installs")) {
 			if m, ok := rec.(map[string]any); ok && m["kind"] != nil {

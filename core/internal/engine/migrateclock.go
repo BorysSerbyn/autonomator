@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -54,7 +55,19 @@ func clockInState(a *App, _ secrets.Store) error {
 		return json.Marshal(clock.State{Ticked: old.Ticked, Back: old.Back})
 	})}
 	for hook, m := range marks {
-		edits = append(edits, g.mark(hook, m))
+		edits = append(edits, g.edit(Hooks.key(hook), func(raw json.RawMessage) (json.RawMessage, error) {
+			entry := atomicfile.States{}
+			if len(raw) > 0 && string(raw) != "null" {
+				if err := json.Unmarshal(raw, &entry); err != nil {
+					return nil, err
+				}
+			}
+			var err error
+			if entry["heard"], err = json.Marshal(m); err != nil {
+				return nil, err
+			}
+			return json.Marshal(entry)
+		}))
 	}
 	if err := errors.Join(edits...); err != nil {
 		return leftAsIs(fmt.Errorf("%s: %w", path, err))

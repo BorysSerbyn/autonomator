@@ -51,7 +51,7 @@ func (n *automation) stopped(def *automationDefinition, occ occurrence.Actual) s
 		return "it's paused"
 	}
 	if on := def.On; on != nil {
-		if s, _ := n.g.keptIn(Streams, on.Stream).(*Stream); s != nil && s.paused() {
+		if s, _ := n.g.keptIn(Streams, on.Stream).(*Stream); s != nil && !s.enabled() {
 			return "paused"
 		}
 	}
@@ -120,7 +120,7 @@ func (c *rated) apply(g *graph) (effect, error) {
 			why = said.T(why, "; its action may be setting it off again (a loop)")
 		}
 		reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", c.Name), "`")
-		n.pausedPastRate.Store(&why)
+		n.paused.Store(&pause{PastRate: &why})
 		c.Why = reason.String()
 		_, did := g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
 		return did.and(changed(n)), nil
@@ -174,59 +174,11 @@ func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (his
 	return filed, g.filed(n.name, err)
 }
 
-func (a *App) SetEnabled(s Store, name string, on bool) (path string, err error) {
-	c, err := asApplied(a, &turnedOn{Store: s.Name(), Name: name, On: on})
-	return c.Path, err
-}
-
-type turnedOn struct {
-	Store, Name string
-	On          bool
-	Path        string
-}
-
-func (c *turnedOn) apply(g *graph) (effect, error) {
-	a := g.app
-	x, err := a.find(storeNamed(c.Store), c.Name)
-	if err != nil {
-		return effect{}, err
-	}
-	c.Path = x.Path()
-	wrote, err := g.configWritten(func() error { return a.setEnabled(x.Section(), x.Name(), x.Settings(), c.On) })
-	if err != nil {
-		return wrote, err
-	}
-	resumed, err := (&pausedPastRate{Name: c.Name}).apply(g)
-	return wrote.and(resumed), err
-}
-
-type pausedPastRate struct {
-	Name string
-	Why  said.Text
-}
-
 func automationKept(g *graph, name string) []statustree.Node {
 	if n := g.automation(name); n != nil {
 		return []statustree.Node{n}
 	}
 	return nil
-}
-
-func (c *pausedPastRate) apply(g *graph) (effect, error) {
-	o, err := g.owner(c.Name)
-	if err != nil {
-		return effect{}, err
-	}
-	n, ok := o.(*automation)
-	if !ok {
-		return effect{}, nil
-	}
-	var why *said.Text
-	if !c.Why.IsZero() {
-		why = &c.Why
-	}
-	n.pausedPastRate.Store(why)
-	return changed(n), nil
 }
 
 func (n *automation) missed(def *automationDefinition, d dispatch.Due, late time.Duration) {

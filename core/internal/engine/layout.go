@@ -2,6 +2,7 @@ package engine
 
 import (
 	"path/filepath"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -35,6 +36,19 @@ func (l Layout) RunFacts() string  { return l.in("run-facts.json") }
 func (l Layout) Statuses() string { return l.in("statuses.json") }
 
 func (l Layout) State() string { return l.in("state.json") }
+
+func (l Layout) StateOf(key string) string {
+	kind, name, _ := strings.Cut(key, ":")
+	return l.in("state", kind+"s", name+".json")
+}
+
+func (l Layout) called(path string) string {
+	rel, err := filepath.Rel(l.Data(), path)
+	if err != nil {
+		return path
+	}
+	return filepath.ToSlash(rel)
+}
 
 func (l Layout) Notifications() string { return l.in("notifications.json") }
 
@@ -88,7 +102,5 @@ func (l Layout) ReleaseNotes() string { return l.in("release-notes") }
 func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lock") }
 
 func (l Layout) Unmet() string { return l.in("unmet.json") }
-
-func (l Layout) TemplateInstalls() string { return l.in("template-installs.json") }
 
 func (l Layout) DaemonLock() string { return l.in("daemon.lock") }

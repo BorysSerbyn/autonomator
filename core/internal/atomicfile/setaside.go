@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-func SetAside(path string, copied bool) (string, error) {
-	f, err := os.CreateTemp(filepath.Dir(path), strings.TrimSuffix(filepath.Base(path), ".json")+".unreadable-"+time.Now().Format("20060102-150405")+"-*.json")
+func SetAside(path, folder string, copied bool) (string, error) {
+	f, err := os.CreateTemp(folder, strings.TrimSuffix(filepath.Base(path), ".json")+".unreadable-"+time.Now().Format("20060102-150405")+"-*.json")
 	if err != nil {
 		return "", err
 	}

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -63,9 +62,9 @@ func (rd readiness) given() (on, ok bool) {
 	if rd.node.gone() {
 		return false, false
 	}
-	c := rd.Config
-	stalled := c.Schedule != "" && c.Enabled && len(rd.blocked) > 0
-	return c.Enabled && rd.runs(), !rd.broken() && !stalled
+	on = rd.node.enabled()
+	stalled := rd.Config.Schedule != "" && on && len(rd.blocked) > 0
+	return on && rd.runs(), !rd.broken() && !stalled
 }
 
 func (g *graph) assess(name string) (readiness, error) {
@@ -93,7 +92,6 @@ func (n *automation) assessIn(t *statustree.Tree) readiness {
 	if def != nil {
 		rd.Config = def.Config
 	}
-	rd.Config.Enabled = n.enabled()
 	own := append(n.problemsOf(def), t.Combined(n)...)
 	below := below(n.edgesOf(def))
 	rd.found = append(slices.Clone(own), t.Reaching(below...)...)
@@ -217,15 +215,15 @@ func (n *automation) Below() []statustree.Node { return below(n.edges()) }
 
 type automation struct {
 	Installed
-	definition     atomic.Pointer[automationDefinition]
-	inFlight       atomic.Pointer[map[string]*automationDefinition]
-	pausedPastRate atomic.Pointer[said.Text]
-	hook           *Hook
-	gaps           gaps.Log
-	caughtUp       atomic.Pointer[runstatus.CaughtUp]
-	heard          atomic.Pointer[clock.Marks]
-	ping           atomic.Pointer[pingKept]
-	waiting        waitingNotices
+	definition atomic.Pointer[automationDefinition]
+	inFlight   atomic.Pointer[map[string]*automationDefinition]
+	paused     atomic.Pointer[pause]
+	hook       *Hook
+	gaps       gaps.Log
+	caughtUp   atomic.Pointer[runstatus.CaughtUp]
+	heard      atomic.Pointer[clock.Marks]
+	ping       atomic.Pointer[pingKept]
+	waiting    waitingNotices
 }
 
 func (g *graph) newAutomation(name string) *automation {
@@ -321,15 +319,16 @@ func (n *automation) problemsOf(def *automationDefinition) []problem.Problem {
 	return append(out, n.checks(def)...)
 }
 
-func (n *automation) enabled() bool {
-	on := hasFile(n)
-	if def := n.definition.Load(); def != nil {
-		on = def.BadSetting != nil || def.Config.Enabled
-	}
-	return on && n.pausedPastRate.Load() == nil
-}
+func (n *automation) pausing() *atomic.Pointer[pause] { return &n.paused }
 
-func (n *automation) pausedByMe() bool { return !n.enabled() && n.pausedPastRate.Load() == nil }
+func (n *automation) enabled() bool { return hasFile(n) && n.paused.Load() == nil }
+
+func (n *automation) pastRate() *said.Text {
+	if p := n.paused.Load(); p != nil {
+		return p.PastRate
+	}
+	return nil
+}
 
 func (n *automation) entry() runstatus.Entry {
 	return runstatus.Entry{Name: n.name, Enabled: n.enabled(), Ran: n.runs()}
@@ -354,17 +353,17 @@ func (n *automation) runs() runstatus.Ran {
 
 type savedAutomation struct {
 	savedInstallation
-	PausedPastRate *said.Text   `json:"pausedPastRate,omitempty"`
-	Clock          *clock.Marks `json:"clock,omitempty"`
-	Waiting        []string     `json:"waiting,omitempty"`
+	Paused  *pause       `json:"paused,omitempty"`
+	Heard   *clock.Marks `json:"heard,omitempty"`
+	Waiting []string     `json:"waiting,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: savedInstallation{Trust: n.trusted.Load()}, PausedPastRate: n.pausedPastRate.Load(), Waiting: n.waiting.ids()}
+	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Waiting: n.waiting.ids()}
 	if m := n.heard.Load(); m != nil && *m != (clock.Marks{}) {
-		v.Clock = m
+		v.Heard = m
 	}
-	if v.Trust == nil && v.PausedPastRate == nil && v.Clock == nil && len(v.Waiting) == 0 {
+	if v.empty() && v.Paused == nil && v.Heard == nil && len(v.Waiting) == 0 {
 		return nil
 	}
 	return v
@@ -372,9 +371,9 @@ func (n *automation) saved() any {
 
 func (n *automation) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedAutomation](states, key)
-	n.trusted.Store(v.Trust)
-	n.pausedPastRate.Store(v.PausedPastRate)
-	n.heard.Store(v.Clock)
+	n.keep(v.savedInstallation)
+	n.paused.Store(v.Paused)
+	n.heard.Store(v.Heard)
 	n.waiting.held.Store(&v.Waiting)
 	return err
 }
@@ -402,7 +401,7 @@ func (n *automation) Verdict() statustree.Verdict {
 	out = append(out, n.factProblems()...)
 	off := !n.enabled()
 	for i, p := range out {
-		out[i].PassesPause = p.PassesPause || off && (!n.pausedByMe() || p.Setup && n.trusted.Load() == nil)
+		out[i].PassesPause = p.PassesPause || off && (n.pastRate() != nil || p.Setup && n.trusted.Load() == nil)
 	}
 	return statustree.Verdict{Problems: out}
 }
@@ -424,7 +423,7 @@ func (n *automation) Combined(offered []any) []problem.Problem {
 
 func (n *automation) factProblems() []problem.Problem {
 	var out []problem.Problem
-	if why := n.pausedPastRate.Load(); why != nil {
+	if why := n.pastRate(); why != nil {
 		out = append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
 	}
 	waiting := len(n.waiting.ids())
@@ -493,7 +492,7 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	if d := rd.def; d != nil && d.On != nil {
 		e.Stream = d.On.Stream
 	}
-	if _, given := rd.given(); given {
+	if _, given := rd.given(); given && n.enabled() {
 		e.NextRunAt = rd.Config.Next(n.name, now)
 	}
 	if e.LastRun != nil {
@@ -571,25 +570,10 @@ func (g *graph) marks(h *Hook) clock.Marks {
 	return clock.Marks{}
 }
 
-func (g *graph) mark(name string, m clock.Marks) error {
+func (g *graph) mark(name string, m clock.Marks) {
 	if x := g.automation(name); x != nil {
 		x.heard.Store(&m)
-		return nil
 	}
-	return g.edit(Hooks.key(name), func(raw json.RawMessage) (json.RawMessage, error) {
-		entry := map[string]json.RawMessage{}
-		if len(raw) > 0 && string(raw) != "null" {
-			if err := json.Unmarshal(raw, &entry); err != nil {
-				return nil, err
-			}
-		}
-		marks, err := json.Marshal(m)
-		if err != nil {
-			return nil, err
-		}
-		entry["clock"] = marks
-		return json.Marshal(entry)
-	})
 }
 
 func (n *automation) standsAlone() (RunConfig, bool) {

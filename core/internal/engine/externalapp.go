@@ -313,13 +313,13 @@ func (e *ExternalApp) installedWhenNeeded() bool {
 }
 
 type savedExternalApp struct {
-	Trust  *trust.Record `json:"trust,omitempty"`
-	Closed *closedApp    `json:"closed,omitempty"`
+	savedInstallation
+	Closed *closedApp `json:"closed,omitempty"`
 }
 
 func (e *ExternalApp) saved() any {
-	v := savedExternalApp{Trust: e.trusted.Load(), Closed: e.closed.Load()}
-	if v == (savedExternalApp{}) {
+	v := savedExternalApp{savedInstallation: e.kept(), Closed: e.closed.Load()}
+	if v.empty() && v.Closed == nil {
 		return nil
 	}
 	return v
@@ -327,7 +327,7 @@ func (e *ExternalApp) saved() any {
 
 func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedExternalApp](states, key)
-	e.trusted.Store(v.Trust)
+	e.keep(v.savedInstallation)
 	e.closed.Store(v.Closed)
 	return err
 }

@@ -264,7 +264,7 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 	for _, f := range Fields {
 		fields[f.Name] = true
 	}
-	for _, n := range settings.FieldNames(settings.EnabledFields, settings.ScheduleFields, settings.EventFields, settings.RunFields, settings.PromptFields) {
+	for _, n := range settings.FieldNames(settings.ScheduleFields, settings.EventFields, settings.RunFields, settings.PromptFields) {
 		fields[n] = true
 	}
 	for _, n := range TriggerKeys {

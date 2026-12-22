@@ -186,21 +186,6 @@ type Field struct {
 	Min, Max    *float64
 }
 
-var EnabledFields = []Field{{
-	Name: "enabled", Type: TypeBool, Default: true,
-	Description: "Whether it runs: on its schedule, or when its events come.",
-}}
-
-var ScheduleEnabled = []Field{{
-	Name: "enabled", Type: TypeBool, Default: true,
-	Description: "Whether it runs on its schedule.",
-}}
-
-var EventEnabled = []Field{{
-	Name: "enabled", Type: TypeBool, Default: true,
-	Description: "Whether it runs when its events come.",
-}}
-
 var ScheduleFields = []Field{
 	{
 		Name: "schedule", Type: TypeCron,
@@ -277,11 +262,6 @@ func FieldNames(tables ...[]Field) []string {
 		}
 	}
 	return names
-}
-
-func StreamSettings(prefix string) []Setting {
-	return []Setting{{Key: prefix + "enabled", Type: TypeBool, Default: true,
-		Description: "Whether the stream runs (while something that's on listens to it)."}}
 }
 
 func FieldSettings(prefix string, fileValues map[string]any, tables ...[]Field) []Setting {

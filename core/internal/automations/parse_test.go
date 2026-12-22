@@ -26,7 +26,7 @@ func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	keys := settingsOf(r, "routines.open-meet.")
-	if keys["staleness"] != "2m" || keys["rate"] != 5 || keys["enabled"] != true {
+	if keys["staleness"] != "2m" || keys["rate"] != 5 {
 		t.Fatalf("settings: %v", keys)
 	}
 	for _, none := range []string{"effort", "schedule"} {
@@ -61,7 +61,7 @@ func TestTheTriggerAndActionSayWhatSettingsItHas(t *testing.T) {
 		t.Fatalf("on a schedule: %v", keys)
 	}
 	manual, _ := Parse("adhoc", "x.prompt", "---\ndescription: by hand\n---\nGo.")
-	if keys := settingsOf(manual, ""); keys["schedule"] != nil || keys["staleness"] != "1h" || keys["enabled"] != true {
+	if keys := settingsOf(manual, ""); keys["schedule"] != nil || keys["staleness"] != "1h" {
 		t.Fatalf("by hand: %v", keys)
 	}
 	if !(On{Stream: "w"}).Matches("anything") || (On{Stream: "w", Type: "a"}).Matches("b") {

@@ -85,7 +85,7 @@ func renameStreamTrust(a *App, _ secrets.Store) error {
 }
 
 func renameStreamInstalls(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.TemplateInstalls(), []string{formerStream}, func(v any) bool {
+	return editJSON(a.formerInstalls().Path, []string{formerStream}, func(v any) bool {
 		changed := false
 		for _, rec := range items(field(v, "installs")) {
 			changed = replaced(rec, "kind", formerStream, "stream") || changed

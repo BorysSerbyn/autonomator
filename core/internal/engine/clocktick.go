@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"errors"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
@@ -16,7 +15,6 @@ type clockTicked struct {
 func (c *clockTicked) apply(g *graph) (effect, error) {
 	did := bookkeeping(g.clock())
 	g.clock().state.Store(&c.State)
-	var failed []error
 	for _, x := range allKept[*automation](g) {
 		if was := x.heard.Load(); was != nil && (was.Expected != nil || was.Heard != nil) {
 			if _, ticked := c.Marks[x.name]; !ticked {
@@ -26,10 +24,10 @@ func (c *clockTicked) apply(g *graph) (effect, error) {
 		}
 	}
 	for name, m := range c.Marks {
-		failed = append(failed, g.mark(name, m))
+		g.mark(name, m)
 		did.nodes = append(did.nodes, automationKept(g, name)...)
 	}
-	return did, errors.Join(failed...)
+	return did, nil
 }
 
 type heardExpected struct {
@@ -47,7 +45,8 @@ func (c *heardExpected) apply(g *graph) (effect, error) {
 	if !heard {
 		return effect{}, nil
 	}
-	return bookkeeping(automationKept(g, c.Name)...), g.mark(c.Name, m)
+	g.mark(c.Name, m)
+	return bookkeeping(automationKept(g, c.Name)...), nil
 }
 
 func (g *graph) tick(hooks []clock.Hook, now time.Time) clock.Tick {
