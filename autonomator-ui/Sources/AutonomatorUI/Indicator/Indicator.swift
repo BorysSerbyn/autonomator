@@ -89,60 +89,47 @@ final class Indicator: NSObject, NSMenuDelegate {
     func hide() { statusItem.isVisible = false }
 
     private func automationsItem() -> NSMenuItem {
-        let submenu = rowsMenu(SidebarSection.automations.title, all: #selector(automationsChosen))
+        let title = SidebarSection.automations.title
+        let submenu = NSMenu(title: title)
+        submenu.minimumWidth = MenuTextView.menuWidth
+        submenu.delegate = self
+        submenu.addItem(automationsPageItem("All \(title)…"))
+        submenu.addItem(.separator())
         let listed = MenuRow.list(rows ?? [])
         if listed.rows.isEmpty {
             let none = rows == nil ? "Not responding" : "No automations"
             submenu.addItem(textItem(MenuTextView(text: none, lines: 1, dimmed: true)))
         }
-        addRows(listed, to: submenu, action: #selector(automationChosen(_:)), all: #selector(automationsChosen)) {
-            [weak self] in self?.open($0)
+        for row in listed.rows { submenu.addItem(automationItem(row)) }
+        if listed.more > 0 {
+            submenu.addItem(.separator())
+            submenu.addItem(automationsPageItem("And \(listed.more) more…"))
         }
-        return item(submenu, action: #selector(automationsChosen))
+        return automationsPageItem(title, submenu: submenu)
+    }
+
+    private func automationsPageItem(_ title: String, submenu: NSMenu? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        item.action = #selector(automationsChosen)
+        item.target = self
+        return item
+    }
+
+    private func automationItem(_ row: MenuRow) -> NSMenuItem {
+        let item = NSMenuItem(title: row.name, action: #selector(automationChosen(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = row.target
+        item.view = RoutineMenuView(
+            name: row.name, summary: row.summary, health: row.health, running: row.running
+        ) { [weak self] in self?.open(row.target) }
+        return item
     }
 
     @objc private func automationsChosen() { openAutomations() }
 
     @objc private func automationChosen(_ item: NSMenuItem) {
         if let target = item.representedObject as? Target { open(target) }
-    }
-
-    private func rowsMenu(_ title: String, all action: Selector) -> NSMenu {
-        let submenu = NSMenu(title: title)
-        submenu.minimumWidth = MenuTextView.menuWidth
-        submenu.delegate = self
-        let all = NSMenuItem(title: "All \(title)…", action: action, keyEquivalent: "")
-        all.target = self
-        submenu.addItem(all)
-        submenu.addItem(.separator())
-        return submenu
-    }
-
-    private func addRows(
-        _ rows: (rows: [MenuRow], more: Int), to menu: NSMenu, action: Selector, all: Selector,
-        open: @escaping (Target) -> Void
-    ) {
-        for row in rows.rows {
-            let item = NSMenuItem(title: row.name, action: action, keyEquivalent: "")
-            item.target = self
-            item.representedObject = row.target
-            item.view = RoutineMenuView(
-                name: row.name, summary: row.summary, health: row.health, running: row.running
-            ) { open(row.target) }
-            menu.addItem(item)
-        }
-        guard rows.more > 0 else { return }
-        menu.addItem(.separator())
-        let more = NSMenuItem(title: "And \(rows.more) more…", action: all, keyEquivalent: "")
-        more.target = self
-        menu.addItem(more)
-    }
-
-    private func item(_ submenu: NSMenu, action: Selector) -> NSMenuItem {
-        let item = NSMenuItem(title: submenu.title, action: action, keyEquivalent: "")
-        item.submenu = submenu
-        item.target = self
-        return item
     }
 
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
