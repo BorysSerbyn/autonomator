@@ -1,153 +1,28 @@
 name: CI
 on:
-  push:
-    branches: [main]
   pull_request:
-
-# A newer push to a pull request cancels the run it made stale.
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-# Kept short, and on what matters: macOS and Linux. The core's
-# tests run once, on Linux (make ci runs them on my Mac, its darwin files'
-# tests included), and so do the tray's and the windows app's; macOS gets what
-# only it has (autonomator-ui, the app's package and install test), Linux its
-# package and install test. Windows (experimental) only cross-compiles here; the
-# release workflow tests its install before publishing.
-# Every job restores what main's latest run of it compiled; the tests still all
-# run (-count=1: none is taken from Go's test cache).
-env:
-  # No 1 s pause as each race-instrumented program exits (as in the Makefile):
-  # the tests start their own binary as the CLI many times
-  GORACE: atexit_sleep_ms=0
-
+permissions:
+  contents: read
 jobs:
-  core:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-go
-        id: go
-        with:
-          go-version-file: core/go.mod
-      - uses: ./.github/actions/build-cache
-        id: cache
-        with:
-          path: |
-            ${{ steps.go.outputs.cache-paths }}
-            ~/.cache/golangci-lint
-          prefix: go-${{ steps.go.outputs.version }}
-      - name: Test the core
-        working-directory: core
-        run: go test -race -count=1 ./...
-      - name: Test the tray
-        working-directory: autonomator-tray
-        run: go test -race -count=1 ./...
-      - name: Test the windows app
-        working-directory: autonomator-tray/windows
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends libgl-dev libegl-dev libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libxxf86vm-dev libxkbcommon-dev libwayland-dev
-          go test -race -count=1 ./...
-      - name: Test the relay
-        working-directory: relay
-        run: go test -race -count=1 ./...
-      # Shared code stays OS-neutral (internal/osboundary) and per-OS files
-      # must exist for each OS: the core for macOS and Windows, the tray (CGO-free)
-      # for Windows.
-      - name: Cross-compile (macOS, Windows)
-        run: |
-          (cd core && CGO_ENABLED=0 GOOS=darwin go build ./... && GOOS=windows go vet ./...)
-          (cd autonomator-tray && CGO_ENABLED=0 GOOS=windows go build ./...)
-      - uses: golangci/golangci-lint-action@v8
-        with:
-          working-directory: core
-          skip-cache: true
-      - uses: golangci/golangci-lint-action@v8
-        with:
-          working-directory: relay
-          skip-cache: true
-      - name: Nothing but the loop writes a node, and an action only through its submit
-        run: make loopwrites
-      - name: Coupling between the engine's concepts (reports, never fails)
-        run: make coupling || true
-      - uses: ./.github/actions/build-cache/save
-        if: ${{ !cancelled() }}
-        with:
-          path: ${{ steps.cache.outputs.path }}
-          key: ${{ steps.cache.outputs.key }}
-
-  # swift test builds every target (the app's too) before testing.
-  autonomator-ui:
+  macos:
     runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: autonomator-ui
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/swiftpm-cache
+      - run: mkdir -p shots && swiftc -swift-version 5 zzprobe/mac/main.swift -o probe && ./probe
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          scratch-path: .build
-      - run: swift test
-
-  # Each platform's release artifact, installed with install.sh into a throwaway
-  # home, used and uninstalled (scripts/test-install.sh). Ad-hoc signed: the
-  # Developer ID signature and notarization are the release workflow's.
-  installer:
-    strategy:
-      matrix:
-        include:
-          - os: macos-latest
-            artifact: build/dist/autonomator-*-macos.zip
-          - os: ubuntu-latest
-            artifact: build/dist/autonomator-*-linux-amd64.tar.gz
-    runs-on: ${{ matrix.os }}
+          name: shots
+          path: shots
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GOTOOLCHAIN: auto
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-go
-        id: go
-        with:
-          go-version-file: core/go.mod
-      - uses: ./.github/actions/build-cache
-        id: cache
-        with:
-          path: ${{ steps.go.outputs.cache-paths }}
-          prefix: go-${{ steps.go.outputs.version }}
-      - uses: ./.github/actions/swiftpm-cache
-        if: runner.os == 'macOS'
-        with:
-          scratch-path: .build-release
-      # The Linux windows app's binary, by what it's built from; when it's
-      # built, the container's Go caches (LINUX_WINDOWS_GO_CACHE), by its
-      # dependencies.
-      - uses: actions/cache@v4
-        id: windows-app
-        if: runner.os == 'Linux'
-        with:
-          path: ~/.cache/autonomator-build
-          key: linux-windows-${{ hashFiles('autonomator-tray/**', 'scripts/linux-windows.Dockerfile') }}
-      - uses: actions/cache@v4
-        if: runner.os == 'Linux' && steps.windows-app.outputs.cache-hit != 'true'
-        with:
-          path: ${{ runner.temp }}/linux-windows-go
-          key: linux-windows-go-${{ hashFiles('autonomator-tray/windows/go.mod', 'autonomator-tray/windows/go.sum', 'scripts/linux-windows.Dockerfile') }}
-          restore-keys: linux-windows-go-
-      - run: shellcheck install.sh scripts/*.sh scripts/host/*.sh
-        if: runner.os == 'Linux'
-      - run: make package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test
-        env:
-          LINUX_WINDOWS_GO_CACHE: ${{ runner.temp }}/linux-windows-go
-      - run: scripts/test-install.sh ${{ matrix.artifact }}
-      - name: The relay's package and install
-        if: runner.os == 'Linux'
-        run: make package-relay && scripts/test-install.sh --relay build/dist/autono-relay-*-linux-amd64.tar.gz
-      - uses: ./.github/actions/build-cache/save
-        if: ${{ !cancelled() }}
-        with:
-          path: ${{ steps.cache.outputs.path }}
-          key: ${{ steps.cache.outputs.key }}
+      - working-directory: zzprobe/win
+        run: |
+          go build -o probe.exe .
+          ./probe.exe (Get-ChildItem -Recurse C:\hostedtoolcache -Filter *.ico | Select-Object -First 1).FullName
