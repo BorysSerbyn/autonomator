@@ -66,8 +66,8 @@ func TestPromptsFromEarlierVersionsSpeakTheCurrentKeys(t *testing.T) {
 			t.Errorf("%s:\n%s", p, got)
 		}
 	}
-	if h, _ := a.installedHash("standup"); a.graph.installedOwner("standup").installed().template.Load().Installed != h {
-		t.Error("the migrated install counts as edited")
+	if h, err := a.installedHash("standup"); err != nil || a.graph.installedOwner("standup").installed().template.Load().Installed != h {
+		t.Error("the migrated install counts as edited", err)
 	}
 }
 

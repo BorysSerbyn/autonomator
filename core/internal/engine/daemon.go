@@ -99,11 +99,10 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 }
 
 func (a *App) loadSaved() *graph {
-	unconverted := a.Layout.migrateOnce(a.Plugins.Secrets, nil)
-	if unconverted != nil {
-		logf("migrating what an earlier version left: %v", unconverted)
+	if err := a.Layout.migrateOnce(a.Plugins.Secrets, nil); err != nil {
+		logf("migrating what an earlier version left: %v", err)
 	}
-	return a.hold(newGraph()).readSaved(a, unconverted)
+	return a.hold(newGraph()).readSaved(a)
 }
 
 func (a *App) hold(g *graph) *graph {

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"strconv"
 	"sync/atomic"
@@ -344,7 +343,7 @@ func (n *automation) runs() runstatus.Ran {
 		switch {
 		case n.gone():
 			last.Reason = "though its file is deleted"
-		case !reflect.DeepEqual(n.going()[last.ID], n.definition.Load()):
+		case !same(n.going()[last.ID], n.definition.Load()):
 			last.Reason = "on the version before your edit"
 		}
 	}

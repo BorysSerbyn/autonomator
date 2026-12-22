@@ -11,6 +11,9 @@ func init() {
 	Apps = &appStore{place{name: "apps", noun: "app", descFiles: []string{apps.File}, dir: Layout.Apps}}
 	stores = []Store{Hooks, Streams, Apps}
 	installedStores = []Store{Hooks, Streams}
+	for _, s := range stores {
+		stateFolders = append(stateFolders, stateFolder{s.key(""), s.Name()})
+	}
 	promptStore = Hooks
 	requests = []any{&notesAsked{}, &followedAsked{}, &configuredAsked{}, &signInsToStore{}, &settingsAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &exportAsked{}, &runsAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &spendAsked{}, &updateAsked{},
 		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesReplaced{}, &turnedOn{}, &remoteSet{}, &remoteRemoved{}, &deleted{},

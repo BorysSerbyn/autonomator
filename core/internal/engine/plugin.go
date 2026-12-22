@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -57,7 +56,7 @@ const reachedKept = 5 * time.Minute
 
 func (p *Plugin) reading() *pluginReach {
 	r := p.reach.Load()
-	if r == nil || r.of != p.definition.Load() {
+	if r == nil || !same(r.of, p.definition.Load()) {
 		return nil
 	}
 	return r
@@ -224,7 +223,7 @@ func (pluginsSection) take(g *graph, c *configRead) (did []statustree.Node) {
 		keep(g, &Plugin{name: p.Name})
 	}
 	for _, p := range allKept[*Plugin](g) {
-		if was, is := p.definition.Load(), named[p.name]; !reflect.DeepEqual(was, is) {
+		if was, is := p.definition.Load(), named[p.name]; !same(was, is) {
 			p.definition.Store(is)
 			did = append(did, p)
 		}

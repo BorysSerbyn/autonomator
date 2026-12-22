@@ -43,8 +43,17 @@ func appApproval(d apps.Definition) trust.Approval {
 
 type appStore struct{ place }
 
-func (s *appStore) read(l Layout, name string, sums *programs.Checksums) (Installation, error) {
-	d, err := apps.ReadIn(s.dir(l), name, sums)
+func (x *appDefinition) executables() map[string]string { return x.Checksums }
+
+func (s *appStore) read(l Layout, name string) (Installation, error) {
+	return approvedApp(apps.ReadIn(s.dir(l), name))
+}
+
+func (s *appStore) placed(l Layout, x Installation, staged string) (Installation, error) {
+	return approvedApp(apps.Placed(s.dir(l), x.(*appDefinition).Definition, staged))
+}
+
+func approvedApp(d apps.Definition, err error) (Installation, error) {
 	if err != nil {
 		return nil, err
 	}

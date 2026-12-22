@@ -5,7 +5,6 @@ import (
 	"context"
 	"io/fs"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -30,6 +30,7 @@ type Installation interface {
 	Section() string
 	approved() (trust.Approval, error)
 	secrets() []programs.Secret
+	executables() map[string]string
 	secretPrefix() string
 	turnOn(a *App) (TurnOn, error)
 }
@@ -42,9 +43,10 @@ type Store interface {
 	folder(l Layout) string
 	named(rel string) (name string, all bool)
 	names(l Layout) ([]string, error)
-	read(l Layout, name string, sums *programs.Checksums) (Installation, error)
+	read(l Layout, name string) (Installation, error)
+	placed(l Layout, x Installation, staged string) (Installation, error)
+	onDisk(l Layout, name string) (string, error)
 	file(l Layout, name string) string
-	hash(l Layout, name string) (string, error)
 	parse(name, from string, raw []byte) (Installation, error)
 	stage(l Layout, x Installation) (string, error)
 	write(l Layout, x Installation, staged string) error
@@ -84,8 +86,8 @@ func (p place) named(rel string) (name string, all bool) {
 
 func (p place) names(l Layout) ([]string, error) { return programs.Folders(p.dir(l)) }
 
-func (p place) hash(l Layout, name string) (string, error) {
-	return dirHash(filepath.Join(p.dir(l), name))
+func (p place) onDisk(l Layout, name string) (string, error) {
+	return programs.FolderOnDisk(filepath.Join(p.dir(l), name))
 }
 
 func (p place) file(l Layout, name string) string {
@@ -217,8 +219,36 @@ func secretOf(prefix, name string, sec programs.Secret) signin.Secret {
 	return signin.Secret{Key: SecretKey(prefix, name, sec.Name), Label: cmp.Or(sec.Prompt, sec.Name)}
 }
 
-func dirHash(dir string) (string, error) {
+func contentsOf(x Installation) string {
+	source, executables := templates.TextHash(x.Source()), x.executables()
+	if len(executables) == 0 {
+		return source
+	}
+	files := map[string]string{filepath.Base(x.Path()): source}
+	for path, sum := range executables {
+		files[filepath.Base(path)] = templates.HashOf(sum)
+	}
+	return hashOfFiles(files)
+}
+
+func hashOfFiles(files map[string]string) string {
 	var lines []string
+	for name, hash := range files {
+		lines = append(lines, name+" "+hash)
+	}
+	sort.Strings(lines)
+	return templates.TextHash(strings.Join(lines, "\n"))
+}
+
+func contentsAt(path string) (string, error) {
+	if filepath.Ext(path) == prompts.Ext {
+		return templates.FileHash(path)
+	}
+	return dirHash(filepath.Dir(path))
+}
+
+func dirHash(dir string) (string, error) {
+	files := map[string]string{}
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -237,21 +267,11 @@ func dirHash(dir string) (string, error) {
 			return err
 		}
 		rel, _ := filepath.Rel(dir, path)
-		lines = append(lines, filepath.ToSlash(rel)+" "+h)
+		files[filepath.ToSlash(rel)] = h
 		return nil
 	})
 	if err != nil {
 		return "", err
 	}
-	sort.Strings(lines)
-	return templates.TextHash(strings.Join(lines, "\n")), nil
-}
-
-func (l Layout) storeHaving(name string) Store {
-	for _, s := range stores {
-		if names, _ := s.names(l); slices.Contains(names, name) {
-			return s
-		}
-	}
-	return nil
+	return hashOfFiles(files), nil
 }

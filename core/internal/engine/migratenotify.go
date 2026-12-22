@@ -71,7 +71,7 @@ func notifyTheAppsOwn(a *App, _ secrets.Store) error {
 			}
 		}
 	}
-	return errors.Join(append(errs, g.loop.apply(&takenIn{All: true}), g.save())...)
+	return errors.Join(append(errs, g.loop.apply(a.Layout.readFor(takenIn{All: true})), g.save())...)
 }
 
 func withoutNotifyServer(src string) string {

@@ -74,9 +74,6 @@ func (c *stateCopy) keep(g *graph, d dispatch.Due) error {
 func (g *graph) save() error { return new(stateCopy).write(g) }
 
 func (c *stateCopy) write(g *graph) error {
-	if g.unconverted != nil {
-		return g.unconverted
-	}
 	l := g.app.Layout
 	g.loop.mu.Lock()
 	files, refused, err := g.toSave()

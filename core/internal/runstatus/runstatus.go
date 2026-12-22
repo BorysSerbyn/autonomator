@@ -301,3 +301,10 @@ type Run struct {
 	ReasonSays   said.Text  `json:"reasonSays,omitzero" desc:"ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."`
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
 }
+
+func (r Run) WhileRunning(what string) string {
+	if r.Outcome != OutcomeRunning || r.Reason == "" {
+		return what
+	}
+	return what + ", " + r.Reason
+}

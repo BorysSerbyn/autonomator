@@ -40,7 +40,7 @@ func TestAProgramRunsFromItsOwnCopy(t *testing.T) {
 	if err := write(dir, d); err != nil {
 		t.Fatal(err)
 	}
-	r, err := ReadIn(dir, "hello", &programs.Checksums{})
+	r, err := ReadIn(dir, "hello")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestAProgramRunsFromItsOwnCopy(t *testing.T) {
 	if err := write(dir, prompt); err != nil || Path(dir, "hello") != PromptPath(dir, "hello") {
 		t.Fatalf("a prompt over a program: %v, %s", err, Path(dir, "hello"))
 	}
-	if r, err := ReadIn(dir, "hello", &programs.Checksums{}); err != nil || r.Program != nil {
+	if r, err := ReadIn(dir, "hello"); err != nil || r.Program != nil {
 		t.Fatalf("the program stayed beside the prompt: %+v %v", r, err)
 	}
 	if err := Delete(dir, "hello"); err != nil || isPrompt(dir, "hello") || isProgram(dir, "hello") {

@@ -491,7 +491,7 @@ func editKey(text, key string, edit func(value string) string) string {
 }
 
 func (g *graph) reload() error {
-	err := g.loop.apply(&takenIn{All: true})
+	err := g.loop.apply(g.app.Layout.readFor(takenIn{All: true}))
 	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
@@ -534,4 +534,21 @@ func (l Layout) isAThing(key string) bool {
 		}
 	}
 	return false
+}
+
+func (l Layout) storeHaving(name string) Store {
+	for _, s := range stores {
+		if names, _ := s.names(l); slices.Contains(names, name) {
+			return s
+		}
+	}
+	return nil
+}
+
+func (l Layout) hashOnDisk(name string) (string, error) {
+	s := l.storeHaving(name)
+	if s == nil {
+		return "", fmt.Errorf("nothing named %q is installed", name)
+	}
+	return contentsAt(s.file(l, name))
 }

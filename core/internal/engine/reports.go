@@ -17,7 +17,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -170,15 +169,12 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 	}
 	about, err := answered[exported](a, &exportAsked{name})
 	c.kind, c.backend = about.Kind, about.Backend
-	path := automations.Path(a.Layout.Automations(), name)
-	if source, unread := os.ReadFile(path); unread == nil {
-		c.source, c.sourceName = string(source), filepath.Base(path)
-	}
 	if err != nil {
-		if c.source == "" && len(c.runs) == 0 {
-			return nil, err
-		}
-		c.problem = err.Error()
+		return nil, err
+	}
+	c.problem, c.source, c.sourceName = about.Problem, about.Source, about.File
+	if c.source == "" && len(c.runs) == 0 {
+		return nil, errors.New(c.problem)
 	}
 	for _, r := range c.runs {
 		e, err := a.runEntry(r.ID)
@@ -192,14 +188,20 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 
 type exportAsked struct{ Name string }
 
-type exported struct{ Kind, Backend string }
+type exported struct{ Kind, Backend, Problem, File, Source string }
 
 func (q *exportAsked) answer(_ context.Context, g *graph) (any, error) {
 	d, err := g.app.readAutomation(q.Name)
 	if err != nil {
-		return exported{}, err
+		out := exported{Problem: err.Error()}
+		if o := g.at(Hooks, q.Name); o != nil {
+			if u := o.installed().unloaded.Load(); u != nil {
+				out.File, out.Source = filepath.Base(u.path), u.source
+			}
+		}
+		return out, nil
 	}
-	out := exported{Kind: kindText(d.Definition)}
+	out := exported{Kind: kindText(d.Definition), File: filepath.Base(d.Path()), Source: d.Source()}
 	if d.Prompt != nil {
 		if b, err := g.app.Backend(); err == nil {
 			out.Backend = b.Name()

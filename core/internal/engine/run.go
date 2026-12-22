@@ -77,7 +77,7 @@ func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d di
 	ask := askedBy(d)
 	def := n.runnable()
 	if def == nil {
-		return notRun(g.app, d, errNotRunnable(n.name))
+		return notRun(g.app, d, n.notRunnable())
 	}
 	r := &automationRun{g: g, turns: turns, n: n, def: def, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
 	if ask != nil {
@@ -111,8 +111,11 @@ func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d di
 	return err
 }
 
-func errNotRunnable(name string) error {
-	return fmt.Errorf("%s can't run: its file doesn't load", name)
+func (n *automation) notRunnable() error {
+	if p := n.wrongIn(n.definition.Load()); p != nil {
+		return &said.Error{Text: p.What}
+	}
+	return fmt.Errorf("%s changed as its turn came: run it again", n.name)
 }
 
 func (r *automationRun) run(ctx context.Context) error {
@@ -137,12 +140,12 @@ func (r *automationRun) run(ctx context.Context) error {
 			return r.noTurn(ctx, called, err)
 		}
 		now := r.n.runnable()
-		if now == r.def {
+		if same(now, r.def) {
 			break
 		}
 		release()
 		if now == nil {
-			return r.refused(errNotRunnable(r.n.name))
+			return r.refused(r.n.notRunnable())
 		}
 		r.def = now
 	}

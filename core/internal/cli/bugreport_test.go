@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
@@ -84,6 +85,7 @@ func TestRoutineReport(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()
 	failed := saveRun(t, a, "standup", time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "the model gave up")
+	enginetest.Daemon(t, cfg)
 	swap(t, &product.BugReports, "")
 	cliFails(t, cfg, "takes no bug reports", "routines", "report", "standup", "--dry-run")
 	product.BugReports = "me/app"
@@ -114,5 +116,12 @@ func TestLogsOfARoutineOnEvents(t *testing.T) {
 	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "meet")
 	if !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "automation: meet (a program on events)") {
 		t.Fatalf("%+v", res)
+	}
+	path := automations.Path(a.Layout.Automations(), "meet")
+	must(t, os.WriteFile(path, []byte("executable: [\n"), 0o600))
+	enginetest.FilesChanged(t, a)
+	files := readZip(t, cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "meet").Path)
+	if files["automation/automation.yaml"] != "executable: [\n" || !strings.Contains(files["about.txt"], "problem: ") {
+		t.Fatalf("the logs of one that doesn't load: %v", files)
 	}
 }

@@ -347,7 +347,7 @@ func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) autom
 	if trusted {
 		trust(t, a, engine.Hooks, name)
 	}
-	h, err := automations.ReadIn(a.Layout.Automations(), name, &programs.Checksums{})
+	h, err := automations.ReadIn(a.Layout.Automations(), name)
 	if err != nil {
 		t.Fatal(err)
 	}

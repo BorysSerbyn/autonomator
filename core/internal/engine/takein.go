@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -19,11 +19,66 @@ const takingFilesIn = "take in the files that changed"
 type takenIn struct {
 	All, Config bool
 	Names       []string
-	sums        *programs.Checksums
+	read        filesRead
+	unlisted    error
+}
+
+type filesRead map[string]map[Store]fileRead
+
+type fileRead struct {
+	onDisk string
+	x      Installation
+	why    *unloaded
+}
+
+func (l Layout) read(s Store, name string) (fileRead, error) {
+	there, err := s.onDisk(l, name)
+	if err != nil || there == "" {
+		return fileRead{}, err
+	}
+	r := fileRead{onDisk: there}
+	x, unread := s.read(l, name)
+	if unread == nil {
+		r.x = x
+		return r, nil
+	}
+	path := s.file(l, name)
+	source, _ := os.ReadFile(path)
+	contents, _ := contentsAt(path)
+	r.why = &unloaded{path: path, why: said.TextOf(unread), source: string(source), contents: contents}
+	return r, nil
+}
+
+func (l Layout) readFor(c takenIn) *takenIn {
+	c.read = filesRead{}
+	for _, s := range stores {
+		names, err := c.Names, error(nil)
+		if c.All {
+			names, err = s.names(l)
+			c.unlisted = errors.Join(c.unlisted, err)
+		}
+		for _, name := range names {
+			if c.read[name] == nil {
+				c.read[name] = map[Store]fileRead{}
+			}
+			if r, err := l.read(s, name); err == nil {
+				c.read[name][s] = r
+			}
+		}
+	}
+	return &c
+}
+
+func (c *takenIn) of(l Layout, s Store, name string) (fileRead, error) {
+	r := c.read[name][s]
+	if now, err := s.onDisk(l, name); err != nil || now == r.onDisk {
+		return r, err
+	}
+	return l.read(s, name)
 }
 
 func takeFilesIn(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
-	c := &takenIn{All: byHand(d)}
+	c := takenIn{All: byHand(d)}
 	for _, ev := range d.Occurrence.Observed() {
 		path, ok := ev.Data["path"].(string)
 		if !ok {
@@ -35,20 +90,7 @@ func takeFilesIn(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) 
 	if !c.All && !c.Config && len(c.Names) == 0 {
 		return nil, nil
 	}
-	c.hash(a.Layout)
-	return []Mutation{c}, nil
-}
-
-func (c *takenIn) hash(l Layout) {
-	c.sums = &programs.Checksums{}
-	for _, s := range stores {
-		names, _ := s.names(l)
-		for _, name := range names {
-			if c.takes(name) {
-				_, _ = s.read(l, name, c.sums)
-			}
-		}
-	}
+	return []Mutation{a.Layout.readFor(c)}, nil
 }
 
 func (g *graph) takeInNow(name string) error {
@@ -71,12 +113,8 @@ func (g *graph) takeInNow(name string) error {
 }
 
 func (g *graph) takeNamesInNow(names ...string) error {
-	c := &takenIn{Config: true, Names: names}
-	c.hash(g.app.Layout)
-	return g.loop.apply(c)
+	return g.loop.apply(g.app.Layout.readFor(takenIn{Config: true, Names: names}))
 }
-
-func (c *takenIn) takes(name string) bool { return c.All || slices.Contains(c.Names, name) }
 
 func (c *takenIn) changed(l Layout, path string) {
 	if path == l.Config() {
@@ -144,9 +182,6 @@ func (w configWrite) apply(g *graph) (effect, error) { return g.configWritten(w)
 func (c *takenIn) apply(g *graph) (effect, error) { return g.takeIn(*c) }
 
 func (g *graph) takeIn(c takenIn) (effect, error) {
-	if c.sums == nil {
-		c.sums = &programs.Checksums{}
-	}
 	was := g.shapes()
 	did, errs := g.takeDefinitionsIn(c)
 	names := g.holdPresent()
@@ -164,77 +199,58 @@ func (g *graph) takeDefinitionsIn(c takenIn) (did []statustree.Node, err error) 
 	if c.All || c.Config {
 		did = g.takeConfigIn()
 	}
-	l := g.app.Layout
-	names, having := map[string]bool{}, map[string][]Store{}
-	for _, name := range c.Names {
-		names[name] = true
-	}
-	unread := map[Store]bool{}
-	for _, s := range stores {
-		found, lerr := s.names(l)
-		if lerr != nil {
-			err, unread[s] = errors.Join(err, fmt.Errorf("%s: %w", s.Name(), lerr)), true
-			found = nil
-			for _, o := range allKept[UserDefined](g) {
-				if in := o.installed(); in.store == s && hasFile(o) {
-					found = append(found, in.name)
-				}
-			}
-		}
-		for _, name := range found {
-			having[name] = append(having[name], s)
-			names[name] = names[name] || c.All
-		}
-	}
+	names := slices.Clone(c.Names)
 	if c.All {
 		g.keepSaved()
+		names = slices.AppendSeq(names, maps.Keys(c.read))
 		for _, o := range allKept[UserDefined](g) {
-			names[o.Name()] = true
+			names = append(names, o.Name())
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(names)) {
-		if names[name] {
-			did = append(did, g.takeNameIn(name, having[name], unread, c.sums)...)
-		}
+	slices.Sort(names)
+	err = c.unlisted
+	for _, name := range slices.Compact(names) {
+		took, unread := g.takeNameIn(name, c)
+		did, err = append(did, took...), errors.Join(err, unread)
 	}
 	return did, err
 }
 
-func (g *graph) takeNameIn(name string, having []Store, unread map[Store]bool, sums *programs.Checksums) (did []statustree.Node) {
+func (g *graph) takeNameIn(name string, c takenIn) (did []statustree.Node, err error) {
 	l := g.app.Layout
-	read, sections := map[Store]Installation{}, map[Store]string{}
-	why := map[Store]*unloaded{}
-	for _, s := range having {
-		sections[s] = s.section()
-		if unread[s] {
+	read := map[Store]fileRead{}
+	var having []Store
+	for _, s := range stores {
+		r, unread := c.of(l, s, name)
+		if unread != nil {
+			err = errors.Join(err, fmt.Errorf("%s: %w", s.Name(), unread))
 			continue
 		}
-		x, err := s.read(l, name, sums)
-		if err != nil {
-			why[s] = &unloaded{path: s.file(l, name), why: said.TextOf(err)}
-			continue
+		if read[s] = r; r.onDisk != "" {
+			having = append(having, s)
 		}
-		read[s], sections[s] = x, x.Section()
 	}
 	for _, s := range stores {
+		r, known := read[s]
 		o := g.keptIn(s, name)
-		switch {
-		case unread[s], o == nil && !slices.Contains(having, s):
+		if !known || o == nil && r.onDisk == "" {
 			continue
-		case o == nil:
+		}
+		if o == nil {
 			o = keep(g, s.node(g, name))
 		}
-		for _, other := range having {
-			if other != s && slices.Contains(having, s) {
-				read[s], why[s] = nil, &unloaded{path: s.file(l, name), why: said.F("a %s named %q already exists: delete one (neither runs until then)", said.NounOf(sections[other]), name)}
-				break
+		if i := slices.IndexFunc(having, func(other Store) bool { return other != s }); i >= 0 && r.onDisk != "" {
+			taken := having[i].section()
+			if x := read[having[i]].x; x != nil {
+				taken = x.Section()
 			}
+			r.x, r.why = nil, &unloaded{path: s.file(l, name), why: said.F("a %s named %q already exists: delete one (neither runs until then)", said.NounOf(taken), name)}
 		}
-		if o.take(read[s], why[s]) {
+		if o.take(r.x, r.why) {
 			did = append(did, o)
 		}
 	}
-	return did
+	return did, err
 }
 
 func (g *graph) holdPresent() (names []string) {

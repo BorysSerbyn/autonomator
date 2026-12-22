@@ -14,8 +14,10 @@ import (
 
 func TextHash(s string) string {
 	sum := sha256.Sum256([]byte(s))
-	return "sha256:" + hex.EncodeToString(sum[:])
+	return HashOf(hex.EncodeToString(sum[:]))
 }
+
+func HashOf(sum string) string { return "sha256:" + sum }
 
 func FileHash(path string) (string, error) {
 	b, err := os.ReadFile(path)
