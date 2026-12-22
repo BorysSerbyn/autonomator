@@ -94,5 +94,5 @@ func (d Definition) exec(ctx context.Context, script string, grace time.Duration
 	if err != nil {
 		return nil, err
 	}
-	return programs.Exec(ctx, programs.Invocation{Executable: script, Dir: filepath.Dir(d.Path()), Env: programs.Environment(home, "", nil), StopGrace: grace})
+	return programs.Exec(ctx, programs.Invocation{Executable: script, Checksum: d.Checksums[script], Dir: filepath.Dir(d.Path()), Env: programs.Environment(home, "", nil), StopGrace: grace})
 }

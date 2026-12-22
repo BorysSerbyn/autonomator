@@ -98,7 +98,7 @@ func (s *SignIn) Verdict() statustree.Verdict {
 	return statustree.Verdict{}
 }
 
-func (g *graph) holdSignIns(definitions) {
+func (g *graph) holdSignIns() {
 	for _, x := range g.app.signIns().List {
 		g.hold(&SignIn{name: x.Name})
 	}
@@ -157,17 +157,16 @@ func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
 
 func (a *App) signIns() *signin.Set {
 	set := a.signInsBeside()
-	for _, st := range stores {
-		installations, _, _ := a.installed(st)
-		for _, x := range installations {
-			if secs := x.secrets(); len(secs) > 0 {
-				s := signin.SignIn{Name: x.Name(), Kind: x.secretPrefix()}
-				for _, sec := range secs {
-					s.Secrets = append(s.Secrets, secretOf(x.secretPrefix(), x.Name(), sec))
-				}
-				set.List = append(set.List, s)
-			}
+	for _, o := range installed[UserDefined](a.graph) {
+		x := o.defined()
+		if x == nil || len(x.secrets()) == 0 {
+			continue
 		}
+		s := signin.SignIn{Name: x.Name(), Kind: x.secretPrefix()}
+		for _, sec := range x.secrets() {
+			s.Secrets = append(s.Secrets, secretOf(x.secretPrefix(), x.Name(), sec))
+		}
+		set.List = append(set.List, s)
 	}
 	slices.SortStableFunc(set.List, func(x, y signin.SignIn) int { return strings.Compare(x.Name, y.Name) })
 	return set
@@ -191,7 +190,7 @@ func (a *App) signInsBeside() *signin.Set {
 
 func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) error {
 	if _, taken := a.signInsBeside().Find(name); len(secrets) > 0 && taken {
-		return said.Errorf("%s is already a sign-in's name (`%s`): give a %s with secrets another name", name, said.Cmd("auth", "login", name), said.NounOf(s.section(a, name)))
+		return said.Errorf("%s is already a sign-in's name (`%s`): give a %s with secrets another name", name, said.Cmd("auth", "login", name), said.NounOf(s.section()))
 	}
 	return nil
 }

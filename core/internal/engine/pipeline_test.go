@@ -53,7 +53,7 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Definition
 	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
-	return x.(*stream).Definition
+	return x.(*streamDefinition).Definition
 }
 
 func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
@@ -444,7 +444,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
-			x := Installation(StreamInstallation(w))
+			x := Installation(&streamDefinition{Definition: w})
 			switch how {
 			case "shutdown":
 				stop()
@@ -561,7 +561,7 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	now := at(12).Add(30 * time.Minute)
 	gapsNow := func() string {
 		var out []string
-		for _, x := range []*automationInstallation{sheet, notes} {
+		for _, x := range []*automationDefinition{sheet, notes} {
 			gaps, err := a.Gaps(x.Name(), now)
 			if err != nil {
 				t.Fatal(err)

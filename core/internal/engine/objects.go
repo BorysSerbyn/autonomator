@@ -7,9 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type object interface {
@@ -17,8 +15,10 @@ type object interface {
 	define(g *graph)
 }
 
-func notLoaded() *problem.Problem {
-	return &problem.Problem{What: said.T("isn't loaded yet"), Severity: problem.Error}
+type fromAFile interface {
+	statustree.Node
+	present() bool
+	needs() Dependencies
 }
 
 type saver interface {

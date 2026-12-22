@@ -34,10 +34,7 @@ func (a *App) GetSetting(key string) (SettingChange, error) {
 
 func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 	a := g.app
-	st, owners, broken, err := a.settingsStore()
-	if err != nil {
-		return SettingsFound{}, err
-	}
+	st, owners, broken := a.settingsStore()
 	out := SettingsFound{Broken: broken}
 	if q.Key != "" {
 		s, err := st.Get(q.Key)
@@ -60,21 +57,24 @@ func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, err
 }
 
-func (a *App) settingsStore() (st settings.Store, owners map[string]string, broken []installation.Broken, err error) {
+func (a *App) settingsStore() (st settings.Store, owners map[string]string, broken []installation.Broken) {
 	st, owners = a.settingsWith(nil), map[string]string{}
 	for _, s := range installedStores {
-		found, unread, err := a.load(s)
-		if err != nil {
-			return st, owners, nil, err
-		}
-		broken = append(broken, unread...)
-		for _, x := range found {
-			for _, def := range x.Settings() {
-				st.Extra, owners[def.Key] = append(st.Extra, def), x.Section()
+		for _, o := range installed[UserDefined](a.graph) {
+			if o.installed().store != s {
+				continue
+			}
+			if b := brokenOf(o); b != nil {
+				broken = append(broken, *b)
+			}
+			if x := o.defined(); x != nil {
+				for _, def := range x.Settings() {
+					st.Extra, owners[def.Key] = append(st.Extra, def), x.Section()
+				}
 			}
 		}
 	}
-	return st, owners, broken, nil
+	return st, owners, broken
 }
 
 type SettingChange struct {
@@ -100,11 +100,9 @@ func (a *App) SetSetting(key, value string) (settings.State, error) {
 
 func (c *settingChanged) apply(g *graph) (effect, error) {
 	return g.configWritten(func() error {
-		st, _, broken, err := g.app.settingsStore()
+		st, _, broken := g.app.settingsStore()
 		c.Done.Broken = broken
-		if err != nil {
-			return err
-		}
+		var err error
 		if c.Reset {
 			c.Done.State, err = st.Reset(c.Key)
 		} else {

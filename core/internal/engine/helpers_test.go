@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -42,9 +43,6 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 		savingOneAtATime.Lock()
 		g.savedAtStop()
 		savingOneAtATime.Unlock()
-	}
-	if slices.Contains(changed, g.top().Key()) {
-		_ = g.loop.apply(&holding{})
 	}
 	if slices.Contains(changed, g.keychain().Key()) {
 		_ = g.keychain().keepInLine(g)
@@ -127,8 +125,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot
 		if err != nil {
 			t.Fatal(err)
 		}
-		on.holdFiles()
-		on.graph, g.app = g, on
+		on.hold(g)
 	}
 	_ = g.reload()
 	s, err := g.snapshot(now, StatusQuery{})
@@ -165,7 +162,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 	return out
 }
 
-func writePrompt(t testing.TB, a *App, name, front string) *automationInstallation {
+func writePrompt(t testing.TB, a *App, name, front string) *automationDefinition {
 	t.Helper()
 	x := writeUntrusted(t, a, name, front)
 	if err := a.TrustNow(x.Name()); err != nil {
@@ -174,7 +171,7 @@ func writePrompt(t testing.TB, a *App, name, front string) *automationInstallati
 	return x
 }
 
-func writeUntrusted(t testing.TB, a *App, name, front string) *automationInstallation {
+func writeUntrusted(t testing.TB, a *App, name, front string) *automationDefinition {
 	t.Helper()
 	src := "---\n" + front + "---\nGo."
 	if front == "" {
@@ -205,7 +202,7 @@ func storeAdd(a *App, name, path string) (automations.Definition, error) {
 	if err := written(dir, name, path, automations.Parse, automations.Stage, automations.Write); err != nil {
 		return automations.Definition{}, err
 	}
-	return automations.Read(automations.OnDisk, dir, name)
+	return automations.ReadIn(dir, name, &programs.Checksums{})
 }
 
 func writeStream(a *App, name, path string) error {

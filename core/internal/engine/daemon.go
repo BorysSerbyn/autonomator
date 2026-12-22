@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -98,18 +98,18 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	}
 }
 
-func (a *App) holdFiles() {
-	a.files = files.New()
-	a.Plugins.Listed, a.Plugins.Writes = a.plugins, a.writesConfig
-}
-
 func (a *App) loadSaved() *graph {
-	a.holdFiles()
 	if err := a.Layout.migrateOnce(a.Plugins.Secrets, nil); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
-	a.graph = newGraph()
-	return a.graph.readSaved(a)
+	return a.hold(newGraph()).readSaved(a)
+}
+
+func (a *App) hold(g *graph) *graph {
+	g.app, a.graph = a, g
+	a.Plugins.Listed = func() []plugins.Plugin { return g.config().read().plugins }
+	a.Plugins.Writes = a.writesConfig
+	return g
 }
 
 type daemon struct {
@@ -120,9 +120,7 @@ type daemon struct {
 }
 
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
-	a.holdFiles()
-	g := newGraph()
-	g.app = a
+	g := a.hold(newGraph())
 	g.hold(&appNode{})
 	g.hold(&dataFolder{refused: why})
 	return &daemon{live: g, judging: newJudging(g, ready), refused: why}
@@ -141,11 +139,11 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 
 func (d *daemon) changed(ctx context.Context) error {
 	g := d.live
-	read := errors.Join(d.pl.runNowAndWait(ctx, g.hook(noticingFiles)), d.pl.runNowAndWait(ctx, g.hook(holdingFiles)))
+	read := d.pl.runNowAndWait(ctx, g.hook(takingFilesIn))
 	d.readLocally(ctx)
 	d.pl.wake.poke()
-	if _, err := g.app.definitions(); err != nil {
-		return err
+	if p := g.config().problem(); p != nil {
+		return p.Err()
 	}
 	if read != nil {
 		return read

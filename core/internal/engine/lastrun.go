@@ -10,8 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-const schedulerGrace = 2 * time.Minute
-
 const stuckGrace = 5 * time.Minute
 
 const maxRunDuration = 25 * time.Minute

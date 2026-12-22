@@ -20,7 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automationInstallation {
+func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automationDefinition {
 	t.Helper()
 	if _, err := a.Add(context.Background(), Hooks, name, from, false); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 	return x
 }
 
-func pingURLOf(t *testing.T, a *App, x *automationInstallation) string {
+func pingURLOf(t *testing.T, a *App, x *automationDefinition) string {
 	t.Helper()
 	return ok(a.ShownHook(x.Name()))(t).PingURL
 }

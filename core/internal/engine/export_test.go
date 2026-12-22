@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -26,24 +25,24 @@ func FastPolls(t interface{ Cleanup(func()) }) {
 
 func (a *App) LoadInstallations() { loaded(a) }
 
-func (a *App) Assess(x *automationInstallation) readiness {
+func (a *App) Assess(x *automationDefinition) readiness {
 	rd, _ := a.graph.assess(x.Name())
 	return rd
 }
 
-func (a *App) InstalledAutomation(name string) (*automationInstallation, error) {
+func (a *App) InstalledAutomation(name string) (*automationDefinition, error) {
 	x, err := a.reading().find(Hooks, name)
 	if err != nil {
 		return nil, err
 	}
-	return x.(*automationInstallation), nil
+	return x.(*automationDefinition), nil
 }
 
-func (a *App) RunConfig(x *automationInstallation) (RunConfig, error) {
-	return a.reading().runConfig(x.Definition)
+func (a *App) RunConfig(x *automationDefinition) (RunConfig, error) {
+	return x.Config, x.BadSetting
 }
 
-func (a *App) RunNow(x *automationInstallation, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
+func (a *App) RunNow(x *automationDefinition, ev *occurrence.Observed, now time.Time) (occurrence.Actual, error) {
 	return runNow(a, x.Definition, ev, now)
 }
 
@@ -54,16 +53,20 @@ func MeasureUsage(t interface{ Cleanup(func()) }) {
 }
 
 func (a *App) reading() *App {
-	if a.files != nil {
+	if a.graph != nil {
 		return a
 	}
-	b := &App{Layout: a.Layout, Plugins: plugins.New(a.Plugins.Secrets, a.Layout.Config(), a.Layout.Plugins(), a.Layout.Locks())}
-	b.holdFiles()
+	b, err := Load(a.Layout.Config(), a.Plugins.Secrets)
+	if err != nil {
+		panic(err)
+	}
+	b.hold(newGraph())
+	_, _ = b.graph.takeIn(takenIn{All: true})
 	return b
 }
 
 func (a *App) TrustNow(name string) error {
-	r, err := answered[TrustReview](a, &reviewAsked{a.reading().storeHaving(name).Name(), name})
+	r, err := answered[TrustReview](a, &reviewAsked{a.Layout.storeHaving(name).Name(), name})
 	if err != nil {
 		return err
 	}
@@ -73,7 +76,11 @@ func (a *App) TrustNow(name string) error {
 func (a *App) TrustAs(approvals map[string]trust.Approval) error { return a.trustWith(approvals) }
 
 func (a *App) FindStream(name string) (streams.Definition, error) {
-	return a.reading().findStream(name)
+	x, err := a.reading().find(Streams, name)
+	if err != nil {
+		return streams.Definition{}, err
+	}
+	return x.(*streamDefinition).Definition, nil
 }
 
-func (a *App) NameTaken(name string) said.Text { return a.reading().nameTaken(name) }
+func (a *App) NameTaken(name string) said.Text { return a.reading().graph.nameTaken(name) }

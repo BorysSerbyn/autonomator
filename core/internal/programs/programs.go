@@ -22,6 +22,7 @@ var envRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 type Program struct {
 	Executable   string
+	Checksum     string
 	Args         []string
 	Writes       bool
 	Secrets      []Secret
@@ -187,10 +188,11 @@ func CheckSecrets(file string, in []Secret) ([]Secret, error) {
 	return out, nil
 }
 
-func Locate(p Program, dir string) (Program, error) {
+func (p Program) In(dir string, sums *Checksums) (Program, error) {
+	var err error
 	p.Executable = filepath.Join(dir, filepath.Base(p.Executable))
-	if info, err := os.Stat(p.Executable); err != nil || !info.Mode().IsRegular() {
-		return Program{}, fmt.Errorf("its executable %s is missing: add it again", p.Executable)
+	if p.Checksum, err = sums.Of(p.Executable); err != nil {
+		return Program{}, Unread("executable", p.Executable, err)
 	}
 	return p, nil
 }

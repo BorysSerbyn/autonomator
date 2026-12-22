@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
@@ -31,11 +30,11 @@ type Followed struct {
 func (f Followed) ReadOnly() bool { return f.Hello != nil && f.Hello.ReadOnlyKey }
 
 type remoteNode struct {
-	name    string
-	g       *graph
-	stream  streams.Run
-	writing sync.Mutex
-	state   atomic.Pointer[remoteState]
+	name       string
+	g          *graph
+	definition atomic.Pointer[config.RemoteCore]
+	writing    sync.Mutex
+	state      atomic.Pointer[remoteState]
 }
 
 type remoteState struct {
@@ -46,17 +45,24 @@ type remoteState struct {
 
 func newRemoteNode(name string) *remoteNode {
 	n := &remoteNode{name: name}
-	n.state.Store(&remoteState{followed: Followed{Remote: runstatus.Remote{Name: name, State: runstatus.RemoteUnknown}}})
+	n.state.Store(n.unheard())
 	return n
 }
+
+func (n *remoteNode) unheard() *remoteState {
+	return &remoteState{followed: Followed{Remote: runstatus.Remote{Name: n.name, State: runstatus.RemoteUnknown}}}
+}
+
+func (n *remoteNode) present() bool     { return n.definition.Load() != nil }
+func (*remoteNode) needs() Dependencies { return nil }
 
 func (n *remoteNode) joined(g *graph) { n.g = g }
 
 func (n *remoteNode) def() config.RemoteCore {
-	if n.g == nil {
-		return config.RemoteCore{}
+	if def := n.definition.Load(); def != nil {
+		return *def
 	}
-	return n.g.app.remotes()[n.name]
+	return config.RemoteCore{}
 }
 
 func (g *graph) remoteNode(name string) *remoteNode {

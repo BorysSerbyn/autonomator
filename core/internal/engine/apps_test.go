@@ -88,8 +88,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if p := setupAbout(t, a, "bridge-app"); p == nil || !strings.Contains(p.Fix, "apps trust bridge-app") || p.Hook != "standup" || !p.Review {
 		t.Fatalf("an untrusted app isn't setup, opening the review of what needs it: %+v", p)
 	}
-	d, _ := a.findExternalApp("bridge-app")
-	if err := a.TrustNow(d.Name()); err != nil {
+	if err := a.TrustNow("bridge-app"); err != nil {
 		t.Fatal(err)
 	}
 	if p := setupAbout(t, a, "bridge-app"); p != nil {
@@ -206,8 +205,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			func() { touch(t, marker) }},
 		{"trusted, not running", "the stream cal needs the app cal-app running, and it isn't", "autono apps open cal-app", func() {
 			_ = os.Remove(marker)
-			d, _ := a.findExternalApp("cal-app")
-			if err := a.TrustNow(d.Name()); err != nil {
+			if err := a.TrustNow("cal-app"); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -243,7 +241,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 		t.Fatal(err)
 	}
 	recs, err := a.installStore().Load()
-	if _, p := a.graph.externalApp("imcp").state(); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
+	if _, p := a.graph.externalApp("imcp").trustedDefinition(); err != nil || p != nil || recs.Installs["imcp"].Template != "apps/imcp" {
 		t.Fatalf("not installed, trusted and recorded: %+v %+v %v", p, recs.Installs, err)
 	}
 }
@@ -262,7 +260,7 @@ func TestTrustingAProgramTrustsTheAppItNeeds(t *testing.T) {
 	}
 	x, _ := a.InstalledAutomation("sync")
 	r, err := a.ReviewTrust(x.Store(), x.Name())
-	v := reviewOf(t, a, x, r)
+	v := reviewed(t, a, x, r)
 	if err != nil || !slices.Equal(r.Also, []string{"app cal-app"}) || len(v.Dependencies) != 1 || !v.Dependencies[0].TrustedToo || v.Dependencies[0].App.Start.Checksum == "" {
 		t.Fatalf("%v %+v", err, r)
 	}
@@ -281,11 +279,10 @@ func TestAnUntrustedAppItNeedsAsksForAReview(t *testing.T) {
 	if v := viewOf(t, a, x); v.Trusted || !v.Actions.Has("turn-on") || problemSaying(v.Problems, "the app cal-app isn't trusted") == nil {
 		t.Fatalf("a plain Turn On would trust cal-app unseen: %+v", v)
 	}
-	if r, err := a.ReviewTrust(x.Store(), x.Name()); err != nil || r.Trusted || len(reviewOf(t, a, x, r).Dependencies) != 1 || !reviewOf(t, a, x, r).Dependencies[0].TrustedToo {
+	if r, err := a.ReviewTrust(x.Store(), x.Name()); err != nil || r.Trusted || len(reviewed(t, a, x, r).Dependencies) != 1 || !reviewed(t, a, x, r).Dependencies[0].TrustedToo {
 		t.Fatalf("its review says it may run for real: %v %+v", err, r)
 	}
-	d, _ := a.findExternalApp("cal-app")
-	if err := a.TrustNow(d.Name()); err != nil {
+	if err := a.TrustNow("cal-app"); err != nil {
 		t.Fatal(err)
 	}
 	if v := viewOf(t, a, x); !v.Trusted || v.Actions.Has("turn-on") {
@@ -330,8 +327,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	if err := a.graph.runOwn(context.Background(), e.keeper, e.keeper.hook, dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
-	d, _ := a.findExternalApp("cal-app")
-	if v := ok(a.AppView(d.Name()))(t); v.Running || v.RunningError == "" {
+	if v := ok(a.AppView("cal-app"))(t); v.Running || v.RunningError == "" {
 		t.Fatalf("reported as an answer: %+v", v)
 	}
 }

@@ -368,21 +368,6 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	}
 }
 
-func TestAnAutomationsDefinitionIsWorkedOutOnceUntilAFileChanges(t *testing.T) {
-	a := testApp(t)
-	writePrompt(t, a, "brief", "schedule: \"0 9 * * *\"\n")
-	g := loaded(a)
-	n := installed[*automation](g)[0]
-	first := n.def()
-	if first != n.def() {
-		t.Fatal("an automation's definition was worked out twice with no file changed")
-	}
-	a.files.Drop(a.Layout.Config())
-	if first == n.def() {
-		t.Fatal("a changed config kept the definition worked out from it")
-	}
-}
-
 func TestOneJudgementGivesTheWholeStatusInEveryDetail(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "brief", "schedule: \"0 9 * * *\"\n")

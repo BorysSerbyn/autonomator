@@ -65,8 +65,8 @@ func (r *pingRead) apply(g *graph) (effect, error) {
 }
 
 func (n *automation) onPings() bool {
-	def := n.def()
-	return def != nil && def.parsed != nil && onPings(def.parsed.On)
+	def := n.definition.Load()
+	return def != nil && onPings(def.On)
 }
 
 func pingsToKeep(g *graph) []keptSecret {

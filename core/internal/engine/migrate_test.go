@@ -94,9 +94,9 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	trustFormerly(t, a, map[string]trust.Approval{"photos": was})
 
 	a = a.asIfEarlier(t)
-	d, err := a.findExternalApp("photos")
-	if err != nil {
-		t.Fatal(err)
+	d, p := a.graph.externalApp("photos").trustedDefinition()
+	if p != nil {
+		t.Fatal(p.What)
 	}
 	script, _ := os.ReadFile(d.Running)
 	if d.Source() != "description: Photos\nrunning: ./running\nstart: ./start\nstop: ./stop\n" || !strings.Contains(string(script), "pgrep -x 'Photos'") {
@@ -215,7 +215,7 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 		t.Error("the paused program was turned on")
 	}
 	signInsRead(a)
-	for name, x := range map[string]*automationInstallation{"backup": backupX, "open-meet": meetX} {
+	for name, x := range map[string]*automationDefinition{"backup": backupX, "open-meet": meetX} {
 		if v := viewOf(t, a, x); v.Program == nil || len(v.Program.Secrets) != 1 || !v.Program.Secrets[0].Stored {
 			t.Errorf("%s lost its secret: %+v", name, v.Program)
 		}
@@ -304,14 +304,13 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := a.change(&forgotten{Name: "standup"}); err != nil {
-		t.Fatal(err)
-	}
+	n := a.graph.automation("standup")
+	n.trusted.Store(nil)
 	told(t, a)
 	if why, err := a.Untrusted(x.Store(), x.Name()); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
-	if err := a.checkRun(x.Definition, false); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
+	if err := n.mayRun(x, false); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
 		t.Fatalf("ran for real: %v", err)
 	}
 	if exists(a.Layout.Trust()) {
@@ -582,8 +581,8 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	}
 	writeFile(t, a.Layout.StreamState(), `{"version": 1, "streams": {"app-events": {"cursor": "c", "seen": {"n": "2026-12-18T09:00:00Z"}, "error": "unknown command", "errorAt": "2026-12-18T09:00:00Z"}}}`)
 	a = a.asIfEarlier(t)
-	if _, broken, _ := a.Streams(); exists(shipped) || len(broken) != 0 {
-		t.Fatalf("left %v, broken %+v", exists(shipped), broken)
+	if o := a.graph.at(Streams, formerAppEvents); exists(shipped) || o != nil {
+		t.Fatalf("left %v, %+v", exists(shipped), o)
 	}
 	if f, err := a.installStore().Load(); err != nil || len(f.Installs) != 0 {
 		t.Fatalf("its install record: %+v %v", f, err)
@@ -596,7 +595,7 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)
-	if found, err := a.findStream(formerAppEvents); !exists(shipped) || err != nil || a.hearsBuiltIn(found.Name()) {
+	if found, err := a.FindStream(formerAppEvents); !exists(shipped) || err != nil || a.hearsBuiltIn(found.Name()) {
 		t.Fatalf("a stream of mine: left %v, %v", exists(shipped), err)
 	}
 }
@@ -785,7 +784,7 @@ func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *tes
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r := n.review(); !r.Trusted {
+		if r := reviewOf(n); !r.Trusted {
 			t.Errorf("%s isn't trusted: %s", name, r.Why)
 		}
 		below := map[string]bool{}

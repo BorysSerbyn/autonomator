@@ -112,8 +112,8 @@ type streamOffer struct {
 }
 
 func (s *Stream) Offers() any {
-	if d, p := s.definition(); p == nil {
-		return streamOffer{s.name, d.Events}
+	if def := s.definition.Load(); def != nil {
+		return streamOffer{s.name, def.Events}
 	}
 	return nil
 }

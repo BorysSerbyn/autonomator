@@ -28,11 +28,11 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	if err != nil {
 		return nil, err
 	}
-	occ, err := runNow(a, d, q.Event, time.Now())
+	occ, err := runNow(a, d.Definition, q.Event, time.Now())
 	if err != nil {
 		return nil, err
 	}
-	if err := a.checkRun(d, q.DryRun); err != nil {
+	if err := a.graph.automation(q.Name).mayRun(d, q.DryRun); err != nil {
 		return nil, err
 	}
 	if !q.Detach {
@@ -88,7 +88,7 @@ func (p *pipeline) stopGrace(name string) time.Duration {
 	if err != nil {
 		return 0
 	}
-	return stopGraceOf(d)
+	return stopGraceOf(d.Definition)
 }
 
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()
@@ -264,7 +264,7 @@ type pluginsCheckAct struct{ Names []string }
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	a, out, names := d.live.app, []PluginChecked{}, x.Names
 	if len(names) == 0 {
-		for _, p := range a.plugins() {
+		for _, p := range d.live.config().read().plugins {
 			names = append(names, p.Name)
 		}
 	}
@@ -297,13 +297,13 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	a, now := d.live.app, time.Now()
 	out := []HookFacts{}
 	for _, name := range x.Names {
-		def, rd, err := d.live.readAndAssessed(name)
+		rd, err := d.live.readAndAssessed(name)
 		if err != nil {
 			return nil, err
 		}
-		rd.Check(ctx, a, def)
-		v := view(a, def, rd, now)
-		v.CheckedTools, v.Warnings = rd.Tools, append(v.Warnings, a.leftBehind(def)...)
+		rd.Check(ctx, a)
+		v := view(a, rd, now)
+		v.CheckedTools, v.Warnings = rd.Tools, append(v.Warnings, a.leftBehind(rd.def.Definition)...)
 		out = append(out, v)
 	}
 	return out, nil

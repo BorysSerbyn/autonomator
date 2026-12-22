@@ -62,15 +62,11 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 }
 
 func (a *App) catchUpFrom(hook string, now time.Time) time.Time {
-	d, err := a.readAutomation(hook)
-	if err != nil {
+	def, err := a.readAutomation(hook)
+	if err != nil || def.BadSetting != nil || def.Config.gapWindow() == 0 {
 		return time.Time{}
 	}
-	c, err := a.runConfig(d)
-	if err != nil || c.gapWindow() == 0 {
-		return time.Time{}
-	}
-	return now.Add(-c.gapWindow())
+	return now.Add(-def.Config.gapWindow())
 }
 
 type spendDropped struct{ IDs []string }

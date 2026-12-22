@@ -11,6 +11,7 @@ type Definition struct {
 	installation.File
 	Running     string
 	Start, Stop string
+	Checksums   map[string]string
 }
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "apps") }

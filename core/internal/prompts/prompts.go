@@ -2,6 +2,7 @@ package prompts
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -489,9 +490,19 @@ func PreviousWorkday(now time.Time) time.Time {
 	}
 }
 
-func (s *Set) PromptPartials(memories string) map[string]string {
+var partialRE = regexp.MustCompile(`\{\{~?#?>\s*(?:"([^"]+)"|'([^']+)'|([^\s}"'(]*))`)
+
+func PartialsIn(source string) (names []string, dynamic bool) {
+	for _, m := range partialRE.FindAllStringSubmatch(source, -1) {
+		name := cmp.Or(m[1], m[2], m[3])
+		names, dynamic = append(names, name), dynamic || name == ""
+	}
+	return names, dynamic
+}
+
+func WithMemories(partials map[string]string, memories string) map[string]string {
 	out := map[string]string{MemoriesPartial: memories}
-	for name, src := range s.Partials {
+	for name, src := range partials {
 		out[name] = src
 	}
 	return out

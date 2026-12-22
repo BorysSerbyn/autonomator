@@ -170,7 +170,7 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 	}
 	about, err := answered[exported](a, &exportAsked{name})
 	c.kind, c.backend = about.Kind, about.Backend
-	path := automations.Path(automations.OnDisk, a.Layout.Automations(), name)
+	path := automations.Path(a.Layout.Automations(), name)
 	if source, unread := os.ReadFile(path); unread == nil {
 		c.source, c.sourceName = string(source), filepath.Base(path)
 	}
@@ -199,7 +199,7 @@ func (q *exportAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return exported{}, err
 	}
-	out := exported{Kind: kindText(d)}
+	out := exported{Kind: kindText(d.Definition)}
 	if d.Prompt != nil {
 		if b, err := g.app.Backend(); err == nil {
 			out.Backend = b.Name()
