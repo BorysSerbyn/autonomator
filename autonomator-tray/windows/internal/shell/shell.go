@@ -47,6 +47,7 @@ type Shell struct {
 	win     fyne.Window
 	async   ui.Async
 	appName string
+	words   []contract.Section
 
 	state   nav.State
 	shown   bool
@@ -67,9 +68,9 @@ type Shell struct {
 	root         *fyne.Container
 }
 
-func New(c cli.CLI, win fyne.Window, async ui.Async, follow ui.Follow, appName string) *Shell {
+func New(c cli.CLI, win fyne.Window, async ui.Async, follow ui.Follow, appName string, words []contract.Section) *Shell {
 	s := &Shell{
-		cli: c, win: win, async: async, follow: follow, appName: appName,
+		cli: c, win: win, async: async, follow: follow, appName: appName, words: words,
 		state: nav.New(tray.AutomationsWindow), views: map[nav.Destination]View{},
 		sidebar: container.NewVBox(), bar: container.NewHBox(), body: container.NewStack(),
 	}
@@ -310,11 +311,11 @@ func (s *Shell) makeView(d nav.Destination) View {
 	case tray.SettingsWindow:
 		return ui.NewSettings(c, win, async, s.appName)
 	case tray.AutomationsWindow:
-		return ui.NewHooks(c, win, async, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
+		return ui.NewHooks(c, win, async, s.words, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
 	case tray.AutomationWindow:
 		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow))
 	case tray.NotificationsWindow:
-		return ui.NewNotifications(c, async, func(click contract.ClickOutput) { s.Push(clicked(click)) })
+		return ui.NewNotifications(c, async, s.words, func(click contract.ClickOutput) { s.Push(clicked(click)) })
 	case tray.StreamWindow:
 		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.AutomationWindow))
 	case tray.TemplateUpdatesWindow:

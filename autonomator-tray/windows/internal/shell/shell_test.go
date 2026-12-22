@@ -46,7 +46,7 @@ func newShell(t *testing.T) (*Shell, fyne.Window, func() []string) {
 	t.Helper()
 	c, ran := fakeCLI(t)
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, unfollowed, "Acme")
+	s := New(c, w, now, unfollowed, "Acme", nil)
 	w.SetContent(s.Content())
 	w.Resize(fyne.NewSize(960, 760))
 	return s, w, ran
@@ -296,7 +296,7 @@ esac
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, unfollowed, "Acme")
+	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, unfollowed, "Acme", nil)
 	w.SetContent(s.Content())
 	shown := func(text string) *widget.Button {
 		for _, o := range test.LaidOutObjects(s.Shown().Content()) {

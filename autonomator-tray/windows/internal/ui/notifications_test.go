@@ -39,9 +39,9 @@ func waitingNotes(n int) string {
 const waiting = "notifications list --waiting --json"
 
 func TestTheNotificationsScreen(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "@notifications.json", waiting: waitingNotes(73),
+	f := newFakeCLI(t, map[string]string{list: "@notifications.json", waiting: waitingNotes(73),
 		"notifications ack --all --json": "!the notifications file is locked"})
-	n := NewNotifications(f.CLI, now, nil)
+	n := NewNotifications(f.CLI, now, appWords(t), nil)
 	n.now = noon
 	n.Update(&contract.RunStatus{})
 	c := n.Content()
@@ -75,13 +75,12 @@ func TestTheNotificationsScreen(t *testing.T) {
 
 func TestTheNotificationsFilters(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
-		list:           "@notifications.json",
-		"paths --json": "@paths.json",
+		list: "@notifications.json",
 		"notifications list --limit 51 --waiting --json":       "[]",
 		"notifications list --limit 51 --source system --json": `[{"id":"n4","at":"2026-11-20T08:00:00Z","source":"system","title":"Updated to 5.1.0"}]`,
 		"notifications list --limit 51 --source run --json":    "[]",
 	})
-	n := NewNotifications(f.CLI, now, nil)
+	n := NewNotifications(f.CLI, now, appWords(t), nil)
 	n.now = noon
 	n.Load()
 	test.Tap(pillNamed(t, n, "System"))
@@ -105,10 +104,10 @@ func TestTheNotificationsFilters(t *testing.T) {
 	}
 	f.mustHaveRun(t, "notifications list --limit 51 --waiting --json", "notifications list --limit 51 --source run --json")
 
-	none := NewNotifications(newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "[]"}).CLI, now, nil)
+	none := NewNotifications(newFakeCLI(t, map[string]string{list: "[]"}).CLI, now, appWords(t), nil)
 	none.Load()
 	mustShow(t, none.Content(), "No notifications", "What the app and your automations tell you shows here.")
-	failing := NewNotifications(newFakeCLI(t, map[string]string{"paths --json": "@paths.json", list: "!the notifications file is locked"}).CLI, now, nil)
+	failing := NewNotifications(newFakeCLI(t, map[string]string{list: "!the notifications file is locked"}).CLI, now, appWords(t), nil)
 	failing.Load()
 	mustShow(t, failing.Content(), "Couldn't read notifications", "the notifications file is locked")
 }
@@ -122,7 +121,7 @@ func TestClickingANotification(t *testing.T) {
 	})
 	var shown []contract.ClickOutput
 	var opened []string
-	n := NewNotifications(f.CLI, now, func(c contract.ClickOutput) { shown = append(shown, c) })
+	n := NewNotifications(f.CLI, now, appWords(t), func(c contract.ClickOutput) { shown = append(shown, c) })
 	n.openURL = func(u string) error { opened = append(opened, u); return nil }
 	n.now = noon
 	n.Load()

@@ -25,7 +25,7 @@ func clipboard(t *testing.T) *[]string {
 func TestListRowsCopyTheirStatus(t *testing.T) {
 	w := window(t)
 	got := clipboard(t)
-	h := NewHooks(newFakeCLI(t, listReplies).CLI, w, now, func(string) {}, func(string) {}, func(string) {})
+	h := NewHooks(newFakeCLI(t, listReplies).CLI, w, now, appWords(t), func(string) {}, func(string) {}, func(string) {})
 	h.now = noon
 	h.Load()
 	h.Update(statusFrom(t, "status-routines.json"))

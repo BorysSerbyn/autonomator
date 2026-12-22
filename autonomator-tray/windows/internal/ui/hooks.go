@@ -25,10 +25,12 @@ type Hooks struct {
 	turning    map[string]*turnOn
 	now        func() time.Time
 
-	words         map[string]contract.Section
+	words         contract.Section
+	streamWords   contract.Section
 	hooks         []contract.HookView
 	streams       []contract.StreamView
 	status        *contract.RunStatus
+	statusHeard   bool
 	streamsError  string
 	streamsLoaded bool
 	generation    int
@@ -36,9 +38,9 @@ type Hooks struct {
 	scroll *container.Scroll
 }
 
-func NewHooks(c cli.CLI, win fyne.Window, async Async, openHook, review, openStream func(string)) *Hooks {
-	r := &Hooks{cli: c, win: win, async: async, openHook: openHook, review: review, openStream: openStream,
-		now: time.Now, turning: map[string]*turnOn{}}
+func NewHooks(c cli.CLI, win fyne.Window, async Async, sections []contract.Section, openHook, review, openStream func(string)) *Hooks {
+	r := &Hooks{cli: c, win: win, async: async, words: wordsOf(sections, "automations"), streamWords: wordsOf(sections, "streams"),
+		openHook: openHook, review: review, openStream: openStream, now: time.Now, turning: map[string]*turnOn{}}
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
 	return r
@@ -52,10 +54,6 @@ func (r *Hooks) reload(then func()) {
 	r.generation++
 	mine := r.generation
 	r.async(func() func() {
-		var paths contract.PathsOutput
-		if r.words == nil {
-			paths, _ = r.cli.Paths()
-		}
 		streams, serr := r.cli.StreamsList(cli.StreamsListFlags{})
 		return func() {
 			if mine != r.generation {
@@ -63,12 +61,6 @@ func (r *Hooks) reload(then func()) {
 					then()
 				}
 				return
-			}
-			if r.words == nil && len(paths.Sections) > 0 {
-				r.words = map[string]contract.Section{}
-				for _, w := range paths.Sections {
-					r.words[w.Name] = w
-				}
 			}
 			r.streamsError = ""
 			if serr != nil {
@@ -86,8 +78,8 @@ func (r *Hooks) reload(then func()) {
 }
 
 func (r *Hooks) Update(s *contract.RunStatus) {
-	shown := shownChanged(r.status, s, r.now())
-	r.status = s
+	shown := !r.statusHeard || shownChanged(r.status, s, r.now())
+	r.status, r.statusHeard = s, true
 	if shown {
 		r.refresh()
 		r.Load()
@@ -106,9 +98,9 @@ func (r *Hooks) refresh() {
 }
 
 func (r *Hooks) render() fyne.CanvasObject {
-	words := r.words["automations"]
-	box := container.NewVBox(r.header(words))
-	if !tray.Responding(r.status, r.now()) {
+	words := r.words
+	box := container.NewVBox(r.header())
+	if r.statusHeard && !tray.Responding(r.status, r.now()) {
 		box.Add(banner(words.StaleTitle, words.StaleText))
 	}
 	if r.hooks == nil {
@@ -118,7 +110,7 @@ func (r *Hooks) render() fyne.CanvasObject {
 			box.Add(o)
 		}
 	}
-	streams := r.words["streams"]
+	streams := r.streamWords
 	box.Add(padded(8, 0, 0, 0, heading(streams.Title, false)))
 	switch {
 	case r.streamsError != "":
@@ -134,10 +126,10 @@ func (r *Hooks) render() fyne.CanvasObject {
 	return box
 }
 
-func (r *Hooks) header(words contract.Section) fyne.CanvasObject {
-	title := lines(pageTitle(words.Title))
-	if words.Subtitle != "" {
-		title.Add(secondary(words.Subtitle))
+func (r *Hooks) header() fyne.CanvasObject {
+	title := lines(pageTitle(r.words.Title))
+	if r.words.Subtitle != "" {
+		title.Add(secondary(r.words.Subtitle))
 	}
 	if tray.Responding(r.status, r.now()) {
 		title.Add(secondary(cli.Head(r.status).Summary))

@@ -31,16 +31,16 @@ type Notifications struct {
 	errTitle, err string
 	waiting       int
 	acknowledging map[string]bool
-	words         *contract.Section
+	words         contract.Section
 
 	scroll *container.Scroll
 }
 
 const notificationsPage = 50
 
-func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *Notifications {
+func NewNotifications(c cli.CLI, async Async, sections []contract.Section, show func(contract.ClickOutput)) *Notifications {
 	n := &Notifications{cli: c, async: async, now: time.Now, show: show, openURL: openURL,
-		shown: notificationsPage, acknowledging: map[string]bool{}}
+		words: wordsOf(sections, "notifications"), shown: notificationsPage, acknowledging: map[string]bool{}}
 	n.scroll = container.NewVScroll(container.NewVBox())
 	n.refresh()
 	return n
@@ -49,18 +49,14 @@ func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *
 func (n *Notifications) Content() fyne.CanvasObject { return n.scroll }
 
 func (n *Notifications) Load() {
-	filter, limit, worded := n.filter, n.shown+1, n.words != nil
+	filter, limit := n.filter, n.shown+1
 	flags := cli.NotificationsListFlags{Limit: &limit}
-	for _, f := range n.wording().Filters {
+	for _, f := range n.words.Filters {
 		if f.Filter == filter {
 			flags.Waiting, flags.Source = f.Waiting, f.Source
 		}
 	}
 	n.async(func() func() {
-		var paths contract.PathsOutput
-		if !worded {
-			paths, _ = n.cli.Paths()
-		}
 		list, err := n.cli.NotificationsList(flags)
 		waiting, werr := n.cli.NotificationsList(cli.NotificationsListFlags{Waiting: true})
 		return func() {
@@ -68,19 +64,10 @@ func (n *Notifications) Load() {
 				n.waiting = len(waiting)
 				n.refresh()
 			}
-			changed := false
-			for _, w := range paths.Sections {
-				if w.Name == "notifications" && n.words == nil {
-					n.words, changed = &w, true
-				}
-			}
 			if filter != n.filter || limit != n.shown+1 {
-				if changed {
-					n.refresh()
-				}
 				return
 			}
-			changed = changed || !n.loaded
+			changed := !n.loaded
 			switch {
 			case err != nil:
 				changed = changed || n.loadError != err.Error()
@@ -98,13 +85,6 @@ func (n *Notifications) Load() {
 }
 
 func (n *Notifications) Update(*contract.RunStatus) { n.Load() }
-
-func (n *Notifications) wording() contract.Section {
-	if n.words == nil {
-		return contract.Section{}
-	}
-	return *n.words
-}
 
 func (n *Notifications) choose(filter string) {
 	if n.filter == filter {
@@ -163,7 +143,7 @@ func (n *Notifications) refresh() {
 }
 
 func (n *Notifications) render() fyne.CanvasObject {
-	words := n.wording()
+	words := n.words
 	subtitle := words.Subtitle
 	switch w := n.waiting; {
 	case w == 1:
@@ -212,7 +192,7 @@ func (n *Notifications) render() fyne.CanvasObject {
 
 func (n *Notifications) pills() fyne.CanvasObject {
 	row := container.NewHBox()
-	for _, f := range n.wording().Filters {
+	for _, f := range n.words.Filters {
 		filter := f.Filter
 		row.Add(newPill(f.Title, n.filter == filter, func() { n.choose(filter) }))
 	}
@@ -220,7 +200,7 @@ func (n *Notifications) pills() fyne.CanvasObject {
 }
 
 func (n *Notifications) empty() fyne.CanvasObject {
-	words := n.wording()
+	words := n.words
 	title, hint := words.EmptyTitle, words.Empty
 	for _, f := range words.Filters {
 		if f.Filter == n.filter {

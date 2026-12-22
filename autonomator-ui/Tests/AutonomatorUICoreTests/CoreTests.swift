@@ -553,24 +553,25 @@ private func notesJSON(_ count: Int, source: String = "system") -> String {
     #expect(RunStatus.light(for: status, now: later) == .red)
 }
 
-private let notificationWords = """
-    {"config":"","data":"","automations":"","history":"","state":"","mcpChanges":"","frontendLog":"",
-     "sections":[{"name":"notifications","noun":"notification","title":"Notifications","empty":"Nothing yet.","emptyTitle":"No notifications",
+private func notificationWords() throws -> Components.Schemas.Section {
+    let words = """
+        {"name":"notifications","noun":"notification","title":"Notifications","empty":"Nothing yet.","emptyTitle":"No notifications",
                   "errorTitle":"Couldn't read the notifications","staleTitle":"","staleText":"",
                   "filters":[{"filter":"waiting","waiting":true,"title":"Needs acknowledgement","emptyTitle":"All caught up","empty":"Nothing waits."},
                              {"filter":"system","source":"system","title":"System","emptyTitle":"","empty":""},
-                             {"filter":"run","source":"run","title":"From runs","emptyTitle":"None from runs","empty":""}]}]}
-    """
+                             {"filter":"run","source":"run","title":"From runs","emptyTitle":"None from runs","empty":""}]}
+        """
+    return try JSONDecoder().decode(Components.Schemas.Section.self, from: Data(words.utf8))
+}
 
 @MainActor
 @Test func notificationsLoadAPageAndShowMore() async throws {
     let (cli, log) = try scriptedCLI([
-        "paths --json": notificationWords,
         "notifications list --limit 51 --json": notesJSON(51),
         "notifications list --limit 101 --json": notesJSON(60),
         "notifications list --waiting --json": notesJSON(2),
     ])
-    let model = NotificationsModel(cli: cli)
+    let model = NotificationsModel(cli: cli, words: try notificationWords())
     await model.load()
     #expect(model.waitingCount == 2)
     #expect(model.notes.count == 50 && model.more && model.notes.first?.id == "n1")
@@ -578,7 +579,7 @@ private let notificationWords = """
     #expect(model.notes.count == 60 && !model.more)
     #expect(
         ran(log) == [
-            "paths --json", "notifications list --limit 51 --json", "notifications list --waiting --json",
+            "notifications list --limit 51 --json", "notifications list --waiting --json",
             "notifications list --limit 101 --json", "notifications list --waiting --json",
         ])
 }
@@ -589,10 +590,9 @@ private let notificationWords = """
         #"{"id":"bad","at":"2026-11-23T09:00:00Z","action":"","title":"Autonomator updated to 7.0.0","source":"","icon":"gear","waiting":false}"#
     let list = notesJSON(2).replacingOccurrences(of: "},{", with: "},\(unreadable),{")
     let (cli, _) = try scriptedCLI([
-        "paths --json": notificationWords,
         "notifications list --limit 51 --json": list,
     ])
-    let model = NotificationsModel(cli: cli)
+    let model = NotificationsModel(cli: cli, words: try notificationWords())
     await model.load()
     #expect(model.notes.map(\.id) == ["n1", "n2"])
 }
@@ -600,13 +600,12 @@ private let notificationWords = """
 @MainActor
 @Test func aPillFiltersAndChosenAgainShowsEveryOne() async throws {
     let (cli, log) = try scriptedCLI([
-        "paths --json": notificationWords,
         "notifications list --limit 51 --json": notesJSON(3),
         "notifications list --limit 51 --waiting --json": waitingNote,
         "notifications list --limit 51 --source system --json": notesJSON(2),
         "notifications list --limit 51 --source run --json": "[]",
     ])
-    let model = NotificationsModel(cli: cli)
+    let model = NotificationsModel(cli: cli, words: try notificationWords())
     await model.load()
     await model.choose(.waiting)
     #expect(model.filter == .waiting && model.notes.map(\.id) == ["n7"])
@@ -620,7 +619,7 @@ private let notificationWords = """
     #expect(model.filter == nil && model.notes.count == 3)
     #expect(
         ran(log) == [
-            "paths --json", "notifications list --limit 51 --json", "notifications list --waiting --json",
+            "notifications list --limit 51 --json", "notifications list --waiting --json",
             "notifications list --limit 51 --waiting --json", "notifications list --waiting --json",
             "notifications list --limit 51 --source system --json", "notifications list --waiting --json",
             "notifications list --limit 51 --source run --json", "notifications list --waiting --json",
@@ -631,14 +630,13 @@ private let notificationWords = """
 @MainActor
 @Test func acknowledgingAndClickingRunTheCoresCommands() async throws {
     let (cli, log) = try scriptedCLI([
-        "paths --json": notificationWords,
         "notifications list --limit 51 --json": waitingNote,
         "notifications ack --json -- n7": "!the notifications file is locked",
         "notifications ack --all --json": "!the notifications file is locked",
         "notifications open --json -- n7":
             #"{"notification":"n7","action":"show-run","routine":"marco-scout","run":"marco-scout/2026-11-23T090000"}"#,
     ])
-    let model = NotificationsModel(cli: cli)
+    let model = NotificationsModel(cli: cli, words: try notificationWords())
     await model.acknowledge("n7")
     #expect(model.error == "the notifications file is locked" && model.acknowledging.isEmpty)
     await model.acknowledgeAll()
@@ -647,7 +645,7 @@ private let notificationWords = """
     #expect(click?.action == .show_hyphen_run && click?.routine == "marco-scout" && model.error == nil)
     #expect(
         ran(log) == [
-            "notifications ack --json -- n7", "paths --json", "notifications list --limit 51 --json",
+            "notifications ack --json -- n7", "notifications list --limit 51 --json",
             "notifications list --waiting --json", "notifications ack --all --json",
             "notifications list --limit 51 --json", "notifications list --waiting --json",
             "notifications open --json -- n7",

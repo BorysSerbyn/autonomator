@@ -9,15 +9,16 @@ final class RoutinesModel: ObservableObject {
     @Published var status: RunStatus?
     @Published var streamsError: String?
     @Published var loaded = false
-    @Published var words: [String: Components.Schemas.Section] = [:]
+    @Published var words: [Components.Schemas.Section]
     @Published private(set) var turnOns: [String: TurnOn<HookView>] = [:]
     var review: (Destination) -> Void = { _ in }
     let cli: CLI
     private var generation = 0
     private var turnOnChanges: [String: AnyCancellable] = [:]
 
-    init(cli: CLI, status: RunStatus?, rows: [HookView]?) {
+    init(cli: CLI, status: RunStatus?, rows: [HookView]?, words: [Components.Schemas.Section]) {
         self.cli = cli
+        self.words = words
         self.status = status
         if let rows { listed(rows) }
     }
@@ -41,14 +42,9 @@ final class RoutinesModel: ObservableObject {
     private func read() async {
         generation += 1
         let mine = generation
-        async let sections = cli.background { $0.paths().map(\.sections) }
-        async let streams = cli.background { $0.streamsList() }
-        let (s, w) = await (streams, sections)
+        let streams = await cli.background { $0.streamsList() }
         guard mine == generation else { return }
-        if case .success(let list) = w {
-            words = Dictionary(list.map { ($0.name.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
-        }
-        switch s {
+        switch streams {
         case .success(let list):
             self.streams = list
             streamsError = nil
@@ -78,8 +74,8 @@ struct RoutinesListView: View {
     let open: (Destination) -> Void
     let openStream: (String) -> Void
 
-    private var words: Components.Schemas.Section? { model.words[SidebarSection.automations.rawValue] }
-    private var streamWords: Components.Schemas.Section? { model.words["streams"] }
+    private var words: Components.Schemas.Section? { model.words.named(.automations) }
+    private var streamWords: Components.Schemas.Section? { model.words.named(.streams) }
 
     var body: some View {
         ScrollView {

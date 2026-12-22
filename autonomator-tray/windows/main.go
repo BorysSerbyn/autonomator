@@ -64,6 +64,8 @@ const lockName = "window"
 
 var ReplaceWait = 3 * time.Second
 
+const WordsWait = 5 * time.Second
+
 func asked(line string) (tray.Window, bool) {
 	w, err := window([]string{line})
 	return w, err == nil
@@ -103,6 +105,14 @@ func run(dir string, which tray.Window) error {
 	defer holder.Release()
 
 	c := cli.CLI{Path: info.CLI, Command: info.Command}
+	words := make(chan []contract.Section, 1)
+	go func() {
+		paths, err := c.Within(WordsWait).Paths()
+		if err != nil {
+			log.Printf("the pages' words: %v", err)
+		}
+		words <- paths.Sections
+	}()
 	ui.AppName = info.Name
 	a := fyneapp.NewWithID(id + ".windows")
 	if icon := appIcon(info.Icons); icon != nil {
@@ -111,7 +121,7 @@ func run(dir string, which tray.Window) error {
 	a.Settings().SetTheme(ui.Theme())
 	w := a.NewWindow(info.Name)
 	follow := ui.Following(c)
-	sh := shell.New(c, w, ui.Background, follow, info.Name)
+	sh := shell.New(c, w, ui.Background, follow, info.Name, <-words)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var last *contract.RunStatus

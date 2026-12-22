@@ -43,6 +43,19 @@ type fakeCLI struct {
 	replies map[string]string
 }
 
+func appWords(t *testing.T) []contract.Section {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "paths.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths contract.PathsOutput
+	if err := json.Unmarshal(b, &paths); err != nil {
+		t.Fatal(err)
+	}
+	return paths.Sections
+}
+
 func newFakeCLI(t *testing.T, replies map[string]string) *fakeCLI {
 	t.Helper()
 	dir := t.TempDir()

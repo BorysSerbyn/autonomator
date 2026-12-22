@@ -15,6 +15,12 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     @Published private(set) var setupBadge: String?
     private var readingSetupBadge: Task<Void, Never>?
     private var rows: [HookView]?
+    private var words: [Components.Schemas.Section] = [] {
+        didSet {
+            automationsModel?.words = words
+            notificationsModel?.words = words.named(.notifications)
+        }
+    }
 
     private var automationsModel: RoutinesModel?
     private var notificationsModel: NotificationsModel?
@@ -30,6 +36,15 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         self.cli = cli
         self.updates = updates
         self.changed = changed
+        super.init()
+        readWords()
+    }
+
+    private func readWords() {
+        Task {
+            guard case .success(let paths) = await cli.background({ $0.paths() }) else { return }
+            words = paths.sections
+        }
     }
 
     func show(_ destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false) {
@@ -125,12 +140,12 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         switch destination {
         case .automations:
             guard automationsModel == nil else { return false }
-            let model = RoutinesModel(cli: cli, status: status, rows: rows)
+            let model = RoutinesModel(cli: cli, status: status, rows: rows, words: words)
             model.review = { [weak self] in self?.push($0, review: true) }
             automationsModel = model
         case .notifications:
             guard notificationsModel == nil else { return false }
-            notificationsModel = NotificationsModel(cli: cli)
+            notificationsModel = NotificationsModel(cli: cli, words: words.named(.notifications))
         case .setup:
             guard setupModel == nil else { return false }
             let model = SetupViewModel(
@@ -230,6 +245,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         self.window = window
         watchMouse()
         readSetupBadge()
+        if words.isEmpty { readWords() }
     }
 
     private func watchMouse() {

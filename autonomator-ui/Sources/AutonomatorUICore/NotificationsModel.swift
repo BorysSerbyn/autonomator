@@ -6,6 +6,12 @@ public enum NotificationFilter: String, CaseIterable, Hashable, Sendable {
     case run
 }
 
+extension [Components.Schemas.Section] {
+    public func named(_ name: Components.Schemas.Section.namePayload) -> Components.Schemas.Section? {
+        first { $0.name == name }
+    }
+}
+
 extension CoreNotification {
     public var textLines: Int { waiting ? 4 : 2 }
 }
@@ -22,11 +28,14 @@ public final class NotificationsModel: ObservableObject {
     @Published public private(set) var waitingCount = 0
     @Published public private(set) var acknowledging: Set<String> = []
     @Published public private(set) var error: String?
-    @Published public private(set) var words: Components.Schemas.Section?
+    @Published public var words: Components.Schemas.Section?
 
     public static let page = 50
 
-    public init(cli: CLI) { self.cli = cli }
+    public init(cli: CLI, words: Components.Schemas.Section?) {
+        self.cli = cli
+        self.words = words
+    }
 
     public func words(_ filter: NotificationFilter?) -> (title: String, text: String?) {
         guard let filter else { return (words?.emptyTitle ?? "", words?.empty) }
@@ -39,9 +48,6 @@ public final class NotificationsModel: ObservableObject {
     }
 
     public func load() async {
-        if words == nil, case .success(let sections) = await cli.background({ $0.paths().map(\.sections) }) {
-            words = sections.first { $0.name == .notifications }
-        }
         let filter = filter
         let limit = shown + 1
         let flags = words?.filters?.first { $0.filter.rawValue == filter?.rawValue }
