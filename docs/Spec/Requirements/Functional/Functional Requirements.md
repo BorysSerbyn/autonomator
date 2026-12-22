@@ -169,7 +169,7 @@ Each left out keeps the default.
 
 ## UI
 The app can be managed without a terminal, and everything the UI does is in the CLI too.
-- **Menu**: the version, the status in words with each reason, updates, and up to 10 automations, mine and remotes', the running ones first, then those that need me. Each entry opens what it's about
+- **Menu**: the version, the status in words with each reason, updates, and up to 10 automations, mine and remotes', the running ones first, then those that need me. Each entry opens what it's about. Automations opens its page: by a click on the entry itself on macOS, and by its submenu's first entry, All Automations…, everywhere
 - **One copy runs**: starting the app again never leaves two icons
 - **Quit** stops the daemon too; opening the app starts it again
 - **One window**, with a sidebar (Automations, Notifications, Setup, Settings, Updates), and Back and Forward through everything shown since it opened. Nothing opens a second one, and one that can't open says why in a notification
