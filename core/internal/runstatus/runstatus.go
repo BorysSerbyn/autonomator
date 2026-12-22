@@ -97,13 +97,13 @@ type Graph struct {
 	Width    float64       `json:"width" desc:"Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."`
 	Height   float64       `json:"height"`
 	IconSize float64       `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on the circle that size around it."`
-	Legend   []LegendGroup `json:"legend" desc:"Legend is each group with a node in the tree below the head, once, in\nthe graph's order of groups, hidden ones included."`
+	Legend   []LegendGroup `json:"legend" desc:"Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. Of a remote's tree, only the\nremote and its automations are in one."`
 }
 
 type LegendGroup struct {
 	GraphKind
 	Word  string `json:"word" desc:"Word names the group as status takes it in --hide and --show."`
-	Shown bool   `json:"shown" desc:"Shown is false while the group is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them."`
+	Shown bool   `json:"shown" desc:"Shown is false while the group is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."`
 }
 
 type GraphKind struct {
@@ -159,7 +159,7 @@ type Node struct {
 	Below         []string   `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
 	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
 	Target        Target     `json:"target" desc:"Target is what choosing it shows."`
-	Drawn         *Drawn     `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden."`
+	Drawn         *Drawn     `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden, and for what else than automations is below a remote."`
 }
 
 type RemoteState string

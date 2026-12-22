@@ -7,6 +7,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
+func insideRemote(n runstatus.Node) bool {
+	return n.Target.Remote != "" && !isOfKind(n.Key, remotePrefix) && !isOfKind(n.Key, automationPrefix)
+}
+
 type hub struct {
 	key           string
 	around        []string
