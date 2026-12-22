@@ -117,9 +117,7 @@ func (s *hookStore) node(g *graph, name string) UserDefined {
 	return g.newAutomation(name)
 }
 
-func (s *hookStore) forget(g *graph, name string) (effect, error) {
-	return (&secretsDropped{Keys: []string{pingKey(name)}}).apply(g)
-}
+func (s *hookStore) ownSecrets(name string) []string { return []string{pingKey(name)} }
 
 func (s *hookStore) deleted(a *App, o UserDefined) said.Text {
 	name, path := o.Name(), s.file(a.Layout, o.Name())

@@ -40,8 +40,8 @@ func (l Layout) secretsOfHooks() map[string][]string {
 			for _, sec := range secretsOf(d) {
 				declared = append(declared, sec.Name)
 			}
-		} else if rec := l.trustedAs(name); rec != nil && rec.Program != nil {
-			declared = rec.Program.Secrets
+		} else if rec := l.trustedAs(name); rec != nil {
+			declared = rec.Secrets()
 		}
 		out[name] = declared
 	}

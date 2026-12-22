@@ -88,10 +88,6 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 
 func (s *appStore) node(_ *graph, name string) UserDefined { return newExternalApp(name) }
 
-func (s *appStore) forget(g *graph, name string) (effect, error) {
-	return (&appClosed{Name: name}).apply(g)
-}
-
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
 
 const scriptTimeout = 30 * time.Second

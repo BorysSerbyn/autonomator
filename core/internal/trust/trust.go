@@ -171,6 +171,16 @@ type Approval struct {
 	ExternalApp *ExternalApp `json:"externalApp,omitempty"`
 }
 
+func (a Approval) Secrets() []string {
+	switch {
+	case a.Program != nil:
+		return a.Program.Secrets
+	case a.Stream != nil:
+		return a.Stream.Secrets
+	}
+	return nil
+}
+
 func (a Approval) action() part {
 	switch {
 	case a.Surface != nil:

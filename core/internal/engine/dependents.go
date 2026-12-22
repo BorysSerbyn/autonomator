@@ -44,13 +44,13 @@ func (g *graph) dependents() dependents {
 
 func (d dependents) on(thing Dependency) []DependentFacts { return d[thing] }
 
-var forgetDependents = forgetter{able: func(g *graph, d deletion) error {
+func notInUse(g *graph, s Store, name string) error {
 	by := []DependentFacts{}
-	if n, ok := g.installedOwner(d.name).(Dependency); ok {
+	if n, ok := g.installedOwner(name).(Dependency); ok {
 		by = g.dependents().on(n)
 	}
-	return d.store.inUse(d.name, by)
-}}
+	return s.inUse(name, by)
+}
 
 type dependentsAsked struct{ Name string }
 
