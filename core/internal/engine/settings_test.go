@@ -83,6 +83,11 @@ func TestWhatTheFileNoLongerDeclaresCanBeReset(t *testing.T) {
 	if _, err := a.SetSetting("automations.brief.rate", "4"); err == nil {
 		t.Error("set, though its file has no such setting")
 	}
+	writeFile(t, automations.Path(a.Layout.Automations(), "torn"), "---\nautonomator.schedule: [\n---\n")
+	told(t, a)
+	if _, err := a.GetSetting("automations.torn.timeout"); err == nil || !strings.Contains(err.Error(), "torn") {
+		t.Errorf("asked of one that doesn't load: %v", err)
+	}
 	for _, field := range []string{"rate", "params.old"} {
 		if s := ok(a.ChangeSetting("hooks.brief."+field, "", true))(t); s.Key != "automations.brief."+field || !s.IsDefault {
 			t.Errorf("%+v", s)

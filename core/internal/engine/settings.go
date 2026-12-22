@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
@@ -17,10 +18,18 @@ type configurable interface {
 }
 
 func (g *graph) configurable(name string) (configurable, error) {
-	if _, err := g.app.find(Hooks, name); err != nil {
+	o, err := g.owner(name)
+	if err != nil {
 		return nil, err
 	}
-	return g.at(Hooks, name).(configurable), nil
+	if b := brokenOf(o); b != nil && o.defined() == nil {
+		return nil, *b
+	}
+	n, ok := o.(configurable)
+	if !ok {
+		return nil, fmt.Errorf("%s has no settings", name)
+	}
+	return n, nil
 }
 
 type SettingsFound struct {
