@@ -82,7 +82,7 @@ func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 const recordingHook = "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n"
 
 func gotEvents(a *App, name string) []string {
-	b, _ := os.ReadFile(filepath.Join(dataOf(a, name), "got.jsonl"))
+	b, _ := os.ReadFile(filepath.Join(a.Layout.ProgramData(name), "got.jsonl"))
 	var ids []string
 	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 		var e occurrence.Observed
@@ -177,10 +177,10 @@ func TestABurstPausesItOnce(t *testing.T) {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
 	q.heard(context.Background(), "cal", burst, time.Now())
-	if err := os.MkdirAll(dataOf(b, "open-meet"), 0o700); err != nil {
+	if err := os.MkdirAll(b.Layout.ProgramData("open-meet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dataOf(b, "open-meet"), "go"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(b.Layout.ProgramData("open-meet"), "go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	q.disp.Wait()
@@ -302,7 +302,7 @@ func useModel(t *testing.T, a *App, m llm.Runner) {
 	t.Cleanup(registry.ReplaceForTests(claudecode.Name, func(e llm.Env) llm.Backend {
 		return &modelBackend{Backend: claudecode.New(e), m: m}
 	}))
-	if _, err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "claude-code"); err != nil {
+	if err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "claude-code"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -448,7 +448,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(dataOf(a, "open-meet"), "go"), nil, 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(a.Layout.ProgramData("open-meet"), "go"), nil, 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -514,23 +514,13 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	}
 	now := time.Now()
 	failed("m1", now.Add(-3*time.Hour))
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.Key("each-run"), "stands-alone"); err != nil {
+	if _, err := a.SetSetting(x.Key("each-run"), "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
-	a.Reread()
-	told(t, a)
 	failed("m2", now.Add(-time.Hour))
 	if gaps, err := a.Gaps(x.Name(), now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
-}
-
-func dataOf(a *App, name string) string {
-	x, err := a.InstalledAutomation(name)
-	if err != nil {
-		panic(err)
-	}
-	return a.Layout.in(x.Stored.Data, x.Name())
 }
 
 func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {

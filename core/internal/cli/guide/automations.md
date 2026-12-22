@@ -7,14 +7,14 @@ An automation is an LLM prompt or a program, run on its schedule (a routine), wh
 
 ## Rules
 - Dotprompt keys: `description`, `model`, `tools`, `output` (result schema), `config`
-- App keys are dotted (`autonomator.servers:`); an unknown one is an error. Those marked settings can be overridden: `settings set routines.<routine>.<key> <value>`
+- App keys are dotted (`autonomator.servers:`); an unknown one is an error. Those marked settings can be overridden: `settings set automations.<name>.<key> <value>`
 - `autonomator.schedule` runs it on a schedule; left out, it runs only by hand. A prompt on a stream's events is a hook (`%{command} guide hooks`)
 - `tools` are names its servers offer (`%{command} mcp tools <server>`), and `%{notifyTool}`, the app's own tool, which needs no server (a server's tool of that name is named with its server). `automations create` refuses unknown servers and tools
 - A tool two of its servers offer (two accounts of one plugin: `autonomator.servers: [slack, slack-work]`) is named with its server, `server/tool` (`slack-work/slack_search`); an unqualified name offered by both is an error. The model sees `server/tool` as `server__tool`, described as that server's
 - `{{role "system"}}` starts the instructions, `{{role "user"}}` the request; no one answers questions during a run
 - The model ends by calling `%{outcomeTool}` (%{outcomes}), held to the automation's outcome contract (How a run ends); a run that never reports fails. Don't list it in `tools`
 - Parameters: `name`, `type` (%{paramTypes}), `description`, optional `default`; used as `{{name}}`
-- `{{> memories}}` adds my memories; `%{notifyTool}` notifies me, and with `acknowledge: true` waits for me to acknowledge it (the app stays red until I do): use it for each thing I must act on. At most %{notifyLimit} a run; listing it needs the `notifications` permission
+- `{{> memories}}` adds what I asked it to remember (`%{command} memory add "..." --routine <name>`); `%{notifyTool}` notifies me, and with `acknowledge: true` waits for me to acknowledge it (the app stays red until I do): use it for each thing I must act on. At most %{notifyLimit} a run; listing it needs the `notifications` permission
 
 ## How a run ends
 Every prompt says what done means and when there's nothing to do; `automations create`, `automations update` and template installs refuse one that doesn't:

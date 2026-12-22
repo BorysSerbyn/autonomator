@@ -1,6 +1,9 @@
 package views
 
-import "github.com/BorysSerbyn/autonomator/core/internal/edge"
+import (
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+)
 
 var described = map[string]string{
 	"llm.api.model, which also runs every model not named for llm.api.url's protocol; else the prompt's own": "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the " + edge.Noun + "'s own",
@@ -10,7 +13,7 @@ var described = map[string]string{
 	"Notify me when a prompt, program or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one).":                                                                                              edge.Fill("Notify me when an {Noun} or stream turns red, once until it's well again (clicking one opens what it's about: the run, if it's about one)."),
 	"Keep open the apps that prompts, programs and streams need (iMCP, say): the daemon runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first.": edge.Fill("Keep open the apps that {Nouns} and streams need (iMCP, say): the daemon runs an app's start script when it isn't running and something that's on needs it. Off, a closed one stays closed until a run opens the apps it needs first."),
 	"Install new releases by themselves, as soon as nothing is running (the daemon checks every hour). A notification says when one is installed, or failed.":                                                                                         edge.Fill("Install new releases by themselves, as soon as no {Noun} is running (the daemon checks every hour). A notification says when one is installed, or failed."),
-	"How much each memories file may hold (the shared one, and each prompt's own): what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.":                                                                                edge.Fill("How much each memories file may hold (every {Noun}'s, and each {Noun}'s own): what a run's prompt gets, kept small. Past it, `memory add` asks to compact first."),
+	"How much each prompt's memories may hold: what each of its runs gets, kept small. Past it, `memory add` asks to compact first.":                                                                                                                  edge.Fill("How much each {Noun}'s memories may hold: what each of its runs gets, kept small. Past it, `memory add` asks to compact first."),
 	"Whether it runs on its schedule.":      edge.Fill("Whether the {ClockNoun} runs on its schedule."),
 	"Whether it runs when its events come.": edge.Fill("Whether the {EventNoun} runs when its events come."),
 	"At most this many runs in any hour; an event past it is dropped. One due to run more than three times its rate in an hour (its action triggering it, say) is paused.":                                                                                                     edge.Fill("At most this many runs in any hour; an event past it is dropped. A {EventNoun} due to run more than three times its rate in an hour (its action triggering it, say) is paused."),
@@ -18,7 +21,7 @@ var described = map[string]string{
 	"save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (its folder, or one of its own when it has none); discard leaves nothing behind.":                                     edge.Fill("save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (the {Noun}'s folder, or one of its own when it has none); discard leaves nothing behind."),
 	"queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. Runs of one prompt never overlap either way.":                                                                                         edge.Fill("queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. An {Noun} never overlaps itself either way."),
 	"Whether the stream runs (while something that's on listens to it).":                                       edge.Fill("Whether the stream runs (while a {EventNoun} that's on listens to it)."),
-	"Values that differ per person or project, each a setting of its own (its params.<name>); see Parameters.": edge.Fill("Values that differ per person or project, each a per-{ClockNoun} setting ({ClockNouns}.<{ClockNoun}>.params.<name>); see Parameters."),
+	"Values that differ per person or project, each a setting of its own (its params.<name>); see Parameters.": edge.Fill("Values that differ per person or project, each a setting of the {Noun} (" + automations.Key("<name>", "params.<param>") + "); see Parameters."),
 }
 
 func Describe(description string) string {

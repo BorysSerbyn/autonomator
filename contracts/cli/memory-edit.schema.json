@@ -10,14 +10,15 @@
     },
     "routine": {
       "type": "string",
-      "description": "Hook is the name of what it's for; empty for every one."
+      "description": "Hook is the name of what it's for."
     }
   },
   "additionalProperties": false,
   "type": "object",
   "required": [
     "id",
-    "text"
+    "text",
+    "routine"
   ],
   "title": "autono memory edit --json",
   "description": "Memory is one thing to remember."

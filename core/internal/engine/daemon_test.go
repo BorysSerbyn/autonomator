@@ -20,10 +20,9 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	dir := t.TempDir()
 	cfg, rd := filepath.Join(dir, "config.yaml"), filepath.Join(dir, "routines")
 	_ = os.MkdirAll(rd, 0o700)
-	_ = os.WriteFile(cfg, []byte("settings:\n  routines.badcron.schedule: \"61 9 * * *\"\n  routines.good.timeout: 90m\n  routines.good.effort: high\n"), 0o600)
 	for name, front := range map[string]string{
 		"good":     "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.timeout: 30m\n",
-		"badcron":  "autonomator.schedule: \"20 9 * * 1-5\"\n",
+		"badcron":  "autonomator.schedule: \"61 9 * * 1-5\"\n",
 		"typo":     "autonomator.schedul: \"20 9 * * *\"\n",
 		"nofolder": "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.folder: " + filepath.Join(dir, "gone") + "\n",
 		"manual":   "autonomator.effort: low\n",
@@ -35,6 +34,11 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	withGraph(a)
+	for key, value := range map[string]string{"automations.good.timeout": "90m", "automations.good.effort": "high"} {
+		if _, err := a.SetSetting(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, n := range installed[*automation](a.graph) {
 		_ = a.TrustNow(n.name)
 	}

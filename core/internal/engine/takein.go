@@ -133,11 +133,6 @@ func (c *takenIn) changed(l Layout, path string) {
 	}
 }
 
-type takesSettings interface {
-	statustree.Node
-	settle() bool
-}
-
 type section interface {
 	take(g *graph, c *configRead) []statustree.Node
 }
@@ -153,11 +148,6 @@ func (g *graph) takeConfigIn() (did []statustree.Node) {
 	did = append(did, n)
 	for _, s := range sections {
 		did = append(did, s.take(g, now)...)
-	}
-	for _, o := range allKept[takesSettings](g) {
-		if o.settle() {
-			did = append(did, o)
-		}
 	}
 	return did
 }

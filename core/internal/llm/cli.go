@@ -122,7 +122,7 @@ func (b *CLI) Run(ctx context.Context, j Job) (*Output, error) {
 	}
 	if j.Folder != "" {
 		if info, err := os.Stat(j.Folder); err != nil || !info.IsDir() {
-			return nil, fmt.Errorf("folder %s doesn't exist (%s)", j.Folder, j.Section+"."+j.Name+".folder")
+			return nil, fmt.Errorf("folder %s doesn't exist", j.Folder)
 		}
 		cmd.Dir = j.Folder
 	} else {

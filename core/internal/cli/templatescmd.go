@@ -10,6 +10,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -120,7 +121,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 		Use:   "install [<template>]",
 		Short: "Install a template: an " + edge.Noun + ", a stream or an app; it starts off and untrusted",
 		Long: "A prompt template is copied into the " + edge.Tree + " folder (never over an existing " + edge.Noun + "), its " +
-			"parameter values stored as " + edge.ClockNouns + ".<name>.params.<param> settings. An " + edge.Noun + ", stream or app template folder is " +
+			"parameter values stored as " + automations.Key("<name>", "params.<param>") + " settings. An " + edge.Noun + ", stream or app template folder is " +
 			"added as `" + edge.Tree + " create` or `streams add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
 			"toolchain must be installed). The stream of a " + edge.EventNoun + " is installed with it from its template when it isn't there. " +
@@ -143,7 +144,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		values, err := paramValues(plan.Params, plan.Name, sets, cmd.InOrStdin(), cmd.ErrOrStderr())
+		values, err := paramValues(plan.Params, sets, cmd.InOrStdin(), cmd.ErrOrStderr())
 		if err != nil {
 			return err
 		}
@@ -155,7 +156,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 	return cmd
 }
 
-func paramValues(params []prompts.Param, hook string, sets []string, in io.Reader, prompt io.Writer) (map[string]string, error) {
+func paramValues(params []prompts.Param, sets []string, in io.Reader, prompt io.Writer) (map[string]string, error) {
 	byName := map[string]prompts.Param{}
 	for _, p := range params {
 		byName[p.Name] = p
@@ -167,7 +168,7 @@ func paramValues(params []prompts.Param, hook string, sets []string, in io.Reade
 		if !ok || !known {
 			return nil, fmt.Errorf("--set %q: want param=value, with param one of the template's parameters", kv)
 		}
-		if _, err := p.Setting(hook).Parse(v); err != nil {
+		if _, err := p.Setting("").Parse(v); err != nil {
 			return nil, err
 		}
 		values[k] = v
@@ -201,7 +202,7 @@ func paramValues(params []prompts.Param, hook string, sets []string, in io.Reade
 				return nil, err
 			}
 			v := strings.TrimSpace(line)
-			if _, err := p.Setting(hook).Parse(v); err != nil {
+			if _, err := p.Setting("").Parse(v); err != nil {
 				fmt.Fprintln(prompt, err)
 				continue
 			}

@@ -15,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -25,13 +24,11 @@ type Installation interface {
 	Path() string
 	Description() string
 	Source() string
-	Settings() []settings.Setting
 	Store() Store
 	Section() string
 	approved() (trust.Approval, error)
 	secrets() []programs.Secret
 	executables() map[string]string
-	secretPrefix() string
 	turnOn(a *App) (TurnOn, error)
 }
 
@@ -40,6 +37,7 @@ type Store interface {
 	Name() string
 	key(name string) string
 	section() string
+	secretPrefix() string
 	folder(l Layout) string
 	named(rel string) (name string, all bool)
 	names(l Layout) ([]string, error)
@@ -58,7 +56,7 @@ type Store interface {
 	missing(a *App, name string, have []string) error
 	installFix(name string) said.Text
 	inUse(name string, by []DependentFacts) error
-	forget(g *graph, name string) (effect, error)
+	ownSecrets(name string) []string
 }
 
 type place struct {
@@ -74,6 +72,7 @@ func (p place) Required() bool             { return p.required }
 func (p place) DescriptionFiles() []string { return p.descFiles }
 func (p place) key(name string) string     { return p.noun + ":" + name }
 func (p place) section() string            { return p.name }
+func (p place) secretPrefix() string       { return p.noun }
 func (p place) folder(l Layout) string     { return p.dir(l) }
 
 func (p place) named(rel string) (name string, all bool) {
@@ -94,8 +93,8 @@ func (p place) file(l Layout, name string) string {
 	return filepath.Join(p.dir(l), name, p.DescriptionFiles()[0])
 }
 
-func (place) inUse(string, []DependentFacts) error  { return nil }
-func (place) forget(*graph, string) (effect, error) { return effect{}, nil }
+func (place) inUse(string, []DependentFacts) error { return nil }
+func (place) ownSecrets(string) []string           { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {
 	return said.Errorf("no %s %q", said.NounOf(p.name), name)
 }
@@ -111,13 +110,10 @@ func (p place) installed(_ *App, id string, x Installation) said.Text {
 	return said.F("Installed %s as the %s %q (%s), not trusted.\nTrust it: %s", id, said.NounOf(p.name), x.Name(), x.Path(), said.Cmd(p.name, "trust", x.Name()))
 }
 
-func settingKey(section, name, field string) string { return section + "." + name + "." + field }
-
 var (
-	Streams, Apps   Store
-	stores          []Store
-	installedStores []Store
-	promptStore     Store
+	Streams, Apps Store
+	stores        []Store
+	promptStore   Store
 )
 
 func (a *App) Reread() { secrets.ReadAgain(a.Plugins.Secrets) }
@@ -179,7 +175,6 @@ type Defined struct {
 	Text       said.Text `json:"text"`
 	Enabled    bool      `json:"enabled"`
 	Untrusted  said.Text `json:"untrusted"`
-	LeftBehind []string  `json:"leftBehind,omitempty"`
 	Unheard    []Unheard `json:"unheard,omitempty"`
 	Undeclared bool      `json:"undeclared,omitempty"`
 }
@@ -215,8 +210,8 @@ func (g *graph) sectionOf(name string) string {
 
 func SecretKey(noun, name, secret string) string { return noun + "/" + name + "/" + secret }
 
-func secretOf(prefix, name string, sec programs.Secret) signin.Secret {
-	return signin.Secret{Key: SecretKey(prefix, name, sec.Name), Label: cmp.Or(sec.Prompt, sec.Name)}
+func secretOf(s Store, name string, sec programs.Secret) signin.Secret {
+	return signin.Secret{Key: SecretKey(s.secretPrefix(), name, sec.Name), Label: cmp.Or(sec.Prompt, sec.Name)}
 }
 
 func contentsOf(x Installation) string {

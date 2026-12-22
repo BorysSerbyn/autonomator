@@ -95,7 +95,6 @@ type Runner interface {
 
 type Job struct {
 	Name         string
-	Section      string
 	Source       string
 	Input        map[string]any
 	Partials     map[string]string
@@ -144,7 +143,7 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 		return nil, err
 	}
 	out, err := a.Backend.Run(ctx, Job{
-		Name: req.Name, Section: req.Section, Source: req.Source, Input: req.Input,
+		Name: req.Name, Source: req.Source, Input: req.Input,
 		Partials: req.Partials, Tools: append(tools, outcomeTool(res, req.Contract)), MaxTurns: MaxTurns,
 		Instructions: req.Contract.Instructions(), Effort: effort(req.Effort),
 		Folder: req.Folder, SaveSession: req.SaveSession, SessionID: req.SessionID, BuiltinTools: req.BuiltinTools, DryRun: a.DryRun,

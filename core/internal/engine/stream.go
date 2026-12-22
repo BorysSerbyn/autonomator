@@ -28,12 +28,8 @@ type streamDefinition struct {
 	Approval trust.Approval
 }
 
-func (x *streamDefinition) Settings() []settings.Setting {
-	return nil
-}
 func (x *streamDefinition) Store() Store                      { return Streams }
 func (x *streamDefinition) Section() string                   { return Streams.Name() }
-func (x *streamDefinition) secretPrefix() string              { return Streams.Noun() }
 func (x *streamDefinition) secrets() []programs.Secret        { return x.Secrets }
 func (x *streamDefinition) turnOn(*App) (TurnOn, error)       { return TurnOn{}, nil }
 func (x *streamDefinition) approved() (trust.Approval, error) { return x.Approval, nil }
@@ -208,7 +204,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 		return v
 	}
 	found := def.Definition
-	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(a, Streams.Noun(), found.Name(), found.Program)
+	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(a, Streams, found.Name(), found.Program)
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
 	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), streamUndeclared(found), unmetWhats(statustree.Unmet(s.Below()))
@@ -424,7 +420,7 @@ func (a *App) heardEvents(name string) (streams.Events, error) {
 func (a *App) openProgram(parsed *streamDefinition) func() (streams.Lines, error) {
 	return func() (streams.Lines, error) {
 		vars := map[string]string{}
-		if err := a.secretEnv(Streams.Noun(), parsed.Name(), parsed.Secrets, vars); err != nil {
+		if err := a.secretEnv(Streams, parsed.Name(), parsed.Secrets, vars); err != nil {
 			return nil, err
 		}
 		home, err := os.UserHomeDir()

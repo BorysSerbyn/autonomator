@@ -147,12 +147,32 @@ func (g *graph) forget(s Store, name string) (effect, error) {
 		if logs, ok := n.(keepsLogs); ok {
 			errs = append(errs, logs.forgotten(g))
 		}
+		dropped, err := (&secretsDropped{Keys: secretKeysOf(n)}).apply(g)
+		gone, errs = gone.and(dropped), append(errs, err)
 		g.mu.Lock()
 		g.drop(n.Key())
 		g.mu.Unlock()
 		gone.nodes = append(gone.nodes, n)
 	}
 	return gone, errors.Join(errs...)
+}
+
+func secretKeysOf(o UserDefined) []string {
+	s, name := o.installed().store, o.Name()
+	var declared []string
+	if x := o.defined(); x != nil {
+		for _, sec := range x.secrets() {
+			declared = append(declared, sec.Name)
+		}
+	}
+	if rec := o.installed().trusted.Load(); rec != nil {
+		declared = append(declared, rec.Secrets()...)
+	}
+	keys := s.ownSecrets(name)
+	for _, sec := range declared {
+		keys = append(keys, SecretKey(s.secretPrefix(), name, sec))
+	}
+	return keys
 }
 
 func (g *graph) keptIn(s Store, name string) UserDefined {

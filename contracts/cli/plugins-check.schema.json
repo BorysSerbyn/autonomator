@@ -639,7 +639,7 @@
             "hook",
             "stream"
           ],
-          "description": "Kind is what it signs in: a remote or local server, a model API's key\nor a token, or a program's, hook's or stream's own secrets."
+          "description": "Kind is what it signs in: a remote or local server, a model API's key\nor a token, or a program's or stream's own secrets.\nhook is a program's on events, as a remote on an earlier version says it."
         },
         "signedIn": {
           "type": "boolean",

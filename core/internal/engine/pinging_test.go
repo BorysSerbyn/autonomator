@@ -112,7 +112,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 		}
 	}
 	types := func(name string) []string {
-		b, _ := os.ReadFile(filepath.Join(dataOf(a, name), "got.jsonl"))
+		b, _ := os.ReadFile(filepath.Join(a.Layout.ProgramData(name), "got.jsonl"))
 		var out []string
 		for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
 			for _, typ := range []string{"ping", "failed"} {

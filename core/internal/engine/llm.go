@@ -322,10 +322,6 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 		source, input = withExtraInstructions(source, input, rc.extra)
 	}
 	cfg := d.Config.LLM
-	mem, err := a.Memories().Render(d.Name())
-	if err != nil {
-		return res, fmt.Errorf("reading memories: %w", err)
-	}
 	b, err := a.Backend()
 	if err != nil {
 		return res, err
@@ -350,9 +346,9 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	ag := &llm.Agent{Connect: a.Plugins.Connect, Backend: backend, DryRun: rc.dryRun, Log: rc.log}
 	attempt := func() (*llm.Result, error) {
 		return ag.Run(ctx, llm.Request{
-			Name: d.Name(), Section: d.Stored.Section, Source: source, Origin: d.Path(),
+			Name: d.Name(), Section: d.Section(), Source: source, Origin: d.Path(),
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
-			Partials: prompts.WithMemories(d.Partials, mem),
+			Partials: prompts.WithMemories(d.Partials, d.Memories.Render()),
 			Effort:   cfg.Effort,
 			Folder:   cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
 			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.submit),

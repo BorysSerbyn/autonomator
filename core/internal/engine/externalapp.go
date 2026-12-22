@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -28,10 +27,8 @@ type appDefinition struct {
 	Approval trust.Approval
 }
 
-func (x *appDefinition) Settings() []settings.Setting      { return nil }
 func (x *appDefinition) Store() Store                      { return Apps }
 func (x *appDefinition) Section() string                   { return Apps.Name() }
-func (x *appDefinition) secretPrefix() string              { return Apps.Noun() }
 func (x *appDefinition) secrets() []programs.Secret        { return nil }
 func (x *appDefinition) turnOn(*App) (TurnOn, error)       { return TurnOn{}, nil }
 func (x *appDefinition) approved() (trust.Approval, error) { return x.Approval, nil }
@@ -90,10 +87,6 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 }
 
 func (s *appStore) node(_ *graph, name string) UserDefined { return newExternalApp(name) }
-
-func (s *appStore) forget(g *graph, name string) (effect, error) {
-	return (&appClosed{Name: name}).apply(g)
-}
 
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
 

@@ -367,6 +367,7 @@ components:
         routine:
           type: string
       required:
+        - routine
         - before
         - after
         - applied
@@ -1316,13 +1317,14 @@ components:
         id:
           type: string
         routine:
-          description: Hook is the name of what it's for; empty for every one.
+          description: Hook is the name of what it's for.
           type: string
         text:
           type: string
       required:
         - id
         - text
+        - routine
       type: object
     ModelUsage:
       additionalProperties: false
@@ -3573,7 +3575,8 @@ components:
         kind:
           description: |-
             Kind is what it signs in: a remote or local server, a model API's key
-            or a token, or a program's, hook's or stream's own secrets.
+            or a token, or a program's or stream's own secrets.
+            hook is a program's on events, as a remote on an earlier version says it.
           enum:
             - remote
             - local

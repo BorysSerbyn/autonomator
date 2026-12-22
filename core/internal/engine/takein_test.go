@@ -124,7 +124,7 @@ func TestWhatDoesntLoadKeepsItsTrustAndRunsOnceItDoes(t *testing.T) {
 func TestAChangedSettingShowsAtOnce(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "backup", "", "true\n")
-	if _, err := a.SetSetting("routines.backup.timeout", "7m"); err != nil {
+	if _, err := a.SetSetting("automations.backup.timeout", "7m"); err != nil {
 		t.Fatal(err)
 	}
 	if v := ok(a.HookView("backup"))(t); v.Timeout != "7m" || !v.Trusted {
@@ -154,7 +154,7 @@ func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
 		t.Fatalf("a pause counts as an edit: %+v", v.LastRun)
 	}
 	setEnabled(t, a, "backup", true)
-	changeSetting(t, a, ok(a.InstalledAutomation("backup"))(t).Settings(), "routines.backup.timeout", "7m")
+	changeSetting(t, a, "automations.backup.timeout", "7m")
 	if v, _ := row(); v.LastRun.Reason != "on the version before your edit" || !strings.HasSuffix(v.Node.Says.String(), ", on the version before your edit") {
 		t.Fatalf("after an edit: %+v, %q", v.LastRun, v.Node.Says)
 	}
@@ -208,10 +208,10 @@ func TestAskingForAThingJustEditedTakesTheEdit(t *testing.T) {
 func TestARunRefusedForItsSettingsSaysSo(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "backup", "", "true\n")
+	saveAlso(t, a, "backup", "settings", `{"timeout": "soon"}`)
+	a = a.reloaded(t)
 	startDaemon(t, a, "backup")
-	writeFile(t, a.Layout.Config(), "settings:\n  routines.backup.timeout: soon\n")
-	told(t, a)
-	if _, err := a.RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr); err == nil || !strings.Contains(err.Error(), "routines.backup.timeout") {
+	if _, err := a.RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr); err == nil || !strings.Contains(err.Error(), "automations.backup.timeout") {
 		t.Fatalf("refused: %v", err)
 	}
 }

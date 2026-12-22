@@ -20,7 +20,7 @@ templates/
 
 A template is either:
 - **A prompt file** (`<name>.prompt`, `_<name>.prompt` partials), a routine's prompt as it is. Like any prompt routine, it declares its outcome contract (`autono guide routines`, "How a run ends"): `autonomator.outcome.done` and `autonomator.outcome.nothingToDo` (`[]` for none; keep it to one case at most), or it won't install. It may have two extras:
-  - `autonomator.parameters`: values asked for at install, stored as per-routine settings (`routines.<name>.params.<param>`), used in the prompt as `{{param}}`
+  - `autonomator.parameters`: values asked for at install, stored as the automation's settings (`automations.<name>.params.<param>`), used in the prompt as `{{param}}`
   - `autonomator.platforms`: the OSes it runs on (e.g. `[macos]`); others don't offer it
 - **A folder** holding `template.yaml` and the files of what it installs, whose file says what it is: `routine.yaml` or `program.yaml` (a routine: a program beside its executable), `hook.yaml` (a hook: a program beside its executable) or `hook.prompt` (a hook: a prompt), `stream.yaml` (a stream) or `app.yaml` (an app). `template.yaml` has `description`, `version`, `changes`, `platforms`, `params` (filled into its files at install) and `build` (the command that builds its executable from source). A hook brings its stream's template, and what needs an app brings the app's: `templates list` shows them in its `with`.
 

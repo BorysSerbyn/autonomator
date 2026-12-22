@@ -21,8 +21,13 @@ import (
 
 func beforeStateFiles(t *testing.T, a *App) *App {
 	t.Helper()
+	return asIfBefore(t, a, stateFiles)
+}
+
+func asIfBefore(t *testing.T, a *App, first migration) *App {
+	t.Helper()
 	step := slices.IndexFunc(migrations, func(m migration) bool {
-		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(stateFiles).Pointer()
+		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(first).Pointer()
 	})
 	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
 	return a.reloaded(t)
@@ -70,7 +75,7 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	if err := a.formerInstalls().Set("brief", installs.Record{Template: "daily/brief", Installed: h}); err != nil {
 		t.Fatal(err)
 	}
-	formerState(t, a, "settings:\n  routines.backup.enabled: false\n  # mine\n  routines.backup.timeout: 7m\n  routines.awake.enabled: false\n  hooks.awake.enabled: true\n  streams.cal.enabled: false\n",
+	formerState(t, a, "settings:\n  routines.backup.enabled: false\n  routines.backup.timeout: 7m\n  # mine\n  history.max-runs: 50\n  routines.awake.enabled: false\n  hooks.awake.enabled: true\n  streams.cal.enabled: false\n",
 		map[string]string{
 			"automation:backup":  `{"clock": {"heard": "2026-12-01T09:00:00Z"}}`,
 			"automation:looping": `{"pausedPastRate": ` + string(must(json.Marshal(said.T("too many runs")))) + `}`,
@@ -109,7 +114,7 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	if states["stream:the clock"] == nil {
 		t.Error("the clock's own entry left state.json")
 	}
-	if cfg := string(ok(os.ReadFile(a.Layout.Config()))(t)); strings.Contains(cfg, "enabled") || !strings.Contains(cfg, "# mine") || !strings.Contains(cfg, "routines.backup.timeout: 7m") {
+	if cfg := string(ok(os.ReadFile(a.Layout.Config()))(t)); strings.Contains(cfg, "enabled") || !strings.Contains(cfg, "# mine") || strings.Contains(cfg, "backup") {
 		t.Errorf("the config file: %s", cfg)
 	}
 	if now := string(ok(os.ReadFile(prompt))(t)); now != strings.Replace(src, "autonomator.enabled: false\n", "", 1) {
@@ -203,5 +208,14 @@ func TestWhatAnEarlierVersionReadAsOnIsOn(t *testing.T) {
 		if _, got := withoutEnabled("---\nautonomator.enabled: " + value + "\n---\nGo.\n"); got != on {
 			t.Errorf("%s: on %v", value, got)
 		}
+	}
+}
+
+func saveAlso(t *testing.T, a *App, name, field, value string) {
+	t.Helper()
+	entry := savedOf(t, a, Hooks, name)
+	entry[field] = json.RawMessage(value)
+	if err := atomicfile.WriteJSON(a.Layout.StateOf(Hooks.key(name)), entry); err != nil {
+		t.Fatal(err)
 	}
 }

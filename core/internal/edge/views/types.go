@@ -127,7 +127,7 @@ type PermissionView struct {
 
 type SignInView struct {
 	Name       string             `json:"name"`
-	Kind       string             `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, a model API's key\nor a token, or a program's, hook's or stream's own secrets."`
+	Kind       string             `json:"kind,omitempty" jsonschema:"enum=remote,enum=local,enum=api-key,enum=token,enum=program,enum=hook,enum=stream" desc:"Kind is what it signs in: a remote or local server, a model API's key\nor a token, or a program's or stream's own secrets.\nhook is a program's on events, as a remote on an earlier version says it."`
 	SignedIn   bool               `json:"signedIn" desc:"SignedIn is false while it still needs signing in."`
 	Unreadable string             `json:"unreadable,omitempty" desc:"Unreadable says why whether it's signed in can't be told: a secret that\ncan't be read (a locked Keychain or keyring), which isn't the same as\nnot signed in, so SignedIn keeps what was last read."`
 	AccountOf  string             `json:"accountOf,omitempty" desc:"AccountOf is, for an account, the plugin it's an account of."`

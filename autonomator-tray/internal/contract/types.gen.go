@@ -90,7 +90,7 @@ type Command struct {
 }
 
 type CompactOutput struct {
-	Hook    string   `json:"routine,omitempty"`
+	Hook    string   `json:"routine"`
 	Before  []string `json:"before"`
 	After   []string `json:"after"`
 	Applied bool     `json:"applied"`
@@ -302,7 +302,7 @@ type MCPConnectOutput struct {
 type Memory struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
-	Hook string `json:"routine,omitempty"`
+	Hook string `json:"routine"`
 }
 
 type ModelUsage struct {

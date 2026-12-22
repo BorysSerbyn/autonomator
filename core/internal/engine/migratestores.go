@@ -91,7 +91,7 @@ func (f formerHook) movedHash() (string, error) {
 
 func (f formerHook) move() error {
 	if exists(f.to) {
-		return fmt.Errorf("%s can't move to %s, which is taken: rename the one at %s to a name not in use, or delete it, then run any command to finish", f.from, f.to, f.from)
+		return fmt.Errorf("%s can't move to %s, which is taken: rename the one at %s to a name not in use, or delete it", f.from, f.to, f.from)
 	}
 	if err := os.MkdirAll(filepath.Dir(f.to), 0o700); err != nil {
 		return err

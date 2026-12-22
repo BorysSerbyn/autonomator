@@ -63,7 +63,7 @@ const noNextRun = "None"
 const triggerTitle = "When it runs"
 
 func memoriesText(name string) string {
-	return "What " + name + "'s runs are given to remember, besides the ones every " + edge.Noun + " gets."
+	return "What " + name + "'s runs are given to remember."
 }
 
 const backendDefault = "The backend's default"

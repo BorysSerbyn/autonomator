@@ -53,12 +53,6 @@ type file struct {
 }
 
 func Parse(name, path, source string) (Definition, error) {
-	h, err := parse(name, path, source)
-	h.Stored = storedAs(h)
-	return h, err
-}
-
-func parse(name, path, source string) (Definition, error) {
 	switch ext := strings.ToLower(filepath.Ext(path)); ext {
 	case prompts.Ext:
 		return parsePrompt(name, path, source)
@@ -102,13 +96,13 @@ func checkTrigger(r Definition, file, prefix string) error {
 	case r.On != nil && has("schedule"):
 		return fmt.Errorf("%s: %sschedule and %son: it runs on a schedule or on a stream's events, not both", file, prefix, prefix)
 	case r.On == nil && has("rate"):
-		return said.Errorf("%s: %srate is for a %s (one on events: %son)", file, prefix, said.NounOf(OnEvents.Section), prefix)
+		return said.Errorf("%s: %srate is for a %s (one on events: %son)", file, prefix, said.NounOf(OnEvents), prefix)
 	case r.On == nil && r.Batch:
-		return said.Errorf("%s: %sbatch is for a %s (one on events: %son)", file, prefix, said.NounOf(OnEvents.Section), prefix)
+		return said.Errorf("%s: %sbatch is for a %s (one on events: %son)", file, prefix, said.NounOf(OnEvents), prefix)
 	case r.On == nil && has("staleness") && !has("schedule"):
 		return fmt.Errorf("%s: %sstaleness needs %sschedule (or %son)", file, prefix, prefix, prefix)
 	case r.On == nil && r.Expect != nil:
-		return said.Errorf("%s: %sexpect is for a %s (one on events: %son)", file, prefix, said.NounOf(OnEvents.Section), prefix)
+		return said.Errorf("%s: %sexpect is for a %s (one on events: %son)", file, prefix, said.NounOf(OnEvents), prefix)
 	case r.On == nil:
 		return nil
 	}
@@ -152,7 +146,7 @@ func parsePrompt(name, path, source string) (Definition, error) {
 		return Definition{}, errors.New(strings.TrimPrefix(err.Error(), prompts.Namespace+": "))
 	}
 	if r.On != nil && len(p.Params) > 0 {
-		return Definition{}, said.Errorf("%s.parameters: a %s (on events) has none: it gets its event", prompts.Namespace, said.NounOf(OnEvents.Section))
+		return Definition{}, said.Errorf("%s.parameters: a %s (on events) has none: it gets its event", prompts.Namespace, said.NounOf(OnEvents))
 	}
 	return r, programs.CheckValues(path, r.SettingsAt(""))
 }
@@ -199,16 +193,4 @@ func expectOf(raw any) (Expect, error) {
 		}
 	}
 	return e, nil
-}
-
-var (
-	Scheduled = Stored{Section: "routines", Data: "program-data", Secret: "program"}
-	OnEvents  = Stored{Section: "hooks", Data: "hook-data", Secret: "hook"}
-)
-
-func storedAs(h Definition) Stored {
-	if h.On != nil {
-		return OnEvents
-	}
-	return Scheduled
 }

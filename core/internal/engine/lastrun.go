@@ -103,14 +103,14 @@ func gapsText(n int, oldest time.Time) string {
 	return fmt.Sprintf("%s runs to catch up, the oldest %s", runstatus.GapCount(n), at)
 }
 
-var stoppedFirst = forgetter{able: func(g *graph, d deletion) error {
-	if n, ok := g.installedOwner(d.name).(interface{ busyWith() string }); ok {
+func stoppedFirst(g *graph, _ Store, name string) error {
+	if n, ok := g.installedOwner(name).(interface{ busyWith() string }); ok {
 		if what := n.busyWith(); what != "" {
-			return said.Errorf("%s: stop it first (`%s`), then delete it", what, said.Cmd("stop", d.name))
+			return said.Errorf("%s: stop it first (`%s`), then delete it", what, said.Cmd("stop", name))
 		}
 	}
 	return nil
-}}
+}
 
 func (n *automation) busyWith() string {
 	_, open := n.hook.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil })

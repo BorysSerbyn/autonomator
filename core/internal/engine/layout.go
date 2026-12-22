@@ -24,6 +24,8 @@ func (l Layout) Streams() string { return streams.Dir(l.Data()) }
 
 func (l Layout) StreamData(stream string) string { return l.in("stream-data", stream) }
 
+func (l Layout) ProgramData(name string) string { return l.in("program-data", name) }
+
 func (l Layout) Apps() string { return apps.Dir(l.Data()) }
 
 func (l Layout) StreamState() string { return l.in("stream-state.json") }
@@ -70,8 +72,6 @@ func (l Layout) Notices() string { return l.in("notifications") }
 func (l Layout) MCPChanges() string { return l.in("mcp-changes.jsonl") }
 
 func (l Layout) MCPEndpoint() string { return l.in("mcp.json") }
-
-func (l Layout) Memories() string { return l.in("memories") }
 
 func (l Layout) secretsFile() string { return l.in("secrets.json") }
 

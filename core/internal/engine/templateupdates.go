@@ -12,11 +12,11 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -168,7 +168,7 @@ func (a *App) installRecords(list []templates.Template) (recs map[string]install
 		name := o.Name()
 		if rec := o.installed().template.Load(); rec != nil {
 			recs[name] = *rec
-		} else if rec, ok := a.match(o.defined(), byName[name]); ok {
+		} else if rec, ok := a.match(o, byName[name]); ok {
 			recs[name] = rec
 			matched = append(matched, name)
 		}
@@ -176,7 +176,8 @@ func (a *App) installRecords(list []templates.Template) (recs map[string]install
 	return recs, matched
 }
 
-func (a *App) match(x Installation, cands []templates.Template) (installs.Record, bool) {
+func (a *App) match(o UserDefined, cands []templates.Template) (installs.Record, bool) {
+	x := o.defined()
 	if x == nil || len(cands) == 0 {
 		return installs.Record{}, false
 	}
@@ -190,8 +191,8 @@ func (a *App) match(x Installation, cands []templates.Template) (installs.Record
 			return installs.Record{Template: t.ID, Version: t.Version, Hash: t.Hash, Installed: cur, Matched: true}, true
 		}
 	}
-	if len(same) > 1 && !same[0].Folder() {
-		same = slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return !a.paramsSet(x.Section(), x.Name(), t) })
+	if n, ok := o.(configurable); ok && len(same) > 1 && !same[0].Folder() {
+		same = slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return !paramsAreOf(t, n) })
 	}
 	if len(same) > 1 {
 		if mine := slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return t.Project == "" }); len(mine) == 1 {
@@ -240,26 +241,21 @@ func withoutVersion(src string) string {
 	}), "\n")
 }
 
-func (a *App) paramsSet(section, name string, t templates.Template) bool {
-	set := 0
-	for _, p := range t.Params {
-		def := p.Setting(settingKey(section, name, ""))
-		if s, err := a.settingsWith([]settings.Setting{def}).Get(def.Key); err == nil && !s.IsDefault {
-			set++
-		}
-	}
-	prefix := settingKey(section, name, "params.")
-	all, err := a.settingsWith(nil).RawKeys()
-	if err != nil {
-		return false
-	}
+func paramSet(p prompts.Param, n configurable) bool {
+	text, ok := n.chosen()["params."+p.Name]
+	_, err := p.Setting("").Parse(text)
+	return ok && err == nil
+}
+
+func paramsAreOf(t templates.Template, n configurable) bool {
 	have := 0
-	for _, k := range all {
-		if strings.HasPrefix(k, prefix) {
+	vals, _ := n.values()
+	for _, s := range vals.States() {
+		if _, field, _ := automations.KeyOf(s.Key); strings.HasPrefix(field, "params.") && !s.IsDefault {
 			have++
 		}
 	}
-	return set == len(t.Params) && have == set
+	return have == len(t.Params) && !slices.ContainsFunc(t.Params, func(p prompts.Param) bool { return !paramSet(p, n) })
 }
 
 const matchingInstalls = "match what's installed to its templates"
@@ -363,8 +359,7 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 			continue
 		}
 		if !t.Folder() {
-			def := p.Setting(settingKey(a.graph.sectionOf(name), name, ""))
-			if s, err := a.settingsWith([]settings.Setting{def}).Get(def.Key); err == nil && !s.IsDefault {
+			if n, ok := a.graph.installedOwner(name).(configurable); ok && paramSet(p, n) {
 				continue
 			}
 		} else if _, ok := rec.Values[p.Name]; ok {

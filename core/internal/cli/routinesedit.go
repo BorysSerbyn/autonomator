@@ -203,8 +203,8 @@ func newClockUpdateCmd(g group) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update <" + edge.Noun + ">",
 		Short: "Replace an " + edge.Noun + "'s file, validated first (its settings are kept)",
-		Long: "Replaces the " + edge.Noun + "'s file after validating it like any " + edge.Noun + ". Its settings are kept; changing what it " +
-			"can reach, its program or what sets it off takes its trust away. A prompt takes " +
+		Long: "Replaces the " + edge.Noun + "'s file after validating it like any " + edge.Noun + ". Its settings, memories, " +
+			"secrets and data folder are kept, whatever now sets it off; changing what it can reach, its program or what sets it off takes its trust away. A prompt takes " +
 			"its new text as --source or on stdin; a program comes from its file's path (--from), as " +
 			"`" + edge.Tree + " create` takes it: a program's executable is copied again. How to write one: `" + product.Command +
 			" guide " + edge.Tree + "`.",
@@ -228,9 +228,6 @@ func newClockUpdateCmd(g group) *cobra.Command {
 			warn(cmd, d.Warning)
 			if err != nil {
 				return err
-			}
-			for _, w := range d.LeftBehind {
-				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", w)
 			}
 			text := fmt.Sprintf("Updated %s (%s); enabled: %v.", name, d.Path, d.Enabled) + untrustedNow(d)
 			return emit(cmd, Change{Name: name, Path: d.Path, Enabled: &d.Enabled}, text)

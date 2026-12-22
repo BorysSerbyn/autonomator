@@ -21,7 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
-	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
 var (
@@ -160,20 +159,6 @@ func (m *movingState) write() error {
 	return nil
 }
 
-func (m *movingState) sectionOf(name string) string {
-	path := automations.Path(m.l.Automations(), name)
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	src, _ := withoutEnabled(string(raw))
-	d, err := automations.Parse(name, path, src)
-	if err != nil {
-		return ""
-	}
-	return d.Stored.Section
-}
-
 func (m *movingState) enabledInConfig() (enabled map[string]bool, clean func() error) {
 	enabled = map[string]bool{}
 	path := m.l.Config()
@@ -186,7 +171,7 @@ func (m *movingState) enabledInConfig() (enabled map[string]bool, clean func() e
 		s := Hooks
 		if section == Streams.Name() {
 			s = Streams
-		} else if now := m.sectionOf(name); now != "" && now != section {
+		} else if d, err := m.l.parsed(name); err == nil && d.Section() != section {
 			return
 		}
 		was, set := enabled[s.key(name)]
@@ -194,24 +179,10 @@ func (m *movingState) enabledInConfig() (enabled map[string]bool, clean func() e
 	}
 	saved, err := (settings.Store{Path: path}).Saved()
 	if err == nil {
-		var keys []string
 		for key, v := range saved {
-			if formerEnabledKey.MatchString(key) {
-				keys = append(keys, key)
-				note(key, fmt.Sprint(v))
-			}
+			note(key, fmt.Sprint(v))
 		}
-		return enabled, func() error {
-			if len(keys) == 0 {
-				return nil
-			}
-			return yamlfile.EditSection(path, "settings", func(s *yaml.Node) error {
-				for _, key := range keys {
-					yamlfile.Delete(s, key)
-				}
-				return nil
-			})
-		}
+		return enabled, func() error { return dropSettings(path, formerEnabledKey.MatchString) }
 	}
 	raw, unread := os.ReadFile(path)
 	if unread != nil {

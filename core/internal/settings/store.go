@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"sort"
-	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -26,82 +24,37 @@ type State struct {
 }
 
 type Store struct {
-	Path  string
-	Extra []Setting
-	Read  func(path string) ([]byte, error)
-	From  func() (map[string]any, error)
+	Path string
+	Read func(path string) ([]byte, error)
 }
 
-func (s Store) all() []Setting { return append(append([]Setting{}, Registry...), s.Extra...) }
-
-func (s Store) lookup(key string) (Setting, bool) { return lookupIn(s.all(), key) }
-
-func (s Store) List() ([]State, error) {
-	v, err := s.Values()
-	defs := s.all()
-	out := make([]State, 0, len(defs))
-	for _, def := range defs {
-		out = append(out, v.state(def))
-	}
-	return out, err
-}
-
-func (s Store) RawKeys() ([]string, error) {
-	values, err := s.read()
-	if err != nil {
-		return nil, err
-	}
-	keys := make([]string, 0, len(values))
-	for k := range values {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys, nil
-}
-
-func (s Store) Get(key string) (State, error) {
-	if _, ok := s.lookup(key); !ok {
-		return State{}, unknownKey(key)
-	}
-	v, err := s.Values()
-	if err != nil {
-		return State{}, err
-	}
-	return v.Get(key)
-}
-
-func (s Store) Set(key, input string) (State, error) {
-	def, ok := s.lookup(key)
+func (s Store) Set(key, input string) error {
+	def, ok := Lookup(key)
 	if !ok {
-		return State{}, unknownKey(key)
+		return unknownKey(key)
 	}
 	v, err := def.Parse(input)
 	if err != nil {
-		return State{}, err
+		return err
 	}
-	if err := s.edit(func(section *yaml.Node) error {
+	return s.edit(func(section *yaml.Node) error {
 		var val yaml.Node
 		if err := val.Encode(v); err != nil {
 			return err
 		}
 		yamlfile.Set(section, key, &val)
 		return nil
-	}); err != nil {
-		return State{}, err
-	}
-	return State{Setting: def, Value: v, ValueText: def.Text(v), DefaultText: def.Text(def.Default)}, nil
+	})
 }
 
-func (s Store) Reset(key string) (State, error) {
-	def, ok := s.lookup(key)
-	if !ok {
-		return State{}, unknownKey(key)
+func (s Store) Reset(key string) error {
+	if _, ok := Lookup(key); !ok {
+		return unknownKey(key)
 	}
-	err := s.edit(func(section *yaml.Node) error {
+	return s.edit(func(section *yaml.Node) error {
 		yamlfile.Delete(section, key)
 		return nil
 	})
-	return State{Setting: def, Value: def.Default, IsDefault: true, ValueText: def.Text(def.Default), DefaultText: def.Text(def.Default)}, err
 }
 
 func unknownKey(key string) error {
@@ -109,13 +62,6 @@ func unknownKey(key string) error {
 }
 
 func (s Store) Saved() (map[string]any, error) {
-	return Store{Path: s.Path, Read: s.Read}.read()
-}
-
-func (s Store) read() (map[string]any, error) {
-	if s.From != nil {
-		return s.From()
-	}
 	read := s.Read
 	if read == nil {
 		read = os.ReadFile
@@ -141,17 +87,4 @@ func (s Store) read() (map[string]any, error) {
 
 func (s Store) edit(fn func(section *yaml.Node) error) error {
 	return yamlfile.EditSection(s.Path, sectionKey, fn)
-}
-
-func (s Store) ResetPrefix(prefix string) error {
-	return s.edit(func(section *yaml.Node) error {
-		for i := 0; i+1 < len(section.Content); {
-			if strings.HasPrefix(section.Content[i].Value, prefix) {
-				section.Content = append(section.Content[:i], section.Content[i+2:]...)
-				continue
-			}
-			i += 2
-		}
-		return nil
-	})
 }

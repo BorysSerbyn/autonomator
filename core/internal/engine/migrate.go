@@ -76,6 +76,10 @@ var migrations = []migration{
 	seenInAnArchive,
 	notifyTheAppsOwn,
 	stateFiles,
+	automationsOwnState,
+	programDataByName,
+	programSecretsByName,
+	memoriesOfEach,
 }
 
 func retired(*App, secrets.Store) error { return nil }
@@ -124,9 +128,14 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 		return err
 	}
 	a := &App{Layout: l, graph: state}
+	var was map[int][]string
 	left := map[int][]string{}
 	run := func(i int) error {
 		err := migrations[i](a, s)
+		if errors.Is(err, errWaitsForStart) && len(was[i]) > 0 {
+			left[i] = was[i]
+			return nil
+		}
 		var kept []string
 		for _, e := range joined(err) {
 			if errors.As(e, new(leftItem)) {
@@ -141,7 +150,6 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 		return nil
 	}
 	from := migratedUpTo(l)
-	var was map[int][]string
 	if b, err := os.ReadFile(l.MigrationLeft()); err == nil && json.Unmarshal(b, &was) == nil {
 		steps := slices.Sorted(maps.Keys(was))
 		for _, i := range steps {
@@ -203,6 +211,8 @@ func joined(err error) []error {
 }
 
 var errLeftForDaemon = errors.New("left for the daemon, which moves it as it next loads what's installed")
+
+var errWaitsForStart = errors.New("moved when the daemon next starts, before it loads what's installed")
 
 func (a *App) state() (*graph, error) {
 	if a.graph == nil {

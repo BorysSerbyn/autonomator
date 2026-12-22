@@ -306,7 +306,7 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 		}
 		rd.Check(ctx, a)
 		v := view(a, rd, now)
-		v.CheckedTools, v.Warnings = rd.Tools, append(v.Warnings, a.leftBehind(rd.def.Definition)...)
+		v.CheckedTools = rd.Tools
 		out = append(out, v)
 	}
 	return out, nil

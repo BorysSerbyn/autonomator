@@ -197,7 +197,7 @@
         "timeout": "20m",
         "rate": 60,
         "eachRun": "supersedes-previous",
-        "folder": "/home/me/.config/autono/hook-data/open-meet",
+        "folder": "/home/me/.config/autono/program-data/open-meet",
         "trusted": true,
         "program": {
           "executable": "/home/me/.config/autono/automations/programs/open-meet/act",

@@ -1,6 +1,6 @@
 [
  {
-  "key": "routines.open-meet.staleness",
+  "key": "automations.open-meet.staleness",
   "type": "duration",
   "description": "How old an event may be when the routine would run.",
   "valueText": "2m",
@@ -10,7 +10,7 @@
   "value": "2m"
  },
  {
-  "key": "routines.open-meet.rate",
+  "key": "automations.open-meet.rate",
   "type": "int",
   "description": "At most this many runs in any hour.",
   "unit": "runs an hour",

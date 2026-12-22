@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -33,14 +31,13 @@ var slept = sysenv.Slept
 type automationDefinition struct {
 	automations.Definition
 	Partials   map[string]string
+	Memories   memory.List
 	Config     RunConfig
 	Approval   trust.Approval
 	BadSetting error
 }
 
 func (x *automationDefinition) Store() Store               { return Hooks }
-func (x *automationDefinition) Section() string            { return x.Stored.Section }
-func (x *automationDefinition) secretPrefix() string       { return x.Stored.Secret }
 func (x *automationDefinition) secrets() []programs.Secret { return secretsOf(x.Definition) }
 
 func (x *automationDefinition) executables() map[string]string {
@@ -68,10 +65,11 @@ func (x *automationDefinition) turnOn(a *App) (TurnOn, error) {
 	return turnOnOf(a, x.Definition, rd), nil
 }
 
-func (a *App) settled(def *automationDefinition) *automationDefinition {
+func (n *automation) settled(def *automationDefinition) *automationDefinition {
 	now := *def
-	now.Config, now.BadSetting = a.runConfig(def.Definition)
+	now.Config, now.BadSetting = n.g.app.runConfig(def.Definition, n.chosen())
 	if now.Prompt != nil {
+		now.Memories = slices.Clone(n.remembered())
 		now.Approval = promptApproval(*now.Prompt, now.Config.LLM)
 	} else {
 		now.Approval = programApproval(now.Definition)
@@ -211,7 +209,7 @@ func view(a *App, rd readiness, now time.Time) HookFacts {
 	if d.Prompt != nil {
 		describePrompt(a, def, &v)
 	} else {
-		v.Program = programView(a, d.Stored.Secret, d.Name(), *d.Program)
+		v.Program = programView(a, Hooks, d.Name(), *d.Program)
 	}
 	describeTrigger(a, d, &v, rd)
 	v.Actions = actions(d, v, rd, a.needsTurnOn(d, rd))
@@ -253,35 +251,6 @@ func actions(d automations.Definition, v HookFacts, rd readiness, turnOn bool) O
 		as.add("delete", tree, name)
 	}
 	return as
-}
-
-func (a *App) leftBehind(d automations.Definition) []string {
-	now, was := automations.Scheduled, automations.OnEvents
-	if d.Stored.Section != now.Section {
-		now, was = was, now
-	}
-	var left []string
-	prefix := was.Section + "." + d.Name() + "."
-	if keys, _ := a.settingsWith(nil).RawKeys(); slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, prefix) }) {
-		left = append(left, prefix+"*")
-	}
-	if data := filepath.Join(a.Layout.Data(), was.Data, d.Name()); pathExists(data) {
-		left = append(left, data)
-	}
-	if len(left) == 0 {
-		return nil
-	}
-	text := fmt.Sprintf("its file's on: keeps its settings under %s.%s.* and its data in %s; %s, from before, are no longer used",
-		now.Section, d.Name(), filepath.Join(a.Layout.Data(), now.Data, d.Name()), strings.Join(left, " and "))
-	if p := d.Program; p != nil && len(p.Secrets) > 0 {
-		text += fmt.Sprintf("; its secrets are now %s/%s/… and need storing again (`%s auth login %s`)", now.Secret, d.Name(), product.Command, d.Name())
-	}
-	return []string{text}
-}
-
-func pathExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }
 
 func (a *App) needsTurnOn(d automations.Definition, rd readiness) bool {
@@ -423,9 +392,7 @@ func (a *App) writeHook(ctx context.Context, parsed automations.Definition, stag
 			return warning, err
 		}
 	}
-	was, _ := a.readAutomation(name)
-	moved := was != nil && was.Section() != parsed.Stored.Section
-	return warning, a.written(&automationDefinition{Definition: parsed}, staged, replace, !replace || moved)
+	return warning, a.written(&automationDefinition{Definition: parsed}, staged, replace, !replace)
 }
 
 func declaredText(es streams.Events) string {

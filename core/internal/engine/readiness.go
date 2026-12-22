@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
@@ -157,14 +158,15 @@ func (n *automation) defined() Installation {
 func (n *automation) take(x Installation, why *unloaded) bool {
 	def, _ := x.(*automationDefinition)
 	if def != nil {
-		def = n.g.app.settled(def)
+		def = n.settled(def)
 	}
 	return takeInto(&n.Installed, &n.definition, def, why)
 }
 
-func (n *automation) settle() bool {
-	def := n.definition.Load()
-	return def != nil && n.take(def, nil)
+func (n *automation) settle() {
+	if def := n.definition.Load(); def != nil {
+		n.take(def, nil)
+	}
 }
 
 func (n *automation) section() string {
@@ -216,6 +218,8 @@ type automation struct {
 	Installed
 	definition atomic.Pointer[automationDefinition]
 	inFlight   atomic.Pointer[map[string]*automationDefinition]
+	settings   atomic.Pointer[map[string]string]
+	memories   atomic.Pointer[memory.List]
 	paused     atomic.Pointer[pause]
 	hook       *Hook
 	gaps       gaps.Log
@@ -352,17 +356,19 @@ func (n *automation) runs() runstatus.Ran {
 
 type savedAutomation struct {
 	savedInstallation
-	Paused  *pause       `json:"paused,omitempty"`
-	Heard   *clock.Marks `json:"heard,omitempty"`
-	Waiting []string     `json:"waiting,omitempty"`
+	Paused   *pause            `json:"paused,omitempty"`
+	Settings map[string]string `json:"settings,omitempty"`
+	Memories memory.List       `json:"memories,omitempty"`
+	Heard    *clock.Marks      `json:"heard,omitempty"`
+	Waiting  []string          `json:"waiting,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Waiting: n.waiting.ids()}
+	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids()}
 	if m := n.heard.Load(); m != nil && *m != (clock.Marks{}) {
 		v.Heard = m
 	}
-	if v.empty() && v.Paused == nil && v.Heard == nil && len(v.Waiting) == 0 {
+	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Heard == nil && len(v.Waiting) == 0 {
 		return nil
 	}
 	return v
@@ -372,6 +378,8 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedAutomation](states, key)
 	n.keep(v.savedInstallation)
 	n.paused.Store(v.Paused)
+	n.settings.Store(&v.Settings)
+	n.memories.Store(&v.Memories)
 	n.heard.Store(v.Heard)
 	n.waiting.held.Store(&v.Waiting)
 	return err

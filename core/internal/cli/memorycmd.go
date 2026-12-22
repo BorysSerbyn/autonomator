@@ -7,8 +7,6 @@ import (
 	"slices"
 	"text/tabwriter"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
 	"github.com/spf13/cobra"
@@ -18,17 +16,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-func hookFlag(cmd *cobra.Command, hook *string, verb string) {
-	cmd.Flags().StringVar(hook, edge.ClockNoun, "", verb+" an "+edge.Noun+"'s own memories (default: those every "+edge.Noun+" gets)")
+func hookFlag(cmd *cobra.Command, hook *string) {
+	cmd.Flags().StringVar(hook, edge.ClockNoun, "", "whose memories")
+	_ = cmd.MarkFlagRequired(edge.ClockNoun)
 }
 
 func newMemoryCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "memory",
-		Short: "What " + edge.Nouns + " should remember: mine to add; " + edge.Nouns + " only read them",
-		Long: "Memories are plain files in the data folder: memories/_global.md for every " + edge.Noun + ", " +
-			"memories/<" + edge.Noun + ">.md for one, one memory per \"- \" line (edit them by hand too). A run gets the " +
-			"global ones and its " + edge.Noun + "'s through the {{> memories}} partial.",
+		Short: "What each " + edge.Noun + " should remember: mine to add; it only reads them",
+		Long: "What I asked an LLM " + edge.Noun + " to remember, kept with it. Each of its runs gets all of them, through " +
+			"the {{> memories}} partial. A run going on keeps the ones it started with.",
 	}
 	cmd.AddCommand(newMemoryListCmd(), newMemoryAddCmd(), newMemoryRmCmd(), newMemoryEditCmd(), newMemoryCompactCmd())
 	return cmd
@@ -50,18 +48,18 @@ func newMemoryListCmd() *cobra.Command {
 				return writeJSON(cmd.OutOrStdout(), all)
 			}
 			if len(all) == 0 {
-				fmt.Fprintln(cmd.OutOrStdout(), "No memories. Add one: "+product.Command+" memory add \"...\" [--"+edge.ClockNoun+" <name>]")
+				fmt.Fprintln(cmd.OutOrStdout(), "No memories. Add one: "+product.Command+" memory add \"...\" --"+edge.ClockNoun+" <name>")
 				return nil
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			fmt.Fprintln(tw, "ID\tFOR\tMEMORY")
 			for _, m := range all {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", m.ID, views.ScopeName(m.Hook), m.Text)
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", m.ID, m.Hook, m.Text)
 			}
 			return tw.Flush()
 		}),
 	}
-	hookFlag(cmd, &hook, "list")
+	cmd.Flags().StringVar(&hook, edge.ClockNoun, "", "only this "+edge.Noun+"'s memories")
 	jsonFlag(cmd.Flags(), []memory.Memory{})
 	return cmd
 }
@@ -70,7 +68,7 @@ func newMemoryAddCmd() *cobra.Command {
 	var hook string
 	cmd := &cobra.Command{
 		Use:     "add <text>",
-		Short:   "Remember something (for every " + edge.Noun + ", or one with --" + edge.ClockNoun + ")",
+		Short:   "Give an LLM " + edge.Noun + " something to remember",
 		Example: "  " + product.Command + " memory add \"The team's thread is in #eng-updates\" --" + edge.ClockNoun + " standup",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
@@ -78,10 +76,10 @@ func newMemoryAddCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return emit(cmd, m, fmt.Sprintf("Remembered for %s (%s).", views.ScopeName(m.Hook), m.ID))
+			return emit(cmd, m, fmt.Sprintf("Remembered for %s (%s).", m.Hook, m.ID))
 		}),
 	}
-	hookFlag(cmd, &hook, "add to")
+	hookFlag(cmd, &hook)
 	jsonFlag(cmd.Flags(), memory.Memory{})
 	return cmd
 }
@@ -124,7 +122,7 @@ func newMemoryCompactCmd() *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "compact",
-		Short: "Merge duplicate and outdated memories, after showing you the result",
+		Short: "Merge an " + edge.Noun + "'s duplicate and outdated memories, after showing you the result",
 		Long: "Asks the model (llm.backend) to merge duplicates and drop memories later ones replaced, without " +
 			"adding anything, shows what would change, and asks before saving (--yes without a terminal).",
 		Args: cobra.NoArgs,
@@ -150,14 +148,14 @@ func newMemoryCompactCmd() *cobra.Command {
 					return errors.New("not saved")
 				}
 			}
-			if err := a.ReplaceMemories(hook, out.After); err != nil {
+			if err := a.SaveCompacted(hook, out.Before, out.After); err != nil {
 				return err
 			}
 			out.Applied = true
 			return emit(cmd, out, fmt.Sprintf("Saved: %d memories, from %d.", len(out.After), len(out.Before)))
 		}),
 	}
-	hookFlag(cmd, &hook, "compact")
+	hookFlag(cmd, &hook)
 	cmd.Flags().BoolVar(&yes, "yes", false, "save without asking (after reviewing the result)")
 	jsonFlag(cmd.Flags(), engine.CompactOutput{})
 	return cmd
@@ -165,7 +163,7 @@ func newMemoryCompactCmd() *cobra.Command {
 
 func describeCompact(cmd *cobra.Command, out engine.CompactOutput) {
 	w := cmd.OutOrStdout()
-	fmt.Fprintf(w, "Compacting memories for %s: %d → %d\n", views.ScopeName(out.Hook), len(out.Before), len(out.After))
+	fmt.Fprintf(w, "Compacting memories for %s: %d → %d\n", out.Hook, len(out.Before), len(out.After))
 	for _, b := range out.Before {
 		if !slices.Contains(out.After, b) {
 			fmt.Fprintf(w, "  - %s\n", b)

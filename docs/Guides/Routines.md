@@ -22,7 +22,7 @@ autono templates install projects/acme/standup --set channel=C0123456789
 
 - `--set <param>=<value>` gives a parameter its value (repeatable); a required one you leave out is asked for. `--as <name>` names the routine differently, e.g. to install one template twice with different parameters
 - Templates under `projects/<project>/` are for that project's members; the installer asks which projects you work on before offering them
-- The template is copied into your routines folder, where it's yours to edit. Parameter values become settings (`routines.<name>.params.<param>`), so you can change them later (see [[Guides/Settings|Settings]])
+- The template is copied into your routines folder, where it's yours to edit. Parameter values become settings (`automations.<name>.params.<param>`), so you can change them later (see [[Guides/Settings|Settings]])
 - `templates list` shows only the ones for your OS; `--all` shows every one
 - Programs, hooks and streams can be templates too: `templates list` shows each one's kind. Installing one adds it off and untrusted, as adding it from its files would; one that ships as source is built first, so its toolchain (e.g. `go`, or Xcode's `swiftc`) must be installed. Installing a hook installs the stream it listens to with it when you don't have it. Turn them on with `automations trust <name> --resume` or `automations trust <name> --resume`. A template that can't be read is skipped with a warning saying why, and the others are listed and install as usual
 - In the menu bar app: Setup › **Templates**
@@ -70,7 +70,7 @@ To change when it runs, use the schedule picker on its screen, or set a cron (lo
 ```sh
 autono schedule describe '20 9 * * 1-5'                       # "At 09:20, Monday through Friday", next times
 autono schedule build --days mon,wed,fri --at 08:30           # the cron for those days and time
-autono settings set routines.digest.schedule '0 17 * * 5'
+autono settings set automations.digest.schedule '0 17 * * 5'
 ```
 
 If your computer was asleep or off at a scheduled time, the run starts when the daemon is back, as long as it's no later than the routine's `staleness`; later than that it's recorded as missed. A Mac waking briefly in the night for maintenance doesn't start runs; they wait until it's properly awake. A run cut off by the computer going to sleep runs again once it's awake, as long as it hadn't changed anything yet.
@@ -102,14 +102,13 @@ In the menu bar app: the routine's **Runs** tab. Outcomes are `success`, `failed
 Memories are short, lasting rules you give routines, e.g. "Leave out issues labelled wontfix". They're yours only: routines read them, never write them.
 
 ```sh
-autono memory add "Write dates as YYYY-MM-DD"                          # for every routine
-autono memory add "Leave out issues labelled wontfix" --routine digest  # for one routine
+autono memory add "Leave out issues labelled wontfix" --routine digest
 autono memory list [--routine digest]
 autono memory edit <id> "<new text>"
 autono memory rm <id>
-autono memory compact [--routine digest]   # merges duplicates and outdated ones, after showing you
+autono memory compact --routine digest     # merges duplicates and outdated ones, after showing you
 ```
 
-A routine gets them only where its prompt includes `{{> memories}}`. Each memories file is kept small (`memories.max-chars`); past it, `memory add` asks you to compact first. They're plain Markdown files in the data folder (`memories/_global.md`, `memories/<routine>.md`, one memory per `- ` line), which you can edit by hand. In the menu bar app, a routine window's **Memories** tab shows that routine's own. Programs have none.
+A routine gets them only where its prompt includes `{{> memories}}`. A routine's memories are kept small (`memories.max-chars`); past it, `memory add` asks you to compact first. To tell several prompts the same thing, put it in a partial they share. In the menu bar app, a routine window's **Memories** tab shows that routine's own. Programs have none.
 
 Facts that must be applied exactly (e.g. which repository maps to which team) belong in the routine's prompt or parameters, not in memories.

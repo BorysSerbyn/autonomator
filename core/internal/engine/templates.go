@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
@@ -328,13 +329,16 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 	if err != nil {
 		return nil, fmt.Errorf("template %s: %w", t.ID, err)
 	}
-	params := map[string]string{}
+	chosen := map[string]string{}
 	for _, p := range t.Params {
 		if v, ok := values[p.Name]; ok {
-			params[p.Name] = v
+			if _, err := p.Setting(automations.Key(name, "")).Parse(v); err != nil {
+				return nil, err
+			}
+			chosen["params."+p.Name] = v
 		}
 	}
-	if err := a.writtenWith(parsed, "", false, true, params); err != nil {
+	if err := a.writtenWith(parsed, "", false, true, chosen); err != nil {
 		return nil, err
 	}
 	return a.find(parsed.Store(), name)

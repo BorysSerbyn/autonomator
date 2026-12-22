@@ -9,36 +9,33 @@ import (
 )
 
 type Values struct {
-	set   map[string]any
-	extra []Setting
+	of  []Setting
+	set map[string]any
 }
 
-func (s Store) Values() (Values, error) {
-	saved, err := s.read()
-	v, bad := valuesOf(saved, s.Extra)
-	if bad != nil {
-		err = errors.Join(err, fmt.Errorf("config %s: %w", s.Path, bad))
-	}
-	return v, err
-}
-
-func valuesOf(saved map[string]any, extra []Setting) (Values, error) {
-	v := Values{extra: extra}
+func ValuesOf(defs []Setting, saved map[string]any) (Values, error) {
+	v := Values{of: defs}
 	var err error
-	for _, defs := range [][]Setting{Registry, extra} {
-		for _, def := range defs {
-			raw, ok := saved[def.Key]
-			if !ok {
-				continue
-			}
-			if value, bad := def.Normalize(raw); bad != nil {
-				err = errors.Join(err, bad)
-			} else {
-				v.set = put(v.set, def.Key, value)
-			}
+	for _, def := range defs {
+		raw, ok := saved[def.Key]
+		if !ok {
+			continue
+		}
+		if value, bad := def.Normalize(raw); bad != nil {
+			err = errors.Join(err, bad)
+		} else {
+			v.set = put(v.set, def.Key, value)
 		}
 	}
 	return v, err
+}
+
+func (v Values) States() []State {
+	out := make([]State, len(v.of))
+	for i, def := range v.of {
+		out[i] = v.state(def)
+	}
+	return out
 }
 
 func (v Values) MarshalJSON() ([]byte, error) { return json.Marshal(v.set) }
@@ -49,7 +46,7 @@ func (v *Values) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 	var err error
-	*v, err = valuesOf(saved, nil)
+	*v, err = ValuesOf(Registry, saved)
 	return err
 }
 
@@ -86,13 +83,6 @@ func put(m map[string]any, key string, value any) map[string]any {
 	return m
 }
 
-func (v Values) setting(key string) (Setting, bool) {
-	if def, ok := lookupIn(v.extra, key); ok {
-		return def, true
-	}
-	return Lookup(key)
-}
-
 func (v Values) state(def Setting) State {
 	st := State{Setting: def, Value: def.Default, IsDefault: true}
 	if value, ok := v.set[def.Key]; ok {
@@ -106,7 +96,7 @@ func (v Values) state(def Setting) State {
 }
 
 func (v Values) Get(key string) (State, error) {
-	def, ok := v.setting(key)
+	def, ok := lookupIn(v.of, key)
 	if !ok {
 		return State{}, unknownKey(key)
 	}
@@ -117,7 +107,7 @@ func (v Values) Value(key string) any {
 	if value, ok := v.set[key]; ok {
 		return value
 	}
-	def, _ := v.setting(key)
+	def, _ := lookupIn(v.of, key)
 	return def.Default
 }
 

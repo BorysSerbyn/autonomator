@@ -34,7 +34,7 @@ func runProgram(ctx context.Context, a *App, rc runContext) (*RunResult, error) 
 		programs.ForEnv:     rc.occ.At().Format(time.RFC3339),
 		programs.RunIDEnv:   rc.id,
 	}
-	if err := a.secretEnv(def.Stored.Secret, def.Name(), p.Secrets, vars); err != nil {
+	if err := a.secretEnv(Hooks, def.Name(), p.Secrets, vars); err != nil {
 		return res, err
 	}
 	home, err := os.UserHomeDir()

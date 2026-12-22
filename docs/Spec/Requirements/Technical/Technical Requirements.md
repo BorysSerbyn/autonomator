@@ -12,16 +12,15 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 
 | Path | What | Mine to edit |
 |---|---|---|
-| `config.yaml` | Plugins, accounts, remotes and settings | yes |
+| `config.yaml` | Plugins, accounts, remotes and the app's settings | yes |
 | `automations/prompts/<name>.prompt` | A prompt; `_<name>.prompt` beside them are partials | yes |
 | `automations/programs/<name>/` | A program: `automation.yaml` and the app's copy of its executable | yes |
 | `streams/<name>/`, `apps/<name>/` | A stream's `stream.yaml` or an app's `app.yaml`, and the app's copies of what they run | yes |
-| `memories/` | `_global.md`, and one file per automation, a memory per `- ` line | yes |
 | `plugins/<name>/` | Plugins added from a folder | |
-| `program-data/<name>/`, `hook-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
+| `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
 | `history/<name>/`, `gaps/<name>/`, `notifications/` | Runs, gaps and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
-| `state.json`, `state/`, `seen/`, `spent/` | What the daemon must know after a restart: its own state, what it keeps of each thing I installed (its trust, its pause, the template it came from), a file each, the events seen, and the week's spend | |
+| `state.json`, `state/`, `seen/`, `spent/` | What the daemon must know after a restart: its own state, what it keeps of each thing I installed (its trust, pause, settings and memories, and the template it came from), a file each, the events seen, and the week's spend | |
 | `daemon.sock` | Where commands reach the daemon | |
 | `secrets.json` | A server's secrets; a desktop keeps them in the OS's store | |
 | `mcp.json` | Where the daemon serves MCP, and its token | |
@@ -43,8 +42,8 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Commands' former names still work** (`routines`, `hooks`, `watchers`, `doctor`), so what I scripted goes on working
 
 ## Settings
-- **Under `settings:` in `config.yaml`**, changed with `settings set` or by hand. Every one, with its type, default and limits, is in `contracts/settings.schema.json` and `settings list`
-- **An automation's own** are `routines.<name>.<field>`, or `hooks.<name>.<field>` for one on events, and win over its file
+- **The app's are under `settings:` in `config.yaml`**, changed with `settings set` or by hand. Every one, with its type, default and limits, is in `contracts/settings.schema.json` and `settings list`
+- **An automation's own** are `automations.<name>.<field>`, whatever triggers it. They're kept with the automation, changed with `settings set`, and win over its file
 
 ## Automations' files
 - **A prompt** is a Dotprompt file, with the app's own fields as `autonomator.<field>`. An unknown field, invalid YAML or an empty file is refused

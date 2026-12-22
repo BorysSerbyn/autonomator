@@ -207,7 +207,9 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	enginetest.Daemon(t, a.Layout.Config())
 	x, _ := a.InstalledAutomation("r")
-	enginetest.Set(t, a.Layout.Config(), "routines.r.folder", "relative/path", x.Settings()...)
+	if _, err := a.SetSetting("automations.r.folder", "relative/path"); err != nil {
+		t.Fatal(err)
+	}
 	v, err := a.HookView(x.Name())
 	if err != nil {
 		t.Fatal(err)

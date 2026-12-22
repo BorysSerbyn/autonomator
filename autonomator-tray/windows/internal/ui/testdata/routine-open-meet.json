@@ -100,7 +100,7 @@
  "stalenessText": "Runs up to 2m late",
  "timeout": "20m",
  "rate": 20,
- "folder": "/home/me/.config/acme/hook-data/open-meet",
+ "folder": "/home/me/.config/acme/program-data/open-meet",
  "trusted": true,
  "program": {
   "executable": "/home/me/.config/acme/routines/open-meet/act",

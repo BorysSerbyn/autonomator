@@ -1,262 +1,94 @@
 package memory
 
 import (
-	"bufio"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"unicode/utf8"
 )
-
-const Global = ""
-
-const globalFile = "_global.md"
 
 type Memory struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
-	Hook string `json:"routine,omitempty" desc:"Hook is the name of what it's for; empty for every one."`
+	Hook string `json:"routine" desc:"Hook is the name of what it's for."`
 }
 
-type Store struct{ Dir string }
-
-func (s Store) path(scope string) string {
-	if scope == Global {
-		return filepath.Join(s.Dir, globalFile)
-	}
-	return filepath.Join(s.Dir, scope+".md")
+func Of(hook, text string) Memory {
+	sum := sha256.Sum256([]byte(hook + "\x00" + text))
+	return Memory{ID: hex.EncodeToString(sum[:])[:6], Text: text, Hook: hook}
 }
 
-func ID(text string) string {
-	sum := sha256.Sum256([]byte(text))
-	return hex.EncodeToString(sum[:])[:6]
-}
+type List []string
 
-func clean(text string) string { return strings.Join(strings.Fields(text), " ") }
-
-func (s Store) List(scope string) ([]Memory, error) {
-	f, err := os.Open(s.path(scope))
-	if errors.Is(err, fs.ErrNotExist) {
-		return []Memory{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	out := []Memory{}
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		if text, ok := strings.CutPrefix(strings.TrimSpace(sc.Text()), "- "); ok {
-			if text = clean(text); text != "" {
-				out = append(out, Memory{ID: ID(text), Text: text, Hook: scope})
-			}
+func Cleaned(texts []string) List {
+	var out List
+	for _, text := range texts {
+		if with, err := out.With(text); err == nil {
+			out = with
 		}
 	}
-	return out, sc.Err()
+	return out
 }
 
-func (s Store) Scopes() ([]string, error) {
-	entries, err := os.ReadDir(s.Dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+func (l List) With(text string) (List, error) { return l.put(len(l), text) }
+
+func (l List) Changed(i int, text string) (List, error) { return l.put(i, text) }
+
+func (l List) put(at int, text string) (List, error) {
+	text = strings.Join(strings.Fields(text), " ")
+	if text == "" {
+		return nil, errors.New("a memory needs some text")
 	}
-	if err != nil {
-		return nil, err
+	if i := slices.Index(l, text); i >= 0 && i != at {
+		return nil, fmt.Errorf("already remembered: %q", text)
 	}
-	var out []string
-	for _, e := range entries {
-		name := e.Name()
-		switch {
-		case e.IsDir() || !strings.HasSuffix(name, ".md"):
-		case name == globalFile:
-			out = append([]string{Global}, out...)
-		default:
-			out = append(out, strings.TrimSuffix(name, ".md"))
-		}
+	out := slices.Clone(l)
+	if at == len(l) {
+		return append(out, text), nil
 	}
+	out[at] = text
 	return out, nil
 }
 
-func (s Store) AddWithin(scope, text string, limit int) (Memory, error) {
-	ms, err := s.List(scope)
-	if err != nil {
-		return Memory{}, err
-	}
-	size := len(text)
-	for _, m := range ms {
-		size += len(m.Text)
-	}
-	if size > limit {
-		compact, of := said.Cmd("memory", "compact"), said.T(scope)
-		if scope != Global {
-			compact = said.CmdFor("memory", scope, "compact")
-		} else {
-			of = said.T("every ", said.NounOf(""))
-		}
-		return Memory{}, said.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): compact them (`%s`) or remove some first", size, of, limit, compact)
-	}
-	return s.Add(scope, text)
-}
+func (l List) Without(i int) List { return slices.Delete(slices.Clone(l), i, i+1) }
 
-func (s Store) Add(scope, text string) (Memory, error) {
-	text = clean(text)
-	if text == "" {
-		return Memory{}, errors.New("a memory needs some text")
-	}
-	m := Memory{ID: ID(text), Text: text, Hook: scope}
-	err := s.edit(scope, func(ms []Memory) ([]Memory, error) {
-		for _, x := range ms {
-			if x.ID == m.ID {
-				return nil, fmt.Errorf("already remembered (%s)", x.ID)
-			}
-		}
-		return append(ms, m), nil
-	})
-	return m, err
-}
-
-func (s Store) Remove(id string) (Memory, error) {
-	return s.change(id, func(ms []Memory, i int) []Memory { return append(ms[:i], ms[i+1:]...) })
-}
-
-func (s Store) Edit(id, text string) (Memory, error) {
-	text = clean(text)
-	if text == "" {
-		return Memory{}, errors.New("a memory needs some text; remove it instead")
-	}
-	m, err := s.change(id, func(ms []Memory, i int) []Memory {
-		ms[i].Text, ms[i].ID = text, ID(text)
-		return ms
-	})
-	m.Text, m.ID = text, ID(text)
-	return m, err
-}
-
-func (s Store) Replace(scope string, texts []string) error {
-	return s.edit(scope, func([]Memory) ([]Memory, error) {
-		out := []Memory{}
-		seen := map[string]bool{}
-		for _, t := range texts {
-			if t = clean(t); t != "" && !seen[ID(t)] {
-				seen[ID(t)] = true
-				out = append(out, Memory{ID: ID(t), Text: t, Hook: scope})
-			}
-		}
-		return out, nil
-	})
-}
-
-func (s Store) Forget(scope string) error {
-	err := os.Remove(s.path(scope))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	return err
-}
-
-func (s Store) change(id string, fn func(ms []Memory, i int) []Memory) (Memory, error) {
-	scopes, err := s.Scopes()
-	if err != nil {
-		return Memory{}, err
-	}
-	for _, scope := range scopes {
-		var found Memory
-		err := s.edit(scope, func(ms []Memory) ([]Memory, error) {
-			for i, m := range ms {
-				if m.ID == id {
-					found = m
-					return fn(ms, i), nil
-				}
-			}
-			return ms, nil
-		})
-		if err != nil {
-			return Memory{}, err
-		}
-		if found.ID != "" {
-			return found, nil
+func (l List) Compacted(from, to []string) List {
+	var out List
+	for _, text := range to {
+		if !slices.Contains(from, text) || slices.Contains(l, text) {
+			out = append(out, text)
 		}
 	}
-	return Memory{}, fmt.Errorf("no memory %q (see `"+product.Command+" memory list`)", id)
-}
-
-func (s Store) edit(scope string, fn func([]Memory) ([]Memory, error)) error {
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
-		return err
-	}
-	path := s.path(scope)
-	return atomicfile.Locked(path, func() error { return s.rewrite(scope, path, fn) })
-}
-
-func (s Store) rewrite(scope, path string, fn func([]Memory) ([]Memory, error)) error {
-	ms, err := s.List(scope)
-	if err != nil {
-		return err
-	}
-	header, err := header(path, scope)
-	if err != nil {
-		return err
-	}
-	ms, err = fn(ms)
-	if err != nil {
-		return err
-	}
-	var b strings.Builder
-	b.WriteString(header)
-	for _, m := range ms {
-		b.WriteString("- " + m.Text + "\n")
-	}
-	return atomicfile.Write(path, []byte(b.String()))
-}
-
-func header(path, scope string) (string, error) {
-	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		who := "all of them"
-		if scope != Global {
-			who = scope
-		}
-		return "# Memories for " + who + "\n\nOne per line starting with \"- \". Edit here or with `" + product.Command + " memory`.\n\n", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	var b strings.Builder
-	for _, line := range strings.SplitAfter(string(raw), "\n") {
-		if !strings.HasPrefix(strings.TrimSpace(line), "- ") && line != "" {
-			b.WriteString(line)
+	for _, text := range l {
+		if !slices.Contains(from, text) {
+			out = append(out, text)
 		}
 	}
-	return b.String(), nil
+	return Cleaned(out)
 }
 
-func (s Store) Render(hook string) (string, error) {
-	global, err := s.List(Global)
-	if err != nil {
-		return "", err
+func (l List) Size() int {
+	size := 0
+	for _, text := range l {
+		size += utf8.RuneCountInString(text)
 	}
-	own, err := s.List(hook)
-	if err != nil {
-		return "", err
+	return size
+}
+
+func (l List) For(hook string) []Memory {
+	out := make([]Memory, len(l))
+	for i, text := range l {
+		out[i] = Of(hook, text)
 	}
-	all := slices.Concat(global, own)
-	if len(all) == 0 {
-		return "", nil
+	return out
+}
+
+func (l List) Render() string {
+	if len(l) == 0 {
+		return ""
 	}
-	var b strings.Builder
-	b.WriteString("Things I've asked you to remember:\n")
-	for _, m := range all {
-		b.WriteString("- " + m.Text + "\n")
-	}
-	return b.String(), nil
+	return "Things I've asked you to remember:\n- " + strings.Join(l, "\n- ") + "\n"
 }

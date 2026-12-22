@@ -44,7 +44,7 @@ func TestProgramCommands(t *testing.T) {
 	if show := cliJSON[views.HookView](t, cfg, "routines", "show", "backup"); show.Program == nil || show.Program.Secrets[0].Env != "API_TOKEN" || show.Trusted {
 		t.Fatalf("%+v", show)
 	}
-	cliFails(t, cfg, `unknown setting "routines.backup.effort"`, "settings", "set", "routines.backup.effort", "high")
+	cliFails(t, cfg, `unknown setting "automations.backup.effort"`, "settings", "set", "automations.backup.effort", "high")
 	cliFails(t, cfg, "not trusted", "run", "backup", "--dry-run")
 	if review := cliJSON[views.HookView](t, cfg, "routines", "trust", "backup", "--check"); review.Program == nil || review.Program.Checksum == "" {
 		t.Fatalf("%+v", review)

@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -101,12 +100,11 @@ func byDaemon(a *App, name string, dryRun bool) chan error {
 	return done
 }
 
-func changeSetting(t *testing.T, a *App, extra []settings.Setting, key, value string) {
+func changeSetting(t *testing.T, a *App, key, value string) {
 	t.Helper()
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: extra}).Set(key, value); err != nil {
+	if _, err := a.SetSetting(key, value); err != nil {
 		t.Fatal(err)
 	}
-	told(t, a)
 }
 
 func eventually(t *testing.T, what string, ok func() bool) {
@@ -160,7 +158,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 		t.Fatalf("photos wasn't reopened once: %d starts", starts(p.starts))
 	}
 
-	changeSetting(t, a, nil, "apps.keep-open", "false")
+	changeSetting(t, a, "apps.keep-open", "false")
 	if err := os.Remove(p.marker); err != nil {
 		t.Fatal(err)
 	}

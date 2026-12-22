@@ -108,17 +108,6 @@ type closedApp struct {
 	WasRunning bool `json:"wasRunning"`
 }
 
-type appClosed struct {
-	Name   string
-	Closed *closedApp
-}
-
-func (c *appClosed) apply(g *graph) (effect, error) {
-	e := keep(g, newExternalApp(c.Name))
-	e.closed.Store(c.Closed)
-	return changed(e), nil
-}
-
 func (g *graph) externalApp(name string) *ExternalApp {
 	e, _ := known(g, newExternalApp(name))
 	return e

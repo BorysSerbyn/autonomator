@@ -2,10 +2,14 @@ package engine
 
 import (
 	"cmp"
+	"fmt"
+	"maps"
 	"os"
 	"reflect"
+	"slices"
 	"sync/atomic"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -20,13 +24,12 @@ type configFile struct {
 }
 
 type configRead struct {
-	saved   map[string]any
-	err     error
-	values  settings.Values
-	wrong   error
-	remotes map[string]*config.RemoteCore
-	plugins []plugins.Plugin
-	problem *problem.Problem
+	values    settings.Values
+	wrong     error
+	misplaced []string
+	remotes   map[string]*config.RemoteCore
+	plugins   []plugins.Plugin
+	problem   *problem.Problem
 }
 
 func (*configFile) Name() string  { return "config" }
@@ -40,10 +43,20 @@ func (g *graph) config() *configFile {
 func (n *configFile) problem() *problem.Problem { return n.read().problem }
 
 func (n *configFile) Verdict() statustree.Verdict {
+	var out []problem.Problem
 	if p := n.problem(); p != nil {
-		return statustree.Verdict{Problems: []problem.Problem{*p}}
+		out = append(out, *p)
 	}
-	return statustree.Verdict{}
+	for _, key := range n.read().misplaced {
+		out = append(out, misplacedSetting(key))
+	}
+	return statustree.Verdict{Problems: out}
+}
+
+func misplacedSetting(key string) problem.Problem {
+	name, field, _ := automations.KeyOf(key)
+	return problem.Problem{What: said.T("the config file sets " + key + ", which isn't read from there"),
+		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Error}
 }
 
 func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
@@ -61,9 +74,18 @@ func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
 	if unread != nil {
 		now.remotes, now.plugins = nil, nil
 	}
-	now.saved, now.err = (settings.Store{Path: path, Read: read}).Saved()
-	now.values, now.wrong = settings.Store{Path: path, From: now.from}.Values()
-	if why := cmp.Or(unread, now.err, now.wrong); why != nil {
+	saved, wrong := (settings.Store{Path: path, Read: read}).Saved()
+	values, bad := settings.ValuesOf(settings.Registry, saved)
+	if bad != nil {
+		bad = fmt.Errorf("config %s: %w", path, bad)
+	}
+	now.values, now.wrong = values, cmp.Or(wrong, bad)
+	for _, key := range slices.Sorted(maps.Keys(saved)) {
+		if _, _, own := automations.KeyOf(key); own {
+			now.misplaced = append(now.misplaced, key)
+		}
+	}
+	if why := cmp.Or(unread, now.wrong); why != nil {
 		now.problem = &problem.Problem{What: said.T("the config file can't be read: " + why.Error()), Severity: problem.Error}
 	}
 	if was := n.content.Load(); reflect.DeepEqual(was, now) {
@@ -73,14 +95,12 @@ func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
 	return now, true
 }
 
-func (c *configRead) from() (map[string]any, error) { return c.saved, c.err }
-
 func (n *configFile) read() *configRead {
 	if c := n.content.Load(); c != nil {
 		return c
 	}
 	c := &configRead{}
-	c.values, _ = settings.Store{From: c.from}.Values()
+	c.values, _ = settings.ValuesOf(settings.Registry, nil)
 	return c
 }
 
@@ -89,8 +109,4 @@ func (a *App) Settings() settings.Values { return a.graph.config().read().values
 func (a *App) settingsRead() (settings.Values, error) {
 	c := a.graph.config().read()
 	return c.values, c.wrong
-}
-
-func (a *App) settingsWith(defs []settings.Setting) settings.Store {
-	return settings.Store{Path: a.Layout.Config(), Extra: defs, From: a.graph.config().read().from}
 }

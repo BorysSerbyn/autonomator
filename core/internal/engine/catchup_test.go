@@ -175,7 +175,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	if res.Done != 14 || res.Failed != 6 || res.Left != 0 || res.Stopped {
 		t.Fatalf("result: %+v", res)
 	}
-	b, _ := os.ReadFile(filepath.Join(dataOf(a, "timesheet"), "ran"))
+	b, _ := os.ReadFile(filepath.Join(a.Layout.ProgramData("timesheet"), "ran"))
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 	for i, line := range lines {
 		origin, at, _ := strings.Cut(line, " ")

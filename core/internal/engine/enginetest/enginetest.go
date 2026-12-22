@@ -52,9 +52,9 @@ func Load(t testing.TB, cfg string) *engine.App {
 	return a
 }
 
-func Set(t *testing.T, cfg, key, value string, extra ...settings.Setting) {
+func Set(t *testing.T, cfg, key, value string) {
 	t.Helper()
-	if _, err := (settings.Store{Path: cfg, Extra: extra}).Set(key, value); err != nil {
+	if err := (settings.Store{Path: cfg}).Set(key, value); err != nil {
 		t.Fatal(err)
 	}
 	if a, err := engine.Load(cfg, Secrets); err == nil {
@@ -186,15 +186,26 @@ func SaveNotification(t testing.TB, a *engine.App, n notifications.Notification,
 }
 
 func waitsOn(path, id string) error {
+	return keep(path, "waiting", func(waiting []string) []string { return append(waiting, id) })
+}
+
+func SaveSettings(t testing.TB, a *engine.App, name string, chosen map[string]string) {
+	t.Helper()
+	savedWhileStopped(t, a, func() error {
+		return keep(a.Layout.StateOf("automation:"+name), "settings", func(map[string]string) map[string]string { return chosen })
+	})
+}
+
+func keep[T any](path, field string, now func(was T) T) error {
 	entry, err := atomicfile.ReadStates(path)
 	if err != nil {
 		return err
 	}
-	waiting, err := atomicfile.Load[[]string](entry, "waiting")
+	was, err := atomicfile.Load[T](entry, field)
 	if err != nil {
 		return err
 	}
-	if entry["waiting"], err = json.Marshal(append(waiting, id)); err != nil {
+	if entry[field], err = json.Marshal(now(was)); err != nil {
 		return err
 	}
 	return atomicfile.WriteJSON(path, entry)

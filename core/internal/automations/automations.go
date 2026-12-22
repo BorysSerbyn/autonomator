@@ -2,6 +2,8 @@ package automations
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -55,16 +57,41 @@ type Definition struct {
 	Prompt  *prompts.Prompt
 	Program *programs.Program
 	Values  map[string]any
-	Stored  Stored
 }
 
-type Stored struct{ Section, Data, Secret string }
+const (
+	Scheduled = "routines"
+	OnEvents  = "hooks"
+)
 
-func (s Stored) Key(name, field string) string { return s.Section + "." + name + "." + field }
+func (r Definition) Section() string {
+	if r.On != nil {
+		return OnEvents
+	}
+	return Scheduled
+}
 
-func (r Definition) Key(field string) string { return r.Stored.Key(r.Name(), field) }
+const keySection = "automations"
+
+func Key(name, field string) string { return keySection + "." + name + "." + field }
+
+func KeyOf(key string) (name, field string, ok bool) {
+	section, rest, _ := strings.Cut(key, ".")
+	name, field, _ = strings.Cut(rest, ".")
+	return name, field, slices.Contains([]string{keySection, Scheduled, OnEvents}, section) && name != "" && field != ""
+}
+
+func (r Definition) Key(field string) string { return Key(r.Name(), field) }
 
 func (r Definition) Settings() []settings.Setting { return r.SettingsAt(r.Key("")) }
+
+func (r Definition) With(chosen map[string]string) (settings.Values, error) {
+	saved := make(map[string]any, len(chosen))
+	for field, text := range chosen {
+		saved[r.Key(field)] = text
+	}
+	return settings.ValuesOf(r.Settings(), saved)
+}
 
 func (r Definition) SettingsAt(prefix string) []settings.Setting {
 	out := settings.FieldSettings(prefix, r.Values, r.triggerFields(), settings.RunFields)

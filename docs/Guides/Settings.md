@@ -2,7 +2,7 @@ Back to [[Home]]. See also [[Guides/The menu bar app#Settings|Settings in the ap
 
 ```sh
 autono settings list                      # every setting: value, default, description
-autono settings list --scope app          # only the app-wide ones (--scope routines, hooks or streams: theirs)
+autono settings list --scope app          # only the app-wide ones (--scope automations: theirs)
 autono settings list --routine digest     # one routine's
 autono settings get llm.backend
 autono settings set llm.backend claude-code
@@ -31,12 +31,12 @@ autono settings reset llm.backend         # back to the default
 | `update.source-dir` | | The checkout `update` builds from when no release has a download for this machine (empty: the one this build came from) |
 
 ## Per routine
-Each routine has settings `routines.<name>.<field>`: `schedule`, `staleness`, `timeout`, `each-run`, `catch-up-window`, and for a prompt `effort`, `folder`, `session`, `concurrency`, `builtinTools`, and `params.<param>` for each parameter. A hook has `hooks.<name>.<field>` (`staleness`, `rate`, `timeout`, …: `autono guide hooks`). Pausing isn't a setting: `autono automations pause <name>` and `resume`, and the same for a stream. The routine's file gives the defaults; a setting overrides the file without editing it. `autono guide automations` says what each one means ([[Guides/Writing a routine|Writing a routine]]).
+Each automation has settings `automations.<name>.<field>`: `schedule`, `staleness`, `timeout`, `each-run`, `catch-up-window`, and for a prompt `effort`, `folder`, `session`, `concurrency`, `builtinTools`, and `params.<param>` for each parameter. One on events has `rate` too (`autono guide hooks`). Pausing isn't a setting: `autono automations pause <name>` and `resume`, and the same for a stream. The automation's file gives the defaults; a setting overrides the file without editing it, and is kept with the automation, not in `config.yaml`. `autono guide automations` says what each one means ([[Guides/Writing a routine|Writing a routine]]).
 
 ```sh
-autono settings set routines.digest.timeout 30m
-autono settings set routines.digest.params.repo my-org/other-repo
-autono settings set routines.digest.builtinTools Read,Grep    # lists are comma-separated here (codex: e.g. shell,web_search)
+autono settings set automations.digest.timeout 30m
+autono settings set automations.digest.params.repo my-org/other-repo
+autono settings set automations.digest.builtinTools Read,Grep    # lists are comma-separated here (codex: e.g. shell,web_search)
 ```
 
 ## Usage limit

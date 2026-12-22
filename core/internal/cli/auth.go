@@ -45,6 +45,9 @@ func newAuthLoginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if kind == edge.EventNoun {
+				kind = "program"
+			}
 			if s, ok := signIns.Find(args[0]); ok && kind != "" && s.Kind != kind {
 				return fmt.Errorf("%s is a %s sign-in, not %s", args[0], s.Kind, kind)
 			}
@@ -53,7 +56,7 @@ func newAuthLoginCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&browser, "browser", false, "enter keys and tokens on a local page in the browser instead of the terminal")
 	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "print the sign-in address instead of opening it, and paste back where the browser ended up")
-	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program, hook or stream for their own secrets): checked against it")
+	cmd.Flags().StringVar(&kind, "kind", "", "the kind of sign-in the name names (program or stream for their own secrets): checked against it")
 	cmd.MarkFlagsMutuallyExclusive("browser", "no-browser")
 	return cmd
 }
