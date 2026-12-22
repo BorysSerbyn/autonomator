@@ -31,7 +31,7 @@ func (a *App) ListExternalApps() (Listed[AppFacts], error) {
 
 func (*appsListed) answer(_ context.Context, g *graph) (any, error) {
 	users := g.dependents()
-	return listedIn(g, Apps, func(e *ExternalApp, _ Installation) AppFacts { return e.view(g.app, users) })
+	return listedIn(g, func(e *ExternalApp, _ Installation) AppFacts { return e.view(g.app, users) })
 }
 
 func (s *appStore) inUse(name string, users []DependentFacts) error {
@@ -49,9 +49,6 @@ func (n *automation) keepsOpen(e *ExternalApp) bool {
 }
 
 func (n *automation) isOn() bool {
-	if n.def() == nil {
-		return false
-	}
 	rd := n.assess()
 	return !rd.broken() && rd.Config.Enabled && len(rd.untrusted) == 0
 }

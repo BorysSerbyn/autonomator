@@ -13,16 +13,17 @@ func init() {
 	installedStores = []Store{Hooks, Streams}
 	promptStore = Hooks
 	requests = []any{&notesAsked{}, &followedAsked{}, &configuredAsked{}, &signInsToStore{}, &settingsAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &exportAsked{}, &runsAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &spendAsked{}, &updateAsked{},
-		&dismissedGaps{}, &trusted{}, &forgotten{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesReplaced{}, &turnedOn{}, &remoteSet{}, &remoteRemoved{}, &deleted{},
+		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesReplaced{}, &turnedOn{}, &remoteSet{}, &remoteRemoved{}, &deleted{},
 		&stopAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &toolsAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &pluginAddAct{}, &pluginRemoveAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	toolsByDaemon = askTools
 	theAppsOwnTools = ownTools{notifyMe}
-	alwaysHeld = []func(g *graph, d definitions){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdPlugins, (*graph).holdRemotes, (*graph).holdReporters, (*graph).holdComponents}
-	forgetters = []forgetter{stoppedFirst, forgetDependents, forgetInstall, forgetSettings, forgetTrust, forgetSecrets, forgetOwn}
+	alwaysHeld = []func(g *graph){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdRemotes, (*graph).holdReporters, (*graph).holdComponents}
+	forgetters = []forgetter{stoppedFirst, forgetDependents, forgetInstall, forgetSettings, forgetSecrets, forgetOwn}
+	sections = []section{pluginsSection{}, remotesSection{}}
 	keychainHolds = []func(g *graph) []keptSecret{pingsToKeep}
 }
 
-func (g *graph) holdOwn(definitions) {
+func (g *graph) holdOwn() {
 	g.hold(&appNode{})
 	g.hold(&notifyTool{})
 	for _, n := range []statustree.Node{&backendNode{}, &dataFolder{}, &stateFile{}, &configFile{}, &loginShell{}, &clockStream{}, &mcpEndpoint{}} {

@@ -136,7 +136,7 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 	}
 }
 
-func TestHoldingNamesWhatItAddsDropsAndChanges(t *testing.T) {
+func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	a := testApp(t)
 	g := loaded(a)
 	var woken [][]string
@@ -147,14 +147,13 @@ func TestHoldingNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	held := func() []string {
 		t.Helper()
 		woken = nil
-		a.files.DropAll()
-		if err := g.loop.apply(&holding{}); err != nil {
+		if err := g.loop.apply(&takenIn{All: true}); err != nil {
 			t.Fatal(err)
 		}
-		return woken[0]
+		return slices.Concat(woken...)
 	}
 	if got := held(); len(got) != 0 {
-		t.Fatalf("holding what was held already named %q", got)
+		t.Fatalf("taking in what was there already named %q", got)
 	}
 	forgotten := []string{"autonomator/p/token"}
 	g.keychain().forgetting.Store(&forgotten)

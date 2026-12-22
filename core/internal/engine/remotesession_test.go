@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -102,24 +101,27 @@ func following(t *testing.T, a *App) (pass func()) {
 	g := a.graph
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
-	running := map[*remoteNode]context.CancelFunc{}
+	running := map[string]context.CancelFunc{}
 	pass = func() {
 		judgedOn(t, a, g, time.Now())
-		nodes := installed[*remoteNode](g)
-		for n, stop := range running {
-			if !slices.Contains(nodes, n) {
+		follows := map[string]*remoteNode{}
+		for _, n := range installed[*remoteNode](g) {
+			follows[n.follow().Key] = n
+		}
+		for key, stop := range running {
+			if follows[key] == nil {
 				stop()
-				delete(running, n)
+				delete(running, key)
 			}
 		}
-		for _, n := range nodes {
-			if running[n] != nil {
+		for key, n := range follows {
+			if running[key] != nil {
 				continue
 			}
 			session, stop := context.WithCancel(ctx)
-			running[n] = stop
+			running[key] = stop
 			out, in := io.Pipe()
-			lines, _ := n.stream.Stream.Open()
+			lines, _ := n.follow().Stream.Open()
 			wg.Go(func() { _ = in.CloseWithError(lines(session, "", in)) })
 			wg.Go(func() {
 				lines := bufio.NewScanner(out)

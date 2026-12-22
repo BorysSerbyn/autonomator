@@ -34,9 +34,8 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	withGraph(a)
-	all, _, _ := a.installed(Hooks)
-	for _, x := range all {
-		_ = a.TrustNow(x.Name())
+	for _, n := range installed[*automation](a.graph) {
+		_ = a.TrustNow(n.name)
 	}
 	writeUntrusted(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
 	jobs, problems := jobsOf(t, a), statusProblems(t, a)

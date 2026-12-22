@@ -71,14 +71,6 @@ type LLMConfig struct {
 	Params       map[string]any
 }
 
-func llmConfigOf(a *App, d automations.Definition) (LLMConfig, error) {
-	vals, err := a.settingsWith(d.Settings()).Values()
-	if err != nil {
-		return LLMConfig{}, err
-	}
-	return llmConfigFrom(a, d, vals)
-}
-
 func llmConfigFrom(a *App, d automations.Definition, vals settings.Values) (LLMConfig, error) {
 	var c LLMConfig
 	r, key := *d.Prompt, d.Key
@@ -132,10 +124,10 @@ func (a *App) WriteBuiltins(names []string) []string {
 	return out
 }
 
-func describePrompt(a *App, d automations.Definition, v *HookFacts) {
+func describePrompt(a *App, d *automationDefinition, v *HookFacts) {
 	r := *d.Prompt
 	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
-	if lc, err := llmConfigOf(a, d); err == nil {
+	if lc := d.Config.LLM; d.BadSetting == nil {
 		v.Effort, v.Folder, v.BuiltinTools = lc.Effort, lc.Folder, append(v.BuiltinTools, lc.BuiltinTools...)
 		if lc.SaveSession {
 			v.Session = "save"
@@ -158,8 +150,7 @@ type reached struct {
 	Warnings     []string   `json:"warnings,omitempty"`
 }
 
-func reachOf(ctx context.Context, a *App, d automations.Definition) (r reached) {
-	rc, _ := llmConfigOf(a, d)
+func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	var toolsErr error
 	c, err := toolsByDaemon(ctx, a, d.Prompt.Servers, d.Prompt.Tools)
 	switch {
@@ -174,7 +165,7 @@ func reachOf(ctx context.Context, a *App, d automations.Definition) (r reached) 
 	if toolsErr != nil {
 		r.ToolsError = toolsErr.Error()
 	}
-	if w := writeWarning(d, a.writesOf(*d.Prompt, rc, r.CheckedTools, toolsErr)); w != "" {
+	if w := writeWarning(d.Definition, a.writesOf(*d.Prompt, d.Config.LLM.BuiltinTools, r.CheckedTools, toolsErr)); w != "" {
 		r.Warnings = append(r.Warnings, w)
 	}
 	return r
@@ -212,24 +203,24 @@ func promptProblems(a *App, d automations.Definition, c LLMConfig) []problem.Pro
 	return out
 }
 
-func checkPrompt(ctx context.Context, a *App, d automations.Definition, rd *readiness) {
+func checkPrompt(ctx context.Context, a *App, r prompts.Prompt, rd *readiness) {
 	if a.NoModel() != nil {
 		return
 	}
 	c, _ := rd.node.allowlist(offeredIn(rd.tree.Offered(rd.node)))
 	rd.Tools = c.Tools
 	if len(c.Unread) > 0 {
-		rd.found = append(rd.found, problem.Problem{What: said.T(d.Name()+"'s tools weren't checked: ", unreadText(c.Unread))})
+		rd.found = append(rd.found, problem.Problem{What: said.T(rd.node.name+"'s tools weren't checked: ", unreadText(c.Unread))})
 	}
-	rd.CheckModel(ctx, a, *d.Prompt)
+	rd.CheckModel(ctx, a, r)
 }
 
-func promptApproval(a *App, d automations.Definition) (trust.Approval, error) {
-	c, err := llmConfigOf(a, d)
-	if err != nil {
-		return trust.Approval{}, err
+func promptApproval(r prompts.Prompt, c *LLMConfig) trust.Approval {
+	s := &trust.Surface{Servers: r.Servers, Tools: r.Tools}
+	if c != nil {
+		s.BuiltinTools, s.Folder = c.BuiltinTools, c.Folder
 	}
-	return trust.Approval{Surface: &trust.Surface{Servers: d.Prompt.Servers, Tools: d.Prompt.Tools, BuiltinTools: c.BuiltinTools, Folder: c.Folder}}, nil
+	return trust.Approval{Surface: s}
 }
 
 type offeredTools = map[string][]*sdk.Tool
@@ -245,11 +236,10 @@ func (g *graph) offeredBy(servers []string) offeredTools {
 }
 
 func (n *automation) promptOf() *prompts.Prompt {
-	def := n.def()
-	if def == nil || def.parsed == nil {
-		return nil
+	if def := n.definition.Load(); def != nil {
+		return def.Prompt
 	}
-	return def.parsed.Prompt
+	return nil
 }
 
 type pluginOffer struct {
@@ -320,7 +310,7 @@ func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
 }
 
 func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
-	d := rc.d
+	d := rc.def
 	r := *d.Prompt
 	res := &RunResult{}
 	source, input := d.Source(), prompts.Inputs(rc.occ)
@@ -331,7 +321,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	if rc.extra != "" {
 		source, input = withExtraInstructions(source, input, rc.extra)
 	}
-	cfg := rc.cfg.LLM
+	cfg := d.Config.LLM
 	mem, err := a.Memories().Render(d.Name())
 	if err != nil {
 		return res, fmt.Errorf("reading memories: %w", err)
@@ -362,7 +352,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 		return ag.Run(ctx, llm.Request{
 			Name: d.Name(), Section: d.Stored.Section, Source: source, Origin: d.Path(),
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
-			Partials: automations.Partials(a.files, a.Layout.Automations()).PromptPartials(mem),
+			Partials: prompts.WithMemories(d.Partials, mem),
 			Effort:   cfg.Effort,
 			Folder:   cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
 			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.submit),
@@ -510,7 +500,7 @@ func newSessionID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-func (a *App) writesOf(r prompts.Prompt, rc LLMConfig, tools []mcp.Tool, toolsErr error) []string {
+func (a *App) writesOf(r prompts.Prompt, builtinTools []string, tools []mcp.Tool, toolsErr error) []string {
 	var writes []string
 	for _, t := range tools {
 		if !t.Reads() {
@@ -520,5 +510,5 @@ func (a *App) writesOf(r prompts.Prompt, rc LLMConfig, tools []mcp.Tool, toolsEr
 	if toolsErr != nil {
 		writes = append(writes, r.Tools...)
 	}
-	return append(writes, a.WriteBuiltins(rc.BuiltinTools)...)
+	return append(writes, a.WriteBuiltins(builtinTools)...)
 }

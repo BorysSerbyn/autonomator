@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -10,7 +9,6 @@ import (
 type App struct {
 	Layout  Layout
 	Plugins *plugins.Set
-	files   *files.Cache
 	graph   *graph
 }
 

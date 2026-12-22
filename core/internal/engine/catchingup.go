@@ -39,15 +39,15 @@ func (p *pipeline) caughtUpOne(name string) {
 
 func (p *pipeline) offerGap(ctx context.Context, n *automation) bool {
 	g := p.a.graph
-	take, act := n.gaps.Taken(), n.act()
-	if len(take) == 0 || act == nil {
+	take, def := n.gaps.Taken(), n.runnable()
+	if len(take) == 0 || def == nil {
 		if err := g.loop.apply(&caughtUp{Name: n.name}); err != nil {
 			logf("%s: could not record the catch-up's end: %v", n.name, err)
 		}
 		return false
 	}
 	gap := take[0]
-	occ, err := recall(g.app, act.d, gap)
+	occ, err := recall(g.app, def.Definition, gap)
 	if err != nil {
 		logf("%s: %s failed: %v", n.name, gap.Occurrence, err)
 		now := time.Now()
@@ -56,6 +56,6 @@ func (p *pipeline) offerGap(ctx context.Context, n *automation) bool {
 		fileRun(g.app, history.Entry{Run: run})
 		return false
 	}
-	p.disp.Submit(ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: !act.c.Queued})
+	p.disp.Submit(ctx, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: !def.Config.Queued})
 	return true
 }

@@ -60,7 +60,7 @@ func (p photos) open(t *testing.T) {
 	touch(t, p.marker)
 }
 
-func trustedProgram(t *testing.T, a *App, name, desc, body string) *automationInstallation {
+func trustedProgram(t *testing.T, a *App, name, desc, body string) *automationDefinition {
 	t.Helper()
 	src := t.TempDir()
 	writeExe(t, src, "prog", body)
@@ -81,7 +81,7 @@ func trustedProgram(t *testing.T, a *App, name, desc, body string) *automationIn
 	return x
 }
 
-func holder(t *testing.T, a *App, name string) (x *automationInstallation, release func()) {
+func holder(t *testing.T, a *App, name string) (x *automationDefinition, release func()) {
 	t.Helper()
 	gate := filepath.Join(t.TempDir(), "go")
 	x = trustedProgram(t, a, name, "holds: [photos]\n", untilExists(gate))
@@ -278,7 +278,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 		t.Fatal(err)
 	}
 	var h []AppFacts
-	for _, row := range reviewOf(t, a, x, r).Dependencies {
+	for _, row := range reviewed(t, a, x, r).Dependencies {
 		if row.Off {
 			h = append(h, *row.App)
 		}

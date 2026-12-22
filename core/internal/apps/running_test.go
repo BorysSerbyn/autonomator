@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
 func TestARunningCheckThatDoesntAnswerKeepsTheLastAnswer(t *testing.T) {
@@ -18,7 +19,11 @@ func TestARunningCheckThatDoesntAnswerKeepsTheLastAnswer(t *testing.T) {
 	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit \"$(cat '"+answer+"')\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	d := Definition{File: installation.NewFile("cal", filepath.Join(dir, "app.yaml"), "", ""), Running: script}
+	sum, err := programs.Checksum(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Definition{File: installation.NewFile("cal", filepath.Join(dir, "app.yaml"), "", ""), Running: script, Checksums: map[string]string{script: sum}}
 	check := func(code string, running, failed bool) {
 		t.Helper()
 		if err := os.WriteFile(answer, []byte(code), 0o600); err != nil {

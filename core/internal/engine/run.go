@@ -35,28 +35,23 @@ func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.
 	return occ, err
 }
 
-func (a *App) checkRun(d automations.Definition, dryRun bool) error {
-	if p := unusable(a, d); p != nil {
+func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
+	if p := unusable(n.g.app, def.Definition); p != nil {
 		return p.Err()
 	}
-	cfg, err := a.runConfig(d)
-	if err != nil || (dryRun && !cfg.DryRunsNeedTrust) {
+	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
 		return nil
 	}
-	n, err := a.graph.automationNamed(d.Name())
-	if err != nil {
-		return err
-	}
-	why, err := n.reviewOf(approvalOf(a, &automationInstallation{d})).untrusted()
+	why, err := n.reviewOf(def).untrusted()
 	switch {
 	case err != nil:
 		return err
 	case why.IsZero():
 		return nil
 	case dryRun:
-		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", d.Name(), why)
+		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", n.name, why)
 	}
-	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", d.Name(), why)
+	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", n.name, why)
 }
 
 const notStartedReason = "not run: the daemon stopped, or the run was cancelled, before its turn"
@@ -65,8 +60,7 @@ type automationRun struct {
 	g        *graph
 	turns    turns
 	n        *automation
-	parsed   automations.Definition
-	c        RunConfig
+	def      *automationDefinition
 	d        dispatch.Due
 	ask      *runAsk
 	dryRun   bool
@@ -81,18 +75,18 @@ type automationRun struct {
 
 func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d dispatch.Due) error {
 	ask := askedBy(d)
-	act := n.act()
-	if act == nil {
-		err := fmt.Errorf("%s can't run: its file doesn't load", n.name)
+	def := n.runnable()
+	if def == nil {
+		err := errNotRunnable(n.name)
 		ask.answer(nil, err)
 		return err
 	}
-	r := &automationRun{g: g, turns: turns, n: n, parsed: act.d, c: act.c, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
+	r := &automationRun{g: g, turns: turns, n: n, def: def, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
 	if ask != nil {
 		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
 	}
 	if ask == nil && !d.Occurrence.CatchesUp() {
-		occ, e, ok := act.admit(ctx, g, d)
+		occ, e, ok := n.admit(ctx, def, d)
 		if !ok {
 			return nil
 		}
@@ -119,29 +113,40 @@ func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d di
 	return err
 }
 
+func errNotRunnable(name string) error {
+	return fmt.Errorf("%s can't run: its file doesn't load", name)
+}
+
 func (r *automationRun) run(ctx context.Context) error {
 	called, occ := time.Now(), r.d.Occurrence
-	if err := r.g.app.checkRun(r.parsed, r.dryRun); err != nil {
-		return r.refused(err)
-	}
-	r.entry.Folder, r.entry.Extra = r.c.WorkFolder, r.extra
-	c, err := claimFor(needsOf(r.n.g.lookup(actionDependencies(r.parsed))), r.n.name, !r.dryRun)
-	if err != nil {
-		return r.ended(ctx, called, err)
-	}
-	release, err := r.takeTurn(ctx, c, func(reason string) {
-		if r.queuedAt == nil {
-			r.queuedAt = &called
+	var release func()
+	for {
+		if err := r.n.mayRun(r.def, r.dryRun); err != nil {
+			return r.refused(err)
 		}
-		r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: reason})
-	})
-	if err != nil && ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped) {
-		now := time.Now()
-		r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
-		return errors.New("missed: " + notStartedReason)
-	}
-	if err != nil {
-		return r.ended(ctx, called, err)
+		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
+		c, err := claimFor(needsOf(r.g.lookup(actionDependencies(r.def.Definition))), r.n.name, !r.dryRun)
+		if err != nil {
+			return r.ended(ctx, called, err)
+		}
+		release, err = r.takeTurn(ctx, c, func(reason string) {
+			if r.queuedAt == nil {
+				r.queuedAt = &called
+			}
+			r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: reason})
+		})
+		if err != nil {
+			return r.noTurn(ctx, called, err)
+		}
+		now := r.n.runnable()
+		if now == r.def {
+			break
+		}
+		release()
+		if now == nil {
+			return r.refused(errNotRunnable(r.n.name))
+		}
+		r.def = now
 	}
 	defer release()
 	r.started = time.Now()
@@ -151,24 +156,33 @@ func (r *automationRun) run(ctx context.Context) error {
 		r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason})
 		return errors.New("missed: " + reason)
 	}
-	if !r.dryRun && r.c.UsesModel {
+	if !r.dryRun && r.def.Config.UsesModel {
 		if skip := r.g.overBudget(occ, r.log); skip != "" {
 			r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeSkipped, Reason: skip})
 			return errors.New("skipped: " + skip)
 		}
 	}
 	defer sysenv.KeepAwake()()
-	deadline := started.Add(r.c.Timeout)
+	deadline := started.Add(r.def.Config.Timeout)
 	r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline})
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	d := r.d
 	d.Run = r
-	err = r.n.hook.action()(runCtx, d, r.submit)
+	err := r.n.hook.action()(runCtx, d, r.submit)
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.c.Timeout), r.parsed.Key("timeout"), err)
+		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.def.Config.Timeout), r.def.Key("timeout"), err)
 	}
 	return r.ended(ctx, started, err)
+}
+
+func (r *automationRun) noTurn(ctx context.Context, called time.Time, err error) error {
+	if ctx.Err() == nil || errors.Is(context.Cause(ctx), ErrStopped) {
+		return r.ended(ctx, called, err)
+	}
+	now := time.Now()
+	r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
+	return errors.New("missed: " + notStartedReason)
 }
 
 func (r *automationRun) refused(err error) error {
@@ -235,7 +249,7 @@ func (r *automationRun) context(submit func(Changes) error) runContext {
 	if !r.dryRun {
 		id = r.entry.ID
 	}
-	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, cfg: r.c, d: r.parsed, id: id, trustCommand: TrustCommand(&automationInstallation{r.parsed}),
+	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id,
 		submit: submit,
 		note: func(backend, sessionID string) error {
 			return submit(Changes{Mutations: []Mutation{&runChanged{Backend: backend, SessionID: sessionID}}})
@@ -257,7 +271,7 @@ func (r *automationRun) submit(c Changes) error {
 	}
 	for i := range c.Notifications {
 		t := &c.Notifications[i].Target
-		t.Hook, t.Section, t.Run = r.n.name, r.parsed.Stored.Section, cmp.Or(t.Run, id)
+		t.Hook, t.Section, t.Run = r.n.name, r.def.Section(), cmp.Or(t.Run, id)
 	}
 	if r.dryRun {
 		return nil

@@ -40,7 +40,7 @@ func TestAProgramRunsFromItsOwnCopy(t *testing.T) {
 	if err := write(dir, d); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Read(OnDisk, dir, "hello")
+	r, err := ReadIn(dir, "hello", &programs.Checksums{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,13 +68,13 @@ func TestAProgramRunsFromItsOwnCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := write(dir, prompt); err != nil || Path(OnDisk, dir, "hello") != PromptPath(dir, "hello") {
-		t.Fatalf("a prompt over a program: %v, %s", err, Path(OnDisk, dir, "hello"))
+	if err := write(dir, prompt); err != nil || Path(dir, "hello") != PromptPath(dir, "hello") {
+		t.Fatalf("a prompt over a program: %v, %s", err, Path(dir, "hello"))
 	}
-	if r, err := Read(OnDisk, dir, "hello"); err != nil || r.Program != nil {
+	if r, err := ReadIn(dir, "hello", &programs.Checksums{}); err != nil || r.Program != nil {
 		t.Fatalf("the program stayed beside the prompt: %+v %v", r, err)
 	}
-	if err := Delete(dir, "hello"); err != nil || Exists(OnDisk, dir, "hello") {
+	if err := Delete(dir, "hello"); err != nil || isPrompt(dir, "hello") || isProgram(dir, "hello") {
 		t.Fatalf("delete: %v", err)
 	}
 }
@@ -90,7 +90,7 @@ func TestAProgramThatCantRunIsNotWritten(t *testing.T) {
 	if err := write(dir, missing); err == nil {
 		t.Fatal("wrote a missing executable")
 	}
-	if names, _ := Names(OnDisk, dir); len(names) != 0 {
+	if names, _ := Names(dir); len(names) != 0 {
 		t.Fatalf("a failed write left %v behind", names)
 	}
 }

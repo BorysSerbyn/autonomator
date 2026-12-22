@@ -19,8 +19,8 @@ type configured struct {
 type configuredAsked struct{}
 
 func (*configuredAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.app
-	return configured{Settings: a.Settings(), Remotes: a.remotes(), Plugins: a.plugins()}, nil
+	c := g.config().read()
+	return configured{Settings: c.values, Remotes: c.remotes, Plugins: c.plugins}, nil
 }
 
 func (a *App) configured() (configured, error) {
@@ -28,7 +28,7 @@ func (a *App) configured() (configured, error) {
 }
 
 func (a *App) ReadSettings() (settings.Values, error) {
-	if a.files != nil {
+	if a.graph != nil {
 		return a.Settings(), nil
 	}
 	c, err := a.configured()

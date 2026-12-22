@@ -38,7 +38,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rv := o.installed().review()
+	rv := reviewOf(o)
 	if rv.Problem != nil && rv.Why.IsZero() {
 		return nil, &said.Error{Text: rv.Problem.What}
 	}
@@ -58,7 +58,7 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 		if _, seen := r.Approvals[n.to.Name()]; seen || !ok {
 			continue
 		}
-		if rv := y.installed().review(); !rv.Why.IsZero() {
+		if rv := reviewOf(y); !rv.Why.IsZero() {
 			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.to.called()+" "+n.to.Name())
 		}
 	}

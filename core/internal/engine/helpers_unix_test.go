@@ -59,12 +59,12 @@ func signInsRead(a *App) {
 	}
 }
 
-func viewOf(t testing.TB, a *App, x *automationInstallation) HookFacts {
+func viewOf(t testing.TB, a *App, x *automationDefinition) HookFacts {
 	t.Helper()
 	return ok(a.HookView(x.Name()))(t)
 }
 
-func reviewOf(t testing.TB, a *App, x *automationInstallation, r *TrustReview) HookFacts {
+func reviewed(t testing.TB, a *App, x *automationDefinition, r *TrustReview) HookFacts {
 	t.Helper()
 	return ok(a.ReviewView(x.Name(), r))(t)
 }

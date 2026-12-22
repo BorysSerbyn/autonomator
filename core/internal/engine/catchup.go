@@ -7,8 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -74,18 +72,17 @@ func (a *App) PlanCatchUp(name string, b Backfill, check bool, now time.Time) (C
 }
 
 func (q *catchUpPlanned) answer(ctx context.Context, g *graph) (any, error) {
-	a := g.app
-	d, err := a.readAutomation(q.Name)
+	def, err := g.app.readAutomation(q.Name)
 	if err != nil {
 		return nil, err
 	}
-	c, configErr := a.runConfig(d)
+	c, configErr := def.Config, def.BadSetting
 	var plan CatchUpPlan
 	if plan.Backfill, err = backfillOccurrences(q.Name, q.Backfill, c, configErr, q.Now); err != nil {
 		return nil, err
 	}
 	if q.Check {
-		if err := g.mayCatchUp(d, c, configErr); err != nil {
+		if err := g.mayCatchUp(def); err != nil {
 			return nil, err
 		}
 	}
@@ -138,25 +135,25 @@ func (a *App) requestCatchUp(name string, backfill []time.Time) error {
 	return a.change(&catchUpRequested{Name: name, At: time.Now(), Backfill: opened})
 }
 
-func (g *graph) mayCatchUp(d automations.Definition, c RunConfig, configErr error) error {
-	name := d.Name()
-	switch n, err := g.automationNamed(name); {
-	case configErr != nil:
-		return configErr
-	case !c.StandsAlone:
+func (g *graph) mayCatchUp(def *automationDefinition) error {
+	name := def.Name()
+	n := g.automation(name)
+	switch {
+	case def.BadSetting != nil:
+		return def.BadSetting
+	case !def.Config.StandsAlone:
 		return errSupersedes(name)
-	case err != nil:
-		return err
 	case n.gaps.CatchingUp() != nil:
 		return errCatchingUp(name)
 	}
-	if err := g.app.checkRun(d, false); err != nil {
+	if err := n.mayRun(def, false); err != nil {
 		return err
 	}
 	var stream []problem.Problem
-	if on := d.On; on != nil {
-		s, _ := known(g, newStream(on.Stream))
-		stream = statustree.Reaching(s)
+	if on := def.On; on != nil {
+		if s := g.at(Streams, on.Stream); s != nil {
+			stream = statustree.Reaching(s)
+		}
 	}
 	rd, err := g.assess(name)
 	if err != nil {

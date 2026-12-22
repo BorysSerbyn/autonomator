@@ -13,8 +13,8 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
-	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -104,11 +104,11 @@ var forgetInstall = forgetter{forget: func(g *graph, d deletion) (effect, error)
 }}
 
 func (a *App) installedHash(name string) (string, error) {
-	s := a.storeHaving(name)
+	s := a.Layout.storeHaving(name)
 	if s == nil {
 		return "", fmt.Errorf("nothing named %q is installed", name)
 	}
-	return s.hash(a, name)
+	return s.hash(a.Layout, name)
 }
 
 var shippedOnce = struct {
@@ -175,12 +175,8 @@ func (a *App) installRecords(list []templates.Template) (f *installs.File, match
 }
 
 func (a *App) match(name string, cands []templates.Template) (installs.Record, bool) {
-	var same []templates.Template
-	for _, t := range cands {
-		if formStore(t).Exists(a, name) {
-			same = append(same, t)
-		}
-	}
+	s := a.Layout.storeHaving(name)
+	same := slices.DeleteFunc(slices.Clone(cands), func(t templates.Template) bool { return formStore(t) != s })
 	if len(same) == 0 {
 		return installs.Record{}, false
 	}
@@ -194,7 +190,11 @@ func (a *App) match(name string, cands []templates.Template) (installs.Record, b
 		}
 	}
 	if len(same) > 1 && !same[0].Folder() {
-		same = slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return !a.paramsSet(name, t) })
+		section := s.section()
+		if x, err := s.read(a.Layout, name, &programs.Checksums{}); err == nil {
+			section = x.Section()
+		}
+		same = slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return !a.paramsSet(section, name, t) })
 	}
 	if len(same) > 1 {
 		if mine := slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return t.Project == "" }); len(mine) == 1 {
@@ -237,8 +237,7 @@ func (a *App) sameAsTemplate(t templates.Template, name, cur string) (bool, erro
 }
 
 func (a *App) sameButVersion(t templates.Template, name string) bool {
-	path := a.pathOf(name)
-	mine, err := os.ReadFile(path)
+	mine, err := os.ReadFile(formStore(t).file(a.Layout, name))
 	if err != nil {
 		return false
 	}
@@ -252,15 +251,15 @@ func withoutVersion(src string) string {
 	}), "\n")
 }
 
-func (a *App) paramsSet(name string, t templates.Template) bool {
+func (a *App) paramsSet(section, name string, t templates.Template) bool {
 	set := 0
 	for _, p := range t.Params {
-		def := p.Setting(settingKey(a.SectionOf(name), name, ""))
+		def := p.Setting(settingKey(section, name, ""))
 		if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
 			set++
 		}
 	}
-	prefix := settingKey(a.SectionOf(name), name, "params.")
+	prefix := settingKey(section, name, "params.")
 	all, err := (settings.Store{Path: a.Layout.Config()}).RawKeys()
 	if err != nil {
 		return false
@@ -284,8 +283,7 @@ func matchInstalls(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 	if err != nil {
 		return nil, err
 	}
-	onDisk := &App{Layout: a.Layout, Plugins: a.Plugins, files: files.New()}
-	f, matched, err := onDisk.installRecords(list)
+	f, matched, err := a.installRecords(list)
 	if err != nil || len(matched) == 0 {
 		return nil, err
 	}
@@ -339,7 +337,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 	out := []TemplateUpdate{}
 	for name, rec := range f.Installs {
 		t, ok := byID[rec.Template]
-		if !ok || t.Hash == rec.Hash || !formStore(t).Exists(a, name) {
+		if !ok || t.Hash == rec.Hash || a.graph.at(formStore(t), name) == nil {
 			continue
 		}
 		skipped := rec.Skipped == t.Hash
@@ -360,7 +358,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 			if !ok || !formStore(w).Required() {
 				continue
 			}
-			if rec, ok := f.Installs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && formStore(w).Exists(a, w.Name) {
+			if rec, ok := f.Installs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && a.graph.at(formStore(w), w.Name) != nil {
 				u.With = append(u.With, w.Name)
 			}
 		}
@@ -380,8 +378,8 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 			continue
 		}
 		if !t.Folder() {
-			def := p.Setting(settingKey(a.SectionOf(name), name, ""))
-			if s, err := (settings.Store{Path: a.Layout.Config(), Extra: []settings.Setting{def}}).Get(def.Key); err == nil && !s.IsDefault {
+			def := p.Setting(settingKey(a.graph.sectionOf(name), name, ""))
+			if s, err := a.settingsWith([]settings.Setting{def}).Get(def.Key); err == nil && !s.IsDefault {
 				continue
 			}
 		} else if _, ok := rec.Values[p.Name]; ok {
@@ -524,7 +522,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 		}
 		x, err := promptOf(t, name, src)
 		if err == nil {
-			_, err = a.written(x, "", true, false)
+			err = a.written(x, "", true, false)
 		}
 		return err
 	}
@@ -545,7 +543,7 @@ func (a *App) trustedNow(name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return o.installed().review().Trusted, nil
+	return reviewOf(o).Trusted, nil
 }
 
 func (a *App) trustNow(name string) error {
@@ -553,5 +551,5 @@ func (a *App) trustNow(name string) error {
 	if err != nil {
 		return err
 	}
-	return a.trustWith(map[string]trust.Approval{name: o.installed().review().Approval})
+	return a.trustWith(map[string]trust.Approval{name: reviewOf(o).Approval})
 }

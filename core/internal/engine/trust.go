@@ -2,20 +2,18 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
-
-var forgetTrust = forgetter{left: "but not all it logged", forget: func(g *graph, d deletion) (effect, error) {
-	return (&forgotten{Name: d.name}).apply(g)
-}}
 
 func (a *App) trustWith(approvals map[string]trust.Approval) error {
 	if len(approvals) == 0 {
@@ -32,37 +30,29 @@ type review struct {
 	Problem  *problem.Problem
 }
 
-func approvalOf(a *App, x Installation) *approved {
-	ap, err := x.approval(a)
-	return &approved{ap: ap, err: err, fix: TrustCommand(x)}
-}
+func reviewOf(o UserDefined) review { return o.installed().reviewOf(o.defined()) }
 
-type approved struct {
-	ap  trust.Approval
-	err error
-	fix said.Text
-}
-
-func (in *Installed) reviewOf(ap *approved) review {
-	if ap == nil {
-		return review{Problem: notLoaded()}
+func (in *Installed) reviewOf(x Installation) review {
+	if x == nil {
+		return review{Problem: in.notLoading(false)}
 	}
-	r := review{Approval: ap.ap}
+	ap, err := x.approved()
+	r := review{Approval: ap}
 	switch rec := in.trusted.Load(); {
-	case ap.err != nil:
-		r.Problem = &problem.Problem{What: said.T("can't be checked: " + ap.err.Error()), Severity: problem.Error}
+	case err != nil:
+		r.Problem = &problem.Problem{What: said.T("can't be checked: " + err.Error()), Severity: problem.Error}
 		return r
 	case rec == nil:
 		r.Why = said.T("not trusted yet")
 	default:
-		r.Trusted = ap.ap.Equal(rec.Approval)
+		r.Trusted = ap.Equal(rec.Approval)
 		if !r.Trusted {
-			r.Changes = ap.ap.Changes(rec.Approval)
+			r.Changes = ap.Changes(rec.Approval)
 			r.Why = said.T("changed since you trusted it (" + strings.Join(r.Changes, "; ") + ")")
 		}
 	}
 	if !r.Trusted {
-		r.Problem = &problem.Problem{What: said.T("isn't trusted (", r.Why, ")"), Fix: ap.fix, Severity: problem.Error, Setup: true}
+		r.Problem = &problem.Problem{What: said.T("isn't trusted (", r.Why, ")"), Fix: TrustCommand(x), Severity: problem.Error, Setup: true}
 	}
 	return r
 }
@@ -88,7 +78,7 @@ func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return o.installed().review().untrusted()
+	return reviewOf(o).untrusted()
 }
 
 func TrustCommand(x Installation) said.Text {
@@ -117,10 +107,6 @@ func (c *trusted) apply(g *graph) (effect, error) {
 	return did, nil
 }
 
-type forgotten struct{ Name string }
-
-func (c *forgotten) apply(g *graph) (effect, error) { return g.forget(c.Name) }
-
 func untrustedIn(ns []need) []problem.Problem {
 	var out []problem.Problem
 	for _, n := range ns {
@@ -128,7 +114,7 @@ func untrustedIn(ns []need) []problem.Problem {
 		if !ok || slices.ContainsFunc(out, func(p problem.Problem) bool { return p.On == n.to }) {
 			continue
 		}
-		if o.installed().review().Why.IsZero() {
+		if reviewOf(o).Why.IsZero() {
 			continue
 		}
 		if p := blocking(n.to); p != nil {
@@ -147,10 +133,9 @@ func reasonsWithUntrusted(found, untrusted []problem.Problem) []runstatus.Reason
 	return problem.Reasons(found)
 }
 
-func (in *Installed) review() review {
-	x, p := in.loaded()
-	if p != nil {
-		return review{Problem: notLoaded()}
+func notTrusted(err error, x Installation) error {
+	if errors.Is(err, programs.ErrChanged) {
+		return said.Errorf("its executable isn't the one you trusted: review it with `%s`", TrustCommand(x))
 	}
-	return in.reviewOf(approvalOf(in.g.app, x))
+	return err
 }

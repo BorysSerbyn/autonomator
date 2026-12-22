@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -14,14 +15,23 @@ import (
 
 type UserDefined interface {
 	statustree.UserDefined
+	fromAFile
 	installed() *Installed
+	defined() Installation
+	take(x Installation, why *unloaded) bool
 }
 
 type Installed struct {
-	g       *graph
-	store   Store
-	name    string
-	trusted atomic.Pointer[trust.Record]
+	g        *graph
+	store    Store
+	name     string
+	unloaded atomic.Pointer[unloaded]
+	trusted  atomic.Pointer[trust.Record]
+}
+
+type unloaded struct {
+	path string
+	why  said.Text
 }
 
 func (in *Installed) Name() string          { return in.name }
@@ -30,22 +40,40 @@ func (*Installed) DefinedByAFile()          {}
 
 func (in *Installed) joined(g *graph) { in.g = g }
 
-func (in *Installed) loaded() (Installation, *problem.Problem) {
-	if in.g == nil {
-		return nil, notLoaded()
+func (in *Installed) notLoading(defined bool) *problem.Problem {
+	if u := in.unloaded.Load(); u != nil {
+		return &problem.Problem{What: said.T("doesn't load: ", u.why), Severity: problem.Error}
 	}
-	a := in.g.app
-	if why := a.takenElsewhere(in.name, in.store); !why.IsZero() {
-		return nil, &problem.Problem{What: said.T("doesn't load: ", why, ": delete one (neither runs until then)"), Severity: problem.Error}
+	if !defined {
+		return &problem.Problem{What: said.T("isn't installed"), Fix: in.store.installFix(in.name), Severity: problem.Error}
 	}
-	x, err := in.store.read(a, in.name)
-	switch {
-	case err == nil:
-		return x, nil
-	case !in.store.Exists(a, in.name):
-		return nil, &problem.Problem{What: said.T("isn't installed"), Fix: in.store.installFix(in.name), Severity: problem.Error}
+	return nil
+}
+
+func takeInto[D any](in *Installed, at *atomic.Pointer[D], d *D, why *unloaded) bool {
+	was := at.Load()
+	if same := reflect.DeepEqual(was, d); same && reflect.DeepEqual(in.unloaded.Load(), why) {
+		return false
+	} else if same {
+		d = was
 	}
-	return nil, &problem.Problem{What: said.T("doesn't load: ", said.TextOf(err)), Severity: problem.Error}
+	if d == nil {
+		in.unloaded.Store(why)
+		at.Store(nil)
+	} else {
+		at.Store(d)
+		in.unloaded.Store(nil)
+	}
+	return true
+}
+
+func (in *Installed) presentWith(defined bool) bool { return defined || in.unloaded.Load() != nil }
+
+func asRead(o UserDefined) any {
+	if x := o.defined(); x != nil {
+		return x
+	}
+	return o.installed().unloaded.Load()
 }
 
 type savedInstallation struct {
@@ -69,11 +97,11 @@ type keepsLogs interface {
 	forgotten(g *graph) error
 }
 
-func (g *graph) forget(name string) (effect, error) {
+func (g *graph) forget(s Store, name string) (effect, error) {
 	gone := changed()
 	var errs []error
 	for _, n := range allKept[UserDefined](g) {
-		if n.Name() != name {
+		if n.Key() != s.key(name) {
 			continue
 		}
 		if logs, ok := n.(keepsLogs); ok {
@@ -85,6 +113,29 @@ func (g *graph) forget(name string) (effect, error) {
 		gone.nodes = append(gone.nodes, n)
 	}
 	return gone, errors.Join(errs...)
+}
+
+func (g *graph) keptIn(s Store, name string) UserDefined {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	o, _ := g.kept[s.key(name)].(UserDefined)
+	return o
+}
+
+func (g *graph) at(s Store, name string) UserDefined {
+	if o := g.keptIn(s, name); o != nil && o.present() {
+		return o
+	}
+	return nil
+}
+
+func (g *graph) installedOwner(name string) UserDefined {
+	for _, s := range stores {
+		if o := g.at(s, name); o != nil {
+			return o
+		}
+	}
+	return nil
 }
 
 func (g *graph) owner(name string) (UserDefined, error) {
@@ -99,32 +150,17 @@ func (g *graph) installation(name string) (UserDefined, Installation, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	x, p := o.installed().loaded()
-	if p != nil {
-		return nil, nil, p.Err()
+	x := o.defined()
+	if x == nil {
+		return nil, nil, o.installed().notLoading(false).Err()
 	}
 	return o, x, nil
 }
 
 func (g *graph) installationIn(s Store, name string) (UserDefined, Installation, error) {
-	if _, err := g.app.find(s, name); err != nil {
+	x, err := g.app.find(s, name)
+	if err != nil {
 		return nil, nil, err
 	}
-	return g.installation(name)
-}
-
-func (g *graph) trustRecord(name string) *trust.Record {
-	if o := g.installedOwner(name); o != nil {
-		return o.installed().trusted.Load()
-	}
-	return nil
-}
-
-func (g *graph) installedOwner(name string) UserDefined {
-	for _, o := range installed[UserDefined](g) {
-		if o.Name() == name {
-			return o
-		}
-	}
-	return nil
+	return g.at(s, name), x, nil
 }

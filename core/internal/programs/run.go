@@ -45,6 +45,7 @@ func KillRunning() {
 
 type Invocation struct {
 	Executable string
+	Checksum   string
 	Args       []string
 	Dir        string
 	Env        []string
@@ -88,7 +89,14 @@ func Environment(home, config string, vars map[string]string) []string {
 	return env
 }
 
+var ErrChanged = errors.New("it isn't the one you trusted")
+
 func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
+	if sum, err := Checksum(inv.Executable); err != nil {
+		return nil, fmt.Errorf("its executable can't be read: %w", err)
+	} else if sum != inv.Checksum {
+		return nil, ErrChanged
+	}
 	tmp, err := os.MkdirTemp("", "program-run-")
 	if err != nil {
 		return nil, err

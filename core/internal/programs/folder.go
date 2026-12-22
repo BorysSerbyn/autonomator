@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 )
@@ -63,4 +64,41 @@ func Remove(store, name string) error {
 		return fmt.Errorf("%q isn't a name", name)
 	}
 	return os.RemoveAll(filepath.Join(store, name))
+}
+
+func IsFile(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+func IsFolder(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir()
+}
+
+func Folders(dir string) ([]string, error) { return entries(dir, fs.DirEntry.IsDir) }
+
+func Files(dir string) ([]string, error) {
+	return entries(dir, func(e fs.DirEntry) bool { return e.Type().IsRegular() })
+}
+
+func entries(dir string, kept func(fs.DirEntry) bool) ([]string, error) {
+	all, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	var out []string
+	for _, e := range all {
+		if !strings.HasPrefix(e.Name(), ".") && kept(e) {
+			out = append(out, e.Name())
+		}
+	}
+	return out, err
+}
+
+func Unread(what, path string, err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("its %s %s is missing: add it again", what, path)
+	}
+	return fmt.Errorf("its %s can't be read: %w", what, err)
 }

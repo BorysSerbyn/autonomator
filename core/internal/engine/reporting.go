@@ -22,7 +22,7 @@ func (g *graph) reporting(statuses streams.Lines) *graph {
 	return g
 }
 
-func (g *graph) holdReporters(definitions) {
+func (g *graph) holdReporters() {
 	heard := &statusHeard{}
 	g.hold(heard.reporter("log status changes", func(c statusChange) []Notification {
 		var out []Notification

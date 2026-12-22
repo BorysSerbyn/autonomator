@@ -2,10 +2,12 @@ package engine
 
 import (
 	"sync/atomic"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type clockStream struct{ state atomic.Pointer[clock.State] }
@@ -27,6 +29,17 @@ func (n *clockStream) ticked() clock.State {
 		return *st
 	}
 	return clock.State{}
+}
+
+const schedulerGrace = 2 * time.Minute
+
+func (n *clockStream) passedOver(name string, s occurrence.Schedule, now time.Time) (time.Time, bool) {
+	ticked := n.ticked().Ticked
+	if ticked == nil || s == "" {
+		return time.Time{}, false
+	}
+	next, err := s.Next(name, *ticked)
+	return next.At(), err == nil && now.Sub(next.At()) > schedulerGrace
 }
 
 func (n *clockStream) saved() any {

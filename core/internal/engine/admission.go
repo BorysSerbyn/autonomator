@@ -22,14 +22,14 @@ const LoopFactor = 3
 
 const awakePoll = 15 * time.Second
 
-func (r *automationAction) hears(ev occurrence.Observed) bool {
-	return ev.Reaches(r.d.Name()) && r.d.On.Matches(ev.Type)
+func (x *automationDefinition) hears(ev occurrence.Observed) bool {
+	return ev.Reaches(x.Name()) && x.On.Matches(ev.Type)
 }
 
-func (r *automationAction) offer(a *App, ev occurrence.Observed, now time.Time) (dispatch.Due, bool) {
-	name, c := r.d.Name(), r.c
+func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, now time.Time) (dispatch.Due, bool) {
+	a, name, c := n.g.app, n.name, def.Config
 	occ := occurrence.Of(name, occurrence.OnEvent, ev)
-	if r.paused(a, occ) != "" {
+	if n.stopped(def, occ) != "" {
 		return dispatch.Due{}, false
 	}
 	if late, stale := occ.Stale(now, c.Staleness); stale {
@@ -43,24 +43,24 @@ func (r *automationAction) offer(a *App, ev occurrence.Observed, now time.Time) 
 	return dueOf(c, occ), true
 }
 
-func (r *automationAction) paused(a *App, occ occurrence.Actual) string {
+func (n *automation) stopped(def *automationDefinition, occ occurrence.Actual) string {
 	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
-	if !r.c.Enabled || r.n.pausedPastRate.Load() != nil {
+	if !n.enabledBy(def) {
 		return "it's paused"
 	}
-	if on := r.d.On; on != nil {
-		if s, _ := known(a.graph, newStream(on.Stream)); s.paused() {
+	if on := def.On; on != nil {
+		if s, _ := n.g.keptIn(Streams, on.Stream).(*Stream); s != nil && s.paused() {
 			return "paused"
 		}
 	}
 	return ""
 }
 
-func (r *automationAction) admit(ctx context.Context, g *graph, d dispatch.Due) (occurrence.Actual, history.Entry, bool) {
-	a, name := g.app, r.d.Name()
-	if why := r.paused(a, d.Occurrence); why != "" {
+func (n *automation) admit(ctx context.Context, def *automationDefinition, d dispatch.Due) (occurrence.Actual, history.Entry, bool) {
+	g, a, name := n.g, n.g.app, n.name
+	if why := n.stopped(def, d.Occurrence); why != "" {
 		logf("%s: dropped %s: %s", name, d.Occurrence.ID(), why)
 		if d.QueuedAt != nil {
 			recordRun(a, d.Occurrence, stoppedWaiting(d.QueuedAt, "not run: "+why+" while it waited for its turn"))
@@ -80,11 +80,11 @@ func (r *automationAction) admit(ctx context.Context, g *graph, d dispatch.Due) 
 		recordRun(a, d.Occurrence, run)
 		return d.Occurrence, history.Entry{}, false
 	}
-	occ, fresh := r.fresh(a, d.Occurrence)
+	occ, fresh := n.fresh(def, d.Occurrence)
 	if !fresh {
 		return occ, history.Entry{}, false
 	}
-	c := &rated{Name: name, Occurrence: occ, QueuedAt: d.QueuedAt, Rate: r.c.Rate, At: time.Now()}
+	c := &rated{Name: name, Occurrence: occ, QueuedAt: d.QueuedAt, Rate: def.Config.Rate, At: time.Now()}
 	if err := g.loop.apply(c); err != nil {
 		logf("%s: not run %s: %v", name, d.Occurrence.ForText(), err)
 		return d.Occurrence, history.Entry{}, false
@@ -138,16 +138,16 @@ func (c *rated) apply(g *graph) (effect, error) {
 	return did, nil
 }
 
-func (r *automationAction) fresh(a *App, occ occurrence.Actual) (occurrence.Actual, bool) {
+func (n *automation) fresh(def *automationDefinition, occ occurrence.Actual) (occurrence.Actual, bool) {
 	if len(occ.Observed()) == 0 {
 		return occ, true
 	}
-	fresh, stale := occ.Split(time.Now(), r.c.Staleness)
+	fresh, stale := occ.Split(time.Now(), def.Config.Staleness)
 	if !stale.Empty() {
-		recordMissed(a, stale, droppedRun("not run: it went stale waiting for its turn"))
+		recordMissed(n.g.app, stale, droppedRun("not run: it went stale waiting for its turn"))
 	}
 	if fresh.Empty() {
-		logf("%s: dropped %s: it went stale waiting for its turn", r.d.Name(), occ.ID())
+		logf("%s: dropped %s: it went stale waiting for its turn", n.name, occ.ID())
 		return occ, false
 	}
 	return fresh, true
@@ -206,7 +206,7 @@ type pausedPastRate struct {
 }
 
 func automationKept(g *graph, name string) []statustree.Node {
-	if n, ok := known(g, &automation{Installed: Installed{store: Hooks, name: name}}); ok {
+	if n := g.automation(name); n != nil {
 		return []statustree.Node{n}
 	}
 	return nil
@@ -229,10 +229,10 @@ func (c *pausedPastRate) apply(g *graph) (effect, error) {
 	return changed(n), nil
 }
 
-func (r *automationAction) Missed(g *graph, d dispatch.Due, late time.Duration) {
-	name, occ := r.d.Name(), d.Occurrence
+func (n *automation) missed(def *automationDefinition, d dispatch.Due, late time.Duration) {
+	g, name, occ := n.g, n.name, d.Occurrence
 	if late <= d.Staleness {
-		c := &rated{Name: name, Occurrence: occ, Rate: r.c.Rate, Waiting: true, At: time.Now()}
+		c := &rated{Name: name, Occurrence: occ, Rate: def.Config.Rate, Waiting: true, At: time.Now()}
 		if err := g.loop.apply(c); err != nil {
 			logf("%s: %v", name, err)
 		}
