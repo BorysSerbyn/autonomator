@@ -87,5 +87,4 @@ MainActor.assumeIsolated {
     trial("parent-quick", row: 0, hover: 0.05, click: true, order: "submenu-then-action")
     trial("parent-after-open", row: 0, hover: 1.0, click: true, order: "submenu-then-action")
     trial("parent-other-order", row: 0, hover: 1.0, click: true, order: "action-then-submenu")
-    trial("parent-no-action", row: 0, hover: 1.0, click: true, order: "submenu-only")
 }

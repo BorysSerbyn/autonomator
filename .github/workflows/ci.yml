@@ -5,13 +5,12 @@ permissions:
   contents: read
 jobs:
   macos:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: mkdir -p shots && swiftc -swift-version 5 zzprobe/mac/main.swift -o probe && ./probe
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: shots
