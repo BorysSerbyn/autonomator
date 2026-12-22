@@ -214,7 +214,16 @@ retired=$(sed -n 's/^RETIRED_DAEMON_LABEL=//p' "$env_file")
 [ ! -e "$retired_dir/$retired$retired_ext" ] || fail "updating left the daemon's login item under its old name, which would start a second one"
 
 echo "--- the model backend"
-"$cli" settings get llm.backend --json | grep -q '"isDefault": *true' || fail "--yes chose a model backend"
+backend_in() {
+  local run=(env HOME="$1" XDG_CONFIG_HOME="$1/.config" "$1/.local/bin/$command") started
+  "${run[@]}" daemon >/dev/null 2>&1 </dev/null &
+  started=$!
+  for _ in $(seq 50); do "${run[@]}" setup --json >/dev/null 2>&1 && break; sleep 0.2; done
+  "${run[@]}" settings get llm.backend --json
+  kill "$started" && wait "$started" 2>/dev/null || true
+}
+out=$(backend_in "$HOME")
+grep -q '"isDefault": *true' <<<"$out" || fail "--yes chose a model backend: $out"
 if [ -z "$python" ]; then
   echo "--- choosing the backend: skipped (no python3)"
 else
@@ -224,7 +233,6 @@ else
     mkdir -p "$home"
     HOME="$home" XDG_CONFIG_HOME="$home/.config" with_tty "$answers" "$installer" --from "$sandbox/$(basename "$artifact")" --files-only "$@" 2>&1
   }
-  backend_in() { HOME="$sandbox/fresh-$1" XDG_CONFIG_HOME="$sandbox/fresh-$1/.config" "$sandbox/fresh-$1/.local/bin/$command" settings get llm.backend --json; }
   picker='\n' offered="Install which?"
   [ "$(shipped_templates "${TEMPLATES:-$repo/templates}")" -gt 0 ] || picker='' offered="No templates to offer"
   out=$(PATH=$system fresh none "9\nnone\n${picker}n\n") || fail "choosing none failed: $out"
@@ -232,11 +240,11 @@ else
   grep -q "9 isn't one of them" <<<"$out" || fail "a wrong answer wasn't asked again: $out"
   grep -q "$offered" <<<"$out" || fail "a new install with a terminal didn't offer the templates: $out"
   grep -q "Set it up now (sign-ins, trusting what's installed)" <<<"$out" || fail "setup offered the backend again: $out"
-  backend_in none | grep -q '"value": *"none"' || fail "choosing none didn't set it: $(backend_in none)"
+  backend_in "$sandbox/fresh-none" | grep -q '"value": *"none"' || fail "choosing none didn't set it: $(backend_in "$sandbox/fresh-none")"
   out=$(PATH=$system fresh none 'n\n') || fail "reinstalling on none failed: $out"
   ! grep -q "Which backend" <<<"$out" || fail "a reinstall asked for the backend again: $out"
   out=$(PATH=$system fresh later "\n${picker}n\n") || fail "choosing later failed: $out"
-  backend_in later | grep -q '"isDefault": *true' || fail "Enter chose a backend: $(backend_in later)"
+  backend_in "$sandbox/fresh-later" | grep -q '"isDefault": *true' || fail "Enter chose a backend: $(backend_in "$sandbox/fresh-later")"
   mkdir -p "$sandbox/claude-old"
   printf '#!/bin/sh\necho "0.9.0 (Claude Code)"\n' > "$sandbox/claude-old/claude" && chmod +x "$sandbox/claude-old/claude"
   out=$(PATH="$sandbox/claude-old:$system" fresh claude "1\n${picker}n\n") || fail "choosing claude-code failed: $out"
@@ -254,6 +262,9 @@ expect() {
   out=$("$@" 2>&1 </dev/null || true)
   case $out in *"$text"*) ;; *) fail "$what: $out" ;; esac
 }
+"$cli" daemon >/dev/null 2>&1 </dev/null &
+daemon=$!
+for _ in $(seq 50); do "$cli" setup --json >/dev/null 2>&1 && break; sleep 0.2; done
 tmpl=$(path templates)
 [ -d "$tmpl" ] || fail "no templates folder at $tmpl"
 shipped=$(shipped_templates "$tmpl")
@@ -263,9 +274,6 @@ else
   listed=$("$cli" templates list --all --json | grep -o '"id": *"[^"]*"' | sort -u | wc -l | tr -d ' ')
   [ "$listed" -eq "$shipped" ] || fail "templates list lists $listed of the $shipped templates shipped"
 fi
-"$cli" daemon >/dev/null 2>&1 </dev/null &
-daemon=$!
-for _ in $(seq 50); do "$cli" setup --json >/dev/null 2>&1 && break; sleep 0.2; done
 expect "setup --json doesn't offer to choose the backend" '"setting": "llm.backend"' "$cli" setup --json
 kill "$daemon" && wait "$daemon" 2>/dev/null || true
 daemon=""
