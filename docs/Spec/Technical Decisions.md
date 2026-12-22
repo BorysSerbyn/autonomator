@@ -173,19 +173,27 @@ A **node** is a thing in the graph. A **hook**, inside the app, is only what run
 
 ### Rejected
 - **A hook that is a node**: a node can be broken and depended on; a hook is how something runs
-- **The definition copied onto the node**: a copy that has to be told when it's stale
 - **A kind on every node**: what kind a thing is matters only to whoever draws it, so it's worked out where it's drawn
 
 ## Decision: state is a fact, a log or a file
 **State** is how things are now, and each sort has one home, so nothing is told twice and nothing in memory grows without a bound:
 - **A fact** (trust, a pause, a sign-in that works) is in memory, on the node it describes; the copy on disk is only for a restart
 - **A log** (runs, gaps, notifications) grows with every event, so it's on disk, and only what's asked for is read
-- **A file** is what I wrote, so it stays as I wrote it: the app keeps it in memory, raw and parsed, drops both when the file changes, and copies nothing it says onto a node
+- **A file** is what I wrote, so it stays as I wrote it: one step takes it in and puts what it says on its thing's node, whole, and nothing else reads it
 
 ### Rejected
 - **Everything in memory**: what I wanted first; a log grows forever
 - **Everything read from disk when asked**: storage in the middle of every question
+- **A file read through a cache whenever it's asked about**: the struct doesn't say what the thing is, and every reader goes through a function
 - **A database**: a dependency, and records I couldn't open in an editor, for what files already do
+
+## Decision: my file is what I want, and a run is what's happening
+What I install is where the app has a wanted state and a current one. My file is what I want, and its thing's node says the same the moment the file changes. A run keeps the definition it started with, so an edit never reaches a run that's going, and the list says when a run is on the version before my edit. Trust is a comparison: what the file says now against what I approved. What the app knows about a thing (my trust, a pause, what it heard) is the thing's own state, kept apart from my file. The app's own state has no wanted side: it's saved only so a restart loses nothing.
+
+### Rejected
+- **Holding an edit back until the run ends**: a second place for the waiting edit, and a node that says what my file no longer does
+- **Comparing the file with the node when asked**: two ways to know what a thing is
+- **Trust as a flag an edit clears**: a missed edit leaves it set, and editing back to what I trusted wouldn't restore it
 
 ## Decision: only the loop writes
 Whatever runs submits what should change, and **the loop** applies the changes one at a time, as a database commits. Writing one of my files is a change like any other. So there's one place where state changes, and one place that says it did, which is what wakes everything else.
