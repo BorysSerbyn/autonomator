@@ -76,7 +76,7 @@ Each left out keeps the default.
 
 ## Permissions
 - **Known before the first run**: what runs code (a plugin, a program, a stream) declares the OS permissions it needs. A prompt needs its plugins', and notifications if it uses `notify_me`. The app needs notifications itself, while its own are on
-- **Checked by the daemon, as the app**, when it starts and every minute. One that isn't granted is a problem at once, once however many things need it, and what needs it is red and doesn't run. One that can't be checked is never taken for missing
+- **Checked by the daemon, as the app**, when it starts and every minute. One that isn't granted is a problem at once, a single one however many things need it, and what needs it is red and doesn't run. One that can't be checked is never taken for missing
 - **Asking for one** has the OS show its prompt naming the app; when the OS won't ask, the app says where in the settings to turn it on
 - **On Linux** only input monitoring is checked. Windows asks for none
 

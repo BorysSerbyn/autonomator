@@ -15,7 +15,7 @@ description: The standards every change to autonomator is held to - simplicity f
 
 **4. Names are coherent with the concepts that are proximate to them in the codebase.** A person should get a good idea of what something is just by reading its name, so be descriptive.
 
-**5. No comments in code.** Names and structure say what code does; reasons go in `docs/Spec/Technical Decisions.md`. Only compiler and tool directives stay, and text that is data (see that file's no-comments decision); contract descriptions are `desc` struct tags.
+**5. No comments in code.** Names and structure say what code does; a reason that shapes the app goes in `docs/Spec/Technical Decisions.md`, a behaviour the app promises goes in the requirements, and any other reason goes in the commit message. Only compiler and tool directives stay, and text that is data (YAML, Dotprompt templates, docs, generated contracts, the installer's header that `install.sh --help` prints); contract descriptions are `desc` struct tags.
 
 ## Terms
 
@@ -32,7 +32,7 @@ description: The standards every change to autonomator is held to - simplicity f
 
 **2. The core doesn't know who calls it.** The CLI is the API (`contracts/`; when a `--json` shape changes, `make contracts`, which the Swift types and the frontends' clients are generated from). No caller-specific branches, wording or colours.
 
-**3. The CLI holds no engine logic, and no state.** `core/internal/cli` parses arguments, asks the engine, prints (`emit`, `--json`) and prompts; it imports other packages only for vocabulary and contract types. If the daemon, the MCP server or a frontend would need the same answer, it lives in the engine: never two copies of a rule, never a callback into the CLI. Model backends sit behind `llm.Backend` (one package each, chosen by `llm/registry`, never branched on by name); `internal/mcp` knows nothing of plugins, secrets, the engine or the CLI; plugins are `internal/plugins`, sign-ins `engine/internal/signin`. Exceptions on purpose (Technical Decisions): Claude Code's status line and the api backend's settings.
+**3. The CLI holds no engine logic, and no state.** `core/internal/cli` parses arguments, asks the engine, prints (`emit`, `--json`) and prompts; it imports other packages only for vocabulary and contract types. If the daemon, the MCP server or a frontend would need the same answer, it lives in the engine: never two copies of a rule, never a callback into the CLI. Model backends sit behind `llm.Backend` (one package each, chosen by `llm/registry`, never branched on by name); `internal/mcp` knows nothing of plugins, secrets, the engine or the CLI; plugins are `internal/plugins`, sign-ins `engine/internal/signin`. Exceptions on purpose: Claude Code's status line, which is Claude Code's own and not something a backend can do, and the api backend's settings, which only it has to ask for.
 
 **4. The daemon alone holds state and judges.** State is one of three sorts, and each has one home:
 

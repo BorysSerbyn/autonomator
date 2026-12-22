@@ -12,7 +12,7 @@ The docs are an Obsidian vault in the repo: `docs/`.
 - `Spec/`: the one current spec of the app
   - `Scope.md`: what the app is and isn't, in a page
   - `Requirements/Functional/`: what it does (`Functional Requirements.md`, `Agentic Functional Requirements.md` for what LLM clients can do through it, `Distribution.md` for installing and updating)
-  - `Requirements/Technical/`: how it's built (`Technical Requirements.md`, `Distribution.md` for packaging, signing and releases)
+  - `Requirements/Technical/`: what others rely on: files, formats, protocols, limits, platforms and security (`Technical Requirements.md`, `Distribution.md` for packaging, signing and releases)
   - `Technical Decisions.md`: why it's built that way
 - `Guides/`: how-tos for users (getting started, writing a routine, adding a plugin)
 
@@ -26,6 +26,7 @@ The docs are an Obsidian vault in the repo: `docs/`.
 ## Rules
 - **Requirements state unmoving facts about the app.** Never progress markers: no ✅, "implemented", "done", "not yet", version, release or block tags. The spec describes the app as it is; releases are git tags
 - **Requirements say what; decisions say why.** A reason or rejected alternative belongs in Technical Decisions, not inline in requirements
+- **What gets written.** A decision is written only if undoing it would change what the app is, how its parts fit together or what it's built with. A requirement is written only if I, or something outside the code, could tell that it had changed. Anything else goes in the commit message
 - **Each fact once.** Before adding, find where the subject already lives and extend it; don't add a second description elsewhere
 - Keep it concise: no examples or history unless they define the rule
 - Docs match the app: when a change I asked for changes a documented fact, the doc is updated before the change merges. The main session writes it: a subagent that implements a change doesn't edit `docs/`, it reports what it changed that the docs state, and edits docs only when the docs themselves are its task
