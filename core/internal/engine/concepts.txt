@@ -4,8 +4,9 @@ the backend: backend.go backendnode.go
 the clock: clockstream.go
 the data folder: datafolder.go
 the login shell: loginshell.go
-the config file: configfile.go
-installations: installation.go installed.go define.go settingsfile.go
+the config file: configfile.go configured.go
+installations: installation.go installed.go settingsfile.go
+defining: define.go
 holding what the files need: filesheld.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go remotetree.go

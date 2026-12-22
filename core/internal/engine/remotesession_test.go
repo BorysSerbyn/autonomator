@@ -140,7 +140,7 @@ func following(t *testing.T, a *App) (pass func()) {
 func statusRemote(t *testing.T, a *App) (*runstatus.Snapshot, *runstatus.Remote) {
 	t.Helper()
 	s := judgedOn(t, a, a.graph, time.Now())
-	rs := a.Remotes()
+	rs := ok(a.Remotes())(t)
 	if len(rs) == 0 {
 		return s, nil
 	}

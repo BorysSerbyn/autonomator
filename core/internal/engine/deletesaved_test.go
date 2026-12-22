@@ -18,7 +18,7 @@ func TestADeleteWhoseStateCantBeSavedIsDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetEnabled(x, false); err != nil {
+	if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	for {

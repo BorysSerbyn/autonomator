@@ -5,7 +5,6 @@ package cli
 import (
 	"errors"
 	"io/fs"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,7 +15,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
-	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
 func routineFiles(t *testing.T, file, source, exe, body string) string {
@@ -87,29 +85,6 @@ func TestRoutinesOnEvents(t *testing.T) {
 	}
 }
 
-func TestChangesTellTheDaemon(t *testing.T) {
-	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
-	cfg := a.Layout.Config()
-	enginetest.AddStream(t, a, "keys", "executable: ./watch\nmode: live\n", "true\n", false)
-	enginetest.AddHook(t, a, "on-key", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n", false)
-	enginetest.StopDaemon(cfg)
-	told := listening(t, a.Layout.DaemonSocket().Path)
-	woken := func() bool { return told() > 0 }
-	for _, args := range [][]string{
-		{"hooks", "trust", "on-key", "--yes", "--resume"},
-		{"settings", "set", "hooks.on-key.rate", "10"},
-	} {
-		if out, err := cli(t, cfg, args...); err != nil || !woken() {
-			t.Errorf("%v didn't wake the daemon: %v %s", args, err, out)
-		}
-	}
-	for _, args := range [][]string{{"routines", "list"}, {"setup", "--json"}} {
-		if out, err := cli(t, cfg, args...); err != nil || woken() {
-			t.Errorf("%v woke the daemon: %v %s", args, err, out)
-		}
-	}
-}
-
 func TestWithTheDaemonDownAChangeSaysSoAndChangesNothing(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: live\n", "watch", "true\n")
@@ -127,47 +102,6 @@ func TestWithTheDaemonDownAChangeSaysSoAndChangesNothing(t *testing.T) {
 	for _, dir := range []string{"automations", "streams", "config.yaml"} {
 		if _, err := os.Stat(filepath.Join(filepath.Dir(cfg), dir)); !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("a change was written with the daemon down: %s %v", dir, err)
-		}
-	}
-}
-
-func listening(t *testing.T, path string) (told func() int) {
-	t.Helper()
-	l, err := net.Listen("unix", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = l.Close() })
-	asked := make(chan string, 100)
-	go func() {
-		for {
-			c, err := l.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer func() { _ = c.Close() }()
-				conn := serve.NewConn(c, c, serve.MaxRequest)
-				_ = conn.Send(map[string]any{"type": "hello", "hello": serve.Hello{Protocol: serve.Protocol}})
-				var req serve.Request
-				for conn.Receive(&req) == nil {
-					asked <- req.Command
-					_ = conn.Send(map[string]any{"type": "response", "response": serve.Response{ID: req.ID, Output: []byte("null")}})
-				}
-			}()
-		}
-	}()
-	return func() int {
-		n := 0
-		for {
-			select {
-			case command := <-asked:
-				if command == "changed" {
-					n++
-				}
-			default:
-				return n
-			}
 		}
 	}
 }

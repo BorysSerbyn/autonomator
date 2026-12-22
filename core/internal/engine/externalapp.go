@@ -102,12 +102,7 @@ func (s *appStore) installFix(name string) said.Text { return appInstallFix(name
 
 func ExternalAppInstallation(d apps.Definition) Installation { return &appInstallation{d} }
 
-func (a *App) AddExternalApp(ctx context.Context, name, from string, replace bool) (string, error) {
-	d, err := a.define(ctx, Apps, name, from, "", replace)
-	return d.Path, err
-}
-
-func (a *App) FindExternalApp(name string) (apps.Definition, error) {
+func (a *App) findExternalApp(name string) (apps.Definition, error) {
 	x, err := a.find(Apps, name)
 	if err != nil {
 		return apps.Definition{}, err
@@ -120,7 +115,7 @@ const scriptTimeout = 30 * time.Second
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
 func (a *App) installedApp(name string, what said.Text) (apps.Definition, error) {
-	d, err := a.FindExternalApp(name)
+	d, err := a.findExternalApp(name)
 	if err != nil && !Apps.Exists(a, name) {
 		return d, (&problem.Problem{What: said.T(what, ", which isn't installed"), Fix: appInstallFix(name)}).Err()
 	}
@@ -218,7 +213,7 @@ func (e *ExternalApp) state() (apps.Definition, *problem.Problem) {
 }
 
 func (a *App) ExternalAppRunning(name string) bool {
-	d, err := a.FindExternalApp(name)
+	d, err := a.findExternalApp(name)
 	return err == nil && a.appRunning(d)
 }
 

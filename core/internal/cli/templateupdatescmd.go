@@ -38,7 +38,7 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 			"only with --all. The app offers these in a window after it updates.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			ups, err := a.TemplateUpdates(all)
+			ups, err := a.TemplateUpdates(cmd.Context(), all)
 			if err != nil {
 				return err
 			}
@@ -81,8 +81,8 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 	return cmd
 }
 
-func restOffered(a *engine.App, names []string) ([]string, error) {
-	ups, err := a.TemplateUpdates(false)
+func restOffered(cmd *cobra.Command, a *engine.App, names []string) ([]string, error) {
+	ups, err := a.TemplateUpdates(cmd.Context(), false)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func restOffered(a *engine.App, names []string) ([]string, error) {
 	return rest, nil
 }
 
-func pickUpdates(a *engine.App, names []string, all bool) ([]string, error) {
+func pickUpdates(cmd *cobra.Command, a *engine.App, names []string, all bool) ([]string, error) {
 	switch {
 	case all && len(names) > 0:
 		return nil, errors.New("name some, or --all, not both")
@@ -113,7 +113,7 @@ func pickUpdates(a *engine.App, names []string, all bool) ([]string, error) {
 	case len(names) > 0:
 		return names, nil
 	}
-	ups, err := a.TemplateUpdates(false)
+	ups, err := a.TemplateUpdates(cmd.Context(), false)
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +139,7 @@ func newTemplatesOverrideCmd() *cobra.Command {
 			"as `templates skip` does, once all of those named were overridden.",
 		Args: cobra.ArbitraryArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			names, err := pickUpdates(a, args, all)
+			names, err := pickUpdates(cmd, a, args, all)
 			if err != nil {
 				return err
 			}
@@ -148,7 +148,7 @@ func newTemplatesOverrideCmd() *cobra.Command {
 			}
 			var rest []string
 			if skipRest {
-				if rest, err = restOffered(a, names); err != nil {
+				if rest, err = restOffered(cmd, a, names); err != nil {
 					return err
 				}
 			}
@@ -202,7 +202,7 @@ func newTemplatesSkipCmd() *cobra.Command {
 				if len(args) > 0 {
 					return errors.New("name some, or --all, not both")
 				}
-				ups, err := a.TemplateUpdates(false)
+				ups, err := a.TemplateUpdates(cmd.Context(), false)
 				if err != nil {
 					return err
 				}

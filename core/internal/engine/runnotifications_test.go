@@ -28,7 +28,7 @@ func runNotice(hook, run, title string, waits bool) notifications.Notification {
 func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := a.SetEnabled(x, true); err != nil {
+	if _, err := a.SetEnabled(x.Store(), x.Name(), true); err != nil {
 		t.Fatal(err)
 	}
 	var ids []string
@@ -154,10 +154,10 @@ func TestWhatWaitsIsShownWhilePaused(t *testing.T) {
 	a := testApp(t)
 	paused := writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := a.SetEnabled(x, true); err != nil {
+	if _, err := a.SetEnabled(x.Store(), x.Name(), true); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetEnabled(paused, false); err != nil {
+	if _, err := a.SetEnabled(paused.Store(), paused.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.change(&pausedPastRate{Name: "standup", Why: said.T("too many runs")}); err != nil {

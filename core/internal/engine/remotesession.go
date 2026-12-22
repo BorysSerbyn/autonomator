@@ -16,7 +16,7 @@ import (
 )
 
 func (g *graph) holdRemotes(d definitions) {
-	otherApps := g.app.remoteOtherApps()
+	otherApps := g.app.Settings().Bool(OtherAppsSetting)
 	for name, def := range d.remotes {
 		n := newRemoteNode(name)
 		n.stream = ownStream("follow "+name, func(ctx context.Context, _ string, w io.Writer) error {

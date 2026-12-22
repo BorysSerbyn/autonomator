@@ -26,7 +26,6 @@ func (v StatusQuery) args() map[string]any {
 }
 
 func (a *App) Changed() error {
-	a.files.DropAll()
 	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
 	defer cancel()
 	_, err := a.askFor(ctx, askChanged, nil, io.Discard)

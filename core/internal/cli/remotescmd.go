@@ -75,7 +75,11 @@ func newRemotesCmd() *cobra.Command {
 		Short:       "List the remotes, each as the daemon last saw it (unknown until it has)",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			rows := remoteViews(a.Remotes())
+			remotes, err := a.Remotes()
+			if err != nil {
+				return err
+			}
+			rows := remoteViews(remotes)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}

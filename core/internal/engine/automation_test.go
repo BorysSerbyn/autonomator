@@ -93,17 +93,17 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	enginetest.AddHook(t, a, "open-meet", "routine.yaml",
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", false)
 	x, _ := a.InstalledAutomation("open-meet")
-	if why, _ := a.Untrusted(x); !strings.HasPrefix(why.String(), "not trusted yet: review it with") {
+	if why, _ := a.Untrusted(x.Store(), x.Name()); !strings.HasPrefix(why.String(), "not trusted yet: review it with") {
 		t.Fatalf("an untrusted hook: %q", why)
 	}
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	if all := problemsOf(t, a, "open-meet"); len(all) != 1 || !strings.Contains(all[0].Text, "the stream cal isn't trusted (not trusted yet)") ||
 		!strings.HasSuffix(all[0].Fix, "streams trust cal") {
 		t.Fatalf("its problems: %+v", all)
 	}
-	if err := a.Trust(engine.StreamInstallation(w)); err != nil {
+	if err := a.TrustNow(w.Name()); err != nil {
 		t.Fatal(err)
 	}
 	if all := problemsOf(t, a, "open-meet"); len(all) != 0 {
@@ -127,19 +127,19 @@ func TestTrustCoversTheTriggerAndStream(t *testing.T) {
 	enginetest.UpdateHook(t, a, "open-meet", "routine.yaml",
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.ended}\n", "true\n")
 	x, _ = a.InstalledAutomation("open-meet")
-	why, err := a.Untrusted(x)
+	why, err := a.Untrusted(x.Store(), x.Name())
 	if err != nil || !strings.HasPrefix(why.String(), "changed since you trusted it") || !strings.Contains(why.String(), "acts on meeting.ended events, not meeting.started ones") {
 		t.Fatalf("after another type: %q %v", why, err)
 	}
-	if u, _ := a.Untrusted(x); !strings.Contains(u.String(), "autono automations trust open-meet") {
+	if u, _ := a.Untrusted(x.Store(), x.Name()); !strings.Contains(u.String(), "autono automations trust open-meet") {
 		t.Fatalf("its fix: %q", u)
 	}
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	enginetest.UpdateStream(t, a, "cal", calStream, "echo changed\n")
 	w, _ = a.FindStream("cal")
-	if why, _ := a.Untrusted(engine.StreamInstallation(w)); !strings.Contains(why.String(), "has another executable") {
+	if why, _ := a.Untrusted(engine.Streams, w.Name()); !strings.Contains(why.String(), "has another executable") {
 		t.Fatalf("a changed stream: %q", why)
 	}
 }
@@ -150,23 +150,23 @@ func TestTrustingAHookWhoseStreamIsntInstalledTrustsTheHookAlone(t *testing.T) {
 	enginetest.AddHook(t, a, "open-meet", "routine.yaml",
 		"executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "true\n", false)
 	x, _ := a.InstalledAutomation("open-meet")
-	r, err := a.ReviewTrust(x)
+	r, err := a.ReviewTrust(x.Store(), x.Name())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(r.Also) != 0 || len(r.Approvals) != 1 {
 		t.Fatalf("the review trusts a stream that isn't there: %v %v", r.Also, r.Approvals)
 	}
-	if err := a.TrustWith(map[string]trust.Approval{"open-meet": r.Approvals["open-meet"], "cal": {}}); err == nil {
+	if err := a.TrustAs(map[string]trust.Approval{"open-meet": r.Approvals["open-meet"], "cal": {}}); err == nil {
 		t.Fatal("trusted a stream that isn't installed")
 	}
-	if why, _ := a.Untrusted(x); why.IsZero() {
+	if why, _ := a.Untrusted(x.Store(), x.Name()); why.IsZero() {
 		t.Fatal("a trust that failed trusted the hook anyway")
 	}
-	if _, err := a.ApplyTrust(x, r, false); err != nil {
+	if _, err := a.ApplyTrust(x.Store(), x.Name(), r, false); err != nil {
 		t.Fatal(err)
 	}
-	if why, err := a.Untrusted(x); err != nil || !why.IsZero() {
+	if why, err := a.Untrusted(x.Store(), x.Name()); err != nil || !why.IsZero() {
 		t.Fatalf("not trusted: %q %v", why, err)
 	}
 	if all := problemsOf(t, a, "open-meet"); len(all) != 1 || !strings.Contains(all[0].Text, "the stream cal isn't installed") {
@@ -220,7 +220,7 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 	if len(v.Problems) != 1 || !strings.Contains(v.Problems[0].Text, "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Offer) bool { return ac.Name == "turn-on" }) {
 		t.Fatalf("problems %+v, actions %+v", v.Problems, v.Actions)
 	}
-	if _, err := a.ReviewTrust(x); err == nil {
+	if _, err := a.ReviewTrust(x.Store(), x.Name()); err == nil {
 		t.Fatal("reviewed a routine whose settings are broken")
 	}
 }
@@ -228,7 +228,7 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 func TestAPromptNeedsAnOutcomeContractToBeAdded(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	enginetest.Daemon(t, a.Layout.Config())
-	if _, _, err := a.CreatePrompt(context.Background(), "bare", "bare.prompt", "---\nautonomator.on: {stream: inbox}\n---\nGo.\n", false); err == nil || !strings.Contains(err.Error(), "outcome") {
+	if _, err := a.CreatePrompt(context.Background(), "bare", "bare.prompt", "---\nautonomator.on: {stream: inbox}\n---\nGo.\n", false); err == nil || !strings.Contains(err.Error(), "outcome") {
 		t.Fatalf("added a prompt without a contract: %v", err)
 	}
 	if a.NameTaken("bare").String() != "" {

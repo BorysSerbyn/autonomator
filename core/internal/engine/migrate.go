@@ -79,8 +79,6 @@ var migrations = []migration{
 
 func retired(*App, secrets.Store) error { return nil }
 
-func Migrate(configPath string, s secrets.Store) error { return LayoutOf(configPath).migrate(s, nil) }
-
 var attempted sync.Map
 
 type attempt struct {

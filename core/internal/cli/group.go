@@ -42,14 +42,6 @@ func (g group) shown(a *engine.App, name string) (engine.HookFacts, error) {
 	return f, g.in(name, f.Section)
 }
 
-func (g group) find(a *engine.App, name string) (engine.Installation, error) {
-	x, err := a.Installation(engine.Hooks, name)
-	if err != nil {
-		return nil, err
-	}
-	return x, g.in(name, x.Section())
-}
-
 var formerTrees = []string{edge.ClockNouns, edge.EventNouns}
 
 const (

@@ -225,14 +225,6 @@ func actions(d automations.Definition, v HookFacts, rd readiness, turnOn bool) O
 	return as
 }
 
-func (a *App) LeftBehind(name string) []string {
-	d, err := a.readAutomation(name)
-	if err != nil {
-		return nil
-	}
-	return a.leftBehind(d)
-}
-
 func (a *App) leftBehind(d automations.Definition) []string {
 	now, was := automations.Scheduled, automations.OnEvents
 	if d.Stored.Section != now.Section {
@@ -317,9 +309,9 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) CheckListening(name string) error {
-	if d, err := a.readAutomation(name); err == nil && d.On != nil {
-		return a.CheckOn(*d.On)
+func (n *automation) checkListening() error {
+	if d, err := n.g.app.readAutomation(n.name); err == nil && d.On != nil {
+		return n.g.app.CheckOn(*d.On)
 	}
 	return nil
 }
@@ -363,26 +355,24 @@ func ErrFromAFile() error {
 	return said.Errorf("a program is added from its file's path (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
 }
 
-func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace bool) (path string, warning said.Text, err error) {
+func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace bool) (Defined, error) {
 	if replace {
-		if d, err := a.readAutomation(name); err == nil && d.Prompt == nil {
-			return "", warning, said.Errorf("%s is a program: it's changed from its file's path (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
+		if v, err := a.HookView(name); err == nil && v.Program != nil {
+			return Defined{}, said.Errorf("%s is a program: it's changed from its file's path (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
 		}
 	}
 	parsed, err := automations.Parse(name, file, source)
 	if err != nil {
-		return "", warning, err
+		return Defined{}, err
 	}
 	if parsed.Prompt == nil {
-		return "", warning, ErrFromAFile()
+		return Defined{}, ErrFromAFile()
 	}
-	d, err := a.define(ctx, Hooks, name, name+prompts.Ext, source, replace)
-	return d.Path, d.Warning, err
+	return a.define(ctx, Hooks, name, name+prompts.Ext, source, replace)
 }
 
-func (a *App) Add(ctx context.Context, name, from string, replace bool) (path string, warning said.Text, err error) {
-	d, err := a.define(ctx, Hooks, name, from, "", replace)
-	return d.Path, d.Warning, err
+func (a *App) Add(ctx context.Context, s Store, name, from string, replace bool) (Defined, error) {
+	return a.define(ctx, s, name, from, "", replace)
 }
 
 func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (path string, warning said.Text, err error) {

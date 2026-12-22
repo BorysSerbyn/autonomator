@@ -33,6 +33,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	approvals "github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -360,9 +361,10 @@ func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) autom
 
 func trust(t *testing.T, a *engine.App, s engine.Store, name string) {
 	t.Helper()
-	x, err := a.Installation(s, name)
+	r, err := a.ReviewTrust(s, name)
 	if err == nil {
-		err = a.Trust(x)
+		r.Approvals = map[string]approvals.Approval{name: r.Approval}
+		_, err = a.ApplyTrust(s, name, r, false)
 	}
 	if err != nil {
 		t.Fatal(err)

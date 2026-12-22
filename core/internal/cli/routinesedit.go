@@ -145,23 +145,15 @@ func newClockCreateCmd() *cobra.Command {
 				if src.from == "" || src.from == "-" {
 					return engine.ErrFromAFile()
 				}
-				path, warning, err := a.Add(cmd.Context(), args[0], src.from, false)
-				warn(cmd, warning)
-				if err != nil {
-					return err
-				}
-				return added(cmd, a, args[0], path)
+				d, err := a.Add(cmd.Context(), engine.Hooks, args[0], src.from, false)
+				return added(cmd, args[0], d, err)
 			}
 			source, err := src.read(cmd.InOrStdin())
 			if err != nil {
 				return err
 			}
-			path, warning, err := a.CreatePrompt(cmd.Context(), args[0], src.file(), source, false)
-			warn(cmd, warning)
-			if err != nil {
-				return err
-			}
-			return added(cmd, a, args[0], path)
+			d, err := a.CreatePrompt(cmd.Context(), args[0], src.file(), source, false)
+			return added(cmd, args[0], d, err)
 		}),
 	}
 	src.add(cmd)
@@ -192,9 +184,12 @@ func isProgram(src sourceFlags, kind string) (bool, error) {
 	return kind == "program", nil
 }
 
-func added(cmd *cobra.Command, a *engine.App, name, path string) error {
-	off := false
-	return emit(cmd, Change{Name: name, Path: path, Enabled: &off}, views.Say(a.AddedText(name, path)))
+func added(cmd *cobra.Command, name string, d engine.Defined, err error) error {
+	warn(cmd, d.Warning)
+	if err != nil {
+		return err
+	}
+	return emit(cmd, Change{Name: name, Path: d.Path, Enabled: &d.Enabled}, views.Say(d.Text))
 }
 
 func warn(cmd *cobra.Command, warning said.Text) {
@@ -216,37 +211,29 @@ func newClockUpdateCmd(g group) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			name := args[0]
+			if err := g.check(a, name); err != nil {
+				return err
+			}
+			var d engine.Defined
 			var err error
-			var warning said.Text
-			var path string
 			if src.from != "" && src.from != "-" && strings.ToLower(filepath.Ext(src.from)) != prompts.Ext {
-				path, warning, err = a.Add(cmd.Context(), name, src.from, true)
+				d, err = a.Add(cmd.Context(), engine.Hooks, name, src.from, true)
 			} else {
 				var source string
 				if source, err = src.read(cmd.InOrStdin()); err != nil {
 					return err
 				}
-				path, warning, err = a.CreatePrompt(cmd.Context(), name, src.file(), source, true)
+				d, err = a.CreatePrompt(cmd.Context(), name, src.file(), source, true)
 			}
-			warn(cmd, warning)
+			warn(cmd, d.Warning)
 			if err != nil {
 				return err
 			}
-			out := Change{Name: name, Path: path}
-			text := fmt.Sprintf("Updated %s (%s).", name, path)
-			if x, err := g.find(a, name); err == nil {
-				for _, w := range a.LeftBehind(name) {
-					fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", w)
-				}
-				if on, err := a.Enabled(x); err == nil {
-					out.Enabled = &on
-					text = fmt.Sprintf("Updated %s (%s); enabled: %v.", name, path, on)
-				}
-				if why, err := untrustedNow(a, x); err == nil && !why.IsZero() {
-					text += " It isn't trusted: " + views.Say(why)
-				}
+			for _, w := range d.LeftBehind {
+				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", w)
 			}
-			return emit(cmd, out, text)
+			text := fmt.Sprintf("Updated %s (%s); enabled: %v.", name, d.Path, d.Enabled) + untrustedNow(d)
+			return emit(cmd, Change{Name: name, Path: d.Path, Enabled: &d.Enabled}, text)
 		}),
 	}
 	src.add(cmd)
@@ -261,11 +248,10 @@ func newClockDeleteCmd(g group) *cobra.Command {
 		Long:  "Deletes an " + edge.Noun + ": its file, settings, trust, secrets and memories. Its run history, and a program's data folder, are kept.",
 		Args:  cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := g.find(a, args[0])
-			if err != nil {
+			if err := g.check(a, args[0]); err != nil {
 				return err
 			}
-			d, err := a.Delete(x.Store(), args[0])
+			d, err := a.Delete(engine.Hooks, args[0])
 			if err != nil {
 				return err
 			}
@@ -358,9 +344,9 @@ func checkedViews(cmd *cobra.Command, a *engine.App, names []string) ([]views.Ho
 
 func ownTrust(v views.HookView, p runstatus.Reason) bool { return p.Setup && p.Hook == v.Name }
 
-func untrustedNow(a *engine.App, x engine.Installation) (said.Text, error) {
-	if err := a.Changed(); err != nil {
-		return said.Text{}, err
+func untrustedNow(d engine.Defined) string {
+	if d.Untrusted.IsZero() {
+		return ""
 	}
-	return a.Untrusted(x)
+	return " It isn't trusted: " + views.Say(d.Untrusted)
 }

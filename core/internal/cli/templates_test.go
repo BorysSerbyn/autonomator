@@ -151,8 +151,7 @@ func TestTemplateUpdates(t *testing.T) {
 	if ups := outdated(t, cfg, "--all"); len(ups) != 0 {
 		t.Fatalf("just installed, or the template's content but its version line, offered: %+v", ups)
 	}
-	owner := enginetest.Load(t, cfg)
-	must(t, owner.Trust(ok(owner.Installation(engine.Hooks, "digest"))(t)))
+	mustCLI(t, cfg, "automations", "trust", "digest", "--yes")
 	updated(map[string]string{"personal/digest.prompt": digest("2.0", "Post now"), "projects/acme/standup.prompt": "---\nautonomator.version: \"1.0\"\n" + strings.Replace(plain[4:], "Stand.", "Stand up.", 1)})
 	ups := outdated(t, cfg)
 	if u := ups["digest"]; u.Edited != engine.EditedNo || u.InstalledVersion != "1.0" || u.Version != "2.0" || u.Changes != "Now 2.0" {

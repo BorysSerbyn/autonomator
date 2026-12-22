@@ -65,8 +65,18 @@ func (s *hookStore) hash(a *App, name string) (string, error) {
 }
 
 func (s *hookStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
-	path, warning, err := a.writeHook(ctx, x.(*automationInstallation).Definition, staged, replace)
-	return Defined{Path: path, Warning: warning}, err
+	d := x.(*automationInstallation).Definition
+	path, warning, err := a.writeHook(ctx, d, staged, replace)
+	done := Defined{Path: path, Warning: warning}
+	if err != nil {
+		return done, err
+	}
+	if replace {
+		done.LeftBehind = a.leftBehind(d)
+	} else {
+		done.Text = a.addedText(d.Name(), path)
+	}
+	return done, nil
 }
 
 func (s *hookStore) parse(name, from string, raw []byte) (Installation, error) {
@@ -128,7 +138,7 @@ func (s *hookStore) installFix(name string) said.Text {
 	return said.T(said.CmdFrom(Hooks.Name(), "program", "create", name))
 }
 
-func (a *App) AddedText(name, path string) said.Text {
+func (a *App) addedText(name, path string) said.Text {
 	turnOn := said.Cmd(Hooks.Name(), "trust", name, "--resume")
 	d, err := a.readAutomation(name)
 	switch {

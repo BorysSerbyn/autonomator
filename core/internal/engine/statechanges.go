@@ -70,9 +70,6 @@ func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, err
 		}
 		return v, err
 	}
-	if _, asks := x.(question); !asks {
-		defer a.files.DropAll()
-	}
 	raw, err := a.request(ctx, x, log)
 	if err != nil {
 		return v, err

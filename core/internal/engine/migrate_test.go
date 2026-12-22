@@ -94,7 +94,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	trustFormerly(t, a, map[string]trust.Approval{"photos": was})
 
 	a = a.asIfEarlier(t)
-	d, err := a.FindExternalApp("photos")
+	d, err := a.findExternalApp("photos")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,31 +127,6 @@ func TestRunStatusFactsMoveOutAndTheFileGoes(t *testing.T) {
 		if _, err := os.Stat(a.Layout.in(gone)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s is still there: %v", gone, err)
 		}
-	}
-}
-
-func TestACommandLeavesTheOldStateFilesForTheDaemon(t *testing.T) {
-	a := testApp(t)
-	writeUntrusted(t, a, "open-meet", "")
-	facts := `{"hooks": {"open-meet": {"catchingUp": {"startedAt": "2026-12-01T09:00:00Z"}}}}`
-	if err := os.WriteFile(a.Layout.RunFacts(), []byte(facts), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(a.Layout.Migrated(), []byte(strconv.Itoa(slices.IndexFunc(migrations, func(m migration) bool { return reflect.ValueOf(m).Pointer() == reflect.ValueOf(oneStateFile).Pointer() }))), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Load(a.Layout.Config(), secrets.NewMemory()); err != nil {
-		t.Fatal(err)
-	}
-	if !exists(a.Layout.RunFacts()) {
-		t.Fatal("a command moved run-facts.json")
-	}
-	if ran := ok(a.RunFacts())(t).Ran("open-meet"); ran.CatchingUp != nil {
-		t.Fatalf("a command wrote the daemon's state: %+v", ran)
-	}
-	restarted(a)
-	if exists(a.Layout.RunFacts()) {
-		t.Error("run-facts.json is still there")
 	}
 }
 
@@ -227,7 +202,7 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 	}
 	for _, name := range []string{"standup", "backup", "open-meet"} {
 		x, _ := a.InstalledAutomation(name)
-		if why, err := a.Untrusted(x); !why.IsZero() || err != nil {
+		if why, err := a.Untrusted(x.Store(), x.Name()); !why.IsZero() || err != nil {
 			t.Errorf("%s isn't trusted any more: %s %v", name, why, err)
 		}
 	}
@@ -236,7 +211,7 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 		t.Errorf("its settings: %+v %v", c, err)
 	}
 	backupX, _ := a.InstalledAutomation("backup")
-	if on, _ := a.Enabled(backupX); on {
+	if on, _ := a.enabled(backupX); on {
 		t.Error("the paused program was turned on")
 	}
 	signInsRead(a)
@@ -333,7 +308,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	told(t, a)
-	if why, err := a.Untrusted(x); why.IsZero() || err != nil {
+	if why, err := a.Untrusted(x.Store(), x.Name()); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
 	if err := a.checkRun(x.Definition, false); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
@@ -621,7 +596,7 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 		t.Fatal(err)
 	}
 	a = a.asIfEarlier(t)
-	if found, err := a.FindStream(formerAppEvents); !exists(shipped) || err != nil || a.hearsBuiltIn(found.Name()) {
+	if found, err := a.findStream(formerAppEvents); !exists(shipped) || err != nil || a.hearsBuiltIn(found.Name()) {
 		t.Fatalf("a stream of mine: left %v, %v", exists(shipped), err)
 	}
 }

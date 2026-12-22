@@ -166,10 +166,7 @@ var (
 	promptStore     Store
 )
 
-func (a *App) Reread() {
-	a.files.DropAll()
-	secrets.ReadAgain(a.Plugins.Secrets)
-}
+func (a *App) Reread() { secrets.ReadAgain(a.Plugins.Secrets) }
 
 func (a *App) installed(s Store) ([]Installation, []installation.Broken, error) {
 	all, broken, err := a.load(s)
@@ -240,7 +237,27 @@ func (a *App) find(s Store, name string) (Installation, error) {
 	return nil, s.missing(a, name, have)
 }
 
-func (a *App) Installation(s Store, name string) (Installation, error) { return a.find(s, name) }
+type Defined struct {
+	Path       string    `json:"path"`
+	Warning    said.Text `json:"warning"`
+	Text       said.Text `json:"text"`
+	Enabled    bool      `json:"enabled"`
+	Untrusted  said.Text `json:"untrusted"`
+	LeftBehind []string  `json:"leftBehind,omitempty"`
+	Unheard    []Unheard `json:"unheard,omitempty"`
+	Undeclared bool      `json:"undeclared,omitempty"`
+}
+
+type Unheard struct{ Hook, Why string }
+
+func storeNamed(name string) Store {
+	for _, s := range stores {
+		if s.Name() == name {
+			return s
+		}
+	}
+	return nil
+}
 
 func (a *App) findInstallation(name string) (Installation, error) {
 	for _, s := range stores {
@@ -277,7 +294,7 @@ func (a *App) takenElsewhere(name string, s Store) said.Text {
 	return said.Text{}
 }
 
-func (a *App) NameTaken(name string) said.Text { return a.takenElsewhere(name, nil) }
+func (a *App) nameTaken(name string) said.Text { return a.takenElsewhere(name, nil) }
 
 type Deleted struct {
 	Path string
@@ -303,6 +320,10 @@ type deleted struct {
 
 func (c *deleted) apply(g *graph) (effect, error) {
 	a, s := g.app, storeNamed(c.Store)
+	if !s.Exists(a, c.Name) {
+		_, err := a.find(s, c.Name)
+		return effect{}, err
+	}
 	gone := deletion{store: s, name: c.Name, section: s.section(a, c.Name), installations: named(a, s, c.Name)}
 	for _, f := range forgetters {
 		if f.able == nil {
@@ -361,7 +382,7 @@ var (
 	}}
 )
 
-func (a *App) Enabled(x Installation) (bool, error) {
+func (a *App) enabled(x Installation) (bool, error) {
 	vals, err := a.settingsWith(x.Settings()).Values()
 	if err != nil {
 		return false, err
@@ -372,24 +393,6 @@ func (a *App) Enabled(x Installation) (bool, error) {
 func (a *App) setEnabled(section, name string, defs []settings.Setting, on bool) error {
 	_, err := (settings.Store{Path: a.Layout.Config(), Extra: defs}).Set(settingKey(section, name, "enabled"), fmt.Sprint(on))
 	return err
-}
-
-func (l Layout) settingsStore() (st settings.Store, owners map[string]string, broken []installation.Broken, err error) {
-	st, owners = settings.Store{Path: l.Config()}, map[string]string{}
-	var all []Installation
-	for _, s := range installedStores {
-		found, unread, err := (&App{Layout: l, files: files.New()}).load(s)
-		if err != nil {
-			return st, owners, nil, err
-		}
-		all, broken = append(all, found...), append(broken, unread...)
-	}
-	for _, x := range all {
-		for _, def := range x.Settings() {
-			st.Extra, owners[def.Key] = append(st.Extra, def), x.Section()
-		}
-	}
-	return st, owners, broken, nil
 }
 
 func SecretKey(noun, name, secret string) string { return noun + "/" + name + "/" + secret }

@@ -92,7 +92,7 @@ func newMemoryRmCmd() *cobra.Command {
 		Short: "Forget a memory",
 		Args:  cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			m, err := a.Memories().Remove(args[0])
+			m, err := a.RemoveMemory(args[0])
 			if err != nil {
 				return err
 			}
@@ -108,7 +108,7 @@ func newMemoryEditCmd() *cobra.Command {
 		Short: "Change a memory's text",
 		Args:  cobra.ExactArgs(2),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			m, err := a.Memories().Edit(args[0], args[1])
+			m, err := a.EditMemory(args[0], args[1])
 			if err != nil {
 				return err
 			}
@@ -150,7 +150,7 @@ func newMemoryCompactCmd() *cobra.Command {
 					return errors.New("not saved")
 				}
 			}
-			if err := a.Memories().Replace(hook, out.After); err != nil {
+			if err := a.ReplaceMemories(hook, out.After); err != nil {
 				return err
 			}
 			out.Applied = true

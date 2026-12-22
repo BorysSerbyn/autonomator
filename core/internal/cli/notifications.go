@@ -51,7 +51,11 @@ func newNotificationsListCmd() *cobra.Command {
 			if limit < 0 {
 				return errors.New("--limit can't be negative")
 			}
-			list, err := a.ListNotifications(scope.sources(a), filter, limit)
+			sources, err := scope.sources(a)
+			if err != nil {
+				return err
+			}
+			list, err := a.ListNotifications(sources, filter, limit)
 			if err != nil {
 				return err
 			}
@@ -177,7 +181,11 @@ func newNotificationsAckCmd() *cobra.Command {
 
 func acknowledge(cmd *cobra.Command, a *engine.App, ids []string, all bool) ([]notifications.Notification, error) {
 	if all {
-		waiting, err := a.ListNotifications(a.RemoteNames(), notifications.Filter{Waiting: true}, 0)
+		remotes, err := a.RemoteNames()
+		if err != nil {
+			return nil, err
+		}
+		waiting, err := a.ListNotifications(remotes, notifications.Filter{Waiting: true}, 0)
 		if err != nil {
 			return nil, err
 		}

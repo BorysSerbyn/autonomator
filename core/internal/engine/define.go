@@ -13,11 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-type Defined struct {
-	Path    string    `json:"path"`
-	Warning said.Text `json:"warning"`
-}
-
 type defineAct struct {
 	Store, Name string
 	From        string
@@ -73,21 +68,20 @@ func (a *App) defineHere(ctx context.Context, x defineAct) (Defined, error) {
 	if err != nil {
 		return Defined{}, err
 	}
-	return s.define(ctx, a, parsed, x.Staged, x.Replace)
+	d, err := s.define(ctx, a, parsed, x.Staged, x.Replace)
+	if err != nil {
+		return d, err
+	}
+	if o, now, err := a.graph.installationIn(s, x.Name); err == nil {
+		d.Enabled, _ = a.enabled(now)
+		d.Untrusted, _ = o.installed().review().untrusted()
+	}
+	return d, nil
 }
 
 func stagedFor(dir, name, path string) bool {
 	rel, err := filepath.Rel(dir, path)
 	return err == nil && filepath.IsLocal(rel) && strings.HasPrefix(filepath.Base(path), "."+name+"-")
-}
-
-func storeNamed(name string) Store {
-	for _, s := range stores {
-		if s.Name() == name {
-			return s
-		}
-	}
-	return nil
 }
 
 func (a *App) written(x Installation, staged string, replace, off bool) (string, error) {
@@ -168,7 +162,7 @@ func (in *Installed) setUp(a *App, c *defined) error {
 
 func (in *Installed) unchangedSince(a *App, was string) error {
 	if was == "" {
-		if why := a.NameTaken(in.name); !why.IsZero() {
+		if why := a.nameTaken(in.name); !why.IsZero() {
 			return &said.Error{Text: why}
 		}
 		return nil
