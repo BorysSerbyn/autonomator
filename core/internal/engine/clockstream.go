@@ -4,13 +4,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-type clockStream struct{ state atomic.Pointer[clock.State] }
+type clockStream struct {
+	state atomic.Pointer[clock.State]
+	woke  atomic.Pointer[time.Time]
+}
 
 func (g *graph) clock() *clockStream {
 	n, _ := known(g, &clockStream{})
@@ -40,17 +42,4 @@ func (n *clockStream) passedOver(name string, s occurrence.Schedule, now time.Ti
 	}
 	next, err := s.Next(name, *ticked)
 	return next.At(), err == nil && now.Sub(next.At()) > schedulerGrace
-}
-
-func (n *clockStream) saved() any {
-	if st := n.ticked(); st != (clock.State{}) {
-		return st
-	}
-	return nil
-}
-
-func (n *clockStream) restore(s atomicfile.States, key string) error {
-	st, err := atomicfile.Load[clock.State](s, key)
-	n.state.Store(&st)
-	return err
 }

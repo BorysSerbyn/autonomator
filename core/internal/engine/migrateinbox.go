@@ -61,12 +61,12 @@ func moveToTheTool(g *graph, ns []formerNotification) error {
 	}
 	var errs []error
 	for _, n := range ns {
-		if slices.ContainsFunc(had, func(h notifications.Notification) bool {
+		if slices.ContainsFunc(had, func(h sentNotice) bool {
 			return h.At.Equal(n.At) && h.Source == n.Source && h.Hook == n.Hook && h.Title == n.Title && h.Body == n.Body
 		}) {
 			continue
 		}
-		if err := sent.Refile(n.Notification); err != nil {
+		if err := sent.Refile(sentNotice{Notification: n.Notification}); err != nil {
 			errs = append(errs, err)
 			continue
 		}

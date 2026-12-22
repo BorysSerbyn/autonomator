@@ -107,12 +107,9 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	}
 	states := ok(atomicfile.ReadStates(a.Layout.State()))(t)
 	for key := range states {
-		if key != "stream:the clock" && slices.ContainsFunc(stores, func(s Store) bool { return strings.HasPrefix(key, s.key("")) }) {
+		if slices.ContainsFunc(stores, func(s Store) bool { return strings.HasPrefix(key, s.key("")) }) {
 			t.Errorf("state.json still has %s", key)
 		}
-	}
-	if states["stream:the clock"] == nil {
-		t.Error("the clock's own entry left state.json")
 	}
 	if cfg := string(ok(os.ReadFile(a.Layout.Config()))(t)); strings.Contains(cfg, "enabled") || !strings.Contains(cfg, "# mine") || strings.Contains(cfg, "backup") {
 		t.Errorf("the config file: %s", cfg)

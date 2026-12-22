@@ -216,9 +216,10 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	rv := s.reviewOf(def)
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
 	v.Problems = reasonsWithUntrusted(statustree.Reaching(s), untrusted)
+	failing := false
 	if st := s.read.Load(); st != nil {
 		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
-		if !st.Failing().IsZero() && v.Held == "" {
+		if failing = !st.Failing().IsZero() && v.Held == ""; failing {
 			v.FailedAt = st.ErrorAt
 		}
 	}
@@ -229,7 +230,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "", s.name)
 	}
-	if v.FailedAt != nil {
+	if failing {
 		v.Actions.add("dismiss", Streams.Name(), s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), s.name)
@@ -329,7 +330,10 @@ type savedStream struct {
 }
 
 func (s *Stream) saved() any {
-	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load(), Read: s.read.Load()}
+	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load()}
+	if st := s.read.Load(); st != nil {
+		v.Read = st.AcrossARestart()
+	}
 	if v.empty() && v.Paused == nil && v.Read == nil {
 		return nil
 	}

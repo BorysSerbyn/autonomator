@@ -213,6 +213,26 @@ func (a *Archive[E]) Newest(passes func(E) bool) (E, bool) {
 	return none, false
 }
 
+func (a *Archive[E]) NewestSince(at time.Time, passes func(E) bool) (E, bool, error) {
+	if e, ok := a.Newest(passes); ok {
+		return e, true, nil
+	}
+	filed, err := a.Listed()
+	errs := []error{err}
+	for _, f := range slices.Backward(filed) {
+		if f.At.Before(at.Truncate(time.Second)) {
+			break
+		}
+		e, err := a.Get(f.ID)
+		if err == nil && passes(e) {
+			return e, true, errors.Join(errs...)
+		}
+		errs = append(errs, err)
+	}
+	var none E
+	return none, false, errors.Join(errs...)
+}
+
 func (a *Archive[E]) Get(id string) (E, error) {
 	if a.dir != "" {
 		return a.read(id)

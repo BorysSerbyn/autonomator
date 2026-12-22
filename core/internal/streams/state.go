@@ -11,12 +11,19 @@ import (
 
 type StreamState struct {
 	Cursor      string     `json:"cursor,omitempty"`
-	LastPollAt  *time.Time `json:"lastPollAt,omitempty"`
-	StartedAt   *time.Time `json:"startedAt,omitempty"`
 	LastEventAt *time.Time `json:"lastEventAt,omitempty"`
 	Error       string     `json:"error,omitempty"`
 	ErrorSays   said.Text  `json:"errorSays,omitzero"`
-	ErrorAt     *time.Time `json:"errorAt,omitempty"`
+	LastPollAt  *time.Time `json:"-"`
+	StartedAt   *time.Time `json:"-"`
+	ErrorAt     *time.Time `json:"-"`
+}
+
+func (s StreamState) AcrossARestart() *StreamState {
+	if s.Cursor == "" && s.LastEventAt == nil && s.Failing().IsZero() {
+		return nil
+	}
+	return &s
 }
 
 type Read struct {

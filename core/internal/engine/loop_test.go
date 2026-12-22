@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -103,7 +104,7 @@ func TestAComponentsRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T
 func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	g := loaded(testApp(t))
 	probed(g)
-	n := Notification{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, Problem: "probe"}
+	n := Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, About: "probe", Red: true}}
 	if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{n}}); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +173,4 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	}
 }
 
-func toldRed(g *graph) []string {
-	n, _ := known(g, &statusNotifier{})
-	return n.toldRed()
-}
+func toldRed(g *graph) []string { return g.notifyTool().toldRed() }

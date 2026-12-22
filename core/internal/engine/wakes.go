@@ -37,12 +37,12 @@ func readWakes(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
 type wokeUp struct{ At time.Time }
 
 func (c *wokeUp) apply(g *graph) (effect, error) {
-	g.changeStreamRead(watchingForWakes, func(s *streams.StreamState) { s.LastEventAt = &c.At })
-	return changed(g.streamNode(watchingForWakes)), nil
+	g.clock().woke.Store(&c.At)
+	return changed(g.clock()), nil
 }
 
 func (a *App) untilSettled(ctx context.Context, name string) bool {
-	woke := a.graph.streamRead(watchingForWakes).LastEventAt
+	woke := a.graph.clock().woke.Load()
 	if woke == nil {
 		return true
 	}

@@ -51,7 +51,11 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) {
 	for _, o := range g.hookOwners() {
 		for _, h := range o.ownHooks() {
 			if t := h.Trigger(); t.schedule() != "" {
-				clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: t.occurrences(deliveryTo(o)), On: true, Parallel: true})
+				c := clock.Hook{Name: h.Name, Trigger: t.occurrences(deliveryTo(o)), On: true, Parallel: true}
+				if _, readAtStart := o.(*Sensor); readAtStart {
+					c.Resumes = ps.now
+				}
+				clocked = append(clocked, c)
 			}
 		}
 	}

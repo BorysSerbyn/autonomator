@@ -22,11 +22,30 @@ const failureNotificationsSetting = "runs.failure-notifications"
 type notifyTool struct {
 	met
 	links
-	sent    atomic.Pointer[archive.Archive[notifications.Notification]]
+	sent    atomic.Pointer[archive.Archive[sentNotice]]
 	unfiled atomic.Pointer[string]
 }
 
-var sentKept = archive.Keep[notifications.Notification]{Within: streams.SeenFor, While: func(n notifications.Notification) bool { return n.Acknowledge || n.DeliveredAt == nil }}
+type sentNotice struct {
+	notifications.Notification
+	About    string `json:"about,omitempty"`
+	StillRed bool   `json:"stillRed,omitempty"`
+}
+
+func (n sentNotice) FiledAs(id string) sentNotice {
+	n.Notification = n.Notification.FiledAs(id)
+	return n
+}
+
+func bare(sent []sentNotice) []notifications.Notification {
+	out := make([]notifications.Notification, len(sent))
+	for i, n := range sent {
+		out[i] = n.Notification
+	}
+	return out
+}
+
+var sentKept = archive.Keep[sentNotice]{Within: streams.SeenFor, While: func(n sentNotice) bool { return n.Acknowledge || n.DeliveredAt == nil || n.StillRed }}
 
 func (n *notifyTool) define(g *graph) {
 	if n.sent.Load() == nil {
@@ -39,11 +58,38 @@ func (n *notifyTool) define(g *graph) {
 	n.link([]edge{{to: g.permission(notificationsPermission)}})
 }
 
-func (n *notifyTool) notices() *archive.Archive[notifications.Notification] {
+func (n *notifyTool) notices() *archive.Archive[sentNotice] {
 	if sent := n.sent.Load(); sent != nil {
 		return sent
 	}
 	return archive.InMemory(sentKept)
+}
+
+func (n *notifyTool) toldRed() []string {
+	var keys []string
+	for _, s := range n.notices().Kept() {
+		if s.StillRed {
+			keys = append(keys, s.About)
+		}
+	}
+	return keys
+}
+
+func (n *notifyTool) notRedAnymore(keys ...string) error {
+	var errs []error
+	for _, s := range n.notices().Kept() {
+		if s.StillRed && slices.Contains(keys, s.About) {
+			s.StillRed = false
+			errs = append(errs, n.notices().Change(s))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (n *notifyTool) dropped(keys []string) {
+	if err := n.notRedAnymore(keys...); err != nil {
+		logf("what was last told of what's gone can't be saved: %v", err)
+	}
 }
 
 func (*notifyTool) Name() string                    { return NotifyTool }
@@ -89,11 +135,11 @@ func (g *graph) waiting() map[string]bool {
 	return out
 }
 
-func (g *graph) standing(ns []notifications.Notification) *notifications.File {
+func (g *graph) standing(ns ...sentNotice) *notifications.File {
 	waiting := g.waiting()
 	f := &notifications.File{Notifications: make([]notifications.Standing, len(ns))}
 	for i, n := range ns {
-		f.Notifications[i] = notifications.Standing{Notification: n, Waiting: waiting[n.ID]}
+		f.Notifications[i] = notifications.Standing{Notification: n.Notification, Waiting: waiting[n.ID]}
 	}
 	return f
 }
@@ -113,12 +159,12 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 		return nil, fmt.Errorf("no remote %q", q.Remote)
 	case q.ID != "":
 		n, err := sent.Get(q.ID)
-		return g.standing([]notifications.Notification{n}), err
+		return g.standing(n), err
 	case q.All:
 		all, err := sent.From(time.Time{})
-		return g.standing(all), err
+		return g.standing(all...), err
 	}
-	return g.standing(sent.Kept()), nil
+	return g.standing(sent.Kept()...), nil
 }
 
 func (a *App) notesOf(remote string, all bool) (*notifications.File, error) {
@@ -138,12 +184,13 @@ func (a *App) notification(id string) (notifications.Standing, error) {
 func (n Notification) apply(g *graph) (effect, error) { return n.notified().apply(g) }
 
 func (n Notification) notified() *notified {
-	return &notified{Notification: notifications.New(n.Notification, time.Now()), Problem: n.Problem, Recovered: n.Recovered}
+	return &notified{Notification: notifications.New(n.Notification, time.Now()), About: n.About, Red: n.Red}
 }
 
 type notified struct {
-	Notification       notifications.Notification
-	Problem, Recovered string
+	Notification notifications.Notification
+	About        string
+	Red          bool
 }
 
 func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
@@ -160,7 +207,7 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 
 func (c *notified) apply(g *graph) (effect, error) {
 	tool := g.notifyTool()
-	if err := notifications.Admits(tool.notices().Kept(), c.Notification); err != nil {
+	if err := notifications.Admits(bare(tool.notices().Kept()), c.Notification); err != nil {
 		return effect{}, err
 	}
 	asker, err := c.asker(g)
@@ -172,25 +219,18 @@ func (c *notified) apply(g *graph) (effect, error) {
 			return effect{}, err
 		}
 	}
-	filed, err := tool.notices().Append(c.Notification)
-	c.Notification = filed
+	filed, err := tool.notices().Append(sentNotice{c.Notification, c.About, c.Red})
+	c.Notification = filed.Notification
+	if c.About != "" && !c.Red {
+		err = errors.Join(err, tool.notRedAnymore(c.About))
+	}
 	tool.filed(err)
 	nodes := []statustree.Node{tool}
 	if asker != nil {
 		asker.waitingNotices().add(filed.ID)
 		nodes = append(nodes, asker)
 	}
-	for _, n := range allKept[keepsWhatItTold](g) {
-		if n.tells(c.Problem, c.Recovered) {
-			nodes = append(nodes, n)
-		}
-	}
 	return changed(nodes...), nil
-}
-
-type keepsWhatItTold interface {
-	statustree.Node
-	tells(red, recovered string) bool
 }
 
 func (g *graph) acknowledge(ids []string, all bool) ([]notifications.Notification, error) {
@@ -230,7 +270,7 @@ func (c *acknowledged) apply(g *graph) (effect, error) {
 			n, err := sent.Get(id)
 			errs = append(errs, err)
 			if err == nil {
-				c.done = append(c.done, n)
+				c.done = append(c.done, n.Notification)
 			}
 		}
 	}
@@ -264,11 +304,16 @@ func (c *delivered) apply(g *graph) (effect, error) {
 }
 
 func (g *graph) agedNotices(retention time.Duration, now time.Time) ([]string, error) {
-	waiting := g.waiting()
+	stands := g.waiting()
+	for _, n := range g.notifyTool().notices().Kept() {
+		if n.StillRed && g.has(n.About) {
+			stands[n.ID] = true
+		}
+	}
 	listed, err := g.notifyTool().notices().Listed()
 	var old []string
 	for _, f := range listed {
-		if now.Sub(f.At) > retention && !waiting[f.ID] {
+		if now.Sub(f.At) > retention && !stands[f.ID] {
 			old = append(old, f.ID)
 		}
 	}

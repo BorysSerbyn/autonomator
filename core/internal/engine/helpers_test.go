@@ -107,6 +107,9 @@ func jobsOf(t testing.TB, a *App) []job {
 	p := daemonPass(t, a)
 	var out []job
 	for _, h := range p.clocked {
+		if h.Blocked {
+			continue
+		}
 		out = append(out, job{Name: h.Name, Schedule: string(h.Trigger.Schedule), Enabled: h.On, Parallel: h.Parallel})
 	}
 	return out

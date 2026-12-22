@@ -107,10 +107,15 @@ func (c *spendDropped) apply(g *graph) (effect, error) {
 type runsDropped struct{ Drops map[string][]string }
 
 func (c *runsDropped) apply(g *graph) (effect, error) {
+	did := changed()
 	var errs []error
 	for hook, ids := range c.Drops {
 		runs, err := g.app.runsOf(hook)
 		errs = append(errs, err, runs.Drop(ids...))
+		at, ticked := g.clock().ticked().UpTo(hook)
+		if n := g.automation(hook); n != nil && ticked && n.listenedUpTo(at) {
+			did.nodes = append(did.nodes, n)
+		}
 	}
-	return changed(), errors.Join(errs...)
+	return did, errors.Join(errs...)
 }

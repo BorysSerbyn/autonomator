@@ -606,8 +606,8 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	if m := a.graph.marks(a.graph.hook("sheet")); exists(file) || m.Heard == nil || !m.Heard.Equal(ticked) {
 		t.Fatalf("file left %v, marks %+v", exists(file), m)
 	}
-	if st := a.graph.clock().ticked(); st.Ticked == nil || !st.Ticked.Equal(ticked) {
-		t.Fatalf("the clock: %+v", st)
+	if l := a.graph.marks(a.graph.hook("sheet")).Listening; l == nil || !l.Since.Equal(ticked) {
+		t.Fatalf("it listens from %+v, want the last tick", l)
 	}
 	var missed []string
 	for e := range (occurrence.Listening{Schedule: "0 9 * * *", Since: since}).Replay("sheet", ticked) {

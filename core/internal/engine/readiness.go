@@ -23,6 +23,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -62,9 +63,11 @@ func (rd readiness) given() (on, ok bool) {
 	if rd.node.gone() {
 		return false, false
 	}
-	on = rd.node.enabled()
-	stalled := rd.Config.Schedule != "" && on && len(rd.blocked) > 0
-	return on && rd.runs(), !rd.broken() && !stalled
+	return rd.node.enabled() && rd.runs(), !rd.broken() && !rd.stalled()
+}
+
+func (rd readiness) stalled() bool {
+	return rd.Config.Schedule != "" && rd.node.enabled() && len(rd.blocked) > 0
 }
 
 func (g *graph) assess(name string) (readiness, error) {
@@ -365,8 +368,8 @@ type savedAutomation struct {
 
 func (n *automation) saved() any {
 	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids()}
-	if m := n.heard.Load(); m != nil && *m != (clock.Marks{}) {
-		v.Heard = m
+	if m := n.marked(); m != (clock.Marks{}) {
+		v.Heard = &m
 	}
 	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Heard == nil && len(v.Waiting) == 0 {
 		return nil
@@ -570,17 +573,31 @@ func (g *graph) automationNamed(name string) (*automation, error) {
 
 func (g *graph) marks(h *Hook) clock.Marks {
 	if x := g.automation(h.Name); x != nil && x.hook == h {
-		if m := x.heard.Load(); m != nil {
-			return *m
-		}
+		return x.marked()
 	}
 	return clock.Marks{}
 }
 
-func (g *graph) mark(name string, m clock.Marks) {
-	if x := g.automation(name); x != nil {
-		x.heard.Store(&m)
+func (n *automation) marked() clock.Marks {
+	if m := n.heard.Load(); m != nil {
+		return *m
 	}
+	return clock.Marks{}
+}
+
+func (n *automation) listenedUpTo(at time.Time) bool {
+	m := n.marked()
+	if m.Listening == nil {
+		return false
+	}
+	m.Listening = &occurrence.Listening{Schedule: m.Listening.Schedule, Since: at}
+	return n.mark(m)
+}
+
+func (n *automation) mark(m clock.Marks) (moved bool) {
+	moved = m != n.marked()
+	n.heard.Store(&m)
+	return moved
 }
 
 func (n *automation) standsAlone() (RunConfig, bool) {

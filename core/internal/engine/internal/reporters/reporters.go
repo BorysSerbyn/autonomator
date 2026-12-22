@@ -11,7 +11,8 @@ import (
 
 type Notice struct {
 	notifications.Notification
-	Problem, Recovered string
+	About string
+	Red   bool
 }
 
 func Told(heard *runstatus.Snapshot, toldRed []string) []Notice {
@@ -77,7 +78,7 @@ func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Snapsho
 	if e := heard.Row(n.Name); n.Target.Run != "" && !n.Target.Gaps && e.LastRun != nil && e.LastRun.Reason != "" {
 		body = e.LastRun.Reason
 	}
-	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: n.Target}, Problem: n.Key}
+	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: n.Target}, About: n.Key, Red: true}
 }
 
 func recovered(n runstatus.Node, heard *runstatus.Snapshot) Notice {
@@ -85,7 +86,7 @@ func recovered(n runstatus.Node, heard *runstatus.Snapshot) Notice {
 	if e := heard.Row(n.Name); e.LastRun != nil {
 		target = runstatus.Target{Hook: e.Name, Section: e.Section, Run: e.LastRun.ID}.Aimed("")
 	}
-	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.Name + " recovered", Target: target}, Recovered: n.Key}
+	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.Name + " recovered", Target: target}, About: n.Key}
 }
 
 func changeLine(old, is runstatus.Node, known bool) string {

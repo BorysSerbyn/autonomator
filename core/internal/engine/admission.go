@@ -7,8 +7,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -172,13 +170,6 @@ func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (his
 		err = errors.Join(err, n.gapRan(filed.Run))
 	}
 	return filed, g.filed(n.name, err)
-}
-
-func automationKept(g *graph, name string) []statustree.Node {
-	if n := g.automation(name); n != nil {
-		return []statustree.Node{n}
-	}
-	return nil
 }
 
 func (n *automation) missed(def *automationDefinition, d dispatch.Due, late time.Duration) {

@@ -7,13 +7,17 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-const watchingTheStatus = "watch the status"
+const (
+	watchingTheStatus        = "watch the status"
+	notifyingOfStatusChanges = "notify of status changes"
+)
 
 var theStatus = wake{Trigger{Stream: watchingTheStatus}, In{Status: true}}
 
@@ -21,6 +25,14 @@ func (g *graph) reporting(statuses streams.Lines) *graph {
 	g.ownRuns = append(g.ownRuns, ownStream(watchingTheStatus, statuses))
 	return g
 }
+
+type statusNotifier struct {
+	*Reporter
+	links
+}
+
+func (*statusNotifier) Key() string                { return reporterKey + notifyingOfStatusChanges }
+func (r *statusNotifier) Below() []statustree.Node { return r.links.Below() }
 
 func (g *graph) holdReporters() {
 	heard := &statusHeard{}
@@ -34,9 +46,9 @@ func (g *graph) holdReporters() {
 	notifier := &statusNotifier{}
 	notifier.Reporter = heard.reporter(notifyingOfStatusChanges, func(c statusChange) []Notification {
 		var out []Notification
-		for _, n := range reporters.Told(c.Is, notifier.toldRed()) {
-			if n.Problem == "" || g.app.failureNotifications() {
-				out = append(out, Notification{Notification: n.Notification, Problem: n.Problem, Recovered: n.Recovered})
+		for _, n := range reporters.Told(c.Is, g.notifyTool().toldRed()) {
+			if !n.Red || g.app.failureNotifications() {
+				out = append(out, Notification{Notice: n})
 			}
 		}
 		return out
@@ -54,7 +66,7 @@ func (g *graph) holdReporters() {
 		r := heard.reporter(name, func(c statusChange) []Notification {
 			var out []Notification
 			for _, n := range tell(c.Was, c.Is) {
-				out = append(out, Notification{Notification: n})
+				out = append(out, Notification{Notice: reporters.Notice{Notification: n}})
 			}
 			return out
 		})

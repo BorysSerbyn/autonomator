@@ -9,7 +9,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type job struct {
@@ -33,8 +32,8 @@ func (j job) hook() Hook {
 type harness struct {
 	st       State
 	marks    map[string]Marks
+	resumes  time.Time
 	mu       sync.Mutex
-	newest   map[string]runstatus.Run
 	notRun   func(hook string, at []time.Time)
 	d        *dispatch.Dispatcher
 	run      func(ctx context.Context, name string, o occurrence.Actual, queuedAt *time.Time)
@@ -46,21 +45,14 @@ type harness struct {
 }
 
 func newHarness(t *testing.T, now string) *harness {
-	h := &harness{now: at(t, now), marks: map[string]Marks{}, newest: map[string]runstatus.Run{}}
+	h := &harness{now: at(t, now), resumes: at(t, now), marks: map[string]Marks{}}
 	h.run = func(_ context.Context, name string, o occurrence.Actual, _ *time.Time) {
 		h.events = append(h.events, "run "+name+" "+o.At().Format("Mon 15:04"))
 		h.now = h.now.Add(h.runTakes)
 	}
 	h.d = &dispatch.Dispatcher{
 		Run: func(ctx context.Context, d dispatch.Due) error {
-			h.mu.Lock()
-			run := runstatus.Run{StartedAt: h.now, For: new(d.Occurrence.At())}
-			h.mu.Unlock()
 			h.run(ctx, d.Hook(), d.Occurrence, d.QueuedAt)
-			h.mu.Lock()
-			run.FinishedAt = new(h.now)
-			h.newest[d.Hook()] = run
-			h.mu.Unlock()
 			return nil
 		},
 		Missed: func(d dispatch.Due, _ time.Duration) {
@@ -94,20 +86,12 @@ func (h *harness) Tick() error {
 func (h *harness) ticking(hooks []Hook) {
 	h.mu.Lock()
 	for i := range hooks {
-		hooks[i].Marks, hooks[i].Busy = h.marks[hooks[i].Name], h.d.Busy(hooks[i].Name)
-		if run, ok := h.newest[hooks[i].Name]; ok {
-			hooks[i].Newest = &run
-		}
+		hooks[i].Marks, hooks[i].Busy, hooks[i].Resumes = h.marks[hooks[i].Name], h.d.Busy(hooks[i].Name), h.resumes
 	}
 	h.mu.Unlock()
 	t := Ticked(h.st, hooks, h.now)
 	h.st = t.State
-	for name, m := range h.marks {
-		h.marks[name] = m.Unexpected()
-	}
-	for name, m := range t.Marks {
-		h.marks[name] = m
-	}
+	h.marks = t.Marks
 	for _, hook := range hooks {
 		if at := t.NotRun[hook.Name]; len(at) > 0 && h.notRun != nil {
 			h.notRun(hook.Name, at)
@@ -184,19 +168,57 @@ func TestSoonestStaleFirstAndRecheck(t *testing.T) {
 	}
 }
 
-func TestFirstStartAndLongOutage(t *testing.T) {
-	h := newHarness(t, "2026-11-18 09:22")
+func TestAStartTakesUpFromWhereEachHookResumes(t *testing.T) {
+	for resumes, want := range map[string]string{
+		"2026-11-18 09:22": "",
+		"2026-11-18 09:19": "run standup Wed 09:20",
+	} {
+		h := newHarness(t, resumes)
+		h.jobs = []job{standup}
+		if got := h.tick(t, "2026-11-18 09:22"); got != want {
+			t.Fatalf("resuming at %s: %q", resumes, got)
+		}
+		if got := h.tick(t, "2026-11-23 09:25"); got != "run standup Mon 09:20" {
+			t.Fatalf("asleep for days: %q", got)
+		}
+	}
+}
+
+func TestATimeThatComesWhileItsBusyIsntPassedOver(t *testing.T) {
+	h := newHarness(t, "2026-11-18 08:55")
 	h.jobs = []job{standup}
+	h.tick(t, "2026-11-18 08:55")
+	started, release := make(chan struct{}), make(chan struct{})
+	run := h.run
+	h.run = func(context.Context, string, occurrence.Actual, *time.Time) { close(started); <-release }
+	h.d.Submit(context.Background(), dispatch.Due{Occurrence: occurrence.At("standup", occurrence.CatchUp, h.now), Staleness: dispatch.NeverStale})
+	<-started
+	h.setNow(at(t, "2026-11-18 09:21"))
+	_ = h.Tick()
+	h.run = run
+	close(release)
+	h.d.Wait()
 	if got := h.tick(t, "2026-11-18 09:22"); got != "run standup Wed 09:20" {
-		t.Fatalf("first start in window: %q", got)
+		t.Fatalf("once it's free: %q", got)
 	}
-	h = newHarness(t, "2026-11-18 11:00")
-	h.jobs = []job{standup}
-	if got := h.tick(t, "2026-11-18 11:00"); got != "" {
-		t.Fatalf("first start late: %q", got)
+}
+
+func TestATimePassedOverWhileBlockedIsntMissedAfterARestart(t *testing.T) {
+	blocked := Hook{Name: "standup", On: true, Blocked: true, Trigger: occurrence.Trigger{Schedule: standup.Schedule}}
+	listening := func(now string, st State) (State, *occurrence.Listening) {
+		tick := Ticked(st, []Hook{blocked}, at(t, now))
+		if len(tick.Due) > 0 || len(tick.Missed) > 0 {
+			t.Fatalf("a blocked one came due: %+v", tick)
+		}
+		blocked.Marks = tick.Marks[blocked.Name]
+		return tick.State, blocked.Marks.Listening
 	}
-	if got := h.tick(t, "2026-11-23 09:25"); got != "run standup Mon 09:20" {
-		t.Fatalf("after outage: %q", got)
+	blocked.Resumes = at(t, "2026-11-18 09:00")
+	st, first := listening("2026-11-18 09:00", State{})
+	st, idle := listening("2026-11-18 09:10", st)
+	_, passed := listening("2026-11-18 09:21", st)
+	if idle != first || !passed.Since.Equal(at(t, "2026-11-18 09:21")) {
+		t.Fatalf("it listens from %+v, %+v with nothing due, then %+v", first, idle, passed)
 	}
 }
 
@@ -271,7 +293,7 @@ func TestARestartMidRunDoesntRunItAgain(t *testing.T) {
 	var again []string
 	h.run = func(context.Context, string, occurrence.Actual, *time.Time) {
 		restarted := newHarness(t, "2026-11-18 09:20")
-		restarted.st, restarted.marks, restarted.jobs = h.st, h.marks, h.jobs
+		restarted.marks, restarted.jobs = h.marks, h.jobs
 		if err := restarted.Tick(); err != nil {
 			again = append(again, err.Error())
 		}
@@ -361,7 +383,7 @@ func TestAWindowThatClosesUnheardIsMissedOnce(t *testing.T) {
 }
 
 func TestEveryLandsOnFixedSlots(t *testing.T) {
-	h := newHarness(t, "2026-11-18 09:00")
+	h := newHarness(t, "2026-11-18 08:59")
 	h.jobs = []job{{Name: "check", Schedule: "@every 2m", Staleness: 2 * time.Minute, Enabled: true}}
 	var runs []string
 	for h.now = at(t, "2026-11-18 09:00").Add(10 * time.Second); h.now.Before(at(t, "2026-11-18 09:10")); h.now = h.now.Add(TickInterval) {
