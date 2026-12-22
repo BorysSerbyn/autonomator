@@ -41,6 +41,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **`status --watch` and `automations list --watch`** print a JSON line each time what they show changes. A status says until when it's valid (`validUntil`), so a daemon that hangs shows as red
 - **The daemon makes the changes** to automations, streams, apps, plugins, remotes, templates and settings: with it down, a command that changes one says so and changes nothing
 - **Commands find what a terminal finds**: the daemon and what a frontend starts use my login shell's `PATH`
+- **Commands' former names still work** (`routines`, `hooks`, `watchers`, `doctor`), so what I scripted goes on working
 - **`autono guide`** holds every field of the files I write, generated from the code, with examples that tests run
 
 ## Settings
@@ -97,7 +98,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **In `config.yaml`**: `mcpServers.<name>`, a local `command` or a remote `url`, with what it needs to sign in; and `accounts.<name>.of`, another account of one
 - **Secrets are only named there**, as `{secret-key}`; the values are in the secrets store
 - **A tool that doesn't declare `readOnlyHint` is a write**. A plugin added from a folder must annotate every tool; for another server it's a warning
-- **Tried before it's added**: it must answer within 90 seconds and offer tools with valid schemas
+- **Tried before it's added**: it must offer tools with valid schemas. There, and in a run, one that doesn't answer within 90 seconds has failed
 - **A plugin folder** has a `plugin.yaml`, and neither its command nor a link in it may point outside it
 
 ## Templates
@@ -134,7 +135,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 
 ## Notifications
 - **`notify_me(title, body?, url?, urgent?, acknowledge?)`** is the tool, given to a prompt that lists it; programs use `PA_NOTIFY`. At most 20 a run, either way
-- **Frontends deliver them**: they list those pending, show them, and mark them delivered. Where notifications aren't allowed yet, they stay pending
+- **Frontends deliver them**: they list those pending, show them, and mark them delivered. Where notifications aren't allowed yet, they stay pending, and one already acknowledged is never shown
 - **An ID is for good**: a notification keeps the ID it was made with, through every update
 
 ## The daemon

@@ -45,8 +45,8 @@ Each left out keeps the default.
 ## Hooks
 - **What it hears**: one stream, and one of the event types that stream declares, or all of them. It's said in words everywhere: "When End key pressed (from nav-keys)"
 - **What its action gets**: a prompt gets the event, or every event that waited when it takes them in batches, marked as outside data; a program gets it as JSON on stdin
-- **An event is acted on once**, even when its stream prints it again or the app restarts. One older than the hook's staleness is dropped
-- **Floods and loops**: a hook starts at most its rate of runs an hour and drops events past it. One due more than three times its rate is paused, stays red, and says why, until I resume or pause it
+- **An event is acted on once**, even when its stream prints it again or the app restarts. One already older than the hook's staleness when it comes is dropped; one taken on and never run is recorded as missed
+- **Floods and loops**: a hook starts at most its rate of runs an hour, and events past it are recorded as missed. One due more than three times its rate is paused, stays red, and says why, until I resume or pause it
 - **Expecting events**: a hook can say when its events should come and how long to wait. If none came, it gets a `missed` event, once, so silence can turn it red. A time that passed while the computer slept or the daemon was down gets its wait again
 
 ## Streams
@@ -75,11 +75,11 @@ Each left out keeps the default.
 ## Apps
 Software outside the app that an automation or a stream depends on.
 - **Installed and trusted once each**: a file naming three scripts, which say whether it's running, open it and quit it. They run only once I trust them. One that something needs, or holds closed, can't be deleted. An app that a build ships a template for is installed from it, already trusted, when something first needs it
-- **Kept open**: the daemon opens a needed app that isn't running, and tries again every five minutes if it doesn't open (`apps.keep-open` turns this off). A run opens what it needs first, and fails, saying why, when it can't. A closed app is never a problem by itself
+- **Kept open**: the daemon opens a needed app that isn't running, and tries again every five minutes if it doesn't open, which is a problem until it does (`apps.keep-open` turns this off). A run opens what it needs first, and fails, saying why, when it can't. An app that's merely closed isn't a problem
 - **Held closed**: a program can have an app quit while it runs, for work the app mustn't be open for. The app opens again after the last such run, if it was running before the first, and even if a run died. If it doesn't quit, the run fails and nothing is forced. If it can't be opened again, that's a problem until it can. A run that needs it waits, and a stream that needs it stops without turning red
 
 ## Permissions
-- **Known before the first run**: what runs code (a plugin, a program, a stream) declares the OS permissions it needs. A prompt needs its plugins', and notifications if it uses `notify_me`
+- **Known before the first run**: what runs code (a plugin, a program, a stream) declares the OS permissions it needs. A prompt needs its plugins', and notifications if it uses `notify_me`. The app needs notifications itself, while its own are on
 - **Checked by the daemon, as the app**, when it starts and every minute. One that isn't granted is a problem at once, on what needs it, which doesn't run. One that can't be checked is never taken for missing
 - **Asking for one** has the OS show its prompt naming the app; when the OS won't ask, the app says where in the settings to turn it on
 - **On Linux** only input monitoring is checked. Windows asks for none
@@ -92,7 +92,7 @@ Software outside the app that an automation or a stream depends on.
 - **No dollar figure is ever worked out** for runs on a plan
 
 ## Runs
-- **Outcomes**: success, failed, needs a sign-in, missed, skipped (over the usage limit) and stopped
+- **Outcomes**: success, failed, needs a sign-in, missed, skipped (over the usage limit, or its hook paused for running too often) and stopped
 - **A failure in any step fails the run**: a write that didn't go through, a sign-in, a missing report. A run that lost something it depends on partway is red until the next run or until I dismiss it; nothing clears it by itself
 - **Inspecting one**: how it ended and why, its inputs, every tool call with what came back (cut to a limit, secrets removed), what it wrote and its final text
 - **Structured results**: a routine can declare the shape of its result, and history shows it as such
@@ -161,7 +161,7 @@ Software outside the app that an automation or a stream depends on.
 - **From remotes**: shown on every desktop connected, saying which remote. Acknowledging one anywhere acknowledges it everywhere. What was sent while a remote was out of reach is listed, not popped up
 
 ## Status
-- **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; the daemon isn't responding
+- **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; a file of mine can't be read; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; the daemon isn't responding
 - **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, the usage limit reached, no backend chosen, an update that failed, or something the app couldn't check
 - **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it
 - **Green**: everything that's on is fine. Red wins over yellow, and yellow over grey and green
