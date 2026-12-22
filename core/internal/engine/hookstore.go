@@ -123,7 +123,7 @@ func (s *hookStore) deleted(a *App, o UserDefined) said.Text {
 	name, path := o.Name(), s.file(a.Layout, o.Name())
 	d, _ := o.defined().(*automationDefinition)
 	switch {
-	case d != nil && d.On != nil:
+	case d != nil && d.Prompt != nil && d.On != nil:
 		return said.T("Deleted the ", said.NounOf(d.Section()), " "+name+" and its settings.")
 	case filepath.Ext(path) == prompts.Ext:
 		return said.T("Deleted " + name + " (" + path + ") and its settings.")

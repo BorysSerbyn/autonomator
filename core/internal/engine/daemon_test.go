@@ -34,8 +34,11 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	withGraph(a)
-	changeSetting(t, a, "automations.good.timeout", "90m")
-	changeSetting(t, a, "automations.good.effort", "high")
+	for key, value := range map[string]string{"automations.good.timeout": "90m", "automations.good.effort": "high"} {
+		if _, err := a.SetSetting(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, n := range installed[*automation](a.graph) {
 		_ = a.TrustNow(n.name)
 	}
