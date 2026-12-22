@@ -77,9 +77,7 @@ func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d di
 	ask := askedBy(d)
 	def := n.runnable()
 	if def == nil {
-		err := errNotRunnable(n.name)
-		ask.answer(nil, err)
-		return err
+		return notRun(g.app, d, errNotRunnable(n.name))
 	}
 	r := &automationRun{g: g, turns: turns, n: n, def: def, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
 	if ask != nil {
@@ -209,6 +207,9 @@ func (r *automationRun) record(run runstatus.Run) {
 		return
 	}
 	c := &ranRun{Name: r.n.name, Entry: r.live(run)}
+	if run.Outcome == runstatus.OutcomeRunning {
+		c.with = r.def
+	}
 	if err := r.g.loop.apply(c); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
@@ -296,9 +297,9 @@ type runChanged struct {
 }
 
 func (c *runChanged) apply(g *graph) (effect, error) {
-	n, err := g.automationNamed(c.Hook)
-	if err != nil {
-		return effect{}, err
+	n := g.automation(c.Hook)
+	if n == nil {
+		return effect{}, errForgotten(c.Hook)
 	}
 	_, stamp, _ := strings.Cut(c.ID, "/")
 	e, err := n.hook.runs.Get(stamp)
@@ -324,8 +325,17 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 	return run
 }
 
+func notRun(a *App, d dispatch.Due, why error) error {
+	ask := askedBy(d)
+	ask.answer(nil, why)
+	if d.QueuedAt != nil && ask.shows(d.Occurrence) {
+		recordRun(a, d.Occurrence, stoppedWaiting(d.QueuedAt, why.Error()))
+	}
+	return why
+}
+
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
-	if _, err := a.graph.automationNamed(occ.Hook()); err == nil {
+	if a.graph.automation(occ.Hook()) != nil {
 		fileRun(a, history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()})
 	}
 }
@@ -385,17 +395,31 @@ func (c *ranEnded) apply(g *graph) (effect, error) {
 	if c.Spend != nil {
 		_, spent = g.backend().spends().Append(*c.Spend)
 	}
-	n, err := g.automationNamed(c.Entry.Hook)
-	if err != nil {
-		return changed(), errors.Join(err, spent)
+	n := g.automation(c.Entry.Hook)
+	if n == nil {
+		return changed(), errors.Join(errForgotten(c.Entry.Hook), spent)
 	}
+	var err error
 	c.Entry, err = n.hook.file(c.Entry)
-	return g.filed(c.Entry.Hook, errors.Join(err, spent, n.gapRan(c.Entry.Run))), nil
+	n.finished(c.Entry.ID)
+	did := g.filed(c.Entry.Hook, errors.Join(err, spent, n.gapRan(c.Entry.Run)))
+	left, err := g.withoutItsFile(n)
+	return did.and(left), err
+}
+
+func errForgotten(name string) error { return fmt.Errorf("%s was deleted while it ran", name) }
+
+func (g *graph) withoutItsFile(n *automation) (effect, error) {
+	if hasFile(n) {
+		return effect{}, nil
+	}
+	return g.takeIn(takenIn{Names: []string{n.name}})
 }
 
 type ranRun struct {
 	Name  string
 	Entry history.Entry
+	with  *automationDefinition
 }
 
 func (c *ranRun) apply(g *graph) (effect, error) {
@@ -404,5 +428,11 @@ func (c *ranRun) apply(g *graph) (effect, error) {
 		return effect{}, err
 	}
 	c.Entry, err = h.file(c.Entry)
-	return g.filed(c.Name, err), nil
+	did := g.filed(c.Name, err)
+	if n := g.automation(c.Name); n != nil && c.with != nil {
+		n.started(c.Entry.ID, c.with)
+		held, err := g.withoutItsFile(n)
+		return did.and(held), err
+	}
+	return did, nil
 }

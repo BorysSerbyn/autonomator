@@ -67,7 +67,7 @@ func takeInto[D any](in *Installed, at *atomic.Pointer[D], d *D, why *unloaded) 
 	return true
 }
 
-func (in *Installed) presentWith(defined bool) bool { return defined || in.unloaded.Load() != nil }
+func hasFile(o UserDefined) bool { return o.defined() != nil || o.installed().unloaded.Load() != nil }
 
 func asRead(o UserDefined) any {
 	if x := o.defined(); x != nil {
@@ -123,7 +123,7 @@ func (g *graph) keptIn(s Store, name string) UserDefined {
 }
 
 func (g *graph) at(s Store, name string) UserDefined {
-	if o := g.keptIn(s, name); o != nil && o.present() {
+	if o := g.keptIn(s, name); o != nil && hasFile(o) {
 		return o
 	}
 	return nil

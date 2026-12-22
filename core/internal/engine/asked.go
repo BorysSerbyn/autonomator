@@ -53,8 +53,9 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 const stopWait = time.Minute
 
 func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) {
-	x, err := p.a.graph.automationNamed(name)
-	if err != nil {
+	x := p.a.graph.automation(name)
+	if x == nil || !x.present() {
+		_, err := p.a.graph.automationNamed(name)
 		return Stopped{}, err
 	}
 	asked := time.Now()
@@ -84,11 +85,10 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 }
 
 func (p *pipeline) stopGrace(name string) time.Duration {
-	d, err := p.a.graph.app.readAutomation(name)
-	if err != nil {
-		return 0
+	if def := p.a.graph.automation(name).shown(); def != nil {
+		return stopGraceOf(def.Definition)
 	}
-	return stopGraceOf(d.Definition)
+	return 0
 }
 
 var stoppedWhileWaiting = said.T("stopped on request (", said.Cmd("stop"), ") while waiting for its turn").String()

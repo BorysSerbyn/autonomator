@@ -1239,7 +1239,7 @@
             "queued",
             "stopped"
           ],
-          "description": "Outcome and Reason are the run's result."
+          "description": "Outcome and Reason are the run's result. While it's queued, Reason says\nwhat it waits for; while it runs, that its file was edited or deleted\nsince it started."
         },
         "reason": {
           "type": "string"

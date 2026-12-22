@@ -248,7 +248,7 @@ func newExternalApp(name string) *ExternalApp {
 	return &ExternalApp{Installed: Installed{store: Apps, name: name}}
 }
 
-func (e *ExternalApp) present() bool     { return e.presentWith(e.definition.Load() != nil) }
+func (e *ExternalApp) present() bool     { return hasFile(e) }
 func (*ExternalApp) needs() Dependencies { return nil }
 
 func (e *ExternalApp) defined() Installation {

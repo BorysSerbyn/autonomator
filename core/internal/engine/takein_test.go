@@ -131,3 +131,47 @@ func TestAChangedSettingShowsAtOnce(t *testing.T) {
 		t.Fatalf("%q, trusted %v", v.Timeout, v.Trusted)
 	}
 }
+
+func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
+	a := testApp(t)
+	gate := filepath.Join(t.TempDir(), "go")
+	trustedProgram(t, a, "backup", "", "touch '"+gate+".at'\n"+untilExists(gate))
+	startDaemon(t, a, "backup")
+	row := func() (HookFacts, bool) {
+		rows := ok(a.ListHooks())(t).Rows
+		if len(rows) == 0 {
+			return HookFacts{}, false
+		}
+		return rows[0], true
+	}
+	going := byDaemon(a, "backup", false)
+	eventually(t, "it never started", func() bool { return exists(gate + ".at") })
+	if v, _ := row(); !v.Running || v.LastRun.Reason != "" {
+		t.Fatalf("as it runs what the file says: %+v", v.LastRun)
+	}
+	changeSetting(t, a, ok(a.InstalledAutomation("backup"))(t).Settings(), "routines.backup.timeout", "7m")
+	if v, _ := row(); v.LastRun.Reason != "on the version before your edit" || !strings.HasSuffix(v.Node.Says.String(), ", on the version before your edit") {
+		t.Fatalf("after an edit: %+v, %q", v.LastRun, v.Node.Says)
+	}
+
+	if err := os.RemoveAll(filepath.Dir(automations.Path(a.Layout.Automations(), "backup"))); err != nil {
+		t.Fatal(err)
+	}
+	told(t, a)
+	v, shown := row()
+	if !shown || v.LastRun.Reason != "though its file is deleted" || v.Actions.Has("run") || !v.Actions.Has("stop") || len(v.Problems) != 0 {
+		t.Fatalf("deleted as it ran: %v, %+v %+v", shown, v.LastRun, v.Actions)
+	}
+	if _, err := a.RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr); err == nil {
+		t.Fatal("it ran again, with no file")
+	}
+	touch(t, gate)
+	finished(t, going)
+	if v, shown := row(); shown {
+		t.Fatalf("its row stayed: %+v", v)
+	}
+	runs := ok(a.runsOf("backup"))(t).Kept()
+	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess || runs[0].Reason != "" {
+		t.Fatalf("its run's end: %+v", runs)
+	}
+}

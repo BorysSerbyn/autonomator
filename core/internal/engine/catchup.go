@@ -204,9 +204,9 @@ type caughtUp struct {
 }
 
 func (c *caughtUp) apply(g *graph) (effect, error) {
-	n, err := g.automationNamed(c.Name)
-	if err != nil {
-		return effect{}, err
+	n := g.automation(c.Name)
+	if n == nil {
+		return effect{}, nil
 	}
 	if was := n.gaps.CatchingUp(); was != nil {
 		n.caughtUp.Store(&runstatus.CaughtUp{CatchingUp: *was, Stopped: c.Stopped})
