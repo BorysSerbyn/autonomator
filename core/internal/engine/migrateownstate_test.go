@@ -55,10 +55,10 @@ func TestWhatTheConfigFileSetForAnAutomationMovesToItsStateFile(t *testing.T) {
 		t.Errorf("what was set for one whose file is gone: %s", e)
 	}
 	cfg := string(ok(os.ReadFile(a.Layout.Config()))(t))
-	if want := "settings:\nhooks.backup.timeout: 9m\n# mine\nllm.usage-limit: 40\nroutines.brief.params.notes: null"; strings.ReplaceAll(strings.TrimSpace(cfg), "    ", "") != want {
+	if want := "settings:\n# mine\nllm.usage-limit: 40\nroutines.brief.params.notes: null"; strings.ReplaceAll(strings.TrimSpace(cfg), "    ", "") != want {
 		t.Errorf("the config file:\n%s", cfg)
 	}
-	if p := a.graph.config().Verdict().Problems; len(p) != 2 || !strings.Contains(p[0].What.String(), "hooks.backup.timeout") || !strings.Contains(p[1].Fix.String(), "settings set automations.brief.params.notes") {
+	if p := a.graph.config().Verdict().Problems; len(p) != 1 || !strings.Contains(p[0].Fix.String(), "settings set automations.brief.params.notes") {
 		t.Errorf("what couldn't be moved: %+v", p)
 	}
 }
@@ -100,14 +100,14 @@ func TestAnUnreadableStateFileIsSetAsideForWhatMovesIn(t *testing.T) {
 func TestAProgramsDataIsFoundByItsNameAfterwards(t *testing.T) {
 	const scheduled = "schedule: \"0 2 * * *\"\n"
 	for _, c := range []struct {
-		trigger      string
-		had          []string
-		used, beside string
+		trigger string
+		had     []string
+		used    string
 	}{
-		{onTicks, []string{"hook-data"}, "hook-data", ""},
-		{scheduled, []string{"hook-data"}, "hook-data", ""},
-		{onTicks, []string{"hook-data", "program-data"}, "hook-data", "program-data"},
-		{scheduled, []string{"hook-data", "program-data"}, "program-data", "hook-data"},
+		{onTicks, []string{"hook-data"}, "hook-data"},
+		{scheduled, []string{"hook-data"}, "hook-data"},
+		{onTicks, []string{"hook-data", "program-data"}, "hook-data"},
+		{scheduled, []string{"hook-data", "program-data"}, "program-data"},
 	} {
 		a := testApp(t)
 		trustedProgram(t, a, "backup", c.trigger, "true\n")
@@ -122,11 +122,8 @@ func TestAProgramsDataIsFoundByItsNameAfterwards(t *testing.T) {
 		if got := from(a.Layout.ProgramData("backup")); got != c.used {
 			t.Errorf("%+v: its data is %q", c, got)
 		}
-		if got := from(a.Layout.ProgramData("backup.former")); got != c.beside {
-			t.Errorf("%+v: kept beside it: %q", c, got)
-		}
-		if left := a.Layout.LeftAsIs(); (len(left) == 1) != (c.beside != "") {
-			t.Errorf("%+v: said of what's kept beside it: %q", c, left)
+		if beside := glob(a.Layout.ProgramData(""), "*"); len(beside) != 1 || len(a.Layout.LeftAsIs()) != 0 {
+			t.Errorf("%+v: what it no longer uses: %q, %q", c, beside, a.Layout.LeftAsIs())
 		}
 		link := a.Layout.in("hook-data", "backup")
 		if c.trigger != onTicks {
@@ -144,6 +141,29 @@ func TestAProgramsDataIsFoundByItsNameAfterwards(t *testing.T) {
 		if asIfBefore(t, a, programDataByName); from(link) != c.used {
 			t.Errorf("%+v: cut short before its link, it never gets one", c)
 		}
+	}
+}
+
+func TestDataIsntDeletedWhileNothingSaysWhichItsProgramUses(t *testing.T) {
+	a := testApp(t)
+	broken := automations.Path(a.Layout.Automations(), "broken")
+	if err := os.MkdirAll(filepath.Dir(broken), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, broken, "executable: [\n")
+	for _, name := range []string{"broken", "gone"} {
+		for _, dir := range []string{"hook-data", "program-data"} {
+			writeFile(t, a.Layout.in(dir, name, "from"), dir)
+		}
+	}
+	a = asIfBefore(t, a, programDataByName)
+	for _, name := range []string{"broken", "gone"} {
+		if !exists(a.Layout.in("hook-data", name, "from")) || !exists(a.Layout.in("program-data", name, "from")) {
+			t.Errorf("%s lost data", name)
+		}
+	}
+	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "broken") {
+		t.Errorf("%q", left)
 	}
 }
 

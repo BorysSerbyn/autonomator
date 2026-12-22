@@ -11,10 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-const (
-	formerHookData = "hook-data"
-	dataNotUsed    = ".former"
-)
+const formerHookData = "hook-data"
 
 func programDataByName(a *App, _ secrets.Store) error {
 	l := a.Layout
@@ -22,9 +19,8 @@ func programDataByName(a *App, _ secrets.Store) error {
 	for _, from := range folders(l.in(formerHookData)) {
 		left = append(left, leftAsIs(l.moveHookData(filepath.Base(from), from)))
 	}
-	for _, unused := range glob(l.ProgramData(""), "*"+dataNotUsed) {
-		left = append(left, leftAsIs(fmt.Errorf("%s is what %s kept when something else set it off, and it no longer looks there: take what you need from it, then delete it",
-			unused, strings.TrimSuffix(filepath.Base(unused), dataNotUsed))))
+	for _, unused := range glob(l.ProgramData(""), "*.former") {
+		left = append(left, leftAsIs(dropData(unused, strings.TrimSuffix(filepath.Base(unused), ".former"))))
 	}
 	if !exists(l.in(formerHookData)) {
 		return errors.Join(left...)
@@ -44,24 +40,27 @@ func programDataByName(a *App, _ secrets.Store) error {
 func (l Layout) moveHookData(name, from string) error {
 	to := l.ProgramData(name)
 	if exists(to) {
-		unused, aside := from, to+dataNotUsed
-		if l.formerSection(name) == formerHooks {
-			unused = to
-		}
-		if had, err := os.ReadDir(unused); err != nil || len(had) > 0 || os.Remove(unused) != nil {
-			if exists(aside) {
-				return fmt.Errorf("%s can't move to %s, which is taken", unused, aside)
-			}
-			if err := os.Rename(unused, aside); err != nil {
+		switch l.formerSection(name) {
+		case formerHooks:
+			if err := dropData(to, name); err != nil {
 				return err
 			}
-		}
-		if unused == from {
-			return nil
+		case formerRoutines:
+			return dropData(from, name)
+		default:
+			if !exists(automations.Path(l.Automations(), name)) {
+				return nil
+			}
+			return fmt.Errorf("%s can't be read, so nothing says which of %s and %s it uses", automations.Path(l.Automations(), name), from, to)
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		return err
 	}
 	return os.Rename(from, to)
+}
+
+func dropData(unused, name string) error {
+	logf("deleting %s, which %s doesn't use since its trigger changed", unused, name)
+	return os.RemoveAll(unused)
 }

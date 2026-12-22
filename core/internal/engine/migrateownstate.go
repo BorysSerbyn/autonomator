@@ -35,7 +35,7 @@ func automationsOwnState(a *App, _ secrets.Store) error {
 	if err != nil {
 		return leftAsIs(fmt.Errorf("the settings of each automation, which the config file has: %w", err))
 	}
-	var moved []string
+	var done []string
 	for _, name := range slices.Sorted(maps.Keys(former)) {
 		sections := former[name]
 		used := l.formerSection(name)
@@ -45,43 +45,51 @@ func automationsOwnState(a *App, _ secrets.Store) error {
 				used = formerRoutines
 			}
 		}
-		if len(sections[used]) > 0 {
-			err := giveState(l, name, "settings", func(had map[string]string) map[string]string {
-				now := maps.Clone(sections[used])
-				maps.Copy(now, had)
-				return now
-			})
-			if err != nil {
-				return err
+		chosen := map[string]string{}
+		for section, set := range sections {
+			for field, v := range set {
+				key := section + "." + name + "." + field
+				text, writable := settingText(v)
+				switch {
+				case section != used:
+					logf("dropped %s: %v, which %s doesn't use since its trigger changed", key, v, name)
+				case writable:
+					chosen[field] = text
+				default:
+					continue
+				}
+				done = append(done, key)
 			}
 		}
-		for section, set := range sections {
-			for field, text := range set {
-				if had, ok := sections[used][field]; ok && had == text {
-					moved = append(moved, section+"."+name+"."+field)
-				}
-			}
+		if len(chosen) == 0 {
+			continue
+		}
+		err := giveState(l, name, "settings", func(had map[string]string) map[string]string {
+			maps.Copy(chosen, had)
+			return chosen
+		})
+		if err != nil {
+			return err
 		}
 	}
-	return leftAsIs(dropSettings(l.Config(), func(key string) bool { return slices.Contains(moved, key) }))
+	return leftAsIs(dropSettings(l.Config(), func(key string) bool { return slices.Contains(done, key) }))
 }
 
-func settingsOfEach(saved map[string]any) (ofEach map[string]map[string]map[string]string) {
-	ofEach = map[string]map[string]map[string]string{}
+func settingsOfEach(saved map[string]any) (ofEach map[string]map[string]map[string]any) {
+	ofEach = map[string]map[string]map[string]any{}
 	for key, v := range saved {
 		m := formerSettingKey.FindStringSubmatch(key)
-		text, writable := settingText(v)
-		if m == nil || !names.Valid(m[2]) || !writable {
+		if m == nil || !names.Valid(m[2]) {
 			continue
 		}
 		section, name, field := m[1], m[2], m[3]
 		if ofEach[name] == nil {
-			ofEach[name] = map[string]map[string]string{}
+			ofEach[name] = map[string]map[string]any{}
 		}
 		if ofEach[name][section] == nil {
-			ofEach[name][section] = map[string]string{}
+			ofEach[name][section] = map[string]any{}
 		}
-		ofEach[name][section][field] = text
+		ofEach[name][section][field] = v
 	}
 	return ofEach
 }
