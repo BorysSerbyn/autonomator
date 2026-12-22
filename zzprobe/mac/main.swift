@@ -50,7 +50,7 @@ func mouse(_ type: CGEventType, _ p: CGPoint) {
     let started = Date()
     Thread.detachNewThread {
         Thread.sleep(forTimeInterval: 1.0)
-        guard let frame = windows().first else {
+        guard let frame = windows().first(where: { $0.width == 240 }) else {
             print("   no menu window")
             DispatchQueue.main.async { menu.cancelTrackingWithoutAnimation() }
             return

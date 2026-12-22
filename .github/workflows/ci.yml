@@ -15,14 +15,3 @@ jobs:
         with:
           name: shots
           path: shots
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 15
-    env:
-      GOTOOLCHAIN: auto
-    steps:
-      - uses: actions/checkout@v4
-      - working-directory: zzprobe/win
-        run: |
-          go build -o probe.exe .
-          ./probe.exe (Get-ChildItem -Recurse C:\hostedtoolcache -Filter *.ico | Select-Object -First 1).FullName
