@@ -157,7 +157,7 @@
             "$ref": "#/$defs/RunStatusLegendGroup"
           },
           "type": "array",
-          "description": "Legend is each group with a node in the tree below the head, once, in\nthe graph's order of groups, hidden ones included."
+          "description": "Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. Of a remote's tree, only the\nremote and its automations are in one."
         }
       },
       "additionalProperties": false,
@@ -199,7 +199,7 @@
         },
         "shown": {
           "type": "boolean",
-          "description": "Shown is false while the group is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them."
+          "description": "Shown is false while the group is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."
         }
       },
       "additionalProperties": false,
@@ -263,7 +263,7 @@
         },
         "drawn": {
           "$ref": "#/$defs/RunStatusDrawn",
-          "description": "Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden."
+          "description": "Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden, and for what else than automations is below a remote."
         }
       },
       "additionalProperties": false,

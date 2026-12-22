@@ -74,6 +74,9 @@ func drawnKind(n runstatus.Node) runstatus.GraphKind {
 func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
 	groups := map[string]legendGroup{}
 	for _, n := range nodes[1:] {
+		if insideRemote(n) {
+			continue
+		}
 		groups[n.Key] = kindOf(n.Key).group
 		if n.UserDefined && groups[n.Key].word == internalGroup.word {
 			groups[n.Key] = externalGroup
@@ -307,7 +310,7 @@ func draw(s *runstatus.Status, h Hiding) {
 		return
 	}
 	groups := groupsBelowHead(s.Nodes)
-	hidden := h.hidden(groups)
+	hidden := h.hidden(s.Nodes, groups)
 	below := drawnBelow(s.Nodes, hidden)
 	d := laidOut(s.Nodes, below)
 	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: h.legend(groups)}

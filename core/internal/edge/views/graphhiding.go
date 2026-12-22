@@ -50,10 +50,11 @@ func (h Hiding) hides(g legendGroup) bool {
 	return slices.Contains(h.Hide, g.word) || g.hidden && !slices.Contains(h.Show, g.word)
 }
 
-func (h Hiding) hidden(groups map[string]legendGroup) map[string]bool {
+func (h Hiding) hidden(nodes []runstatus.Node, groups map[string]legendGroup) map[string]bool {
 	hidden := map[string]bool{}
-	for key, g := range groups {
-		hidden[key] = h.hides(g)
+	for _, n := range nodes[1:] {
+		g, grouped := groups[n.Key]
+		hidden[n.Key] = !grouped || h.hides(g) || n.Target.Remote != "" && h.hides(remoteGroup)
 	}
 	return hidden
 }

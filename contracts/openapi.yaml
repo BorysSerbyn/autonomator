@@ -2614,8 +2614,9 @@ components:
           type: number
         legend:
           description: |-
-            Legend is each group with a node in the tree below the head, once, in
-            the graph's order of groups, hidden ones included.
+            Legend is each group a node below the head is in, once, in the graph's
+            order of groups, hidden ones included. Of a remote's tree, only the
+            remote and its automations are in one.
           items:
             $ref: '#/components/schemas/RunStatusLegendGroup'
           type: array
@@ -2654,7 +2655,8 @@ components:
         shown:
           description: |-
             Shown is false while the group is hidden: its nodes aren't drawn, and
-            what they lead to hangs from what leads to them.
+            what they lead to hangs from what leads to them; a hidden remote takes
+            its automations with it.
           type: boolean
         title:
           description: |-
@@ -2682,7 +2684,7 @@ components:
           $ref: '#/components/schemas/RunStatusDrawn'
           description: |-
             Drawn is where and how it's drawn, with detail graph; absent while its
-            group is hidden.
+            group is hidden, and for what else than automations is below a remote.
         key:
           description: |-
             Key names it in the tree, unique there: its kind and name

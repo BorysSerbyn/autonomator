@@ -138,6 +138,9 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 	automation := func(remote, name, section string) runstatus.Node {
 		return runstatus.Node{Key: "automation:" + name, Name: name, Target: runstatus.Target{Action: "show-run", Hook: name, Section: section, Remote: remote}}
 	}
+	theirs := func(key string) runstatus.Node {
+		return runstatus.Node{Key: key, Target: runstatus.Target{Action: "show-remotes", Remote: "up"}}
+	}
 	withBelow := func(n runstatus.Node, below ...string) runstatus.Node {
 		n.Below = below
 		return n
@@ -148,15 +151,25 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 			withBelow(automation("", "a", "routines"), "plugin:p"),
 			automation("", "b", "hooks"),
 			{Key: "plugin:p", Name: "p"},
-			{Key: "remote:up", Name: "up", Below: []string{"automation:up:x", "automation:up:y", "automation:up:z"}},
-			automation("up", "up:x", "hooks"),
+			{Key: "remote:up", Name: "up", Below: []string{"up:backend", "automation:up:x", "automation:up:y", "automation:up:z", "sensor:up:s"}},
+			theirs("up:backend"),
+			theirs("sensor:up:s"),
+			theirs("sign-in:up:g"),
+			withBelow(automation("up", "up:x", "hooks"), "sign-in:up:g"),
 			automation("up", "up:y", "routines"),
 			automation("up", "up:z", "routines"),
 			{Key: "remote:down", Name: "down"},
 			{Key: "remote:empty", Name: "empty"},
 		}}
 	}
-	s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{})
+	s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{"internal", "kindless"}})
+	var legend []string
+	for _, g := range s.Graph.Legend {
+		legend = append(legend, g.Word)
+	}
+	if fmt.Sprint(legend) != "[automation external remote]" {
+		t.Fatalf("what a remote relies on is in the legend: %v", legend)
+	}
 	drawn := map[string]runstatus.Node{}
 	for _, n := range s.Nodes {
 		drawn[n.Key] = n
@@ -168,7 +181,7 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 		}
 		return to
 	}
-	if got := fmt.Sprint(edgesOf("remote:up"), edgesOf("remote:down"), edgesOf("remote:empty")); got != "[automation:up:x automation:up:y automation:up:z] [] []" {
+	if got := fmt.Sprint(edgesOf("remote:up"), edgesOf("remote:down"), edgesOf("remote:empty")); got != "[automation:up:x automation:up:y automation:up:z] [] []" || len(edgesOf("automation:up:x")) != 0 {
 		t.Fatalf("the remotes' edges go to %s", got)
 	}
 	if x := drawn["automation:up:x"]; x.Drawn.Opens == nil || x.Drawn.Opens.Remote != "up" || x.Drawn.Label != "Hook · up:x" {
@@ -201,7 +214,7 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 
 	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Hide: []string{"automation"}})
 	for _, n := range s.Nodes[1:] {
-		if (n.Drawn != nil) == strings.HasPrefix(n.Key, "automation:") {
+		if n.Target.Action != "show-remotes" && (n.Drawn != nil) == strings.HasPrefix(n.Key, "automation:") {
 			t.Fatalf("with automations hidden, %s is drawn: %v", n.Key, n.Drawn != nil)
 		}
 	}
@@ -210,7 +223,12 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 	for _, e := range s.Nodes[0].Drawn.Edges {
 		to = append(to, e.To)
 	}
-	if fmt.Sprint(to) != "[automation:a automation:b automation:up:x automation:up:y automation:up:z]" {
-		t.Fatalf("with remotes hidden, the app's edges go to %v, not to what they led to", to)
+	if fmt.Sprint(to) != "[automation:a automation:b]" {
+		t.Fatalf("with remotes hidden, the app's edges go to %v", to)
+	}
+	for _, n := range s.Nodes {
+		if n.Target.Remote != "" && n.Drawn != nil {
+			t.Fatalf("with remotes hidden, %s is drawn", n.Key)
+		}
 	}
 }

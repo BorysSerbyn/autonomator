@@ -38,7 +38,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Every command a frontend needs has `--json`**, with a stable shape. A command that fails prints `{"error": "..."}`
 - **`contracts/` is generated from the code** and committed: every command and flag, a schema for each `--json` output, every setting, run status, notifications, and the serve protocol. A test fails when it's out of date, and frontends generate their types from it
 - **Frontends read none of the core's files** and connect to no remote. They get everything from the CLI, words included, and add only how it's shown
-- **`status --watch` and `automations list --watch`** print a JSON line each time what they show changes. A status says until when it's valid (`validUntil`), so a daemon that hangs shows as red
+- **`status --watch` and `automations list --watch`** print a JSON line each time what they show changes, the list at most once a second. A list that can't be had prints as empty, and the status says why. A status says until when it's valid (`validUntil`), so a daemon that hangs shows as red
 - **The daemon makes the changes** to automations, streams, apps, plugins, remotes, templates and settings: with it down, a command that changes one says so and changes nothing
 - **Commands find what a terminal finds**: the daemon and what a frontend starts use my login shell's `PATH`
 - **Commands' former names still work** (`routines`, `hooks`, `watchers`, `doctor`), so what I scripted goes on working
