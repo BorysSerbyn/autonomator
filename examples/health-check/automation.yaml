@@ -1,9 +1,0 @@
-description: A job's health check. The job pings its URL as it ends (`autono automations show <name>` gives it; `curl -fsS -m 10 --retry 3 "<url>?fail=$?" || true` passes on its exit code); no ping in a window of expect turns it red.
-executable: ./health-check
-writes: false
-on:
-  stream: pings
-expect:
-  schedule: "0 3 * * *"
-  grace: 1h
-each-run: supersedes-previous
