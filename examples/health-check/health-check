@@ -1,0 +1,9 @@
+#!/bin/sh
+event=$(cat)
+case "$event" in
+*'"type":"up"'*) echo "Every endpoint is back up" >"$PA_RESULT" ;;
+*'"type":"down"'*)
+  down=$(printf '%s\n' "$event" | sed 's/.*"down":\["\(.*\)"\].*/\1/; s/","/, /g; s/\\u0026/\&/g; s/\\\(["\\]\)/\1/g')
+  printf 'Down: %s\n' "$down" >"$PA_RESULT" && exit 1 ;;
+*) echo "An event it doesn't know" >"$PA_RESULT" && exit 1 ;;
+esac

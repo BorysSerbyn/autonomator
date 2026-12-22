@@ -1,0 +1,6 @@
+description: Whether my services are up. It listens to the stream beside it, added as `endpoints`; red while an endpoint is down, green once all are back.
+executable: ./health-check
+writes: false
+on:
+  stream: endpoints
+each-run: supersedes-previous
