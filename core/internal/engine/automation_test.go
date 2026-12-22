@@ -185,9 +185,9 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 			t.Errorf("%s isn't taken", name)
 		}
 	}
-	all, _, err := a.Automations()
-	if err != nil || len(all) != 3 || slices.Contains(all, "cal") {
-		t.Fatalf("runnables: %v %v", all, err)
+	all, err := a.ListHooks()
+	if err != nil || len(all.Rows) != 3 || slices.ContainsFunc(all.Rows, func(f engine.HookFacts) bool { return f.Name == "cal" }) {
+		t.Fatalf("automations: %+v %v", all, err)
 	}
 	if x, err := a.InstalledAutomation("open-meet"); err != nil || x.On == nil {
 		t.Fatalf("a routine on events: %v %v", x, err)

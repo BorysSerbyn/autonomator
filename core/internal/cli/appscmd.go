@@ -40,20 +40,12 @@ func newAppsListCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			ds, broken, err := a.ExternalApps()
+			all, err := a.ListExternalApps()
 			if err != nil {
 				return err
 			}
-			warnBroken(cmd, broken)
-			names := make([]string, len(ds))
-			for i, d := range ds {
-				names[i] = d.Name()
-			}
-			facts, err := a.AppViews(names)
-			if err != nil {
-				return err
-			}
-			rows := views.Apps(facts)
+			warnUnread(cmd, all.Skipped)
+			rows := views.Apps(all.Rows)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}

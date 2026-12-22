@@ -221,9 +221,9 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 			t.Errorf("%s is missing", kept)
 		}
 	}
-	all, broken, err := a.Automations()
-	if err != nil || len(all) != 4 || len(broken) != 0 {
-		t.Fatalf("%d of them, broken %v, %v", len(all), broken, err)
+	all, err := a.ListHooks()
+	if err != nil || len(all.Rows) != 4 || len(all.Skipped) != 0 {
+		t.Fatalf("%d of them, skipped %v, %v", len(all.Rows), all.Skipped, err)
 	}
 	for _, name := range []string{"standup", "backup", "open-meet"} {
 		x, _ := a.InstalledAutomation(name)
@@ -367,8 +367,8 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	if err := a.MigrationProblem(); err != nil {
 		t.Fatalf("one app stopped the conversion: %v", err)
 	}
-	if all, _, _ := a.Automations(); len(all) != 4 {
-		t.Fatalf("%d automations after the conversion", len(all))
+	if all, _ := a.ListHooks(); len(all.Rows) != 4 {
+		t.Fatalf("%d automations after the conversion", len(all.Rows))
 	}
 	if raw, _ := os.ReadFile(filepath.Join(dir, apps.File)); string(raw) != former {
 		t.Fatalf("the app was changed:\n%s", raw)

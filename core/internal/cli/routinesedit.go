@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -303,21 +302,16 @@ func newClockCheckCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				var bad []installation.Broken
-				if all, bad, err = autos.all(a); err != nil {
-					return err
-				}
-				for _, b := range bad {
-					broken(b.Path, b.Err.Error())
-				}
-				checked, err := hookViews(a, all...)
+				installed, err := a.ListHooks()
 				if err != nil {
 					return err
 				}
-				all = nil
-				for _, v := range checked {
-					if called == "" || v.Called == called {
-						all = append(all, v.Name)
+				for _, s := range installed.Skipped {
+					broken(s.Path, views.Say(s.Why))
+				}
+				for _, f := range installed.Rows {
+					if called == "" || f.Called == called {
+						all = append(all, f.Name)
 					}
 				}
 			}
@@ -359,11 +353,7 @@ func checkedViews(cmd *cobra.Command, a *engine.App, names []string) ([]views.Ho
 		return nil, nil
 	}
 	facts, err := a.CheckedHookViews(cmd.Context(), names...)
-	out := make([]views.HookView, len(facts))
-	for i, f := range facts {
-		out[i] = views.Hook(f, time.Now())
-	}
-	return out, err
+	return hookViews(facts), err
 }
 
 func ownTrust(v views.HookView, p runstatus.Reason) bool { return p.Setup && p.Hook == v.Name }

@@ -25,6 +25,13 @@ func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
+func (a *App) ListExternalApps() (Listed[AppFacts], error) { return listedBy[AppFacts](a, Apps) }
+
+func (s *appStore) listed(g *graph) (any, error) {
+	users := g.dependents()
+	return listedIn(g, s, func(e *ExternalApp, _ Installation) AppFacts { return e.view(g.app, users) })
+}
+
 func (s *appStore) inUse(name string, users []DependentFacts) error {
 	if by := namesOf(users, false); len(by) > 0 {
 		return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(by, ", "))

@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -142,20 +141,9 @@ func (a *App) ShownHook(name string) (HookFacts, error) {
 }
 
 func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
-	a := g.app
-	names := q.Names
-	if len(names) == 0 {
-		all, _, err := a.readAutomations()
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range all {
-			names = append(names, d.Name())
-		}
-	}
-	now := time.Now()
+	a, now := g.app, time.Now()
 	out := []HookFacts{}
-	for _, name := range names {
+	for _, name := range q.Names {
 		d, err := a.readAutomation(name)
 		if err != nil {
 			return nil, err
@@ -170,8 +158,8 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 		v := view(a, d, rd, now)
 		if q.Check {
 			v.CheckedTools, v.Warnings = rd.Tools, append(v.Warnings, a.leftBehind(d)...)
-		} else if rd.broken() {
-			v.Warnings = append(v.Warnings, rd.def.broken.What.String())
+		} else {
+			v.Warnings = append(v.Warnings, rd.warnings()...)
 		}
 		if q.Shown {
 			v.PingURL, v.Source, v.GapList = a.pingURL(rd.node), d.Source(), rd.node.openGaps(now)
@@ -179,6 +167,25 @@ func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+func (a *App) ListHooks() (Listed[HookFacts], error) { return listedBy[HookFacts](a, Hooks) }
+
+func (s *hookStore) listed(g *graph) (any, error) {
+	now := time.Now()
+	return listedIn(g, s, func(n *automation, x Installation) HookFacts {
+		rd := n.assess()
+		v := view(g.app, x.(*automationInstallation).Definition, rd, now)
+		v.Warnings = append(v.Warnings, rd.warnings()...)
+		return v
+	})
+}
+
+func (rd readiness) warnings() []string {
+	if !rd.broken() {
+		return nil
+	}
+	return []string{rd.def.broken.What.String()}
 }
 
 func view(a *App, d automations.Definition, rd readiness, now time.Time) HookFacts {
@@ -323,29 +330,11 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) Automations() ([]string, []installation.Broken, error) {
-	all, broken, err := a.readAutomations()
-	names := make([]string, len(all))
-	for i, d := range all {
-		names[i] = d.Name()
-	}
-	return names, broken, err
-}
-
 func (a *App) CheckListening(name string) error {
 	if d, err := a.readAutomation(name); err == nil && d.On != nil {
 		return a.CheckOn(*d.On)
 	}
 	return nil
-}
-
-func (a *App) readAutomations() ([]automations.Definition, []installation.Broken, error) {
-	installations, broken, err := a.installed(Hooks)
-	out := make([]automations.Definition, len(installations))
-	for i, x := range installations {
-		out[i] = x.(*automationInstallation).Definition
-	}
-	return out, broken, err
 }
 
 func (a *App) readAutomation(name string) (automations.Definition, error) {

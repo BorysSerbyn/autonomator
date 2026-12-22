@@ -244,6 +244,13 @@ func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
+func (a *App) ListStreams() (Listed[StreamFacts], error) { return listedBy[StreamFacts](a, Streams) }
+
+func (s *streamStore) listed(g *graph) (any, error) {
+	users := g.dependents()
+	return listedIn(g, s, func(n *Stream, _ Installation) StreamFacts { return n.view(g.app, users) })
+}
+
 func (s *Stream) paused() bool {
 	x, p := s.loaded()
 	if p != nil {

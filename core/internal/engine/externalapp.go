@@ -112,15 +112,6 @@ func (a *App) AddExternalApp(ctx context.Context, name, from string, replace boo
 	return d.Path, err
 }
 
-func (a *App) ExternalApps() ([]apps.Definition, []installation.Broken, error) {
-	installations, broken, err := a.installed(Apps)
-	var out []apps.Definition
-	for _, x := range installations {
-		out = append(out, x.(*appInstallation).Definition)
-	}
-	return out, broken, err
-}
-
 func (a *App) FindExternalApp(name string) (apps.Definition, error) {
 	x, err := a.find(Apps, name)
 	if err != nil {

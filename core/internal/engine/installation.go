@@ -60,6 +60,7 @@ type Store interface {
 	inUse(name string, by []DependentFacts) error
 	forget(g *graph, name string) (effect, error)
 	section(a *App, name string) string
+	listed(g *graph) (any, error)
 	folder(l Layout) string
 	node(g *graph, name string) UserDefined
 }
@@ -173,6 +174,48 @@ func (a *App) Reread() {
 func (a *App) installed(s Store) ([]Installation, []installation.Broken, error) {
 	all, broken, err := s.load(a)
 	return a.unclaimed(s, all, broken, err)
+}
+
+type Listed[T any] struct {
+	Rows    []T       `json:"rows"`
+	Skipped []Skipped `json:"skipped,omitempty"`
+}
+
+type Skipped struct {
+	Section string    `json:"section"`
+	Path    string    `json:"path"`
+	Why     said.Text `json:"why"`
+}
+
+type listAsked struct{ Store string }
+
+func (q *listAsked) answer(_ context.Context, g *graph) (any, error) {
+	return storeNamed(q.Store).listed(g)
+}
+
+func listedBy[T any](a *App, s Store) (Listed[T], error) {
+	return answered[Listed[T]](a, &listAsked{s.Name()})
+}
+
+func listedIn[N UserDefined, T any](g *graph, s Store, row func(n N, x Installation) T) (Listed[T], error) {
+	all, broken, err := g.app.installed(s)
+	if err != nil {
+		return Listed[T]{}, err
+	}
+	out := Listed[T]{Rows: []T{}}
+	for _, b := range broken {
+		out.Skipped = append(out.Skipped, Skipped{Section: s.section(g.app, b.Name), Path: b.Path, Why: said.TextOf(b.Err)})
+	}
+	held := map[string]N{}
+	for _, n := range installed[N](g) {
+		held[n.Name()] = n
+	}
+	for _, x := range all {
+		if n, ok := held[x.Name()]; ok {
+			out.Rows = append(out.Rows, row(n, x))
+		}
+	}
+	return out, nil
 }
 
 func (a *App) unclaimed(s Store, all []Installation, broken []installation.Broken, err error) ([]Installation, []installation.Broken, error) {

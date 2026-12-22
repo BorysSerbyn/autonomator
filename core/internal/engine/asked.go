@@ -281,7 +281,7 @@ type hooksCheckAct struct{ Names []string }
 func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	var servers []string
 	for _, n := range installed[*automation](d.live) {
-		if r := n.promptOf(); r != nil && (len(x.Names) == 0 || slices.Contains(x.Names, n.name)) {
+		if r := n.promptOf(); r != nil && slices.Contains(x.Names, n.name) {
 			servers = append(servers, r.Servers...)
 		}
 	}
