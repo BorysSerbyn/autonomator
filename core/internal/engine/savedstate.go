@@ -52,7 +52,7 @@ func (g *graph) readSaved(a *App) *graph {
 	maps.Copy(g.saved, states)
 	for key, raw := range l.savedOfThings() {
 		if path := l.StateOf(key); json.Unmarshal(raw, new(map[string]json.RawMessage)) != nil {
-			g.setAside(path, false, l.called(path)+" couldn't be read, so it starts afresh")
+			g.setAside(path, false, l.startsAfresh(path))
 			continue
 		}
 		g.things[key] = raw
@@ -103,6 +103,10 @@ func (g *graph) toSave() (files []savedFile, refused map[string]error, err error
 	}
 	raw, merr := json.MarshalIndent(states, "", "  ")
 	return append(files, savedFile{l.State(), raw}), maps.Clone(g.refused), errors.Join(err, merr)
+}
+
+func (l Layout) startsAfresh(path string) string {
+	return l.called(path) + " couldn't be read, so it starts afresh"
 }
 
 func (l Layout) setAsideWhys() string { return l.in("set-aside.json") }

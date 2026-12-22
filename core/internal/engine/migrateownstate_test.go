@@ -28,6 +28,7 @@ func TestWhatTheConfigFileSetForAnAutomationMovesToItsStateFile(t *testing.T) {
   routines.backup.timeout: 7m
   routines.backup.staleness: 1h
   hooks.backup.timeout: 9m
+  hooks.backup.staleness: 1h
   hooks.looping.rate: 3
   # mine
   llm.usage-limit: 40
@@ -54,26 +55,45 @@ func TestWhatTheConfigFileSetForAnAutomationMovesToItsStateFile(t *testing.T) {
 		t.Errorf("what was set for one whose file is gone: %s", e)
 	}
 	cfg := string(ok(os.ReadFile(a.Layout.Config()))(t))
-	if want := "# mine\nllm.usage-limit: 40\nroutines.brief.params.notes: null"; !strings.HasSuffix(strings.ReplaceAll(strings.TrimSpace(cfg), "    ", ""), want) || strings.Contains(cfg, "backup") {
+	if want := "settings:\nhooks.backup.timeout: 9m\n# mine\nllm.usage-limit: 40\nroutines.brief.params.notes: null"; strings.ReplaceAll(strings.TrimSpace(cfg), "    ", "") != want {
 		t.Errorf("the config file:\n%s", cfg)
 	}
-	if p := a.graph.config().Verdict().Problems; len(p) != 1 || !strings.Contains(p[0].Fix.String(), "settings set automations.brief.params.notes") {
+	if p := a.graph.config().Verdict().Problems; len(p) != 2 || !strings.Contains(p[0].What.String(), "hooks.backup.timeout") || !strings.Contains(p[1].Fix.String(), "settings set automations.brief.params.notes") {
 		t.Errorf("what couldn't be moved: %+v", p)
 	}
 }
 
-func TestSettingsLeftInAConfigFileThatDoesntParseMoveOnceItsMended(t *testing.T) {
+func TestSettingsInAConfigFileThatDoesntParseMoveAtTheStartOnceItsMended(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "backup", "", "true\n")
+	state := a.Layout.StateOf(Hooks.key("backup"))
+	was := ok(os.ReadFile(state))(t)
 	writeFile(t, a.Layout.Config(), "settings:\n  routines.backup.timeout: 7m\n  llm.backend: [\n")
 	a = asIfBefore(t, a, automationsOwnState)
-	if left, _ := os.ReadFile(a.Layout.MigrationLeft()); !strings.Contains(string(left), "config.yaml") {
-		t.Fatalf("what's left: %s", left)
+	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "config.yaml") {
+		t.Fatalf("what's left: %q", left)
 	}
 	writeFile(t, a.Layout.Config(), "settings:\n  routines.backup.timeout: 7m\n")
+	if err := a.Layout.migrate(nil, a.graph); err != nil {
+		t.Fatal(err)
+	}
+	if now := ok(os.ReadFile(state))(t); !slices.Equal(now, was) || len(a.Layout.LeftAsIs()) != 1 {
+		t.Fatalf("written while the daemon has it: %s", now)
+	}
 	a = a.reloaded(t)
 	if got := a.graph.automation("backup").chosen()["timeout"]; got != "7m" || exists(a.Layout.MigrationLeft()) {
 		t.Fatalf("timeout %q", got)
+	}
+}
+
+func TestAnUnreadableStateFileIsSetAsideForWhatMovesIn(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	writeFile(t, a.Layout.Config(), "settings:\n  routines.backup.timeout: 7m\n")
+	writeFile(t, a.Layout.StateOf(Hooks.key("backup")), "{")
+	a = asIfBefore(t, a, automationsOwnState)
+	if got := a.graph.automation("backup").chosen()["timeout"]; got != "7m" || exists(a.Layout.MigrationLeft()) || len(a.Layout.setAsideKept()) != 1 {
+		t.Fatalf("timeout %q, set aside: %q", got, a.Layout.setAsideKept())
 	}
 }
 
@@ -105,6 +125,9 @@ func TestAProgramsDataIsFoundByItsNameAfterwards(t *testing.T) {
 		if got := from(a.Layout.ProgramData("backup.former")); got != c.beside {
 			t.Errorf("%+v: kept beside it: %q", c, got)
 		}
+		if left := a.Layout.LeftAsIs(); (len(left) == 1) != (c.beside != "") {
+			t.Errorf("%+v: said of what's kept beside it: %q", c, left)
+		}
 		link := a.Layout.in("hook-data", "backup")
 		if c.trigger != onTicks {
 			if exists(link) {
@@ -130,15 +153,16 @@ func TestAHooksSecretsAreFoundByItsNameAfterwards(t *testing.T) {
 	trustedProgram(t, a, "looping", onTicks+secret, "true\n")
 	trustedProgram(t, a, "backup", "schedule: \"0 2 * * *\"\n"+secret, "true\n")
 	trustedProgram(t, a, "broken", onTicks+secret, "true\n")
+	trustedProgram(t, a, "turned", "schedule: \"0 2 * * *\"\n"+secret, "true\n")
 	writeFile(t, automations.Path(a.Layout.Automations(), "broken"), "executable: [\n")
 	store := &failingSecrets{Store: a.Plugins.Secrets, failing: true}
-	for key, v := range map[string]string{"hook/looping/token": "used", "program/looping/token": "stale", "hook/backup/token": "stale", "program/backup/token": "used", "hook/broken/token": "used"} {
+	for key, v := range map[string]string{"hook/looping/token": "used", "program/looping/token": "stale", "hook/backup/token": "stale", "program/backup/token": "used", "hook/broken/token": "used", "hook/turned/token": "used"} {
 		if err := store.Set(key, v); err != nil {
 			t.Fatal(err)
 		}
 	}
 	own := &App{Layout: a.Layout}
-	if err := programSecretsByName(own, store); !errors.As(err, new(leftItem)) || len(joined(err)) != 2 {
+	if err := programSecretsByName(own, store); !errors.As(err, new(leftItem)) || len(joined(err)) != 4 {
 		t.Fatalf("a locked keychain: %v", err)
 	}
 	store.failing = false
@@ -146,40 +170,15 @@ func TestAHooksSecretsAreFoundByItsNameAfterwards(t *testing.T) {
 		if err := programSecretsByName(own, store); err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range []string{"looping", "backup", "broken"} {
+		for _, name := range []string{"looping", "backup", "broken", "turned"} {
 			if v, err := store.Get("program/" + name + "/token"); v != "used" {
 				t.Errorf("%s has %q: %v", name, v, err)
 			}
 		}
 	}
-	for _, name := range []string{"looping", "broken"} {
+	for _, name := range []string{"looping", "backup", "broken", "turned"} {
 		if _, stored, _ := secrets.Lookup(store, "hook/"+name+"/token"); stored {
-			t.Errorf("%s's secret is still where it was, too", name)
+			t.Errorf("%s's former secret is kept for good", name)
 		}
-	}
-}
-
-func TestOnlyTheStartMovesWhatIsAnAutomationsOwn(t *testing.T) {
-	a := testApp(t)
-	trustedProgram(t, a, "backup", "", "true\n")
-	state := a.Layout.StateOf(Hooks.key("backup"))
-	good := ok(os.ReadFile(state))(t)
-	writeFile(t, a.Layout.Config(), "settings:\n  routines.backup.timeout: 7m\n")
-	writeFile(t, state, "{")
-	a = asIfBefore(t, a, automationsOwnState)
-	left := ok(os.ReadFile(a.Layout.MigrationLeft()))(t)
-	if !strings.Contains(string(left), "backup.json") {
-		t.Fatalf("what's left doesn't say why: %s", left)
-	}
-	writeFile(t, state, string(good))
-	if err := a.Layout.migrate(nil, a.graph); err != nil {
-		t.Fatal(err)
-	}
-	if now := ok(os.ReadFile(state))(t); !slices.Equal(now, good) {
-		t.Fatalf("written while the daemon has it: %s", now)
-	}
-	a = a.reloaded(t)
-	if got := a.graph.automation("backup").chosen()["timeout"]; got != "7m" || exists(a.Layout.MigrationLeft()) {
-		t.Fatalf("at the next start: %q", got)
 	}
 }

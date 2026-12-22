@@ -2,7 +2,6 @@ package engine
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -25,90 +24,66 @@ var (
 
 func automationsOwnState(a *App, _ secrets.Store) error {
 	l := a.Layout
-	former, err := l.formerSettings()
-	if err == nil && len(former) == 0 {
+	saved, err := (settings.Store{Path: l.Config()}).Saved()
+	former := settingsOfEach(saved)
+	if raw, _ := os.ReadFile(l.Config()); len(former) == 0 && (err == nil || !formerSettingLine.Match(raw)) {
 		return nil
 	}
 	if a.graph != nil {
 		return leftAsIs(errWaitsForStart)
 	}
 	if err != nil {
-		return leftAsIs(err)
+		return leftAsIs(fmt.Errorf("the settings of each automation, which the config file has: %w", err))
 	}
-	var left []error
 	var moved []string
 	for _, name := range slices.Sorted(maps.Keys(former)) {
-		f := former[name]
-		var err error
-		if len(f.chosen) > 0 {
-			err = giveState(l, name, "settings", func(had map[string]string) map[string]string {
-				maps.Copy(f.chosen, had)
-				return f.chosen
-			})
+		sections := former[name]
+		used := l.formerSection(name)
+		if used == "" {
+			used = formerHooks
+			if sections[formerRoutines] != nil {
+				used = formerRoutines
+			}
 		}
-		if errors.As(err, new(leftItem)) {
-			left = append(left, err)
+		if len(sections[used]) > 0 {
+			err := giveState(l, name, "settings", func(had map[string]string) map[string]string {
+				now := maps.Clone(sections[used])
+				maps.Copy(now, had)
+				return now
+			})
+			if err != nil {
+				return err
+			}
+		}
+		for section, set := range sections {
+			for field, text := range set {
+				if had, ok := sections[used][field]; ok && had == text {
+					moved = append(moved, section+"."+name+"."+field)
+				}
+			}
+		}
+	}
+	return leftAsIs(dropSettings(l.Config(), func(key string) bool { return slices.Contains(moved, key) }))
+}
+
+func settingsOfEach(saved map[string]any) (ofEach map[string]map[string]map[string]string) {
+	ofEach = map[string]map[string]map[string]string{}
+	for key, v := range saved {
+		m := formerSettingKey.FindStringSubmatch(key)
+		text, writable := settingText(v)
+		if m == nil || !names.Valid(m[2]) || !writable {
 			continue
 		}
-		if err != nil {
-			return err
+		section, name, field := m[1], m[2], m[3]
+		if ofEach[name] == nil {
+			ofEach[name] = map[string]map[string]string{}
 		}
-		moved = append(moved, f.keys...)
-		for _, key := range f.unused {
-			logf("%s was set for another trigger than %s has, so it's dropped", key, name)
+		if ofEach[name][section] == nil {
+			ofEach[name][section] = map[string]string{}
 		}
+		ofEach[name][section][field] = text
 	}
-	return errors.Join(append(left, leftAsIs(dropSettings(l.Config(), func(key string) bool { return slices.Contains(moved, key) })))...)
-}
-
-type formerlySet struct {
-	chosen       map[string]string
-	keys, unused []string
-}
-
-func (l Layout) formerSettings() (map[string]*formerlySet, error) {
-	saved, err := (settings.Store{Path: l.Config()}).Saved()
-	if raw, _ := os.ReadFile(l.Config()); err != nil && !formerSettingLine.Match(raw) {
-		return nil, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("the settings of each automation, which the config file has: %w", err)
-	}
-	sections := map[string][]string{}
-	for _, key := range slices.Sorted(maps.Keys(saved)) {
-		if m := formerSettingKey.FindStringSubmatch(key); m != nil && names.Valid(m[2]) {
-			sections[m[2]] = append(sections[m[2]], m[1])
-		}
-	}
-	out := map[string]*formerlySet{}
-	for name, has := range sections {
-		used := l.sectionOf(name)
-		if used == "" && !slices.Contains(has, formerRoutines) {
-			used = formerHooks
-		} else if used == "" {
-			used = formerRoutines
-		}
-		f := &formerlySet{chosen: map[string]string{}}
-		for _, key := range slices.Sorted(maps.Keys(saved)) {
-			m := formerSettingKey.FindStringSubmatch(key)
-			if m == nil || m[2] != name {
-				continue
-			}
-			text, writable := settingText(saved[key])
-			switch {
-			case m[1] != used:
-				f.unused = append(f.unused, key)
-			case !writable:
-				continue
-			default:
-				f.chosen[m[3]] = text
-			}
-			f.keys = append(f.keys, key)
-		}
-		if len(f.keys) > 0 {
-			out[name] = f
-		}
-	}
-	return out, nil
+	return ofEach
 }
 
 func settingText(v any) (text string, writable bool) {
@@ -132,12 +107,12 @@ func settingText(v any) (text string, writable bool) {
 func giveState[T any](l Layout, name, field string, now func(had T) T) error {
 	path := l.StateOf(Hooks.key(name))
 	entry, err := atomicfile.ReadStates(path)
-	if err != nil {
-		return leftAsIs(fmt.Errorf("%s: %w", path, err))
-	}
-	had, err := atomicfile.Load[T](entry, field)
-	if err != nil {
-		return leftAsIs(fmt.Errorf("%s: %w", path, err))
+	had, bad := atomicfile.Load[T](entry, field)
+	if err != nil || bad != nil {
+		if err := l.setAside(path, false, l.startsAfresh(path)); err != nil {
+			return err
+		}
+		entry, had = atomicfile.States{}, *new(T)
 	}
 	if entry[field], err = json.Marshal(now(had)); err != nil {
 		return err
@@ -145,7 +120,7 @@ func giveState[T any](l Layout, name, field string, now func(had T) T) error {
 	return atomicfile.WriteJSON(path, entry)
 }
 
-func (l Layout) sectionOf(name string) string {
+func (l Layout) formerSection(name string) string {
 	if d, err := l.parsed(name); err == nil {
 		return d.Section()
 	}

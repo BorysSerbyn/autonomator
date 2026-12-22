@@ -56,7 +56,7 @@ func (n *configFile) Verdict() statustree.Verdict {
 func misplacedSetting(key string) problem.Problem {
 	name, field, _ := automations.KeyOf(key)
 	return problem.Problem{What: said.T("the config file sets " + key + ", which isn't read from there"),
-		Fix: said.T("`", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`, then take it out of the file"), Severity: problem.Error}
+		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Error}
 }
 
 func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
