@@ -25,7 +25,7 @@ What the app is, and why it's built the way it is:
 - [[Spec/Requirements/Functional/Agentic Functional Requirements|Agentic Functional Requirements]] (Claude as a frontend; the agent inside a routine)
 - [[Spec/Requirements/Technical/Technical Requirements|Technical Requirements]]
 - Distribution: [[Spec/Requirements/Functional/Distribution|functional]] · [[Spec/Requirements/Technical/Distribution|technical]]
-- [[Spec/Technical Decisions|Technical Decisions]]
+- [[Spec/Technical Decisions|Technical Decisions]] (what shapes the app, and what was rejected)
 
 ## Glossary
 [[Glossary]]: the terms the code and the docs use, each defined as the code has it.

@@ -43,13 +43,13 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - **The head has no entry**, and is never hidden.
 - **A built-in stream is Internal, an installed one External**: the status's nodes say `userDefined`, true for one a file of mine defines, and the edge moves an Internal kind's user-defined node to External.
 - **The old words are refused**, as any word that names no group; the relay, whose page keeps them in its address, asks again without them and sends the page to itself with only the words the legend has.
-- See "the graph's legend is five groups" in [[Spec/Technical Decisions|Technical Decisions]].
+- See "the core draws the graph view" in [[Spec/Technical Decisions|Technical Decisions]].
 
 ## The relay (decided)
 - **Asked of each core over serve**: `status` is served read-only, and the relay asks it for `detail: graph` with the page's `hide` and `show`, always `--local` (the core's own tree); the core's edge lays it out, the relay draws it. No new protocol: an older core refuses it, and the page says so.
 - **A page per core**, `/cores/<name>/graph`, opened by a graph button beside the core's name; asked again on each live swap, so it follows the core.
 - **Made for a phone**: the drawing fills the screen, pinch, drag, double tap and + − move it; a tap picks the nearest node and shows a card (Open when the relay has a page for it); the legend is a row of chips along the bottom that hides and shows groups through the page's address. Icons are an SVG sprite named as the core names them, a name it has no picture for drawn as a circle, as a kindless node is.
-- On `main` directly, as a simple change; see "the relay asks a core for its graph as `status`" and "on a phone the graph is a map" in [[Spec/Technical Decisions|Technical Decisions]].
+- On `main` directly, as a simple change; see "the core draws the graph view" in [[Spec/Technical Decisions|Technical Decisions]].
 
 ## Phases
 On the feature branch `graph-view`; each phase on a branch of its own, merged into it when done, one review of the whole before `main`.
