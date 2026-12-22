@@ -75,16 +75,11 @@ func newAppsShowCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := a.FindExternalApp(args[0])
-			if err != nil {
-				return err
-			}
-			f, err := a.AppView(d.Name())
+			f, err := a.AppView(args[0])
 			if err != nil {
 				return err
 			}
 			out := views.App(f)
-			out.Source = d.Source()
 			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  used by   %s\n", out.Name, out.Path, out.RunningText,
 				out.Trusted, cmp.Or(dependentsText(out.Dependents), "-"))
 			if len(out.HeldBy) > 0 {
@@ -117,16 +112,16 @@ func newAppsAddCmd(update bool) *cobra.Command {
 			if from == "" || from == "-" {
 				return errors.New("an app is added from its description file's path (--from <path>/" + apps.File + "), in a terminal")
 			}
-			path, err := a.AddExternalApp(cmd.Context(), name, from, update)
+			d, err := a.Add(cmd.Context(), engine.Apps, name, from, update)
 			if err != nil {
 				return err
 			}
-			out := Change{Name: name, Path: path}
+			out := Change{Name: name, Path: d.Path}
 			if !update {
 				return emit(cmd, out, fmt.Sprintf("Added the app %s (%s), not trusted: trust it with %s apps trust %s",
-					name, path, product.Command, name))
+					name, d.Path, product.Command, name))
 			}
-			text := fmt.Sprintf("Updated the app %s (%s).", name, path)
+			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
 			if v, err := a.AppView(name); err == nil {
 				for _, p := range v.Problems {
 					text += " " + words.Capitalize(p.Text) + "."
@@ -166,21 +161,18 @@ func newAppsTrustCmd() *cobra.Command {
 			"trusted it, then asks. Another script or a changed app.yaml takes the trust away.",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := a.Installation(engine.Apps, args[0])
-			if err != nil {
-				return err
-			}
-			r, err := a.ReviewTrust(x)
+			name := args[0]
+			r, err := a.ReviewTrust(engine.Apps, name)
 			if err != nil {
 				return err
 			}
 			view := func() (any, error) {
-				v, err := a.AppView(x.Name())
+				v, err := a.AppView(name)
 				return views.App(v), err
 			}
-			return trustFlow(cmd, a, x, r, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
+			return trustFlow(cmd, a, engine.Apps, name, r, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
 				describe: func() error {
-					v, err := a.AppView(x.Name())
+					v, err := a.AppView(name)
 					if err == nil && !wantsJSON(cmd) {
 						describeExternalApp(cmd, views.App(v))
 					}

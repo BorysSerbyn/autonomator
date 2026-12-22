@@ -39,27 +39,29 @@ func newTrustCmd(g group) *cobra.Command {
 			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume    # trust it and turn it on",
 		Args: cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			x, err := g.find(a, args[0])
+			name := args[0]
+			if err := g.check(a, name); err != nil {
+				return err
+			}
+			r, err := a.ReviewTrust(engine.Hooks, name)
 			if err != nil {
 				return err
 			}
-			r, err := a.ReviewTrust(x)
-			if err != nil {
-				return err
-			}
-			reviewed, err := a.ReviewView(x.Name(), r)
+			reviewed, err := a.ReviewView(name, r)
 			if err != nil {
 				return err
 			}
 			view := func() (any, error) {
-				v, err := a.ReviewView(x.Name(), r)
+				v, err := a.ReviewView(name, r)
 				v.CheckedTools, v.ToolsError, v.Warnings = reviewed.CheckedTools, reviewed.ToolsError, reviewed.Warnings
 				v.Resumed = resume && r.TurnOn.Resumes && v.Enabled
 				return views.Hook(v, time.Now()), err
 			}
-			return trustFlow(cmd, a, x, r, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
+			return trustFlow(cmd, a, engine.Hooks, name, r, trusting{yes: yes, check: check, resume: resume, what: " to run for real with this", view: view,
 				describe: func() error {
-					a.InspectTrust(cmd.Context(), x.Name(), &reviewed)
+					if err := a.InspectTrust(cmd.Context(), name, &reviewed); err != nil {
+						return err
+					}
 					if !wantsJSON(cmd) {
 						showTrust(cmd, views.Hook(reviewed, time.Now()))
 					}
@@ -84,8 +86,7 @@ type trusting struct {
 	describe           func() error
 }
 
-func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, r *engine.TrustReview, t trusting) error {
-	name := x.Name()
+func trustFlow(cmd *cobra.Command, a *engine.App, s engine.Store, name string, r *engine.TrustReview, t trusting) error {
 	resuming := t.resume && r.TurnOn.Resumes
 	question := "Trust " + name + t.what
 	if len(r.Also) > 0 {
@@ -126,7 +127,7 @@ func trustFlow(cmd *cobra.Command, a *engine.App, x engine.Installation, r *engi
 	if err := confirmTrust(cmd, t.yes, question+"?"); err != nil {
 		return err
 	}
-	done, err := a.ApplyTrust(x, r, resuming)
+	done, err := a.ApplyTrust(s, name, r, resuming)
 	if err != nil {
 		return err
 	}

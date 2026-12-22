@@ -3,6 +3,7 @@ package engine
 import (
 	"archive/zip"
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -166,20 +168,17 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 	if c.runs, err = history.List(a.Layout.History(), f); err != nil {
 		return nil, err
 	}
-	d, findErr := a.readAutomation(name)
-	if findErr != nil && len(c.runs) == 0 {
-		return nil, findErr
+	about, err := answered[exported](a, &exportAsked{name})
+	c.kind, c.backend = about.Kind, about.Backend
+	path := automations.Path(automations.OnDisk, a.Layout.Automations(), name)
+	if source, unread := os.ReadFile(path); unread == nil {
+		c.source, c.sourceName = string(source), filepath.Base(path)
 	}
-	if findErr != nil {
-		c.problem = findErr.Error()
-	} else {
-		c.source, c.sourceName = d.Source(), filepath.Base(d.Path())
-		c.kind = kindText(d)
-		if cfg, err := a.runConfig(d); err == nil && cfg.UsesModel {
-			if b, err := a.Backend(); err == nil {
-				c.backend = b.Name()
-			}
+	if err != nil {
+		if c.source == "" && len(c.runs) == 0 {
+			return nil, err
 		}
+		c.problem = err.Error()
 	}
 	for _, r := range c.runs {
 		e, err := a.runEntry(r.ID)
@@ -189,6 +188,24 @@ func (a *App) collect(name string, o LogOptions, now time.Time) (*collected, err
 		c.entries = append(c.entries, e)
 	}
 	return c, nil
+}
+
+type exportAsked struct{ Name string }
+
+type exported struct{ Kind, Backend string }
+
+func (q *exportAsked) answer(_ context.Context, g *graph) (any, error) {
+	d, err := g.app.readAutomation(q.Name)
+	if err != nil {
+		return exported{}, err
+	}
+	out := exported{Kind: kindText(d)}
+	if d.Prompt != nil {
+		if b, err := g.app.Backend(); err == nil {
+			out.Backend = b.Name()
+		}
+	}
+	return out, nil
 }
 
 func (a *App) ExportLogs(name string, o LogOptions, out string, now time.Time) (*LogsOutput, error) {

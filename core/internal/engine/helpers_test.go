@@ -29,10 +29,9 @@ func testApp(t testing.TB) *App {
 }
 
 func withGraph(a *App) *App {
-	g := newGraph().readSaved(a)
+	g := a.loadSaved()
 	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return g.reload() }, (&daemon{live: g}).act)
 	_ = g.reload()
-	a.graph = g
 	return a
 }
 
@@ -128,6 +127,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot
 		if err != nil {
 			t.Fatal(err)
 		}
+		on.holdFiles()
 		on.graph, g.app = g, on
 	}
 	_ = g.reload()
@@ -168,7 +168,7 @@ func statusProblems(t testing.TB, a *App) map[string]string {
 func writePrompt(t testing.TB, a *App, name, front string) *automationInstallation {
 	t.Helper()
 	x := writeUntrusted(t, a, name, front)
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	return x

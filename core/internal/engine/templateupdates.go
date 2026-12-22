@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 const (
@@ -308,7 +309,17 @@ func (c *installsMatched) apply(g *graph) (effect, error) {
 	})
 }
 
-func (a *App) TemplateUpdates(all bool) ([]TemplateUpdate, error) {
+type templateUpdatesAsked struct{ All bool }
+
+func (a *App) TemplateUpdates(ctx context.Context, all bool) ([]TemplateUpdate, error) {
+	return requested[[]TemplateUpdate](ctx, a, &templateUpdatesAsked{all}, io.Discard)
+}
+
+func (q *templateUpdatesAsked) answer(_ context.Context, g *graph) (any, error) {
+	return g.app.templateUpdates(q.All)
+}
+
+func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 	list, err := shipped()
 	if err != nil {
 		return nil, err
@@ -392,7 +403,7 @@ func (a *App) SkipTemplateUpdates(names []string) error {
 }
 
 func (a *App) skipTemplateUpdates(names []string) error {
-	ups, err := a.TemplateUpdates(true)
+	ups, err := a.templateUpdates(true)
 	if err != nil {
 		return err
 	}
@@ -435,7 +446,7 @@ func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.
 }
 
 func (a *App) overrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
-	ups, err := a.TemplateUpdates(true)
+	ups, err := a.templateUpdates(true)
 	if err != nil {
 		return nil, err
 	}
@@ -530,18 +541,17 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 }
 
 func (a *App) trustedNow(name string) (bool, error) {
-	x, err := a.findInstallation(name)
+	o, _, err := a.graph.installation(name)
 	if err != nil {
 		return false, err
 	}
-	why, err := a.Untrusted(x)
-	return why.IsZero(), err
+	return o.installed().review().Trusted, nil
 }
 
 func (a *App) trustNow(name string) error {
-	x, err := a.findInstallation(name)
+	o, _, err := a.graph.installation(name)
 	if err != nil {
 		return err
 	}
-	return a.Trust(x)
+	return a.trustWith(map[string]trust.Approval{name: o.installed().review().Approval})
 }

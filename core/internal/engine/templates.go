@@ -64,7 +64,17 @@ type TemplateFacts struct {
 
 func (t TemplateFacts) Installable() bool { return t.RunsHere && t.SupportsBackend && !t.Installed }
 
-func (a *App) Templates(all bool) ([]TemplateFacts, error) {
+type templatesListed struct{ All bool }
+
+func (a *App) Templates(ctx context.Context, all bool) ([]TemplateFacts, error) {
+	return requested[[]TemplateFacts](ctx, a, &templatesListed{all}, io.Discard)
+}
+
+func (q *templatesListed) answer(_ context.Context, g *graph) (any, error) {
+	return g.app.templates(q.All)
+}
+
+func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	dir, err := product.Templates()
 	if err != nil {
 		return nil, err
@@ -142,7 +152,17 @@ type TemplatePlan struct {
 	Params   []prompts.Param
 }
 
-func (a *App) PlanTemplate(id, as string) (TemplatePlan, error) {
+type templatePlanned struct{ ID, As string }
+
+func (a *App) PlanTemplate(ctx context.Context, id, as string) (TemplatePlan, error) {
+	return requested[TemplatePlan](ctx, a, &templatePlanned{id, as}, io.Discard)
+}
+
+func (q *templatePlanned) answer(_ context.Context, g *graph) (any, error) {
+	return g.app.planTemplate(q.ID, q.As)
+}
+
+func (a *App) planTemplate(id, as string) (TemplatePlan, error) {
 	dir, err := product.Templates()
 	if err != nil {
 		return TemplatePlan{}, err
@@ -242,7 +262,7 @@ func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map
 }
 
 func (a *App) installTemplateNamed(ctx context.Context, x templateInstallAct, log io.Writer) (TemplateInstalled, error) {
-	plan, err := a.PlanTemplate(x.ID, x.As)
+	plan, err := a.planTemplate(x.ID, x.As)
 	if err != nil {
 		return TemplateInstalled{}, err
 	}

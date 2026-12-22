@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -31,9 +30,6 @@ func (a *App) ListNotifications(sources []string, filter notifications.Filter, l
 }
 
 func (a *App) notificationsOf(r string, all bool) ([]notifications.Standing, error) {
-	if _, ok := a.remotes()[r]; !ok && r != "" {
-		return nil, fmt.Errorf("no remote %q", r)
-	}
 	f, err := a.notesOf(r, all)
 	if err != nil {
 		return nil, err
@@ -53,9 +49,6 @@ func (a *App) MarkDelivered(ids []string, now time.Time) error {
 		byRemote[r] = append(byRemote[r], n)
 	}
 	for r, ids := range byRemote {
-		if _, ok := a.remotes()[r]; !ok && r != "" {
-			continue
-		}
 		if err := a.change(&delivered{Remote: r, IDs: ids, At: now}); err != nil {
 			return err
 		}

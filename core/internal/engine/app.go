@@ -16,14 +16,8 @@ type App struct {
 
 func Load(path string, store secrets.Store) (*App, error) {
 	layout := LayoutOf(path)
-	a := &App{Layout: layout, Plugins: plugins.New(store, path, layout.Plugins(), layout.Locks()), files: files.New()}
-	for _, f := range onLoad {
-		f(a)
-	}
-	return a, nil
+	return &App{Layout: layout, Plugins: plugins.New(store, path, layout.Plugins(), layout.Locks())}, nil
 }
-
-var onLoad []func(a *App)
 
 func (a *App) Memories() memory.Store {
 	return memory.Store{Dir: a.Layout.Memories()}

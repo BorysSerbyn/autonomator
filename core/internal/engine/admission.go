@@ -174,21 +174,24 @@ func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (his
 	return filed, g.filed(n.name, err)
 }
 
-func (a *App) SetEnabled(x Installation, on bool) error {
-	return a.change(&turnedOn{Name: x.Name(), On: on})
+func (a *App) SetEnabled(s Store, name string, on bool) (path string, err error) {
+	c, err := asApplied(a, &turnedOn{Store: s.Name(), Name: name, On: on})
+	return c.Path, err
 }
 
 type turnedOn struct {
-	Name string
-	On   bool
+	Store, Name string
+	On          bool
+	Path        string
 }
 
 func (c *turnedOn) apply(g *graph) (effect, error) {
 	a := g.app
-	x, err := a.findInstallation(c.Name)
+	x, err := a.find(storeNamed(c.Store), c.Name)
 	if err != nil {
 		return effect{}, err
 	}
+	c.Path = x.Path()
 	wrote, err := g.configWritten(func() error { return a.setEnabled(x.Section(), x.Name(), x.Settings(), c.On) })
 	if err != nil {
 		return wrote, err

@@ -19,18 +19,18 @@ type TrustReview struct {
 	Approvals map[string]trust.Approval
 }
 
-type reviewAsked struct{ Name string }
+type reviewAsked struct{ Store, Name string }
 
-func (a *App) ReviewTrust(x Installation) (*TrustReview, error) {
+func (a *App) ReviewTrust(s Store, name string) (*TrustReview, error) {
 	if err := a.Changed(); err != nil {
 		return nil, err
 	}
-	r, err := answered[TrustReview](a, &reviewAsked{x.Name()})
+	r, err := answered[TrustReview](a, &reviewAsked{s.Name(), name})
 	return &r, err
 }
 
 func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
-	o, x, err := g.installation(q.Name)
+	o, x, err := g.installationIn(storeNamed(q.Store), q.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -72,15 +72,8 @@ func (a *App) ReviewView(name string, r *TrustReview) (HookFacts, error) {
 	return v, err
 }
 
-func (a *App) InspectTrust(ctx context.Context, name string, v *HookFacts) {
-	if d, err := a.readAutomation(name); err == nil && d.Prompt != nil {
-		inspectPrompt(ctx, a, d, v)
-	}
-}
-
-func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text, error) {
-	name := x.Name()
-	if err := a.TrustWith(r.Approvals); err != nil {
+func (a *App) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (said.Text, error) {
+	if err := a.trustWith(r.Approvals); err != nil {
 		return said.Text{}, err
 	}
 	var done []said.Text
@@ -91,12 +84,12 @@ func (a *App) ApplyTrust(x Installation, r *TrustReview, resume bool) (said.Text
 		done = append(done, said.T("Trusted its "+also))
 	}
 	if resume {
-		if err := a.SetEnabled(x, true); err != nil {
+		if _, err := a.SetEnabled(s, name, true); err != nil {
 			return said.Text{}, err
 		}
 		done = append(done, r.TurnOn.Resumed)
 	}
-	after, err := answered[TrustReview](a, &reviewAsked{name})
+	after, err := answered[TrustReview](a, &reviewAsked{s.Name(), name})
 	if err != nil {
 		return said.Text{}, err
 	}

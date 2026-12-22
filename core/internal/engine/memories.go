@@ -21,7 +21,14 @@ func (a *App) memoryOwner(name string) error {
 	return fmt.Errorf("%s is a program: only prompts have memories", name)
 }
 
+type memoriesAsked struct{ Hook string }
+
 func (a *App) ListMemories(hook string) ([]memory.Memory, error) {
+	return answered[[]memory.Memory](a, &memoriesAsked{hook})
+}
+
+func (q *memoriesAsked) answer(_ context.Context, g *graph) (any, error) {
+	a, hook := g.app, q.Hook
 	scopes, err := a.Memories().Scopes()
 	if err != nil {
 		return nil, err
@@ -45,11 +52,65 @@ func (a *App) ListMemories(hook string) ([]memory.Memory, error) {
 	return all, nil
 }
 
+type memoryAdded struct {
+	Hook, Text string
+	Done       memory.Memory
+}
+
 func (a *App) AddMemory(hook, text string) (memory.Memory, error) {
-	if err := a.memoryOwner(hook); err != nil {
-		return memory.Memory{}, err
+	c, err := asApplied(a, &memoryAdded{Hook: hook, Text: text})
+	return c.Done, err
+}
+
+func (c *memoryAdded) apply(g *graph) (effect, error) {
+	err := g.app.memoryOwner(c.Hook)
+	if err == nil {
+		c.Done, err = g.app.Memories().AddWithin(c.Hook, c.Text, g.app.Settings().Int("memories.max-chars"))
 	}
-	return a.Memories().AddWithin(hook, text, a.Settings().Int("memories.max-chars"))
+	return changed(), err
+}
+
+type memoryRemoved struct {
+	ID   string
+	Done memory.Memory
+}
+
+func (a *App) RemoveMemory(id string) (memory.Memory, error) {
+	c, err := asApplied(a, &memoryRemoved{ID: id})
+	return c.Done, err
+}
+
+func (c *memoryRemoved) apply(g *graph) (did effect, err error) {
+	c.Done, err = g.app.Memories().Remove(c.ID)
+	return changed(), err
+}
+
+type memoryEdited struct {
+	ID, Text string
+	Done     memory.Memory
+}
+
+func (a *App) EditMemory(id, text string) (memory.Memory, error) {
+	c, err := asApplied(a, &memoryEdited{ID: id, Text: text})
+	return c.Done, err
+}
+
+func (c *memoryEdited) apply(g *graph) (did effect, err error) {
+	c.Done, err = g.app.Memories().Edit(c.ID, c.Text)
+	return changed(), err
+}
+
+type memoriesReplaced struct {
+	Hook  string
+	Texts []string
+}
+
+func (a *App) ReplaceMemories(hook string, texts []string) error {
+	return a.change(&memoriesReplaced{hook, texts})
+}
+
+func (c *memoriesReplaced) apply(g *graph) (effect, error) {
+	return changed(), g.app.Memories().Replace(c.Hook, c.Texts)
 }
 
 type CompactOutput struct {
@@ -74,7 +135,7 @@ person's own words; don't add, generalise or explain anything.
 - {{this}}
 {{/each}}`
 
-func (a *App) CompactMemories(ctx context.Context, hook string) (CompactOutput, error) {
+func (a *App) compacted(ctx context.Context, hook string) (CompactOutput, error) {
 	if err := a.memoryOwner(hook); err != nil {
 		return CompactOutput{}, err
 	}
@@ -106,13 +167,13 @@ func (a *App) CompactMemories(ctx context.Context, hook string) (CompactOutput, 
 	if err != nil {
 		return CompactOutput{}, fmt.Errorf("compacting: %w", err)
 	}
-	if out.After, err = compacted(res.Output); err != nil {
+	if out.After, err = compactedList(res.Output); err != nil {
 		return CompactOutput{}, err
 	}
 	return out, nil
 }
 
-func compacted(output any) ([]string, error) {
+func compactedList(output any) ([]string, error) {
 	m, _ := output.(map[string]any)
 	list, ok := m["memories"].([]any)
 	if !ok {

@@ -118,7 +118,7 @@ func asked(occ occurrence.Actual) []string {
 
 func readApp(ctx context.Context, a *App, o *ExternalApp, scheduled bool) (Mutation, error) {
 	var running *bool
-	d, err := a.FindExternalApp(o.name)
+	d, err := a.findExternalApp(o.name)
 	if err == nil && (!scheduled || o.watched(a)) && a.appScriptsTrusted(d) == nil {
 		r, err := o.checks.Check(ctx, d)
 		if err != nil {

@@ -14,7 +14,13 @@ func (a *App) AppView(name string) (AppFacts, error) {
 }
 
 func (q *appAsked) answer(_ context.Context, g *graph) (any, error) {
-	return g.externalApp(q.Name).view(g.app, g.dependents()), nil
+	x, err := g.app.find(Apps, q.Name)
+	if err != nil {
+		return AppFacts{}, err
+	}
+	v := g.externalApp(q.Name).view(g.app, g.dependents())
+	v.Source = x.Source()
+	return v, nil
 }
 
 type appsListed struct{}

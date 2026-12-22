@@ -62,6 +62,7 @@ func TestRemoteNotifications(t *testing.T) {
 		t.Fatalf("a part failing hid what was acknowledged: %v %s", err, out)
 	}
 	must(t, config.SetRemote(cfg, "nas", config.RemoteCore{Destination: "me@nas", Command: product.Command}))
+	must(t, here.Changed())
 	if out, err := cli(t, cfg, "notifications", "ack", q("nope"), "nas:nope"); err == nil || !strings.Contains(out, q("nope")) || !strings.Contains(out, "nas:nope") {
 		t.Fatalf("one remote failing hid another's failure: %v %s", err, out)
 	}

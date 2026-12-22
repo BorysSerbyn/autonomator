@@ -53,7 +53,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 
 	for _, name := range []string{"brief", "digest"} {
 		x, _ := a.InstalledAutomation(name)
-		if err := a.SetEnabled(x, false); err != nil {
+		if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -190,7 +190,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	var toldRed, told []string
 	pause := func(paused bool) *runstatus.Snapshot {
 		t.Helper()
-		if err := a.SetEnabled(StreamInstallation(w), !paused); err != nil {
+		if _, err := a.SetEnabled(Streams, w.Name(), !paused); err != nil {
 			t.Fatal(err)
 		}
 		s, err := a.graph.snapshot(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
@@ -250,11 +250,11 @@ func TestAStreamNeverTrustedIsSetupWhilePaused(t *testing.T) {
 		t.Fatal(err)
 	}
 	told(t, a)
-	x, err := a.Installation(Streams, "cal")
+	x, err := a.find(Streams, "cal")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetEnabled(x, false); err != nil {
+	if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	s, err := a.graph.snapshot(time.Now(), StatusQuery{})

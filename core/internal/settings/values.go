@@ -1,6 +1,8 @@
 package settings
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -13,21 +15,67 @@ type Values struct {
 
 func (s Store) Values() (Values, error) {
 	saved, err := s.read()
-	v := Values{extra: s.Extra}
-	for _, defs := range [][]Setting{Registry, s.Extra} {
+	v, bad := valuesOf(saved, s.Extra)
+	if bad != nil {
+		err = errors.Join(err, fmt.Errorf("config %s: %w", s.Path, bad))
+	}
+	return v, err
+}
+
+func valuesOf(saved map[string]any, extra []Setting) (Values, error) {
+	v := Values{extra: extra}
+	var err error
+	for _, defs := range [][]Setting{Registry, extra} {
 		for _, def := range defs {
 			raw, ok := saved[def.Key]
 			if !ok {
 				continue
 			}
 			if value, bad := def.Normalize(raw); bad != nil {
-				err = errors.Join(err, fmt.Errorf("config %s: %w", s.Path, bad))
+				err = errors.Join(err, bad)
 			} else {
 				v.set = put(v.set, def.Key, value)
 			}
 		}
 	}
 	return v, err
+}
+
+func (v Values) MarshalJSON() ([]byte, error) { return json.Marshal(v.set) }
+
+func (v *Values) UnmarshalJSON(raw []byte) error {
+	var saved map[string]any
+	if err := decode(raw, &saved); err != nil {
+		return err
+	}
+	var err error
+	*v, err = valuesOf(saved, nil)
+	return err
+}
+
+func (st *State) UnmarshalJSON(raw []byte) error {
+	type plain State
+	if err := decode(raw, (*plain)(st)); err != nil {
+		return err
+	}
+	st.Value, st.Default = st.typed(st.Value), st.typed(st.Default)
+	return nil
+}
+
+func (s Setting) typed(v any) any {
+	if v == nil {
+		return nil
+	}
+	if typed, err := s.Normalize(v); err == nil {
+		return typed
+	}
+	return v
+}
+
+func decode(raw []byte, v any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	return d.Decode(v)
 }
 
 func put(m map[string]any, key string, value any) map[string]any {

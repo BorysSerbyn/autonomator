@@ -75,6 +75,7 @@ type DependencyFacts struct {
 type AppFacts struct {
 	FileFacts
 	Name          string             `json:"name"`
+	Source        string             `json:"source,omitempty"`
 	RunningScript *ScriptFacts       `json:"runningScript,omitempty"`
 	Start         *ScriptFacts       `json:"start,omitempty"`
 	Stop          *ScriptFacts       `json:"stop,omitempty"`
@@ -114,6 +115,7 @@ type SignInFacts struct {
 
 type StreamFacts struct {
 	Name        string                `json:"name"`
+	Source      string                `json:"source,omitempty"`
 	Unmet       []said.Text           `json:"unmet,omitempty"`
 	Remote      string                `json:"remote,omitempty"`
 	RemoteState runstatus.RemoteState `json:"remoteState,omitempty"`

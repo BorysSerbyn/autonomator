@@ -25,7 +25,7 @@ import (
 func earlierInstall(t *testing.T) (cfg string, put func(path, body string, mode os.FileMode) string) {
 	t.Helper()
 	a := enginetest.Fixture(t, nil, nil)
-	must(t, os.Remove(a.Layout.Migrated()))
+	must(t, os.RemoveAll(a.Layout.Migrated()))
 	data := a.Layout.Data()
 	return a.Layout.Config(), func(path, body string, mode os.FileMode) string {
 		t.Helper()
@@ -135,11 +135,20 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 
 	stopDaemon()
 	files := map[string]string{}
-	for _, path := range []string{run, installs, filepath.Join(data, "state.json"), cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
+	for _, path := range []string{run, installs, cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
 		files[path] = string(ok(os.ReadFile(path))(t))
 	}
+	kept := func() (out [2]string) {
+		var state map[string]json.RawMessage
+		must(t, json.Unmarshal(ok(os.ReadFile(filepath.Join(data, "state.json")))(t), &state))
+		return [2]string{string(state["automation:open"]), string(state["stream:cal"])}
+	}
+	was := kept()
 	must(t, os.Remove(filepath.Join(data, "migrated")))
-	must(t, engine.Migrate(cfg, enginetest.Secrets))
+	enginetest.Daemon(t, cfg)()
+	if now := kept(); now != was {
+		t.Errorf("migrating again changed what's known of the two: %s, was %s", now, was)
+	}
 	for path, was := range files {
 		if now := string(ok(os.ReadFile(path))(t)); now != was {
 			t.Errorf("migrating again changed %s:\n%s", path, now)

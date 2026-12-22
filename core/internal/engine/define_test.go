@@ -19,14 +19,17 @@ func TestAWriteIsSeenAtOnceAndRefusedIfTheFileChangedSinceItWasRead(t *testing.T
 	writeExe(t, src, "watch", "true\n")
 	desc := filepath.Join(src, "stream.yaml")
 	writeFile(t, desc, "executable: ./watch\nmode: live\n")
-	if _, err := a.AddStream(context.Background(), "keys", desc, false); err != nil {
+	if _, err := a.Add(context.Background(), Streams, "keys", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, desc, "executable: ./watch\nmode: live\nevents: {key.end: End key pressed}\n")
-	if w, err := a.AddStream(context.Background(), "keys", desc, true); err != nil || len(w.Events) != 1 {
+	if _, err := a.Add(context.Background(), Streams, "keys", desc, true); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := a.findStream("keys"); err != nil || len(w.Events) != 1 {
 		t.Fatalf("an update isn't read back at once: %+v %v", w, err)
 	}
-	x, err := a.Installation(Streams, "keys")
+	x, err := a.find(Streams, "keys")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,11 +54,11 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	writeExe(t, src, "other", "true\n")
 	desc := filepath.Join(src, "stream.yaml")
 	writeFile(t, desc, "executable: ./watch\nmode: live\n")
-	if _, err := a.AddStream(context.Background(), "keys", desc, false); err != nil {
+	if _, err := a.Add(context.Background(), Streams, "keys", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, desc, "executable: ./other\nmode: live\n")
-	if _, err := a.AddStream(context.Background(), "keys", desc, true); err != nil {
+	if _, err := a.Add(context.Background(), Streams, "keys", desc, true); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Dir(Streams.file(a, "keys"))

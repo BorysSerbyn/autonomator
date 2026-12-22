@@ -51,7 +51,7 @@ func newTemplatesListCmd() *cobra.Command {
 			"listed on its own too); `templates install <stream>` still installs a stream alone.",
 		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			facts, err := a.Templates(all)
+			facts, err := a.Templates(cmd.Context(), all)
 			if err != nil {
 				return err
 			}
@@ -139,7 +139,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 		},
 	}
 	install = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-		plan, err := a.PlanTemplate(args[0], as)
+		plan, err := a.PlanTemplate(cmd.Context(), args[0], as)
 		if err != nil {
 			return err
 		}
@@ -250,7 +250,7 @@ func pickTemplates(cmd *cobra.Command, a *engine.App, _ []string) error {
 	p := newPrompt(cmd)
 	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), args...) }
 	w := p.out
-	facts, err := a.Templates(false)
+	facts, err := a.Templates(cmd.Context(), false)
 	if err != nil {
 		return err
 	}

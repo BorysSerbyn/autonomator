@@ -262,9 +262,14 @@ func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Ti
 type pluginsCheckAct struct{ Names []string }
 
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	since := d.readPlugins(ctx, x.Names)
-	a, out := d.live.app, []PluginChecked{}
-	for _, name := range x.Names {
+	a, out, names := d.live.app, []PluginChecked{}, x.Names
+	if len(names) == 0 {
+		for _, p := range a.plugins() {
+			names = append(names, p.Name)
+		}
+	}
+	since := d.readPlugins(ctx, names)
+	for _, name := range names {
 		if p, ok := known(d.live, &Plugin{name: name}); ok {
 			out = append(out, p.checked(a, since))
 		}
@@ -317,4 +322,44 @@ func (x *toolsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 
 func askTools(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error) {
 	return requested[ToolsChecked](ctx, a, &toolsAct{servers, tools}, io.Discard)
+}
+
+type backendAct struct{}
+
+func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	if err := d.pl.runNowAndWait(ctx, d.live.hook(checkingBackend)); err != nil {
+		return nil, err
+	}
+	r := d.live.backend().reading.Load()
+	return BackendState{State: r.state, Chosen: r.chosen}, r.err
+}
+
+func (a *App) BackendState(ctx context.Context) (BackendState, error) {
+	return requested[BackendState](ctx, a, &backendAct{}, io.Discard)
+}
+
+type reachAct struct{ Name string }
+
+func (x *reachAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	h, err := d.live.app.readAutomation(x.Name)
+	if err != nil || h.Prompt == nil {
+		return reached{}, err
+	}
+	return reachOf(ctx, d.live.app, h), nil
+}
+
+type compactAct struct{ Hook string }
+
+func (a *App) CompactMemories(ctx context.Context, hook string) (CompactOutput, error) {
+	return requested[CompactOutput](ctx, a, &compactAct{hook}, io.Discard)
+}
+
+func (x *compactAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.compacted(ctx, x.Hook)
+}
+
+func (a *App) InspectTrust(ctx context.Context, name string, v *HookFacts) error {
+	r, err := requested[reached](ctx, a, &reachAct{name}, io.Discard)
+	v.CheckedTools, v.ToolsError, v.Warnings = r.CheckedTools, r.ToolsError, append(v.Warnings, r.Warnings...)
+	return err
 }

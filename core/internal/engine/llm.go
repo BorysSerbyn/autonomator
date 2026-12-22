@@ -152,7 +152,13 @@ func describePrompt(a *App, d automations.Definition, v *HookFacts) {
 	}
 }
 
-func inspectPrompt(ctx context.Context, a *App, d automations.Definition, v *HookFacts) {
+type reached struct {
+	CheckedTools []mcp.Tool `json:"checkedTools,omitempty"`
+	ToolsError   string     `json:"toolsError,omitempty"`
+	Warnings     []string   `json:"warnings,omitempty"`
+}
+
+func reachOf(ctx context.Context, a *App, d automations.Definition) (r reached) {
 	rc, _ := llmConfigOf(a, d)
 	var toolsErr error
 	c, err := toolsByDaemon(ctx, a, d.Prompt.Servers, d.Prompt.Tools)
@@ -164,13 +170,14 @@ func inspectPrompt(ctx context.Context, a *App, d automations.Definition, v *Hoo
 	case len(c.Unread) > 0:
 		toolsErr = errors.New(unreadText(c.Unread).String())
 	}
-	v.CheckedTools = c.Tools
+	r.CheckedTools = c.Tools
 	if toolsErr != nil {
-		v.ToolsError = toolsErr.Error()
+		r.ToolsError = toolsErr.Error()
 	}
-	if w := writeWarning(d, a.writesOf(*d.Prompt, rc, v.CheckedTools, toolsErr)); w != "" {
-		v.Warnings = append(v.Warnings, w)
+	if w := writeWarning(d, a.writesOf(*d.Prompt, rc, r.CheckedTools, toolsErr)); w != "" {
+		r.Warnings = append(r.Warnings, w)
 	}
+	return r
 }
 
 func promptProblems(a *App, d automations.Definition, c LLMConfig) []problem.Problem {

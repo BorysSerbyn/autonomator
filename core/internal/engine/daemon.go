@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/files"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -46,8 +47,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		d.keepRefusing(ctx)
 		return nil
 	}
-	a.graph = newGraph()
-	live := a.graph.readSaved(a)
+	live := a.loadSaved()
 	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
 	}
@@ -98,6 +98,20 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	}
 }
 
+func (a *App) holdFiles() {
+	a.files = files.New()
+	a.Plugins.Listed, a.Plugins.Writes = a.plugins, a.writesConfig
+}
+
+func (a *App) loadSaved() *graph {
+	a.holdFiles()
+	if err := a.Layout.migrateOnce(a.Plugins.Secrets, nil); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+	a.graph = newGraph()
+	return a.graph.readSaved(a)
+}
+
 type daemon struct {
 	live    *graph
 	judging *judging
@@ -106,6 +120,7 @@ type daemon struct {
 }
 
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
+	a.holdFiles()
 	g := newGraph()
 	g.app = a
 	g.hold(&appNode{})

@@ -46,11 +46,11 @@ func addStream(t *testing.T, a *App, name, desc, body string) streams.Definition
 		t.Fatal(err)
 	}
 	told(t, a)
-	x, err := a.Installation(Streams, name)
+	x, err := a.find(Streams, name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	return x.(*stream).Definition
@@ -74,7 +74,7 @@ func addOnEvents(t *testing.T, a *App, name, file, source, body string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -142,7 +142,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	}
 	fire("4")
 	x, _ := a.InstalledAutomation("open-meet")
-	if on, _ := a.Enabled(x); !on {
+	if on, _ := a.enabled(x); !on {
 		t.Fatal("the app's pause turned it off in my config")
 	}
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
@@ -160,11 +160,11 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if e := s.Row("open-meet"); e.Enabled || e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) || problemSaying(e.Problems, "open-meet was paused: ") == nil {
 		t.Fatalf("paused past its rate, it isn't red: %+v %v", e, reasons)
 	}
-	if err := a.SetEnabled(x, true); err != nil {
+	if _, err := a.SetEnabled(x.Store(), x.Name(), true); err != nil {
 		t.Fatal(err)
 	}
 	x, _ = a.InstalledAutomation("open-meet")
-	if err := a.SetEnabled(x, false); err != nil {
+	if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	if s, reasons := reasonTexts(t, a); s.Row("open-meet").Health != runstatus.HealthNone || slices.ContainsFunc(reasons, func(r string) bool { return strings.Contains(r, "paused") }) {
@@ -208,7 +208,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\nautonomator.staleness: 1h\nautonomator.outcome: {done: It is done, nothingToDo: []}\n")
-	if err := a.Trust(x); err != nil {
+	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}
 	p := listen(t, a)
@@ -452,7 +452,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				x, _ = a.InstalledAutomation("open-meet")
 				fallthrough
 			default:
-				if err := a.SetEnabled(x, false); err != nil {
+				if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(dataOf(a, "open-meet"), "go"), nil, 0o600); err != nil {

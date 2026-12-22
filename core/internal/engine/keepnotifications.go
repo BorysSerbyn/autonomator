@@ -110,7 +110,7 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 		if n := g.remoteNode(q.Remote); n != nil {
 			return n.notes(), nil
 		}
-		return &notifications.File{}, nil
+		return nil, fmt.Errorf("no remote %q", q.Remote)
 	case q.ID != "":
 		n, err := sent.Get(q.ID)
 		return g.standing([]notifications.Notification{n}), err

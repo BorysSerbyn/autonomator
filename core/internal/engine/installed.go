@@ -106,6 +106,13 @@ func (g *graph) installation(name string) (UserDefined, Installation, error) {
 	return o, x, nil
 }
 
+func (g *graph) installationIn(s Store, name string) (UserDefined, Installation, error) {
+	if _, err := g.app.find(s, name); err != nil {
+		return nil, nil, err
+	}
+	return g.installation(name)
+}
+
 func (g *graph) trustRecord(name string) *trust.Record {
 	if o := g.installedOwner(name); o != nil {
 		return o.installed().trusted.Load()

@@ -105,18 +105,15 @@ func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.Se
 
 func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...string)) error {
 	w := cmd.OutOrStdout()
-	b, err := a.BackendReady()
+	b, err := a.BackendState(cmd.Context())
 	if err != nil {
 		return err
 	}
 	fmt.Fprintln(w, "  Now: "+views.Say(b.Status()))
-	chosen, err := a.BackendChosen()
-	switch {
-	case err != nil:
-		return err
-	case chosen && b.Problem.IsZero():
+	if b.Chosen && b.Problem.IsZero() {
 		return nil
 	}
+	chosen := b.Chosen
 	def, _ := settings.Lookup("llm.backend")
 	fmt.Fprintln(w, "  Which backend should run your "+edge.Nouns+"?")
 	for i, line := range engine.ChoiceLines(def, "", "  ") {
@@ -143,14 +140,14 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 		}
 		break
 	}
-	if b, err = a.BackendReady(); err != nil {
+	if b, err = a.BackendState(cmd.Context()); err != nil {
 		return err
 	}
 	if b.Name == api.APIBackend {
 		if err := setupAPI(cmd.Context(), a, p, self); err != nil {
 			return err
 		}
-		if b, err = a.BackendReady(); err != nil {
+		if b, err = a.BackendState(cmd.Context()); err != nil {
 			return err
 		}
 	}
@@ -164,7 +161,10 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 
 func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string)) error {
 	w := p.out
-	vals := a.Settings()
+	vals, err := a.ReadSettings()
+	if err != nil {
+		return err
+	}
 	url := vals.String(api.URLSetting)
 	for {
 		answer := p.Ask("  The model API's URL, Anthropic's or any OpenAI-compatible one [Enter keeps " + url + api.Note(url) + "]:")

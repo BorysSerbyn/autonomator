@@ -60,6 +60,7 @@ func TestRoutineLogs(t *testing.T) {
 	during := now.Add(-2*time.Hour + 10*time.Second)
 	withDaemonLog(t, logTime(now.Add(-4*time.Hour))+" standup: before the runs asked for\n"+logTime(during)+" other: running alongside it\n")
 
+	enginetest.Daemon(t, cfg)
 	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "standup", "--runs", "2")
 	if !slices.Equal(res.Runs, []string{latest, failed}) {
 		t.Fatalf("runs: %+v", res)
@@ -109,6 +110,7 @@ func TestLogsOfARoutineOnEvents(t *testing.T) {
 	cfg := a.Layout.Config()
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", false)
 	run := saveRun(t, a, "meet", time.Now().Add(-time.Hour), runstatus.OutcomeFailed, "exit 1")
+	enginetest.Daemon(t, cfg)
 	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "meet")
 	if !slices.Equal(res.Runs, []string{run}) || !strings.Contains(readZip(t, res.Path)["about.txt"], "automation: meet (a program on events)") {
 		t.Fatalf("%+v", res)

@@ -17,15 +17,7 @@ var forgetTrust = forgetter{left: "but not all it logged", forget: func(g *graph
 	return (&forgotten{Name: d.name}).apply(g)
 }}
 
-func (a *App) Trust(x Installation) error {
-	ap, err := x.approval(a)
-	if err != nil {
-		return err
-	}
-	return a.TrustWith(map[string]trust.Approval{x.Name(): ap})
-}
-
-func (a *App) TrustWith(approvals map[string]trust.Approval) error {
+func (a *App) trustWith(approvals map[string]trust.Approval) error {
 	if len(approvals) == 0 {
 		return nil
 	}
@@ -85,18 +77,18 @@ func (r review) untrusted() (said.Text, error) {
 	return said.Text{}, nil
 }
 
-type untrustedAsked struct{ Name string }
+type untrustedAsked struct{ Store, Name string }
 
-func (a *App) Untrusted(x Installation) (said.Text, error) {
-	return answered[said.Text](a, &untrustedAsked{x.Name()})
+func (a *App) Untrusted(s Store, name string) (said.Text, error) {
+	return answered[said.Text](a, &untrustedAsked{s.Name(), name})
 }
 
 func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {
-	o, x, err := g.installation(q.Name)
+	o, _, err := g.installationIn(storeNamed(q.Store), q.Name)
 	if err != nil {
 		return nil, err
 	}
-	return o.installed().reviewOf(approvalOf(g.app, x)).untrusted()
+	return o.installed().review().untrusted()
 }
 
 func TrustCommand(x Installation) said.Text {

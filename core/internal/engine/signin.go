@@ -20,7 +20,7 @@ import (
 )
 
 func (a *App) Forgetting() func(name string, all bool) error {
-	signIns := a.SignIns()
+	signIns := a.signIns()
 	return func(name string, all bool) error {
 		if x, ok := signIns.Find(name); ok {
 			return signIns.Forget(x, all)
@@ -71,7 +71,7 @@ type signInReading struct {
 }
 
 func readSignIn(_ context.Context, a *App, o *SignIn, _ bool) (Mutation, error) {
-	set := a.SignIns()
+	set := a.signIns()
 	x, found := set.Find(o.name)
 	st := signin.State{SignedIn: true}
 	if found {
@@ -99,7 +99,7 @@ func (s *SignIn) Verdict() statustree.Verdict {
 }
 
 func (g *graph) holdSignIns(definitions) {
-	for _, x := range g.app.SignIns().List {
+	for _, x := range g.app.signIns().List {
 		g.hold(&SignIn{name: x.Name})
 	}
 }
@@ -122,6 +122,21 @@ func (s *SignIn) view(users dependents) SignInFacts {
 
 func SignInFix(name string) said.Text { return said.T(said.Cmd("auth", "login", name)) }
 
+type signInsToStore struct{}
+
+func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
+	return g.app.signIns().List, nil
+}
+
+func (a *App) SignIns() (*signin.Set, error) {
+	list, err := answered[[]signin.SignIn](a, &signInsToStore{})
+	if err != nil {
+		return nil, err
+	}
+	c, err := a.configured()
+	return &signin.Set{List: list, Plugins: a.pluginsOf(c)}, err
+}
+
 type signInsAsked struct{}
 
 func (a *App) SignInViews() ([]SignInFacts, error) {
@@ -129,7 +144,7 @@ func (a *App) SignInViews() ([]SignInFacts, error) {
 }
 
 func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
-	set, users := g.app.SignIns(), g.dependents()
+	set, users := g.app.signIns(), g.dependents()
 	out := []SignInFacts{}
 	for _, x := range set.List {
 		s := g.signIn(x.Name)
@@ -140,7 +155,7 @@ func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func (a *App) SignIns() *signin.Set {
+func (a *App) signIns() *signin.Set {
 	set := a.signInsBeside()
 	for _, st := range stores {
 		installations, _, _ := a.installed(st)

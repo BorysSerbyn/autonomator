@@ -83,7 +83,21 @@ func (s *streamStore) define(_ context.Context, a *App, x Installation, staged s
 		return Defined{}, err
 	}
 	path, err := a.written(x, staged, replace, false)
-	return Defined{Path: path}, err
+	done := Defined{Path: path, Undeclared: streamUndeclared(x.(*stream).Definition)}
+	if err != nil || !replace {
+		return done, err
+	}
+	n, _ := known(a.graph, newStream(x.Name()))
+	for _, h := range a.graph.dependents().on(n) {
+		l, ok := a.graph.installedOwner(h.Name).(listener)
+		if !ok {
+			continue
+		}
+		if err := l.checkListening(); err != nil {
+			done.Unheard = append(done.Unheard, Unheard{h.Name, err.Error()})
+		}
+	}
+	return done, nil
 }
 
 func (s *streamStore) stage(a *App, x Installation) (string, error) {
@@ -180,7 +194,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(a, Streams.Noun(), found.Name(), found.Program)
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
-	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), StreamUndeclared(found), unmetWhats(statustree.Unmet(s.Below()))
+	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), streamUndeclared(found), unmetWhats(statustree.Unmet(s.Below()))
 	v.Held = s.appHeldClosed()
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
@@ -226,8 +240,14 @@ func (a *App) StreamView(name string) (StreamFacts, error) {
 }
 
 func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
+	x, err := g.app.find(Streams, q.Name)
+	if err != nil {
+		return StreamFacts{}, err
+	}
 	s, _ := known(g, newStream(q.Name))
-	return s.view(g.app, g.dependents()), nil
+	v := s.view(g.app, g.dependents())
+	v.Source = x.Source()
+	return v, nil
 }
 
 type streamsListed struct{}
@@ -246,7 +266,7 @@ func (s *Stream) paused() bool {
 	if p != nil {
 		return false
 	}
-	on, err := s.g.app.Enabled(x)
+	on, err := s.g.app.enabled(x)
 	return err == nil && !on
 }
 
@@ -325,17 +345,6 @@ func (s *Stream) appHeldClosed() string {
 	return ""
 }
 
-func (a *App) AddStream(ctx context.Context, name, from string, replace bool) (streams.Definition, error) {
-	if _, err := a.define(ctx, Streams, name, from, "", replace); err != nil {
-		return streams.Definition{}, err
-	}
-	x, err := a.find(Streams, name)
-	if err != nil {
-		return streams.Definition{}, err
-	}
-	return x.(*stream).Definition, nil
-}
-
 func (a *App) streamEvents(parsed streams.Definition) []StreamEventFacts {
 	out := make([]StreamEventFacts, 0, len(parsed.Events))
 	for _, e := range parsed.Events {
@@ -355,7 +364,9 @@ type hearer interface {
 	hears(stream, eventType string) bool
 }
 
-func StreamUndeclared(parsed streams.Definition) bool { return len(parsed.Events) == 0 }
+type listener interface{ checkListening() error }
+
+func streamUndeclared(parsed streams.Definition) bool { return len(parsed.Events) == 0 }
 
 func (a *App) Streams() ([]streams.Definition, []installation.Broken, error) {
 	installations, broken, err := a.installed(Streams)
@@ -366,7 +377,7 @@ func (a *App) Streams() ([]streams.Definition, []installation.Broken, error) {
 	return out, broken, err
 }
 
-func (a *App) FindStream(name string) (streams.Definition, error) {
+func (a *App) findStream(name string) (streams.Definition, error) {
 	x, err := a.find(Streams, name)
 	if err != nil {
 		return streams.Definition{}, err
@@ -406,7 +417,7 @@ func (a *App) heardEvents(name string) (streams.Events, error) {
 	if s, ok := a.heardBuiltIn(name); ok {
 		return s.Events, nil
 	}
-	found, err := a.FindStream(name)
+	found, err := a.findStream(name)
 	return found.Events, err
 }
 
