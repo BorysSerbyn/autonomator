@@ -28,7 +28,7 @@ What the app is, and why it's built the way it is:
 - [[Spec/Technical Decisions|Technical Decisions]] (what shapes the app, and what was rejected)
 
 ## Glossary
-[[Glossary]]: the terms the code and the docs use, each defined as the code has it.
+[[Glossary]]: the words the spec and the app use, and what each means here.
 
 ## Working notes
 - Complexity analysis: [[Complexity analysis/De-complexify|De-complexify]] (the concepts in the app, their rough sizes, and where complexity could be cut) · [[Complexity analysis/Frontends|Frontends]]
