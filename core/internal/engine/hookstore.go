@@ -22,7 +22,9 @@ var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations
 
 func (s *hookStore) key(name string) string { return automationKey + name }
 
-func (s *hookStore) section() string { return automations.Scheduled.Section }
+func (s *hookStore) section() string { return automations.Routines }
+
+func (s *hookStore) secretPrefix() string { return "program" }
 
 func (s *hookStore) named(rel string) (name string, all bool) {
 	kind, file, _ := strings.Cut(rel, string(filepath.Separator))
@@ -86,9 +88,7 @@ func (s *hookStore) define(ctx context.Context, a *App, x Installation, staged s
 		return done, err
 	}
 	done.Path = s.file(a.Layout, d.Name())
-	if replace {
-		done.LeftBehind = a.leftBehind(d)
-	} else {
+	if !replace {
 		done.Text = a.addedText(d, done.Path)
 	}
 	return done, nil
@@ -132,11 +132,7 @@ func (s *hookStore) deleted(a *App, o UserDefined) said.Text {
 	case filepath.Ext(path) == prompts.Ext:
 		return said.T("Deleted " + name + " (" + path + ") and its settings.")
 	}
-	stored := automations.Scheduled
-	if d != nil {
-		stored = d.Stored
-	}
-	return said.T("Deleted the program " + name + " and its settings (its data folder " + a.Layout.in(stored.Data, name) + " is kept).")
+	return said.T("Deleted the program " + name + " and its settings (its data folder " + a.Layout.ProgramData(name) + " is kept).")
 }
 
 func (s *hookStore) installed(_ *App, id string, x Installation) said.Text {
@@ -154,7 +150,7 @@ func (a *App) addedText(d automations.Definition, path string) said.Text {
 	switch {
 	case d.On != nil:
 		return said.F("Added the %s %s (%s), off and not trusted. It runs when %s.\nTurn it on (trust it, and listen): %s",
-			said.NounOf(d.Stored.Section), name, path, a.LabeledOn(*d.On).String(), turnOn)
+			said.NounOf(d.Section()), name, path, a.LabeledOn(*d.On).String(), turnOn)
 	case d.Program != nil:
 		return said.F("Added the program %s (%s), paused and not trusted: it runs only once you trust it, dry runs too.\n"+
 			"Turn it on (trust it and run it on its schedule): %s", name, filepath.Join(filepath.Dir(path), filepath.Base(d.Program.Executable)), turnOn)

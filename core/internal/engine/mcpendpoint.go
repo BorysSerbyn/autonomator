@@ -53,7 +53,7 @@ func (n *mcpEndpoint) Verdict() statustree.Verdict {
 	var out []problem.Problem
 	if why := n.cantServe.Load(); why != nil {
 		out = append(out, problem.Problem{What: said.T("can't serve MCP: " + *why), Severity: problem.Error,
-			Fix: said.T("fix what it says, then restart the daemon: `", said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`")})
+			Fix: fixAndRestart()})
 	}
 	return statustree.Verdict{Problems: out}
 }

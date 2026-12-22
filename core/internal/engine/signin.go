@@ -29,16 +29,16 @@ func (a *App) Forgetting() func(name string, all bool) error {
 	}
 }
 
-func (a *App) secretEnv(secretPrefix, name string, secrets []programs.Secret, vars map[string]string) error {
-	for _, s := range secrets {
-		v, stored, err := signin.Stored(a.Plugins.Secrets, secretOf(secretPrefix, name, s))
+func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars map[string]string) error {
+	for _, sec := range secrets {
+		v, stored, err := signin.Stored(a.Plugins.Secrets, secretOf(s, name, sec))
 		switch {
 		case err != nil:
-			return fmt.Errorf("its secret %s can't be read: %w", s.Name, err)
+			return fmt.Errorf("its secret %s can't be read: %w", sec.Name, err)
 		case !stored:
-			return &mcp.NeedsReauthError{Server: name, Cause: fmt.Errorf("its secret %s isn't stored", s.Name)}
+			return &mcp.NeedsReauthError{Server: name, Cause: fmt.Errorf("its secret %s isn't stored", sec.Name)}
 		}
-		vars[s.Env] = v
+		vars[sec.Env] = v
 	}
 	return nil
 }
@@ -162,9 +162,9 @@ func (a *App) signIns() *signin.Set {
 		if x == nil || len(x.secrets()) == 0 {
 			continue
 		}
-		s := signin.SignIn{Name: x.Name(), Kind: x.secretPrefix()}
+		s := signin.SignIn{Name: x.Name(), Kind: x.Store().secretPrefix()}
 		for _, sec := range x.secrets() {
-			s.Secrets = append(s.Secrets, secretOf(x.secretPrefix(), x.Name(), sec))
+			s.Secrets = append(s.Secrets, secretOf(x.Store(), x.Name(), sec))
 		}
 		set.List = append(set.List, s)
 	}

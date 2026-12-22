@@ -72,7 +72,7 @@ func TestTemplatesInstall(t *testing.T) {
 		for _, s := range cliJSON[[]settings.State](t, cfg, "settings", "list", "--routine", name) {
 			got[s.Key] = s.ValueText
 		}
-		if prefix := "routines." + name + ".params."; got[prefix+"channel"] != channel || got[prefix+"lookback"] != "72h" {
+		if prefix := "automations." + name + ".params."; got[prefix+"channel"] != channel || got[prefix+"lookback"] != "72h" {
 			t.Fatalf("%s: %+v", name, got)
 		}
 	}

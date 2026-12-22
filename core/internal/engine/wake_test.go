@@ -113,7 +113,7 @@ func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 		t.Fatalf("not red before signing in: %+v", h)
 	}
 	x, _ := a.InstalledAutomation("backup")
-	if err := a.Plugins.Secrets.Set(SecretKey(x.secretPrefix(), "backup", "token"), "t"); err != nil {
+	if err := a.Plugins.Secrets.Set(SecretKey(x.Store().secretPrefix(), "backup", "token"), "t"); err != nil {
 		t.Fatal(err)
 	}
 	s, err := a.Status(context.Background(), StatusQuery{Check: true, Detail: runstatus.DetailAll})

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
@@ -400,7 +401,7 @@ func settingsSchema() ([]byte, error) {
 		fields []settings.Field
 	}{{"schedule", settings.ScheduleFields}, {"events", settings.EventFields}, {"", settings.RunFields}, {"prompt", settings.PromptFields}} {
 		for _, f := range part.fields {
-			key := `^` + edge.ClockNouns + `\.[a-z0-9][a-z0-9-]*\.` + f.Name + `$`
+			key := `^` + engine.AutomationSettings + `\.[a-z0-9][a-z0-9-]*\.` + f.Name + `$`
 			if had, ok := patterns[key].(map[string]any); ok {
 				had["description"] = fmt.Sprintf("%s On %s: %s (default %v).", had["description"], part.when, views.Describe(f.Description), f.Default)
 				had["x-when"] = append(had["x-when"].([]string), part.when)
@@ -408,7 +409,7 @@ func settingsSchema() ([]byte, error) {
 			}
 			p := settingSchema(settings.Setting{
 				Type: f.Type, Default: f.Default, Unit: f.Unit, Enum: f.Enum, Min: f.Min, Max: f.Max,
-				Description: views.Describe(f.Description) + " Defaults to `autonomator." + f.Name + "` (or `" + f.Name + "`) in the " + edge.ClockNoun + "'s file.",
+				Description: views.Describe(f.Description) + " Defaults to `autonomator." + f.Name + "` (or `" + f.Name + "`) in the " + edge.Noun + "'s file.",
 			})
 			if part.when != "" {
 				p["x-when"] = []string{part.when}
@@ -416,15 +417,15 @@ func settingsSchema() ([]byte, error) {
 			patterns[key] = p
 		}
 	}
-	patterns[`^`+edge.ClockNouns+`\.[a-z0-9][a-z0-9-]*\.params\.[a-z][a-z0-9_]*$`] = map[string]any{
+	patterns[`^`+engine.AutomationSettings+`\.[a-z0-9][a-z0-9-]*\.params\.[a-z][a-z0-9_]*$`] = map[string]any{
 		"x-type":      "parameter",
-		"description": "A " + edge.ClockNoun + " parameter's value (declared in its file's autonomator.parameters, with its type and default; required ones have no default).",
+		"description": "An " + edge.Noun + " parameter's value (declared in its file's autonomator.parameters, with its type and default; required ones have no default).",
 	}
 	doc := map[string]any{
 		"$schema":              "https://json-schema.org/draft/2020-12/schema",
 		"$id":                  "settings.schema.json",
 		"title":                "autono settings",
-		"description":          "Generated from core/internal/settings. Values live under `settings:` in the config file; change them with `autono settings set <key> <value>`.",
+		"description":          "Generated from core/internal/settings. The app's own live under `settings:` in the config file, an " + edge.Noun + "'s with the " + edge.Noun + "; change either with `autono settings set <key> <value>`.",
 		"type":                 "object",
 		"additionalProperties": false,
 		"properties":           props,

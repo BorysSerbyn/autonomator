@@ -197,7 +197,7 @@ func TestAProgramsRun(t *testing.T) {
 	if r := enginetest.LastRun(a, "fails"); r.Outcome != runstatus.OutcomeFailed || !strings.Contains(r.Reason, "status 2: disk full") {
 		t.Fatalf("%+v", r)
 	}
-	if _, err := run(t, a, engine.RunAsked{Name: "slow"}); err == nil || !strings.Contains(err.Error(), "timed out after 100ms (routines.slow.timeout)") {
+	if _, err := run(t, a, engine.RunAsked{Name: "slow"}); err == nil || !strings.Contains(err.Error(), "timed out after 100ms (automations.slow.timeout)") {
 		t.Fatalf("%v", err)
 	}
 	enginetest.AddProgram(t, a, "unsigned", "executable: ./prog\nwrites: false\nsecrets:\n  - name: api-token\n", succeeds, true)

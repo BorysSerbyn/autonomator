@@ -1,10 +1,10 @@
 package engine
 
 import (
+	"maps"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -21,8 +21,8 @@ type RunConfig struct {
 	LLM              *LLMConfig
 }
 
-func (a *App) runConfig(d automations.Definition) (RunConfig, error) {
-	vals, err := a.settingsWith(d.Settings()).Values()
+func (a *App) runConfig(d automations.Definition, chosen map[string]string) (RunConfig, error) {
+	vals, err := d.With(chosen)
 	if err != nil {
 		return RunConfig{}, err
 	}
@@ -40,7 +40,7 @@ func (a *App) runConfig(d automations.Definition) (RunConfig, error) {
 			return c, err
 		}
 	} else {
-		c.WorkFolder, c.DryRunsNeedTrust = a.Layout.in(d.Stored.Data, d.Name()), true
+		c.WorkFolder, c.DryRunsNeedTrust = a.Layout.ProgramData(d.Name()), true
 	}
 	c.Trigger, err = triggerConfig(d, vals)
 	return c, err
@@ -60,4 +60,32 @@ func (c RunConfig) gapWindow() time.Duration {
 		return 0
 	}
 	return c.CatchUpWindow
+}
+
+func (g *graph) configurable(name string) (*automation, *automationDefinition, error) {
+	def, err := g.app.readAutomation(name)
+	return g.automation(name), def, err
+}
+
+func (n *automation) chosen() map[string]string {
+	if m := n.settings.Load(); m != nil {
+		return *m
+	}
+	return nil
+}
+
+func (n *automation) valuesOf(def *automationDefinition) (settings.Values, error) {
+	return def.With(n.chosen())
+}
+
+func (n *automation) choose(change func(chosen map[string]string)) effect {
+	now := map[string]string{}
+	maps.Copy(now, n.chosen())
+	change(now)
+	if maps.Equal(now, n.chosen()) {
+		return effect{}
+	}
+	n.settings.Store(&now)
+	n.settle()
+	return changed(n)
 }

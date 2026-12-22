@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type defineAct struct {
@@ -89,12 +89,12 @@ func (a *App) written(x Installation, staged string, replace, off bool) error {
 	return a.writtenWith(x, staged, replace, off, nil)
 }
 
-func (a *App) writtenWith(x Installation, staged string, replace, off bool, values map[string]string) error {
+func (a *App) writtenWith(x Installation, staged string, replace, off bool, chosen map[string]string) error {
 	placed, err := x.Store().placed(a.Layout, x, staged)
 	if err != nil {
 		return err
 	}
-	c := &defined{x: placed, staged: staged, off: off, values: values, read: a.Layout.readFor(takenIn{Names: []string{x.Name()}}).read}
+	c := &defined{x: placed, staged: staged, off: off, chosen: chosen, read: a.Layout.readFor(takenIn{Names: []string{x.Name()}}).read}
 	if replace {
 		o := a.graph.at(x.Store(), x.Name())
 		if o == nil {
@@ -105,12 +105,17 @@ func (a *App) writtenWith(x Installation, staged string, replace, off bool, valu
 	return a.change(c)
 }
 
+type choosable interface {
+	chosen() map[string]string
+	choose(change func(chosen map[string]string)) effect
+}
+
 type defined struct {
 	x      Installation
 	staged string
 	was    any
 	off    bool
-	values map[string]string
+	chosen map[string]string
 	read   filesRead
 }
 
@@ -123,19 +128,19 @@ func (c *defined) apply(g *graph) (effect, error) {
 	if err != nil {
 		return did, err
 	}
-	if err = c.setUp(l); err == nil {
-		if err = s.write(l, c.x, c.staged); err != nil && c.off {
-			_ = (settings.Store{Path: l.Config()}).ResetPrefix(settingKey(c.x.Section(), name, ""))
-		}
-	}
-	is := takenIn{Config: true, Names: []string{name}}
+	err = s.write(l, c.x, c.staged)
+	is := takenIn{Names: []string{name}}
 	if there, unread := s.onDisk(l, name); err == nil && unread == nil {
 		is.read = filesRead{name: {s: {onDisk: there, x: c.x}}}
 	}
 	took, terr := g.takeIn(is)
-	if n, ok := g.at(s, name).(pausable); ok && c.off && err == nil {
+	o := g.at(s, name)
+	if n, ok := o.(pausable); ok && c.off && err == nil {
 		n.pausing().Store(&pause{})
 		took = took.and(changed(n))
+	}
+	if n, ok := o.(choosable); ok && err == nil {
+		took = took.and(n.choose(func(chosen map[string]string) { maps.Copy(chosen, c.chosen) }))
 	}
 	return did.and(took), errors.Join(err, terr)
 }
@@ -150,16 +155,6 @@ func (c *defined) unchanged(g *graph) error {
 	}
 	if o := g.at(c.x.Store(), name); o == nil || !same(asRead(o), c.was) {
 		return said.Errorf("%s changed on disk while it was being replaced: try again", c.x.Store().file(g.app.Layout, name))
-	}
-	return nil
-}
-
-func (c *defined) setUp(l Layout) error {
-	st := settings.Store{Path: l.Config(), Extra: c.x.Settings()}
-	for k, v := range c.values {
-		if _, err := st.Set(settingKey(c.x.Section(), c.x.Name(), "params."+k), v); err != nil {
-			return err
-		}
 	}
 	return nil
 }

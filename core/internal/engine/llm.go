@@ -350,7 +350,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	ag := &llm.Agent{Connect: a.Plugins.Connect, Backend: backend, DryRun: rc.dryRun, Log: rc.log}
 	attempt := func() (*llm.Result, error) {
 		return ag.Run(ctx, llm.Request{
-			Name: d.Name(), Section: d.Stored.Section, Source: source, Origin: d.Path(),
+			Name: d.Name(), Section: d.Section(), Source: source, Origin: d.Path(),
 			Input: withParams(input, cfg.Params), Tools: r.Tools, Servers: r.Servers,
 			Partials: prompts.WithMemories(d.Partials, mem),
 			Effort:   cfg.Effort,

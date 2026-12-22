@@ -2,11 +2,11 @@
   "$id": "settings.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Generated from core/internal/settings. Values live under `settings:` in the config file; change them with `autono settings set <key> <value>`.",
+  "description": "Generated from core/internal/settings. The app's own live under `settings:` in the config file, an automation's with the automation; change either with `autono settings set <key> <value>`.",
   "patternProperties": {
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.builtinTools$": {
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.builtinTools$": {
       "default": [],
-      "description": "Agent CLI built-in tools the run may use, allowed explicitly, in the backend's own names: claude-code's tools (e.g. Read, Grep, Bash, Edit); on codex shell, write (the sandbox may write in the run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything. Defaults to `autonomator.builtinTools` (or `builtinTools`) in the routine's file.",
+      "description": "Agent CLI built-in tools the run may use, allowed explicitly, in the backend's own names: claude-code's tools (e.g. Read, Grep, Bash, Edit); on codex shell, write (the sandbox may write in the run's folder), network (with write), web_search, view_image. Dry runs get only those that can't change anything. Defaults to `autonomator.builtinTools` (or `builtinTools`) in the automation's file.",
       "items": {
         "type": "string"
       },
@@ -16,15 +16,15 @@
         "prompt"
       ]
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.catch-up-window$": {
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.catch-up-window$": {
       "default": "14d",
-      "description": "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history. Defaults to `autonomator.catch-up-window` (or `catch-up-window`) in the routine's file.",
+      "description": "How far back an occurrence can be a gap (each-run stands-alone); older ones stay in its history. Defaults to `autonomator.catch-up-window` (or `catch-up-window`) in the automation's file.",
       "type": "string",
       "x-type": "duration"
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.concurrency$": {
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.concurrency$": {
       "default": "queue",
-      "description": "queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. An automation never overlaps itself either way. Defaults to `autonomator.concurrency` (or `concurrency`) in the routine's file.",
+      "description": "queue waits for other queued runs (one at a time on this device, whichever goes stale soonest first); parallel runs alongside them. An automation never overlaps itself either way. Defaults to `autonomator.concurrency` (or `concurrency`) in the automation's file.",
       "enum": [
         "queue",
         "parallel"
@@ -35,9 +35,9 @@
         "prompt"
       ]
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.each-run$": {
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.each-run$": {
       "default": "supersedes-previous",
-      "description": "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its last run's). stands-alone: each run's result is its own, so every occurrence within its catch-up-window without a successful run is a gap, until a run of it succeeds or I dismiss it. Defaults to `autonomator.each-run` (or `each-run`) in the routine's file.",
+      "description": "supersedes-previous: a run that works makes the earlier ones that didn't irrelevant (its health is its last run's). stands-alone: each run's result is its own, so every occurrence within its catch-up-window without a successful run is a gap, until a run of it succeeds or I dismiss it. Defaults to `autonomator.each-run` (or `each-run`) in the automation's file.",
       "enum": [
         "supersedes-previous",
         "stands-alone"
@@ -45,9 +45,9 @@
       "type": "string",
       "x-type": "enum"
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.effort$": {
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.effort$": {
       "default": "default",
-      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort. Defaults to `autonomator.effort` (or `effort`) in the routine's file.",
+      "description": "How hard the model thinks; default leaves it to the model backend. none turns thinking off (on an OpenAI-compatible API only); there, the api backend takes none, low, medium or high, sent as reasoning_effort. Defaults to `autonomator.effort` (or `effort`) in the automation's file.",
       "enum": [
         "default",
         "none",
@@ -63,21 +63,21 @@
         "prompt"
       ]
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.folder$": {
-      "description": "Folder the run works in (agent CLI backends), with its project instructions added to the automation's (CLAUDE.md on claude-code, AGENTS.md on codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the automation's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the routine's file.",
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.folder$": {
+      "description": "Folder the run works in (agent CLI backends), with its project instructions added to the automation's (CLAUDE.md on claude-code, AGENTS.md on codex). Without one, runs work in an empty temporary folder, or, with session save, in an empty folder of the automation's own that's kept. Defaults to `autonomator.folder` (or `folder`) in the automation's file.",
       "type": "string",
       "x-type": "path",
       "x-when": [
         "prompt"
       ]
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.params\\.[a-z][a-z0-9_]*$": {
-      "description": "A routine parameter's value (declared in its file's autonomator.parameters, with its type and default; required ones have no default).",
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.params\\.[a-z][a-z0-9_]*$": {
+      "description": "An automation parameter's value (declared in its file's autonomator.parameters, with its type and default; required ones have no default).",
       "x-type": "parameter"
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.rate$": {
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.rate$": {
       "default": 60,
-      "description": "At most this many runs in any hour; an event past it is dropped. A hook due to run more than three times its rate in an hour (its action triggering it, say) is paused. Defaults to `autonomator.rate` (or `rate`) in the routine's file.",
+      "description": "At most this many runs in any hour; an event past it is dropped. A hook due to run more than three times its rate in an hour (its action triggering it, say) is paused. Defaults to `autonomator.rate` (or `rate`) in the automation's file.",
       "maximum": 3600,
       "minimum": 1,
       "type": "integer",
@@ -87,17 +87,17 @@
         "events"
       ]
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.schedule$": {
-      "description": "When it runs (cron, local time). Without one it runs only by hand. Defaults to `autonomator.schedule` (or `schedule`) in the routine's file.",
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.schedule$": {
+      "description": "When it runs (cron, local time). Without one it runs only by hand. Defaults to `autonomator.schedule` (or `schedule`) in the automation's file.",
       "type": "string",
       "x-type": "cron",
       "x-when": [
         "schedule"
       ]
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.session$": {
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.session$": {
       "default": "discard",
-      "description": "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (the automation's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` (or `session`) in the routine's file.",
+      "description": "save keeps the agent CLI session and records its ID, folder and backend with the run, so it can be resumed from that folder with that backend's CLI (the automation's folder, or one of its own when it has none); discard leaves nothing behind. Defaults to `autonomator.session` (or `session`) in the automation's file.",
       "enum": [
         "discard",
         "save"
@@ -108,9 +108,9 @@
         "prompt"
       ]
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.staleness$": {
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.staleness$": {
       "default": "1h",
-      "description": "How late a missed run may still run before it's recorded as missed. Defaults to `autonomator.staleness` (or `staleness`) in the routine's file. On events: How old an event may be when it would run (its at time); an older one is dropped, e.g. one that happened while the computer slept. (default 10m).",
+      "description": "How late a missed run may still run before it's recorded as missed. Defaults to `autonomator.staleness` (or `staleness`) in the automation's file. On events: How old an event may be when it would run (its at time); an older one is dropped, e.g. one that happened while the computer slept. (default 10m).",
       "type": "string",
       "x-type": "duration",
       "x-when": [
@@ -118,9 +118,9 @@
         "events"
       ]
     },
-    "^routines\\.[a-z0-9][a-z0-9-]*\\.timeout$": {
+    "^automations\\.[a-z0-9][a-z0-9-]*\\.timeout$": {
       "default": "20m",
-      "description": "How long a run may take before it's stopped and recorded as failed. Defaults to `autonomator.timeout` (or `timeout`) in the routine's file.",
+      "description": "How long a run may take before it's stopped and recorded as failed. Defaults to `autonomator.timeout` (or `timeout`) in the automation's file.",
       "type": "string",
       "x-type": "duration"
     }

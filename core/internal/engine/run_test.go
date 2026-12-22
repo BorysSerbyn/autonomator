@@ -129,11 +129,12 @@ func redNotifications(t *testing.T, a *engine.App, want int) []notifications.Sta
 
 func TestSessionWithoutFolder(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"sweep": "queue"}, nil)
-	x, _ := a.InstalledAutomation("sweep")
-	enginetest.Set(t, a.Layout.Config(), "routines.sweep.session", "save", x.Settings()...)
 	jobs := make(chan llm.Job, 1)
 	enginetest.UseBackend(t, &enginetest.Backend{Jobs: jobs})
 	enginetest.Daemon(t, a.Layout.Config())
+	if _, err := a.SetSetting("automations.sweep.session", "save"); err != nil {
+		t.Fatal(err)
+	}
 	if err := <-enginetest.RunByDaemon(a, "sweep"); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +151,7 @@ func TestSessionWithoutFolder(t *testing.T) {
 	if list, _ := history.List(a.Layout.History(), history.Filter{}); len(list) != 1 || list[0].Folder != want {
 		t.Errorf("history: %+v", list)
 	}
-	x, _ = a.InstalledAutomation("sweep")
+	x, _ := a.InstalledAutomation("sweep")
 	if why, err := a.Untrusted(x.Store(), x.Name()); err != nil || !why.IsZero() {
 		t.Error("saving its session changed what it's trusted with")
 	}
@@ -193,14 +194,12 @@ func TestRunCutOffBySleepRunsAgain(t *testing.T) {
 
 func TestCatchingUpWarnsPastTheUsageLimit(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
-	x, err := a.InstalledAutomation("r")
-	if err != nil {
-		t.Fatal(err)
-	}
-	enginetest.Set(t, a.Layout.Config(), "routines.r.each-run", "stands-alone", x.Settings()...)
 	enginetest.UsePlanUsage(t, usage.Limit{Kind: "session", Percent: 95, ResetsAt: time.Now().Add(time.Hour)})
 	engine.MeasureUsage(t)
 	enginetest.Daemon(t, a.Layout.Config())
+	if _, err := a.SetSetting("automations.r.each-run", "stands-alone"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.Usage(context.Background()); err != nil {
 		t.Fatal(err)
 	}

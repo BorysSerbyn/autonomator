@@ -107,7 +107,7 @@ func (n *dataFolder) Verdict() statustree.Verdict {
 	if f == nil {
 		return statustree.Verdict{Problems: out}
 	}
-	fixIt := said.T("fix what it says: the next command tries again")
+	fixIt := fixAndRestart()
 	if f.migration != nil {
 		out = append(out, setupProblem(said.T("the data folder can't be converted: "+f.migration.Error()), fixIt, problem.Error))
 	}
@@ -121,6 +121,10 @@ func (n *dataFolder) Verdict() statustree.Verdict {
 		out = append(out, problem.Problem{What: said.T(kept), Fix: said.T("repair it and put it back while the daemon is stopped, or delete it"), Severity: problem.Error})
 	}
 	return statustree.Verdict{Problems: out}
+}
+
+func fixAndRestart() said.Text {
+	return said.T("fix what it says, then restart the daemon: `", said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`")
 }
 
 func (n *dataFolder) Key() string { return n.Name() }

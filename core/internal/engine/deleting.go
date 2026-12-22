@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type Deleted struct {
@@ -78,13 +77,6 @@ type deletion struct {
 	was   Installation
 }
 
-func (d deletion) section() string {
-	if d.was != nil {
-		return d.was.Section()
-	}
-	return d.store.section()
-}
-
 type forgetter struct {
 	left   string
 	able   func(g *graph, d deletion) error
@@ -94,11 +86,6 @@ type forgetter struct {
 var forgetters []forgetter
 
 var (
-	forgetSettings = forgetter{left: "but its settings remain", forget: func(g *graph, d deletion) (effect, error) {
-		return g.configWritten(func() error {
-			return (settings.Store{Path: g.app.Layout.Config()}).ResetPrefix(settingKey(d.section(), d.name, ""))
-		})
-	}}
 	forgetSecrets = forgetter{forget: func(g *graph, d deletion) (effect, error) {
 		return (&secretsDropped{Keys: d.secretKeys()}).apply(g)
 	}}
@@ -111,7 +98,7 @@ func (d deletion) secretKeys() []string {
 	var keys []string
 	if d.was != nil {
 		for _, sec := range d.was.secrets() {
-			keys = append(keys, secretOf(d.was.secretPrefix(), d.name, sec).Key)
+			keys = append(keys, secretOf(d.store, d.name, sec).Key)
 		}
 	}
 	return keys

@@ -55,7 +55,7 @@ func TestSetupIsTheSetupProblems(t *testing.T) {
 	if p := setupAbout(t, cfg, "fresh"); p != nil {
 		t.Errorf("paused on purpose: %+v", p)
 	}
-	mustCLI(t, cfg, "settings", "set", "routines.old.timeout", "1h")
+	mustCLI(t, cfg, "settings", "set", "automations.old.timeout", "1h")
 	raw, _ := os.ReadFile(cfg)
 	_ = os.WriteFile(cfg, []byte(strings.Replace(string(raw), "1h", "bogus", 1)), 0o600)
 	enginetest.FilesChanged(t, a)

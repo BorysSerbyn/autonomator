@@ -21,7 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func appFolder(t *testing.T, dir, running, start string) string {
@@ -83,7 +82,6 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 		t.Fatalf("a setup problem with nothing using it: %+v", p)
 	}
 	addOnEvents(t, a, "standup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 9 * * *\"\nneeds: [bridge-app]\n", "true\n")
-	x, _ := a.InstalledAutomation("standup")
 	addApp(t, a, "bridge-app", "[ -e '"+log+"' ] && [ ! -e '"+broken+"' ]\n", "echo >> '"+log+"'\n", false)
 	if p := setupAbout(t, a, "bridge-app"); p == nil || !strings.Contains(p.Fix, "apps trust bridge-app") || p.Hook != "standup" || !p.Review {
 		t.Fatalf("an untrusted app isn't setup, opening the review of what needs it: %+v", p)
@@ -97,7 +95,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 
 	set := func(key, value string) {
 		t.Helper()
-		if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(key, value); err != nil {
+		if _, err := a.SetSetting(key, value); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -108,7 +106,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	}
 	setEnabled(t, a, "standup", true)
 	a = a.reloaded(t)
-	x, _ = a.InstalledAutomation("standup")
+	x, _ := a.InstalledAutomation("standup")
 	if err := a.TrustNow(x.Name()); err != nil {
 		t.Fatal(err)
 	}

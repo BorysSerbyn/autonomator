@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
@@ -101,11 +100,9 @@ func TestGapsByEachRun(t *testing.T) {
 		t.Fatal("dismissed gaps of one whose runs supersede")
 	}
 
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: login.Settings()}).Set("routines.login.each-run", "stands-alone"); err != nil {
+	if _, err := a.SetSetting("automations.login.each-run", "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
-	a.Reread()
-	told(t, a)
 	recordRun(a, occurrence.At("login", occurrence.OnEvent, due(0)), runstatus.Run{StartedAt: due(0), Outcome: runstatus.OutcomeFailed})
 	if gaps, _ := a.Gaps(login.Name(), time.Now()); len(gaps) != 1 {
 		t.Fatalf("overridden, gaps start then: %+v", gaps)

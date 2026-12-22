@@ -19,13 +19,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func printSetting(cmd *cobra.Command) func(engine.SettingChange, error) error {
-	return func(c engine.SettingChange, err error) error {
-		warnBroken(cmd, c.Broken)
+func printSetting(cmd *cobra.Command) func(settings.State, error) error {
+	return func(s settings.State, err error) error {
 		if err != nil {
 			return err
 		}
-		return printState(cmd, c.State)
+		s.Description = views.Describe(s.Description)
+		if s.NotImplemented {
+			fmt.Fprintf(cmd.ErrOrStderr(), "note: %s is %s yet; it has no effect\n", s.Key, notImplemented)
+		}
+		return emit(cmd, s, s.Key+" = "+format(s.Value, s.Setting))
 	}
 }
 
@@ -42,6 +45,9 @@ func newSettingsCmd() *cobra.Command {
 		Short:       "List every setting with its value, default and description",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+			if scope == automations.Routines || scope == automations.Hooks {
+				scope = engine.AutomationSettings
+			}
 			if !slices.Contains(settingScopes, scope) {
 				return fmt.Errorf("unknown --scope %q: %s", scope, strings.Join(settingScopes, ", "))
 			}
@@ -83,7 +89,7 @@ func newSettingsCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
-	list.Flags().StringVar(&scope, "scope", "all", "all, app (app-wide settings), "+edge.ClockNouns+" (each "+edge.ClockNoun+"'s), "+edge.EventNouns+" (each "+edge.EventNoun+"'s) or streams (each stream's)")
+	list.Flags().StringVar(&scope, "scope", engine.EverySetting, "all, app (the app's own) or automations (each "+edge.Noun+"'s)")
 	list.Flags().StringVar(&hook, edge.ClockNoun, "", "only this "+edge.Noun+"'s settings")
 	get := &cobra.Command{
 		Use:         "get <key>",
@@ -97,7 +103,7 @@ func newSettingsCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:     "set <key> <value>",
 		Short:   "Change a setting (validated against its type and limits)",
-		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + edge.ClockNouns + ".standup.timeout 30m",
+		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + automations.Key("standup", "timeout") + " 30m",
 		Args:    cobra.ExactArgs(2),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			return printSetting(cmd)(a.ChangeSetting(args[0], args[1], false))
@@ -119,14 +125,6 @@ func newSettingsCmd() *cobra.Command {
 
 const notImplemented = "[not implemented]"
 
-func printState(cmd *cobra.Command, s settings.State) error {
-	s.Description = views.Describe(s.Description)
-	if s.NotImplemented {
-		fmt.Fprintf(cmd.ErrOrStderr(), "note: %s is %s yet; it has no effect\n", s.Key, notImplemented)
-	}
-	return emit(cmd, s, s.Key+" = "+format(s.Value, s.Setting))
-}
-
 func format(v any, s settings.Setting) string {
 	if v == nil {
 		return "(not set)"
@@ -137,4 +135,4 @@ func format(v any, s settings.Setting) string {
 	return fmt.Sprint(v)
 }
 
-var settingScopes = []string{"all", "app", automations.Scheduled.Section, automations.OnEvents.Section, engine.Streams.Name()}
+var settingScopes = []string{engine.EverySetting, engine.AppSettings, engine.AutomationSettings}

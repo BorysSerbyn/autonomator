@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 const (
@@ -31,7 +31,7 @@ func appEventsBuiltIn(a *App, _ secrets.Store) error {
 	g.drop("stream:" + formerAppEvents)
 	g.mu.Unlock()
 	return errors.Join(
-		(settings.Store{Path: a.Layout.Config()}).ResetPrefix("streams."+formerAppEvents+"."),
+		dropSettings(a.Layout.Config(), func(key string) bool { return strings.HasPrefix(key, "streams."+formerAppEvents+".") }),
 		editJSON(a.Layout.StreamState(), []string{formerAppEvents}, func(v any) bool {
 			was, _ := field(field(v, "streams"), formerAppEvents).(map[string]any)
 			for _, key := range []string{"error", "errorSays", "errorAt"} {

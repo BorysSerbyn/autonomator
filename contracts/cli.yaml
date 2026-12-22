@@ -84,7 +84,7 @@ commands:
         usage: enter keys and tokens on a local page in the browser instead of the terminal
       - name: --kind
         type: string
-        usage: 'the kind of sign-in the name names (program, hook or stream for their own secrets): checked against it'
+        usage: 'the kind of sign-in the name names (program or stream for their own secrets): checked against it'
       - name: --no-browser
         type: bool
         usage: print the sign-in address instead of opening it, and paste back where the browser ended up
@@ -765,7 +765,7 @@ commands:
       - name: --scope
         type: string
         default: all
-        usage: all, app (app-wide settings), routines (each routine's), hooks (each hook's) or streams (each stream's)
+        usage: all, app (the app's own) or automations (each automation's)
     jsonOutput: cli/settings-list.schema.json
   - command: settings reset
     usage: autono settings reset <key>
@@ -780,7 +780,7 @@ commands:
     summary: Change a setting (validated against its type and limits)
     example: |-
       autono settings set llm.backend claude-code
-      autono settings set routines.standup.timeout 30m
+      autono settings set automations.standup.timeout 30m
     flags:
       - name: --json
         type: bool

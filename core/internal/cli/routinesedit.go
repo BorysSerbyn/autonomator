@@ -229,9 +229,6 @@ func newClockUpdateCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			for _, w := range d.LeftBehind {
-				fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s\n", w)
-			}
 			text := fmt.Sprintf("Updated %s (%s); enabled: %v.", name, d.Path, d.Enabled) + untrustedNow(d)
 			return emit(cmd, Change{Name: name, Path: d.Path, Enabled: &d.Enabled}, text)
 		}),

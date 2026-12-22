@@ -31,22 +31,32 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func read(t *testing.T, s Store) Values {
+	t.Helper()
+	saved, err := s.Saved()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := ValuesOf(Registry, saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
 func TestStorePreservesRestOfConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	orig := "# my servers\nmcpServers:\n  extra:\n    command: /bin/extra # keep me\n"
 	if err := os.WriteFile(path, []byte(orig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := Store{Path: path, Extra: FieldSettings("routines.standup.", map[string]any{"schedule": "15 9 * * 1-5"}, ScheduleFields)}
-
-	if _, err := s.Set("llm.usage-limit", "40%"); err != nil {
-		t.Fatal(err)
+	s := Store{Path: path}
+	for key, value := range map[string]string{"llm.usage-limit": "40%", "history.retention-days": "7"} {
+		if err := s.Set(key, value); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if _, err := s.Set("routines.standup.staleness", "2h"); err != nil {
-		t.Fatal(err)
-	}
-	st, err := s.Get("llm.usage-limit")
-	if err != nil || st.Value != 40.0 || st.IsDefault {
+	if st, err := read(t, s).Get("llm.usage-limit"); err != nil || st.Value != 40.0 || st.IsDefault {
 		t.Fatalf("Get = %+v, %v", st, err)
 	}
 	raw, _ := os.ReadFile(path)
@@ -56,29 +66,26 @@ func TestStorePreservesRestOfConfig(t *testing.T) {
 		}
 	}
 
-	if _, err := s.Reset("llm.usage-limit"); err != nil {
+	if err := s.Reset("llm.usage-limit"); err != nil {
 		t.Fatal(err)
 	}
-	st, _ = s.Get("llm.usage-limit")
-	if !st.IsDefault || st.Value != 90.0 {
+	if st, _ := read(t, s).Get("llm.usage-limit"); !st.IsDefault || st.Value != 90.0 {
 		t.Fatalf("after reset: %+v", st)
 	}
-	standup, _ := s.Get("routines.standup.staleness")
-	if standup.Value != "2h" {
-		t.Fatalf("unrelated setting changed: %+v", standup)
+	if st, _ := read(t, s).Get("history.retention-days"); st.Value != 7 {
+		t.Fatalf("unrelated setting changed: %+v", st)
 	}
 }
 
 func TestStoreMissingFileAndUnknownKey(t *testing.T) {
 	s := Store{Path: filepath.Join(t.TempDir(), "sub", "config.yaml")}
-	all, err := s.List()
-	if err != nil || len(all) != len(Registry) || !all[0].IsDefault {
-		t.Fatalf("List on missing file: %v %v", all, err)
+	if all := read(t, s).States(); len(all) != len(Registry) || !all[0].IsDefault {
+		t.Fatalf("a missing file: %v", all)
 	}
-	if _, err := s.Set("nope", "1"); err == nil {
+	if err := s.Set("nope", "1"); err == nil {
 		t.Fatal("want unknown key error")
 	}
-	if _, err := s.Set("history.retention-days", "7"); err != nil {
+	if err := s.Set("history.retention-days", "7"); err != nil {
 		t.Fatalf("Set should create the file and dir: %v", err)
 	}
 }
@@ -94,15 +101,11 @@ func TestListAndPathTypes(t *testing.T) {
 	if v, err := list.Normalize([]any{"Edit"}); err != nil || fmt.Sprint(v) != "[Edit]" {
 		t.Fatalf("normalize from YAML: %v %v", v, err)
 	}
-
-	st := Store{Path: filepath.Join(t.TempDir(), "c.yaml"), Extra: []Setting{list, {Key: "x.folder", Type: TypePath}}}
-	if _, err := st.Set("x.tools", "Bash,Edit"); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := st.Get("x.tools"); err != nil || fmt.Sprint(got.Value) != "[Bash Edit]" {
+	v, err := ValuesOf([]Setting{list}, map[string]any{"x.tools": list.Text([]string{"Bash", "Edit"})})
+	if got, _ := v.Get("x.tools"); err != nil || fmt.Sprint(got.Value) != "[Bash Edit]" {
 		t.Fatalf("round trip: %v %v", got.Value, err)
 	}
-	if _, err := st.Set("x.folder", ""); err == nil {
+	if _, err := (Setting{Key: "x.folder", Type: TypePath}).Parse(""); err == nil {
 		t.Fatal("empty path accepted")
 	}
 	home, _ := os.UserHomeDir()

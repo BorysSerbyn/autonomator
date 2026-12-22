@@ -206,7 +206,7 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 		}
 	}
 	meetX, _ := a.InstalledAutomation("open-meet")
-	if c, err := a.RunConfig(meetX); err != nil || c.Rate != 3 || !a.graph.automation("open-meet").enabled() || c.WorkFolder != filepath.Join(data, "hook-data", "open-meet") {
+	if c, err := a.RunConfig(meetX); err != nil || c.Rate != 3 || !a.graph.automation("open-meet").enabled() || c.WorkFolder != a.Layout.ProgramData("open-meet") {
 		t.Errorf("its settings: %+v %v", c, err)
 	}
 	backupX, _ := a.InstalledAutomation("backup")

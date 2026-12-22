@@ -1,10 +1,10 @@
 package engine
 
 import (
-	"cmp"
 	"context"
-	"slices"
+	"errors"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -14,7 +14,13 @@ type SettingsFound struct {
 	Broken []installation.Broken `json:"broken,omitempty"`
 }
 
-type settingsAsked struct{ Scope, Of, Key string }
+const (
+	EverySetting       = "all"
+	AppSettings        = "app"
+	AutomationSettings = automationsDir
+)
+
+type settingsAsked struct{ Scope, Of string }
 
 func (a *App) ListSettings(scope string) (SettingsFound, error) {
 	return answered[SettingsFound](a, &settingsAsked{Scope: scope})
@@ -24,90 +30,119 @@ func (a *App) ListSettingsOf(name string) (SettingsFound, error) {
 	return answered[SettingsFound](a, &settingsAsked{Of: name})
 }
 
-func (a *App) GetSetting(key string) (SettingChange, error) {
-	found, err := answered[SettingsFound](a, &settingsAsked{Key: key})
-	if err != nil {
-		return SettingChange{}, err
-	}
-	return SettingChange{State: found.States[0], Broken: found.Broken}, nil
-}
-
 func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.app
-	st, owners, broken := a.settingsStore()
-	out := SettingsFound{Broken: broken}
-	if q.Key != "" {
-		s, err := st.Get(q.Key)
-		out.States = []settings.State{s}
-		return out, err
+	var out SettingsFound
+	var errs []error
+	add := func(v settings.Values, err error) {
+		out.States, errs = append(out.States, v.States()...), append(errs, err)
 	}
-	kept := func(s settings.State) bool { return q.Scope == "all" || cmp.Or(owners[s.Key], "app") == q.Scope }
 	if q.Of != "" {
-		x, err := a.find(installedStores[0], q.Of)
+		n, def, err := g.configurable(q.Of)
 		if err != nil {
 			return out, err
 		}
-		own := x.Settings()
-		kept = func(s settings.State) bool {
-			return slices.ContainsFunc(own, func(d settings.Setting) bool { return d.Key == s.Key })
-		}
+		add(n.valuesOf(def))
+		return out, errors.Join(errs...)
 	}
-	all, err := st.List()
-	out.States = slices.DeleteFunc(all, func(s settings.State) bool { return !kept(s) })
-	return out, err
-}
-
-func (a *App) settingsStore() (st settings.Store, owners map[string]string, broken []installation.Broken) {
-	st, owners = a.settingsWith(nil), map[string]string{}
-	for _, s := range installedStores {
-		for _, o := range installed[UserDefined](a.graph) {
-			if o.installed().store != s {
-				continue
-			}
-			if b := brokenOf(o); b != nil {
-				broken = append(broken, *b)
-			}
-			if x := o.defined(); x != nil {
-				for _, def := range x.Settings() {
-					st.Extra, owners[def.Key] = append(st.Extra, def), x.Section()
-				}
+	if q.Scope != AutomationSettings {
+		add(g.app.settingsRead())
+	}
+	if q.Scope != AppSettings {
+		for _, n := range installed[*automation](g) {
+			if def := n.definition.Load(); def != nil {
+				add(n.valuesOf(def))
+			} else if b := brokenOf(n); b != nil {
+				out.Broken = append(out.Broken, *b)
 			}
 		}
 	}
-	return st, owners, broken
+	return out, errors.Join(errs...)
 }
 
-type SettingChange struct {
-	State  settings.State        `json:"state"`
-	Broken []installation.Broken `json:"broken,omitempty"`
+type settingAsked struct{ Key string }
+
+func (a *App) GetSetting(key string) (settings.State, error) {
+	return answered[settings.State](a, &settingAsked{key})
+}
+
+func (q *settingAsked) answer(_ context.Context, g *graph) (any, error) {
+	v, key, err := g.valuesHaving(q.Key)
+	if err != nil {
+		return nil, err
+	}
+	return v.Get(key)
+}
+
+func (g *graph) valuesHaving(key string) (v settings.Values, as string, err error) {
+	name, field, own := automations.KeyOf(key)
+	if !own {
+		v, err = g.app.settingsRead()
+		return v, key, err
+	}
+	n, def, err := g.configurable(name)
+	if err != nil {
+		return v, key, err
+	}
+	v, err = n.valuesOf(def)
+	return v, automations.Key(name, field), err
 }
 
 type settingChanged struct {
 	Key, Value string
 	Reset      bool
-	Done       SettingChange
+	Done       settings.State
 }
 
-func (a *App) ChangeSetting(key, value string, reset bool) (SettingChange, error) {
+func (a *App) ChangeSetting(key, value string, reset bool) (settings.State, error) {
 	c, err := asApplied(a, &settingChanged{Key: key, Value: value, Reset: reset})
 	return c.Done, err
 }
 
 func (a *App) SetSetting(key, value string) (settings.State, error) {
-	c, err := a.ChangeSetting(key, value, false)
-	return c.State, err
+	return a.ChangeSetting(key, value, false)
 }
 
-func (c *settingChanged) apply(g *graph) (effect, error) {
+func (c *settingChanged) apply(g *graph) (did effect, err error) {
+	if _, _, own := automations.KeyOf(c.Key); own {
+		did, err = c.ofAnAutomation(g)
+	} else {
+		did, err = c.ofTheApp(g)
+	}
+	if err != nil {
+		return did, err
+	}
+	v, key, _ := g.valuesHaving(c.Key)
+	c.Done, err = v.Get(key)
+	return did, err
+}
+
+func (c *settingChanged) ofTheApp(g *graph) (effect, error) {
 	return g.configWritten(func() error {
-		st, _, broken := g.app.settingsStore()
-		c.Done.Broken = broken
-		var err error
+		st := settings.Store{Path: g.app.Layout.Config()}
 		if c.Reset {
-			c.Done.State, err = st.Reset(c.Key)
-		} else {
-			c.Done.State, err = st.Set(c.Key, c.Value)
+			return st.Reset(c.Key)
 		}
-		return err
+		return st.Set(c.Key, c.Value)
 	})
+}
+
+func (c *settingChanged) ofAnAutomation(g *graph) (effect, error) {
+	name, field, _ := automations.KeyOf(c.Key)
+	n, def, err := g.configurable(name)
+	if err != nil {
+		return effect{}, err
+	}
+	had, _ := n.valuesOf(def)
+	setting, err := had.Get(automations.Key(name, field))
+	if err != nil {
+		return effect{}, err
+	}
+	if c.Reset {
+		return n.choose(func(chosen map[string]string) { delete(chosen, field) }), nil
+	}
+	v, err := setting.Parse(c.Value)
+	if err != nil {
+		return effect{}, err
+	}
+	return n.choose(func(chosen map[string]string) { chosen[field] = setting.Text(v) }), nil
 }

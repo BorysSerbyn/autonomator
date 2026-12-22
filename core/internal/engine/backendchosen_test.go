@@ -25,7 +25,7 @@ func TestABackendNotChosenIsSetupButNoneIsAChoice(t *testing.T) {
 	if got := setup(); len(got) != 1 {
 		t.Fatalf("nothing chosen: %v", got)
 	}
-	if _, err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "none"); err != nil {
+	if err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "none"); err != nil {
 		t.Fatal(err)
 	}
 	a.Reread()

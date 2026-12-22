@@ -1,0 +1,65 @@
+package engine
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+)
+
+func TestAnAutomationKeepsWhatsItsOwnWhenItsTriggerChanges(t *testing.T) {
+	a := testApp(t)
+	x := trustedProgram(t, a, "backup", "schedule: \"0 2 * * *\"\nsecrets: [{name: token}]\n", "true\n")
+	set := ok(a.SetSetting("routines.backup.timeout", "7m"))(t)
+	if set.Key != "automations.backup.timeout" || set.Value != "7m" {
+		t.Fatalf("by its former key: %+v", set)
+	}
+	if err := a.Plugins.Secrets.Set("program/backup/token", "t1"); err != nil {
+		t.Fatal(err)
+	}
+	work := ok(a.RunConfig(x))(t).WorkFolder
+	path := automations.Path(a.Layout.Automations(), "backup")
+	src := string(ok(os.ReadFile(path))(t))
+	onDisk := filepath.Join(filepath.Dir(path), "next.yaml")
+	writeFile(t, onDisk, strings.Replace(src, "schedule: \"0 2 * * *\"", "on: {stream: cal}", 1))
+	if _, err := a.define(t.Context(), Hooks, "backup", onDisk, "", true); err != nil {
+		t.Fatal(err)
+	}
+	a = a.reloaded(t)
+	signInsRead(a)
+	now := ok(a.InstalledAutomation("backup"))(t)
+	c := ok(a.RunConfig(now))(t)
+	if now.On == nil || c.Timeout.String() != "7m0s" || c.WorkFolder != work || !a.graph.automation("backup").enabled() {
+		t.Errorf("on %v, timeout %s, works in %s, on: %v", now.On, c.Timeout, c.WorkFolder, a.graph.automation("backup").enabled())
+	}
+	if v := viewOf(t, a, now); !v.Program.Secrets[0].Stored {
+		t.Error("its secret needs storing again")
+	}
+	if cfg, _ := os.ReadFile(a.Layout.Config()); strings.Contains(string(cfg), "backup") {
+		t.Errorf("the config file has what's the automation's:\n%s", cfg)
+	}
+
+	if _, err := a.Delete(Hooks, "backup"); err != nil {
+		t.Fatal(err)
+	}
+	trustedProgram(t, a, "backup", "", "true\n")
+	if s := ok(a.GetSetting("automations.backup.timeout"))(t); !s.IsDefault {
+		t.Errorf("a new one of that name has the deleted one's: %+v", s)
+	}
+}
+
+func TestAnAutomationsSettingInTheConfigFileIsAnErrorSayingHowToSetIt(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	writeFile(t, a.Layout.Config(), "settings:\n  hooks.backup.timeout: 7m\n")
+	told(t, a)
+	p := a.graph.config().Verdict().Problems
+	if len(p) != 1 || !strings.Contains(p[0].Fix.String(), "settings set automations.backup.timeout") {
+		t.Fatalf("%+v", p)
+	}
+	if n := a.graph.automation("backup"); n.wrongIn(n.runnable()) != nil || len(n.chosen()) != 0 {
+		t.Fatalf("it reached the automation: %v %+v", n.chosen(), n.wrongIn(n.runnable()))
+	}
+}

@@ -17,7 +17,7 @@ secrets:
 ## Keys
 %{table:programFields}
 
-What sets it off, and how its runs go (each also a setting, `routines.<name>.<key>`):
+What sets it off, and how its runs go (each also a setting, `automations.<name>.<key>`):
 %{table:triggerFields}
 
 ## What it gets

@@ -1,6 +1,6 @@
 [
  {
-  "key": "routines.standup.schedule",
+  "key": "automations.standup.schedule",
   "type": "cron",
   "description": "When it runs.",
   "valueText": "20 9 * * 1-5",
@@ -10,7 +10,7 @@
   "value": "20 9 * * 1-5"
  },
  {
-  "key": "routines.standup.timeout",
+  "key": "automations.standup.timeout",
   "type": "duration",
   "description": "How long a run may take.",
   "valueText": "10m",

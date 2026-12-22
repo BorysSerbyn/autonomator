@@ -3,7 +3,9 @@ package engine
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -90,6 +92,21 @@ func formerSettings(m map[string]any) bool {
 		}
 	}
 	return false
+}
+
+func dropSettings(path string, drop func(key string) bool) error {
+	saved, err := (settings.Store{Path: path}).Saved()
+	if err != nil || !slices.ContainsFunc(slices.Collect(maps.Keys(saved)), drop) {
+		return err
+	}
+	return yamlfile.EditSection(path, "settings", func(s *yaml.Node) error {
+		for key := range saved {
+			if drop(key) {
+				yamlfile.Delete(s, key)
+			}
+		}
+		return nil
+	})
 }
 
 func moveSetting(s *yaml.Node, from, to string) {

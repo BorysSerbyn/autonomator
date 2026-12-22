@@ -10,6 +10,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -120,7 +121,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 		Use:   "install [<template>]",
 		Short: "Install a template: an " + edge.Noun + ", a stream or an app; it starts off and untrusted",
 		Long: "A prompt template is copied into the " + edge.Tree + " folder (never over an existing " + edge.Noun + "), its " +
-			"parameter values stored as " + edge.ClockNouns + ".<name>.params.<param> settings. An " + edge.Noun + ", stream or app template folder is " +
+			"parameter values stored as " + automations.Key("<name>", "params.<param>") + " settings. An " + edge.Noun + ", stream or app template folder is " +
 			"added as `" + edge.Tree + " create` or `streams add` would add it, its parameter values " +
 			"filled into its description file, and its executable built first when it ships as source (the build's " +
 			"toolchain must be installed). The stream of a " + edge.EventNoun + " is installed with it from its template when it isn't there. " +
