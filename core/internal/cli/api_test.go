@@ -101,7 +101,7 @@ func TestAPISignIn(t *testing.T) {
 	enginetest.Set(t, cfg, api.URLSetting, down)
 	a := enginetest.Load(t, cfg)
 	enginetest.WritePrompt(t, a.Layout.Automations(), "local", "---\nmodel: openai/qwen3:8b\n---\nGo. {{> memories}}\n")
-	must(t, a.Changed())
+	enginetest.FilesChanged(t, a)
 	cliFails(t, cfg, "it runs on qwen3:8b, but nothing answers at "+down, "automations", "check", "local")
 }
 

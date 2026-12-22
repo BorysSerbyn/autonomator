@@ -24,7 +24,7 @@ type configRead struct {
 	err     error
 	values  settings.Values
 	wrong   error
-	remotes map[string]config.RemoteCore
+	remotes map[string]*config.RemoteCore
 	plugins []plugins.Plugin
 	problem *problem.Problem
 }
@@ -52,7 +52,10 @@ func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
 	now = &configRead{}
 	cfg, unread := config.Load(path, read)
 	if unread == nil {
-		now.remotes = cfg.Remotes
+		now.remotes = map[string]*config.RemoteCore{}
+		for name, r := range cfg.Remotes {
+			now.remotes[name] = &r
+		}
 		now.plugins, unread = plugins.ListOf(cfg)
 	}
 	if unread != nil {

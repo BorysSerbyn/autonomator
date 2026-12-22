@@ -40,6 +40,9 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 		}
 		err = errors.Join(err, listed)
 	}
+	if gone := a.graph.goneSince(now.AddDate(0, 0, -vals.Int("history.retention-days"))); len(gone) > 0 {
+		pruned = append(pruned, &goneForgotten{gone})
+	}
 	seen := a.graph.seenArchives()
 	for _, name := range slices.Sorted(maps.Keys(seen)) {
 		stale, listed := seen[name].Stale(now)
@@ -67,6 +70,32 @@ func (a *App) catchUpFrom(hook string, now time.Time) time.Time {
 		return time.Time{}
 	}
 	return now.Add(-def.Config.gapWindow())
+}
+
+type goneForgotten struct{ Installed []*Installed }
+
+func (g *graph) goneSince(before time.Time) (gone []*Installed) {
+	for _, o := range allKept[UserDefined](g) {
+		if in := o.installed(); in.goneBefore(before) && o.(saver).saved() != nil {
+			gone = append(gone, in)
+		}
+	}
+	return gone
+}
+
+func (c *goneForgotten) apply(g *graph) (effect, error) {
+	did := bookkeeping()
+	var errs []error
+	var names []string
+	for _, in := range c.Installed {
+		if in.fileGone.Load() == nil {
+			continue
+		}
+		forgot, err := g.forget(in.store, in.name)
+		did, errs, names = did.and(forgot), append(errs, err), append(names, in.name)
+	}
+	took, err := g.takeIn(takenIn{Names: names})
+	return did.and(took), errors.Join(append(errs, err)...)
 }
 
 type spendDropped struct{ IDs []string }

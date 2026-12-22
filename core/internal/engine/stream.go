@@ -29,7 +29,7 @@ type streamDefinition struct {
 }
 
 func (x *streamDefinition) Settings() []settings.Setting {
-	return settings.StreamSettings(settingKey(Streams.Name(), x.Name(), ""))
+	return nil
 }
 func (x *streamDefinition) Store() Store                      { return Streams }
 func (x *streamDefinition) Section() string                   { return Streams.Name() }
@@ -123,6 +123,7 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 type Stream struct {
 	Installed
 	definition atomic.Pointer[streamDefinition]
+	paused     atomic.Pointer[pause]
 	read       atomic.Pointer[streams.StreamState]
 	seen       atomic.Pointer[streams.Seen]
 	met
@@ -204,7 +205,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
-	v.Enabled = !s.paused()
+	v.Enabled = s.enabled()
 	rv := s.reviewOf(def)
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
 	v.Problems = reasonsWithUntrusted(statustree.Reaching(s), untrusted)
@@ -265,14 +266,9 @@ func (*streamsListed) answer(_ context.Context, g *graph) (any, error) {
 	return listedIn(g, func(s *Stream, _ Installation) StreamFacts { return s.view(g.app, users) })
 }
 
-func (s *Stream) paused() bool {
-	def := s.definition.Load()
-	if def == nil {
-		return false
-	}
-	on, err := s.g.app.enabled(def)
-	return err == nil && !on
-}
+func (s *Stream) pausing() *atomic.Pointer[pause] { return &s.paused }
+
+func (s *Stream) enabled() bool { return s.paused.Load() == nil }
 
 func (s *Stream) unusable() *problem.Problem {
 	def := s.definition.Load()
@@ -282,7 +278,7 @@ func (s *Stream) unusable() *problem.Problem {
 	if p := s.reviewOf(def).Problem; p != nil {
 		return p
 	}
-	if s.paused() {
+	if !s.enabled() {
 		return &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", s.name)), Severity: problem.Error}
 	}
 	return nil
@@ -296,7 +292,7 @@ func (s *Stream) Verdict() statustree.Verdict {
 }
 
 func (s *Stream) Combined(offered []any) []problem.Problem {
-	if s.paused() {
+	if !s.enabled() {
 		return nil
 	}
 	var out []problem.Problem
@@ -321,12 +317,13 @@ func (s *Stream) Combined(offered []any) []problem.Problem {
 
 type savedStream struct {
 	savedInstallation
-	Read *streams.StreamState `json:"read,omitempty"`
+	Paused *pause               `json:"paused,omitempty"`
+	Read   *streams.StreamState `json:"read,omitempty"`
 }
 
 func (s *Stream) saved() any {
-	v := savedStream{savedInstallation: savedInstallation{Trust: s.trusted.Load()}, Read: s.read.Load()}
-	if v.Read == nil && v.Trust == nil {
+	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load(), Read: s.read.Load()}
+	if v.empty() && v.Paused == nil && v.Read == nil {
 		return nil
 	}
 	return v
@@ -334,7 +331,8 @@ func (s *Stream) saved() any {
 
 func (s *Stream) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](states, key)
-	s.trusted.Store(v.Trust)
+	s.keep(v.savedInstallation)
+	s.paused.Store(v.Paused)
 	s.read.Store(v.Read)
 	return err
 }

@@ -24,6 +24,9 @@ const StartShows = 30 * time.Second
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
 	a := p.a.graph.app
 	q.Extra = strings.TrimSpace(q.Extra)
+	if err := a.graph.takeInNow(q.Name); err != nil {
+		logf("%s: reading its file before its run: %v", q.Name, err)
+	}
 	d, err := a.readAutomation(q.Name)
 	if err != nil {
 		return nil, err

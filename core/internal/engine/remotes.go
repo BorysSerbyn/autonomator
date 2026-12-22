@@ -194,7 +194,7 @@ func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, erro
 		return out, err
 	}
 	for _, n := range names {
-		out.Remotes = append(out.Remotes, c.checkRemote(ctx, n, c.Remotes[n]).Remote)
+		out.Remotes = append(out.Remotes, c.checkRemote(ctx, n, *c.Remotes[n]).Remote)
 	}
 	return out, nil
 }

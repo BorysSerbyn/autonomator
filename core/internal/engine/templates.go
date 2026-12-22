@@ -87,13 +87,10 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	if err != nil {
 		return nil, err
 	}
-	records, _, err := a.installRecords(list)
-	if err != nil {
-		return nil, err
-	}
+	records, _ := a.installRecords(list)
 	info := func(t templates.Template) TemplateFacts {
 		row := TemplateFacts{Template: t, RunsHere: t.RunsHere(), SupportsBackend: t.Supports(backend.Name()), Installed: a.graph.at(formStore(t), t.Name) != nil}
-		if rec, ok := records.Installs[t.Name]; ok && row.Installed && rec.Template == t.ID {
+		if rec, ok := records[t.Name]; ok && row.Installed && rec.Template == t.ID {
 			row.InstalledVersion = rec.Version
 		}
 		return row

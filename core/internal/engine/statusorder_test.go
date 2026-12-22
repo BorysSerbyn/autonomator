@@ -17,7 +17,7 @@ func TestAStateFileThatCantBeReadHeadsTheStatusAboveWhatItLeftUntrusted(t *testi
 	stop := enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, a, "p", "executable: ./prog\nwrites: false\n", "true\n", true)
 	stop()
-	if err := os.WriteFile(a.Layout.State(), []byte("garbage"), 0o600); err != nil {
+	if err := os.WriteFile(a.Layout.StateOf("automation:p"), []byte("garbage"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	enginetest.Daemon(t, cfg)
@@ -25,7 +25,7 @@ func TestAStateFileThatCantBeReadHeadsTheStatusAboveWhatItLeftUntrusted(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Reaching()) < 2 || !strings.HasPrefix(s.Reaching()[0].Text, "state.json couldn't be read") {
+	if len(s.Reaching()) < 2 || !strings.HasPrefix(s.Reaching()[0].Text, "state/automations/p.json couldn't be read") {
 		t.Fatalf("%+v", s.Reaching())
 	}
 }

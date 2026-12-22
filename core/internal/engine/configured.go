@@ -12,7 +12,7 @@ import (
 
 type configured struct {
 	Settings settings.Values
-	Remotes  map[string]config.RemoteCore
+	Remotes  map[string]*config.RemoteCore
 	Plugins  []plugins.Plugin
 }
 
@@ -38,9 +38,9 @@ func (a *App) ReadSettings() (settings.Values, error) {
 func (c configured) remote(name string) (config.RemoteCore, error) {
 	r, ok := c.Remotes[name]
 	if !ok {
-		return r, fmt.Errorf("no remote %q", name)
+		return config.RemoteCore{}, fmt.Errorf("no remote %q", name)
 	}
-	return r, nil
+	return *r, nil
 }
 
 func (a *App) pluginsOf(c configured) *plugins.Set {

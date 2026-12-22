@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -62,13 +61,12 @@ func TestAHookOnTheAppEventsTemplateHearsTheBuiltInStreamAfterAnUpgrade(t *testi
 		"  notification: the app notifies\n  status: the app's health changes\n", "events", "exec \"$PA_APP\" --config \"$PA_CONFIG\" events\n")
 	mustCLI(t, cfg, "streams", "add", "app-events", "--from", shipped)
 	mustCLI(t, cfg, "hooks", "add", "on-app", "--from", hook)
-	mustCLI(t, cfg, "hooks", "trust", "on-app", "--yes")
+	mustCLI(t, cfg, "hooks", "trust", "on-app", "--yes", "--resume")
 	cursor := time.Now().Add(-time.Minute)
 	stop()
 	seen := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "seen"}, cursor.Add(-10*time.Minute))
 	unseen := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "unseen"}, cursor.Add(-5*time.Minute))
 
-	_ = ok(settings.Store{Path: cfg, Extra: settings.FieldSettings("hooks.on-app.", nil, settings.EnabledFields)}.Set("hooks.on-app.enabled", "true"))(t)
 	state := map[string]any{"version": 1, "streams": map[string]any{"app-events": map[string]any{"cursor": cursor.Format(time.RFC3339Nano), "seen": map[string]any{seen: time.Now()},
 		"error": "unknown command \"events\"", "errorAt": time.Now()}}}
 	must(t, os.WriteFile(a.Layout.StreamState(), ok(json.Marshal(state))(t), 0o600))

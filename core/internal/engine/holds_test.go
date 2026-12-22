@@ -106,9 +106,7 @@ func changeSetting(t *testing.T, a *App, extra []settings.Setting, key, value st
 	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: extra}).Set(key, value); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.graph.loop.changed(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	told(t, a)
 }
 
 func eventually(t *testing.T, what string, ok func() bool) {
@@ -137,7 +135,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
 	_, release := holder(t, a, "backup")
-	viewer := trustedProgram(t, a, "viewer", "needs: [photos]\n", "true\n")
+	trustedProgram(t, a, "viewer", "needs: [photos]\n", "true\n")
 	startDaemon(t, a, "backup")
 	held := byDaemon(a, "backup", false)
 	eventually(t, "backup never held photos closed", func() bool { return starts(p.stops) == 1 && !a.ExternalAppRunning("photos") })
@@ -147,7 +145,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 		r := lastRunOf(a, "viewer")
 		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: backup holds it closed"
 	})
-	changeSetting(t, a, viewer.Settings(), "routines.viewer.enabled", "true")
+	setEnabled(t, a, "viewer", true)
 	if err := a.OpenExternalApp(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
 		t.Fatalf("opened while held: %v", err)
 	}

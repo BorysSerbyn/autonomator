@@ -176,9 +176,7 @@ func setRemote(t *testing.T, a *App, destination string) {
 	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: destination, Command: "autono"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.graph.loop.changed(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	told(t, a)
 }
 
 func setSetup(p *pipeRemote, left ...string) {

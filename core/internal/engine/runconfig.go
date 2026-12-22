@@ -11,7 +11,6 @@ import (
 
 type RunConfig struct {
 	occurrence.Trigger
-	Enabled          bool
 	Timeout          time.Duration
 	StandsAlone      bool
 	CatchUpWindow    time.Duration
@@ -27,7 +26,7 @@ func (a *App) runConfig(d automations.Definition) (RunConfig, error) {
 	if err != nil {
 		return RunConfig{}, err
 	}
-	c := RunConfig{Enabled: vals.Bool(d.Key("enabled")), StandsAlone: vals.String(d.Key("each-run")) == settings.EachRunStandsAlone}
+	c := RunConfig{StandsAlone: vals.String(d.Key("each-run")) == settings.EachRunStandsAlone}
 	if c.Timeout, err = vals.Duration(d.Key("timeout")); err != nil {
 		return c, err
 	}
@@ -48,9 +47,6 @@ func (a *App) runConfig(d automations.Definition) (RunConfig, error) {
 }
 
 func (c RunConfig) Next(hook string, now time.Time) *time.Time {
-	if !c.Enabled {
-		return nil
-	}
 	next, err := c.Schedule.Next(hook, now)
 	if err != nil {
 		return nil

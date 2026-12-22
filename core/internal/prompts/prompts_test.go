@@ -72,7 +72,7 @@ func TestRoutineFields(t *testing.T) {
 	write := func(name, front string) {
 		_ = os.WriteFile(filepath.Join(dir, name+".prompt"), []byte("---\nmodel: anthropic/claude-haiku-5-5\n"+front+"---\nhi"), 0o600)
 	}
-	write("full", "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.timeout: 90m\nautonomator.effort: high\nautonomator.enabled: false\n")
+	write("full", "autonomator.schedule: \"20 9 * * 1-5\"\nautonomator.timeout: 90m\nautonomator.effort: high\n")
 	write("badeffort", "autonomator.effort: extreme\n")
 	write("permissions", "autonomator.permissions: [notifications]\n")
 	set, err := Load(dir)
@@ -83,7 +83,7 @@ func TestRoutineFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Model != "anthropic/claude-haiku-5-5" || r.Values["timeout"] != "90m" || r.Values["effort"] != "high" || r.Values["enabled"] != false {
+	if r.Model != "anthropic/claude-haiku-5-5" || r.Values["timeout"] != "90m" || r.Values["effort"] != "high" {
 		t.Fatalf("parsed: %+v", r)
 	}
 	for _, bad := range []string{"permissions"} {

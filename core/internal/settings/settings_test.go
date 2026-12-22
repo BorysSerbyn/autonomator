@@ -37,12 +37,12 @@ func TestStorePreservesRestOfConfig(t *testing.T) {
 	if err := os.WriteFile(path, []byte(orig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := Store{Path: path, Extra: FieldSettings("routines.standup.", map[string]any{"schedule": "15 9 * * 1-5"}, EnabledFields, ScheduleFields)}
+	s := Store{Path: path, Extra: FieldSettings("routines.standup.", map[string]any{"schedule": "15 9 * * 1-5"}, ScheduleFields)}
 
 	if _, err := s.Set("llm.usage-limit", "40%"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Set("routines.standup.enabled", "false"); err != nil {
+	if _, err := s.Set("routines.standup.staleness", "2h"); err != nil {
 		t.Fatal(err)
 	}
 	st, err := s.Get("llm.usage-limit")
@@ -63,8 +63,8 @@ func TestStorePreservesRestOfConfig(t *testing.T) {
 	if !st.IsDefault || st.Value != 90.0 {
 		t.Fatalf("after reset: %+v", st)
 	}
-	standup, _ := s.Get("routines.standup.enabled")
-	if standup.Value != false {
+	standup, _ := s.Get("routines.standup.staleness")
+	if standup.Value != "2h" {
 		t.Fatalf("unrelated setting changed: %+v", standup)
 	}
 }

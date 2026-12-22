@@ -31,7 +31,7 @@ func testApp(t testing.TB) *App {
 
 func withGraph(a *App) *App {
 	g := a.loadSaved()
-	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return g.reload() }, (&daemon{live: g}).act)
+	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return nil }, (&daemon{live: g}).act)
 	_ = g.reload()
 	return a
 }
@@ -197,7 +197,7 @@ func writeFile(t testing.TB, path, src string) {
 }
 
 func storeAdd(a *App, name, path string) (automations.Definition, error) {
-	defer func() { _ = a.graph.loop.changed(context.Background()) }()
+	defer func() { _ = a.graph.reload() }()
 	dir := a.Layout.Automations()
 	if err := written(dir, name, path, automations.Parse, automations.Stage, automations.Write); err != nil {
 		return automations.Definition{}, err
@@ -245,9 +245,18 @@ func loaded(a *App) *graph {
 
 func told(t testing.TB, a *App) {
 	t.Helper()
+	_ = a.graph.reload()
 	if err := a.graph.loop.changed(context.Background()); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
+	t.Helper()
+	if _, err := a.SetEnabled(Hooks, hook, on); err != nil {
+		t.Fatal(err)
+	}
+	return time.Now()
 }
 
 func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {

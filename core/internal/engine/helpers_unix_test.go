@@ -47,7 +47,7 @@ func judgingOnChange(t *testing.T, a *App) {
 			}
 		}
 		return ran
-	}, func(context.Context) error { return a.graph.reload() }, (&daemon{live: a.graph}).act)
+	}, func(context.Context) error { return nil }, (&daemon{live: a.graph}).act)
 }
 
 func signInsRead(a *App) {

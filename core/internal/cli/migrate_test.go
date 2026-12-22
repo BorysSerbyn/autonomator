@@ -92,7 +92,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 		t.Fatalf("a notification from before: %+v", click)
 	}
 	for key, want := range map[string]any{"llm.backend": "api", api.URLSetting: settings.OllamaURL, api.ModelSetting: "qwen3:8b",
-		"runs.failure-notifications": false, "streams.cal.enabled": false} {
+		"runs.failure-notifications": false} {
 		if got := cliJSON[settingOut](t, cfg, "settings", "get", key); got.Value != want {
 			t.Errorf("%s: %v, want %v", key, got.Value, want)
 		}
@@ -115,7 +115,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s: %v", now, err)
 		}
 	}
-	for _, path := range []string{run, installs, red, filepath.Join(data, "trust.json"), filepath.Join(data, "state.json"), cfg} {
+	for _, path := range []string{run, red, filepath.Join(data, "trust.json"), filepath.Join(data, "state.json"), cfg} {
 		if b, _ := os.ReadFile(path); strings.Contains(string(b), "watcher") || strings.Contains(string(b), "claude-api") || strings.Contains(string(b), "llm.local") {
 			t.Errorf("%s still has former names:\n%s", path, b)
 		}
@@ -124,24 +124,27 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 	if got := cliJSON[history.Entry](t, cfg, "runs", "show", "open/2026-12-01T090000"); got.Origin != "event" {
 		t.Errorf("a run's origin from before: %+v", got)
 	}
-	for path, former := range map[string]string{run: `"trigger"`, status: `"trigger"`, filepath.Join(data, "trust.json"): `"installations"`, installs: `"kind"`} {
+	for path, former := range map[string]string{run: `"trigger"`, status: `"trigger"`, filepath.Join(data, "trust.json"): `"installations"`} {
 		if b, _ := os.ReadFile(path); strings.Contains(string(b), former) {
 			t.Errorf("%s still has %s:\n%s", path, former, b)
 		}
 	}
-	if _, err := os.Stat(status); !os.IsNotExist(err) {
-		t.Errorf("run-status.json is still there: %v", err)
+	for _, path := range []string{status, installs} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s is still there: %v", path, err)
+		}
 	}
 
 	stopDaemon()
 	files := map[string]string{}
-	for _, path := range []string{run, installs, cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
+	for _, path := range []string{run, cfg, filepath.Join(data, "streams", "cal", "stream.yaml")} {
 		files[path] = string(ok(os.ReadFile(path))(t))
 	}
-	kept := func() (out [2]string) {
-		var state map[string]json.RawMessage
-		must(t, json.Unmarshal(ok(os.ReadFile(filepath.Join(data, "state.json")))(t), &state))
-		return [2]string{string(state["automation:open"]), string(state["stream:cal"])}
+	kept := func() [2]string {
+		return [2]string{string(ok(os.ReadFile(filepath.Join(data, "state", "automations", "open.json")))(t)), string(ok(os.ReadFile(filepath.Join(data, "state", "streams", "cal.json")))(t))}
+	}
+	if stream := kept()[1]; !strings.Contains(stream, `"template": "personal/meetings"`) || !strings.Contains(stream, `"paused": {}`) {
+		t.Errorf("the stream's template and pause: %s", stream)
 	}
 	was := kept()
 	must(t, os.Remove(filepath.Join(data, "migrated")))
@@ -180,7 +183,7 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 			t.Errorf("%s: %q, want %q", path, b, want)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(data, "state.json")); !strings.Contains(string(b), "c-2") || strings.Contains(string(b), "c-1") {
+	if b, _ := os.ReadFile(filepath.Join(data, "state", "streams", "cal.json")); !strings.Contains(string(b), "c-2") || strings.Contains(string(b), "c-1") {
 		t.Errorf("the state saved last wasn't kept as it is now: %s", b)
 	}
 }
@@ -239,7 +242,7 @@ func TestDataANewerVersionConvertedIsRefusedAndLeftAsItIs(t *testing.T) {
 	for path, text := range newer {
 		must(t, os.WriteFile(path, []byte(text), 0o600))
 	}
-	_ = ok(loadTest(cfg))(t).Changed()
+	enginetest.FilesChanged(t, ok(loadTest(cfg))(t))
 	select {
 	case err := <-running:
 		if err == nil {

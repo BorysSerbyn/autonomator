@@ -47,34 +47,73 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 	}
 }
 
+func TestWhatsKeptOfAThingGoesOnceItsFileIsLongGone(t *testing.T) {
+	a := testApp(t)
+	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
+	setEnabled(t, a, "standup", false)
+	src := ok(os.ReadFile(x.Path()))(t)
+	gone := func(days int) {
+		t.Helper()
+		if err := os.Remove(x.Path()); err != nil {
+			t.Fatal(err)
+		}
+		told(t, a)
+		restarted(a)
+		at := time.Now().AddDate(0, 0, -days)
+		a.graph.automation("standup").fileGone.Store(&at)
+		if err := sensedNow(a, pruneHistory); err != nil {
+			t.Fatal(err)
+		}
+		a.graph.savedAtStop()
+	}
+	back := func() *automation {
+		t.Helper()
+		writeFile(t, x.Path(), string(src))
+		told(t, a)
+		return a.graph.automation("standup")
+	}
+	gone(89)
+	if n := back(); n.enabled() || n.trusted.Load() == nil {
+		t.Fatalf("back before its history went: enabled %v, trusted %v", n.enabled(), n.trusted.Load())
+	}
+	gone(91)
+	if exists(a.Layout.StateOf("automation:standup")) {
+		t.Fatal("its state file stayed")
+	}
+	if n := back(); !n.enabled() || n.trusted.Load() != nil {
+		t.Fatalf("one of its name, much later: enabled %v, trusted %v", n.enabled(), n.trusted.Load())
+	}
+}
+
 func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
-	for name, damaged := range map[string]string{
-		"the whole file": "{\"core\": ",
-		"one entry":      `{"automation:standup": {"trust": 5}}`,
+	for path, damaged := range map[string]string{
+		"state.json":                     `{"core": `,
+		"state/automations/standup.json": `{"trust": 5}`,
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(path, func(t *testing.T) {
 			a := testApp(t)
+			file := a.Layout.in(filepath.FromSlash(path))
 			writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-			writeFile(t, a.Layout.State(), damaged)
+			writeFile(t, file, damaged)
 			restarted(a)
 			a.LoadInstallations()
 			if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 				t.Fatal(err)
 			}
-			kept, _ := filepath.Glob(filepath.Join(a.Layout.Data(), "state.unreadable-*.json"))
+			kept, _ := filepath.Glob(filepath.Join(a.Layout.Data(), "*.unreadable-*.json"))
 			if len(kept) != 1 || string(ok(os.ReadFile(kept[0]))(t)) != damaged {
 				t.Fatalf("the damaged file wasn't kept as it was: %v", kept)
 			}
-			if string(ok(os.ReadFile(a.Layout.State()))(t)) == damaged {
-				t.Fatal("state.json is still the damaged file")
+			if raw, _ := os.ReadFile(file); string(raw) == damaged {
+				t.Fatal("it's still the damaged file")
 			}
-			if saying := folderProblem(t, a, "state.json"); saying == nil || !strings.Contains(saying.Text, kept[0]) {
-				t.Fatalf("the app doesn't say state.json couldn't be read: %+v", saying)
+			if saying := folderProblem(t, a, path); saying == nil || !strings.Contains(saying.Text, kept[0]) {
+				t.Fatalf("the app doesn't say it couldn't be read: %+v", saying)
 			}
 			if err := os.Remove(kept[0]); err != nil {
 				t.Fatal(err)
 			}
-			if saying := folderProblem(t, a, "state.json"); saying != nil {
+			if saying := folderProblem(t, a, path); saying != nil {
 				t.Fatalf("still said once the copy is deleted: %+v", saying)
 			}
 		})
@@ -94,7 +133,7 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 		if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 			t.Fatalf("a change was refused because it couldn't be saved: %v", err)
 		}
-		r := problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep state.json in line")
+		r := problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep the state files in line")
 		if r == nil {
 			t.Fatal("a failing save isn't a problem")
 		}
@@ -109,7 +148,7 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 	if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep state.json in line") != nil {
+	if problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep the state files in line") != nil {
 		t.Fatal("still a problem once saved")
 	}
 }

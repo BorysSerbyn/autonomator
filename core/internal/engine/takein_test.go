@@ -149,6 +149,11 @@ func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
 	if v, _ := row(); !v.Running || v.LastRun.Reason != "" {
 		t.Fatalf("as it runs what the file says: %+v", v.LastRun)
 	}
+	setEnabled(t, a, "backup", false)
+	if v, _ := row(); v.LastRun.Reason != "" || v.Enabled {
+		t.Fatalf("a pause counts as an edit: %+v", v.LastRun)
+	}
+	setEnabled(t, a, "backup", true)
 	changeSetting(t, a, ok(a.InstalledAutomation("backup"))(t).Settings(), "routines.backup.timeout", "7m")
 	if v, _ := row(); v.LastRun.Reason != "on the version before your edit" || !strings.HasSuffix(v.Node.Says.String(), ", on the version before your edit") {
 		t.Fatalf("after an edit: %+v, %q", v.LastRun, v.Node.Says)
@@ -173,5 +178,29 @@ func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
 	runs := ok(a.runsOf("backup"))(t).Kept()
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess || runs[0].Reason != "" {
 		t.Fatalf("its run's end: %+v", runs)
+	}
+}
+
+func TestAskingForAThingJustEditedTakesTheEdit(t *testing.T) {
+	a := testApp(t)
+	said := filepath.Join(t.TempDir(), "said")
+	trustedProgram(t, a, "backup", "", "echo old >> '"+said+"'\n")
+	startDaemon(t, a, "backup")
+
+	swapExecutable(t, a, "backup", "echo new >> '"+said+"'\n")
+	if err := <-byDaemon(a, "backup", false); err == nil || !strings.Contains(err.Error(), "changed since you trusted it") {
+		t.Fatalf("a run asked for right after an edit: %v", err)
+	}
+	swapExecutable(t, a, "backup", "echo newer >> '"+said+"'\n")
+	r, err := a.ReviewTrust(Hooks, "backup")
+	if err != nil || r.Trusted {
+		t.Fatalf("reviewed %+v: %v", r, err)
+	}
+	if _, err := a.ApplyTrust(Hooks, "backup", r, false); err != nil {
+		t.Fatal(err)
+	}
+	finished(t, byDaemon(a, "backup", false))
+	if out, _ := os.ReadFile(said); string(out) != "newer\n" {
+		t.Fatalf("it ran %q", out)
 	}
 }

@@ -32,7 +32,6 @@ func appEventsBuiltIn(a *App, _ secrets.Store) error {
 	g.mu.Unlock()
 	return errors.Join(
 		(settings.Store{Path: a.Layout.Config()}).ResetPrefix("streams."+formerAppEvents+"."),
-		a.installStore().Forget(formerAppEvents),
 		editJSON(a.Layout.StreamState(), []string{formerAppEvents}, func(v any) bool {
 			was, _ := field(field(v, "streams"), formerAppEvents).(map[string]any)
 			for _, key := range []string{"error", "errorSays", "errorAt"} {

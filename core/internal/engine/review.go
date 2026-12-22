@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"io"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -19,18 +20,33 @@ type TrustReview struct {
 	Approvals map[string]trust.Approval
 }
 
-type reviewAsked struct{ Store, Name string }
+type (
+	reviewAsked struct{ Store, Name string }
+	reviewAct   struct{ Store, Name string }
+)
 
 func (a *App) ReviewTrust(s Store, name string) (*TrustReview, error) {
-	if err := a.Changed(); err != nil {
-		return nil, err
-	}
-	r, err := answered[TrustReview](a, &reviewAsked{s.Name(), name})
+	r, err := requested[TrustReview](context.Background(), a, &reviewAct{s.Name(), name}, io.Discard)
 	return &r, err
 }
 
+func (x *reviewAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	g := d.live
+	if err := g.takeInNow(x.Name); err != nil {
+		return nil, err
+	}
+	if p := g.config().problem(); p != nil {
+		return nil, p.Err()
+	}
+	return g.review(storeNamed(x.Store), x.Name)
+}
+
 func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
-	o, x, err := g.installationIn(storeNamed(q.Store), q.Name)
+	return g.review(storeNamed(q.Store), q.Name)
+}
+
+func (g *graph) review(s Store, name string) (any, error) {
+	o, x, err := g.installationIn(s, name)
 	if err != nil {
 		return nil, err
 	}

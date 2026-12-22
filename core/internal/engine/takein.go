@@ -23,7 +23,7 @@ type takenIn struct {
 }
 
 func takeFilesIn(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
-	c := &takenIn{All: byHand(d), sums: &programs.Checksums{}}
+	c := &takenIn{All: byHand(d)}
 	for _, ev := range d.Occurrence.Observed() {
 		path, ok := ev.Data["path"].(string)
 		if !ok {
@@ -35,15 +35,45 @@ func takeFilesIn(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) 
 	if !c.All && !c.Config && len(c.Names) == 0 {
 		return nil, nil
 	}
+	c.hash(a.Layout)
+	return []Mutation{c}, nil
+}
+
+func (c *takenIn) hash(l Layout) {
+	c.sums = &programs.Checksums{}
 	for _, s := range stores {
-		names, _ := s.names(a.Layout)
+		names, _ := s.names(l)
 		for _, name := range names {
 			if c.takes(name) {
-				_, _ = s.read(a.Layout, name, c.sums)
+				_, _ = s.read(l, name, c.sums)
 			}
 		}
 	}
-	return []Mutation{c}, nil
+}
+
+func (g *graph) takeInNow(name string) error {
+	took := g.takeNamesInNow(name)
+	var needed []string
+	for _, o := range allKept[UserDefined](g) {
+		if o.Name() != name {
+			continue
+		}
+		for _, n := range needsBelow(o) {
+			if x, ok := n.to.(UserDefined); ok {
+				needed = append(needed, x.Name())
+			}
+		}
+	}
+	if len(needed) > 0 {
+		took = errors.Join(took, g.takeNamesInNow(needed...))
+	}
+	return took
+}
+
+func (g *graph) takeNamesInNow(names ...string) error {
+	c := &takenIn{Config: true, Names: names}
+	c.hash(g.app.Layout)
+	return g.loop.apply(c)
 }
 
 func (c *takenIn) takes(name string) bool { return c.All || slices.Contains(c.Names, name) }
@@ -157,6 +187,7 @@ func (g *graph) takeDefinitionsIn(c takenIn) (did []statustree.Node, err error) 
 		}
 	}
 	if c.All {
+		g.keepSaved()
 		for _, o := range allKept[UserDefined](g) {
 			names[o.Name()] = true
 		}

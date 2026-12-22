@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 const pidStream = "echo $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n"
@@ -61,21 +60,6 @@ func startDaemon(t *testing.T, a *App, hook string) {
 		return statusHook(a, hook) != nil
 	})
 	time.Sleep(300 * time.Millisecond)
-}
-
-func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
-	t.Helper()
-	x, err := a.InstalledAutomation(hook)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (settings.Store{Path: a.Layout.Config(), Extra: x.Settings()}).Set(x.Key("enabled"), strconv.FormatBool(on)); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.graph.loop.changed(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	return time.Now()
 }
 
 func within(t *testing.T, what string, since time.Time, cond func() bool) {

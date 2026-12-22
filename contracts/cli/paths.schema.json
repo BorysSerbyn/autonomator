@@ -129,7 +129,7 @@
     },
     "state": {
       "type": "string",
-      "description": "State is where the daemon saves what must outlive a restart: runs, trust,\nnotifications."
+      "description": "State is where the daemon saves what must outlive a restart; what it keeps of\neach automation, stream and app (trust, a pause) is in a file each, in the\nstate folder beside it."
     },
     "mcpChanges": {
       "type": "string",

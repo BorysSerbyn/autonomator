@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -26,11 +25,7 @@ func (remotesSection) take(g *graph, c *configRead) (did []statustree.Node) {
 		keep(g, newRemoteNode(name))
 	}
 	for _, n := range allKept[*remoteNode](g) {
-		var is *config.RemoteCore
-		if def, ok := c.remotes[n.name]; ok {
-			is = &def
-		}
-		if was := n.definition.Load(); !reflect.DeepEqual(was, is) {
+		if was, is := n.definition.Load(), c.remotes[n.name]; !reflect.DeepEqual(was, is) {
 			n.definition.Store(is)
 			n.change(func(st *remoteState) { *st = *n.unheard() })
 			did = append(did, n)

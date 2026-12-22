@@ -12,18 +12,20 @@ import (
 )
 
 type graph struct {
-	app        *App
-	ownRuns    []streams.Run
-	mu         sync.Mutex
-	kept       map[string]statustree.Node
-	installed  map[string]bool
-	installing map[string]bool
-	components []statustree.Node
-	sensed     atomic.Bool
-	saved      atomicfile.States
-	refused    error
-	unreadable []string
-	loop       *loop
+	app         *App
+	ownRuns     []streams.Run
+	mu          sync.Mutex
+	kept        map[string]statustree.Node
+	installed   map[string]bool
+	installing  map[string]bool
+	components  []statustree.Node
+	sensed      atomic.Bool
+	things      atomicfile.States
+	saved       atomicfile.States
+	unconverted error
+	refused     map[string]error
+	unreadable  map[string][]string
+	loop        *loop
 }
 
 type loop struct {
@@ -35,7 +37,7 @@ type loop struct {
 }
 
 func newGraph() *graph {
-	g := &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}}
+	g := &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}, saved: atomicfile.States{}, things: atomicfile.States{}}
 	g.loop = &loop{g: g}
 	return g
 }
