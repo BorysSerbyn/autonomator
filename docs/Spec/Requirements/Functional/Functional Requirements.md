@@ -13,9 +13,9 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 - **Names are unique** across automations, streams and apps, so a command finds a thing by its name alone
 - **Run now**: any routine can be run by hand, in the terminal or the background, as a dry run or for real. A hook is given a sample event instead
 - **Something extra for one run** (`--extra`): a run by hand can be given instructions (a prompt) or arguments (a program) for that run alone. A prompt's come after it, under a line saying I added them and that they win where the two conflict. The run's record keeps them
-- **Pause and resume**: one that's paused runs only by hand. Pausing is a command, never a line in a file or a setting
+- **Pause and resume**: one that's paused runs only by hand
 - **Stop**: a run in progress, or waiting its turn, can be stopped; it's recorded as stopped, not failed
-- **Deleting** one removes its settings, trust, secrets, memories and the notifications waiting on it, and keeps its run history and, for a program, its data folder. One with a run going or waiting, or catching up, isn't deleted until it's stopped. A file I delete by hand keeps its trust and pause for as long as its run history is kept, so putting it back restores them
+- **Deleting** one removes its settings, trust, secrets, memories and the notifications waiting on it, and keeps its run history and, for a program, its data folder. One with a run going or waiting, or catching up, isn't deleted until it's stopped
 - **Its schedule** can be changed in settings, without editing the file
 - **Missed while asleep or off**: a routine runs when the computer is next fully awake, unless that's past its staleness; then it's recorded as missed. A Mac waking for maintenance doesn't count as awake
 - **Sleep during a run**: a prompt's run cut off by sleep runs again from the start, once, if it changed nothing. A program that doesn't write does the same; one that writes never does
