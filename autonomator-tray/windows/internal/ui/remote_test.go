@@ -23,10 +23,11 @@ func remoteStatus() *contract.RunStatus {
 }
 
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"paths --json": "@paths.json"})
+	f := newFakeCLI(t, nil)
 	var opened []string
-	r := NewHooks(f.CLI, window(t), now, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
+	r := NewHooks(f.CLI, window(t), now, nil, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
 	r.now = noon
+	r.UpdateWords(appWords(t))
 	var rows []contract.HookView
 	if err := json.Unmarshal([]byte(remoteRoutines), &rows); err != nil {
 		t.Fatal(err)

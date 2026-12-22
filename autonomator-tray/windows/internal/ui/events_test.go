@@ -19,7 +19,7 @@ var openMeetReplies = map[string]string{
 
 func newRoutineOnEvents(t *testing.T, name string, replies map[string]string) (*Hook, *fakeCLI, *[]string) {
 	t.Helper()
-	f := newFakeCLI(t, with(replies, map[string]string{"paths --json": "@paths.json"}))
+	f := newFakeCLI(t, replies)
 	var events []string
 	h := NewHook(f.CLI, window(t), now, name, func() { events = append(events, "deleted") },
 		func(w string) { events = append(events, "stream "+w) })

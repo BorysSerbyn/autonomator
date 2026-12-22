@@ -27,11 +27,16 @@ func now(work func() func()) { work()() }
 
 func unfollowed(context.Context, func(*contract.RunStatus), ...string) {}
 
+const appWords = `{"sections":[{"name":"automations","title":"Automations","subtitle":"What runs.","staleTitle":"Not responding"},{"name":"streams","title":"Streams"}]}`
+
 func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; *) echo '{}' ;; esac\n", log)
+	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'paths --json') cat '%s/words' || exit 1 ;; 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; *) echo '{}' ;; esac\n", log, dir)
+	if err := os.WriteFile(filepath.Join(dir, "words"), []byte(appWords), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(dir, "acme-auto")
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -126,6 +131,7 @@ func arrows(t *testing.T, s *Shell) (back, forward *widget.Button) {
 
 func TestBackGoesToTheList(t *testing.T) {
 	s, w, ran := newShell(t)
+	s.Update(nil)
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	back, forward := arrows(t, s)
 	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "streams list --json") {
@@ -336,6 +342,71 @@ esac
 	}
 	if shown("Turn On") != nil {
 		t.Fatal("Back shows the list's Turn On from before it was turned on")
+	}
+}
+
+func labels(o fyne.CanvasObject) []string {
+	var found []string
+	for _, o := range test.LaidOutObjects(o) {
+		switch l := o.(type) {
+		case *widget.Label:
+			found = append(found, l.Text)
+		case *widget.RichText:
+			found = append(found, l.String())
+		}
+	}
+	return found
+}
+
+func TestTheAutomationsPageOpensTitledAndListsItsStreamsOnce(t *testing.T) {
+	s, _, ran := newShell(t)
+	listed := func() int {
+		return len(slices.DeleteFunc(ran(), func(c string) bool { return c != "streams list --json" }))
+	}
+	s.Show(tray.Window{Kind: tray.AutomationsWindow})
+	if got := labels(s.Shown().Content()); !slices.Contains(got, "Automations") || !slices.Contains(got, "What runs.") || slices.Contains(got, "Not responding") {
+		t.Fatalf("before a status comes, the page says %q", got)
+	}
+	s.Update(&contract.RunStatus{Nodes: make([]contract.RunStatusNode, 1)})
+	if n := listed(); n != 1 {
+		t.Fatalf("the streams were listed %d times as the window opened", n)
+	}
+	s.Select(tray.NotificationsWindow)
+	s.Select(tray.AutomationsWindow)
+	if n := listed(); n != 2 {
+		t.Fatalf("the streams were listed %d times once the page was opened again", n)
+	}
+}
+
+func TestEveryAutomationsPageSaysTheStatusIsMissed(t *testing.T) {
+	s, _, _ := newShell(t)
+	s.Show(tray.Window{Kind: tray.NotificationsWindow})
+	s.Update(nil)
+	for range 2 {
+		s.Select(tray.AutomationsWindow)
+		if got := labels(s.Shown().Content()); !slices.Contains(got, "Not responding") {
+			t.Fatalf("with no status, the page says %q", got)
+		}
+		s.Select(tray.NotificationsWindow)
+	}
+}
+
+func TestWordsThatCouldntBeReadComeLater(t *testing.T) {
+	c, _ := fakeCLI(t)
+	words, away := filepath.Join(filepath.Dir(c.Path), "words"), filepath.Join(filepath.Dir(c.Path), "away")
+	if err := os.Rename(words, away); err != nil {
+		t.Fatal(err)
+	}
+	w := test.NewTempApp(t).NewWindow("Acme")
+	s := New(c, w, now, unfollowed, "Acme")
+	w.SetContent(s.Content())
+	s.Show(tray.Window{Kind: tray.AutomationsWindow})
+	if err := os.Rename(away, words); err != nil {
+		t.Fatal(err)
+	}
+	s.Update(nil)
+	if got := labels(s.Shown().Content()); !slices.Contains(got, "Automations") || !slices.Contains(got, "Streams") {
+		t.Fatalf("the page still says %q", got)
 	}
 }
 

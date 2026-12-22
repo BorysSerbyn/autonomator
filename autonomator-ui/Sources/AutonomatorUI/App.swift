@@ -103,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.ticks += 1
+                self.status = self.status ?? .missed
                 self.indicator.show(self.status, self.rows)
                 self.window?.update(self.status, self.rows)
                 if self.ticks % 4 == 0 { self.notifier.deliver() }
@@ -116,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.status = status
+                    self.status = status ?? .missed
                     self.reload()
                 }
             }

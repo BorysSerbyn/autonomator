@@ -7,6 +7,7 @@ public typealias ClickOutput = Components.Schemas.ClickOutput
 
 extension RunStatus {
     public static let supportedSchemaVersion = 5
+    public static let missed = RunStatus(nodes: [], schemaVersion: supportedSchemaVersion, updatedAt: .distantPast)
 
     public static func decode(_ data: Data) throws -> RunStatus {
         try CoreJSON.decoder().decode(RunStatus.self, from: data)

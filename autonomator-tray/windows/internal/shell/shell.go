@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"reflect"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -29,6 +30,8 @@ type statusFollower interface{ Update(*contract.RunStatus) }
 
 type rowsFollower interface{ UpdateRows([]contract.HookView) }
 
+type wordsFollower interface{ UpdateWords([]contract.Section) }
+
 type reviewer interface{ Review() }
 
 type resolver interface{ Resolve() }
@@ -40,6 +43,10 @@ type closer interface{ Closed() }
 type leaver interface{ Left() }
 
 const SidebarWidth = 210
+
+const wordsWait = time.Second
+
+var missedStatus = &contract.RunStatus{Nodes: make([]contract.RunStatusNode, 1)}
 
 type Shell struct {
 	cli     cli.CLI
@@ -54,10 +61,13 @@ type Shell struct {
 	views   map[nav.Destination]View
 	status  *contract.RunStatus
 	rows    []contract.HookView
+	words   []contract.Section
 	updates *contract.UpdateStatus
 
 	setupBadge string
 	setupAsked int
+
+	readingWords bool
 
 	side         *fyne.Container
 	sidebar      *fyne.Container
@@ -81,6 +91,7 @@ func New(c cli.CLI, win fyne.Window, async ui.Async, follow ui.Follow, appName s
 			sidebarTheme{fyne.CurrentApp().Settings().Theme()})))
 	main := container.NewBorder(container.NewVBox(container.New(layout.NewCustomPaddedLayout(2, 2, 6, 6), s.bar), widget.NewSeparator()), nil, nil, nil, s.body)
 	s.root = container.NewBorder(nil, nil, s.side, nil, main)
+	s.readWords(c.Within(wordsWait), func(work func() func()) { work()() })
 	s.drawBar()
 	s.drawSidebar()
 	for key, move := range s.keys() {
@@ -170,9 +181,12 @@ func (s *Shell) closeTemplateUpdates() {
 }
 
 func (s *Shell) Update(st *contract.RunStatus) {
+	if st == nil {
+		st = missedStatus
+	}
 	was := s.status
 	s.status = st
-	if st != nil && (was == nil || !reflect.DeepEqual(cli.Reaching(was), cli.Reaching(st))) {
+	if st != missedStatus && (was == nil || was == missedStatus || !reflect.DeepEqual(cli.Reaching(was), cli.Reaching(st))) {
 		s.readSetupBadge()
 	}
 	for _, v := range s.views {
@@ -181,6 +195,29 @@ func (s *Shell) Update(st *contract.RunStatus) {
 		}
 	}
 	s.drawSidebar()
+	s.readWords(s.cli, s.async)
+}
+
+func (s *Shell) readWords(c cli.CLI, async ui.Async) {
+	if s.words != nil || s.readingWords {
+		return
+	}
+	s.readingWords = true
+	async(func() func() {
+		paths, err := c.Paths()
+		return func() {
+			s.readingWords = false
+			if err != nil {
+				return
+			}
+			s.words = paths.Sections
+			for _, v := range s.views {
+				if f, ok := v.(wordsFollower); ok {
+					f.UpdateWords(s.words)
+				}
+			}
+		}
+	})
 }
 
 func (s *Shell) readSetupBadge() {
@@ -232,6 +269,9 @@ func (s *Shell) apply(next nav.State, except nav.Destination) {
 		if !kept {
 			v = s.makeView(d)
 			s.views[d] = v
+			if f, ok := v.(wordsFollower); ok {
+				f.UpdateWords(s.words)
+			}
 			if f, ok := v.(statusFollower); ok && s.status != nil {
 				f.Update(s.status)
 			}
@@ -310,7 +350,7 @@ func (s *Shell) makeView(d nav.Destination) View {
 	case tray.SettingsWindow:
 		return ui.NewSettings(c, win, async, s.appName)
 	case tray.AutomationsWindow:
-		return ui.NewHooks(c, win, async, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
+		return ui.NewHooks(c, win, async, s.status, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
 	case tray.AutomationWindow:
 		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow))
 	case tray.NotificationsWindow:

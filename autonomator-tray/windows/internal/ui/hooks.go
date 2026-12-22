@@ -25,7 +25,8 @@ type Hooks struct {
 	turning    map[string]*turnOn
 	now        func() time.Time
 
-	words         map[string]contract.Section
+	words         contract.Section
+	streamWords   contract.Section
 	hooks         []contract.HookView
 	streams       []contract.StreamView
 	status        *contract.RunStatus
@@ -36,8 +37,8 @@ type Hooks struct {
 	scroll *container.Scroll
 }
 
-func NewHooks(c cli.CLI, win fyne.Window, async Async, openHook, review, openStream func(string)) *Hooks {
-	r := &Hooks{cli: c, win: win, async: async, openHook: openHook, review: review, openStream: openStream,
+func NewHooks(c cli.CLI, win fyne.Window, async Async, status *contract.RunStatus, openHook, review, openStream func(string)) *Hooks {
+	r := &Hooks{cli: c, win: win, async: async, status: status, openHook: openHook, review: review, openStream: openStream,
 		now: time.Now, turning: map[string]*turnOn{}}
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
@@ -46,16 +47,16 @@ func NewHooks(c cli.CLI, win fyne.Window, async Async, openHook, review, openStr
 
 func (r *Hooks) Content() fyne.CanvasObject { return r.scroll }
 
-func (r *Hooks) Load() { r.reload(nil) }
+func (r *Hooks) Load() {
+	if r.status != nil {
+		r.reload(nil)
+	}
+}
 
 func (r *Hooks) reload(then func()) {
 	r.generation++
 	mine := r.generation
 	r.async(func() func() {
-		var paths contract.PathsOutput
-		if r.words == nil {
-			paths, _ = r.cli.Paths()
-		}
 		streams, serr := r.cli.StreamsList(cli.StreamsListFlags{})
 		return func() {
 			if mine != r.generation {
@@ -63,12 +64,6 @@ func (r *Hooks) reload(then func()) {
 					then()
 				}
 				return
-			}
-			if r.words == nil && len(paths.Sections) > 0 {
-				r.words = map[string]contract.Section{}
-				for _, w := range paths.Sections {
-					r.words[w.Name] = w
-				}
 			}
 			r.streamsError = ""
 			if serr != nil {
@@ -94,6 +89,11 @@ func (r *Hooks) Update(s *contract.RunStatus) {
 	}
 }
 
+func (r *Hooks) UpdateWords(sections []contract.Section) {
+	r.words, r.streamWords = wordsOf(sections, "automations"), wordsOf(sections, "streams")
+	r.refresh()
+}
+
 func (r *Hooks) UpdateRows(rows []contract.HookView) {
 	if !reflect.DeepEqual(rows, r.hooks) {
 		r.hooks = rows
@@ -106,38 +106,36 @@ func (r *Hooks) refresh() {
 }
 
 func (r *Hooks) render() fyne.CanvasObject {
-	words := r.words["automations"]
-	box := container.NewVBox(r.header(words))
-	if !tray.Responding(r.status, r.now()) {
-		box.Add(banner(words.StaleTitle, words.StaleText))
+	box := container.NewVBox(r.header())
+	if r.status != nil && !tray.Responding(r.status, r.now()) {
+		box.Add(banner(r.words.StaleTitle, r.words.StaleText))
 	}
 	if r.hooks == nil {
 		box.Add(spinner())
 	} else {
-		for _, o := range grouped(r.hooks, func(rt contract.HookView) string { return rt.Remote }, r.status, words.Empty, r.row, listDivider) {
+		for _, o := range grouped(r.hooks, func(rt contract.HookView) string { return rt.Remote }, r.status, r.words.Empty, r.row, listDivider) {
 			box.Add(o)
 		}
 	}
-	streams := r.words["streams"]
-	box.Add(padded(8, 0, 0, 0, heading(streams.Title, false)))
+	box.Add(padded(8, 0, 0, 0, heading(r.streamWords.Title, false)))
 	switch {
 	case r.streamsError != "":
-		box.Add(banner(streams.ErrorTitle, r.streamsError))
+		box.Add(banner(r.streamWords.ErrorTitle, r.streamsError))
 	case r.streamsLoaded:
-		for _, o := range grouped(r.streams, func(w contract.StreamView) string { return w.Remote }, r.status, streams.Empty, r.streamRow, divider) {
+		for _, o := range grouped(r.streams, func(w contract.StreamView) string { return w.Remote }, r.status, r.streamWords.Empty, r.streamRow, divider) {
 			box.Add(o)
 		}
 	}
-	if words.Footer != "" {
-		box.Add(rich(words.Footer))
+	if r.words.Footer != "" {
+		box.Add(rich(r.words.Footer))
 	}
 	return box
 }
 
-func (r *Hooks) header(words contract.Section) fyne.CanvasObject {
-	title := lines(pageTitle(words.Title))
-	if words.Subtitle != "" {
-		title.Add(secondary(words.Subtitle))
+func (r *Hooks) header() fyne.CanvasObject {
+	title := lines(pageTitle(r.words.Title))
+	if r.words.Subtitle != "" {
+		title.Add(secondary(r.words.Subtitle))
 	}
 	if tray.Responding(r.status, r.now()) {
 		title.Add(secondary(cli.Head(r.status).Summary))

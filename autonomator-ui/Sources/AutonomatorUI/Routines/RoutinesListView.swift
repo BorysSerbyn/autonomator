@@ -9,7 +9,6 @@ final class RoutinesModel: ObservableObject {
     @Published var status: RunStatus?
     @Published var streamsError: String?
     @Published var loaded = false
-    @Published var words: [String: Components.Schemas.Section] = [:]
     @Published private(set) var turnOns: [String: TurnOn<HookView>] = [:]
     var review: (Destination) -> Void = { _ in }
     let cli: CLI
@@ -35,20 +34,16 @@ final class RoutinesModel: ObservableObject {
     }
 
     func load() {
+        guard status != nil else { return }
         Task { await read() }
     }
 
     private func read() async {
         generation += 1
         let mine = generation
-        async let sections = cli.background { $0.paths().map(\.sections) }
-        async let streams = cli.background { $0.streamsList() }
-        let (s, w) = await (streams, sections)
+        let streams = await cli.background { $0.streamsList() }
         guard mine == generation else { return }
-        if case .success(let list) = w {
-            words = Dictionary(list.map { ($0.name.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
-        }
-        switch s {
+        switch streams {
         case .success(let list):
             self.streams = list
             streamsError = nil
@@ -75,17 +70,18 @@ final class RoutinesModel: ObservableObject {
 
 struct RoutinesListView: View {
     @ObservedObject var model: RoutinesModel
+    let allWords: [Components.Schemas.Section]
     let open: (Destination) -> Void
     let openStream: (String) -> Void
 
-    private var words: Components.Schemas.Section? { model.words[SidebarSection.automations.rawValue] }
-    private var streamWords: Components.Schemas.Section? { model.words["streams"] }
+    private var words: Components.Schemas.Section? { allWords.named(.automations) }
+    private var streamWords: Components.Schemas.Section? { allWords.named(.streams) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if !RunStatus.responding(model.status), let words {
+                if let status = model.status, !RunStatus.responding(status), let words {
                     Banner(
                         title: words.staleTitle, message: words.staleText,
                         systemImage: "exclamationmark.triangle.fill", tint: .red)
