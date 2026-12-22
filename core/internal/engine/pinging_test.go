@@ -48,9 +48,9 @@ func pingURLOf(t *testing.T, a *App, x *automationDefinition) string {
 	return ok(a.ShownHook(x.Name()))(t).PingURL
 }
 
-func TestTheHealthCheckExampleRunsOnItsThreeEvents(t *testing.T) {
+func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
 	a := testApp(t)
-	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "health-check", automations.ProgramFile), true)
+	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), true)
 	if url := pingURLOf(t, a, x); !strings.HasPrefix(url, "http://127.0.0.1:") || !strings.Contains(url, "/ping/") {
 		t.Fatalf("its URL: %q", url)
 	}

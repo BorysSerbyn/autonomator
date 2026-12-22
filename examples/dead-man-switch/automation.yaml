@@ -1,0 +1,9 @@
+description: A dead man's switch for a job. The job pings its URL as it ends (`autono automations show <name>` gives it; `curl -fsS -m 10 --retry 3 "<url>?fail=$?" || true` passes on its exit code); no ping in a window of expect turns it red.
+executable: ./dead-man-switch
+writes: false
+on:
+  stream: pings
+expect:
+  schedule: "0 3 * * *"
+  grace: 1h
+each-run: supersedes-previous
