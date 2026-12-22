@@ -241,11 +241,11 @@ func TestARunWhoseHistoryCantBeSavedRunsAndTheDataFolderSaysSoUntilItCan(t *test
 	}
 	t.Cleanup(func() { _ = os.Chmod(history, 0o700) })
 	unsaved := func() bool {
-		s, err := a.Status(context.Background(), engine.StatusQuery{})
+		s, err := a.Status(context.Background(), engine.StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, why := range s.Reasons {
+		for _, why := range s.Reaching() {
 			if strings.HasPrefix(why.Text, "the run history of p can't be saved: ") {
 				return true
 			}

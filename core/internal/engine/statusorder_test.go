@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestAStateFileThatCantBeReadHeadsTheStatusAboveWhatItLeftUntrusted(t *testing.T) {
@@ -20,11 +21,11 @@ func TestAStateFileThatCantBeReadHeadsTheStatusAboveWhatItLeftUntrusted(t *testi
 		t.Fatal(err)
 	}
 	enginetest.Daemon(t, cfg)
-	s, err := a.Status(context.Background(), engine.StatusQuery{})
+	s, err := a.Status(context.Background(), engine.StatusQuery{Detail: runstatus.DetailAll})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Reasons) < 2 || !strings.HasPrefix(s.Reasons[0].Text, "state.json couldn't be read") {
-		t.Fatalf("%+v", s.Reasons)
+	if len(s.Reaching()) < 2 || !strings.HasPrefix(s.Reaching()[0].Text, "state.json couldn't be read") {
+		t.Fatalf("%+v", s.Reaching())
 	}
 }

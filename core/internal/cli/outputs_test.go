@@ -67,7 +67,11 @@ func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 	r, w := io.Pipe()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { _ = watchStatus(ctx, a, engine.StatusQuery{}, views.Hiding{}, w); _ = w.Close(); close(done) }()
+	go func() {
+		_ = watchStatus(ctx, a, engine.StatusQuery{Detail: runstatus.DetailAll}, views.Hiding{}, w)
+		_ = w.Close()
+		close(done)
+	}()
 	lines := bufio.NewScanner(r)
 	next := func() runstatus.Status {
 		t.Helper()
@@ -78,12 +82,60 @@ func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 		must(t, json.Unmarshal(lines.Bytes(), &s))
 		return s
 	}
-	if s := next(); s.Health != runstatus.HealthError || len(s.Reasons) != 1 || !strings.HasPrefix(s.Reasons[0].Text, "the daemon isn't running") {
+	if s := next(); s.Head().Status.Health != runstatus.HealthError || len(s.Reaching()) != 1 || !strings.HasPrefix(s.Reaching()[0].Text, "the daemon isn't running") {
 		t.Fatalf("no daemon: %+v", s)
 	}
 	enginetest.Daemon(t, a.Layout.Config())
-	if s := next(); s.ValidUntil == nil || slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the daemon isn't running") }) {
+	if s := next(); s.ValidUntil == nil || slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the daemon isn't running") }) {
 		t.Fatalf("its daemon's: %+v", s)
+	}
+	cancel()
+	go func() { _, _ = io.Copy(io.Discard, r) }()
+	<-done
+}
+
+func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	cfg := a.Layout.Config()
+	enginetest.StopDaemon(cfg)
+	r, w := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		root := NewRoot()
+		root.SetOut(w)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{"--config", cfg, "automations", "list", "--watch"})
+		_ = root.ExecuteContext(ctx)
+		_ = w.Close()
+		close(done)
+	}()
+	lines := bufio.NewScanner(r)
+	next := func() []views.HookView {
+		t.Helper()
+		if !lines.Scan() {
+			t.Fatal("no line")
+		}
+		var rows []views.HookView
+		must(t, json.Unmarshal(lines.Bytes(), &rows))
+		return rows
+	}
+	if rows := next(); rows == nil || len(rows) != 0 {
+		t.Fatalf("no daemon: %+v", rows)
+	}
+	enginetest.Daemon(t, cfg)
+	if rows := next(); len(rows) != 1 || rows[0].Name != "standup" || !rows[0].Enabled {
+		t.Fatalf("first: %+v", rows)
+	}
+	if out, err := cli(t, cfg, "automations", "pause", "standup"); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if rows := next(); len(rows) != 1 || rows[0].Enabled {
+		t.Fatalf("after pausing it: %+v", rows)
+	}
+	enginetest.StopDaemon(cfg)
+	if rows := next(); rows == nil || len(rows) != 0 {
+		t.Fatalf("the daemon stopped: %+v", rows)
 	}
 	cancel()
 	go func() { _, _ = io.Copy(io.Discard, r) }()

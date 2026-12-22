@@ -14,26 +14,24 @@ type Notice struct {
 	Problem, Recovered string
 }
 
-func Told(heard *runstatus.Status, toldRed []string) []Notice {
+func Told(heard *runstatus.Snapshot, toldRed []string) []Notice {
 	var out []Notice
-	seen := map[string]bool{}
 	for _, n := range heard.Nodes {
-		if seen[n.Key] || n.Held || !n.Notifies {
+		if heard.Held[n.Key] || heard.Untold[n.Key] {
 			continue
 		}
-		seen[n.Key] = true
 		why := red(n, heard)
 		switch told := slices.Contains(toldRed, n.Key); {
 		case why != nil && !told:
 			out = append(out, turnedRed(n, why, heard))
-		case told && len(n.Problems) == 0 && n.Health != runstatus.HealthNone:
+		case told && len(n.Problems) == 0 && n.Status.Health != runstatus.HealthNone:
 			out = append(out, recovered(n, heard))
 		}
 	}
 	return out
 }
 
-func Logged(was, is *runstatus.Status) []string {
+func Logged(was, is *runstatus.Snapshot) []string {
 	if was == nil {
 		return nil
 	}
@@ -42,12 +40,10 @@ func Logged(was, is *runstatus.Status) []string {
 		before[n.Key] = n
 	}
 	var lines []string
-	seen := map[string]bool{}
 	for _, n := range is.Nodes {
-		if seen[n.Key] || n.Held {
+		if is.Held[n.Key] {
 			continue
 		}
-		seen[n.Key] = true
 		old, known := before[n.Key]
 		if known && (off(old) != off(n) || !slices.Equal(texts(old), texts(n))) || !known && len(n.Problems) > 0 {
 			lines = append(lines, changeLine(old, n, known))
@@ -56,7 +52,7 @@ func Logged(was, is *runstatus.Status) []string {
 	return lines
 }
 
-func off(n runstatus.Node) bool { return n.Health == runstatus.HealthNone }
+func off(n runstatus.Node) bool { return n.Status.Health == runstatus.HealthNone }
 
 func texts(n runstatus.Node) []string {
 	var out []string
@@ -66,37 +62,38 @@ func texts(n runstatus.Node) []string {
 	return out
 }
 
-func red(n runstatus.Node, heard *runstatus.Status) *runstatus.Reason {
+func red(n runstatus.Node, heard *runstatus.Snapshot) *runstatus.Reason {
+	reaching := heard.Reaching()
 	for _, p := range n.Problems {
-		if p.Health == runstatus.HealthError && !p.Setup && slices.Contains(heard.Reasons, p) {
+		if p.Health == runstatus.HealthError && !p.Setup && slices.Contains(reaching, p) {
 			return &p
 		}
 	}
 	return nil
 }
 
-func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Status) Notice {
+func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Snapshot) Notice {
 	body := why.Fix
-	if e := heard.Entry(n.Name); n.Target.Run != "" && !n.Target.Gaps && e.LastRun != nil && e.LastRun.Reason != "" {
+	if e := heard.Row(n.Name); n.Target.Run != "" && !n.Target.Gaps && e.LastRun != nil && e.LastRun.Reason != "" {
 		body = e.LastRun.Reason
 	}
 	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: n.Target}, Problem: n.Key}
 }
 
-func recovered(n runstatus.Node, heard *runstatus.Status) Notice {
+func recovered(n runstatus.Node, heard *runstatus.Snapshot) Notice {
 	target := n.Target
-	if e := heard.Entry(n.Name); e.LastRun != nil && e.Remote == "" {
+	if e := heard.Row(n.Name); e.LastRun != nil {
 		target = runstatus.Target{Hook: e.Name, Section: e.Section, Run: e.LastRun.ID}.Aimed("")
 	}
 	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.Name + " recovered", Target: target}, Recovered: n.Key}
 }
 
 func changeLine(old, is runstatus.Node, known bool) string {
-	from := string(old.Health)
+	from := string(old.Status.Health)
 	if !known {
 		from = "new"
 	}
-	line := fmt.Sprintf("status: %s %s → %s", is.Key, from, is.Health)
+	line := fmt.Sprintf("status: %s %s → %s", is.Key, from, is.Status.Health)
 	if added := missing(texts(is), texts(old)); len(added) > 0 {
 		line += "; appeared: " + strings.Join(added, "; ")
 	}
@@ -116,7 +113,7 @@ func missing(from, in []string) []string {
 	return out
 }
 
-func Updated(was, is *runstatus.Status) []notifications.Notification {
+func Updated(was, is *runstatus.Snapshot) []notifications.Notification {
 	u := is.Updated
 	if u == nil || was != nil && was.Updated != nil && was.Updated.At.Equal(u.At) {
 		return nil
@@ -129,14 +126,14 @@ func Updated(was, is *runstatus.Status) []notifications.Notification {
 		Title: u.Text, Body: body}}
 }
 
-func CaughtUp(was, is *runstatus.Status) []notifications.Notification {
+func CaughtUp(was, is *runstatus.Snapshot) []notifications.Notification {
 	var out []notifications.Notification
-	for _, e := range is.Entries {
+	for _, e := range is.Rows {
 		c := e.CaughtUp
 		if c == nil {
 			continue
 		}
-		if w := was.Entry(e.Name).CaughtUp; w != nil && w.StartedAt.Equal(c.StartedAt) {
+		if w := was.Row(e.Name).CaughtUp; w != nil && w.StartedAt.Equal(c.StartedAt) {
 			continue
 		}
 		taken := c.Done + c.Failed + c.Left

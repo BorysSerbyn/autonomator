@@ -61,9 +61,9 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 &&
 
 @Test func aNodeOfNoKindIsReadAndDrawnInTheKindlessGroup() throws {
     let node = try JSONDecoder().decode(
-        GraphNode.self,
+        StatusNode.self,
         from: Data(
-            #"{"key":"backend","name":"backend","health":"ok","target":{"action":"show-app"},"drawn":{"icon":"circle","title":"Kindless","x":1,"y":2,"label":"Kindless · backend","summary":"All good","group":"kindless"}}"#
+            #"{"key":"backend","name":"backend","status":{"health":"ok","idling":true},"target":{"action":"show-app"},"drawn":{"icon":"circle","title":"Kindless","x":1,"y":2,"label":"Kindless · backend","summary":"All good","group":"kindless"}}"#
                 .utf8))
     #expect(node.key == "backend" && node.drawn?.label == "Kindless · backend" && node.drawn?.group == "kindless")
 }

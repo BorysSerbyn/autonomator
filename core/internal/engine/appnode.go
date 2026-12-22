@@ -18,7 +18,7 @@ func (*appNode) Name() string                { return "" }
 func (*appNode) Below() []statustree.Node    { return nil }
 func (*appNode) Key() string                 { return "core" }
 func (*appNode) Notifies() bool              { return false }
-func (*appNode) Problems() []problem.Problem { return nil }
+func (*appNode) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {
 	return problem.Problem{What: what, Fix: fix, Severity: severity, Setup: true, Opens: runstatus.Target{Action: "show-setup"}}

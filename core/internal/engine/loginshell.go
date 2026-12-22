@@ -25,11 +25,11 @@ type loginPathRead struct{ Path, Unread string }
 
 func (*loginShell) Name() string { return "login shell" }
 
-func (n *loginShell) Problems() []problem.Problem {
+func (n *loginShell) Verdict() statustree.Verdict {
 	if r := n.read.Load(); r != nil && r.Unread != "" {
-		return []problem.Problem{{What: said.T("can't read the login shell's PATH: " + r.Unread), Severity: problem.Attention}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("can't read the login shell's PATH: " + r.Unread), Severity: problem.Attention}}}
 	}
-	return nil
+	return statustree.Verdict{}
 }
 
 const (

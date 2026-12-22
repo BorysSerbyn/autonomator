@@ -98,7 +98,7 @@ func (n *automation) assessOf(def *automationDef, t *statustree.Tree) readiness 
 	rd.Config.Enabled = n.enabledBy(def)
 	own := append(n.problemsOf(def), t.Combined(n)...)
 	below := below(n.edgesOf(def))
-	rd.found = append(slices.Clone(own), t.ProblemsBelow(below...)...)
+	rd.found = append(slices.Clone(own), t.Reaching(below...)...)
 	for i := range rd.found {
 		if rd.found[i].On == nil {
 			rd.found[i].On = n
@@ -365,23 +365,23 @@ func (n *automation) Target() runstatus.Target {
 	return t.Aimed("")
 }
 
-func (n *automation) Held() bool {
-	last := n.runs().LastRun
-	return last != nil && (last.Outcome == runstatus.OutcomeQueued || runningNow(last, time.Now()))
-}
-
-func (n *automation) Passes(own problem.Problem) bool {
-	return n.enabled() || !n.pausedByMe() || own.PassesPause || own.Setup && n.trusted.Load() == nil
-}
-
-func (n *automation) On() bool { return n.enabled() }
-
-func (n *automation) Problems() []problem.Problem {
+func (n *automation) Verdict() statustree.Verdict {
 	out := n.ownProblems()
 	if e := n.entry(); e.Enabled {
 		out = append(out, n.runProblems(e)...)
 	}
-	return append(out, n.factProblems()...)
+	out = append(out, n.factProblems()...)
+	off := !n.enabled()
+	for i, p := range out {
+		out[i].PassesPause = p.PassesPause || off && (!n.pausedByMe() || p.Setup && n.trusted.Load() == nil)
+	}
+	return statustree.Verdict{Problems: out}
+}
+
+func (n *automation) Activity() statustree.Activity {
+	last := n.hook.LastRun()
+	busy := last != nil && (last.Outcome == runstatus.OutcomeQueued || runningNow(last, time.Now()))
+	return statustree.Activity{Off: !n.enabled(), Idling: !busy}
 }
 
 func (n *automation) Combined(offered []any) []problem.Problem {
@@ -474,18 +474,19 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 		e.GapsText = gapsText(e.Gaps, e.OldestGap.At)
 	}
 	e.Running, e.Target = runningNow(e.LastRun, now), runstatus.Target{Hook: e.Name, Section: e.Section}.Aimed("")
-	reasons := problem.Reasons(slices.DeleteFunc(rd.tree.PassedUp(n), func(p problem.Problem) bool { return busy(e.Ran) && p.Severity != problem.Error }))
-	e.Health, e.Summary = statustree.Health(reasons, e.Enabled), "Paused"
-	if why := statustree.Worst(reasons); why != nil {
-		e.Summary = why.Text
-	} else if e.Enabled {
-		e.Summary = calm(e, now).String()
-	}
+	e.Health = rd.tree.StatusOf(n).Health
 	return e
 }
 
-func (n *automation) Shows(t *statustree.Tree) runstatus.Status {
-	return runstatus.Status{Entries: []runstatus.Entry{n.assessIn(t).entry(t.Now())}, PendingAcknowledgements: len(n.waiting.ids())}
+func (n *automation) Shows(t *statustree.Tree) []runstatus.Entry {
+	return []runstatus.Entry{n.assessIn(t).entry(t.Now())}
+}
+
+func (n *automation) Says(t *statustree.Tree) said.Text {
+	if e := t.Shown(n)[0]; e.Enabled {
+		return calm(e, t.Now())
+	}
+	return said.Text{}
 }
 
 type runsAsked struct{}

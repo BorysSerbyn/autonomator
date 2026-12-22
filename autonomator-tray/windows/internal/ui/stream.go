@@ -25,6 +25,7 @@ type Stream struct {
 	detail              *contract.StreamView
 	loadError           string
 	status              *contract.RunStatus
+	rows                []contract.HookView
 	signingIn           bool
 	signInError         string
 	actionError         string
@@ -84,20 +85,27 @@ func (w *Stream) reload(then func()) {
 }
 
 func (w *Stream) Update(s *contract.RunStatus) {
-	changed := false
-	if w.detail != nil {
-		for _, d := range w.detail.Dependents {
-			changed = changed || entryChanged(w.status, s, d.Name)
-		}
-	}
 	shown := shownChanged(w.status, s, w.now())
 	w.status = s
 	if shown {
 		w.refresh()
 	}
-	if changed {
+}
+
+func (w *Stream) UpdateRows(rows []contract.HookView) {
+	first, changed := w.rows == nil, false
+	if w.detail != nil && !first {
+		for _, d := range w.detail.Dependents {
+			changed = changed || rowChanged(w.rows, rows, d.Name)
+		}
+	}
+	w.rows = rows
+	switch {
+	case changed:
 		w.Load()
 		w.turnOn.statusChanged()
+	case first:
+		w.refresh()
 	}
 }
 
@@ -254,10 +262,8 @@ func (w *Stream) hooks() []fyne.CanvasObject {
 	rows := []fyne.CanvasObject{cardTitle(d.HooksTitle, quiet(d.HooksText))}
 	for _, dep := range d.Dependents {
 		var e contract.RunStatusEntry
-		for _, st := range entries(w.status) {
-			if st.Name == dep.Name {
-				e = st
-			}
+		if row := rowNamed(w.rows, dep.Name); row != nil {
+			e = row.RunStatusEntry
 		}
 		var trailing fyne.CanvasObject = container.NewHBox()
 		if e.Summary != "" {

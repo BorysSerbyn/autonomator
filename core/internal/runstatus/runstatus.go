@@ -1,6 +1,7 @@
 package runstatus
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"time"
@@ -8,7 +9,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-const SchemaVersion = 4
+const SchemaVersion = 5
 
 type Health string
 
@@ -85,35 +86,24 @@ type Updated struct {
 }
 
 type Status struct {
-	SchemaVersion           int        `json:"schemaVersion"`
-	UpdatedAt               time.Time  `json:"updatedAt"`
-	ValidUntil              *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
-	Health                  Health     `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the status of what was asked about, the app unless a head\nis named: the worst of what it passes up, itself and below. For the app,\nits own problems, the automations that are on (or the app paused past\ntheir rate) and the remotes (error, or attention while nothing is wrong\nbut something waits for me: a notification to acknowledge, gaps to catch\nup); ok while it's on and fine; none while it's off: nothing is on, or\nthe head is paused."`
-	Setup                   int        "json:\"setup,omitempty\" desc:\"Setup is how many of the problems are setup's (`setup`\\nlists them); none when setup is done.\""
-	PendingAcknowledgements int        `json:"pendingAcknowledgements,omitempty" desc:"PendingAcknowledgements is how many notifications wait for me to\nacknowledge them; any makes health attention, unless something makes\nit error."`
-	Open                    Target     `json:"open" desc:"Open is what opening the app shows: setup while a setup problem is open\n(show-setup), else the app's main window (show-app)."`
-	Busy                    bool       `json:"busy" desc:"Busy is true while one of its entries is running (not counting runs\nstuck past MaxRunDuration): frontends show activity from it."`
-	Paused                  bool       `json:"paused,omitempty" desc:"Paused is true when what was asked about is paused (a routine or hook,\nby me or past its rate): its none is its pause, not\nthat nothing below it is on."`
-	Summary                 string     `json:"summary,omitempty" desc:"Summary is the state in a few words: its worst problem, or (\"All good\") when it has none."`
-	Entries                 []Entry    `json:"routines" desc:"Entries are everything that runs, here and on the remotes, in the\norder of what matters most: those running, then those with a problem,\nthen the rest, each this core's own first, then by name. Each has its\nlast run, its health and summary; one that listens to a stream has\nStream."`
-	Reasons                 []Reason   `json:"reasons,omitempty" desc:"Reasons are the problems of what was asked about and those the nodes\nbelow it pass up, each once however many things it holds up, in words\nfor frontends to show as they are. They are what makes health error or\nattention, but for a head that's paused, which passes them up only in\npart: its health is its status, and its reasons still say its branch."`
-	Remotes                 []Remote   `json:"remotes,omitempty"`
-	Nodes                   []Node     `json:"nodes,omitempty" desc:"Nodes are every node at and below the one asked about, with detail all\nor graph: each with its status, its own problems and what below it\nstops it. With detail graph, a remote that isn't down, and whose group isn't hidden,\nalso has its automations below it, as Entries give them, their names\nqualified; those carry their entry's Health, Problems and Target, and no\nHeld, Notifies, Unmet or UserDefined (a file on the remote defines them)."`
-	Updated                 *Updated   `json:"updated,omitempty" desc:"Updated is the update that finished installing in the background while\nthis daemon ran, if one did: what frontends and a notification tell of."`
-	Graph                   *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."`
+	SchemaVersion int        `json:"schemaVersion"`
+	UpdatedAt     time.Time  `json:"updatedAt"`
+	ValidUntil    *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
+	Nodes         []Node     `json:"nodes" desc:"Nodes are the tree: the one asked about first (core, the app, unless\na head is named), then with tree, all or graph every node below it, each\nonce. Each has its status and a summary; with all or graph also its own\nproblems and those below it that reach it."`
+	Graph         *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."`
 }
 
 type Graph struct {
 	Width    float64       `json:"width" desc:"Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."`
 	Height   float64       `json:"height"`
 	IconSize float64       `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on the circle that size around it."`
-	Legend   []LegendGroup `json:"legend" desc:"Legend is each group with a node in the tree below the head, once, in\nthe graph's order of groups, hidden ones included."`
+	Legend   []LegendGroup `json:"legend" desc:"Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. Of a remote's tree, only the\nremote and its automations are in one."`
 }
 
 type LegendGroup struct {
 	GraphKind
 	Word  string `json:"word" desc:"Word names the group as status takes it in --hide and --show."`
-	Shown bool   `json:"shown" desc:"Shown is false while the group is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them."`
+	Shown bool   `json:"shown" desc:"Shown is false while the group is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."`
 }
 
 type GraphKind struct {
@@ -125,7 +115,7 @@ type Drawn struct {
 	GraphKind
 	X       float64 `json:"x" desc:"X and Y are its icon's centre."`
 	Y       float64 `json:"y"`
-	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its state in a few words: an automation's\nor a remote's summary, else its own problem of its colour, else why\nit's that colour (on, off, or from below it, naming what stops it),\nthen its own problem if it has one."`
+	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its node's Summary."`
 	Summary string  `json:"summary"`
 	Group   string  `json:"group,omitempty" desc:"Group is the Word of its legend's entry; absent for the head, which\nhas none."`
 	Opens   *Target `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
@@ -145,28 +135,31 @@ type Point struct {
 type Detail string
 
 const (
-	DetailLine     Detail = "line"
-	DetailProblems Detail = "problems"
-	DetailAll      Detail = "all"
-	DetailGraph    Detail = "graph"
+	DetailMinimum Detail = "minimum"
+	DetailTree    Detail = "tree"
+	DetailAll     Detail = "all"
+	DetailGraph   Detail = "graph"
 )
 
-var Details = []Detail{DetailLine, DetailProblems, DetailAll, DetailGraph}
+var Details = []Detail{DetailMinimum, DetailTree, DetailAll, DetailGraph}
 
-func (d Detail) Nodes() bool { return d == DetailAll || d == DetailGraph }
+type NodeStatus struct {
+	Health Health `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the worst of what it passes up, itself and below (error, or\nattention while nothing is wrong but something waits for me); ok while\nit's on and fine; none while it's off: an automation paused, or nothing\non below what has automations below it."`
+	Idling bool   `json:"idling" desc:"Idling is true while it and everything below it are idle: false while\na run of an automation at or below it is going (not stuck) or queued."`
+}
 
 type Node struct {
-	Key         string   `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."`
-	Name        string   `json:"name"`
-	Health      Health   `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its status: the worst of what it passes up, itself (and its\nruns, for an automation) and below; ok while it's on and fine; none while\nit's off (paused) and passes nothing up. For a remote's automation, added\nwith detail graph, its entry's."`
-	Held        bool     `json:"held,omitempty" desc:"Held is true while a change in it isn't one to tell: a run of it is\ngoing and not stuck, or queued; or the daemon hasn't gathered\neverything once since it started."`
-	Notifies    bool     `json:"notifies,omitempty" desc:"Notifies is true when its turning red, and its recovering, are told in a\nnotification: a routine, hook or stream, or something one needs."`
-	Problems    []Reason `json:"problems,omitempty" desc:"Problems are its own, each with its fix; for a remote's automation,\nadded with detail graph, its entry's, which include what it needs."`
-	Unmet       []string `json:"unmet,omitempty" desc:"Unmet are the keys of the nodes below it whose problems stop it."`
-	Below       []string `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
-	UserDefined bool     `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
-	Target      Target   `json:"target" desc:"Target is what choosing it shows."`
-	Drawn       *Drawn   `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden."`
+	Key           string     `json:"key" desc:"Key names it in the tree, unique there: its kind and name\n(\"automation:standup\", \"sign-in:google\"), core for the app, or its\nname alone when it has no kind (\"backend\", \"data folder\")."`
+	Name          string     `json:"name"`
+	Status        NodeStatus `json:"status" desc:"Status is its verdict combined with the statuses below it."`
+	Summary       string     `json:"summary,omitempty" desc:"Summary says its status in a few words, for frontends to show as is:\nthe worst problem at or below it of its colour, else what it says of\nitself (an automation's next run, \"Waiting for events\"), else that it's\nfine, paused or has nothing on."`
+	Says          said.Text  `json:"says,omitzero" desc:"Says is what it says of itself while nothing's wrong, as a value, when\nthe core gave it one; frontends read Summary."`
+	ProblemsBelow []Reason   `json:"problemsBelow,omitempty" desc:"ProblemsBelow are the problems that reach it from the nodes below it,\neach naming its node, with detail all: with its own, what makes its\nhealth."`
+	Problems      []Reason   `json:"problems,omitempty" desc:"Problems are its own, each with its fix."`
+	Below         []string   `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
+	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
+	Target        Target     `json:"target" desc:"Target is what choosing it shows."`
+	Drawn         *Drawn     `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden, and for what else than automations is below a remote."`
 }
 
 type RemoteState string
@@ -187,7 +180,6 @@ type Remote struct {
 	State       RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the daemon has tried it."`
 	Since       time.Time   `json:"since,omitzero" desc:"Since is when it got to State."`
 	Problem     string      `json:"problem,omitempty" desc:"Problem is what its session last said went wrong, as it said it."`
-	Text        string      `json:"text,omitempty" desc:"Text heads its section, under its name: its worst problem, or StateText\nwhen it has none."`
 	StateText   string      `json:"stateText,omitempty" desc:"StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
 }
 
@@ -240,6 +232,7 @@ type Reason struct {
 	Fix    string `json:"fix,omitempty"`
 	Health Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."`
 	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
+	Node   string `json:"node,omitempty" desc:"Node is the key of the node in the status tree it's a problem of."`
 }
 
 type Shown struct {
@@ -267,10 +260,24 @@ type Entry struct {
 	Stream    string     `json:"stream,omitempty" desc:"Stream is the stream it listens to (on events)."`
 	NextRunAt *time.Time `json:"nextRunAt,omitempty" desc:"NextRunAt is the next occurrence the daemon will handle (enabled and\nscheduled only)."`
 	GapsText  string     `json:"gapsText,omitempty" desc:"GapsText says Gaps in words, with the count (\"1000+ runs to catch\nup, the oldest …\")."`
-	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its status: the worst of what it passes up, its problems,\nits runs' and those of what it needs, only an error counting while its run\nis going or queued; ok while it's enabled and fine; none while I\npaused it, its setup problems' while it's never been started (error while\nthe app has paused it, past its rate)."`
-	Summary   string     `json:"summary,omitempty" desc:"Summary is its state in a few words (\"Next: tomorrow 09:20\", \"standup\nfailed\", \"Paused\"), for frontends to show as is."`
+	Health    Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is its node's in the tree, as status gives it: the worst of what it\npasses up, its problems, its runs' and those of what it needs; ok while\nit's enabled and fine; none while I paused it, its setup problems' while\nit's never been started (error while the app has paused it, past its\nrate)."`
+	Summary   string     `json:"summary,omitempty" desc:"Summary is its node's in the tree: its state in a few words (\"Next:\ntomorrow 09:20\", \"standup failed\", \"Paused\"), for frontends to show\nas is."`
 	Target    Target     `json:"target" desc:"Target is what choosing its row shows: its window, on its review."`
 	Running   bool       `json:"running,omitempty" desc:"Running is true while a run of it is going (not stuck): frontends\npulse its dot."`
+}
+
+func ByWhatMatters(a, b Entry) int {
+	return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(a.Remote, b.Remote), cmp.Compare(a.Name, b.Name))
+}
+
+func rank(e Entry) int {
+	switch {
+	case e.Running:
+		return 0
+	case e.Health == HealthError, e.Health == HealthAttention:
+		return 1
+	}
+	return 2
 }
 
 type Run struct {
@@ -293,19 +300,4 @@ type Run struct {
 	Reason       string     `json:"reason,omitempty"`
 	ReasonSays   said.Text  `json:"reasonSays,omitzero" desc:"ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."`
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
-}
-
-func (s *Status) LastRun(hook string) *Run {
-	return s.Entry(hook).LastRun
-}
-
-func (s *Status) Entry(name string) Entry {
-	if s != nil {
-		for _, r := range s.Entries {
-			if r.Name == name {
-				return r
-			}
-		}
-	}
-	return Entry{}
 }

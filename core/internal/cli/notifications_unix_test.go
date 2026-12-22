@@ -76,8 +76,8 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	f, _ := there.Notifications()
 	enginetest.Daemon(t, cfg)
 	follow(t, here, f)
-	if s := cliJSON[runstatus.Status](t, cfg, "status"); s.PendingAcknowledgements != 2 {
-		t.Fatalf("mine and theirs wait, as list --waiting shows them: status says %d", s.PendingAcknowledgements)
+	if s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); len(s.Reaching()) != 2 {
+		t.Fatalf("mine and theirs wait, as list --waiting shows them: status says %+v", s.Reaching())
 	}
 	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", "--all")
 	if got := names(acked.Acknowledged, func(n notifications.Notification) string { return n.Title }); strings.Join(got, " ") != "mine theirs" {

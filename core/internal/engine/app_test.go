@@ -26,7 +26,7 @@ func loadWith(t *testing.T, yaml string) (*App, error) {
 
 func TestAConfigFileWithAKeyThisVersionDoesntKnowStillLoads(t *testing.T) {
 	a := ok(loadWith(t, "update:\n  auto: true\nsettings:\n  history.max-runs: 200\n"))(t)
-	if ps := a.graph.config().Problems(); len(ps) != 1 || !strings.Contains(ps[0].What.String(), "field update not found") {
+	if ps := a.graph.config().Verdict().Problems; len(ps) != 1 || !strings.Contains(ps[0].What.String(), "field update not found") {
 		t.Fatalf("want the unknown key on the config, got %+v", ps)
 	}
 	if vals, err := a.settingsRead(); err != nil || vals.Int("history.max-runs") != 200 {
@@ -47,7 +47,7 @@ func TestASettingWithABadValueFallsBackAndTheConfigAloneSaysSo(t *testing.T) {
 	if err == nil || vals.Int("history.max-runs") != 10000 || vals.Int("history.retention-days") != 5 {
 		t.Fatalf("a bad value falls back to its default alone: %v %v %v", vals.Value("history.max-runs"), vals.Value("history.retention-days"), err)
 	}
-	if ps := a.graph.config().Problems(); len(ps) != 1 || !strings.Contains(ps[0].What.String(), "history.max-runs") {
+	if ps := a.graph.config().Verdict().Problems; len(ps) != 1 || !strings.Contains(ps[0].What.String(), "history.max-runs") {
 		t.Fatalf("want the bad value on the config, got %+v", ps)
 	}
 	if _, err := pruneHistory(t.Context(), a, dispatch.Due{}); err != nil {

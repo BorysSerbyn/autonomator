@@ -20,37 +20,32 @@ type judging struct {
 	ready   <-chan struct{}
 	begun   int
 	ended   int
-	latest  judged
-	own     judged
+	latest  keptSnapshot
+	own     keptSnapshot
 	changed chan struct{}
 }
 
-type judged struct {
-	problems, all         *runstatus.Status
-	problemsBody, allBody []byte
+type keptSnapshot struct {
+	snap  *runstatus.Snapshot
+	body  []byte
+	until time.Time
 }
 
-func (j judged) of(d runstatus.Detail) *runstatus.Status {
-	if d == runstatus.DetailAll {
-		return j.all
+func (j keptSnapshot) next(s *runstatus.Snapshot, until time.Time) keptSnapshot {
+	undated := *s
+	undated.UpdatedAt = time.Time{}
+	body, _ := json.Marshal(undated)
+	if j.snap != nil && bytes.Equal(body, j.body) {
+		s = j.snap
 	}
-	return j.problems
-}
-
-func (j judged) next(s *runstatus.Status, now, until time.Time) judged {
-	problems := *s
-	problems.Nodes = nil
-	j.problems, j.problemsBody = next(j.problems, j.problemsBody, &problems, now, until)
-	j.all, j.allBody = next(j.all, j.allBody, s, now, until)
-	j.all.ValidUntil = nil
-	return j
+	return keptSnapshot{snap: s, body: body, until: until}
 }
 
 func newJudging(live *graph, ready <-chan struct{}) *judging {
 	return &judging{live: live, ready: ready, changed: make(chan struct{})}
 }
 
-func (j *judging) judge() (*runstatus.Status, error) {
+func (j *judging) judge() error {
 	j.mu.Lock()
 	asked := j.begun
 	j.mu.Unlock()
@@ -58,61 +53,80 @@ func (j *judging) judge() (*runstatus.Status, error) {
 	defer j.turn.Unlock()
 	j.mu.Lock()
 	if j.ended > asked {
-		defer j.mu.Unlock()
-		return j.latest.problems, nil
+		j.mu.Unlock()
+		return nil
 	}
 	j.mu.Unlock()
 	return j.judgeValid(time.Time{})
 }
 
-func (j *judging) ticked(now time.Time) (*runstatus.Status, error) {
+func (j *judging) ticked(now time.Time) error {
 	j.turn.Lock()
 	defer j.turn.Unlock()
 	return j.judgeValid(now.Add(HeartbeatTTL))
 }
 
-func (j *judging) judgeValid(until time.Time) (*runstatus.Status, error) {
+func (j *judging) judgeValid(until time.Time) error {
 	j.mu.Lock()
 	j.begun++
 	j.mu.Unlock()
 	now := time.Now()
-	ss, err := j.live.statuses(now, StatusQuery{Detail: runstatus.DetailAll}, StatusQuery{Own: true, Detail: runstatus.DetailAll})
+	ss, err := j.live.snapshots(now, StatusQuery{}, StatusQuery{Own: true})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if until.IsZero() {
-		until = validUntilAfter(j.latest.problems, now)
+		until = j.validUntil(now)
 	}
-	j.latest, j.own = j.latest.next(ss[0], now, until), j.own.next(ss[1], now, until)
+	j.latest, j.own = j.latest.next(ss[0], until), j.own.next(ss[1], until)
 	j.ended = j.begun
 	j.announce()
-	return j.latest.problems, nil
+	return nil
+}
+
+func (j *judging) validUntil(now time.Time) time.Time {
+	if j.latest.snap != nil {
+		return j.latest.until
+	}
+	return now.Add(HeartbeatTTL)
 }
 
 func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status, error) {
-	if v.kept() {
+	v = v.normal()
+	var kept keptSnapshot
+	if v.Head == "" {
 		if was == nil {
-			if _, err := j.judge(); err != nil {
+			if err := j.judge(); err != nil {
 				return nil, err
 			}
 		}
-		return j.kept(v.Own).of(v.normal().Detail), nil
+		kept = j.kept(v.Own)
+	} else {
+		now := time.Now()
+		snap, err := j.live.snapshot(now, v)
+		if err != nil {
+			return nil, err
+		}
+		j.mu.Lock()
+		kept = keptSnapshot{snap: snap, until: j.validUntil(now)}
+		j.mu.Unlock()
 	}
-	now := time.Now()
-	s, err := j.live.status(now, v)
-	if err != nil {
-		return nil, err
+	s := kept.snap.Status
+	if v.Detail == runstatus.DetailMinimum {
+		s.Nodes = s.Nodes[:1]
 	}
-	s, _ = next(was, bodyOf(was), s, now, validUntilAfter(j.kept(false).problems, now))
-	if v.Detail.Nodes() {
-		s.ValidUntil = nil
+	if was != nil && bytes.Equal(bodyOf(&s), bodyOf(was)) {
+		s.UpdatedAt = was.UpdatedAt
 	}
-	return s, nil
+	if v.Detail != runstatus.DetailGraph {
+		s.ValidUntil = &kept.until
+	}
+	return &s, nil
 }
 
-func (j *judging) kept(own bool) judged {
+func (j *judging) kept(own bool) keptSnapshot {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if own {
@@ -121,31 +135,11 @@ func (j *judging) kept(own bool) judged {
 	return j.latest
 }
 
-func next(was *runstatus.Status, wasBody []byte, s *runstatus.Status, now, validUntil time.Time) (*runstatus.Status, []byte) {
-	body := bodyOf(s)
-	s.UpdatedAt = now
-	if was != nil && bytes.Equal(body, wasBody) {
-		s.UpdatedAt = was.UpdatedAt
-	}
-	s.ValidUntil = &validUntil
-	return s, body
-}
-
 func bodyOf(s *runstatus.Status) []byte {
-	if s == nil {
-		return nil
-	}
 	c := *s
 	c.UpdatedAt, c.ValidUntil = time.Time{}, nil
 	b, _ := json.Marshal(c)
 	return b
-}
-
-func validUntilAfter(latest *runstatus.Status, now time.Time) time.Time {
-	if latest != nil && latest.ValidUntil != nil {
-		return *latest.ValidUntil
-	}
-	return now.Add(HeartbeatTTL)
 }
 
 func (j *judging) announce() {
@@ -153,31 +147,34 @@ func (j *judging) announce() {
 	j.changed = make(chan struct{})
 }
 
-func (j *judging) now() (*runstatus.Status, <-chan struct{}) {
+func (j *judging) changes() <-chan struct{} {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.latest.problems, j.changed
-}
-
-func (j *judging) changes() <-chan struct{} {
-	_, changed := j.now()
-	return changed
+	return j.changed
 }
 
 func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.Status) error) error {
+	var sent *runstatus.Status
+	return j.whenJudged(ctx, func() error {
+		st, err := j.view(v, sent)
+		if err != nil {
+			return nil
+		}
+		sent = st
+		return each(st)
+	})
+}
+
+func (j *judging) whenJudged(ctx context.Context, do func() error) error {
 	select {
 	case <-ctx.Done():
 		return nil
 	case <-j.ready:
 	}
-	var sent *runstatus.Status
 	for {
-		_, changed := j.now()
-		if st, err := j.view(v, sent); err == nil && st != nil {
-			if err := each(st); err != nil {
-				return err
-			}
-			sent = st
+		changed := j.changes()
+		if err := do(); err != nil {
+			return err
 		}
 		select {
 		case <-ctx.Done():
@@ -189,17 +186,24 @@ func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.
 
 func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error {
 	events := streams.NewEmitter(w)
-	var was *runstatus.Status
-	return j.each(ctx, StatusQuery{Detail: runstatus.DetailAll}.normal(), changes(func(st *runstatus.Status) error {
-		defer func() { was = st }()
-		return events.Emit("status", statusChange{Was: was, Is: st})
-	}))
+	var was *runstatus.Snapshot
+	return j.whenJudged(ctx, func() error {
+		is := j.kept(false).snap
+		if is == was {
+			return nil
+		}
+		defer func() { was = is }()
+		return events.Emit("status", statusChange{Was: was, Is: is})
+	})
 }
 
 func (j *judging) appEventLines(ctx context.Context, cursor string, w io.Writer) error {
 	return appevents.Print(w, cursor, time.Now(), func(heard func(appevents.Heard) error) error {
-		return j.each(ctx, StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(st *runstatus.Status) error {
-			return heard(appevents.Heard{Status: st, Notifications: j.live.notifyTool().notices().Kept()})
+		return j.whenJudged(ctx, func() error {
+			if st := j.kept(true).snap; st != nil {
+				return heard(appevents.Heard{Status: st, Notifications: j.live.notifyTool().notices().Kept()})
+			}
+			return nil
 		})
 	})
 }

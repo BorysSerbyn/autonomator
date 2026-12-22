@@ -15,11 +15,11 @@ final class GraphModel: ObservableObject {
     }
 
     var drawing: GraphDrawing? { status?.graph }
-    var nodes: [GraphNode] { status?.nodes?.filter { $0.drawn != nil } ?? [] }
+    var nodes: [StatusNode] { status?.nodes.filter { $0.drawn != nil } ?? [] }
 
     func follow() async {
         let asked = groups
-        let stream = StatusStream(cli: cli, arguments: asked.arguments) { [weak self] status in
+        let stream = Following.status(cli: cli, arguments: asked.arguments) { [weak self] status in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { self?.followed(status, asked: asked) }
             }
@@ -84,7 +84,7 @@ struct GraphView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(Destination.graph.title).font(.title2.weight(.semibold))
-                if let summary = model.status?.summary {
+                if let summary = model.status?.head?.summary {
                     Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -164,13 +164,13 @@ struct GraphView: View {
         .overlay(alignment: .bottomLeading) { legend(drawing).padding(12) }
     }
 
-    private func dimmed(_ node: GraphNode, near: Set<String>?) -> Bool {
+    private func dimmed(_ node: StatusNode, near: Set<String>?) -> Bool {
         if let near { return !near.contains(node.key) }
         if let hoveredGroup { return node.drawn?.group != hoveredGroup }
         return false
     }
 
-    private func neighbours(of key: String, in nodes: [GraphNode]) -> Set<String> {
+    private func neighbours(of key: String, in nodes: [StatusNode]) -> Set<String> {
         var near: Set = [key]
         for node in nodes {
             for edge in node.drawn?.edges ?? [] where node.key == key || edge.to == key {
@@ -180,7 +180,7 @@ struct GraphView: View {
         return near
     }
 
-    private func drawEdges(of nodes: [GraphNode], in context: inout GraphicsContext, _ viewport: GraphViewport) {
+    private func drawEdges(of nodes: [StatusNode], in context: inout GraphicsContext, _ viewport: GraphViewport) {
         let quiet = hovered != nil || hoveredGroup != nil
         for lit in [false, true] {
             for node in nodes {
@@ -282,7 +282,7 @@ struct GraphView: View {
 }
 
 struct GraphNodeView: View {
-    let node: GraphNode
+    let node: StatusNode
     let drawn: Components.Schemas.RunStatusDrawn
     let size: CGFloat
     let lit: Bool
@@ -297,7 +297,7 @@ struct GraphNodeView: View {
             .overlay(
                 Circle().strokeBorder(lit ? Color.accentColor : Color.primary.opacity(0.2), lineWidth: lit ? 2 : 1))
             .overlay(alignment: .bottomTrailing) {
-                HealthDot(health: node.health.rawValue, size: max(size * 0.3, 6))
+                HealthDot(health: node.status.health.rawValue, size: max(size * 0.3, 6))
                     .background(Circle().fill(Color(nsColor: .windowBackgroundColor)).padding(-1.5))
             }
             .overlay(alignment: .top) {
@@ -319,14 +319,14 @@ struct GraphNodeView: View {
 }
 
 struct GraphCard: View {
-    let node: GraphNode
+    let node: StatusNode
     let drawn: Components.Schemas.RunStatusDrawn
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(drawn.label).font(.headline)
             HStack(spacing: 6) {
-                HealthDot(health: node.health.rawValue, size: 8)
+                HealthDot(health: node.status.health.rawValue, size: 8)
                 Text(drawn.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .font(.subheadline)

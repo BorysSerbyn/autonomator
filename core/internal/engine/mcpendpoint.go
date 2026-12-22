@@ -49,13 +49,13 @@ func (n *mcpEndpoint) Below() []statustree.Node { return brought(n.connector) }
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }
 
-func (n *mcpEndpoint) Problems() []problem.Problem {
+func (n *mcpEndpoint) Verdict() statustree.Verdict {
 	var out []problem.Problem
 	if why := n.cantServe.Load(); why != nil {
 		out = append(out, problem.Problem{What: said.T("can't serve MCP: " + *why), Severity: problem.Error,
 			Fix: said.T("fix what it says, then restart the daemon: `", said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`")})
 	}
-	return out
+	return statustree.Verdict{Problems: out}
 }
 
 func (g *graph) serveMCP(ctx context.Context, serve []ServeMCP) (wait func()) {

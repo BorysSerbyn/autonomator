@@ -19,7 +19,7 @@ final class RoutineModel: ObservableObject {
     @Published var tab: Tab = .overview
     @Published var detail: HookView?
     @Published var loadError: String?
-    @Published var status: RunStatus?
+    private var row: HookView?
     @Published var settings: [SettingState] = []
     @Published var errors: [String: String] = [:]
     @Published var schedule: ScheduleInfo?
@@ -51,10 +51,10 @@ final class RoutineModel: ObservableObject {
     var resolveWhenLoaded = false
     private var openedLatestRun = false
 
-    init(name: String, cli: CLI, status: RunStatus?) {
+    init(name: String, cli: CLI, rows: [HookView]?) {
         self.name = name
         self.cli = cli
-        self.status = status
+        row = rows?.named(name)
         pending = PendingAction()
         turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.automationsShow(name) }
         resolve = Resolve(name: name, cli: cli)
@@ -87,9 +87,10 @@ final class RoutineModel: ObservableObject {
         loadRuns()
     }
 
-    func update(_ status: RunStatus?) {
-        let changed = status?.routine(name) != self.status?.routine(name)
-        self.status = status
+    func update(_ rows: [HookView]?) {
+        let row = rows?.named(name)
+        let changed = row != self.row
+        self.row = row
         if changed {
             loadDetail()
             loadRuns()

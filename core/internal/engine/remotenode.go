@@ -77,27 +77,11 @@ func (n *remoteNode) change(write func(*remoteState)) {
 	n.state.Store(&st)
 }
 
-func (n *remoteNode) followed() Followed { return n.followedWith(statustree.ProblemsBelow(n)) }
-
-func (n *remoteNode) followedWith(ps []problem.Problem) Followed {
+func (n *remoteNode) followed() Followed {
 	f := n.state.Load().followed
 	def := n.def()
 	f.Destination, f.Command = def.Destination, def.Command
-	if len(ps) > 0 {
-		f.Text = append(problem.Errors(ps), ps...)[0].What.String()
-	}
 	return f
-}
-
-func (n *remoteNode) Shows(t *statustree.Tree) runstatus.Status {
-	f := n.followedWith(t.ProblemsBelow(n))
-	s := runstatus.Status{Remotes: []runstatus.Remote{f.Remote}, PendingAcknowledgements: len(n.state.Load().notes.Waiting())}
-	if f.Status != nil {
-		for _, e := range f.Status.Entries {
-			s.Entries = append(s.Entries, e.OnRemote(f.Name, f.State == runstatus.RemoteConnected))
-		}
-	}
-	return s
 }
 
 func (n *remoteNode) notes() *notifications.File {
@@ -108,7 +92,28 @@ func (n *remoteNode) Name() string { return n.name }
 func (n *remoteNode) Target() runstatus.Target {
 	return runstatus.Target{Action: "show-remotes", Remote: n.name}
 }
-func (*remoteNode) Below() []statustree.Node { return nil }
+
+func (n *remoteNode) theirs() *runstatus.Status {
+	f := n.state.Load().followed
+	if f.Down() || f.Status == nil || len(f.Status.Nodes) == 0 {
+		return nil
+	}
+	return f.Status
+}
+
+func (n *remoteNode) Below() []statustree.Node {
+	if s := n.theirs(); s != nil {
+		return theirTree(n.name, s)
+	}
+	return nil
+}
+
+func (n *remoteNode) Judgement() *statustree.Judgement {
+	if s := n.theirs(); s != nil {
+		return &statustree.Judgement{Status: s.Head().Status, Passes: n.Verdict().Problems}
+	}
+	return nil
+}
 
 const remoteKey = "remote:"
 
@@ -121,28 +126,16 @@ func (n *remoteNode) remote() runstatus.Remote {
 	return r
 }
 
-func (n *remoteNode) Problems() []problem.Problem {
+func (n *remoteNode) Verdict() statustree.Verdict {
 	if r := n.remote(); r.Down() {
 		why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
-		return []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r, n.state.Load().refusedWithoutAgent), Severity: problem.Error}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r, n.state.Load().refusedWithoutAgent), Severity: problem.Error}}}
 	}
-	f := n.state.Load().followed
-	if f.Status == nil {
-		return nil
+	var v statustree.Verdict
+	for _, why := range n.theirs().Head().Problems {
+		v.Problems = append(v.Problems, theirProblem(n.name, why))
 	}
-	var out []problem.Problem
-	for _, why := range f.Status.Reasons {
-		why = runstatus.OnRemote(n.name, why)
-		p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Fix), Severity: problem.Attention, Opens: why.Target}
-		if why.Health == runstatus.HealthError {
-			p.Severity = problem.Error
-		}
-		out = append(out, p)
-	}
-	if f.Status.Health == runstatus.HealthError && problem.Errors(out) == nil {
-		out = append([]problem.Problem{{What: said.T(n.name + " has a problem"), Severity: problem.Error}}, out...)
-	}
-	return out
+	return v
 }
 
 func remoteDown(r runstatus.Remote, why string, now time.Time) said.Text {

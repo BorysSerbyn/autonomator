@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,6 +30,7 @@ type Server struct {
 	In            io.Reader
 	Out           io.Writer
 	Status        func() *runstatus.Status
+	Judgements    func() uint64
 	Notifications func() (*notifications.File, error)
 	ReadOnly      bool
 	ReadOnlyKey   bool
@@ -38,13 +40,13 @@ type Server struct {
 	OS            string
 	Poll, Ping    time.Duration
 	Run           func(ctx context.Context, command string, args map[string]any, extra []string) (Ran, error)
-	Worded        func(*runstatus.Status) *runstatus.Status
 	Lists         []string
 	conn          *serve.Conn
 }
 
 type watched struct {
 	status []byte
+	judged uint64
 	rows   []byte
 	sent   map[string][]byte
 }
@@ -53,7 +55,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s.conn = serve.NewConn(s.In, s.Out, serve.MaxRequest)
-	w := &watched{}
+	w := &watched{judged: math.MaxUint64}
 	err := s.conn.Send(Message{Type: "hello", Hello: &serve.Hello{
 		App: product.Name, BundleID: product.BundleID(), Version: product.Version, Executable: s.Executable, OS: s.OS, Protocol: serve.Protocol,
 		ReadOnlyKey: s.ReadOnlyKey, StartedAt: time.Now(),
@@ -182,13 +184,6 @@ func reshape[T any](raw []byte, f func(*T) any) (json.RawMessage, error) {
 	return json.Marshal(f(&v))
 }
 
-func (s *Server) status(st *runstatus.Status) *runstatus.Status {
-	if s.Worded != nil {
-		return s.Worded(st)
-	}
-	return st
-}
-
 func (s *Server) watch(ctx context.Context, w *watched) error {
 	poll, ping := time.NewTicker(s.Poll), time.NewTicker(s.Ping)
 	defer poll.Stop()
@@ -216,34 +211,35 @@ func (s *Server) changes(ctx context.Context, w *watched) []Message {
 	if f, err := s.Notifications(); err == nil {
 		msgs = w.noteMessages(f)
 	}
-	st := s.Status()
-	if st == nil {
-		return msgs
-	}
-	own := s.status(st)
-	quiet := *own
-	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
-	was := w.status
-	if w.status, _ = json.Marshal(quiet); bytes.Equal(w.status, was) {
-		return msgs
-	}
-	if rows := s.rows(ctx); rows != nil {
+	if n := s.Judgements(); n != w.judged {
+		w.judged = n
+		rows := s.rows(ctx)
 		if b, _ := json.Marshal(rows); !bytes.Equal(b, w.rows) {
 			w.rows = b
 			msgs = append(msgs, Message{Type: "rows", Rows: rows})
 		}
 	}
-	return append(msgs, Message{Type: "status", Status: own})
+	st := s.Status()
+	if st == nil {
+		return msgs
+	}
+	quiet := *st
+	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
+	was := w.status
+	if w.status, _ = json.Marshal(quiet); bytes.Equal(w.status, was) {
+		return msgs
+	}
+	return append(msgs, Message{Type: "status", Status: st})
 }
 
 func (s *Server) rows(ctx context.Context) map[string]json.RawMessage {
 	rows := map[string]json.RawMessage{}
 	for _, command := range s.Lists {
-		ran, err := s.Run(ctx, command, nil, nil)
-		if err != nil || ran.ExitCode != 0 || !json.Valid(ran.Stdout) {
-			return nil
+		list := json.RawMessage("[]")
+		if ran, err := s.Run(ctx, command, nil, nil); err == nil && ran.ExitCode == 0 && json.Valid(ran.Stdout) {
+			list = bytes.TrimSpace(ran.Stdout)
 		}
-		rows[strings.Fields(command)[0]] = bytes.TrimSpace(ran.Stdout)
+		rows[strings.Fields(command)[0]] = list
 	}
 	return rows
 }

@@ -40,7 +40,7 @@ func tick(t testing.TB, a *App, j job, now time.Time) {
 
 func entryOf(t *testing.T, a *App, name string) runstatus.Entry {
 	t.Helper()
-	return judgedStatus(t, a, time.Now()).Entry(name)
+	return judgedStatus(t, a, time.Now()).Row(name)
 }
 
 func TestGapsByEachRun(t *testing.T) {
@@ -60,6 +60,11 @@ func TestGapsByEachRun(t *testing.T) {
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 3 || !e.OldestGap.At.Equal(due(-4)) || e.OldestGap.Outcome != runstatus.OutcomeMissed ||
 		e.OldestGap.Run != "" || e.Health != runstatus.HealthAttention {
 		t.Fatalf("stands alone: %+v %+v", e, e.OldestGap)
+	}
+	recordRan(t, a, "timesheet", runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+	s := judgedStatus(t, a, time.Now())
+	if e, n := s.Row("timesheet"), published(&s.Status, "automation:timesheet"); !e.Running || e.Gaps != 3 || e.Health != runstatus.HealthAttention || n.Status.Health != e.Health {
+		t.Fatalf("running with gaps, its row isn't its node's colour: %+v, %+v", e, n.Status)
 	}
 	if e := entryOf(t, a, "login"); e.Gaps != 0 || e.Health != runstatus.HealthOK {
 		t.Fatalf("supersedes: %+v", e)

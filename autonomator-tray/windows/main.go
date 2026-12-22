@@ -118,6 +118,13 @@ func run(dir string, which tray.Window) error {
 	follow(ctx, func(s *contract.RunStatus) {
 		last = s
 		sh.Update(s)
+	}, "--detail", "all")
+	go c.FollowRows(ctx, func(rows []contract.HookView) {
+		fyne.Do(func() {
+			if ctx.Err() == nil {
+				sh.UpdateRows(rows)
+			}
+		})
 	})
 	go func() {
 		for range time.Tick(15 * time.Second) {

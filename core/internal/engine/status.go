@@ -20,14 +20,9 @@ type StatusQuery struct {
 
 func (v StatusQuery) normal() StatusQuery {
 	if v.Detail == "" {
-		v.Detail = runstatus.DetailProblems
+		v.Detail = runstatus.DetailTree
 	}
 	return v
-}
-
-func (v StatusQuery) kept() bool {
-	d := v.normal().Detail
-	return v.Head == "" && (d == runstatus.DetailProblems || d == runstatus.DetailAll)
 }
 
 type topNode struct {
@@ -61,16 +56,16 @@ func (g *graph) tops() (whole, own *topNode) {
 	return whole, own
 }
 
-func (g *graph) status(now time.Time, v StatusQuery) (*runstatus.Status, error) {
-	ss, err := g.statuses(now, v)
+func (g *graph) snapshot(now time.Time, v StatusQuery) (*runstatus.Snapshot, error) {
+	ss, err := g.snapshots(now, v)
 	if err != nil {
 		return nil, err
 	}
 	return ss[0], nil
 }
 
-func (g *graph) statuses(now time.Time, qs ...StatusQuery) (out []*runstatus.Status, err error) {
-	err = g.loop.judged(func(whole, own *topNode) error {
+func (g *graph) snapshots(now time.Time, qs ...StatusQuery) (out []*runstatus.Snapshot, err error) {
+	err = g.loop.withTops(func(whole, own *topNode) error {
 		t := statustree.NewTree(now)
 		gathering := len(installed[*Sensor](g)) > 0 && !g.sensed.Load()
 		for _, q := range qs {
@@ -82,10 +77,8 @@ func (g *graph) statuses(now time.Time, qs ...StatusQuery) (out []*runstatus.Sta
 			if head == nil {
 				return fmt.Errorf("nothing called %s is in the status", q.Head)
 			}
-			s := t.Status(head, q.Detail)
-			for i := range s.Nodes {
-				s.Nodes[i].Held = s.Nodes[i].Held || gathering
-			}
+			s := t.Snapshot(head, gathering)
+			s.UpdatedAt = now
 			out = append(out, s)
 		}
 		return nil
@@ -105,7 +98,7 @@ func changes(each func(*runstatus.Status) error) func(*runstatus.Status) error {
 	}
 }
 
-func (l *loop) judged(use func(whole, own *topNode) error) error {
+func (l *loop) withTops(use func(whole, own *topNode) error) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return use(l.g.tops())

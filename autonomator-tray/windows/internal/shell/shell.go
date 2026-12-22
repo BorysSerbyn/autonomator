@@ -3,6 +3,7 @@ package shell
 import (
 	"fmt"
 	"image/color"
+	"reflect"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -25,6 +26,8 @@ type View interface {
 }
 
 type statusFollower interface{ Update(*contract.RunStatus) }
+
+type rowsFollower interface{ UpdateRows([]contract.HookView) }
 
 type reviewer interface{ Review() }
 
@@ -50,7 +53,11 @@ type Shell struct {
 	before  *nav.State
 	views   map[nav.Destination]View
 	status  *contract.RunStatus
+	rows    []contract.HookView
 	updates *contract.UpdateStatus
+
+	setupBadge string
+	setupAsked int
 
 	side         *fyne.Container
 	sidebar      *fyne.Container
@@ -163,13 +170,40 @@ func (s *Shell) closeTemplateUpdates() {
 }
 
 func (s *Shell) Update(st *contract.RunStatus) {
+	was := s.status
 	s.status = st
+	if st != nil && (was == nil || !reflect.DeepEqual(cli.Reaching(was), cli.Reaching(st))) {
+		s.readSetupBadge()
+	}
 	for _, v := range s.views {
 		if f, ok := v.(statusFollower); ok {
 			f.Update(st)
 		}
 	}
 	s.drawSidebar()
+}
+
+func (s *Shell) readSetupBadge() {
+	s.setupAsked++
+	mine := s.setupAsked
+	s.async(func() func() {
+		out, err := s.cli.Setup(cli.SetupFlags{})
+		return func() {
+			if err == nil && mine == s.setupAsked {
+				s.setupBadge = out.Badge
+				s.drawSidebar()
+			}
+		}
+	})
+}
+
+func (s *Shell) UpdateRows(rows []contract.HookView) {
+	s.rows = rows
+	for _, v := range s.views {
+		if f, ok := v.(rowsFollower); ok {
+			f.UpdateRows(rows)
+		}
+	}
 }
 
 func (s *Shell) UpdateStatus(u *contract.UpdateStatus) {
@@ -200,6 +234,9 @@ func (s *Shell) apply(next nav.State, except nav.Destination) {
 			s.views[d] = v
 			if f, ok := v.(statusFollower); ok && s.status != nil {
 				f.Update(s.status)
+			}
+			if f, ok := v.(rowsFollower); ok && s.rows != nil {
+				f.UpdateRows(s.rows)
 			}
 		}
 		if d != except && (!kept || d == next.Shown()) {
@@ -308,10 +345,7 @@ func (s *Shell) drawBar() {
 }
 
 func (s *Shell) drawSidebar() {
-	badges := map[tray.WindowKind]string{}
-	for _, section := range nav.Sections {
-		badges[section] = nav.Badge(section, s.status)
-	}
+	badges := map[tray.WindowKind]string{tray.SetupWindow: s.setupBadge}
 	if s.updates != nil {
 		badges[tray.UpdatesWindow] = s.updates.Badge
 	}

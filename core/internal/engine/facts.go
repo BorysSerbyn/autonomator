@@ -24,6 +24,7 @@ func fileFacts(f installation.File) FileFacts {
 type HookFacts struct {
 	runstatus.Entry
 	FileFacts
+	Node          runstatus.Node        `json:"node"`
 	RemoteState   runstatus.RemoteState `json:"remoteState,omitempty"`
 	Called        string                `json:"called"`
 	Source        string                `json:"source,omitempty"`
@@ -124,6 +125,7 @@ type StreamFacts struct {
 	Enabled      bool               `json:"enabled"`
 	Trusted      bool               `json:"trusted"`
 	Changes      []string           `json:"changes,omitempty"`
+	Node         runstatus.Node     `json:"node"`
 	Problems     []runstatus.Reason `json:"problems,omitempty"`
 	Dependents   []DependentFacts   `json:"dependents,omitempty"`
 	LastPollAt   *time.Time         `json:"lastPollAt,omitempty"`
@@ -135,8 +137,6 @@ type StreamFacts struct {
 	Actions      Offers             `json:"actions,omitempty"`
 	Events       []StreamEventFacts `json:"events,omitempty"`
 	Undeclared   bool               `json:"undeclared,omitempty"`
-	Health       runstatus.Health   `json:"health,omitempty"`
-	Worst        string             `json:"worst,omitempty"`
 }
 
 type StreamEventFacts struct {

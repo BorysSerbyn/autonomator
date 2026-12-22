@@ -35,16 +35,15 @@ func streamPID(a *App, name string) int {
 }
 
 func statusHook(a *App, hook string) *runstatus.Entry {
-	s, err := a.Status(context.Background(), StatusQuery{})
+	asker, err := Load(a.Layout.Config(), a.Plugins.Secrets)
 	if err != nil {
 		return nil
 	}
-	for i := range s.Entries {
-		if s.Entries[i].Name == hook {
-			return &s.Entries[i]
-		}
+	vs, err := asker.HookViews(hook)
+	if err != nil || len(vs) == 0 {
+		return nil
 	}
-	return nil
+	return &vs[0].Entry
 }
 
 func startDaemon(t *testing.T, a *App, hook string) {
@@ -133,8 +132,8 @@ func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 	if err := a.Plugins.Secrets.Set(SecretKey(x.secretPrefix(), "backup", "token"), "t"); err != nil {
 		t.Fatal(err)
 	}
-	s, err := a.Status(context.Background(), StatusQuery{Check: true})
-	if err != nil || s.Entry("backup").Health == runstatus.HealthError || slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") }) {
+	s, err := a.Status(context.Background(), StatusQuery{Check: true, Detail: runstatus.DetailAll})
+	if err != nil || published(s, "automation:backup").Status.Health == runstatus.HealthError || slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") }) {
 		t.Fatalf("status --check didn't check the sign-in again first: %+v %v", s, err)
 	}
 }
@@ -160,8 +159,8 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 	setEnabled(t, a, "open-meet", true)
 	startDaemon(t, a, "open-meet")
 	failing := func() bool {
-		s, err := a.Status(context.Background(), StatusQuery{})
-		return err == nil && slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the stream cal is failing") })
+		s, err := a.Status(context.Background(), StatusQuery{Detail: runstatus.DetailAll})
+		return err == nil && slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the stream cal is failing") })
 	}
 	if failing() {
 		t.Fatal("failing before it failed")

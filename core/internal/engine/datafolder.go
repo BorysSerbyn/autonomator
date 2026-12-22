@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
@@ -97,14 +98,14 @@ func (n *dataFolder) unfiledProblems() []problem.Problem {
 	return out
 }
 
-func (n *dataFolder) Problems() []problem.Problem {
+func (n *dataFolder) Verdict() statustree.Verdict {
 	out := n.unfiledProblems()
 	if n.refused != nil {
 		out = append(out, problem.Problem{What: said.TextOf(n.refused), Fix: said.T("run the version that converted it, or a later one (`", said.Cmd("update"), "` installs the latest release)"), Severity: problem.Error})
 	}
 	f := n.reading.Load()
 	if f == nil {
-		return out
+		return statustree.Verdict{Problems: out}
 	}
 	fixIt := said.T("fix what it says: the next command tries again")
 	if f.migration != nil {
@@ -119,7 +120,7 @@ func (n *dataFolder) Problems() []problem.Problem {
 	for _, kept := range f.setAside {
 		out = append(out, problem.Problem{What: said.T(kept), Fix: said.T("repair it and put it back while the daemon is stopped, or delete it"), Severity: problem.Error})
 	}
-	return out
+	return statustree.Verdict{Problems: out}
 }
 
 func (n *dataFolder) Key() string { return n.Name() }

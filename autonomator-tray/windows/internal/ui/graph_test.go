@@ -178,7 +178,7 @@ func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) 
 		t.Fatalf("a card before pointing: %q", s.texts())
 	}
 	s.point(meet)
-	if got := s.texts(); !slices.Contains(got, "Hook · meet") || !slices.Contains(got, "Waiting for events") {
+	if got := s.texts(); !slices.Contains(got, "Hook · meet") || !slices.Contains(got, "All good") {
 		t.Fatalf("pointing at meet shows %q", got)
 	}
 	if s.pixel(edge) == before[edge] || s.pixel(cal) != before[cal] || s.pixel(clock) == before[clock] {
@@ -230,7 +230,7 @@ func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 }
 
 func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
-	s := showGraph(t, fyne.NewSize(380, 340))
+	s := showGraph(t, fyne.NewSize(300, 270))
 	head, side := s.node("Autonomator"), s.node("Routine · backup")
 	if _, shown := s.find("Hook · lab:watch"); shown {
 		t.Fatal("a tree too big to show whole at half size starts smaller")

@@ -29,6 +29,7 @@ func newRoutineOnEvents(t *testing.T, name string, replies map[string]string) (*
 		yes()
 	}
 	h.Update(statusFrom(t, "status-routines.json"))
+	h.UpdateRows(rowsFrom(t, "automations.json"))
 	h.Load()
 	return h, f, &events
 }
@@ -182,6 +183,7 @@ func TestAStreamsWindow(t *testing.T) {
 		yes()
 	}
 	w.Update(statusFrom(t, "status-routines.json"))
+	w.UpdateRows(rowsFrom(t, "automations.json"))
 	w.Load()
 	c := w.Content()
 	mustShow(t, c, "inbox", "Runs live", "Paused", "the stream inbox isn't trusted (not trusted yet)", "Started", "Today at", "the stream inbox is failing: exit 1: no token", "Last failed",

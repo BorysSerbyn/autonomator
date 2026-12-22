@@ -23,10 +23,11 @@ import (
 )
 
 const (
-	askStatus  = "status"
-	askChanged = "changed"
-	askDaemon  = "ask"
-	askWatch   = "watch"
+	askStatus     = "status"
+	askChanged    = "changed"
+	askDaemon     = "ask"
+	askWatch      = "watch"
+	askJudgements = "judged"
 )
 
 var errDaemonDown error = &said.Error{Text: said.T("the daemon isn't running, or stopped responding: start it with `", said.Cmd("login-items", "start"), "`")}

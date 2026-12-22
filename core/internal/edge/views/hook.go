@@ -12,6 +12,7 @@ import (
 func Hook(f engine.HookFacts, now time.Time) HookView {
 	v := hookView(f)
 	Entry(&v.Entry)
+	v.Summary = nodeSummary(f.Node)
 	onEvents := v.Section == edge.EventNouns
 	on := ""
 	if v.On != nil {

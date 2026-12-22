@@ -79,9 +79,9 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 	}
 	status := followStatus(ctx, a)
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, Status: status, Notifications: a.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
+		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, Status: status, Judgements: followJudgements(ctx, a), Notifications: a.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
 		Commands: commands, FileCommands: files,
-		Poll: time.Second, Ping: 15 * time.Second, Worded: views.Status, Lists: publishedLists,
+		Poll: time.Second, Ping: 15 * time.Second, Lists: publishedLists,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
 			if err := t.checkArgs(args); err != nil {
@@ -122,8 +122,8 @@ func followStatus(ctx context.Context, a *engine.App) func() *runstatus.Status {
 	first := make(chan struct{})
 	var once sync.Once
 	go func() {
-		_ = a.WatchStatus(ctx, engine.StatusQuery{Own: true}, func(s *runstatus.Status) {
-			latest.Store(s)
+		_ = a.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *runstatus.Status) {
+			latest.Store(views.StatusAt(s, runstatus.DetailAll, views.Hiding{}))
 			once.Do(func() { close(first) })
 		})
 	}()
@@ -132,6 +132,12 @@ func followStatus(ctx context.Context, a *engine.App) func() *runstatus.Status {
 	case <-ctx.Done():
 	}
 	return latest.Load
+}
+
+func followJudgements(ctx context.Context, a *engine.App) func() uint64 {
+	var n atomic.Uint64
+	go a.WatchJudgements(ctx, func() { n.Add(1) })
+	return n.Load
 }
 
 func serveTools(root *cobra.Command, commands []string) (map[string]cliTool, error) {

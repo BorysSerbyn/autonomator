@@ -136,8 +136,6 @@ func streamView(f engine.StreamFacts) StreamView {
 		Events:       streamEvents(f.Events),
 		Hint:         streamHint(f.Undeclared),
 		ModeText:     modeText(f),
-		Summary:      streamSummary(f),
-		Health:       f.Health,
 		WontRun:      wontRun(f.Unmet),
 	}
 }

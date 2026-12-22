@@ -18,8 +18,8 @@ var timesheetReplies = map[string]string{
 		`{"occurrence":"2026-11-19T17:00:00Z","at":"2026-11-19T17:00:00Z","outcome":"failed","run":"timesheet/2026-11-19T170001"}]}`,
 }
 
-func timesheetStatus(gaps int, catchingUp *contract.RunStatusCatchingUp) *contract.RunStatus {
-	return &contract.RunStatus{Health: "attention", Entries: []contract.RunStatusEntry{{Name: "timesheet", Enabled: true, Health: "attention",
+func timesheetRows(gaps int, catchingUp *contract.RunStatusCatchingUp) []contract.HookView {
+	return []contract.HookView{{RunStatusEntry: contract.RunStatusEntry{Name: "timesheet", Enabled: true, Health: "attention",
 		Summary: "3 runs to catch up, the oldest Wed 18 Nov 17:00", Gaps: gaps, CatchingUp: catchingUp}}}
 }
 
@@ -28,7 +28,7 @@ func TestResolveCatchesUp(t *testing.T) {
 		"routines catch-up timesheet --json": `{"routine":"timesheet","left":0,"gaps":[]}`}))
 	r := NewHook(f.CLI, window(t), now, "timesheet", func() {}, func(string) {})
 	r.now = noon
-	r.Update(timesheetStatus(3, nil))
+	r.UpdateRows(timesheetRows(3, nil))
 	r.Load()
 	c := r.Content()
 	mustShow(t, c, "3 runs to catch up, the oldest Wed 18 Nov 17:00.", "Stands on its own (gaps within 14d)")
@@ -55,7 +55,7 @@ func TestResolveCatchesUp(t *testing.T) {
 	v.CatchingUp = catchingUp
 	v.Actions = append(v.Actions, contract.Action{Name: "stop", Label: "Stop", Command: []string{"stop", "timesheet"}})
 	f.answer(t, "automations show --json -- timesheet", marshalled(t, v))
-	r.Update(timesheetStatus(3, catchingUp))
+	r.UpdateRows(timesheetRows(3, catchingUp))
 	c = r.Content()
 	mustShow(t, c, "Catching up", "Caught up 1 of 3; 1 failed")
 	button(t, c, "Stop")
@@ -69,7 +69,7 @@ func TestResolveDismissesAll(t *testing.T) {
 			`{"occurrence":"2026-11-18T17:00:00Z","at":"2026-11-18T17:00:00Z","outcome":"missed","run":"r"}]}`,
 		"routines dismiss timesheet --all --json": `{"routine":"timesheet","dismissed":[],"gaps":0}`}))
 	r := NewHook(f.CLI, window(t), now, "timesheet", func() {}, func(string) {})
-	r.Update(timesheetStatus(3, nil))
+	r.UpdateRows(timesheetRows(3, nil))
 	r.Resolve()
 	r.Load()
 	d := shownDialog(r.win)

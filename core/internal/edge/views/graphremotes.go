@@ -3,32 +3,12 @@ package views
 import (
 	"math"
 	"slices"
-	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func withRemoteAutomations(s *runstatus.Status, hidden map[string]bool) []runstatus.Node {
-	nodes := slices.Clone(s.Nodes)
-	for i, n := range s.Nodes {
-		if !isOfKind(n.Key, remotePrefix) || hidden[n.Key] || slices.ContainsFunc(s.Remotes, func(r runstatus.Remote) bool { return r.Name == n.Name && r.Down() }) {
-			continue
-		}
-		var automations []runstatus.Node
-		for _, e := range s.Entries {
-			if e.Remote == n.Name {
-				automations = append(automations, runstatus.Node{Key: automationPrefix + ":" + e.Name,
-					Name: e.Name, Health: e.Health, Problems: e.Problems, Target: e.Target})
-			}
-		}
-		slices.SortFunc(automations, func(a, b runstatus.Node) int { return strings.Compare(a.Name, b.Name) })
-		nodes[i].Below = slices.Clone(n.Below)
-		for _, a := range automations {
-			nodes[i].Below = append(nodes[i].Below, a.Key)
-		}
-		nodes = append(nodes, automations...)
-	}
-	return nodes
+func insideRemote(n runstatus.Node) bool {
+	return n.Target.Remote != "" && !isOfKind(n.Key, remotePrefix) && !isOfKind(n.Key, automationPrefix)
 }
 
 type hub struct {

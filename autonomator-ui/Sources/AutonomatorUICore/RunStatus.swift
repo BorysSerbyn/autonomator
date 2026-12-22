@@ -1,17 +1,31 @@
 import Foundation
 
 public typealias RunStatus = Components.Schemas.RunStatus
+public typealias StatusNode = Components.Schemas.RunStatusNode
 public typealias RunStatusReason = Components.Schemas.RunStatusReason
 public typealias ClickOutput = Components.Schemas.ClickOutput
 
 extension RunStatus {
-    public func routine(_ name: String) -> Components.Schemas.RunStatusEntry? { routines.first { $0.name == name } }
-
-    public static let supportedSchemaVersion = 4
+    public static let supportedSchemaVersion = 5
 
     public static func decode(_ data: Data) throws -> RunStatus {
         try CoreJSON.decoder().decode(RunStatus.self, from: data)
     }
+
+    public static func read(_ line: Data) -> RunStatus? {
+        guard let status = try? decode(line), status.schemaVersion == supportedSchemaVersion, !status.nodes.isEmpty
+        else { return nil }
+        return status
+    }
+
+    public var head: StatusNode? { nodes.first }
+
+    public var remotes: [String] {
+        (head?.below ?? []).filter { $0.hasPrefix("remote:") }.map { String($0.dropFirst("remote:".count)) }
+    }
+    public var reaching: [RunStatusReason] { (head?.problems ?? []) + (head?.problemsBelow ?? []) }
+
+    public func summary(of key: String) -> String? { nodes.first { $0.key == key }?.summary }
 
     public enum Light: Equatable, Sendable {
         case green, yellow, red, grey
@@ -28,7 +42,7 @@ extension RunStatus {
 
     public static func pulsing(for status: RunStatus?, now: Date = Date()) -> Bool {
         guard let status, responding(status, now: now) else { return false }
-        return status.busy
+        return status.head?.status.idling == false
     }
 
     public static func responding(_ status: RunStatus?, now: Date = Date()) -> Bool {
@@ -38,7 +52,7 @@ extension RunStatus {
 
     public static func light(for status: RunStatus?, now: Date = Date()) -> Light {
         guard let status, responding(status, now: now) else { return .red }
-        return Light(health: status.health.rawValue)
+        return Light(health: status.head?.status.health.rawValue)
     }
 }
 

@@ -91,11 +91,11 @@ func readSignIn(_ context.Context, a *App, o *SignIn, _ bool) (Mutation, error) 
 	return read, nil
 }
 
-func (s *SignIn) Problems() []problem.Problem {
+func (s *SignIn) Verdict() statustree.Verdict {
 	if r := s.state.Load(); r != nil && r.found && !r.state.SignedIn {
-		return []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true, Blocks: true}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true, Blocks: true}}}
 	}
-	return nil
+	return statustree.Verdict{}
 }
 
 func (g *graph) holdSignIns(definitions) {
@@ -110,7 +110,7 @@ func (g *graph) signIn(name string) *SignIn {
 }
 
 func (s *SignIn) view(users dependents) SignInFacts {
-	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Problems: problem.Reasons(statustree.ProblemsBelow(s)), Dependents: users.on(s)}
+	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Problems: problem.Reasons(statustree.Reaching(s)), Dependents: users.on(s)}
 	if r := s.state.Load(); r != nil && r.found {
 		v.SignedIn, v.Unreadable, v.AccountOf, v.Kind = r.state.SignedIn, r.state.Problem, r.signIn.AccountOf, r.signIn.Kind
 	}

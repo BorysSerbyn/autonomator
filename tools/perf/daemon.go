@@ -73,12 +73,17 @@ func (d *daemon) healthy() error {
 	if err != nil {
 		return fmt.Errorf("a %s daemon's status: %w", d.build, err)
 	}
-	var status struct{ Health, Summary string }
+	var status struct {
+		Nodes []struct {
+			Status  struct{ Health string }
+			Summary string
+		}
+	}
 	if err := json.Unmarshal(out, &status); err != nil {
 		return fmt.Errorf("a %s daemon's status: %w", d.build, err)
 	}
-	if status.Health != "ok" {
-		return fmt.Errorf("a %s daemon isn't healthy, so what it costs isn't what a healthy one does: %s: %s", d.build, status.Health, status.Summary)
+	if head := status.Nodes[0]; head.Status.Health != "ok" {
+		return fmt.Errorf("a %s daemon isn't healthy, so what it costs isn't what a healthy one does: %s: %s", d.build, head.Status.Health, head.Summary)
 	}
 	return nil
 }

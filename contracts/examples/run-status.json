@@ -1,79 +1,122 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "updatedAt": "2026-11-17T08:05:00Z",
   "validUntil": "2026-11-17T08:06:00Z",
-  "health": "error",
-  "busy": false,
-  "open": {
-    "action": "show-app"
-  },
-  "routines": [
+  "nodes": [
     {
-      "name": "weekly-report",
-      "enabled": true,
-      "nextRunAt": "2026-11-18T14:20:00Z",
-      "lastRun": {
-        "startedAt": "2026-11-17T08:00:00Z",
-        "finishedAt": "2026-11-17T08:01:12Z",
-        "outcome": "success",
-        "health": "ok"
+      "key": "core",
+      "name": "",
+      "status": {
+        "health": "error",
+        "idling": true
       },
-      "section": "routines",
-      "sectionTitle": "Routine",
-      "noun": "routine",
-      "icon": "clock",
+      "summary": "the plan's usage can't be read: no Claude plan in tests",
+      "problems": [
+        {
+          "action": "show-setup",
+          "text": "the plan's usage can't be read: no Claude plan in tests",
+          "fix": "read it from the Claude Code status line instead: `autono usage statusline install`",
+          "health": "error",
+          "setup": true
+        }
+      ],
+      "below": [
+        "automation:open-meet",
+        "automation:timesheet"
+      ],
+      "target": {
+        "action": "show-app"
+      }
+    },
+    {
+      "key": "automation:open-meet",
+      "name": "open-meet",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
+      "summary": "Waiting for events",
+      "below": [
+        "stream:cal"
+      ],
+      "userDefined": true,
       "target": {
         "action": "show-run",
-        "routine": "weekly-report",
-        "section": "routines",
+        "routine": "open-meet",
+        "section": "hooks",
         "review": true
       }
     },
     {
-      "name": "standup",
-      "enabled": true,
-      "lastRun": {
-        "startedAt": "2026-11-17T08:04:00Z",
-        "id": "standup/2026-11-17T080400",
-        "outcome": "needs-reauth",
-        "reason": "tracker: token expired",
-        "health": "error"
+      "key": "stream:cal",
+      "name": "cal",
+      "status": {
+        "health": "ok",
+        "idling": true
       },
-      "section": "routines",
-      "sectionTitle": "Routine",
-      "noun": "routine",
-      "icon": "clock",
+      "summary": "All good",
+      "userDefined": true,
       "target": {
-        "action": "show-run",
-        "routine": "standup",
-        "section": "routines",
-        "review": true
+        "action": "show-stream",
+        "stream": "cal"
       }
-    }
-  ],
-  "reasons": [
-    {
-      "action": "show-run",
-      "routine": "standup",
-      "run": "standup/2026-11-17T080400",
-      "text": "standup needs a sign-in",
-      "fix": "autono runs show standup/2026-11-17T080400",
-      "health": "error"
     },
     {
-      "action": "show-remotes",
-      "text": "can't reach homelab (since today 07:50): ssh: connect to host homelab port 22: Connection refused",
-      "fix": "run `ssh homelab` yourself to see why, then `autono remotes check homelab`",
-      "remote": "homelab",
-      "health": "error"
-    }
-  ],
-  "remotes": [
+      "key": "automation:timesheet",
+      "name": "timesheet",
+      "status": {
+        "health": "error",
+        "idling": true
+      },
+      "summary": "timesheet isn't trusted (not trusted yet)",
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true,
+          "text": "timesheet isn't trusted (not trusted yet)",
+          "fix": "autono automations trust timesheet",
+          "health": "error",
+          "setup": true
+        },
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "gaps": true,
+          "text": "timesheet: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention"
+        },
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "gaps": true,
+          "text": "timesheet: 1 run to catch up, Sat 19 Dec 17:00",
+          "fix": "autono automations catch-up timesheet",
+          "health": "attention"
+        }
+      ],
+      "userDefined": true,
+      "target": {
+        "action": "show-run",
+        "routine": "timesheet",
+        "section": "routines",
+        "gaps": true
+      }
+    },
     {
-      "name": "homelab",
-      "state": "unreachable",
-      "since": "2026-11-17T07:50:00Z",
-      "problem": "ssh: connect to host homelab port 22: Connection refused"
+      "key": "permission:notifications",
+      "name": "notifications",
+      "status": {
+        "health": "ok",
+        "idling": true
+      },
+      "summary": "All good",
+      "target": {
+        "action": "show-setup"
+      }
     }
   ]
 }

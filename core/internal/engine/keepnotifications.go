@@ -57,11 +57,11 @@ func (n *notifyTool) Named() said.Text              { return said.T("its tool " 
 
 const toolKey = "tool:"
 
-func (n *notifyTool) Problems() []problem.Problem {
+func (n *notifyTool) Verdict() statustree.Verdict {
 	if why := n.unfiled.Load(); why != nil {
-		return []problem.Problem{{What: said.T("notifications can't be saved, so they're lost when the daemon stops: " + *why), Severity: problem.Error}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("notifications can't be saved, so they're lost when the daemon stops: " + *why), Severity: problem.Error}}}
 	}
-	return nil
+	return statustree.Verdict{}
 }
 
 func (n *notifyTool) filed(err error) {

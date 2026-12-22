@@ -2,6 +2,7 @@ package shell
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,7 +31,7 @@ func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\necho '{}'\n", log)
+	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; *) echo '{}' ;; esac\n", log)
 	path := filepath.Join(dir, "acme-auto")
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -127,7 +128,7 @@ func TestBackGoesToTheList(t *testing.T) {
 	s, w, ran := newShell(t)
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	back, forward := arrows(t, s)
-	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "automations list --json") {
+	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "streams list --json") {
 		t.Fatalf("no Back, or the list unread: %q", ran())
 	}
 	list := s.views[nav.Destination{Kind: tray.AutomationsWindow}]
@@ -210,12 +211,19 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 }
 
 func TestTheSidebarSaysWhatWaits(t *testing.T) {
-	s, _, _ := newShell(t)
+	s, _, ran := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
-	s.Update(&contract.RunStatus{Setup: 1, PendingAcknowledgements: 73})
+	st := contract.RunStatus{Nodes: []contract.RunStatusNode{{Key: "core", Status: contract.RunStatusNodeStatus{Health: "error"},
+		ProblemsBelow: []contract.RunStatusReason{{Text: "digest isn't trusted", Health: "error", Setup: true}}}}}
+	s.Update(&st)
+	beat := st
+	s.Update(&beat)
+	if asked := slices.DeleteFunc(ran(), func(c string) bool { return c != "setup --json" }); len(asked) != 1 {
+		t.Errorf("asked for setup %d times while what reaches the app stayed the same", len(asked))
+	}
 	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true, Badge: "New"})
 	got := texts(s.sidebar)
-	for _, want := range []string{"73", "1 to do", "New"} {
+	for _, want := range []string{"2 to do", "New"} {
 		if !slices.Contains(got, want) {
 			t.Errorf("no %q in %q", want, got)
 		}
@@ -279,7 +287,6 @@ func TestBackAfterTurningOnShowsTheListOn(t *testing.T) {
 d='%s'
 case "$*" in
   'routines trust digest --yes --resume --json') echo on > "$d/state"; echo '{}' ;;
-  'automations list --json') cat "$d/$(cat "$d/state")-list" ;;
   'automations show --json -- digest') cat "$d/$(cat "$d/state")-show" ;;
   *) echo '{}' ;;
 esac
@@ -299,6 +306,16 @@ esac
 		}
 		return nil
 	}
+	watched := func() {
+		state, _ := os.ReadFile(filepath.Join(dir, "state"))
+		b, _ := os.ReadFile(filepath.Join(dir, strings.TrimSpace(string(state))+"-list"))
+		var rows []contract.HookView
+		if err := json.Unmarshal(b, &rows); err != nil {
+			t.Fatal(err)
+		}
+		s.UpdateRows(rows)
+	}
+	watched()
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if shown("Turn On") == nil {
 		t.Fatal("the list has no Turn On for a routine that's off")
@@ -309,6 +326,7 @@ esac
 		t.Fatal("no Turn On on its screen")
 	}
 	test.Tap(turnOn)
+	watched()
 	if shown("Pause") == nil {
 		t.Fatal("its screen doesn't show it on")
 	}

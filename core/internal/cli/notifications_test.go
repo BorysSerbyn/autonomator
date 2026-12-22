@@ -70,7 +70,7 @@ func TestNotificationsAck(t *testing.T) {
 	if waiting := cliJSON[[]notifications.Notification](t, cfg, "notifications", "list", "--waiting"); len(waiting) != 2 {
 		t.Fatalf("waiting: %+v", waiting)
 	}
-	if out, _ := cli(t, cfg, "status", "--json"); !strings.Contains(out, `"health": "attention"`) || !strings.Contains(out, `"pendingAcknowledgements": 2`) {
+	if out, _ := cli(t, cfg, "status", "--json"); !strings.Contains(out, `"health": "attention"`) || !strings.Contains(out, "2 notifications wait for me") {
 		t.Fatalf("status --json: %s", out)
 	}
 	for _, args := range [][]string{{"ack"}, {"ack", "--all", ids[0]}, {"list", "--source", "routine"}, {"list", "--limit", "-1"}, {"list", "--acknowledged", "--waiting"}} {
@@ -88,7 +88,7 @@ func TestNotificationsAck(t *testing.T) {
 func TestNotificationClickAcknowledges(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	waiting := func() int { return ok(a.Status(context.Background(), engine.StatusQuery{}))(t).PendingAcknowledgements }
+	waiting := func() int { return len(ok(a.Notifications())(t).Waiting()) }
 	plain := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "FYI", Target: runstatus.Target{Hook: "r", URL: "https://example.com/fyi"}}, time.Now())
 	asked := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked for a review", Body: "b",
 		Acknowledge: true, Target: runstatus.Target{Hook: "r", URL: "https://github.com/o/r/pull/2"}}, time.Now())

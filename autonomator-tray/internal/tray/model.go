@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
@@ -26,7 +27,7 @@ func LightFor(s *contract.RunStatus, now time.Time) Light {
 	if !Responding(s, now) {
 		return Red
 	}
-	switch s.Health {
+	switch cli.Head(s).Status.Health {
 	case "ok":
 		return Green
 	case "attention":
@@ -38,7 +39,7 @@ func LightFor(s *contract.RunStatus, now time.Time) Light {
 }
 
 func Pulsing(s *contract.RunStatus, now time.Time) bool {
-	return Responding(s, now) && s.Busy
+	return Responding(s, now) && !cli.Head(s).Status.Idling
 }
 
 type Frame struct {
@@ -130,15 +131,11 @@ func widened(text string) string {
 	return text
 }
 
-func Menu(name, version string, s *contract.RunStatus, now time.Time, pulse bool, update MenuItem) []MenuItem {
+func Menu(name, version string, s *contract.RunStatus, rows []contract.HookView, now time.Time, pulse bool, update MenuItem) []MenuItem {
 	items := []MenuItem{{Text: widened(name + " " + version)}}
 	items = append(items, statusItems(s, now)...)
-	items = append(items, separator(), update, separator(), automationsItem(s, pulse))
-	notifications := "Notifications"
-	if s != nil && s.PendingAcknowledgements > 0 {
-		notifications += " (" + strconv.Itoa(s.PendingAcknowledgements) + ")"
-	}
-	items = append(items, MenuItem{Text: notifications, Action: show(NotificationsWindow)})
+	items = append(items, separator(), update, separator(), automationsItem(rows, pulse))
+	items = append(items, MenuItem{Text: "Notifications", Action: show(NotificationsWindow)})
 	return append(items,
 		MenuItem{Text: "Settings", Action: show(SettingsWindow)},
 		separator(),
@@ -150,29 +147,30 @@ func statusItems(s *contract.RunStatus, now time.Time) []MenuItem {
 	if !Responding(s, now) {
 		return []MenuItem{{Text: "Not responding"}}
 	}
-	if len(s.Reasons) == 0 {
-		return []MenuItem{{Text: shorten(s.Summary)}}
+	reaching := cli.Reaching(s)
+	if len(reaching) == 0 {
+		return []MenuItem{{Text: shorten(cli.Head(s).Summary)}}
 	}
 	var items []MenuItem
-	for _, r := range s.Reasons {
+	for _, r := range reaching {
 		items = append(items, MenuItem{Text: shorten(r.Text), Health: r.Health, Action: Target(r.RunStatusTarget)})
 	}
 	return items
 }
 
-func automationsItem(s *contract.RunStatus, pulse bool) MenuItem {
+func automationsItem(rows []contract.HookView, pulse bool) MenuItem {
 	all := show(AutomationsWindow)
 	sub := []MenuItem{{Text: "All Automations…", Action: all}, separator()}
 	switch {
-	case s == nil:
+	case rows == nil:
 		return MenuItem{Text: "Automations", Submenu: append(sub, MenuItem{Text: "Not responding"})}
-	case len(s.Entries) == 0:
+	case len(rows) == 0:
 		return MenuItem{Text: "Automations", Submenu: append(sub, MenuItem{Text: "No automations"})}
 	}
-	for _, r := range s.Entries[:min(len(s.Entries), MenuRows)] {
-		sub = append(sub, rowItem(r, pulse))
+	for _, r := range rows[:min(len(rows), MenuRows)] {
+		sub = append(sub, rowItem(r.RunStatusEntry, pulse))
 	}
-	if more := len(s.Entries) - MenuRows; more > 0 {
+	if more := len(rows) - MenuRows; more > 0 {
 		sub = append(sub, separator(), MenuItem{Text: "And " + strconv.Itoa(more) + " more…", Action: all})
 	}
 	return MenuItem{Text: "Automations", Submenu: sub}

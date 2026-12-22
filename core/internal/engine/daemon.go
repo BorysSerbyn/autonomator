@@ -54,23 +54,20 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	ctx, stopServing := context.WithCancel(ctx)
 	defer live.serveMCP(ctx, serve)()
 	defer stopServing()
-	d := &daemon{live: live, judged: newJudging(live, asked.ready)}
-	live.sensing(a.Layout, d.judged.changes).reporting(d.judged.statusLines).telling(d.judged.appEventLines)
+	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
+	live.sensing(a.Layout, d.judging.changes).reporting(d.judging.statusLines).telling(d.judging.appEventLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
-			if _, err := d.judged.judge(); err != nil {
+			if err := d.judging.judge(); err != nil {
 				logf("run status: %v", err)
 			}
 			d.pl.wake.poke()
 		}
 		return d.pl.heardChanges(ctx, changed)
-	}, func(ctx context.Context) error {
-		_, err := d.changed(ctx)
-		return err
-	}, d.act)
+	}, d.changed, d.act)
 	d.readLocally(ctx, readingLoginPath, checkingPermissions)
 	_ = d.pl.runNowAndWait(ctx, live.hook(keepingLoginPath))
 	asked.daemon = d
@@ -103,7 +100,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 
 type daemon struct {
 	live    *graph
-	judged  *judging
+	judging *judging
 	pl      *pipeline
 	refused error
 }
@@ -113,12 +110,12 @@ func refusing(a *App, why error, ready <-chan struct{}) *daemon {
 	g.app = a
 	g.hold(&appNode{})
 	g.hold(&dataFolder{refused: why})
-	return &daemon{live: g, judged: newJudging(g, ready), refused: why}
+	return &daemon{live: g, judging: newJudging(g, ready), refused: why}
 }
 
 func (d *daemon) keepRefusing(ctx context.Context) {
 	for {
-		if _, err := d.judged.ticked(time.Now()); err != nil {
+		if err := d.judging.ticked(time.Now()); err != nil {
 			logf("run status: %v", err)
 		}
 		if !sysenv.Wait(ctx, clock.TickInterval) {
@@ -127,18 +124,18 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 	}
 }
 
-func (d *daemon) changed(ctx context.Context) (*runstatus.Status, error) {
+func (d *daemon) changed(ctx context.Context) error {
 	g := d.live
 	read := errors.Join(d.pl.runNowAndWait(ctx, g.hook(noticingFiles)), d.pl.runNowAndWait(ctx, g.hook(holdingFiles)))
 	d.readLocally(ctx)
 	d.pl.wake.poke()
 	if _, err := g.app.definitions(); err != nil {
-		return nil, err
+		return err
 	}
 	if read != nil {
-		return nil, read
+		return read
 	}
-	return d.judged.judge()
+	return d.judging.judge()
 }
 
 func (d *daemon) readEverything(ctx context.Context) {
@@ -148,7 +145,7 @@ func (d *daemon) readEverything(ctx context.Context) {
 		logf("reading everything as the daemon started: %v", err)
 	}
 	d.live.sensed.Store(true)
-	if _, err := d.judged.judge(); err != nil {
+	if err := d.judging.judge(); err != nil {
 		logf("run status: %v", err)
 	}
 }
@@ -202,7 +199,7 @@ func (d *daemon) tick(ctx context.Context, p *pass, beat bool) *pass {
 	p.app, p.now = d.live.app, time.Now()
 	d.pl.tick(ctx, p)
 	if beat {
-		if _, err := d.judged.ticked(p.now); err != nil {
+		if err := d.judging.ticked(p.now); err != nil {
 			logf("run status: %v", err)
 		}
 	}

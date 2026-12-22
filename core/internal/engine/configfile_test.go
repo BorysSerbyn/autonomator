@@ -16,13 +16,13 @@ func TestAConfigFileThatCantBeReadIsAnErrorOnIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := judgedStatus(t, a, time.Now())
-	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
+	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return strings.HasPrefix(r.Text, "the config file can't be read: ") && r.Health == runstatus.HealthError
 	}) {
-		t.Fatalf("%+v", s.Reasons)
+		t.Fatalf("%+v", s.Reaching())
 	}
 	writeFile(t, a.Layout.Config(), "settings: {}\n")
-	if err := a.graph.reload(); err != nil || len(a.graph.config().Problems()) > 0 {
-		t.Fatalf("mended, still: %v %+v", err, a.graph.config().Problems())
+	if err := a.graph.reload(); err != nil || len(a.graph.config().Verdict().Problems) > 0 {
+		t.Fatalf("mended, still: %v %+v", err, a.graph.config().Verdict().Problems)
 	}
 }

@@ -157,7 +157,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 		t.Fatalf("notifications %+v %v", f, err)
 	}
 	s, reasons := reasonTexts(t, a)
-	if e := s.Entry("open-meet"); e.Enabled || e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) || problemSaying(e.Problems, "open-meet was paused: ") == nil {
+	if e := s.Row("open-meet"); e.Enabled || e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) || problemSaying(e.Problems, "open-meet was paused: ") == nil {
 		t.Fatalf("paused past its rate, it isn't red: %+v %v", e, reasons)
 	}
 	if err := a.SetEnabled(x, true); err != nil {
@@ -167,8 +167,8 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if err := a.SetEnabled(x, false); err != nil {
 		t.Fatal(err)
 	}
-	if s, reasons := reasonTexts(t, a); s.Entry("open-meet").Health != runstatus.HealthNone || slices.ContainsFunc(reasons, func(r string) bool { return strings.Contains(r, "paused") }) {
-		t.Fatalf("paused by me, it isn't calm: %+v %v", s.Entry("open-meet"), reasons)
+	if s, reasons := reasonTexts(t, a); s.Row("open-meet").Health != runstatus.HealthNone || slices.ContainsFunc(reasons, func(r string) bool { return strings.Contains(r, "paused") }) {
+		t.Fatalf("paused by me, it isn't calm: %+v %v", s.Row("open-meet"), reasons)
 	}
 }
 

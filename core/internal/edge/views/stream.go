@@ -4,12 +4,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
 func Stream(f engine.StreamFacts) StreamView {
 	v := streamView(f)
+	v.Health, v.Summary = streamStands(f)
 	v.FileTitle, v.HooksTitle, v.TrustNote = streamFileTitle, streamHooksTitle, streamTrustNote
 	v.ReadOnlyNote = "Read-only: the app's copy. Update it from a terminal (`" + product.Command + " streams update " + v.Name + " --from <folder>/" + streams.File + "`)."
 	names := make([]string, 0, len(v.Dependents))
@@ -66,12 +68,13 @@ func StreamHint() string {
 		" (like key.end: End key pressed), so " + edge.EventNouns + " pick from them and say what each means"
 }
 
-func streamSummary(f engine.StreamFacts) string {
-	switch {
+func streamStands(f engine.StreamFacts) (runstatus.Health, string) {
+	switch h := f.Node.Status.Health; {
 	case f.Held != "":
-		return "Stopped: " + f.Held
-	case f.Worst != "":
-		return words.Capitalize(f.Worst)
+		return runstatus.HealthNone, "Stopped: " + f.Held
+	case h == runstatus.HealthOK:
+		return h, modeText(f)
+	default:
+		return h, words.Capitalize(nodeSummary(f.Node))
 	}
-	return modeText(f)
 }

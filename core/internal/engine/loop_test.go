@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -22,7 +22,7 @@ type probe struct {
 
 func (*probe) Key() string                 { return "probe" }
 func (*probe) Name() string                { return "probe" }
-func (*probe) Problems() []problem.Problem { return nil }
+func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 func probed(g *graph) *probe { return g.hold(&probe{}).(*probe) }
 

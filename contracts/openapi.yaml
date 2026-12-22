@@ -817,11 +817,11 @@ components:
           type: string
         health:
           description: |-
-            Health is its status: the worst of what it passes up, its problems,
-            its runs' and those of what it needs, only an error counting while its run
-            is going or queued; ok while it's enabled and fine; none while I
-            paused it, its setup problems' while it's never been started (error while
-            the app has paused it, past its rate).
+            Health is its node's in the tree, as status gives it: the worst of what it
+            passes up, its problems, its runs' and those of what it needs; ok while
+            it's enabled and fine; none while I paused it, its setup problems' while
+            it's never been started (error while the app has paused it, past its
+            rate).
           enum:
             - ok
             - error
@@ -971,8 +971,9 @@ components:
           type: string
         summary:
           description: |-
-            Summary is its state in a few words ("Next: tomorrow 09:20", "standup
-            failed", "Paused"), for frontends to show as is.
+            Summary is its node's in the tree: its state in a few words ("Next:
+            tomorrow 09:20", "standup failed", "Paused"), for frontends to show
+            as is.
           type: string
         tag:
           description: |-
@@ -2137,11 +2138,6 @@ components:
             StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
           type: string
-        text:
-          description: |-
-            Text heads its section, under its name: its worst problem, or StateText
-            when it has none.
-          type: string
         version:
           description: Version is its core's, as it last said.
           type: string
@@ -2398,98 +2394,22 @@ components:
       additionalProperties: false
       description: Status is the whole record.
       properties:
-        busy:
-          description: |-
-            Busy is true while one of its entries is running (not counting runs
-            stuck past MaxRunDuration): frontends show activity from it.
-          type: boolean
         graph:
           $ref: '#/components/schemas/RunStatusGraph'
           description: |-
             Graph is how to draw Nodes, with detail graph: each node's Drawn is its
             place in it.
-        health:
-          description: |-
-            Health is the status of what was asked about, the app unless a head
-            is named: the worst of what it passes up, itself and below. For the app,
-            its own problems, the automations that are on (or the app paused past
-            their rate) and the remotes (error, or attention while nothing is wrong
-            but something waits for me: a notification to acknowledge, gaps to catch
-            up); ok while it's on and fine; none while it's off: nothing is on, or
-            the head is paused.
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
         nodes:
           description: |-
-            Nodes are every node at and below the one asked about, with detail all
-            or graph: each with its status, its own problems and what below it
-            stops it. With detail graph, a remote that isn't down, and whose group isn't hidden,
-            also has its automations below it, as Entries give them, their names
-            qualified; those carry their entry's Health, Problems and Target, and no
-            Held, Notifies, Unmet or UserDefined (a file on the remote defines them).
+            Nodes are the tree: the one asked about first (core, the app, unless
+            a head is named), then with tree, all or graph every node below it, each
+            once. Each has its status and a summary; with all or graph also its own
+            problems and those below it that reach it.
           items:
             $ref: '#/components/schemas/RunStatusNode'
           type: array
-        open:
-          $ref: '#/components/schemas/RunStatusTarget'
-          description: |-
-            Open is what opening the app shows: setup while a setup problem is open
-            (show-setup), else the app's main window (show-app).
-        paused:
-          description: |-
-            Paused is true when what was asked about is paused (a routine or hook,
-            by me or past its rate): its none is its pause, not
-            that nothing below it is on.
-          type: boolean
-        pendingAcknowledgements:
-          description: |-
-            PendingAcknowledgements is how many notifications wait for me to
-            acknowledge them; any makes health attention, unless something makes
-            it error.
-          type: integer
-        reasons:
-          description: |-
-            Reasons are the problems of what was asked about and those the nodes
-            below it pass up, each once however many things it holds up, in words
-            for frontends to show as they are. They are what makes health error or
-            attention, but for a head that's paused, which passes them up only in
-            part: its health is its status, and its reasons still say its branch.
-          items:
-            $ref: '#/components/schemas/RunStatusReason'
-          type: array
-        remotes:
-          items:
-            $ref: '#/components/schemas/RunStatusRemote'
-          type: array
-        routines:
-          description: |-
-            Entries are everything that runs, here and on the remotes, in the
-            order of what matters most: those running, then those with a problem,
-            then the rest, each this core's own first, then by name. Each has its
-            last run, its health and summary; one that listens to a stream has
-            Stream.
-          items:
-            $ref: '#/components/schemas/RunStatusEntry'
-          type: array
         schemaVersion:
           type: integer
-        setup:
-          description: |-
-            Setup is how many of the problems are setup's (`setup`
-            lists them); none when setup is done.
-          type: integer
-        summary:
-          description: 'Summary is the state in a few words: its worst problem, or ("All good") when it has none.'
-          type: string
-        updated:
-          $ref: '#/components/schemas/RunStatusUpdated'
-          description: |-
-            Updated is the update that finished installing in the background while
-            this daemon ran, if one did: what frontends and a notification tell of.
         updatedAt:
           format: date-time
           type: string
@@ -2502,10 +2422,7 @@ components:
       required:
         - schemaVersion
         - updatedAt
-        - health
-        - open
-        - busy
-        - routines
+        - nodes
       type: object
     RunStatusCatchingUp:
       additionalProperties: false
@@ -2590,10 +2507,7 @@ components:
         label:
           description: |-
             Label and Summary identify it where it's pointed at: its kind and name
-            ("Sign-in · google"), and its state in a few words: an automation's
-            or a remote's summary, else its own problem of its colour, else why
-            it's that colour (on, off, or from below it, naming what stops it),
-            then its own problem if it has one.
+            ("Sign-in · google"), and its node's Summary.
           type: string
         opens:
           $ref: '#/components/schemas/RunStatusTarget'
@@ -2636,116 +2550,6 @@ components:
       required:
         - to
         - points
-      type: object
-    RunStatusEntry:
-      additionalProperties: false
-      description: Entry is one automation's entry.
-      properties:
-        catchingUp:
-          $ref: '#/components/schemas/RunStatusCatchingUp'
-          description: |-
-            CatchingUp is its catch-up while one runs (`catch-up`); absent
-            otherwise.
-        caughtUp:
-          $ref: '#/components/schemas/RunStatusCaughtUp'
-          description: CaughtUp is how its latest catch-up ended, since the daemon started.
-        enabled:
-          type: boolean
-        gaps:
-          description: |-
-            Gaps is how many gaps it has (each-run stands-alone), and OldestGap
-            the oldest of them.
-          type: integer
-        gapsText:
-          description: |-
-            GapsText says Gaps in words, with the count ("1000+ runs to catch
-            up, the oldest …").
-          type: string
-        health:
-          description: |-
-            Health is its status: the worst of what it passes up, its problems,
-            its runs' and those of what it needs, only an error counting while its run
-            is going or queued; ok while it's enabled and fine; none while I
-            paused it, its setup problems' while it's never been started (error while
-            the app has paused it, past its rate).
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
-        icon:
-          enum:
-            - clock
-            - bolt
-          type: string
-        lastRun:
-          $ref: '#/components/schemas/RunStatusRun'
-          description: LastRun is its latest run.
-        name:
-          type: string
-        nextRunAt:
-          description: |-
-            NextRunAt is the next occurrence the daemon will handle (enabled and
-            scheduled only).
-          format: date-time
-          type: string
-        noun:
-          description: Noun is its kind in a sentence ("routine", "hook").
-          type: string
-        oldestGap:
-          $ref: '#/components/schemas/RunStatusGap'
-        problems:
-          description: |-
-            Problems are what's wrong with it and with what it needs (its file or
-            settings broken, it or what it depends on not trusted, a sign-in
-            missing, its stream failing, ...), as a check finds them too: current
-            state, gone as soon as each is fixed. Its runs are LastRun and Gaps.
-          items:
-            $ref: '#/components/schemas/RunStatusReason'
-          type: array
-        remote:
-          description: |-
-            Remote is the remote it runs on, as its status last said; absent for this
-            core's own. Its name, and the names in its target and last run, are then
-            qualified (<remote>:<name>).
-          type: string
-        running:
-          description: |-
-            Running is true while a run of it is going (not stuck): frontends
-            pulse its dot.
-          type: boolean
-        section:
-          description: |-
-            Section is which of the two it is shown as: one for what runs on a
-            schedule, or by hand, the other for what runs on a stream's events.
-            SectionTitle names it ("Routine", "Hook"), and Icon is what it's
-            shown with: routine (a clock) or hook (a bolt).
-          enum:
-            - routines
-            - hooks
-          type: string
-        sectionTitle:
-          type: string
-        stream:
-          description: Stream is the stream it listens to (on events).
-          type: string
-        summary:
-          description: |-
-            Summary is its state in a few words ("Next: tomorrow 09:20", "standup
-            failed", "Paused"), for frontends to show as is.
-          type: string
-        target:
-          $ref: '#/components/schemas/RunStatusTarget'
-          description: 'Target is what choosing its row shows: its window, on its review.'
-      required:
-        - name
-        - section
-        - sectionTitle
-        - noun
-        - icon
-        - enabled
-        - target
       type: object
     RunStatusGap:
       additionalProperties: false
@@ -2810,8 +2614,9 @@ components:
           type: number
         legend:
           description: |-
-            Legend is each group with a node in the tree below the head, once, in
-            the graph's order of groups, hidden ones included.
+            Legend is each group a node below the head is in, once, in the graph's
+            order of groups, hidden ones included. Of a remote's tree, only the
+            remote and its automations are in one.
           items:
             $ref: '#/components/schemas/RunStatusLegendGroup'
           type: array
@@ -2850,7 +2655,8 @@ components:
         shown:
           description: |-
             Shown is false while the group is hidden: its nodes aren't drawn, and
-            what they lead to hangs from what leads to them.
+            what they lead to hangs from what leads to them; a hidden remote takes
+            its automations with it.
           type: boolean
         title:
           description: |-
@@ -2878,25 +2684,7 @@ components:
           $ref: '#/components/schemas/RunStatusDrawn'
           description: |-
             Drawn is where and how it's drawn, with detail graph; absent while its
-            group is hidden.
-        health:
-          description: |-
-            Health is its status: the worst of what it passes up, itself (and its
-            runs, for an automation) and below; ok while it's on and fine; none while
-            it's off (paused) and passes nothing up. For a remote's automation, added
-            with detail graph, its entry's.
-          enum:
-            - ok
-            - error
-            - attention
-            - none
-          type: string
-        held:
-          description: |-
-            Held is true while a change in it isn't one to tell: a run of it is
-            going and not stuck, or queued; or the daemon hasn't gathered
-            everything once since it started.
-          type: boolean
+            group is hidden, and for what else than automations is below a remote.
         key:
           description: |-
             Key names it in the tree, unique there: its kind and name
@@ -2905,26 +2693,37 @@ components:
           type: string
         name:
           type: string
-        notifies:
-          description: |-
-            Notifies is true when its turning red, and its recovering, are told in a
-            notification: a routine, hook or stream, or something one needs.
-          type: boolean
         problems:
-          description: |-
-            Problems are its own, each with its fix; for a remote's automation,
-            added with detail graph, its entry's, which include what it needs.
+          description: Problems are its own, each with its fix.
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
+        problemsBelow:
+          description: |-
+            ProblemsBelow are the problems that reach it from the nodes below it,
+            each naming its node, with detail all: with its own, what makes its
+            health.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        says:
+          $ref: '#/components/schemas/Said'
+          description: |-
+            Says is what it says of itself while nothing's wrong, as a value, when
+            the core gave it one; frontends read Summary.
+        status:
+          $ref: '#/components/schemas/RunStatusNodeStatus'
+          description: Status is its verdict combined with the statuses below it.
+        summary:
+          description: |-
+            Summary says its status in a few words, for frontends to show as is:
+            the worst problem at or below it of its colour, else what it says of
+            itself (an automation's next run, "Waiting for events"), else that it's
+            fine, paused or has nothing on.
+          type: string
         target:
           $ref: '#/components/schemas/RunStatusTarget'
           description: Target is what choosing it shows.
-        unmet:
-          description: Unmet are the keys of the nodes below it whose problems stop it.
-          items:
-            type: string
-          type: array
         userDefined:
           description: |-
             UserDefined is true for a node a file of mine defines (an automation,
@@ -2934,8 +2733,32 @@ components:
       required:
         - key
         - name
-        - health
+        - status
         - target
+      type: object
+    RunStatusNodeStatus:
+      additionalProperties: false
+      properties:
+        health:
+          description: |-
+            Health is the worst of what it passes up, itself and below (error, or
+            attention while nothing is wrong but something waits for me); ok while
+            it's on and fine; none while it's off: an automation paused, or nothing
+            on below what has automations below it.
+          enum:
+            - ok
+            - error
+            - attention
+            - none
+          type: string
+        idling:
+          description: |-
+            Idling is true while it and everything below it are idle: false while
+            a run of an automation at or below it is going (not stuck) or queued.
+          type: boolean
+      required:
+        - health
+        - idling
       type: object
     RunStatusPoint:
       additionalProperties: false
@@ -2985,6 +2808,9 @@ components:
           enum:
             - error
             - attention
+          type: string
+        node:
+          description: Node is the key of the node in the status tree it's a problem of.
           type: string
         remote:
           description: Remote is the remote it's about, or the one it comes from.
@@ -3061,11 +2887,6 @@ components:
           description: |-
             StateText says State, its version (after App, if any) and since when, in words
             ("connected · 6.6.0 · since Today at 09:20").
-          type: string
-        text:
-          description: |-
-            Text heads its section, under its name: its worst problem, or StateText
-            when it has none.
           type: string
         version:
           description: Version is its core's, as it last said.
@@ -3234,27 +3055,6 @@ components:
           type: string
       required:
         - action
-      type: object
-    RunStatusUpdated:
-      additionalProperties: false
-      properties:
-        at:
-          description: At is when it finished.
-          format: date-time
-          type: string
-        automatic:
-          description: Automatic is true for one the daemon started by itself (update.auto).
-          type: boolean
-        tag:
-          description: Tag is the release it installed.
-          type: string
-        text:
-          description: Text says it in words ("Autonomator updated to 2.1.0").
-          type: string
-      required:
-        - tag
-        - at
-        - text
       type: object
     RunSummary:
       additionalProperties: false
@@ -3631,6 +3431,16 @@ components:
       additionalProperties: false
       description: 'SetupOutput is `setup --json`: the setup problems, what only I can set up (the model backend, sign-ins, permissions, trusting automations and apps).'
       properties:
+        badge:
+          description: |-
+            Badge says how many are left in a word or two ("2 to do"), for a frontend
+            to show beside its setup; absent with none.
+          type: string
+        open:
+          $ref: '#/components/schemas/RunStatusTarget'
+          description: |-
+            Open is what opening the app shows: setup while a setup problem is open
+            (show-setup), else the app's main window (show-app).
         problems:
           description: |-
             Problems are the setup problems still open, in the status's order;
@@ -3640,6 +3450,7 @@ components:
           type: array
       required:
         - problems
+        - open
       type: object
     SetupProblem:
       additionalProperties: false
@@ -3686,6 +3497,9 @@ components:
           enum:
             - error
             - attention
+          type: string
+        node:
+          description: Node is the key of the node in the status tree it's a problem of.
           type: string
         remote:
           description: Remote is the remote it's about, or the one it comes from.

@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"sync/atomic"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -174,11 +175,10 @@ const streamKey = "stream:"
 func (s *Stream) Key() string { return streamKey + s.Name() }
 
 func (s *Stream) view(a *App, users dependents) StreamFacts {
-	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true}
+	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true, Node: statustree.NewTree(time.Now()).Describe(s)}
 	found, p := s.definition()
 	if p != nil {
-		v.Problems = problem.Reasons(statustree.ProblemsBelow(s))
-		v.stand()
+		v.Problems = problem.Reasons(statustree.Reaching(s))
 		return v
 	}
 	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(a, Streams.Noun(), found.Name(), found.Program)
@@ -192,7 +192,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v.Enabled = !s.paused()
 	rv := s.review()
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
-	v.Problems = reasonsWithUntrusted(statustree.ProblemsBelow(s), untrusted)
+	v.Problems = reasonsWithUntrusted(statustree.Reaching(s), untrusted)
 	if st := s.read.Load(); st != nil {
 		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
 		if !st.Failing().IsZero() && v.Held == "" {
@@ -202,7 +202,6 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if len(found.Events) > 0 {
 		v.Events = a.streamEvents(found)
 	}
-	v.stand()
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "", s.name)
@@ -267,11 +266,11 @@ func (s *Stream) unusable() *problem.Problem {
 	return nil
 }
 
-func (s *Stream) Problems() []problem.Problem {
+func (s *Stream) Verdict() statustree.Verdict {
 	if p := s.unusable(); p != nil {
-		return []problem.Problem{blocks(s, *p)}
+		return statustree.Verdict{Problems: []problem.Problem{blocks(s, *p)}}
 	}
-	return nil
+	return statustree.Verdict{}
 }
 
 func (s *Stream) Combined(offered []any) []problem.Problem {
@@ -442,16 +441,6 @@ func (a *App) openProgram(parsed streams.Definition) func() (streams.Lines, erro
 				Stdout: w, Log: logWriter{"stream " + parsed.Name()}, StopGrace: parsed.StopGrace})
 			return err
 		}, nil
-	}
-}
-
-func (v *StreamFacts) stand() {
-	v.Health = runstatus.HealthNone
-	if v.Held == "" {
-		v.Health = statustree.Health(v.Problems, true)
-		if why := statustree.Worst(v.Problems); why != nil {
-			v.Worst = why.Text
-		}
 	}
 }
 

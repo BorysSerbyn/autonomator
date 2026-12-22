@@ -307,7 +307,7 @@ func TestServeEndToEnd(t *testing.T) {
 	if res := call("automations_create", map[string]any{"automation": "x", "kind": "llm"}); !res.IsError {
 		t.Fatal("an unknown argument was taken")
 	}
-	if res := call("status", map[string]any{"detail": "graph"}); !res.IsError || !strings.Contains(resultText(res), "line, problems, all") {
+	if res := call("status", map[string]any{"detail": "graph"}); !res.IsError || !strings.Contains(resultText(res), "minimum, tree, all") {
 		t.Fatalf("status drew its graph for a model: %s", resultText(res))
 	}
 	onEvents := "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [notes]\non: {stream: inbox}\n---\nSay hi.\n"

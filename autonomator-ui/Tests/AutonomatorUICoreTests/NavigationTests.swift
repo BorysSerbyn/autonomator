@@ -82,18 +82,17 @@ import Testing
     #expect(nav.shown == .automations)
 }
 
-@Test func theSidebarCountsWhatWaits() throws {
+@Test func theSectionsOfRemotesKeepTheStatussOrderAsRowsMove() throws {
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":4,"updatedAt":"2026-11-18T09:30:00Z","health":"error","busy":false,"open":{"action":"show-app"},"routines":[],
-             "setup":2,"pendingAcknowledgements":60}
+            {"schemaVersion":5,"updatedAt":"2026-11-18T09:30:00Z",
+             "nodes":[{"key":"core","name":"","status":{"health":"ok","idling":true},"target":{"action":"show-app"},
+                       "below":["automation:brief","remote:attic","remote:homelab","remote:nas"]}]}
             """.utf8))
-    #expect(SidebarSection.notifications.badge(for: status) == "60")
-    #expect(SidebarSection.notifications.menuTitle(for: status) == "Notifications (60)")
-    #expect(SidebarSection.notifications.menuTitle(for: nil) == "Notifications")
-    #expect(SidebarSection.settings.menuTitle(for: status) == "Settings")
-    #expect(SidebarSection.setup.badge(for: status) == "2 to do")
-    #expect(SidebarSection.automations.badge(for: status) == nil)
-    #expect(SidebarSection.setup.badge(for: nil) == nil)
+    struct Row: RemoteRow { let remote: String? }
+    for remotes in [["homelab", nil, "attic"], ["attic", "homelab", nil]] {
+        let sections = RemoteSection.grouped(remotes.map { Row(remote: $0) }, in: status)
+        #expect(sections.map(\.remote) == [nil, "attic", "homelab"])
+    }
 }

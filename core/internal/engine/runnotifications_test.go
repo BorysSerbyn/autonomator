@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -40,13 +39,13 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 		}
 		ids = append(ids, n.ID)
 	}
-	if e := entryOf(t, a, "scout"); !strings.Contains(e.Summary, "can't ask for more") {
+	if e := entryOf(t, a, "scout"); problemSaying(e.Problems, "can't ask for more") == nil {
 		t.Fatalf("no problem: %+v", e)
 	}
 	if _, err := a.Acknowledge(ids[:1], false); err != nil {
 		t.Fatal(err)
 	}
-	if e := entryOf(t, a, "scout"); strings.Contains(e.Summary, "can't ask for more") {
+	if e := entryOf(t, a, "scout"); problemSaying(e.Problems, "can't ask for more") != nil {
 		t.Fatalf("still: %+v", e)
 	}
 }
@@ -89,14 +88,14 @@ func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T
 		}
 		ids = append(ids, n.ID)
 	}
-	if s := judgedStatus(t, a, time.Now()); s.PendingAcknowledgements != 2 {
-		t.Fatalf("waiting: %d", s.PendingAcknowledgements)
+	if s := judgedStatus(t, a, time.Now()); waiting(s) != 2 {
+		t.Fatalf("waiting: %d", waiting(s))
 	}
 	if done, err := a.Acknowledge(ids, false); err != nil || len(done) != 2 {
 		t.Fatalf("acknowledged %+v, %v", done, err)
 	}
-	if s := judgedStatus(t, a, time.Now()); s.PendingAcknowledgements != 0 || len(ok(a.Notifications())(t).Waiting()) != 0 || len(ok(a.Notifications())(t).Notifications) != 2 {
-		t.Fatalf("still waiting: %d", s.PendingAcknowledgements)
+	if s := judgedStatus(t, a, time.Now()); waiting(s) != 0 || len(ok(a.Notifications())(t).Waiting()) != 0 || len(ok(a.Notifications())(t).Notifications) != 2 {
+		t.Fatalf("still waiting: %d", waiting(s))
 	}
 }
 
@@ -171,8 +170,8 @@ func TestWhatWaitsIsShownWhilePaused(t *testing.T) {
 	}
 	s := judgedStatus(t, a, time.Now())
 	for _, hook := range []string{"scout", "standup"} {
-		if problemSaying(s.Reasons, hook+": 1 notification waits for me to acknowledge it") == nil || s.PendingAcknowledgements != 2 {
-			t.Fatalf("%s's paused: %d wait, %+v", hook, s.PendingAcknowledgements, s.Reasons)
+		if problemSaying(s.Reaching(), hook+": 1 notification waits for me to acknowledge it") == nil || waiting(s) != 2 {
+			t.Fatalf("%s's paused: %d wait, %+v", hook, waiting(s), s.Reaching())
 		}
 	}
 }

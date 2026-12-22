@@ -136,7 +136,7 @@ func decodeAnswer(cmd *cobra.Command, a *engine.App, res serve.Response, r strin
 	}
 	f := a.FollowedOne(r)
 	readOnly := f.ReadOnly() || f.State == runstatus.RemoteUnknown
-	f.State, f.Status = runstatus.RemoteConnected, nil
+	f.State = runstatus.RemoteConnected
 	qualify(originOf(cmd, f, readOnly), out)
 	return nil
 }
@@ -223,9 +223,6 @@ func (o origin) Of(s *string) { o.of(s) }
 func (o origin) From() (string, runstatus.RemoteState) { return o.Name, o.State }
 
 func (o origin) Standing(r *runstatus.Entry) {
-	if e := o.Status.Entry(r.Name); e.Name != "" {
-		*r = e
-	}
 	r.Running = r.Running && o.State == runstatus.RemoteConnected
 }
 

@@ -2,9 +2,7 @@ package nav
 
 import (
 	"slices"
-	"strconv"
 
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
 
@@ -22,23 +20,6 @@ var titles = map[tray.WindowKind]string{
 }
 
 func Title(section tray.WindowKind) string { return titles[section] }
-
-func Badge(section tray.WindowKind, s *contract.RunStatus) string {
-	if s == nil {
-		return ""
-	}
-	switch section {
-	case tray.NotificationsWindow:
-		if n := s.PendingAcknowledgements; n > 0 {
-			return strconv.Itoa(n)
-		}
-	case tray.SetupWindow:
-		if n := s.Setup; n > 0 {
-			return strconv.Itoa(n) + " to do"
-		}
-	}
-	return ""
-}
 
 type Destination struct {
 	Kind tray.WindowKind

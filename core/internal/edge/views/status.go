@@ -1,8 +1,11 @@
 package views
 
 import (
+	"slices"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 var shownWords = map[string]runstatus.Shown{
@@ -21,30 +24,24 @@ func Entry(e *runstatus.Entry) {
 	entryWords(e)
 }
 
-func Status(s *runstatus.Status) *runstatus.Status {
-	if s == nil {
-		return nil
-	}
-	for i := range s.Entries {
-		Entry(&s.Entries[i])
-	}
-	for i := range s.Remotes {
-		Remote(&s.Remotes[i])
-	}
-	s.Summary = statusSummary(s)
-	return s
-}
-
 func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus.Status {
-	s = Status(s)
 	if s == nil {
 		return nil
 	}
-	switch detail {
-	case runstatus.DetailLine:
-		s.Reasons = nil
-	case runstatus.DetailGraph:
-		draw(s, h)
+	worded := *s
+	worded.Nodes = slices.Clone(s.Nodes)
+	for i := range worded.Nodes {
+		n := &worded.Nodes[i]
+		n.Summary, n.Says = nodeSummary(*n), said.Text{}
+		if detail == runstatus.DetailMinimum || detail == runstatus.DetailTree {
+			n.Problems, n.ProblemsBelow, n.UserDefined = nil, nil, false
+		}
+		if detail == runstatus.DetailMinimum {
+			n.Below = nil
+		}
 	}
-	return s
+	if detail == runstatus.DetailGraph {
+		draw(&worded, h)
+	}
+	return &worded
 }

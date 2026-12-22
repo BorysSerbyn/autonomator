@@ -52,7 +52,7 @@ type askedFor struct {
 
 func (r *permissionRequest) Name() string              { return r.id }
 func (r *permissionRequest) Key() string               { return "permission request:" + r.id }
-func (*permissionRequest) Problems() []problem.Problem { return nil }
+func (*permissionRequest) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 func (p *Permission) Name() string             { return p.id }
 func (*Permission) Target() runstatus.Target   { return runstatus.Target{Action: "show-setup"} }
@@ -80,11 +80,11 @@ func (p *Permission) status() permissions.Status {
 	return permissions.NotChecked
 }
 
-func (p *Permission) Problems() []problem.Problem {
+func (p *Permission) Verdict() statustree.Verdict {
 	if !p.status().Blocks() {
-		return nil
+		return statustree.Verdict{}
 	}
-	return []problem.Problem{{Fix: p.fix(), What: said.T("the " + permissions.Label(p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true, Blocks: true}}
+	return statustree.Verdict{Problems: []problem.Problem{{Fix: p.fix(), What: said.T("the " + permissions.Label(p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true, Blocks: true}}}
 }
 
 func (p *Permission) fix() said.Text {
@@ -214,7 +214,7 @@ func (c *permissionRequested) apply(g *graph) (effect, error) {
 
 func (p *Permission) view(users dependents) PermissionFacts {
 	where, url := permissionPane(p.id)
-	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: problem.Reasons(statustree.ProblemsBelow(p)), Dependents: users.on(p)}
+	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: problem.Reasons(statustree.Reaching(p)), Dependents: users.on(p)}
 	v.stated(p.status())
 	return v
 }

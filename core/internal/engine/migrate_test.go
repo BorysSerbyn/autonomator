@@ -414,7 +414,7 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 func hasFinding(t *testing.T, a *App, text string) bool {
 	t.Helper()
 	_ = sensedNow(a, readDataFolder)
-	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
+	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 
 func TestA660HookNamedPromptsKeepsItsNameWhenItMovesOnARetry(t *testing.T) {
@@ -738,7 +738,7 @@ func TestTheAppsNotificationsMoveToTheToolUnderTheirIDsAndWaitOnWhatAsked(t *tes
 	if b, _ := os.ReadFile(a.Layout.State()); strings.Contains(string(b), `"core"`) {
 		t.Fatalf("state.json: %s", b)
 	}
-	if r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "sheet: 1 notification waits for me to acknowledge it"); r == nil || !f.Notifications[1].Waiting {
+	if r := problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "sheet: 1 notification waits for me to acknowledge it"); r == nil || !f.Notifications[1].Waiting {
 		t.Fatal("what asked doesn't wait")
 	}
 }

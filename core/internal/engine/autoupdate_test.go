@@ -122,7 +122,7 @@ func TestAnUpdateThatFailedOrDiedNeedsAttention(t *testing.T) {
 			t.Fatal(err)
 		}
 		readUpdateNow(t, a)
-		for _, r := range judgedStatus(t, a, time.Now()).Reasons {
+		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
 			if r.Health == runstatus.HealthAttention && r.Action == "show-updates" {
 				return &r
 			}

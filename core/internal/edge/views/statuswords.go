@@ -1,8 +1,8 @@
 package views
 
 import (
-	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,16 +13,18 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-func statusSummary(s *runstatus.Status) string {
-	for _, why := range s.Reasons {
-		if why.Health == s.Health {
+func nodeSummary(n runstatus.Node) string {
+	for _, why := range slices.Concat(n.Problems, n.ProblemsBelow) {
+		if why.Health == n.Status.Health {
 			return why.Text
 		}
 	}
 	switch {
-	case s.Health == runstatus.HealthOK:
+	case !n.Says.IsZero():
+		return Say(n.Says)
+	case n.Status.Health == runstatus.HealthOK:
 		return "All good"
-	case s.Paused:
+	case isOfKind(n.Key, automationPrefix):
 		return "Paused"
 	}
 	return "No " + edge.Nouns + " enabled"
@@ -53,7 +55,6 @@ func remoteState(r runstatus.Remote, now time.Time) string {
 
 func Remote(r *runstatus.Remote) {
 	r.StateText = remoteState(*r, time.Now())
-	r.Text = cmp.Or(r.Text, r.StateText)
 }
 
 func catchingUp(c *runstatus.CatchingUp) {

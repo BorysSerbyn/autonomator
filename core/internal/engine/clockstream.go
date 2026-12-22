@@ -5,7 +5,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
@@ -20,7 +19,7 @@ func (*clockStream) Name() string                { return theClock }
 func (n *clockStream) Key() string               { return streamKey + n.Name() }
 func (*clockStream) Below() []statustree.Node    { return nil }
 func (*clockStream) Notifies() bool              { return false }
-func (*clockStream) Problems() []problem.Problem { return nil }
+func (*clockStream) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (*clockStream) belowTheApp()                {}
 
 func (n *clockStream) ticked() clock.State {

@@ -75,7 +75,7 @@ type updateStart struct {
 
 func (*updateStart) Name() string                { return "update start" }
 func (s *updateStart) Key() string               { return s.Name() }
-func (*updateStart) Problems() []problem.Problem { return nil }
+func (*updateStart) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 type updateStarting struct {
 	Tag string
@@ -171,14 +171,14 @@ func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
 func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-updates"} }
 
-func (n *appUpdate) Problems() []problem.Problem {
+func (n *appUpdate) Verdict() statustree.Verdict {
 	if a := n.attempt.Load(); a != nil {
 		if tag, why, _ := a.Failed(time.Now()); tag != "" && update.Newer(product.Version, tag) {
-			return []problem.Problem{{What: said.T("the update to " + tag + " failed: " + why), Fix: said.T("try it again: `", said.Cmd("update"), "`"),
-				Severity: problem.Attention, Opens: runstatus.Target{Action: "show-updates"}}}
+			return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the update to " + tag + " failed: " + why), Fix: said.T("try it again: `", said.Cmd("update"), "`"),
+				Severity: problem.Attention, Opens: runstatus.Target{Action: "show-updates"}}}}
 		}
 	}
-	return nil
+	return statustree.Verdict{}
 }
 
 func readUpdate(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {

@@ -25,6 +25,7 @@ import (
 type pipeRemote struct {
 	core     *App
 	status   atomic.Pointer[runstatus.Status]
+	judged   atomic.Uint64
 	mu       sync.Mutex
 	rows     map[string]string
 	sessions []*io.PipeWriter
@@ -42,7 +43,7 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"automations show", "notifications ack", "run"}
-	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Notifications: p.core.Notifications, Commands: commands,
+	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Judgements: p.judged.Load, Notifications: p.core.Notifications, Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run, Lists: []string{"automations list", "streams list"}}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil
@@ -69,6 +70,7 @@ func (p *pipeRemote) setRows(command, rows string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.rows[command] = rows
+	p.judged.Add(1)
 }
 
 func (p *pipeRemote) drop() {
@@ -135,17 +137,18 @@ func following(t *testing.T, a *App) (pass func()) {
 	return pass
 }
 
-func statusRemote(t *testing.T, a *App) (*runstatus.Status, *runstatus.Remote) {
+func statusRemote(t *testing.T, a *App) (*runstatus.Snapshot, *runstatus.Remote) {
 	t.Helper()
 	s := judgedOn(t, a, a.graph, time.Now())
-	if len(s.Remotes) == 0 {
+	rs := a.Remotes()
+	if len(rs) == 0 {
 		return s, nil
 	}
-	return s, &s.Remotes[0]
+	return s, &rs[0]
 }
 
-func fromRemote(s *runstatus.Status) bool {
-	for _, why := range s.Reasons {
+func fromRemote(s *runstatus.Snapshot) bool {
+	for _, why := range s.Reaching() {
 		if why.Remote != "" {
 			return true
 		}
@@ -177,12 +180,17 @@ func setRemote(t *testing.T, a *App, destination string) {
 }
 
 func setSetup(p *pipeRemote, left ...string) {
-	s := &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Health: runstatus.HealthOK, Setup: len(left), Entries: []runstatus.Entry{{Name: "nightly", Enabled: true}}}
+	head := runstatus.Node{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}, Below: []string{"backend", "automation:nightly"}}
+	backend := runstatus.Node{Key: "backend", Name: "backend", Status: head.Status}
+	nightly := runstatus.Node{Key: "automation:nightly", Name: "nightly", Status: head.Status}
 	for _, step := range left {
-		s.Health = runstatus.HealthError
-		s.Reasons = append(s.Reasons, runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true})
+		why := runstatus.Reason{Target: runstatus.Target{Action: "show-setup"}, Text: step, Health: runstatus.HealthError, Setup: true, Node: "backend"}
+		head.Status.Health, backend.Status.Health = runstatus.HealthError, runstatus.HealthError
+		head.ProblemsBelow, backend.Problems = append(head.ProblemsBelow, why), append(backend.Problems, why)
 	}
+	s := &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{head, backend, nightly}}
 	until := time.Now().Add(time.Hour)
 	s.UpdatedAt, s.ValidUntil = time.Now(), &until
 	p.status.Store(s)
+	p.judged.Add(1)
 }

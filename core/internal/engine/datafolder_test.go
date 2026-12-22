@@ -70,13 +70,13 @@ func TestANotificationThatCantBeSavedIsShownAndItsToolSaysSoUntilOneIs(t *testin
 		}
 	}
 	unsaved := func() bool {
-		return slices.ContainsFunc(g.notifyTool().Problems(), func(p problem.Problem) bool {
+		return slices.ContainsFunc(g.notifyTool().Verdict().Problems, func(p problem.Problem) bool {
 			return strings.HasPrefix(p.What.String(), "notifications can't be saved")
 		})
 	}
 	tell("lost at a restart")
 	if !unsaved() || len(g.notifyTool().notices().Kept()) != 1 {
-		t.Fatalf("a notification that can't be saved: problems %v, kept %d", g.notifyTool().Problems(), len(g.notifyTool().notices().Kept()))
+		t.Fatalf("a notification that can't be saved: problems %v, kept %d", g.notifyTool().Verdict().Problems, len(g.notifyTool().notices().Kept()))
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)

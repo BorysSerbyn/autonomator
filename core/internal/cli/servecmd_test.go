@@ -92,6 +92,33 @@ func (c *serveClient) rows(t *testing.T) map[string]json.RawMessage {
 	}
 }
 
+func TestServeGoesOnSayingWhatEachNodeSaysOfItself(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	enginetest.Daemon(t, a.Layout.Config())
+	c := startServe(t, a.Layout.Config(), true)
+	polledAgain := time.Now().Add(2500 * time.Millisecond)
+	time.AfterFunc(time.Until(polledAgain), func() { _ = c.conn.Send(serve.Request{ID: 1, Command: "none"}) })
+	statuses := 0
+	for {
+		var m remote.Message
+		must(t, c.conn.Receive(&m))
+		if m.Type == "response" {
+			break
+		}
+		if m.Type != "status" {
+			continue
+		}
+		statuses++
+		i := slices.IndexFunc(m.Status.Nodes, func(n runstatus.Node) bool { return n.Key == "automation:standup" })
+		if got := m.Status.Nodes[i].Summary; got != "Runs by hand" {
+			t.Fatalf("status %d says %q", statuses, got)
+		}
+	}
+	if statuses == 0 {
+		t.Fatal("no status")
+	}
+}
+
 func TestServe(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	cfg := a.Layout.Config()

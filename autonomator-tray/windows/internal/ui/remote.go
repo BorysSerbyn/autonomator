@@ -2,6 +2,7 @@ package ui
 
 import (
 	"reflect"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -19,9 +20,13 @@ type section[T any] struct {
 	rows   []T
 }
 
-func sections[T any](rows []T, remoteOf func(T) string) []section[T] {
+func sections[T any](rows []T, remoteOf func(T) string, s *contract.RunStatus) []section[T] {
 	out := []section[T]{{}}
 	index := map[string]int{"": 0}
+	for _, remote := range cli.Remotes(s) {
+		index[remote] = len(out)
+		out = append(out, section[T]{remote: remote})
+	}
 	for _, row := range rows {
 		remote := remoteOf(row)
 		i, ok := index[remote]
@@ -32,12 +37,12 @@ func sections[T any](rows []T, remoteOf func(T) string) []section[T] {
 		}
 		out[i].rows = append(out[i].rows, row)
 	}
-	return out
+	return append(out[:1], slices.DeleteFunc(out[1:], func(sec section[T]) bool { return len(sec.rows) == 0 })...)
 }
 
 func grouped[T any](rows []T, remoteOf func(T) string, s *contract.RunStatus, empty string,
 	row func(T) fyne.CanvasObject, gap func() fyne.CanvasObject) []fyne.CanvasObject {
-	all := sections(rows, remoteOf)
+	all := sections(rows, remoteOf, s)
 	out := []fyne.CanvasObject{rowsCard(all[0].rows, empty, row, gap)}
 	for _, sec := range all[1:] {
 		out = append(out, remoteHeader(s, sec.remote), rowsCard(sec.rows, "", row, gap))
@@ -61,8 +66,8 @@ func rowsCard[T any](rows []T, empty string, row func(T) fyne.CanvasObject, gap 
 
 func remoteHeader(s *contract.RunStatus, remote string) fyne.CanvasObject {
 	header := container.NewVBox(heading(remote, false))
-	if r := cli.RemoteEntry(s, remote); r != nil && r.Text != "" {
-		header.Add(quiet(r.Text))
+	if summary := cli.NodeSummary(s, "remote:"+remote); summary != "" {
+		header.Add(quiet(summary))
 	}
 	return padded(8, 0, 0, 0, header)
 }
@@ -106,23 +111,17 @@ func toggle(t *turnOn, can func(string) bool, p *pendingAction, paused func(bool
 	return offer(widget.NewButtonWithIcon(p.title("Pause", "pause"), theme.MediaPauseIcon(), func() { paused(true) }), can("pause"))
 }
 
-func entries(s *contract.RunStatus) []contract.RunStatusEntry {
-	if s == nil {
-		return nil
+func rowNamed(rows []contract.HookView, name string) *contract.HookView {
+	for i := range rows {
+		if rows[i].Name == name {
+			return &rows[i]
+		}
 	}
-	return s.Entries
+	return nil
 }
 
-func entryChanged(a, b *contract.RunStatus, name string) bool {
-	find := func(s *contract.RunStatus) *contract.RunStatusEntry {
-		for _, e := range entries(s) {
-			if e.Name == name {
-				return &e
-			}
-		}
-		return nil
-	}
-	return !reflect.DeepEqual(find(a), find(b))
+func rowChanged(a, b []contract.HookView, name string) bool {
+	return !reflect.DeepEqual(rowNamed(a, name), rowNamed(b, name))
 }
 
 func shownChanged(was, is *contract.RunStatus, now time.Time) bool {

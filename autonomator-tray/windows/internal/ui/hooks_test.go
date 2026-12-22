@@ -30,6 +30,19 @@ func statusFrom(t *testing.T, file string) *contract.RunStatus {
 	return &s
 }
 
+func rowsFrom(t *testing.T, file string) []contract.HookView {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []contract.HookView
+	if err := json.Unmarshal(b, &rows); err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
 var listReplies = map[string]string{
 	"automations list --json": "@automations.json",
 	"streams list --json":     "@streams.json",
@@ -44,6 +57,7 @@ func TestTheListShowsEachAutomationAndStream(t *testing.T) {
 	r.now = noon
 	r.Load()
 	r.Update(statusFrom(t, "status-routines.json"))
+	r.UpdateRows(rowsFrom(t, "automations.json"))
 	c := r.Content()
 	mustShow(t, c, "Automations", "Prompts and programs run on a schedule, or when something happens.", "1 routine needs you",
 		"standup", "At 09:20, Monday through Friday", "Last run Today at", "success", "Next: Monday 09:20",
@@ -88,12 +102,12 @@ func TestARowTurnsOnInPlaceUnlessTurningOnAsksForAReview(t *testing.T) {
 			v := listView(t, "digest")
 			v.Actions = swapped(v.Actions, "turn-on", contract.Action{Name: "turn-on", Label: "Turn On", Review: c.review,
 				Command: []string{"routines", "trust", "digest", "--yes", "--resume"}})
-			f := newFakeCLI(t, map[string]string{"automations list --json": "[" + marshalled(t, v) + "]",
-				"routines trust digest --yes --resume --json": "{}"})
+			f := newFakeCLI(t, map[string]string{"routines trust digest --yes --resume --json": "{}"})
 			var reviewed []string
 			r := NewHooks(f.CLI, window(t), now, func(string) {}, func(n string) { reviewed = append(reviewed, n) },
 				func(string) {})
 			r.Load()
+			r.UpdateRows([]contract.HookView{v})
 			test.Tap(button(t, r.Content(), "Turn On"))
 			turned := f.count("routines trust digest --yes --resume --json") == 1
 			if turned != c.inPlace || (len(reviewed) == 1) == c.inPlace {
@@ -123,14 +137,14 @@ func listView(t *testing.T, name string) contract.HookView {
 }
 
 func TestTheListSaysWhatWentWrong(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"automations list --json": "!the automations folder can't be read", "streams list --json": "[]",
-		"paths --json": "@paths.json"})
+	f := newFakeCLI(t, map[string]string{"streams list --json": "!the streams folder can't be read", "paths --json": "@paths.json"})
 	r := NewHooks(f.CLI, window(t), now, func(string) {}, func(string) {}, func(string) {})
 	r.Load()
-	mustShow(t, r.Content(), "Couldn't read the automations", "the automations folder can't be read")
-	f2 := newFakeCLI(t, map[string]string{"automations list --json": "[]", "streams list --json": "[]", "paths --json": "@paths.json"})
+	mustShow(t, r.Content(), "the streams folder can't be read")
+	f2 := newFakeCLI(t, map[string]string{"streams list --json": "[]", "paths --json": "@paths.json"})
 	r2 := NewHooks(f2.CLI, window(t), now, func(string) {}, func(string) {}, func(string) {})
 	r2.Load()
+	r2.UpdateRows([]contract.HookView{})
 	mustShow(t, r2.Content(), "No automations installed.", "No streams.")
 }
 
@@ -151,6 +165,7 @@ func newRoutineFor(t *testing.T, name string, replies map[string]string) (*Hook,
 	r.now = noon
 	r.confirm = func(_, _, _ string, yes func()) { yes() }
 	r.Update(statusFrom(t, "status-routines.json"))
+	r.UpdateRows(rowsFrom(t, "automations.json"))
 	r.Load()
 	return r, f, &deleted
 }
@@ -321,6 +336,7 @@ func TestRunNowStaysStartingUntilItsScreenIsReadAgain(t *testing.T) {
 	r := NewHook(f.CLI, window(t), a.async, "standup", func() {}, func(string) {})
 	r.now = noon
 	r.Update(statusFrom(t, "status-routines.json"))
+	r.UpdateRows(rowsFrom(t, "automations.json"))
 	r.Load()
 	a.drain()
 	test.Tap(button(t, r.Content(), "Run Now"))

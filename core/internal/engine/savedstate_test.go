@@ -94,7 +94,7 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 		if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 			t.Fatalf("a change was refused because it couldn't be saved: %v", err)
 		}
-		r := problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep state.json in line")
+		r := problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep state.json in line")
 		if r == nil {
 			t.Fatal("a failing save isn't a problem")
 		}
@@ -109,7 +109,7 @@ func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 	if err := a.change(&wokeUp{At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reasons, "can't keep state.json in line") != nil {
+	if problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep state.json in line") != nil {
 		t.Fatal("still a problem once saved")
 	}
 }
@@ -119,5 +119,5 @@ func folderProblem(t *testing.T, a *App, text string) *runstatus.Reason {
 	if err := sensedNow(a, readDataFolder); err != nil {
 		t.Fatal(err)
 	}
-	return problemSaying(judgedStatus(t, a, time.Now()).Reasons, text)
+	return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), text)
 }

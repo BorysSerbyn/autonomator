@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -29,7 +28,7 @@ func (g *graph) keychain() *keychain {
 
 func (*keychain) Name() string                { return "keychain" }
 func (n *keychain) Key() string               { return n.Name() }
-func (*keychain) Problems() []problem.Problem { return nil }
+func (*keychain) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (n *keychain) Below() []statustree.Node  { return brought(n.keeper) }
 func (n *keychain) components() []hookOwner   { return []hookOwner{n.keeper} }
 

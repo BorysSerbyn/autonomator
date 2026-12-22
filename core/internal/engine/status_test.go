@@ -34,7 +34,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 		t.Helper()
 		b := a.reloaded(t)
 		whole, _ := b.graph.tops()
-		return slices.DeleteFunc(statustree.ProblemsBelow(of(whole)), func(p problem.Problem) bool { return (p.On.(statustree.Node)).Key() != "app:cal-app" })
+		return slices.DeleteFunc(statustree.Reaching(of(whole)), func(p problem.Problem) bool { return (p.On.(statustree.Node)).Key() != "app:cal-app" })
 	}
 	top := func(n statustree.Node) statustree.Node { return n }
 	hook := func(name string) func(statustree.Node) statustree.Node {
@@ -80,7 +80,7 @@ func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 		t.Helper()
 		s := judgedOn(t, b, live, time.Now())
 		var out []string
-		for _, r := range s.Reasons {
+		for _, r := range s.Reaching() {
 			out = append(out, string(r.Health)+": "+r.Text)
 		}
 		return out
@@ -114,12 +114,12 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 	judgedOn(t, b, live, time.Now())
 	gather(live, "MCP servers")
 	s := judgedOn(t, b, live, time.Now())
-	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
+	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthError && strings.HasPrefix(r.Text, "the plugin cal can't be reached: ")
 	}) {
-		t.Fatalf("%+v", s.Reasons)
+		t.Fatalf("%+v", s.Reaching())
 	}
-	if e := s.Entry("agenda"); e.Health != runstatus.HealthError {
+	if e := s.Row("agenda"); e.Health != runstatus.HealthError {
 		t.Fatalf("the automation that needs it: %+v", e)
 	}
 }
@@ -135,10 +135,10 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	judgedOn(t, a, live, time.Now())
 	gather(live, "plan usage")
 	s := judgedOn(t, a, live, time.Now())
-	if !slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool {
+	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
 	}) {
-		t.Fatalf("%+v", s.Reasons)
+		t.Fatalf("%+v", s.Reaching())
 	}
 }
 
@@ -152,12 +152,12 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	judgedOn(t, b, live, now)
 	gather(live, "MCP servers")
 	judgedOn(t, b, live, now)
-	s, err := live.status(now, StatusQuery{Detail: runstatus.DetailAll})
+	s, err := live.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slices.ContainsFunc(s.Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "cal can't be reached") }) {
-		t.Fatalf("a paused automation passed its plugin's problem up: %+v", s.Reasons)
+	if slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "cal can't be reached") }) {
+		t.Fatalf("a paused automation passed its plugin's problem up: %+v", s.Reaching())
 	}
 	for _, n := range reporters.Told(s, nil) {
 		if n.Problem != "" {
@@ -170,12 +170,12 @@ func TestAPausedAutomationIsGreyWithItsProblemsOnIt(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "nightly", "autonomator.schedule: \"0 9 * * *\"\n")
 	setEnabled(t, a, "nightly", false)
-	s, err := a.graph.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
+	s, err := a.graph.snapshot(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
 	if err != nil {
 		t.Fatal(err)
 	}
 	n := s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == "automation:nightly" })]
-	if n.Health != runstatus.HealthNone || s.Entry("nightly").Health != runstatus.HealthNone || problemSaying(n.Problems, "declares no autonomator.outcome") == nil || n.Held {
+	if n.Status.Health != runstatus.HealthNone || s.Row("nightly").Health != runstatus.HealthNone || problemSaying(n.Problems, "declares no autonomator.outcome") == nil || s.Held[n.Key] {
 		t.Fatalf("a paused automation's node: %+v", n)
 	}
 }
@@ -188,12 +188,12 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	setEnabled(t, a, "brief", true)
 	setEnabled(t, a, "digest", true)
 	var toldRed, told []string
-	pause := func(paused bool) *runstatus.Status {
+	pause := func(paused bool) *runstatus.Snapshot {
 		t.Helper()
 		if err := a.SetEnabled(StreamInstallation(w), !paused); err != nil {
 			t.Fatal(err)
 		}
-		s, err := a.graph.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
+		s, err := a.graph.snapshot(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -207,29 +207,29 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 		}
 		return s
 	}
-	node := func(s *runstatus.Status, key string) runstatus.Node {
+	node := func(s *runstatus.Snapshot, key string) runstatus.Node {
 		return s.Nodes[slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key })]
 	}
 
 	s := pause(true)
-	if n := node(s, "stream:cal"); n.Health != runstatus.HealthError || n.Held || problemSaying(n.Problems, "the stream cal is paused") == nil {
+	if n := node(s, "stream:cal"); n.Status.Health != runstatus.HealthError || s.Held[n.Key] || problemSaying(n.Problems, "the stream cal is paused") == nil {
 		t.Fatalf("the paused stream: %+v", n)
 	}
-	if hook := node(s, "automation:brief"); hook.Health != runstatus.HealthError || len(hook.Problems) != 0 || hook.Held {
+	if hook := node(s, "automation:brief"); hook.Status.Health != runstatus.HealthError || len(hook.Problems) != 0 || s.Held[hook.Key] {
 		t.Fatalf("what hears it, red from below: %+v", hook)
 	}
-	if s.Health != runstatus.HealthError || s.Entry("brief").Health != runstatus.HealthError {
-		t.Fatalf("the app and the hook's row: %s, %+v", s.Health, s.Entry("brief"))
+	if s.Head().Status.Health != runstatus.HealthError || s.Row("brief").Health != runstatus.HealthError {
+		t.Fatalf("the app and the hook's row: %s, %+v", s.Head().Status.Health, s.Row("brief"))
 	}
 	if ok(a.graph.automationNamed("brief"))(t).assess().runs() {
 		t.Fatal("a hook on a paused stream can run")
 	}
-	if v := ok(a.StreamView("cal"))(t); v.Health != runstatus.HealthError {
+	if v := ok(a.StreamView("cal"))(t); v.Node.Status.Health != runstatus.HealthError {
 		t.Fatalf("the paused stream's row: %+v", v)
 	}
 
 	s = pause(false)
-	if s.Health != runstatus.HealthOK || node(s, "stream:cal").Health != runstatus.HealthOK || node(s, "automation:brief").Health != runstatus.HealthOK {
+	if s.Head().Status.Health != runstatus.HealthOK || node(s, "stream:cal").Status.Health != runstatus.HealthOK || node(s, "automation:brief").Status.Health != runstatus.HealthOK {
 		t.Fatalf("resumed: %+v", s.Nodes)
 	}
 	if want := []string{"the stream cal is paused", "cal recovered"}; !slices.Equal(told, want) {
@@ -257,11 +257,11 @@ func TestAStreamNeverTrustedIsSetupWhilePaused(t *testing.T) {
 	if err := a.SetEnabled(x, false); err != nil {
 		t.Fatal(err)
 	}
-	s, err := a.graph.status(time.Now(), StatusQuery{})
+	s, err := a.graph.snapshot(time.Now(), StatusQuery{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Setup == 0 || s.Open.Action != "show-setup" || problemSaying(s.Reasons, "the stream cal isn't trusted") == nil {
+	if why := problemSaying(s.Reaching(), "the stream cal isn't trusted"); why == nil || !why.Setup {
 		t.Fatalf("setup lost the paused stream: %+v", s)
 	}
 }
@@ -273,7 +273,7 @@ func TestAStuckRunIsToldOnce(t *testing.T) {
 	recordRan(t, a, "backup", runstatus.Run{StartedAt: time.Now().Add(-3 * time.Hour), Outcome: runstatus.OutcomeRunning})
 	var told []string
 	for range 2 {
-		s, err := a.graph.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
+		s, err := a.graph.snapshot(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -293,17 +293,17 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	now := time.Now()
 	recordRun(a, occurrence.At("notes", occurrence.Manual, now), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed, Reason: "fell over"})
 	s := judgedStatus(t, a, now)
-	e := s.Entry("notes")
-	if e.Health != runstatus.HealthError || !strings.HasPrefix(e.Summary, "notes isn't trusted") {
-		t.Fatalf("its row: %s, %q", e.Health, e.Summary)
+	e := s.Row("notes")
+	if e.Health != runstatus.HealthError || problemSaying(e.Problems, "notes isn't trusted") == nil {
+		t.Fatalf("its row: %s, %+v", e.Health, e.Problems)
 	}
 	review := runstatus.Target{Action: "show-run", Hook: "notes", Section: e.Section, Review: true}
 	trusting := func(rs []runstatus.Reason) bool {
 		return slices.ContainsFunc(rs, func(r runstatus.Reason) bool { return r.Setup && r.Target == review })
 	}
 	setup := ok(setupOf(a.graph))(t)
-	if !trusting(s.Reasons) || !trusting(e.Problems) || !slices.ContainsFunc(setup, func(p SetupProblem) bool { return p.Target == review }) {
-		t.Fatalf("its trust doesn't open its review: %+v, %+v, %+v", s.Reasons, e.Problems, setup)
+	if !trusting(s.Reaching()) || !trusting(e.Problems) || !slices.ContainsFunc(setup, func(p SetupProblem) bool { return p.Target == review }) {
+		t.Fatalf("its trust doesn't open its review: %+v, %+v, %+v", s.Reaching(), e.Problems, setup)
 	}
 }
 
@@ -324,13 +324,25 @@ func gatheringGraph() *graph {
 func TestOnlyATickMovesValidUntil(t *testing.T) {
 	a := testApp(t)
 	j := newJudging(loaded(a), nil)
-	first := ok(j.judge())(t)
-	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(ok(j.judge())(t)))(t); !bytes.Equal(again, was) {
+	judged := func() *runstatus.Status {
+		t.Helper()
+		if err := j.judgeValid(time.Time{}); err != nil {
+			t.Fatal(err)
+		}
+		return ok(j.view(StatusQuery{Detail: runstatus.DetailAll}, nil))(t)
+	}
+	first := judged()
+	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(judged()))(t); !bytes.Equal(again, was) {
 		t.Fatalf("judging again with nothing changed: %s, was %s", again, was)
 	}
+	if was := j.kept(false).snap; judged() == nil || j.kept(false).snap != was {
+		t.Fatal("judging again with nothing changed is a change to whoever follows the snapshot")
+	}
 	tick := first.ValidUntil.Add(clock.TickInterval)
-	ok(j.ticked(tick))(t)
-	if s := ok(j.judge())(t); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !s.UpdatedAt.Equal(first.UpdatedAt) {
+	if err := j.ticked(tick); err != nil {
+		t.Fatal(err)
+	}
+	if s := judged(); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !s.UpdatedAt.Equal(first.UpdatedAt) {
 		t.Fatalf("after a tick: %+v", s)
 	}
 }
@@ -341,7 +353,7 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	setEnabled(t, a, "backup", true)
 	now := time.Now()
 	didnt := func() bool {
-		return slices.ContainsFunc(judgedStatus(t, a, now).Reasons, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
+		return slices.ContainsFunc(judgedStatus(t, a, now).Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
 	}
 	ticked := func(at time.Time) {
 		tick(t, a, job{Name: "backup", Schedule: "0 * * * *", Enabled: true}, at)
@@ -376,13 +388,19 @@ func TestOneJudgementGivesTheWholeStatusInEveryDetail(t *testing.T) {
 	writePrompt(t, a, "brief", "schedule: \"0 9 * * *\"\n")
 	g := loaded(a)
 	j := newJudging(g, nil)
-	problems := ok(j.judge())(t)
-	all := ok(j.view(StatusQuery{Detail: runstatus.DetailAll}, problems))(t)
-	fresh := ok(g.status(time.Now(), StatusQuery{Detail: runstatus.DetailAll}))(t)
-	if len(all.Nodes) == 0 || len(all.Nodes) != len(fresh.Nodes) || all.ValidUntil != nil {
+	if err := j.judge(); err != nil {
+		t.Fatal(err)
+	}
+	fresh := ok(g.snapshot(time.Now(), StatusQuery{Detail: runstatus.DetailAll}))(t)
+	all := ok(j.view(StatusQuery{Detail: runstatus.DetailAll}, nil))(t)
+	if len(all.Nodes) == 0 || len(all.Nodes) != len(fresh.Nodes) || all.ValidUntil == nil {
 		t.Fatalf("the judged status in all detail: %d nodes, valid until %v; asked afresh, %d nodes", len(all.Nodes), all.ValidUntil, len(fresh.Nodes))
 	}
-	if problems.Nodes != nil || len(problems.Entries) != len(all.Entries) || problems.ValidUntil == nil {
-		t.Fatalf("the judged status's problems: %+v", problems)
+	if tree := ok(j.view(StatusQuery{}, nil))(t); len(tree.Nodes) != len(all.Nodes) {
+		t.Fatalf("the judged status's tree, the default: %+v", tree)
+	}
+	if minimum := ok(j.view(StatusQuery{Detail: runstatus.DetailMinimum}, nil))(t); len(minimum.Nodes) != 1 ||
+		minimum.Nodes[0].Status != all.Nodes[0].Status || !minimum.UpdatedAt.Equal(all.UpdatedAt) {
+		t.Fatalf("the judged status's head alone: %+v", minimum)
 	}
 }

@@ -8,7 +8,7 @@ final class StreamModel: ObservableObject {
     let cli: CLI
     @Published var detail: StreamView?
     @Published var loadError: String?
-    @Published var status: RunStatus?
+    @Published var rows: [HookView]?
     @Published var signingIn = false
     @Published var signInError: String?
     @Published var actionError: String?
@@ -18,10 +18,10 @@ final class StreamModel: ObservableObject {
     var working: Bool { pending.busy }
     var onDeleted: () -> Void = {}
 
-    init(name: String, cli: CLI, status: RunStatus?) {
+    init(name: String, cli: CLI, rows: [HookView]?) {
         self.name = name
         self.cli = cli
-        self.status = status
+        self.rows = rows
         turnOn = TurnOn(name: name, cli: cli, pending: pending) { $0.streamsShow(name) }
         turnOn.view = { [weak self] in self?.detail }
         turnOn.turnedOn = { [weak self] in await self?.read() }
@@ -54,10 +54,10 @@ final class StreamModel: ObservableObject {
         }
     }
 
-    func update(_ status: RunStatus?) {
-        let listening = { [name] (s: RunStatus?) in s?.routines.filter { $0.stream == name } }
-        let changed = listening(self.status) != listening(status)
-        self.status = status
+    func update(_ rows: [HookView]?) {
+        let listening = { [name] (rows: [HookView]?) in rows?.filter { $0.stream == name } }
+        let changed = listening(self.rows) != listening(rows)
+        self.rows = rows
         if changed {
             load()
             Task { await turnOn.statusChanged() }
@@ -262,7 +262,7 @@ struct StreamDetailView: View {
         }
         ForEach(Array(names.enumerated()), id: \.element) { index, name in
             if index > 0 { Divider().padding(.leading, 38) }
-            let entry = model.status?.routine(name)
+            let entry = model.rows?.named(name)
             ListRow(help: "Show \(name)", open: { openHook(name) }) {
                 HealthDot(health: entry?.health?.rawValue, running: entry?.running == true, size: 10)
                 Text(name).font(.body.weight(.medium)).frame(maxWidth: .infinity, alignment: .leading)

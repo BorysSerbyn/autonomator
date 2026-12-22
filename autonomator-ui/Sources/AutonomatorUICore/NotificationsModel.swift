@@ -48,7 +48,9 @@ public final class NotificationsModel: ObservableObject {
         let result = await cli.background {
             $0.notificationsList(limit: limit, source: flags?.source, waiting: flags?.waiting == true)
         }
+        let waiting = await cli.background { $0.notificationsList(waiting: true) }
         guard filter == self.filter, limit == shown + 1 else { return }
+        if case .success(let list) = waiting, list.count != waitingCount { waitingCount = list.count }
         switch result {
         case .success(let list):
             let page = Array(list.prefix(shown))
@@ -69,12 +71,6 @@ public final class NotificationsModel: ObservableObject {
 
     public func showMore() async {
         shown += Self.page
-        await load()
-    }
-
-    public func update(_ status: RunStatus?) async {
-        let waiting = status?.pendingAcknowledgements ?? 0
-        if waiting != waitingCount { waitingCount = waiting }
         await load()
     }
 

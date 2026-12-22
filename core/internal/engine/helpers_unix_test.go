@@ -25,11 +25,11 @@ func judgingOnChange(t *testing.T, a *App) {
 		defer reacting.Store(false)
 		now := time.Now()
 		g := a.graph
-		if _, err := g.status(now, StatusQuery{}); err != nil {
+		if _, err := g.snapshot(now, StatusQuery{}); err != nil {
 			t.Error(err)
 			return ran
 		}
-		s, err := g.status(now, StatusQuery{Detail: runstatus.DetailAll})
+		s, err := g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Error(err)
 			return ran

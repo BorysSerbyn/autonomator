@@ -5,21 +5,42 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Node interface {
 	Key() string
 	Name() string
-	Problems() []problem.Problem
 	Below() []Node
+	Verdict() Verdict
 }
 
-type Passer interface {
-	Passes(own problem.Problem) bool
-	On() bool
+type Verdict struct {
+	Problems []problem.Problem
 }
 
-type Holder interface{ Held() bool }
+type RunNode interface {
+	Node
+	Activity() Activity
+}
+
+type Activity struct {
+	Off    bool
+	Idling bool
+}
+
+type answer struct {
+	Verdict
+	Activity
+}
+
+func ask(n Node) answer {
+	a := answer{Verdict: n.Verdict(), Activity: Activity{Idling: true}}
+	if r, runs := n.(RunNode); runs {
+		a.Activity = r.Activity()
+	}
+	return a
+}
 
 type Notifier interface{ Notifies() bool }
 
@@ -29,6 +50,20 @@ type UserDefined interface {
 }
 
 type Offerer interface{ Offers() any }
+
+type JudgedElsewhere interface{ Judgement() *Judgement }
+
+type Judgement struct {
+	Status runstatus.NodeStatus
+	Passes []problem.Problem
+}
+
+func judgementOf(n Node) *Judgement {
+	if e, ok := n.(JudgedElsewhere); ok {
+		return e.Judgement()
+	}
+	return nil
+}
 
 type Combiner interface {
 	Combined(offered []any) []problem.Problem
@@ -50,34 +85,17 @@ func (t *Tree) walk(heads []Node, visit func(n Node) (below bool)) {
 	down(heads)
 }
 
-func passed(n Node, own []problem.Problem) ([]problem.Problem, bool) {
-	p, ok := n.(Passer)
-	if !ok {
-		return own, true
+func (v answer) passed() (problems []problem.Problem, below bool) {
+	if !v.Off {
+		return v.Problems, true
 	}
-	return slices.DeleteFunc(slices.Clone(own), func(o problem.Problem) bool { return !p.Passes(o) }), p.On()
-}
-
-func (t *Tree) from(start []Node, headsShowAll bool) []problem.Problem {
-	var out []problem.Problem
-	t.walk(start, func(n Node) bool {
-		ps, below := t.problems(n), true
-		if !headsShowAll || !slices.Contains(start, n) {
-			ps, below = passed(n, ps)
-		}
-		for _, p := range ps {
-			p.On = n
-			out = append(out, p)
-		}
-		return below && problem.Blocking(ps) == nil
-	})
-	return out
+	return slices.DeleteFunc(slices.Clone(v.Problems), func(p problem.Problem) bool { return !p.PassesPause }), false
 }
 
 func (t *Tree) unmet(ns []Node) []problem.Problem {
 	var out []problem.Problem
 	t.walk(ns, func(n Node) bool {
-		p := problem.Blocking(t.problems(n))
+		p := problem.Blocking(t.verdict(n).Problems)
 		if p != nil {
 			p.On = n
 			out = append(out, *p)
@@ -87,8 +105,8 @@ func (t *Tree) unmet(ns []Node) []problem.Problem {
 	return out
 }
 
-func ProblemsBelow(heads ...Node) []problem.Problem {
-	return NewTree(time.Time{}).ProblemsBelow(heads...)
+func Reaching(heads ...Node) []problem.Problem {
+	return NewTree(time.Time{}).Reaching(heads...)
 }
 
 func PassedUp(n Node) []problem.Problem { return NewTree(time.Time{}).PassedUp(n) }

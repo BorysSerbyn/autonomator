@@ -85,7 +85,7 @@ Setup then lists what only you can set up, each with what's wrong and how to fix
 
 On the `claude-code` backend the app connects Claude Code to its MCP server by itself, so `/mcp` lists it in every folder ([[Guides/Using it from Claude|Using it from Claude]]); `mcp.connect` off leaves Claude Code alone.
 
-Run it in a terminal with `autono setup`, which asks before each fix, or open **Finish Setup (N to do)…** from the menu bar or the tray (also **Setup** in the app's window), which shows each with a button for its fix. Run it again any time, e.g. after adding a routine.
+Run it in a terminal with `autono setup`, which asks before each fix, or open **Setup** in the app's window, which shows each with a button for its fix. Run it again any time, e.g. after adding a routine.
 
 ## Update
 New releases install by themselves, as soon as no routine or hook is running, and a notification tells you; **Manage Updates…** in the menu bar app's or tray's menu turns that off, shows what's new, and checks and installs now (see [[Guides/The menu bar app#Updates|Updates]]). In a terminal, `autono update` installs the latest release if it's newer (`--check` only reports; `update progress` says what one installing is doing; `update status` where updates stand). It verifies the download like the installer, replaces the app where it is and restarts it. Your routines, settings and sign-ins are kept.
