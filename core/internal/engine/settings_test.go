@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -70,6 +71,28 @@ func TestWhatsAnAutomationsOwnWaitsForItsFileToComeBack(t *testing.T) {
 	def := ok(a.readAutomation("brief"))(t)
 	if def.Config.Timeout.String() != "7m0s" || !slices.Equal(def.Memories, []string{"Be brief"}) {
 		t.Fatalf("timeout %s, memories %q", def.Config.Timeout, def.Memories)
+	}
+}
+
+func TestWhatTheFileNoLongerDeclaresCanBeReset(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "brief", "")
+	saveAlso(t, a, "brief", "settings", `{"rate": "3", "params.old": "x", "timeout": "7m"}`)
+	a = a.reloaded(t)
+	n := a.graph.automation("brief")
+	if _, err := a.SetSetting("automations.brief.rate", "4"); err == nil {
+		t.Error("set, though its file has no such setting")
+	}
+	for _, field := range []string{"rate", "params.old"} {
+		if s := ok(a.ChangeSetting("hooks.brief."+field, "", true))(t); s.Key != "automations.brief."+field || !s.IsDefault {
+			t.Errorf("%+v", s)
+		}
+		if _, err := a.ChangeSetting("automations.brief."+field, "", true); err == nil {
+			t.Errorf("%s reset twice", field)
+		}
+	}
+	if got := n.chosen(); !maps.Equal(got, map[string]string{"timeout": "7m"}) {
+		t.Errorf("%v", got)
 	}
 }
 

@@ -135,6 +135,25 @@ func TestTemplatesInstallFolders(t *testing.T) {
 	}
 }
 
+func TestATemplateIsToldByTheParametersItsRoutineDeclaresNow(t *testing.T) {
+	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	one := strings.Replace(digest("1.0", "Post"), "  - {name: lookback, type: duration, default: 72h}\n", "", 1)
+	useTemplates(t, map[string]string{"personal/digest.prompt": one, "github/digest.prompt": digest("1.0", "Tell")})
+	mine := filepath.Join(filepath.Dir(cfg), "automations", "prompts", "digest.prompt")
+	must(t, os.MkdirAll(filepath.Dir(mine), 0o700))
+	must(t, os.WriteFile(mine, []byte(digest("1.0", "My own")), 0o600))
+	stop := enginetest.Daemon(t, cfg)
+	mustCLI(t, cfg, "settings", "set", "automations.digest.params.channel", "C1")
+	mustCLI(t, cfg, "settings", "set", "automations.digest.params.lookback", "24h")
+	stop()
+	must(t, os.WriteFile(mine, []byte(strings.Replace(one, "Post", "My own", 1)), 0o600))
+	enginetest.Daemon(t, cfg)
+	if u := outdated(t, cfg, "--all")["digest"]; u.Template != "personal/digest" {
+		t.Fatalf("%+v", u)
+	}
+	mustCLI(t, cfg, "settings", "reset", "automations.digest.params.lookback")
+}
+
 func TestTemplateUpdates(t *testing.T) {
 	cfg := filepath.Join(t.TempDir(), "config.yaml")
 	plain := "---\nautonomator.outcome: {done: Posted., nothingToDo: []}\n---\nStand.\n"

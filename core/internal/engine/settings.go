@@ -9,6 +9,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
+type configurable interface {
+	UserDefined
+	chosen() map[string]string
+	choose(change func(chosen map[string]string)) effect
+	values() (settings.Values, error)
+}
+
+func (g *graph) configurable(name string) (configurable, error) {
+	if _, err := g.app.find(Hooks, name); err != nil {
+		return nil, err
+	}
+	return g.at(Hooks, name).(configurable), nil
+}
+
 type SettingsFound struct {
 	States []settings.State      `json:"states"`
 	Broken []installation.Broken `json:"broken,omitempty"`
@@ -37,23 +51,22 @@ func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 		out.States, errs = append(out.States, v.States()...), append(errs, err)
 	}
 	if q.Of != "" {
-		n, def, err := g.configurable(q.Of)
+		n, err := g.configurable(q.Of)
 		if err != nil {
 			return out, err
 		}
-		add(n.valuesOf(def))
+		add(n.values())
 		return out, errors.Join(errs...)
 	}
 	if q.Scope != AutomationSettings {
 		add(g.app.settingsRead())
 	}
 	if q.Scope != AppSettings {
-		for _, n := range installed[*automation](g) {
-			if def := n.definition.Load(); def != nil {
-				add(n.valuesOf(def))
-			} else if b := brokenOf(n); b != nil {
+		for _, n := range installed[configurable](g) {
+			if b := brokenOf(n); b != nil {
 				out.Broken = append(out.Broken, *b)
 			}
+			add(n.values())
 		}
 	}
 	return out, errors.Join(errs...)
@@ -66,25 +79,23 @@ func (a *App) GetSetting(key string) (settings.State, error) {
 }
 
 func (q *settingAsked) answer(_ context.Context, g *graph) (any, error) {
-	v, key, err := g.valuesHaving(q.Key)
+	name, field, own := automations.KeyOf(q.Key)
+	if !own {
+		v, err := g.app.settingsRead()
+		if err != nil {
+			return nil, err
+		}
+		return v.Get(q.Key)
+	}
+	n, err := g.configurable(name)
 	if err != nil {
 		return nil, err
 	}
-	return v.Get(key)
-}
-
-func (g *graph) valuesHaving(key string) (v settings.Values, as string, err error) {
-	name, field, own := automations.KeyOf(key)
-	if !own {
-		v, err = g.app.settingsRead()
-		return v, key, err
-	}
-	n, def, err := g.configurable(name)
+	v, err := n.values()
 	if err != nil {
-		return v, key, err
+		return nil, err
 	}
-	v, err = n.valuesOf(def)
-	return v, automations.Key(name, field), err
+	return v.Get(automations.Key(name, field))
 }
 
 type settingChanged struct {
@@ -102,47 +113,48 @@ func (a *App) SetSetting(key, value string) (settings.State, error) {
 	return a.ChangeSetting(key, value, false)
 }
 
-func (c *settingChanged) apply(g *graph) (did effect, err error) {
-	if _, _, own := automations.KeyOf(c.Key); own {
-		did, err = c.ofAnAutomation(g)
-	} else {
-		did, err = c.ofTheApp(g)
+func (c *settingChanged) apply(g *graph) (effect, error) {
+	if name, field, own := automations.KeyOf(c.Key); own {
+		return c.ofAnAutomation(g, name, field)
 	}
-	if err != nil {
-		return did, err
-	}
-	v, key, _ := g.valuesHaving(c.Key)
-	c.Done, err = v.Get(key)
-	return did, err
-}
-
-func (c *settingChanged) ofTheApp(g *graph) (effect, error) {
-	return g.configWritten(func() error {
+	did, err := g.configWritten(func() error {
 		st := settings.Store{Path: g.app.Layout.Config()}
 		if c.Reset {
 			return st.Reset(c.Key)
 		}
 		return st.Set(c.Key, c.Value)
 	})
+	if err == nil {
+		c.Done, err = g.app.Settings().Get(c.Key)
+	}
+	return did, err
 }
 
-func (c *settingChanged) ofAnAutomation(g *graph) (effect, error) {
-	name, field, _ := automations.KeyOf(c.Key)
-	n, def, err := g.configurable(name)
+func (c *settingChanged) ofAnAutomation(g *graph, name, field string) (effect, error) {
+	n, err := g.configurable(name)
 	if err != nil {
 		return effect{}, err
 	}
-	had, _ := n.valuesOf(def)
-	setting, err := had.Get(automations.Key(name, field))
-	if err != nil {
-		return effect{}, err
+	key := automations.Key(name, field)
+	had, _ := n.values()
+	setting, undeclared := had.Get(key)
+	if _, kept := n.chosen()[field]; undeclared != nil && (!c.Reset || !kept) {
+		return effect{}, undeclared
 	}
-	if c.Reset {
-		return n.choose(func(chosen map[string]string) { delete(chosen, field) }), nil
+	change := func(chosen map[string]string) { delete(chosen, field) }
+	if !c.Reset {
+		v, err := setting.Parse(c.Value)
+		if err != nil {
+			return effect{}, err
+		}
+		change = func(chosen map[string]string) { chosen[field] = setting.Text(v) }
 	}
-	v, err := setting.Parse(c.Value)
-	if err != nil {
-		return effect{}, err
+	did := n.choose(change)
+	if undeclared != nil {
+		c.Done = settings.State{Setting: settings.Setting{Key: key}, IsDefault: true}
+		return did, nil
 	}
-	return n.choose(func(chosen map[string]string) { chosen[field] = setting.Text(v) }), nil
+	now, _ := n.values()
+	c.Done, err = now.Get(key)
+	return did, err
 }

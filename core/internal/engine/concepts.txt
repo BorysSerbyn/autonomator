@@ -6,7 +6,7 @@ the data folder: datafolder.go
 the login shell: loginshell.go
 the config file: configfile.go configured.go
 installations: installation.go installed.go
-changing settings: settingsfile.go
+changing settings: settings.go
 adding and deleting: define.go deleting.go
 taking files in: takein.go
 facts: facts.go views.go

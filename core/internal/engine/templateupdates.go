@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -190,7 +191,7 @@ func (a *App) match(o UserDefined, cands []templates.Template) (installs.Record,
 			return installs.Record{Template: t.ID, Version: t.Version, Hash: t.Hash, Installed: cur, Matched: true}, true
 		}
 	}
-	if n, ok := o.(choosable); ok && len(same) > 1 && !same[0].Folder() {
+	if n, ok := o.(configurable); ok && len(same) > 1 && !same[0].Folder() {
 		same = slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return !paramsAreOf(t, n) })
 	}
 	if len(same) > 1 {
@@ -240,16 +241,17 @@ func withoutVersion(src string) string {
 	}), "\n")
 }
 
-func paramSet(p prompts.Param, n choosable) bool {
+func paramSet(p prompts.Param, n configurable) bool {
 	text, ok := n.chosen()["params."+p.Name]
 	_, err := p.Setting("").Parse(text)
 	return ok && err == nil
 }
 
-func paramsAreOf(t templates.Template, n choosable) bool {
+func paramsAreOf(t templates.Template, n configurable) bool {
 	have := 0
-	for field := range n.chosen() {
-		if strings.HasPrefix(field, "params.") {
+	vals, _ := n.values()
+	for _, s := range vals.States() {
+		if _, field, _ := automations.KeyOf(s.Key); strings.HasPrefix(field, "params.") && !s.IsDefault {
 			have++
 		}
 	}
@@ -357,7 +359,7 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 			continue
 		}
 		if !t.Folder() {
-			if n, ok := a.graph.installedOwner(name).(choosable); ok && paramSet(p, n) {
+			if n, ok := a.graph.installedOwner(name).(configurable); ok && paramSet(p, n) {
 				continue
 			}
 		} else if _, ok := rec.Values[p.Name]; ok {

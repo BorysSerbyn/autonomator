@@ -105,11 +105,6 @@ func (a *App) writtenWith(x Installation, staged string, replace, off bool, chos
 	return a.change(c)
 }
 
-type choosable interface {
-	chosen() map[string]string
-	choose(change func(chosen map[string]string)) effect
-}
-
 type defined struct {
 	x      Installation
 	staged string
@@ -139,7 +134,7 @@ func (c *defined) apply(g *graph) (effect, error) {
 		n.pausing().Store(&pause{})
 		took = took.and(changed(n))
 	}
-	if n, ok := o.(choosable); ok && err == nil {
+	if n, ok := o.(configurable); ok && err == nil {
 		took = took.and(n.choose(func(chosen map[string]string) { maps.Copy(chosen, c.chosen) }))
 	}
 	return did.and(took), errors.Join(err, terr)

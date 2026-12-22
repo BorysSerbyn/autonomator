@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 
@@ -388,6 +388,10 @@ func description(t reflect.Type, field string) string {
 	return f.Tag.Get("desc")
 }
 
+func keyPattern(field string) string {
+	return "^" + strings.ReplaceAll(automations.Key("[a-z0-9][a-z0-9-]*", field), ".", `\.`) + "$"
+}
+
 func settingsSchema() ([]byte, error) {
 	props := map[string]any{}
 	keys := make([]string, 0, len(settings.Registry))
@@ -401,7 +405,7 @@ func settingsSchema() ([]byte, error) {
 		fields []settings.Field
 	}{{"schedule", settings.ScheduleFields}, {"events", settings.EventFields}, {"", settings.RunFields}, {"prompt", settings.PromptFields}} {
 		for _, f := range part.fields {
-			key := `^` + engine.AutomationSettings + `\.[a-z0-9][a-z0-9-]*\.` + f.Name + `$`
+			key := keyPattern(f.Name)
 			if had, ok := patterns[key].(map[string]any); ok {
 				had["description"] = fmt.Sprintf("%s On %s: %s (default %v).", had["description"], part.when, views.Describe(f.Description), f.Default)
 				had["x-when"] = append(had["x-when"].([]string), part.when)
@@ -417,7 +421,7 @@ func settingsSchema() ([]byte, error) {
 			patterns[key] = p
 		}
 	}
-	patterns[`^`+engine.AutomationSettings+`\.[a-z0-9][a-z0-9-]*\.params\.[a-z][a-z0-9_]*$`] = map[string]any{
+	patterns[keyPattern("params.[a-z][a-z0-9_]*")] = map[string]any{
 		"x-type":      "parameter",
 		"description": "An " + edge.Noun + " parameter's value (declared in its file's autonomator.parameters, with its type and default; required ones have no default).",
 	}

@@ -64,11 +64,6 @@ func (c RunConfig) gapWindow() time.Duration {
 	return c.CatchUpWindow
 }
 
-func (g *graph) configurable(name string) (*automation, *automationDefinition, error) {
-	def, err := g.app.readAutomation(name)
-	return g.automation(name), def, err
-}
-
 func (n *automation) chosen() map[string]string {
 	if m := n.settings.Load(); m != nil {
 		return *m
@@ -76,7 +71,11 @@ func (n *automation) chosen() map[string]string {
 	return nil
 }
 
-func (n *automation) valuesOf(def *automationDefinition) (settings.Values, error) {
+func (n *automation) values() (settings.Values, error) {
+	def := n.definition.Load()
+	if def == nil {
+		return settings.Values{}, nil
+	}
 	return def.With(n.chosen())
 }
 

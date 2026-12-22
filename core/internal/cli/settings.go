@@ -45,7 +45,7 @@ func newSettingsCmd() *cobra.Command {
 		Short:       "List every setting with its value, default and description",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			if scope == automations.Routines || scope == automations.Hooks {
+			if scope == automations.Scheduled || scope == automations.OnEvents {
 				scope = engine.AutomationSettings
 			}
 			if !slices.Contains(settingScopes, scope) {

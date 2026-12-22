@@ -2,7 +2,8 @@ package automations
 
 import (
 	"fmt"
-	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -59,27 +60,25 @@ type Definition struct {
 }
 
 const (
-	Routines = "routines"
-	Hooks    = "hooks"
+	Scheduled = "routines"
+	OnEvents  = "hooks"
 )
 
 func (r Definition) Section() string {
 	if r.On != nil {
-		return Hooks
+		return OnEvents
 	}
-	return Routines
+	return Scheduled
 }
 
-var settingKey = regexp.MustCompile(`^(?:automations|routines|hooks)\.([^.]+)\.(.+)$`)
+const keySection = "automations"
 
-func Key(name, field string) string { return "automations." + name + "." + field }
+func Key(name, field string) string { return keySection + "." + name + "." + field }
 
 func KeyOf(key string) (name, field string, ok bool) {
-	m := settingKey.FindStringSubmatch(key)
-	if m == nil {
-		return "", "", false
-	}
-	return m[1], m[2], true
+	section, rest, _ := strings.Cut(key, ".")
+	name, field, _ = strings.Cut(rest, ".")
+	return name, field, slices.Contains([]string{keySection, Scheduled, OnEvents}, section) && name != "" && field != ""
 }
 
 func (r Definition) Key(field string) string { return Key(r.Name(), field) }

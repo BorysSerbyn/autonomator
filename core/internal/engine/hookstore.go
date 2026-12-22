@@ -21,7 +21,7 @@ var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations
 
 func (s *hookStore) key(name string) string { return automationKey + name }
 
-func (s *hookStore) section() string { return automations.Routines }
+func (s *hookStore) section() string { return automations.Scheduled }
 
 func (s *hookStore) secretPrefix() string { return "program" }
 
