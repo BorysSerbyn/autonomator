@@ -44,7 +44,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 
 ## Settings
 - **Under `settings:` in `config.yaml`**, changed with `settings set` or by hand. Every one, with its type, default and limits, is in `contracts/settings.schema.json` and `settings list`
-- **An automation's own** are `routines.<name>.<field>`, or `hooks.<name>.<field>` for one on events, and win over its file. Pausing isn't a setting
+- **An automation's own** are `routines.<name>.<field>`, or `hooks.<name>.<field>` for one on events, and win over its file
 
 ## Automations' files
 - **A prompt** is a Dotprompt file, with the app's own fields as `autonomator.<field>`. An unknown field, invalid YAML or an empty file is refused
