@@ -13,7 +13,7 @@ The words the spec and the app use, and what each means here.
 - **Sign-in**: anything that has secrets of its own, by its name: a model backend, a plugin, a program or a stream
 - **Model backend**: what runs prompts: Claude Code, a model API, Codex, or none
 - **Memory**: a short, lasting rule I give one prompt, or all of them
-- **Trust**: my approval of what a thing can reach or run. It ends when that changes
+- **Trust**: my approval of what a thing can reach or run
 - **Setup**: what only I can do before the app can do its job: choose a backend, sign in, grant a permission, trust something new
 
 ## When things run
@@ -25,17 +25,16 @@ The words the spec and the app use, and what each means here.
 - **Rate**: how many runs a hook may start in an hour
 - **Missed**: due, and not run
 - **Replace the last, or stand alone**: whether only an automation's latest run counts, or each one does
-- **Gap**: for an automation whose runs stand alone, an occurrence no run succeeded at and I haven't dismissed. The **catch-up window** is how far back one counts
+- **Gap**: for an automation whose runs stand alone, an occurrence no run succeeded at and I haven't dismissed
 - **Catch-up**: running gaps, oldest first, each as of its own time
 - **Backfill**: giving a routine occurrences it never had, as gaps to catch up
-- **Dismiss**: count a gap as done without running it, or a failure as seen
+- **Dismiss**: count a gap as done without running it, or a stream's failure as seen
 - **Dry run**: a run whose writes are held back
 - **Ping**: a request a job of mine makes to a hook's own URL, to say that it ran or failed
 
 ## How things are
-- **Problem**: one thing wrong now, on the thing that's broken, with its fix
-- **Verdict**: what a thing judges of itself: its own problems
-- **Status**: a thing's verdict and the statuses of what's below it. The app's is the whole tree
+- **Problem**: one thing wrong now, with its fix
+- **Status**: how a thing is, everything it needs included
 - **Red, yellow, green, grey**: `error`, `attention`, `ok` and `none` in the CLI's output
 - **Waiting**: a notification that asked to be acknowledged, until I do
 - **Held closed**: an app kept shut while a program that needs it shut runs
@@ -46,14 +45,14 @@ The words the spec and the app use, and what each means here.
 - **Frontend**: what shows the core to me over its CLI: the menu bar app, the tray and its window, and Claude
 - **Remote**: another core mine connects to over SSH
 - **Serve protocol**: how one core, or the relay, talks to another: what `autono serve` speaks
-- **Relay**: an app of its own that shows my cores on my phone, and only reads
+- **Relay**: an app of its own that shows my cores on my phone
 
 ## How the app is built
-- **Node**: a thing in the app's graph: an automation, a stream, a plugin, a sign-in, a permission, a remote, or a part of the app that can fail. What it depends on is **below** it
-- **Hook**, inside the app: only what runs, a **trigger** and an **action**. An automation of either kind owns one, and so does each of the app's own components
-- **Installation**: how a thing got here: its file, and whether I trust it
-- **State**: how things are now. A **fact** is in memory, a **log** is in an **archive** on disk, and a **file** is what I wrote
-- **The loop**: the one place that changes state
-- **Component**: a part of the app that does its own work, of one of four kinds. A **sensor** reads the outside and writes state; a **controller** reads state and writes state; an **actuator** changes the outside to match state; a **reporter** reads the status and tells me
-- **Edge**: the layer that holds the words people see and the views frontends show
-- **Migration**: converting, once, what an earlier version left
+The decisions define these, each where it says why:
+- **Node**, **below**: [[Spec/Technical Decisions#Decision: the app is its graph|the app is its graph]]
+- **Hook** (inside the app), **installation**: [[Spec/Technical Decisions#Decision: a node, a hook and an installation are three things|three things]]
+- **State**, and a **fact**, a **log** or a **file**: [[Spec/Technical Decisions#Decision: state is a fact, a log or a file|where state lives]]
+- **The loop**: [[Spec/Technical Decisions#Decision: only the loop writes|only the loop writes]]
+- **Sensor**, **controller**, **actuator**, **reporter**: [[Spec/Technical Decisions#Decision: four kinds of component do the app's own work|four kinds of component]]
+- **Verdict**: [[Spec/Technical Decisions#Decision: a node's verdict is about itself, its status includes what's below|verdict and status]]
+- **The edge**: [[Spec/Technical Decisions#Decision: the edge is views only|the edge is views only]]

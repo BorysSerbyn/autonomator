@@ -3,7 +3,7 @@ Back to [[Home]]. See also: [[Spec/Requirements/Technical/Distribution|Technical
 # Developing
 
 ## Everyday
-The same commands work on macOS and on Linux; what differs between them is in `scripts/host/` (see [[Spec/Requirements/Technical/Distribution#Building from a checkout|Building from a checkout]]).
+The same commands work on macOS and on Linux; what differs between them is in `scripts/host/` (see [[Spec/Requirements/Technical/Distribution#Repository|Technical: Distribution]]).
 
 ```sh
 make deps      # dev tools: the Brewfile on macOS; on Linux Go, shellcheck and the windows app's C libraries (dnf or apt, with sudo), and golangci-lint

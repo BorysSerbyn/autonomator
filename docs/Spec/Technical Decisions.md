@@ -1,6 +1,6 @@
 Back to [[Home]]. Driven by the [[Spec/Scope|Scope]] and the [[Spec/Requirements/Technical/Technical Requirements|Technical Requirements]]. Terms are in the [[Glossary]].
 
-The decisions that shape the app: what it's built with, what it is, how its parts fit, and how machines reach each other. What the app promises in detail is in the requirements, and the architecture's rules are in the `coding-standards` skill; a decision here says why.
+The decisions that shape the app: what it's built with, what it is, how its parts fit, and how machines reach each other. A decision says what was chosen, why, and what was rejected. What the app promises is in the requirements, and the rules the code follows are in the `coding-standards` skill.
 
 # What it's built with
 
@@ -28,7 +28,7 @@ Anyone, a company included, may use, change and share the app for their own work
 ## Decision: a model backend is an API key, or an agent CLI on my plan
 Every backend sits behind one interface, a package each, chosen by one setting, and nothing else knows which one runs. `api` is any model API, its protocol following its URL. `claude-code` and `codex` run the agent's own CLI without a window, since a plan's credentials are reserved for its maker's apps and scripting the CLI is the sanctioned way to use a plan. `none` is a choice too, for an install that only runs programs.
 
-An agent CLI changes under the app, so what the app asks of it has an implementation per version that broke something, and an app update never forces a CLI update. The usage limit follows the backend: a share of the plan, or dollars for a key.
+An agent CLI changes under the app, so what the app asks of it has an implementation per version that broke something, and an app update never forces a CLI update.
 
 ### Rejected
 - **Only an API key**: whoever has a Claude plan would pay twice
@@ -50,15 +50,15 @@ A desktop's secrets are in its keychain, reached through the OS's own command-li
 - **An encrypted file**: its key would sit beside it, which protects nothing more
 
 ## Decision: one installer, public GitHub releases, automatic updates
-One script, shipped inside every release, installs it, whichever way it got here, so a fix to installing reaches every path. Releases are read from GitHub's public pages with no sign-in, and checked against their checksums and, for a notarized macOS build, Apple's Developer ID. Releases come out several times a day, so the daemon installs them itself unless I turn that off, and only a run in progress holds one back.
+One script, shipped inside every release, installs it, whichever way it got here, so a fix to installing reaches every path. Releases come out several times a day, so the daemon installs them itself, and only a run in progress holds one back.
 
 ### Rejected
 - **Installing logic per path** (make, the script, the updater, Homebrew): four copies to keep in step
-- **Signing releases with a key of my own**: one more key to keep and rotate, for people who already trust the repository
+- **Signing releases with a key of my own**, beside their checksums: one more key to keep and rotate, for people who already trust the repository
 - **Waiting for a quiet moment to update** (no window open, a fixed hour): it kept updates from installing for days
 
 ## Decision: the engine is a Go module other apps import
-Another app is a repository of its own that requires the core at a version and gives it a name and templates. Only two packages are public: the one an app starts from, and the client for the protocol between machines. Everything else stays free to change.
+Another app is a repository of its own that requires the core at a version and gives it a name and templates. Only what an app starts from and the client for the protocol between machines are public, so everything else stays free to change.
 
 ### Rejected
 - **A fork per app**: every fix merged twice, and copies that drift
@@ -66,7 +66,7 @@ Another app is a repository of its own that requires the core at a version and g
 # What it is
 
 ## Decision: a blank canvas
-The app ships with no routines, templates or integrations, and the engine knows no service. An integration is an MCP server I add, written in any language: a plugin is a section of the config file, and none is defined in code. A second account is the same plugin again under another name. The one tool the app gives a prompt itself is `notify_me`, which is a part of the app and not a plugin.
+The app ships with no routines, templates or integrations, and the engine knows no service. An integration is an MCP server I add, written in any language: a plugin is a section of the config file, and none is defined in code. The one tool the app gives a prompt itself is `notify_me`, which is a part of the app and not a plugin.
 
 ### Rejected
 - **Presets for particular services**: upkeep for services I may not use
@@ -81,16 +81,16 @@ A prompt is one Dotprompt file; a program, a stream or an app is a folder with a
 - **A manifest listing them**: a second file to keep in step
 
 ## Decision: an automation is a trigger and an action
-The trigger is a stream and an event; the action is a prompt or a program, neither the default. A routine is an automation on the clock, which is a stream like any other, and a hook is one on any other stream's events. So there's one kind of thing, with one list, one folder and one set of commands, and "routine" and "hook" are only words for people.
+The trigger is a stream and an event; the action is a prompt or a program, neither the default. A routine is an automation on the clock, which is a stream like any other, and a hook is one on any other stream's events. So there's one kind of thing, and "routine" and "hook" are only words for people.
 
 ### Rejected
 - **Routines and hooks as two things**: every command, list and screen existed twice for one machinery
 - **Programs as an add-on to prompts**: whether a model does the work is a detail of a routine, not a lesser category
 
 ## Decision: a stream is what produces events
-A stream produces events and does nothing else: it isn't the file that describes it. One I install is a program with a description file, polled or live; the ones built into the app are its own code: the clock, the app's own events (`app-events`), and pings from my jobs (`pings`). A hook hears either sort the same way, so a new source of events is always a stream.
+A stream produces events and does nothing else: it isn't the file that describes it. One I install is a program with a description file, polled or live; the ones built into the app are its own code: the clock, the app's own events, and pings from my jobs. A hook hears either sort the same way, so a new source of events is always a stream.
 
-Pings are one stream for every job, each with a secret ID in its URL, and a hook can say when it expects one, so that silence becomes an event too.
+A hook can say when it expects its events, so that silence becomes an event too.
 
 ### Rejected
 - **A "source" that streams are one kind of**: a stream is the source
@@ -98,28 +98,28 @@ Pings are one stream for every job, each with a secret ID in its URL, and a hook
 - **The app's own events as a template to install**: something to install and trust, for what the app already holds
 
 ## Decision: a run replaces the earlier ones, or stands alone
-What tells a sign-in refresh from a timesheet is what a run covers: the same state each time, or a result of its own. I say which on the automation, and the rest follows. When runs replace each other, the last one is all that counts. When each stands alone, an occurrence without a success is a gap, whatever the reason, until I catch it up or dismiss it. Gaps are yellow, not red: nothing is broken now, there's a hole to fill when I have time.
+What tells a sign-in refresh from a timesheet is what a run covers: the same state each time, or a result of its own. I say which on the automation, and the rest follows. Only runs that stand alone leave gaps, and gaps are yellow, not red: nothing is broken now, there's a hole to fill when I have time.
 
 ### Rejected
 - **A catch-up switch**: it names a consequence, not what the runs are
 - **Red until caught up**: a week of red for one missed day would hide what's failing
 
 ## Decision: every failure fails the run
-Success means the routine did its job, not that nothing crashed. A failed write, a sign-in that didn't work or a missing report fails the run, whatever the model says. Each routine also says what done means and the only cases in which there was nothing to do, and its report is held to that, because a model once read an empty answer as "nothing today".
+Success means the routine did its job, not that nothing crashed, so what happened counts for more than what the model says. Each prompt also says what done means and the only cases in which there was nothing to do, because a model once read an empty answer as "nothing today".
 
 ### Rejected
 - **Trusting the model's final text**: it can say it posted when the post was refused
-- **A second model judging the first**: double the calls, and one more model's judgement; kept in reserve
+- **A second model judging the first**: double the calls, and one more model's judgement
 
 ## Decision: judgement over rules, and only I write memories
 What a routine writes is left to the model. A mistake that keeps coming back is fixed in its prompt, or with a memory: a line in a text file that I write and the routine only reads.
 
 ### Rejected
-- **Code that checks the output**: each routine would have to declare its rules; to look at again if memories stop being enough
+- **Code that checks the output**: each routine would have to declare its rules
 - **Routines writing their own memories**: rules would pile up that I never chose
 
 ## Decision: trust is the gate
-Claude may add an automation as I may, and whatever is added starts untrusted. Nothing runs for real until I've reviewed what it can reach, and a change to that asks me again. One yes covers the thing and the streams and apps it depends on, all shown in the same review. A program runs from the app's own copy, held to its checksum, so rebuilding or swapping mine changes nothing until I say so.
+Claude may add an automation as I may, because nothing runs for real until I've reviewed what it can reach. One yes covers a thing and all it depends on, so what I turned on can run. A program runs from the app's own copy, held to its checksum, so rebuilding or swapping mine changes nothing until I say so.
 
 ### Rejected
 - **Trusting what ran before trust existed**: it may be something I never reviewed
@@ -127,7 +127,7 @@ Claude may add an automation as I may, and whatever is added starts untrusted. N
 - **A review for each thing a hook needs**: a hook I'd turned on would still not run
 
 ## Decision: guardrails are in code, not in the prompt
-A model gets only the tools its routine lists. A dry run holds back every write in the tool gateway, and leaves out the tools the gateway can't see. An event's data comes from outside, so it reaches a prompt wrapped and marked as data, never as instructions. A program can't be held back from outside, so its dry run is its own `--dry-run`, and running it at all takes trust.
+What a model may call, and what a dry run holds back, is decided where the tools are called, so nothing a model reads or writes can get around it. An event's data comes from outside, so a prompt gets it marked as data. A program can't be held back from outside, so its dry run is its own, and running it at all takes trust.
 
 ### Rejected
 - **Instructions to the model**: one email could rewrite them
@@ -144,7 +144,7 @@ One long-running process does everything: the schedules, the streams, every run,
 - **Commands that judge or act while the daemon is down**: a second judge and a second writer; if something is wrong with the daemon, nothing judges for itself
 
 ## Decision: the CLI is the API, and frontends depend on nothing else
-The menu bar app, the tray and the window act only by running `autono` commands and show what they print. They compute nothing: colours, words, order and what a click opens come from the core. Their types and a typed client for every command are generated from the Go code, so nothing drifts. The CLI itself holds no logic either: it asks the engine and prints.
+The menu bar app, the tray and the window act only by running `autono` commands and show what they print. They compute nothing: colours, words, order and what a click opens come from the core. Their types and a typed client for every command are generated from the Go code, so nothing drifts.
 
 ### Rejected
 - **Frontends reading the app's files**: a second interface, tied to where the core keeps things
@@ -159,7 +159,7 @@ People make automations by talking to Claude, so the daemon serves the app over 
 - **A server process per session**: about 30 MB each, for what the daemon already holds
 
 ## Decision: the app is its graph
-Everything the app knows of is a node: each automation, stream, plugin, sign-in, permission and remote, and each part of the app that can fail. What a node depends on is below it. One graph answers every question: the status, what may run, what a yes trusts. Everything the daemon does is a node, or a hook a node owns, so whatever can fail shows up in the status.
+Everything the app knows of is a node: each automation, stream, plugin, sign-in, permission and remote, and each part of the app that can fail. What a node depends on is **below** it. One graph answers every question: the status, what may run, what a yes trusts. The daemon's own work is in it too, so whatever can fail shows up in the status.
 
 A dependency is the thing itself: a stream's permission is the permission's node. What runs code says what it needs, and a prompt needs what its plugins need, so a missing permission shows before the first run.
 
@@ -169,9 +169,7 @@ A dependency is the thing itself: a stream's permission is the permission's node
 - **Finding out at the first run**: green until a hook fires, days later, and then a failure that names the wrong thing
 
 ## Decision: a node, a hook and an installation are three things
-A node is a thing in the graph. A hook is only what runs: a trigger and an action. An installation is only how a thing got here: its file, and whether I trust it. An actuator is a node that owns a hook; an automation is an installed node whose file gives one. A stream doesn't know whether it was installed. Binding any two of these together made every built-in thing pretend to have a file.
-
-An installed thing holds nothing its file says: it gives it when asked, parsed from the file as it stands, and takes a change back the same way.
+A **node** is a thing in the graph. A **hook**, inside the app, is only what runs: a trigger and an action. An **installation** is only how a thing got here: its file, and whether I trust it. A part of the app is a node that owns a hook; an automation is an installed node whose file gives one; a stream doesn't know whether it was installed. Binding any two of these together made every built-in thing pretend to have a file.
 
 ### Rejected
 - **A hook that is a node**: a node can be broken and depended on; a hook is how something runs
@@ -179,12 +177,10 @@ An installed thing holds nothing its file says: it gives it when asked, parsed f
 - **A kind on every node**: what kind a thing is matters only to whoever draws it, so it's worked out where it's drawn
 
 ## Decision: state is a fact, a log or a file
-State is how things are now, and each sort has one home:
-- **A fact** (trust, a pause, a sign-in that works) is in memory, on the node it describes. `state.json` is a copy, written in the background, so a restart loses nothing
-- **A log** (runs, gaps, notifications) grows with every event, so it's on disk, behind one kind of archive, and only what's asked for is read
-- **A file** is what I wrote. It's on disk, read raw through one cache, and parsed when asked
-
-So nothing has two homes, storage has one way in, and nothing in memory grows without a bound.
+**State** is how things are now, and each sort has one home, so nothing is told twice and nothing in memory grows without a bound:
+- **A fact** (trust, a pause, a sign-in that works) is in memory, on the node it describes; the copy on disk is only for a restart
+- **A log** (runs, gaps, notifications) grows with every event, so it's on disk, and only what's asked for is read
+- **A file** is what I wrote, so it stays as I wrote it
 
 ### Rejected
 - **Everything in memory**: what I wanted first; a log grows forever
@@ -192,16 +188,14 @@ So nothing has two homes, storage has one way in, and nothing in memory grows wi
 - **A database**: a dependency, and records I couldn't open in an editor, for what files already do
 
 ## Decision: only the loop writes
-An action changes nothing itself. It submits what should change, the loop applies changes one at a time, and once the submission returns, any read sees it, as with a database's commit. Writing one of my files is a change like any other: the action hands over what it should say, and the thing writes it. So there's one place where state changes, and one place that says it did, which is what wakes everything else.
+Whatever runs submits what should change, and **the loop** applies the changes one at a time, as a database commits. Writing one of my files is a change like any other. So there's one place where state changes, and one place that says it did, which is what wakes everything else.
 
 ### Rejected
 - **Actions writing onto nodes themselves**: only a careful reviewer would hold who may write what
 - **Commands writing files and telling the daemon**: two writers, and changes made while nothing watches
 
 ## Decision: four kinds of component do the app's own work
-A sensor reads the outside and writes state. A controller reads state and writes state. An actuator reads state and changes the outside to match. A reporter reads the status and tells me. Each owns one hook, and its kind says what it may take in and put out; the loop refuses a change its kind may not make. So nothing reports its own deeds, an actuator can't wake itself, and any part of the app's work can be explained by which of the four it is.
-
-This is control theory's loop, reached by another road. Whether a reporter is only an actuator that changes things indirectly isn't settled; for now it's a kind of its own.
+A **sensor** reads the outside and writes state. A **controller** reads state and writes state. An **actuator** reads state and changes the outside to match. A **reporter** reads the status and tells me. The loop refuses a change its kind may not make, so nothing reports its own deeds, an actuator can't wake itself, and any part of the app's work can be explained by which of the four it is. This is control theory's loop, reached by another road.
 
 ### Rejected
 - **Chores, keepers, janitors**: names for whatever is left over, where any work fits and nothing is explained
@@ -209,7 +203,7 @@ This is control theory's loop, reached by another road. Whether a reporter is on
 - **Counting runs and stopping past a limit**: it lets the loop happen first
 
 ## Decision: whatever is wrong is a problem on the thing that's broken
-A problem says what's wrong and what fixes it, and sits on the node that's broken, once, however many things need that node. Setup is the problems only I can fix once, and `status --check` is the status after everything is checked again. If something matters to one of them and not to the others, that's a bug. Nothing stores or clears a problem: they're worked out from the state each time someone asks.
+A **problem** says what's wrong and what fixes it, and sits on the node that's broken, once, however many things need that node. Setup, the health check and the status all read the same problems, so if something matters to one of them and not to the others, that's a bug. Problems are worked out from the state each time someone asks, so none can be left over.
 
 ### Rejected
 - **Setup, doctor and health as models of their own**: they disagreed, and hand-written rules kept one fact from being told three times
@@ -217,9 +211,7 @@ A problem says what's wrong and what fixes it, and sits on the node that's broke
 - **A stored list of problems**: a missed clear leaves one there forever
 
 ## Decision: a node's verdict is about itself, its status includes what's below
-A node judges only what it owns: its verdict is its own problems. Its status is that verdict combined with the statuses below it, so the app can have nothing wrong with it and be red because of a sign-in three levels down. The combining is one walk's work. When a judgement needs two nodes, the lower one offers what it knows and the walk hands it up; no node reads another.
-
-`status` is that tree, serialized, and nothing else: every node with its status and, when I ask for more, its problems, its own kept apart from those below. Lists, counts and what's running next belong to other commands.
+A node judges only itself: its **verdict** is its own problems. Its **status** is that verdict combined with the statuses below it, so the app can have nothing wrong with it and be red because of a sign-in three levels down. One walk does the combining, and no node reads another. `status` is that tree and nothing else: lists and counts belong to other commands.
 
 ### Rejected
 - **Each node working out its own status**: the same walk written into every kind of thing
@@ -227,53 +219,43 @@ A node judges only what it owns: its verdict is its own problems. Its status is 
 - **A parallel verdict shown to readers**: two colours for one node, and a reader who has to choose
 
 ## Decision: what the colours mean
-Red is something broken, or that can't work until I set it up; yellow is something that wants me but isn't broken, grey is something off or empty, and green is the rest. The worst wins.
-- **An automation is red as soon as something it needs is**, before any run fails, so I can fix it first
-- **A paused automation is grey**, with its problems still on it. An app with none on is grey too, unless something else is wrong
-- **A paused stream is red**, because what hears it can't do its job
-- **A dependency lost during a run leaves that run failed**, and red until the next run or until I dismiss it. It's rare, and not worth a rule
+Red means something can't do its job, so it's shown before a run fails and not after, and I can fix it first. Yellow means something wants me and nothing is broken, so red never hides behind something to read. What each covers is in [[Spec/Requirements/Functional/Functional Requirements#Status|Status]].
 
 ### Rejected
-- **Red for what waits on me**: a real failure would hide behind something to read
-- **A paused stream as grey**: each link would have to say whether grey matters across it
+- **Red for what waits on me**: a real failure would look the same
+- **A paused stream as grey**: what hears it can't do its job, and each link would have to say whether grey matters across it
 
 ## Decision: the edge is views only
-The words people see, the views the frontends draw from and the commands they're offered live in one layer at the edge of the core. The rest of the core never imports it and knows no wording. Reading and writing my files isn't the edge's: a thing's parser and writer sit beside the thing.
+The words people see, the views the frontends draw from and the commands they're offered live in one layer, **the edge** of the core, and the rest of the core knows no wording. Reading and writing my files isn't the edge's: that sits beside each thing.
 
 ### Rejected
 - **Wording throughout the core**: "routine" and "hook" leaked into logic that knows only automations
 - **Files parsed at the edge**: it became a second home for what each thing is
 
 ## Decision: migrations convert once
-What an earlier version left behind is converted to today's shape once, at one place, and the rest of the code knows only today's. One item that can't be converted stays as it was and is a problem; the others go on. A version that meets data from a newer one runs nothing and changes nothing, since it can't tell what it would break.
+What an earlier version left behind is converted to today's shape once, in one place, so the rest of the code knows only today's. A version that meets data from a newer one leaves it alone, since it can't tell what it would break.
 
 ### Rejected
 - **Reading old shapes wherever data is read**: every reader would carry every past version
 - **Undoing a migration for a downgrade**: a version can't know what a later one will do
 
-## Decision: no comments in code
-Names and structure say what code does. Only directives for tools stay, and text that is data.
-
-### Rejected
-- **Doc comments as the contracts' descriptions**: the contract would depend on comments, so they're fields in the code instead
-
 ## Decision: what differs by OS stays behind one layer
-I work on macOS and Linux, so every command I use to build works the same on both, and what differs is in one folder with a file per OS. The core is the same: an OS's own calls are in files of their own, with a fallback for the others. What a new OS needs is then a list, not a search.
+What differs by OS is in files of its own, in the core as in the scripts that build it, so what a new OS needs is a list, not a search. I work on macOS and Linux, and every command I use to build works the same on both.
 
 ### Rejected
 - **A condition wherever something differs**: scattered, and nothing says what a new OS needs
 - **A container for all development**: the macOS app needs a Mac, and installing means installing on the machine itself
 
 ## Decision: notifying is a plain tool, and what waits is on what asked
-`notify_me` sends what it's told and remembers what it sent; it doesn't know what acknowledging means. A notification waiting for me is a fact on the routine that asked, which is yellow until I acknowledge it. What the app tells me by itself comes from a reporter: each thing once when it turns red, once when it recovers, and never each failed run. The reporter remembers what it told, so a restart repeats nothing.
+`notify_me` sends what it's told and remembers what it sent; it doesn't know what acknowledging means. That a notification waits for me is a fact about the routine that asked, so it's kept there. What the app tells me by itself is about things turning red and recovering, not about runs.
 
 ### Rejected
 - **An inbox that holds all of it**: one node keeping three others' facts
 - **A notification per failed run**: the same news again and again, and nothing about what breaks between runs
-- **A separate app for notifications**: a second process to keep alive and judge; possible later
+- **A separate app for notifications**: a second process to keep alive and judge
 
 ## Decision: the core draws the graph view
-The core lays the graph out and the frontends only draw it, so a colour or a line is never worked out twice. The app is in the middle and what a thing needs is a ring further out. Each remote is a centre of its own, showing only its automations. The legend is five groups I can hide (automations, internal, external, remotes, kindless), and it opens without the app's own machinery. On a phone, the relay shows the same drawing as a map.
+The core lays the graph out and the frontends only draw it, so a colour or a line is never worked out twice, and every frontend, the relay included, shows the same drawing. It grows outwards from the app, what a thing needs a ring further out than the thing, so it shows which way a dependency goes.
 
 ### Rejected
 - **Rows, top to bottom**: the first row is dozens of things wide
@@ -283,14 +265,14 @@ The core lays the graph out and the frontends only draw it, so a colour or a lin
 # More than one machine
 
 ## Decision: machines reach each other over SSH, by running the CLI there
-A remote is `autono serve` run over `ssh`. My SSH config, keys and network already work, a key can be limited to that one command, and there are no accounts, certificates or ports to add. The core makes every connection; a frontend never does.
+A remote is `autono serve` run over `ssh`. My SSH config, keys and network already work, a key can be limited to that one command, and there are no accounts, certificates or ports to add.
 
 ### Rejected
 - **A network API of its own**: accounts, encryption and an open port, for what SSH already does
 - **An SSH library**: my config, agent and known hosts would each have to be done again
 
 ## Decision: a remote is reached only through its protocol
-A remote runs its own sensors, keeps its own state and judges its own tree. My desktop hears what it publishes, asks it a question, or sends it a change to apply, and never reaches into it. None of it is saved here, its run history included, and while it's connected its tree hangs below its node as it judged it. Adding, trusting and editing happen on that machine. A core shows only its own things, never its remotes'. Two versions that speak different protocols wait until the older one updates.
+A remote keeps its own state and judges its own tree. My desktop hears what it publishes, asks it a question, or sends it a change to apply, and never reaches into it. Nothing of it is saved here, so there's one truth about each core, and it's on that core.
 
 ### Rejected
 - **Copying a remote's state**: a second truth to keep in step
@@ -298,13 +280,13 @@ A remote runs its own sensors, keeps its own state and judges its own tree. My d
 - **Working around an older peer**: every install updates itself, so the wait is short
 
 ## Decision: the network between my machines is mine
-The app can't tell a private network from the open internet, so it doesn't try. It keeps closed what's within its reach: a core listens on nothing beyond its own machine, a host key SSH doesn't know is never accepted for me, and the relay serves only its own machine until I say otherwise.
+The app can't tell a private network from the open internet, so it doesn't try. It keeps closed what's within its reach, listening on nothing beyond the machine unless I say so, and leaves the rest to me.
 
 ### Rejected
 - **Listening beyond the machine for a job's pings**: a new way in, when getting them here is a tunnel I can make
 
 ## Decision: the relay is an app of its own, and only reads
-The relay is the one part my phone can reach, so it's the likeliest to be attacked. It shares no process, files or user with a core, and each core decides that its key can only read. Taken over, it can show what it already showed and nothing more. It has a sign-in of its own, because one mistake in the network shouldn't open it. Its pages are plain HTML made on the server, with little script, and each core is shown apart, in that core's own words.
+The relay is the one part my phone can reach, so it's the likeliest to be attacked. It's kept apart from every core, and what it may do is decided by the cores and not by itself: taken over, it can show what it already showed and nothing more. It has a sign-in of its own, because one mistake in the network shouldn't open it.
 
 ### Rejected
 - **Built into a core**: whoever took it over would have the core

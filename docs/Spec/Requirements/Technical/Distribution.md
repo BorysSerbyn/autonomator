@@ -17,7 +17,7 @@ macOS ties permissions and secrets to these, so changing one loses them.
 |---|---|
 | Bundle ID, signing identifier and secrets service | `<prefix>.autono` (`dev` unless `BUNDLE_PREFIX` says) |
 | Login items | macOS `<prefix>.autono.ui` and `<prefix>.autono.daemon`; Linux `autono-tray.desktop` and `autono-daemon.service`; Windows `autono-tray` and `autono-daemon` |
-| Development signing identity | `Autonomator Dev`, the same for every build |
+| Development signing identity | `Autonomator Dev`, so permissions survive a rebuild |
 
 - **The app's names are in the binary, `install.sh` and the Makefile**, and a test fails when they differ
 
@@ -46,8 +46,8 @@ macOS ties permissions and secrets to these, so changing one loses them.
 - **`install.sh` and `install.ps1`** find the latest release, verify it and run its installer. They can be piped from the web, and install a given version (`--version`) or a local artifact (`--from`)
 - **Where it goes**: `~/Applications/Autonomator.app`, `~/.local/lib/autonomator`, or `%LOCALAPPDATA%\Programs\autonomator`, with `autono` linked into `~/.local/bin`, or on my `PATH` on Windows. No root or admin rights
 - **A failed copy changes nothing**: the new app is copied beside the old one, then swapped
-- **Login items**: LaunchAgents on macOS; a systemd user unit and an XDG autostart entry on Linux; Run values on Windows. Reinstalling keeps whether they start at login
-- **A server** gets the CLI and the daemon's unit alone, and the installer gives the command for lingering while it's off
+- **Login items**: LaunchAgents on macOS; a systemd user unit and an XDG autostart entry on Linux; Run values on Windows
+- **A server** gets the CLI and the daemon's unit alone. It runs without a session only once lingering is on, which is mine to turn on; the installer gives the command
 - **`--files-only`** writes the files and touches no service or secret
 - **Uninstalling** removes the app, its link and its login items; `--purge` also the data folder, the logs and the secrets, saying so when a locked keyring keeps some
 - **Asks only at a terminal**: with `--yes`, or none to ask in, it chooses nothing and says to run `setup`
@@ -55,14 +55,13 @@ macOS ties permissions and secrets to these, so changing one loses them.
 
 ## Building from a checkout
 - **`make deps`, then `make install`** builds this machine's app and installs it with the same installer
-- **Permissions and Keychain access survive a rebuild**, since the signing identity, bundle ID and path stay the same
 - **The app declares every permission** a plugin, a program or a stream might ask for, and asks only when one does
 
 ## Updating
 - **Public releases are read from GitHub's web pages**, never with a token. A renamed repository's redirect is followed
 - **Private ones are read signed in to GitHub**: with `GH_TOKEN` or `GITHUB_TOKEN`, else with an account of the GitHub CLI that can read them. Tokens are never printed
-- **Verified before anything of it runs**: its checksum, and on macOS its signature, the team that signed it when the app names one, and Apple's notarization. A mismatch installs nothing
+- **Verified before anything of it runs**: its checksum, and on macOS its signature, the team that signed it when the app names one, and Apple's notarization.
 - **Only a newer version**, and never two installs at once
-- **When no release has a download for this machine**, `update` builds the checkout's newest tag, in a worktree of its own. By itself the app never does
+- **When no release has a download for this machine**, `update` builds the checkout's newest tag, in a worktree of its own.
 - **`update progress`** says what it's doing, and answers while the daemon restarts
 - **Installs made by a Homebrew formula** are updated and removed with brew
