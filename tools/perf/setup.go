@@ -26,15 +26,10 @@ var loadRunsMissed = figure{"load runs missed", fmt.Sprintf("of %d", loadRuns), 
 }}
 
 func (d *daemon) setUp() error {
-	for _, dir := range []string{"cfg", "src", "tmp"} {
-		if err := os.MkdirAll(d.path(dir), 0o755); err != nil {
-			return err
-		}
-	}
-	if err := d.writeConfig(); err != nil {
+	if err := d.addRemote(); err != nil {
 		return err
 	}
-	if err := d.start(); err != nil {
+	if err := d.startWith(d.configured()); err != nil {
 		return err
 	}
 	for _, step := range [](func() error){d.addApps, d.addStreams, d.addPrompts, d.addPrograms} {
@@ -45,14 +40,36 @@ func (d *daemon) setUp() error {
 	return nil
 }
 
-func (d *daemon) writeConfig() error {
+func (d *daemon) startWith(config string) error {
+	for _, dir := range []string{"cfg", "src", "tmp"} {
+		if err := os.MkdirAll(d.path(dir), 0o755); err != nil {
+			return err
+		}
+	}
+	if err := os.WriteFile(d.config(), []byte(config), 0o644); err != nil {
+		return err
+	}
+	return d.start()
+}
+
+func (d *daemon) addRemote() error {
+	there := &daemon{build: d.build + " remote", binary: d.binary, home: d.path("there")}
+	if err := there.startWith(settings); err != nil {
+		return err
+	}
+	return script(d.path("bin", "ssh"), fmt.Sprintf("while [ \"$1\" != -- ]; do shift; done\nshift 3\nexec env HOME=%s %s --config %s \"$@\"", there.home, there.binary, there.config()))
+}
+
+const settings = "settings:\n  update.auto: false\n  mcp.connect: false\n" +
+	"  llm.backend: api\n  llm.api.url: http://127.0.0.1:9/v1\n  llm.api.model: unused\n"
+
+func (d *daemon) configured() string {
 	var c strings.Builder
-	c.WriteString("settings:\n  update.auto: false\n  mcp.connect: false\n")
-	c.WriteString("  llm.backend: api\n  llm.api.url: http://127.0.0.1:9/v1\n  llm.api.model: unused\nmcpServers:\n")
+	c.WriteString(settings + "remotes:\n  there: {destination: there, command: autono}\nmcpServers:\n")
 	for _, server := range []string{"notes", "files", "tasks"} {
 		fmt.Fprintf(&c, "  %s:\n    command: %s\n    args: [--config, %s, mcp, serve, --read-only]\n", server, d.binary, d.config())
 	}
-	return os.WriteFile(d.config(), []byte(c.String()), 0o644)
+	return c.String()
 }
 
 func script(path, body string) error {
