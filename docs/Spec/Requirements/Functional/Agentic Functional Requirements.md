@@ -24,7 +24,7 @@ What LLM clients can do through the app, and how the agent behaves inside a run.
 - **It reports its outcome**: done, nothing to do, or failed, and why, held to its file's outcome contract. Anything else is a failure, a tool result that looks wrong, stale or incomplete included
 
 ## Memories
-- **Short, lasting rules I add** (e.g. "Don't count cancelled meetings"), for every prompt or for one
+- **Short, lasting rules I add** (e.g. "Don't count cancelled meetings"), each for one prompt
 - **Only mine**: the agent never writes them, and the backend's own memory is off. Claude adds one over MCP only with my approval
 - **Kept small**: past a limit I'm asked to compact them, and shown the result first
 - **Facts that must be applied exactly** belong in the prompt or its parameters

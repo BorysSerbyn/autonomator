@@ -112,7 +112,7 @@ Success means the routine did its job, not that nothing crashed, so what happene
 - **A second model judging the first**: double the calls, and one more model's judgement
 
 ## Decision: judgement over rules, and only I write memories
-What a routine writes is left to the model. A mistake that keeps coming back is fixed in its prompt, or with a memory: a line in a text file that I write and the routine only reads.
+What a routine writes is left to the model. A mistake that keeps coming back is fixed in its prompt, or with a memory: a line that I write and the routine only reads.
 
 ### Rejected
 - **Code that checks the output**: each routine would have to declare its rules
@@ -188,12 +188,13 @@ A **node** is a thing in the graph. A **hook**, inside the app, is only what run
 - **A database**: a dependency, and records I couldn't open in an editor, for what files already do
 
 ## Decision: my file is what I want, and a run is what's happening
-What I install is where the app has a wanted state and a current one. My file is what I want, and its thing's node says the same the moment the file changes. A run keeps the definition it started with, so an edit never reaches a run that's going, and the list says when a run is on the version before my edit. Trust is a comparison: what the file says now against what I approved. What the app knows about a thing (my trust, a pause, what it heard) is the thing's own state, kept apart from my file. The app's own state has no wanted side: it's saved only so a restart loses nothing.
+What I install is where the app has a wanted state and a current one. My file is what I want, and its thing's node says the same the moment the file changes. A run keeps the definition it started with, so an edit never reaches a run that's going, and the list says when a run is on the version before my edit. Trust is a comparison: what the file says now against what I approved. What the app knows about a thing (my trust, a pause, my settings for it, its memories, what it heard) is the thing's own state, kept apart from my file, in one place, and found by the thing's name alone. The app's own state has no wanted side: it's saved only so a restart loses nothing.
 
 ### Rejected
 - **Holding an edit back until the run ends**: a second place for the waiting edit, and a node that says what my file no longer does
 - **Comparing the file with the node when asked**: two ways to know what a thing is
 - **Trust as a flag an edit clears**: a missed edit leaves it set, and editing back to what I trusted wouldn't restore it
+- **An automation's settings in the config file, its memories in files of their own, each found by what triggers it**: one thing's state spread over places that are the app's, and left behind when its trigger changed
 
 ## Decision: only the loop writes
 Whatever runs submits what should change, and **the loop** applies the changes one at a time, as a database commits. Writing one of my files is a change like any other. So there's one place where state changes, and one place that says it did, which is what wakes everything else.
