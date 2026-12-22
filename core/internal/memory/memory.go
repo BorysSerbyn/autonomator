@@ -55,6 +55,21 @@ func (l List) put(at int, text string) (List, error) {
 
 func (l List) Without(i int) List { return slices.Delete(slices.Clone(l), i, i+1) }
 
+func (l List) Compacted(from, to []string) List {
+	var out List
+	for _, text := range to {
+		if !slices.Contains(from, text) || slices.Contains(l, text) {
+			out = append(out, text)
+		}
+	}
+	for _, text := range l {
+		if !slices.Contains(from, text) {
+			out = append(out, text)
+		}
+	}
+	return Cleaned(out)
+}
+
 func (l List) Size() int {
 	size := 0
 	for _, text := range l {

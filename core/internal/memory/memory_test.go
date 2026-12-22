@@ -27,6 +27,10 @@ func TestAListIsWhatIAskedToRemember(t *testing.T) {
 	if got := now.Render(); got != "Things I've asked you to remember:\n- Weeks start on Monday\n- Use the live API\n" {
 		t.Errorf("a run is given %q", got)
 	}
+	compacted := List{"kept", "outdated", "added since"}.Compacted([]string{"kept", "outdated", "removed since"}, []string{"kept", "removed since", "merged"})
+	if !slices.Equal(compacted, List{"kept", "merged", "added since"}) {
+		t.Errorf("compacted while it changed: %v", compacted)
+	}
 	if got := Cleaned([]string{"one", "one", "", " two "}); !slices.Equal(got, List{"one", "two"}) {
 		t.Errorf("cleaned: %v", got)
 	}

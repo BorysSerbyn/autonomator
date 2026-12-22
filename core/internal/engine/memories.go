@@ -127,24 +127,21 @@ func (c *memoryEdited) apply(g *graph) (effect, error) {
 	return g.remember(n, now)
 }
 
-type memoriesReplaced struct {
-	Hook          string
-	Before, After []string
+type memoriesCompacted struct {
+	Hook     string
+	From, To []string
 }
 
-func (a *App) ReplaceMemories(hook string, before, after []string) error {
-	return a.change(&memoriesReplaced{hook, before, after})
+func (a *App) SaveCompacted(hook string, from, to []string) error {
+	return a.change(&memoriesCompacted{hook, from, to})
 }
 
-func (c *memoriesReplaced) apply(g *graph) (effect, error) {
+func (c *memoriesCompacted) apply(g *graph) (effect, error) {
 	n, err := g.remembering(c.Hook)
 	if err != nil {
 		return effect{}, err
 	}
-	if !slices.Equal(n.remembered(), c.Before) {
-		return effect{}, fmt.Errorf("%s's memories changed meanwhile, so these aren't saved: try again", c.Hook)
-	}
-	return g.remember(n, memory.Cleaned(c.After))
+	return g.remember(n, n.remembered().Compacted(c.From, c.To))
 }
 
 type CompactOutput struct {

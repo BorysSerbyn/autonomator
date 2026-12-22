@@ -148,7 +148,7 @@ func newMemoryCompactCmd() *cobra.Command {
 					return errors.New("not saved")
 				}
 			}
-			if err := a.ReplaceMemories(hook, out.Before, out.After); err != nil {
+			if err := a.SaveCompacted(hook, out.Before, out.After); err != nil {
 				return err
 			}
 			out.Applied = true
