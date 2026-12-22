@@ -38,9 +38,9 @@ type Notifications struct {
 
 const notificationsPage = 50
 
-func NewNotifications(c cli.CLI, async Async, sections []contract.Section, show func(contract.ClickOutput)) *Notifications {
+func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *Notifications {
 	n := &Notifications{cli: c, async: async, now: time.Now, show: show, openURL: openURL,
-		words: wordsOf(sections, "notifications"), shown: notificationsPage, acknowledging: map[string]bool{}}
+		shown: notificationsPage, acknowledging: map[string]bool{}}
 	n.scroll = container.NewVScroll(container.NewVBox())
 	n.refresh()
 	return n
@@ -85,6 +85,11 @@ func (n *Notifications) Load() {
 }
 
 func (n *Notifications) Update(*contract.RunStatus) { n.Load() }
+
+func (n *Notifications) UpdateWords(sections []contract.Section) {
+	n.words = wordsOf(sections, "notifications")
+	n.refresh()
+}
 
 func (n *Notifications) choose(filter string) {
 	if n.filter == filter {
@@ -143,8 +148,7 @@ func (n *Notifications) refresh() {
 }
 
 func (n *Notifications) render() fyne.CanvasObject {
-	words := n.words
-	subtitle := words.Subtitle
+	subtitle := n.words.Subtitle
 	switch w := n.waiting; {
 	case w == 1:
 		subtitle = "1 needs acknowledgement. The dot stays yellow until you acknowledge it."
@@ -200,9 +204,8 @@ func (n *Notifications) pills() fyne.CanvasObject {
 }
 
 func (n *Notifications) empty() fyne.CanvasObject {
-	words := n.words
-	title, hint := words.EmptyTitle, words.Empty
-	for _, f := range words.Filters {
+	title, hint := n.words.EmptyTitle, n.words.Empty
+	for _, f := range n.words.Filters {
 		if f.Filter == n.filter {
 			title, hint = f.EmptyTitle, f.Empty
 		}

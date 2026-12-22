@@ -6,12 +6,6 @@ public enum NotificationFilter: String, CaseIterable, Hashable, Sendable {
     case run
 }
 
-extension [Components.Schemas.Section] {
-    public func named(_ name: Components.Schemas.Section.namePayload) -> Components.Schemas.Section? {
-        first { $0.name == name }
-    }
-}
-
 extension CoreNotification {
     public var textLines: Int { waiting ? 4 : 2 }
 }

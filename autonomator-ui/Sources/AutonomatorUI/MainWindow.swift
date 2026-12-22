@@ -15,12 +15,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     @Published private(set) var setupBadge: String?
     private var readingSetupBadge: Task<Void, Never>?
     private var rows: [HookView]?
-    private var words: [Components.Schemas.Section] = [] {
-        didSet {
-            automationsModel?.words = words
-            notificationsModel?.words = words.named(.notifications)
-        }
-    }
+    @Published private(set) var words: [Components.Schemas.Section] = []
+    private var readingWords = false
 
     private var automationsModel: RoutinesModel?
     private var notificationsModel: NotificationsModel?
@@ -41,9 +37,14 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     }
 
     private func readWords() {
+        guard words.isEmpty, !readingWords else { return }
+        readingWords = true
         Task {
-            guard case .success(let paths) = await cli.background({ $0.paths() }) else { return }
-            words = paths.sections
+            if case .success(let paths) = await cli.background({ $0.paths() }) {
+                words = paths.sections
+                notificationsModel?.words = words.named(.notifications)
+            }
+            readingWords = false
         }
     }
 
@@ -140,7 +141,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         switch destination {
         case .automations:
             guard automationsModel == nil else { return false }
-            let model = RoutinesModel(cli: cli, status: status, rows: rows, words: words)
+            let model = RoutinesModel(cli: cli, status: status, rows: rows)
             model.review = { [weak self] in self?.push($0, review: true) }
             automationsModel = model
         case .notifications:
@@ -222,7 +223,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     }
 
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
-        let changed = self.status?.reaching != status?.reaching
+        let changed = self.status?.reaching != status?.reaching || self.status == .missed && status != .missed
         self.status = status
         if changed && window != nil { readSetupBadge() }
         self.rows = rows
@@ -245,7 +246,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         self.window = window
         watchMouse()
         readSetupBadge()
-        if words.isEmpty { readWords() }
+        readWords()
     }
 
     private func watchMouse() {
@@ -323,7 +324,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     private func list(_ model: RoutinesModel) -> some View {
         RoutinesListView(
-            model: model, open: { [weak self] in self?.push($0) },
+            model: model, allWords: words, open: { [weak self] in self?.push($0) },
             openStream: { [weak self] in self?.push(.stream($0)) })
     }
 }

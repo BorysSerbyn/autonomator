@@ -30,7 +30,6 @@ type Hooks struct {
 	hooks         []contract.HookView
 	streams       []contract.StreamView
 	status        *contract.RunStatus
-	statusHeard   bool
 	streamsError  string
 	streamsLoaded bool
 	generation    int
@@ -38,9 +37,9 @@ type Hooks struct {
 	scroll *container.Scroll
 }
 
-func NewHooks(c cli.CLI, win fyne.Window, async Async, sections []contract.Section, openHook, review, openStream func(string)) *Hooks {
-	r := &Hooks{cli: c, win: win, async: async, words: wordsOf(sections, "automations"), streamWords: wordsOf(sections, "streams"),
-		openHook: openHook, review: review, openStream: openStream, now: time.Now, turning: map[string]*turnOn{}}
+func NewHooks(c cli.CLI, win fyne.Window, async Async, status *contract.RunStatus, openHook, review, openStream func(string)) *Hooks {
+	r := &Hooks{cli: c, win: win, async: async, status: status, openHook: openHook, review: review, openStream: openStream,
+		now: time.Now, turning: map[string]*turnOn{}}
 	r.scroll = container.NewVScroll(container.NewVBox())
 	r.refresh()
 	return r
@@ -48,7 +47,11 @@ func NewHooks(c cli.CLI, win fyne.Window, async Async, sections []contract.Secti
 
 func (r *Hooks) Content() fyne.CanvasObject { return r.scroll }
 
-func (r *Hooks) Load() { r.reload(nil) }
+func (r *Hooks) Load() {
+	if r.status != nil {
+		r.reload(nil)
+	}
+}
 
 func (r *Hooks) reload(then func()) {
 	r.generation++
@@ -78,12 +81,17 @@ func (r *Hooks) reload(then func()) {
 }
 
 func (r *Hooks) Update(s *contract.RunStatus) {
-	shown := !r.statusHeard || shownChanged(r.status, s, r.now())
-	r.status, r.statusHeard = s, true
+	shown := shownChanged(r.status, s, r.now())
+	r.status = s
 	if shown {
 		r.refresh()
 		r.Load()
 	}
+}
+
+func (r *Hooks) UpdateWords(sections []contract.Section) {
+	r.words, r.streamWords = wordsOf(sections, "automations"), wordsOf(sections, "streams")
+	r.refresh()
 }
 
 func (r *Hooks) UpdateRows(rows []contract.HookView) {
@@ -98,30 +106,28 @@ func (r *Hooks) refresh() {
 }
 
 func (r *Hooks) render() fyne.CanvasObject {
-	words := r.words
 	box := container.NewVBox(r.header())
-	if r.statusHeard && !tray.Responding(r.status, r.now()) {
-		box.Add(banner(words.StaleTitle, words.StaleText))
+	if r.status != nil && !tray.Responding(r.status, r.now()) {
+		box.Add(banner(r.words.StaleTitle, r.words.StaleText))
 	}
 	if r.hooks == nil {
 		box.Add(spinner())
 	} else {
-		for _, o := range grouped(r.hooks, func(rt contract.HookView) string { return rt.Remote }, r.status, words.Empty, r.row, listDivider) {
+		for _, o := range grouped(r.hooks, func(rt contract.HookView) string { return rt.Remote }, r.status, r.words.Empty, r.row, listDivider) {
 			box.Add(o)
 		}
 	}
-	streams := r.streamWords
-	box.Add(padded(8, 0, 0, 0, heading(streams.Title, false)))
+	box.Add(padded(8, 0, 0, 0, heading(r.streamWords.Title, false)))
 	switch {
 	case r.streamsError != "":
-		box.Add(banner(streams.ErrorTitle, r.streamsError))
+		box.Add(banner(r.streamWords.ErrorTitle, r.streamsError))
 	case r.streamsLoaded:
-		for _, o := range grouped(r.streams, func(w contract.StreamView) string { return w.Remote }, r.status, streams.Empty, r.streamRow, divider) {
+		for _, o := range grouped(r.streams, func(w contract.StreamView) string { return w.Remote }, r.status, r.streamWords.Empty, r.streamRow, divider) {
 			box.Add(o)
 		}
 	}
-	if words.Footer != "" {
-		box.Add(rich(words.Footer))
+	if r.words.Footer != "" {
+		box.Add(rich(r.words.Footer))
 	}
 	return box
 }

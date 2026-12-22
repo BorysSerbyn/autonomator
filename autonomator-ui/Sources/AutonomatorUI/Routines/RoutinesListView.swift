@@ -9,16 +9,14 @@ final class RoutinesModel: ObservableObject {
     @Published var status: RunStatus?
     @Published var streamsError: String?
     @Published var loaded = false
-    @Published var words: [Components.Schemas.Section]
     @Published private(set) var turnOns: [String: TurnOn<HookView>] = [:]
     var review: (Destination) -> Void = { _ in }
     let cli: CLI
     private var generation = 0
     private var turnOnChanges: [String: AnyCancellable] = [:]
 
-    init(cli: CLI, status: RunStatus?, rows: [HookView]?, words: [Components.Schemas.Section]) {
+    init(cli: CLI, status: RunStatus?, rows: [HookView]?) {
         self.cli = cli
-        self.words = words
         self.status = status
         if let rows { listed(rows) }
     }
@@ -36,6 +34,7 @@ final class RoutinesModel: ObservableObject {
     }
 
     func load() {
+        guard status != nil else { return }
         Task { await read() }
     }
 
@@ -71,17 +70,18 @@ final class RoutinesModel: ObservableObject {
 
 struct RoutinesListView: View {
     @ObservedObject var model: RoutinesModel
+    let allWords: [Components.Schemas.Section]
     let open: (Destination) -> Void
     let openStream: (String) -> Void
 
-    private var words: Components.Schemas.Section? { model.words.named(.automations) }
-    private var streamWords: Components.Schemas.Section? { model.words.named(.streams) }
+    private var words: Components.Schemas.Section? { allWords.named(.automations) }
+    private var streamWords: Components.Schemas.Section? { allWords.named(.streams) }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if !RunStatus.responding(model.status), let words {
+                if let status = model.status, !RunStatus.responding(status), let words {
                     Banner(
                         title: words.staleTitle, message: words.staleText,
                         systemImage: "exclamationmark.triangle.fill", tint: .red)

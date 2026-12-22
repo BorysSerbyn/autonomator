@@ -51,9 +51,10 @@ var listReplies = map[string]string{
 func TestTheListShowsEachAutomationAndStream(t *testing.T) {
 	f := newFakeCLI(t, listReplies)
 	var opened []string
-	r := NewHooks(f.CLI, window(t), now, appWords(t), func(n string) { opened = append(opened, n) },
+	r := NewHooks(f.CLI, window(t), now, nil, func(n string) { opened = append(opened, n) },
 		func(n string) { opened = append(opened, "review "+n) }, func(n string) { opened = append(opened, "stream "+n) })
 	r.now = noon
+	r.UpdateWords(appWords(t))
 	r.Load()
 	r.Update(statusFrom(t, "status-routines.json"))
 	r.UpdateRows(rowsFrom(t, "automations.json"))
@@ -103,7 +104,7 @@ func TestARowTurnsOnInPlaceUnlessTurningOnAsksForAReview(t *testing.T) {
 				Command: []string{"routines", "trust", "digest", "--yes", "--resume"}})
 			f := newFakeCLI(t, map[string]string{"routines trust digest --yes --resume --json": "{}"})
 			var reviewed []string
-			r := NewHooks(f.CLI, window(t), now, appWords(t), func(string) {}, func(n string) { reviewed = append(reviewed, n) },
+			r := NewHooks(f.CLI, window(t), now, nil, func(string) {}, func(n string) { reviewed = append(reviewed, n) },
 				func(string) {})
 			r.Load()
 			r.UpdateRows([]contract.HookView{v})
@@ -137,15 +138,12 @@ func listView(t *testing.T, name string) contract.HookView {
 
 func TestTheListSaysWhatWentWrong(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{"streams list --json": "!the streams folder can't be read"})
-	r := NewHooks(f.CLI, window(t), now, appWords(t), func(string) {}, func(string) {}, func(string) {})
-	mustShow(t, r.Content(), "Automations", "Prompts and programs run on a schedule, or when something happens.")
+	r := NewHooks(f.CLI, window(t), now, statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
 	r.Load()
 	mustShow(t, r.Content(), "the streams folder can't be read")
-	mustNotShow(t, r.Content(), "Not responding")
-	r.Update(nil)
-	mustShow(t, r.Content(), "Not responding")
 	f2 := newFakeCLI(t, map[string]string{"streams list --json": "[]"})
-	r2 := NewHooks(f2.CLI, window(t), now, appWords(t), func(string) {}, func(string) {}, func(string) {})
+	r2 := NewHooks(f2.CLI, window(t), now, statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
+	r2.UpdateWords(appWords(t))
 	r2.Load()
 	r2.UpdateRows([]contract.HookView{})
 	mustShow(t, r2.Content(), "No automations installed.", "No streams.")
