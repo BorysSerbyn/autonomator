@@ -180,7 +180,7 @@ A **node** is a thing in the graph. A **hook**, inside the app, is only what run
 **State** is how things are now, and each sort has one home, so nothing is told twice and nothing in memory grows without a bound:
 - **A fact** (trust, a pause, a sign-in that works) is in memory, on the node it describes; the copy on disk is only for a restart
 - **A log** (runs, gaps, notifications) grows with every event, so it's on disk, and only what's asked for is read
-- **A file** is what I wrote, so it stays as I wrote it
+- **A file** is what I wrote, so it stays as I wrote it: the app keeps it in memory, raw and parsed, drops both when the file changes, and copies nothing it says onto a node
 
 ### Rejected
 - **Everything in memory**: what I wanted first; a log grows forever
