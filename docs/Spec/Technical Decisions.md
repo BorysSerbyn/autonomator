@@ -194,6 +194,7 @@ What I install is where the app has a wanted state and a current one. My file is
 - **Holding an edit back until the run ends**: a second place for the waiting edit, and a node that says what my file no longer does
 - **Comparing the file with the node when asked**: two ways to know what a thing is
 - **Trust as a flag an edit clears**: a missed edit leaves it set, and editing back to what I trusted wouldn't restore it
+- **A pause written in my file or in a setting**: whether a thing is paused moves independently of the thing itself, so it's the app's to keep, changed by `pause` and `resume` alone
 
 ## Decision: only the loop writes
 Whatever runs submits what should change, and **the loop** applies the changes one at a time, as a database commits. Writing one of my files is a change like any other. So there's one place where state changes, and one place that says it did, which is what wakes everything else.
