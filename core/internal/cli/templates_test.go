@@ -62,6 +62,7 @@ func TestTemplatesInstall(t *testing.T) {
 	})
 	installed := filepath.Join(filepath.Dir(cfg), "automations", "prompts", "digest.prompt")
 	cliFails(t, cfg, "channel", "templates", "install", "personal/digest")
+	cliFails(t, cfg, " params.lookback: want", "templates", "install", "personal/digest", "--set", "channel=C1", "--set", "lookback=soon")
 	if _, err := os.Stat(installed); !os.IsNotExist(err) {
 		t.Fatal("a failed install left a routine behind")
 	}

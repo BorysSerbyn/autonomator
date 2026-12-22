@@ -5,6 +5,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,6 +50,26 @@ func TestAnAutomationKeepsWhatsItsOwnWhenItsTriggerChanges(t *testing.T) {
 	trustedProgram(t, a, "backup", "", "true\n")
 	if s := ok(a.GetSetting("automations.backup.timeout"))(t); !s.IsDefault {
 		t.Errorf("a new one of that name has the deleted one's: %+v", s)
+	}
+}
+
+func TestWhatsAnAutomationsOwnWaitsForItsFileToComeBack(t *testing.T) {
+	a := testApp(t)
+	path := writePrompt(t, a, "brief", "").Path()
+	changeSetting(t, a, "automations.brief.timeout", "7m")
+	ok(a.AddMemory("brief", "Be brief"))(t)
+	aside := filepath.Join(t.TempDir(), "brief.prompt")
+	for _, move := range [][2]string{{path, aside}, {aside, path}} {
+		if err := os.Rename(move[0], move[1]); err != nil {
+			t.Fatal(err)
+		}
+		told(t, a)
+		a.graph.savedAtStop()
+		a = a.reloaded(t)
+	}
+	def := ok(a.readAutomation("brief"))(t)
+	if def.Config.Timeout.String() != "7m0s" || !slices.Equal(def.Memories, []string{"Be brief"}) {
+		t.Fatalf("timeout %s, memories %q", def.Config.Timeout, def.Memories)
 	}
 }
 

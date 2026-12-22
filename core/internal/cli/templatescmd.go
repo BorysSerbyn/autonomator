@@ -144,7 +144,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		values, err := paramValues(plan.Params, plan.Name, sets, cmd.InOrStdin(), cmd.ErrOrStderr())
+		values, err := paramValues(plan.Params, sets, cmd.InOrStdin(), cmd.ErrOrStderr())
 		if err != nil {
 			return err
 		}
@@ -156,7 +156,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 	return cmd
 }
 
-func paramValues(params []prompts.Param, hook string, sets []string, in io.Reader, prompt io.Writer) (map[string]string, error) {
+func paramValues(params []prompts.Param, sets []string, in io.Reader, prompt io.Writer) (map[string]string, error) {
 	byName := map[string]prompts.Param{}
 	for _, p := range params {
 		byName[p.Name] = p
@@ -168,7 +168,7 @@ func paramValues(params []prompts.Param, hook string, sets []string, in io.Reade
 		if !ok || !known {
 			return nil, fmt.Errorf("--set %q: want param=value, with param one of the template's parameters", kv)
 		}
-		if _, err := p.Setting(hook).Parse(v); err != nil {
+		if _, err := p.Setting("").Parse(v); err != nil {
 			return nil, err
 		}
 		values[k] = v
@@ -202,7 +202,7 @@ func paramValues(params []prompts.Param, hook string, sets []string, in io.Reade
 				return nil, err
 			}
 			v := strings.TrimSpace(line)
-			if _, err := p.Setting(hook).Parse(v); err != nil {
+			if _, err := p.Setting("").Parse(v); err != nil {
 				fmt.Fprintln(prompt, err)
 				continue
 			}
