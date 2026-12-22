@@ -12,7 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -32,20 +31,8 @@ func (s *hookStore) read(a *App, name string) (Installation, error) {
 	return &automationInstallation{h}, nil
 }
 
-func (s *hookStore) load(a *App) ([]Installation, []installation.Broken, error) {
-	dir := a.Layout.Automations()
-	names, err := automations.Names(a.files, dir)
-	var all []Installation
-	var broken []installation.Broken
-	for _, name := range names {
-		x, err := s.read(a, name)
-		if err != nil {
-			broken = append(broken, installation.Broken{Name: name, Path: automations.Path(a.files, dir, name), Err: err})
-			continue
-		}
-		all = append(all, x)
-	}
-	return all, broken, err
+func (s *hookStore) names(a *App) ([]string, error) {
+	return automations.Names(a.files, a.Layout.Automations())
 }
 
 func (a *App) stored(name string) (automations.Stored, string, bool) {

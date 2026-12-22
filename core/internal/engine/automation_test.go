@@ -79,11 +79,11 @@ func TestAPromptGetsDelimitedEventsThenItsExtraInstructions(t *testing.T) {
 
 func problemsOf(t *testing.T, a *engine.App, name string) []runstatus.Reason {
 	t.Helper()
-	vs, err := a.HookViews(name)
-	if err != nil || len(vs) != 1 {
-		t.Fatal(vs, err)
+	v, err := a.HookView(name)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return vs[0].Problems
+	return v.Problems
 }
 
 func TestTrustCoversTheTriggerAndStream(t *testing.T) {
@@ -213,11 +213,10 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 	enginetest.Daemon(t, a.Layout.Config())
 	x, _ := a.InstalledAutomation("r")
 	enginetest.Set(t, a.Layout.Config(), "routines.r.folder", "relative/path", x.Settings()...)
-	vs, err := a.HookViews(x.Name())
-	if err != nil || len(vs) != 1 {
-		t.Fatal(vs, err)
+	v, err := a.HookView(x.Name())
+	if err != nil {
+		t.Fatal(err)
 	}
-	v := vs[0]
 	if len(v.Problems) != 1 || !strings.Contains(v.Problems[0].Text, "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Offer) bool { return ac.Name == "turn-on" }) {
 		t.Fatalf("problems %+v, actions %+v", v.Problems, v.Actions)
 	}

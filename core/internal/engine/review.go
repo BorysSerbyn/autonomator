@@ -67,13 +67,9 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func (a *App) ReviewView(name string, r *TrustReview) (HookFacts, error) {
-	vs, err := a.HookViews(name)
-	if err != nil || len(vs) == 0 {
-		return HookFacts{}, err
-	}
-	v := vs[0]
+	v, err := a.HookView(name)
 	v.Changes = r.Changes
-	return v, nil
+	return v, err
 }
 
 func (a *App) InspectTrust(ctx context.Context, name string, v *HookFacts) {

@@ -39,11 +39,11 @@ func statusHook(a *App, hook string) *runstatus.Entry {
 	if err != nil {
 		return nil
 	}
-	vs, err := asker.HookViews(hook)
-	if err != nil || len(vs) == 0 {
+	v, err := asker.HookView(hook)
+	if err != nil {
 		return nil
 	}
-	return &vs[0].Entry
+	return &v.Entry
 }
 
 func startDaemon(t *testing.T, a *App, hook string) {

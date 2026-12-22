@@ -60,10 +60,6 @@ func (s *streamStore) node(_ *graph, name string) UserDefined { return newStream
 
 func newStream(name string) *Stream { return &Stream{Installed: Installed{store: Streams, name: name}} }
 
-func (s *streamStore) load(a *App) ([]Installation, []installation.Broken, error) {
-	return placeLoad(a, s)
-}
-
 func (s *streamStore) read(a *App, name string) (Installation, error) {
 	return s.parsed(a, name, func(path string, raw []byte) (Installation, error) {
 		parsed, err := streams.Parse(name, path, string(raw))
@@ -223,32 +219,26 @@ func (s *Stream) describe(a *App, r *DependencyFacts) {
 func (*Stream) called() string             { return "stream" }
 func (*Stream) outcome() runstatus.Outcome { return "" }
 
-type streamsAsked struct{ Names []string }
-
-func (a *App) StreamViews(names []string) ([]StreamFacts, error) {
-	return answered[[]StreamFacts](a, &streamsAsked{names})
-}
+type streamAsked struct{ Name string }
 
 func (a *App) StreamView(name string) (StreamFacts, error) {
-	return first(a.StreamViews([]string{name}))
+	return answered[StreamFacts](a, &streamAsked{name})
 }
 
-func (q *streamsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.app
-	users := g.dependents()
-	out := make([]StreamFacts, len(q.Names))
-	for i, name := range q.Names {
-		s, _ := known(g, newStream(name))
-		out[i] = s.view(a, users)
-	}
-	return out, nil
+func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
+	s, _ := known(g, newStream(q.Name))
+	return s.view(g.app, g.dependents()), nil
 }
 
-func (a *App) ListStreams() (Listed[StreamFacts], error) { return listedBy[StreamFacts](a, Streams) }
+type streamsListed struct{}
 
-func (s *streamStore) listed(g *graph) (any, error) {
+func (a *App) ListStreams() (Listed[StreamFacts], error) {
+	return answered[Listed[StreamFacts]](a, &streamsListed{})
+}
+
+func (*streamsListed) answer(_ context.Context, g *graph) (any, error) {
 	users := g.dependents()
-	return listedIn(g, s, func(n *Stream, _ Installation) StreamFacts { return n.view(g.app, users) })
+	return listedIn(g, Streams, func(s *Stream, _ Installation) StreamFacts { return s.view(g.app, users) })
 }
 
 func (s *Stream) paused() bool {

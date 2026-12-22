@@ -27,11 +27,11 @@ func (g group) check(a *engine.App, name string) error {
 	if g.section == "" {
 		return nil
 	}
-	vs, err := a.HookViews(name)
-	if err != nil || len(vs) == 0 {
+	f, err := a.HookView(name)
+	if err != nil {
 		return err
 	}
-	return g.in(name, vs[0].Section)
+	return g.in(name, f.Section)
 }
 
 func (g group) shown(a *engine.App, name string) (engine.HookFacts, error) {

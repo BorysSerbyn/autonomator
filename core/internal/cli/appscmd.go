@@ -44,7 +44,7 @@ func newAppsListCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			warnUnread(cmd, all.Skipped)
+			warnBroken(cmd, all.Broken)
 			rows := views.Apps(all.Rows)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
@@ -79,11 +79,11 @@ func newAppsShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			facts, err := a.AppViews([]string{d.Name()})
+			f, err := a.AppView(d.Name())
 			if err != nil {
 				return err
 			}
-			out := views.App(facts[0])
+			out := views.App(f)
 			out.Source = d.Source()
 			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  used by   %s\n", out.Name, out.Path, out.RunningText,
 				out.Trusted, cmp.Or(dependentsText(out.Dependents), "-"))

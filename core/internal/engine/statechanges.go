@@ -79,11 +79,3 @@ func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, err
 	}
 	return v, json.Unmarshal(raw, &v)
 }
-
-func first[T any](vs []T, err error) (T, error) {
-	var none T
-	if err != nil || len(vs) == 0 {
-		return none, err
-	}
-	return vs[0], nil
-}

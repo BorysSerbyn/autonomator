@@ -29,19 +29,13 @@ func openSettings(cmd *cobra.Command) (engine.SettingsFile, error) {
 	return engine.OpenSettings(path), nil
 }
 
-func warnSkipped(cmd *cobra.Command, skipped []installation.Broken) {
-	for _, b := range skipped {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
-	}
-}
-
 func changeSetting(cmd *cobra.Command, change func(engine.SettingsFile) (settings.State, []installation.Broken, error)) error {
 	f, err := openSettings(cmd)
 	if err != nil {
 		return err
 	}
-	s, skipped, err := change(f)
-	warnSkipped(cmd, skipped)
+	s, broken, err := change(f)
+	warnBroken(cmd, broken)
 	if err != nil {
 		return err
 	}
@@ -50,9 +44,7 @@ func changeSetting(cmd *cobra.Command, change func(engine.SettingsFile) (setting
 
 func settingChanged(cmd *cobra.Command) func(engine.SettingChange, error) error {
 	return func(c engine.SettingChange, err error) error {
-		for _, s := range c.Skipped {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %s\n", s)
-		}
+		warnBroken(cmd, c.Broken)
 		if err != nil {
 			return err
 		}
@@ -83,8 +75,8 @@ func newSettingsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			all, skipped, err := f.List(scope)
-			warnSkipped(cmd, skipped)
+			all, broken, err := f.List(scope)
+			warnBroken(cmd, broken)
 			if err != nil {
 				return err
 			}

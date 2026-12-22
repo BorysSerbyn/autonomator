@@ -146,7 +146,7 @@ func Load(dir string) (*Set, error) {
 		path := filepath.Join(dir, file)
 		stem := strings.TrimSuffix(file, Ext)
 		fail := func(err error) {
-			set.Broken = append(set.Broken, installation.Broken{Name: stem, Path: path, Err: err})
+			set.Broken = append(set.Broken, installation.Broken{Name: stem, Path: path, Why: said.TextOf(err)})
 		}
 
 		if name, ok := strings.CutPrefix(stem, PartialPrefix); ok {

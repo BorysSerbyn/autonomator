@@ -119,73 +119,60 @@ func fileProblems(a *App, d automations.Definition, c RunConfig) []problem.Probl
 	return own
 }
 
-type hooksAsked struct {
-	Names []string
-	Check bool
+type hookAsked struct {
+	Name  string
 	Shown bool
 }
 
-func (a *App) HookViews(names ...string) ([]HookFacts, error) {
-	return answered[[]HookFacts](a, &hooksAsked{Names: names})
+func (a *App) HookView(name string) (HookFacts, error) {
+	return answered[HookFacts](a, &hookAsked{Name: name})
 }
 
 func (a *App) ShownHook(name string) (HookFacts, error) {
-	vs, err := answered[[]HookFacts](a, &hooksAsked{Names: []string{name}, Shown: true})
-	if err == nil && len(vs) == 0 {
-		err = fmt.Errorf("%s isn't installed", name)
-	}
+	return answered[HookFacts](a, &hookAsked{Name: name, Shown: true})
+}
+
+func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
+	d, rd, err := g.readAndAssessed(q.Name)
 	if err != nil {
 		return HookFacts{}, err
 	}
-	return vs[0], nil
-}
-
-func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
-	a, now := g.app, time.Now()
-	out := []HookFacts{}
-	for _, name := range q.Names {
-		d, err := a.readAutomation(name)
-		if err != nil {
-			return nil, err
-		}
-		rd, err := g.assess(name)
-		if err != nil {
-			return nil, err
-		}
-		if q.Check {
-			rd.Check(ctx, a, d)
-		}
-		v := view(a, d, rd, now)
-		if q.Check {
-			v.CheckedTools, v.Warnings = rd.Tools, append(v.Warnings, a.leftBehind(d)...)
-		} else {
-			v.Warnings = append(v.Warnings, rd.warnings()...)
-		}
-		if q.Shown {
-			v.PingURL, v.Source, v.GapList = a.pingURL(rd.node), d.Source(), rd.node.openGaps(now)
-		}
-		out = append(out, v)
-	}
-	return out, nil
-}
-
-func (a *App) ListHooks() (Listed[HookFacts], error) { return listedBy[HookFacts](a, Hooks) }
-
-func (s *hookStore) listed(g *graph) (any, error) {
 	now := time.Now()
-	return listedIn(g, s, func(n *automation, x Installation) HookFacts {
-		rd := n.assess()
-		v := view(g.app, x.(*automationInstallation).Definition, rd, now)
-		v.Warnings = append(v.Warnings, rd.warnings()...)
-		return v
+	v := viewWarned(g.app, d, rd, now)
+	if q.Shown {
+		v.PingURL, v.Source, v.GapList = g.app.pingURL(rd.node), d.Source(), rd.node.openGaps(now)
+	}
+	return v, nil
+}
+
+func (g *graph) readAndAssessed(name string) (automations.Definition, readiness, error) {
+	d, err := g.app.readAutomation(name)
+	if err != nil {
+		return d, readiness{}, err
+	}
+	rd, err := g.assess(name)
+	return d, rd, err
+}
+
+type hooksListed struct{}
+
+func (a *App) ListHooks() (Listed[HookFacts], error) {
+	return answered[Listed[HookFacts]](a, &hooksListed{})
+}
+
+func (*hooksListed) answer(_ context.Context, g *graph) (any, error) {
+	now := time.Now()
+	return listedIn(g, Hooks, func(n *automation, x Installation) HookFacts {
+		return viewWarned(g.app, x.(*automationInstallation).Definition, n.assess(), now)
 	})
 }
 
-func (rd readiness) warnings() []string {
-	if !rd.broken() {
-		return nil
+func viewWarned(a *App, d automations.Definition, rd readiness, now time.Time) HookFacts {
+	v := view(a, d, rd, now)
+	if rd.broken() {
+		v.Warnings = append(v.Warnings, rd.def.broken.What.String())
 	}
-	return []string{rd.def.broken.What.String()}
+	return v
 }
 
 func view(a *App, d automations.Definition, rd readiness, now time.Time) HookFacts {

@@ -12,13 +12,13 @@ type SettingsFile struct{ layout Layout }
 func OpenSettings(configPath string) SettingsFile { return SettingsFile{LayoutOf(configPath)} }
 
 func (f SettingsFile) List(scope string) ([]settings.State, []installation.Broken, error) {
-	st, owners, skipped, err := f.layout.settingsStore()
+	st, owners, broken, err := f.layout.settingsStore()
 	if err != nil {
-		return nil, skipped, err
+		return nil, broken, err
 	}
 	all, err := st.List()
 	if err != nil || scope == "all" {
-		return all, skipped, err
+		return all, broken, err
 	}
 	kept := all[:0]
 	for _, s := range all {
@@ -26,7 +26,7 @@ func (f SettingsFile) List(scope string) ([]settings.State, []installation.Broke
 			kept = append(kept, s)
 		}
 	}
-	return kept, skipped, nil
+	return kept, broken, nil
 }
 
 func (f SettingsFile) Get(key string) (settings.State, []installation.Broken, error) {
@@ -34,17 +34,17 @@ func (f SettingsFile) Get(key string) (settings.State, []installation.Broken, er
 }
 
 func (f SettingsFile) keyed(do func(settings.Store) (settings.State, error)) (settings.State, []installation.Broken, error) {
-	st, _, skipped, err := f.layout.settingsStore()
+	st, _, broken, err := f.layout.settingsStore()
 	if err != nil {
-		return settings.State{}, skipped, err
+		return settings.State{}, broken, err
 	}
 	s, err := do(st)
-	return s, skipped, err
+	return s, broken, err
 }
 
 type SettingChange struct {
-	State   settings.State `json:"state"`
-	Skipped []string       `json:"skipped,omitempty"`
+	State  settings.State        `json:"state"`
+	Broken []installation.Broken `json:"broken,omitempty"`
 }
 
 type settingChanged struct {
@@ -65,10 +65,8 @@ func (a *App) SetSetting(key, value string) (settings.State, error) {
 
 func (c *settingChanged) apply(g *graph) (effect, error) {
 	return g.configWritten(func() error {
-		st, _, skipped, err := g.app.Layout.settingsStore()
-		for _, b := range skipped {
-			c.Done.Skipped = append(c.Done.Skipped, b.Error())
-		}
+		st, _, broken, err := g.app.Layout.settingsStore()
+		c.Done.Broken = broken
 		if err != nil {
 			return err
 		}

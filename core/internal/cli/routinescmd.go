@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -61,7 +62,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 				rows, err := scoped(cmd, a, scope, g.name(), func() ([]views.HookView, error) {
 					all, err := a.ListHooks()
 					if !watch {
-						warnUnread(cmd, slices.DeleteFunc(all.Skipped, func(s engine.Skipped) bool { return !g.shows(s.Section) }))
+						warnBroken(cmd, all.Broken)
 					}
 					return hookViews(all.Rows), err
 				})
@@ -140,9 +141,9 @@ func warnOf(cmd *cobra.Command, r views.HookView) {
 	}
 }
 
-func warnUnread(cmd *cobra.Command, skipped []engine.Skipped) {
-	for _, s := range skipped {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %s: %s\n", s.Path, views.Say(s.Why))
+func warnBroken(cmd *cobra.Command, broken []installation.Broken) {
+	for _, b := range broken {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
 	}
 }
 

@@ -45,7 +45,7 @@ type Store interface {
 	Name() string
 	Exists(a *App, name string) bool
 	hash(a *App, name string) (string, error)
-	load(a *App) ([]Installation, []installation.Broken, error)
+	names(a *App) ([]string, error)
 	read(a *App, name string) (Installation, error)
 	parse(name, from string, raw []byte) (Installation, error)
 	define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error)
@@ -60,7 +60,6 @@ type Store interface {
 	inUse(name string, by []DependentFacts) error
 	forget(g *graph, name string) (effect, error)
 	section(a *App, name string) string
-	listed(g *graph) (any, error)
 	folder(l Layout) string
 	node(g *graph, name string) UserDefined
 }
@@ -72,12 +71,13 @@ type place struct {
 	required   bool
 }
 
-func (p place) Name() string                { return p.name }
-func (p place) Noun() string                { return p.noun }
-func (p place) Required() bool              { return p.required }
-func (p place) DescriptionFiles() []string  { return p.descFiles }
-func (p place) folder(l Layout) string      { return p.dir(l) }
-func (p place) section(*App, string) string { return p.name }
+func (p place) Name() string                   { return p.name }
+func (p place) Noun() string                   { return p.noun }
+func (p place) Required() bool                 { return p.required }
+func (p place) DescriptionFiles() []string     { return p.descFiles }
+func (p place) folder(l Layout) string         { return p.dir(l) }
+func (p place) section(*App, string) string    { return p.name }
+func (p place) names(a *App) ([]string, error) { return a.files.Folders(p.dir(a.Layout)) }
 func (p place) hash(a *App, name string) (string, error) {
 	return dirHash(filepath.Join(p.dir(a.Layout), name))
 }
@@ -116,14 +116,14 @@ func (p place) parsed(a *App, name string, parse func(path string, raw []byte) (
 	})
 }
 
-func placeLoad(a *App, s Store) ([]Installation, []installation.Broken, error) {
-	names, err := a.files.Folders(s.folder(a.Layout))
+func (a *App) load(s Store) ([]Installation, []installation.Broken, error) {
+	names, err := s.names(a)
 	var all []Installation
 	var broken []installation.Broken
 	for _, name := range names {
 		x, err := s.read(a, name)
 		if err != nil {
-			broken = append(broken, installation.Broken{Name: name, Path: filepath.Join(s.folder(a.Layout), name, s.DescriptionFiles()[0]), Err: err})
+			broken = append(broken, installation.Broken{Name: name, Path: s.file(a, name), Why: said.TextOf(err)})
 			continue
 		}
 		all = append(all, x)
@@ -172,47 +172,27 @@ func (a *App) Reread() {
 }
 
 func (a *App) installed(s Store) ([]Installation, []installation.Broken, error) {
-	all, broken, err := s.load(a)
+	all, broken, err := a.load(s)
 	return a.unclaimed(s, all, broken, err)
 }
 
 type Listed[T any] struct {
-	Rows    []T       `json:"rows"`
-	Skipped []Skipped `json:"skipped,omitempty"`
-}
-
-type Skipped struct {
-	Section string    `json:"section"`
-	Path    string    `json:"path"`
-	Why     said.Text `json:"why"`
-}
-
-type listAsked struct{ Store string }
-
-func (q *listAsked) answer(_ context.Context, g *graph) (any, error) {
-	return storeNamed(q.Store).listed(g)
-}
-
-func listedBy[T any](a *App, s Store) (Listed[T], error) {
-	return answered[Listed[T]](a, &listAsked{s.Name()})
+	Rows   []T                   `json:"rows"`
+	Broken []installation.Broken `json:"broken,omitempty"`
 }
 
 func listedIn[N UserDefined, T any](g *graph, s Store, row func(n N, x Installation) T) (Listed[T], error) {
-	all, broken, err := g.app.installed(s)
-	if err != nil {
-		return Listed[T]{}, err
-	}
 	out := Listed[T]{Rows: []T{}}
-	for _, b := range broken {
-		out.Skipped = append(out.Skipped, Skipped{Section: s.section(g.app, b.Name), Path: b.Path, Why: said.TextOf(b.Err)})
+	if _, err := s.names(g.app); err != nil {
+		return out, err
 	}
-	held := map[string]N{}
 	for _, n := range installed[N](g) {
-		held[n.Name()] = n
-	}
-	for _, x := range all {
-		if n, ok := held[x.Name()]; ok {
+		x, p := n.installed().loaded()
+		switch {
+		case p == nil:
 			out.Rows = append(out.Rows, row(n, x))
+		case s.Exists(g.app, n.Name()):
+			out.Broken = append(out.Broken, installation.Broken{Name: n.Name(), Path: s.file(g.app, n.Name()), Why: p.What})
 		}
 	}
 	return out, nil
@@ -225,7 +205,7 @@ func (a *App) unclaimed(s Store, all []Installation, broken []installation.Broke
 	kept := all[:0]
 	for _, x := range all {
 		if why := a.takenElsewhere(x.Name(), s); !why.IsZero() {
-			broken = append(broken, installation.Broken{Name: x.Name(), Path: x.Path(), Err: said.Errorf("%s: delete one (neither runs until then)", why)})
+			broken = append(broken, installation.Broken{Name: x.Name(), Path: x.Path(), Why: said.T(why, ": delete one (neither runs until then)")})
 			continue
 		}
 		kept = append(kept, x)
@@ -394,22 +374,22 @@ func (a *App) setEnabled(section, name string, defs []settings.Setting, on bool)
 	return err
 }
 
-func (l Layout) settingsStore() (st settings.Store, owners map[string]string, skipped []installation.Broken, err error) {
+func (l Layout) settingsStore() (st settings.Store, owners map[string]string, broken []installation.Broken, err error) {
 	st, owners = settings.Store{Path: l.Config()}, map[string]string{}
 	var all []Installation
 	for _, s := range installedStores {
-		found, broken, err := s.load(&App{Layout: l, files: files.New()})
+		found, unread, err := (&App{Layout: l, files: files.New()}).load(s)
 		if err != nil {
 			return st, owners, nil, err
 		}
-		all, skipped = append(all, found...), append(skipped, broken...)
+		all, broken = append(all, found...), append(broken, unread...)
 	}
 	for _, x := range all {
 		for _, def := range x.Settings() {
 			st.Extra, owners[def.Key] = append(st.Extra, def), x.Section()
 		}
 	}
-	return st, owners, skipped, nil
+	return st, owners, broken, nil
 }
 
 func SecretKey(noun, name, secret string) string { return noun + "/" + name + "/" + secret }
@@ -419,7 +399,7 @@ func secretOf(prefix, name string, sec programs.Secret) signin.Secret {
 }
 
 func named(a *App, s Store, name string) []Installation {
-	installations, _, _ := s.load(a)
+	installations, _, _ := a.load(s)
 	var out []Installation
 	for _, x := range installations {
 		if x.Name() == name {

@@ -7,29 +7,25 @@ import (
 	"strings"
 )
 
-type appsAsked struct{ Names []string }
+type appAsked struct{ Name string }
 
-func (a *App) AppViews(names []string) ([]AppFacts, error) {
-	return answered[[]AppFacts](a, &appsAsked{names})
+func (a *App) AppView(name string) (AppFacts, error) {
+	return answered[AppFacts](a, &appAsked{name})
 }
 
-func (a *App) AppView(name string) (AppFacts, error) { return first(a.AppViews([]string{name})) }
-
-func (q *appsAsked) answer(_ context.Context, g *graph) (any, error) {
-	a := g.app
-	users := g.dependents()
-	out := make([]AppFacts, len(q.Names))
-	for i, name := range q.Names {
-		out[i] = g.externalApp(name).view(a, users)
-	}
-	return out, nil
+func (q *appAsked) answer(_ context.Context, g *graph) (any, error) {
+	return g.externalApp(q.Name).view(g.app, g.dependents()), nil
 }
 
-func (a *App) ListExternalApps() (Listed[AppFacts], error) { return listedBy[AppFacts](a, Apps) }
+type appsListed struct{}
 
-func (s *appStore) listed(g *graph) (any, error) {
+func (a *App) ListExternalApps() (Listed[AppFacts], error) {
+	return answered[Listed[AppFacts]](a, &appsListed{})
+}
+
+func (*appsListed) answer(_ context.Context, g *graph) (any, error) {
 	users := g.dependents()
-	return listedIn(g, s, func(e *ExternalApp, _ Installation) AppFacts { return e.view(g.app, users) })
+	return listedIn(g, Apps, func(e *ExternalApp, _ Installation) AppFacts { return e.view(g.app, users) })
 }
 
 func (s *appStore) inUse(name string, users []DependentFacts) error {

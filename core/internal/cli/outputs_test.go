@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
@@ -158,6 +159,11 @@ func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 	becomes("added", "dropped-in", "standup")
 	mustCLI(t, cfg, "automations", "delete", "standup")
 	becomes("added", "dropped-in")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "added", "---\n")
+	becomes("dropped-in")
+	if out := mustCLI(t, cfg, "automations", "list"); !strings.Contains(out, "warning: skipping "+automations.PromptPath(a.Layout.Automations(), "added")+": doesn't load: ") {
+		t.Fatalf("a file that can't be read isn't said: %s", out)
+	}
 	enginetest.StopDaemon(cfg)
 	if rows := next(); rows == nil || len(rows) != 0 {
 		t.Fatalf("the daemon stopped: %+v", rows)

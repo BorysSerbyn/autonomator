@@ -289,7 +289,19 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	if servers = slices.Compact(servers); len(servers) > 0 {
 		d.readPlugins(ctx, servers)
 	}
-	return (&hooksAsked{Names: x.Names, Check: true}).answer(ctx, d.live)
+	a, now := d.live.app, time.Now()
+	out := []HookFacts{}
+	for _, name := range x.Names {
+		def, rd, err := d.live.readAndAssessed(name)
+		if err != nil {
+			return nil, err
+		}
+		rd.Check(ctx, a, def)
+		v := view(a, def, rd, now)
+		v.CheckedTools, v.Warnings = rd.Tools, append(v.Warnings, a.leftBehind(def)...)
+		out = append(out, v)
+	}
+	return out, nil
 }
 
 func (a *App) CheckedHookViews(ctx context.Context, names ...string) ([]HookFacts, error) {

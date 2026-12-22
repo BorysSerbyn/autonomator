@@ -306,8 +306,8 @@ func newClockCheckCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				for _, s := range installed.Skipped {
-					broken(s.Path, views.Say(s.Why))
+				for _, b := range installed.Broken {
+					broken(b.Path, views.Say(b.Why))
 				}
 				for _, f := range installed.Rows {
 					if called == "" || f.Called == called {

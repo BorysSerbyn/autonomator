@@ -222,8 +222,8 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 		}
 	}
 	all, err := a.ListHooks()
-	if err != nil || len(all.Rows) != 4 || len(all.Skipped) != 0 {
-		t.Fatalf("%d of them, skipped %v, %v", len(all.Rows), all.Skipped, err)
+	if err != nil || len(all.Rows) != 4 || len(all.Broken) != 0 {
+		t.Fatalf("%d of them, broken %v, %v", len(all.Rows), all.Broken, err)
 	}
 	for _, name := range []string{"standup", "backup", "open-meet"} {
 		x, _ := a.InstalledAutomation(name)

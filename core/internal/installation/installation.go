@@ -29,12 +29,13 @@ func (f File) At(path string) File {
 }
 
 type Broken struct {
-	Name, Path string
-	Err        error
+	Name string    `json:"name"`
+	Path string    `json:"path"`
+	Why  said.Text `json:"why"`
 }
 
-func (b Broken) Error() string { return fmt.Sprintf("%s: %v", b.Path, b.Err) }
-func (b Broken) Unwrap() error { return b.Err }
+func (b Broken) Error() string { return fmt.Sprintf("%s: %s", b.Path, b.Why) }
+func (b Broken) Unwrap() error { return &said.Error{Text: b.Why} }
 
 type Keys struct {
 	Name        string `yaml:"name"`

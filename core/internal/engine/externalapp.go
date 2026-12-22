@@ -18,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -47,10 +46,6 @@ func (x *appInstallation) approval(a *App) (trust.Approval, error) {
 }
 
 type appStore struct{ place }
-
-func (s *appStore) load(a *App) ([]Installation, []installation.Broken, error) {
-	return placeLoad(a, s)
-}
 
 func (s *appStore) read(a *App, name string) (Installation, error) {
 	return s.parsed(a, name, func(path string, raw []byte) (Installation, error) {
