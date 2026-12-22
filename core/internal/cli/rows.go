@@ -14,16 +14,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func hookViews(a *engine.App, names ...string) ([]views.HookView, error) {
-	if len(names) == 0 {
-		return []views.HookView{}, nil
-	}
-	facts, err := a.HookViews(names...)
+func hookViews(facts []engine.HookFacts) []views.HookView {
+	now := time.Now()
 	out := make([]views.HookView, len(facts))
 	for i, f := range facts {
-		out[i] = views.Hook(f, time.Now())
+		out[i] = views.Hook(f, now)
 	}
-	return out, err
+	return out
 }
 
 type Change struct {

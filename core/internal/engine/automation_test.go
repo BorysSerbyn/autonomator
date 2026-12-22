@@ -79,11 +79,11 @@ func TestAPromptGetsDelimitedEventsThenItsExtraInstructions(t *testing.T) {
 
 func problemsOf(t *testing.T, a *engine.App, name string) []runstatus.Reason {
 	t.Helper()
-	vs, err := a.HookViews(name)
-	if err != nil || len(vs) != 1 {
-		t.Fatal(vs, err)
+	v, err := a.HookView(name)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return vs[0].Problems
+	return v.Problems
 }
 
 func TestTrustCoversTheTriggerAndStream(t *testing.T) {
@@ -185,9 +185,9 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 			t.Errorf("%s isn't taken", name)
 		}
 	}
-	all, _, err := a.Automations()
-	if err != nil || len(all) != 3 || slices.Contains(all, "cal") {
-		t.Fatalf("runnables: %v %v", all, err)
+	all, err := a.ListHooks()
+	if err != nil || len(all.Rows) != 3 || slices.ContainsFunc(all.Rows, func(f engine.HookFacts) bool { return f.Name == "cal" }) {
+		t.Fatalf("automations: %+v %v", all, err)
 	}
 	if x, err := a.InstalledAutomation("open-meet"); err != nil || x.On == nil {
 		t.Fatalf("a routine on events: %v %v", x, err)
@@ -213,11 +213,10 @@ func TestABrokenSettingOffersNoTurnOnAndSaysWhy(t *testing.T) {
 	enginetest.Daemon(t, a.Layout.Config())
 	x, _ := a.InstalledAutomation("r")
 	enginetest.Set(t, a.Layout.Config(), "routines.r.folder", "relative/path", x.Settings()...)
-	vs, err := a.HookViews(x.Name())
-	if err != nil || len(vs) != 1 {
-		t.Fatal(vs, err)
+	v, err := a.HookView(x.Name())
+	if err != nil {
+		t.Fatal(err)
 	}
-	v := vs[0]
 	if len(v.Problems) != 1 || !strings.Contains(v.Problems[0].Text, "absolute path") || slices.ContainsFunc(v.Actions, func(ac engine.Offer) bool { return ac.Name == "turn-on" }) {
 		t.Fatalf("problems %+v, actions %+v", v.Problems, v.Actions)
 	}

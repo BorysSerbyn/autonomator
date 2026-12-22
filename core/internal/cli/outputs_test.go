@@ -10,9 +10,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
@@ -99,7 +101,7 @@ func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 	cfg := a.Layout.Config()
 	enginetest.StopDaemon(cfg)
 	r, w := io.Pipe()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	done := make(chan struct{})
 	go func() {
 		root := NewRoot()
@@ -132,6 +134,35 @@ func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 	}
 	if rows := next(); len(rows) != 1 || rows[0].Enabled {
 		t.Fatalf("after pausing it: %+v", rows)
+	}
+	was := []string{"standup"}
+	becomes := func(want ...string) {
+		t.Helper()
+		for {
+			got := names(next(), func(r views.HookView) string { return r.Name })
+			slices.Sort(got)
+			if slices.Equal(got, want) {
+				was = want
+				return
+			}
+			if !slices.Equal(got, was) {
+				t.Fatalf("from %q to %q, it printed %q", was, want, got)
+			}
+		}
+	}
+	const prompt = "---\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"
+	if out, err := cliIn(t, cfg, prompt, "automations", "create", "added", "--from", "-"); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	becomes("added", "standup")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "dropped-in", prompt)
+	becomes("added", "dropped-in", "standup")
+	mustCLI(t, cfg, "automations", "delete", "standup")
+	becomes("added", "dropped-in")
+	enginetest.WritePrompt(t, a.Layout.Automations(), "added", "---\n")
+	becomes("dropped-in")
+	if out := mustCLI(t, cfg, "automations", "list"); !strings.Contains(out, "warning: skipping "+automations.PromptPath(a.Layout.Automations(), "added")+": doesn't load: ") {
+		t.Fatalf("a file that can't be read isn't said: %s", out)
 	}
 	enginetest.StopDaemon(cfg)
 	if rows := next(); rows == nil || len(rows) != 0 {

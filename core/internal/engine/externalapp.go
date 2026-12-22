@@ -18,7 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
@@ -47,10 +46,6 @@ func (x *appInstallation) approval(a *App) (trust.Approval, error) {
 }
 
 type appStore struct{ place }
-
-func (s *appStore) load(a *App) ([]Installation, []installation.Broken, error) {
-	return placeLoad(a, s)
-}
 
 func (s *appStore) read(a *App, name string) (Installation, error) {
 	return s.parsed(a, name, func(path string, raw []byte) (Installation, error) {
@@ -110,15 +105,6 @@ func ExternalAppInstallation(d apps.Definition) Installation { return &appInstal
 func (a *App) AddExternalApp(ctx context.Context, name, from string, replace bool) (string, error) {
 	d, err := a.define(ctx, Apps, name, from, "", replace)
 	return d.Path, err
-}
-
-func (a *App) ExternalApps() ([]apps.Definition, []installation.Broken, error) {
-	installations, broken, err := a.installed(Apps)
-	var out []apps.Definition
-	for _, x := range installations {
-		out = append(out, x.(*appInstallation).Definition)
-	}
-	return out, broken, err
 }
 
 func (a *App) FindExternalApp(name string) (apps.Definition, error) {

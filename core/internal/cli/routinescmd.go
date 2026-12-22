@@ -60,14 +60,11 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			}
 			listed := func() ([]views.HookView, error) {
 				rows, err := scoped(cmd, a, scope, g.name(), func() ([]views.HookView, error) {
-					all, broken, err := g.all(a)
-					if err != nil {
-						return nil, err
-					}
+					all, err := a.ListHooks()
 					if !watch {
-						warnBroken(cmd, broken)
+						warnBroken(cmd, all.Broken)
 					}
-					return hookViews(a, all...)
+					return hookViews(all.Rows), err
 				})
 				rows = slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
 				slices.SortStableFunc(rows, func(a, b views.HookView) int { return runstatus.ByWhatMatters(a.Entry, b.Entry) })

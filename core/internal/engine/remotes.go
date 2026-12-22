@@ -54,13 +54,11 @@ func (*followedAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func (a *App) Followed() []Followed {
-	all, _ := answered[[]Followed](a, &followedAsked{})
-	return all
-}
+func (a *App) Followed() ([]Followed, error) { return answered[[]Followed](a, &followedAsked{}) }
 
 func (a *App) FollowedOne(name string) Followed {
-	for _, f := range a.Followed() {
+	all, _ := a.Followed()
+	for _, f := range all {
 		if f.Name == name {
 			return f
 		}

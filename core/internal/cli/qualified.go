@@ -276,13 +276,18 @@ func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, 
 			return nil, err
 		}
 		rows = append(rows, mine...)
-	} else if _, ok := a.RemoteCommand(s.remote); !ok {
-		return nil, fmt.Errorf("no remote %q", s.remote)
 	}
 	if s.local {
 		return rows, nil
 	}
-	for _, f := range a.Followed() {
+	followed, err := a.Followed()
+	if err != nil {
+		return nil, err
+	}
+	if s.remote != "" && !slices.ContainsFunc(followed, func(f engine.Followed) bool { return f.Name == s.remote }) {
+		return nil, fmt.Errorf("no remote %q", s.remote)
+	}
+	for _, f := range followed {
 		if s.remote != "" && f.Name != s.remote || f.Rows[list] == nil {
 			continue
 		}

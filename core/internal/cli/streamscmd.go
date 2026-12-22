@@ -41,17 +41,9 @@ func newStreamsListCmd() *cobra.Command {
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			rows, err := scoped(cmd, a, scope, "streams", func() ([]views.StreamView, error) {
-				ws, broken, err := a.Streams()
-				if err != nil {
-					return nil, err
-				}
-				warnBroken(cmd, broken)
-				names := make([]string, len(ws))
-				for i, w := range ws {
-					names[i] = w.Name()
-				}
-				vs, err := a.StreamViews(names)
-				return views.Streams(vs), err
+				all, err := a.ListStreams()
+				warnBroken(cmd, all.Broken)
+				return views.Streams(all.Rows), err
 			})
 			if err != nil {
 				return err
@@ -91,11 +83,11 @@ func newStreamsShowCmd() *cobra.Command {
 				if err != nil {
 					return views.StreamView{}, err
 				}
-				vs, err := a.StreamViews([]string{w.Name()})
+				f, err := a.StreamView(w.Name())
 				if err != nil {
 					return views.StreamView{}, err
 				}
-				v := views.Stream(vs[0])
+				v := views.Stream(f)
 				v.Source = w.Source()
 				return v, nil
 			})

@@ -2,11 +2,9 @@ package cli
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -29,11 +27,11 @@ func (g group) check(a *engine.App, name string) error {
 	if g.section == "" {
 		return nil
 	}
-	vs, err := a.HookViews(name)
-	if err != nil || len(vs) == 0 {
+	f, err := a.HookView(name)
+	if err != nil {
 		return err
 	}
-	return g.in(name, vs[0].Section)
+	return g.in(name, f.Section)
 }
 
 func (g group) shown(a *engine.App, name string) (engine.HookFacts, error) {
@@ -50,11 +48,6 @@ func (g group) find(a *engine.App, name string) (engine.Installation, error) {
 		return nil, err
 	}
 	return x, g.in(name, x.Section())
-}
-
-func (g group) all(a *engine.App) ([]string, []installation.Broken, error) {
-	all, broken, err := a.Automations()
-	return all, slices.DeleteFunc(broken, func(b installation.Broken) bool { return !g.shows(a.SectionOf(b.Name)) }), err
 }
 
 var formerTrees = []string{edge.ClockNouns, edge.EventNouns}

@@ -61,11 +61,7 @@ func signInsRead(a *App) {
 
 func viewOf(t testing.TB, a *App, x *automationInstallation) HookFacts {
 	t.Helper()
-	vs, err := a.HookViews(x.Name())
-	if err != nil || len(vs) != 1 {
-		t.Fatalf("%s's view: %v, %+v", x.Name(), err, vs)
-	}
-	return vs[0]
+	return ok(a.HookView(x.Name()))(t)
 }
 
 func reviewOf(t testing.TB, a *App, x *automationInstallation, r *TrustReview) HookFacts {

@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -120,65 +119,60 @@ func fileProblems(a *App, d automations.Definition, c RunConfig) []problem.Probl
 	return own
 }
 
-type hooksAsked struct {
-	Names []string
-	Check bool
+type hookAsked struct {
+	Name  string
 	Shown bool
 }
 
-func (a *App) HookViews(names ...string) ([]HookFacts, error) {
-	return answered[[]HookFacts](a, &hooksAsked{Names: names})
+func (a *App) HookView(name string) (HookFacts, error) {
+	return answered[HookFacts](a, &hookAsked{Name: name})
 }
 
 func (a *App) ShownHook(name string) (HookFacts, error) {
-	vs, err := answered[[]HookFacts](a, &hooksAsked{Names: []string{name}, Shown: true})
-	if err == nil && len(vs) == 0 {
-		err = fmt.Errorf("%s isn't installed", name)
-	}
+	return answered[HookFacts](a, &hookAsked{Name: name, Shown: true})
+}
+
+func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
+	d, rd, err := g.readAndAssessed(q.Name)
 	if err != nil {
 		return HookFacts{}, err
 	}
-	return vs[0], nil
+	now := time.Now()
+	v := viewWarned(g.app, d, rd, now)
+	if q.Shown {
+		v.PingURL, v.Source, v.GapList = g.app.pingURL(rd.node), d.Source(), rd.node.openGaps(now)
+	}
+	return v, nil
 }
 
-func (q *hooksAsked) answer(ctx context.Context, g *graph) (any, error) {
-	a := g.app
-	names := q.Names
-	if len(names) == 0 {
-		all, _, err := a.readAutomations()
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range all {
-			names = append(names, d.Name())
-		}
+func (g *graph) readAndAssessed(name string) (automations.Definition, readiness, error) {
+	d, err := g.app.readAutomation(name)
+	if err != nil {
+		return d, readiness{}, err
 	}
+	rd, err := g.assess(name)
+	return d, rd, err
+}
+
+type hooksListed struct{}
+
+func (a *App) ListHooks() (Listed[HookFacts], error) {
+	return answered[Listed[HookFacts]](a, &hooksListed{})
+}
+
+func (*hooksListed) answer(_ context.Context, g *graph) (any, error) {
 	now := time.Now()
-	out := []HookFacts{}
-	for _, name := range names {
-		d, err := a.readAutomation(name)
-		if err != nil {
-			return nil, err
-		}
-		rd, err := g.assess(name)
-		if err != nil {
-			return nil, err
-		}
-		if q.Check {
-			rd.Check(ctx, a, d)
-		}
-		v := view(a, d, rd, now)
-		if q.Check {
-			v.CheckedTools, v.Warnings = rd.Tools, append(v.Warnings, a.leftBehind(d)...)
-		} else if rd.broken() {
-			v.Warnings = append(v.Warnings, rd.def.broken.What.String())
-		}
-		if q.Shown {
-			v.PingURL, v.Source, v.GapList = a.pingURL(rd.node), d.Source(), rd.node.openGaps(now)
-		}
-		out = append(out, v)
+	return listedIn(g, Hooks, func(n *automation, x Installation) HookFacts {
+		return viewWarned(g.app, x.(*automationInstallation).Definition, n.assess(), now)
+	})
+}
+
+func viewWarned(a *App, d automations.Definition, rd readiness, now time.Time) HookFacts {
+	v := view(a, d, rd, now)
+	if rd.broken() {
+		v.Warnings = append(v.Warnings, rd.def.broken.What.String())
 	}
-	return out, nil
+	return v
 }
 
 func view(a *App, d automations.Definition, rd readiness, now time.Time) HookFacts {
@@ -323,29 +317,11 @@ type RunResult struct {
 	Line    string
 }
 
-func (a *App) Automations() ([]string, []installation.Broken, error) {
-	all, broken, err := a.readAutomations()
-	names := make([]string, len(all))
-	for i, d := range all {
-		names[i] = d.Name()
-	}
-	return names, broken, err
-}
-
 func (a *App) CheckListening(name string) error {
 	if d, err := a.readAutomation(name); err == nil && d.On != nil {
 		return a.CheckOn(*d.On)
 	}
 	return nil
-}
-
-func (a *App) readAutomations() ([]automations.Definition, []installation.Broken, error) {
-	installations, broken, err := a.installed(Hooks)
-	out := make([]automations.Definition, len(installations))
-	for i, x := range installations {
-		out[i] = x.(*automationInstallation).Definition
-	}
-	return out, broken, err
 }
 
 func (a *App) readAutomation(name string) (automations.Definition, error) {

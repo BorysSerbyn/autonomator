@@ -40,20 +40,12 @@ func newAppsListCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			ds, broken, err := a.ExternalApps()
+			all, err := a.ListExternalApps()
 			if err != nil {
 				return err
 			}
-			warnBroken(cmd, broken)
-			names := make([]string, len(ds))
-			for i, d := range ds {
-				names[i] = d.Name()
-			}
-			facts, err := a.AppViews(names)
-			if err != nil {
-				return err
-			}
-			rows := views.Apps(facts)
+			warnBroken(cmd, all.Broken)
+			rows := views.Apps(all.Rows)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -87,11 +79,11 @@ func newAppsShowCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			facts, err := a.AppViews([]string{d.Name()})
+			f, err := a.AppView(d.Name())
 			if err != nil {
 				return err
 			}
-			out := views.App(facts[0])
+			out := views.App(f)
 			out.Source = d.Source()
 			text := fmt.Sprintf("%s (%s)\n  running   %s\n  trusted   %v\n  used by   %s\n", out.Name, out.Path, out.RunningText,
 				out.Trusted, cmp.Or(dependentsText(out.Dependents), "-"))

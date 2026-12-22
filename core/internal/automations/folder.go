@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type Disk interface {
@@ -129,7 +130,7 @@ func Partials(d Disk, dir string) *prompts.Set {
 		}
 		if err != nil {
 			delete(set.Partials, name)
-			set.Broken = append(set.Broken, installation.Broken{Name: stem, Path: path, Err: err})
+			set.Broken = append(set.Broken, installation.Broken{Name: stem, Path: path, Why: said.TextOf(err)})
 		}
 	}
 	return set
