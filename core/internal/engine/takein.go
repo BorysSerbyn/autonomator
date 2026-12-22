@@ -146,7 +146,7 @@ func (g *graph) takeDefinitionsIn(c takenIn) (did []statustree.Node, err error) 
 			err, unread[s] = errors.Join(err, fmt.Errorf("%s: %w", s.Name(), lerr)), true
 			found = nil
 			for _, o := range allKept[UserDefined](g) {
-				if in := o.installed(); in.store == s && o.present() {
+				if in := o.installed(); in.store == s && hasFile(o) {
 					found = append(found, in.name)
 				}
 			}

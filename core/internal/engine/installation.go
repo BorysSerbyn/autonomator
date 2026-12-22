@@ -131,12 +131,20 @@ func listedIn[N UserDefined, T any](g *graph, row func(N, Installation) T) (any,
 	for _, n := range installed[N](g) {
 		if x := n.defined(); x != nil {
 			out.Rows = append(out.Rows, row(n, x))
-		} else if b := brokenOf(n); b != nil {
-			b.Why = n.installed().notLoading(false).What
-			out.Broken = append(out.Broken, *b)
+		} else {
+			out.Broken = append(out.Broken, notLoaded(n)...)
 		}
 	}
 	return out, nil
+}
+
+func notLoaded(o UserDefined) []installation.Broken {
+	b := brokenOf(o)
+	if b == nil {
+		return nil
+	}
+	b.Why = o.installed().notLoading(false).What
+	return []installation.Broken{*b}
 }
 
 func brokenOf(o UserDefined) *installation.Broken {

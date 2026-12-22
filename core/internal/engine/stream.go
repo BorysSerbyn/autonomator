@@ -152,7 +152,7 @@ func (s *Stream) seenEvents() streams.Seen { return seenIn(&s.seen) }
 
 func (s *Stream) forgotten(*graph) error { return s.seenEvents().DropAll() }
 
-func (s *Stream) present() bool { return s.presentWith(s.definition.Load() != nil) }
+func (s *Stream) present() bool { return hasFile(s) }
 
 func (s *Stream) defined() Installation {
 	if def := s.definition.Load(); def != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -70,6 +71,31 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	}
 	if c, rc := config("manual"); c.Schedule != "" || c.Timeout != 20*time.Minute || rc.Effort != "low" {
 		t.Fatalf("manual-only routine: %+v %+v", c, rc)
+	}
+}
+
+func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "first", "")
+	writePrompt(t, a, "second", "")
+	release := make(chan struct{})
+	defer close(release)
+	p := newPipeline(context.Background(), a)
+	p.disp.Run = func(context.Context, dispatch.Due) error {
+		<-release
+		return nil
+	}
+	for _, name := range []string{"first", "second"} {
+		p.disp.Submit(context.Background(), dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale})
+	}
+	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
+	if err := os.Remove(promptPath(a.Layout, "second", "Go.\n")); err != nil {
+		t.Fatal(err)
+	}
+	p.sync(context.Background(), a, daemonPass(t, a))
+	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "second"})
+	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeStopped || !strings.Contains(runs[0].Reason, "no longer installed") {
+		t.Fatalf("runs %+v", runs)
 	}
 }
 

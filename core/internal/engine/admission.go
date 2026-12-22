@@ -47,7 +47,7 @@ func (n *automation) stopped(def *automationDefinition, occ occurrence.Actual) s
 	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
-	if !n.enabledBy(def) {
+	if !n.enabled() {
 		return "it's paused"
 	}
 	if on := def.On; on != nil {

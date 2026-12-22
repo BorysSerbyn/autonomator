@@ -17,7 +17,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -158,15 +157,11 @@ func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func (g *graph) readAndAssessed(name string) (readiness, error) {
-	def, err := g.app.readAutomation(name)
-	if err != nil {
-		return readiness{}, err
+	if n := g.automation(name); n != nil && n.shown() != nil {
+		return n.assess(), nil
 	}
-	n, err := g.automationNamed(name)
-	if err != nil {
-		return readiness{}, err
-	}
-	return n.assessOf(def, statustree.NewTree(time.Now())), nil
+	_, err := g.app.readAutomation(name)
+	return readiness{}, err
 }
 
 type hooksListed struct{}
@@ -176,10 +171,15 @@ func (a *App) ListHooks() (Listed[HookFacts], error) {
 }
 
 func (*hooksListed) answer(_ context.Context, g *graph) (any, error) {
-	now := time.Now()
-	return listedIn(g, func(n *automation, x Installation) HookFacts {
-		return viewWarned(g.app, n.assessOf(x.(*automationDefinition), statustree.NewTree(now)), now)
-	})
+	now, out := time.Now(), Listed[HookFacts]{Rows: []HookFacts{}}
+	for _, n := range installed[*automation](g) {
+		if rd := n.assess(); rd.def != nil {
+			out.Rows = append(out.Rows, viewWarned(g.app, rd, now))
+		} else {
+			out.Broken = append(out.Broken, notLoaded(n)...)
+		}
+	}
+	return out, nil
 }
 
 func viewWarned(a *App, rd readiness, now time.Time) HookFacts {
@@ -214,6 +214,12 @@ func view(a *App, rd readiness, now time.Time) HookFacts {
 func actions(d automations.Definition, v HookFacts, rd readiness, turnOn bool) Offers {
 	name, tree := v.Name, Hooks.Name()
 	var as Offers
+	if rd.node.gone() {
+		as.add("stop", "", name)
+		as.add("logs", tree, name)
+		as.add("report", tree, name)
+		return as
+	}
 	selfTrusted := !rd.broken() && rd.node.reviewOf(rd.def).Trusted
 	offerRuns(&as, d, selfTrusted, selfTrusted || !rd.broken() && !rd.Config.DryRunsNeedTrust)
 	going := v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued

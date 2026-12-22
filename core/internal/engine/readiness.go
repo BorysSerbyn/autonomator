@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"sync/atomic"
@@ -58,6 +60,9 @@ func (rd readiness) listens() bool {
 }
 
 func (rd readiness) given() (on, ok bool) {
+	if rd.node.gone() {
+		return false, false
+	}
 	c := rd.Config
 	stalled := c.Schedule != "" && c.Enabled && len(rd.blocked) > 0
 	return c.Enabled && rd.runs(), !rd.broken() && !stalled
@@ -83,15 +88,12 @@ func (g *graph) assessed() []readiness {
 func (n *automation) assess() readiness { return n.assessIn(statustree.NewTree(time.Now())) }
 
 func (n *automation) assessIn(t *statustree.Tree) readiness {
-	return n.assessOf(n.definition.Load(), t)
-}
-
-func (n *automation) assessOf(def *automationDefinition, t *statustree.Tree) readiness {
+	def := n.shown()
 	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t}
 	if def != nil {
 		rd.Config = def.Config
 	}
-	rd.Config.Enabled = n.enabledBy(def)
+	rd.Config.Enabled = n.enabled()
 	own := append(n.problemsOf(def), t.Combined(n)...)
 	below := below(n.edgesOf(def))
 	rd.found = append(slices.Clone(own), t.Reaching(below...)...)
@@ -117,7 +119,36 @@ func (n *automation) assessOf(def *automationDefinition, t *statustree.Tree) rea
 	return rd
 }
 
-func (n *automation) present() bool { return n.presentWith(n.definition.Load() != nil) }
+func (n *automation) present() bool { return hasFile(n) || n.gone() }
+
+func (n *automation) gone() bool { return !hasFile(n) && len(n.going()) > 0 }
+
+func (n *automation) going() map[string]*automationDefinition {
+	if m := n.inFlight.Load(); m != nil {
+		return *m
+	}
+	return nil
+}
+
+func (n *automation) started(id string, with *automationDefinition) {
+	now := map[string]*automationDefinition{id: with}
+	maps.Copy(now, n.going())
+	n.inFlight.Store(&now)
+}
+
+func (n *automation) finished(id string) {
+	now := maps.Clone(n.going())
+	delete(now, id)
+	n.inFlight.Store(&now)
+}
+
+func (n *automation) shown() *automationDefinition {
+	if !n.gone() {
+		return n.definition.Load()
+	}
+	going := n.going()
+	return going[slices.Max(slices.Collect(maps.Keys(going)))]
+}
 
 func (n *automation) defined() Installation {
 	if def := n.definition.Load(); def != nil {
@@ -140,7 +171,7 @@ func (n *automation) settle() bool {
 }
 
 func (n *automation) section() string {
-	if def := n.definition.Load(); def != nil {
+	if def := n.shown(); def != nil {
 		return def.Section()
 	}
 	return n.store.section()
@@ -169,7 +200,7 @@ func (n *automation) checks(def *automationDefinition) []problem.Problem {
 	return out
 }
 
-func (n *automation) needs() Dependencies { return n.needsOf(n.definition.Load()) }
+func (n *automation) needs() Dependencies { return n.needsOf(n.shown()) }
 
 func (n *automation) needsOf(def *automationDefinition) Dependencies {
 	if def == nil {
@@ -178,7 +209,7 @@ func (n *automation) needsOf(def *automationDefinition) Dependencies {
 	return dependenciesOf(n.g.app, def.Definition)
 }
 
-func (n *automation) edges() []edge { return n.edgesOf(n.definition.Load()) }
+func (n *automation) edges() []edge { return n.edgesOf(n.shown()) }
 
 func (n *automation) edgesOf(def *automationDefinition) []edge { return n.g.lookup(n.needsOf(def)) }
 
@@ -187,6 +218,7 @@ func (n *automation) Below() []statustree.Node { return below(n.edges()) }
 type automation struct {
 	Installed
 	definition     atomic.Pointer[automationDefinition]
+	inFlight       atomic.Pointer[map[string]*automationDefinition]
 	pausedPastRate atomic.Pointer[said.Text]
 	hook           *Hook
 	gaps           gaps.Log
@@ -214,7 +246,7 @@ func (g *graph) newAutomation(name string) *automation {
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
 	if a.graph != nil {
-		if n, err := a.graph.automationNamed(name); err == nil {
+		if n := a.graph.automation(name); n != nil {
 			return n.hook.runs, nil
 		}
 	}
@@ -223,7 +255,7 @@ func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
 
 func (a *App) gapsOf(name string) (gaps.Log, error) {
 	if a.graph != nil {
-		if n, err := a.graph.automationNamed(name); err == nil {
+		if n := a.graph.automation(name); n != nil {
 			return n.gaps, nil
 		}
 	}
@@ -271,9 +303,12 @@ func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	return n.g.clock().passedOver(n.name, def.Config.Schedule, now)
 }
 
-func (n *automation) ownProblems() []problem.Problem { return n.problemsOf(n.definition.Load()) }
+func (n *automation) ownProblems() []problem.Problem { return n.problemsOf(n.shown()) }
 
 func (n *automation) problemsOf(def *automationDefinition) []problem.Problem {
+	if n.gone() {
+		return nil
+	}
 	if p := n.wrongIn(def); p != nil {
 		p.On = n
 		return []problem.Problem{*p}
@@ -286,11 +321,9 @@ func (n *automation) problemsOf(def *automationDefinition) []problem.Problem {
 	return append(out, n.checks(def)...)
 }
 
-func (n *automation) enabled() bool { return n.enabledBy(n.definition.Load()) }
-
-func (n *automation) enabledBy(def *automationDefinition) bool {
-	on := n.present()
-	if def != nil {
+func (n *automation) enabled() bool {
+	on := hasFile(n)
+	if def := n.definition.Load(); def != nil {
 		on = def.BadSetting != nil || def.Config.Enabled
 	}
 	return on && n.pausedPastRate.Load() == nil
@@ -307,6 +340,14 @@ func (n *automation) runs() runstatus.Ran {
 	if open := n.openGaps(time.Now()); len(open) > 0 {
 		oldest := open[0]
 		r.Gaps, r.OldestGap = len(open), &oldest
+	}
+	if last := r.LastRun; last != nil && last.Outcome == runstatus.OutcomeRunning && n.going()[last.ID] != nil {
+		switch {
+		case n.gone():
+			last.Reason = "though its file is deleted"
+		case !reflect.DeepEqual(n.going()[last.ID], n.definition.Load()):
+			last.Reason = "on the version before your edit"
+		}
 	}
 	return r
 }
@@ -369,7 +410,7 @@ func (n *automation) Verdict() statustree.Verdict {
 func (n *automation) Activity() statustree.Activity {
 	last := n.hook.LastRun()
 	busy := last != nil && (last.Outcome == runstatus.OutcomeQueued || runningNow(last, time.Now()))
-	return statustree.Activity{Off: !n.enabled(), Idling: !busy}
+	return statustree.Activity{Off: !n.enabled() && !n.gone(), Idling: !busy}
 }
 
 func (n *automation) Combined(offered []any) []problem.Problem {
@@ -471,7 +512,7 @@ func (n *automation) Shows(t *statustree.Tree) []runstatus.Entry {
 }
 
 func (n *automation) Says(t *statustree.Tree) said.Text {
-	if e := t.Shown(n)[0]; e.Enabled {
+	if e := t.Shown(n)[0]; e.Enabled || n.gone() {
 		return calm(e, t.Now())
 	}
 	return said.Text{}

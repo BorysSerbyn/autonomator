@@ -86,7 +86,7 @@ func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) e
 func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 	p.hold(ps)
 	for _, name := range p.disp.Waiting() {
-		if p.hook(name) == nil {
+		if n := p.a.graph.automation(name); p.hook(name) == nil || n != nil && !hasFile(n) {
 			p.drop(name, name+" is no longer installed")
 		}
 	}
@@ -201,18 +201,16 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 	switch {
 	case h == nil:
 		logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
-		err := fmt.Errorf("%s isn't installed", name)
-		askedBy(d).answer(nil, err)
-		return err
+		return notRun(g.app, d, fmt.Errorf("%s isn't installed", name))
 	case d.Run == nil && !d.Occurrence.CatchesUp() && !p.gives(name) && !own:
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
+		_ = notRun(g.app, d, fmt.Errorf("%s was no longer due to run once its turn came", name))
 		return nil
 	}
 	if !own {
 		n, err := g.automationNamed(name)
 		if err != nil {
-			askedBy(d).answer(nil, err)
-			return err
+			return notRun(g.app, d, err)
 		}
 		return g.letThrough(ctx, p.takeTurn, n, d)
 	}
@@ -254,11 +252,7 @@ func (p *pipeline) drop(name, why string) int {
 	dropped := p.disp.Drop(name)
 	for _, d := range dropped {
 		p.settled(d)
-		ask := askedBy(d)
-		ask.answer(nil, errors.New(why))
-		if d.QueuedAt != nil && ask.shows(d.Occurrence) {
-			recordRun(p.a.graph.app, d.Occurrence, stoppedWaiting(d.QueuedAt, why))
-		}
+		_ = notRun(p.a.graph.app, d, errors.New(why))
 	}
 	return len(dropped)
 }
