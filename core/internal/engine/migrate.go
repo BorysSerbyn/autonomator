@@ -79,6 +79,7 @@ var migrations = []migration{
 	automationsOwnState,
 	programDataByName,
 	programSecretsByName,
+	memoriesOfEach,
 }
 
 func retired(*App, secrets.Store) error { return nil }

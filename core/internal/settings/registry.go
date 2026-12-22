@@ -153,8 +153,8 @@ var Registry = []Setting{
 	},
 	{
 		Key: "memories.max-chars", Type: TypeInt, Default: 4000, Min: ptr(200), Unit: "characters",
-		Description: "How much each memories file may hold (the shared one, and each prompt's own): " +
-			"what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
+		Description: "How much each prompt's memories may hold: what each of its runs gets, kept small. " +
+			"Past it, `memory add` asks to compact first.",
 	},
 }
 

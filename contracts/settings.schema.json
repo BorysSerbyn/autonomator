@@ -217,7 +217,7 @@
     },
     "memories.max-chars": {
       "default": 4000,
-      "description": "How much each memories file may hold (every automation's, and each automation's own): what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
+      "description": "How much each automation's memories may hold: what each of its runs gets, kept small. Past it, `memory add` asks to compact first.",
       "minimum": 200,
       "type": "integer",
       "x-type": "int",

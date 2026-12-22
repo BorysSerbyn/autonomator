@@ -22,6 +22,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -272,7 +273,7 @@ func TestMemories(t *testing.T) {
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
 	for _, args := range [][]string{
-		{"memory", "add", "Weeks start on Monday"},
+		{"memory", "add", "Weeks start on Monday", "--routine", "standup"},
 		{"memory", "add", "The team's thread is in #eng-updates", "--routine", "standup"},
 		{"memory", "add", "not for standup", "--routine", "other"},
 	} {
@@ -285,12 +286,14 @@ func TestMemories(t *testing.T) {
 		t.Fatalf("standup's prompt got: %q", got)
 	}
 	_, _ = cli(t, cfg, "settings", "set", "memories.max-chars", "200")
-	cliFails(t, cfg, "compact", "memory", "add", strings.Repeat("long ", 40))
+	cliFails(t, cfg, "compact", "memory", "add", strings.Repeat("long ", 40), "--routine", "standup")
+	cliFails(t, cfg, "routine", "memory", "add", "for every one")
 	_, _ = cli(t, cfg, "settings", "set", "memories.max-chars", "4000")
-	_, _ = cli(t, cfg, "memory", "add", "Weeks begin on Mondays")
-	_, _ = cli(t, cfg, "memory", "add", "Use the staging API")
-	cliFails(t, cfg, "", "memory", "compact")
-	out, err := cli(t, cfg, "memory", "compact", "--yes")
+	_, _ = cli(t, cfg, "memory", "add", "Weeks begin on Mondays", "--routine", "standup")
+	mustCLI(t, cfg, "memory", "rm", memory.Of("standup", "The team's thread is in #eng-updates").ID)
+	mustCLI(t, cfg, "memory", "add", "Use the staging API", "--routine", "standup")
+	cliFails(t, cfg, "your decision", "memory", "compact", "--routine", "standup")
+	out, err := cli(t, cfg, "memory", "compact", "--routine", "standup", "--yes")
 	if err != nil || !strings.Contains(out, "- Weeks begin on Mondays") || !strings.Contains(out, "Saved: 2 memories, from 3") {
 		t.Fatalf("compact: %s %v", out, err)
 	}

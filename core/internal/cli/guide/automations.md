@@ -14,7 +14,7 @@ An automation is an LLM prompt or a program, run on its schedule (a routine), wh
 - `{{role "system"}}` starts the instructions, `{{role "user"}}` the request; no one answers questions during a run
 - The model ends by calling `%{outcomeTool}` (%{outcomes}), held to the automation's outcome contract (How a run ends); a run that never reports fails. Don't list it in `tools`
 - Parameters: `name`, `type` (%{paramTypes}), `description`, optional `default`; used as `{{name}}`
-- `{{> memories}}` adds my memories; `%{notifyTool}` notifies me, and with `acknowledge: true` waits for me to acknowledge it (the app stays red until I do): use it for each thing I must act on. At most %{notifyLimit} a run; listing it needs the `notifications` permission
+- `{{> memories}}` adds what I asked it to remember (`%{command} memory add "..." --routine <name>`); `%{notifyTool}` notifies me, and with `acknowledge: true` waits for me to acknowledge it (the app stays red until I do): use it for each thing I must act on. At most %{notifyLimit} a run; listing it needs the `notifications` permission
 
 ## How a run ends
 Every prompt says what done means and when there's nothing to do; `automations create`, `automations update` and template installs refuse one that doesn't:

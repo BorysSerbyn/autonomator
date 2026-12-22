@@ -194,5 +194,5 @@
   ]
  },
  "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update timesheet --from <file>`).",
- "memoriesText": "What timesheet's runs are given to remember, besides the ones every routine gets."
+ "memoriesText": "What timesheet's runs are given to remember."
 }

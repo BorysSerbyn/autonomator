@@ -2,9 +2,11 @@ package engine
 
 import (
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -86,6 +88,22 @@ func (n *automation) choose(change func(chosen map[string]string)) effect {
 		return effect{}
 	}
 	n.settings.Store(&now)
+	n.settle()
+	return changed(n)
+}
+
+func (n *automation) remembered() memory.List {
+	if m := n.memories.Load(); m != nil {
+		return *m
+	}
+	return nil
+}
+
+func (n *automation) remember(now memory.List) effect {
+	if slices.Equal(now, n.remembered()) {
+		return effect{}
+	}
+	n.memories.Store(&now)
 	n.settle()
 	return changed(n)
 }

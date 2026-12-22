@@ -24,22 +24,28 @@ var (
 )
 
 func automationsOwnState(a *App, _ secrets.Store) error {
+	l := a.Layout
+	former, err := l.formerSettings()
+	if err == nil && len(former) == 0 {
+		return nil
+	}
 	if a.graph != nil {
 		return leftAsIs(errWaitsForStart)
 	}
-	l := a.Layout
-	former, err := l.formerSettings()
 	if err != nil {
 		return leftAsIs(err)
-	}
-	if len(former) == 0 {
-		return nil
 	}
 	var left []error
 	var moved []string
 	for _, name := range slices.Sorted(maps.Keys(former)) {
 		f := former[name]
-		err := l.giveState(name, f.chosen)
+		var err error
+		if len(f.chosen) > 0 {
+			err = giveState(l, name, "settings", func(had map[string]string) map[string]string {
+				maps.Copy(f.chosen, had)
+				return f.chosen
+			})
+		}
 		if errors.As(err, new(leftItem)) {
 			left = append(left, err)
 			continue
@@ -123,24 +129,18 @@ func settingText(v any) (text string, writable bool) {
 	return settings.Setting{}.Text(v), true
 }
 
-func (l Layout) giveState(name string, chosen map[string]string) error {
+func giveState[T any](l Layout, name, field string, now func(had T) T) error {
 	path := l.StateOf(Hooks.key(name))
 	entry, err := atomicfile.ReadStates(path)
 	if err != nil {
 		return leftAsIs(fmt.Errorf("%s: %w", path, err))
 	}
-	had, err := atomicfile.Load[map[string]string](entry, "settings")
+	had, err := atomicfile.Load[T](entry, field)
 	if err != nil {
 		return leftAsIs(fmt.Errorf("%s: %w", path, err))
 	}
-	maps.Copy(chosen, had)
-	if len(chosen) > 0 {
-		if entry["settings"], err = json.Marshal(chosen); err != nil {
-			return err
-		}
-	}
-	if len(entry) == 0 {
-		return nil
+	if entry[field], err = json.Marshal(now(had)); err != nil {
+		return err
 	}
 	return atomicfile.WriteJSON(path, entry)
 }

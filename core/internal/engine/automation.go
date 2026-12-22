@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -29,6 +31,7 @@ var slept = sysenv.Slept
 type automationDefinition struct {
 	automations.Definition
 	Partials   map[string]string
+	Memories   memory.List
 	Config     RunConfig
 	Approval   trust.Approval
 	BadSetting error
@@ -66,6 +69,7 @@ func (n *automation) settled(def *automationDefinition) *automationDefinition {
 	now := *def
 	now.Config, now.BadSetting = n.g.app.runConfig(def.Definition, n.chosen())
 	if now.Prompt != nil {
+		now.Memories = slices.Clone(n.remembered())
 		now.Approval = promptApproval(*now.Prompt, now.Config.LLM)
 	} else {
 		now.Approval = programApproval(now.Definition)

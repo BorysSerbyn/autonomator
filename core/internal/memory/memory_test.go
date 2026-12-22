@@ -1,56 +1,33 @@
 package memory
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
+	"slices"
 	"testing"
 )
 
-func TestStore(t *testing.T) {
-	s := Store{Dir: t.TempDir()}
-	g, err := s.Add(Global, "  Weeks start on Monday ")
-	if err != nil || g.Text != "Weeks start on Monday" {
-		t.Fatal(g, err)
+func TestAListIsWhatIAskedToRemember(t *testing.T) {
+	l, err := List(nil).With("  Weeks start\n on Monday ")
+	if err != nil || !slices.Equal(l, List{"Weeks start on Monday"}) {
+		t.Fatal(l, err)
 	}
-	if _, err := s.Add(Global, "Weeks start on Monday"); err == nil {
-		t.Fatal("duplicate accepted")
+	for _, bad := range []string{" ", "Weeks start on Monday"} {
+		if _, err := l.With(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
 	}
-	a, _ := s.Add("standup", "The team's thread is in #eng-updates")
-	_, _ = s.Add("other", "not for standup")
-	r, _ := s.Render("standup")
-	if !strings.Contains(r, "Weeks start on Monday") || !strings.Contains(r, "#eng-updates") || strings.Contains(r, "not for standup") {
-		t.Fatalf("render: %s", r)
+	l, _ = l.With("Use the staging API")
+	if _, err := l.Changed(1, "Weeks start on Monday"); err == nil {
+		t.Error("changed into another one it has")
 	}
-	if r, _ := s.Render("nobody"); !strings.Contains(r, "Monday") {
-		t.Fatalf("a routine without its own memories gets the global ones: %q", r)
+	was := slices.Clone(l)
+	now, err := l.Changed(1, "Use the live API")
+	if err != nil || !slices.Equal(now.Without(0), List{"Use the live API"}) || !slices.Equal(l, was) {
+		t.Errorf("%v from %v: %v", now, l, err)
 	}
-	path := filepath.Join(s.Dir, "standup.md")
-	b, _ := os.ReadFile(path)
-	_ = os.WriteFile(path, append([]byte("My own note.\n"), b...), 0o600)
-	e, err := s.Edit(a.ID, "The team's thread is in #team-standup")
-	if err != nil || e.ID == a.ID {
-		t.Fatal(e, err)
+	if got := now.Render(); got != "Things I've asked you to remember:\n- Weeks start on Monday\n- Use the live API\n" {
+		t.Errorf("a run is given %q", got)
 	}
-	if b, _ := os.ReadFile(path); !strings.Contains(string(b), "My own note.") || !strings.Contains(string(b), "standup") {
-		t.Fatalf("file: %s", b)
-	}
-	if _, err := s.Remove(g.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.Remove(g.ID); err == nil {
-		t.Fatal("removed twice")
-	}
-	if err := s.Replace("standup", []string{"one", "one", " two "}); err != nil {
-		t.Fatal(err)
-	}
-	if ms, _ := s.List("standup"); len(ms) != 2 || ms[1].Text != "two" {
-		t.Fatalf("replace: %+v", ms)
-	}
-	if err := s.Forget("standup"); err != nil {
-		t.Fatal(err)
-	}
-	if ms, _ := s.List("standup"); len(ms) != 0 {
-		t.Fatal("forgot nothing")
+	if got := Cleaned([]string{"one", "one", "", " two "}); !slices.Equal(got, List{"one", "two"}) {
+		t.Errorf("cleaned: %v", got)
 	}
 }

@@ -4,21 +4,41 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (a *App) memoryOwner(name string) error {
-	if name == memory.Global {
-		return nil
+func (g *graph) remembering(name string) (*automation, error) {
+	d, err := g.app.readAutomation(name)
+	if err != nil {
+		return nil, err
 	}
-	d, err := a.readAutomation(name)
-	if err != nil || d.Prompt != nil {
-		return err
+	if d.Prompt == nil {
+		return nil, fmt.Errorf("%s is a program: only prompts have memories", name)
 	}
-	return fmt.Errorf("%s is a program: only prompts have memories", name)
+	return g.automation(name), nil
+}
+
+func (g *graph) memoryWith(id string) (n *automation, at int, err error) {
+	for _, n := range installed[*automation](g) {
+		if at := slices.IndexFunc(n.remembered(), func(text string) bool { return memory.Of(n.name, text).ID == id }); at >= 0 {
+			return n, at, nil
+		}
+	}
+	return nil, 0, said.Errorf("no memory %q (see `%s`)", id, said.Cmd("memory", "list"))
+}
+
+func (g *graph) remember(n *automation, now memory.List) (effect, error) {
+	was, size, limit := n.remembered(), now.Size(), g.app.Settings().Int("memories.max-chars")
+	if size > limit && size > was.Size() {
+		return effect{}, said.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): compact them (`%s`) or remove some first",
+			size, n.name, limit, said.CmdFor("memory", n.name, "compact"))
+	}
+	return n.remember(now), nil
 }
 
 type memoriesAsked struct{ Hook string }
@@ -28,26 +48,16 @@ func (a *App) ListMemories(hook string) ([]memory.Memory, error) {
 }
 
 func (q *memoriesAsked) answer(_ context.Context, g *graph) (any, error) {
-	a, hook := g.app, q.Hook
-	scopes, err := a.Memories().Scopes()
-	if err != nil {
-		return nil, err
-	}
-	if hook != "" {
-		if _, err := a.readAutomation(hook); err == nil {
-			if err := a.memoryOwner(hook); err != nil {
-				return nil, err
-			}
-		}
-		scopes = []string{hook}
-	}
-	all := []memory.Memory{}
-	for _, s := range scopes {
-		ms, err := a.Memories().List(s)
+	if q.Hook != "" {
+		n, err := g.remembering(q.Hook)
 		if err != nil {
 			return nil, err
 		}
-		all = append(all, ms...)
+		return n.remembered().For(q.Hook), nil
+	}
+	all := []memory.Memory{}
+	for _, n := range installed[*automation](g) {
+		all = append(all, n.remembered().For(n.name)...)
 	}
 	return all, nil
 }
@@ -63,11 +73,16 @@ func (a *App) AddMemory(hook, text string) (memory.Memory, error) {
 }
 
 func (c *memoryAdded) apply(g *graph) (effect, error) {
-	err := g.app.memoryOwner(c.Hook)
-	if err == nil {
-		c.Done, err = g.app.Memories().AddWithin(c.Hook, c.Text, g.app.Settings().Int("memories.max-chars"))
+	n, err := g.remembering(c.Hook)
+	if err != nil {
+		return effect{}, err
 	}
-	return changed(), err
+	now, err := n.remembered().With(c.Text)
+	if err != nil {
+		return effect{}, err
+	}
+	c.Done = memory.Of(n.name, now[len(now)-1])
+	return g.remember(n, now)
 }
 
 type memoryRemoved struct {
@@ -80,9 +95,13 @@ func (a *App) RemoveMemory(id string) (memory.Memory, error) {
 	return c.Done, err
 }
 
-func (c *memoryRemoved) apply(g *graph) (did effect, err error) {
-	c.Done, err = g.app.Memories().Remove(c.ID)
-	return changed(), err
+func (c *memoryRemoved) apply(g *graph) (effect, error) {
+	n, at, err := g.memoryWith(c.ID)
+	if err != nil {
+		return effect{}, err
+	}
+	c.Done = memory.Of(n.name, n.remembered()[at])
+	return g.remember(n, n.remembered().Without(at))
 }
 
 type memoryEdited struct {
@@ -95,26 +114,41 @@ func (a *App) EditMemory(id, text string) (memory.Memory, error) {
 	return c.Done, err
 }
 
-func (c *memoryEdited) apply(g *graph) (did effect, err error) {
-	c.Done, err = g.app.Memories().Edit(c.ID, c.Text)
-	return changed(), err
+func (c *memoryEdited) apply(g *graph) (effect, error) {
+	n, at, err := g.memoryWith(c.ID)
+	if err != nil {
+		return effect{}, err
+	}
+	now, err := n.remembered().Changed(at, c.Text)
+	if err != nil {
+		return effect{}, err
+	}
+	c.Done = memory.Of(n.name, now[at])
+	return g.remember(n, now)
 }
 
 type memoriesReplaced struct {
-	Hook  string
-	Texts []string
+	Hook          string
+	Before, After []string
 }
 
-func (a *App) ReplaceMemories(hook string, texts []string) error {
-	return a.change(&memoriesReplaced{hook, texts})
+func (a *App) ReplaceMemories(hook string, before, after []string) error {
+	return a.change(&memoriesReplaced{hook, before, after})
 }
 
 func (c *memoriesReplaced) apply(g *graph) (effect, error) {
-	return changed(), g.app.Memories().Replace(c.Hook, c.Texts)
+	n, err := g.remembering(c.Hook)
+	if err != nil {
+		return effect{}, err
+	}
+	if !slices.Equal(n.remembered(), c.Before) {
+		return effect{}, fmt.Errorf("%s's memories changed meanwhile, so these aren't saved: try again", c.Hook)
+	}
+	return g.remember(n, memory.Cleaned(c.After))
 }
 
 type CompactOutput struct {
-	Hook    string   `json:"routine,omitempty"`
+	Hook    string   `json:"routine"`
 	Before  []string `json:"before"`
 	After   []string `json:"after"`
 	Applied bool     `json:"applied"`
@@ -136,18 +170,12 @@ person's own words; don't add, generalise or explain anything.
 {{/each}}`
 
 func (a *App) compacted(ctx context.Context, hook string) (CompactOutput, error) {
-	if err := a.memoryOwner(hook); err != nil {
-		return CompactOutput{}, err
-	}
-	ms, err := a.Memories().List(hook)
+	n, err := a.graph.remembering(hook)
 	if err != nil {
 		return CompactOutput{}, err
 	}
-	out := CompactOutput{Hook: hook, Before: []string{}, After: []string{}}
-	for _, m := range ms {
-		out.Before = append(out.Before, m.Text)
-	}
-	if len(ms) < 2 {
+	out := CompactOutput{Hook: hook, Before: append([]string{}, n.remembered()...)}
+	if len(out.Before) < 2 {
 		out.After = out.Before
 		return out, nil
 	}

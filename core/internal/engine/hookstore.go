@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -119,8 +118,7 @@ func (s *hookStore) node(g *graph, name string) UserDefined {
 }
 
 func (s *hookStore) forget(g *graph, name string) (effect, error) {
-	did, err := (&secretsDropped{Keys: []string{pingKey(name)}}).apply(g)
-	return did, errors.Join(err, g.app.Memories().Forget(name))
+	return (&secretsDropped{Keys: []string{pingKey(name)}}).apply(g)
 }
 
 func (s *hookStore) deleted(a *App, o UserDefined) said.Text {

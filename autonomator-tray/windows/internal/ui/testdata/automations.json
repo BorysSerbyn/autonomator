@@ -163,7 +163,7 @@
   },
   "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update standup --from <file>`).",
   "nextRunText": "23 Nov 2026 at 09:20",
-  "memoriesText": "What standup's runs are given to remember, besides the ones every routine gets."
+  "memoriesText": "What standup's runs are given to remember."
  },
  {
   "name": "digest",
@@ -327,7 +327,7 @@
    ]
   },
   "readOnlyNote": "Read-only: the app's copy. Update it from a terminal (`acme-auto automations update digest --from <file>`).",
-  "memoriesText": "What digest's runs are given to remember, besides the ones every routine gets."
+  "memoriesText": "What digest's runs are given to remember."
  },
  {
   "name": "brief",

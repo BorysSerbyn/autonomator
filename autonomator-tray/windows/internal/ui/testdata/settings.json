@@ -129,7 +129,7 @@
     "key": "memories.max-chars",
     "type": "int",
     "default": 4000,
-    "description": "How much each memories file may hold (every routine's, and each routine's own): what a run's prompt gets, kept small. Past it, `memory add` asks to compact first.",
+    "description": "How much each routine's memories may hold: what each of its runs gets, kept small. Past it, `memory add` asks to compact first.",
     "unit": "characters",
     "min": 200,
     "value": 4000,

@@ -24,6 +24,7 @@
   "additionalProperties": false,
   "type": "object",
   "required": [
+    "routine",
     "before",
     "after",
     "applied"
