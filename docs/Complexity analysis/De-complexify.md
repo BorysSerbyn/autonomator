@@ -117,7 +117,7 @@ Loose estimates of non-test Go and Swift lines, across every layer a concept tou
 Notes:
 - The frontends are by far the biggest concept. Most of their size is the same screens built twice (SwiftUI and Fyne)
 - Remotes plus the relay, and updates, are large for features at the edge of what the app does
-- Gaps, catch-up and occurrences have many Technical Decisions but are small in code
+- Gaps, catch-up and occurrences had many Technical Decisions but are small in code
 
 ## Step 3: brainstorms
 
