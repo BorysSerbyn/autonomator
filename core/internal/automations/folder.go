@@ -61,7 +61,7 @@ func Names(dir string) ([]string, error) {
 	return out, errors.Join(err, perr)
 }
 
-func ReadIn(dir, name string, sums *programs.Checksums) (Definition, error) {
+func ReadIn(dir, name string) (Definition, error) {
 	prompt, program := isPrompt(dir, name), isProgram(dir, name)
 	switch {
 	case prompt && program:
@@ -82,16 +82,44 @@ func ReadIn(dir, name string, sums *programs.Checksums) (Definition, error) {
 	if err != nil {
 		return Definition{}, err
 	}
-	h, err := Parse(name, path, string(raw))
-	switch {
-	case err != nil:
-		return Definition{}, err
-	case h.Program == nil:
+	h, err := programAt(name, path, string(raw), folder)
+	if err == nil && h.Program == nil {
 		return Definition{}, fmt.Errorf("%s holds a prompt: a prompt is a file of its own (%s)", path, PromptPath(dir, name))
 	}
-	p, err := h.Program.In(folder, sums)
-	h.Program = &p
 	return h, err
+}
+
+func Placed(dir string, d Definition, staged string) (Definition, error) {
+	if d.Program == nil {
+		return Parse(d.Name(), PromptPath(dir, d.Name()), d.Source())
+	}
+	return programAt(d.Name(), filepath.Join(Programs(dir), d.Name(), ProgramFile), d.Source(), staged)
+}
+
+func programAt(name, path, source, from string) (Definition, error) {
+	d, err := Parse(name, path, source)
+	if err != nil || d.Program == nil {
+		return d, err
+	}
+	p, err := d.Program.In(filepath.Dir(path), from)
+	d.Program = &p
+	return d, err
+}
+
+func OnDisk(dir, name string) (string, error) {
+	folder, err := programs.FolderOnDisk(filepath.Join(Programs(dir), name))
+	files := []string{PromptPath(dir, name)}
+	if isPrompt(dir, name) {
+		in, unread := programs.Files(Prompts(dir))
+		err = errors.Join(err, unread)
+		for _, f := range in {
+			if strings.HasPrefix(f, prompts.PartialPrefix) {
+				files = append(files, filepath.Join(Prompts(dir), f))
+			}
+		}
+	}
+	prompt, unread := programs.OnDisk(files...)
+	return prompt + folder, errors.Join(err, unread)
 }
 
 func Partials(dir, source string) map[string]string {

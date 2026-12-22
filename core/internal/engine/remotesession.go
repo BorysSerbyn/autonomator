@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -25,7 +24,7 @@ func (remotesSection) take(g *graph, c *configRead) (did []statustree.Node) {
 		keep(g, newRemoteNode(name))
 	}
 	for _, n := range allKept[*remoteNode](g) {
-		if was, is := n.definition.Load(), c.remotes[n.name]; !reflect.DeepEqual(was, is) {
+		if was, is := n.definition.Load(), c.remotes[n.name]; !same(was, is) {
 			n.definition.Store(is)
 			n.change(func(st *remoteState) { *st = *n.unheard() })
 			did = append(did, n)

@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -91,17 +90,17 @@ func (a *App) written(x Installation, staged string, replace, off bool) error {
 }
 
 func (a *App) writtenWith(x Installation, staged string, replace, off bool, values map[string]string) error {
-	c := &defined{x: x, staged: staged, off: off, values: values, sums: &programs.Checksums{}}
+	placed, err := x.Store().placed(a.Layout, x, staged)
+	if err != nil {
+		return err
+	}
+	c := &defined{x: placed, staged: staged, off: off, values: values, read: a.Layout.readFor(takenIn{Names: []string{x.Name()}}).read}
 	if replace {
 		o := a.graph.at(x.Store(), x.Name())
 		if o == nil {
 			return said.Errorf("no %s %q to update; add it instead", said.NounOf(x.Store().Name()), x.Name())
 		}
 		c.was = asRead(o)
-		_, _ = x.Store().read(a.Layout, x.Name(), c.sums)
-	}
-	if staged != "" {
-		c.sums.Folder(staged)
 	}
 	return a.change(c)
 }
@@ -112,12 +111,12 @@ type defined struct {
 	was    any
 	off    bool
 	values map[string]string
-	sums   *programs.Checksums
+	read   filesRead
 }
 
 func (c *defined) apply(g *graph) (effect, error) {
 	l, s, name := g.app.Layout, c.x.Store(), c.x.Name()
-	did, err := g.takeIn(takenIn{Names: []string{name}, sums: c.sums})
+	did, err := g.takeIn(takenIn{Names: []string{name}, read: c.read})
 	if err == nil {
 		err = c.unchanged(g)
 	}
@@ -129,7 +128,11 @@ func (c *defined) apply(g *graph) (effect, error) {
 			_ = (settings.Store{Path: l.Config()}).ResetPrefix(settingKey(c.x.Section(), name, ""))
 		}
 	}
-	took, terr := g.takeIn(takenIn{Config: true, Names: []string{name}, sums: c.sums})
+	is := takenIn{Config: true, Names: []string{name}}
+	if there, unread := s.onDisk(l, name); err == nil && unread == nil {
+		is.read = filesRead{name: {s: {onDisk: there, x: c.x}}}
+	}
+	took, terr := g.takeIn(is)
 	if n, ok := g.at(s, name).(pausable); ok && c.off && err == nil {
 		n.pausing().Store(&pause{})
 		took = took.and(changed(n))
@@ -145,7 +148,7 @@ func (c *defined) unchanged(g *graph) error {
 		}
 		return nil
 	}
-	if o := g.at(c.x.Store(), name); o == nil || asRead(o) != c.was {
+	if o := g.at(c.x.Store(), name); o == nil || !same(asRead(o), c.was) {
 		return said.Errorf("%s changed on disk while it was being replaced: try again", c.x.Store().file(g.app.Layout, name))
 	}
 	return nil

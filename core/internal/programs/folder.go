@@ -96,6 +96,36 @@ func entries(dir string, kept func(fs.DirEntry) bool) ([]string, error) {
 	return out, err
 }
 
+func OnDisk(files ...string) (string, error) {
+	var there strings.Builder
+	var errs []error
+	for _, path := range files {
+		info, err := os.Lstat(path)
+		if err == nil && info.Mode().IsRegular() {
+			fmt.Fprintf(&there, "%s %d %d\n", path, info.Size(), info.ModTime().UnixNano())
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return there.String(), errors.Join(errs...)
+}
+
+func FolderOnDisk(dir string) (string, error) {
+	info, err := os.Lstat(dir)
+	switch {
+	case errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir():
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	files, err := Files(dir)
+	for i, f := range files {
+		files[i] = filepath.Join(dir, f)
+	}
+	there, unread := OnDisk(files...)
+	return dir + "\n" + there, errors.Join(err, unread)
+}
+
 func Unread(what, path string, err error) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("its %s %s is missing: add it again", what, path)

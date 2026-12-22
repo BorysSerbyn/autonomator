@@ -61,7 +61,7 @@ func (a *App) reading() *App {
 		panic(err)
 	}
 	b.hold(newGraph())
-	_, _ = b.graph.takeIn(takenIn{All: true})
+	_, _ = b.graph.takeIn(*b.Layout.readFor(takenIn{All: true}))
 	return b
 }
 

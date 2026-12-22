@@ -58,8 +58,19 @@ func (s *streamStore) node(_ *graph, name string) UserDefined { return newStream
 
 func newStream(name string) *Stream { return &Stream{Installed: Installed{store: Streams, name: name}} }
 
-func (s *streamStore) read(l Layout, name string, sums *programs.Checksums) (Installation, error) {
-	d, err := streams.ReadIn(s.dir(l), name, sums)
+func (x *streamDefinition) executables() map[string]string {
+	return map[string]string{x.Executable: x.Checksum}
+}
+
+func (s *streamStore) read(l Layout, name string) (Installation, error) {
+	return approvedStream(streams.ReadIn(s.dir(l), name))
+}
+
+func (s *streamStore) placed(l Layout, x Installation, staged string) (Installation, error) {
+	return approvedStream(streams.Placed(s.dir(l), x.(*streamDefinition).Definition, staged))
+}
+
+func approvedStream(d streams.Definition, err error) (Installation, error) {
 	if err != nil {
 		return nil, err
 	}

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -152,5 +153,55 @@ func TestAPauseInAConfigFileThatDoesntParseIsKept(t *testing.T) {
 	told(t, a)
 	if n := a.graph.automation("backup"); n.enabled() || n.wrongIn(n.runnable()) != nil {
 		t.Fatalf("once the config file is put right: enabled %v, %+v", n.enabled(), n.wrongIn(n.runnable()))
+	}
+}
+
+func TestWhatHappensWhileAMigrationCantFinishIsKeptAndSoIsWhatItWouldHaveMoved(t *testing.T) {
+	a := testApp(t)
+	for _, name := range []string{"backup", "albums"} {
+		trustedProgram(t, a, name, "schedule: \"0 2 * * *\"\n", "true\n")
+	}
+	formerState(t, a, "settings:\n  routines.backup.enabled: false\n", nil)
+	if err := os.RemoveAll(a.Layout.Locks()); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, a.Layout.Locks(), "in the way")
+	a = beforeStateFiles(t, a)
+	if a.MigrationProblem() == nil || a.graph.automation("albums").trusted.Load() != nil {
+		t.Fatal("it migrated")
+	}
+	if _, err := a.SetEnabled(Hooks, "albums", false); err != nil {
+		t.Fatal(err)
+	}
+	a.graph.savedAtStop()
+
+	if err := os.Remove(a.Layout.Locks()); err != nil {
+		t.Fatal(err)
+	}
+	attempted.Delete(a.Layout.Data())
+	a = a.reloaded(t)
+	for _, name := range []string{"backup", "albums"} {
+		if n := a.graph.automation(name); n.enabled() || n.trusted.Load() == nil {
+			t.Errorf("%s: enabled %v, trusted %v", name, n.enabled(), n.trusted.Load())
+		}
+	}
+}
+
+func TestSettingsThatDisagreeOnWhetherItsPausedLeaveItPaused(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	writeFile(t, automations.Path(a.Layout.Automations(), "backup"), "executable: [\n")
+	formerState(t, a, "settings:\n  hooks.backup.enabled: true\n  routines.backup.enabled: false\n", nil)
+	a = beforeStateFiles(t, a)
+	if a.graph.automation("backup").enabled() {
+		t.Fatal("resumed")
+	}
+}
+
+func TestWhatAnEarlierVersionReadAsOnIsOn(t *testing.T) {
+	for value, on := range map[string]bool{"true": true, "True": true, `"true"`: true, "yes": true, "false": false, "no": false, `'False'`: false} {
+		if _, got := withoutEnabled("---\nautonomator.enabled: " + value + "\n---\nGo.\n"); got != on {
+			t.Errorf("%s: on %v", value, got)
+		}
 	}
 }

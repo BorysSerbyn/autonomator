@@ -69,7 +69,7 @@ func (a *App) hashAnywhere(name string) (string, error) {
 			return f.hash()
 		}
 	}
-	return a.installedHash(name)
+	return a.Layout.hashOnDisk(name)
 }
 
 func (f formerHook) hash() (string, error) {

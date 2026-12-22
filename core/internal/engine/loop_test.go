@@ -147,7 +147,7 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	held := func() []string {
 		t.Helper()
 		woken = nil
-		if err := g.loop.apply(&takenIn{All: true}); err != nil {
+		if err := g.loop.apply(a.Layout.readFor(takenIn{All: true})); err != nil {
 			t.Fatal(err)
 		}
 		return slices.Concat(woken...)

@@ -67,11 +67,7 @@ func calm(e runstatus.Entry, now time.Time) said.Text {
 	if run := e.LastRun; run != nil {
 		switch run.Outcome {
 		case runstatus.OutcomeRunning:
-			since := "Running since " + run.StartedAt.Local().Format("15:04")
-			if run.Reason != "" {
-				since += ", " + run.Reason
-			}
-			return said.T(since)
+			return said.T(run.WhileRunning("Running since " + run.StartedAt.Local().Format("15:04")))
 		case runstatus.OutcomeQueued:
 			if !run.ReasonSays.IsZero() {
 				return capitalized(run.ReasonSays)

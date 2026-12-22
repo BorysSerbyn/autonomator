@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -202,7 +201,7 @@ func storeAdd(a *App, name, path string) (automations.Definition, error) {
 	if err := written(dir, name, path, automations.Parse, automations.Stage, automations.Write); err != nil {
 		return automations.Definition{}, err
 	}
-	return automations.ReadIn(dir, name, &programs.Checksums{})
+	return automations.ReadIn(dir, name)
 }
 
 func writeStream(a *App, name, path string) error {

@@ -49,8 +49,17 @@ func (s *hookStore) named(rel string) (name string, all bool) {
 
 func (s *hookStore) names(l Layout) ([]string, error) { return automations.Names(l.Automations()) }
 
-func (s *hookStore) read(l Layout, name string, sums *programs.Checksums) (Installation, error) {
-	d, err := automations.ReadIn(l.Automations(), name, sums)
+func (s *hookStore) read(l Layout, name string) (Installation, error) {
+	d, err := automations.ReadIn(l.Automations(), name)
+	return withPartials(l, d, err)
+}
+
+func (s *hookStore) placed(l Layout, x Installation, staged string) (Installation, error) {
+	d, err := automations.Placed(l.Automations(), x.(*automationDefinition).Definition, staged)
+	return withPartials(l, d, err)
+}
+
+func withPartials(l Layout, d automations.Definition, err error) (Installation, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -65,12 +74,8 @@ func (s *hookStore) file(l Layout, name string) string {
 	return automations.Path(l.Automations(), name)
 }
 
-func (s *hookStore) hash(l Layout, name string) (string, error) {
-	path := s.file(l, name)
-	if filepath.Ext(path) == prompts.Ext {
-		return templates.FileHash(path)
-	}
-	return dirHash(filepath.Dir(path))
+func (s *hookStore) onDisk(l Layout, name string) (string, error) {
+	return automations.OnDisk(l.Automations(), name)
 }
 
 func (s *hookStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {

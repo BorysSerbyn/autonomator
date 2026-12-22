@@ -3,10 +3,11 @@
 package cli
 
 import (
-	"path/filepath"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 )
 
@@ -26,13 +27,11 @@ func TestWithoutTheDaemonCommandsSaySoAndDoNothingElse(t *testing.T) {
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\n", "true\n", false)
 	for _, args := range [][]string{{"run", "backup", "--dry-run"}, {"automations", "delete", "backup"}, {"automations", "pause", "backup"}, {"automations", "trust", "backup", "--check"},
 		{"settings", "list"}, {"settings", "get", "llm.backend"}, {"streams", "show", "cal"}, {"apps", "show", "photos"}, {"memory", "list"}, {"remotes", "list"},
-		{"templates", "list"}, {"templates", "outdated"}, {"auth", "login", "api"}, {"mcp", "tools", "notes"}} {
+		{"templates", "list"}, {"templates", "outdated"}, {"auth", "login", "api"}, {"mcp", "tools", "notes"},
+		{"automations", "logs", "backup"}} {
 		cliFails(t, cfg, "the daemon isn't running", args...)
 	}
-	withDaemonLog(t, "")
-	out := filepath.Join(t.TempDir(), "logs.zip")
-	mustCLI(t, cfg, "automations", "logs", "backup", "--out", out)
-	if source := readZip(t, out)["automation/automation.yaml"]; !strings.Contains(source, "executable: ./prog") {
-		t.Fatalf("deleted, or missing from its logs, without the daemon: %q", source)
+	if _, err := os.Stat(automations.Path(a.Layout.Automations(), "backup")); err != nil {
+		t.Fatalf("deleted without the daemon: %v", err)
 	}
 }

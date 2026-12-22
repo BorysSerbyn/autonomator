@@ -36,8 +36,10 @@ type Installed struct {
 }
 
 type unloaded struct {
-	path string
-	why  said.Text
+	path     string
+	why      said.Text
+	source   string
+	contents string
 }
 
 func (in *Installed) Name() string          { return in.name }
@@ -59,10 +61,8 @@ func (in *Installed) notLoading(defined bool) *problem.Problem {
 func takeInto[D any](in *Installed, at *atomic.Pointer[D], d *D, why *unloaded) bool {
 	moved := in.fileThere(d != nil || why != nil)
 	was := at.Load()
-	if same := reflect.DeepEqual(was, d); same && reflect.DeepEqual(in.unloaded.Load(), why) {
+	if same(was, d) && same(in.unloaded.Load(), why) {
 		return moved
-	} else if same {
-		d = was
 	}
 	if d == nil {
 		in.unloaded.Store(why)
@@ -73,6 +73,8 @@ func takeInto[D any](in *Installed, at *atomic.Pointer[D], d *D, why *unloaded) 
 	}
 	return true
 }
+
+func same(a, b any) bool { return reflect.DeepEqual(a, b) }
 
 func hasFile(o UserDefined) bool { return o.defined() != nil || o.installed().unloaded.Load() != nil }
 

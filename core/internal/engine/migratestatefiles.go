@@ -41,7 +41,7 @@ func stateFiles(a *App, _ secrets.Store) error {
 	stripped := m.enabledInPrompts(enabled)
 	for key, on := range enabled {
 		if !on {
-			m.add(key, "paused", json.RawMessage(`{}`))
+			m.add(key, atomicfile.States{"paused": json.RawMessage(`{}`)})
 		}
 	}
 	records, unread := a.formerInstalls().Load()
@@ -91,15 +91,14 @@ func (m *movingState) readEntries() {
 		if !m.l.isAThing(key) {
 			continue
 		}
-		m.changed = true
 		entry, err := movedEntry(states[key])
-		path := m.l.StateOf(key)
-		switch {
-		case err != nil:
+		if err != nil {
 			bad = append(bad, key)
-		case !exists(path) && len(entry) > 0:
-			m.files[path] = entry
 		}
+		if !m.add(key, entry) {
+			continue
+		}
+		m.changed = true
 		delete(states, key)
 	}
 	if len(bad) > 0 {
@@ -131,19 +130,25 @@ func movedEntry(raw json.RawMessage) (atomicfile.States, error) {
 	return e, nil
 }
 
-func (m *movingState) add(key, field string, v json.RawMessage) {
+func (m *movingState) add(key string, entry atomicfile.States) bool {
+	if len(entry) == 0 {
+		return true
+	}
 	path := m.l.StateOf(key)
 	if m.files[path] == nil {
 		had, err := atomicfile.ReadStates(path)
 		if err != nil {
 			m.left = append(m.left, leftAsIs(fmt.Errorf("%s: %w", path, err)))
-			return
+			return false
 		}
 		m.files[path] = had
 	}
-	if _, has := m.files[path][field]; !has {
-		m.files[path][field] = v
+	for field, v := range entry {
+		if _, has := m.files[path][field]; !has {
+			m.files[path][field] = v
+		}
 	}
+	return true
 }
 
 func (m *movingState) write() error {
@@ -184,7 +189,8 @@ func (m *movingState) enabledInConfig() (enabled map[string]bool, clean func() e
 		} else if now := m.sectionOf(name); now != "" && now != section {
 			return
 		}
-		enabled[s.key(name)] = value == "true"
+		was, set := enabled[s.key(name)]
+		enabled[s.key(name)] = isOn(value) && (was || !set)
 	}
 	saved, err := (settings.Store{Path: path}).Saved()
 	if err == nil {
@@ -244,6 +250,14 @@ func (m *movingState) enabledInPrompts(enabled map[string]bool) (stripped map[st
 	return stripped
 }
 
+func isOn(value string) bool {
+	var on bool
+	if err := yaml.Unmarshal([]byte(value), &on); err == nil {
+		return on
+	}
+	return strings.EqualFold(strings.Trim(value, `"'`), "true")
+}
+
 func withoutEnabled(src string) (to string, on bool) {
 	end := strings.Index(src, "\n---")
 	if !strings.HasPrefix(src, "---") || end < 0 {
@@ -254,7 +268,7 @@ func withoutEnabled(src string) (to string, on bool) {
 	if line == nil {
 		return src, true
 	}
-	return formerEnabledInPrompt.ReplaceAllString(head, "") + src[end+1:], line[1] == "true"
+	return formerEnabledInPrompt.ReplaceAllString(head, "") + src[end+1:], isOn(line[1])
 }
 
 func (m *movingState) records(recs map[string]installs.Record, stripped map[string]string) {
@@ -264,7 +278,7 @@ func (m *movingState) records(recs map[string]installs.Record, stripped map[stri
 			continue
 		}
 		if src, ok := stripped[s.file(m.l, name)]; ok {
-			if h, err := s.hash(m.l, name); err == nil && h == rec.Installed {
+			if h, err := m.l.hashOnDisk(name); err == nil && h == rec.Installed {
 				rec.Installed = templates.TextHash(src)
 			}
 		}
@@ -273,6 +287,6 @@ func (m *movingState) records(recs map[string]installs.Record, stripped map[stri
 			m.left = append(m.left, leftAsIs(err))
 			continue
 		}
-		m.add(s.key(name), "template", raw)
+		m.add(s.key(name), atomicfile.States{"template": raw})
 	}
 }

@@ -38,10 +38,12 @@ func (c *turnedOn) apply(g *graph) (effect, error) {
 		return effect{}, said.Errorf("a %s isn't paused or resumed", said.NounOf(c.Store))
 	}
 	c.Path = x.Path()
-	if c.On {
-		n.pausing().Store(nil)
-	} else {
-		n.pausing().Store(&pause{})
+	var now *pause
+	if !c.On {
+		now = &pause{}
+	}
+	if same(n.pausing().Swap(now), now) {
+		return effect{}, nil
 	}
 	return changed(n), nil
 }

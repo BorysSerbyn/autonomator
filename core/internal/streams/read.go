@@ -3,20 +3,26 @@ package streams
 import (
 	"os"
 	"path/filepath"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-func ReadIn(dir, name string, sums *programs.Checksums) (Definition, error) {
+func ReadIn(dir, name string) (Definition, error) {
 	path := filepath.Join(dir, name, File)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return Definition{}, err
 	}
-	d, err := Parse(name, path, string(raw))
+	return at(name, path, string(raw), filepath.Dir(path))
+}
+
+func Placed(dir string, d Definition, staged string) (Definition, error) {
+	return at(d.Name(), filepath.Join(dir, d.Name(), File), d.Source(), staged)
+}
+
+func at(name, path, source, from string) (Definition, error) {
+	d, err := Parse(name, path, source)
 	if err != nil {
 		return Definition{}, err
 	}
-	d.Program, err = d.In(filepath.Dir(path), sums)
+	d.Program, err = d.In(filepath.Dir(path), from)
 	return d, err
 }

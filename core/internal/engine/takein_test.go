@@ -204,3 +204,26 @@ func TestAskingForAThingJustEditedTakesTheEdit(t *testing.T) {
 		t.Fatalf("it ran %q", out)
 	}
 }
+
+func TestARunRefusedForItsSettingsSaysSo(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	startDaemon(t, a, "backup")
+	writeFile(t, a.Layout.Config(), "settings:\n  routines.backup.timeout: soon\n")
+	told(t, a)
+	if _, err := a.RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr); err == nil || !strings.Contains(err.Error(), "routines.backup.timeout") {
+		t.Fatalf("refused: %v", err)
+	}
+}
+
+func TestAnInstallRecordedByAnEarlierVersionStillCountsAsUnedited(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\nevents: {tick: It ticks}\n", "true\n")
+	writePrompt(t, a, "brief", "")
+	for _, name := range []string{"backup", "cal", "brief"} {
+		if is, was := ok(a.installedHash(name))(t), ok(a.Layout.hashOnDisk(name))(t); is != was {
+			t.Errorf("%s: %s, recorded as %s", name, is, was)
+		}
+	}
+}

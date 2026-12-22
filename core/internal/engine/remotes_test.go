@@ -45,7 +45,7 @@ func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {
 		}
 	}
 	now := time.Now()
-	g := newGraph().readSaved(reloaded(t, a), nil)
+	g := newGraph().readSaved(reloaded(t, a))
 	_ = g.reload()
 	heard := func(name string, h remote.Heard) {
 		raw, _ := json.Marshal(h)
@@ -74,7 +74,7 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	g := newGraph().readSaved(reloaded(t, a), nil)
+	g := newGraph().readSaved(reloaded(t, a))
 	_ = g.reload()
 	g.sensed.Store(true)
 	heard := func(h remote.Heard) *runstatus.Snapshot {
@@ -114,7 +114,7 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	g := newGraph().readSaved(reloaded(t, a), nil)
+	g := newGraph().readSaved(reloaded(t, a))
 	_ = g.reload()
 	g.sensed.Store(true)
 	heard := func(h remote.Heard) *runstatus.Snapshot {

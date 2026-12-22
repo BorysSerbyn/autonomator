@@ -43,6 +43,13 @@ func (x *automationDefinition) Section() string            { return x.Stored.Sec
 func (x *automationDefinition) secretPrefix() string       { return x.Stored.Secret }
 func (x *automationDefinition) secrets() []programs.Secret { return secretsOf(x.Definition) }
 
+func (x *automationDefinition) executables() map[string]string {
+	if x.Program == nil {
+		return nil
+	}
+	return map[string]string{x.Program.Executable: x.Program.Checksum}
+}
+
 func (x *automationDefinition) approved() (trust.Approval, error) {
 	if x.Prompt != nil {
 		return x.Approval, x.BadSetting

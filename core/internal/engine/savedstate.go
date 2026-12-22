@@ -23,29 +23,28 @@ type savedFile struct {
 
 func (l Layout) savedOfThings() map[string][]byte {
 	out := map[string][]byte{}
-	folders, _ := os.ReadDir(l.in("state"))
-	for _, d := range folders {
-		files, _ := os.ReadDir(l.in("state", d.Name()))
+	for _, d := range stateFolders {
+		files, _ := os.ReadDir(l.in("state", d.folder))
 		for _, f := range files {
 			name, ok := strings.CutSuffix(f.Name(), ".json")
 			if !ok || strings.HasPrefix(name, ".") {
 				continue
 			}
-			if raw, err := os.ReadFile(l.in("state", d.Name(), f.Name())); !errors.Is(err, fs.ErrNotExist) {
-				out[strings.TrimSuffix(d.Name(), "s")+":"+name] = raw
+			key := d.key + name
+			if raw, err := os.ReadFile(l.StateOf(key)); !errors.Is(err, fs.ErrNotExist) {
+				out[key] = raw
 			}
 		}
 	}
 	return out
 }
 
-func (g *graph) readSaved(a *App, unconverted error) *graph {
+func (g *graph) readSaved(a *App) *graph {
 	l := a.Layout
 	states, err := atomicfile.ReadStates(l.State())
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.app, g.kept, g.installed, g.saved, g.things = a, map[string]statustree.Node{}, map[string]bool{}, atomicfile.States{}, atomicfile.States{}
-	g.unconverted = unconverted
 	g.refused, g.unreadable = map[string]error{}, map[string][]string{}
 	if err != nil {
 		g.setAside(l.State(), false, "state.json couldn't be read, so nothing it held is loaded: "+err.Error())
