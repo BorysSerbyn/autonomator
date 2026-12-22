@@ -40,18 +40,23 @@ func programDataByName(a *App, _ secrets.Store) error {
 func (l Layout) moveHookData(name, from string) error {
 	to := l.ProgramData(name)
 	if exists(to) {
+		used, unused := to, from
 		switch l.formerSection(name) {
-		case formerHooks:
-			if err := dropData(to, name); err != nil {
-				return err
-			}
 		case formerRoutines:
-			return dropData(from, name)
+		case formerHooks:
+			used, unused = from, to
 		default:
 			if !exists(automations.Path(l.Automations(), name)) {
 				return nil
 			}
 			return fmt.Errorf("%s can't be read, so nothing says which of %s and %s it uses", automations.Path(l.Automations(), name), from, to)
+		}
+		if isEmpty(used) && !isEmpty(unused) {
+			logf("%s is empty, so %s keeps what's in %s, from before its trigger changed", used, name, unused)
+			used, unused = unused, used
+		}
+		if err := dropData(unused, name); err != nil || used == to {
+			return err
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
@@ -60,7 +65,12 @@ func (l Layout) moveHookData(name, from string) error {
 	return os.Rename(from, to)
 }
 
+func isEmpty(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return err == nil && len(entries) == 0
+}
+
 func dropData(unused, name string) error {
-	logf("deleting %s, which %s doesn't use since its trigger changed", unused, name)
+	logf("deleting %s, which %s doesn't use", unused, name)
 	return os.RemoveAll(unused)
 }

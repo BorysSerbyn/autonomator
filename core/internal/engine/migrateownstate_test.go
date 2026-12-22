@@ -102,17 +102,27 @@ func TestAProgramsDataIsFoundByItsNameAfterwards(t *testing.T) {
 	for _, c := range []struct {
 		trigger string
 		had     []string
+		empty   string
 		used    string
 	}{
-		{onTicks, []string{"hook-data"}, "hook-data"},
-		{scheduled, []string{"hook-data"}, "hook-data"},
-		{onTicks, []string{"hook-data", "program-data"}, "hook-data"},
-		{scheduled, []string{"hook-data", "program-data"}, "program-data"},
+		{onTicks, []string{"hook-data"}, "", "hook-data"},
+		{scheduled, []string{"hook-data"}, "", "hook-data"},
+		{onTicks, []string{"hook-data", "program-data"}, "", "hook-data"},
+		{scheduled, []string{"hook-data", "program-data"}, "", "program-data"},
+		{onTicks, []string{"program-data"}, "hook-data", "program-data"},
+		{scheduled, []string{"hook-data"}, "program-data", "hook-data"},
+		{onTicks, []string{"hook-data"}, "program-data", "hook-data"},
+		{scheduled, []string{"program-data"}, "hook-data", "program-data"},
 	} {
 		a := testApp(t)
 		trustedProgram(t, a, "backup", c.trigger, "true\n")
 		for _, dir := range c.had {
 			writeFile(t, a.Layout.in(dir, "backup", "from"), dir)
+		}
+		if c.empty != "" {
+			if err := os.MkdirAll(a.Layout.in(c.empty, "backup"), 0o700); err != nil {
+				t.Fatal(err)
+			}
 		}
 		a = asIfBefore(t, a, programDataByName)
 		from := func(path string) string {
