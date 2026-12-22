@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -149,22 +150,41 @@ func warnBroken(cmd *cobra.Command, broken []installation.Broken) {
 	}
 }
 
+const betweenListings = time.Second
+
 func watchRows[T any](ctx context.Context, a *engine.App, listed func() ([]T, error), w io.Writer) error {
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
+	judged := make(chan struct{}, 1)
+	go a.WatchJudgements(ctx, func() {
+		select {
+		case judged <- struct{}{}:
+		default:
+		}
+	})
 	var last []byte
-	return a.WatchJudgements(ctx, func() {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-judged:
+		}
 		rows, err := listed()
 		if err != nil {
 			rows = []T{}
 		}
 		b, err := json.Marshal(rows)
-		if err != nil || bytes.Equal(b, last) {
-			return
+		if err != nil {
+			return err
 		}
-		last = b
-		if _, err := w.Write(append(b, '\n')); err != nil {
-			stop()
+		if !bytes.Equal(b, last) {
+			if _, err := w.Write(append(b, '\n')); err != nil {
+				return err
+			}
+			last = b
 		}
-	})
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(betweenListings):
+		}
+	}
 }

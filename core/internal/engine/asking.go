@@ -66,7 +66,7 @@ func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstat
 	return nil
 }
 
-func (a *App) WatchJudgements(ctx context.Context, each func()) error {
+func (a *App) WatchJudgements(ctx context.Context, each func()) {
 	l := serve.NewLink(a.Layout.DaemonSocket(), nil, func(st remote.LinkState) {
 		if st.State != serve.Connected {
 			each()
@@ -80,7 +80,6 @@ func (a *App) WatchJudgements(ctx context.Context, each func()) error {
 	})
 	l.MinBackoff, l.MaxBackoff = watchRetry, watchRetry
 	l.Run(ctx)
-	return nil
 }
 
 func (a *App) ask(ctx context.Context, command string, args map[string]any) (*runstatus.Status, error) {

@@ -136,7 +136,7 @@ func followStatus(ctx context.Context, a *engine.App) func() *runstatus.Status {
 
 func followJudgements(ctx context.Context, a *engine.App) func() uint64 {
 	var n atomic.Uint64
-	go func() { _ = a.WatchJudgements(ctx, func() { n.Add(1) }) }()
+	go a.WatchJudgements(ctx, func() { n.Add(1) })
 	return n.Load
 }
 

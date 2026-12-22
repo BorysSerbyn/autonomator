@@ -3820,14 +3820,17 @@ Since, a paused automation's problems list first those it passes up: its health 
 - **A summary only for nodes with problems**: a frontend would say what a fine or grey node is in words of its own, three times over
 - **A mark on each problem that isn't passed up**: a field for one reader, where the order already says it
 
-## Decision: `automations list --watch` lists again at each judgement
-A frontend that stops reading the rows from `status` follows them in `automations list --watch`. The rows are the list's, as it prints them with `--json`, built in the CLI from what the daemon answers; the daemon knows when they may have changed, since every change is judged. So the CLI asks the daemon to say each judgement (`judged` on its socket, a `ping` each time), lists again on each, and prints the list only when it differs from the last.
+## Decision: `automations list --watch` lists again after a judgement, at most once a second
+A frontend that stops reading the rows from `status` follows them in `automations list --watch`. The rows are the list's, as it prints them with `--json`, built in the CLI from what the daemon answers; the daemon knows when they may have changed, since every change is judged. So the CLI asks the daemon to say each judgement (`judged` on its socket, a `ping` each time) and lists again after one, printing the list only when it differs from the last. Judgements that come while it's listing, or within a second of the last listing, share the next: the first change after a quiet second shows at once, and in a burst a row is up to a second behind.
+
+Since, a listing is shared so, where each judgement had its own. With 44 automations and eight runs a second, following the list and the status took the daemon from 31 CPU-seconds to 63 over two and a half minutes, and the watchers from 1 to 18; shared, 35 and 3.
 
 Since, a list that can't be had is printed empty: with the daemon gone nothing pinged, so the menu went on showing the last rows, one pulsing as running among them, beside a status that said the daemon isn't running. `serve` publishes its lists by the same rule, so a remote whose daemon stopped has no rows here either; one that can't be reached at all still has its last ones, since nobody there said otherwise.
 
 ### Rejected
 - **The daemon sending the rows**: the list's views and words in the daemon, or a second shape of the rows to keep in step with the list's
-- **Listing again on a timer**, as `serve` does for its `rows`: a change seen up to a poll late, and a list asked for while nothing changed
+- **Listing again at each judgement** (what it was): in a burst, many lists a second of which only the newest is worth showing
+- **Listing again on a timer, whatever the daemon says**: a list asked for while nothing changed, and a change after a quiet spell seen up to a poll late, where now it's seen at once
 - **The command ending while the daemon is down**: each frontend would need a rule of its own for a list that ended
 - **A time the rows hold until, as a status has**: a second heartbeat for each frontend to judge, when the list can say it itself
 
@@ -3843,7 +3846,7 @@ Since, a snapshot is the status itself, with the keys of the nodes that are held
 ## Decision: a server publishes its tree, and its automations only in its rows
 A server published its status at `problems`: its rows, a flat list of reasons and its health, beside its rows as `automations list` prints them. A follower took the server's automations from the status and the rest of each row from the list, the CLI putting the status's entry over the list's, so a row had two sources sent a moment apart. Now `serve` publishes its tree at `all`, worded as `status --detail all` prints it, so a follower reads the server's health and what reaches its head off its head node, and takes its automations only from the `rows` it publishes, as they print, `running` and all, listed again after each of its daemon's judgements (`remote.Server.Judgements`), as `automations list --watch` lists them. A follower before this reads reasons and rows from the status, so the protocol is 8: a peer on 7 is incompatible until it updates, as with every change of the protocol.
 
-Since "`automations list --watch` lists again at each judgement" prints a list that can't be had as empty, a server publishes such a list as empty too, and the others as they are; it published none until all could be had.
+Since "`automations list --watch` lists again after a judgement, at most once a second" prints a list that can't be had as empty, a server publishes such a list as empty too, and the others as they are; it published none until all could be had.
 
 ### Rejected
 - **Publishing at `tree`**: no problems, so a follower couldn't say why a server is red
