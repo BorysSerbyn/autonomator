@@ -65,15 +65,11 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) {
 }
 
 func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) error {
-	return p.runNow(ctx, hooks...)(ctx)
-}
-
-func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) (ended func(ctx context.Context) error) {
 	dues := make([]dispatch.Due, len(hooks))
 	for i, h := range hooks {
 		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
 	}
-	return p.disp.Awaiting(ctx, dues)
+	return p.disp.Awaiting(ctx, dues)(ctx)
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {

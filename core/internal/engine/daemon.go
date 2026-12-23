@@ -140,11 +140,6 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 
 func (d *daemon) changed(ctx context.Context) error {
 	d.readLocally(ctx)
-	for _, p := range allKept[*Plugin](d.live) {
-		if p.needsSignIn() {
-			d.pl.runNow(ctx, p.checker)
-		}
-	}
 	d.pl.wake.poke()
 	return d.judging.judge()
 }

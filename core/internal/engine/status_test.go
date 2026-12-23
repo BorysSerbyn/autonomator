@@ -7,14 +7,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -153,6 +157,58 @@ func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
 	}
 	if got := asked(); len(got) != 1 || !strings.Contains(got[0], "can't be reached") {
 		t.Fatalf("signed in: %q", got)
+	}
+}
+
+func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T) {
+	var asked atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		if r.Header.Get("Authorization") == "Bearer new" {
+			w.WriteHeader(http.StatusTeapot)
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	a := permApp(t, "mcpServers:\n  cal:\n    url: "+srv.URL+"\n    auth: oauth\n")
+	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
+	signIn := func(token string) {
+		t.Helper()
+		if err := a.Plugins.Client.Tokens.Save("cal", `{"clientId":"x","tokenUrl":"`+srv.URL+`","token":{"access_token":"`+token+`","expiry":"2099-01-01T00:00:00Z"}}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signIn("old")
+	p := pipelineOf(t, a)
+	d := &daemon{live: loaded(a), judging: newJudging(a.graph, nil), pl: p}
+	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+		return p.heardChanges(context.Background(), changed)
+	}, nil, d.act)
+	cal := allKept[*Plugin](a.graph)[0]
+	command := func() int64 {
+		t.Helper()
+		before := asked.Load()
+		if err := d.changed(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		p.disp.Wait()
+		return asked.Load() - before
+	}
+	if err := p.runNowAndWait(context.Background(), cal.checker); err != nil || !cal.needsSignIn() {
+		t.Fatalf("%v, needs a sign-in: %t", err, cal.needsSignIn())
+	}
+	for range 3 {
+		if n := command(); n != 0 {
+			t.Fatalf("a command that has nothing to do with it asked its server %d times", n)
+		}
+	}
+	if did, err := cal.tryReaching(context.Background(), a, dispatch.Due{}); err != nil || did != nil {
+		t.Fatalf("the clock asked again at once: %v %v", did, err)
+	}
+	signIn("new")
+	if n := command(); n == 0 || cal.needsSignIn() {
+		t.Fatalf("signed in: asked its server %d times, needs a sign-in: %t", n, cal.needsSignIn())
 	}
 }
 
