@@ -308,7 +308,12 @@ func (a *Archive[E]) read(id string) (E, error) {
 }
 
 func (a *Archive[E]) index(id string) int {
-	return slices.IndexFunc(a.kept, func(e E) bool { kept, _ := e.Filed(); return kept == id })
+	for i, e := range slices.Backward(a.kept) {
+		if kept, _ := e.Filed(); kept == id {
+			return i
+		}
+	}
+	return -1
 }
 
 func (a *Archive[E]) path(id string) string { return filepath.Join(a.dir, id+ext) }

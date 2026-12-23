@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"slices"
@@ -131,34 +132,14 @@ type Stream struct {
 	Installed
 	definition atomic.Pointer[streamDefinition]
 	paused     atomic.Pointer[pause]
-	read       atomic.Pointer[streams.StreamState]
-	seen       atomic.Pointer[streams.Seen]
+	stateAndLog
+	unmoved atomic.Pointer[json.RawMessage]
 	met
 }
 
-func (s *Stream) define(g *graph) { openSeen(g, s.name, &s.seen) }
+func (s *Stream) define(g *graph) { s.openLog(g.app.Layout, s.name) }
 
-func openSeen(g *graph, stream string, seen *atomic.Pointer[streams.Seen]) {
-	if seen.Load() != nil {
-		return
-	}
-	opened, err := streams.OpenSeen(g.app.Layout.Seen(stream))
-	if err != nil {
-		logf("%s: the events it has seen can't all be read: %v", stream, err)
-	}
-	seen.Store(&opened)
-}
-
-func seenIn(seen *atomic.Pointer[streams.Seen]) streams.Seen {
-	if s := seen.Load(); s != nil {
-		return *s
-	}
-	return streams.Seen{}
-}
-
-func (s *Stream) seenEvents() streams.Seen { return seenIn(&s.seen) }
-
-func (s *Stream) forgotten(*graph) error { return s.seenEvents().DropAll() }
+func (s *Stream) forgotten(*graph) error { return s.log().DropAll() }
 
 func (s *Stream) present() bool { return hasFile(s) }
 
@@ -216,12 +197,14 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	rv := s.reviewOf(def)
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
 	v.Problems = reasonsWithUntrusted(statustree.Reaching(s), untrusted)
-	failing := false
-	if st := s.read.Load(); st != nil {
-		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
-		if failing = !st.Failing().IsZero() && v.Held == ""; failing {
-			v.FailedAt = st.ErrorAt
-		}
+	st := s.state()
+	v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, s.log().LastEventAt()
+	failing := s.log().Failing()
+	if v.Held != "" {
+		failing = nil
+	}
+	if failing != nil {
+		v.FailedAt = &failing.Since
 	}
 	if len(found.Events) > 0 {
 		v.Events = a.streamEvents(found)
@@ -230,7 +213,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "", s.name)
 	}
-	if failing {
+	if failing != nil {
 		v.Actions.add("dismiss", Streams.Name(), s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), s.name)
@@ -286,6 +269,9 @@ func (s *Stream) unusable() *problem.Problem {
 	if p := s.reviewOf(def).Problem; p != nil {
 		return p
 	}
+	if s.unmoved.Load() != nil {
+		return &problem.Problem{What: said.T("isn't read until the upgrade has moved where it had read to into its log, which it tries at each start"), Severity: problem.Error}
+	}
 	if !s.enabled() {
 		return &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", s.name)), Severity: problem.Error}
 	}
@@ -315,26 +301,24 @@ func (s *Stream) Combined(offered []any) []problem.Problem {
 			out = append(out, problem.Problem{What: said.T("the stream " + s.name + " needs the app " + app.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", app.name)), Severity: problem.Error})
 		}
 	}
-	if st := s.read.Load(); st != nil && !held {
-		if failing := st.Failing(); !failing.IsZero() {
-			out = append(out, problem.Problem{What: said.T("the stream "+s.name+" is failing: ", failing), Severity: problem.Error})
-		}
+	if failing := s.log().Failing(); failing != nil && !held {
+		out = append(out, problem.Problem{What: said.T("the stream " + s.name + " is failing: " + failing.Error), Severity: problem.Error})
 	}
 	return out
 }
 
 type savedStream struct {
 	savedInstallation
-	Paused *pause                 `json:"paused,omitempty"`
-	Read   streams.AcrossRestarts `json:"read,omitzero"`
+	Paused  *pause          `json:"paused,omitempty"`
+	Unmoved json.RawMessage `json:"read,omitempty"`
 }
 
 func (v savedStream) isEmpty() bool { return same(v, savedStream{}) }
 
 func (s *Stream) saved() any {
 	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load()}
-	if st := s.read.Load(); st != nil {
-		v.Read = st.AcrossRestarts
+	if raw := s.unmoved.Load(); raw != nil {
+		v.Unmoved = *raw
 	}
 	if v.isEmpty() {
 		return nil
@@ -346,7 +330,9 @@ func (s *Stream) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](states, key)
 	s.keep(v.savedInstallation)
 	s.paused.Store(v.Paused)
-	s.read.Store(&streams.StreamState{AcrossRestarts: v.Read})
+	if v.Unmoved != nil {
+		s.unmoved.Store(&v.Unmoved)
+	}
 	return err
 }
 

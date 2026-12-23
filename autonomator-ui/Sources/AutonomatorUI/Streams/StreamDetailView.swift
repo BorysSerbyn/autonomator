@@ -205,7 +205,7 @@ struct StreamDetailView: View {
         }
         InfoRow(label: "Last event") { when(detail.lastEventAt) }
         if let failed = detail.failedAt {
-            InfoRow(label: "Last failed") { Text(Formats.when(failed)) }
+            InfoRow(label: "Failing since") { Text(Formats.when(failed)) }
         }
         Spacer().frame(height: 4)
     }

@@ -73,7 +73,7 @@ var migrations = []migration{
 	streamStateInState,
 	notificationsOnTheirNodes,
 	openRedsOnTheReporter,
-	seenInAnArchive,
+	retired,
 	notifyTheAppsOwn,
 	stateFiles,
 	automationsOwnState,
@@ -81,6 +81,7 @@ var migrations = []migration{
 	programSecretsByName,
 	memoriesOfEach,
 	onlyWhatCantBeRebuilt,
+	streamsRememberInTheirLogs,
 	noSecretsLeftToForget,
 }
 
@@ -151,6 +152,9 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 		}
 		return nil
 	}
+	stopped := func(err error) error {
+		return errors.Join(fmt.Errorf("converting what an earlier version left: %w", err), streamsRememberInTheirLogs(a, s), l.writeLeft(left))
+	}
 	from := migratedUpTo(l)
 	if b, err := os.ReadFile(l.MigrationLeft()); err == nil && json.Unmarshal(b, &was) == nil {
 		steps := slices.Sorted(maps.Keys(was))
@@ -166,13 +170,13 @@ func (l Layout) migrate(s secrets.Store, state *graph) error {
 			delete(left, i)
 			if err := run(i); err != nil {
 				left[i] = was[i]
-				return errors.Join(fmt.Errorf("converting what an earlier version left: %w", err), l.writeLeft(left))
+				return stopped(err)
 			}
 		}
 	}
 	for i := from; i < len(migrations); i++ {
 		if err := run(i); err != nil {
-			return errors.Join(fmt.Errorf("converting what an earlier version left: %w", err), l.writeLeft(left), atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(i))))
+			return errors.Join(stopped(err), atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(i))))
 		}
 	}
 	return errors.Join(l.writeLeft(left), atomicfile.Write(l.Migrated(), []byte(strconv.Itoa(len(migrations)))))

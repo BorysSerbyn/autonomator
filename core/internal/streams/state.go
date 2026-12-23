@@ -1,6 +1,7 @@
 package streams
 
 import (
+	"errors"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -10,17 +11,8 @@ import (
 )
 
 type StreamState struct {
-	AcrossRestarts
 	LastPollAt *time.Time
 	StartedAt  *time.Time
-	ErrorAt    *time.Time
-}
-
-type AcrossRestarts struct {
-	Cursor      string     `json:"cursor,omitempty"`
-	LastEventAt *time.Time `json:"lastEventAt,omitempty"`
-	Error       string     `json:"error,omitempty"`
-	ErrorSays   said.Text  `json:"errorSays,omitzero"`
 }
 
 type Read struct {
@@ -33,36 +25,24 @@ type Read struct {
 	Events  []occurrence.Observed
 }
 
-func (r Read) To(s *StreamState, seen Seen) (fresh []occurrence.Observed, err error) {
+func (r Read) To(s *StreamState, log Log) (fresh []occurrence.Observed, err error) {
 	at := r.At
 	switch {
 	case !r.Failed.IsZero():
-		s.Error, s.ErrorSays, s.ErrorAt = words.Clip(r.Failed.String(), words.LineCap), said.Text{}, &at
-		return nil, nil
+		return nil, log.Failed(words.Clip(r.Failed.String(), words.LineCap), at)
 	case r.Started:
 		s.StartedAt = &at
-	}
-	if r.Cursor != nil {
-		s.Cursor = *r.Cursor
 	}
 	if r.Polled {
 		s.LastPollAt = &at
 	}
-	if r.Worked {
-		s.Worked()
+	cursor := log.Cursor()
+	if r.Cursor != nil {
+		cursor = *r.Cursor
 	}
-	fresh, err = seen.New(r.Events, at)
-	if len(fresh) > 0 && !r.Polled {
-		s.Worked()
+	fresh, err = log.New(r.Events, cursor, at)
+	if r.Worked || len(fresh) > 0 && !r.Polled {
+		err = errors.Join(err, log.Worked(at))
 	}
 	return fresh, err
-}
-
-func (s *StreamState) Worked() { s.Error, s.ErrorSays, s.ErrorAt = "", said.Text{}, nil }
-
-func (s AcrossRestarts) Failing() said.Text {
-	if s.Error != "" {
-		return said.T(s.Error)
-	}
-	return s.ErrorSays
 }

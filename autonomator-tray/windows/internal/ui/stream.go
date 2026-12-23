@@ -232,7 +232,7 @@ func (w *Stream) state() []fyne.CanvasObject {
 	for _, at := range []struct {
 		label string
 		at    *time.Time
-	}{{"Started", d.StartedAt}, {"Last poll", d.LastPollAt}, {"Last event", d.LastEventAt}, {"Last failed", d.FailedAt}} {
+	}{{"Started", d.StartedAt}, {"Last poll", d.LastPollAt}, {"Last event", d.LastEventAt}, {"Failing since", d.FailedAt}} {
 		if at.at != nil {
 			rows = append(rows, infoRow(at.label, widget.NewLabel(when(*at.at, w.now()))))
 		}

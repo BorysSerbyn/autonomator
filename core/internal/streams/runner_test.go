@@ -20,10 +20,11 @@ import (
 type heard struct {
 	mu     sync.Mutex
 	events []string
+	reads  []streams.Read
 	logged []string
 	held   sync.Mutex
 	states map[string]streams.StreamState
-	seen   map[string]streams.Seen
+	logs   map[string]streams.Log
 	dir    string
 }
 
@@ -36,13 +37,24 @@ func (h *heard) state(name string) streams.StreamState {
 func (h *heard) change(name string, r streams.Read) []occurrence.Observed {
 	h.held.Lock()
 	defer h.held.Unlock()
+	h.reads = append(h.reads, r)
 	st := h.states[name]
-	if _, ok := h.seen[name]; !ok {
-		h.seen[name], _ = streams.OpenSeen(filepath.Join(h.dir, name))
-	}
-	fresh, _ := r.To(&st, h.seen[name])
+	fresh, _ := r.To(&st, h.log(name))
 	h.states[name] = st
 	return fresh
+}
+
+func (h *heard) streamLog(name string) streams.Log {
+	h.held.Lock()
+	defer h.held.Unlock()
+	return h.log(name)
+}
+
+func (h *heard) log(name string) streams.Log {
+	if _, ok := h.logs[name]; !ok {
+		h.logs[name], _ = streams.OpenLog(filepath.Join(h.dir, name))
+	}
+	return h.logs[name]
 }
 
 func (h *heard) Events() []string { h.mu.Lock(); defer h.mu.Unlock(); return slices.Clone(h.events) }
@@ -54,8 +66,8 @@ func (h *heard) Logged() string {
 
 func testRunner(t *testing.T) (*streams.Runner, *heard) {
 	t.Helper()
-	h := &heard{states: map[string]streams.StreamState{}, seen: map[string]streams.Seen{}, dir: t.TempDir()}
-	r := &streams.Runner{State: h.state, Change: h.change, Awake: func() bool { return true },
+	h := &heard{states: map[string]streams.StreamState{}, logs: map[string]streams.Log{}, dir: t.TempDir()}
+	r := &streams.Runner{State: h.state, StreamLog: h.streamLog, Change: h.change, Awake: func() bool { return true },
 		Slept: func(time.Time) bool { return false }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
 		Log: func(format string, args ...any) {
 			h.mu.Lock()
@@ -83,7 +95,12 @@ func printing(lines ...string) streams.Lines {
 	}
 }
 
-func failing(h *heard, name string) string { return h.state(name).Failing().String() }
+func failing(h *heard, name string) string {
+	if f := h.streamLog(name).Failing(); f != nil {
+		return f.Error
+	}
+	return ""
+}
 
 func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
@@ -179,8 +196,8 @@ func TestRunnerHearsALiveStreamAndRecordsItsEnd(t *testing.T) {
 	<-read
 	<-read
 	r.Stop()
-	if st := h.state("cal"); !strings.Contains(st.Failing().String(), "it stopped: exit status 1") {
-		t.Fatalf("state %+v", st)
+	if got := failing(h, "cal"); !strings.Contains(got, "it stopped: exit status 1") {
+		t.Fatalf("it fails of %q", got)
 	}
 	if got := h.Events(); !slices.Equal(got, []string{"cal/s1"}) {
 		t.Fatalf("heard %v", got)
@@ -193,8 +210,8 @@ func TestALiveStreamSkipsWhatIsntAnEventAndKeepsItsCursor(t *testing.T) {
 		Open: streams.Reading(printing(`{"id":"s1","type":"email.received"}`, "junk", `{"cursor":"c1"}`, `{"id":"s2","type":"email.received"}`))}}})
 	waitUntil(t, "its events", func() bool { return len(h.Events()) == 2 })
 	r.Stop()
-	if !slices.Equal(h.Events(), []string{"mail/s1", "mail/s2"}) || h.state("mail").Cursor != "c1" || !strings.Contains(h.Logged(), "skipped a line it printed") {
-		t.Fatalf("heard %v, state %+v, logged %q", h.Events(), h.state("mail"), h.Logged())
+	if !slices.Equal(h.Events(), []string{"mail/s1", "mail/s2"}) || h.streamLog("mail").Cursor() != "c1" || !strings.Contains(h.Logged(), "skipped a line it printed") {
+		t.Fatalf("heard %v, reads from %q, logged %q", h.Events(), h.streamLog("mail").Cursor(), h.Logged())
 	}
 }
 
@@ -215,7 +232,24 @@ func TestALiveStreamThatCantOpenNeverStarted(t *testing.T) {
 		Open: func() (streams.Lines, error) { return nil, errors.New("its executable isn't the one you trusted") }}}})
 	waitUntil(t, "its error", func() bool { return failing(h, "keys") != "" })
 	r.Stop()
-	if st := h.state("keys"); st.Failing().String() != "its executable isn't the one you trusted" || st.StartedAt != nil {
-		t.Fatalf("%+v", st)
+	if got, st := failing(h, "keys"), h.state("keys"); got != "its executable isn't the one you trusted" || st.StartedAt != nil {
+		t.Fatalf("it fails of %q, %+v", got, st)
+	}
+}
+
+func TestAnEventAndTheCursorPrintedWithItAreReadAsOne(t *testing.T) {
+	r, h := testRunner(t)
+	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "mail", Mode: streams.ModeLive,
+		Open: streams.Reading(printing(`{"id":"s1","type":"email.received"}`, `{"cursor":"c1"}`, `{"id":"s2","type":"email.received"}`, `{"id":"s3","type":"email.received"}`))}}})
+	waitUntil(t, "its events", func() bool { return len(h.Events()) == 3 })
+	r.Stop()
+	var got []string
+	for _, read := range h.reads {
+		if len(read.Events) == 1 {
+			got = append(got, fmt.Sprint(read.Events[0].ID, " ", read.Cursor != nil))
+		}
+	}
+	if !slices.Equal(got, []string{"s1 true", "s2 false", "s3 false"}) || h.streamLog("mail").Cursor() != "c1" {
+		t.Fatalf("read %q, to %q", got, h.streamLog("mail").Cursor())
 	}
 }

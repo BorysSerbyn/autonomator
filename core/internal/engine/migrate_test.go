@@ -30,6 +30,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -582,8 +583,8 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	if o := a.graph.at(Streams, formerAppEvents); exists(shipped) || o != nil {
 		t.Fatalf("left %v, %+v", exists(shipped), o)
 	}
-	if st := a.graph.streamRead(formerAppEvents); exists(a.Layout.StreamState()) || st.Error != "" || st.Cursor != "c" {
-		t.Fatalf("its state: %+v", st)
+	if log := a.graph.streamLog(formerAppEvents); exists(a.Layout.StreamState()) || log.Failing() != nil || a.graph.streamLog(formerAppEvents).Cursor() != "c" {
+		t.Fatalf("it reads from %q, failing of %+v", log.Cursor(), log.Failing())
 	}
 
 	if err := os.Rename(mine, shipped); err != nil {
@@ -712,33 +713,92 @@ func TestTheAppsNotificationsMoveToTheToolUnderTheirIDsAndWaitOnWhatAsked(t *tes
 	}
 }
 
-func TestASeenListInStateJSONMovesToItsStreamsArchiveOnce(t *testing.T) {
+func TestWhatAStreamHadReadMovesToItsLogOnce(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	a.graph.savedAtStop()
 	hour, week := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), time.Now().AddDate(0, 0, -8).UTC().Format(time.RFC3339)
 	cal := must(atomicfile.ReadStates(a.Layout.StateOf("stream:cal")))
-	cal["read"] = json.RawMessage(fmt.Sprintf(`{"cursor": "c", "seen": {"a": %q, "old": %q}}`, hour, week))
+	cal["read"] = json.RawMessage(fmt.Sprintf(`{"cursor": "c", "lastEventAt": %q, "error": "went away", "seen": {"a": %q, "old": %q}}`, hour, hour, week))
 	if err := os.RemoveAll(a.Layout.in("state")); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, a.Layout.State(), string(must(json.Marshal(map[string]any{"stream:cal": cal,
-		"stream:gone": json.RawMessage(fmt.Sprintf(`{"read": {"seen": {"x": %q}}}`, hour))}))))
+		"stream:gone":  json.RawMessage(fmt.Sprintf(`{"read": {"seen": {"x": %q}}}`, hour)),
+		"stream:quiet": json.RawMessage(`{"read": {"cursor": "q", "lastEventAt": "2026-11-01T09:00:00Z"}}`)}))))
 	step := slices.IndexFunc(migrations, func(m migration) bool {
-		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(seenInAnArchive).Pointer()
+		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(stateFiles).Pointer()
 	})
 	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
 	a = a.reloaded(t)
-	if b, _ := os.ReadFile(a.Layout.StateOf("stream:cal")); bytes.Contains(b, []byte(`"seen"`)) || a.graph.streamRead("cal").Cursor != "c" {
-		t.Fatalf("it still holds a seen list, or lost the rest: %s", b)
+	if b, _ := os.ReadFile(a.Layout.StateOf("stream:cal")); bytes.Contains(b, []byte(`"read"`)) || a.graph.streamLog("cal").Cursor() != "c" || a.graph.streamLog("cal").Failing() == nil || a.graph.streamLog("cal").Failing().Error != "went away" {
+		t.Fatalf("it still holds what it read, or lost the rest: %s", b)
 	}
-	for stream, want := range map[string]int{"cal": 1, "gone": 1} {
-		if files, _ := os.ReadDir(a.Layout.Seen(stream)); len(files) != want {
+	if quiet := ok(streams.OpenLog(a.Layout.StreamLog("quiet")))(t); quiet.Cursor() != "q" {
+		t.Fatalf("a quiet stream reads from %q", quiet.Cursor())
+	}
+	for stream, want := range map[string]int{"cal": 1, "gone": 1, "quiet": 1} {
+		if files, _ := os.ReadDir(a.Layout.StreamLog(stream)); len(files) != want {
 			t.Fatalf("%s's archive: %v", stream, files)
 		}
 	}
-	if fresh, _ := a.graph.seenBy("cal").New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, time.Now()); len(fresh) != 1 || fresh[0].ID != "old" {
+	if fresh, _ := a.graph.stream("cal").log().New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, "", time.Now()); len(fresh) != 1 || fresh[0].ID != "old" {
 		t.Fatalf("what the stream saw before is still seen, and only within a week: %+v", fresh)
+	}
+}
+
+func TestAStreamIsntReadUntilAnUpgradeThatCouldntMoveItsCursorHas(t *testing.T) {
+	for why, blocked := range map[string]func(Layout) string{
+		"its log can't be written": func(l Layout) string { return l.StreamLog("cal") },
+		"no upgrade can run":       Layout.Locks,
+	} {
+		t.Run(why, func(t *testing.T) {
+			a := testApp(t)
+			addStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n")
+			a.graph.savedAtStop()
+			path := a.Layout.StateOf("stream:cal")
+			cal := must(atomicfile.ReadStates(path))
+			cal["read"] = json.RawMessage(`{"cursor": "c"}`)
+			writeFile(t, path, string(must(json.Marshal(cal))))
+			inTheWay := blocked(a.Layout)
+			if err := os.RemoveAll(inTheWay); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, inTheWay, "in the way")
+			a = asIfBefore(t, a, streamsRememberInTheirLogs)
+			a.graph.savedAtStop()
+			if b, _ := os.ReadFile(path); !bytes.Contains(b, []byte(`"cursor": "c"`)) || a.MigrationProblem() == nil && len(a.Layout.LeftAsIs()) == 0 {
+				t.Fatalf("its cursor went, or nothing says it's left: %s", b)
+			}
+			if a.graph.stream("cal").(*Stream).unusable() == nil {
+				t.Fatal("it's read from the start")
+			}
+
+			if err := os.Remove(inTheWay); err != nil {
+				t.Fatal(err)
+			}
+			attempted.Delete(a.Layout.Data())
+			a = a.reloaded(t)
+			if p := a.graph.stream("cal").(*Stream).unusable(); p != nil || a.graph.streamLog("cal").Cursor() != "c" || len(a.Layout.LeftAsIs()) != 0 {
+				t.Fatalf("once it could: %+v, reads from %q", p, a.graph.streamLog("cal").Cursor())
+			}
+		})
+	}
+}
+
+func TestAStreamsCursorMovesToItsLogThoughAnEarlierStepStopsTheUpgrade(t *testing.T) {
+	a := testApp(t)
+	path := a.Layout.StateOf("stream:cal")
+	writeFile(t, path, `{"paused": {}, "read": {"cursor": "c"}}`)
+	if err := os.Remove(a.Layout.Migrated()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Layout.migrate(&failingSecrets{Store: a.Plugins.Secrets, failing: true}, nil); err == nil {
+		t.Fatal("nothing stopped it")
+	}
+	log := ok(streams.OpenLog(a.Layout.StreamLog("cal")))(t)
+	if saved := must(atomicfile.ReadStates(path)); log.Cursor() != "c" || saved["read"] != nil || saved["paused"] == nil {
+		t.Fatalf("reads from %q, saved %s", log.Cursor(), saved)
 	}
 }
 
