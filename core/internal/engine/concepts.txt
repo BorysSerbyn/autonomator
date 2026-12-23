@@ -12,10 +12,11 @@ taking files in: takein.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go remotetree.go
 the app's own hooks: ownhooks.go
+running the app's own hooks: ownhookruns.go
 the app's own streams: ownstreams.go pinging.go
 hooks by name: hooknamed.go
 sensors: sensors.go
-components: components.go
+control loops: controlloops.go
 pruning: pruning.go
 what's long gone: longgone.go
 reporters: reporting.go

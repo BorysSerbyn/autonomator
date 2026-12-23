@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -561,5 +562,34 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	a = a.reloaded(t)
 	if kept := gapsNow(); kept != live {
 		t.Fatalf("kept: %s\nlive: %s", kept, live)
+	}
+}
+
+func TestABusyControllerStillHearsOfEachFileThatChanged(t *testing.T) {
+	a := testApp(t)
+	busy, free := make(chan struct{}), make(chan struct{})
+	var heard []string
+	a.graph.hold(a.graph.controller("takes files in", myFiles, func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
+		for _, ev := range d.Occurrence.Observed() {
+			heard = append(heard, ev.ID)
+		}
+		if len(heard) == 1 {
+			close(busy)
+			<-free
+		}
+		return nil, nil
+	}))
+	p := newPipeline(context.Background(), a)
+	changed := func(file string) {
+		p.heard(context.Background(), watchingFiles, []occurrence.Observed{{ID: file, At: time.Now()}}, time.Now())
+	}
+	changed("a")
+	<-busy
+	changed("b")
+	changed("c")
+	close(free)
+	p.disp.Wait()
+	if !slices.Equal(heard, []string{"a", "b", "c"}) {
+		t.Fatalf("heard %q", heard)
 	}
 }

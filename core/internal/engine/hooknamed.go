@@ -43,8 +43,10 @@ func (g *graph) ownerOf(h *Hook) hookOwner {
 
 func (g *graph) hookOwners() []hookOwner {
 	out := allKept[hookOwner](g)
-	for _, n := range allKept[bringsComponents](g) {
-		out = append(out, n.components()...)
+	for _, n := range allKept[bringsElements](g) {
+		for _, e := range n.elements() {
+			out = append(out, e)
+		}
 	}
 	return out
 }

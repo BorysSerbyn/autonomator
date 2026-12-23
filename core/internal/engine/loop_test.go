@@ -40,7 +40,7 @@ func TestWhatASubmitChangedIsThereOnceItReturns(t *testing.T) {
 	}
 }
 
-func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
+func TestAHookThatBreaksItsKindsFlowFailsAndChangesNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	told := func(context.Context, dispatch.Due, func(Changes) error) error { return nil }
@@ -48,9 +48,9 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 		owner   hookOwner
 		changes Changes
 	}{
-		{&Reporter{component: component{newHook("tells and writes", Trigger{}, told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
-		{&Sensor{component{newHook("senses and tells", Trigger{}, told)}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
-		{&Actuator{component: component{newHook("acts and writes", Trigger{}, told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{&Reporter{ownsAHook{newHook("tells and writes", Trigger{}, told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{&Sensor{element{ownsAHook{newHook("senses and tells", Trigger{}, told)}}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
+		{&Actuator{element: element{ownsAHook{newHook("acts and writes", Trigger{}, told)}}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
 	} {
 		h := c.owner.ownHooks()[0]
 		h.act = func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
@@ -67,7 +67,7 @@ func TestAComponentThatBreaksItsFlowFailsAndChangesNothing(t *testing.T) {
 	}
 }
 
-func TestAComponentsRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T) {
+func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var found Mutation

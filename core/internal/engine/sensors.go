@@ -16,16 +16,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func (g *graph) sensorHooks() []*Hook {
-	var out []*Hook
+func (g *graph) readingHooks() []*Hook {
+	out := []*Hook{g.hook(takingFilesIn), g.hook(matchingInstalls)}
 	for _, n := range installed[*Sensor](g) {
 		out = append(out, n.hook)
 	}
 	return out
 }
 
-func (g *graph) holdComponents() {
-	for _, n := range g.components {
+func (g *graph) holdElements() {
+	for _, n := range g.elements {
 		g.hold(n)
 	}
 }
@@ -50,15 +50,15 @@ type kindCheck[T statustree.Node] struct {
 
 const askedCheck = "check.asked"
 
-func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
-	watching, updateWatch, wakes, requests := watchingInstallations(l), watchingUpdate(l), watchingWakes(), ownStream(followingRequests, g.followRequests(changes))
-	g.ownRuns = []streams.Run{watching, updateWatch, wakes, requests}
+func (g *graph) controlLoops(l Layout, changes func() <-chan struct{}) *graph {
+	updateWatch, wakes, requests := watchingUpdate(l), watchingWakes(), ownStream(followingRequests, g.followRequests(changes))
+	g.ownRuns = []streams.Run{watchingMyFiles(l), updateWatch, wakes, requests}
 	signIns := &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn}
 	apps := &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readApp}
 	servers := &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin}
-	g.components = []statustree.Node{
-		g.sensor(takingFilesIn, onStream(watching.Stream.Name), takeFilesIn),
-		g.sensor(matchingInstalls, onStream(watching.Stream.Name), matchInstalls),
+	g.elements = []statustree.Node{
+		g.controller(takingFilesIn, myFiles, takeFilesIn),
+		g.controller(matchingInstalls, myFiles, matchInstalls),
 		g.sensor(readingWakes, onStream(wakes.Stream.Name), readWakes),
 		g.sensor(checkingSignIns, every(time.Minute), signIns.sense),
 		g.sensor(checkingPermissions, every(time.Minute), checkPermissions),
@@ -80,7 +80,7 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 		g.actuator(deletingSecretsOfTheGone, every(time.Hour), said.Text{}, g.deleteSecretsOfTheGone),
 		g.sensor(forgettingTheGone, every(time.Hour), forgetTheGone),
 	}
-	g.holdComponents()
+	g.holdElements()
 	return g
 }
 

@@ -55,7 +55,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	defer live.serveMCP(ctx, serve)()
 	defer stopServing()
 	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
-	live.sensing(a.Layout, d.judging.changes).reporting(d.judging.statusLines).telling(d.judging.appEventLines)
+	live.controlLoops(a.Layout, d.judging.changes).reporting(d.judging.statusLines).telling(d.judging.appEventLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
@@ -68,6 +68,9 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		}
 		return d.pl.heardChanges(ctx, changed)
 	}, d.changed, d.act)
+	if err := live.tellOfItsUpdate(time.Now()); err != nil {
+		logf("telling of the update that installed this version: %v", err)
+	}
 	d.readLocally(ctx, readingLoginPath, checkingPermissions)
 	_ = d.pl.runNowAndWait(ctx, live.hook(keepingLoginPath))
 	asked.daemon = d
@@ -144,7 +147,7 @@ func (d *daemon) changed(ctx context.Context) error {
 }
 
 func (d *daemon) readEverything(ctx context.Context) {
-	if err := d.pl.runNowAndWait(ctx, d.live.sensorHooks()...); ctx.Err() != nil {
+	if err := d.pl.runNowAndWait(ctx, d.live.readingHooks()...); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)

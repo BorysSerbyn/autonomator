@@ -523,11 +523,6 @@ type RunStatusCatchingUp struct {
 	Text      string    `json:"text,omitempty"`
 }
 
-type RunStatusCaughtUp struct {
-	RunStatusCatchingUp
-	Stopped bool `json:"stopped,omitempty"`
-}
-
 type RunStatusDrawn struct {
 	RunStatusGraphKind
 	X       float64          `json:"x"`
@@ -618,7 +613,6 @@ type RunStatusRan struct {
 	Gaps       int                  `json:"gaps,omitempty"`
 	OldestGap  *RunStatusGap        `json:"oldestGap,omitempty"`
 	CatchingUp *RunStatusCatchingUp `json:"catchingUp,omitempty"`
-	CaughtUp   *RunStatusCaughtUp   `json:"caughtUp,omitempty"`
 }
 
 type RunStatusReason struct {

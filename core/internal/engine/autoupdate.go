@@ -2,9 +2,8 @@ package engine
 
 import (
 	"context"
-	"reflect"
+	"errors"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -133,26 +132,28 @@ type appUpdate struct {
 	installer *Actuator
 	release   atomic.Pointer[update.Reading]
 	attempt   atomic.Pointer[update.Attempt]
-	took      atomic.Pointer[time.Time]
-	updated   atomic.Pointer[runstatus.Updated]
 }
 
-func (n *appUpdate) Updated() *runstatus.Updated { return n.updated.Load() }
-
-func (n *appUpdate) installedSince(p update.Progress) bool {
-	took := n.took.Load()
-	return p.Installed() && p.Detached && (took == nil || !took.Equal(*p.FinishedAt))
-}
-
-func (g *graph) updateIsNews(u runstatus.Updated) bool {
-	if time.Since(u.At) > g.app.notificationRetention() {
-		return false
-	}
-	since, err := g.notifyTool().notices().From(u.At)
+func (g *graph) tellOfItsUpdate(now time.Time) error {
+	attempt, err := g.app.readAttempt()
 	if err != nil {
-		logf("whether %q was told can't be read in full: %v", u.Text, err)
+		return err
 	}
-	return !slices.ContainsFunc(since, func(n reporters.Notice) bool { return n.Source == notifications.SourceSystem && n.Title == u.Text })
+	state, p := attempt.At(now)
+	installed := state == update.StateInstalling || state == update.StateDone
+	if !installed || !p.Detached || p.Tag != "v"+product.Version || now.Sub(p.StartedAt) > g.app.notificationRetention() {
+		return nil
+	}
+	told := notifications.Notification{Source: notifications.SourceSystem, Target: runstatus.Target{Action: "show-updates"},
+		Title: product.Name + " updated to " + product.Version, Body: "Click to see what's new."}
+	if p.Automatic {
+		told.Body = "Installed automatically. " + told.Body
+	}
+	since, err := g.notifyTool().notices().From(p.StartedAt)
+	if slices.ContainsFunc(since, func(n reporters.Notice) bool { return n.Source == told.Source && n.Title == told.Title }) {
+		return err
+	}
+	return errors.Join(err, g.loop.apply(Notification{Notice: reporters.Notice{Notification: told}}))
 }
 
 func (g *graph) appUpdate() *appUpdate {
@@ -164,8 +165,8 @@ func (n *appUpdate) bring(g *graph) {
 	n.installer = g.actuator("install updates", changeTo(&n.start), said.Text{}, func(_ context.Context, d dispatch.Due) error { return n.install(g.app, d) })
 }
 
-func (n *appUpdate) components() []hookOwner  { return []hookOwner{n.installer} }
-func (n *appUpdate) Below() []statustree.Node { return brought(n.installer) }
+func (n *appUpdate) elements() []ControlLoopElement { return []ControlLoopElement{n.installer} }
+func (n *appUpdate) Below() []statustree.Node       { return brought(n.installer) }
 
 func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
@@ -186,25 +187,8 @@ func readUpdate(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	if err != nil {
 		return nil, err
 	}
-	return []Mutation{&updateRead{Attempt: attempt}}, nil
-}
-
-type updateRead struct{ Attempt update.Attempt }
-
-func (c *updateRead) apply(g *graph) (effect, error) {
-	n, p := g.appUpdate(), c.Attempt.Progress
-	installed := n.installedSince(p)
-	if installed {
-		n.took.Store(p.FinishedAt)
-		u := runstatus.Updated{Tag: p.Tag, At: *p.FinishedAt, Automatic: p.Automatic, Text: product.Name + " updated to " + strings.TrimPrefix(p.Tag, "v")}
-		if installed = g.updateIsNews(u); installed {
-			n.updated.Store(&u)
-		}
-	}
-	if was := n.attempt.Swap(&c.Attempt); was != nil && reflect.DeepEqual(*was, c.Attempt) && !installed {
-		return effect{}, nil
-	}
-	return changed(n), nil
+	n := a.graph.appUpdate()
+	return []Mutation{foundOn(n, &n.attempt, attempt)}, nil
 }
 
 func watchingUpdate(l Layout) streams.Run {

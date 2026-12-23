@@ -51,7 +51,7 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) {
 	for _, o := range g.hookOwners() {
 		for _, h := range o.ownHooks() {
 			if t := h.Trigger(); t.schedule() != "" {
-				clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: t.occurrences(deliveryTo(o)), On: true, Parallel: true, Skips: true})
+				clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: occurrence.Trigger{Schedule: t.schedule(), Staleness: dispatch.NeverStale, Batch: true}, On: true, Parallel: true, Skips: true})
 			}
 		}
 	}
@@ -166,12 +166,15 @@ func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.
 		for _, h := range o.ownHooks() {
 			reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
 			if len(reaching) > 0 {
-				d := deliveryTo(o)
-				dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: d.Staleness, Parallel: true, Batch: d.Batch, Newest: d.Newest})
+				dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: onlySaysItMoved(stream)})
 			}
 		}
 	}
 	return dues
+}
+
+func onlySaysItMoved(stream string) bool {
+	return stream == stateChanges || stream == watchingTheStatus
 }
 
 func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ctx context.Context) error) {

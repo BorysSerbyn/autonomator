@@ -20,11 +20,12 @@ func TestNoClientSubmitsWhatOnlyTheDaemonRecords(t *testing.T) {
 	}
 }
 
-func TestAComponentIsWokenOnlyByWhatItsKindReads(t *testing.T) {
+func TestAHookIsWokenOnlyByWhatItsKindReads(t *testing.T) {
 	g, nothing := newGraph(), func(context.Context, *App, dispatch.Due) ([]Mutation, error) { return nil, nil }
 	g.sensor("reads the outside", onStream("mail"), nothing)
 	g.sensor("reads the state", changeTo(&appNode{}), nothing)
 	g.controller("on the clock", every(time.Hour), nothing)
+	g.controller("on my files", myFiles, nothing)
 	g.actuator("on the clock", every(time.Hour), said.Text{}, func(context.Context, dispatch.Due) error { return nil })
 	for name, build := range map[string]func(){
 		"a controller on an outside stream": func() { g.controller("x", onStream("mail"), nothing) },

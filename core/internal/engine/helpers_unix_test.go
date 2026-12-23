@@ -40,7 +40,7 @@ func judgingOnChange(t *testing.T, a *App) {
 			return ran
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
-		for _, c := range installed[AppComponent](g) {
+		for _, c := range installed[hookOwner](g) {
 			if c.Flow() == reporting {
 				h := c.ownHooks()[0]
 				_ = g.runOwn(context.Background(), c, h, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, heard)})

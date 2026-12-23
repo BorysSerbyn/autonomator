@@ -18,10 +18,6 @@ type Sayer interface {
 	Says(t *Tree) said.Text
 }
 
-type Updater interface {
-	Updated() *runstatus.Updated
-}
-
 type Tree struct {
 	now      time.Time
 	asked    map[Node]answer
@@ -279,9 +275,6 @@ func (t *Tree) Snapshot(head Node, gathering bool) *runstatus.Snapshot {
 			s.Untold[n.Key()] = true
 		}
 		s.Rows = append(s.Rows, t.shows(n)...)
-		if u, ok := n.(Updater); ok && s.Updated == nil {
-			s.Updated = u.Updated()
-		}
 		return true
 	})
 	return s

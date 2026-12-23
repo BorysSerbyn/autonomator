@@ -722,9 +722,6 @@ components:
           description: |-
             CatchingUp is its catch-up while one runs (`catch-up`); absent
             otherwise.
-        caughtUp:
-          $ref: '#/components/schemas/RunStatusCaughtUp'
-          description: CaughtUp is how its latest catch-up ended, since the daemon started.
         changes:
           description: Changes since it was last trusted, in a trust review.
           items:
@@ -2442,30 +2439,6 @@ components:
         startedAt:
           format: date-time
           type: string
-        text:
-          description: Text says how far it got, in words ("Caught up 3 of 10; 1 failed").
-          type: string
-      required:
-        - startedAt
-        - done
-        - failed
-        - left
-      type: object
-    RunStatusCaughtUp:
-      additionalProperties: false
-      properties:
-        done:
-          type: integer
-        failed:
-          type: integer
-        left:
-          type: integer
-        startedAt:
-          format: date-time
-          type: string
-        stopped:
-          description: Stopped is true for one stopped before it ran all it took (`stop`).
-          type: boolean
         text:
           description: Text says how far it got, in words ("Caught up 3 of 10; 1 failed").
           type: string

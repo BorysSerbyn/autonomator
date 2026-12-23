@@ -124,7 +124,7 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case err != nil:
 	case req.Command == askStatus:
 		q := queryOf(req.Args)
-		if q.Check && d.refused == nil && d.pl.runNowAndWait(ctx, d.live.sensorHooks()...) == nil {
+		if q.Check && d.refused == nil && d.pl.runNowAndWait(ctx, d.live.readingHooks()...) == nil {
 			d.live.sensed.Store(true)
 		}
 		out, err = d.judging.view(q, nil)

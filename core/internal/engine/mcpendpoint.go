@@ -43,8 +43,8 @@ func (n *mcpEndpoint) bring(g *graph) {
 	})
 }
 
-func (n *mcpEndpoint) components() []hookOwner  { return []hookOwner{n.connector} }
-func (n *mcpEndpoint) Below() []statustree.Node { return brought(n.connector) }
+func (n *mcpEndpoint) elements() []ControlLoopElement { return []ControlLoopElement{n.connector} }
+func (n *mcpEndpoint) Below() []statustree.Node       { return brought(n.connector) }
 
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }

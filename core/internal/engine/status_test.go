@@ -318,7 +318,7 @@ func gather(g *graph, what string) {
 func gatheringGraph() *graph {
 	g := newGraph()
 	g.hold(&appNode{})
-	return g.sensing(Layout{}, func() <-chan struct{} { return nil })
+	return g.controlLoops(Layout{}, func() <-chan struct{} { return nil })
 }
 
 func TestOnlyATickMovesValidUntil(t *testing.T) {

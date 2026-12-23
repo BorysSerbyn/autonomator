@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -178,47 +177,5 @@ func TestRunning(t *testing.T) {
 	s.Hooks = map[string]runstatus.Ran{"h": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
 	if busy := running(s, now); busy != "h is running" {
 		t.Fatalf("a hook running: %q", busy)
-	}
-}
-
-func TestAnUpdateThatFinishedInTheBackgroundIsInTheStatusUntilTheDaemonStops(t *testing.T) {
-	a := testApp(t)
-	finished := time.Now().Add(-time.Hour).Truncate(time.Second)
-	updated := func(b *App, p update.Progress) *runstatus.Updated {
-		t.Helper()
-		if err := atomicfile.WriteJSON(b.Layout.UpdateProgress(), p); err != nil {
-			t.Fatal(err)
-		}
-		readUpdateNow(t, b)
-		return judgedStatus(t, b, time.Now()).Updated
-	}
-	if u := updated(a, update.Progress{Tag: "v2.0.0", StartedAt: finished, FinishedAt: &finished}); u != nil {
-		t.Fatalf("one installed in a terminal: %+v", u)
-	}
-	later := finished.Add(time.Minute)
-	background := update.Progress{Tag: "v2.1.0", StartedAt: later, FinishedAt: &later, Detached: true, Automatic: true}
-	if u := updated(a, background); u == nil || !u.At.Equal(later) || *u != (runstatus.Updated{Tag: "v2.1.0", At: u.At, Automatic: true, Text: product.Name + " updated to 2.1.0"}) {
-		t.Fatalf("one installed in the background: %+v", u)
-	}
-	restarted(a)
-	if u := updated(a, background); u == nil {
-		t.Fatal("one the daemon stopped before it told me of")
-	}
-	for _, n := range reporters.Updated(nil, judgedStatus(t, a, time.Now())) {
-		if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{{Notice: reporters.Notice{Notification: n}}}}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	restarted(a)
-	if u := updated(a, background); u != nil {
-		t.Fatalf("the same update, after the daemon started again: %+v", u)
-	}
-	longAgo := time.Now().Add(-a.notificationRetention() - time.Hour)
-	if u := updated(a, update.Progress{Tag: "v2.0.5", StartedAt: longAgo, FinishedAt: &longAgo, Detached: true}); u != nil {
-		t.Fatalf("one whose notification may be gone: %+v", u)
-	}
-	failed := update.Progress{Tag: "v2.2.0", StartedAt: later, FinishedAt: &later, Detached: true, Error: "no disk"}
-	if u := updated(a, failed); u != nil {
-		t.Fatalf("one that failed: %+v", u)
 	}
 }
