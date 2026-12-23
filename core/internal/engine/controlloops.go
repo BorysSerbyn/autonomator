@@ -1,82 +1,75 @@
 package engine
 
 import (
-	"context"
-	"errors"
+	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-type ControlLoopElement interface {
-	hookOwner
-	inAControlLoop()
-}
+const (
+	readingLoginPath    = "read the login shell's PATH"
+	readingWakes        = "read the wakes"
+	checkingPermissions = "check permissions"
+	checkingAsked       = "check a permission asked for"
+	checkingSignIns     = "check sign-ins"
+	checkingMCPServers  = "check MCP servers"
+	checkingBackend     = "check the backend"
+	recheckingBackend   = "check the backend as the settings change"
+	checkingDataFolder  = "check the data folder"
+	pruningHistory      = "prune history"
+)
 
-type bringsElements interface {
-	statustree.Node
-	elements() []ControlLoopElement
-}
-
-type element struct{ ownsAHook }
-
-func (element) inAControlLoop() {}
-
-type Sensor struct{ element }
-
-func (s *Sensor) Key() string { return "sensor:" + s.Name() }
-func (*Sensor) Flow() Flow    { return sensing }
-
-type Controller struct{ element }
-
-func (c *Controller) Key() string { return "controller:" + c.Name() }
-func (*Controller) Flow() Flow    { return controlling }
-
-type Actuator struct {
-	element
-	fix said.Text
-}
-
-func (c *Actuator) Key() string { return "actuator:" + c.Name() }
-
-func (c *Actuator) Verdict() statustree.Verdict {
-	out := failedRun(c.hook, c.Name(), problem.Error)
-	for i := range out {
-		out[i].Fix = c.fix
+func (g *graph) controlLoops(l Layout, changes func() <-chan struct{}) *graph {
+	updateWatch, wakes, requests := watchingUpdate(l), watchingWakes(), ownStream(followingRequests, g.followRequests(changes))
+	g.ownRuns = []streams.Run{ownStream(watchingMyFiles, watchMyFiles(l)), updateWatch, wakes, requests}
+	signIns := &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn}
+	apps := &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readApp}
+	servers := &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin}
+	g.elements = []statustree.Node{
+		g.controller(takingFilesIn, myFiles, takeFilesIn),
+		g.controller(matchingInstalls, myFiles, matchInstalls),
+		g.sensor(readingWakes, onStream(wakes.Stream.Name), readWakes),
+		g.sensor(checkingSignIns, every(time.Minute), signIns.sense),
+		g.sensor(checkingPermissions, every(time.Minute), checkPermissions),
+		g.sensor(checkingAsked, onStream(requests.Stream.Name), checkPermissions),
+		g.sensor(checkingApps, every(appsEvery), apps.sense),
+		g.sensor(checkingMCPServers, every(time.Minute), servers.sense),
+		g.sensor(checkingBackend, every(time.Minute), readBackend),
+		g.sensor(recheckingBackend, changeTo(&configFile{}), readBackend),
+		g.sensor(checkingDataFolder, every(5*time.Minute), readDataFolder),
+		g.sensor(checkingUsage, every(clock.TickInterval), readUsage),
+		g.sensor(readingMCPEndpoint, every(clock.TickInterval), readMCPEndpoint),
+		g.sensor(readingLoginPath, every(time.Hour), readLoginPath),
+		g.sensor(readingRelease, every(time.Hour), readRelease),
+		g.sensor(readingUpdate, onStream(updateWatch.Stream.Name), readUpdate),
+		g.sensor(rereadingUpdate, every(updateReadEvery), readUpdate),
+		g.controller(decidingUpdate, changeTo(&appUpdate{}), decideUpdate),
+		g.controller(pruningHistory, every(time.Hour), pruneHistory),
+		g.sensor(readingPings, every(time.Second), readPings),
+		g.actuator(deletingSecretsOfTheGone, every(time.Hour), said.Text{}, g.deleteSecretsOfTheGone),
+		g.sensor(forgettingTheGone, every(time.Hour), forgetTheGone),
 	}
-	return statustree.Verdict{Problems: out}
+	g.holdElements()
+	return g
 }
-func (*Actuator) Notifies() bool { return true }
-func (*Actuator) Flow() Flow     { return actuating }
 
-type mutating func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)
-
-func (g *graph) submitting(m mutating) Action {
-	return func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
-		ms, err := m(ctx, g.app, d)
-		return errors.Join(err, submit(Changes{Mutations: ms}))
+func (g *graph) holdElements() {
+	for _, n := range g.elements {
+		g.hold(n)
 	}
 }
 
-func (g *graph) sensor(name string, hears wake, read mutating) *Sensor {
-	return &Sensor{element{ownsAHook{newHook(name, hears.of(name, sensing), g.submitting(read))}}}
-}
-
-func (g *graph) controller(name string, hears wake, decide mutating) *Controller {
-	return &Controller{element{ownsAHook{newHook(name, hears.of(name, controlling), g.submitting(decide))}}}
-}
-
-func (g *graph) actuator(name string, hears wake, fix said.Text, act func(ctx context.Context, d dispatch.Due) error) *Actuator {
-	return &Actuator{element{ownsAHook{newHook(name, hears.of(name, actuating), func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
-		return act(ctx, d)
-	})}}, fix}
-}
-
-func brought(a *Actuator) []statustree.Node {
-	if a == nil {
-		return nil
+func (g *graph) readingHooks() []*Hook {
+	var out []*Hook
+	for _, e := range installed[ControlLoopElement](g) {
+		for _, h := range e.ownHooks() {
+			if e.Flow().In.Outside || h.Trigger() == myFiles.Trigger {
+				out = append(out, h)
+			}
+		}
 	}
-	return []statustree.Node{a}
+	return out
 }

@@ -292,7 +292,7 @@ func (e *ExternalApp) asked() string {
 	return fmt.Sprint(e.claimsNow(), e.running.Load() != nil && *e.running.Load(), e.closed.Load() != nil)
 }
 
-func (e *ExternalApp) elements() []ControlLoopElement { return []ControlLoopElement{e.keeper} }
+func (e *ExternalApp) element() ControlLoopElement { return e.keeper }
 
 func (e *ExternalApp) keeping() *Hook { return e.keeper.hook }
 

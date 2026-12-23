@@ -27,16 +27,16 @@ func watching(paths ...string) streams.Lines {
 	return func(ctx context.Context, _ string, w io.Writer) error { return watch.Print(ctx, w, paths, watch.Every) }
 }
 
-const watchingFiles = "watch the installations"
+const watchingMyFiles = "watch the installations"
 
-var myFiles = wake{Trigger{Stream: watchingFiles}, In{State: true}}
+var myFiles = wake{Trigger{Stream: watchingMyFiles}, In{State: true}}
 
-func watchingMyFiles(l Layout) streams.Run {
+func watchMyFiles(l Layout) streams.Lines {
 	paths := []string{l.Config()}
 	for _, s := range stores {
 		paths = append(paths, s.folder(l))
 	}
-	return ownStream(watchingFiles, watching(paths...))
+	return watching(paths...)
 }
 
 type streamed interface {

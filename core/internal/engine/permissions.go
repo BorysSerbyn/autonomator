@@ -66,7 +66,7 @@ func (p *Permission) bring(g *graph) {
 	})
 }
 
-func (p *Permission) elements() []ControlLoopElement { return []ControlLoopElement{p.asker} }
+func (p *Permission) element() ControlLoopElement { return p.asker }
 
 type permissionState struct {
 	status    permissions.Status

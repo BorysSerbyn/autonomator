@@ -200,12 +200,12 @@ func (c *catchUpRequested) apply(g *graph) (effect, error) {
 	return changed(n), errors.Join(append(errs, n.gaps.Take(take[:min(len(take), CatchUpMax)], c.At))...)
 }
 
-type caughtUp struct {
+type catchUpEnded struct {
 	Name    string
 	Stopped bool
 }
 
-func (c *caughtUp) apply(g *graph) (effect, error) {
+func (c *catchUpEnded) apply(g *graph) (effect, error) {
 	n := g.automation(c.Name)
 	if n == nil {
 		return effect{}, nil
@@ -214,12 +214,12 @@ func (c *caughtUp) apply(g *graph) (effect, error) {
 	if was == nil {
 		return effect{}, nil
 	}
-	ended := n.gaps.CaughtUp()
-	told, untold := n.caughtUp(*was, c.Stopped).apply(g)
+	ended := n.gaps.EndCatchUp()
+	told, untold := n.catchUpNotice(*was, c.Stopped).apply(g)
 	return changed(n).and(told), errors.Join(ended, untold)
 }
 
-func (n *automation) caughtUp(c runstatus.CatchingUp, stopped bool) Notification {
+func (n *automation) catchUpNotice(c runstatus.CatchingUp, stopped bool) Notification {
 	took := c.Done + c.Failed + c.Left
 	title := fmt.Sprintf("Caught up %d of %d", c.Done, took)
 	if stopped {

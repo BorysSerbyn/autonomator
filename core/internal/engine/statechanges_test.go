@@ -10,7 +10,7 @@ import (
 )
 
 func TestNoClientSubmitsWhatOnlyTheDaemonRecords(t *testing.T) {
-	for _, kind := range []string{"ranRun", "ranEnded", "wokeUp", "gapsCameDue", "caughtUp", "appRead"} {
+	for _, kind := range []string{"ranRun", "ranEnded", "wokeUp", "gapsCameDue", "catchUpEnded", "appRead"} {
 		if _, err := requestOf(map[string]any{"kind": kind, "fields": map[string]any{}}); err == nil {
 			t.Errorf("the socket takes %s", kind)
 		}

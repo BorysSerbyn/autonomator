@@ -98,7 +98,7 @@ func TestACatchUpsProgressIsOnTheGapsItTook(t *testing.T) {
 	if stale, err := l.Stale(hour(10)); err != nil || len(stale) != 1 {
 		t.Fatalf("only the gap it didn't take ages out while it catches up: %v %v", stale, err)
 	}
-	if err := l.CaughtUp(); err != nil || l.CatchingUp() != nil || len(l.Kept()) != 2 {
+	if err := l.EndCatchUp(); err != nil || l.CatchingUp() != nil || len(l.Kept()) != 2 {
 		t.Fatalf("caught up: %+v %v", l.Kept(), err)
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
-func TestTheDaemonAnUpdateStartedTellsOfItOnce(t *testing.T) {
+func TestAnUpdateIsToldOnceWhenItHasFinished(t *testing.T) {
 	version := product.Version
 	t.Cleanup(func() { product.Version = version })
 	product.Version = "2.1.0"
@@ -25,13 +25,10 @@ func TestTheDaemonAnUpdateStartedTellsOfItOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	toldAtStart := func(p update.Progress) (titles []string) {
+	told := func(p update.Progress) (titles []string) {
 		t.Helper()
 		recorded(p)
-		restarted(a)
-		if err := a.graph.tellOfItsUpdate(time.Now()); err != nil {
-			t.Fatal(err)
-		}
+		readUpdateNow(t, a)
 		for _, n := range notificationsOf(t, a) {
 			titles = append(titles, n.Title+": "+n.Body)
 		}
@@ -39,30 +36,42 @@ func TestTheDaemonAnUpdateStartedTellsOfItOnce(t *testing.T) {
 	}
 	started := time.Now().Add(-10 * time.Second)
 	finished, longAgo := started.Add(5*time.Second), started.Add(-a.notificationRetention())
-	for what, p := range map[string]update.Progress{
-		"one installed in a terminal":         {Tag: "v2.1.0", StartedAt: started, FinishedAt: &finished},
-		"one that failed":                     {Tag: "v2.1.0", StartedAt: started, FinishedAt: &finished, Detached: true, Error: "no disk"},
-		"one to another version":              {Tag: "v2.0.0", StartedAt: started, FinishedAt: &finished, Detached: true},
-		"one whose notification may be gone":  {Tag: "v2.1.0", StartedAt: longAgo, FinishedAt: &longAgo, Detached: true},
-		"one that stopped before it finished": {Tag: "v2.1.0", StartedAt: started.Add(-time.Hour), Detached: true},
+	installing := update.Progress{Tag: "v2.1.0", StartedAt: started, Detached: true, Automatic: true}
+	for _, c := range []struct {
+		what     string
+		progress update.Progress
+	}{
+		{"one installed in a terminal", update.Progress{Tag: "v2.1.0", StartedAt: started, FinishedAt: &finished}},
+		{"one to another version", update.Progress{Tag: "v2.0.0", StartedAt: started, FinishedAt: &finished, Detached: true}},
+		{"one whose notification may be gone", update.Progress{Tag: "v2.1.0", StartedAt: longAgo, FinishedAt: &longAgo, Detached: true}},
+		{"one still installing", installing},
+		{"one that failed after this version started", update.Progress{Tag: "v2.1.0", StartedAt: started, FinishedAt: &finished, Detached: true, Error: "no disk"}},
 	} {
-		if told := toldAtStart(p); len(told) != 0 {
-			t.Fatalf("%s: told %q", what, told)
+		if titles := told(c.progress); len(titles) != 0 {
+			t.Fatalf("%s: told %q", c.what, titles)
 		}
 	}
-	installing := update.Progress{Tag: "v2.1.0", StartedAt: started, Detached: true, Automatic: true}
+	done := installing
+	done.FinishedAt = &finished
 	want := []string{product.Name + " updated to 2.1.0: Installed automatically. Click to see what's new."}
-	if told := toldAtStart(installing); !slices.Equal(told, want) {
-		t.Fatalf("still installing as this version started: told %q", told)
+	if titles := told(done); !slices.Equal(titles, want) {
+		t.Fatalf("finished: told %q", titles)
 	}
-	installing.FinishedAt = &finished
-	if told := toldAtStart(installing); !slices.Equal(told, want) {
-		t.Fatalf("started again: told %q", told)
+	restarted(a)
+	if titles := told(done); !slices.Equal(titles, want) {
+		t.Fatalf("read again after a restart: told %q", titles)
 	}
 	product.Version = "2.2.0"
-	recorded(update.Progress{Tag: "v2.2.0", StartedAt: started, FinishedAt: &finished, Detached: true})
+	next := update.Progress{Tag: "v2.2.0", StartedAt: started, Detached: true}
+	recorded(next)
 	startDaemon(t, a, "notes")
-	if ns := notificationsOf(t, a); len(ns) != 2 || ns[1].Title != product.Name+" updated to 2.2.0" || ns[1].Action != "show-updates" {
-		t.Fatalf("told by the daemon: %+v", ns)
+	if ns := notificationsOf(t, a); len(ns) != 1 {
+		t.Fatalf("told before it finished: %+v", ns)
 	}
+	next.FinishedAt = &finished
+	recorded(next)
+	waitUntil(t, "the daemon it started tells of it", func() bool {
+		ns := notificationsOf(t, a)
+		return len(ns) == 2 && ns[1].Title == product.Name+" updated to 2.2.0" && ns[1].Action == "show-updates"
+	})
 }

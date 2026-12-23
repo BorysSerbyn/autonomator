@@ -64,7 +64,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	asked := time.Now()
 	catching := x.gaps.CatchingUp() != nil
 	if catching {
-		if err := p.a.graph.loop.apply(&caughtUp{Name: name, Stopped: true}); err != nil {
+		if err := p.a.graph.loop.apply(&catchUpEnded{Name: name, Stopped: true}); err != nil {
 			return Stopped{}, err
 		}
 	}

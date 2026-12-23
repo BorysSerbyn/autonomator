@@ -581,7 +581,7 @@ func TestABusyControllerStillHearsOfEachFileThatChanged(t *testing.T) {
 	}))
 	p := newPipeline(context.Background(), a)
 	changed := func(file string) {
-		p.heard(context.Background(), watchingFiles, []occurrence.Observed{{ID: file, At: time.Now()}}, time.Now())
+		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: file, At: time.Now()}}, time.Now())
 	}
 	changed("a")
 	<-busy

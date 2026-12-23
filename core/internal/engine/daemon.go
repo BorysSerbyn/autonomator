@@ -68,9 +68,6 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		}
 		return d.pl.heardChanges(ctx, changed)
 	}, d.changed, d.act)
-	if err := live.tellOfItsUpdate(time.Now()); err != nil {
-		logf("telling of the update that installed this version: %v", err)
-	}
 	d.readLocally(ctx, readingLoginPath, checkingPermissions)
 	_ = d.pl.runNowAndWait(ctx, live.hook(keepingLoginPath))
 	asked.daemon = d

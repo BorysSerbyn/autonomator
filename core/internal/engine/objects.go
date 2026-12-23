@@ -81,7 +81,7 @@ func (g *graph) drop(key string) {
 	g.dropped([]string{key})
 }
 
-type bringsOthers interface{ bring(g *graph) }
+type brings interface{ bring(g *graph) }
 
 type joinsGraph interface {
 	joined(g *graph)
@@ -110,7 +110,7 @@ func keep[T statustree.Node](g *graph, n T) T {
 	if j, joins := statustree.Node(n).(joinsGraph); joins {
 		j.joined(g)
 	}
-	if b, brings := statustree.Node(n).(bringsOthers); brings {
+	if b, ok := statustree.Node(n).(brings); ok {
 		b.bring(g)
 	}
 	g.mu.Lock()
