@@ -204,8 +204,8 @@ Whatever runs submits what should change, and **the loop** applies the changes o
 - **Actions writing onto nodes themselves**: only a careful reviewer would hold who may write what
 - **Commands writing files and telling the daemon**: two writers, and changes made while nothing watches
 
-## Decision: four kinds of component do the app's own work
-A **sensor** reads the outside and writes state. A **controller** reads state and writes state. An **actuator** reads state and changes the outside to match. A **reporter** reads the status and tells me. The loop refuses a change its kind may not make, so nothing reports its own deeds, an actuator can't wake itself, and any part of the app's work can be explained by which of the four it is. This is control theory's loop, reached by another road.
+## Decision: the app works by control loops
+A control loop keeps a desired state and a current state apart, and works to make the current match the desired. The app has its own, my settings against what's actually so, and each thing I install has its own, its file against what the app holds and runs. What I want is generally stored, in my files and settings; how things are is generally in memory. Three kinds of component make up a loop: a **sensor** reads how things are outside and writes state, a **controller** reads state and writes state, whether that's what I want or how things are, and an **actuator** changes the outside to match. Every loop closes: the app closes it with an actuator, or the node judges itself and shows me the gap in the status, and I close it. A **reporter** stands outside the loop: it interrupts me when the status turns red. The loop refuses a change its kind may not make, so an actuator can't wake itself, and any part of the app's work can be explained by which loop it's in. This is control theory's loop, reached by another road.
 
 ### Rejected
 - **Chores, keepers, janitors**: names for whatever is left over, where any work fits and nothing is explained

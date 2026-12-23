@@ -53,6 +53,6 @@ The decisions define these, each where it says why:
 - **Hook** (inside the app), **installation**: [[Spec/Technical Decisions#Decision: a node, a hook and an installation are three things|three things]]
 - **State**, and a **fact**, a **log** or a **file**: [[Spec/Technical Decisions#Decision: state is a fact, a log or a file|where state lives]]
 - **The loop**: [[Spec/Technical Decisions#Decision: only the loop writes|only the loop writes]]
-- **Sensor**, **controller**, **actuator**, **reporter**: [[Spec/Technical Decisions#Decision: four kinds of component do the app's own work|four kinds of component]]
+- **Control loop**, **desired** and **current state**, **sensor**, **controller**, **actuator**, **reporter**: [[Spec/Technical Decisions#Decision: the app works by control loops|the app works by control loops]]
 - **Verdict**: [[Spec/Technical Decisions#Decision: a node's verdict is about itself, its status includes what's below|verdict and status]]
 - **The edge**: [[Spec/Technical Decisions#Decision: the edge is views only|the edge is views only]]
