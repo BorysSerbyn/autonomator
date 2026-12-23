@@ -136,7 +136,11 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if ctx.Err() != nil {
 			return
 		}
-		r.handle(ctx, stream, evs, &cursor, err)
+		reading := Read{Cursor: &cursor, Polled: true, Worked: true, Events: evs}
+		if err != nil {
+			reading = Read{Failed: said.TextOf(err)}
+		}
+		r.handle(ctx, stream, reading)
 	}
 }
 
@@ -151,10 +155,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		started := time.Now()
 		if err == nil {
 			r.Change(stream.Name, Read{At: started, Started: true})
-			err = r.readLive(ctx, stream, lines, r.StreamLog(stream.Name).Cursor(),
-				func(ev occurrence.Observed) { r.handle(ctx, stream, []occurrence.Observed{ev}, nil, nil) },
-				func(c string) { r.Change(stream.Name, Read{At: time.Now(), Cursor: &c}) },
-				func(err error) { r.handle(ctx, stream, nil, nil, err) })
+			err = r.readLive(ctx, stream, lines, r.StreamLog(stream.Name).Cursor(), func(reading Read) { r.handle(ctx, stream, reading) })
 			if err == nil {
 				err = errors.New("it ended")
 			}
@@ -168,7 +169,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 			r.Log("stream %s: %v; starting it again", stream.Name, err)
 			r.Change(stream.Name, Read{At: time.Now(), Worked: true})
 		} else {
-			r.handle(ctx, stream, nil, nil, err)
+			r.handle(ctx, stream, Read{Failed: said.TextOf(err)})
 		}
 		if !sleepCtx(ctx, backoff) {
 			return
@@ -211,20 +212,33 @@ func (r *Runner) readPoll(ctx context.Context, stream Stream, lines Lines, curso
 	return events, next, nil
 }
 
-func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, cursor string, event func(occurrence.Observed), setCursor func(string), skipped func(error)) error {
+func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, cursor string, read func(Read)) error {
 	undeclared := r.undeclared(stream)
+	var unread Read
+	readIt := func() {
+		if len(unread.Events) > 0 || unread.Cursor != nil {
+			read(unread)
+			unread = Read{}
+		}
+	}
+	skipped := func(err error) {
+		readIt()
+		read(Read{Failed: said.TextOf(err)})
+	}
 	lw := &lineWriter{fn: func(raw []byte) {
 		ev, c, err := ParseLine(raw, time.Now())
 		switch {
 		case err != nil:
 			skipped(fmt.Errorf("skipped a line it printed: %w", err))
 		case c != nil:
-			setCursor(*c)
+			unread.Cursor = c
+			readIt()
 		case ev != nil && undeclared.keep(*ev):
+			readIt()
 			ev.Stream = stream.Name
-			event(*ev)
+			unread.Events = []occurrence.Observed{*ev}
 		}
-	}, skipped: skipped, max: stream.lineCap()}
+	}, skipped: skipped, caughtUp: readIt, max: stream.lineCap()}
 	err := lines(ctx, cursor, lw)
 	lw.flush()
 	if ctx.Err() != nil {
@@ -267,16 +281,14 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (r *Runner) handle(ctx context.Context, stream Stream, evs []occurrence.Observed, cursor *string, err error) {
-	now := time.Now()
-	reading := Read{At: now, Cursor: cursor, Polled: cursor != nil, Worked: cursor != nil, Events: evs}
-	if err != nil {
-		reading = Read{At: now, Failed: said.TextOf(err)}
-		if was := r.StreamLog(stream.Name).Failing(); was == nil || was.Error != reading.Failed.String() {
-			r.Log("stream %s: %v", stream.Name, err)
+func (r *Runner) handle(ctx context.Context, stream Stream, reading Read) {
+	reading.At = time.Now()
+	if failed := reading.Failed.String(); failed != "" {
+		if was := r.StreamLog(stream.Name).Failing(); was == nil || was.Error != failed {
+			r.Log("stream %s: %s", stream.Name, failed)
 		}
 	}
 	if fresh := r.Change(stream.Name, reading); len(fresh) > 0 {
-		r.Heard(ctx, stream.Name, fresh, now)
+		r.Heard(ctx, stream.Name, fresh, reading.At)
 	}
 }

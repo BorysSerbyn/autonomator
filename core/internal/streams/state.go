@@ -36,10 +36,11 @@ func (r Read) To(s *StreamState, log Log) (fresh []occurrence.Observed, err erro
 	if r.Polled {
 		s.LastPollAt = &at
 	}
-	fresh, err = log.New(r.Events, at)
+	cursor := log.Cursor()
 	if r.Cursor != nil {
-		err = errors.Join(err, log.MoveTo(*r.Cursor, at))
+		cursor = *r.Cursor
 	}
+	fresh, err = log.New(r.Events, cursor, at)
 	if r.Worked || len(fresh) > 0 && !r.Polled {
 		err = errors.Join(err, log.Worked(at))
 	}

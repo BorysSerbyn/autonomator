@@ -146,12 +146,13 @@ func (l *limited) Write(p []byte) (int, error) {
 }
 
 type lineWriter struct {
-	mu      sync.Mutex
-	max     int
-	buf     []byte
-	skip    bool
-	fn      func([]byte)
-	skipped func(error)
+	mu       sync.Mutex
+	max      int
+	buf      []byte
+	skip     bool
+	fn       func([]byte)
+	skipped  func(error)
+	caughtUp func()
 }
 
 func (l *lineWriter) Write(p []byte) (int, error) {
@@ -171,6 +172,7 @@ func (l *lineWriter) Write(p []byte) (int, error) {
 		l.buf, l.skip = l.buf[:0], false
 		p = p[i+1:]
 	}
+	l.caughtUp()
 	return n, nil
 }
 
@@ -191,6 +193,7 @@ func (l *lineWriter) flush() {
 	defer l.mu.Unlock()
 	if len(l.buf) > 0 && !l.skip {
 		l.fn(l.buf)
+		l.caughtUp()
 	}
 	l.buf = nil
 }

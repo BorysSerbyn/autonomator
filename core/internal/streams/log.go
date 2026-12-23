@@ -2,6 +2,7 @@ package streams
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -98,21 +99,26 @@ func (l Log) rewriteNewest(at time.Time, rewrite func(*logEntry)) error {
 	return l.a.Change(is)
 }
 
-func (l Log) New(events []occurrence.Observed, now time.Time) ([]occurrence.Observed, error) {
+func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]occurrence.Observed, error) {
 	if l.a == nil {
 		return events, nil
 	}
 	var fresh []occurrence.Observed
-	var errs []error
 	for _, e := range events {
-		if l.has(e.ID, now) {
-			continue
+		if !l.has(e.ID, now) && !slices.ContainsFunc(fresh, func(f occurrence.Observed) bool { return f.ID == e.ID }) {
+			fresh = append(fresh, e)
 		}
-		_, err := l.a.Append(logEntry{Event: e.ID, At: now, Cursor: l.Cursor()})
-		errs = append(errs, err)
-		fresh = append(fresh, e)
 	}
-	return fresh, errors.Join(errs...)
+	var errs []error
+	for i, e := range fresh {
+		entry := logEntry{Event: e.ID, At: now, Cursor: l.Cursor()}
+		if i == len(fresh)-1 {
+			entry.Cursor = cursor
+		}
+		_, err := l.a.Append(entry)
+		errs = append(errs, err)
+	}
+	return fresh, errors.Join(append(errs, l.MoveTo(cursor, now))...)
 }
 
 func (l Log) Stale(now time.Time) ([]string, error) {

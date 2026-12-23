@@ -20,6 +20,7 @@ import (
 type heard struct {
 	mu     sync.Mutex
 	events []string
+	reads  []streams.Read
 	logged []string
 	held   sync.Mutex
 	states map[string]streams.StreamState
@@ -36,6 +37,7 @@ func (h *heard) state(name string) streams.StreamState {
 func (h *heard) change(name string, r streams.Read) []occurrence.Observed {
 	h.held.Lock()
 	defer h.held.Unlock()
+	h.reads = append(h.reads, r)
 	st := h.states[name]
 	fresh, _ := r.To(&st, h.log(name))
 	h.states[name] = st
@@ -232,5 +234,22 @@ func TestALiveStreamThatCantOpenNeverStarted(t *testing.T) {
 	r.Stop()
 	if got, st := failing(h, "keys"), h.state("keys"); got != "its executable isn't the one you trusted" || st.StartedAt != nil {
 		t.Fatalf("it fails of %q, %+v", got, st)
+	}
+}
+
+func TestAnEventAndTheCursorPrintedWithItAreReadAsOne(t *testing.T) {
+	r, h := testRunner(t)
+	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "mail", Mode: streams.ModeLive,
+		Open: streams.Reading(printing(`{"id":"s1","type":"email.received"}`, `{"cursor":"c1"}`, `{"id":"s2","type":"email.received"}`, `{"id":"s3","type":"email.received"}`))}}})
+	waitUntil(t, "its events", func() bool { return len(h.Events()) == 3 })
+	r.Stop()
+	var got []string
+	for _, read := range h.reads {
+		if len(read.Events) == 1 {
+			got = append(got, fmt.Sprint(read.Events[0].ID, " ", read.Cursor != nil))
+		}
+	}
+	if !slices.Equal(got, []string{"s1 true", "s2 false", "s3 false"}) || h.streamLog("mail").Cursor() != "c1" {
+		t.Fatalf("read %q, to %q", got, h.streamLog("mail").Cursor())
 	}
 }
