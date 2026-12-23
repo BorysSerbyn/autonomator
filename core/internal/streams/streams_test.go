@@ -3,6 +3,7 @@
 package streams_test
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -96,8 +97,8 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	}
 	later := now.Add(streams.SeenFor + time.Hour)
 	stale, err := seen.Stale(later)
-	if err != nil || len(stale) != 3 {
-		t.Fatalf("a week on, all three are stale: %v %v", stale, err)
+	if err != nil || len(stale) != 2 {
+		t.Fatalf("a week on, all but the newest are stale: %v %v", stale, err)
 	}
 	if fresh, _ := seen.New([]occurrence.Observed{{ID: "1"}}, later); len(fresh) != 1 {
 		t.Fatalf("an ID seen over a week ago is new again: %+v", fresh)
@@ -105,7 +106,52 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	if err := seen.Drop(stale...); err != nil {
 		t.Fatal(err)
 	}
-	if files, _ := os.ReadDir(dir); len(files) != 1 {
+	if files, _ := os.ReadDir(dir); len(files) != 2 {
 		t.Fatalf("what's dropped leaves the archive: %v", files)
 	}
+}
+
+func TestAStreamIsReadFromWhereItWasHoweverLongItsBeenQuiet(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	month := now.AddDate(0, 1, 0)
+	reads := func(cursor string, lastEventAt *time.Time, files int) {
+		t.Helper()
+		seen, err := streams.OpenSeen(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stale, err := seen.Stale(month)
+		if err := errors.Join(err, seen.Drop(stale...)); err != nil {
+			t.Fatal(err)
+		}
+		kept, _ := os.ReadDir(dir)
+		last := seen.LastEventAt()
+		if seen.Cursor() != cursor || (last == nil) != (lastEventAt == nil) || last != nil && !last.Equal(*lastEventAt) || len(kept) != files {
+			t.Fatalf("reads from %q, last event %v, %d files; want %q, %v, %d", seen.Cursor(), last, len(kept), cursor, lastEventAt, files)
+		}
+	}
+	read := func(at time.Time, cursor string, ids ...string) {
+		t.Helper()
+		seen, err := streams.OpenSeen(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := streams.Read{At: at, Polled: true, Worked: true, Cursor: &cursor}
+		for _, id := range ids {
+			r.Events = append(r.Events, occurrence.Observed{ID: id})
+		}
+		if _, err := r.To(&streams.StreamState{}, seen); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read(now, "")
+	reads("", nil, 0)
+	read(now, "from now")
+	read(now, "a bit later")
+	reads("a bit later", nil, 1)
+	event := now.Add(time.Minute)
+	read(event, "after 2", "1", "2")
+	reads("after 2", &event, 1)
+	read(event.Add(time.Hour), "nothing new since")
+	reads("nothing new since", &event, 1)
 }

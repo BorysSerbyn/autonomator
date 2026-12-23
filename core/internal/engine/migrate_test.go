@@ -30,6 +30,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -582,7 +583,7 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	if o := a.graph.at(Streams, formerAppEvents); exists(shipped) || o != nil {
 		t.Fatalf("left %v, %+v", exists(shipped), o)
 	}
-	if st := a.graph.streamRead(formerAppEvents); exists(a.Layout.StreamState()) || st.Error != "" || st.Cursor != "c" {
+	if st := a.graph.streamRead(formerAppEvents); exists(a.Layout.StreamState()) || st.Error != "" || a.graph.streamCursor(formerAppEvents) != "c" {
 		t.Fatalf("its state: %+v", st)
 	}
 
@@ -712,32 +713,37 @@ func TestTheAppsNotificationsMoveToTheToolUnderTheirIDsAndWaitOnWhatAsked(t *tes
 	}
 }
 
-func TestASeenListInStateJSONMovesToItsStreamsArchiveOnce(t *testing.T) {
+func TestWhatAStreamHadReadMovesToItsLogOnce(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	a.graph.savedAtStop()
+	month := time.Now().AddDate(0, -1, 0).UTC().Truncate(time.Second)
 	hour, week := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), time.Now().AddDate(0, 0, -8).UTC().Format(time.RFC3339)
 	cal := must(atomicfile.ReadStates(a.Layout.StateOf("stream:cal")))
-	cal["read"] = json.RawMessage(fmt.Sprintf(`{"cursor": "c", "seen": {"a": %q, "old": %q}}`, hour, week))
+	cal["read"] = json.RawMessage(fmt.Sprintf(`{"cursor": "c", "lastEventAt": %q, "error": "went away", "seen": {"a": %q, "old": %q}}`, hour, hour, week))
 	if err := os.RemoveAll(a.Layout.in("state")); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, a.Layout.State(), string(must(json.Marshal(map[string]any{"stream:cal": cal,
-		"stream:gone": json.RawMessage(fmt.Sprintf(`{"read": {"seen": {"x": %q}}}`, hour))}))))
+		"stream:gone":  json.RawMessage(fmt.Sprintf(`{"read": {"seen": {"x": %q}}}`, hour)),
+		"stream:quiet": json.RawMessage(fmt.Sprintf(`{"read": {"cursor": "q", "lastEventAt": %q}}`, month.Format(time.RFC3339)))}))))
 	step := slices.IndexFunc(migrations, func(m migration) bool {
-		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(seenInAnArchive).Pointer()
+		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(stateFiles).Pointer()
 	})
 	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
 	a = a.reloaded(t)
-	if b, _ := os.ReadFile(a.Layout.StateOf("stream:cal")); bytes.Contains(b, []byte(`"seen"`)) || a.graph.streamRead("cal").Cursor != "c" {
-		t.Fatalf("it still holds a seen list, or lost the rest: %s", b)
+	if b, _ := os.ReadFile(a.Layout.StateOf("stream:cal")); bytes.Contains(b, []byte(`"read"`)) || a.graph.streamCursor("cal") != "c" || a.graph.streamRead("cal").Error != "went away" {
+		t.Fatalf("it still holds what it read, or lost the rest: %s", b)
 	}
-	for stream, want := range map[string]int{"cal": 1, "gone": 1} {
+	if quiet := ok(streams.OpenSeen(a.Layout.Seen("quiet")))(t); quiet.Cursor() != "q" || !quiet.LastEventAt().Equal(month) {
+		t.Fatalf("a quiet stream reads from %q, last event %v", quiet.Cursor(), quiet.LastEventAt())
+	}
+	for stream, want := range map[string]int{"cal": 1, "gone": 1, "quiet": 1} {
 		if files, _ := os.ReadDir(a.Layout.Seen(stream)); len(files) != want {
 			t.Fatalf("%s's archive: %v", stream, files)
 		}
 	}
-	if fresh, _ := a.graph.seenBy("cal").New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, time.Now()); len(fresh) != 1 || fresh[0].ID != "old" {
+	if fresh, _ := a.graph.stream("cal").memory().seenEvents().New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, time.Now()); len(fresh) != 1 || fresh[0].ID != "old" {
 		t.Fatalf("what the stream saw before is still seen, and only within a week: %+v", fresh)
 	}
 }

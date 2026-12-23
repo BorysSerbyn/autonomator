@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func earlierInstall(t *testing.T) (cfg string, put func(path, body string, mode os.FileMode) string) {
@@ -183,8 +184,8 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 			t.Errorf("%s: %q, want %q", path, b, want)
 		}
 	}
-	if b, _ := os.ReadFile(filepath.Join(data, "state", "streams", "cal.json")); !strings.Contains(string(b), "c-2") || strings.Contains(string(b), "c-1") {
-		t.Errorf("the state saved last wasn't kept as it is now: %s", b)
+	if log, err := streams.OpenSeen(filepath.Join(data, "seen", "cal")); err != nil || log.Cursor() != "c-2" {
+		t.Errorf("the state saved last wasn't kept: it reads from %q, %v", log.Cursor(), err)
 	}
 }
 

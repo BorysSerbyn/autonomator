@@ -63,7 +63,8 @@ func (g *graph) forgetUnreached(reached map[string]bool) {
 	var gone []string
 	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
 		_, saves := n.(saver)
-		drops := !saves && !reached[key] && !g.installed[key]
+		_, reads := n.(readStream)
+		drops := !saves && !reads && !reached[key] && !g.installed[key]
 		if drops {
 			gone = append(gone, key)
 		}

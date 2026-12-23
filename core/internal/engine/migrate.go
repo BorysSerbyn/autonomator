@@ -73,7 +73,7 @@ var migrations = []migration{
 	streamStateInState,
 	notificationsOnTheirNodes,
 	openRedsOnTheReporter,
-	seenInAnArchive,
+	retired,
 	notifyTheAppsOwn,
 	stateFiles,
 	automationsOwnState,
@@ -81,6 +81,7 @@ var migrations = []migration{
 	programSecretsByName,
 	memoriesOfEach,
 	onlyWhatCantBeRebuilt,
+	streamsRememberInTheirLogs,
 }
 
 func retired(*App, secrets.Store) error { return nil }

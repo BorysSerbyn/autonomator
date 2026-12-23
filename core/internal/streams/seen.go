@@ -14,9 +14,10 @@ const (
 )
 
 type seenEvent struct {
-	id    string
-	Event string    `json:"event"`
-	At    time.Time `json:"at"`
+	id     string
+	Event  string    `json:"event,omitempty"`
+	At     time.Time `json:"at"`
+	Cursor string    `json:"cursor,omitempty"`
 }
 
 func (e seenEvent) Filed() (string, time.Time)  { return e.id, e.At }
@@ -36,9 +37,34 @@ func (s Seen) has(id string, now time.Time) bool {
 	return ok
 }
 
-func (s Seen) Remember(id string, at time.Time) error {
-	_, err := s.a.Append(seenEvent{Event: id, At: at})
-	return err
+func (s Seen) newest() seenEvent {
+	if s.a == nil {
+		return seenEvent{}
+	}
+	e, _ := s.a.Newest(func(seenEvent) bool { return true })
+	return e
+}
+
+func (s Seen) Cursor() string { return s.newest().Cursor }
+
+func (s Seen) LastEventAt() *time.Time {
+	if e := s.newest(); e.Event != "" {
+		return &e.At
+	}
+	return nil
+}
+
+func (s Seen) MoveTo(cursor string, at time.Time) error {
+	e := s.newest()
+	if s.a == nil || e.Cursor == cursor {
+		return nil
+	}
+	if e.id == "" {
+		_, err := s.a.Append(seenEvent{At: at, Cursor: cursor})
+		return err
+	}
+	e.Cursor = cursor
+	return s.a.Change(e)
 }
 
 func (s Seen) New(events []occurrence.Observed, now time.Time) ([]occurrence.Observed, error) {
@@ -51,7 +77,8 @@ func (s Seen) New(events []occurrence.Observed, now time.Time) ([]occurrence.Obs
 		if s.has(e.ID, now) {
 			continue
 		}
-		errs = append(errs, s.Remember(e.ID, now))
+		_, err := s.a.Append(seenEvent{Event: e.ID, At: now, Cursor: s.Cursor()})
+		errs = append(errs, err)
 		fresh = append(fresh, e)
 	}
 	return fresh, errors.Join(errs...)
@@ -59,9 +86,10 @@ func (s Seen) New(events []occurrence.Observed, now time.Time) ([]occurrence.Obs
 
 func (s Seen) Stale(now time.Time) ([]string, error) {
 	listed, err := s.a.Listed()
+	newest := s.newest().id
 	var ids []string
 	for i, f := range listed {
-		if len(listed)-i > MaxSeen || now.Sub(f.At) > SeenFor {
+		if f.ID != newest && (len(listed)-i > MaxSeen || now.Sub(f.At) > SeenFor) {
 			ids = append(ids, f.ID)
 		}
 	}

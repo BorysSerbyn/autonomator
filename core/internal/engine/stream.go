@@ -131,32 +131,11 @@ type Stream struct {
 	Installed
 	definition atomic.Pointer[streamDefinition]
 	paused     atomic.Pointer[pause]
-	read       atomic.Pointer[streams.StreamState]
-	seen       atomic.Pointer[streams.Seen]
+	streamMemory
 	met
 }
 
-func (s *Stream) define(g *graph) { openSeen(g, s.name, &s.seen) }
-
-func openSeen(g *graph, stream string, seen *atomic.Pointer[streams.Seen]) {
-	if seen.Load() != nil {
-		return
-	}
-	opened, err := streams.OpenSeen(g.app.Layout.Seen(stream))
-	if err != nil {
-		logf("%s: the events it has seen can't all be read: %v", stream, err)
-	}
-	seen.Store(&opened)
-}
-
-func seenIn(seen *atomic.Pointer[streams.Seen]) streams.Seen {
-	if s := seen.Load(); s != nil {
-		return *s
-	}
-	return streams.Seen{}
-}
-
-func (s *Stream) seenEvents() streams.Seen { return seenIn(&s.seen) }
+func (s *Stream) define(g *graph) { s.openSeen(g.app.Layout, s.name) }
 
 func (s *Stream) forgotten(*graph) error { return s.seenEvents().DropAll() }
 
@@ -216,12 +195,11 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	rv := s.reviewOf(def)
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
 	v.Problems = reasonsWithUntrusted(statustree.Reaching(s), untrusted)
-	failing := false
-	if st := s.read.Load(); st != nil {
-		v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, st.LastEventAt
-		if failing = !st.Failing().IsZero() && v.Held == ""; failing {
-			v.FailedAt = st.ErrorAt
-		}
+	st := s.reading()
+	v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, s.seenEvents().LastEventAt()
+	failing := st.Error != "" && v.Held == ""
+	if failing {
+		v.FailedAt = st.ErrorAt
 	}
 	if len(found.Events) > 0 {
 		v.Events = a.streamEvents(found)
@@ -315,27 +293,22 @@ func (s *Stream) Combined(offered []any) []problem.Problem {
 			out = append(out, problem.Problem{What: said.T("the stream " + s.name + " needs the app " + app.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", app.name)), Severity: problem.Error})
 		}
 	}
-	if st := s.read.Load(); st != nil && !held {
-		if failing := st.Failing(); !failing.IsZero() {
-			out = append(out, problem.Problem{What: said.T("the stream "+s.name+" is failing: ", failing), Severity: problem.Error})
-		}
+	if failing := s.reading().Error; failing != "" && !held {
+		out = append(out, problem.Problem{What: said.T("the stream " + s.name + " is failing: " + failing), Severity: problem.Error})
 	}
 	return out
 }
 
 type savedStream struct {
 	savedInstallation
-	Paused *pause                 `json:"paused,omitempty"`
-	Read   streams.AcrossRestarts `json:"read,omitzero"`
+	Paused  *pause `json:"paused,omitempty"`
+	Failing string `json:"failing,omitempty"`
 }
 
 func (v savedStream) isEmpty() bool { return same(v, savedStream{}) }
 
 func (s *Stream) saved() any {
-	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load()}
-	if st := s.read.Load(); st != nil {
-		v.Read = st.AcrossRestarts
-	}
+	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load(), Failing: s.reading().Error}
 	if v.isEmpty() {
 		return nil
 	}
@@ -346,7 +319,7 @@ func (s *Stream) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](states, key)
 	s.keep(v.savedInstallation)
 	s.paused.Store(v.Paused)
-	s.read.Store(&streams.StreamState{AcrossRestarts: v.Read})
+	s.read.Store(&streams.StreamState{Error: v.Failing})
 	return err
 }
 

@@ -397,10 +397,10 @@ echo '{"cursor":"c1"}'
 		p.stop()
 	}
 	poll(3)
-	if st := a.graph.streamRead("cal"); st.Cursor != "c1" {
-		t.Fatalf("state %+v", st)
+	a = a.reloaded(t)
+	if got := a.graph.streamCursor("cal"); got != "c1" {
+		t.Fatalf("after a restart it reads from %q", got)
 	}
-	a.graph.changeStreamRead("cal", func(st *streams.StreamState) { st.LastPollAt = nil })
 	poll(4)
 	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"h1", "e1", "given-cal-", "given-cal-c1"}) {
 		t.Fatalf("polled: %v", got)

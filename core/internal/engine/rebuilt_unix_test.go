@@ -224,13 +224,13 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 			t.Fatalf("what was told before is listed as %+v", listed)
 		}
 		raw := string(ok(os.ReadFile(a.Layout.State()))(t))
-		for _, gone := range []string{"the clock", "notify of", "watch for wakes", "lastEventAt", formerInstalledKey, automationKey} {
+		for _, gone := range []string{"the clock", "notify of", "watch for wakes", "lastEventAt", formerInstalledKey, automationKey, streamKey} {
 			if strings.Contains(raw, gone) {
 				t.Errorf("state.json still has %s: %s", gone, raw)
 			}
 		}
-		if a.graph.streamRead("app-events").Cursor != "c" || len(a.Layout.LeftAsIs()) != 0 {
-			t.Fatalf("app-events: %+v, left %q", a.graph.streamRead("app-events"), a.Layout.LeftAsIs())
+		if got := a.graph.streamCursor("app-events"); got != "c" || len(a.Layout.LeftAsIs()) != 0 {
+			t.Fatalf("app-events reads from %q, left %q", got, a.Layout.LeftAsIs())
 		}
 		a = a.reloaded(t)
 	}
