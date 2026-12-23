@@ -29,7 +29,7 @@ The usual picture of a control loop is a thermostat:
 | Actuator: pushes on the plant | Actuator: reads the state, changes the outside |
 | The signal wires between them | The state |
 
-The actuator doesn't report that it acted: whether it worked is learned by measuring again, which is the feedback loop. A reporter has no place in the loop. Whether it's a kind of its own outside it (as a plant has an alarm panel that watches and tells, and controls nothing) or one of the other three in disguise is an open question, shelved for now.
+The actuator doesn't report that it acted: whether it worked is learned by measuring again, which is the feedback loop. A reporter has no place in the loop. It's a kind of its own outside it, as a plant has an alarm panel that watches and tells, and controls nothing.
 
 A way of seeing it to pick up from: some gaps no actuator can close. The app can't grant itself a permission or fix a person's file, so it tells the person, and the loop closes through them. In that loop the person is what's acted on, the frontend that puts a notice on screen does the acting, an acknowledgement is the measurement that it arrived, and the reporter is what decides what to tell. My reading is that this makes a reporter an actuator whose effect is indirect; the other reading is that it makes it the controller of the loop that runs through the person, set apart from other controllers only by reading the status. Not settled.
 
