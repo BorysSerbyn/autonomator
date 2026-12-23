@@ -199,9 +199,12 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v.Problems = reasonsWithUntrusted(statustree.Reaching(s), untrusted)
 	st := s.state()
 	v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, s.log().LastEventAt()
-	failing := st.Error != "" && v.Held == ""
-	if failing {
-		v.FailedAt = st.ErrorAt
+	failing := s.log().Failing()
+	if v.Held != "" {
+		failing = nil
+	}
+	if failing != nil {
+		v.FailedAt = &failing.Since
 	}
 	if len(found.Events) > 0 {
 		v.Events = a.streamEvents(found)
@@ -210,7 +213,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	if v.Program != nil && len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "", s.name)
 	}
-	if failing {
+	if failing != nil {
 		v.Actions.add("dismiss", Streams.Name(), s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), s.name)
@@ -298,8 +301,8 @@ func (s *Stream) Combined(offered []any) []problem.Problem {
 			out = append(out, problem.Problem{What: said.T("the stream " + s.name + " needs the app " + app.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", app.name)), Severity: problem.Error})
 		}
 	}
-	if failing := s.state().Error; failing != "" && !held {
-		out = append(out, problem.Problem{What: said.T("the stream " + s.name + " is failing: " + failing), Severity: problem.Error})
+	if failing := s.log().Failing(); failing != nil && !held {
+		out = append(out, problem.Problem{What: said.T("the stream " + s.name + " is failing: " + failing.Error), Severity: problem.Error})
 	}
 	return out
 }
@@ -307,14 +310,13 @@ func (s *Stream) Combined(offered []any) []problem.Problem {
 type savedStream struct {
 	savedInstallation
 	Paused  *pause          `json:"paused,omitempty"`
-	Failing string          `json:"failing,omitempty"`
 	Unmoved json.RawMessage `json:"read,omitempty"`
 }
 
 func (v savedStream) isEmpty() bool { return same(v, savedStream{}) }
 
 func (s *Stream) saved() any {
-	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load(), Failing: s.state().Error}
+	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load()}
 	if raw := s.unmoved.Load(); raw != nil {
 		v.Unmoved = *raw
 	}
@@ -328,7 +330,6 @@ func (s *Stream) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](states, key)
 	s.keep(v.savedInstallation)
 	s.paused.Store(v.Paused)
-	s.setState(streams.StreamState{Error: v.Failing})
 	if v.Unmoved != nil {
 		s.unmoved.Store(&v.Unmoved)
 	}

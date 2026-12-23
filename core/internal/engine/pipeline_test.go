@@ -398,7 +398,7 @@ echo '{"cursor":"c1"}'
 	}
 	poll(3)
 	a = a.reloaded(t)
-	if got := a.graph.streamCursor("cal"); got != "c1" {
+	if got := a.graph.streamLog("cal").Cursor(); got != "c1" {
 		t.Fatalf("after a restart it reads from %q", got)
 	}
 	poll(4)

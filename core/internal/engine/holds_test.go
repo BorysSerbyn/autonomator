@@ -19,7 +19,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type photos struct {
@@ -385,7 +384,9 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	addApp(t, a, "cal-app", "true\n", "true\n", true)
 	a.LoadInstallations()
 	s, app := keep(a.graph, newStream("cal")), a.graph.externalApp("cal-app")
-	s.setState(streams.StreamState{Error: "the calendar went away"})
+	if err := s.log().Failed("the calendar went away", time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	app.running.Store(new(false))
 	judged := func() []string {
 		var out []string

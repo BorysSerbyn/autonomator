@@ -11,8 +11,6 @@ import (
 )
 
 type StreamState struct {
-	Error      string
-	ErrorAt    *time.Time
 	LastPollAt *time.Time
 	StartedAt  *time.Time
 }
@@ -31,8 +29,7 @@ func (r Read) To(s *StreamState, log Log) (fresh []occurrence.Observed, err erro
 	at := r.At
 	switch {
 	case !r.Failed.IsZero():
-		s.Error, s.ErrorAt = words.Clip(r.Failed.String(), words.LineCap), &at
-		return nil, nil
+		return nil, log.Failed(words.Clip(r.Failed.String(), words.LineCap), at)
 	case r.Started:
 		s.StartedAt = &at
 	}
@@ -44,9 +41,7 @@ func (r Read) To(s *StreamState, log Log) (fresh []occurrence.Observed, err erro
 		err = errors.Join(err, log.MoveTo(*r.Cursor, at))
 	}
 	if r.Worked || len(fresh) > 0 && !r.Polled {
-		s.Worked()
+		err = errors.Join(err, log.Worked(at))
 	}
 	return fresh, err
 }
-
-func (s *StreamState) Worked() { s.Error, s.ErrorAt = "", nil }

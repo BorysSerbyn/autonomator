@@ -583,8 +583,8 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	if o := a.graph.at(Streams, formerAppEvents); exists(shipped) || o != nil {
 		t.Fatalf("left %v, %+v", exists(shipped), o)
 	}
-	if st := a.graph.streamRead(formerAppEvents); exists(a.Layout.StreamState()) || st.Error != "" || a.graph.streamCursor(formerAppEvents) != "c" {
-		t.Fatalf("its state: %+v", st)
+	if log := a.graph.streamLog(formerAppEvents); exists(a.Layout.StreamState()) || log.Failing() != nil || a.graph.streamLog(formerAppEvents).Cursor() != "c" {
+		t.Fatalf("it reads from %q, failing of %+v", log.Cursor(), log.Failing())
 	}
 
 	if err := os.Rename(mine, shipped); err != nil {
@@ -731,7 +731,7 @@ func TestWhatAStreamHadReadMovesToItsLogOnce(t *testing.T) {
 	})
 	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
 	a = a.reloaded(t)
-	if b, _ := os.ReadFile(a.Layout.StateOf("stream:cal")); bytes.Contains(b, []byte(`"read"`)) || a.graph.streamCursor("cal") != "c" || a.graph.streamRead("cal").Error != "went away" {
+	if b, _ := os.ReadFile(a.Layout.StateOf("stream:cal")); bytes.Contains(b, []byte(`"read"`)) || a.graph.streamLog("cal").Cursor() != "c" || a.graph.streamLog("cal").Failing() == nil || a.graph.streamLog("cal").Failing().Error != "went away" {
 		t.Fatalf("it still holds what it read, or lost the rest: %s", b)
 	}
 	if quiet := ok(streams.OpenLog(a.Layout.StreamLog("quiet")))(t); quiet.Cursor() != "q" {
@@ -779,8 +779,8 @@ func TestAStreamIsntReadUntilAnUpgradeThatCouldntMoveItsCursorHas(t *testing.T) 
 			}
 			attempted.Delete(a.Layout.Data())
 			a = a.reloaded(t)
-			if p := a.graph.stream("cal").(*Stream).unusable(); p != nil || a.graph.streamCursor("cal") != "c" || len(a.Layout.LeftAsIs()) != 0 {
-				t.Fatalf("once it could: %+v, reads from %q", p, a.graph.streamCursor("cal"))
+			if p := a.graph.stream("cal").(*Stream).unusable(); p != nil || a.graph.streamLog("cal").Cursor() != "c" || len(a.Layout.LeftAsIs()) != 0 {
+				t.Fatalf("once it could: %+v, reads from %q", p, a.graph.streamLog("cal").Cursor())
 			}
 		})
 	}

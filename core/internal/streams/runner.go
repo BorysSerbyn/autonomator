@@ -26,7 +26,7 @@ type Runner struct {
 	Log                           func(format string, args ...any)
 	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time)
 	State                         func(stream string) StreamState
-	Cursor                        func(stream string) string
+	StreamLog                     func(stream string) Log
 	Change                        func(stream string, r Read) (fresh []occurrence.Observed)
 
 	mu      sync.Mutex
@@ -126,7 +126,7 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if !r.awake(ctx) {
 			return
 		}
-		cursor := r.Cursor(stream.Name)
+		cursor := r.StreamLog(stream.Name).Cursor()
 		lines, err := stream.Open()
 		var evs []occurrence.Observed
 		if err == nil {
@@ -151,7 +151,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		started := time.Now()
 		if err == nil {
 			r.Change(stream.Name, Read{At: started, Started: true})
-			err = r.readLive(ctx, stream, lines, r.Cursor(stream.Name),
+			err = r.readLive(ctx, stream, lines, r.StreamLog(stream.Name).Cursor(),
 				func(ev occurrence.Observed) { r.handle(ctx, stream, []occurrence.Observed{ev}, nil, nil) },
 				func(c string) { r.Change(stream.Name, Read{At: time.Now(), Cursor: &c}) },
 				func(err error) { r.handle(ctx, stream, nil, nil, err) })
@@ -271,7 +271,8 @@ func (r *Runner) handle(ctx context.Context, stream Stream, evs []occurrence.Obs
 	now := time.Now()
 	reading := Read{At: now, Cursor: cursor, Polled: cursor != nil, Worked: cursor != nil, Events: evs}
 	if err != nil {
-		if reading = (Read{At: now, Failed: said.TextOf(err)}); r.State(stream.Name).Error != reading.Failed.String() {
+		reading = Read{At: now, Failed: said.TextOf(err)}
+		if was := r.StreamLog(stream.Name).Failing(); was == nil || was.Error != reading.Failed.String() {
 			r.Log("stream %s: %v", stream.Name, err)
 		}
 	}

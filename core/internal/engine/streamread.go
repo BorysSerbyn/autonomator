@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -20,7 +21,9 @@ type appStream struct {
 func (n *appStream) joined(g *graph) {
 	if _, ok := builtIn(n.name); ok {
 		n.openLog(g.app.Layout, n.name)
+		return
 	}
+	n.opened.Store(new(streams.InMemory()))
 }
 
 func (n *appStream) Name() string           { return n.name }
@@ -29,11 +32,11 @@ func (*appStream) Below() []statustree.Node { return nil }
 func (*appStream) Notifies() bool           { return false }
 func (*appStream) leavesByItself()          {}
 func (n *appStream) Verdict() statustree.Verdict {
-	failing := n.state().Error
-	if failing == "" {
+	failing := n.log().Failing()
+	if failing == nil {
 		return statustree.Verdict{}
 	}
-	return statustree.Verdict{Problems: []problem.Problem{{What: said.T("can't " + doing(streams.Stream{Name: n.name}) + ": " + failing), Severity: problem.Error}}}
+	return statustree.Verdict{Problems: []problem.Problem{{What: said.T("can't " + doing(streams.Stream{Name: n.name}) + ": " + failing.Error), Severity: problem.Error}}}
 }
 
 func (g *graph) stream(name string) streamNode {
@@ -47,7 +50,7 @@ func (g *graph) stream(name string) streamNode {
 
 func (g *graph) streamRead(name string) streams.StreamState { return g.stream(name).state() }
 
-func (g *graph) streamCursor(name string) string { return g.stream(name).log().Cursor() }
+func (g *graph) streamLog(name string) streams.Log { return g.stream(name).log() }
 
 type streamReading struct {
 	Name  string
@@ -58,12 +61,12 @@ type streamReading struct {
 func (c *streamReading) apply(g *graph) (effect, error) {
 	n := g.stream(c.Name)
 	was, log := n.state(), n.log()
-	is, from := was, log.Cursor()
+	is, from, failing := was, log.Cursor(), log.Failing()
 	var err error
 	c.fresh, err = c.Read.To(&is, log)
-	n.setState(is)
+	n.reading().Store(&is)
 	switch {
-	case was.Error != is.Error:
+	case failing != log.Failing():
 		return changed(n), err
 	case same(was, is) && len(c.fresh) == 0 && from == log.Cursor():
 		return effect{}, err
@@ -120,13 +123,10 @@ type dismissedStreamError struct{ Name string }
 
 func (c *dismissedStreamError) apply(g *graph) (effect, error) {
 	n := g.stream(c.Name)
-	st := n.state()
-	if st.Error == "" {
+	if n.log().Failing() == nil {
 		return effect{}, errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
-	st.Worked()
-	n.setState(st)
-	return changed(n), nil
+	return changed(n), n.log().Worked(time.Now())
 }
 
 func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }

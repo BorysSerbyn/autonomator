@@ -10,7 +10,7 @@ import (
 type streamNode interface {
 	statustree.Node
 	state() streams.StreamState
-	setState(st streams.StreamState)
+	reading() *atomic.Pointer[streams.StreamState]
 	log() streams.Log
 }
 
@@ -26,7 +26,7 @@ func (n *stateAndLog) state() streams.StreamState {
 	return streams.StreamState{}
 }
 
-func (n *stateAndLog) setState(st streams.StreamState) { n.held.Store(&st) }
+func (n *stateAndLog) reading() *atomic.Pointer[streams.StreamState] { return &n.held }
 
 func (n *stateAndLog) log() streams.Log {
 	if l := n.opened.Load(); l != nil {

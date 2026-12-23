@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -154,4 +155,70 @@ func TestAStreamIsReadFromWhereItWasHoweverLongItsBeenQuiet(t *testing.T) {
 	reads("after 2", &event, 1)
 	read(event.Add(time.Hour), "nothing new since")
 	reads("nothing new since", &event, 1)
+}
+
+func TestWhatAStreamIsFailingOfIsInItsLogUntilItWorks(t *testing.T) {
+	dir, now := t.TempDir(), time.Now().UTC()
+	var log streams.Log
+	read := func(r streams.Read) {
+		t.Helper()
+		var err error
+		if log, err = streams.OpenLog(dir); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.To(&streams.StreamState{}, log); err != nil {
+			t.Fatal(err)
+		}
+		if log, err = streams.OpenLog(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	failed := func(after time.Duration, why string) streams.Read {
+		return streams.Read{At: now.Add(after), Failed: said.T(why)}
+	}
+	fails := func(why string, since time.Time) {
+		t.Helper()
+		if f := log.Failing(); f == nil || f.Error != why || !f.Since.Equal(since) {
+			t.Fatalf("failing of %+v, want %q since %v", f, why, since)
+		}
+	}
+	file := func() os.FileInfo {
+		t.Helper()
+		files, err := os.ReadDir(dir)
+		if err != nil || len(files) != 1 {
+			t.Fatalf("its log holds %v %v", files, err)
+		}
+		info, err := files[0].Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+
+	read(failed(0, "no network"))
+	fails("no network", now)
+	written := file()
+	read(failed(time.Minute, "no network"))
+	if !os.SameFile(written, file()) {
+		t.Fatal("failing of the same again is written again")
+	}
+	read(failed(2*time.Minute, "no sign-in"))
+	fails("no sign-in", now)
+	file()
+
+	cursor := "c"
+	read(streams.Read{At: now.Add(3 * time.Minute), Polled: true, Worked: true, Cursor: &cursor})
+	if log.Failing() != nil || log.Cursor() != "c" {
+		t.Fatalf("a poll that worked leaves it failing of %+v, read to %q", log.Failing(), log.Cursor())
+	}
+	read(failed(4*time.Minute, "it stopped"))
+	fails("it stopped", now.Add(4*time.Minute))
+	if log.Cursor() != "c" || log.LastEventAt() != nil {
+		t.Fatalf("a failure moved it to %q, last event %v", log.Cursor(), log.LastEventAt())
+	}
+	file()
+	read(streams.Read{At: now.Add(-time.Hour), Events: []occurrence.Observed{{ID: "1"}}})
+	if log.Failing() != nil {
+		t.Fatalf("an event, even one after the clock was set back, leaves it failing of %+v", log.Failing())
+	}
 }

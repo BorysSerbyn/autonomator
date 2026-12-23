@@ -90,16 +90,15 @@ func (l Layout) readIntoLog(key string, raw json.RawMessage) (json.RawMessage, e
 		logf("%s: only some of what it had read could be understood: %v", name, err)
 	}
 	_, own := builtIn(name)
-	thing := l.isAThing(key)
-	if own || thing {
+	if own {
+		read.Error, read.ErrorSays = "", said.Text{}
+	}
+	if own || l.isAThing(key) {
 		if err := read.into(l.StreamLog(name)); err != nil {
 			return nil, err
 		}
 	}
 	delete(entry, formerRead)
-	if failing := cmp.Or(read.Error, read.ErrorSays.String()); thing && failing != "" {
-		entry["failing"], _ = json.Marshal(failing)
-	}
 	if len(entry) == 0 {
 		return nil, nil
 	}
@@ -121,6 +120,9 @@ func (r formerStreamRead) into(dir string) error {
 	}
 	if log.Cursor() == "" {
 		errs = append(errs, log.MoveTo(r.Cursor, now))
+	}
+	if failing := cmp.Or(r.Error, r.ErrorSays.String()); failing != "" {
+		errs = append(errs, log.Failed(failing, now))
 	}
 	return errors.Join(errs...)
 }

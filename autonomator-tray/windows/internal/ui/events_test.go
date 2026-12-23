@@ -186,7 +186,7 @@ func TestAStreamsWindow(t *testing.T) {
 	w.UpdateRows(rowsFrom(t, "automations.json"))
 	w.Load()
 	c := w.Content()
-	mustShow(t, c, "inbox", "Runs live", "Paused", "the stream inbox isn't trusted (not trusted yet)", "Started", "Today at", "the stream inbox is failing: exit 1: no token", "Last failed",
+	mustShow(t, c, "inbox", "Runs live", "Paused", "the stream inbox isn't trusted (not trusted yet)", "Started", "Today at", "the stream inbox is failing: exit 1: no token", "Failing since",
 		"Hooks listening", "1 hook", "triage", "What it runs", "/home/me/.config/acme/streams/inbox/watch", "SHA-256 1234567890ab…",
 		"--all", "mail-token", "as $MAIL_TOKEN", "Not stored", "Stream file", "mode: live",
 		"Events it prints", "An email arrives", "email.received", "Heard by triage", "An email is read", "No hook acts on it",

@@ -14,10 +14,16 @@ const (
 )
 
 type logEntry struct {
-	id     string
-	Event  string    `json:"event,omitempty"`
-	At     time.Time `json:"at"`
-	Cursor string    `json:"cursor,omitempty"`
+	id      string
+	Event   string    `json:"event,omitempty"`
+	At      time.Time `json:"at"`
+	Cursor  string    `json:"cursor,omitempty"`
+	Failing *Failure  `json:"failing,omitempty"`
+}
+
+type Failure struct {
+	Error string    `json:"error"`
+	Since time.Time `json:"since"`
 }
 
 func (e logEntry) Filed() (string, time.Time) { return e.id, e.At }
@@ -31,6 +37,8 @@ func OpenLog(dir string) (Log, error) {
 	a, err := archive.Open(dir, logKept)
 	return Log{a}, err
 }
+
+func InMemory() Log { return Log{archive.InMemory(archive.Keep[logEntry]{Newest: 1})} }
 
 func (l Log) has(id string, now time.Time) bool {
 	_, ok := l.a.Newest(func(e logEntry) bool { return e.Event == id && now.Sub(e.At) <= SeenFor })
@@ -47,6 +55,8 @@ func (l Log) newest() logEntry {
 
 func (l Log) Cursor() string { return l.newest().Cursor }
 
+func (l Log) Failing() *Failure { return l.newest().Failing }
+
 func (l Log) LastEventAt() *time.Time {
 	if e := l.newest(); e.Event != "" {
 		return &e.At
@@ -55,16 +65,37 @@ func (l Log) LastEventAt() *time.Time {
 }
 
 func (l Log) MoveTo(cursor string, at time.Time) error {
-	e := l.newest()
-	if l.a == nil || e.Cursor == cursor {
+	return l.rewriteNewest(at, func(e *logEntry) { e.Cursor = cursor })
+}
+
+func (l Log) Failed(why string, at time.Time) error {
+	return l.rewriteNewest(at, func(e *logEntry) {
+		switch {
+		case e.Failing == nil:
+			e.Failing = &Failure{Error: why, Since: at}
+		case e.Failing.Error != why:
+			e.Failing = &Failure{Error: why, Since: e.Failing.Since}
+		}
+	})
+}
+
+func (l Log) Worked(at time.Time) error {
+	return l.rewriteNewest(at, func(e *logEntry) { e.Failing = nil })
+}
+
+func (l Log) rewriteNewest(at time.Time, rewrite func(*logEntry)) error {
+	was := l.newest()
+	is := was
+	rewrite(&is)
+	switch {
+	case l.a == nil || is == was:
 		return nil
-	}
-	if e.id == "" {
-		_, err := l.a.Append(logEntry{At: at, Cursor: cursor})
+	case is.id == "":
+		is.At = at
+		_, err := l.a.Append(is)
 		return err
 	}
-	e.Cursor = cursor
-	return l.a.Change(e)
+	return l.a.Change(is)
 }
 
 func (l Log) New(events []occurrence.Observed, now time.Time) ([]occurrence.Observed, error) {

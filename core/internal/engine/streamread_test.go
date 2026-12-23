@@ -39,7 +39,7 @@ func TestAnEditToAFileOfMineLeavesWhatTheAppsOwnStreamsAreFailingOf(t *testing.T
 	if err := a.graph.loop.apply(a.Layout.readFor(takenIn{All: true})); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.graph.streamRead(watchingTheStatus).Error; got != "it stopped" {
-		t.Fatalf("after the edit its error is %q", got)
+	if got := a.graph.streamLog(watchingTheStatus).Failing(); got == nil || got.Error != "it stopped" {
+		t.Fatalf("after the edit it fails of %+v", got)
 	}
 }
