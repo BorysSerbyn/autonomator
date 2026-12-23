@@ -15,18 +15,25 @@ const (
 )
 
 type State struct {
-	Ticked *time.Time `json:"ticked,omitempty"`
-	Back   *time.Time `json:"back,omitempty"`
+	Ticked *time.Time
+	Back   *time.Time
+	Behind map[string]time.Time
+}
+
+func (st State) UpTo(hook string) (time.Time, bool) {
+	if at, behind := st.Behind[hook]; behind {
+		return at, true
+	}
+	if st.Ticked == nil {
+		return time.Time{}, false
+	}
+	return *st.Ticked, true
 }
 
 type Marks struct {
-	Expected *time.Time `json:"expected,omitempty"`
-	Heard    *time.Time `json:"heard,omitempty"`
-}
-
-func (m Marks) Unexpected() Marks {
-	m.Expected, m.Heard = nil, nil
-	return m
+	Listening *occurrence.Listening `json:"listening,omitempty"`
+	Expected  *time.Time            `json:"expected,omitempty"`
+	Heard     *time.Time            `json:"heard,omitempty"`
 }
 
 type Hook struct {
@@ -37,25 +44,39 @@ type Hook struct {
 	Keep     time.Duration
 	Parallel bool
 	Busy     bool
-	Newest   *runstatus.Run
+	Skips    bool
+	Blocked  bool
+	Resumes  time.Time
 	Marks    Marks
 }
 
-func (h Hook) handled(st State, now time.Time) time.Time {
-	if st.Ticked == nil {
-		return h.Trigger.FreshSince(now)
+func (h Hook) handled(st State) time.Time {
+	if at, ticked := st.UpTo(h.Name); ticked {
+		return at
 	}
-	from := *st.Ticked
-	if r := h.Newest; r != nil && r.FinishedAt != nil && !r.FinishedAt.Before(from) {
-		at := r.StartedAt
-		if r.For != nil {
-			at = *r.For
-		}
-		if at.Before(from) {
-			from = at
-		}
+	return h.Resumes
+}
+
+func (h Hook) listens() bool {
+	return h.On && h.Trigger.Schedule != "" && h.Trigger.Schedule.Check() == nil
+}
+
+func (m *Marks) listening(h Hook, last, now time.Time) {
+	from := last
+	if h.Blocked {
+		from = now
 	}
-	return from
+	switch l := m.Listening; {
+	case !h.listens():
+		m.Listening = nil
+	case l == nil || l.Schedule != h.Trigger.Schedule || h.Blocked && h.cameDue(last, now):
+		m.Listening = &occurrence.Listening{Schedule: h.Trigger.Schedule, Since: from}
+	}
+}
+
+func (h Hook) cameDue(since, now time.Time) bool {
+	_, due := h.Trigger.Schedule.Latest(h.Name, since, now)
+	return due
 }
 
 func (h Hook) due(occ occurrence.Actual) dispatch.Due {
@@ -80,25 +101,31 @@ func Ticked(st State, hooks []Hook, now time.Time) Tick {
 		st.Back = &now
 	}
 	t := Tick{Marks: map[string]Marks{}, NotRun: map[string][]time.Time{}}
+	behind := map[string]time.Time{}
 	for _, h := range hooks {
-		last := h.handled(st, now)
+		last := h.handled(st)
 		m := h.Marks
+		m.listening(h, last, now)
 		if missed, ok := m.expected(h, st, now); ok {
 			t.Due = append(t.Due, missed)
 		}
 		if m != (Marks{}) || h.Marks != (Marks{}) {
 			t.Marks[h.Name] = m
 		}
-		sched := h.Trigger.Schedule
 		switch {
-		case sched == "", !h.On, h.Busy, sched.Check() != nil:
+		case !h.listens(), h.Blocked:
+			continue
+		case h.Busy:
+			if !h.Skips {
+				behind[h.Name] = last
+			}
 			continue
 		}
-		exp, ok := sched.Latest(h.Name, last, now)
+		exp, ok := h.Trigger.Schedule.Latest(h.Name, last, now)
 		if !ok {
 			continue
 		}
-		if at := passedOver(h, last, exp.At()); len(at) > 0 {
+		if at := notRun(h, last, exp.At()); len(at) > 0 {
 			t.NotRun[h.Name] = at
 		}
 		occ := exp.Act(occurrence.OnEvent)
@@ -108,8 +135,7 @@ func Ticked(st State, hooks []Hook, now time.Time) Tick {
 			t.Due = append(t.Due, h.due(occ))
 		}
 	}
-	st.Ticked = &now
-	t.State = st
+	t.State = State{Ticked: &now, Back: st.Back, Behind: behind}
 	return t
 }
 
@@ -123,11 +149,14 @@ func Heard(m Marks, hook string, e occurrence.Expectation, at time.Time) (Marks,
 
 func (m *Marks) expected(h Hook, st State, now time.Time) (dispatch.Due, bool) {
 	e := h.Trigger.Expect
-	if !e.Set() {
-		*m = m.Unexpected()
+	switch {
+	case !e.Set():
+		m.Expected, m.Heard = nil, nil
 		return dispatch.Due{}, false
-	}
-	if !h.On || m.Expected == nil {
+	case !h.On:
+		m.Expected = nil
+		return dispatch.Due{}, false
+	case m.Expected == nil:
 		m.Expected = &now
 		return dispatch.Due{}, false
 	}
@@ -146,7 +175,7 @@ func (m *Marks) expected(h Hook, st State, now time.Time) (dispatch.Due, bool) {
 	return h.due(occurrence.Of(h.Name, occurrence.OnEvent, e.MissedEvent(h.Hears, opened, now))), true
 }
 
-func passedOver(h Hook, since, latest time.Time) []time.Time {
+func notRun(h Hook, since, latest time.Time) []time.Time {
 	if h.Keep == 0 {
 		return nil
 	}

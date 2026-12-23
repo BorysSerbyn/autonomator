@@ -359,10 +359,9 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	}
 	morning := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
 	tick(morning)
-	h := a.graph.hook("standup")
-	before := a.graph.marks(h)
 	tick(morning.Add(3 * time.Hour))
-	a.graph.mark("standup", before)
+	a = a.reloaded(t)
+	p = newPipeline(context.Background(), a)
 	tick(morning.Add(3*time.Hour + time.Minute))
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !runs[0].StartedAt.Equal(morning.Add(20*time.Minute)) {

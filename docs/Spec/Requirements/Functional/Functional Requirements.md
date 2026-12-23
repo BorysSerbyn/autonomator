@@ -44,7 +44,7 @@ Each left out keeps the default.
 - **What its action gets**: a prompt gets the event, or every event that waited when it takes them in batches; a program gets the event
 - **An event is acted on once**, even when its stream prints it again or the app restarts. One already older than the hook's staleness when it comes is dropped; one taken on and never run is recorded as missed
 - **Floods and loops**: a hook starts at most its rate of runs an hour, and events past it are recorded as missed. One due more than three times its rate is paused, stays red, and says why, until I resume or pause it
-- **Expecting events**: a hook can say when its events should come and how long to wait. If none came, it gets a `missed` event, once, so silence can turn it red. A time that passed while the computer slept or the daemon was down gets its wait again
+- **Expecting events**: a hook can say when its events should come and how long to wait. If none came, it gets a `missed` event, once, so silence can turn it red. After the computer slept or the daemon started, it gets its wait again
 
 ## Streams
 - **A stream prints events**: a program with a description file, polled for what's new or kept running. Several hooks can hear one. It runs only while something that's on hears it

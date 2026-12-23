@@ -154,6 +154,12 @@ func known[T statustree.Node](g *graph, n T) (T, bool) {
 	return n, false
 }
 
+func (g *graph) has(key string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.kept[key] != nil
+}
+
 func (g *graph) hold(n statustree.Node) statustree.Node {
 	n = keep(g, n)
 	g.mu.Lock()

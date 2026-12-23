@@ -63,7 +63,7 @@ func clockInState(a *App, _ secrets.Store) error {
 				}
 			}
 			var err error
-			if entry["heard"], err = json.Marshal(m); err != nil {
+			if entry["clock"], err = json.Marshal(m); err != nil {
 				return nil, err
 			}
 			return json.Marshal(entry)

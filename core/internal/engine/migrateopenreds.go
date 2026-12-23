@@ -9,7 +9,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-const formerNotifyingKey = "reactor:notify of status changes"
+const (
+	formerNotifyingKey = "reactor:notify of status changes"
+	formerToldKey      = "reporter:notify of status changes"
+)
+
+type formerTold struct {
+	Told []string `json:"told,omitempty"`
+}
 
 func openRedsOnTheReporter(a *App, _ secrets.Store) error {
 	if a.graph == nil {
@@ -40,8 +47,8 @@ func openRedsOnTheReporter(a *App, _ secrets.Store) error {
 		}
 	}
 	slices.Sort(told)
-	err = g.edit((&statusNotifier{}).Key(), func(raw json.RawMessage) (json.RawMessage, error) {
-		var saved statusNotifierSaved
+	err = g.edit(formerToldKey, func(raw json.RawMessage) (json.RawMessage, error) {
+		var saved formerTold
 		if len(raw) > 0 {
 			if err := json.Unmarshal(raw, &saved); err != nil {
 				return nil, err

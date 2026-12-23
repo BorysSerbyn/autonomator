@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -54,13 +55,12 @@ type Changes struct {
 }
 
 type Notification struct {
-	notifications.Notification
-	Problem, Recovered string
-	Log                bool
+	reporters.Notice
+	Log bool
 }
 
 func logged(line string) Notification {
-	return Notification{Notification: notifications.Notification{Title: line}, Log: true}
+	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Title: line}}, Log: true}
 }
 
 func (c Changes) empty() bool { return len(c.Mutations) == 0 && len(c.Notifications) == 0 }

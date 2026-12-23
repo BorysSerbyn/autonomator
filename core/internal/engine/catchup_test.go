@@ -23,6 +23,7 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	on := occurrence.Listening{Schedule: "0 * * * *", Since: hour.Add(-time.Duration(n)*time.Hour - time.Minute)}
 	turnOn(t, a, name, string(on.Schedule), on.Since)
 	turnOn(t, a, name, string(on.Schedule), hour.Add(time.Second))
+	recordRun(a, occurrence.At(name, occurrence.OnEvent, hour), runstatus.Run{StartedAt: hour, FinishedAt: &hour, Outcome: runstatus.OutcomeSuccess})
 	var occ []string
 	for o := range on.Replay("x", hour.Add(-time.Nanosecond)) {
 		occ = append(occ, o.Key())

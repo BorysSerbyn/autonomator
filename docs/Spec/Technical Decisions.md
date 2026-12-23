@@ -177,13 +177,14 @@ A **node** is a thing in the graph. A **hook**, inside the app, is only what run
 
 ## Decision: state is a fact, a log or a file
 **State** is how things are now, and each sort has one home, so nothing is told twice and nothing in memory grows without a bound:
-- **A fact** (trust, a pause, a sign-in that works) is in memory, on the node it describes; the copy on disk is only for a restart
+- **A fact** (trust, a pause, a sign-in that works) is in memory, on the node it describes; the copy on disk is only for a restart, and holds only what a start couldn't rebuild from a log or learn again by itself
 - **A log** (runs, gaps, notifications) grows with every event, so it's on disk, and only what's asked for is read
 - **A file** is what I wrote, so it stays as I wrote it: one step takes it in and puts what it says on its thing's node, whole, and nothing else reads it
 
 ### Rejected
 - **Everything in memory**: what I wanted first; a log grows forever
 - **Everything read from disk when asked**: storage in the middle of every question
+- **A copy on disk of every fact**: what a log already says is recorded twice, and times that change constantly rewrite a file all day for a restart that doesn't need them
 - **A file read through a cache whenever it's asked about**: the struct doesn't say what the thing is, and every reader goes through a function
 - **A database**: a dependency, and records I couldn't open in an editor, for what files already do
 

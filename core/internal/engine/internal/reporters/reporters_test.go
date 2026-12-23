@@ -1,6 +1,7 @@
 package reporters
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -35,11 +36,11 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 	toldOf := func(toldRed ...string) []string {
 		var told []string
 		for _, n := range Told(heard, toldRed) {
-			told = append(told, n.Title+" ["+n.Problem+n.Recovered+"]")
+			told = append(told, fmt.Sprint(n.Title, " ", n.About, " ", n.Red))
 		}
 		return told
 	}
-	if told, want := toldOf("automation:backup"), []string{"standup failed [automation:standup]", "backup recovered [automation:backup]"}; !slices.Equal(told, want) {
+	if told, want := toldOf("automation:backup"), []string{"standup failed automation:standup true", "backup recovered automation:backup false"}; !slices.Equal(told, want) {
 		t.Fatalf("told %q, want %q", told, want)
 	}
 	if told := toldOf("automation:standup"); len(told) != 0 {

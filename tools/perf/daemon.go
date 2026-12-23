@@ -30,7 +30,7 @@ func (d *daemon) command(args ...string) *exec.Cmd {
 	cmd := exec.Command(d.binary, append([]string{"--config", d.config()}, args...)...)
 	cmd.Dir = d.home
 	cmd.Env = []string{
-		"PATH=" + os.Getenv("PATH"),
+		"PATH=" + d.path("bin") + ":" + os.Getenv("PATH"),
 		"HOME=" + d.home,
 		"TMPDIR=" + d.path("tmp"),
 		"XDG_CONFIG_HOME=" + d.path(".config"),

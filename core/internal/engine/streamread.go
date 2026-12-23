@@ -49,15 +49,15 @@ func (n *appStream) reading() streams.StreamState {
 }
 
 func (n *appStream) saved() any {
-	if st := n.read.Load(); st != nil {
-		return savedStream{Read: st}
+	if v := (savedStream{Read: n.reading().AcrossRestarts}); !v.isEmpty() {
+		return v
 	}
 	return nil
 }
 
 func (n *appStream) restore(s atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](s, key)
-	n.read.Store(v.Read)
+	n.read.Store(&streams.StreamState{AcrossRestarts: v.Read})
 	return err
 }
 
@@ -107,8 +107,15 @@ type streamReading struct {
 
 func (c *streamReading) apply(g *graph) (effect, error) {
 	var err error
-	was, is := g.changeStreamRead(c.Name, func(s *streams.StreamState) { c.fresh, err = c.Read.To(s, g.seenBy(c.Name)) })
+	was, is := g.changeStreamRead(c.Name, func(s *streams.StreamState) {
+		if c.fresh, err = c.Read.To(s, g.seenBy(c.Name)); len(c.fresh) > 0 && g.installedStream(c.Name) != nil {
+			s.LastEventAt = &c.Read.At
+		}
+	})
 	n := g.streamNode(c.Name)
+	if same(was, is) && len(c.fresh) == 0 {
+		return effect{}, err
+	}
 	if was.Failing().String() == is.Failing().String() {
 		return bookkeeping(n), err
 	}

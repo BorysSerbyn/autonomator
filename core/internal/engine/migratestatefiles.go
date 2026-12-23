@@ -112,17 +112,15 @@ func movedEntry(raw json.RawMessage) (atomicfile.States, error) {
 			return nil, err
 		}
 	}
-	for from, to := range map[string]string{"clock": "heard", "pausedPastRate": "paused"} {
-		if v, ok := e[from]; ok {
-			delete(e, from)
-			if from == "pausedPastRate" && string(v) != "null" {
-				v, _ = json.Marshal(map[string]json.RawMessage{"pastRate": v})
-			}
-			e[to] = v
+	if v, ok := e["pausedPastRate"]; ok {
+		delete(e, "pausedPastRate")
+		if string(v) != "null" {
+			v, _ = json.Marshal(map[string]json.RawMessage{"pastRate": v})
 		}
+		e["paused"] = v
 	}
 	for field, v := range e {
-		if empty := string(v); empty == "null" || empty == "[]" || empty == "{}" && field == "heard" {
+		if empty := string(v); empty == "null" || empty == "[]" || empty == "{}" && field == "clock" {
 			delete(e, field)
 		}
 	}

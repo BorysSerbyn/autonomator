@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -22,11 +23,21 @@ const failureNotificationsSetting = "runs.failure-notifications"
 type notifyTool struct {
 	met
 	links
-	sent    atomic.Pointer[archive.Archive[notifications.Notification]]
+	sent    atomic.Pointer[archive.Archive[reporters.Notice]]
 	unfiled atomic.Pointer[string]
 }
 
-var sentKept = archive.Keep[notifications.Notification]{Within: streams.SeenFor, While: func(n notifications.Notification) bool { return n.Acknowledge || n.DeliveredAt == nil }}
+func announced(notices []reporters.Notice) []notifications.Notification {
+	out := []notifications.Notification{}
+	for _, n := range notices {
+		if n.Title != "" {
+			out = append(out, n.Notification)
+		}
+	}
+	return out
+}
+
+var sentKept = archive.Keep[reporters.Notice]{Within: streams.SeenFor, While: func(n reporters.Notice) bool { return n.Acknowledge || n.DeliveredAt == nil || n.Red }}
 
 func (n *notifyTool) define(g *graph) {
 	if n.sent.Load() == nil {
@@ -39,11 +50,38 @@ func (n *notifyTool) define(g *graph) {
 	n.link([]edge{{to: g.permission(notificationsPermission)}})
 }
 
-func (n *notifyTool) notices() *archive.Archive[notifications.Notification] {
+func (n *notifyTool) notices() *archive.Archive[reporters.Notice] {
 	if sent := n.sent.Load(); sent != nil {
 		return sent
 	}
 	return archive.InMemory(sentKept)
+}
+
+func (n *notifyTool) toldRed() []string {
+	var keys []string
+	for _, s := range n.notices().Kept() {
+		if s.Red {
+			keys = append(keys, s.About)
+		}
+	}
+	return keys
+}
+
+func (n *notifyTool) notRedAnymore(keys ...string) error {
+	var errs []error
+	for _, s := range n.notices().Kept() {
+		if s.Red && slices.Contains(keys, s.About) {
+			s.Red = false
+			errs = append(errs, n.notices().Change(s))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (n *notifyTool) dropped(keys []string) {
+	if err := n.notRedAnymore(keys...); err != nil {
+		logf("what was last told of what's gone can't be saved: %v", err)
+	}
 }
 
 func (*notifyTool) Name() string                    { return NotifyTool }
@@ -113,12 +151,12 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 		return nil, fmt.Errorf("no remote %q", q.Remote)
 	case q.ID != "":
 		n, err := sent.Get(q.ID)
-		return g.standing([]notifications.Notification{n}), err
+		return g.standing([]notifications.Notification{n.Notification}), err
 	case q.All:
 		all, err := sent.From(time.Time{})
-		return g.standing(all), err
+		return g.standing(announced(all)), err
 	}
-	return g.standing(sent.Kept()), nil
+	return g.standing(announced(sent.Kept())), nil
 }
 
 func (a *App) notesOf(remote string, all bool) (*notifications.File, error) {
@@ -138,29 +176,27 @@ func (a *App) notification(id string) (notifications.Standing, error) {
 func (n Notification) apply(g *graph) (effect, error) { return n.notified().apply(g) }
 
 func (n Notification) notified() *notified {
-	return &notified{Notification: notifications.New(n.Notification, time.Now()), Problem: n.Problem, Recovered: n.Recovered}
+	n.Notification = notifications.New(n.Notification, time.Now())
+	return &notified{n.Notice}
 }
 
-type notified struct {
-	Notification       notifications.Notification
-	Problem, Recovered string
-}
+type notified struct{ reporters.Notice }
 
 func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
-	if !c.Notification.Acknowledge {
+	if !c.Acknowledge {
 		return nil, nil
 	}
 	for _, asker := range allKept[keepsWaitingNotices](g) {
-		if asker.Name() == c.Notification.Hook {
+		if asker.Name() == c.Hook {
 			return asker, nil
 		}
 	}
-	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Notification.Hook)
+	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Hook)
 }
 
 func (c *notified) apply(g *graph) (effect, error) {
 	tool := g.notifyTool()
-	if err := notifications.Admits(tool.notices().Kept(), c.Notification); err != nil {
+	if err := notifications.Admits(announced(tool.notices().Kept()), c.Notification); err != nil {
 		return effect{}, err
 	}
 	asker, err := c.asker(g)
@@ -172,25 +208,18 @@ func (c *notified) apply(g *graph) (effect, error) {
 			return effect{}, err
 		}
 	}
-	filed, err := tool.notices().Append(c.Notification)
-	c.Notification = filed
+	filed, err := tool.notices().Append(c.Notice)
+	c.Notification = filed.Notification
+	if c.About != "" && !c.Red {
+		err = errors.Join(err, tool.notRedAnymore(c.About))
+	}
 	tool.filed(err)
 	nodes := []statustree.Node{tool}
 	if asker != nil {
 		asker.waitingNotices().add(filed.ID)
 		nodes = append(nodes, asker)
 	}
-	for _, n := range allKept[keepsWhatItTold](g) {
-		if n.tells(c.Problem, c.Recovered) {
-			nodes = append(nodes, n)
-		}
-	}
 	return changed(nodes...), nil
-}
-
-type keepsWhatItTold interface {
-	statustree.Node
-	tells(red, recovered string) bool
 }
 
 func (g *graph) acknowledge(ids []string, all bool) ([]notifications.Notification, error) {
@@ -230,7 +259,7 @@ func (c *acknowledged) apply(g *graph) (effect, error) {
 			n, err := sent.Get(id)
 			errs = append(errs, err)
 			if err == nil {
-				c.done = append(c.done, n)
+				c.done = append(c.done, n.Notification)
 			}
 		}
 	}
@@ -264,11 +293,16 @@ func (c *delivered) apply(g *graph) (effect, error) {
 }
 
 func (g *graph) agedNotices(retention time.Duration, now time.Time) ([]string, error) {
-	waiting := g.waiting()
+	stands := g.waiting()
+	for _, n := range g.notifyTool().notices().Kept() {
+		if n.Red && g.has(n.About) {
+			stands[n.ID] = true
+		}
+	}
 	listed, err := g.notifyTool().notices().Listed()
 	var old []string
 	for _, f := range listed {
-		if now.Sub(f.At) > retention && !waiting[f.ID] {
+		if now.Sub(f.At) > retention && !stands[f.ID] {
 			old = append(old, f.ID)
 		}
 	}
