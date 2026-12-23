@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -56,6 +58,20 @@ func restarted(a *App) {
 func sensedNow(a *App, read mutating) error {
 	ms, err := read(context.Background(), a, dispatch.Due{})
 	return errors.Join(err, a.graph.loop.apply(ms...))
+}
+
+func pipelineOf(t testing.TB, a *App) *pipeline {
+	ctx, cancel := context.WithCancel(context.Background())
+	p := newPipeline(ctx, a)
+	t.Cleanup(func() {
+		cancel()
+		p.disp.Wait()
+	})
+	return p
+}
+
+func ranByHand(g *graph, h *Hook) error {
+	return g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())})
 }
 
 func ok[T any](v T, err error) func(testing.TB) T {

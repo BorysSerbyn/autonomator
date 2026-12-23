@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -44,8 +45,10 @@ func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars ma
 }
 
 type SignIn struct {
-	name  string
-	state atomic.Pointer[signInReading]
+	elements
+	name    string
+	state   atomic.Pointer[signInReading]
+	checker *Hook
 	met
 }
 
@@ -70,21 +73,21 @@ type signInReading struct {
 	state  signin.State
 }
 
-func readSignIn(_ context.Context, a *App, o *SignIn, _ bool) (Mutation, error) {
+func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	set := a.signIns()
-	x, found := set.Find(o.name)
+	x, found := set.Find(s.name)
 	st := signin.State{SignedIn: true}
 	if found {
 		st = set.State(x)
 	}
 	if st.Problem != "" {
-		if was := o.state.Load(); was != nil {
+		if was := s.state.Load(); was != nil {
 			st.SignedIn, st.Stored = was.state.SignedIn, was.state.Stored
 		} else {
 			st.SignedIn = true
 		}
 	}
-	read := foundOn(o, &o.state, signInReading{signIn: x, found: found, state: st})
+	read := []Mutation{foundOn(s, &s.state, signInReading{signIn: x, found: found, state: st})}
 	if st.Problem != "" {
 		return read, errors.New(st.Problem)
 	}

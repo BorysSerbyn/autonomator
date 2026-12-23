@@ -159,7 +159,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	addStream(t, a, "keys", "executable: ./watch\nmode: poll\ninterval: 5s\npermissions: [input-monitoring]\n", "true\n")
 	addOnEvents(t, a, "on-key", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	addOnEvents(t, a, "say-hi", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
-	e := newPipeline(context.Background(), a)
+	e := pipelineOf(t, a)
 	gatherPermissions(t, a)
 	running := func() bool {
 		t.Helper()

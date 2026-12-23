@@ -84,7 +84,7 @@ func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
 	writePrompt(t, a, "second", "")
 	release := make(chan struct{})
 	defer close(release)
-	p := newPipeline(context.Background(), a)
+	p := pipelineOf(t, a)
 	p.disp.Run = func(context.Context, dispatch.Due) error {
 		<-release
 		return nil
@@ -109,7 +109,7 @@ func TestStoppingARunWaitingForItsTurn(t *testing.T) {
 	writePrompt(t, a, "second", "")
 	release := make(chan struct{})
 	defer close(release)
-	p := newPipeline(context.Background(), a)
+	p := pipelineOf(t, a)
 	p.disp.Run = func(context.Context, dispatch.Due) error {
 		<-release
 		return nil

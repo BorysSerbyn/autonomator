@@ -353,6 +353,7 @@ type RunStatusNode struct {
 	ProblemsBelow []RunStatusReason   `json:"problemsBelow,omitempty"`
 	Problems      []RunStatusReason   `json:"problems,omitempty"`
 	Below         []string            `json:"below,omitempty"`
+	Elements      []string            `json:"elements,omitempty"`
 	UserDefined   bool                `json:"userDefined,omitempty"`
 	Target        RunStatusTarget     `json:"target"`
 	Drawn         *RunStatusDrawn     `json:"drawn,omitempty"`

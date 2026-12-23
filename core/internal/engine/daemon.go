@@ -55,7 +55,9 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	defer live.serveMCP(ctx, serve)()
 	defer stopServing()
 	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
-	live.controlLoops(a.Layout, d.judging.changes).reporting(d.judging.statusLines).telling(d.judging.appEventLines)
+	live.gathering.Store(true)
+	live.ownRuns = loops.streams(live, d.judging.changes)
+	live.reporting(d.judging.statusLines).telling(d.judging.appEventLines)
 	a.recordInterrupted()
 
 	d.pl = newPipeline(ctx, a)
@@ -68,8 +70,8 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		}
 		return d.pl.heardChanges(ctx, changed)
 	}, d.changed, d.act)
-	d.readLocally(ctx, readingLoginPath, checkingPermissions)
-	_ = d.pl.runNowAndWait(ctx, live.hook(keepingLoginPath))
+	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
+	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
 	asked.daemon = d
 	go d.readEverything(ctx)
 
@@ -149,16 +151,16 @@ func (d *daemon) readEverything(ctx context.Context) {
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)
 	}
-	d.live.sensed.Store(true)
+	d.live.gathering.Store(false)
 	if err := d.judging.judge(); err != nil {
 		logf("run status: %v", err)
 	}
 }
 
-func (d *daemon) readLocally(ctx context.Context, also ...string) {
-	var hooks []*Hook
-	for _, name := range append([]string{checkingSignIns, checkingBackend, checkingDataFolder, readingUpdate}, also...) {
-		hooks = append(hooks, d.live.hook(name))
+func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
+	hooks := append([]*Hook{d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().reader}, also...)
+	for _, s := range allKept[*SignIn](d.live) {
+		hooks = append(hooks, s.checker)
 	}
 	_ = d.pl.runNowAndWait(ctx, hooks...)
 }

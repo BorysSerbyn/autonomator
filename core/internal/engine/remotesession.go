@@ -33,34 +33,27 @@ func (remotesSection) take(g *graph, c *configRead) (did []statustree.Node) {
 	return did
 }
 
+func (n *remoteNode) following() string { return "follow " + n.name }
+
 func (n *remoteNode) follow() streams.Run {
 	def, otherApps := n.def(), n.g.app.Settings().Bool(OtherAppsSetting)
-	r := ownStream("follow "+n.name, func(ctx context.Context, _ string, w io.Writer) error {
+	r := ownStream(n.following(), func(ctx context.Context, _ string, w io.Writer) error {
 		return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
 	})
 	r.Key = strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00")
 	return r
 }
 
-func (g *graph) holdRemotes() {
-	for _, n := range allKept[*remoteNode](g) {
-		if !n.present() {
-			continue
+func (n *remoteNode) hear(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
+	var heard []Mutation
+	for _, ev := range d.Occurrence.Observed() {
+		var h remote.Heard
+		if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &h) == nil {
+			heard = append(heard, &remoteHeard{Name: n.name, Heard: h, At: ev.At})
 		}
-		g.hold(g.sensor(reachingPrefix+n.name, onStream(n.follow().Stream.Name), func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
-			var heard []Mutation
-			for _, ev := range d.Occurrence.Observed() {
-				var h remote.Heard
-				if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &h) == nil {
-					heard = append(heard, &remoteHeard{Name: n.name, Heard: h, At: ev.At})
-				}
-			}
-			return heard, nil
-		}))
 	}
+	return heard, nil
 }
-
-const reachingPrefix = "reach "
 
 type remoteHeard struct {
 	Name  string

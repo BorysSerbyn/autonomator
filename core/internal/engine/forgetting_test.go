@@ -26,7 +26,7 @@ func TestAnAutomationIsForgottenTheSameWayHoweverItGoes(t *testing.T) {
 			told(t, a)
 			restarted(a)
 			tried := func() error {
-				err := a.graph.deleteSecretsOfTheGone(context.Background(), dispatch.Due{})
+				err := deleteSecretsOfTheGone(context.Background(), a, dispatch.Due{})
 				if err := sensedNow(a, forgetTheGone); err != nil {
 					t.Fatal(err)
 				}

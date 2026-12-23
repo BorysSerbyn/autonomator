@@ -56,7 +56,8 @@ func (g *graph) stillRed(raw json.RawMessage) error {
 	known := tool.toldRed()
 	var errs []error
 	for _, key := range former.Told {
-		if !slices.Contains(known, key) {
+		if key = thingOf(key); !slices.Contains(known, key) {
+			known = append(known, key)
 			_, err := tool.notices().Append(reporters.Notice{Notification: notifications.Notification{At: time.Now()}, About: key, Red: true})
 			errs = append(errs, err)
 		}

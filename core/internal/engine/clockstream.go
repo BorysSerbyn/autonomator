@@ -10,6 +10,8 @@ import (
 )
 
 type clockStream struct {
+	leafOfTheApp
+	elements
 	state atomic.Pointer[clock.State]
 	woke  atomic.Pointer[time.Time]
 }
@@ -21,10 +23,7 @@ func (g *graph) clock() *clockStream {
 
 func (*clockStream) Name() string                { return theClock }
 func (n *clockStream) Key() string               { return streamKey + n.Name() }
-func (*clockStream) Below() []statustree.Node    { return nil }
-func (*clockStream) Notifies() bool              { return false }
 func (*clockStream) Verdict() statustree.Verdict { return statustree.Verdict{} }
-func (*clockStream) belowTheApp()                {}
 
 func (n *clockStream) ticked() clock.State {
 	if st := n.state.Load(); st != nil {

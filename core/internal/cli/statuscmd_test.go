@@ -104,6 +104,23 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	}
 }
 
+func TestOnlyDetailAllListsAThingsElements(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
+	for detail, listed := range map[string]bool{"minimum": false, "tree": false, "graph": false, "all": true} {
+		s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", detail)
+		if got := slices.ContainsFunc(s.Nodes, func(n runstatus.Node) bool { return len(n.Elements) > 0 }); got != listed {
+			t.Errorf("--detail %s lists elements: %t", detail, got)
+		}
+		for _, n := range s.Nodes {
+			if n.Key == "login shell" && listed && !slices.Equal(n.Elements, []string{"read the login shell's PATH", "use the login shell's PATH"}) {
+				t.Errorf("the login shell's elements: %q", n.Elements)
+			}
+		}
+	}
+}
+
 func TestTheGraphHidesWhatIsntInstalledUnlessAsked(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()

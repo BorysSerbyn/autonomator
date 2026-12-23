@@ -68,7 +68,7 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	}
 	noticed := func(evs ...occurrence.Observed) effect {
 		t.Helper()
-		ms, err := takeFilesIn(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(takingFilesIn, occurrence.OnEvent, evs...)})
+		ms, err := takeFilesIn(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of("take in", occurrence.OnEvent, evs...)})
 		if err != nil || len(ms) != 1 {
 			t.Fatalf("%+v %v", ms, err)
 		}

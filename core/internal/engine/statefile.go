@@ -14,22 +14,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
-
-const keepingStateFiles = "keep the state files in line"
 
 var (
 	savingEvery = time.Second
 	savingRetry = time.Minute
 )
-
-func (g *graph) savesState() *Actuator {
-	var c stateCopy
-	return g.actuator(keepingStateFiles, anyChange, said.Text{}, func(_ context.Context, d dispatch.Due) error {
-		return c.keep(g, d)
-	})
-}
 
 type stateCopy struct {
 	written map[string][]byte
@@ -37,7 +27,7 @@ type stateCopy struct {
 	failed  error
 }
 
-func (c *stateCopy) keep(g *graph, d dispatch.Due) error {
+func (c *stateCopy) keep(_ context.Context, a *App, d dispatch.Due) error {
 	now, atStop := time.Now(), byHand(d)
 	if wait := c.tried.Add(savingEvery).Sub(now); wait > 0 && !atStop {
 		d.Again(wait)
@@ -47,7 +37,7 @@ func (c *stateCopy) keep(g *graph, d dispatch.Due) error {
 	if atStop {
 		c.written = nil
 	}
-	err := c.write(g)
+	err := c.write(a.graph)
 	if err != nil {
 		err = fmt.Errorf("what the daemon keeps is lost if it stops: %w", err)
 		d.Again(savingRetry)
@@ -108,8 +98,8 @@ func (l Layout) onDisk() map[string][]byte {
 }
 
 func (g *graph) savedAtStop() {
-	h := g.hook(keepingStateFiles)
-	if err := g.runOwn(context.Background(), g.ownerOf(h), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())}); err != nil {
+	h := g.dataFolder().saver
+	if err := g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())}); err != nil {
 		logf("%s: %v", h.Name, err)
 	}
 }

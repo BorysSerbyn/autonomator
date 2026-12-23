@@ -238,7 +238,7 @@ func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, erro
 type usageAct struct{}
 
 func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := d.pl.runNowAndWait(ctx, d.live.hook(checkingUsage)); err != nil {
+	if err := d.pl.runNowAndWait(ctx, d.live.backend().counter); err != nil {
 		return nil, err
 	}
 	if r := d.live.backend().usage.Load(); r != nil {
@@ -254,7 +254,7 @@ func (a *App) Usage(ctx context.Context) (usage.Report, error) {
 type setupAct struct{}
 
 func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	d.readLocally(ctx, checkingPermissions)
+	d.readLocally(ctx, d.live.permissionSystem().checker)
 	return setupOf(d.live)
 }
 
@@ -262,7 +262,13 @@ func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](
 
 func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time) {
 	since = time.Now()
-	_ = d.pl.askNowAndWait(ctx, d.live.hook(checkingMCPServers), names)
+	var hooks []*Hook
+	for _, name := range names {
+		if p, ok := known(d.live, &Plugin{name: name}); ok {
+			hooks = append(hooks, p.checker)
+		}
+	}
+	_ = d.pl.runNowAndWait(ctx, hooks...)
 	return since
 }
 
@@ -334,7 +340,7 @@ func askTools(ctx context.Context, a *App, servers, tools []string) (ToolsChecke
 type backendAct struct{}
 
 func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := d.pl.runNowAndWait(ctx, d.live.hook(checkingBackend)); err != nil {
+	if err := d.pl.runNowAndWait(ctx, d.live.backend().checker); err != nil {
 		return nil, err
 	}
 	r := d.live.backend().reading.Load()

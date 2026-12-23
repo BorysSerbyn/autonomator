@@ -94,7 +94,7 @@ const scriptTimeout = 30 * time.Second
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
-func (e *ExternalApp) keepInLine(ctx context.Context, a *App) error {
+func (e *ExternalApp) keepInLine(ctx context.Context, a *App, _ dispatch.Due) error {
 	running, wants := e.wanted(a)
 	if r := e.running.Load(); !wants || r != nil && *r == running {
 		return nil
@@ -214,18 +214,17 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 
 type ExternalApp struct {
 	Installed
+	elements
 	definition atomic.Pointer[appDefinition]
 	closed     atomic.Pointer[closedApp]
 	running    atomic.Pointer[bool]
 	claims     atomic.Pointer[[]appClaim]
-	keeper     *Actuator
+	checker    *Hook
+	keeper     *Hook
 	checks     apps.RunningChecks
 }
 
-const (
-	checkingApps = "check the apps"
-	appsEvery    = 30 * time.Second
-)
+const appsEvery = 30 * time.Second
 
 var appRetry = 5 * time.Minute
 
@@ -265,38 +264,23 @@ func (e *ExternalApp) take(x Installation, why *unloaded) bool {
 	return takeInto(&e.Installed, &e.definition, def, why)
 }
 
-func (e *ExternalApp) bring(g *graph) {
-	var last appTry
-	e.keeper = g.actuator("keep "+e.name+" open", changeTo(e), said.T(said.Cmd("apps", "open", e.name)), func(ctx context.Context, d dispatch.Due) error {
-		now, asked := time.Now(), e.asked()
-		if wait := last.at.Add(appRetry).Sub(now); last.failed != nil && asked == last.asked && wait > 0 && !byHand(d) {
-			d.Again(wait)
-			return last.failed
-		}
-		err := e.keepInLine(ctx, g.app)
-		last = appTry{asked: asked, at: now, failed: err}
+func (e *ExternalApp) read(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+	var running *bool
+	if def, p := e.trustedDefinition(); p == nil && (byHand(d) || e.watched(a)) {
+		r, err := e.checks.Check(ctx, def.Definition)
 		if err != nil {
-			d.Again(appRetry)
+			return nil, err
 		}
-		return err
-	})
-}
-
-type appTry struct {
-	asked  string
-	at     time.Time
-	failed error
+		running = &r
+	}
+	return []Mutation{&appRead{Name: e.name, Running: running}}, nil
 }
 
 func (e *ExternalApp) asked() string {
 	return fmt.Sprint(e.claimsNow(), e.running.Load() != nil && *e.running.Load(), e.closed.Load() != nil)
 }
 
-func (e *ExternalApp) element() ControlLoopElement { return e.keeper }
-
-func (e *ExternalApp) keeping() *Hook { return e.keeper.hook }
-
-func (e *ExternalApp) Below() []statustree.Node { return brought(e.keeper) }
+func (*ExternalApp) Below() []statustree.Node { return nil }
 
 func (*ExternalApp) called() string             { return "app" }
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }

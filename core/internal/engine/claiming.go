@@ -58,7 +58,7 @@ func (p *pipeline) keptApps(ctx context.Context, c Mutation, names []string) err
 	}
 	var errs []error
 	for _, name := range names {
-		if h := g.externalApp(name).keeping(); h.failed() {
+		if h := g.externalApp(name).keeper; h.failed() {
 			errs = append(errs, fmt.Errorf("%s: %s", name, h.LastRun().Reason))
 		}
 	}
@@ -66,7 +66,11 @@ func (p *pipeline) keptApps(ctx context.Context, c Mutation, names []string) err
 }
 
 func (p *pipeline) readApps(ctx context.Context, names []string) error {
-	return p.askNowAndWait(ctx, p.a.graph.hook(checkingApps), names)
+	hooks := make([]*Hook, len(names))
+	for i, name := range names {
+		hooks[i] = p.a.graph.externalApp(name).checker
+	}
+	return p.runNowAndWait(ctx, hooks...)
 }
 
 func (p *pipeline) openApps(ctx context.Context, names ...string) error {

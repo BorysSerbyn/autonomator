@@ -10,15 +10,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-const (
-	deletingSecretsOfTheGone = "delete the secrets of what's long gone"
-	forgettingTheGone        = "forget what's long gone"
-)
-
-func (g *graph) deleteSecretsOfTheGone(context.Context, dispatch.Due) error {
+func deleteSecretsOfTheGone(_ context.Context, a *App, _ dispatch.Due) error {
 	var failed error
-	for _, o := range g.app.longGone() {
-		failed = errors.Join(failed, deleteSecrets(g.app.Plugins.Secrets, secretKeysOf(o)))
+	for _, o := range a.longGone() {
+		failed = errors.Join(failed, deleteSecrets(a.Plugins.Secrets, secretKeysOf(o)))
 	}
 	return failed
 }

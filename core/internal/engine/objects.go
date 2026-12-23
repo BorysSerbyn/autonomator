@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type object interface {
@@ -81,7 +82,12 @@ func (g *graph) drop(key string) {
 	g.dropped([]string{key})
 }
 
-type brings interface{ bring(g *graph) }
+type controlLoops interface {
+	tend(g *graph, n statustree.Node)
+	streams(g *graph, changes func() <-chan struct{}) []streams.Run
+}
+
+var loops controlLoops
 
 type joinsGraph interface {
 	joined(g *graph)
@@ -110,9 +116,7 @@ func keep[T statustree.Node](g *graph, n T) T {
 	if j, joins := statustree.Node(n).(joinsGraph); joins {
 		j.joined(g)
 	}
-	if b, ok := statustree.Node(n).(brings); ok {
-		b.bring(g)
-	}
+	loops.tend(g, n)
 	g.mu.Lock()
 	kept, ok := g.kept[key].(T)
 	if !ok {
@@ -223,13 +227,12 @@ func copied[T any](p *T) *T {
 	return &c
 }
 
-type underTheHead interface {
+type rightBelowTheApp interface {
 	statustree.Node
 	belowTheApp()
 }
 
-type kindless struct{}
+type leafOfTheApp struct{}
 
-func (kindless) Below() []statustree.Node { return nil }
-func (kindless) Notifies() bool           { return false }
-func (kindless) belowTheApp()             {}
+func (leafOfTheApp) Below() []statustree.Node { return nil }
+func (leafOfTheApp) belowTheApp()             {}

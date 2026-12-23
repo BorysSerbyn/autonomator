@@ -32,9 +32,8 @@ func TestAuthorizedKeys(t *testing.T) {
 }
 
 func hearOn(g *graph, n *remoteNode, evs ...occurrence.Observed) {
-	reach, _ := known(g, &Sensor{element{ownsAHook{hook: &Hook{Name: reachingPrefix + n.name}}}})
-	d := dispatch.Due{Occurrence: occurrence.Of(reach.Name(), occurrence.OnEvent, evs...)}
-	_ = g.runOwn(context.Background(), reach, reach.hook, d)
+	h := n.ownHooks()[0]
+	_ = g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, evs...)})
 }
 
 func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {
@@ -76,7 +75,6 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 	now := time.Now()
 	g := newGraph().readSaved(reloaded(t, a))
 	_ = g.reload()
-	g.sensed.Store(true)
 	heard := func(h remote.Heard) *runstatus.Snapshot {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
@@ -116,7 +114,6 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 	now := time.Now()
 	g := newGraph().readSaved(reloaded(t, a))
 	_ = g.reload()
-	g.sensed.Store(true)
 	heard := func(h remote.Heard) *runstatus.Snapshot {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
@@ -158,7 +155,7 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 		t.Fatalf("what reaches it is what reached its core's head, each on its node: %q", below)
 	}
 	if d := node(s, "automation:homelab:digest"); d == nil || len(d.Problems) != 2 || d.Status.Health != runstatus.HealthError || d.Name != "homelab:digest" ||
-		d.Target.Hook != "homelab:digest" || !s.Untold[d.Key] {
+		d.Target.Hook != "homelab:digest" || !slices.Contains(s.Quiet, d.Problems[0]) {
 		t.Fatalf("a paused automation of theirs, with its own problems as they were judged: %+v", d)
 	}
 	if n := node(s, "homelab:backend"); n == nil || n.Status.Health != runstatus.HealthOK {

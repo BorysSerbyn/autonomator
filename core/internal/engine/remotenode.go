@@ -30,6 +30,7 @@ type Followed struct {
 func (f Followed) ReadOnly() bool { return f.Hello != nil && f.Hello.ReadOnlyKey }
 
 type remoteNode struct {
+	elements
 	name       string
 	g          *graph
 	definition atomic.Pointer[config.RemoteCore]
@@ -116,15 +117,14 @@ func (n *remoteNode) Below() []statustree.Node {
 
 func (n *remoteNode) Judgement() *statustree.Judgement {
 	if s := n.theirs(); s != nil {
-		return &statustree.Judgement{Status: s.Head().Status, Passes: n.Verdict().Problems}
+		return &statustree.Judgement{Status: s.Head().Status, Passes: slices.Concat(n.Verdict().Problems, n.ElementProblems())}
 	}
 	return nil
 }
 
 const remoteKey = "remote:"
 
-func (n *remoteNode) Key() string  { return remoteKey + n.name }
-func (*remoteNode) Notifies() bool { return false }
+func (n *remoteNode) Key() string { return remoteKey + n.name }
 
 func (n *remoteNode) remote() runstatus.Remote {
 	r := n.state.Load().followed.Remote
@@ -135,7 +135,7 @@ func (n *remoteNode) remote() runstatus.Remote {
 func (n *remoteNode) Verdict() statustree.Verdict {
 	if r := n.remote(); r.Down() {
 		why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
-		return statustree.Verdict{Problems: []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r, n.state.Load().refusedWithoutAgent), Severity: problem.Error}}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r, n.state.Load().refusedWithoutAgent), Severity: problem.Error, Quiet: true}}}
 	}
 	var v statustree.Verdict
 	for _, why := range n.theirs().Head().Problems {

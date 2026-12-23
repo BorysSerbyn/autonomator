@@ -54,3 +54,13 @@ func (g *graph) ownStreams() []streams.Run {
 	}
 	return out
 }
+
+func (g *graph) readingHooks() []*Hook {
+	var out []*Hook
+	for _, h := range g.ownHooks() {
+		if h.flow.In.Outside || h.Trigger() == myFiles.Trigger {
+			out = append(out, h)
+		}
+	}
+	return out
+}

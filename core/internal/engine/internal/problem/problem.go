@@ -35,6 +35,7 @@ type Problem struct {
 	Setup       bool
 	PassesPause bool
 	Blocks      bool
+	Quiet       bool
 	Opens       runstatus.Target
 }
 

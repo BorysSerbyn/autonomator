@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -85,21 +84,20 @@ func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 		}
 		return out
 	}
-	couldnt := "backup: a secret can't be read: secrets.json.lock is a directory"
 	toldCouldnt := func(got []string) bool {
 		return slices.ContainsFunc(got, func(r string) bool {
-			return strings.HasPrefix(r, "attention: can't check sign-ins: ") && strings.Contains(r, couldnt)
+			return r == "attention: can't check the sign-in backup: a secret can't be read: secrets.json.lock is a directory"
 		})
 	}
 	reasons(a.reloaded(t))
-	gather(live, "sign-ins")
+	gather[*SignIn](live)
 	if got := reasons(a.reloaded(t)); !toldCouldnt(got) || slices.ContainsFunc(got, func(r string) bool { return strings.Contains(r, "isn't signed in") }) {
 		t.Fatalf("couldn't ask: %q", got)
 	}
 	store.failing = false
 	b := a.reloaded(t)
 	reasons(b)
-	gather(live, "sign-ins")
+	gather[*SignIn](live)
 	if got := reasons(b); toldCouldnt(got) || !slices.Contains(got, "error: backup isn't signed in") {
 		t.Fatalf("asked again: %q", got)
 	}
@@ -112,7 +110,7 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 	live := gatheringGraph()
 	b := a.reloaded(t)
 	judgedOn(t, b, live, time.Now())
-	gather(live, "MCP servers")
+	gather[*Plugin](live)
 	s := judgedOn(t, b, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthError && strings.HasPrefix(r.Text, "the plugin cal can't be reached: ")
@@ -133,7 +131,7 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	a := testApp(t)
 	live := gatheringGraph()
 	judgedOn(t, a, live, time.Now())
-	gather(live, "plan usage")
+	_ = ranByHand(live, live.backend().counter)
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
@@ -150,7 +148,7 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	now := time.Now()
 	judgedOn(t, b, live, now)
 	live.automation("agenda").paused.Store(&pause{})
-	gather(live, "MCP servers")
+	gather[*Plugin](live)
 	judgedOn(t, b, live, now)
 	s, err := live.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
 	if err != nil {
@@ -307,10 +305,12 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	}
 }
 
-func gather(g *graph, what string) {
-	for _, n := range installed[*Sensor](g) {
-		if n.Name() == "check "+what {
-			_ = g.runOwn(context.Background(), n, n.hook, dispatch.Due{})
+func gather[T ownsHooks](g *graph) {
+	for _, n := range allKept[T](g) {
+		for _, h := range n.ownHooks() {
+			if h.flow.In.Outside {
+				_ = ranByHand(g, h)
+			}
 		}
 	}
 }
@@ -318,7 +318,8 @@ func gather(g *graph, what string) {
 func gatheringGraph() *graph {
 	g := newGraph()
 	g.hold(&appNode{})
-	return g.controlLoops(Layout{}, func() <-chan struct{} { return nil })
+	g.gathering.Store(true)
+	return g
 }
 
 func TestOnlyATickMovesValidUntil(t *testing.T) {
