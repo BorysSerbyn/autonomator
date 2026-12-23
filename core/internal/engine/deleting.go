@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -25,12 +26,13 @@ func (a *App) deleteHere(x deleteAct) (Deleted, error) {
 	if err != nil {
 		return Deleted{}, err
 	}
-	if err := deleteSecrets(a.Plugins.Secrets, secretKeysOf(o)); err != nil {
+	putBack, err := takeOutSecrets(a.Plugins.Secrets, secretKeysOf(o))
+	if err != nil {
 		return Deleted{}, fmt.Errorf("%s isn't deleted, as its secrets can't be: %w", x.Name, err)
 	}
 	c := &deleted{store: o.installed().store, name: x.Name}
 	if err := a.change(c); err != nil {
-		return Deleted{}, err
+		return Deleted{}, errors.Join(err, putBack())
 	}
 	if len(c.left) > 0 {
 		return c.done, fmt.Errorf("deleted %s, %s", c.done.Path, strings.Join(c.left, "; "))
@@ -44,7 +46,7 @@ func (g *graph) deletable(s Store, name string) (UserDefined, error) {
 		_, err := g.app.find(s, name)
 		return nil, err
 	}
-	for _, why := range whyKept {
+	for _, why := range whyNotDeletable {
 		if err := why(g, s, name); err != nil {
 			return nil, err
 		}
@@ -80,4 +82,4 @@ func (c *deleted) apply(g *graph) (effect, error) {
 	return did.and(took), nil
 }
 
-var whyKept []func(g *graph, s Store, name string) error
+var whyNotDeletable []func(g *graph, s Store, name string) error

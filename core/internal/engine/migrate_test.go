@@ -556,7 +556,7 @@ func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
 		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(gapMarksInState).Pointer()
 	})
 	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
-	if err := a.Layout.migrate(nil, nil); err != nil || !exists(dismissed) {
+	if err := a.Layout.migrate(a.Plugins.Secrets, nil); err != nil || !exists(dismissed) {
 		t.Fatalf("a command moved what the daemon holds: %v", err)
 	}
 	if err := a.Layout.migrate(nil, a.graph); err != nil {

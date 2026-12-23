@@ -11,8 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-const formerCoreKey = "core"
-
 func notificationsOnTheirNodes(a *App, _ secrets.Store) error {
 	return a.moveOutToTheGraph(formerCoreKey, func(g *graph, raw json.RawMessage) error {
 		var old struct {

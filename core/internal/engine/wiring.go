@@ -20,7 +20,7 @@ func init() {
 	toolsByDaemon = askTools
 	theAppsOwnTools = ownTools{notifyMe}
 	alwaysHeld = []func(g *graph){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdRemotes, (*graph).holdReporters, (*graph).holdComponents}
-	whyKept = []func(*graph, Store, string) error{stoppedFirst, notInUse}
+	whyNotDeletable = []func(*graph, Store, string) error{stoppedFirst, notInUse}
 	sections = []section{pluginsSection{}, remotesSection{}}
 }
 

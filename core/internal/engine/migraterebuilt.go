@@ -14,8 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-const formerClockKey = "stream:the clock"
-
 func onlyWhatCantBeRebuilt(a *App, _ secrets.Store) error {
 	if a.graph == nil && exists(a.Layout.in("scheduler-state.json")) {
 		return leftAsIs(fmt.Errorf("what the clock had ticked up to: %w", errLeftForDaemon))

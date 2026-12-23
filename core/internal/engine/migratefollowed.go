@@ -11,6 +11,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
+const formerCoreKey = "core"
+
 func remotesFollowedOnly(a *App, _ secrets.Store) error {
 	caches, _ := filepath.Glob(filepath.Join(a.Layout.in("remotes"), "*.json"))
 	var errs []error

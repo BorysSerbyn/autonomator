@@ -83,6 +83,7 @@ var migrations = []migration{
 	onlyWhatCantBeRebuilt,
 	streamsRememberInTheirLogs,
 	noStateFile,
+	whichHeardPings,
 }
 
 func retired(*App, secrets.Store) error { return nil }
@@ -340,6 +341,49 @@ func (a *App) savedSays(what string) bool {
 	return false
 }
 
+func (l Layout) formerState() string { return l.in("state.json") }
+
+func (l Layout) readFormerState() (atomicfile.States, error) {
+	states, err := atomicfile.ReadStates(l.formerState())
+	if err == nil || errors.As(err, new(*fs.PathError)) {
+		return states, err
+	}
+	return atomicfile.States{}, l.setAside(l.formerState(), false, "state.json couldn't be read, so nothing it held is loaded: "+err.Error())
+}
+
+func (l Layout) writeFormerState(states atomicfile.States) error {
+	if len(states) == 0 {
+		return removeIfThere(l.formerState())
+	}
+	return atomicfile.Save(l.formerState(), states)
+}
+
+func (a *App) moveOut(key string, convert func(raw json.RawMessage) error) error {
+	states, err := a.Layout.readFormerState()
+	raw, held := states[key]
+	if err != nil || !held {
+		return leftAsIs(err)
+	}
+	if err := convert(raw); err != nil {
+		return leftAsIs(fmt.Errorf("state.json's entry for %s: %w", key, err))
+	}
+	delete(states, key)
+	return a.Layout.writeFormerState(states)
+}
+
+func (a *App) moveOutToTheGraph(key string, convert func(g *graph, raw json.RawMessage) error) error {
+	return a.moveOut(key, func(raw json.RawMessage) error {
+		g, err := a.state()
+		if err != nil {
+			return err
+		}
+		if err := convert(g, raw); err != nil {
+			return err
+		}
+		return g.save()
+	})
+}
+
 func (a *App) rewrite(name, path string, raw, to []byte, edit func(*trust.Approval)) error {
 	return a.keepingUnedited(func() error {
 		if err := atomicfile.Write(path, to); err != nil {
@@ -420,6 +464,9 @@ func editRecord(path string, needles []string, edit func(v any) bool) error {
 }
 
 func editJSON(path string, needles []string, edit func(v any) bool) error {
+	if !exists(path) {
+		return nil
+	}
 	return atomicfile.Locked(path, func() error {
 		raw, err := os.ReadFile(path)
 		if errors.Is(err, fs.ErrNotExist) {

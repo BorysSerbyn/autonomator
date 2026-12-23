@@ -13,6 +13,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
+const formerClockKey = "stream:the clock"
+
 func clockInState(a *App, _ secrets.Store) error {
 	path := a.Layout.in("scheduler-state.json")
 	raw, err := os.ReadFile(path)

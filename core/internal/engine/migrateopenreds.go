@@ -10,10 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-const (
-	formerNotifyingKey = "reactor:notify of status changes"
-	formerToldKey      = "reporter:notify of status changes"
-)
+const formerToldKey = "reporter:notify of status changes"
 
 type formerTold struct {
 	Told []string `json:"told,omitempty"`

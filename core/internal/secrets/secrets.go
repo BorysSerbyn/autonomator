@@ -7,7 +7,10 @@ import (
 
 const encodedPrefix = "b64:"
 
-var ErrNotFound = errors.New("secret not found")
+var (
+	ErrNotFound = errors.New("secret not found")
+	ErrLocked   = errors.New("it's in the keyring, but the keyring is locked")
+)
 
 func Lookup(s Store, key string) (value string, stored bool, err error) {
 	v, err := s.Get(key)

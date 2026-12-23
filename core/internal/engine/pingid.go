@@ -72,8 +72,7 @@ func (n *automation) onPings() bool {
 }
 
 func (n *automation) ownSecrets() []string {
-	trusted := n.trusted.Load()
-	if n.onPings() || trusted != nil && trusted.Trigger != nil && trusted.Trigger.Stream == pings.Stream.Name {
+	if n.heardPings.Load() {
 		return []string{pingKey(n.name)}
 	}
 	return nil

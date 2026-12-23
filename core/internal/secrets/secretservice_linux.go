@@ -37,7 +37,7 @@ var secretTool = func(stdin string, args ...string) (stdout []byte, err error) {
 const keyringHint = "secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running " +
 	"and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself"
 
-var errLocked = errors.New("it's in the keyring, but the keyring is locked: unlock it (" + keyringHint + ")")
+var errLocked = fmt.Errorf("%w: unlock it (%s)", ErrLocked, keyringHint)
 
 func (s SecretService) attrs(key string) []string {
 	return []string{"service", s.Service, "account", key}
