@@ -96,7 +96,10 @@ type Tick struct {
 	Missed []Missed
 }
 
+func byTheWallClock(t time.Time) time.Time { return t.Round(0) }
+
 func Ticked(st State, hooks []Hook, now time.Time) Tick {
+	now = byTheWallClock(now)
 	if st.Ticked == nil || now.Sub(*st.Ticked) > away {
 		st.Back = &now
 	}
