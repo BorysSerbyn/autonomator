@@ -3,12 +3,11 @@ package engine
 import (
 	"sync/atomic"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type streamNode interface {
-	statustree.Node
+	thing
 	state() streams.StreamState
 	reading() *atomic.Pointer[streams.StreamState]
 	log() streams.Log

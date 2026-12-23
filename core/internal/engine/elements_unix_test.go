@@ -33,7 +33,14 @@ func TestTheThingsWithNothingInstalled(t *testing.T) {
 }
 
 func TestNoTwoHooksHaveOneName(t *testing.T) {
-	g := loaded(testApp(t))
+	a := testApp(t)
+	for _, s := range stores {
+		writeFile(t, s.file(a.Layout, "bridge"), "")
+	}
+	g := loaded(a)
+	if n := len(installed[UserDefined](g)); n != len(stores) {
+		t.Fatalf("%d things called bridge", n)
+	}
 	seen := map[string]bool{}
 	for _, h := range g.ownHooks() {
 		if seen[h.Name] {

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"errors"
-	"maps"
 	"slices"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 )
 
 type appStream struct {
+	elements
 	name string
 	stateAndLog
 }
@@ -73,25 +73,13 @@ func (c *streamReading) apply(g *graph) (effect, error) {
 	return bookkeeping(n), err
 }
 
-func (g *graph) streamLogs() map[string]streams.Log {
-	out := map[string]streams.Log{}
-	for _, n := range allKept[*appStream](g) {
-		out[n.name] = n.log()
-	}
-	for _, s := range installed[*Stream](g) {
-		out[s.name] = s.log()
-	}
-	maps.DeleteFunc(out, func(_ string, l streams.Log) bool { return l == streams.Log{} })
-	return out
-}
-
 type streamEventsDropped struct {
-	Stream string
-	IDs    []string
+	of  streamNode
+	ids []string
 }
 
-func (c *streamEventsDropped) apply(g *graph) (effect, error) {
-	return changed(), g.streamLogs()[c.Stream].Drop(c.IDs...)
+func (c *streamEventsDropped) apply(*graph) (effect, error) {
+	return changed(), c.of.log().Drop(c.ids...)
 }
 
 type streamsRun struct{ Names []string }

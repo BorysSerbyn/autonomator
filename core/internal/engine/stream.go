@@ -313,14 +313,12 @@ type savedStream struct {
 	Unmoved json.RawMessage `json:"read,omitempty"`
 }
 
-func (v savedStream) isEmpty() bool { return same(v, savedStream{}) }
-
 func (s *Stream) saved() any {
 	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load()}
 	if raw := s.unmoved.Load(); raw != nil {
 		v.Unmoved = *raw
 	}
-	if v.isEmpty() {
+	if v.empty() && v.Paused == nil && v.Unmoved == nil {
 		return nil
 	}
 	return v

@@ -155,12 +155,8 @@ func shipped() ([]templates.Template, error) {
 	return slices.Clone(list), nil
 }
 
-func (a *App) installRecords(list []templates.Template) (recs map[string]installs.Record, matched []string) {
-	byName := map[string][]templates.Template{}
-	for _, t := range list {
-		byName[t.Name] = append(byName[t.Name], t)
-	}
-	recs = map[string]installs.Record{}
+func (a *App) installRecords(list []templates.Template) map[string]installs.Record {
+	recs := map[string]installs.Record{}
 	for _, o := range allKept[UserDefined](a.graph) {
 		if !hasFile(o) {
 			continue
@@ -168,20 +164,19 @@ func (a *App) installRecords(list []templates.Template) (recs map[string]install
 		name := o.Name()
 		if rec := o.installed().template.Load(); rec != nil {
 			recs[name] = *rec
-		} else if rec, ok := a.match(o, byName[name]); ok {
+		} else if rec, ok := a.match(o, list); ok {
 			recs[name] = rec
-			matched = append(matched, name)
 		}
 	}
-	return recs, matched
+	return recs
 }
 
-func (a *App) match(o UserDefined, cands []templates.Template) (installs.Record, bool) {
+func (a *App) match(o UserDefined, list []templates.Template) (installs.Record, bool) {
 	x := o.defined()
-	if x == nil || len(cands) == 0 {
+	if x == nil {
 		return installs.Record{}, false
 	}
-	same := slices.DeleteFunc(slices.Clone(cands), func(t templates.Template) bool { return formStore(t) != x.Store() })
+	same := slices.DeleteFunc(slices.Clone(list), func(t templates.Template) bool { return t.Name != o.Name() || formStore(t) != x.Store() })
 	if len(same) == 0 {
 		return installs.Record{}, false
 	}
@@ -258,35 +253,38 @@ func paramsAreOf(t templates.Template, n configurable) bool {
 	return have == len(t.Params) && !slices.ContainsFunc(t.Params, func(p prompts.Param) bool { return !paramSet(p, n) })
 }
 
-func matchInstalls(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-	if product.TemplatesDir == "" {
-		return nil, nil
+func matchTemplate(o UserDefined) mutating {
+	return func(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+		in, x := o.installed(), o.defined()
+		if unlike := in.unlike.Load(); product.TemplatesDir == "" || x == nil || in.template.Load() != nil || unlike != nil && *unlike == x {
+			return nil, nil
+		}
+		list, err := shipped()
+		if err != nil {
+			return nil, err
+		}
+		c := &templateSought{of: o, x: x}
+		if rec, ok := a.match(o, list); ok {
+			c.found = &rec
+		}
+		return []Mutation{c}, nil
 	}
-	list, err := shipped()
-	if err != nil {
-		return nil, err
-	}
-	recs, matched := a.installRecords(list)
-	if len(matched) == 0 {
-		return nil, nil
-	}
-	c := &installsMatched{Records: map[string]installs.Record{}}
-	for _, n := range matched {
-		c.Records[n] = recs[n]
-	}
-	return []Mutation{c}, nil
 }
 
-type installsMatched struct{ Records map[string]installs.Record }
+type templateSought struct {
+	of    UserDefined
+	x     Installation
+	found *installs.Record
+}
 
-func (c *installsMatched) apply(g *graph) (effect, error) {
-	did := bookkeeping()
-	for name, rec := range c.Records {
-		if o := g.installedOwner(name); o != nil && o.installed().template.CompareAndSwap(nil, &rec) {
-			did.nodes = append(did.nodes, o)
-		}
+func (c *templateSought) apply(*graph) (effect, error) {
+	in := c.of.installed()
+	if c.found == nil {
+		in.unlike.Store(&c.x)
+	} else if !in.template.CompareAndSwap(nil, c.found) {
+		return effect{}, nil
 	}
-	return did, nil
+	return bookkeeping(c.of), nil
 }
 
 type templateUpdatesAsked struct{ All bool }
@@ -304,7 +302,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
-	recs, _ := a.installRecords(list)
+	recs := a.installRecords(list)
 	byID := map[string]templates.Template{}
 	for _, t := range list {
 		byID[t.ID] = t
@@ -387,7 +385,7 @@ func (a *App) skipTemplateUpdates(names []string) error {
 	if err != nil {
 		return err
 	}
-	recs, _ := a.installRecords(list)
+	recs := a.installRecords(list)
 	c := &updatesSkipped{Hashes: map[string]string{}, Was: map[string]installs.Record{}}
 	for _, n := range names {
 		i := slices.IndexFunc(ups, func(u TemplateUpdate) bool { return u.Name == n })
@@ -427,7 +425,7 @@ func (a *App) overrideFromTemplates(ctx context.Context, names []string, log io.
 	if err != nil {
 		return nil, err
 	}
-	recs, _ := a.installRecords(list)
+	recs := a.installRecords(list)
 	var order []string
 	for _, n := range names {
 		i := slices.IndexFunc(ups, func(u TemplateUpdate) bool { return u.Name == n })

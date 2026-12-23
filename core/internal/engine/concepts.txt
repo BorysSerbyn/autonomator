@@ -9,6 +9,7 @@ installations: installation.go installed.go
 changing settings: settings.go
 adding and deleting: define.go deleting.go
 taking files in: takein.go
+which version of its file a thing holds: fileversions.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go remotetree.go
 the app's own hooks: ownhooks.go
@@ -24,6 +25,7 @@ the MCP endpoint: mcpendpoint.go
 changes: changes.go
 the loop: loop.go statechanges.go savedstate.go
 the state files: statefile.go
+what can't be saved: unsaved.go
 dependents: dependents.go
 hooks: hook.go
 automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go

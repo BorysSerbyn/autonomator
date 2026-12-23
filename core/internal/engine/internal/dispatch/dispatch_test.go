@@ -313,7 +313,7 @@ func TestAwaitingARunAndStoppingOne(t *testing.T) {
 	batched := due("h", "b", true)
 	batched.Batch = true
 	awaited := make(chan error, 1)
-	go func() { awaited <- r.d.Await(context.Background(), []Due{batched}) }()
+	go func() { awaited <- r.d.Awaiting(context.Background(), []Due{batched})(context.Background()) }()
 	waitFor(t, func() bool { r.d.mu.Lock(); defer r.d.mu.Unlock(); return len(r.d.targets["h"].pending) == 1 })
 	close(g)
 	if err := <-awaited; err != nil {

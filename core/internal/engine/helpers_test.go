@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -37,13 +36,14 @@ func withGraph(a *App) *App {
 	return a
 }
 
-var savingOneAtATime sync.Mutex
-
 func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
-	if len(changed) > 0 {
-		savingOneAtATime.Lock()
-		g.savedAtStop()
-		savingOneAtATime.Unlock()
+	for _, key := range changed {
+		if g.keepsState(key) {
+			_ = g.keepStateFile(key)
+		}
+	}
+	if slices.Contains(changed, g.dataFolder().Key()) {
+		_ = deleteGoneStateFiles(context.Background(), g.app, dispatch.Due{})
 	}
 	if slices.Contains(changed, g.pingAddresses().Key()) {
 		_ = g.makePingIDs()
@@ -72,6 +72,14 @@ func pipelineOf(t testing.TB, a *App) *pipeline {
 
 func ranByHand(g *graph, h *Hook) error {
 	return g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())})
+}
+
+func ranNamed(a *App, name string) error {
+	h, err := a.graph.hookNamed(name)
+	if err != nil {
+		return err
+	}
+	return ranByHand(a.graph, h)
 }
 
 func ok[T any](v T, err error) func(testing.TB) T {

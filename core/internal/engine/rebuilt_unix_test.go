@@ -74,7 +74,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	for _, f := range filed {
 		ids = append(ids, f.ID)
 	}
-	if err := a.change(&runsDropped{Drops: map[string][]string{"sheet": ids}}); err != nil {
+	if err := a.change(&runsDropped{Hook: "sheet", IDs: ids}); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)

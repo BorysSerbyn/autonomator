@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -75,7 +76,37 @@ func (c *takenIn) of(l Layout, s Store, name string) (fileRead, error) {
 	return l.read(s, name)
 }
 
-func takeFilesIn(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func (g *graph) behind() []*Hook {
+	var out []*Hook
+	for _, n := range allKept[takesItsFile](g) {
+		if v := n.versions(); v.behind() {
+			out = append(out, v.taker)
+		}
+	}
+	return out
+}
+
+func whenBehind(v *fileVersions, c takenIn) mutating {
+	return func(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+		if !v.behind() {
+			return nil, nil
+		}
+		return []Mutation{a.Layout.readFor(c)}, nil
+	}
+}
+
+type fileSeen struct {
+	of      func(g *graph) takesItsFile
+	version string
+}
+
+func (c *fileSeen) apply(g *graph) (effect, error) {
+	n := c.of(g)
+	n.versions().seen.Store(&c.version)
+	return bookkeeping(n), nil
+}
+
+func noticeFiles(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	c := takenIn{All: byHand(d)}
 	for _, ev := range d.Occurrence.Observed() {
 		path, ok := ev.Data["path"].(string)
@@ -85,10 +116,48 @@ func takeFilesIn(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) 
 		}
 		c.changed(a.Layout, path)
 	}
-	if !c.All && !c.Config && len(c.Names) == 0 {
-		return nil, nil
+	var seen []Mutation
+	var errs []error
+	if c.All || c.Config {
+		version, err := programs.OnDisk(a.Layout.Config())
+		errs = append(errs, err)
+		if n := a.graph.config(); err == nil && !n.hasSeen(version) {
+			seen = append(seen, &fileSeen{of: func(*graph) takesItsFile { return n }, version: version})
+		}
 	}
-	return []Mutation{a.Layout.readFor(c)}, nil
+	for _, s := range stores {
+		names, err := c.namesIn(a, s)
+		errs = append(errs, err)
+		for _, name := range names {
+			version, err := s.onDisk(a.Layout, name)
+			o := a.graph.keptIn(s, name)
+			if errs = append(errs, err); err != nil || o == nil && version == "" || o != nil && o.versions().hasSeen(version) {
+				continue
+			}
+			seen = append(seen, &fileSeen{of: func(g *graph) takesItsFile { return g.thingIn(s, name) }, version: version})
+		}
+	}
+	return seen, errors.Join(errs...)
+}
+
+func (c takenIn) namesIn(a *App, s Store) ([]string, error) {
+	if !c.All {
+		return c.Names, nil
+	}
+	names, err := s.names(a.Layout)
+	for _, o := range allKept[UserDefined](a.graph) {
+		if o.installed().store == s && !slices.Contains(names, o.Name()) {
+			names = append(names, o.Name())
+		}
+	}
+	return names, err
+}
+
+func (g *graph) thingIn(s Store, name string) UserDefined {
+	if o := g.keptIn(s, name); o != nil {
+		return o
+	}
+	return keep(g, s.node(g, name))
 }
 
 func (g *graph) takeInNow(name string) error {
@@ -221,9 +290,8 @@ func (g *graph) takeNameIn(name string, c takenIn) (did []statustree.Node, err e
 		if !known || o == nil && r.onDisk == "" {
 			continue
 		}
-		if o == nil {
-			o = keep(g, s.node(g, name))
-		}
+		o = g.thingIn(s, name)
+		o.versions().took(r.onDisk)
 		if i := slices.IndexFunc(having, func(other Store) bool { return other != s }); i >= 0 && r.onDisk != "" {
 			taken := having[i].section()
 			if x := read[having[i]].x; x != nil {

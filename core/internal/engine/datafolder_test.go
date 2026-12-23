@@ -13,12 +13,13 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestARunNamesTheDataFolderOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
+func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "p", "autonomator.schedule: \"0 * * * *\"\nautonomator.outcome: {done: It went., nothingToDo: []}\n")
 	folder := filepath.Join(a.Layout.History(), "p")
@@ -42,13 +43,18 @@ func TestARunNamesTheDataFolderOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
 	ran()
 	ran()
+	const says = "the run history of p can't be saved"
+	s := judgedStatus(t, a, time.Now())
+	if notices := reporters.Told(s, nil); problemSaying(s.Row("p").Problems, says) == nil || len(notices) != 1 || !strings.HasPrefix(notices[0].Title, says) {
+		t.Fatalf("its row says %+v, and I'm told %+v", s.Row("p").Problems, notices)
+	}
 	if err := os.Chmod(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	ran()
 	ran()
-	folderKey := a.graph.dataFolder().Key()
-	if want := [][]string{{folderKey}, nil, {folderKey}, nil}; !reflect.DeepEqual(woken, want) {
+	key := a.graph.automation("p").Key()
+	if want := [][]string{{key}, nil, {key}, nil}; !reflect.DeepEqual(woken, want) {
 		t.Fatalf("woken: %q, want %q", woken, want)
 	}
 }

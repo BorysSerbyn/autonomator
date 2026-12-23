@@ -66,7 +66,7 @@ func (p *Plugin) reading() *pluginReach {
 
 func reachKept(o *Plugin) bool {
 	r := o.reading()
-	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
+	return r != nil && r.unreachable == "" && !r.signIn && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
 }
 
 func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
@@ -100,6 +100,11 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mut
 		r.unreachable = words.Clip(err.Error(), words.LineCap)
 	}
 	return []Mutation{foundOn(p, &p.reach, *r)}, nil
+}
+
+func (p *Plugin) needsSignIn() bool {
+	r := p.reading()
+	return r != nil && r.signIn
 }
 
 func builtAt(found plugins.Plugin) string {
@@ -136,6 +141,8 @@ func (p *Plugin) Verdict() statustree.Verdict {
 	r := p.reading()
 	switch {
 	case r == nil:
+	case r.signIn:
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " isn't signed in"), Fix: SignInFix(p.name), Severity: problem.Error, Setup: true, Blocks: true}}}
 	case r.unreachable != "":
 		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}}
 	case len(r.broken) > 0:
@@ -144,8 +151,14 @@ func (p *Plugin) Verdict() statustree.Verdict {
 	return statustree.Verdict{}
 }
 
-func (*Plugin) called() string             { return "plugin" }
-func (*Plugin) outcome() runstatus.Outcome { return "" }
+func (*Plugin) called() string { return "plugin" }
+
+func (p *Plugin) outcome() runstatus.Outcome {
+	if p.needsSignIn() {
+		return runstatus.OutcomeNeedsReauth
+	}
+	return ""
+}
 
 const pluginKey = "plugin:"
 
@@ -207,10 +220,10 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 		c.Problem = said.T("its tools couldn't be read: " + r.couldnt)
 	case r == nil || r.at.Before(since):
 		c.Problem = said.T("its tools weren't read")
-	case len(own) > 0:
-		c.Problem = own[0].What
 	case r.signIn:
 		c.NeedsSignIn, c.Problem = true, said.T("not signed in: ", SignInFix(p.name))
+	case len(own) > 0:
+		c.Problem = own[0].What
 	}
 	return c
 }

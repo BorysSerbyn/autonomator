@@ -58,7 +58,7 @@ func (g *graph) ownStreams() []streams.Run {
 func (g *graph) readingHooks() []*Hook {
 	var out []*Hook
 	for _, h := range g.ownHooks() {
-		if h.flow.In.Outside || h.Trigger() == myFiles.Trigger {
+		if h.flow.In.Outside || h == g.dataFolder().noticer {
 			out = append(out, h)
 		}
 	}

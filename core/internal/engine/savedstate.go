@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,35 +54,45 @@ func (g *graph) setAside(path string, copied bool, what string) {
 	}
 }
 
-func (g *graph) toSave() (files map[string][]byte, refused map[string]error, err error) {
+func (g *graph) toSave(key string) ([]byte, error) {
+	g.loop.mu.Lock()
+	defer g.loop.mu.Unlock()
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	l := g.app.Layout
-	for path, why := range g.unreadable {
-		if g.refused[path] == nil {
-			g.setAside(path, true, strings.Join(why, "; ")+", so it starts afresh")
-		}
+	path := g.app.Layout.StateOf(key)
+	if why := g.unreadable[path]; why != nil && g.refused[path] == nil {
+		g.setAside(path, true, strings.Join(why, "; ")+", so it starts afresh")
 	}
-	clear(g.unreadable)
-	things := map[string]any{}
-	for key, raw := range g.things {
-		things[key] = raw
+	delete(g.unreadable, path)
+	var is any
+	if raw, held := g.things[key]; held {
+		is = raw
+	}
+	if o, mine := g.kept[key].(savedThing); mine {
+		is = o.saved()
+	}
+	if why := g.refused[path]; why != nil || is == nil {
+		return nil, why
+	}
+	return json.MarshalIndent(is, "", "  ")
+}
+
+func (g *graph) savedKeys() map[string]bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	keys := map[string]bool{}
+	for key := range g.things {
+		keys[key] = true
 	}
 	for key, n := range g.kept {
-		if o, mine := n.(savedThing); mine {
-			delete(things, key)
-			if v := o.saved(); v != nil {
-				things[key] = v
-			}
+		if _, mine := n.(savedThing); mine {
+			keys[key] = true
 		}
 	}
-	files = map[string][]byte{}
-	for key, v := range things {
-		raw, unwritable := json.MarshalIndent(v, "", "  ")
-		files[l.StateOf(key)], err = raw, errors.Join(err, unwritable)
-	}
-	return files, maps.Clone(g.refused), err
+	return keys
 }
+
+func (g *graph) keepsState(key string) bool { return g.savedKeys()[key] }
 
 func (l Layout) startsAfresh(path string) string {
 	return l.called(path) + " couldn't be read, so it starts afresh"

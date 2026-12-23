@@ -14,6 +14,7 @@ import (
 type graph struct {
 	app        *App
 	ownRuns    []streams.Run
+	saving     sync.Mutex
 	mu         sync.Mutex
 	kept       map[string]statustree.Node
 	installed  map[string]bool

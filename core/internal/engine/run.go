@@ -310,14 +310,14 @@ func (c *runChanged) apply(g *graph) (effect, error) {
 		return effect{}, nil
 	}
 	if err != nil {
-		return g.filed(c.Hook, err), nil
+		return n.filed(err), nil
 	}
 	e.Backend, e.SessionID = cmp.Or(c.Backend, e.Backend), cmp.Or(c.SessionID, e.SessionID)
 	if res := c.Produced; res != nil {
 		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
 	}
 	_, err = n.hook.file(e)
-	return g.filed(c.Hook, err), nil
+	return n.filed(err), nil
 }
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
@@ -394,18 +394,18 @@ type ranEnded struct {
 }
 
 func (c *ranEnded) apply(g *graph) (effect, error) {
-	var spent error
+	did := changed()
 	if c.Spend != nil {
-		_, spent = g.backend().spends().Append(*c.Spend)
+		did = g.backend().spend(*c.Spend)
 	}
 	n := g.automation(c.Entry.Hook)
 	if n == nil {
-		return changed(), errors.Join(errForgotten(c.Entry.Hook), spent)
+		return did, errForgotten(c.Entry.Hook)
 	}
 	var err error
 	c.Entry, err = n.hook.file(c.Entry)
 	n.finished(c.Entry.ID)
-	did := g.filed(c.Entry.Hook, errors.Join(err, spent, n.gapRan(c.Entry.Run)))
+	did = did.and(n.filed(errors.Join(err, n.gapRan(c.Entry.Run))))
 	left, err := g.withoutItsFile(n)
 	return did.and(left), err
 }
@@ -426,13 +426,14 @@ type ranRun struct {
 }
 
 func (c *ranRun) apply(g *graph) (effect, error) {
-	h, err := g.hookNamed(c.Name)
-	if err != nil {
-		return effect{}, err
+	n := g.automation(c.Name)
+	if n == nil {
+		return effect{}, fmt.Errorf("nothing named %q is installed", c.Name)
 	}
-	c.Entry, err = h.file(c.Entry)
-	did := g.filed(c.Name, err)
-	if n := g.automation(c.Name); n != nil && c.with != nil {
+	var err error
+	c.Entry, err = n.hook.file(c.Entry)
+	did := n.filed(err)
+	if c.with != nil {
 		n.started(c.Entry.ID, c.with)
 		held, err := g.withoutItsFile(n)
 		return did.and(held), err
