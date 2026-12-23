@@ -71,7 +71,7 @@ The thing itself (`streams.Stream`, `programs.Program`, `prompts.Prompt`) doesn'
 **9. The app works by control loops.** A control loop keeps two states apart, the desired and the current, and works to make the current match the desired. The app and each thing I install have a desired and a current state of their own:
 
 - **The app's desired state is my settings.** Its current state is what's actually so outside it.
-- **An installed thing's desired state is its file and what I set on it.** Its current state is the definition the app holds for it, which its runs start from, and what those runs did.
+- **An installed thing's desired state is its file and what I set on it.** Its current state is the definition the app holds for it, which its runs start from.
 
 The two come into the state by different hands. A sensor reads only how things are. What I want isn't sensed: a controller takes it in from my settings and my files, which are state (rule 4). So one question places any read: does it say what I want, or how things are? **Every control loop closes.** Where the current state differs from the desired, the gap closes one of three ways:
 
