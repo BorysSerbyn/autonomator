@@ -63,16 +63,17 @@ func (s *Server) Serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, m := range s.changes(ctx, w) {
-		if err := s.conn.Send(m); err != nil {
-			return err
-		}
-	}
 	requests := make(chan serve.Request)
 	ended := make(chan error, 3)
 	go func() { ended <- s.read(ctx, requests) }()
-	go func() { ended <- s.answerAll(ctx, requests) }()
-	go func() { ended <- s.watch(ctx, w) }()
+	go func() {
+		if err := s.sendAll(s.changes(ctx, w)); err != nil {
+			ended <- err
+			return
+		}
+		go func() { ended <- s.answerAll(ctx, requests) }()
+		ended <- s.watch(ctx, w)
+	}()
 	select {
 	case err = <-ended:
 	case <-ctx.Done():
@@ -198,12 +199,19 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 		case <-poll.C:
 			msgs = s.changes(ctx, w)
 		}
-		for _, m := range msgs {
-			if err := s.conn.Send(m); err != nil {
-				return err
-			}
+		if err := s.sendAll(msgs); err != nil {
+			return err
 		}
 	}
+}
+
+func (s *Server) sendAll(msgs []Message) error {
+	for _, m := range msgs {
+		if err := s.conn.Send(m); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Server) changes(ctx context.Context, w *watched) []Message {

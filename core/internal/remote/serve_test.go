@@ -62,9 +62,8 @@ func changeNotes(t *testing.T, path string, change func(f *notifications.File) e
 	}
 }
 
-func startSession(t *testing.T, srv *Server) *client {
+func withDefaults(t *testing.T, srv *Server) *Server {
 	t.Helper()
-	dir := t.TempDir()
 	if srv.Status == nil {
 		srv.Status = noStatus
 	}
@@ -72,7 +71,7 @@ func startSession(t *testing.T, srv *Server) *client {
 		srv.Judgements = neverJudged
 	}
 	if srv.Notifications == nil {
-		srv.Notifications = fileNotes(filepath.Join(dir, "notifications.json"))
+		srv.Notifications = fileNotes(filepath.Join(t.TempDir(), "notifications.json"))
 	}
 	if srv.Poll == 0 {
 		srv.Poll = 10 * time.Millisecond
@@ -80,6 +79,12 @@ func startSession(t *testing.T, srv *Server) *client {
 	if srv.Ping == 0 {
 		srv.Ping = time.Hour
 	}
+	return srv
+}
+
+func startSession(t *testing.T, srv *Server) *client {
+	t.Helper()
+	withDefaults(t, srv)
 	fromServer, toClient := io.Pipe()
 	fromClient, toServer := io.Pipe()
 	srv.In, srv.Out = fromClient, toClient
@@ -342,5 +347,28 @@ func TestWhatWasKeptBeforeTheDaemonAnsweredIsReplayedNotSentAsNew(t *testing.T) 
 		case <-deadline:
 			t.Fatal("never replayed")
 		}
+	}
+}
+
+func TestASessionEndsWithItsInputThoughNothingReadsWhatItSends(t *testing.T) {
+	in, asking := io.Pipe()
+	reading, out := io.Pipe()
+	defer func() { _ = reading.Close() }()
+	ended := make(chan error, 1)
+	srv := withDefaults(t, &Server{})
+	srv.In, srv.Out = in, out
+	go func() { ended <- srv.Serve(context.Background()) }()
+	var hello Message
+	if err := serve.NewConn(reading, asking, serve.MaxMessage).Receive(&hello); err != nil || hello.Type != "hello" {
+		t.Fatalf("%v %+v", err, hello)
+	}
+	_ = asking.Close()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("it's still sending")
 	}
 }
