@@ -22,11 +22,12 @@ import (
 )
 
 type shownGraph struct {
-	t      *testing.T
-	w      fyne.Window
-	opened []tray.Window
-	asked  []string
-	tell   func(*contract.RunStatus)
+	t       *testing.T
+	w       fyne.Window
+	opened  []tray.Window
+	asked   []string
+	drawing *contract.RunStatus
+	tell    func(*contract.RunStatus)
 }
 
 func showGraph(t *testing.T, size fyne.Size) *shownGraph {
@@ -36,11 +37,11 @@ func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &shownGraph{t: t}
+	s := &shownGraph{t: t, drawing: cli.ParseStatus(b)}
 	follow := func(_ context.Context, on func(*contract.RunStatus), args ...string) {
 		s.asked = append(s.asked, strings.Join(args, " "))
 		s.tell = on
-		on(cli.ParseStatus(b))
+		on(s.drawing)
 	}
 	g := NewGraph(follow, func(w tray.Window) { s.opened = append(s.opened, w) })
 	s.w = test.NewWindow(g.Content())
@@ -171,7 +172,7 @@ func middle(a, b fyne.Position) fyne.Position { return fyne.NewPos((a.X+b.X)/2, 
 
 func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	meet, cal, clock := s.node("Hook · meet"), s.node("Stream · cal"), s.node("Component · read the wakes")
+	meet, cal, clock := s.node("Hook · meet"), s.node("Stream · cal"), s.node("Control loop element · read the wakes")
 	edge := middle(meet, cal)
 	before := map[fyne.Position]color.NRGBA{edge: s.pixel(edge), cal: s.pixel(cal), clock: s.pixel(clock)}
 	if slices.Contains(s.texts(), "Waiting for events") {
@@ -192,34 +193,41 @@ func TestPointingAtANodeLightsItsEdgesFadesTheRestAndSaysWhatItIs(t *testing.T) 
 
 func TestPointingAtAGroupInTheLegendFadesTheOthers(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	meet, clock := s.node("Hook · meet"), s.node("Component · read the wakes")
+	meet, clock := s.node("Hook · meet"), s.node("Control loop element · read the wakes")
 	was := []color.NRGBA{s.pixel(meet), s.pixel(clock)}
 	s.point(s.text("Automation"))
 	if s.pixel(meet) != was[0] || s.pixel(clock) == was[1] {
-		t.Fatal("pointing at Automation in the legend doesn't fade the components and only them")
+		t.Fatal("pointing at Automation in the legend doesn't fade the app's own machinery and only it")
 	}
 }
 
 func TestPressingAGroupInTheLegendHidesOrShowsIt(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	kindless := s.text("Kindless")
+	hidden := *s.drawing
+	graph := *hidden.Graph
+	graph.Legend = slices.Clone(graph.Legend)
+	for i := range graph.Legend {
+		graph.Legend[i].Shown = graph.Legend[i].Word != "external"
+	}
+	hidden.Graph = &graph
+	s.tell(&hidden)
 	for _, o := range s.shown() {
-		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "Kindless" && txt.Color != theme.Color(theme.ColorNameDisabled) {
+		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "External" && txt.Color != theme.Color(theme.ColorNameDisabled) {
 			t.Fatal("a hidden group isn't greyed in the legend")
 		}
 	}
-	test.TapCanvas(s.w.Canvas(), s.text("Internal"))
-	test.TapCanvas(s.w.Canvas(), kindless)
-	test.TapCanvas(s.w.Canvas(), s.text("Internal"))
-	want := []string{"--detail graph", "--detail graph --hide internal", "--detail graph --hide internal --show kindless", "--detail graph --show internal --show kindless"}
+	for _, group := range []string{"External", "Internal", "Internal"} {
+		test.TapCanvas(s.w.Canvas(), s.text(group))
+	}
+	want := []string{"--detail graph", "--detail graph --show external", "--detail graph --show external --hide internal", "--detail graph --show external --show internal"}
 	if !slices.Equal(s.asked, want) {
-		t.Fatalf("pressing Internal, Kindless and Internal again asks for %q", s.asked)
+		t.Fatalf("pressing External, Internal and Internal again asks for %q", s.asked)
 	}
 }
 
 func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
-	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Component · read the wakes", "Routine · lab:sync"} {
+	for _, label := range []string{"Stream · cal", "Autonomator", "Routine · backup", "Control loop element · read the wakes", "Routine · lab:sync"} {
 		test.TapCanvas(s.w.Canvas(), s.node(label))
 	}
 	want := []tray.Window{{Kind: tray.StreamWindow, Name: "cal"}, {Kind: tray.AutomationWindow, Name: "backup", Review: true},
@@ -230,7 +238,7 @@ func TestClickingANodeOpensWhatItsAbout(t *testing.T) {
 }
 
 func TestTheGraphStartsReadableZoomsMovesAndFitsTheWhole(t *testing.T) {
-	s := showGraph(t, fyne.NewSize(300, 270))
+	s := showGraph(t, fyne.NewSize(400, 285))
 	head, side := s.node("Autonomator"), s.node("Routine · backup")
 	if _, shown := s.find("Hook · lab:watch"); shown {
 		t.Fatal("a tree too big to show whole at half size starts smaller")

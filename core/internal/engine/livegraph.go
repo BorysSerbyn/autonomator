@@ -18,7 +18,7 @@ type graph struct {
 	kept       map[string]statustree.Node
 	installed  map[string]bool
 	installing map[string]bool
-	components []statustree.Node
+	elements   []statustree.Node
 	sensed     atomic.Bool
 	things     atomicfile.States
 	refused    map[string]error

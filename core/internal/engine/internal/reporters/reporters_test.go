@@ -60,17 +60,3 @@ func TestEachChangeInAVerdictIsLogged(t *testing.T) {
 		t.Fatalf("logged %q, want %q", logged, want)
 	}
 }
-
-func TestAnUpdateIsToldOnceWhenTheStatusFirstHasIt(t *testing.T) {
-	is := &runstatus.Snapshot{Updated: &runstatus.Updated{Tag: "v2.1.0", Automatic: true, Text: "Autonomator updated to 2.1.0"}}
-	var told []string
-	for _, was := range []*runstatus.Snapshot{nil, {}, is} {
-		for _, n := range Updated(was, is) {
-			told = append(told, n.Title+": "+n.Body)
-		}
-	}
-	want := "Autonomator updated to 2.1.0: Installed automatically. Click to see what's new."
-	if !slices.Equal(told, []string{want, want}) {
-		t.Fatalf("told %q", told)
-	}
-}

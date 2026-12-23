@@ -8,7 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -25,6 +24,13 @@ func (g *graph) reporting(statuses streams.Lines) *graph {
 	g.ownRuns = append(g.ownRuns, ownStream(watchingTheStatus, statuses))
 	return g
 }
+
+type Reporter struct{ ownsAHook }
+
+const reporterKey = "reporter:"
+
+func (r *Reporter) Key() string { return reporterKey + r.Name() }
+func (*Reporter) Flow() Flow    { return reporting }
 
 type statusNotifier struct {
 	*Reporter
@@ -59,20 +65,6 @@ func (g *graph) holdReporters() {
 		below = append(below, edge{to: g.notifyTool()})
 	}
 	notifier.link(below)
-	for name, tell := range map[string]func(was, is *runstatus.Snapshot) []notifications.Notification{
-		"tell how catch-ups ended": reporters.CaughtUp,
-		"tell of updates":          reporters.Updated,
-	} {
-		r := heard.reporter(name, func(c statusChange) []Notification {
-			var out []Notification
-			for _, n := range tell(c.Was, c.Is) {
-				out = append(out, Notification{Notice: reporters.Notice{Notification: n}})
-			}
-			return out
-		})
-		r.every = true
-		g.hold(r)
-	}
 }
 
 type statusChange struct {
@@ -104,7 +96,7 @@ func (h *statusHeard) of(ev occurrence.Observed) (statusChange, error) {
 }
 
 func (h *statusHeard) reporter(name string, report func(statusChange) []Notification) *Reporter {
-	return &Reporter{component: component{newHook(name, theStatus.of(name, reporting), func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
+	return &Reporter{ownsAHook{newHook(name, theStatus.of(name, reporting), func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
 		for _, ev := range d.Occurrence.Observed() {
 			heard, err := h.of(ev)
 			if err != nil {

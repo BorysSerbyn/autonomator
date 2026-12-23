@@ -21,8 +21,7 @@ var (
 	internalGroup   = legendGroup{runstatus.GraphKind{Title: "Internal", Icon: edge.IconGear}, "internal", true}
 	externalGroup   = legendGroup{runstatus.GraphKind{Title: "External", Icon: edge.IconPlug}, "external", false}
 	remoteGroup     = legendGroup{runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}, "remote", false}
-	kindlessGroup   = legendGroup{runstatus.GraphKind{Title: "Kindless", Icon: edge.IconCircle}, "kindless", true}
-	legendGroups    = []legendGroup{automationGroup, internalGroup, externalGroup, remoteGroup, kindlessGroup}
+	legendGroups    = []legendGroup{automationGroup, internalGroup, externalGroup, remoteGroup}
 )
 
 type Hiding struct{ Hide, Show []string }

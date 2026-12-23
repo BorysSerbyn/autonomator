@@ -9,7 +9,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -198,18 +200,34 @@ func (c *catchUpRequested) apply(g *graph) (effect, error) {
 	return changed(n), errors.Join(append(errs, n.gaps.Take(take[:min(len(take), CatchUpMax)], c.At))...)
 }
 
-type caughtUp struct {
+type catchUpEnded struct {
 	Name    string
 	Stopped bool
 }
 
-func (c *caughtUp) apply(g *graph) (effect, error) {
+func (c *catchUpEnded) apply(g *graph) (effect, error) {
 	n := g.automation(c.Name)
 	if n == nil {
 		return effect{}, nil
 	}
-	if was := n.gaps.CatchingUp(); was != nil {
-		n.caughtUp.Store(&runstatus.CaughtUp{CatchingUp: *was, Stopped: c.Stopped})
+	was := n.gaps.CatchingUp()
+	if was == nil {
+		return effect{}, nil
 	}
-	return changed(n), n.gaps.CaughtUp()
+	ended := n.gaps.EndCatchUp()
+	told, untold := n.catchUpNotice(*was, c.Stopped).apply(g)
+	return changed(n).and(told), errors.Join(ended, untold)
+}
+
+func (n *automation) catchUpNotice(c runstatus.CatchingUp, stopped bool) Notification {
+	took := c.Done + c.Failed + c.Left
+	title := fmt.Sprintf("Caught up %d of %d", c.Done, took)
+	if stopped {
+		title = fmt.Sprintf("Stopped: caught up %d of %d, %d not run", c.Done, took, c.Left)
+	}
+	if c.Failed > 0 {
+		title += fmt.Sprintf("; %d failed", c.Failed)
+	}
+	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.name + ": " + title,
+		Body: runstatus.GapCount(len(n.openGaps(time.Now()))) + " gaps left.", Target: runstatus.Target{Hook: n.name, Section: n.section(), Gaps: true}}}}
 }

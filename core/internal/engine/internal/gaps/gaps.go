@@ -148,7 +148,7 @@ func (l Log) Taken() []runstatus.Gap {
 	return out
 }
 
-func (l Log) CaughtUp() error {
+func (l Log) EndCatchUp() error {
 	var errs []error
 	for _, e := range l.a.Kept() {
 		if e.CatchUp != nil {

@@ -229,7 +229,6 @@ type automation struct {
 	paused     atomic.Pointer[pause]
 	hook       *Hook
 	gaps       gaps.Log
-	caughtUp   atomic.Pointer[runstatus.CaughtUp]
 	marks      atomic.Pointer[clock.Marks]
 	ping       atomic.Pointer[pingKept]
 	heardPings atomic.Bool
@@ -345,7 +344,7 @@ func (n *automation) entry() runstatus.Entry {
 }
 
 func (n *automation) runs() runstatus.Ran {
-	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: n.gaps.CatchingUp(), CaughtUp: n.caughtUp.Load()}
+	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: n.gaps.CatchingUp()}
 	if open := n.openGaps(time.Now()); len(open) > 0 {
 		oldest := open[0]
 		r.Gaps, r.OldestGap = len(open), &oldest

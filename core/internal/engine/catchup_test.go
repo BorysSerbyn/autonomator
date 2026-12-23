@@ -32,7 +32,7 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	return occ
 }
 
-func caughtUpBy(t *testing.T, a *App, name string) *runstatus.CaughtUp {
+func caughtUpBy(t *testing.T, a *App, name string) (told string) {
 	t.Helper()
 	startDaemon(t, a, name)
 	if err := a.StartCatchUp(context.Background(), name, nil); err != nil {
@@ -40,17 +40,18 @@ func caughtUpBy(t *testing.T, a *App, name string) *runstatus.CaughtUp {
 	}
 	ran, since := -1, time.Now()
 	for time.Since(since) < 10*time.Second {
-		switch h := statusHook(a, name); {
-		case h == nil:
-		case h.CatchingUp == nil && h.CaughtUp != nil:
-			return h.CaughtUp
-		case h.CatchingUp != nil && h.CatchingUp.Done+h.CatchingUp.Failed != ran:
+		for _, n := range notificationsOf(t, a) {
+			if n.Hook == name && n.Gaps {
+				return n.Title
+			}
+		}
+		if h := statusHook(a, name); h != nil && h.CatchingUp != nil && h.CatchingUp.Done+h.CatchingUp.Failed != ran {
 			ran, since = h.CatchingUp.Done+h.CatchingUp.Failed, time.Now()
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("the catch-up stopped after %d runs", ran)
-	return nil
+	return ""
 }
 
 func notificationsOf(t *testing.T, a *App) []notifications.Standing {
@@ -83,8 +84,8 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 		t.Fatalf("before: %+v", e)
 	}
 	told := len(notificationsOf(t, a))
-	if res := caughtUpBy(t, a, "notes"); res.Done != 1 || res.Failed != 1 {
-		t.Fatalf("%+v", res)
+	if told := caughtUpBy(t, a, "notes"); told != "notes: Caught up 1 of 2; 1 failed" {
+		t.Fatalf("told %q", told)
 	}
 	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1", "m2"}) {
 		t.Fatalf("replayed %v", got)
@@ -172,9 +173,8 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	if plan, err := a.PlanCatchUp(x.Name(), Backfill{}, false, time.Now()); err != nil || len(plan.Take) != 20 || plan.Left != 3 || plan.Take[0].Occurrence != occ[0] {
 		t.Fatalf("plan: %d %d %v", len(plan.Take), plan.Left, err)
 	}
-	res := caughtUpBy(t, a, "timesheet")
-	if res.Done != 14 || res.Failed != 6 || res.Left != 0 || res.Stopped {
-		t.Fatalf("result: %+v", res)
+	if told := caughtUpBy(t, a, "timesheet"); told != "timesheet: Caught up 14 of 20; 6 failed" {
+		t.Fatalf("told %q", told)
 	}
 	b, _ := os.ReadFile(filepath.Join(a.Layout.ProgramData("timesheet"), "ran"))
 	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
@@ -188,10 +188,9 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 	if len(lines) != 20 {
 		t.Fatalf("ran %d, want the oldest 20", len(lines))
 	}
-	waitUntil(t, "it's told", func() bool {
-		ns := notificationsOf(t, a)
-		return len(ns) == 1 && ns[0].Gaps && ns[0].Hook == "timesheet" && ns[0].Source == notifications.SourceSystem && ns[0].Title == "timesheet: Caught up 14 of 20; 6 failed"
-	})
+	if ns := notificationsOf(t, a); len(ns) != 1 || ns[0].Source != notifications.SourceSystem || ns[0].Body != "9 gaps left." {
+		t.Fatalf("its end is told once: %+v", ns)
+	}
 }
 
 func TestTheDaemonCatchesUpUntilStopped(t *testing.T) {

@@ -88,11 +88,11 @@ func (g *graph) pingAddresses() *pingAddresses {
 	return n
 }
 
-func (*pingAddresses) Name() string                { return "ping addresses" }
-func (n *pingAddresses) Key() string               { return n.Name() }
-func (*pingAddresses) Verdict() statustree.Verdict { return statustree.Verdict{} }
-func (n *pingAddresses) Below() []statustree.Node  { return brought(n.maker) }
-func (n *pingAddresses) components() []hookOwner   { return []hookOwner{n.maker} }
+func (*pingAddresses) Name() string                  { return "ping addresses" }
+func (n *pingAddresses) Key() string                 { return n.Name() }
+func (*pingAddresses) Verdict() statustree.Verdict   { return statustree.Verdict{} }
+func (n *pingAddresses) Below() []statustree.Node    { return brought(n.maker) }
+func (n *pingAddresses) element() ControlLoopElement { return n.maker }
 
 const pingIDRetry = 5 * time.Minute
 

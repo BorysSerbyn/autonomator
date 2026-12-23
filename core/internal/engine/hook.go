@@ -26,7 +26,7 @@ type Hook struct {
 
 const rateWindow = time.Hour
 
-var componentRuns = archive.Keep[history.Entry]{Newest: 3}
+var ownHookRuns = archive.Keep[history.Entry]{Newest: 3}
 
 var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, As: func(e history.Entry) history.Entry {
 	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted}
@@ -37,7 +37,7 @@ var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, 
 }}
 
 func newHook(name string, t Trigger, action Action) *Hook {
-	return &Hook{Name: name, trigger: func() Trigger { return t }, act: action, runs: archive.InMemory(componentRuns)}
+	return &Hook{Name: name, trigger: func() Trigger { return t }, act: action, runs: archive.InMemory(ownHookRuns)}
 }
 
 func (h *Hook) Trigger() Trigger {
@@ -70,22 +70,6 @@ func (t Trigger) schedule() occurrence.Schedule {
 
 func (t Trigger) hears(stream, eventType string) bool {
 	return t.Stream != theClock && t.Stream == stream && (automations.On{Stream: stream, Type: t.Event}).Matches(eventType)
-}
-
-func (t Trigger) occurrences(d Delivery) occurrence.Trigger {
-	return occurrence.Trigger{Schedule: t.schedule(), Staleness: d.Staleness, Rate: d.Rate, Batch: d.Batch, Expect: d.Expect}
-}
-
-type Delivery struct {
-	Staleness time.Duration
-	Rate      int
-	Batch     bool
-	Newest    bool
-	Expect    occurrence.Expectation
-}
-
-type delivering interface {
-	delivery() Delivery
 }
 
 func (h *Hook) LastRun() *runstatus.Run {

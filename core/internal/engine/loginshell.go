@@ -69,7 +69,7 @@ func (n *loginShell) bring(g *graph) {
 	})
 }
 
-func (n *loginShell) components() []hookOwner  { return []hookOwner{n.keeper} }
-func (n *loginShell) Below() []statustree.Node { return brought(n.keeper) }
+func (n *loginShell) element() ControlLoopElement { return n.keeper }
+func (n *loginShell) Below() []statustree.Node    { return brought(n.keeper) }
 
 func (n *loginShell) Key() string { return n.Name() }

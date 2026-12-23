@@ -41,7 +41,7 @@ func (p *pipeline) offerGap(ctx context.Context, n *automation) bool {
 	g := p.a.graph
 	take, def := n.gaps.Taken(), n.runnable()
 	if len(take) == 0 || def == nil {
-		if err := g.loop.apply(&caughtUp{Name: n.name}); err != nil {
+		if err := g.loop.apply(&catchUpEnded{Name: n.name}); err != nil {
 			logf("%s: could not record the catch-up's end: %v", n.name, err)
 		}
 		return false

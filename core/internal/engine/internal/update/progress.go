@@ -26,8 +26,6 @@ type Progress struct {
 	Automatic  bool       `json:"automatic,omitempty"`
 }
 
-func (p Progress) Installed() bool { return p.FinishedAt != nil && p.Error == "" && p.Tag != "" }
-
 func ReadProgress(path string) (p Progress, ok bool, err error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

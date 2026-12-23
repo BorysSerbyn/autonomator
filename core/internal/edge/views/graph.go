@@ -21,29 +21,25 @@ const (
 	curveStep    = 12.0
 )
 
-type nodeKind struct {
-	runstatus.GraphKind
-	group legendGroup
+var (
+	controlLoopElement = runstatus.GraphKind{Title: "Control loop element", Icon: edge.IconGear}
+	otherInternal      = runstatus.GraphKind{Title: "Internal", Icon: edge.IconCircle}
+)
+
+var nodeKinds = map[string]runstatus.GraphKind{
+	automationPrefix: {Title: edge.Title, Icon: edge.IconClock},
+	"sensor":         controlLoopElement,
+	"controller":     controlLoopElement,
+	"actuator":       controlLoopElement,
+	"reporter":       {Title: "Reporter", Icon: edge.IconGear},
+	"stream":         {Title: "Stream", Icon: edge.IconWave},
+	"tool":           {Title: "Tool", Icon: edge.IconWrench},
+	"sign-in":        {Title: "Sign-in", Icon: edge.IconKey},
+	"plugin":         {Title: "Plugin", Icon: edge.IconPlug},
+	"permission":     {Title: "Permission", Icon: edge.IconLock},
+	"app":            {Title: "App", Icon: edge.IconWindow},
+	remotePrefix:     {Title: "Remote", Icon: edge.IconServer},
 }
-
-var component = nodeKind{runstatus.GraphKind{Title: "Component", Icon: edge.IconGear}, internalGroup}
-
-var nodeKinds = map[string]nodeKind{
-	automationPrefix: {runstatus.GraphKind{Title: edge.Title, Icon: edge.IconClock}, automationGroup},
-	"sensor":         component,
-	"controller":     component,
-	"actuator":       component,
-	"reporter":       component,
-	"stream":         {runstatus.GraphKind{Title: "Stream", Icon: edge.IconWave}, internalGroup},
-	"tool":           {runstatus.GraphKind{Title: "Tool", Icon: edge.IconWrench}, internalGroup},
-	"sign-in":        {runstatus.GraphKind{Title: "Sign-in", Icon: edge.IconKey}, externalGroup},
-	"plugin":         {runstatus.GraphKind{Title: "Plugin", Icon: edge.IconPlug}, externalGroup},
-	"permission":     {runstatus.GraphKind{Title: "Permission", Icon: edge.IconLock}, externalGroup},
-	"app":            {runstatus.GraphKind{Title: "App", Icon: edge.IconWindow}, externalGroup},
-	remotePrefix:     {runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}, remoteGroup},
-}
-
-var kindless = nodeKind{runstatus.GraphKind{Title: "Kindless", Icon: edge.IconCircle}, kindlessGroup}
 
 const (
 	headKey          = "core"
@@ -51,12 +47,12 @@ const (
 	remotePrefix     = "remote"
 )
 
-func kindOf(key string) nodeKind {
+func kindOf(key string) runstatus.GraphKind {
 	prefix, _, ok := strings.Cut(key, ":")
 	if k, known := nodeKinds[prefix]; ok && known {
 		return k
 	}
-	return kindless
+	return otherInternal
 }
 
 func isOfKind(key, prefix string) bool { return strings.HasPrefix(key, prefix+":") }
@@ -68,21 +64,50 @@ func drawnKind(n runstatus.Node) runstatus.GraphKind {
 	if w, ok := shownWords[n.Target.Section]; ok && isOfKind(n.Key, automationPrefix) {
 		return runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}
 	}
-	return kindOf(n.Key).GraphKind
+	return kindOf(n.Key)
 }
 
 func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
-	groups := map[string]legendGroup{}
+	groups, internal := map[string]legendGroup{}, leftWithoutWhatsInstalled(nodes)
 	for _, n := range nodes[1:] {
-		if insideRemote(n) {
-			continue
-		}
-		groups[n.Key] = kindOf(n.Key).group
-		if n.UserDefined && groups[n.Key].word == internalGroup.word {
+		switch {
+		case insideRemote(n):
+		case isOfKind(n.Key, automationPrefix):
+			groups[n.Key] = automationGroup
+		case isOfKind(n.Key, remotePrefix):
+			groups[n.Key] = remoteGroup
+		case internal[n.Key]:
+			groups[n.Key] = internalGroup
+		default:
 			groups[n.Key] = externalGroup
 		}
 	}
 	return groups
+}
+
+func leftWithoutWhatsInstalled(nodes []runstatus.Node) map[string]bool {
+	left, called := map[string]bool{}, byKey(nodes)
+	var reach func(key string)
+	reach = func(key string) {
+		n := called[key]
+		if left[key] || n.UserDefined {
+			return
+		}
+		left[key] = true
+		for _, b := range n.Below {
+			reach(b)
+		}
+	}
+	reach(nodes[0].Key)
+	return left
+}
+
+func byKey(nodes []runstatus.Node) map[string]runstatus.Node {
+	called := map[string]runstatus.Node{}
+	for _, n := range nodes {
+		called[n.Key] = n
+	}
+	return called
 }
 
 func nodeOpens(n runstatus.Node) *runstatus.Target {
@@ -99,11 +124,7 @@ type drawing struct {
 }
 
 func drawnBelow(nodes []runstatus.Node, hidden map[string]bool) map[string][]string {
-	byKey := map[string]runstatus.Node{}
-	for _, n := range nodes {
-		byKey[n.Key] = n
-	}
-	through := map[string][]string{}
+	called, through := byKey(nodes), map[string][]string{}
 	var reach func(key string) []string
 	reach = func(key string) []string {
 		if drawn, ok := through[key]; ok {
@@ -111,7 +132,7 @@ func drawnBelow(nodes []runstatus.Node, hidden map[string]bool) map[string][]str
 		}
 		through[key] = nil
 		var drawn []string
-		for _, b := range byKey[key].Below {
+		for _, b := range called[key].Below {
 			next := []string{b}
 			if hidden[b] {
 				next = reach(b)
