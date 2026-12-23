@@ -5,98 +5,88 @@ package engine
 import (
 	"errors"
 	"os"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 type lockedSecrets struct {
 	secrets.Store
-	mu     sync.Mutex
-	locked int
+	locked bool
 }
 
 func (s *lockedSecrets) Delete(key string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.locked > 0 {
-		s.locked--
+	if _, stored, _ := secrets.Lookup(s.Store, key); stored && s.locked {
 		return errors.New("the keychain is locked")
 	}
 	return s.Store.Delete(key)
 }
 
-func TestASecretTheKeychainRefusedToDeleteIsDeletedOnceItCan(t *testing.T) {
-	a := testApp(t)
-	was := secretsRetry
-	secretsRetry = time.Millisecond
-	t.Cleanup(func() { secretsRetry = was })
-	store := &lockedSecrets{Store: a.Plugins.Secrets, locked: 2}
+func keepingSecrets(t *testing.T, a *App, keys ...string) *lockedSecrets {
+	t.Helper()
+	store := &lockedSecrets{Store: a.Plugins.Secrets, locked: true}
 	a.Plugins.Secrets = store
-	if err := store.Set("streams/keys/token", "t"); err != nil {
-		t.Fatal(err)
-	}
-	if err := a.graph.loop.apply(&secretsDropped{Keys: []string{"streams/keys/token"}}); err != nil {
-		t.Fatal(err)
-	}
-	triedByTheDispatcher(t, a, a.graph.keychain().keeper, func() bool {
-		_, err := store.Get("streams/keys/token")
-		return errors.Is(err, secrets.ErrNotFound)
-	})
-}
-
-func TestASecretIsToForgetUntilTheKeychainLacksIt(t *testing.T) {
-	a := testApp(t)
-	for _, key := range []string{"streams/keys/token", "streams/mail/token"} {
-		if err := a.graph.loop.apply(&secretsDropped{Keys: []string{key}}); err != nil {
+	for _, key := range keys {
+		if err := store.Set(key, "x"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := a.Plugins.Secrets.Set("streams/keys/token", "still there"); err != nil {
+	return store
+}
+
+func stillStored(t *testing.T, a *App, keys ...string) (stored []string) {
+	t.Helper()
+	for _, key := range keys {
+		if _, is, err := secrets.Lookup(a.Plugins.Secrets, key); err != nil {
+			t.Fatal(err)
+		} else if is {
+			stored = append(stored, key)
+		}
+	}
+	return stored
+}
+
+func TestAThingIsntDeletedWhileTheKeychainKeepsItsSecrets(t *testing.T) {
+	a := testApp(t)
+	x := trustedProgram(t, a, "backup", "secrets: [{name: token}]\n", "true\n")
+	writePrompt(t, a, "standup", "schedule: \"0 9 * * *\"\n")
+	store := keepingSecrets(t, a, "program/backup/token")
+	if _, err := a.Delete(Hooks, "backup"); err == nil || !strings.Contains(err.Error(), "the keychain is locked") {
+		t.Fatalf("deleted while the keychain is locked: %v", err)
+	}
+	a = a.reloaded(t)
+	if why, err := a.Untrusted(Hooks, "backup"); err != nil || !why.IsZero() || !exists(x.Path()) {
+		t.Fatalf("it isn't as it was: %v %v", why, err)
+	}
+	if _, err := a.Delete(Hooks, "standup"); err != nil {
+		t.Fatalf("one with no secrets: %v", err)
+	}
+	store.locked = false
+	if _, err := a.Delete(Hooks, "backup"); err != nil {
 		t.Fatal(err)
 	}
-	if err := sensedNow(a, readSecretsToForget); err != nil {
-		t.Fatal(err)
-	}
-	if left := a.reloaded(t).graph.keychain().left(); !slices.Equal(left, []string{"streams/keys/token"}) {
-		t.Fatalf("still to forget: %q", left)
-	}
-	if err := a.Plugins.Secrets.Delete("streams/keys/token"); err != nil {
-		t.Fatal(err)
-	}
-	if err := sensedNow(a, readSecretsToForget); err != nil {
-		t.Fatal(err)
-	}
-	if raw := string(ok(os.ReadFile(a.Layout.State()))(t)); strings.Contains(raw, "keychain") {
-		t.Fatalf("state.json: %s", raw)
+	if left := stillStored(t, a, "program/backup/token"); len(left) != 0 || exists(x.Path()) {
+		t.Fatalf("left behind: %q", left)
 	}
 }
 
-func TestDeletingOneThingLeavesTheSecretsOfAnotherMadeAgainByHand(t *testing.T) {
+func TestWhatWasStillToForgetIsForgottenAsTheListGoes(t *testing.T) {
 	a := testApp(t)
-	writePrompt(t, a, "foo", "schedule: \"0 9 * * *\"\n")
-	writePrompt(t, a, "bar", "schedule: \"0 9 * * *\"\n")
-	key := SecretKey("automation", "foo", "token")
-	if err := a.graph.loop.apply(&secretsDropped{Keys: []string{key}}); err != nil {
-		t.Fatal(err)
+	trustedProgram(t, a, "backup", "secrets: [{name: token}]\n", "true\n")
+	gone, again := []string{"stream/keys/token", "ping/on-key"}, "program/backup/token"
+	store := keepingSecrets(t, a, append(gone, again)...)
+	writeFile(t, a.Layout.State(), `{"keychain": ["stream/keys/token", "ping/on-key", "`+again+`"]}`)
+	a = asIfBefore(t, a, noSecretsLeftToForget)
+	if left := a.Layout.LeftAsIs(); len(left) != 1 || !strings.Contains(left[0], "the keychain is locked") {
+		t.Fatalf("with the keychain locked it says %q", left)
 	}
-	if _, err := a.Delete(Hooks, "foo"); err != nil {
-		t.Fatal(err)
+	store.locked = false
+	a = a.reloaded(t)
+	if left := stillStored(t, a, append(gone, again)...); len(left) != 1 || left[0] != again || len(a.Layout.LeftAsIs()) != 0 {
+		t.Fatalf("still stored: %q, left %q", left, a.Layout.LeftAsIs())
 	}
-	writePrompt(t, a, "foo", "schedule: \"0 9 * * *\"\n")
-	a.Reread()
-	told(t, a)
-	if err := a.Plugins.Secrets.Set(key, "new"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.Delete(Hooks, "bar"); err != nil {
-		t.Fatal(err)
-	}
-	if v, err := a.Plugins.Secrets.Get(key); err != nil || v != "new" {
-		t.Fatalf("foo's secret after bar was deleted: %q, %v", v, err)
+	if raw := string(ok(os.ReadFile(a.Layout.State()))(t)); strings.Contains(raw, "keychain") {
+		t.Fatalf("state.json: %s", raw)
 	}
 }

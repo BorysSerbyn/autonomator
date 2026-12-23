@@ -69,6 +69,14 @@ func (n *automation) onPings() bool {
 	return def != nil && onPings(def.On)
 }
 
+func (n *automation) ownSecrets() []string {
+	trusted := n.trusted.Load()
+	if n.onPings() || trusted != nil && trusted.Trigger != nil && trusted.Trigger.Stream == pings.Stream.Name {
+		return []string{pingKey(n.name)}
+	}
+	return nil
+}
+
 func pingsToKeep(g *graph) []keptSecret {
 	var out []keptSecret
 	for _, n := range installed[*automation](g) {

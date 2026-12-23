@@ -51,7 +51,7 @@ func (s SecretService) Get(key string) (string, error) {
 			return "", ErrNotFound
 		}
 		if errors.As(err, &exit) && len(out) == 0 {
-			if found, _ := secretTool("", append([]string{"search"}, s.attrs(key)...)...); len(bytes.TrimSpace(found)) > 0 {
+			if s.has(key) {
 				return "", fmt.Errorf("secret service get %q: %w", key, errLocked)
 			}
 			return "", ErrNotFound
@@ -69,6 +69,11 @@ func (s SecretService) Get(key string) (string, error) {
 	return v, nil
 }
 
+func (s SecretService) has(key string) bool {
+	found, _ := secretTool("", append([]string{"search"}, s.attrs(key)...)...)
+	return len(bytes.TrimSpace(found)) > 0
+}
+
 func (s SecretService) Set(key, value string) error {
 	enc := encodedPrefix + base64.StdEncoding.EncodeToString([]byte(value))
 	args := append([]string{"store", "--label", product.Command + ": " + key}, s.attrs(key)...)
@@ -81,8 +86,14 @@ func (s SecretService) Set(key, value string) error {
 func (s SecretService) Delete(key string) error {
 	if _, err := secretTool("", append([]string{"clear"}, s.attrs(key)...)...); err != nil {
 		var exit *exec.ExitError
-		if errors.Is(err, errNoSecretTool) || errors.As(err, &exit) {
+		switch {
+		case errors.Is(err, errNoSecretTool):
 			return nil
+		case errors.As(err, &exit):
+			if !s.has(key) {
+				return nil
+			}
+			err = errLocked
 		}
 		return fmt.Errorf("secret service delete %q: %w", key, err)
 	}

@@ -99,16 +99,7 @@ func (s *Set) Forget(x SignIn, all bool) error {
 		if (sec.Kept && !all) || shared[sec.Key] {
 			continue
 		}
-		if err := s.Delete([]string{sec.Key}); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *Set) Delete(keys []string) error {
-	for _, k := range keys {
-		if err := s.Plugins.Secrets.Delete(k); err != nil && !errors.Is(err, secrets.ErrNotFound) {
+		if err := s.Plugins.Secrets.Delete(sec.Key); err != nil {
 			return err
 		}
 	}

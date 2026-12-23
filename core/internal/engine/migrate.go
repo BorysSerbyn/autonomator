@@ -81,6 +81,7 @@ var migrations = []migration{
 	programSecretsByName,
 	memoriesOfEach,
 	onlyWhatCantBeRebuilt,
+	noSecretsLeftToForget,
 }
 
 func retired(*App, secrets.Store) error { return nil }

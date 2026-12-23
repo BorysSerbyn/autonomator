@@ -56,7 +56,6 @@ type Store interface {
 	missing(a *App, name string, have []string) error
 	installFix(name string) said.Text
 	inUse(name string, by []DependentFacts) error
-	ownSecrets(name string) []string
 }
 
 type place struct {
@@ -94,7 +93,6 @@ func (p place) file(l Layout, name string) string {
 }
 
 func (place) inUse(string, []DependentFacts) error { return nil }
-func (place) ownSecrets(string) []string           { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {
 	return said.Errorf("no %s %q", said.NounOf(p.name), name)
 }

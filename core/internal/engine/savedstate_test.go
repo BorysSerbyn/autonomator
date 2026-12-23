@@ -61,7 +61,7 @@ func TestWhatsKeptOfAThingGoesOnceItsFileIsLongGone(t *testing.T) {
 		restarted(a)
 		at := time.Now().AddDate(0, 0, -days)
 		a.graph.automation("standup").fileGone.Store(&at)
-		if err := sensedNow(a, pruneHistory); err != nil {
+		if err := sensedNow(a, forgetTheGone); err != nil {
 			t.Fatal(err)
 		}
 		a.graph.savedAtStop()

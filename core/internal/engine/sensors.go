@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -76,7 +77,8 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 		g.controller(decidingUpdate, changeTo(&appUpdate{}), decideUpdate),
 		g.controller(pruningHistory, every(time.Hour), pruneHistory),
 		g.sensor(readingPings, every(time.Second), readPings),
-		g.sensor(readingSecretsToForget, every(time.Hour), readSecretsToForget),
+		g.actuator(deletingSecretsOfTheGone, every(time.Hour), said.Text{}, g.deleteSecretsOfTheGone),
+		g.sensor(forgettingTheGone, every(time.Hour), forgetTheGone),
 	}
 	g.holdComponents()
 	return g
