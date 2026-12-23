@@ -76,7 +76,35 @@ func (c *secretsDropped) apply(g *graph) (effect, error) {
 	return changed(n), nil
 }
 
-const keepingTheKeychain = "keep the keychain in line"
+type secretsGone struct{ Keys []string }
+
+func (c *secretsGone) apply(g *graph) (effect, error) {
+	n := g.keychain()
+	if !n.takeOff(func(k string) bool { return slices.Contains(c.Keys, k) }) {
+		return effect{}, nil
+	}
+	return changed(n), nil
+}
+
+func readSecretsToForget(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+	var gone []string
+	var failed error
+	for _, k := range a.graph.keychain().left() {
+		_, stored, err := secrets.Lookup(a.Plugins.Secrets, k)
+		if failed = errors.Join(failed, err); err == nil && !stored {
+			gone = append(gone, k)
+		}
+	}
+	if len(gone) == 0 {
+		return nil, failed
+	}
+	return []Mutation{&secretsGone{gone}}, failed
+}
+
+const (
+	keepingTheKeychain     = "keep the keychain in line"
+	readingSecretsToForget = "check which secrets are still to forget"
+)
 
 var secretsRetry = 5 * time.Minute
 
@@ -104,10 +132,14 @@ func (n *keychain) keepInLine(g *graph) error {
 }
 
 func (n *keychain) claimed(names []string) (moved bool) {
-	left := slices.DeleteFunc(slices.Clone(n.left()), func(k string) bool {
+	return n.takeOff(func(k string) bool {
 		_, rest, _ := strings.Cut(k, "/")
 		return slices.ContainsFunc(names, func(name string) bool { return rest == name || strings.HasPrefix(rest, name+"/") })
 	})
+}
+
+func (n *keychain) takeOff(is func(key string) bool) (moved bool) {
+	left := slices.DeleteFunc(slices.Clone(n.left()), is)
 	if len(left) == len(n.left()) {
 		return false
 	}

@@ -76,6 +76,7 @@ func (g *graph) sensing(l Layout, changes func() <-chan struct{}) *graph {
 		g.controller(decidingUpdate, changeTo(&appUpdate{}), decideUpdate),
 		g.controller(pruningHistory, every(time.Hour), pruneHistory),
 		g.sensor(readingPings, every(time.Second), readPings),
+		g.sensor(readingSecretsToForget, every(time.Hour), readSecretsToForget),
 	}
 	g.holdComponents()
 	return g

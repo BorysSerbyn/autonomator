@@ -4,6 +4,9 @@ package engine
 
 import (
 	"errors"
+	"os"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -44,6 +47,33 @@ func TestASecretTheKeychainRefusedToDeleteIsDeletedOnceItCan(t *testing.T) {
 		_, err := store.Get("streams/keys/token")
 		return errors.Is(err, secrets.ErrNotFound)
 	})
+}
+
+func TestASecretIsToForgetUntilTheKeychainLacksIt(t *testing.T) {
+	a := testApp(t)
+	for _, key := range []string{"streams/keys/token", "streams/mail/token"} {
+		if err := a.graph.loop.apply(&secretsDropped{Keys: []string{key}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.Plugins.Secrets.Set("streams/keys/token", "still there"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sensedNow(a, readSecretsToForget); err != nil {
+		t.Fatal(err)
+	}
+	if left := a.reloaded(t).graph.keychain().left(); !slices.Equal(left, []string{"streams/keys/token"}) {
+		t.Fatalf("still to forget: %q", left)
+	}
+	if err := a.Plugins.Secrets.Delete("streams/keys/token"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sensedNow(a, readSecretsToForget); err != nil {
+		t.Fatal(err)
+	}
+	if raw := string(ok(os.ReadFile(a.Layout.State()))(t)); strings.Contains(raw, "keychain") {
+		t.Fatalf("state.json: %s", raw)
+	}
 }
 
 func TestDeletingOneThingLeavesTheSecretsOfAnotherMadeAgainByHand(t *testing.T) {
