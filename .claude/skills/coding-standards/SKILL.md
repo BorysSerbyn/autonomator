@@ -17,6 +17,8 @@ description: The standards every change to autonomator is held to - simplicity f
 
 **5. No comments in code.** Names and structure say what code does; a reason that shapes the app goes in `docs/Spec/Technical Decisions.md`, a behaviour the app promises goes in the requirements, and any other reason goes in the commit message. Only compiler and tool directives stay, and text that is data (YAML, Dotprompt templates, docs, generated contracts, the installer's header that `install.sh --help` prints); contract descriptions are `desc` struct tags.
 
+**6. One model, changed one way.** The app keeps one model of itself and of what it believes about the world around it: everything it is and everything it relies on is a thing in that model, holding what the app currently knows about it. The model changes through a single writer, and each kind of work moves information in one direction only. Nothing is known that the model doesn't hold, and nothing changes that the model doesn't show, so at any moment I can say what the app believes, how it came to believe it, and what it will do. A change that keeps knowledge beside the model, or changes it some other way, is wrong however well it works. Rules 4 to 9 below are how the code holds this.
+
 ## Terms
 
 - **The floor** is the Kolmogorov complexity of the behaviour: the length of the shortest possible explanation of what it does. It belongs to the problem, not to our code, and only changing the requirements lowers it.

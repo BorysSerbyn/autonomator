@@ -2,6 +2,8 @@ Back to [[Home]]. Driven by the [[Spec/Scope|Scope]] and the [[Spec/Requirements
 
 The decisions that shape the app: what it's built with, what it is, how its parts fit, and how machines reach each other. A decision says what was chosen, why, and what was rejected. What the app promises is in the requirements, and the rules the code follows are in the `coding-standards` skill.
 
+**The principle behind them.** The app keeps one model of itself and of what it believes about the world around it. Everything it is, and everything it relies on, is a thing in that model, and each thing holds what the app currently knows about it. The model changes in one way only, through a single writer, and each kind of work may move information in one direction only. Nothing is known that the model doesn't hold, and nothing changes that the model doesn't show. So at any moment I can say what the app believes and how it came to believe it, and from that I can predict what it will do.
+
 # What it's built with
 
 ## Decision: Go
