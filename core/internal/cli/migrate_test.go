@@ -79,7 +79,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 
 	stopDaemon := enginetest.Daemon(t, cfg)
 	listed := cliJSON[[]views.StreamView](t, cfg, "streams", "list")
-	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || listed[0].LastEventAt == nil || !listed[0].Program.Secrets[0].Stored {
+	if len(listed) != 1 || listed[0].Mode != "live" || listed[0].Enabled || !listed[0].Trusted || !listed[0].Program.Secrets[0].Stored {
 		t.Fatalf("the stream from before: %+v", listed)
 	}
 	if hook := cliJSON[views.HookView](t, cfg, "hooks", "show", "open"); hook.On.Stream != "cal" || !hook.Trusted || !rowsCalled(hook.Dependencies, "stream")[0].Stream.Trusted {
@@ -184,7 +184,7 @@ func TestEarlierAndCurrentCopiesBothThere(t *testing.T) {
 			t.Errorf("%s: %q, want %q", path, b, want)
 		}
 	}
-	if log, err := streams.OpenSeen(filepath.Join(data, "seen", "cal")); err != nil || log.Cursor() != "c-2" {
+	if log, err := streams.OpenLog(filepath.Join(data, "seen", "cal")); err != nil || log.Cursor() != "c-2" {
 		t.Errorf("the state saved last wasn't kept: it reads from %q, %v", log.Cursor(), err)
 	}
 }

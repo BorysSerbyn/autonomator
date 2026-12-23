@@ -29,7 +29,7 @@ the app's node: appnode.go
 status tree: status.go
 streams: stream.go
 streams' readings: streamread.go
-what a stream remembers: streammemory.go
+a stream's state and log: streamnode.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
 program dependencies: programdependencies.go

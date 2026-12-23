@@ -82,28 +82,28 @@ func TestParseLine(t *testing.T) {
 
 func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	dir, now := t.TempDir(), time.Now()
-	seen, err := streams.OpenSeen(dir)
+	log, err := streams.OpenLog(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fresh, err := seen.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, now); err != nil || len(fresh) != 2 {
+	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, now); err != nil || len(fresh) != 2 {
 		t.Fatalf("fresh %+v %v", fresh, err)
 	}
-	if seen, err = streams.OpenSeen(dir); err != nil {
+	if log, err = streams.OpenLog(dir); err != nil {
 		t.Fatal(err)
 	}
-	if fresh, _ := seen.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, now); len(fresh) != 1 || fresh[0].ID != "3" {
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, now); len(fresh) != 1 || fresh[0].ID != "3" {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
 	later := now.Add(streams.SeenFor + time.Hour)
-	stale, err := seen.Stale(later)
+	stale, err := log.Stale(later)
 	if err != nil || len(stale) != 2 {
 		t.Fatalf("a week on, all but the newest are stale: %v %v", stale, err)
 	}
-	if fresh, _ := seen.New([]occurrence.Observed{{ID: "1"}}, later); len(fresh) != 1 {
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "1"}}, later); len(fresh) != 1 {
 		t.Fatalf("an ID seen over a week ago is new again: %+v", fresh)
 	}
-	if err := seen.Drop(stale...); err != nil {
+	if err := log.Drop(stale...); err != nil {
 		t.Fatal(err)
 	}
 	if files, _ := os.ReadDir(dir); len(files) != 2 {
@@ -116,23 +116,23 @@ func TestAStreamIsReadFromWhereItWasHoweverLongItsBeenQuiet(t *testing.T) {
 	month := now.AddDate(0, 1, 0)
 	reads := func(cursor string, lastEventAt *time.Time, files int) {
 		t.Helper()
-		seen, err := streams.OpenSeen(dir)
+		log, err := streams.OpenLog(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
-		stale, err := seen.Stale(month)
-		if err := errors.Join(err, seen.Drop(stale...)); err != nil {
+		stale, err := log.Stale(month)
+		if err := errors.Join(err, log.Drop(stale...)); err != nil {
 			t.Fatal(err)
 		}
 		kept, _ := os.ReadDir(dir)
-		last := seen.LastEventAt()
-		if seen.Cursor() != cursor || (last == nil) != (lastEventAt == nil) || last != nil && !last.Equal(*lastEventAt) || len(kept) != files {
-			t.Fatalf("reads from %q, last event %v, %d files; want %q, %v, %d", seen.Cursor(), last, len(kept), cursor, lastEventAt, files)
+		last := log.LastEventAt()
+		if log.Cursor() != cursor || (last == nil) != (lastEventAt == nil) || last != nil && !last.Equal(*lastEventAt) || len(kept) != files {
+			t.Fatalf("reads from %q, last event %v, %d files; want %q, %v, %d", log.Cursor(), last, len(kept), cursor, lastEventAt, files)
 		}
 	}
 	read := func(at time.Time, cursor string, ids ...string) {
 		t.Helper()
-		seen, err := streams.OpenSeen(dir)
+		log, err := streams.OpenLog(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,7 +140,7 @@ func TestAStreamIsReadFromWhereItWasHoweverLongItsBeenQuiet(t *testing.T) {
 		for _, id := range ids {
 			r.Events = append(r.Events, occurrence.Observed{ID: id})
 		}
-		if _, err := r.To(&streams.StreamState{}, seen); err != nil {
+		if _, err := r.To(&streams.StreamState{}, log); err != nil {
 			t.Fatal(err)
 		}
 	}

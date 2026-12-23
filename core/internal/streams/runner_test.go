@@ -23,7 +23,7 @@ type heard struct {
 	logged []string
 	held   sync.Mutex
 	states map[string]streams.StreamState
-	seen   map[string]streams.Seen
+	logs   map[string]streams.Log
 	dir    string
 }
 
@@ -48,11 +48,11 @@ func (h *heard) cursor(name string) string {
 	return h.log(name).Cursor()
 }
 
-func (h *heard) log(name string) streams.Seen {
-	if _, ok := h.seen[name]; !ok {
-		h.seen[name], _ = streams.OpenSeen(filepath.Join(h.dir, name))
+func (h *heard) log(name string) streams.Log {
+	if _, ok := h.logs[name]; !ok {
+		h.logs[name], _ = streams.OpenLog(filepath.Join(h.dir, name))
 	}
-	return h.seen[name]
+	return h.logs[name]
 }
 
 func (h *heard) Events() []string { h.mu.Lock(); defer h.mu.Unlock(); return slices.Clone(h.events) }
@@ -64,7 +64,7 @@ func (h *heard) Logged() string {
 
 func testRunner(t *testing.T) (*streams.Runner, *heard) {
 	t.Helper()
-	h := &heard{states: map[string]streams.StreamState{}, seen: map[string]streams.Seen{}, dir: t.TempDir()}
+	h := &heard{states: map[string]streams.StreamState{}, logs: map[string]streams.Log{}, dir: t.TempDir()}
 	r := &streams.Runner{State: h.state, Cursor: h.cursor, Change: h.change, Awake: func() bool { return true },
 		Slept: func(time.Time) bool { return false }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
 		Log: func(format string, args ...any) {

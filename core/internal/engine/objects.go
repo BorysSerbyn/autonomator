@@ -26,6 +26,8 @@ type saver interface {
 	restore(s atomicfile.States, key string) error
 }
 
+type leavesByItself interface{ leavesByItself() }
+
 type edge struct {
 	to  Dependency
 	off bool
@@ -63,8 +65,8 @@ func (g *graph) forgetUnreached(reached map[string]bool) {
 	var gone []string
 	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
 		_, saves := n.(saver)
-		_, reads := n.(readStream)
-		drops := !saves && !reads && !reached[key] && !g.installed[key]
+		_, leaves := n.(leavesByItself)
+		drops := !saves && !leaves && !reached[key] && !g.installed[key]
 		if drops {
 			gone = append(gone, key)
 		}

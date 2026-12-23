@@ -18,17 +18,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-const (
-	formerRead      = "read"
-	formerLastEvent = "the last event from before this log"
-)
+const formerRead = "read"
 
 type formerStreamRead struct {
-	Seen        map[string]time.Time `json:"seen"`
-	Cursor      string               `json:"cursor"`
-	LastEventAt *time.Time           `json:"lastEventAt"`
-	Error       string               `json:"error"`
-	ErrorSays   said.Text            `json:"errorSays"`
+	Seen      map[string]time.Time `json:"seen"`
+	Cursor    string               `json:"cursor"`
+	Error     string               `json:"error"`
+	ErrorSays said.Text            `json:"errorSays"`
 }
 
 func streamsRememberInTheirLogs(a *App, _ secrets.Store) error {
@@ -45,11 +41,8 @@ func streamsRememberInTheirLogs(a *App, _ secrets.Store) error {
 		for _, key := range held {
 			entry, err := l.readIntoLog(key, states[key])
 			if err != nil {
-				what := fmt.Sprintf("where the stream %s had read to couldn't be moved to its log, so it starts afresh: %v", strings.TrimPrefix(key, streamKey), err)
-				if err := l.setAside(path, true, what); err != nil {
-					left = append(left, leftAsIs(err))
-					continue
-				}
+				left = append(left, leftAsIs(fmt.Errorf("where the stream %s had read to couldn't be moved to its log: %w", strings.TrimPrefix(key, streamKey), err)))
+				continue
 			}
 			if states[key] = entry; entry == nil {
 				delete(states, key)
@@ -86,44 +79,45 @@ func (l Layout) saveStreams(path string, states atomicfile.States) error {
 	return os.Remove(path)
 }
 
-func (l Layout) readIntoLog(key string, raw json.RawMessage) (rest json.RawMessage, err error) {
+func (l Layout) readIntoLog(key string, raw json.RawMessage) (json.RawMessage, error) {
 	var entry atomicfile.States
 	var read formerStreamRead
-	err = errors.Join(json.Unmarshal(raw, &entry), json.Unmarshal(entry[formerRead], &read))
 	name := strings.TrimPrefix(key, streamKey)
+	if err := json.Unmarshal(raw, &entry); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(entry[formerRead], &read); err != nil {
+		logf("%s: only some of what it had read could be understood: %v", name, err)
+	}
 	_, own := builtIn(name)
 	thing := l.isAThing(key)
-	if err == nil && (own || thing) {
-		err = read.into(l.Seen(name))
+	if own || thing {
+		if err := read.into(l.StreamLog(name)); err != nil {
+			return nil, err
+		}
 	}
 	delete(entry, formerRead)
 	if failing := cmp.Or(read.Error, read.ErrorSays.String()); thing && failing != "" {
 		entry["failing"], _ = json.Marshal(failing)
 	}
-	if len(entry) > 0 {
-		rest, _ = json.Marshal(entry)
+	if len(entry) == 0 {
+		return nil, nil
 	}
-	return rest, err
+	return json.Marshal(entry)
 }
 
 func (r formerStreamRead) into(dir string) error {
-	log, err := streams.OpenSeen(dir)
+	log, err := streams.OpenLog(dir)
 	if err != nil {
 		logf("%s can't all be read: %v", dir, err)
 	}
 	now := time.Now()
 	var errs []error
-	file := func(id string, at time.Time) {
-		_, err := log.New([]occurrence.Observed{{ID: id}}, at)
-		errs = append(errs, err)
-	}
 	for _, id := range slices.SortedFunc(maps.Keys(r.Seen), func(x, y string) int { return r.Seen[x].Compare(r.Seen[y]) }) {
 		if now.Sub(r.Seen[id]) <= streams.SeenFor {
-			file(id, r.Seen[id])
+			_, err := log.New([]occurrence.Observed{{ID: id}}, r.Seen[id])
+			errs = append(errs, err)
 		}
-	}
-	if last := log.LastEventAt(); r.LastEventAt != nil && (last == nil || last.Before(*r.LastEventAt)) {
-		file(formerLastEvent, *r.LastEventAt)
 	}
 	if log.Cursor() == "" {
 		errs = append(errs, log.MoveTo(r.Cursor, now))
