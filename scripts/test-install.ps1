@@ -36,6 +36,7 @@ function Run-Installer([string[]]$installArgs) {
 }
 
 $path = $env:Path
+$daemon = $null
 try {
     Copy-Item -LiteralPath $artifact -Destination $sandbox
     $zip = Join-Path $sandbox (Split-Path -Leaf $artifact)
@@ -48,7 +49,11 @@ try {
     $app = Join-Path $env:LOCALAPPDATA "Programs\$folder"
     $cli = Join-Path $app "bin\$command.exe"
     if (-not (Test-Path -LiteralPath $cli)) { Fail "no CLI at $cli" }
-    if ((& $cli settings get llm.backend --json | Out-String) -notmatch '"isDefault":\s*true') { Fail "--yes chose a backend: $($r.out)" }
+    $daemon = Start-Process -FilePath $cli -ArgumentList 'daemon' -PassThru -WindowStyle Hidden
+    for ($i = 0; $i -lt 50 -and -not (Daemon-Up); $i++) { Start-Sleep -Milliseconds 200 }
+    if (-not (Daemon-Up)) { Fail "the installed daemon doesn't answer" }
+    $backend = & $cli settings get llm.backend --json | Out-String
+    if ($backend -notmatch '"isDefault":\s*true') { Fail "--yes chose a backend: $backend" }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-start.exe'))) { Fail 'no autonomator-start beside the CLI (it starts the daemon at login)' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-tray.exe'))) { Fail 'no tray beside the CLI' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-windows.exe'))) { Fail 'no windows app beside the CLI' }
@@ -70,9 +75,6 @@ try {
     Write-Output '--- install over a running copy (an update)'
     $oldNames = 'automator-start.exe', 'automator-tray.exe', 'automator-windows.exe'
     foreach ($old in $oldNames) { Copy-Item -LiteralPath $cli -Destination (Join-Path $app "bin\$old") }
-    $running = Start-Process -FilePath $cli -ArgumentList 'daemon' -PassThru -WindowStyle Hidden
-    for ($i = 0; $i -lt 50 -and -not (Daemon-Up); $i++) { Start-Sleep -Milliseconds 200 }
-    if ($running.HasExited) { Fail "a daemon to update over didn't keep running (exit $($running.ExitCode))" }
     & $cli settings set history.retention-days 30 | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail 'settings set failed with the daemon running' }
     $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
@@ -81,8 +83,8 @@ try {
     foreach ($old in $oldNames) { if (Test-Path -LiteralPath (Join-Path $app "bin\$old")) { Fail "the update left $old" } }
     & $cli version | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail 'the CLI put in place over a running one doesn''t run' }
-    Stop-Process -Id $running.Id -Force
-    $running.WaitForExit()
+    Stop-Process -Id $daemon.Id -Force
+    $daemon.WaitForExit()
     $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
     if (-not $r.ok) { Fail "installing again failed: $($r.out)" }
     if (Get-ChildItem -LiteralPath (Join-Path $app 'bin') -Filter '*.old-*') { Fail 'what was put aside wasn''t cleared once it stopped' }
@@ -99,6 +101,7 @@ try {
     if (Test-Path -LiteralPath $paths.data) { Fail "--purge left $($paths.data)" }
     Write-Output 'test-install: OK'
 } finally {
+    if ($daemon) { Stop-Process -Id $daemon.Id -Force -ErrorAction SilentlyContinue; $daemon.WaitForExit() }
     $env:Path = $path
     Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
 }
