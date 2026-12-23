@@ -13,7 +13,7 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - **A `graph` detail.** `status --detail graph` is `all` with the drawing added by the edge as the status is printed, so the daemon and the reactors don't change, and `line`, `problems` and `all` print as they did, with no layout run.
   - Each node's `drawn`: its kind's icon and title, its place, a label and a summary for the overlay, and each edge down from it with its route.
   - The status's `graph`: the drawing's size, the icon size and a legend of the groups present (see the legend, below).
-- **Groups can be hidden.** `--hide <group>` and `--show <group>` pick the groups drawn, changes to the edge's default, which hides Internal and Kindless (the app's own machinery, most of the first ring). A hidden node isn't laid out; what it leads to hangs from what leads to it. Hiding changes no node's health or problems, the head's included. The legend lists every group present, hidden ones included, each with its word for the flags and whether it's shown.
+- **Groups can be hidden.** `--hide <group>` and `--show <group>` pick the groups drawn, changes to the edge's default, which hides Internal (what the app has without what I installed, most of the first ring). A hidden node isn't laid out; what it leads to hangs from what leads to it. Hiding changes no node's health or problems, the head's included. The legend lists every group present, hidden ones included, each with its word for the flags and whether it's shown.
 - **One table in the edge** gives each kind its title and icon, as `shownWords` does for routines and hooks (an automation is drawn as its section: a routine or a hook).
 - **The layout is layered**, computed once in the edge by `github.com/nulab/autog` (MIT, pure Go, no dependencies beyond its tests'). Its layers are drawn as rings: the head at the centre, each layer a ring around it. Positions are points at zoom 1, from 0,0, which each frontend scales for zoom and pan.
 - `make contracts` regenerates the contract, and from it the Go types and the Swift clients.
@@ -37,18 +37,18 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - The legend, pointing, clicking and the health dots work as for the app's own: a remote's routine hides with Automation, and opens on its remote.
 - The frontends draw it as given; the windows app's test drawing has a remote in it.
 
-## The legend: five groups (decided)
-- **Five entries, in this order**, each one word for `--hide` and `--show`: Automation (routines, hooks, an automation of neither; a bolt), Internal (the app's components, its built-in streams, its tools; a gear; hidden by default), External (plugins, permissions, sign-ins, apps, installed streams; a plug), Remote (a server) and Kindless (a circle; hidden by default). Titles name the group alone.
-- **Nodes keep their kind's icon and title**: a routine is still a clock, a sign-in a key; each kind names its group in the edge's table of kinds, and each drawn node carries its group's word, which the desktop apps light by when I point at an entry.
+## The legend: four groups (decided)
+- **Four entries, in this order**, each one word for `--hide` and `--show`: Automation (routines, hooks, an automation of neither; a bolt), Internal (a gear; hidden by default), External (a plug) and Remote (a server). Titles name the group alone. Automation and Remote are the two parts of what I installed that hide and show on their own.
+- **Internal is what the app still reaches without passing through anything a file of mine defines**: its control loop elements, its reporters, its built-in streams, its tools, and its own things such as the backend. Everything else is External: what I installed, and what only my things rely on, such as an automation's plugin with its sign-in and permissions.
+- **Nodes keep their kind's icon and title**: a routine is still a clock, a sign-in a key; a sensor, a controller and an actuator are each a control loop element, a reporter is a reporter, and a node with no kind is titled Internal. Each drawn node carries its group's word, which the desktop apps light by when I point at an entry.
 - **The head has no entry**, and is never hidden.
-- **A built-in stream is Internal, an installed one External**: the status's nodes say `userDefined`, true for one a file of mine defines, and the edge moves an Internal kind's user-defined node to External.
 - **The old words are refused**, as any word that names no group; the relay, whose page keeps them in its address, asks again without them and sends the page to itself with only the words the legend has.
 - See "the core draws the graph view" in [[Spec/Technical Decisions|Technical Decisions]].
 
 ## The relay (decided)
 - **Asked of each core over serve**: `status` is served read-only, and the relay asks it for `detail: graph` with the page's `hide` and `show`, always `--local` (the core's own tree); the core's edge lays it out, the relay draws it. No new protocol: an older core refuses it, and the page says so.
 - **A page per core**, `/cores/<name>/graph`, opened by a graph button beside the core's name; asked again on each live swap, so it follows the core.
-- **Made for a phone**: the drawing fills the screen, pinch, drag, double tap and + − move it; a tap picks the nearest node and shows a card (Open when the relay has a page for it); the legend is a row of chips along the bottom that hides and shows groups through the page's address. Icons are an SVG sprite named as the core names them, a name it has no picture for drawn as a circle, as a kindless node is.
+- **Made for a phone**: the drawing fills the screen, pinch, drag, double tap and + − move it; a tap picks the nearest node and shows a card (Open when the relay has a page for it); the legend is a row of chips along the bottom that hides and shows groups through the page's address. Icons are an SVG sprite named as the core names them, a name it has no picture for drawn as a circle, as a node with no kind is.
 - On `main` directly, as a simple change; see "the core draws the graph view" in [[Spec/Technical Decisions|Technical Decisions]].
 
 ## Phases
