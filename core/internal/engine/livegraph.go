@@ -21,7 +21,6 @@ type graph struct {
 	components []statustree.Node
 	sensed     atomic.Bool
 	things     atomicfile.States
-	saved      atomicfile.States
 	refused    map[string]error
 	unreadable map[string][]string
 	loop       *loop
@@ -36,7 +35,7 @@ type loop struct {
 }
 
 func newGraph() *graph {
-	g := &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}, saved: atomicfile.States{}, things: atomicfile.States{}}
+	g := &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}, things: atomicfile.States{}}
 	g.loop = &loop{g: g}
 	return g
 }

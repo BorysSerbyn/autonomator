@@ -174,11 +174,8 @@ func (c *takenIn) apply(g *graph) (effect, error) { return g.takeIn(*c) }
 func (g *graph) takeIn(c takenIn) (effect, error) {
 	was := g.shapes()
 	did, errs := g.takeDefinitionsIn(c)
-	names := g.holdPresent()
+	g.holdPresent()
 	did = append(did, movedBetween(was, g.shapes())...)
-	if k := g.keychain(); k.claimed(names) {
-		did = append(did, k)
-	}
 	if len(did) == 0 {
 		return effect{}, errs
 	}
@@ -243,7 +240,7 @@ func (g *graph) takeNameIn(name string, c takenIn) (did []statustree.Node, err e
 	return did, err
 }
 
-func (g *graph) holdPresent() (names []string) {
+func (g *graph) holdPresent() {
 	g.mu.Lock()
 	g.installing = map[string]bool{}
 	g.mu.Unlock()
@@ -257,9 +254,6 @@ func (g *graph) holdPresent() (names []string) {
 		}
 		g.hold(n)
 		needed = append(needed, n.needs()...)
-		if o, ok := n.(UserDefined); ok {
-			names = append(names, o.Name())
-		}
 	}
 	g.nodes(needed)
 	g.mu.Lock()
@@ -267,7 +261,6 @@ func (g *graph) holdPresent() (names []string) {
 	g.mu.Unlock()
 	g.defineAll()
 	g.forgetUnreached(g.reached())
-	return names
 }
 
 type shape struct {

@@ -156,13 +156,11 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	if got := held(); len(got) != 0 {
 		t.Fatalf("taking in what was there already named %q", got)
 	}
-	forgotten := []string{"autonomator/p/token"}
-	g.keychain().forgetting.Store(&forgotten)
 	src := "Go.\n"
 	writeFile(t, promptPath(a.Layout, "p", src), src)
 	added := held()
 	p := "automation:p"
-	if !slices.Contains(added, p) || !slices.Contains(added, g.keychain().Key()) || slices.Contains(added, g.top().Key()) {
+	if !slices.Contains(added, p) || slices.Contains(added, g.top().Key()) {
 		t.Fatalf("adding p named %q", added)
 	}
 	if err := os.Remove(promptPath(a.Layout, "p", src)); err != nil {

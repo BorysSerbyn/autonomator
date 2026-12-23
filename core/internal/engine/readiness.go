@@ -162,6 +162,9 @@ func (n *automation) take(x Installation, why *unloaded) bool {
 	def, _ := x.(*automationDefinition)
 	if def != nil {
 		def = n.settled(def)
+		if onPings(def.On) {
+			n.heardPings.Store(true)
+		}
 	}
 	return takeInto(&n.Installed, &n.definition, def, why)
 }
@@ -229,6 +232,7 @@ type automation struct {
 	caughtUp   atomic.Pointer[runstatus.CaughtUp]
 	marks      atomic.Pointer[clock.Marks]
 	ping       atomic.Pointer[pingKept]
+	heardPings atomic.Bool
 	waiting    waitingNotices
 }
 
@@ -359,19 +363,20 @@ func (n *automation) runs() runstatus.Ran {
 
 type savedAutomation struct {
 	savedInstallation
-	Paused   *pause            `json:"paused,omitempty"`
-	Settings map[string]string `json:"settings,omitempty"`
-	Memories memory.List       `json:"memories,omitempty"`
-	Clock    *clock.Marks      `json:"clock,omitempty"`
-	Waiting  []string          `json:"waiting,omitempty"`
+	Paused     *pause            `json:"paused,omitempty"`
+	Settings   map[string]string `json:"settings,omitempty"`
+	Memories   memory.List       `json:"memories,omitempty"`
+	Clock      *clock.Marks      `json:"clock,omitempty"`
+	Waiting    []string          `json:"waiting,omitempty"`
+	HeardPings bool              `json:"heardPings,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids()}
+	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load()}
 	if m := n.marked(); m != (clock.Marks{}) {
 		v.Clock = &m
 	}
-	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Clock == nil && len(v.Waiting) == 0 {
+	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Clock == nil && len(v.Waiting) == 0 && !v.HeardPings {
 		return nil
 	}
 	return v
@@ -385,6 +390,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.memories.Store(&v.Memories)
 	n.marks.Store(v.Clock)
 	n.waiting.held.Store(&v.Waiting)
+	n.heardPings.Store(v.HeardPings)
 	return err
 }
 

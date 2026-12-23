@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -61,7 +63,7 @@ func (r *pingRead) apply(g *graph) (effect, error) {
 	if was := r.node.ping.Swap(&r.read); was != nil && reflect.DeepEqual(*was, r.read) {
 		return effect{}, nil
 	}
-	return changed(r.node, g.keychain()), nil
+	return changed(r.node, g.pingAddresses()), nil
 }
 
 func (n *automation) onPings() bool {
@@ -69,14 +71,49 @@ func (n *automation) onPings() bool {
 	return def != nil && onPings(def.On)
 }
 
-func pingsToKeep(g *graph) []keptSecret {
-	var out []keptSecret
+func (n *automation) ownSecrets() []string {
+	if n.heardPings.Load() {
+		return []string{pingKey(n.name)}
+	}
+	return nil
+}
+
+type pingAddresses struct {
+	kindless
+	maker *Actuator
+}
+
+func (g *graph) pingAddresses() *pingAddresses {
+	n, _ := known(g, &pingAddresses{})
+	return n
+}
+
+func (*pingAddresses) Name() string                { return "ping addresses" }
+func (n *pingAddresses) Key() string               { return n.Name() }
+func (*pingAddresses) Verdict() statustree.Verdict { return statustree.Verdict{} }
+func (n *pingAddresses) Below() []statustree.Node  { return brought(n.maker) }
+func (n *pingAddresses) components() []hookOwner   { return []hookOwner{n.maker} }
+
+const pingIDRetry = 5 * time.Minute
+
+func (n *pingAddresses) bring(g *graph) {
+	n.maker = g.actuator("make the ping addresses", changeTo(n), said.Text{}, func(_ context.Context, d dispatch.Due) error {
+		err := g.makePingIDs()
+		if err != nil {
+			d.Again(pingIDRetry)
+		}
+		return err
+	})
+}
+
+func (g *graph) makePingIDs() error {
+	var failed error
 	for _, n := range installed[*automation](g) {
 		if kept := n.ping.Load(); n.onPings() && kept != nil && kept.id == "" && kept.unkept == nil {
-			out = append(out, keptSecret{key: pingKey(n.name), made: pings.NewID})
+			failed = errors.Join(failed, g.app.Plugins.Secrets.Set(pingKey(n.name), pings.NewID()))
 		}
 	}
-	return out
+	return failed
 }
 
 func (n *automation) pingID() string {

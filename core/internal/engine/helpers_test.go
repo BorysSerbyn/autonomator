@@ -43,8 +43,8 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 		g.savedAtStop()
 		savingOneAtATime.Unlock()
 	}
-	if slices.Contains(changed, g.keychain().Key()) {
-		_ = g.keychain().keepInLine(g)
+	if slices.Contains(changed, g.pingAddresses().Key()) {
+		_ = g.makePingIDs()
 	}
 	return nil
 }

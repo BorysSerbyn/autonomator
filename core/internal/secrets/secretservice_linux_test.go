@@ -33,7 +33,7 @@ func fakeSecretTool(t *testing.T) (items map[string]string, locked map[string]bo
 			return nil, nil
 		case "clear":
 			k := args[2] + "/" + args[4]
-			if _, ok := items[k]; !ok {
+			if _, ok := items[k]; !ok || locked[args[4]] {
 				return nil, notFound
 			}
 			delete(items, k)
@@ -86,5 +86,11 @@ func TestSecretServiceLockedKeyring(t *testing.T) {
 	}
 	if _, err := s.Get("missing"); err != ErrNotFound {
 		t.Fatalf("a missing key while locked: %v", err)
+	}
+	if err := s.Delete("k"); err == nil || !strings.Contains(err.Error(), "locked") {
+		t.Fatalf("Delete from a locked keyring: %v", err)
+	}
+	if err := s.Delete("missing"); err != nil {
+		t.Fatalf("deleting a missing key while locked: %v", err)
 	}
 }

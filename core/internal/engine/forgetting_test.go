@@ -3,52 +3,62 @@
 package engine
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 )
 
 func TestAnAutomationIsForgottenTheSameWayHoweverItGoes(t *testing.T) {
-	for how, goes := range map[string]func(t *testing.T, a *App){
-		"deleted": func(t *testing.T, a *App) { ok(a.Delete(Hooks, "backup"))(t) },
-		"its file taken away long ago": func(t *testing.T, a *App) {
+	for how, goes := range map[string]func(t *testing.T, a *App, store *lockedSecrets){
+		"deleted": func(t *testing.T, a *App, store *lockedSecrets) {
+			store.locked = false
+			ok(a.Delete(Hooks, "backup"))(t)
+		},
+		"its file taken away long ago": func(t *testing.T, a *App, store *lockedSecrets) {
 			if err := os.RemoveAll(filepath.Dir(automations.Path(a.Layout.Automations(), "backup"))); err != nil {
 				t.Fatal(err)
 			}
 			told(t, a)
-			if !exists(a.Layout.StateOf("automation:backup")) {
-				t.Fatal("what's its own went with its file, which may come back")
+			restarted(a)
+			tried := func() error {
+				err := a.graph.deleteSecretsOfTheGone(context.Background(), dispatch.Due{})
+				if err := sensedNow(a, forgetTheGone); err != nil {
+					t.Fatal(err)
+				}
+				a.graph.savedAtStop()
+				return err
 			}
-			if err := a.change(&goneForgotten{a.graph.goneSince(time.Now().Add(time.Hour))}); err != nil {
+			if err := tried(); err != nil || !exists(a.Layout.StateOf("automation:backup")) {
+				t.Fatalf("what's its own went with its file, which may come back: %v", err)
+			}
+			longAgo := time.Now().AddDate(-1, 0, 0)
+			a.graph.automation("backup").fileGone.Store(&longAgo)
+			if err := tried(); err == nil || !exists(a.Layout.StateOf("automation:backup")) {
+				t.Fatalf("with the keychain locked, what names its secrets went: %v", err)
+			}
+			store.locked = false
+			if err := tried(); err != nil {
 				t.Fatal(err)
 			}
 		},
 	} {
 		t.Run(how, func(t *testing.T) {
 			a := testApp(t)
-			trustedProgram(t, a, "backup", "secrets: [{name: token}]\n", "true\n")
+			trustedProgram(t, a, "backup", "secrets: [{name: token}]\non: {stream: pings}\n", "true\n")
 			changeSetting(t, a, "automations.backup.timeout", "7m")
 			keys := []string{"program/backup/token", pingKey("backup")}
-			for _, key := range keys {
-				if err := a.Plugins.Secrets.Set(key, "x"); err != nil {
-					t.Fatal(err)
-				}
-			}
+			store := keepingSecrets(t, a, keys...)
 			a.graph.savedAtStop()
 
-			goes(t, a)
+			goes(t, a, store)
 			a.graph.savedAtStop()
-			if err := a.graph.keychain().keepInLine(a.graph); err != nil {
-				t.Fatal(err)
-			}
-			for _, key := range keys {
-				if _, stored, _ := secrets.Lookup(a.Plugins.Secrets, key); stored {
-					t.Errorf("%s is still in the keychain", key)
-				}
+			if left := stillStored(t, a, keys...); len(left) != 0 {
+				t.Errorf("still in the keychain: %q", left)
 			}
 			if exists(a.Layout.StateOf("automation:backup")) || a.graph.keptIn(Hooks, "backup") != nil {
 				t.Error("its state is kept")

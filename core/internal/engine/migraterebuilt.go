@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
@@ -16,51 +14,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-const (
-	formerClockKey     = "stream:the clock"
-	formerInstalledKey = "installed app"
-)
-
 func onlyWhatCantBeRebuilt(a *App, _ secrets.Store) error {
-	return a.convertSaved(func(g *graph) error {
-		g.dropUnread()
-		return errors.Join(g.moveOut(formerClockKey, g.listeningSince), g.moveOut(formerToldKey, g.stillRed))
-	})
-}
-
-func (a *App) convertSaved(convert func(*graph) error) error {
-	if a.graph == nil && !exists(a.Layout.State()) && !exists(a.Layout.in("scheduler-state.json")) {
-		return nil
+	if a.graph == nil && exists(a.Layout.in("scheduler-state.json")) {
+		return leftAsIs(fmt.Errorf("what the clock had ticked up to: %w", errLeftForDaemon))
 	}
-	g, err := a.state()
-	if err != nil {
-		return leftAsIs(fmt.Errorf("state.json: %w", err))
-	}
-	return errors.Join(leftAsIs(convert(g)), g.save())
-}
-
-func (g *graph) moveOut(key string, convert func(json.RawMessage) error) error {
-	g.mu.Lock()
-	raw, saved := g.saved[key]
-	g.mu.Unlock()
-	if !saved {
-		return nil
-	}
-	if err := convert(raw); err != nil {
-		return fmt.Errorf("state.json's entry for %s: %w", key, err)
-	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	delete(g.saved, key)
-	return nil
-}
-
-func (g *graph) dropUnread() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	maps.DeleteFunc(g.saved, func(key string, _ json.RawMessage) bool {
-		return key == formerInstalledKey || strings.HasPrefix(key, automationKey) && !g.app.Layout.isAThing(key)
-	})
+	return errors.Join(a.moveOutToTheGraph(formerClockKey, (*graph).listeningSince), a.moveOutToTheGraph(formerToldKey, (*graph).stillRed))
 }
 
 func (g *graph) listeningSince(raw json.RawMessage) error {

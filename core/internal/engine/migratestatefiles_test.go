@@ -58,7 +58,7 @@ func formerState(t *testing.T, a *App, config string, more map[string]string) {
 	if err := os.RemoveAll(a.Layout.in("state")); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, a.Layout.State(), string(must(json.Marshal(trusted))))
+	writeFile(t, a.Layout.formerState(), string(must(json.Marshal(trusted))))
 	writeFile(t, a.Layout.Config(), config)
 }
 
@@ -105,11 +105,8 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	if kept, _ := filepath.Glob(a.Layout.in("state.unreadable-*.json")); len(kept) != 1 || folderProblem(t, a, "automation:broken") == nil {
 		t.Errorf("the entry that couldn't be read: %v", kept)
 	}
-	states := ok(atomicfile.ReadStates(a.Layout.State()))(t)
-	for key := range states {
-		if slices.ContainsFunc(stores, func(s Store) bool { return strings.HasPrefix(key, s.key("")) }) {
-			t.Errorf("state.json still has %s", key)
-		}
+	if exists(a.Layout.formerState()) {
+		t.Error("state.json is still there")
 	}
 	if cfg := string(ok(os.ReadFile(a.Layout.Config()))(t)); strings.Contains(cfg, "enabled") || !strings.Contains(cfg, "# mine") || strings.Contains(cfg, "backup") {
 		t.Errorf("the config file: %s", cfg)
