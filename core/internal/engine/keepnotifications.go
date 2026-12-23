@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -22,30 +23,21 @@ const failureNotificationsSetting = "runs.failure-notifications"
 type notifyTool struct {
 	met
 	links
-	sent    atomic.Pointer[archive.Archive[sentNotice]]
+	sent    atomic.Pointer[archive.Archive[reporters.Notice]]
 	unfiled atomic.Pointer[string]
 }
 
-type sentNotice struct {
-	notifications.Notification
-	About    string `json:"about,omitempty"`
-	StillRed bool   `json:"stillRed,omitempty"`
-}
-
-func (n sentNotice) FiledAs(id string) sentNotice {
-	n.Notification = n.Notification.FiledAs(id)
-	return n
-}
-
-func bare(sent []sentNotice) []notifications.Notification {
-	out := make([]notifications.Notification, len(sent))
-	for i, n := range sent {
-		out[i] = n.Notification
+func announced(notices []reporters.Notice) []notifications.Notification {
+	out := []notifications.Notification{}
+	for _, n := range notices {
+		if n.Title != "" {
+			out = append(out, n.Notification)
+		}
 	}
 	return out
 }
 
-var sentKept = archive.Keep[sentNotice]{Within: streams.SeenFor, While: func(n sentNotice) bool { return n.Acknowledge || n.DeliveredAt == nil || n.StillRed }}
+var sentKept = archive.Keep[reporters.Notice]{Within: streams.SeenFor, While: func(n reporters.Notice) bool { return n.Acknowledge || n.DeliveredAt == nil || n.Red }}
 
 func (n *notifyTool) define(g *graph) {
 	if n.sent.Load() == nil {
@@ -58,7 +50,7 @@ func (n *notifyTool) define(g *graph) {
 	n.link([]edge{{to: g.permission(notificationsPermission)}})
 }
 
-func (n *notifyTool) notices() *archive.Archive[sentNotice] {
+func (n *notifyTool) notices() *archive.Archive[reporters.Notice] {
 	if sent := n.sent.Load(); sent != nil {
 		return sent
 	}
@@ -68,7 +60,7 @@ func (n *notifyTool) notices() *archive.Archive[sentNotice] {
 func (n *notifyTool) toldRed() []string {
 	var keys []string
 	for _, s := range n.notices().Kept() {
-		if s.StillRed {
+		if s.Red {
 			keys = append(keys, s.About)
 		}
 	}
@@ -78,8 +70,8 @@ func (n *notifyTool) toldRed() []string {
 func (n *notifyTool) notRedAnymore(keys ...string) error {
 	var errs []error
 	for _, s := range n.notices().Kept() {
-		if s.StillRed && slices.Contains(keys, s.About) {
-			s.StillRed = false
+		if s.Red && slices.Contains(keys, s.About) {
+			s.Red = false
 			errs = append(errs, n.notices().Change(s))
 		}
 	}
@@ -135,11 +127,11 @@ func (g *graph) waiting() map[string]bool {
 	return out
 }
 
-func (g *graph) standing(ns ...sentNotice) *notifications.File {
+func (g *graph) standing(ns []notifications.Notification) *notifications.File {
 	waiting := g.waiting()
 	f := &notifications.File{Notifications: make([]notifications.Standing, len(ns))}
 	for i, n := range ns {
-		f.Notifications[i] = notifications.Standing{Notification: n.Notification, Waiting: waiting[n.ID]}
+		f.Notifications[i] = notifications.Standing{Notification: n, Waiting: waiting[n.ID]}
 	}
 	return f
 }
@@ -159,12 +151,12 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 		return nil, fmt.Errorf("no remote %q", q.Remote)
 	case q.ID != "":
 		n, err := sent.Get(q.ID)
-		return g.standing(n), err
+		return g.standing([]notifications.Notification{n.Notification}), err
 	case q.All:
 		all, err := sent.From(time.Time{})
-		return g.standing(all...), err
+		return g.standing(announced(all)), err
 	}
-	return g.standing(sent.Kept()...), nil
+	return g.standing(announced(sent.Kept())), nil
 }
 
 func (a *App) notesOf(remote string, all bool) (*notifications.File, error) {
@@ -184,30 +176,27 @@ func (a *App) notification(id string) (notifications.Standing, error) {
 func (n Notification) apply(g *graph) (effect, error) { return n.notified().apply(g) }
 
 func (n Notification) notified() *notified {
-	return &notified{Notification: notifications.New(n.Notification, time.Now()), About: n.About, Red: n.Red}
+	n.Notification = notifications.New(n.Notification, time.Now())
+	return &notified{n.Notice}
 }
 
-type notified struct {
-	Notification notifications.Notification
-	About        string
-	Red          bool
-}
+type notified struct{ reporters.Notice }
 
 func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
-	if !c.Notification.Acknowledge {
+	if !c.Acknowledge {
 		return nil, nil
 	}
 	for _, asker := range allKept[keepsWaitingNotices](g) {
-		if asker.Name() == c.Notification.Hook {
+		if asker.Name() == c.Hook {
 			return asker, nil
 		}
 	}
-	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Notification.Hook)
+	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Hook)
 }
 
 func (c *notified) apply(g *graph) (effect, error) {
 	tool := g.notifyTool()
-	if err := notifications.Admits(bare(tool.notices().Kept()), c.Notification); err != nil {
+	if err := notifications.Admits(announced(tool.notices().Kept()), c.Notification); err != nil {
 		return effect{}, err
 	}
 	asker, err := c.asker(g)
@@ -219,7 +208,7 @@ func (c *notified) apply(g *graph) (effect, error) {
 			return effect{}, err
 		}
 	}
-	filed, err := tool.notices().Append(sentNotice{c.Notification, c.About, c.Red})
+	filed, err := tool.notices().Append(c.Notice)
 	c.Notification = filed.Notification
 	if c.About != "" && !c.Red {
 		err = errors.Join(err, tool.notRedAnymore(c.About))
@@ -306,7 +295,7 @@ func (c *delivered) apply(g *graph) (effect, error) {
 func (g *graph) agedNotices(retention time.Duration, now time.Time) ([]string, error) {
 	stands := g.waiting()
 	for _, n := range g.notifyTool().notices().Kept() {
-		if n.StillRed && g.has(n.About) {
+		if n.Red && g.has(n.About) {
 			stands[n.ID] = true
 		}
 	}

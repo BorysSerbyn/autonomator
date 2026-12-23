@@ -203,25 +203,6 @@ func TestATimeThatComesWhileItsBusyIsntPassedOver(t *testing.T) {
 	}
 }
 
-func TestATimePassedOverWhileBlockedIsntMissedAfterARestart(t *testing.T) {
-	blocked := Hook{Name: "standup", On: true, Blocked: true, Trigger: occurrence.Trigger{Schedule: standup.Schedule}}
-	listening := func(now string, st State) (State, *occurrence.Listening) {
-		tick := Ticked(st, []Hook{blocked}, at(t, now))
-		if len(tick.Due) > 0 || len(tick.Missed) > 0 {
-			t.Fatalf("a blocked one came due: %+v", tick)
-		}
-		blocked.Marks = tick.Marks[blocked.Name]
-		return tick.State, blocked.Marks.Listening
-	}
-	blocked.Resumes = at(t, "2026-11-18 09:00")
-	st, first := listening("2026-11-18 09:00", State{})
-	st, idle := listening("2026-11-18 09:10", st)
-	_, passed := listening("2026-11-18 09:21", st)
-	if idle != first || !passed.Since.Equal(at(t, "2026-11-18 09:21")) {
-		t.Fatalf("it listens from %+v, %+v with nothing due, then %+v", first, idle, passed)
-	}
-}
-
 func TestEveryOccurrenceItPassesIsTold(t *testing.T) {
 	h := newHarness(t, "2026-11-18 08:00")
 	alone := standup

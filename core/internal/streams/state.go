@@ -10,20 +10,17 @@ import (
 )
 
 type StreamState struct {
+	AcrossRestarts
+	LastPollAt *time.Time
+	StartedAt  *time.Time
+	ErrorAt    *time.Time
+}
+
+type AcrossRestarts struct {
 	Cursor      string     `json:"cursor,omitempty"`
 	LastEventAt *time.Time `json:"lastEventAt,omitempty"`
 	Error       string     `json:"error,omitempty"`
 	ErrorSays   said.Text  `json:"errorSays,omitzero"`
-	LastPollAt  *time.Time `json:"-"`
-	StartedAt   *time.Time `json:"-"`
-	ErrorAt     *time.Time `json:"-"`
-}
-
-func (s StreamState) AcrossARestart() *StreamState {
-	if s.Cursor == "" && s.LastEventAt == nil && s.Failing().IsZero() {
-		return nil
-	}
-	return &s
 }
 
 type Read struct {
@@ -55,18 +52,15 @@ func (r Read) To(s *StreamState, seen Seen) (fresh []occurrence.Observed, err er
 		s.Worked()
 	}
 	fresh, err = seen.New(r.Events, at)
-	if len(fresh) > 0 {
-		s.LastEventAt = &at
-		if !r.Polled {
-			s.Worked()
-		}
+	if len(fresh) > 0 && !r.Polled {
+		s.Worked()
 	}
 	return fresh, err
 }
 
 func (s *StreamState) Worked() { s.Error, s.ErrorSays, s.ErrorAt = "", said.Text{}, nil }
 
-func (s StreamState) Failing() said.Text {
+func (s AcrossRestarts) Failing() said.Text {
 	if s.Error != "" {
 		return said.T(s.Error)
 	}

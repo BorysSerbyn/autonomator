@@ -49,17 +49,15 @@ func (n *appStream) reading() streams.StreamState {
 }
 
 func (n *appStream) saved() any {
-	if cursor := n.reading().Cursor; cursor != "" {
-		return savedStream{Read: &streams.StreamState{Cursor: cursor}}
+	if v := (savedStream{Read: n.reading().AcrossRestarts}); !v.isEmpty() {
+		return v
 	}
 	return nil
 }
 
 func (n *appStream) restore(s atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](s, key)
-	if v.Read != nil {
-		n.read.Store(&streams.StreamState{Cursor: v.Read.Cursor})
-	}
+	n.read.Store(&streams.StreamState{AcrossRestarts: v.Read})
 	return err
 }
 
@@ -109,7 +107,11 @@ type streamReading struct {
 
 func (c *streamReading) apply(g *graph) (effect, error) {
 	var err error
-	was, is := g.changeStreamRead(c.Name, func(s *streams.StreamState) { c.fresh, err = c.Read.To(s, g.seenBy(c.Name)) })
+	was, is := g.changeStreamRead(c.Name, func(s *streams.StreamState) {
+		if c.fresh, err = c.Read.To(s, g.seenBy(c.Name)); len(c.fresh) > 0 && g.installedStream(c.Name) != nil {
+			s.LastEventAt = &c.Read.At
+		}
+	})
 	n := g.streamNode(c.Name)
 	if same(was, is) && len(c.fresh) == 0 {
 		return effect{}, err

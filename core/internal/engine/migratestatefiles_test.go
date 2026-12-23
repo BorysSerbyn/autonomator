@@ -96,7 +96,7 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	if s := ok(a.StreamView("cal"))(t); s.Enabled || !s.Trusted {
 		t.Errorf("the stream: enabled %v, trusted %v", s.Enabled, s.Trusted)
 	}
-	if e := savedOf(t, a, Hooks, "backup"); !strings.Contains(string(e["heard"]), "2026-12-01") || e["clock"] != nil {
+	if e := savedOf(t, a, Hooks, "backup"); !strings.Contains(string(e["clock"]), "2026-12-01") {
 		t.Errorf("what the clock knew of it: %s", e)
 	}
 	if exists(a.Layout.StateOf("automation:gone")) {

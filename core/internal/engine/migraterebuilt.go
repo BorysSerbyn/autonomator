@@ -5,26 +5,23 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const formerClockKey = "stream:the clock"
 
 func onlyWhatCantBeRebuilt(a *App, _ secrets.Store) error {
 	return a.convertSaved(func(g *graph) error {
-		err := errors.Join(g.moveOut(formerClockKey, g.listeningSince), g.moveOut(formerToldKey, g.stillRed))
-		g.dropSaved(func(key string, raw json.RawMessage) bool {
-			return strings.HasPrefix(key, streamKey) && key != formerClockKey && !hasCursor(raw)
-		})
-		return err
+		return errors.Join(g.moveOut(formerClockKey, g.listeningSince), g.moveOut(formerToldKey, g.stillRed), g.cursorsOnly())
 	})
 }
 
@@ -49,19 +46,33 @@ func (g *graph) moveOut(key string, convert func(json.RawMessage) error) error {
 	if err := convert(raw); err != nil {
 		return fmt.Errorf("state.json's entry for %s: %w", key, err)
 	}
-	g.dropSaved(func(k string, _ json.RawMessage) bool { return k == key })
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	delete(g.saved, key)
 	return nil
 }
 
-func (g *graph) dropSaved(unneeded func(key string, raw json.RawMessage) bool) {
+func (g *graph) cursorsOnly() error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	maps.DeleteFunc(g.saved, func(key string, raw json.RawMessage) bool { return !g.app.Layout.isAThing(key) && unneeded(key, raw) })
-}
-
-func hasCursor(raw json.RawMessage) bool {
-	v, err := atomicfile.Load[savedStream](atomicfile.States{"": raw}, "")
-	return err != nil || v.Read != nil && v.Read.Cursor != ""
+	var errs []error
+	for key := range g.saved {
+		if !strings.HasPrefix(key, streamKey) || key == formerClockKey || g.app.Layout.isAThing(key) {
+			continue
+		}
+		v, err := atomicfile.Load[savedStream](g.saved, key)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if v.Read = (streams.AcrossRestarts{Cursor: v.Read.Cursor}); v.isEmpty() {
+			delete(g.saved, key)
+			continue
+		}
+		g.saved[key], err = json.Marshal(v)
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 func (g *graph) listeningSince(raw json.RawMessage) error {
@@ -95,37 +106,14 @@ func (g *graph) stillRed(raw json.RawMessage) error {
 	if err := json.Unmarshal(raw, &former); err != nil {
 		return err
 	}
-	if len(former.Told) == 0 {
-		return nil
-	}
-	sent := g.notifyTool().notices()
-	all, err := sent.From(time.Time{})
-	if err != nil {
-		logf("looking for what I was told is red: %v", err)
-	}
+	tool := g.notifyTool()
+	known := tool.toldRed()
 	var errs []error
 	for _, key := range former.Told {
-		if slices.ContainsFunc(all, func(n sentNotice) bool { return n.StillRed && n.About == key }) {
-			continue
+		if !slices.Contains(known, key) {
+			_, err := tool.notices().Append(reporters.Notice{Notification: notifications.Notification{At: time.Now()}, About: key, Red: true})
+			errs = append(errs, err)
 		}
-		_, name, _ := strings.Cut(key, ":")
-		name = cmp.Or(name, key)
-		told := -1
-		for i, n := range all {
-			if n.Source == notifications.SourceSystem && n.About == "" && !strings.HasSuffix(n.Title, " recovered") && (n.Hook == name || strings.Contains(n.Title, name)) {
-				told = i
-			}
-		}
-		if told >= 0 {
-			all[told].About, all[told].StillRed = key, true
-			errs = append(errs, sent.Change(all[told]))
-			continue
-		}
-		now := time.Now()
-		n := notifications.New(notifications.Notification{Source: notifications.SourceSystem, Title: name + " is still red"}, now)
-		n.DeliveredAt = &now
-		_, err := sent.Append(sentNotice{n, key, true})
-		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
 }

@@ -35,7 +35,7 @@ func (n *clockStream) ticked() clock.State {
 
 const schedulerGrace = 2 * time.Minute
 
-func (n *clockStream) passedOver(name string, s occurrence.Schedule, now time.Time) (time.Time, bool) {
+func (n *clockStream) overdue(name string, s occurrence.Schedule, now time.Time) (time.Time, bool) {
 	ticked := n.ticked().Ticked
 	if ticked == nil || s == "" {
 		return time.Time{}, false

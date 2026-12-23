@@ -44,6 +44,7 @@ type Hook struct {
 	Keep     time.Duration
 	Parallel bool
 	Busy     bool
+	Skips    bool
 	Blocked  bool
 	Resumes  time.Time
 	Marks    Marks
@@ -60,23 +61,22 @@ func (h Hook) listens() bool {
 	return h.On && h.Trigger.Schedule != "" && h.Trigger.Schedule.Check() == nil
 }
 
-func (m *Marks) listening(h Hook, from time.Time) {
+func (m *Marks) listening(h Hook, last, now time.Time) {
+	from := last
+	if h.Blocked {
+		from = now
+	}
 	switch l := m.Listening; {
 	case !h.listens():
 		m.Listening = nil
-	case l == nil || l.Schedule != h.Trigger.Schedule:
+	case l == nil || l.Schedule != h.Trigger.Schedule || h.Blocked && h.cameDue(last, now):
 		m.Listening = &occurrence.Listening{Schedule: h.Trigger.Schedule, Since: from}
 	}
 }
 
-func (m Marks) passingOver(h Hook, last, now time.Time) Marks {
-	if m.Listening == nil {
-		return m
-	}
-	if _, due := h.Trigger.Schedule.Latest(h.Name, last, now); due {
-		m.Listening = &occurrence.Listening{Schedule: h.Trigger.Schedule, Since: now}
-	}
-	return m
+func (h Hook) cameDue(since, now time.Time) bool {
+	_, due := h.Trigger.Schedule.Latest(h.Name, since, now)
+	return due
 }
 
 func (h Hook) due(occ occurrence.Actual) dispatch.Due {
@@ -105,11 +105,7 @@ func Ticked(st State, hooks []Hook, now time.Time) Tick {
 	for _, h := range hooks {
 		last := h.handled(st)
 		m := h.Marks
-		m.listening(h, last)
-		if h.Blocked {
-			t.Marks[h.Name] = m.passingOver(h, last, now)
-			continue
-		}
+		m.listening(h, last, now)
 		if missed, ok := m.expected(h, st, now); ok {
 			t.Due = append(t.Due, missed)
 		}
@@ -117,17 +113,19 @@ func Ticked(st State, hooks []Hook, now time.Time) Tick {
 			t.Marks[h.Name] = m
 		}
 		switch {
-		case !h.listens():
+		case !h.listens(), h.Blocked:
 			continue
 		case h.Busy:
-			behind[h.Name] = last
+			if !h.Skips {
+				behind[h.Name] = last
+			}
 			continue
 		}
 		exp, ok := h.Trigger.Schedule.Latest(h.Name, last, now)
 		if !ok {
 			continue
 		}
-		if at := passedOver(h, last, exp.At()); len(at) > 0 {
+		if at := notRun(h, last, exp.At()); len(at) > 0 {
 			t.NotRun[h.Name] = at
 		}
 		occ := exp.Act(occurrence.OnEvent)
@@ -177,7 +175,7 @@ func (m *Marks) expected(h Hook, st State, now time.Time) (dispatch.Due, bool) {
 	return h.due(occurrence.Of(h.Name, occurrence.OnEvent, e.MissedEvent(h.Hears, opened, now))), true
 }
 
-func passedOver(h Hook, since, latest time.Time) []time.Time {
+func notRun(h Hook, since, latest time.Time) []time.Time {
 	if h.Keep == 0 {
 		return nil
 	}

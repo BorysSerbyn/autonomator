@@ -227,7 +227,7 @@ type automation struct {
 	hook       *Hook
 	gaps       gaps.Log
 	caughtUp   atomic.Pointer[runstatus.CaughtUp]
-	heard      atomic.Pointer[clock.Marks]
+	marks      atomic.Pointer[clock.Marks]
 	ping       atomic.Pointer[pingKept]
 	waiting    waitingNotices
 }
@@ -304,7 +304,7 @@ func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	if def == nil || busy(n.runs()) {
 		return time.Time{}, false
 	}
-	return n.g.clock().passedOver(n.name, def.Config.Schedule, now)
+	return n.g.clock().overdue(n.name, def.Config.Schedule, now)
 }
 
 func (n *automation) ownProblems() []problem.Problem { return n.problemsOf(n.shown()) }
@@ -362,16 +362,16 @@ type savedAutomation struct {
 	Paused   *pause            `json:"paused,omitempty"`
 	Settings map[string]string `json:"settings,omitempty"`
 	Memories memory.List       `json:"memories,omitempty"`
-	Heard    *clock.Marks      `json:"heard,omitempty"`
+	Clock    *clock.Marks      `json:"clock,omitempty"`
 	Waiting  []string          `json:"waiting,omitempty"`
 }
 
 func (n *automation) saved() any {
 	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids()}
 	if m := n.marked(); m != (clock.Marks{}) {
-		v.Heard = &m
+		v.Clock = &m
 	}
-	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Heard == nil && len(v.Waiting) == 0 {
+	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Clock == nil && len(v.Waiting) == 0 {
 		return nil
 	}
 	return v
@@ -383,7 +383,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.paused.Store(v.Paused)
 	n.settings.Store(&v.Settings)
 	n.memories.Store(&v.Memories)
-	n.heard.Store(v.Heard)
+	n.marks.Store(v.Clock)
 	n.waiting.held.Store(&v.Waiting)
 	return err
 }
@@ -579,7 +579,7 @@ func (g *graph) marks(h *Hook) clock.Marks {
 }
 
 func (n *automation) marked() clock.Marks {
-	if m := n.heard.Load(); m != nil {
+	if m := n.marks.Load(); m != nil {
 		return *m
 	}
 	return clock.Marks{}
@@ -596,7 +596,7 @@ func (n *automation) listenedUpTo(at time.Time) bool {
 
 func (n *automation) mark(m clock.Marks) (moved bool) {
 	moved = m != n.marked()
-	n.heard.Store(&m)
+	n.marks.Store(&m)
 	return moved
 }
 

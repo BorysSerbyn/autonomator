@@ -385,7 +385,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	addApp(t, a, "cal-app", "true\n", "true\n", true)
 	a.LoadInstallations()
 	s, app := keep(a.graph, newStream("cal")), a.graph.externalApp("cal-app")
-	s.read.Store(&streams.StreamState{Error: "the calendar went away"})
+	s.read.Store(&streams.StreamState{AcrossRestarts: streams.AcrossRestarts{Error: "the calendar went away"}})
 	app.running.Store(new(false))
 	judged := func() []string {
 		var out []string

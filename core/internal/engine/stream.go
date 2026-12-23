@@ -325,16 +325,18 @@ func (s *Stream) Combined(offered []any) []problem.Problem {
 
 type savedStream struct {
 	savedInstallation
-	Paused *pause               `json:"paused,omitempty"`
-	Read   *streams.StreamState `json:"read,omitempty"`
+	Paused *pause                 `json:"paused,omitempty"`
+	Read   streams.AcrossRestarts `json:"read,omitzero"`
 }
+
+func (v savedStream) isEmpty() bool { return same(v, savedStream{}) }
 
 func (s *Stream) saved() any {
 	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load()}
 	if st := s.read.Load(); st != nil {
-		v.Read = st.AcrossARestart()
+		v.Read = st.AcrossRestarts
 	}
-	if v.empty() && v.Paused == nil && v.Read == nil {
+	if v.isEmpty() {
 		return nil
 	}
 	return v
@@ -344,7 +346,7 @@ func (s *Stream) restore(states atomicfile.States, key string) error {
 	v, err := atomicfile.Load[savedStream](states, key)
 	s.keep(v.savedInstallation)
 	s.paused.Store(v.Paused)
-	s.read.Store(v.Read)
+	s.read.Store(&streams.StreamState{AcrossRestarts: v.Read})
 	return err
 }
 

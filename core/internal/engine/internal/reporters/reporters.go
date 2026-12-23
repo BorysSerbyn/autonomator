@@ -11,8 +11,13 @@ import (
 
 type Notice struct {
 	notifications.Notification
-	About string
-	Red   bool
+	About string `json:"about,omitempty"`
+	Red   bool   `json:"red,omitempty"`
+}
+
+func (n Notice) FiledAs(id string) Notice {
+	n.ID = id
+	return n
 }
 
 func Told(heard *runstatus.Snapshot, toldRed []string) []Notice {

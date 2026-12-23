@@ -9,15 +9,23 @@ import (
 )
 
 type clockTicked struct {
-	State clock.State
-	Marks map[string]clock.Marks
+	Hooks []clock.Hook
+	At    time.Time
+	tick  clock.Tick
 }
 
 func (c *clockTicked) apply(g *graph) (effect, error) {
-	did := bookkeeping(g.clock())
-	g.clock().state.Store(&c.State)
+	for i, h := range c.Hooks {
+		if x := g.automation(h.Name); x != nil {
+			c.Hooks[i].Marks = x.marked()
+		}
+	}
+	n := g.clock()
+	c.tick = clock.Ticked(n.ticked(), c.Hooks, c.At)
+	n.state.Store(&c.tick.State)
+	did := bookkeeping(n)
 	for _, x := range allKept[*automation](g) {
-		if x.mark(c.Marks[x.name]) {
+		if x.mark(c.tick.Marks[x.name]) {
 			did.nodes = append(did.nodes, x)
 		}
 	}
@@ -44,25 +52,23 @@ func (c *heardExpected) apply(g *graph) (effect, error) {
 }
 
 func (g *graph) tick(hooks []clock.Hook, now time.Time) clock.Tick {
-	named, was := g.hooksNamed(), g.clock().ticked()
-	for i, c := range hooks {
-		if h := named[c.Name]; h != nil {
-			hooks[i].Marks = g.marks(h)
-		}
-		if n := g.automation(c.Name); n != nil && was.Ticked == nil {
-			hooks[i].Resumes = n.resumes(c.Trigger.Schedule, now)
+	starting := g.clock().ticked().Ticked == nil
+	for i, h := range hooks {
+		hooks[i].Resumes = h.Trigger.FreshSince(now)
+		if n := g.automation(h.Name); n != nil && starting {
+			hooks[i].Resumes = n.resumes(h.Trigger.Schedule, now)
 		}
 	}
-	t := clock.Ticked(was, hooks, now)
-	if err := g.loop.apply(&clockTicked{State: t.State, Marks: t.Marks}); err != nil {
+	c := &clockTicked{Hooks: hooks, At: now}
+	if err := g.loop.apply(c); err != nil {
 		logf("the clock: %v", err)
 	}
-	for name, at := range t.NotRun {
+	for name, at := range c.tick.NotRun {
 		if err := g.loop.apply(&gapsCameDue{Name: name, At: at}); err != nil {
 			logf("%s: could not open the times it came due: %v", name, err)
 		}
 	}
-	return t
+	return c.tick
 }
 
 func (n *automation) resumes(schedule occurrence.Schedule, now time.Time) time.Time {

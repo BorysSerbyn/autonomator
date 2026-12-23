@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -104,6 +103,26 @@ func TestWhatITurnedOnAgainDoesntMissWhatCameWhileItWasPaused(t *testing.T) {
 	}
 }
 
+func TestWhatCameWhileItWasBlockedIsntMissedOnceItsUnblockedAcrossARestart(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"20 * * * *\"\nautonomator.staleness: 1m\nautonomator.servers: [cal]\n")
+	at := func(h, m int) time.Time { return time.Date(2026, 11, 18, h, m, 0, 0, time.Local) }
+	tick := ticksOf(t, a)
+	tick(at(9, 0))
+	tick(at(9, 21))
+	writeFile(t, a.Layout.Config(), "mcpServers:\n  cal:\n    command: /bin/true\n")
+	a = a.reloaded(t)
+	if err := a.TrustNow("sheet"); err != nil {
+		t.Fatal(err)
+	}
+	tick = ticksOf(t, a)
+	tick(at(9, 40))
+	tick(at(10, 40))
+	if got, want := timesOf(t, a, "sheet"), []string{"10:20 missed"}; !slices.Equal(got, want) {
+		t.Fatalf("runs %q, want %q", got, want)
+	}
+}
+
 func TestWhatIWasToldIsRedIsKeptByItsNotification(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")
@@ -178,26 +197,14 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 	for _, name := range []string{"backup", "sheet"} {
 		trustedProgram(t, a, name, "schedule: \"0 2 * * *\"\n", "true\n")
 	}
-	ticked, told := time.Now().Add(-6*time.Hour).Truncate(time.Second), time.Now().Add(-2*time.Hour).Truncate(time.Second)
+	ticked := time.Now().Add(-6 * time.Hour).Truncate(time.Second)
 	due := ticked.Add(-time.Hour)
 	recordRan(t, a, "sheet", runstatus.Run{Origin: occurrence.StoredClock, For: &due, StartedAt: due, Outcome: runstatus.OutcomeRunning})
-	earlier := ok(archive.Open(a.Layout.Notices(), archive.Keep[notifications.Notification]{}))(t)
-	for i, n := range []notifications.Notification{
-		{Title: "backup failed", Target: runstatus.Target{Hook: "backup"}},
-		{Title: "backup recovered", Target: runstatus.Target{Hook: "backup"}},
-		{Title: "backup failed again", Target: runstatus.Target{Hook: "backup"}},
-	} {
-		n.Source, n.At = notifications.SourceSystem, told.Add(time.Duration(i)*time.Minute)
-		n.DeliveredAt = &n.At
-		if _, err := earlier.Append(n); err != nil {
-			t.Fatal(err)
-		}
-	}
 	formerState(t, a, "", map[string]string{
 		"stream:the clock":                  fmt.Sprintf(`{"ticked": %q}`, ticked.Format(time.RFC3339)),
 		"reporter:notify of status changes": `{"told": ["automation:backup", "plugin:cal"]}`,
 		"stream:watch for wakes":            `{"read": {"lastEventAt": "2026-12-01T09:00:00Z"}}`,
-		"stream:app-events":                 `{"read": {"cursor": "c"}}`,
+		"stream:app-events":                 `{"read": {"cursor": "c", "lastEventAt": "2026-12-01T09:00:00Z"}}`,
 	})
 	a = beforeStateFiles(t, a)
 	for range 2 {
@@ -211,20 +218,11 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 		if !slices.Equal(red, []string{"automation:backup", "plugin:cal"}) {
 			t.Fatalf("told red: %q", red)
 		}
-		var titles []string
-		for _, n := range a.graph.notifyTool().notices().Kept() {
-			if n.DeliveredAt == nil {
-				t.Fatalf("%q would be told again", n.Title)
-			}
-			if n.StillRed || n.About != "" {
-				titles = append(titles, n.Title+": "+n.About)
-			}
-		}
-		if want := []string{"backup failed again: automation:backup", "cal is still red: plugin:cal"}; !slices.Equal(titles, want) {
-			t.Fatalf("what they're about: %q, want %q", titles, want)
+		if listed := ok(a.Notifications())(t).Notifications; len(listed) != 0 {
+			t.Fatalf("what was told before is listed as %+v", listed)
 		}
 		raw := string(ok(os.ReadFile(a.Layout.State()))(t))
-		for _, gone := range []string{"the clock", "notify of", "watch for wakes"} {
+		for _, gone := range []string{"the clock", "notify of", "watch for wakes", "lastEventAt"} {
 			if strings.Contains(raw, gone) {
 				t.Errorf("state.json still has %s: %s", gone, raw)
 			}

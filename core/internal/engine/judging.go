@@ -201,7 +201,7 @@ func (j *judging) appEventLines(ctx context.Context, cursor string, w io.Writer)
 	return appevents.Print(w, cursor, time.Now(), func(heard func(appevents.Heard) error) error {
 		return j.whenJudged(ctx, func() error {
 			if st := j.kept(true).snap; st != nil {
-				return heard(appevents.Heard{Status: st, Notifications: bare(j.live.notifyTool().notices().Kept())})
+				return heard(appevents.Heard{Status: st, Notifications: announced(j.live.notifyTool().notices().Kept())})
 			}
 			return nil
 		})

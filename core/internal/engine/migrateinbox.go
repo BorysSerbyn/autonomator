@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -61,12 +62,12 @@ func moveToTheTool(g *graph, ns []formerNotification) error {
 	}
 	var errs []error
 	for _, n := range ns {
-		if slices.ContainsFunc(had, func(h sentNotice) bool {
+		if slices.ContainsFunc(had, func(h reporters.Notice) bool {
 			return h.At.Equal(n.At) && h.Source == n.Source && h.Hook == n.Hook && h.Title == n.Title && h.Body == n.Body
 		}) {
 			continue
 		}
-		if err := sent.Refile(sentNotice{Notification: n.Notification}); err != nil {
+		if err := sent.Refile(reporters.Notice{Notification: n.Notification}); err != nil {
 			errs = append(errs, err)
 			continue
 		}
