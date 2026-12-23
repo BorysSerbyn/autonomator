@@ -68,7 +68,7 @@ No thing owns a hook: an automation gives one, and every other hook belongs to a
 
 The thing itself (`streams.Stream`, `programs.Program`, `prompts.Prompt`) doesn't know whether it's installed; a built-in one is the same type with no file, and nothing can pause, delete, edit, trust or set it. A hook hears any stream, installed or built in, and a new source of events is a stream.
 
-**9. The app works by control loops.** A control loop keeps two states apart, the desired and the current, and works to make the current match the desired. The app and each thing I install have a desired and a current state of their own:
+**9. The app works by control loops.** The app has one event mechanism, streams that give events and the dispatcher that wakes the hooks that asked for them, and two kinds of work on it. Control loops keep the app and its world as I asked. My automations are my own work, run when their trigger fires: a run is an event and then an action, with nothing held at a value, so it's no control loop. A control loop keeps two states apart, the desired and the current, and works to make the current match the desired. The app and each thing I install have a desired and a current state of their own:
 
 - **The app's desired state is my settings.** Its current state is what's actually so outside it.
 - **An installed thing's desired state is its file and what I set on it.** Its current state is the definition the app holds for it, which its runs start from.
