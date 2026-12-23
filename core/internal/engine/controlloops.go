@@ -65,6 +65,7 @@ func (tending) tend(g *graph, n statustree.Node) {
 		n.checker = g.sensor(n, "check the sign-in "+n.name, every(time.Minute), n.read)
 	case *Plugin:
 		n.checker = g.sensor(n, "check the plugin "+n.name, every(time.Minute), n.tryReaching)
+		g.sensor(n, "check the plugin "+n.name+" as its sign-in changes", changeTo(&SignIn{name: n.name}), n.tryReaching)
 	case *ExternalApp:
 		n.checker = g.sensor(n, "check the app "+n.name, every(appsEvery), n.read)
 		n.keeper = g.actuator(n, "keep "+n.name+" open", changeTo(n), said.T(said.Cmd("apps", "open", n.name)), retriedAfter(appRetry, func() any { return n.asked() }, n.keepInLine))

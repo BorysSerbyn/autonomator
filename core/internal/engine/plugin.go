@@ -66,7 +66,7 @@ func (p *Plugin) reading() *pluginReach {
 
 func reachKept(o *Plugin) bool {
 	r := o.reading()
-	return r != nil && r.unreachable == "" && !r.signIn && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
+	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
 }
 
 func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
@@ -100,6 +100,11 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mut
 		r.unreachable = words.Clip(err.Error(), words.LineCap)
 	}
 	return []Mutation{foundOn(p, &p.reach, *r)}, nil
+}
+
+func (p *Plugin) signedIn() bool {
+	r := p.g.signIn(p.name).state.Load()
+	return r != nil && r.found && r.state.SignedIn
 }
 
 func (p *Plugin) needsSignIn() bool {
