@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -182,7 +183,7 @@ func TestRunning(t *testing.T) {
 
 func TestAnUpdateThatFinishedInTheBackgroundIsInTheStatusUntilTheDaemonStops(t *testing.T) {
 	a := testApp(t)
-	finished := time.Now().Truncate(time.Second)
+	finished := time.Now().Add(-time.Hour).Truncate(time.Second)
 	updated := func(b *App, p update.Progress) *runstatus.Updated {
 		t.Helper()
 		if err := atomicfile.WriteJSON(b.Layout.UpdateProgress(), p); err != nil {
@@ -200,8 +201,21 @@ func TestAnUpdateThatFinishedInTheBackgroundIsInTheStatusUntilTheDaemonStops(t *
 		t.Fatalf("one installed in the background: %+v", u)
 	}
 	restarted(a)
+	if u := updated(a, background); u == nil {
+		t.Fatal("one the daemon stopped before it told me of")
+	}
+	for _, n := range reporters.Updated(nil, judgedStatus(t, a, time.Now())) {
+		if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{{Notice: reporters.Notice{Notification: n}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restarted(a)
 	if u := updated(a, background); u != nil {
 		t.Fatalf("the same update, after the daemon started again: %+v", u)
+	}
+	longAgo := time.Now().Add(-a.notificationRetention() - time.Hour)
+	if u := updated(a, update.Progress{Tag: "v2.0.5", StartedAt: longAgo, FinishedAt: &longAgo, Detached: true}); u != nil {
+		t.Fatalf("one whose notification may be gone: %+v", u)
 	}
 	failed := update.Progress{Tag: "v2.2.0", StartedAt: later, FinishedAt: &later, Detached: true, Error: "no disk"}
 	if u := updated(a, failed); u != nil {

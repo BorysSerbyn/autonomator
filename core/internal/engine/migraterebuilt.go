@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -17,10 +18,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-const formerClockKey = "stream:the clock"
+const (
+	formerClockKey     = "stream:the clock"
+	formerInstalledKey = "installed app"
+)
 
 func onlyWhatCantBeRebuilt(a *App, _ secrets.Store) error {
 	return a.convertSaved(func(g *graph) error {
+		g.dropUnread()
 		return errors.Join(g.moveOut(formerClockKey, g.listeningSince), g.moveOut(formerToldKey, g.stillRed), g.cursorsOnly())
 	})
 }
@@ -50,6 +55,14 @@ func (g *graph) moveOut(key string, convert func(json.RawMessage) error) error {
 	defer g.mu.Unlock()
 	delete(g.saved, key)
 	return nil
+}
+
+func (g *graph) dropUnread() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	maps.DeleteFunc(g.saved, func(key string, _ json.RawMessage) bool {
+		return key == formerInstalledKey || strings.HasPrefix(key, automationKey) && !g.app.Layout.isAThing(key)
+	})
 }
 
 func (g *graph) cursorsOnly() error {

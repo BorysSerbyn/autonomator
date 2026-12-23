@@ -3,15 +3,17 @@ package engine
 import (
 	"context"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -142,17 +144,15 @@ func (n *appUpdate) installedSince(p update.Progress) bool {
 	return p.Installed() && p.Detached && (took == nil || !took.Equal(*p.FinishedAt))
 }
 
-func (n *appUpdate) saved() any {
-	if took := n.took.Load(); took != nil {
-		return took
+func (g *graph) updateIsNews(u runstatus.Updated) bool {
+	if time.Since(u.At) > g.app.notificationRetention() {
+		return false
 	}
-	return nil
-}
-
-func (n *appUpdate) restore(s atomicfile.States, key string) error {
-	took, err := atomicfile.Load[*time.Time](s, key)
-	n.took.Store(took)
-	return err
+	since, err := g.notifyTool().notices().From(u.At)
+	if err != nil {
+		logf("whether %q was told can't be read in full: %v", u.Text, err)
+	}
+	return !slices.ContainsFunc(since, func(n reporters.Notice) bool { return n.Source == notifications.SourceSystem && n.Title == u.Text })
 }
 
 func (g *graph) appUpdate() *appUpdate {
@@ -196,7 +196,10 @@ func (c *updateRead) apply(g *graph) (effect, error) {
 	installed := n.installedSince(p)
 	if installed {
 		n.took.Store(p.FinishedAt)
-		n.updated.Store(&runstatus.Updated{Tag: p.Tag, At: *p.FinishedAt, Automatic: p.Automatic, Text: product.Name + " updated to " + strings.TrimPrefix(p.Tag, "v")})
+		u := runstatus.Updated{Tag: p.Tag, At: *p.FinishedAt, Automatic: p.Automatic, Text: product.Name + " updated to " + strings.TrimPrefix(p.Tag, "v")}
+		if installed = g.updateIsNews(u); installed {
+			n.updated.Store(&u)
+		}
 	}
 	if was := n.attempt.Swap(&c.Attempt); was != nil && reflect.DeepEqual(*was, c.Attempt) && !installed {
 		return effect{}, nil

@@ -203,6 +203,8 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 	formerState(t, a, "", map[string]string{
 		"stream:the clock":                  fmt.Sprintf(`{"ticked": %q}`, ticked.Format(time.RFC3339)),
 		"reporter:notify of status changes": `{"told": ["automation:backup", "plugin:cal"]}`,
+		"installed app":                     `"2026-12-01T09:00:00Z"`,
+		"automation:prune history":          `{"clock": {}}`,
 		"stream:watch for wakes":            `{"read": {"lastEventAt": "2026-12-01T09:00:00Z"}}`,
 		"stream:app-events":                 `{"read": {"cursor": "c", "lastEventAt": "2026-12-01T09:00:00Z"}}`,
 	})
@@ -222,7 +224,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 			t.Fatalf("what was told before is listed as %+v", listed)
 		}
 		raw := string(ok(os.ReadFile(a.Layout.State()))(t))
-		for _, gone := range []string{"the clock", "notify of", "watch for wakes", "lastEventAt"} {
+		for _, gone := range []string{"the clock", "notify of", "watch for wakes", "lastEventAt", formerInstalledKey, automationKey} {
 			if strings.Contains(raw, gone) {
 				t.Errorf("state.json still has %s: %s", gone, raw)
 			}
