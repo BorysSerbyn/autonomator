@@ -454,8 +454,8 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 	writeFile(t, a.Layout.Notifications(), old)
 	writeFile(t, remote, old)
 	a = a.asIfEarlier(t)
-	if raw, err := os.ReadFile(a.Layout.State()); err != nil || strings.Contains(string(raw), "says") || exists(remote) {
-		t.Fatalf("%s %v", raw, err)
+	if exists(a.Layout.formerState()) || exists(remote) {
+		t.Fatalf("state.json %v, a remote's copy %v", exists(a.Layout.formerState()), exists(remote))
 	}
 	for _, r := range []string{""} {
 		f, _ := a.notesOf(r, false)
@@ -495,7 +495,7 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 	a := testApp(t)
 	cache := filepath.Join(a.Layout.in("remotes"), "homelab.json")
 	writeFile(t, cache, `{"name":"homelab","state":"connected"}`)
-	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"":{"notifications":[{"id":"20261118T092000-000000000000000a","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
+	writeFile(t, a.Layout.formerState(), `{"core":{"notifications":{"":{"notifications":[{"id":"20261118T092000-000000000000000a","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
 	a = a.asIfEarlier(t)
 	if f, _ := a.Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].Title != "mine" {
 		t.Fatalf("cache %v, %+v", exists(cache), f)
@@ -507,7 +507,7 @@ func TestARedTheReactorHadToldIsntToldAgainAfterAnUpgrade(t *testing.T) {
 	step := slices.IndexFunc(migrations, func(m migration) bool {
 		return reflect.ValueOf(m).Pointer() == reflect.ValueOf(openRedsOnTheReporter).Pointer()
 	})
-	writeFile(t, a.Layout.State(), `{"reactor:notify of status changes": {"automation:r": {"health": "error", "red": true, "told": true}, "automation:s": {"told": false}}}`)
+	writeFile(t, a.Layout.formerState(), `{"reactor:notify of status changes": {"automation:r": {"health": "error", "red": true, "told": true}, "automation:s": {"told": false}}}`)
 	writeFile(t, a.Layout.Migrated(), strconv.Itoa(step))
 	restarted(a)
 	if told := toldRed(a.graph); !slices.Equal(told, []string{"automation:r"}) {
@@ -665,7 +665,7 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 	a := testApp(t)
 	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")
-	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"notifications":[`+
+	writeFile(t, a.Layout.formerState(), `{"core":{"notifications":{"notifications":[`+
 		`{"id":"20261201T090000-0000000000000001","at":"2026-12-01T09:00:00Z","source":"run","title":"one","routine":"sheet","acknowledge":true},`+
 		`{"id":"20261201T090100-0000000000000002","at":"2026-12-01T09:01:00Z","source":"system","title":"two","action":"show-app"}]}}}`)
 	if err := os.MkdirAll(a.Layout.Notices(), 0o500); err != nil {
@@ -697,7 +697,7 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 func TestTheAppsNotificationsMoveToTheToolUnderTheirIDsAndWaitOnWhatAsked(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\nautonomator.each-run: stands-alone\n")
-	writeFile(t, a.Layout.State(), `{"core":{"notifications":{"notifications":[`+
+	writeFile(t, a.Layout.formerState(), `{"core":{"notifications":{"notifications":[`+
 		`{"id":"20261201T090000-000000000000000f","at":"2026-12-01T09:00:00Z","source":"system","title":"told","action":"show-app"},`+
 		`{"id":"20261201T090100-000000000000001a","at":"2026-12-01T09:01:00Z","source":"run","title":"asks","routine":"sheet","acknowledge":true}]}}}`)
 	a = a.asIfEarlier(t)
@@ -705,8 +705,8 @@ func TestTheAppsNotificationsMoveToTheToolUnderTheirIDsAndWaitOnWhatAsked(t *tes
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].ID != "20261201T090000-000000000000000f" || f.Notifications[1].ID != "20261201T090100-000000000000001a" {
 		t.Fatalf("%+v %v", f, err)
 	}
-	if b, _ := os.ReadFile(a.Layout.State()); strings.Contains(string(b), `"core"`) {
-		t.Fatalf("state.json: %s", b)
+	if exists(a.Layout.formerState()) {
+		t.Fatal("state.json is still there")
 	}
 	if r := problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "sheet: 1 notification waits for me to acknowledge it"); r == nil || !f.Notifications[1].Waiting {
 		t.Fatal("what asked doesn't wait")
@@ -723,7 +723,7 @@ func TestWhatAStreamHadReadMovesToItsLogOnce(t *testing.T) {
 	if err := os.RemoveAll(a.Layout.in("state")); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, a.Layout.State(), string(must(json.Marshal(map[string]any{"stream:cal": cal,
+	writeFile(t, a.Layout.formerState(), string(must(json.Marshal(map[string]any{"stream:cal": cal,
 		"stream:gone":  json.RawMessage(fmt.Sprintf(`{"read": {"seen": {"x": %q}}}`, hour)),
 		"stream:quiet": json.RawMessage(`{"read": {"cursor": "q", "lastEventAt": "2026-11-01T09:00:00Z"}}`)}))))
 	step := slices.IndexFunc(migrations, func(m migration) bool {

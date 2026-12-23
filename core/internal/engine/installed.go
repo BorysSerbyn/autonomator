@@ -12,13 +12,12 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 type UserDefined interface {
-	statustree.UserDefined
+	savedThing
 	fromAFile
 	installed() *Installed
 	defined() Installation

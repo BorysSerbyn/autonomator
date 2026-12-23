@@ -1599,9 +1599,8 @@ components:
           type: array
         state:
           description: |-
-            State is where the daemon saves what must outlive a restart; what it keeps of
-            each automation, stream and app (trust, a pause) is in a file each, in the
-            state folder beside it.
+            State is the folder where the daemon saves what it keeps of each automation,
+            stream and app (trust, a pause), in a file each.
           type: string
         streams:
           type: string

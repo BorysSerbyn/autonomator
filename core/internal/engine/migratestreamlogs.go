@@ -60,8 +60,8 @@ func hasRead(raw json.RawMessage) bool {
 
 func (l Layout) streamsSaved() map[string]atomicfile.States {
 	out := map[string]atomicfile.States{}
-	if states, err := atomicfile.ReadStates(l.State()); err == nil {
-		out[l.State()] = states
+	if states, err := l.readFormerState(); err == nil {
+		out[l.formerState()] = states
 	}
 	for key, raw := range l.savedOfThings() {
 		out[l.StateOf(key)] = atomicfile.States{key: raw}
@@ -70,8 +70,8 @@ func (l Layout) streamsSaved() map[string]atomicfile.States {
 }
 
 func (l Layout) saveStreams(path string, states atomicfile.States) error {
-	if path == l.State() {
-		return atomicfile.Save(path, states)
+	if path == l.formerState() {
+		return l.writeFormerState(states)
 	}
 	for _, entry := range states {
 		return atomicfile.WriteJSON(path, entry)

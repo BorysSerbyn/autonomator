@@ -86,11 +86,9 @@ func TestWhatsKeptOfAThingGoesOnceItsFileIsLongGone(t *testing.T) {
 }
 
 func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
-	for path, damaged := range map[string]string{
-		"state.json":                     `{"core": `,
-		"state/automations/standup.json": `{"trust": 5}`,
-	} {
-		t.Run(path, func(t *testing.T) {
+	const path = "state/automations/standup.json"
+	for _, damaged := range []string{`{"trust": `, `{"trust": 5}`} {
+		t.Run(damaged, func(t *testing.T) {
 			a := testApp(t)
 			file := a.Layout.in(filepath.FromSlash(path))
 			writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
@@ -122,12 +120,11 @@ func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
 
 func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
 	a := testApp(t)
+	writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
 	if err := os.RemoveAll(a.Layout.State()); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(a.Layout.State(), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, a.Layout.State(), "in the way")
 	var said []string
 	for range 2 {
 		if err := a.change(&wokeUp{At: time.Now()}); err != nil {

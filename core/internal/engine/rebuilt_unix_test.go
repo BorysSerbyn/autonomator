@@ -163,7 +163,7 @@ func TestNothingIsSavedWhileNothingHappens(t *testing.T) {
 		t.Helper()
 		files := map[string]string{}
 		_ = filepath.WalkDir(a.Layout.Data(), func(path string, d fs.DirEntry, err error) error {
-			if name := filepath.Base(path); err == nil && !d.IsDir() && (name == "state.json" || strings.Contains(path, "/state/")) {
+			if err == nil && !d.IsDir() && (filepath.Base(path) == "state.json" || strings.Contains(path, "/state/")) {
 				files[path] = string(ok(os.ReadFile(path))(t))
 			}
 			return nil
@@ -223,11 +223,8 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 		if listed := ok(a.Notifications())(t).Notifications; len(listed) != 0 {
 			t.Fatalf("what was told before is listed as %+v", listed)
 		}
-		raw := string(ok(os.ReadFile(a.Layout.State()))(t))
-		for _, gone := range []string{"the clock", "notify of", "watch for wakes", "lastEventAt", formerInstalledKey, automationKey, streamKey} {
-			if strings.Contains(raw, gone) {
-				t.Errorf("state.json still has %s: %s", gone, raw)
-			}
+		if exists(a.Layout.formerState()) {
+			t.Fatal("state.json is still there")
 		}
 		if got := a.graph.streamLog("app-events").Cursor(); got != "c" || len(a.Layout.LeftAsIs()) != 0 {
 			t.Fatalf("app-events reads from %q, left %q", got, a.Layout.LeftAsIs())

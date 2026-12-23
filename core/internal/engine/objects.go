@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
@@ -21,9 +20,10 @@ type fromAFile interface {
 	needs() Dependencies
 }
 
-type saver interface {
+type savedThing interface {
+	statustree.UserDefined
 	saved() any
-	restore(s atomicfile.States, key string) error
+	restore(states atomicfile.States, key string) error
 }
 
 type leavesByItself interface{ leavesByItself() }
@@ -64,9 +64,9 @@ func (g *graph) forgetUnreached(reached map[string]bool) {
 	defer g.mu.Unlock()
 	var gone []string
 	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
-		_, saves := n.(saver)
+		_, mine := n.(savedThing)
 		_, leaves := n.(leavesByItself)
-		drops := !saves && !leaves && !reached[key] && !g.installed[key]
+		drops := !mine && !leaves && !reached[key] && !g.installed[key]
 		if drops {
 			gone = append(gone, key)
 		}
@@ -77,7 +77,6 @@ func (g *graph) forgetUnreached(reached map[string]bool) {
 
 func (g *graph) drop(key string) {
 	delete(g.kept, key)
-	delete(g.saved, key)
 	delete(g.things, key)
 	g.dropped([]string{key})
 }
@@ -123,10 +122,10 @@ func keep[T statustree.Node](g *graph, n T) T {
 	if !ok {
 		kept = n
 		g.kept[key] = n
-		if sv, saves := statustree.Node(n).(saver); saves {
-			entries, path, called := g.savedFor(n)
-			if err := sv.restore(entries, key); err != nil {
-				g.unreadable[path] = append(g.unreadable[path], called+" couldn't be read: "+err.Error())
+		if o, mine := statustree.Node(n).(savedThing); mine {
+			if err := o.restore(g.things, key); err != nil {
+				path := g.app.Layout.StateOf(key)
+				g.unreadable[path] = append(g.unreadable[path], g.app.Layout.called(path)+" couldn't be read: "+err.Error())
 			}
 		}
 	}
@@ -137,15 +136,6 @@ func keep[T statustree.Node](g *graph, n T) T {
 		}
 	}
 	return kept
-}
-
-func (g *graph) savedFor(n statustree.Node) (entries atomicfile.States, path, entry string) {
-	l := g.app.Layout
-	if _, thing := n.(statustree.UserDefined); thing {
-		path = l.StateOf(n.Key())
-		return g.things, path, l.called(path)
-	}
-	return g.saved, l.State(), "state.json's entry for " + n.Key()
 }
 
 func known[T statustree.Node](g *graph, n T) (T, bool) {

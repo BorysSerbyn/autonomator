@@ -37,7 +37,7 @@ func (l Layout) RunFacts() string  { return l.in("run-facts.json") }
 
 func (l Layout) Statuses() string { return l.in("statuses.json") }
 
-func (l Layout) State() string { return l.in("state.json") }
+func (l Layout) State() string { return l.in("state") }
 
 type stateFolder struct{ key, folder string }
 
@@ -46,10 +46,10 @@ var stateFolders []stateFolder
 func (l Layout) StateOf(key string) string {
 	for _, f := range stateFolders {
 		if name, ok := strings.CutPrefix(key, f.key); ok {
-			return l.in("state", f.folder, name+".json")
+			return filepath.Join(l.State(), f.folder, name+".json")
 		}
 	}
-	return l.State()
+	return ""
 }
 
 func (l Layout) called(path string) string {

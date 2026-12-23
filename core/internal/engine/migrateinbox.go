@@ -3,11 +3,8 @@ package engine
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"slices"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -17,36 +14,17 @@ import (
 const formerCoreKey = "core"
 
 func notificationsOnTheirNodes(a *App, _ secrets.Store) error {
-	if a.graph == nil {
-		if states, err := atomicfile.ReadStates(a.Layout.State()); err != nil || states[formerCoreKey] == nil {
-			return nil
+	return a.moveOutToTheGraph(formerCoreKey, func(g *graph, raw json.RawMessage) error {
+		var old struct {
+			Notifications struct {
+				Notifications []formerNotification `json:"notifications"`
+			} `json:"notifications"`
 		}
-	}
-	g, err := a.state()
-	if err != nil {
-		return leftAsIs(fmt.Errorf("the notifications kept on the app's node: %w", err))
-	}
-	g.mu.Lock()
-	raw, ok := g.saved[formerCoreKey]
-	g.mu.Unlock()
-	if !ok {
-		return nil
-	}
-	var old struct {
-		Notifications struct {
-			Notifications []formerNotification `json:"notifications"`
-		} `json:"notifications"`
-	}
-	if err := json.Unmarshal(raw, &old); err != nil {
-		return leftAsIs(fmt.Errorf("state.json's entry for the app's node: %w", err))
-	}
-	if err := moveToTheTool(g, old.Notifications.Notifications); err != nil {
-		return leftAsIs(fmt.Errorf("the notifications kept on the app's node: %w", err))
-	}
-	g.mu.Lock()
-	delete(g.saved, formerCoreKey)
-	g.mu.Unlock()
-	return g.save()
+		if err := json.Unmarshal(raw, &old); err != nil {
+			return err
+		}
+		return moveToTheTool(g, old.Notifications.Notifications)
+	})
 }
 
 type formerNotification struct {

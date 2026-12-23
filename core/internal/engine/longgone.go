@@ -42,7 +42,7 @@ func forgetTheGone(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 func (a *App) longGone() (gone []UserDefined) {
 	before := time.Now().AddDate(0, 0, -a.Settings().Int("history.retention-days"))
 	for _, o := range allKept[UserDefined](a.graph) {
-		if o.installed().goneBefore(before) && o.(saver).saved() != nil {
+		if o.installed().goneBefore(before) && o.saved() != nil {
 			gone = append(gone, o)
 		}
 	}

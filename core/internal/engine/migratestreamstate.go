@@ -30,7 +30,7 @@ func streamStateInState(a *App, _ secrets.Store) error {
 	if err == nil && old.Version != 1 {
 		err = fmt.Errorf("unknown state version %d", old.Version)
 	}
-	states, unread := atomicfile.ReadStates(a.Layout.State())
+	states, unread := a.Layout.readFormerState()
 	if err = errors.Join(err, unread); err != nil {
 		return leftAsIs(fmt.Errorf("%s: %w", path, err))
 	}
@@ -49,7 +49,7 @@ func streamStateInState(a *App, _ secrets.Store) error {
 			return err
 		}
 	}
-	if err := atomicfile.Save(a.Layout.State(), states); err != nil {
+	if err := a.Layout.writeFormerState(states); err != nil {
 		return err
 	}
 	return os.Remove(path)

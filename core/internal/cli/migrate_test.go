@@ -108,7 +108,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s: %q, want %q", k, got, want)
 		}
 	}
-	for former, now := range map[string]string{"watchers": "streams/cal/stream.yaml", "watcher-data/cal/seen": "stream-data/cal/seen", "watcher-state.json": "state.json"} {
+	for former, now := range map[string]string{"watchers": "streams/cal/stream.yaml", "watcher-data/cal/seen": "stream-data/cal/seen"} {
 		if _, err := os.Stat(filepath.Join(data, former)); err == nil {
 			t.Errorf("%s is still there", former)
 		}
@@ -116,7 +116,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s: %v", now, err)
 		}
 	}
-	for _, path := range []string{run, red, filepath.Join(data, "trust.json"), filepath.Join(data, "state.json"), cfg} {
+	for _, path := range []string{run, red, filepath.Join(data, "trust.json"), cfg} {
 		if b, _ := os.ReadFile(path); strings.Contains(string(b), "watcher") || strings.Contains(string(b), "claude-api") || strings.Contains(string(b), "llm.local") {
 			t.Errorf("%s still has former names:\n%s", path, b)
 		}
@@ -130,7 +130,7 @@ func TestAnInstallFromAnEarlierVersionKeepsWorking(t *testing.T) {
 			t.Errorf("%s still has %s:\n%s", path, former, b)
 		}
 	}
-	for _, path := range []string{status, installs} {
+	for _, path := range []string{status, installs, filepath.Join(data, "watcher-state.json"), filepath.Join(data, "state.json")} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("%s is still there: %v", path, err)
 		}

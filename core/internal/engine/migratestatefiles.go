@@ -53,7 +53,7 @@ func stateFiles(a *App, _ secrets.Store) error {
 		return err
 	}
 	if m.changed {
-		if err := atomicfile.Save(a.Layout.State(), m.rest); err != nil {
+		if err := a.Layout.writeFormerState(m.rest); err != nil {
 			return err
 		}
 	}
@@ -80,7 +80,7 @@ type movingState struct {
 }
 
 func (m *movingState) readEntries() {
-	states, err := atomicfile.ReadStates(m.l.State())
+	states, err := m.l.readFormerState()
 	if err != nil {
 		return
 	}
@@ -101,7 +101,7 @@ func (m *movingState) readEntries() {
 		delete(states, key)
 	}
 	if len(bad) > 0 {
-		m.left = append(m.left, m.l.setAside(m.l.State(), true, "state.json's entries for "+strings.Join(bad, ", ")+" couldn't be read, so each starts afresh"))
+		m.left = append(m.left, m.l.setAside(m.l.formerState(), true, "state.json's entries for "+strings.Join(bad, ", ")+" couldn't be read, so each starts afresh"))
 	}
 }
 

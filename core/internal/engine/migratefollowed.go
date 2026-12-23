@@ -8,11 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
-
-const followedAppKey = "core"
 
 func remotesFollowedOnly(a *App, _ secrets.Store) error {
 	caches, _ := filepath.Glob(filepath.Join(a.Layout.in("remotes"), "*.json"))
@@ -25,18 +22,18 @@ func remotesFollowedOnly(a *App, _ secrets.Store) error {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(append(errs, ownNotificationsOnly(a.Layout.State()))...)
+	return errors.Join(append(errs, a.Layout.ownNotificationsOnly())...)
 }
 
-func ownNotificationsOnly(path string) error {
-	states, err := atomicfile.ReadStates(path)
-	if err != nil || states[followedAppKey] == nil {
+func (l Layout) ownNotificationsOnly() error {
+	states, err := l.readFormerState()
+	if err != nil || states[formerCoreKey] == nil {
 		return err
 	}
 	var app struct {
 		Notifications map[string]json.RawMessage `json:"notifications"`
 	}
-	if json.Unmarshal(states[followedAppKey], &app) != nil || app.Notifications == nil || strings.HasPrefix(string(app.Notifications["notifications"]), "[") {
+	if json.Unmarshal(states[formerCoreKey], &app) != nil || app.Notifications == nil || strings.HasPrefix(string(app.Notifications["notifications"]), "[") {
 		return nil
 	}
 	own, err := json.Marshal(map[string]json.RawMessage{"notifications": app.Notifications[""]})
@@ -44,9 +41,9 @@ func ownNotificationsOnly(path string) error {
 		return err
 	}
 	if app.Notifications[""] == nil {
-		delete(states, followedAppKey)
+		delete(states, formerCoreKey)
 	} else {
-		states[followedAppKey] = own
+		states[formerCoreKey] = own
 	}
-	return atomicfile.Save(path, states)
+	return l.writeFormerState(states)
 }

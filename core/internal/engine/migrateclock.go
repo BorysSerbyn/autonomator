@@ -51,10 +51,11 @@ func clockInState(a *App, _ secrets.Store) error {
 		m.Expected, m.Heard = at(hook, "expected"), at(hook, "heard")
 		marks[hook] = m
 	}
-	edits := []error{g.edit((&clockStream{}).Key(), func(json.RawMessage) (json.RawMessage, error) {
-		return json.Marshal(clock.State{Ticked: old.Ticked, Back: old.Back})
-	})}
+	var edits []error
 	for hook, m := range marks {
+		if !a.Layout.isAThing(Hooks.key(hook)) {
+			continue
+		}
 		edits = append(edits, g.edit(Hooks.key(hook), func(raw json.RawMessage) (json.RawMessage, error) {
 			entry := atomicfile.States{}
 			if len(raw) > 0 && string(raw) != "null" {
@@ -73,6 +74,16 @@ func clockInState(a *App, _ secrets.Store) error {
 		return leftAsIs(fmt.Errorf("%s: %w", path, err))
 	}
 	if err := g.save(); err != nil {
+		return err
+	}
+	states, err := a.Layout.readFormerState()
+	if err != nil {
+		return leftAsIs(err)
+	}
+	if states[formerClockKey], err = json.Marshal(clock.State{Ticked: old.Ticked, Back: old.Back}); err != nil {
+		return err
+	}
+	if err := a.Layout.writeFormerState(states); err != nil {
 		return err
 	}
 	return os.Remove(path)

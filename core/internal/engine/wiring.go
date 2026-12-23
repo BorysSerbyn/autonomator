@@ -22,15 +22,15 @@ func init() {
 	alwaysHeld = []func(g *graph){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdRemotes, (*graph).holdReporters, (*graph).holdComponents}
 	whyKept = []func(*graph, Store, string) error{stoppedFirst, notInUse}
 	sections = []section{pluginsSection{}, remotesSection{}}
-	keychainHolds = []func(g *graph) []keptSecret{pingsToKeep}
 }
 
 func (g *graph) holdOwn() {
 	g.hold(&appNode{})
 	g.hold(&notifyTool{})
-	for _, n := range []statustree.Node{&backendNode{}, &dataFolder{}, &stateFile{}, &configFile{}, &loginShell{}, &clockStream{}, &mcpEndpoint{}} {
+	for _, n := range []statustree.Node{&backendNode{}, &dataFolder{}, &configFile{}, &loginShell{}, &clockStream{}, &mcpEndpoint{}} {
 		g.hold(n)
 	}
 	g.hold(&appUpdate{})
-	g.hold(&keychain{})
+	g.hold(&pingAddresses{})
+	g.hold(g.savesState())
 }

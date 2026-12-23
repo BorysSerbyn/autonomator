@@ -8,40 +8,25 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type stateFile struct {
-	kindless
-	saver *Actuator
-}
-
-func (*stateFile) Name() string                { return "state" }
-func (*stateFile) Verdict() statustree.Verdict { return statustree.Verdict{} }
-func (n *stateFile) Below() []statustree.Node  { return brought(n.saver) }
-func (n *stateFile) components() []hookOwner   { return []hookOwner{n.saver} }
-
-func (g *graph) stateFile() *stateFile {
-	n, _ := known(g, &stateFile{})
-	return n
-}
-
-const keepingStateFile = "keep the state files in line"
+const keepingStateFiles = "keep the state files in line"
 
 var (
 	savingEvery = time.Second
 	savingRetry = time.Minute
 )
 
-func (n *stateFile) bring(g *graph) {
+func (g *graph) savesState() *Actuator {
 	var c stateCopy
-	n.saver = g.actuator(keepingStateFile, anyChange, said.Text{}, func(_ context.Context, d dispatch.Due) error {
+	return g.actuator(keepingStateFiles, anyChange, said.Text{}, func(_ context.Context, d dispatch.Due) error {
 		return c.keep(g, d)
 	})
 }
@@ -86,20 +71,20 @@ func (c *stateCopy) write(g *graph) error {
 	}
 	was := maps.Clone(c.written)
 	var errs []error
-	for _, f := range files {
-		delete(was, f.path)
-		if why := refused[f.path]; why != nil {
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		delete(was, path)
+		if why := refused[path]; why != nil {
 			errs = append(errs, why)
 			continue
 		}
-		if bytes.Equal(f.raw, c.written[f.path]) {
+		if bytes.Equal(files[path], c.written[path]) {
 			continue
 		}
-		if err := atomicfile.Write(f.path, f.raw); err != nil {
+		if err := atomicfile.Write(path, files[path]); err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		c.written[f.path] = f.raw
+		c.written[path] = files[path]
 	}
 	for path := range was {
 		if refused[path] != nil {
@@ -119,17 +104,12 @@ func (l Layout) onDisk() map[string][]byte {
 	for key, raw := range l.savedOfThings() {
 		out[l.StateOf(key)] = raw
 	}
-	if raw, err := os.ReadFile(l.State()); err == nil {
-		out[l.State()] = raw
-	}
 	return out
 }
 
 func (g *graph) savedAtStop() {
-	h := g.stateFile().saver.hook
-	if err := g.runOwn(context.Background(), g.stateFile().saver, h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())}); err != nil {
+	h := g.hook(keepingStateFiles)
+	if err := g.runOwn(context.Background(), g.ownerOf(h), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())}); err != nil {
 		logf("%s: %v", h.Name, err)
 	}
 }
-
-func (n *stateFile) Key() string { return n.Name() }

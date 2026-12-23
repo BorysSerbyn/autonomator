@@ -9,22 +9,16 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
-type savedFile struct {
-	path string
-	raw  []byte
-}
-
 func (l Layout) savedOfThings() map[string][]byte {
 	out := map[string][]byte{}
 	for _, d := range stateFolders {
-		files, _ := os.ReadDir(l.in("state", d.folder))
+		files, _ := os.ReadDir(filepath.Join(l.State(), d.folder))
 		for _, f := range files {
 			name, ok := strings.CutSuffix(f.Name(), ".json")
 			if !ok || strings.HasPrefix(name, ".") {
@@ -41,15 +35,10 @@ func (l Layout) savedOfThings() map[string][]byte {
 
 func (g *graph) readSaved(a *App) *graph {
 	l := a.Layout
-	states, err := atomicfile.ReadStates(l.State())
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.app, g.kept, g.installed, g.saved, g.things = a, map[string]statustree.Node{}, map[string]bool{}, atomicfile.States{}, atomicfile.States{}
+	g.app, g.kept, g.installed, g.things = a, map[string]statustree.Node{}, map[string]bool{}, atomicfile.States{}
 	g.refused, g.unreadable = map[string]error{}, map[string][]string{}
-	if err != nil {
-		g.setAside(l.State(), false, "state.json couldn't be read, so nothing it held is loaded: "+err.Error())
-	}
-	maps.Copy(g.saved, states)
 	for key, raw := range l.savedOfThings() {
 		if path := l.StateOf(key); json.Unmarshal(raw, new(map[string]json.RawMessage)) != nil {
 			g.setAside(path, false, l.startsAfresh(path))
@@ -66,7 +55,7 @@ func (g *graph) setAside(path string, copied bool, what string) {
 	}
 }
 
-func (g *graph) toSave() (files []savedFile, refused map[string]error, err error) {
+func (g *graph) toSave() (files map[string][]byte, refused map[string]error, err error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	l := g.app.Layout
@@ -76,33 +65,24 @@ func (g *graph) toSave() (files []savedFile, refused map[string]error, err error
 		}
 	}
 	clear(g.unreadable)
-	states, things := map[string]any{}, map[string]any{}
-	for key, raw := range g.saved {
-		states[key] = raw
-	}
+	things := map[string]any{}
 	for key, raw := range g.things {
 		things[key] = raw
 	}
 	for key, n := range g.kept {
-		sv, ok := n.(saver)
-		if !ok {
-			continue
-		}
-		in := states
-		if _, thing := n.(statustree.UserDefined); thing {
-			in = things
-		}
-		delete(in, key)
-		if v := sv.saved(); v != nil {
-			in[key] = v
+		if o, mine := n.(savedThing); mine {
+			delete(things, key)
+			if v := o.saved(); v != nil {
+				things[key] = v
+			}
 		}
 	}
-	for _, key := range slices.Sorted(maps.Keys(things)) {
-		raw, merr := json.MarshalIndent(things[key], "", "  ")
-		files, err = append(files, savedFile{l.StateOf(key), raw}), errors.Join(err, merr)
+	files = map[string][]byte{}
+	for key, v := range things {
+		raw, unwritable := json.MarshalIndent(v, "", "  ")
+		files[l.StateOf(key)], err = raw, errors.Join(err, unwritable)
 	}
-	raw, merr := json.MarshalIndent(states, "", "  ")
-	return append(files, savedFile{l.State(), raw}), maps.Clone(g.refused), errors.Join(err, merr)
+	return files, maps.Clone(g.refused), err
 }
 
 func (l Layout) startsAfresh(path string) string {

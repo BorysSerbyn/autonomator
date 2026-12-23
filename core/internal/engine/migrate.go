@@ -82,7 +82,7 @@ var migrations = []migration{
 	memoriesOfEach,
 	onlyWhatCantBeRebuilt,
 	streamsRememberInTheirLogs,
-	noSecretsLeftToForget,
+	noStateFile,
 }
 
 func retired(*App, secrets.Store) error { return nil }
@@ -323,14 +323,16 @@ func (a *App) savedSays(what string) bool {
 	if g := a.graph; g != nil {
 		g.mu.Lock()
 		defer g.mu.Unlock()
-		for _, raw := range slices.Concat(slices.Collect(maps.Values(g.saved)), slices.Collect(maps.Values(g.things))) {
+		for _, raw := range g.things {
 			if bytes.Contains(raw, []byte(what)) {
 				return true
 			}
 		}
 		return false
 	}
-	for _, raw := range a.Layout.onDisk() {
+	files := a.Layout.onDisk()
+	files[a.Layout.formerState()], _ = os.ReadFile(a.Layout.formerState())
+	for _, raw := range files {
 		if bytes.Contains(raw, []byte(what)) {
 			return true
 		}
@@ -517,15 +519,11 @@ func (g *graph) reload() error {
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	in := g.saved
-	if g.app.Layout.isAThing(key) {
-		in = g.things
-	}
-	raw := in[key]
-	sv, kept := g.kept[key].(saver)
+	raw := g.things[key]
+	o, kept := g.kept[key].(UserDefined)
 	if kept {
 		var err error
-		if raw, err = json.Marshal(sv.saved()); err != nil {
+		if raw, err = json.Marshal(o.saved()); err != nil {
 			return err
 		}
 	}
@@ -533,9 +531,9 @@ func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMes
 	if err != nil {
 		return err
 	}
-	in[key] = raw
+	g.things[key] = raw
 	if kept {
-		return sv.restore(in, key)
+		return o.restore(g.things, key)
 	}
 	return nil
 }
