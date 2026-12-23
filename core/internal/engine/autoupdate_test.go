@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -42,12 +43,12 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 		t.Helper()
 		readUpdateNow(t, a)
 		n := a.graph.appUpdate()
-		was := n.start.made.Load()
+		was := n.start.Load()
 		if err := sensedNow(a, decideUpdate); err != nil {
 			t.Fatal(err)
 		}
-		if n.start.made.Load() != was {
-			failed = n.install(a, dispatch.Due{})
+		if n.start.Load() != was {
+			failed = n.installs()(context.Background(), a, dispatch.Due{})
 		}
 	}
 	waiting := func() string {

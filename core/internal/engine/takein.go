@@ -14,8 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-const takingFilesIn = "take in the files that changed"
-
 type takenIn struct {
 	All, Config bool
 	Names       []string

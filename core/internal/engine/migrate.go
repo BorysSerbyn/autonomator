@@ -84,6 +84,7 @@ var migrations = []migration{
 	streamsRememberInTheirLogs,
 	noStateFile,
 	whichHeardPings,
+	redsOnTheirThings,
 }
 
 func retired(*App, secrets.Store) error { return nil }

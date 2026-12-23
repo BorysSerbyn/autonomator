@@ -1,0 +1,123 @@
+//go:build unix
+
+package engine
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+)
+
+func TestTheThingsWithNothingInstalled(t *testing.T) {
+	g := loaded(testApp(t))
+	var keys []string
+	for _, n := range judgedOn(t, g.app, g, time.Now()).Nodes[1:] {
+		keys = append(keys, n.Key)
+	}
+	want := []string{"MCP endpoint", "backend", "config", "data folder", "installed app", "login shell", "permission:notifications", "permissions", "ping addresses",
+		"reporter:log status changes", "reporter:notify of status changes", "stream:the clock", "tool:notify_me"}
+	if slices.Sort(keys); !slices.Equal(keys, want) {
+		t.Fatalf("the nodes: %q", keys)
+	}
+}
+
+func TestNoTwoHooksHaveOneName(t *testing.T) {
+	g := loaded(testApp(t))
+	seen := map[string]bool{}
+	for _, h := range g.ownHooks() {
+		if seen[h.Name] {
+			t.Errorf("two hooks are called %q", h.Name)
+		}
+		seen[h.Name] = true
+	}
+}
+
+func TestACheckOfASignInNothingUsesSaysNothing(t *testing.T) {
+	a := testApp(t)
+	a.Plugins.Secrets = &failingSecrets{Store: secrets.NewMemory(), failing: true}
+	gather[*SignIn](a.graph)
+	if s := judgedStatus(t, a, time.Now()); len(s.Reaching()) != 0 {
+		t.Fatalf("a sign-in nothing uses: %+v", s.Reaching())
+	}
+}
+
+func TestPermissionsThatCantBeCheckedAreAttentionOnTheirSystem(t *testing.T) {
+	fakePermissions(t, map[string]permissions.Status{"camera": permissions.Missing})
+	was := checkAll
+	checkAll = func() (map[string]permissions.Status, error) { return checkHere(), errors.New("no child") }
+	t.Cleanup(func() { checkAll = was })
+	a := testApp(t)
+	_ = ranByHand(a.graph, a.graph.permissionSystem().checker)
+	reaching := judgedStatus(t, a, time.Now()).Reaching()
+	if len(reaching) != 1 || reaching[0].Node != "permissions" || reaching[0].Health != runstatus.HealthAttention || reaching[0].Text != "can't check permissions: no child" {
+		t.Fatalf("a check that couldn't run, with a permission missing that nothing needs: %+v", reaching)
+	}
+}
+
+func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
+	a := testApp(t)
+	n := a.graph.mcpEndpoint()
+	var fails error
+	keep := a.graph.actuator(n, "try", anyChange, fixAndRestart(), func(context.Context, *App, dispatch.Due) error { return fails })
+	n.cantServe.Store(new("the socket is taken"))
+	told := func(want ...string) {
+		t.Helper()
+		_ = ranByHand(a.graph, keep)
+		var got []string
+		for _, notice := range reporters.Told(judgedStatus(t, a, time.Now()), toldRed(a.graph)) {
+			got = append(got, notice.Title)
+			if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{{Notice: notice}}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("told %q, want %q", got, want)
+		}
+	}
+	told()
+	fails = errors.New("it broke")
+	told("can't try: it broke")
+	told()
+	fails = nil
+	told("MCP endpoint recovered")
+}
+
+func TestWhatWasToldOfAnActuatorIsToldOfItsThing(t *testing.T) {
+	a := testApp(t)
+	sent := ok(archive.Open(a.Layout.Notices(), sentKept))(t)
+	about := map[string]string{
+		"actuator:keep bridge-app open": "app:bridge-app", "actuator:install updates": "installed app", "actuator:use the login shell's PATH": "login shell",
+		"actuator:connect the MCP server": "MCP endpoint", "actuator:keep the state files in line": "data folder",
+		"actuator:ask for the camera permission": "permission:camera", "plugin:cal": "plugin:cal",
+	}
+	var want []string
+	for former, thing := range about {
+		ok(sent.Append(reporters.Notice{Notification: notifications.Notification{Title: former, At: time.Now()}, About: former, Red: true}))(t)
+		want = append(want, thing)
+	}
+	if err := redsOnTheirThings(&App{Layout: a.Layout}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, n := range ok(archive.Open(a.Layout.Notices(), sentKept))(t).Kept() {
+		if about[n.Title] != n.About || !n.Red {
+			t.Errorf("%s is about %s", n.Title, n.About)
+		}
+		got = append(got, n.About)
+	}
+	slices.Sort(got)
+	if slices.Sort(want); !slices.Equal(got, want) {
+		t.Fatalf("after: %s", strings.Join(got, ", "))
+	}
+}

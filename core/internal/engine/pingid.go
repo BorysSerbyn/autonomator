@@ -32,8 +32,6 @@ type pingKept struct {
 	unkept *problem.Problem
 }
 
-const readingPings = "read the ping addresses"
-
 func readPings(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	var ms []Mutation
 	for _, n := range installed[*automation](a.graph) {
@@ -79,8 +77,8 @@ func (n *automation) ownSecrets() []string {
 }
 
 type pingAddresses struct {
-	kindless
-	maker *Actuator
+	leafOfTheApp
+	elements
 }
 
 func (g *graph) pingAddresses() *pingAddresses {
@@ -88,22 +86,18 @@ func (g *graph) pingAddresses() *pingAddresses {
 	return n
 }
 
-func (*pingAddresses) Name() string                  { return "ping addresses" }
-func (n *pingAddresses) Key() string                 { return n.Name() }
-func (*pingAddresses) Verdict() statustree.Verdict   { return statustree.Verdict{} }
-func (n *pingAddresses) Below() []statustree.Node    { return brought(n.maker) }
-func (n *pingAddresses) element() ControlLoopElement { return n.maker }
+func (*pingAddresses) Name() string                { return "ping addresses" }
+func (n *pingAddresses) Key() string               { return n.Name() }
+func (*pingAddresses) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 const pingIDRetry = 5 * time.Minute
 
-func (n *pingAddresses) bring(g *graph) {
-	n.maker = g.actuator("make the ping addresses", changeTo(n), said.Text{}, func(_ context.Context, d dispatch.Due) error {
-		err := g.makePingIDs()
-		if err != nil {
-			d.Again(pingIDRetry)
-		}
-		return err
-	})
+func makePings(_ context.Context, a *App, d dispatch.Due) error {
+	err := a.graph.makePingIDs()
+	if err != nil {
+		d.Again(pingIDRetry)
+	}
+	return err
 }
 
 func (g *graph) makePingIDs() error {

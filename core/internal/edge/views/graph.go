@@ -22,15 +22,11 @@ const (
 )
 
 var (
-	controlLoopElement = runstatus.GraphKind{Title: "Control loop element", Icon: edge.IconGear}
-	otherInternal      = runstatus.GraphKind{Title: "Internal", Icon: edge.IconCircle}
+	otherInternal = runstatus.GraphKind{Title: "Internal", Icon: edge.IconCircle}
 )
 
 var nodeKinds = map[string]runstatus.GraphKind{
 	automationPrefix: {Title: edge.Title, Icon: edge.IconClock},
-	"sensor":         controlLoopElement,
-	"controller":     controlLoopElement,
-	"actuator":       controlLoopElement,
 	"reporter":       {Title: "Reporter", Icon: edge.IconGear},
 	"stream":         {Title: "Stream", Icon: edge.IconWave},
 	"tool":           {Title: "Tool", Icon: edge.IconWrench},

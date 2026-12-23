@@ -106,7 +106,7 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 
 func listen(t *testing.T, a *App) *pipeline {
 	t.Helper()
-	p := newPipeline(context.Background(), a)
+	p := pipelineOf(t, a)
 	p.hold(daemonPass(t, a))
 	return p
 }
@@ -351,7 +351,7 @@ func TestBatching(t *testing.T) {
 func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "standup", "autonomator.schedule: \"20 9 * * *\"\n")
-	p := newPipeline(context.Background(), a)
+	p := pipelineOf(t, a)
 	tick := func(now time.Time) {
 		t.Helper()
 		ps := loaded(a).plan(now)
@@ -362,7 +362,7 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	tick(morning)
 	tick(morning.Add(3 * time.Hour))
 	a = a.reloaded(t)
-	p = newPipeline(context.Background(), a)
+	p = pipelineOf(t, a)
 	tick(morning.Add(3*time.Hour + time.Minute))
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !runs[0].StartedAt.Equal(morning.Add(20*time.Minute)) {
@@ -391,7 +391,7 @@ echo '{"cursor":"c1"}'
 	poll := func(want int) {
 		t.Helper()
 		ctx, cancel := context.WithCancel(context.Background())
-		p := newPipeline(context.Background(), a)
+		p := pipelineOf(t, a)
 		p.sync(ctx, a, daemonPass(t, a))
 		waitUntil(t, "the poll's events", func() bool { return len(gotEvents(a, "open-meet")) == want })
 		cancel()
@@ -569,7 +569,7 @@ func TestABusyControllerStillHearsOfEachFileThatChanged(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
 	var heard []string
-	a.graph.hold(a.graph.controller("takes files in", myFiles, func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
+	a.graph.controller(a.graph.dataFolder(), "takes files in", myFiles, func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
 		for _, ev := range d.Occurrence.Observed() {
 			heard = append(heard, ev.ID)
 		}
@@ -578,8 +578,8 @@ func TestABusyControllerStillHearsOfEachFileThatChanged(t *testing.T) {
 			<-free
 		}
 		return nil, nil
-	}))
-	p := newPipeline(context.Background(), a)
+	})
+	p := pipelineOf(t, a)
 	changed := func(file string) {
 		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: file, At: time.Now()}}, time.Now())
 	}

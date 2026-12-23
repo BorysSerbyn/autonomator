@@ -78,6 +78,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	a := permApp(t, "")
 	log, broken := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "broken")
 	shortAppWait(t)
+	retryingAppsSoon(t)
 	if p := setupAbout(t, a, "bridge-app"); p != nil {
 		t.Fatalf("a setup problem with nothing using it: %+v", p)
 	}
@@ -115,7 +116,6 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if n := starts(log); n != 1 {
 		t.Fatalf("started %d times", n)
 	}
-	retryingAppsSoon(t)
 	triedByTheDispatcher(t, a, a.graph.externalApp("bridge-app").keeper, func() bool { return starts(log) >= 3 })
 	var saying int
 	for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
@@ -180,8 +180,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	about := func() problem.Problem {
 		t.Helper()
 		if err := sensedNow(a, func(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-			m, err := readApp(ctx, a, a.graph.externalApp("cal-app"), false)
-			return []Mutation{m}, err
+			return a.graph.externalApp("cal-app").read(ctx, a, dispatch.Due{})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -294,15 +293,15 @@ func touch(t *testing.T, path string) {
 	}
 }
 
-func triedByTheDispatcher(t *testing.T, a *App, c *Actuator, until func() bool) {
+func triedByTheDispatcher(t *testing.T, a *App, h *Hook, until func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &dispatch.Dispatcher{Ctx: ctx, Missed: func(dispatch.Due, time.Duration) {}, Run: func(ctx context.Context, due dispatch.Due) error {
-		err := a.graph.runOwn(ctx, c, c.hook, due)
+		err := a.graph.runOwn(ctx, h, due)
 		return err
 	}}
-	d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(c.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
-	eventually(t, c.Name()+" wasn't tried again", until)
+	d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+	eventually(t, h.Name+" wasn't tried again", until)
 	cancel()
 	d.Wait()
 }
@@ -321,7 +320,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := a.graph.externalApp("cal-app")
-	if err := a.graph.runOwn(context.Background(), e.keeper, e.keeper.hook, dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := a.graph.runOwn(context.Background(), e.keeper, dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	if v := ok(a.AppView("cal-app"))(t); v.Running || v.RunningError == "" {
@@ -430,7 +429,7 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	if n := starts(log); n != 1 {
 		t.Fatalf("opened %d times", n)
 	}
-	if r := a.graph.externalApp("other-app").keeper.hook.LastRun(); r != nil {
+	if r := a.graph.externalApp("other-app").keeper.LastRun(); r != nil {
 		t.Fatalf("an app nothing keeps open had a run: %+v", r)
 	}
 }

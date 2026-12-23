@@ -25,8 +25,6 @@ const (
 	releaseKept        = 10 * time.Minute
 )
 
-const readingRelease = "read the latest release"
-
 type releaseRead struct{ update.Reading }
 
 func (c *releaseRead) apply(g *graph) (effect, error) {
@@ -52,10 +50,7 @@ func readRelease(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error
 	return nil, readLatestRelease(ctx, a)
 }
 
-const (
-	decidingUpdate = "decide when to update"
-	startLapses    = 5 * time.Minute
-)
+const startLapses = 5 * time.Minute
 
 func decideUpdate(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	now := time.Now()
@@ -69,45 +64,39 @@ func decideUpdate(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error)
 	return []Mutation{&updateStarting{Tag: plan.Install, At: now}}, nil
 }
 
-type updateStart struct {
-	kindless
-	made atomic.Pointer[updateStarting]
-}
-
-func (*updateStart) Name() string                { return "update start" }
-func (s *updateStart) Key() string               { return s.Name() }
-func (*updateStart) Verdict() statustree.Verdict { return statustree.Verdict{} }
-
 type updateStarting struct {
 	Tag string
 	At  time.Time
 }
 
 func (c *updateStarting) apply(g *graph) (effect, error) {
-	s := &g.appUpdate().start
-	s.made.Store(c)
-	return changed(s), nil
+	n := g.appUpdate()
+	n.start.Store(c)
+	return changed(n), nil
 }
 
 func (n *appUpdate) starting(now time.Time) *updateStarting {
-	s, a := n.start.made.Load(), n.attempt.Load()
+	s, a := n.start.Load(), n.attempt.Load()
 	if s == nil || now.Before(s.At) || now.Sub(s.At) >= startLapses || a != nil && a.Recorded && !a.Progress.StartedAt.Before(s.At) {
 		return nil
 	}
 	return s
 }
 
-func (n *appUpdate) install(a *App, d dispatch.Due) error {
-	s := n.starting(time.Now())
-	if s == nil || s.Tag == "" {
-		return nil
+func (n *appUpdate) installs() acting {
+	var begun *updateStarting
+	return func(_ context.Context, a *App, _ dispatch.Due) error {
+		s := n.starting(time.Now())
+		if s == nil || s.Tag == "" || s == begun {
+			return nil
+		}
+		logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
+		err := a.StartDetachedUpdate(s.Tag, true)
+		if err == nil {
+			begun = s
+		}
+		return err
 	}
-	logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
-	err := a.StartDetachedUpdate(s.Tag, true)
-	if err != nil {
-		d.Again(updateWaitsEvery)
-	}
-	return err
 }
 
 type updateAsked struct{}
@@ -120,31 +109,23 @@ func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 }
 
 const (
-	readingUpdate    = "read the update"
-	rereadingUpdate  = "read the update again"
 	updateReadEvery  = 30 * time.Second
 	updateWaitsEvery = time.Minute
 )
 
 type appUpdate struct {
-	kindless
-	start     updateStart
-	installer *Actuator
-	release   atomic.Pointer[update.Reading]
-	attempt   atomic.Pointer[update.Attempt]
+	leafOfTheApp
+	elements
+	start   atomic.Pointer[updateStarting]
+	reader  *Hook
+	release atomic.Pointer[update.Reading]
+	attempt atomic.Pointer[update.Attempt]
 }
 
 func (g *graph) appUpdate() *appUpdate {
 	n, _ := known(g, &appUpdate{})
 	return n
 }
-
-func (n *appUpdate) bring(g *graph) {
-	n.installer = g.actuator("install updates", changeTo(&n.start), said.Text{}, func(_ context.Context, d dispatch.Due) error { return n.install(g.app, d) })
-}
-
-func (n *appUpdate) element() ControlLoopElement { return n.installer }
-func (n *appUpdate) Below() []statustree.Node    { return brought(n.installer) }
 
 func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
@@ -154,7 +135,7 @@ func (n *appUpdate) Verdict() statustree.Verdict {
 	if a := n.attempt.Load(); a != nil {
 		if tag, why, _ := a.Failed(time.Now()); tag != "" && update.Newer(product.Version, tag) {
 			return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the update to " + tag + " failed: " + why), Fix: said.T("try it again: `", said.Cmd("update"), "`"),
-				Severity: problem.Attention, Opens: runstatus.Target{Action: "show-updates"}}}}
+				Severity: problem.Attention, Quiet: true, Opens: runstatus.Target{Action: "show-updates"}}}}
 		}
 	}
 	return statustree.Verdict{}
@@ -196,8 +177,10 @@ func updateNotice(p update.Progress) Notification {
 		Body: body, Target: runstatus.Target{Action: "show-updates"}}}}
 }
 
+const watchingTheUpdate = "watch the update"
+
 func watchingUpdate(l Layout) streams.Run {
-	return ownStream("watch the update", watching(l.UpdateProgress()))
+	return ownStream(watchingTheUpdate, watching(l.UpdateProgress()))
 }
 
 func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {

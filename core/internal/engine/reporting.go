@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -25,12 +26,23 @@ func (g *graph) reporting(statuses streams.Lines) *graph {
 	return g
 }
 
-type Reporter struct{ ownsAHook }
+type Reporter struct {
+	leafOfTheApp
+	hook *Hook
+}
 
 const reporterKey = "reporter:"
 
-func (r *Reporter) Key() string { return reporterKey + r.Name() }
-func (*Reporter) Flow() Flow    { return reporting }
+func (r *Reporter) Key() string       { return reporterKey + r.Name() }
+func (r *Reporter) Name() string      { return r.hook.Name }
+func (r *Reporter) ownHooks() []*Hook { return []*Hook{r.hook} }
+func (r *Reporter) Verdict() statustree.Verdict {
+	if p := r.hook.failure(); p != nil {
+		p.Severity, p.Quiet = problem.Attention, true
+		return statustree.Verdict{Problems: []problem.Problem{*p}}
+	}
+	return statustree.Verdict{}
+}
 
 type statusNotifier struct {
 	*Reporter
@@ -96,7 +108,7 @@ func (h *statusHeard) of(ev occurrence.Observed) (statusChange, error) {
 }
 
 func (h *statusHeard) reporter(name string, report func(statusChange) []Notification) *Reporter {
-	return &Reporter{ownsAHook{newHook(name, theStatus.of(name, reporting), func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
+	return &Reporter{hook: newHook(name, theStatus, reporting, func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
 		for _, ev := range d.Occurrence.Observed() {
 			heard, err := h.of(ev)
 			if err != nil {
@@ -107,5 +119,5 @@ func (h *statusHeard) reporter(name string, report func(statusChange) []Notifica
 			}
 		}
 		return nil
-	})}}
+	})}
 }

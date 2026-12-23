@@ -2663,6 +2663,14 @@ components:
           description: |-
             Drawn is where and how it's drawn, with detail graph; absent while its
             group is hidden, and for what else than automations is below a remote.
+        elements:
+          description: |-
+            Elements are the control loop elements that check it or keep it as I
+            asked, by what each does ("check the backend"), with detail all: what one
+            couldn't do is one of its problems.
+          items:
+            type: string
+          type: array
         key:
           description: |-
             Key names it in the tree, unique there: its kind and name

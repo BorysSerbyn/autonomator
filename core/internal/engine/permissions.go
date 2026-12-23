@@ -32,17 +32,12 @@ var (
 )
 
 type Permission struct {
+	elements
 	id      string
 	state   atomic.Pointer[permissionState]
-	request *permissionRequest
-	asker   *Actuator
+	request atomic.Pointer[askedFor]
+	g       *graph
 	met
-}
-
-type permissionRequest struct {
-	kindless
-	id   string
-	made atomic.Pointer[askedFor]
 }
 
 type askedFor struct {
@@ -50,23 +45,10 @@ type askedFor struct {
 	was permissions.Status
 }
 
-func (r *permissionRequest) Name() string              { return r.id }
-func (r *permissionRequest) Key() string               { return "permission request:" + r.id }
-func (*permissionRequest) Verdict() statustree.Verdict { return statustree.Verdict{} }
-
+func (p *Permission) joined(g *graph)          { p.g = g }
 func (p *Permission) Name() string             { return p.id }
 func (*Permission) Target() runstatus.Target   { return runstatus.Target{Action: "show-setup"} }
-func (p *Permission) Below() []statustree.Node { return brought(p.asker) }
-
-func (p *Permission) bring(g *graph) {
-	p.request = &permissionRequest{id: p.id}
-	p.asker = g.actuator("ask for the "+p.id+" permission", changeTo(p.request), said.Text{}, func(context.Context, dispatch.Due) error {
-		p.ask()
-		return nil
-	})
-}
-
-func (p *Permission) element() ControlLoopElement { return p.asker }
+func (p *Permission) Below() []statustree.Node { return []statustree.Node{p.g.permissionSystem()} }
 
 type permissionState struct {
 	status    permissions.Status
@@ -111,14 +93,32 @@ func (g *graph) permission(name string) *Permission {
 }
 
 func (g *graph) holdPermissions() {
+	g.hold(&permissionSystem{})
 	for _, name := range permissions.Names() {
 		g.hold(&Permission{id: name})
 	}
 }
 
+type permissionSystem struct {
+	leafOfTheApp
+	elements
+	checker *Hook
+}
+
+func (g *graph) permissionSystem() *permissionSystem {
+	n, _ := known(g, &permissionSystem{})
+	return n
+}
+
+func (*permissionSystem) Name() string                { return "permissions" }
+func (n *permissionSystem) Key() string               { return n.Name() }
+func (*permissionSystem) Target() runstatus.Target    { return runstatus.Target{Action: "show-setup"} }
+func (*permissionSystem) Verdict() statustree.Verdict { return statustree.Verdict{} }
+
 func checkPermissions(context.Context, *App, dispatch.Due) ([]Mutation, error) {
 	started := time.Now()
-	return []Mutation{&permissionsChecked{Found: checkAll(), At: started}}, nil
+	found, err := checkAll()
+	return []Mutation{&permissionsChecked{Found: found, At: started}}, err
 }
 
 const followingRequests = "follow permission requests"
@@ -154,7 +154,7 @@ func (g *graph) followRequests(changes func() <-chan struct{}) streams.Lines {
 func (g *graph) followed(now time.Time) (latest time.Time, following bool) {
 	for _, name := range permissions.Names() {
 		p := g.permission(name)
-		if r := p.request.made.Load(); r != nil && now.Before(r.at.Add(followFor)) && (p.status() == r.was || p.status() == permissions.NotChecked) {
+		if r := p.request.Load(); r != nil && now.Before(r.at.Add(followFor)) && (p.status() == r.was || p.status() == permissions.NotChecked) {
 			latest, following = occurrence.Later(latest, r.at), true
 		}
 	}
@@ -171,7 +171,7 @@ func (c *permissionsChecked) apply(g *graph) (effect, error) {
 	var checked []statustree.Node
 	for _, name := range permissions.Names() {
 		p := g.permission(name)
-		r := p.request.made.Load()
+		r := p.request.Load()
 		same = same && p.status() == c.Found[name] && (r == nil || p.checkedSince(r.at) || c.At.Before(r.at))
 		p.state.Store(&permissionState{c.Found[name], c.At})
 		checked = append(checked, p)
@@ -192,6 +192,17 @@ var (
 	followFor  = 3 * time.Minute
 )
 
+func (p *Permission) asks() acting {
+	var answered *askedFor
+	return func(context.Context, *App, dispatch.Due) error {
+		if r := p.request.Load(); r != answered {
+			answered = r
+			p.ask()
+		}
+		return nil
+	}
+}
+
 func (p *Permission) ask() {
 	if ok, _ := canRequestPermission(p.id); ok {
 		logf("permissions: asking the OS for %s", p.id)
@@ -208,8 +219,8 @@ type permissionRequested struct {
 
 func (c *permissionRequested) apply(g *graph) (effect, error) {
 	p := g.permission(c.Name)
-	p.request.made.Store(&askedFor{at: c.At, was: p.status()})
-	return changed(p.request), nil
+	p.request.Store(&askedFor{at: c.At, was: p.status()})
+	return changed(p), nil
 }
 
 func (p *Permission) view(users dependents) PermissionFacts {
@@ -239,7 +250,7 @@ func checkHere() map[string]permissions.Status {
 
 var checkAll = checkInChild
 
-func checkInChild() map[string]permissions.Status {
+func checkInChild() (map[string]permissions.Status, error) {
 	exe, err := os.Executable()
 	if err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
@@ -250,15 +261,14 @@ func checkInChild() map[string]permissions.Status {
 		if out, err = cmd.Output(); err == nil {
 			var found map[string]permissions.Status
 			if err = json.Unmarshal(out, &found); err == nil && len(found) == len(permissions.Names()) {
-				return found
+				return found, nil
 			}
 			if err == nil {
 				err = fmt.Errorf("it answered for %d permissions, not %d", len(found), len(permissions.Names()))
 			}
 		}
 	}
-	logf("permissions: a fresh check failed (%v): checking in the daemon itself", err)
-	return checkHere()
+	return checkHere(), fmt.Errorf("a fresh check failed, so what the daemon itself sees is shown: %w", err)
 }
 
 type PermissionRequestFacts struct {

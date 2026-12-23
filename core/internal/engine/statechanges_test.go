@@ -21,16 +21,16 @@ func TestNoClientSubmitsWhatOnlyTheDaemonRecords(t *testing.T) {
 }
 
 func TestAHookIsWokenOnlyByWhatItsKindReads(t *testing.T) {
-	g, nothing := newGraph(), func(context.Context, *App, dispatch.Due) ([]Mutation, error) { return nil, nil }
-	g.sensor("reads the outside", onStream("mail"), nothing)
-	g.sensor("reads the state", changeTo(&appNode{}), nothing)
-	g.controller("on the clock", every(time.Hour), nothing)
-	g.controller("on my files", myFiles, nothing)
-	g.actuator("on the clock", every(time.Hour), said.Text{}, func(context.Context, dispatch.Due) error { return nil })
+	g, n, nothing := newGraph(), &probe{}, func(context.Context, *App, dispatch.Due) ([]Mutation, error) { return nil, nil }
+	g.sensor(n, "reads the outside", onStream("mail"), nothing)
+	g.sensor(n, "reads the state", changeTo(&appNode{}), nothing)
+	g.controller(n, "on the clock", every(time.Hour), nothing)
+	g.controller(n, "on my files", myFiles, nothing)
+	g.actuator(n, "on the clock", every(time.Hour), said.Text{}, func(context.Context, *App, dispatch.Due) error { return nil })
 	for name, build := range map[string]func(){
-		"a controller on an outside stream": func() { g.controller("x", onStream("mail"), nothing) },
-		"an actuator on an outside stream":  func() { g.actuator("x", onStream("mail"), said.Text{}, nil) },
-		"a sensor on the status":            func() { g.sensor("x", theStatus, nothing) },
+		"a controller on an outside stream": func() { g.controller(n, "x", onStream("mail"), nothing) },
+		"an actuator on an outside stream":  func() { g.actuator(n, "x", onStream("mail"), said.Text{}, nil) },
+		"a sensor on the status":            func() { g.sensor(n, "x", theStatus, nothing) },
 	} {
 		func() {
 			defer func() {

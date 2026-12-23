@@ -265,14 +265,16 @@ func preference(n Node, name string) int {
 }
 
 func (t *Tree) Snapshot(head Node, gathering bool) *runstatus.Snapshot {
-	s := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}, Untold: map[string]bool{}}
+	s := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}}
 	t.walk([]Node{head}, func(n Node) bool {
 		s.Nodes = append(s.Nodes, t.Describe(n))
 		if gathering || !t.verdict(n).Idling {
 			s.Held[n.Key()] = true
 		}
-		if !notifies(n) {
-			s.Untold[n.Key()] = true
+		for _, p := range t.verdict(n).Problems {
+			if p.On = n; p.Quiet {
+				s.Quiet = append(s.Quiet, reason(p))
+			}
 		}
 		s.Rows = append(s.Rows, t.shows(n)...)
 		return true
@@ -287,6 +289,9 @@ func (t *Tree) Describe(n Node) runstatus.Node {
 		UserDefined: userDefined, Target: problem.TargetOf(n), ProblemsBelow: reasons(t.problemsOf(t.work(n).up[1:], nil))}
 	if sayer, ok := n.(Sayer); ok {
 		node.Says = sayer.Says(t)
+	}
+	if tended, ok := n.(Tended); ok {
+		node.Elements = tended.Elements()
 	}
 	for _, p := range v.Problems {
 		p.On = n
@@ -312,9 +317,4 @@ func reasons(ps []problem.Problem) []runstatus.Reason {
 		out = append(out, reason(p))
 	}
 	return out
-}
-
-func notifies(n Node) bool {
-	t, ok := n.(Notifier)
-	return !ok || t.Notifies()
 }

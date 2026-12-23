@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 		}
 		return ssh(r, readOnly)
 	}
-	checkAll = checkHere
+	checkAll = func() (map[string]permissions.Status, error) { return checkHere(), nil }
 	home, err := testhome.Isolate()
 	if err != nil {
 		panic(err)

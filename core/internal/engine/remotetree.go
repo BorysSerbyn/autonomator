@@ -25,7 +25,6 @@ func (n *theirNode) Below() []statustree.Node         { return n.below }
 func (n *theirNode) Verdict() statustree.Verdict      { return statustree.Verdict{Problems: n.own} }
 func (n *theirNode) Judgement() *statustree.Judgement { return &n.judgement }
 func (n *theirNode) Target() runstatus.Target         { return n.target }
-func (*theirNode) Notifies() bool                     { return false }
 func (n *theirNode) Says(*statustree.Tree) said.Text  { return n.says }
 
 func theirTree(remote string, s *runstatus.Status) []statustree.Node {
@@ -74,7 +73,7 @@ func theirKey(remote, key string) string {
 
 func theirProblem(remote string, why runstatus.Reason) problem.Problem {
 	why = runstatus.OnRemote(remote, why)
-	p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Fix), Severity: problem.Attention, Opens: why.Target}
+	p := problem.Problem{What: said.T(why.Text), Fix: said.T(why.Fix), Severity: problem.Attention, Quiet: true, Opens: why.Target}
 	if why.Health == runstatus.HealthError {
 		p.Severity = problem.Error
 	}

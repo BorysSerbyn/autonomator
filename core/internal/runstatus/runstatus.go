@@ -145,6 +145,7 @@ type Node struct {
 	ProblemsBelow []Reason   `json:"problemsBelow,omitempty" desc:"ProblemsBelow are the problems that reach it from the nodes below it,\neach naming its node, with detail all: with its own, what makes its\nhealth."`
 	Problems      []Reason   `json:"problems,omitempty" desc:"Problems are its own, each with its fix."`
 	Below         []string   `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
+	Elements      []string   `json:"elements,omitempty" desc:"Elements are the control loop elements that check it or keep it as I\nasked, by what each does (\"check the backend\"), with detail all: what one\ncouldn't do is one of its problems."`
 	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
 	Target        Target     `json:"target" desc:"Target is what choosing it shows."`
 	Drawn         *Drawn     `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden, and for what else than automations is below a remote."`

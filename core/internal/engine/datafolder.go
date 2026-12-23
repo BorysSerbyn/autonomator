@@ -13,10 +13,13 @@ import (
 )
 
 type dataFolder struct {
-	kindless
+	leafOfTheApp
+	elements
 	refused error
 	reading atomic.Pointer[folderReading]
 	unfiled atomic.Pointer[map[string]string]
+	checker *Hook
+	saver   *Hook
 }
 
 type folderReading struct {
@@ -26,8 +29,7 @@ type folderReading struct {
 	secrets   []problem.Problem
 }
 
-func (*dataFolder) Name() string   { return "data folder" }
-func (*dataFolder) Notifies() bool { return true }
+func (*dataFolder) Name() string { return "data folder" }
 
 func (g *graph) dataFolder() *dataFolder {
 	n, _ := known(g, &dataFolder{})

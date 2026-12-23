@@ -17,10 +17,13 @@ import (
 )
 
 type backendNode struct {
-	kindless
+	leafOfTheApp
+	elements
 	reading atomic.Pointer[backendReading]
 	usage   atomic.Pointer[stamped[usage.Report]]
 	spent   atomic.Pointer[archive.Archive[spend]]
+	checker *Hook
+	counter *Hook
 }
 
 func (g *graph) backend() *backendNode {
@@ -28,8 +31,7 @@ func (g *graph) backend() *backendNode {
 	return n
 }
 
-func (*backendNode) Name() string   { return "backend" }
-func (*backendNode) Notifies() bool { return true }
+func (*backendNode) Name() string { return "backend" }
 
 type backendReading struct {
 	state             llm.State

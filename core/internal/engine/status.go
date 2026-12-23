@@ -35,7 +35,7 @@ func (n *topNode) Below() []statustree.Node { return n.below }
 func (g *graph) tops() (whole, own *topNode) {
 	app := g.top()
 	own = &topNode{appNode: app}
-	for _, n := range installed[underTheHead](g) {
+	for _, n := range installed[rightBelowTheApp](g) {
 		own.below = append(own.below, n)
 	}
 	for _, n := range installed[*automation](g) {
@@ -65,7 +65,7 @@ func (g *graph) snapshot(now time.Time, v StatusQuery) (*runstatus.Snapshot, err
 func (g *graph) snapshots(now time.Time, qs ...StatusQuery) (out []*runstatus.Snapshot, err error) {
 	err = g.loop.withTops(func(whole, own *topNode) error {
 		t := statustree.NewTree(now)
-		gathering := len(installed[*Sensor](g)) > 0 && !g.sensed.Load()
+		gathering := g.gathering.Load()
 		for _, q := range qs {
 			top := whole
 			if q.Own {

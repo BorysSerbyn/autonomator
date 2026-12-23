@@ -162,6 +162,9 @@ func printTree(w io.Writer, nodes []runstatus.Node) {
 				fmt.Fprintf(w, "%s  fix: %s\n", strings.Repeat("  ", depth+2), p.Fix)
 			}
 		}
+		for _, e := range n.Elements {
+			fmt.Fprintln(w, strings.Repeat("  ", depth+2)+"· "+e)
+		}
 		for _, key := range n.Below {
 			if b, ok := byKey[key]; ok && !printed[key] {
 				down(b, depth+1)

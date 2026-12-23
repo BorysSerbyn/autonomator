@@ -19,6 +19,7 @@ import (
 
 type Hook struct {
 	Name    string
+	flow    *Flow
 	trigger func() Trigger
 	act     Action
 	runs    *archive.Archive[history.Entry]
@@ -36,9 +37,12 @@ var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, 
 	return kept
 }}
 
-func newHook(name string, t Trigger, action Action) *Hook {
-	return &Hook{Name: name, trigger: func() Trigger { return t }, act: action, runs: archive.InMemory(ownHookRuns)}
+func newHook(name string, hears wake, f Flow, action Action) *Hook {
+	t := hears.of(name, f)
+	return &Hook{Name: name, flow: &f, trigger: func() Trigger { return t }, act: action, runs: archive.InMemory(ownHookRuns)}
 }
+
+func (h *Hook) theAppsOwn() bool { return h.flow != nil }
 
 func (h *Hook) Trigger() Trigger {
 	if h.trigger == nil {
@@ -96,11 +100,11 @@ func (h *Hook) failed() bool {
 	return run != nil && run.Outcome == runstatus.OutcomeFailed
 }
 
-func failedRun(h *Hook, doing string, severity problem.Severity) []problem.Problem {
-	if h.failed() {
-		return []problem.Problem{{What: said.T("can't " + doing + ": " + h.LastRun().Reason), Severity: severity}}
+func (h *Hook) failure() *problem.Problem {
+	if !h.failed() {
+		return nil
 	}
-	return nil
+	return &problem.Problem{What: said.T("can't " + h.Name + ": " + h.LastRun().Reason)}
 }
 
 func taskOutcome(started, finished time.Time, err error) runstatus.Run {

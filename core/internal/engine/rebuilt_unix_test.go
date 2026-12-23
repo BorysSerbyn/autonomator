@@ -23,7 +23,7 @@ import (
 )
 
 func ticksOf(t *testing.T, a *App) func(time.Time) {
-	p := newPipeline(context.Background(), a)
+	p := pipelineOf(t, a)
 	return func(now time.Time) {
 		t.Helper()
 		ps := loaded(a).plan(now)

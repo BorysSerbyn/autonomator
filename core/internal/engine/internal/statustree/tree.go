@@ -36,13 +36,19 @@ type answer struct {
 
 func ask(n Node) answer {
 	a := answer{Verdict: n.Verdict(), Activity: Activity{Idling: true}}
+	if t, ok := n.(Tended); ok {
+		a.Problems = slices.Concat(a.Problems, t.ElementProblems())
+	}
 	if r, runs := n.(RunNode); runs {
 		a.Activity = r.Activity()
 	}
 	return a
 }
 
-type Notifier interface{ Notifies() bool }
+type Tended interface {
+	Elements() []string
+	ElementProblems() []problem.Problem
+}
 
 type UserDefined interface {
 	Node

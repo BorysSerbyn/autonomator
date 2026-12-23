@@ -258,8 +258,6 @@ func paramsAreOf(t templates.Template, n configurable) bool {
 	return have == len(t.Params) && !slices.ContainsFunc(t.Params, func(p prompts.Param) bool { return !paramSet(p, n) })
 }
 
-const matchingInstalls = "match what's installed to its templates"
-
 func matchInstalls(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	if product.TemplatesDir == "" {
 		return nil, nil

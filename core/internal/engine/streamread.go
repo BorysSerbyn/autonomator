@@ -29,14 +29,13 @@ func (n *appStream) joined(g *graph) {
 func (n *appStream) Name() string           { return n.name }
 func (n *appStream) Key() string            { return streamKey + n.Name() }
 func (*appStream) Below() []statustree.Node { return nil }
-func (*appStream) Notifies() bool           { return false }
 func (*appStream) leavesByItself()          {}
 func (n *appStream) Verdict() statustree.Verdict {
 	failing := n.log().Failing()
 	if failing == nil {
 		return statustree.Verdict{}
 	}
-	return statustree.Verdict{Problems: []problem.Problem{{What: said.T("can't " + doing(streams.Stream{Name: n.name}) + ": " + failing.Error), Severity: problem.Error}}}
+	return statustree.Verdict{Problems: []problem.Problem{{What: said.T("can't " + doing(streams.Stream{Name: n.name}) + ": " + failing.Error), Severity: problem.Error, Quiet: true}}}
 }
 
 func (g *graph) stream(name string) streamNode {

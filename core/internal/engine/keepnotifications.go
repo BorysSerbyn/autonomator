@@ -87,7 +87,6 @@ func (n *notifyTool) dropped(keys []string) {
 func (*notifyTool) Name() string                    { return NotifyTool }
 func (*notifyTool) Key() string                     { return toolKey + NotifyTool }
 func (n *notifyTool) Below() []statustree.Node      { return n.links.Below() }
-func (*notifyTool) Notifies() bool                  { return false }
 func (*notifyTool) called() string                  { return "tool" }
 func (*notifyTool) outcome() runstatus.Outcome      { return "" }
 func (*notifyTool) describe(*App, *DependencyFacts) {}
@@ -97,7 +96,7 @@ const toolKey = "tool:"
 
 func (n *notifyTool) Verdict() statustree.Verdict {
 	if why := n.unfiled.Load(); why != nil {
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("notifications can't be saved, so they're lost when the daemon stops: " + *why), Severity: problem.Error}}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("notifications can't be saved, so they're lost when the daemon stops: " + *why), Severity: problem.Error, Quiet: true}}}
 	}
 	return statustree.Verdict{}
 }

@@ -48,11 +48,9 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 func (p *pipeline) tick(ctx context.Context, ps *pass) {
 	g := p.a.graph
 	clocked := slices.Clone(ps.clocked)
-	for _, o := range g.hookOwners() {
-		for _, h := range o.ownHooks() {
-			if t := h.Trigger(); t.schedule() != "" {
-				clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: occurrence.Trigger{Schedule: t.schedule(), Staleness: dispatch.NeverStale, Batch: true}, On: true, Parallel: true, Skips: true})
-			}
+	for _, h := range g.ownHooks() {
+		if t := h.Trigger(); t.schedule() != "" {
+			clocked = append(clocked, clock.Hook{Name: h.Name, Trigger: occurrence.Trigger{Schedule: t.schedule(), Staleness: dispatch.NeverStale, Batch: true}, On: true, Parallel: true, Skips: true})
 		}
 	}
 	for i, c := range clocked {
@@ -72,15 +70,6 @@ func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) error {
 		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
 	}
 	return p.disp.Await(ctx, dues)
-}
-
-func (p *pipeline) askNowAndWait(ctx context.Context, h *Hook, names []string) error {
-	asked := time.Now()
-	evs := make([]occurrence.Observed, len(names))
-	for i, name := range names {
-		evs[i] = occurrence.Observed{ID: name, Type: askedCheck, At: asked}
-	}
-	return p.disp.Await(ctx, []dispatch.Due{{Occurrence: occurrence.Of(h.Name, occurrence.Manual, evs...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}})
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
@@ -162,12 +151,10 @@ func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence
 
 func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.Due {
 	var dues []dispatch.Due
-	for _, o := range p.a.graph.hookOwners() {
-		for _, h := range o.ownHooks() {
-			reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
-			if len(reaching) > 0 {
-				dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: onlySaysItMoved(stream)})
-			}
+	for _, h := range p.a.graph.ownHooks() {
+		reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
+		if len(reaching) > 0 {
+			dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: onlySaysItMoved(stream)})
 		}
 	}
 	return dues
@@ -199,8 +186,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 	defer p.settled(d)
 	name, g := d.Hook(), p.a.graph
 	h := p.hook(name)
-	owner := g.ownerOf(h)
-	own := owner != nil
+	own := h != nil && h.theAppsOwn()
 	switch {
 	case h == nil:
 		logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
@@ -217,7 +203,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 		}
 		return g.letThrough(ctx, p.takeTurn, n, d)
 	}
-	return g.runOwn(ctx, owner, h, d)
+	return g.runOwn(ctx, h, d)
 }
 
 func (p *pipeline) settled(d dispatch.Due) {

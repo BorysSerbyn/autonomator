@@ -88,8 +88,6 @@ func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
 	return runs, nil
 }
 
-const checkingUsage = "check plan usage"
-
 var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { return a.measuredUsage(ctx, time.Now()) }
 
 const usageEvery = 5 * time.Minute
