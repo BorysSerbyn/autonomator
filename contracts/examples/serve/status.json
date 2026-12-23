@@ -230,7 +230,7 @@
         "y": 256,
         "label": "Permission · notifications",
         "summary": "All good",
-        "group": "internal",
+        "group": "external",
         "opens": {
           "action": "show-setup"
         }
@@ -246,12 +246,6 @@
         "icon": "bolt",
         "title": "Automation",
         "word": "automation",
-        "shown": true
-      },
-      {
-        "icon": "gear",
-        "title": "Internal",
-        "word": "internal",
         "shown": true
       },
       {

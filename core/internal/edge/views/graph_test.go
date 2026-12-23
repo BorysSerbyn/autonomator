@@ -28,14 +28,14 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 	for i := range 80 {
 		key := fmt.Sprintf("automation:a%d", i)
 		head.Below = append(head.Below, key)
-		n := runstatus.Node{Key: key, Name: key}
+		n := runstatus.Node{Key: key, Name: key, UserDefined: true}
 		if i%20 == 0 {
 			n.Below = []string{"plugin:p"}
 		}
 		nodes = append(nodes, n)
 	}
 	nodes[0] = head
-	s := views.StatusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "plugin:p"})}, runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
+	s := views.StatusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "plugin:p"})}, runstatus.DetailGraph, views.Hiding{})
 	g, centre := s.Graph, s.Nodes[0].Drawn
 	from := func(d *runstatus.Drawn) float64 { return math.Hypot(d.X-centre.X, d.Y-centre.Y) }
 	if g.Width > 1.2*g.Height || g.Height > 1.2*g.Width {
@@ -81,7 +81,7 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	}
 }
 
-func TestWhatsInstalledIsExternalAndTheRestInternalWhileEachNodeKeepsItsKindsTitleAndIcon(t *testing.T) {
+func TestEachNodeKeepsItsKindsTitleAndIconWhateverItsGroup(t *testing.T) {
 	below := []struct {
 		key, group, title, icon string
 		userDefined             bool
@@ -94,9 +94,9 @@ func TestWhatsInstalledIsExternalAndTheRestInternalWhileEachNodeKeepsItsKindsTit
 		{"tool:notify_me", "internal", "Tool", "wrench", false},
 		{"stream:pings", "internal", "Stream", "wave", false},
 		{"stream:cal", "external", "Stream", "wave", true},
-		{"plugin:p", "internal", "Plugin", "plug", false},
-		{"sign-in:g", "internal", "Sign-in", "key", false},
-		{"permission:x", "internal", "Permission", "lock", false},
+		{"plugin:p", "external", "Plugin", "plug", false},
+		{"sign-in:g", "external", "Sign-in", "key", false},
+		{"permission:x", "external", "Permission", "lock", false},
 		{"app:mail", "external", "App", "window", true},
 		{"remote:r", "remote", "Remote", "server", false},
 		{"backend", "internal", "Internal", "circle", false},
@@ -104,8 +104,12 @@ func TestWhatsInstalledIsExternalAndTheRestInternalWhileEachNodeKeepsItsKindsTit
 	status := func() *runstatus.Status {
 		s := &runstatus.Status{Nodes: []runstatus.Node{{Key: "core"}}}
 		for _, b := range below {
-			s.Nodes[0].Below = append(s.Nodes[0].Below, b.key)
 			s.Nodes = append(s.Nodes, runstatus.Node{Key: b.key, UserDefined: b.userDefined})
+			above := &s.Nodes[0]
+			if b.group == "external" {
+				above = &s.Nodes[1]
+			}
+			above.Below = append(above.Below, b.key)
 		}
 		return s
 	}
@@ -125,6 +129,31 @@ func TestWhatsInstalledIsExternalAndTheRestInternalWhileEachNodeKeepsItsKindsTit
 	}
 	if head := s.Nodes[0].Drawn; head.Icon != "home" || head.Group != "" {
 		t.Fatalf("the head is drawn as %+v", head)
+	}
+}
+
+func TestWhatOnlyInstalledThingsRelyOnIsExternal(t *testing.T) {
+	installed := func(key string, below ...string) runstatus.Node {
+		return runstatus.Node{Key: key, UserDefined: true, Below: below}
+	}
+	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
+		{Key: "core", Below: []string{"automation:a", "reporter:r"}},
+		installed("automation:a", "plugin:p", "stream:cal", "tool:notify_me"),
+		{Key: "plugin:p", Below: []string{"sign-in:p", "permission:files"}},
+		{Key: "sign-in:p"},
+		{Key: "permission:files"},
+		installed("stream:cal", "app:mail"),
+		installed("app:mail"),
+		{Key: "reporter:r", Below: []string{"tool:notify_me"}},
+		{Key: "tool:notify_me", Below: []string{"permission:notifications"}},
+		{Key: "permission:notifications"},
+	}}, runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
+	groups := map[string][]string{}
+	for _, n := range s.Nodes[1:] {
+		groups[n.Drawn.Group] = append(groups[n.Drawn.Group], n.Key)
+	}
+	if got := fmt.Sprint(groups); got != "map[automation:[automation:a] external:[plugin:p sign-in:p permission:files stream:cal app:mail] internal:[reporter:r tool:notify_me permission:notifications]]" {
+		t.Fatalf("the groups are %s", got)
 	}
 }
 

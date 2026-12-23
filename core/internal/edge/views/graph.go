@@ -68,25 +68,46 @@ func drawnKind(n runstatus.Node) runstatus.GraphKind {
 }
 
 func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
-	groups := map[string]legendGroup{}
+	groups, internal := map[string]legendGroup{}, leftWithoutWhatsInstalled(nodes)
 	for _, n := range nodes[1:] {
-		if !insideRemote(n) {
-			groups[n.Key] = groupOf(n)
+		switch {
+		case insideRemote(n):
+		case isOfKind(n.Key, automationPrefix):
+			groups[n.Key] = automationGroup
+		case isOfKind(n.Key, remotePrefix):
+			groups[n.Key] = remoteGroup
+		case internal[n.Key]:
+			groups[n.Key] = internalGroup
+		default:
+			groups[n.Key] = externalGroup
 		}
 	}
 	return groups
 }
 
-func groupOf(n runstatus.Node) legendGroup {
-	switch {
-	case isOfKind(n.Key, automationPrefix):
-		return automationGroup
-	case isOfKind(n.Key, remotePrefix):
-		return remoteGroup
-	case n.UserDefined:
-		return externalGroup
+func leftWithoutWhatsInstalled(nodes []runstatus.Node) map[string]bool {
+	left, called := map[string]bool{}, byKey(nodes)
+	var reach func(key string)
+	reach = func(key string) {
+		n := called[key]
+		if left[key] || n.UserDefined {
+			return
+		}
+		left[key] = true
+		for _, b := range n.Below {
+			reach(b)
+		}
 	}
-	return internalGroup
+	reach(nodes[0].Key)
+	return left
+}
+
+func byKey(nodes []runstatus.Node) map[string]runstatus.Node {
+	called := map[string]runstatus.Node{}
+	for _, n := range nodes {
+		called[n.Key] = n
+	}
+	return called
 }
 
 func nodeOpens(n runstatus.Node) *runstatus.Target {
@@ -103,11 +124,7 @@ type drawing struct {
 }
 
 func drawnBelow(nodes []runstatus.Node, hidden map[string]bool) map[string][]string {
-	byKey := map[string]runstatus.Node{}
-	for _, n := range nodes {
-		byKey[n.Key] = n
-	}
-	through := map[string][]string{}
+	called, through := byKey(nodes), map[string][]string{}
 	var reach func(key string) []string
 	reach = func(key string) []string {
 		if drawn, ok := through[key]; ok {
@@ -115,7 +132,7 @@ func drawnBelow(nodes []runstatus.Node, hidden map[string]bool) map[string][]str
 		}
 		through[key] = nil
 		var drawn []string
-		for _, b := range byKey[key].Below {
+		for _, b := range called[key].Below {
 			next := []string{b}
 			if hidden[b] {
 				next = reach(b)
