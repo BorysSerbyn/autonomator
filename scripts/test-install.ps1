@@ -51,8 +51,9 @@ try {
     if (-not (Test-Path -LiteralPath $cli)) { Fail "no CLI at $cli" }
     $daemon = Start-Process -FilePath $cli -ArgumentList 'daemon' -PassThru -WindowStyle Hidden
     for ($i = 0; $i -lt 50 -and -not (Daemon-Up); $i++) { Start-Sleep -Milliseconds 200 }
-    if ($daemon.HasExited) { Fail "the installed daemon didn't keep running (exit $($daemon.ExitCode))" }
-    if ((& $cli settings get llm.backend --json | Out-String) -notmatch '"isDefault":\s*true') { Fail "--yes chose a backend: $($r.out)" }
+    if (-not (Daemon-Up)) { Fail "the installed daemon doesn't answer" }
+    $backend = & $cli settings get llm.backend --json | Out-String
+    if ($backend -notmatch '"isDefault":\s*true') { Fail "--yes chose a backend: $backend" }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-start.exe'))) { Fail 'no autonomator-start beside the CLI (it starts the daemon at login)' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-tray.exe'))) { Fail 'no tray beside the CLI' }
     if (-not (Test-Path -LiteralPath (Join-Path $app 'bin\autonomator-windows.exe'))) { Fail 'no windows app beside the CLI' }
@@ -74,7 +75,6 @@ try {
     Write-Output '--- install over a running copy (an update)'
     $oldNames = 'automator-start.exe', 'automator-tray.exe', 'automator-windows.exe'
     foreach ($old in $oldNames) { Copy-Item -LiteralPath $cli -Destination (Join-Path $app "bin\$old") }
-    if ($daemon.HasExited) { Fail "the daemon to update over didn't keep running (exit $($daemon.ExitCode))" }
     & $cli settings set history.retention-days 30 | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail 'settings set failed with the daemon running' }
     $r = Run-Installer @('--from', $zip, '--yes', '--files-only')
@@ -101,7 +101,7 @@ try {
     if (Test-Path -LiteralPath $paths.data) { Fail "--purge left $($paths.data)" }
     Write-Output 'test-install: OK'
 } finally {
-    if ($daemon -and -not $daemon.HasExited) { Stop-Process -Id $daemon.Id -Force; $daemon.WaitForExit() }
+    if ($daemon) { Stop-Process -Id $daemon.Id -Force -ErrorAction SilentlyContinue; $daemon.WaitForExit() }
     $env:Path = $path
     Remove-Item -LiteralPath $sandbox -Recurse -Force -ErrorAction SilentlyContinue
 }
