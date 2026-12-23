@@ -43,11 +43,11 @@ func pruneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error)
 	if gone := a.graph.goneSince(now.AddDate(0, 0, -vals.Int("history.retention-days"))); len(gone) > 0 {
 		pruned = append(pruned, &goneForgotten{gone})
 	}
-	seen := a.graph.seenArchives()
-	for _, name := range slices.Sorted(maps.Keys(seen)) {
-		stale, listed := seen[name].Stale(now)
+	logs := a.graph.streamLogs()
+	for _, name := range slices.Sorted(maps.Keys(logs)) {
+		stale, listed := logs[name].Stale(now)
 		if len(stale) > 0 {
-			pruned = append(pruned, &seenDropped{Stream: name, IDs: stale})
+			pruned = append(pruned, &streamEventsDropped{Stream: name, IDs: stale})
 		}
 		err = errors.Join(err, listed)
 	}

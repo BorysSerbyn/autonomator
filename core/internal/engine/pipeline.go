@@ -34,7 +34,7 @@ type pipeline struct {
 func newPipeline(ctx context.Context, a *App) *pipeline {
 	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), listening: map[string][]*automation{}, given: map[string]bool{}, inCatchUp: map[string]bool{}}
 	p.runner = &streams.Runner{Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
-		Log: logf, Heard: p.heard, State: a.graph.streamRead, Change: func(stream string, r streams.Read) []occurrence.Observed {
+		Log: logf, Heard: p.heard, State: a.graph.streamRead, StreamLog: a.graph.streamLog, Change: func(stream string, r streams.Read) []occurrence.Observed {
 			c := &streamReading{Name: stream, Read: r}
 			if err := a.graph.loop.apply(c); err != nil {
 				logf("stream %s: %v", stream, err)

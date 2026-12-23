@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -15,6 +16,9 @@ func streamStateInState(a *App, _ secrets.Store) error {
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
+	}
+	if a.graph != nil {
+		return leftAsIs(errWaitsForStart)
 	}
 	var old struct {
 		Version int                        `json:"version"`
@@ -26,31 +30,26 @@ func streamStateInState(a *App, _ secrets.Store) error {
 	if err == nil && old.Version != 1 {
 		err = fmt.Errorf("unknown state version %d", old.Version)
 	}
-	if err != nil {
-		return leftAsIs(fmt.Errorf("%s: %w", path, err))
-	}
-	g, err := a.state()
-	if err != nil {
+	states, unread := atomicfile.ReadStates(a.Layout.State())
+	if err = errors.Join(err, unread); err != nil {
 		return leftAsIs(fmt.Errorf("%s: %w", path, err))
 	}
 	for name, st := range old.Streams {
-		if err := g.edit(streamKey+name, func(raw json.RawMessage) (json.RawMessage, error) {
-			var v map[string]json.RawMessage
-			if len(raw) > 0 {
-				if err := json.Unmarshal(raw, &v); err != nil {
-					return nil, err
-				}
+		entry := atomicfile.States{}
+		if raw := states[streamKey+name]; len(raw) > 0 {
+			if err := json.Unmarshal(raw, &entry); err != nil {
+				return leftAsIs(fmt.Errorf("%s: the stream %s: %w", path, name, err))
 			}
-			if v == nil {
-				v = map[string]json.RawMessage{}
-			}
-			v["read"] = st
-			return json.Marshal(v)
-		}); err != nil {
-			return leftAsIs(fmt.Errorf("%s: the stream %s: %w", path, name, err))
+		}
+		if _, has := entry[formerRead]; has {
+			continue
+		}
+		entry[formerRead] = st
+		if states[streamKey+name], err = json.Marshal(entry); err != nil {
+			return err
 		}
 	}
-	if err := g.save(); err != nil {
+	if err := atomicfile.Save(a.Layout.State(), states); err != nil {
 		return err
 	}
 	return os.Remove(path)

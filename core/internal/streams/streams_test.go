@@ -3,12 +3,14 @@
 package streams_test
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -81,31 +83,142 @@ func TestParseLine(t *testing.T) {
 
 func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	dir, now := t.TempDir(), time.Now()
-	seen, err := streams.OpenSeen(dir)
+	log, err := streams.OpenLog(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fresh, err := seen.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, now); err != nil || len(fresh) != 2 {
+	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, "", now); err != nil || len(fresh) != 2 {
 		t.Fatalf("fresh %+v %v", fresh, err)
 	}
-	if seen, err = streams.OpenSeen(dir); err != nil {
+	if log, err = streams.OpenLog(dir); err != nil {
 		t.Fatal(err)
 	}
-	if fresh, _ := seen.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, now); len(fresh) != 1 || fresh[0].ID != "3" {
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, "", now); len(fresh) != 1 || fresh[0].ID != "3" {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
 	later := now.Add(streams.SeenFor + time.Hour)
-	stale, err := seen.Stale(later)
-	if err != nil || len(stale) != 3 {
-		t.Fatalf("a week on, all three are stale: %v %v", stale, err)
+	stale, err := log.Stale(later)
+	if err != nil || len(stale) != 2 {
+		t.Fatalf("a week on, all but the newest are stale: %v %v", stale, err)
 	}
-	if fresh, _ := seen.New([]occurrence.Observed{{ID: "1"}}, later); len(fresh) != 1 {
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "1"}}, "", later); len(fresh) != 1 {
 		t.Fatalf("an ID seen over a week ago is new again: %+v", fresh)
 	}
-	if err := seen.Drop(stale...); err != nil {
+	if err := log.Drop(stale...); err != nil {
 		t.Fatal(err)
 	}
-	if files, _ := os.ReadDir(dir); len(files) != 1 {
+	if files, _ := os.ReadDir(dir); len(files) != 2 {
 		t.Fatalf("what's dropped leaves the archive: %v", files)
+	}
+}
+
+func TestAStreamIsReadFromWhereItWasHoweverLongItsBeenQuiet(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	month := now.AddDate(0, 1, 0)
+	reads := func(cursor string, lastEventAt *time.Time, files int) {
+		t.Helper()
+		log, err := streams.OpenLog(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stale, err := log.Stale(month)
+		if err := errors.Join(err, log.Drop(stale...)); err != nil {
+			t.Fatal(err)
+		}
+		kept, _ := os.ReadDir(dir)
+		last := log.LastEventAt()
+		if log.Cursor() != cursor || (last == nil) != (lastEventAt == nil) || last != nil && !last.Equal(*lastEventAt) || len(kept) != files {
+			t.Fatalf("reads from %q, last event %v, %d files; want %q, %v, %d", log.Cursor(), last, len(kept), cursor, lastEventAt, files)
+		}
+	}
+	read := func(at time.Time, cursor string, ids ...string) {
+		t.Helper()
+		log, err := streams.OpenLog(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := streams.Read{At: at, Polled: true, Worked: true, Cursor: &cursor}
+		for _, id := range ids {
+			r.Events = append(r.Events, occurrence.Observed{ID: id})
+		}
+		if _, err := r.To(&streams.StreamState{}, log); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read(now, "")
+	reads("", nil, 0)
+	read(now, "from now")
+	read(now, "a bit later")
+	reads("a bit later", nil, 1)
+	event := now.Add(time.Minute)
+	read(event, "after 2", "1", "2")
+	reads("after 2", &event, 1)
+	read(event.Add(time.Hour), "nothing new since")
+	reads("nothing new since", &event, 1)
+}
+
+func TestWhatAStreamIsFailingOfIsInItsLogUntilItWorks(t *testing.T) {
+	dir, now := t.TempDir(), time.Now().UTC()
+	var log streams.Log
+	read := func(r streams.Read) {
+		t.Helper()
+		var err error
+		if log, err = streams.OpenLog(dir); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.To(&streams.StreamState{}, log); err != nil {
+			t.Fatal(err)
+		}
+		if log, err = streams.OpenLog(dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	failed := func(after time.Duration, why string) streams.Read {
+		return streams.Read{At: now.Add(after), Failed: said.T(why)}
+	}
+	fails := func(why string, since time.Time) {
+		t.Helper()
+		if f := log.Failing(); f == nil || f.Error != why || !f.Since.Equal(since) {
+			t.Fatalf("failing of %+v, want %q since %v", f, why, since)
+		}
+	}
+	file := func() os.FileInfo {
+		t.Helper()
+		files, err := os.ReadDir(dir)
+		if err != nil || len(files) != 1 {
+			t.Fatalf("its log holds %v %v", files, err)
+		}
+		info, err := files[0].Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info
+	}
+
+	read(failed(0, "no network"))
+	fails("no network", now)
+	written := file()
+	read(failed(time.Minute, "no network"))
+	if !os.SameFile(written, file()) {
+		t.Fatal("failing of the same again is written again")
+	}
+	read(failed(2*time.Minute, "no sign-in"))
+	fails("no sign-in", now)
+	file()
+
+	cursor := "c"
+	read(streams.Read{At: now.Add(3 * time.Minute), Polled: true, Worked: true, Cursor: &cursor})
+	if log.Failing() != nil || log.Cursor() != "c" {
+		t.Fatalf("a poll that worked leaves it failing of %+v, read to %q", log.Failing(), log.Cursor())
+	}
+	read(failed(4*time.Minute, "it stopped"))
+	fails("it stopped", now.Add(4*time.Minute))
+	if log.Cursor() != "c" || log.LastEventAt() != nil {
+		t.Fatalf("a failure moved it to %q, last event %v", log.Cursor(), log.LastEventAt())
+	}
+	file()
+	read(streams.Read{At: now.Add(-time.Hour), Events: []occurrence.Observed{{ID: "1"}}})
+	if log.Failing() != nil {
+		t.Fatalf("an event, even one after the clock was set back, leaves it failing of %+v", log.Failing())
 	}
 }

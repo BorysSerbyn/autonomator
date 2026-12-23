@@ -10,12 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const (
@@ -26,7 +24,7 @@ const (
 func onlyWhatCantBeRebuilt(a *App, _ secrets.Store) error {
 	return a.convertSaved(func(g *graph) error {
 		g.dropUnread()
-		return errors.Join(g.moveOut(formerClockKey, g.listeningSince), g.moveOut(formerToldKey, g.stillRed), g.cursorsOnly())
+		return errors.Join(g.moveOut(formerClockKey, g.listeningSince), g.moveOut(formerToldKey, g.stillRed))
 	})
 }
 
@@ -63,29 +61,6 @@ func (g *graph) dropUnread() {
 	maps.DeleteFunc(g.saved, func(key string, _ json.RawMessage) bool {
 		return key == formerInstalledKey || strings.HasPrefix(key, automationKey) && !g.app.Layout.isAThing(key)
 	})
-}
-
-func (g *graph) cursorsOnly() error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var errs []error
-	for key := range g.saved {
-		if !strings.HasPrefix(key, streamKey) || key == formerClockKey || g.app.Layout.isAThing(key) {
-			continue
-		}
-		v, err := atomicfile.Load[savedStream](g.saved, key)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if v.Read = (streams.AcrossRestarts{Cursor: v.Read.Cursor}); v.isEmpty() {
-			delete(g.saved, key)
-			continue
-		}
-		g.saved[key], err = json.Marshal(v)
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
 }
 
 func (g *graph) listeningSince(raw json.RawMessage) error {

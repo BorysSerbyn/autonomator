@@ -3864,8 +3864,7 @@ components:
           description: |-
             LastPollAt is when a poll last worked; StartedAt when a live stream
             last started; LastEventAt when it last printed a new event; FailedAt,
-            while its failing is one of its problems, when its last poll failed or
-            a live stream last ended early.
+            while its failing is one of its problems, since when it's been failing.
           format: date-time
           type: string
         listText:
