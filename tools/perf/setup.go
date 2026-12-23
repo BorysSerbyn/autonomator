@@ -17,6 +17,7 @@ const (
 	loadHooks      = 4
 	loadRuns       = loadEvents / loadJobEvery * loadHooks
 	loadDraining   = 30 * time.Second
+	remoteRunEvery = 10 * time.Second
 )
 
 var farFromNow = (time.Now().Hour() + 12) % 24
@@ -55,6 +56,14 @@ func (d *daemon) startWith(config string) error {
 func (d *daemon) addRemote() error {
 	there := &daemon{build: d.build + " remote", binary: d.binary, home: d.path("there")}
 	if err := there.startWith(settings); err != nil {
+		return err
+	}
+	beat := fmt.Sprintf(`i=0
+while :; do i=$((i+1)); echo "{\"id\":\"b$i\",\"type\":\"beat\"}"; sleep %g; done`, remoteRunEvery.Seconds())
+	if err := there.addStream("beat", beat, "mode: live\nevents:\n  beat: A beat\n"); err != nil {
+		return err
+	}
+	if err := there.addProgram("on-beat", "true", "on: {stream: beat, type: beat}\nrate: 3600\n"); err != nil {
 		return err
 	}
 	return script(d.path("bin", "ssh"), fmt.Sprintf("while [ \"$1\" != -- ]; do shift; done\nshift 3\nexec env HOME=%s %s --config %s \"$@\"", there.home, there.binary, there.config()))
@@ -121,15 +130,19 @@ exec sleep 1000000`, d.path("go"), loadEvents, loadJobEvery, 1.0/loadPerSecond)
 		{"load", load, "mode: live\nevents:\n  tick: A tick nobody hears\n  job: A job to do\n"},
 	}
 	for _, s := range streams {
-		dir := d.path("src", "stream-"+s.name)
-		if err := script(filepath.Join(dir, "watch"), s.script); err != nil {
-			return err
-		}
-		if err := d.addFrom("streams", "add", s.name, filepath.Join(dir, "stream.yaml"), "executable: ./watch\n"+s.yaml); err != nil {
+		if err := d.addStream(s.name, s.script, s.yaml); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (d *daemon) addStream(name, body, yaml string) error {
+	dir := d.path("src", "stream-"+name)
+	if err := script(filepath.Join(dir, "watch"), body); err != nil {
+		return err
+	}
+	return d.addFrom("streams", "add", name, filepath.Join(dir, "stream.yaml"), "executable: ./watch\n"+yaml)
 }
 
 func (d *daemon) addPrompts() error {
@@ -161,15 +174,19 @@ func (d *daemon) addPrograms() error {
 		})
 	}
 	for _, p := range programs {
-		dir := d.path("src", "program-"+p.name)
-		if err := script(filepath.Join(dir, "act"), p.script); err != nil {
-			return err
-		}
-		if err := d.addFrom("automations", "create", p.name, filepath.Join(dir, "automation.yaml"), "executable: ./act\nwrites: false\n"+p.yaml, "--resume"); err != nil {
+		if err := d.addProgram(p.name, p.script, p.yaml); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (d *daemon) addProgram(name, body, yaml string) error {
+	dir := d.path("src", "program-"+name)
+	if err := script(filepath.Join(dir, "act"), body); err != nil {
+		return err
+	}
+	return d.addFrom("automations", "create", name, filepath.Join(dir, "automation.yaml"), "executable: ./act\nwrites: false\n"+yaml, "--resume")
 }
 
 func startLoad(daemons []*daemon) {
