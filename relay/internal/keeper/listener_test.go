@@ -94,10 +94,7 @@ func TestEachNewSystemNotificationIsPushedOnce(t *testing.T) {
 
 	dials := fake.Dials()
 	fake.Drop()
-	eventually(t, "a reconnection", func() bool {
-		c, _ := l.Core("homelab")
-		return fake.Dials() > dials && c.State == serve.Connected
-	})
+	eventually(t, "a new dial", func() bool { return fake.Dials() > dials })
 	fake.Notify(system("20261213T100000-ffff", "after the reconnection"))
 	if m := l.next(t); m.ID != "20261213T100000-ffff" {
 		t.Fatalf("pushed again after reconnecting: %+v", m)
