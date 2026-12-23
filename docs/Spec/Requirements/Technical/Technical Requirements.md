@@ -20,7 +20,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
 | `history/<name>/`, `gaps/<name>/`, `notifications/` | Runs, gaps and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
-| `state.json`, `state/`, `seen/`, `spent/` | What the daemon must know after a restart: its own state, what it keeps of each thing I installed (its trust, pause, settings and memories, and the template it came from), a file each, each stream's log (the events it gave, where it's read to and what it's failing of), and the week's spend | |
+| `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, and the template it came from), a file each, each stream's log (the events it gave, where it's read to and what it's failing of), and the week's spend | |
 | `daemon.sock` | Where commands reach the daemon | |
 | `secrets.json` | A server's secrets; a desktop keeps them in the OS's store | |
 | `mcp.json` | Where the daemon serves MCP, and its token | |
