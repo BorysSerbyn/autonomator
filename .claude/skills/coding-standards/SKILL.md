@@ -73,10 +73,11 @@ The thing itself (`streams.Stream`, `programs.Program`, `prompts.Prompt`) doesn'
 - **The app's desired state is my settings.** Its current state is what's actually so outside it.
 - **An installed thing's desired state is its file and what I set on it.** Its current state is the definition the app holds for it, which its runs start from, and what those runs did.
 
-The two come into the state by different hands. A sensor reads only how things are. What I want isn't sensed: a controller takes it in from my settings and my files, which are state (rule 4). So one question places any read: does it say what I want, or how things are? **Every control loop closes.** Where the current state differs from the desired, the gap closes one of two ways:
+The two come into the state by different hands. A sensor reads only how things are. What I want isn't sensed: a controller takes it in from my settings and my files, which are state (rule 4). So one question places any read: does it say what I want, or how things are? **Every control loop closes.** Where the current state differs from the desired, the gap closes one of three ways:
 
 - **The app closes it.** An actuator changes the outside until it matches.
 - **I close it.** The node judges itself (rule 6): its verdict puts the gap in the status, with what fixes it, and I act on it.
+- **It never leaves the app.** A gap wholly inside the state, a log over its cap, is a controller's to close by itself.
 
 Nothing is sensed that neither an actuator nor a verdict answers. A fact nobody acts on or judges is an open loop, and it goes, with the sensor that fills it.
 
