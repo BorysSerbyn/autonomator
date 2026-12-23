@@ -22,6 +22,7 @@ type backendNode struct {
 	reading atomic.Pointer[backendReading]
 	usage   atomic.Pointer[stamped[usage.Report]]
 	spent   atomic.Pointer[archive.Archive[spend]]
+	unspent unsaved
 	checker *Hook
 	counter *Hook
 }
@@ -93,7 +94,7 @@ func (n *backendNode) Verdict() statustree.Verdict {
 	if u != nil && u.Over {
 		out = append(out, problem.Problem{What: said.T("scheduled runs don't start: " + u.Reason), Fix: said.T(u.Fix), Severity: problem.Attention})
 	}
-	return statustree.Verdict{Problems: out}
+	return statustree.Verdict{Problems: append(out, n.unspent.problems("what runs cost can't be saved, so the budget forgets it when the daemon stops")...)}
 }
 
 func (n *backendNode) overBudget() string {
@@ -134,6 +135,13 @@ func (n *backendNode) spends() *archive.Archive[spend] {
 		return spent
 	}
 	return archive.InMemory(weekOfSpend)
+}
+
+func (n *backendNode) spend(s spend) effect {
+	if _, err := n.spends().Append(s); n.unspent.saved("what a run cost", err) {
+		return changed(n)
+	}
+	return changed()
 }
 
 func (n *backendNode) spending() []spend { return n.spends().Kept() }

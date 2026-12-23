@@ -19,12 +19,16 @@ import (
 type UserDefined interface {
 	savedThing
 	fromAFile
+	thing
+	takesItsFile
 	installed() *Installed
 	defined() Installation
 	take(x Installation, why *unloaded) bool
 }
 
 type Installed struct {
+	elements
+	fileVersions
 	g        *graph
 	store    Store
 	name     string
@@ -32,6 +36,7 @@ type Installed struct {
 	trusted  atomic.Pointer[trust.Record]
 	template atomic.Pointer[installs.Record]
 	fileGone atomic.Pointer[time.Time]
+	unlike   atomic.Pointer[Installation]
 }
 
 type unloaded struct {
@@ -149,7 +154,7 @@ func (g *graph) forget(s Store, name string) (effect, error) {
 		g.mu.Lock()
 		g.drop(n.Key())
 		g.mu.Unlock()
-		gone.nodes = append(gone.nodes, n)
+		gone.nodes = append(gone.nodes, n, g.dataFolder())
 	}
 	return gone, errors.Join(errs...)
 }

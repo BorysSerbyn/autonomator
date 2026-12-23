@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"sync"
@@ -9,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -116,8 +114,7 @@ func TestTheToolKeepsEveryRecentNotificationAndWhatWaits(t *testing.T) {
 		said(fmt.Sprint(i), false, now)
 	}
 	b := a.reloaded(t)
-	ms, err := pruneHistory(context.Background(), b, dispatch.Due{})
-	if err != nil || b.graph.loop.apply(ms...) != nil {
+	if err := ranNamed(b, "prune the notifications"); err != nil {
 		t.Fatal(err)
 	}
 	list, err := b.ListNotifications([]string{""}, notifications.Filter{}, 0)

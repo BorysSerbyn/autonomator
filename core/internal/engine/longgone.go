@@ -10,53 +10,39 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-func deleteSecretsOfTheGone(_ context.Context, a *App, _ dispatch.Due) error {
-	var failed error
-	for _, o := range a.longGone() {
-		failed = errors.Join(failed, deleteSecrets(a.Plugins.Secrets, secretKeysOf(o)))
-	}
-	return failed
+func (a *App) longGone(o UserDefined) bool {
+	return o.installed().goneBefore(time.Now().AddDate(0, 0, -a.Settings().Int("history.retention-days"))) && o.saved() != nil
 }
 
-func forgetTheGone(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-	var gone []*Installed
-	for _, o := range a.longGone() {
-		if !slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
+func deleteSecretsOnceGone(o UserDefined) acting {
+	return func(_ context.Context, a *App, _ dispatch.Due) error {
+		if !a.longGone(o) {
+			return nil
+		}
+		return deleteSecrets(a.Plugins.Secrets, secretKeysOf(o))
+	}
+}
+
+func forgetOnceGone(o UserDefined) mutating {
+	return func(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+		if !a.longGone(o) || slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
 			_, stored, err := secrets.Lookup(a.Plugins.Secrets, key)
 			return stored || err != nil
 		}) {
-			gone = append(gone, o.installed())
+			return nil, nil
 		}
+		return []Mutation{&goneForgotten{o}}, nil
 	}
-	if len(gone) == 0 {
-		return nil, nil
-	}
-	return []Mutation{&goneForgotten{gone}}, nil
 }
 
-func (a *App) longGone() (gone []UserDefined) {
-	before := time.Now().AddDate(0, 0, -a.Settings().Int("history.retention-days"))
-	for _, o := range allKept[UserDefined](a.graph) {
-		if o.installed().goneBefore(before) && o.saved() != nil {
-			gone = append(gone, o)
-		}
-	}
-	return gone
-}
-
-type goneForgotten struct{ Installed []*Installed }
+type goneForgotten struct{ of UserDefined }
 
 func (c *goneForgotten) apply(g *graph) (effect, error) {
-	did := bookkeeping()
-	var errs []error
-	var names []string
-	for _, in := range c.Installed {
-		if in.fileGone.Load() == nil {
-			continue
-		}
-		forgot, err := g.forget(in.store, in.name)
-		did, errs, names = did.and(forgot), append(errs, err), append(names, in.name)
+	in := c.of.installed()
+	if in.fileGone.Load() == nil {
+		return effect{}, nil
 	}
-	took, err := g.takeIn(takenIn{Names: names})
-	return did.and(took), errors.Join(append(errs, err)...)
+	did, err := g.forget(in.store, in.name)
+	took, unread := g.takeIn(takenIn{Names: []string{in.name}})
+	return did.and(took), errors.Join(err, unread)
 }

@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -50,7 +48,7 @@ func TestASettingWithABadValueFallsBackAndTheConfigAloneSaysSo(t *testing.T) {
 	if ps := a.graph.config().Verdict().Problems; len(ps) != 1 || !strings.Contains(ps[0].What.String(), "history.max-runs") {
 		t.Fatalf("want the bad value on the config, got %+v", ps)
 	}
-	if _, err := pruneHistory(t.Context(), a, dispatch.Due{}); err != nil {
+	if err := ranNamed(a, "prune the history of what's gone"); err != nil {
 		t.Fatalf("pruning repeats the config's problem: %v", err)
 	}
 }

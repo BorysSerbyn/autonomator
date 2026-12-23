@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -225,5 +227,36 @@ func TestAnInstallRecordedByAnEarlierVersionStillCountsAsUnedited(t *testing.T) 
 		if is, was := ok(a.installedHash(name))(t), ok(a.Layout.hashOnDisk(name))(t); is != was {
 			t.Errorf("%s: %s, recorded as %s", name, is, was)
 		}
+	}
+}
+
+func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
+	a := testApp(t)
+	p := pipelineOf(t, a)
+	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+		return p.heardChanges(context.Background(), changed)
+	}, nil, (&daemon{live: a.graph}).act)
+	path := automations.PromptPath(a.Layout.Automations(), "standup")
+	edited := func(schedule string) {
+		t.Helper()
+		writeFile(t, path, "---\nautonomator.schedule: \""+schedule+"\"\n---\nGo.")
+		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: schedule, Type: "file.changed", At: time.Now(), Data: map[string]any{"path": path}}}, time.Now())
+		waitUntil(t, "its file to be taken in", func() bool {
+			n := a.graph.automation("standup")
+			return n != nil && n.runnable() != nil && string(n.runnable().Config.Schedule) == schedule
+		})
+	}
+	edited("0 9 * * *")
+	setEnabled(t, a, "standup", false)
+	waitUntil(t, "its state to be kept", func() bool { return exists(a.Layout.StateOf("automation:standup")) })
+	edited("0 10 * * *")
+	if _, err := a.Delete(Hooks, "standup"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "its state to go with it", func() bool { return !exists(a.Layout.StateOf("automation:standup")) })
+	addOnEvents(t, a, "agenda", "program.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n")
+	a.graph.savedAtStop()
+	if exists(a.Layout.StateOf("stream:cal")) {
+		t.Fatal("a stream never installed has a state file")
 	}
 }

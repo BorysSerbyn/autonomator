@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -176,5 +177,34 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	tick(at(19, 9, 30, 30))
 	if got := gotEvents(a, "standup-check"); !slices.Equal(got, []string{"started", occurrence.Missed + ":" + occurrence.Key(at(19, 9, 0, 0))}) {
 		t.Fatalf("it got %v", got)
+	}
+}
+
+func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
+	a := testApp(t)
+	taken := ok(net.Listen("tcp", "127.0.0.1:0"))(t)
+	defer taken.Close()
+	if _, err := a.SetSetting(settings.PingsPort, strconv.Itoa(taken.Addr().(*net.TCPAddr).Port)); err != nil {
+		t.Fatal(err)
+	}
+	src := t.TempDir()
+	writeExe(t, src, "act", "true\n")
+	desc := filepath.Join(src, automations.ProgramFile)
+	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")
+	addPinged(t, a, "backup-check", desc, true)
+	p := pipelineOf(t, a)
+	defer p.stop()
+	p.sync(context.Background(), a, daemonPass(t, a))
+	const says = "can't listen for pings"
+	waitUntil(t, "the port to be found taken", func() bool { return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), says) != nil })
+	s := judgedStatus(t, a, time.Now())
+	if row := s.Row("backup-check"); row.Health != runstatus.HealthError || problemSaying(row.Problems, says) == nil {
+		t.Fatalf("the automation: %+v", row)
+	}
+	if notices := reporters.Told(s, nil); len(notices) != 0 {
+		t.Fatalf("I'm told of it: %+v", notices)
+	}
+	if rows := viewOf(t, a, ok(a.InstalledAutomation("backup-check"))(t)).Dependencies; len(rows) != 0 {
+		t.Fatalf("it's listed as something to install or set up: %+v", rows)
 	}
 }

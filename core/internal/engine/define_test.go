@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,19 +67,19 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	for _, path := range []string{filepath.Join(dir, "other"), filepath.Join(dir, "watch"), Streams.file(a.Layout, "keys")} {
 		evs = append(evs, occurrence.Observed{Type: "file.changed", Data: map[string]any{"path": path}})
 	}
-	noticed := func(evs ...occurrence.Observed) effect {
+	noticed := func(evs ...occurrence.Observed) []Mutation {
 		t.Helper()
-		ms, err := takeFilesIn(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of("take in", occurrence.OnEvent, evs...)})
-		if err != nil || len(ms) != 1 {
-			t.Fatalf("%+v %v", ms, err)
-		}
-		return ok(ms[0].apply(a.graph))(t)
+		return ok(noticeFiles(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of("notice", occurrence.OnEvent, evs...)}))(t)
 	}
-	if did := noticed(evs...); did.shown || len(did.nodes) != 0 {
-		t.Fatalf("the app's own write came back as a change: %+v", did)
+	if ms := noticed(evs...); len(ms) != 0 {
+		t.Fatalf("the app's own write came back as a change: %+v", ms)
 	}
 	writeExe(t, dir, "other", "false\n")
-	if did := noticed(evs[0]); len(did.nodes) == 0 {
+	was := a.graph.at(Streams, "keys").defined()
+	if err := errors.Join(a.graph.loop.apply(noticed(evs[0])...), ranNamed(a, "take in the file of stream keys")); err != nil {
+		t.Fatal(err)
+	}
+	if same(a.graph.at(Streams, "keys").defined(), was) {
 		t.Fatal("a person's change to the copied executable went unnoticed")
 	}
 }

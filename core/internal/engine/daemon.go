@@ -48,18 +48,10 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		return nil
 	}
 	live := a.loadSaved()
-	if err := live.reload(); err != nil {
-		logf("loading what's installed: %v", err)
-	}
-	ctx, stopServing := context.WithCancel(ctx)
-	defer live.serveMCP(ctx, serve)()
-	defer stopServing()
 	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
 	live.gathering.Store(true)
 	live.ownRuns = loops.streams(live, d.judging.changes)
 	live.reporting(d.judging.statusLines).telling(d.judging.appEventLines)
-	a.recordInterrupted()
-
 	d.pl = newPipeline(ctx, a)
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
@@ -70,6 +62,13 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		}
 		return d.pl.heardChanges(ctx, changed)
 	}, d.changed, d.act)
+	if err := live.reload(); err != nil {
+		logf("loading what's installed: %v", err)
+	}
+	serving, stopServing := context.WithCancel(ctx)
+	defer live.serveMCP(serving, serve)()
+	defer stopServing()
+	a.recordInterrupted()
 	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
 	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
 	asked.daemon = d
@@ -141,12 +140,21 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 
 func (d *daemon) changed(ctx context.Context) error {
 	d.readLocally(ctx)
+	for _, p := range allKept[*Plugin](d.live) {
+		if p.needsSignIn() {
+			d.pl.runNow(ctx, p.checker)
+		}
+	}
 	d.pl.wake.poke()
 	return d.judging.judge()
 }
 
+func (d *daemon) readNow(ctx context.Context) error {
+	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.pl.runNowAndWait(ctx, d.live.behind()...))
+}
+
 func (d *daemon) readEverything(ctx context.Context) {
-	if err := d.pl.runNowAndWait(ctx, d.live.readingHooks()...); ctx.Err() != nil {
+	if err := d.readNow(ctx); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)

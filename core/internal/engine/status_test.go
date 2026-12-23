@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -119,6 +120,39 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 	}
 	if e := s.Row("agenda"); e.Health != runstatus.HealthError {
 		t.Fatalf("the automation that needs it: %+v", e)
+	}
+}
+
+func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
+	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n    env: {KEY: \"{cal-key}\"}\n")
+	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nautonomator.schedule: \"0 9 * * *\"\n")
+	cal := allKept[*Plugin](loaded(a))[0]
+	asked := func() []string {
+		t.Helper()
+		gather[*SignIn](a.graph)
+		if err := sensedNow(a, cal.tryReaching); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
+			if strings.Contains(r.Text, "cal ") {
+				out = append(out, fmt.Sprintf("%s setup=%t %s", r.Text, r.Setup, r.Fix))
+			}
+		}
+		return out
+	}
+	if got, want := asked(), []string{"the plugin cal isn't signed in setup=true autono auth login cal"}; !slices.Equal(got, want) {
+		t.Fatalf("signed out: %q, want %q", got, want)
+	}
+	_, unmet := claimFor(needsOf(a.graph.automation("agenda").edges()), "agenda", true)
+	if run := runOutcome(time.Now(), time.Now(), unmet); run.Outcome != runstatus.OutcomeNeedsReauth {
+		t.Fatalf("a run that needs it: %+v", run)
+	}
+	if err := a.Plugins.Secrets.Set("cal-key", "s3cret"); err != nil {
+		t.Fatal(err)
+	}
+	if got := asked(); len(got) != 1 || !strings.Contains(got[0], "can't be reached") {
+		t.Fatalf("signed in: %q", got)
 	}
 }
 

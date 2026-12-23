@@ -169,7 +169,7 @@ func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (his
 	if filed.FinishedAt != nil {
 		err = errors.Join(err, n.gapRan(filed.Run))
 	}
-	return filed, g.filed(n.name, err)
+	return filed, n.filed(err)
 }
 
 func (n *automation) missed(def *automationDefinition, d dispatch.Due, late time.Duration) {

@@ -14,12 +14,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type configFile struct {
 	leafOfTheApp
+	elements
+	fileVersions
 	content atomic.Pointer[configRead]
 }
 
@@ -60,6 +63,8 @@ func misplacedSetting(key string) problem.Problem {
 }
 
 func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
+	version, _ := programs.OnDisk(path)
+	n.took(version)
 	raw, err := os.ReadFile(path)
 	read := func(string) ([]byte, error) { return raw, err }
 	now = &configRead{}

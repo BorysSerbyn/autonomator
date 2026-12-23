@@ -61,7 +61,7 @@ func TestWhatsKeptOfAThingGoesOnceItsFileIsLongGone(t *testing.T) {
 		restarted(a)
 		at := time.Now().AddDate(0, 0, -days)
 		a.graph.automation("standup").fileGone.Store(&at)
-		if err := sensedNow(a, forgetTheGone); err != nil {
+		if err := ranNamed(a, "forget automation standup once it's long gone"); err != nil {
 			t.Fatal(err)
 		}
 		a.graph.savedAtStop()
@@ -118,34 +118,29 @@ func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
 	}
 }
 
-func TestStateThatCantBeSavedIsAProblemOnTheApp(t *testing.T) {
+func TestStateThatCantBeSavedIsAProblemOfItsThing(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
 	if err := os.RemoveAll(a.Layout.State()); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, a.Layout.State(), "in the way")
-	var said []string
-	for range 2 {
-		if err := a.change(&wokeUp{At: time.Now()}); err != nil {
-			t.Fatalf("a change was refused because it couldn't be saved: %v", err)
-		}
-		r := problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep the state files in line")
-		if r == nil {
-			t.Fatal("a failing save isn't a problem")
-		}
-		said = append(said, r.Text)
+	saying := func() *runstatus.Reason {
+		t.Helper()
+		_ = ranNamed(a, "keep the state file of automation standup")
+		return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep the state file of automation standup")
 	}
-	if said[0] != said[1] {
-		t.Fatalf("each failing save says something new, so the status changes with every save: %q", said)
+	first, again := saying(), saying()
+	if first == nil || again == nil || first.Node != "automation:standup" || first.Health != runstatus.HealthError {
+		t.Fatalf("a failing save isn't its automation's problem: %+v, %+v", first, again)
+	}
+	if first.Text != again.Text {
+		t.Fatalf("each failing save says something new, so the status changes with every save: %q, %q", first.Text, again.Text)
 	}
 	if err := os.Remove(a.Layout.State()); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.change(&wokeUp{At: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
-	if problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "can't keep the state files in line") != nil {
+	if saying() != nil || !exists(a.Layout.StateOf("automation:standup")) {
 		t.Fatal("still a problem once saved")
 	}
 }

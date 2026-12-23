@@ -65,11 +65,15 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) {
 }
 
 func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) error {
+	return p.runNow(ctx, hooks...)(ctx)
+}
+
+func (p *pipeline) runNow(ctx context.Context, hooks ...*Hook) (ended func(ctx context.Context) error) {
 	dues := make([]dispatch.Due, len(hooks))
 	for i, h := range hooks {
 		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
 	}
-	return p.disp.Await(ctx, dues)
+	return p.disp.Awaiting(ctx, dues)
 }
 
 func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
@@ -152,6 +156,9 @@ func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence
 func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.Due {
 	var dues []dispatch.Due
 	for _, h := range p.a.graph.ownHooks() {
+		if h.Trigger().Stream != stream {
+			continue
+		}
 		reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
 		if len(reaching) > 0 {
 			dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: onlySaysItMoved(stream)})
