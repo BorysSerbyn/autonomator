@@ -58,7 +58,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "internal", "--show", "kindless")
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "internal")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {
 		t.Fatalf("status --detail graph: %+v", s)
@@ -91,7 +91,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	for _, k := range g.Legend {
 		words = append(words, k.Word)
 	}
-	if strings.Join(words, " ") != "automation internal external kindless" || stream.Group != "external" || drawn["stream:app-events"].Drawn.Group != "internal" ||
+	if strings.Join(words, " ") != "automation internal external" || stream.Group != "external" || drawn["stream:app-events"].Drawn.Group != "internal" ||
 		drawn["stream:app-events"].Drawn.Icon != "wave" {
 		t.Fatalf("the legend's groups are %v, cal's is %q and app-events' %+v", words, stream.Group, drawn["stream:app-events"].Drawn)
 	}
@@ -104,10 +104,12 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	}
 }
 
-func TestTheGraphHidesTheAppsOwnWorkUnlessAsked(t *testing.T) {
+func TestTheGraphHidesWhatIsntInstalledUnlessAsked(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
+	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
+	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
 	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph")
 	legend := map[string]runstatus.LegendGroup{}
 	for _, k := range s.Graph.Legend {
@@ -121,7 +123,7 @@ func TestTheGraphHidesTheAppsOwnWorkUnlessAsked(t *testing.T) {
 	if internal, external := legend["internal"], legend["external"]; internal.Title != "Internal" || internal.Shown || external.Title != "External" || !external.Shown {
 		t.Fatalf("the legend: %+v", s.Graph.Legend)
 	}
-	cliFails(t, cfg, "isn't a group", "status", "--detail", "graph", "--hide", "component")
+	cliFails(t, cfg, "isn't a group", "status", "--detail", "graph", "--hide", "kindless")
 	cliFails(t, cfg, "both hidden and shown", "status", "--detail", "graph", "--hide", "external", "--show", "external")
 	cliFails(t, cfg, "--detail graph", "status", "--hide", "external")
 }

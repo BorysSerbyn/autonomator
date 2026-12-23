@@ -10,14 +10,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func TestANodeOfAKeyTheEdgeDoesntKnowIsKindlessAndHidden(t *testing.T) {
-	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"backend", "widget:w"}}, {Key: "backend"}, {Key: "widget:w"}}}, runstatus.DetailGraph, views.Hiding{})
-	if s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Word != "kindless" || s.Graph.Legend[0].Shown {
-		t.Fatalf("kindless nodes are drawn as %+v and %+v, in the legend %+v", s.Nodes[1].Drawn, s.Nodes[2].Drawn, s.Graph.Legend)
+func TestANodeOfAKeyTheEdgeDoesntKnowIsInternalAndHidden(t *testing.T) {
+	status := &runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"backend", "widget:w"}}, {Key: "backend"}, {Key: "widget:w"}}}
+	s := views.StatusAt(status, runstatus.DetailGraph, views.Hiding{})
+	if s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Word != "internal" || s.Graph.Legend[0].Shown {
+		t.Fatalf("they're drawn as %+v and %+v, in the legend %+v", s.Nodes[1].Drawn, s.Nodes[2].Drawn, s.Graph.Legend)
 	}
-	shown := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"backend"}}, {Key: "backend"}}}, runstatus.DetailGraph, views.Hiding{Show: []string{"kindless"}})
-	if d := shown.Nodes[1].Drawn; d == nil || d.Title != "Kindless" || d.Icon != "circle" {
-		t.Fatalf("shown, a kindless node is drawn as %+v", d)
+	shown := views.StatusAt(status, runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
+	if d := shown.Nodes[1].Drawn; d == nil || d.Title != "Internal" || d.Icon != "circle" {
+		t.Fatalf("shown, the backend is drawn as %+v", d)
 	}
 }
 
@@ -34,7 +35,7 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 		nodes = append(nodes, n)
 	}
 	nodes[0] = head
-	s := views.StatusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "plugin:p"})}, runstatus.DetailGraph, views.Hiding{})
+	s := views.StatusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "plugin:p"})}, runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
 	g, centre := s.Graph, s.Nodes[0].Drawn
 	from := func(d *runstatus.Drawn) float64 { return math.Hypot(d.X-centre.X, d.Y-centre.Y) }
 	if g.Width > 1.2*g.Height || g.Height > 1.2*g.Width {
@@ -62,40 +63,43 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 
 func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
-		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}, Below: []string{"sensor:g", "plugin:p"}},
-		{Key: "sensor:g", Below: []string{"plugin:p", "reporter:r"}, Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
-		{Key: "reporter:r", Below: []string{"permission:x", "sensor:g"}},
-		{Key: "plugin:p"},
-		{Key: "permission:x"},
+		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}, Below: []string{"sensor:g", "stream:p"}},
+		{Key: "sensor:g", Below: []string{"stream:p", "reporter:r"}, Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
+		{Key: "reporter:r", Below: []string{"app:x", "sensor:g"}},
+		{Key: "stream:p", UserDefined: true},
+		{Key: "app:x", UserDefined: true},
 	}}, runstatus.DetailGraph, views.Hiding{})
 	var edges []string
 	for _, e := range s.Nodes[0].Drawn.Edges {
 		edges = append(edges, e.To)
 	}
-	if fmt.Sprint(edges) != "[plugin:p permission:x]" || s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil {
-		t.Fatalf("with the components hidden, the app's edges go to %v", edges)
+	if fmt.Sprint(edges) != "[stream:p app:x]" || s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil {
+		t.Fatalf("with the app's own machinery hidden, its edges go to %v", edges)
 	}
 	if head := s.Nodes[0]; head.Status.Health != runstatus.HealthOK || len(head.Problems) != 0 {
-		t.Fatalf("hiding a failing component changed the head: %+v", head)
+		t.Fatalf("hiding a failing sensor changed the head: %+v", head)
 	}
 }
 
-func TestTheLegendIsFiveGroupsWhileEachNodeKeepsItsKindsIcon(t *testing.T) {
+func TestWhatsInstalledIsExternalAndTheRestInternalWhileEachNodeKeepsItsKindsTitleAndIcon(t *testing.T) {
 	below := []struct {
-		key, group, icon string
-		userDefined      bool
+		key, group, title, icon string
+		userDefined             bool
 	}{
-		{"automation:a", "automation", "clock", true},
-		{"sensor:s", "internal", "gear", false},
-		{"tool:notify_me", "internal", "wrench", false},
-		{"stream:pings", "internal", "wave", false},
-		{"stream:cal", "external", "wave", true},
-		{"plugin:p", "external", "plug", false},
-		{"sign-in:g", "external", "key", false},
-		{"permission:x", "external", "lock", false},
-		{"app:mail", "external", "window", true},
-		{"remote:r", "remote", "server", false},
-		{"backend", "kindless", "circle", false},
+		{"automation:a", "automation", "Automation", "clock", true},
+		{"sensor:s", "internal", "Control loop element", "gear", false},
+		{"controller:c", "internal", "Control loop element", "gear", false},
+		{"actuator:a", "internal", "Control loop element", "gear", false},
+		{"reporter:r", "internal", "Reporter", "gear", false},
+		{"tool:notify_me", "internal", "Tool", "wrench", false},
+		{"stream:pings", "internal", "Stream", "wave", false},
+		{"stream:cal", "external", "Stream", "wave", true},
+		{"plugin:p", "internal", "Plugin", "plug", false},
+		{"sign-in:g", "internal", "Sign-in", "key", false},
+		{"permission:x", "internal", "Permission", "lock", false},
+		{"app:mail", "external", "App", "window", true},
+		{"remote:r", "remote", "Remote", "server", false},
+		{"backend", "internal", "Internal", "circle", false},
 	}
 	status := func() *runstatus.Status {
 		s := &runstatus.Status{Nodes: []runstatus.Node{{Key: "core"}}}
@@ -110,13 +114,13 @@ func TestTheLegendIsFiveGroupsWhileEachNodeKeepsItsKindsIcon(t *testing.T) {
 	for _, g := range s.Graph.Legend {
 		legend = append(legend, fmt.Sprintf("%s %s %s %t", g.Word, g.Title, g.Icon, g.Shown))
 	}
-	if got := strings.Join(legend, ", "); got != "automation Automation bolt true, internal Internal gear false, external External plug true, remote Remote server true, kindless Kindless circle false" {
+	if got := strings.Join(legend, ", "); got != "automation Automation bolt true, internal Internal gear false, external External plug true, remote Remote server true" {
 		t.Fatalf("the legend is %s", got)
 	}
-	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{"internal", "kindless"}})
+	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
 	for i, b := range below {
-		if d := s.Nodes[i+1].Drawn; d == nil || d.Group != b.group || d.Icon != b.icon {
-			t.Fatalf("%s is drawn as %+v, not a %s in %s", b.key, d, b.icon, b.group)
+		if d := s.Nodes[i+1].Drawn; d == nil || d.Group != b.group || d.Title != b.title || d.Icon != b.icon {
+			t.Fatalf("%s is drawn as %+v, not a %s, a %s in %s", b.key, d, b.title, b.icon, b.group)
 		}
 	}
 	if head := s.Nodes[0].Drawn; head.Icon != "home" || head.Group != "" {
@@ -126,8 +130,8 @@ func TestTheLegendIsFiveGroupsWhileEachNodeKeepsItsKindsIcon(t *testing.T) {
 
 func TestTheHeadIsNeverHiddenAndHasNoLegendEntry(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
-		{Key: "plugin:a", Below: []string{"plugin:b"}},
-		{Key: "plugin:b"},
+		{Key: "stream:a", UserDefined: true, Below: []string{"app:b"}},
+		{Key: "app:b", UserDefined: true},
 	}}, runstatus.DetailGraph, views.Hiding{Hide: []string{"external"}})
 	if s.Nodes[0].Drawn == nil || s.Nodes[1].Drawn != nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Shown {
 		t.Fatalf("hiding the head's group draws %+v and %+v with the legend %+v", s.Nodes[0].Drawn, s.Nodes[1].Drawn, s.Graph.Legend)
@@ -148,9 +152,9 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 	status := func() *runstatus.Status {
 		return &runstatus.Status{Nodes: []runstatus.Node{
 			{Key: "core", Below: []string{"automation:a", "automation:b", "remote:up", "remote:down", "remote:empty"}},
-			withBelow(automation("", "a", "routines"), "plugin:p"),
+			withBelow(automation("", "a", "routines"), "stream:p"),
 			automation("", "b", "hooks"),
-			{Key: "plugin:p", Name: "p"},
+			{Key: "stream:p", Name: "p", UserDefined: true},
 			{Key: "remote:up", Name: "up", Below: []string{"up:backend", "automation:up:x", "automation:up:y", "automation:up:z", "sensor:up:s"}},
 			theirs("up:backend"),
 			theirs("sensor:up:s"),
@@ -162,7 +166,7 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 			{Key: "remote:empty", Name: "empty"},
 		}}
 	}
-	s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{"internal", "kindless"}})
+	s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
 	var legend []string
 	for _, g := range s.Graph.Legend {
 		legend = append(legend, g.Word)

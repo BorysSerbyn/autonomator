@@ -48,22 +48,22 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 &&
     func group(_ json: String) throws -> GraphLegendGroup {
         try JSONDecoder().decode(GraphLegendGroup.self, from: Data(json.utf8))
     }
-    let kindless = try group(#"{"icon":"circle","title":"Kindless","word":"kindless","shown":true}"#)
+    let remotes = try group(#"{"icon":"server","title":"Remote","word":"remote","shown":true}"#)
     let internalGroup = try group(#"{"icon":"gear","title":"Internal","word":"internal","shown":false}"#)
     var groups = GraphGroups()
     #expect(groups.arguments == ["--detail", "graph"])
-    groups.toggle(kindless)
+    groups.toggle(remotes)
     groups.toggle(internalGroup)
-    #expect(groups.arguments == ["--detail", "graph", "--show", "internal", "--hide", "kindless"])
-    groups.toggle(kindless)
-    #expect(groups.arguments == ["--detail", "graph", "--show", "internal", "--show", "kindless"])
+    #expect(groups.arguments == ["--detail", "graph", "--show", "internal", "--hide", "remote"])
+    groups.toggle(remotes)
+    #expect(groups.arguments == ["--detail", "graph", "--show", "internal", "--show", "remote"])
 }
 
-@Test func aNodeOfNoKindIsReadAndDrawnInTheKindlessGroup() throws {
+@Test func aNodeOfNoKindIsReadAndDrawnInTheInternalGroup() throws {
     let node = try JSONDecoder().decode(
         StatusNode.self,
         from: Data(
-            #"{"key":"backend","name":"backend","status":{"health":"ok","idling":true},"target":{"action":"show-app"},"drawn":{"icon":"circle","title":"Kindless","x":1,"y":2,"label":"Kindless · backend","summary":"All good","group":"kindless"}}"#
+            #"{"key":"backend","name":"backend","status":{"health":"ok","idling":true},"target":{"action":"show-app"},"drawn":{"icon":"circle","title":"Internal","x":1,"y":2,"label":"Internal · backend","summary":"All good","group":"internal"}}"#
                 .utf8))
-    #expect(node.key == "backend" && node.drawn?.label == "Kindless · backend" && node.drawn?.group == "kindless")
+    #expect(node.key == "backend" && node.drawn?.label == "Internal · backend" && node.drawn?.group == "internal")
 }

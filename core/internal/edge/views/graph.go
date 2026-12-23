@@ -21,29 +21,25 @@ const (
 	curveStep    = 12.0
 )
 
-type nodeKind struct {
-	runstatus.GraphKind
-	group legendGroup
+var (
+	controlLoopElement = runstatus.GraphKind{Title: "Control loop element", Icon: edge.IconGear}
+	otherInternal      = runstatus.GraphKind{Title: "Internal", Icon: edge.IconCircle}
+)
+
+var nodeKinds = map[string]runstatus.GraphKind{
+	automationPrefix: {Title: edge.Title, Icon: edge.IconClock},
+	"sensor":         controlLoopElement,
+	"controller":     controlLoopElement,
+	"actuator":       controlLoopElement,
+	"reporter":       {Title: "Reporter", Icon: edge.IconGear},
+	"stream":         {Title: "Stream", Icon: edge.IconWave},
+	"tool":           {Title: "Tool", Icon: edge.IconWrench},
+	"sign-in":        {Title: "Sign-in", Icon: edge.IconKey},
+	"plugin":         {Title: "Plugin", Icon: edge.IconPlug},
+	"permission":     {Title: "Permission", Icon: edge.IconLock},
+	"app":            {Title: "App", Icon: edge.IconWindow},
+	remotePrefix:     {Title: "Remote", Icon: edge.IconServer},
 }
-
-var component = nodeKind{runstatus.GraphKind{Title: "Component", Icon: edge.IconGear}, internalGroup}
-
-var nodeKinds = map[string]nodeKind{
-	automationPrefix: {runstatus.GraphKind{Title: edge.Title, Icon: edge.IconClock}, automationGroup},
-	"sensor":         component,
-	"controller":     component,
-	"actuator":       component,
-	"reporter":       component,
-	"stream":         {runstatus.GraphKind{Title: "Stream", Icon: edge.IconWave}, internalGroup},
-	"tool":           {runstatus.GraphKind{Title: "Tool", Icon: edge.IconWrench}, internalGroup},
-	"sign-in":        {runstatus.GraphKind{Title: "Sign-in", Icon: edge.IconKey}, externalGroup},
-	"plugin":         {runstatus.GraphKind{Title: "Plugin", Icon: edge.IconPlug}, externalGroup},
-	"permission":     {runstatus.GraphKind{Title: "Permission", Icon: edge.IconLock}, externalGroup},
-	"app":            {runstatus.GraphKind{Title: "App", Icon: edge.IconWindow}, externalGroup},
-	remotePrefix:     {runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}, remoteGroup},
-}
-
-var kindless = nodeKind{runstatus.GraphKind{Title: "Kindless", Icon: edge.IconCircle}, kindlessGroup}
 
 const (
 	headKey          = "core"
@@ -51,12 +47,12 @@ const (
 	remotePrefix     = "remote"
 )
 
-func kindOf(key string) nodeKind {
+func kindOf(key string) runstatus.GraphKind {
 	prefix, _, ok := strings.Cut(key, ":")
 	if k, known := nodeKinds[prefix]; ok && known {
 		return k
 	}
-	return kindless
+	return otherInternal
 }
 
 func isOfKind(key, prefix string) bool { return strings.HasPrefix(key, prefix+":") }
@@ -68,21 +64,29 @@ func drawnKind(n runstatus.Node) runstatus.GraphKind {
 	if w, ok := shownWords[n.Target.Section]; ok && isOfKind(n.Key, automationPrefix) {
 		return runstatus.GraphKind{Title: w.SectionTitle, Icon: w.Icon}
 	}
-	return kindOf(n.Key).GraphKind
+	return kindOf(n.Key)
 }
 
 func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
 	groups := map[string]legendGroup{}
 	for _, n := range nodes[1:] {
-		if insideRemote(n) {
-			continue
-		}
-		groups[n.Key] = kindOf(n.Key).group
-		if n.UserDefined && groups[n.Key].word == internalGroup.word {
-			groups[n.Key] = externalGroup
+		if !insideRemote(n) {
+			groups[n.Key] = groupOf(n)
 		}
 	}
 	return groups
+}
+
+func groupOf(n runstatus.Node) legendGroup {
+	switch {
+	case isOfKind(n.Key, automationPrefix):
+		return automationGroup
+	case isOfKind(n.Key, remotePrefix):
+		return remoteGroup
+	case n.UserDefined:
+		return externalGroup
+	}
+	return internalGroup
 }
 
 func nodeOpens(n runstatus.Node) *runstatus.Target {
