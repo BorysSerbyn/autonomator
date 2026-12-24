@@ -40,6 +40,8 @@ type runShower interface{ ShowRun(id string) }
 
 type closer interface{ Closed() }
 
+type barred interface{ Bar() fyne.CanvasObject }
+
 type leaver interface{ Left() }
 
 const SidebarWidth = 210
@@ -380,6 +382,9 @@ func (s *Shell) drawBar() {
 		graph := widget.NewButtonWithIcon("", ui.GraphIcon, func() { s.Push(tray.Window{Kind: tray.GraphWindow}) })
 		graph.Importance = widget.LowImportance
 		s.bar.Objects = append(s.bar.Objects, layout.NewSpacer(), graph)
+	}
+	if v, ok := s.Shown().(barred); ok {
+		s.bar.Objects = append(s.bar.Objects, layout.NewSpacer(), v.Bar())
 	}
 	s.bar.Refresh()
 }

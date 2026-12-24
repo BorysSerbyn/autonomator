@@ -172,6 +172,9 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	if _, ok := s.Shown().(*ui.Graph); !ok || s.State().Section() != tray.AutomationsWindow || w.Title() != "Graph — Acme" {
 		t.Fatalf("showing %T in %s titled %q", s.Shown(), s.State().Section(), w.Title())
 	}
+	if buttons(s.bar)["Control loops"] == nil {
+		t.Fatal("the switch to the control loops isn't in the bar")
+	}
 	if !slices.Equal(asked, []string{"--detail graph"}) {
 		t.Fatalf("the graph follows the status with %q", asked)
 	}
