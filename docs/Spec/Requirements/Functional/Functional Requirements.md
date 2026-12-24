@@ -135,7 +135,7 @@ Each left out keeps the default.
 - **An app of its own**: its own binary and install, on Linux. How it runs is mine to choose, and its releases carry examples (a container, a systemd unit)
 - **Each core apart**, never pooled: its status, in its own words, its automations and their latest runs with each run's outcome, reason and result, never its tool calls, logs or files. One it can't reach is **offline**, not red, with when it was last seen
 - **Live** within seconds while a page is open, and a web app I can add to my home screen
-- **A graph per core**: the [[#UI|desktop's]], with both its views, made for a phone. It fills the screen and moves like a map, and tapping a thing shows what it is and lights what it's joined to. A core too old to give its control loops says so
+- **A graph per core**: the [[#UI|desktop's]], with both its views, made for a phone. It fills the screen and moves like a map, and tapping a thing shows what it is and lights what it's joined to. A core too old to give its control loops shows only its graph
 - **Notifications on my phone**: each core's own system notifications, once each, never what an automation sent; and its own when a core has been unreachable for 2 minutes, and when it's back. After an outage, the newest 10 and a count of the rest
 - **Where they go**: browsers and ntfy topics, added and removed on its page, with a test
 - **One relay pushes**: with several watching the same cores, `push: false` keeps the others quiet

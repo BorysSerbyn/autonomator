@@ -94,7 +94,7 @@ On a core's page, the graph button beside its name draws that core's tree, as th
 - **Control loops**, at the top, switches to the other view: how each thing is checked and kept as you asked, with its sensors coming up from the line marked outside and its actuators going back down. **Relies on** goes back. Each view remembers which kinds you hid
 - **The chips along the bottom** say what each icon is. Tap one to hide that kind (it turns grey and dashed), and again to bring it back; swipe the row for the rest. It opens with the app's own machinery hidden
 
-It follows the core while it's open. A core that says "serve doesn't run status" is older than the graph: it shows once that core updates. One that can't show its control loops yet says so, and shows them once it's updated.
+It follows the core while it's open. A core that says "serve doesn't run status" is older than the graph: it shows once that core updates. One without the **Control loops** switch is older than that view, and gets it once it's updated.
 
 ## Notifications
 The relay pushes what turns red on your cores (a run that failed or was missed, a stream failing, an update) to your phone, and says when it hasn't reached a core for 2 minutes, then when it's back. What a routine sends you in its run stays on your desktops. Nothing from before the relay first reached a core is sent. After the relay has been off a while, it sends the newest 10 it missed, and one "<N> more notifications" for the rest.

@@ -46,11 +46,12 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - See "the core draws the graph view" in [[Spec/Technical Decisions|Technical Decisions]].
 
 ## The control loop view (decided)
-- **The page's other view** (issue #311): how each thing is checked and kept, drawn from what every control loop element declares in code: its thing, its kind, what wakes it, and the other things a sensor writes. A node says whether it judges itself, so a loop with neither an actuator nor a verdict shows as open.
-- **`status --detail loops`** is `all` with this drawing added by the edge, as `graph` is: each loop's things, elements, lines, arrows, the figure of me or the open end, the lines marked outside, and a key. Words come already broken into lines and placed.
+- **The page's other view** (issue #311): how each thing is checked and kept, drawn from what every control loop element declares in code: its thing, its kind, what wakes it (the clock, a stream, a change to a thing, or a thing's file taken in), and the other things a sensor writes. A node says whether it judges itself, so a loop with neither an actuator nor a verdict shows as open.
+- **`status --detail loops`** is the status with this drawing added by the edge, as `graph` is: each loop's things, elements, lines (those to other loops among them, curves as Bézier bends), the figure of me or the open end, the lines marked outside, and a key. Everything drawn has a key of its own. Words come already broken into lines and placed, shortened to their room.
+- **Both details name the page's views** and their titles, and say in words why a drawing is empty, so a frontend writes neither.
 - **The same legend and words** (`--hide`, `--show`), but it opens showing only Internal, and each frontend keeps the two views' choices apart.
 - **The page has no title bar**, on either view; the switch between them is in the bar with back and forward.
-- **A core that can't give it** refuses the detail, and the relay's page says so.
+- **A core that can't give it** names no views, so the relay's page of it has no switch.
 
 ## The relay (decided)
 - **Asked of each core over serve**: `status` is served read-only, and the relay asks it for `detail: graph` with the page's `hide` and `show`, always `--local` (the core's own tree); the core's edge lays it out, the relay draws it. No new protocol: an older core refuses it, and the page says so.
