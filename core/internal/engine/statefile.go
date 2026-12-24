@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 )
 
 const (
@@ -20,49 +19,55 @@ const (
 	savingRetry = time.Minute
 )
 
-func keepStateFile(o UserDefined) acting {
-	return func(_ context.Context, a *App, d dispatch.Due) error {
-		if written, err := os.Stat(a.Layout.StateOf(o.Key())); err == nil {
-			if left := savingEvery - time.Since(written.ModTime()); left > 0 && left <= savingEvery {
-				d.Again(left)
-				return nil
+func keepStateFile(o UserDefined) func(a *App) task {
+	return func(a *App) task {
+		if _, differs, err := a.graph.unsaved(o.Key()); err == nil && !differs {
+			return task{}
+		}
+		return task{do: func(context.Context) error {
+			if err := a.graph.saveState(o.Key()); err != nil {
+				return fmt.Errorf("what the daemon keeps of it is lost if it stops: %w", err)
 			}
-		}
-		if err := a.graph.saveState(o.Key()); err != nil {
-			d.Again(savingRetry)
-			return fmt.Errorf("what the daemon keeps of it is lost if it stops: %w", err)
-		}
-		return nil
+			return nil
+		}}
 	}
 }
 
-func deleteGoneStateFiles(_ context.Context, a *App, d dispatch.Due) error {
+func deleteGoneStateFiles(a *App) task {
 	kept := a.graph.savedKeys()
-	var errs []error
-	for _, key := range a.Layout.savedKeys() {
-		if !kept[key] {
+	gone := slices.DeleteFunc(a.Layout.savedKeys(), func(key string) bool { return kept[key] })
+	if len(gone) == 0 {
+		return task{}
+	}
+	return task{do: func(context.Context) error {
+		var errs []error
+		for _, key := range gone {
 			errs = append(errs, a.graph.saveState(key))
 		}
-	}
-	err := errors.Join(errs...)
+		return errors.Join(errs...)
+	}}
+}
+
+func (g *graph) unsaved(key string) (is []byte, differs bool, err error) {
+	is, err = g.toSave(key)
 	if err != nil {
-		d.Again(savingRetry)
+		return nil, false, err
 	}
-	return err
+	was, unread := os.ReadFile(g.app.Layout.StateOf(key))
+	if is == nil {
+		return nil, !errors.Is(unread, fs.ErrNotExist), nil
+	}
+	return is, unread != nil || !bytes.Equal(was, is), nil
 }
 
 func (g *graph) saveState(key string) error {
 	g.saving.Lock()
 	defer g.saving.Unlock()
-	is, err := g.toSave(key)
-	if err != nil {
-		return err
-	}
+	is, differs, err := g.unsaved(key)
 	path := g.app.Layout.StateOf(key)
-	was, unread := os.ReadFile(path)
 	switch {
-	case is == nil && errors.Is(unread, fs.ErrNotExist), is != nil && unread == nil && bytes.Equal(was, is):
-		return nil
+	case err != nil || !differs:
+		return err
 	case is == nil:
 		return os.Remove(path)
 	}

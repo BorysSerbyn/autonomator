@@ -13,6 +13,12 @@ func lock(f *os.File, wait bool) error {
 	if !wait {
 		how |= syscall.LOCK_NB
 	}
+	return flock(f, how)
+}
+
+func lockShared(f *os.File) error { return flock(f, syscall.LOCK_SH|syscall.LOCK_NB) }
+
+func flock(f *os.File, how int) error {
 	err := syscall.Flock(int(f.Fd()), how)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
 		return ErrHeld

@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -83,7 +82,7 @@ func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 	a := testApp(t)
 	n := a.graph.dataFolder()
 	var fails error
-	keep := a.graph.actuator(n, "try", anyChange, fixAndRestart(), func(context.Context, *App, dispatch.Due) error { return fails })
+	keep := a.graph.actuator(n, "try", anyChange, fixAndRestart(), pace{}, func(*App) task { return task{do: func(context.Context) error { return fails }} })
 	watch := n.streamsHeld()[0]
 	watch.openLog(a.Layout, watch.Name)
 	if err := watch.log().Failed("too many watches", time.Now()); err != nil {

@@ -48,17 +48,21 @@ func newMCPServer(ctx context.Context, start ServeMCP) *mcpServer {
 	return s
 }
 
-func (s *mcpServer) serve() error {
+func (s *mcpServer) toServe() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.start == nil || s.ended != nil {
-		return nil
-	}
+	return s.start != nil && s.ended == nil
+}
+
+func (s *mcpServer) serve(context.Context) error {
 	ended, err := s.start(s.ctx)
-	if err == nil {
-		s.ended = ended
+	if err != nil {
+		return err
 	}
-	return err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ended = ended
+	return nil
 }
 
 func (s *mcpServer) close() {
@@ -72,15 +76,11 @@ func (s *mcpServer) close() {
 
 var serveMCPAgain = time.Minute
 
-func (*mcpEndpoint) serve(_ context.Context, a *App, d dispatch.Due) error {
-	if a.serveMCP == nil {
-		return nil
+func (*mcpEndpoint) serve(a *App) task {
+	if s := a.graph.mcp; s != nil && s.toServe() {
+		return task{do: s.serve}
 	}
-	err := a.serveMCP()
-	if err != nil {
-		d.Again(serveMCPAgain)
-	}
-	return err
+	return task{}
 }
 
 const mcpEndpointEvery = 5 * time.Minute
@@ -98,15 +98,14 @@ func readMCPEndpoint(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, e
 	return []Mutation{stampedOn(n, &n.missing, why, readFor, now)}, nil
 }
 
-func (n *mcpEndpoint) connect(ctx context.Context, a *App, d dispatch.Due) error {
+func (n *mcpEndpoint) connect(a *App) task {
 	if why := n.missing.Load(); why == nil || why.Value == "" {
-		return nil
+		return task{}
 	}
-	_, _, err := a.ConnectMCP(ctx)
-	if err != nil {
-		d.Again(mcpEndpointEvery)
-	}
-	return err
+	return task{do: func(ctx context.Context) error {
+		_, _, err := a.ConnectMCP(ctx)
+		return err
+	}}
 }
 
 func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor string, err error) {

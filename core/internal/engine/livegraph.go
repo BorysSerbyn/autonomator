@@ -14,6 +14,7 @@ import (
 type graph struct {
 	app        *App
 	judged     judgements
+	mcp        mcpServing
 	saving     sync.Mutex
 	mu         sync.Mutex
 	kept       map[string]statustree.Node
@@ -24,6 +25,11 @@ type graph struct {
 	refused    map[string]error
 	unreadable map[string][]string
 	loop       *loop
+}
+
+type mcpServing interface {
+	toServe() bool
+	serve(ctx context.Context) error
 }
 
 type judgements interface {

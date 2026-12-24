@@ -47,13 +47,13 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		d.keepRefusing(ctx)
 		return nil
 	}
-	served := newMCPServer(ctx, serve)
-	defer served.close()
-	a.serveMCP = served.serve
 	live := a.loadSaved()
 	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
 	live.gathering.Store(true)
 	live.judged = d.judging
+	server := newMCPServer(ctx, serve)
+	defer server.close()
+	live.mcp = server
 	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
 	}
