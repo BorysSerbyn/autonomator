@@ -270,7 +270,7 @@ What differs by OS is in files of its own, in the core as in the scripts that bu
 - **A separate app for notifications**: a second process to keep alive and judge
 
 ## Decision: the core draws the graph view
-The core lays the graph out and the frontends only draw it, so a colour or a line is never worked out twice, and every frontend, the relay included, shows the same drawing. It grows outwards from the app, what a thing needs a ring further out than the thing, so it shows which way a dependency goes.
+The core lays the graph out and the frontends only draw it, so a colour or a line is never worked out twice, and every frontend, the relay included, shows the same drawing. It grows outwards from the app, what a thing needs a ring further out than the thing, so it shows which way a dependency goes. The page's other view, the control loops, is laid out by the core the same way, from what each element declares in code: its thing, its kind and what wakes it. So it shows nothing the code doesn't say, and a loop that nothing closes shows as open.
 
 ### Rejected
 - **Rows, top to bottom**: the first row is dozens of things wide
