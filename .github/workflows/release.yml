@@ -5,12 +5,17 @@ name: Release
 # SHA256SUMS, and updates the Homebrew tap. Without that app nothing is published.
 # With the repository variable MACOS_ON_GITHUB set to true, the macOS app is built,
 # signed (and notarized, with a Developer ID) here instead. Run by hand, it only
-# builds the artifacts, the macOS app's included (ad-hoc signed, nothing published):
-# a dry run.
+# builds the artifacts and publishes nothing, a dry run; the macOS app's (ad-hoc
+# signed) only when asked.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Build the macOS app too, on GitHub's runner
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -40,7 +45,7 @@ jobs:
           if-no-files-found: error
 
   macos:
-    if: github.event_name != 'push' || vars.MACOS_ON_GITHUB == 'true'
+    if: inputs.macos || vars.MACOS_ON_GITHUB == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
