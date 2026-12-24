@@ -8,7 +8,6 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -161,7 +160,7 @@ func statusLineCommand(a *engine.App) (string, error) {
 		return "", err
 	}
 	command := shellQuote(exe)
-	if def, err := config.DefaultPath(); err != nil || def != a.Layout.Config() {
+	if !a.Layout.AtUsualPath() {
 		command += " --config " + shellQuote(a.Layout.Config())
 	}
 	return command, nil

@@ -22,7 +22,7 @@ func (l Layout) absolute() string {
 	return l.config
 }
 
-func (l Layout) isDefault() bool {
+func (l Layout) AtUsualPath() bool {
 	def, err := config.DefaultPath()
 	return err == nil && def == l.absolute()
 }

@@ -366,12 +366,11 @@ func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 	return run
 }
 
-func writeStatus(a *App, name string, run runstatus.Run) string {
-	c := &ranRun{Name: name, Entry: history.Entry{Run: run}}
+func writeStatus(a *App, name string, e history.Entry) {
+	c := &ranRun{Name: name, Entry: e}
 	if err := a.graph.loop.apply(c); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
-	return c.Entry.ID
 }
 
 func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {

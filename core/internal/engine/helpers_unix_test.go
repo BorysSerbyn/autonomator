@@ -10,37 +10,30 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
+	g, judged := a.graph, newJudging(a.graph, nil)
+	g.judged = judged
 	var reacting atomic.Bool
-	a.graph.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
-		ran := a.graph.holdingAfter(changed, same)
+	g.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
+		ran := g.holdingAfter(changed, same)
 		if !reacting.CompareAndSwap(false, true) {
 			return ran
 		}
 		defer reacting.Store(false)
-		now := time.Now()
-		g := a.graph
-		if _, err := g.snapshot(now, StatusQuery{}); err != nil {
+		if err := judged.judge(); err != nil {
 			t.Error(err)
 			return ran
 		}
-		s, err := g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
-		if err != nil {
-			t.Error(err)
-			return ran
-		}
-		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: statusChange{is: s}.data()}
 		for _, h := range g.ownHooks() {
 			if *h.flow == reporting {
-				_ = g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, heard)})
+				_ = g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.OnEvent, time.Now())})
 			}
 		}
 		return ran
-	}, func(context.Context) error { return nil }, (&daemon{live: a.graph}).act)
+	}, func(context.Context) error { return nil }, (&daemon{live: g}).act)
 }
 
 func signInsRead(a *App) {

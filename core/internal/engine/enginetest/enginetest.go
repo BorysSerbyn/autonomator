@@ -435,7 +435,7 @@ func FilesChanged(t testing.TB, a *engine.App) {
 
 func Daemon(t testing.TB, cfg string) (stop func()) {
 	t.Helper()
-	return RunDaemon(t, cfg, ServesNothing)
+	return RunDaemon(t, cfg, nil)
 }
 
 type daemonRun struct {
@@ -445,8 +445,6 @@ type daemonRun struct {
 }
 
 var running sync.Map
-
-func ServesNothing(context.Context) (wait func(), err error) { return func() {}, nil }
 
 func RunDaemon(t testing.TB, cfg string, serve engine.ServeMCP) (stop func()) {
 	t.Helper()
@@ -459,6 +457,9 @@ func RunDaemon(t testing.TB, cfg string, serve engine.ServeMCP) (stop func()) {
 	go func() {
 		done <- a.Daemon(ctx, func(ctx context.Context) (func(), error) {
 			loaded()
+			if serve == nil {
+				return func() {}, nil
+			}
 			return serve(ctx)
 		})
 	}()

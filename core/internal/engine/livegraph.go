@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
@@ -27,6 +28,7 @@ type graph struct {
 
 type judgements interface {
 	changes() <-chan struct{}
+	untold(reporter string) []reporters.Change
 	statusLines(ctx context.Context, cursor string, w io.Writer) error
 	appEventLines(ctx context.Context, cursor string, w io.Writer) error
 }

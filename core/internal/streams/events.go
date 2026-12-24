@@ -42,36 +42,20 @@ type line struct {
 
 type Emitter struct {
 	mu      sync.Mutex
-	w       io.Writer
 	enc     *json.Encoder
 	started int64
 	n       int
 }
 
 func NewEmitter(w io.Writer) *Emitter {
-	return &Emitter{w: w, enc: json.NewEncoder(w), started: time.Now().UnixNano()}
+	return &Emitter{enc: json.NewEncoder(w), started: time.Now().UnixNano()}
 }
 
 func (e *Emitter) Emit(typ string, data any) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.enc.Encode(emitted{ID: e.nextID(), Type: typ, Data: data})
-}
-
-func (e *Emitter) Hand(typ string, data map[string]any) error {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	in, ok := e.w.(*lineWriter)
-	if !ok {
-		return errors.New("only the app itself can be handed an event, and something else reads this stream")
-	}
-	in.hand(occurrence.Observed{ID: e.nextID(), Type: typ, At: time.Now(), Data: data})
-	return nil
-}
-
-func (e *Emitter) nextID() string {
 	e.n++
-	return fmt.Sprintf("%d-%d", e.started, e.n)
+	return e.enc.Encode(emitted{ID: fmt.Sprintf("%d-%d", e.started, e.n), Type: typ, Data: data})
 }
 
 type emitted struct {
@@ -167,7 +151,6 @@ type lineWriter struct {
 	buf      []byte
 	skip     bool
 	fn       func([]byte)
-	handed   func(occurrence.Observed)
 	skipped  func(error)
 	caughtUp func()
 }
@@ -191,13 +174,6 @@ func (l *lineWriter) Write(p []byte) (int, error) {
 	}
 	l.caughtUp()
 	return n, nil
-}
-
-func (l *lineWriter) hand(ev occurrence.Observed) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.handed(ev)
-	l.caughtUp()
 }
 
 func (l *lineWriter) add(p []byte) {

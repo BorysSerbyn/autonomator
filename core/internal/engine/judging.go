@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -22,6 +23,7 @@ type judging struct {
 	ended   int
 	latest  keptSnapshot
 	own     keptSnapshot
+	judged  reporters.Judged
 	changed chan struct{}
 }
 
@@ -81,9 +83,16 @@ func (j *judging) judgeValid(until time.Time) error {
 		until = j.validUntil(now)
 	}
 	j.latest, j.own = j.latest.next(ss[0], until), j.own.next(ss[1], until)
+	j.judged.Add(j.latest.snap)
 	j.ended = j.begun
 	j.announce()
 	return nil
+}
+
+func (j *judging) untold(reporter string) []reporters.Change {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.judged.Untold(reporter)
 }
 
 func (j *judging) validUntil(now time.Time) time.Time {
@@ -192,8 +201,8 @@ func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error 
 		if is == was {
 			return nil
 		}
-		defer func() { was = is }()
-		return events.Hand("status", statusChange{was: was, is: is}.data())
+		was = is
+		return events.Emit("status", nil)
 	})
 }
 

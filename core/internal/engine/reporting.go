@@ -7,7 +7,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const (
@@ -44,17 +43,17 @@ func (*statusNotifier) Key() string                { return reporterKey + notify
 func (r *statusNotifier) Below() []statustree.Node { return r.links.Below() }
 
 func (g *graph) holdReporters() {
-	g.hold(reporter("log status changes", func(c statusChange) []Notification {
+	g.hold(g.reporter("log status changes", func(c reporters.Change) []Notification {
 		var out []Notification
-		for _, line := range reporters.Logged(c.was, c.is) {
+		for _, line := range reporters.Logged(c.Was, c.Is) {
 			out = append(out, logged(line))
 		}
 		return out
 	}))
 	notifier := &statusNotifier{}
-	notifier.Reporter = reporter(notifyingOfStatusChanges, func(c statusChange) []Notification {
+	notifier.Reporter = g.reporter(notifyingOfStatusChanges, func(c reporters.Change) []Notification {
 		var out []Notification
-		for _, n := range reporters.Told(c.is, g.notifyTool().toldRed()) {
+		for _, n := range reporters.Told(c.Is, g.notifyTool().toldRed()) {
 			if !n.Red || g.app.failureNotifications() {
 				out = append(out, Notification{Notice: n})
 			}
@@ -69,17 +68,11 @@ func (g *graph) holdReporters() {
 	notifier.link(below)
 }
 
-type statusChange struct{ was, is *runstatus.Snapshot }
-
-func (c statusChange) data() map[string]any { return map[string]any{"change": c} }
-
-func reporter(name string, report func(statusChange) []Notification) *Reporter {
-	return &Reporter{hook: newHook(name, theStatus, reporting, func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
-		for _, ev := range d.Occurrence.Observed() {
-			if change, ok := ev.Data["change"].(statusChange); ok {
-				if err := submit(Changes{Notifications: report(change)}); err != nil {
-					return err
-				}
+func (g *graph) reporter(name string, report func(reporters.Change) []Notification) *Reporter {
+	return &Reporter{hook: newHook(name, theStatus, reporting, func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
+		for _, c := range g.judged.untold(name) {
+			if err := submit(Changes{Notifications: report(c)}); err != nil {
+				return err
 			}
 		}
 		return nil

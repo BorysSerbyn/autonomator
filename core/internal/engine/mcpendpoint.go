@@ -34,34 +34,53 @@ func (n *mcpEndpoint) Key() string { return n.Name() }
 
 func (*mcpEndpoint) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
-var mcpServedAgain = time.Minute
+type mcpServer struct {
+	start ServeMCP
+	ctx   context.Context
+	stop  context.CancelFunc
+	mu    sync.Mutex
+	ended func()
+}
 
-func (a *App) servesMCP(ctx context.Context, start ServeMCP) (ended func()) {
-	ctx, stop := context.WithCancel(ctx)
-	var serving sync.WaitGroup
-	a.startMCP = func() error {
-		wait, err := start(ctx)
-		if err == nil {
-			serving.Go(wait)
-		}
-		return err
+func newMCPServer(ctx context.Context, start ServeMCP) *mcpServer {
+	s := &mcpServer{start: start}
+	s.ctx, s.stop = context.WithCancel(ctx)
+	return s
+}
+
+func (s *mcpServer) serve() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.start == nil || s.ended != nil {
+		return nil
 	}
-	return func() {
-		stop()
-		serving.Wait()
+	ended, err := s.start(s.ctx)
+	if err == nil {
+		s.ended = ended
+	}
+	return err
+}
+
+func (s *mcpServer) close() {
+	s.stop()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ended != nil {
+		s.ended()
 	}
 }
 
-func serveMCP(_ context.Context, a *App, d dispatch.Due) error {
-	if a.startMCP == nil {
+var serveMCPAgain = time.Minute
+
+func (*mcpEndpoint) serve(_ context.Context, a *App, d dispatch.Due) error {
+	if a.serveMCP == nil {
 		return nil
 	}
-	if err := a.startMCP(); err != nil {
-		d.Again(mcpServedAgain)
-		return err
+	err := a.serveMCP()
+	if err != nil {
+		d.Again(serveMCPAgain)
 	}
-	a.startMCP = nil
-	return nil
+	return err
 }
 
 const mcpEndpointEvery = 5 * time.Minute
@@ -95,7 +114,7 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 	if !a.Settings().Bool(ConnectMCPSetting) {
 		return nothing, "", nil
 	}
-	if !a.Layout.isDefault() {
+	if !a.Layout.AtUsualPath() {
 		return nothing, "", nil
 	}
 	b, err := a.Backend()

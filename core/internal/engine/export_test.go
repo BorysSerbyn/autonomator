@@ -24,9 +24,9 @@ func FastPolls(t interface{ Cleanup(func()) }) {
 }
 
 func ServeMCPAgainSoon(t interface{ Cleanup(func()) }) {
-	was := mcpServedAgain
-	mcpServedAgain = 20 * time.Millisecond
-	t.Cleanup(func() { mcpServedAgain = was })
+	was := serveMCPAgain
+	serveMCPAgain = 20 * time.Millisecond
+	t.Cleanup(func() { serveMCPAgain = was })
 }
 
 func (a *App) LoadInstallations() { loaded(a) }

@@ -7,20 +7,22 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type configured struct {
-	Settings settings.Values
-	Remotes  map[string]*config.RemoteCore
-	Plugins  []plugins.Plugin
+	Settings     settings.Values
+	Remotes      map[string]*config.RemoteCore
+	Plugins      []plugins.Plugin
+	SecretsApart bool
 }
 
 type configuredAsked struct{}
 
 func (*configuredAsked) answer(_ context.Context, g *graph) (any, error) {
 	c := g.config().read()
-	return configured{Settings: c.values, Remotes: c.remotes, Plugins: c.plugins}, nil
+	return configured{Settings: c.values, Remotes: c.remotes, Plugins: c.plugins, SecretsApart: !g.app.Layout.AtUsualPath()}, nil
 }
 
 func (a *App) configured() (configured, error) {
@@ -45,8 +47,25 @@ func (c configured) remote(name string) (config.RemoteCore, error) {
 
 func (a *App) pluginsOf(c configured) *plugins.Set {
 	set := *a.Plugins
+	set.Secrets = a.secretsOf(c)
 	set.Listed = func() []plugins.Plugin { return c.Plugins }
 	return &set
+}
+
+func (a *App) secretsOf(c configured) secrets.Store {
+	if c.SecretsApart == a.Layout.AtUsualPath() {
+		return a.Layout.secretStore(!c.SecretsApart)
+	}
+	return a.Plugins.Secrets
+}
+
+func (a *App) secretsInUse() secrets.Store {
+	if a.graph == nil {
+		if c, err := a.configured(); err == nil {
+			return a.secretsOf(c)
+		}
+	}
+	return a.Plugins.Secrets
 }
 
 func (a *App) ConnectPlugin(ctx context.Context, name string) (*mcp.Session, error) {

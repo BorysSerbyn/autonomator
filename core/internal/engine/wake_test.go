@@ -49,7 +49,7 @@ func startDaemon(t *testing.T, a *App, hook string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- a.Daemon(ctx, servesNothing) }()
+	go func() { done <- a.Daemon(ctx, nil) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {

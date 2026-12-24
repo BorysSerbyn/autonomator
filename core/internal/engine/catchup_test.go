@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -54,13 +55,24 @@ func caughtUpBy(t *testing.T, a *App, name string) (told string) {
 	return ""
 }
 
-func TestARunOnAnEventTheDaemonDiedDuringCanBeCaughtUp(t *testing.T) {
-	a := testApp(t)
-	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
-	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, event("m1", "meeting.started", time.Now())), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
-	caughtUpBy(t, a, "notes")
-	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1"}) {
-		t.Fatalf("caught up with %+v", got)
+func TestARunOnAnEventTheDaemonDiedBeforeEndingCanBeCaughtUp(t *testing.T) {
+	for died, leave := range map[string]func(a *App, occ occurrence.Actual){
+		"during it": func(a *App, occ occurrence.Actual) {
+			recordRun(a, occ, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+		},
+		"while it waited": func(a *App, occ occurrence.Actual) {
+			newPipeline(t.Context(), a).queued(dispatch.Due{Occurrence: occ, QueuedAt: new(time.Now())})
+		},
+	} {
+		t.Run(died, func(t *testing.T) {
+			a := testApp(t)
+			addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
+			leave(a, occurrence.Of("notes", occurrence.OnEvent, event("m1", "meeting.started", time.Now())))
+			caughtUpBy(t, a, "notes")
+			if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1"}) {
+				t.Fatalf("caught up with %+v", got)
+			}
+		})
 	}
 }
 

@@ -57,6 +57,10 @@ func TestADesktopKeepsTheSecretsOfEachConfigFileApart(t *testing.T) {
 	if other := filepath.Join(t.TempDir(), "config.yaml"); SecretStore(other) == SecretStore(def) || SecretStore(other) == SecretStore(here) {
 		t.Error("two config files share their secrets")
 	}
+	a := ok(Load(def, SecretStore(def)))(t)
+	if got := a.pluginsOf(configured{SecretsApart: true}).Secrets; got != secrets.Default(product.KeychainService()+" "+def) {
+		t.Errorf("a command whose environment has another usual path than the daemon's keeps secrets in %+v", got)
+	}
 }
 
 func TestDoctorFindsAServersSecretsOpenToOthers(t *testing.T) {
