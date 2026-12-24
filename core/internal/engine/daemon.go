@@ -52,6 +52,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	live.gathering.Store(true)
 	live.judged = d.judging
 	d.pl = newPipeline(ctx, a)
+	defer a.servesMCP(ctx, serve)()
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
 			if err := d.judging.judge(); err != nil {
@@ -64,7 +65,6 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
 	}
-	defer a.servesMCP(ctx, serve)()
 	_ = d.pl.runNowAndWait(ctx, live.mcpEndpoint().server)
 	a.recordInterrupted()
 	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
