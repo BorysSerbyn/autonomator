@@ -161,7 +161,7 @@ People make automations by talking to Claude, so the daemon serves the app over 
 - **A server process per session**: about 30 MB each, for what the daemon already holds
 
 ## Decision: the app is its graph
-Everything the app knows of is a node: each automation, stream, plugin, sign-in, permission and remote, and each part of the app that can fail. What a node depends on is **below** it. One graph answers every question: the status, what may run, what a yes trusts. The daemon's own work is in it too, so whatever can fail shows up in the status.
+Everything the app knows of is a node: each automation, stream, plugin, sign-in, permission and remote, and each part of the app that can fail. What a node depends on is **below** it. One graph answers every question: the status, what may run, what a yes trusts. The daemon's own work belongs to those nodes, so whatever can fail shows up in the status, on the thing it's about.
 
 A dependency is the thing itself: a stream's permission is the permission's node. What runs code says what it needs, and a prompt needs what its plugins need, so a missing permission shows before the first run.
 
@@ -171,10 +171,11 @@ A dependency is the thing itself: a stream's permission is the permission's node
 - **Finding out at the first run**: green until a hook fires, days later, and then a failure that names the wrong thing
 
 ## Decision: a node, a hook and an installation are three things
-A **node** is a thing in the graph. A **hook**, inside the app, is only what runs: a trigger and an action. An **installation** is only how a thing got here: its file, and whether I trust it. A part of the app is a node that owns a hook; an automation is an installed node whose file gives one; a stream doesn't know whether it was installed. Binding any two of these together made every built-in thing pretend to have a file.
+A **node** is a thing in the graph, something that can break. A **hook**, inside the app, is only what runs: a trigger and an action. An **installation** is only how a thing got here: its file, and whether I trust it. The app's own hooks belong to the things they check or keep in line, and a stream that only one thing reads belongs to that thing: neither is a node, and what goes wrong with one is a problem of its thing. An automation is an installed node whose file gives one hook; a stream doesn't know whether it was installed. Binding any two of these together made every built-in thing pretend to have a file.
 
 ### Rejected
 - **A hook that is a node**: a node can be broken and depended on; a hook is how something runs
+- **A node for each of the app's own hooks and streams**: most of a fresh install's graph existed only to carry one, and a failure showed on the check, not on the thing checked
 - **A kind on every node**: what kind a thing is matters only to whoever draws it, so it's worked out where it's drawn
 
 ## Decision: state is a fact, a log or a file
@@ -209,7 +210,7 @@ Whatever runs submits what should change, and **the loop** applies the changes o
 ## Decision: the app works by control loops
 The app has one event mechanism, streams that give events and the dispatcher that wakes the hooks that asked for them, and two kinds of work on it. My automations are my own work, run when their trigger fires: an event and then an action, with nothing held at a value. Control loops are the app's: they keep it and its world as I asked. A control loop keeps a desired state and a current state apart, and works to make the current match the desired. The app has its own, my settings against what's actually so, and each thing I install has its own, its file against what the app holds for it. The truth of what I want is in my files and settings, and the app holds it in memory beside how things are: a loop compares the two there, so the gap lasts for as long as the world differs from what I asked for.
 
-Three kinds of element make up a loop: a **sensor** reads how things are outside and writes state, a **controller** reads state and writes state, whether that's what I want or how things are, and an **actuator** changes the outside to match. Every loop closes: the app closes it with an actuator, or the node judges itself and shows me the gap in the status, and I close it. A gap that's wholly inside the state, a log over its cap, a controller closes by itself. A **reporter** stands outside the loop: it interrupts me when the status turns red. The loop refuses a change its kind may not make, so an actuator can't wake itself, and any part of the app's work can be explained by which loop it's in. This is control theory's loop, reached by another road.
+Three kinds of element make up a loop, each belonging to the one thing it tends: a **sensor** reads how things are outside and writes state, a **controller** reads state and writes state, whether that's what I want or how things are, and an **actuator** changes the outside to match. Every loop closes: the app closes it with an actuator, or the node judges itself and shows me the gap in the status, and I close it. A gap that's wholly inside the state, a log over its cap, a controller closes by itself. A **reporter** stands outside the loop: it interrupts me when the status turns red. The loop refuses a change its kind may not make, so an actuator can't wake itself, and any part of the app's work can be explained by which loop it's in. This is control theory's loop, reached by another road.
 
 ### Rejected
 - **Chores, keepers, janitors**: names for whatever is left over, where any work fits and nothing is explained
