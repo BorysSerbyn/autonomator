@@ -216,6 +216,7 @@ func TestRunsShowToolCalls(t *testing.T) {
 			{Tool: "slack_send_message", Server: "slack", Args: map[string]any{"text": "hi"}, Write: true, Error: "not_in_channel"},
 		}}
 	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "scrum", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}, Result: res})
+	enginetest.Daemon(t, a.Layout.Config())
 	out := ok(cli(t, a.Layout.Config(), "runs", "show", history.RunID("scrum", started)))(t)
 	for _, want := range []string{"tool calls (2):", "[clipped: 15 of 9000 bytes kept]", `2. slack_send_message [write] {"text":"hi"}`, "✗ not_in_channel"} {
 		if !strings.Contains(out, want) {
@@ -307,6 +308,7 @@ func TestRunsShowOpensTheReportAndAnswersWithTheRun(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	started := time.Now().Add(-time.Minute)
 	enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: "scrum", Origin: occurrence.Manual, StartedAt: started, Outcome: runstatus.OutcomeSuccess}})
+	enginetest.Daemon(t, a.Layout.Config())
 	var opened string
 	orig := browser.Open
 	browser.Open = func(target string) error { opened = target; return nil }

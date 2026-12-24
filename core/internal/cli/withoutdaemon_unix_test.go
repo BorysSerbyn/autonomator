@@ -28,7 +28,7 @@ func TestWithoutTheDaemonCommandsSaySoAndDoNothingElse(t *testing.T) {
 	for _, args := range [][]string{{"run", "backup", "--dry-run"}, {"automations", "delete", "backup"}, {"automations", "pause", "backup"}, {"automations", "trust", "backup", "--check"},
 		{"settings", "list"}, {"settings", "get", "llm.backend"}, {"streams", "show", "cal"}, {"apps", "show", "photos"}, {"memory", "list"}, {"remotes", "list"},
 		{"templates", "list"}, {"templates", "outdated"}, {"auth", "login", "api"}, {"mcp", "tools", "notes"},
-		{"automations", "logs", "backup"}} {
+		{"automations", "logs", "backup"}, {"runs"}, {"runs", "show", "backup/2026-12-01T090000Z"}} {
 		cliFails(t, cfg, "the daemon isn't running", args...)
 	}
 	if _, err := os.Stat(automations.Path(a.Layout.Automations(), "backup")); err != nil {
