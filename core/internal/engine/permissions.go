@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -35,6 +36,7 @@ type Permission struct {
 	elements
 	id      string
 	state   atomic.Pointer[permissionState]
+	taker   *Hook
 	request atomic.Pointer[askedFor]
 	g       *graph
 	met
@@ -94,22 +96,21 @@ func (g *graph) permission(name string) *Permission {
 
 func (g *graph) holdPermissions() {
 	g.hold(&permissionSystem{})
-	for _, p := range everyPermission() {
-		g.hold(p)
-	}
-}
-
-func everyPermission() (all []statustree.Node) {
 	for _, name := range permissions.Names() {
-		all = append(all, &Permission{id: name})
+		g.hold(&Permission{id: name})
 	}
-	return all
 }
 
 type permissionSystem struct {
 	leafOfTheApp
 	elements
 	checker *Hook
+	found   atomic.Pointer[permissionsFound]
+}
+
+type permissionsFound struct {
+	statuses map[string]permissions.Status
+	at       time.Time
 }
 
 func (g *graph) permissionSystem() *permissionSystem {
@@ -122,10 +123,42 @@ func (n *permissionSystem) Key() string               { return n.Name() }
 func (*permissionSystem) Target() runstatus.Target    { return runstatus.Target{Action: "show-setup"} }
 func (*permissionSystem) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
-func checkPermissions(context.Context, *App, dispatch.Due) ([]Mutation, error) {
+func checkPermissions(_ context.Context, a *App, _ dispatch.Due) (ownChange[*permissionSystem], error) {
 	started := time.Now()
-	found, err := checkAll()
-	return []Mutation{&permissionsChecked{Found: found, At: started}}, err
+	statuses, err := checkAll()
+	return func(n *permissionSystem) (bool, error) {
+		is := &permissionsFound{statuses, started}
+		n.found.Store(is)
+		return slices.ContainsFunc(permissions.Names(), func(name string) bool { return a.graph.permission(name).learns(is) }), nil
+	}, err
+}
+
+func (p *Permission) learns(is *permissionsFound) bool {
+	r := p.request.Load()
+	answered := r != nil && !p.checkedSince(r.at) && !is.at.Before(r.at)
+	return answered || p.status() != is.statuses[p.id]
+}
+
+func (p *Permission) takeAnswer(_ context.Context, a *App, _ dispatch.Due) (ownChange[*Permission], error) {
+	is := a.graph.permissionSystem().found.Load()
+	if is == nil || !p.learns(is) {
+		return nil, nil
+	}
+	return func(p *Permission) (bool, error) {
+		p.state.Store(&permissionState{is.statuses[p.id], is.at})
+		return true, nil
+	}, nil
+}
+
+func (g *graph) answersToTake() []*Hook {
+	var takers []*Hook
+	is := g.permissionSystem().found.Load()
+	for _, p := range allKept[*Permission](g) {
+		if is != nil && p.learns(is) {
+			takers = append(takers, p.taker)
+		}
+	}
+	return takers
 }
 
 const followingRequests = "follow permission requests"
@@ -166,27 +199,6 @@ func (g *graph) followed(now time.Time) (latest time.Time, following bool) {
 		}
 	}
 	return latest, following
-}
-
-type permissionsChecked struct {
-	Found map[string]permissions.Status
-	At    time.Time
-}
-
-func (c *permissionsChecked) apply(g *graph) (effect, error) {
-	same := true
-	var checked []statustree.Node
-	for _, name := range permissions.Names() {
-		p := g.permission(name)
-		r := p.request.Load()
-		same = same && p.status() == c.Found[name] && (r == nil || p.checkedSince(r.at) || c.At.Before(r.at))
-		p.state.Store(&permissionState{c.Found[name], c.At})
-		checked = append(checked, p)
-	}
-	if same {
-		return effect{}, nil
-	}
-	return changed(checked...), nil
 }
 
 func (p *Permission) checkedSince(t time.Time) bool {
@@ -311,8 +323,8 @@ func (a *App) PermissionReport(all bool) (PermissionReportFacts, error) {
 func (q *permissionsAsked) answer(_ context.Context, g *graph) (any, error) {
 	all := q.All
 	out := PermissionReportFacts{Permissions: []PermissionFacts{}}
-	if s := g.permission(permissions.All[0].Name).state.Load(); s != nil {
-		out.CheckedAt = &s.checkedAt
+	if is := g.permissionSystem().found.Load(); is != nil {
+		out.CheckedAt = &is.at
 	}
 	users := g.dependents()
 	for _, info := range permissions.All {

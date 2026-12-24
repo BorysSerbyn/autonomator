@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -36,48 +35,6 @@ func TestNoTwoHooksHaveOneName(t *testing.T) {
 			t.Errorf("two hooks are called %q", h.Name)
 		}
 		seen[h.Name] = true
-	}
-}
-
-func TestASensorSaysWhichOtherThingsItWritesOnto(t *testing.T) {
-	fakePermissions(t, map[string]permissions.Status{"camera": permissions.Missing})
-	a := testApp(t)
-	if err := errors.Join(config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: "autono"}),
-		config.SetServer(a.Layout.Config(), "cal", config.Server{Command: "false"})); err != nil {
-		t.Fatal(err)
-	}
-	trustedProgram(t, a, "backup", "on: {stream: pings}\n", "true\n")
-	addStream(t, a, "mail", "executable: ./watch\nmode: live\n", "true\n")
-	addApp(t, a, "bridge", "true\n", "true\n", true)
-	g := loaded(a)
-	var changed []string
-	g.loop.onEachChange(func(keys []string, _ bool) func(context.Context) error {
-		changed = append(changed, keys...)
-		return nil
-	}, nil, nil)
-	wrote := 0
-	for _, n := range allKept[thing](g) {
-		for _, h := range n.ownHooks() {
-			e := elementNamed(n, h.Name)
-			if e == nil || e.Kind != runstatus.Sensor {
-				continue
-			}
-			changed = nil
-			_ = ranByHand(g, h)
-			onto := e.Writes
-			if len(onto) == 0 {
-				onto = []string{n.Key()}
-			}
-			for _, key := range changed {
-				wrote++
-				if !slices.Contains(onto, key) {
-					t.Errorf("%s writes onto %s, and says it writes onto %s", h.Name, key, strings.Join(onto, ", "))
-				}
-			}
-		}
-	}
-	if wrote < 10 {
-		t.Fatalf("the sensors wrote only %d times", wrote)
 	}
 }
 

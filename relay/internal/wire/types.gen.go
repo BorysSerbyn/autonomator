@@ -307,7 +307,6 @@ type RunStatusElement struct {
 	Name    string         `json:"name"`
 	Short   string         `json:"short"`
 	WokenBy RunStatusWaker `json:"wokenBy"`
-	Writes  []string       `json:"writes,omitempty"`
 }
 
 type RunStatusEnd struct {

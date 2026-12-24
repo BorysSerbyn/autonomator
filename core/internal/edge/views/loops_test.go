@@ -16,8 +16,8 @@ var (
 	everything  = views.Hiding{Show: []string{"automation", "external", "remote"}}
 )
 
-func tends(kind runstatus.ElementKind, does string, by runstatus.Waker, writes ...string) runstatus.Element {
-	return runstatus.Element{Kind: kind, Name: does, Short: does, WokenBy: by, Writes: writes}
+func tends(kind runstatus.ElementKind, does string, by runstatus.Waker) runstatus.Element {
+	return runstatus.Element{Kind: kind, Name: does, Short: does, WokenBy: by}
 }
 
 func loopsDrawn(t *testing.T, h views.Hiding, below ...runstatus.Node) *runstatus.Status {
@@ -57,23 +57,18 @@ func TestALoopClosesOnlyThroughAnActuatorAVerdictOrAController(t *testing.T) {
 		runstatus.Node{Key: "kept", TendedBy: []runstatus.Element{tends(runstatus.Sensor, "look", everyMinute), tends(runstatus.Actuator, "act", runstatus.Waker{Thing: "kept"})}},
 		runstatus.Node{Key: "judged", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "look", everyMinute)}},
 		runstatus.Node{Key: "pruned", TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune", everyMinute)}},
-		runstatus.Node{Key: "checker", TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check them", everyMinute, "answered", "unanswered")}},
-		runstatus.Node{Key: "answered", JudgesItself: true},
-		runstatus.Node{Key: "unanswered"},
+		runstatus.Node{Key: "checker", TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check them", everyMinute)}},
+		runstatus.Node{Key: "answered", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "take its answer", runstatus.Waker{Thing: "checker"})}},
 	)
 	for key, want := range map[string]struct{ open, you bool }{
-		"sensed": {open: true}, "kept": {}, "judged": {you: true}, "pruned": {}, "checker": {}, "answered": {you: true}, "unanswered": {open: true},
+		"sensed": {open: true}, "kept": {}, "judged": {you: true}, "pruned": {}, "checker": {}, "answered": {you: true},
 	} {
 		if l := loopOf(s, key); l == nil || l.Open != want.open || (l.End != nil) != want.open || (l.You != nil) != want.you {
 			t.Errorf("%s: %+v, want open %t and me closing it %t", key, l, want.open, want.you)
 		}
 	}
-	var told []string
-	for _, a := range arrowsFrom(s, "checker") {
-		told = append(told, a.To)
-	}
-	if fmt.Sprint(told) != "[answered unanswered]" {
-		t.Errorf("the checker's arrows go to %v", told)
+	if to := arrowsFrom(s, "checker"); len(to) != 1 || to[0].To != "answered" {
+		t.Errorf("the checker's arrows go to %+v", to)
 	}
 }
 

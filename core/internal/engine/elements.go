@@ -31,22 +31,12 @@ type element struct {
 	fix  said.Text
 }
 
-type deed struct {
-	name, short string
-	writes      []string
-}
+type deed struct{ name, short string }
 
 func does(what string) deed { return deed{name: what, short: what} }
 
 func (d deed) shortly(what string) deed {
 	d.short = what
-	return d
-}
-
-func (d deed) onto(others ...statustree.Node) deed {
-	for _, n := range others {
-		d.writes = append(d.writes, n.Key())
-	}
 	return d
 }
 
@@ -98,30 +88,64 @@ func (es *elements) TendingProblems() []problem.Problem {
 	return out
 }
 
-type mutating func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)
+type ownChange[T thing] func(of T) (moved bool, err error)
 
-func (g *graph) submitting(m mutating) Action {
+type owned[T thing] struct {
+	of     T
+	change ownChange[T]
+}
+
+func (c *owned[T]) apply(*graph) (effect, error) { return c.change.on(c.of) }
+
+func (change ownChange[T]) on(of T) (effect, error) {
+	moved, err := change(of)
+	if !moved {
+		return effect{}, err
+	}
+	return changed(of), err
+}
+
+type changing[T thing] func(ctx context.Context, a *App, d dispatch.Due) (ownChange[T], error)
+
+func (g *graph) submitting[T thing](of T, act changing[T]) Action {
 	return func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
-		ms, err := m(ctx, g.app, d)
-		return errors.Join(err, submit(Changes{Mutations: ms}))
+		change, err := act(ctx, g.app, d)
+		if change == nil {
+			return err
+		}
+		return errors.Join(err, submit(Changes{Mutations: []Mutation{&owned[T]{of, change}}}))
 	}
 }
 
-func (g *graph) sensor(of thing, d deed, hears wake, read mutating) *Hook {
-	return owned(of, d, runstatus.Sensor, hears, newHook(d.name, hears, sensing, g.submitting(read)), said.Text{})
+func (g *graph) sensor[T thing](of T, d deed, hears wake, read changing[T]) *Hook {
+	return tending(of, d, runstatus.Sensor, hears, newHook(d.name, hears, sensing, g.submitting(of, read)), said.Text{})
 }
 
-func (g *graph) controller(of thing, d deed, hears wake, decide mutating) *Hook {
-	return owned(of, d, runstatus.Controller, hears, newHook(d.name, hears, controlling, g.submitting(decide)), said.Text{})
+func (g *graph) controller[T thing](of T, d deed, hears wake, decide changing[T]) *Hook {
+	return tending(of, d, runstatus.Controller, hears, newHook(d.name, hears, controlling, g.submitting(of, decide)), said.Text{})
+}
+
+type changingMany func(ctx context.Context, a *App, d dispatch.Due) (Mutation, error)
+
+var flows = map[runstatus.ElementKind]Flow{runstatus.Sensor: sensing, runstatus.Controller: controlling}
+
+func (g *graph) overMany(of thing, d deed, kind runstatus.ElementKind, hears wake, act changingMany) *Hook {
+	return tending(of, d, kind, hears, newHook(d.name, hears, flows[kind], func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
+		change, err := act(ctx, g.app, d)
+		if change == nil {
+			return err
+		}
+		return errors.Join(err, submit(Changes{Mutations: []Mutation{change}}))
+	}), said.Text{})
 }
 
 func (g *graph) actuator(of thing, d deed, hears wake, fix said.Text, p pace, act func(a *App) task) *Hook {
 	h := newHook(d.name, hears, actuating, nil)
 	h.pace, h.task = p, func() task { return act(g.app) }
-	return owned(of, d, runstatus.Actuator, hears, h, fix)
+	return tending(of, d, runstatus.Actuator, hears, h, fix)
 }
 
-func owned(of thing, d deed, kind runstatus.ElementKind, hears wake, h *Hook, fix said.Text) *Hook {
-	of.tendedBy(element{Element: runstatus.Element{Kind: kind, Name: d.name, Short: d.short, WokenBy: hears.by, Writes: d.writes}, hook: h, fix: fix})
+func tending(of thing, d deed, kind runstatus.ElementKind, hears wake, h *Hook, fix said.Text) *Hook {
+	of.tendedBy(element{Element: runstatus.Element{Kind: kind, Name: d.name, Short: d.short, WokenBy: hears.by}, hook: h, fix: fix})
 	return h
 }

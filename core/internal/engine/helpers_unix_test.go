@@ -39,8 +39,7 @@ func judgingOnChange(t *testing.T, a *App) {
 func signInsRead(a *App) {
 	g := loaded(a)
 	for _, n := range allKept[*SignIn](g) {
-		ms, _ := n.read(context.Background(), a, dispatch.Due{})
-		_ = g.loop.apply(ms...)
+		_ = sensedNow(a, n, n.read)
 	}
 }
 

@@ -68,8 +68,8 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	}
 	noticed := func(evs ...occurrence.Observed) effect {
 		t.Helper()
-		ms := ok(takeFilesIn(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of("take in", occurrence.OnEvent, evs...)}))(t)
-		return ok(ms[0].apply(a.graph))(t)
+		took := ok(takeFilesIn(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of("take in", occurrence.OnEvent, evs...)}))(t)
+		return ok(took.apply(a.graph))(t)
 	}
 	if did := noticed(evs...); did.shown || len(did.keys()) != 0 {
 		t.Fatalf("the app's own write came back as a change: %+v", did)

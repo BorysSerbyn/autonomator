@@ -42,7 +42,7 @@ type backendReading struct {
 	statusLineMissing bool
 }
 
-func readBackend(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func readBackend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendNode], error) {
 	r := backendReading{}
 	b, err := a.Backend()
 	if err == nil {
@@ -51,8 +51,7 @@ func readBackend(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) 
 	}
 	r.err = err
 	r.statusLineMissing, err = a.statusLineMissing()
-	n := a.graph.backend()
-	return []Mutation{foundOn(n, &n.reading, r)}, err
+	return func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, err
 }
 
 type BackendState struct {

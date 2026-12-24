@@ -134,7 +134,7 @@ func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
 	asked := func() []string {
 		t.Helper()
 		gather[*SignIn](a.graph)
-		if err := sensedNow(a, cal.tryReaching); err != nil {
+		if err := sensedNow(a, cal, cal.tryReaching); err != nil {
 			t.Fatal(err)
 		}
 		var out []string

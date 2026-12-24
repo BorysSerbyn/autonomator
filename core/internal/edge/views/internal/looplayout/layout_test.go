@@ -57,9 +57,6 @@ func randomLoops(r *rand.Rand) []*looplayout.Loop {
 				*into = append(*into, e)
 			}
 		}
-		if to := r.IntN(len(loops)); to > i && r.IntN(3) == 0 {
-			l.Tells = []*looplayout.Loop{loops[to]}
-		}
 		switch {
 		case r.IntN(2) == 0:
 			l.You = &runstatus.Drawn{}

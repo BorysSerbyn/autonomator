@@ -62,9 +62,12 @@ func restarted(a *App) {
 	withGraph(a)
 }
 
-func sensedNow(a *App, read mutating) error {
-	ms, err := read(context.Background(), a, dispatch.Due{})
-	return errors.Join(err, a.graph.loop.apply(ms...))
+func sensedNow[T thing](a *App, of T, read changing[T]) error {
+	change, err := read(context.Background(), a, dispatch.Due{})
+	if change == nil {
+		return err
+	}
+	return errors.Join(err, a.graph.loop.apply(&owned[T]{of, change}))
 }
 
 func pipelineOf(t testing.TB, a *App) *pipeline {

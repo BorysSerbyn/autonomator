@@ -148,7 +148,7 @@ func (d *daemon) changed(ctx context.Context) error {
 
 func (d *daemon) readNow(ctx context.Context) error {
 	defer d.pl.wake.poke()
-	return d.pl.runNowAndWait(ctx, d.live.readingHooks()...)
+	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.pl.runNowAndWait(ctx, d.live.answersToTake()...))
 }
 
 type everythingLoaded struct{}
@@ -176,6 +176,7 @@ func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
 		hooks = append(hooks, s.checker)
 	}
 	_ = d.pl.runNowAndWait(ctx, hooks...)
+	_ = d.pl.runNowAndWait(ctx, d.live.answersToTake()...)
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

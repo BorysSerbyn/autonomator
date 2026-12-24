@@ -22,7 +22,7 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 	a.Reread()
 	told(t, a)
 	a.LoadInstallations()
-	if err := a.change(&wokeUp{At: time.Now()}); err != nil {
+	if err := a.change(&clockTicked{At: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	restarted(a)
@@ -95,7 +95,7 @@ func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
 			writeFile(t, file, damaged)
 			restarted(a)
 			a.LoadInstallations()
-			if err := a.change(&wokeUp{At: time.Now()}); err != nil {
+			if err := a.change(&clockTicked{At: time.Now()}); err != nil {
 				t.Fatal(err)
 			}
 			kept, _ := filepath.Glob(filepath.Join(a.Layout.Data(), "*.unreadable-*.json"))
@@ -147,7 +147,7 @@ func TestStateThatCantBeSavedIsAProblemOfItsThing(t *testing.T) {
 
 func folderProblem(t *testing.T, a *App, text string) *runstatus.Reason {
 	t.Helper()
-	if err := sensedNow(a, readDataFolder); err != nil {
+	if err := sensedNow(a, a.graph.dataFolder(), readDataFolder); err != nil {
 		t.Fatal(err)
 	}
 	return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), text)

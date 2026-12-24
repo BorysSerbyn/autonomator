@@ -10,7 +10,7 @@ import (
 )
 
 func TestNoClientSubmitsWhatOnlyTheDaemonRecords(t *testing.T) {
-	for _, kind := range []string{"ranRun", "ranEnded", "wokeUp", "gapsCameDue", "catchUpEnded", "appRead"} {
+	for _, kind := range []string{"ranRun", "ranEnded", "gapsCameDue", "catchUpEnded"} {
 		if _, err := requestOf(map[string]any{"kind": kind, "fields": map[string]any{}}); err == nil {
 			t.Errorf("the socket takes %s", kind)
 		}
@@ -21,7 +21,7 @@ func TestNoClientSubmitsWhatOnlyTheDaemonRecords(t *testing.T) {
 }
 
 func TestAHookIsWokenOnlyByWhatItsKindReads(t *testing.T) {
-	g, n, nothing := newGraph(), &probe{}, func(context.Context, *App, dispatch.Due) ([]Mutation, error) { return nil, nil }
+	g, n, nothing := newGraph(), &probe{}, func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) { return nil, nil }
 	g.sensor(n, does("reads the outside"), onStream("mail"), nothing)
 	g.sensor(n, does("reads the state"), changeTo(&appNode{}), nothing)
 	g.controller(n, does("on the clock"), every(time.Hour), nothing)

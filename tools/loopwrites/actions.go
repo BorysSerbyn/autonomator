@@ -23,13 +23,14 @@ type action struct {
 type actions struct {
 	p        *packages.Package
 	decls    map[*types.Func]*ast.FuncDecl
+	held     map[*types.Var][]ast.Expr
 	question *types.Interface
 	seen     map[ast.Node]bool
 	found    []string
 }
 
 func actionWrites(p *packages.Package) []string {
-	a := &actions{p: p, decls: map[*types.Func]*ast.FuncDecl{}}
+	a := &actions{p: p, decls: map[*types.Func]*ast.FuncDecl{}, held: map[*types.Var][]ast.Expr{}}
 	if q := p.Types.Scope().Lookup("question"); q != nil {
 		a.question, _ = q.Type().Underlying().(*types.Interface)
 	}
@@ -42,6 +43,13 @@ func actionWrites(p *packages.Package) []string {
 		for _, d := range f.Decls {
 			if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
 				a.decls[p.TypesInfo.Defs[fn.Name].(*types.Func)] = fn
+			}
+		}
+	}
+	for _, init := range p.TypesInfo.InitOrder {
+		for _, v := range init.Lhs {
+			if _, isFunc := v.Type().Underlying().(*types.Signature); isFunc {
+				a.held[v] = append(a.held[v], init.Rhs)
 			}
 		}
 	}
@@ -147,6 +155,11 @@ func (a *actions) walk(n ast.Node, name string) {
 			return true
 		}
 		id := calledIdent(call.Fun)
+		if v, ok := a.p.TypesInfo.Uses[id].(*types.Var); ok {
+			for _, held := range a.held[v] {
+				a.walk(held, name)
+			}
+		}
 		f, _ := a.p.TypesInfo.Uses[id].(*types.Func)
 		if f == nil {
 			return true

@@ -93,21 +93,9 @@ func (f *Flow) allows(c Changes) error {
 	return nil
 }
 
-type found[T any] struct {
-	node  statustree.Node
-	field *atomic.Pointer[T]
-	value *T
-}
-
-func foundOn[T any](n statustree.Node, field *atomic.Pointer[T], v T) *found[T] {
-	return &found[T]{node: n, field: field, value: &v}
-}
-
-func (f *found[T]) apply(*graph) (effect, error) {
-	if was := f.field.Swap(f.value); was != nil && reflect.DeepEqual(*was, *f.value) {
-		return effect{}, nil
-	}
-	return changed(f.node), nil
+func holds[V any](field *atomic.Pointer[V], v V) (moved bool) {
+	was := field.Swap(&v)
+	return was == nil || !reflect.DeepEqual(*was, v)
 }
 
 func byHand(d dispatch.Due) bool { return d.Occurrence.Origin() == occurrence.Manual }
@@ -122,19 +110,7 @@ func (s *stamped[T]) due(now time.Time, period time.Duration, readFor string) bo
 	return s == nil || s.For != readFor || now.Sub(s.At) >= period
 }
 
-type restamped[T any] struct {
-	node  statustree.Node
-	field *atomic.Pointer[stamped[T]]
-	value *stamped[T]
-}
-
-func stampedOn[T any](n statustree.Node, field *atomic.Pointer[stamped[T]], v T, readFor string, at time.Time) *restamped[T] {
-	return &restamped[T]{node: n, field: field, value: &stamped[T]{Value: v, For: readFor, At: at}}
-}
-
-func (r *restamped[T]) apply(*graph) (effect, error) {
-	if was := r.field.Swap(r.value); was != nil && reflect.DeepEqual(was.Value, r.value.Value) {
-		return effect{}, nil
-	}
-	return changed(r.node), nil
+func restamps[V any](field *atomic.Pointer[stamped[V]], v V, readFor string, at time.Time) (moved bool) {
+	was := field.Swap(&stamped[V]{Value: v, For: readFor, At: at})
+	return was == nil || !reflect.DeepEqual(was.Value, v)
 }

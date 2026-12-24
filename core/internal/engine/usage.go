@@ -92,7 +92,7 @@ var measureUsage = func(ctx context.Context, a *App) (usage.Report, error) { ret
 
 const usageEvery = 5 * time.Minute
 
-func readUsage(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func readUsage(ctx context.Context, a *App, d dispatch.Due) (ownChange[*backendNode], error) {
 	vals := a.Settings()
 	n, now := a.graph.backend(), time.Now()
 	var planned, spent time.Time
@@ -110,5 +110,5 @@ func readUsage(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) 
 	if err != nil {
 		return nil, err
 	}
-	return []Mutation{stampedOn(n, &n.usage, r, readFor, now)}, nil
+	return func(n *backendNode) (bool, error) { return restamps(&n.usage, r, readFor, now), nil }, nil
 }
