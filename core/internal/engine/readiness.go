@@ -93,7 +93,7 @@ func (n *automation) assess() readiness { return n.assessIn(statustree.NewTree(t
 
 func (n *automation) assessIn(t *statustree.Tree) readiness {
 	def := n.shown()
-	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t, unready: n.g.unready(n.needsOf(def))}
+	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t, unready: n.g.unready(n)}
 	if def != nil {
 		rd.Config = def.Config
 	}
@@ -172,6 +172,15 @@ func (n *automation) take(x Installation, why *unloaded) bool {
 		}
 	}
 	return takeInto(&n.Installed, &n.definition, def, why)
+}
+
+func (n *automation) written() bool {
+	n.Installed.written()
+	if hasFile(n) {
+		return false
+	}
+	n.paused.Store(&pause{})
+	return true
 }
 
 func (n *automation) startsPaused() {

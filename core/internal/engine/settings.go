@@ -16,6 +16,7 @@ type configurable interface {
 	chosen() map[string]string
 	choose(change func(chosen map[string]string)) effect
 	values() (settings.Values, error)
+	valuesOf(x Installation) (settings.Values, error)
 }
 
 func (g *graph) configurable(name string) (configurable, error) {

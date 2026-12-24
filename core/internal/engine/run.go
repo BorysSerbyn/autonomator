@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -126,7 +127,7 @@ func (r *automationRun) run(ctx context.Context) error {
 			return r.refused(err)
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
-		if err := r.g.unready(actionDependencies(r.def.Definition)); err != nil {
+		if err := r.g.unready(r.n); err != nil {
 			return r.refused(err)
 		}
 		c, err := claimFor(needsOf(r.g.lookup(actionDependencies(r.def.Definition))), r.n.name, !r.dryRun)
@@ -407,6 +408,9 @@ func (c *ranEnded) apply(g *graph) (effect, error) {
 	var err error
 	c.Entry, err = n.hook.file(c.Entry)
 	n.finished(c.Entry.ID)
+	if !hasFile(n) {
+		did = did.and(effect{nodes: []statustree.Node{n}, shown: true, answered: true})
+	}
 	return did.and(n.filed(errors.Join(err, n.gapRan(c.Entry.Run)))), nil
 }
 

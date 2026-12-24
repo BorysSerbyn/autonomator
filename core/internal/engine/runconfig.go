@@ -71,9 +71,11 @@ func (n *automation) chosen() map[string]string {
 	return nil
 }
 
-func (n *automation) values() (settings.Values, error) {
-	def := n.definition.Load()
-	if def == nil {
+func (n *automation) values() (settings.Values, error) { return n.valuesOf(n.defined()) }
+
+func (n *automation) valuesOf(x Installation) (settings.Values, error) {
+	def, ok := x.(*automationDefinition)
+	if !ok {
 		return settings.Values{}, nil
 	}
 	return def.With(n.chosen())

@@ -142,10 +142,7 @@ func (p *Plugin) edges() []edge {
 func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
 
 func (p *Plugin) Verdict() statustree.Verdict {
-	switch {
-	case !p.hasRead():
-		return statustree.Verdict{}
-	case !p.present():
+	if !p.present() {
 		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error, Blocks: true}}}
 	}
 	r := p.reading()
@@ -230,7 +227,7 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	return c
 }
 
-func (p *Plugin) hasRead() bool { return p.taken.Load() }
+func (p *Plugin) Ready() bool { return p.taken.Load() }
 
 func (p *Plugin) configured() *plugins.Plugin {
 	is := p.g.config().read().plugins
@@ -242,7 +239,7 @@ func (p *Plugin) configured() *plugins.Plugin {
 
 func (p *Plugin) untaken() (string, bool) {
 	c := p.g.config()
-	return c.version(), c.hasRead() && (!p.hasRead() || !same(p.definition.Load(), p.configured()))
+	return c.version(), c.Ready() && (!p.Ready() || !same(p.definition.Load(), p.configured()))
 }
 
 func takePlugin(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {

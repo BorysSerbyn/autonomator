@@ -5,13 +5,18 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const standup = "---\nautonomator.schedule: \"0 9 * * *\"\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"
@@ -33,11 +38,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	must(g.run(ctx, g.dataFolder().looker))
 	must(g.makeWhatShouldExist(ctx))
 	n := g.automation("backup")
-	for _, h := range n.ownHooks() {
-		if h.takes {
-			must(g.run(ctx, h))
-		}
-	}
+	must(g.run(ctx, n.takers()...))
 	_, trusts := g.review(Hooks, "backup")
 	runs := (&automationRun{g: g, n: n, def: n.runnable(), log: os.Stderr}).run(ctx)
 	for asked, err := range map[string]error{"trusted": trusts, "run": runs} {
@@ -133,7 +134,7 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 	if err := g.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.unready(g.automation("sorter").needs()); err != nil || judged == 0 {
+	if err := g.unready(g.automation("sorter")); err != nil || judged == 0 {
 		t.Fatalf("judged %d times: %v", judged, err)
 	}
 }
@@ -162,5 +163,116 @@ func TestAFolderThatCantBeReadKeepsWhatItHeldAndStopsNoCommand(t *testing.T) {
 	}
 	if err := a.graph.settle(t.Context()); err != nil || len(a.graph.dataFolder().TendingProblems()) != 0 {
 		t.Fatalf("once it can be read: %v", err)
+	}
+}
+
+func TestACreateThatsRefusedPausesNothing(t *testing.T) {
+	a := testApp(t)
+	path, from := automations.PromptPath(a.Layout.Automations(), "standup"), filepath.Join(t.TempDir(), "standup.prompt")
+	writeFile(t, from, standup)
+	writeFile(t, path, standup)
+	told(t, a)
+	setEnabled(t, a, "standup", true)
+	a = a.reloaded(t)
+	kept := a.graph.automation("standup")
+	if !kept.enabled() {
+		t.Fatal("one resumed, and nothing else, is paused again at a restart")
+	}
+	away := func() {
+		t.Helper()
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		told(t, a)
+	}
+	away()
+	writeFile(t, Apps.file(a.Layout, "standup"), "start: ./start\n")
+	if _, err := a.Add(t.Context(), Hooks, "standup", from, false); err == nil {
+		t.Fatal("a name that's taken was given")
+	}
+	if err := os.RemoveAll(filepath.Dir(Apps.file(a.Layout, "standup"))); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, standup)
+	told(t, a)
+	if !kept.enabled() {
+		t.Fatal("a create that was refused paused what's kept")
+	}
+	away()
+	if _, err := a.Add(t.Context(), Hooks, "standup", from, false); err != nil || kept.enabled() {
+		t.Fatalf("one created over what's kept: enabled %v, %v", kept.enabled(), err)
+	}
+}
+
+func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
+	a := testApp(t)
+	path, config := automations.PromptPath(a.Layout.Automations(), "standup"), a.Layout.Config()
+	writeFile(t, path, standup)
+	writeFile(t, config, "settings:\n  history.retention-days: 41\n")
+	told(t, a)
+	unseen := func(path, from, to string) func() error {
+		return func() error {
+			info, err := os.Stat(path)
+			raw, unread := os.ReadFile(path)
+			return errors.Join(err, unread, os.WriteFile(path, []byte(strings.Replace(string(raw), from, to, 1)), 0o600), os.Chtimes(path, info.ModTime(), info.ModTime()))
+		}
+	}
+	if err := a.writesFile(t.Context(), &fileWritten{
+		write: unseen(path, "It went.", "It done."),
+		of:    func(g *graph) hasAFile { return g.automation("standup") },
+		taken: func(g *graph) error { return g.takenIn(Hooks, "standup") },
+	}); err != nil || !strings.Contains(a.graph.automation("standup").defined().Source(), "It done.") {
+		t.Fatalf("done, with the old definition held: %v", err)
+	}
+	if err := a.writesConfig(unseen(config, "41", "42")); err != nil || a.Settings().Int("history.retention-days") != 42 {
+		t.Fatalf("done, with the old config held: %v", err)
+	}
+	ended, end := context.WithCancel(t.Context())
+	end()
+	a.graph.loop.running = func(ctx context.Context, _ []dispatch.Due) error { return ctx.Err() }
+	if err := a.writesTheConfig(ended, unseen(config, "42", "43")); err == nil {
+		t.Fatal("done, with nothing taken in")
+	}
+}
+
+func TestAnEditIsShownOnce(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	shown := 0
+	a.graph.loop.onEachChange(func(_ []string, judge bool) func(context.Context) error {
+		if judge {
+			shown++
+		}
+		return nil
+	}, nil, nil)
+	writeFile(t, automations.Path(a.Layout.Automations(), "backup"), "executable: [\n")
+	if err := a.graph.settle(t.Context()); err != nil || shown != 1 {
+		t.Fatalf("shown %d times: %v", shown, err)
+	}
+}
+
+func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
+	a := testApp(t)
+	path := trustedProgram(t, a, "backup", "needs: [ghost]\n", "true\n").Path()
+	g, n := a.graph, a.graph.automation("backup")
+	run := history.Entry{Run: runstatus.Run{ID: "backup/2026-01-01T000000Z", Hook: "backup", StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess}}
+	n.started(run.ID, n.definition.Load())
+	if err := os.RemoveAll(filepath.Dir(path)); err != nil {
+		t.Fatal(err)
+	}
+	told(t, a)
+	if !g.has("app:ghost") {
+		t.Fatal("what the run needs went as it ran")
+	}
+	var heard []string
+	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+		heard = append(heard, changed...)
+		return nil
+	}, nil, nil)
+	if err := g.loop.apply(&ranEnded{Entry: run}); err != nil || !slices.Contains(heard, answers) {
+		t.Fatalf("its end told %q: %v", heard, err)
+	}
+	if err := g.settle(t.Context()); err != nil || g.has("app:ghost") {
+		t.Fatalf("what only it needed is still there: %v", err)
 	}
 }

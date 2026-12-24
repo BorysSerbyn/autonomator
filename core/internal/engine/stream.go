@@ -284,7 +284,7 @@ func (s *Stream) unusable() *problem.Problem {
 }
 
 func (s *Stream) Verdict() statustree.Verdict {
-	if p := s.unusable(); p != nil && s.hasRead() {
+	if p := s.unusable(); p != nil {
 		return statustree.Verdict{Problems: []problem.Problem{blocks(s, *p)}}
 	}
 	return statustree.Verdict{}

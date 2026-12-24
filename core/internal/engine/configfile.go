@@ -3,7 +3,9 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"slices"
@@ -22,33 +24,32 @@ import (
 type configFile struct {
 	leafOfTheApp
 	elements
-	taken   atomic.Pointer[string]
+	ownFile
 	content atomic.Pointer[configRead]
 }
 
-func (n *configFile) sways() any { return *n.read() }
-
-func (n *configFile) hasRead() bool { return n.taken.Load() != nil }
-
 func (n *configFile) version() string {
 	if v := n.taken.Load(); v != nil {
-		return *v
+		return v.version
 	}
 	return ""
 }
 
 func (n *configFile) untaken() (string, bool) {
 	is := n.g.dataFolder().onDisk()
-	return is.config, is.things != nil && (!n.hasRead() || n.version() != is.config)
+	return is.config, is.things != nil && n.differsFrom(is.config)
 }
 
-func takeConfig(_ context.Context, a *App, _ dispatch.Due) (ownChange[*configFile], error) {
+func takeConfig(_ context.Context, a *App, d dispatch.Due) (ownChange[*configFile], error) {
+	was := a.graph.config().taken.Load()
 	there, _ := a.graph.config().untaken()
-	read := readConfig(a.Layout.Config())
+	read, again := readConfig(a.Layout.Config())
+	if again {
+		d.Again(readAgain)
+	}
 	return func(n *configFile) (bool, error) {
 		moved := holds(&n.content, *read)
-		n.taken.Store(&there)
-		return moved, nil
+		return n.took(was, there, again) || moved, nil
 	}, nil
 }
 
@@ -95,7 +96,7 @@ func misplacedSetting(key string) problem.Problem {
 		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Error, Quiet: true}
 }
 
-func readConfig(path string) *configRead {
+func readConfig(path string) (is *configRead, again bool) {
 	raw, err := os.ReadFile(path)
 	read := func(string) ([]byte, error) { return raw, err }
 	now := &configRead{}
@@ -124,7 +125,7 @@ func readConfig(path string) *configRead {
 	if why := cmp.Or(unread, now.wrong); why != nil {
 		now.problem = &problem.Problem{What: said.T("the config file can't be read: " + why.Error()), Severity: problem.Error, Quiet: true}
 	}
-	return now
+	return now, err != nil && !errors.Is(err, fs.ErrNotExist)
 }
 
 func (n *configFile) read() *configRead {

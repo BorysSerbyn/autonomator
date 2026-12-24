@@ -16,30 +16,29 @@ import (
 
 func (in *Installed) untaken() (string, bool) {
 	there, looked := in.g.dataFolder().versionOf(in.store, in.name)
-	was := in.taken.Load()
-	return there, looked && (was == nil || was.again || was.version != there)
+	return there, looked && in.differsFrom(there)
 }
 
-var templateOf func(a *App, o UserDefined) (*installs.Record, error)
+var templateOf func(o UserDefined, x Installation) (*installs.Record, error)
 
 func takeOwnFile(o UserDefined) changing[UserDefined] {
 	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[UserDefined], error) {
 		in := o.installed()
+		was := in.taken.Load()
 		there, _ := in.untaken()
 		x, why, again := a.graph.readOwnFile(in.store, in.name)
 		if again {
 			d.Again(readAgain)
 		}
+		from, err := in.template.Load(), error(nil)
+		if x != nil && from == nil {
+			from, err = templateOf(o, x)
+		}
 		return func(o UserDefined) (bool, error) {
 			in, moved := o.installed(), o.take(x, why)
-			var err error
-			if x != nil && in.template.Load() == nil {
-				var from *installs.Record
-				from, err = templateOf(a, o)
-				moved = in.template.Swap(from) != from || moved
-			}
-			return in.taken.Swap(&fileTaken{version: there, again: again}) == nil || moved, err
-		}, nil
+			moved = from != nil && in.template.CompareAndSwap(nil, from) || moved
+			return in.took(was, there, again) || moved, nil
+		}, err
 	}
 }
 
@@ -83,7 +82,7 @@ func (g *graph) takeAll(ctx context.Context) error {
 			what, there := n.untaken()
 			if what = n.Key() + "\n" + what; there && !taken[what] {
 				taken[what] = true
-				takers = append(takers, slices.DeleteFunc(n.ownHooks(), func(h *Hook) bool { return !h.takes })...)
+				takers = append(takers, n.takers()...)
 			}
 		}
 		if len(takers) == 0 {
@@ -115,17 +114,10 @@ func (g *graph) run(ctx context.Context, hooks ...*Hook) error {
 	return errors.Join(errs...)
 }
 
-func (g *graph) takeInNow(ctx context.Context, name string) error {
-	_ = g.settle(ctx)
-	if o, ok := g.installedOwner(name).(needing); ok && ctx.Err() == nil {
-		return g.unready(o.needs())
-	}
-	return ctx.Err()
-}
-
 type fileWritten struct {
 	unless func(g *graph) error
 	write  func() error
+	of     func(g *graph) hasAFile
 	taken  func(g *graph) error
 }
 
@@ -135,7 +127,13 @@ func (c *fileWritten) apply(g *graph) (effect, error) {
 			return effect{}, err
 		}
 	}
-	return effect{}, c.write()
+	if err := c.write(); err != nil || c.of == nil {
+		return effect{}, err
+	}
+	if of := c.of(g); of != nil && of.written() {
+		return changed(of), nil
+	}
+	return effect{}, nil
 }
 
 func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
@@ -155,7 +153,7 @@ func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
 func (a *App) writesConfig(w func() error) error { return a.writesTheConfig(context.Background(), w) }
 
 func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
-	return a.writesFile(ctx, &fileWritten{write: w, taken: func(g *graph) error {
+	return a.writesFile(ctx, &fileWritten{write: w, of: func(g *graph) hasAFile { return g.config() }, taken: func(g *graph) error {
 		if _, there := g.config().untaken(); there {
 			return errors.New("the config couldn't be taken in")
 		}

@@ -163,18 +163,16 @@ func (a *App) installRecords(list []templates.Template) map[string]installs.Reco
 		name := o.Name()
 		if rec := o.installed().template.Load(); rec != nil {
 			recs[name] = *rec
-		} else if rec, ok := a.match(o, list); ok {
-			recs[name] = rec
+		} else if x := o.defined(); x != nil {
+			if rec, ok := match(o, x, list); ok {
+				recs[name] = rec
+			}
 		}
 	}
 	return recs
 }
 
-func (a *App) match(o UserDefined, list []templates.Template) (installs.Record, bool) {
-	x := o.defined()
-	if x == nil {
-		return installs.Record{}, false
-	}
+func match(o UserDefined, x Installation, list []templates.Template) (installs.Record, bool) {
 	same := slices.DeleteFunc(slices.Clone(list), func(t templates.Template) bool { return t.Name != o.Name() || formStore(t) != x.Store() })
 	if len(same) == 0 {
 		return installs.Record{}, false
@@ -186,7 +184,7 @@ func (a *App) match(o UserDefined, list []templates.Template) (installs.Record, 
 		}
 	}
 	if n, ok := o.(configurable); ok && len(same) > 1 && !same[0].Folder() {
-		same = slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return !paramsAreOf(t, n) })
+		same = slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return !paramsAreOf(t, n, x) })
 	}
 	if len(same) > 1 {
 		if mine := slices.DeleteFunc(slices.Clone(same), func(t templates.Template) bool { return t.Project == "" }); len(mine) == 1 {
@@ -241,9 +239,9 @@ func paramSet(p prompts.Param, n configurable) bool {
 	return ok && err == nil
 }
 
-func paramsAreOf(t templates.Template, n configurable) bool {
+func paramsAreOf(t templates.Template, n configurable, x Installation) bool {
 	have := 0
-	vals, _ := n.values()
+	vals, _ := n.valuesOf(x)
 	for _, s := range vals.States() {
 		if _, field, _ := automations.KeyOf(s.Key); strings.HasPrefix(field, "params.") && !s.IsDefault {
 			have++
@@ -489,12 +487,12 @@ func (a *App) trustNow(name string) error {
 	return a.trustWith(map[string]trust.Approval{name: reviewOf(o).Approval})
 }
 
-func shippedAs(a *App, o UserDefined) (*installs.Record, error) {
+func shippedAs(o UserDefined, x Installation) (*installs.Record, error) {
 	if product.TemplatesDir == "" {
 		return nil, nil
 	}
 	list, err := shipped()
-	if rec, ok := a.match(o, list); ok {
+	if rec, ok := match(o, x, list); ok {
 		return &rec, nil
 	}
 	return nil, err

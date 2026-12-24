@@ -37,8 +37,25 @@ type answer struct {
 	Activity
 }
 
+type Reading interface {
+	Node
+	Ready() bool
+}
+
+func Ready(n Node) bool {
+	r, reads := n.(Reading)
+	return !reads || r.Ready()
+}
+
+func VerdictOf(n Node) Verdict {
+	if !Ready(n) {
+		return Verdict{}
+	}
+	return n.Verdict()
+}
+
 func ask(n Node) answer {
-	a := answer{Verdict: n.Verdict(), Activity: Activity{Idling: true}}
+	a := answer{Verdict: VerdictOf(n), Activity: Activity{Idling: true}}
 	a.Problems = withTending(n, a.Problems)
 	if r, runs := n.(RunNode); runs {
 		a.Activity = r.Activity()
@@ -46,7 +63,7 @@ func ask(n Node) answer {
 	return a
 }
 
-func ProblemsOf(n Node) []problem.Problem { return withTending(n, n.Verdict().Problems) }
+func ProblemsOf(n Node) []problem.Problem { return withTending(n, VerdictOf(n).Problems) }
 
 func withTending(n Node, own []problem.Problem) []problem.Problem {
 	if t, ok := n.(Tended); ok {
