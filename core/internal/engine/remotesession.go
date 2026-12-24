@@ -29,8 +29,8 @@ func (n *remoteNode) untaken() (string, bool) {
 
 func takeRemote(context.Context, *App, dispatch.Due) (ownChange[*remoteNode], error) {
 	return func(n *remoteNode) (bool, error) {
-		n.definition.Store(n.configured())
 		n.change(func(st *remoteState) { *st = *n.unheard() })
+		n.definition.Store(n.configured())
 		return true, nil
 	}, nil
 }

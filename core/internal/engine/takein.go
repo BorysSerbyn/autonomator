@@ -31,14 +31,14 @@ func takeOwnFile(o UserDefined) changing[UserDefined] {
 			d.Again(readAgain)
 		}
 		return func(o UserDefined) (bool, error) {
-			in := o.installed()
-			moved := in.taken.Swap(&fileTaken{version: there, again: again}) == nil
-			moved = o.take(x, why) || moved
-			if x == nil || in.template.Load() != nil {
-				return moved, nil
+			in, moved := o.installed(), o.take(x, why)
+			var err error
+			if x != nil && in.template.Load() == nil {
+				var from *installs.Record
+				from, err = templateOf(a, o)
+				moved = in.template.Swap(from) != from || moved
 			}
-			from, err := templateOf(a, o)
-			return in.template.Swap(from) != from || moved, err
+			return in.taken.Swap(&fileTaken{version: there, again: again}) == nil || moved, err
 		}, nil
 	}
 }

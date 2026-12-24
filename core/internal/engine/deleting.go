@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -39,7 +40,7 @@ func (a *App) deleteHere(ctx context.Context, x deleteAct) (Deleted, error) {
 	}
 	unsettled := a.graph.settle(ctx)
 	if a.graph.at(s, x.Name) != nil {
-		return done, fmt.Errorf("deleted %s, but it couldn't be taken in: %w", done.Path, unsettled)
+		return done, fmt.Errorf("deleted %s, but it couldn't be taken in: %w", done.Path, cmp.Or(unsettled, errors.New("it's still there")))
 	}
 	if err := a.change(&forgotten{o}); err != nil {
 		return done, fmt.Errorf("deleted %s, but not all it kept: %w", done.Path, err)

@@ -88,6 +88,18 @@ func TestACommandSaysSoWhenWhatItWroteCantBeTakenIn(t *testing.T) {
 	}
 }
 
+func TestANameIsTakenOnceItsFileIsSeen(t *testing.T) {
+	a := testApp(t)
+	path := automations.PromptPath(a.Layout.Automations(), "standup")
+	writeFile(t, path, standup)
+	if err := a.graph.run(t.Context(), a.graph.dataFolder().looker); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.graph.asItWas(Hooks, "standup", false); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("one created over a file not taken in yet: %v", err)
+	}
+}
+
 func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 	from, to := testApp(t), testApp(t)
 	addApp(t, from, "bridge", "true\n", "true\n", false)
@@ -102,7 +114,7 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 		}
 	}
 	g, judged := to.graph, 0
-	g.loop.onEachChange(func(_ []string, judge bool) func(context.Context) error {
+	g.loop.onEachChange(func([]string, bool) func(context.Context) error {
 		s, err := g.snapshot(time.Now(), StatusQuery{})
 		if err != nil {
 			t.Error(err)

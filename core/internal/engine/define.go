@@ -134,6 +134,18 @@ func (g *graph) asItWas(s Store, name string, replacing bool) error {
 	return nil
 }
 
+func (g *graph) nameTaken(name string) said.Text {
+	having := g.dataFolder().storesHaving(name)
+	if len(having) == 0 {
+		return said.Text{}
+	}
+	section := having[0].section()
+	if o := g.installedOwner(name); o != nil && o.defined() != nil {
+		section = o.defined().Section()
+	}
+	return said.F("a %s named %q already exists", said.NounOf(section), name)
+}
+
 func (g *graph) takenIn(s Store, name string) error {
 	if o := g.at(s, name); o == nil {
 		return errors.New("it couldn't be taken in")

@@ -46,8 +46,9 @@ func takeConfig(_ context.Context, a *App, _ dispatch.Due) (ownChange[*configFil
 	there, _ := a.graph.config().untaken()
 	read := readConfig(a.Layout.Config())
 	return func(n *configFile) (bool, error) {
+		moved := holds(&n.content, *read)
 		n.taken.Store(&there)
-		return holds(&n.content, *read), nil
+		return moved, nil
 	}, nil
 }
 

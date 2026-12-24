@@ -179,24 +179,6 @@ func storeNamed(name string) Store {
 	return nil
 }
 
-func (g *graph) nameTaken(name string) said.Text {
-	if g.installedOwner(name) == nil {
-		return said.Text{}
-	}
-	return said.F("a %s named %q already exists", said.NounOf(g.sectionOf(name)), name)
-}
-
-func (g *graph) sectionOf(name string) string {
-	o := g.installedOwner(name)
-	if o == nil {
-		return ""
-	}
-	if x := o.defined(); x != nil {
-		return x.Section()
-	}
-	return o.installed().store.section()
-}
-
 func SecretKey(noun, name, secret string) string { return noun + "/" + name + "/" + secret }
 
 func secretOf(s Store, name string, sec programs.Secret) signin.Secret {
