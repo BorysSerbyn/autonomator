@@ -159,18 +159,16 @@ type remoteSet struct {
 	Remote config.RemoteCore
 }
 
-func (c *remoteSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	a := d.live.app
-	return nil, a.writesFile(ctx, &fileWritten{write: func() error { return config.SetRemote(a.Layout.Config(), c.Name, c.Remote) }})
+func (a *App) setRemoteHere(ctx context.Context, c *remoteSet) error {
+	return a.writesFile(ctx, &fileWritten{write: func() error { return config.SetRemote(a.Layout.Config(), c.Name, c.Remote) }})
 }
 
 type remoteRemoved struct {
 	Name string
 }
 
-func (c *remoteRemoved) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	a := d.live.app
-	return nil, a.writesFile(ctx, &fileWritten{write: func() error {
+func (a *App) removeRemoteHere(ctx context.Context, c *remoteRemoved) error {
+	return a.writesFile(ctx, &fileWritten{write: func() error {
 		removed, err := config.RemoveRemote(a.Layout.Config(), c.Name)
 		if err == nil && !removed {
 			err = fmt.Errorf("no remote %q", c.Name)
@@ -258,4 +256,12 @@ func (c *followedRead) apply(g *graph) (effect, error) {
 func (a *App) RemoteNames() ([]string, error) {
 	c, err := a.configured()
 	return slices.Sorted(maps.Keys(c.Remotes)), err
+}
+
+func (x *remoteSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return nil, d.live.app.setRemoteHere(ctx, x)
+}
+
+func (x *remoteRemoved) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return nil, d.live.app.removeRemoteHere(ctx, x)
 }

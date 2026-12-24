@@ -331,3 +331,11 @@ func (q *permissionsAsked) answer(_ context.Context, g *graph) (any, error) {
 	}
 	return out, nil
 }
+
+func permissionsNeeded(names []string) Dependencies {
+	var ds Dependencies
+	for _, name := range names {
+		ds.Add(&Permission{id: name}, false)
+	}
+	return ds
+}

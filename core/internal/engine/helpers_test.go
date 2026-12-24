@@ -41,7 +41,9 @@ func withGraph(a *App) *App {
 }
 
 func needed[T statustree.Node](a *App, n T) T {
-	a.graph.node.parts = append(a.graph.node.parts, n)
+	app := a.graph.theApp()
+	was := app.parts
+	app.parts = func() []statustree.Node { return append(was(), n) }
 	_ = a.graph.settle(context.Background())
 	is, _ := known(a.graph, n)
 	return is
@@ -56,7 +58,7 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 			do(makePing(g.automation(name))(g.app))
 		}
 	}
-	if slices.Contains(changed, g.node.Key()) {
+	if slices.Contains(changed, g.theApp().Key()) {
 		do(deleteGoneStateFiles(g.app))
 	}
 	return nil

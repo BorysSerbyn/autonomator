@@ -19,45 +19,39 @@ func (t *thing) Implies() []statustree.Node { return t.implies }
 
 type other struct{ thing }
 
-func keys(ns []statustree.Node) []string {
-	out := make([]string, len(ns))
-	for i, n := range ns {
-		out[i] = n.Key()
-	}
-	return out
-}
-
 func TestWhatExistsIsWhatFollowsFromTheAppAndFromWhatHoldsItself(t *testing.T) {
-	var l existing.List
 	app, folder, mail := &thing{key: "app"}, &thing{key: "folder"}, &thing{key: "mail"}
-	app.implies = []statustree.Node{folder}
-	fills := map[string][]statustree.Node{"folder": {mail}, "mail": {&thing{key: "camera"}}}
-	match := func() (made, dropped []string) {
-		m, d := l.Match(app, func(n statustree.Node) {
-			if x, ok := n.(*thing); ok && fills[x.key] != nil {
-				x.implies = fills[x.key]
+	l := existing.Only(app)
+	matched := func(moved bool, want ...string) {
+		t.Helper()
+		if l.Match() == moved {
+			t.Fatalf("before, that it matches is %t", !moved)
+		}
+		fills := map[string][]statustree.Node{"folder": {mail}, "mail": {&thing{key: "camera"}}}
+		did := l.MakeMatch(func(n statustree.Node) {
+			if n, ok := n.(*thing); ok {
+				n.implies = fills[n.key]
 			}
 		})
-		return keys(m), keys(d)
+		var are []string
+		for _, n := range l.All() {
+			are = append(are, n.Key())
+		}
+		if did != moved || !l.Match() || !slices.Equal(are, want) {
+			t.Fatalf("moved %t, and there are %q, want %q", did, are, want)
+		}
 	}
-	if made, _ := match(); !slices.Equal(made, []string{"folder", "mail", "camera"}) || !l.Matches(app) {
-		t.Fatalf("one match follows what's new until nothing is: %q", made)
-	}
-	is := l.At("mail")
+	matched(false, "app")
+	app.implies = []statustree.Node{folder}
+	matched(true, "app", "camera", "folder", "mail")
 	folder.implies, mail.implies = nil, append(mail.implies, mail)
-	if made, dropped := match(); len(made)+len(dropped) != 0 || l.At("mail") != is {
-		t.Fatalf("what answers with itself stays, and what it implies: made %q, dropped %q", made, dropped)
-	}
+	matched(false, "app", "camera", "folder", "mail")
 	mail.implies = nil
-	if l.Matches(app) {
-		t.Fatal("it holds nothing of its own anymore")
-	}
-	if _, dropped := match(); !slices.Equal(dropped, []string{"camera", "mail"}) {
-		t.Fatalf("dropped %q", dropped)
-	}
-	replaced := &other{thing{key: "folder"}}
-	app.implies = []statustree.Node{replaced, folder}
-	if made, dropped := match(); !slices.Equal(made, []string{"folder"}) || !slices.Equal(dropped, []string{"folder"}) || l.At("folder") != statustree.Node(replaced) {
-		t.Fatalf("another kind by the same key replaces it, and the first answer wins: made %q, dropped %q", made, dropped)
+	matched(true, "app", "folder")
+	another := &other{thing{key: "folder"}}
+	app.implies = []statustree.Node{another, folder}
+	matched(true, "app", "folder")
+	if l.At("folder") != statustree.Node(another) {
+		t.Fatal("another kind by the same key replaces it, and the first answer wins")
 	}
 }

@@ -121,8 +121,7 @@ func (a *App) SetSetting(key, value string) (settings.State, error) {
 	return a.ChangeSetting(key, value, false)
 }
 
-func (c *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	a := d.live.app
+func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (settings.State, error) {
 	if _, _, own := automations.KeyOf(c.Key); own {
 		s := &settingOfAnAutomation{settingChanged: c}
 		err := a.graph.loop.applyThenRun(ctx, s)

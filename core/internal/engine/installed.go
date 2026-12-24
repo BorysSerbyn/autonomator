@@ -3,12 +3,10 @@ package engine
 import (
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -18,7 +16,7 @@ import (
 
 type UserDefined interface {
 	savedThing
-	takesWhatsItsOwn
+	thing
 	readsWhatsItsOwn
 	present() bool
 	installed() *Installed
@@ -81,16 +79,7 @@ func takeInto[D any](in *Installed, at *atomic.Pointer[D], d *D, why *unloaded) 
 	return true
 }
 
-func same(a, b any) bool { return reflect.DeepEqual(a, b) }
-
 func hasFile(o UserDefined) bool { return o.defined() != nil || o.installed().unloaded.Load() != nil }
-
-func asRead(o UserDefined) any {
-	if x := o.defined(); x != nil {
-		return x
-	}
-	return o.installed().unloaded.Load()
-}
 
 type savedInstallation struct {
 	Trust    *trust.Record    `json:"trust,omitempty"`
@@ -144,7 +133,7 @@ func holdsItself(o savedThing, going bool, needs Dependencies) []statustree.Node
 }
 
 func (g *graph) keptIn(s Store, name string) UserDefined {
-	o, _ := g.node.exists.At(s.key(name)).(UserDefined)
+	o, _ := g.exists.At(s.key(name)).(UserDefined)
 	return o
 }
 
@@ -191,7 +180,11 @@ func (g *graph) installationIn(s Store, name string) (UserDefined, Installation,
 	return g.at(s, name), x, nil
 }
 
-func holdsNothingAnymore(n statustree.Node) bool {
-	o, ok := n.(UserDefined)
-	return ok && o.hasRead() && !hasFile(o) && !existing.AnswersWithItself(o)
+type fileTaken struct {
+	version string
+	again   bool
 }
+
+func (in *Installed) lastTaken() any { return in.taken.Load() }
+
+func (in *Installed) hasRead() bool { return in.taken.Load() != nil }

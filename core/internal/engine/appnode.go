@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
@@ -14,23 +13,31 @@ import (
 
 type appNode struct {
 	elements
-	g      *graph
-	parts  []statustree.Node
-	exists existing.List
+	parts  func() []statustree.Node
+	exists *existing.List
 	maker  *Hook
 }
 
-func (*appNode) Name() string                { return "" }
-func (*appNode) Below() []statustree.Node    { return nil }
-func (*appNode) Key() string                 { return "core" }
-func (*appNode) Verdict() statustree.Verdict { return statustree.JudgesNothing }
+var theAppsParts func(g *graph) []statustree.Node
 
-func (n *appNode) Implies() []statustree.Node {
-	return slices.DeleteFunc(slices.Clone(n.parts), func(p statustree.Node) bool {
-		_, aStream := p.(*appStream)
-		return aStream && n.g.dataFolder().onDisk().things[Streams.Name()][p.Name()] != ""
-	})
+func (g *graph) withTheApp(parts func(g *graph) []statustree.Node) *graph {
+	n := &appNode{parts: func() []statustree.Node { return parts(g) }}
+	n.exists = existing.Only(n)
+	g.exists = n.exists
+	g.join(n)
+	return g
 }
+
+func (g *graph) theApp() *appNode {
+	n, _ := known(g, &appNode{})
+	return n
+}
+
+func (*appNode) Name() string                 { return "" }
+func (*appNode) Below() []statustree.Node     { return nil }
+func (*appNode) Key() string                  { return "core" }
+func (*appNode) Verdict() statustree.Verdict  { return statustree.JudgesNothing }
+func (n *appNode) Implies() []statustree.Node { return n.parts() }
 
 func (n *appNode) Elements() []runstatus.Element {
 	es := n.elements.Elements()
@@ -48,13 +55,10 @@ func (n *appNode) Elements() []runstatus.Element {
 }
 
 func makeWhatShouldExist(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appNode], error) {
-	if g := a.graph; g.node.exists.Matches(g.node) {
+	if a.graph.exists.Match() {
 		return nil, nil
 	}
-	return func(n *appNode) (bool, error) {
-		made, dropped := n.exists.Match(n, a.graph.join)
-		return len(made)+len(dropped) > 0, nil
-	}, nil
+	return func(n *appNode) (bool, error) { return n.exists.MakeMatch(a.graph.join), nil }, nil
 }
 
 func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {

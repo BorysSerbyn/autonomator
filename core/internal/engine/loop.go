@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"slices"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 )
 
 func (l *loop) submit(flow *Flow, c Changes) error {
@@ -84,7 +86,7 @@ func (l *loop) changed(ctx context.Context) error {
 	return told(ctx)
 }
 
-func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error), running func(ctx context.Context, hooks ...*Hook) error) {
+func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error), running func(ctx context.Context, dues []dispatch.Due) error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.afterChange, l.told, l.acting, l.running = after, told, acting, running

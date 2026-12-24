@@ -98,38 +98,38 @@ type owned[T thing] struct {
 }
 
 func (c *owned[T]) apply(*graph) (effect, error) {
-	answered, took := answerOf(c.of), fileTakenBy(c.of)
+	answered, took := answerOf(c.of), lastTaken(c.of)
 	did, err := c.change.on(c.of)
 	if len(did.nodes) > 0 {
 		did.answered = !same(answered, answerOf(c.of))
-		if took != fileTakenBy(c.of) {
+		if took != lastTaken(c.of) {
 			did.taken = did.nodes
 		}
 	}
 	return did, err
 }
 
-type answer struct {
-	keys     []string
-	settings *configRead
-}
+type swaysAnswers interface{ sways() any }
 
-func answerOf(n statustree.Node) (a answer) {
+func answerOf(n statustree.Node) (answer struct {
+	keys  []string
+	sways any
+}) {
 	if i, ok := n.(existing.Implying); ok {
 		for _, x := range i.Implies() {
-			a.keys = append(a.keys, x.Key())
+			answer.keys = append(answer.keys, x.Key())
 		}
-		slices.Sort(a.keys)
+		slices.Sort(answer.keys)
 	}
-	if c, ok := n.(*configFile); ok {
-		a.settings = c.read()
+	if s, ok := n.(swaysAnswers); ok {
+		answer.sways = s.sways()
 	}
-	return a
+	return answer
 }
 
-func fileTakenBy(n statustree.Node) *fileTaken {
-	if o, ok := n.(UserDefined); ok {
-		return o.installed().taken.Load()
+func lastTaken(n statustree.Node) any {
+	if t, ok := n.(interface{ lastTaken() any }); ok {
+		return t.lastTaken()
 	}
 	return nil
 }

@@ -14,59 +14,59 @@ type Implying interface {
 	Implies() []statustree.Node
 }
 
-type List struct{ is atomic.Pointer[held] }
+type Things interface {
+	At(key string) statustree.Node
+	All() []statustree.Node
+	Match() bool
+}
+
+type List struct {
+	app Implying
+	is  atomic.Pointer[held]
+}
 
 type held struct {
 	byKey   map[string]statustree.Node
 	ordered []statustree.Node
 }
 
-func (l *List) held() *held {
-	if is := l.is.Load(); is != nil {
-		return is
-	}
-	return &held{}
+func Only(app Implying) *List {
+	l := &List{app: app}
+	l.is.Store(&held{map[string]statustree.Node{app.Key(): app}, []statustree.Node{app}})
+	return l
 }
 
-func (l *List) At(key string) statustree.Node { return l.held().byKey[key] }
+func (l *List) At(key string) statustree.Node { return l.is.Load().byKey[key] }
 
-func (l *List) All() []statustree.Node { return l.held().ordered }
+func (l *List) All() []statustree.Node { return l.is.Load().ordered }
 
-func (l *List) Matches(top Implying) bool {
-	was := l.held()
-	should, matches := was.shouldExist(top, func(statustree.Node) bool { return false })
-	return matches && len(should) == len(was.byKey)
+func (l *List) Match() bool {
+	should, allMade := l.shouldExist(func(statustree.Node) bool { return false })
+	return allMade && len(should) == len(l.All())
 }
 
-func (l *List) Match(top Implying, make func(statustree.Node)) (made, dropped []statustree.Node) {
-	was := l.held()
-	should, _ := was.shouldExist(top, func(n statustree.Node) bool {
-		make(n)
-		made = append(made, n)
+func (l *List) MakeMatch(made func(statustree.Node)) (moved bool) {
+	should, _ := l.shouldExist(func(n statustree.Node) bool {
+		made(n)
+		moved = true
 		return true
 	})
-	for _, n := range was.ordered {
-		if should[n.Key()] != n {
-			dropped = append(dropped, n)
-		}
-	}
-	if len(made)+len(dropped) == 0 {
-		return nil, nil
+	if !moved && len(should) == len(l.All()) {
+		return false
 	}
 	is := &held{byKey: should}
 	for _, key := range slices.Sorted(maps.Keys(should)) {
 		is.ordered = append(is.ordered, should[key])
 	}
 	l.is.Store(is)
-	return made, dropped
+	return true
 }
 
-func AnswersWithItself(n statustree.Node) bool {
-	i, ok := n.(Implying)
-	return ok && slices.ContainsFunc(i.Implies(), func(x statustree.Node) bool { return x == n })
+func AnswersWithItself(n Implying) bool {
+	return slices.ContainsFunc(n.Implies(), func(x statustree.Node) bool { return x == statustree.Node(n) })
 }
 
-func (h *held) shouldExist(top Implying, make func(statustree.Node) bool) (should map[string]statustree.Node, all bool) {
+func (l *List) shouldExist(made func(statustree.Node) bool) (should map[string]statustree.Node, allMade bool) {
 	should = map[string]statustree.Node{}
 	var follow func(n statustree.Node) bool
 	follow = func(n statustree.Node) bool {
@@ -74,26 +74,20 @@ func (h *held) shouldExist(top Implying, make func(statustree.Node) bool) (shoul
 		if should[key] != nil {
 			return true
 		}
-		if is := h.byKey[key]; is != nil && reflect.TypeOf(is) == reflect.TypeOf(n) {
+		if is := l.At(key); is != nil && reflect.TypeOf(is) == reflect.TypeOf(n) {
 			n = is
-		} else if n != top && !make(n) {
+		} else if !made(n) {
 			return false
 		}
 		should[key] = n
-		if i, ok := n.(Implying); ok {
-			for _, x := range i.Implies() {
-				if !follow(x) {
-					return false
-				}
-			}
-		}
-		return true
+		i, _ := n.(Implying)
+		return i == nil || !slices.ContainsFunc(i.Implies(), func(x statustree.Node) bool { return !follow(x) })
 	}
-	if !follow(top) {
+	if !follow(l.app) {
 		return should, false
 	}
-	for _, n := range h.ordered {
-		if AnswersWithItself(n) && !follow(n) {
+	for _, n := range l.All() {
+		if i, ok := n.(Implying); ok && AnswersWithItself(i) && !follow(n) {
 			return should, false
 		}
 	}

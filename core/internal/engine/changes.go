@@ -121,3 +121,5 @@ func restamps[V any](field *atomic.Pointer[stamped[V]], v V, readFor string, at 
 	was := field.Swap(&stamped[V]{Value: v, For: readFor, At: at})
 	return was == nil || !reflect.DeepEqual(was.Value, v)
 }
+
+func same(a, b any) bool { return reflect.DeepEqual(a, b) }

@@ -33,7 +33,7 @@ type topNode struct {
 func (n *topNode) Below() []statustree.Node { return n.below }
 
 func (g *graph) tops() (whole, own *topNode) {
-	app := g.node
+	app := g.theApp()
 	own = &topNode{appNode: app}
 	for _, n := range installed[rightBelowTheApp](g) {
 		own.below = append(own.below, n)

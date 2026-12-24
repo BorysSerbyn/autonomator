@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 )
 
@@ -15,7 +17,7 @@ type graph struct {
 	judged     judgements
 	mcp        mcpServing
 	saving     sync.Mutex
-	node       *appNode
+	exists     existing.Things
 	mu         sync.Mutex
 	gathering  atomic.Bool
 	things     atomicfile.States
@@ -41,14 +43,12 @@ type loop struct {
 	mu          sync.Mutex
 	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
 	told        func(ctx context.Context) error
-	running     func(ctx context.Context, hooks ...*Hook) error
+	running     func(ctx context.Context, dues []dispatch.Due) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
 
 func newGraph() *graph {
-	g := &graph{node: &appNode{}, things: atomicfile.States{}}
-	g.node.g, g.node.parts = g, g.parts()
-	g.node.tend(g)
+	g := &graph{things: atomicfile.States{}}
 	g.loop = &loop{g: g}
 	return g
 }

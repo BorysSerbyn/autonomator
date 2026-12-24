@@ -21,13 +21,6 @@ type takesWhatsItsOwn interface {
 	untaken() (what string, by *Hook)
 }
 
-type fileTaken struct {
-	version string
-	again   bool
-}
-
-func (in *Installed) hasRead() bool { return in.taken.Load() != nil }
-
 func (in *Installed) untaken() (string, *Hook) {
 	there, looked := in.g.dataFolder().versionOf(in.store, in.name)
 	if was := in.taken.Load(); !looked || was != nil && !was.again && was.version == there {
@@ -101,22 +94,23 @@ func (g *graph) settle(ctx context.Context) error {
 }
 
 func (g *graph) makeWhatShouldExist(ctx context.Context) error {
-	if g.node.exists.Matches(g.node) {
+	if g.exists.Match() {
 		return nil
 	}
-	return g.run(ctx, g.node.maker)
+	return g.run(ctx, g.theApp().maker)
 }
 
 func (g *graph) run(ctx context.Context, hooks ...*Hook) error {
 	g.loop.mu.Lock()
 	running := g.loop.running
 	g.loop.mu.Unlock()
+	dues := byHandNow(hooks)
 	if running != nil {
-		return running(ctx, hooks...)
+		return running(ctx, dues)
 	}
 	var errs []error
-	for _, h := range hooks {
-		errs = append(errs, g.runOwn(ctx, h, byHandNow(h)))
+	for i, h := range hooks {
+		errs = append(errs, g.runOwn(ctx, h, dues[i]))
 	}
 	return errors.Join(errs...)
 }

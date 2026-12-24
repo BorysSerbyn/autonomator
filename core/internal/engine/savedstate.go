@@ -74,7 +74,7 @@ func (g *graph) toSave(key string) ([]byte, error) {
 	if raw, held := g.things[key]; held {
 		is = raw
 	}
-	if o, mine := g.node.exists.At(key).(savedThing); mine {
+	if o, mine := g.exists.At(key).(savedThing); mine {
 		is = o.saved()
 	}
 	if why := g.refused[path]; why != nil || is == nil {

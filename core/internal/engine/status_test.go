@@ -184,7 +184,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	d := &daemon{live: loaded(a), judging: newJudging(a.graph, nil), pl: p}
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
-	}, nil, d.act, p.runNowAndWait)
+	}, nil, d.act, p.runAndWait)
 	cal := all[*Plugin](a.graph)[0]
 	command := func() int64 {
 		t.Helper()

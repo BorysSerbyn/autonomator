@@ -13,10 +13,7 @@ import (
 	"golang.org/x/tools/go/ssa/ssautil"
 )
 
-const (
-	ownChange    = "ownChange"
-	changingMany = "changingMany"
-)
+const ownChange, question = "ownChange", "Implies"
 
 type origin int
 
@@ -33,6 +30,7 @@ type landing struct {
 }
 
 type ownChanges struct {
+	interim   []string
 	p         *ssa.Package
 	node      *types.Interface
 	held      map[*types.TypeName]bool
@@ -42,10 +40,10 @@ type ownChanges struct {
 	tracing   map[ssa.Value]bool
 }
 
-func ownChangeWrites(all []*packages.Package, engine *packages.Package, interim []string) (found []string, excused map[string]bool) {
+func ownChangeWrites(all []*packages.Package, engine *packages.Package, interim []string) (found []string) {
 	prog, pkgs := ssautil.Packages(all, 0)
 	prog.Build()
-	c := &ownChanges{node: nodeInterface(engine.Types), summaries: map[*ssa.Function][]landing{}, results: map[*ssa.Function]origins{}, tracing: map[ssa.Value]bool{}}
+	c := &ownChanges{interim: interim, node: nodeInterface(engine.Types), summaries: map[*ssa.Function][]landing{}, results: map[*ssa.Function]origins{}, tracing: map[ssa.Value]bool{}}
 	for i, p := range all {
 		if p == engine {
 			c.p = pkgs[i]
@@ -58,7 +56,6 @@ func ownChangeWrites(all []*packages.Package, engine *packages.Package, interim 
 			c.impls = append(c.impls, f)
 		}
 	}
-	excused = map[string]bool{}
 	for _, f := range functions {
 		if f.Pkg != c.p && (f.Origin() == nil || f.Origin().Pkg != c.p) || strings.HasSuffix(prog.Fset.Position(f.Pos()).Filename, "_test.go") {
 			continue
@@ -69,21 +66,13 @@ func ownChangeWrites(all []*packages.Package, engine *packages.Package, interim 
 				if !ok || namedOf(made.X.Type()) == namedOf(made.Type()) {
 					continue
 				}
-				switch namedOf(made.Type()) {
-				case changingMany:
-					name := nameOf(made.X)
-					if slices.Contains(interim, name) {
-						excused[name] = true
-						continue
-					}
-					found = append(found, fmt.Sprintf("%s: %s may change anything: hand over a change of its own thing", prog.Fset.Position(madeAt(made)), name))
-				case ownChange:
+				if namedOf(made.Type()) == ownChange {
 					found = append(found, c.beyondItsThing(prog.Fset, made)...)
 				}
 			}
 		}
 	}
-	return found, excused
+	return found
 }
 
 func (c *ownChanges) beyondItsThing(fset *token.FileSet, made *ssa.ChangeType) []string {
@@ -129,22 +118,14 @@ func functionOf(v ssa.Value) *ssa.Function {
 	return nil
 }
 
-func nameOf(v ssa.Value) string {
-	f := functionOf(v)
-	if f == nil {
-		return v.Name()
-	}
-	for f.Parent() != nil {
-		f = f.Parent()
-	}
-	return f.Name()
-}
-
 func (c *ownChanges) writes(f *ssa.Function) []landing {
 	if done, ok := c.summaries[f]; ok {
 		return done
 	}
 	c.summaries[f] = nil
+	if excused(&function{name: writerName(f)}, c.interim) {
+		return nil
+	}
 	var out []landing
 	for _, b := range f.Blocks {
 		for _, in := range b.Instrs {
@@ -154,7 +135,7 @@ func (c *ownChanges) writes(f *ssa.Function) []landing {
 			case *ssa.MapUpdate:
 				out = c.landed(out, in.Map, in.Pos())
 			case *ssa.MakeClosure:
-				out = append(out, c.nested(f, in)...)
+				out = append(out, c.nested(in)...)
 			case ssa.CallInstruction:
 				out = append(out, c.called(in.Common(), in.Pos())...)
 			}
@@ -164,7 +145,14 @@ func (c *ownChanges) writes(f *ssa.Function) []landing {
 	return out
 }
 
-func (c *ownChanges) nested(f *ssa.Function, made *ssa.MakeClosure) []landing {
+func writerName(f *ssa.Function) string {
+	if r := f.Signature.Recv(); r != nil {
+		return namedOf(pointee(r.Type())) + "." + f.Name()
+	}
+	return f.Name()
+}
+
+func (c *ownChanges) nested(made *ssa.MakeClosure) []landing {
 	inner := made.Fn.(*ssa.Function)
 	var out []landing
 	for _, w := range c.writes(inner) {
@@ -182,7 +170,7 @@ func (c *ownChanges) nested(f *ssa.Function, made *ssa.MakeClosure) []landing {
 
 func (c *ownChanges) landed(out []landing, target ssa.Value, at token.Pos) []landing {
 	field, held := c.fieldAt(target)
-	if !held {
+	if !held || cellOf(target) != nil {
 		return out
 	}
 	if on := c.from(target); len(on) > 0 {
@@ -235,7 +223,7 @@ func (c *ownChanges) called(call *ssa.CallCommon, at token.Pos) []landing {
 	var out []landing
 	for _, f := range c.callees(call) {
 		for _, w := range c.writes(f) {
-			on := c.mapped(w.on, call, f)
+			on := c.mapped(w.on, call)
 			if len(on) == 0 {
 				continue
 			}
@@ -268,7 +256,7 @@ func argsOf(call *ssa.CallCommon) []ssa.Value {
 	return call.Args
 }
 
-func (c *ownChanges) mapped(on origins, call *ssa.CallCommon, f *ssa.Function) origins {
+func (c *ownChanges) mapped(on origins, call *ssa.CallCommon) origins {
 	out, args := origins{}, argsOf(call)
 	for o := range on {
 		switch {
@@ -294,7 +282,7 @@ func (c *ownChanges) callees(call *ssa.CallCommon) []*ssa.Function {
 		}
 		return []*ssa.Function{f}
 	}
-	if !call.IsInvoke() {
+	if !call.IsInvoke() || call.Method.Name() == question {
 		return nil
 	}
 	i, ok := call.Value.Type().Underlying().(*types.Interface)
@@ -376,6 +364,9 @@ func (c *ownChanges) from(v ssa.Value) origins {
 		if x.Op == token.MUL {
 			if cell := cellOf(x.X); cell != nil {
 				through(storedIn(cell)...)
+				if cell == x.X {
+					return out
+				}
 				break
 			}
 		}
@@ -397,7 +388,7 @@ func (c *ownChanges) returned(call *ssa.CallCommon) origins {
 			fs = nil
 			break
 		}
-		out.add(c.mapped(c.resultOf(f), call, f))
+		out.add(c.mapped(c.resultOf(f), call))
 	}
 	if len(fs) == 0 {
 		for _, arg := range argsOf(call) {
@@ -429,7 +420,7 @@ func (c *ownChanges) resultOf(f *ssa.Function) origins {
 
 func (c *ownChanges) anotherThing(t types.Type) bool {
 	if p, ok := types.Unalias(t).(*types.Pointer); ok {
-		if n, ok := types.Unalias(p.Elem()).(*types.Named); ok && n.Obj().Pkg() == c.p.Pkg && slices.Contains([]string{"graph", "App", "loop"}, n.Obj().Name()) {
+		if n, ok := types.Unalias(p.Elem()).(*types.Named); ok && n.Obj().Pkg() == c.p.Pkg && slices.Contains(machinery, n.Obj().Name()) {
 			return true
 		}
 	}
@@ -480,7 +471,7 @@ func heldByNodes(engine *types.Package, node *types.Interface) map[*types.TypeNa
 		case *types.Map:
 			hold(x.Elem())
 		case *types.Named:
-			if n := x.Obj(); held[n] || n.Pkg() == nil || n.Pkg() == engine && slices.Contains([]string{"graph", "App", "loop"}, n.Name()) {
+			if n := x.Obj(); held[n] || n.Pkg() == nil || n.Pkg() == engine && slices.Contains(machinery, n.Name()) {
 				return
 			}
 			for arg := range x.TypeArgs().Types() {

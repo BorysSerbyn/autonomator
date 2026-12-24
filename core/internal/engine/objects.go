@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
@@ -23,6 +24,15 @@ type needing interface {
 type readsWhatsItsOwn interface {
 	statustree.Node
 	hasRead() bool
+}
+
+func holdsNothingAnymore(n statustree.Node) bool {
+	is, ok := n.(interface {
+		existing.Implying
+		readsWhatsItsOwn
+		present() bool
+	})
+	return ok && is.hasRead() && !is.present() && !existing.AnswersWithItself(is)
 }
 
 type edge struct {
@@ -70,17 +80,17 @@ func (g *graph) restored(o savedThing) {
 }
 
 func known[T statustree.Node](g *graph, n T) (T, bool) {
-	if is, ok := g.node.exists.At(n.Key()).(T); ok && reflect.TypeOf(is) == reflect.TypeOf(n) {
+	if is, ok := g.exists.At(n.Key()).(T); ok && reflect.TypeOf(is) == reflect.TypeOf(n) {
 		return is, true
 	}
 	return n, false
 }
 
-func (g *graph) has(key string) bool { return g.node.exists.At(key) != nil }
+func (g *graph) has(key string) bool { return g.exists.At(key) != nil }
 
 func all[T statustree.Node](g *graph) []T {
 	var out []T
-	for _, n := range g.node.exists.All() {
+	for _, n := range g.exists.All() {
 		if n, ok := n.(T); ok {
 			out = append(out, n)
 		}

@@ -108,6 +108,10 @@ func (x *deleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error
 	return d.live.app.deleteHere(ctx, *x)
 }
 
+func (x *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.changeSettingHere(ctx, x)
+}
+
 type pluginAddAct struct {
 	Name, AccountOf string
 	Spec            mcp.ServerSpec

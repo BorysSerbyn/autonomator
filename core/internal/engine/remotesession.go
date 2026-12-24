@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -103,4 +104,12 @@ func (c remoteHeard) on(n *remoteNode) {
 			}
 		}
 	})
+}
+
+func remotesIn(is *configRead) []statustree.Node {
+	var out []statustree.Node
+	for name := range is.remotes {
+		out = append(out, newRemoteNode(name))
+	}
+	return out
 }

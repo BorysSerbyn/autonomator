@@ -66,7 +66,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 			d.pl.wake.poke()
 		}
 		return d.pl.heardChanges(ctx, changed)
-	}, d.changed, d.act, d.pl.runNowAndWait)
+	}, d.changed, d.act, d.pl.runAndWait)
 	if err := d.pl.runNowAndWait(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
@@ -108,11 +108,13 @@ func (a *App) loadSaved() *graph {
 	return a.hold(newGraph()).readSaved(a)
 }
 
-func (a *App) hold(g *graph) *graph {
+func (a *App) hold(g *graph) *graph { return a.holding(g, theAppsParts) }
+
+func (a *App) holding(g *graph, parts func(g *graph) []statustree.Node) *graph {
 	g.app, a.graph = a, g
 	a.Plugins.Listed = func() []plugins.Plugin { return g.config().read().plugins }
 	a.Plugins.Writes = a.writesConfig
-	return g
+	return g.withTheApp(parts)
 }
 
 type daemon struct {
@@ -123,9 +125,8 @@ type daemon struct {
 }
 
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
-	g := a.hold(newGraph())
-	g.node.parts = []statustree.Node{&dataFolder{refused: why}}
-	_ = g.run(context.Background(), g.node.maker)
+	g := a.holding(newGraph(), func(*graph) []statustree.Node { return []statustree.Node{&dataFolder{refused: why}} })
+	_ = g.run(context.Background(), g.theApp().maker)
 	return &daemon{live: g, judging: newJudging(g, ready), refused: why}
 }
 

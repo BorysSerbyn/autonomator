@@ -67,10 +67,10 @@ func (p *pipeline) tick(ctx context.Context, ps *pass) {
 }
 
 func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) error {
-	dues := make([]dispatch.Due, len(hooks))
-	for i, h := range hooks {
-		dues[i] = byHandNow(h)
-	}
+	return p.runAndWait(ctx, byHandNow(hooks))
+}
+
+func (p *pipeline) runAndWait(ctx context.Context, dues []dispatch.Due) error {
 	return p.disp.Awaiting(ctx, dues)(ctx)
 }
 
@@ -191,7 +191,7 @@ func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ct
 		evs[i] = occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + key, Type: key, At: now, Stream: stateChanges}
 	}
 	dues := p.ownDues(stateChanges, evs)
-	if slices.Contains(keys, p.a.graph.node.Key()) {
+	if slices.Contains(keys, (&appNode{}).Key()) {
 		dues = append(dues, p.firstWakes()...)
 	}
 	ended := p.disp.Awaiting(ctx, dues)

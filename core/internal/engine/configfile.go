@@ -30,6 +30,8 @@ type configFile struct {
 
 func (n *configFile) joined(g *graph) { n.g = g }
 
+func (n *configFile) sways() any { return *n.read() }
+
 func (n *configFile) hasRead() bool { return n.taken.Load() != nil }
 
 func (n *configFile) version() string {
@@ -59,14 +61,12 @@ func takeConfig(_ context.Context, a *App, _ dispatch.Due) (ownChange[*configFil
 	}, nil
 }
 
+var followsFromTheConfig []func(is *configRead) []statustree.Node
+
 func (n *configFile) Implies() []statustree.Node {
 	var out []statustree.Node
-	is := n.read()
-	for _, p := range is.plugins {
-		out = append(out, &Plugin{name: p.Name})
-	}
-	for name := range is.remotes {
-		out = append(out, newRemoteNode(name))
+	for _, follows := range followsFromTheConfig {
+		out = append(out, follows(n.read())...)
 	}
 	return out
 }

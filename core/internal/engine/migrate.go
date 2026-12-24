@@ -571,7 +571,7 @@ func (g *graph) letGoOfSaved() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	maps.DeleteFunc(g.things, func(key string, _ json.RawMessage) bool {
-		_, taken := g.node.exists.At(key).(savedThing)
+		_, taken := g.exists.At(key).(savedThing)
 		return taken
 	})
 }
@@ -580,7 +580,7 @@ func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMes
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	raw := g.things[key]
-	o, kept := g.node.exists.At(key).(UserDefined)
+	o, kept := g.exists.At(key).(UserDefined)
 	if kept {
 		var err error
 		if raw, err = json.Marshal(o.saved()); err != nil {

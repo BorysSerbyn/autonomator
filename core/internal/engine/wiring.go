@@ -20,6 +20,8 @@ func init() {
 		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesCompacted{}, &turnedOn{}, &remoteSet{}, &remoteRemoved{},
 		&deleteAct{}, &stopAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &toolsAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &pluginAddAct{}, &pluginRemoveAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	toolsByDaemon = askTools
+	followsFromTheConfig = []func(*configRead) []statustree.Node{pluginsIn, remotesIn}
+	theAppsParts = (*graph).parts
 	theAppsOwnTools = ownTools{notifyMe}
 	whyNotDeletable = []func(*graph, Store, string) error{stoppedFirst, notInUse}
 }
@@ -27,5 +29,5 @@ func init() {
 func (g *graph) parts() []statustree.Node {
 	return slices.Concat(
 		[]statustree.Node{&notifyTool{}, &backendNode{}, &dataFolder{}, &configFile{}, &loginShell{}, &clockStream{}, &mcpEndpoint{}, &appUpdate{}, &pingAddresses{}, &permissionSystem{}},
-		g.reporters(), appStreams())
+		g.reporters(), g.announcements())
 }

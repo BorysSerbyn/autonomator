@@ -13,8 +13,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func byHandNow(h *Hook) dispatch.Due {
-	return dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
+func byHandNow(hooks []*Hook) []dispatch.Due {
+	dues := make([]dispatch.Due, len(hooks))
+	for i, h := range hooks {
+		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
+	}
+	return dues
 }
 
 func (g *graph) runOwn(ctx context.Context, h *Hook, d dispatch.Due) error {

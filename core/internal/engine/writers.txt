@@ -1,4 +1,2 @@
-keep: a node joining the graph takes its facts from their backup, the state files
+graph.join: a thing takes its saved facts and its elements as it's made, before it's on the list of what exists
 migrate*.go: a migration converts what was saved once, as the daemon starts
-takeFilesIn: until each thing takes in its own file, the data folder's element takes in all of them
-forgetOnceGone: until the app decides what exists, a thing long gone drops itself

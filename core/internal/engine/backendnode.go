@@ -122,14 +122,6 @@ func spentOn(e history.Entry) *spend {
 
 var weekOfSpend = archive.Keep[spend]{Within: usage.Week}
 
-func (n *backendNode) Implies() []statustree.Node {
-	var out []statustree.Node
-	for _, x := range n.a.signInsOfBackends() {
-		out = append(out, &SignIn{name: x.Name})
-	}
-	return out
-}
-
 func (n *backendNode) joined(g *graph) {
 	n.a = g.app
 	spent, err := archive.Open(g.app.Layout.Spent(), weekOfSpend)

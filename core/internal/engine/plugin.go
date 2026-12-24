@@ -182,14 +182,6 @@ func (p *Plugin) describe(a *App, r *DependencyFacts) {
 	r.Plugin = &v
 }
 
-func permissionsNeeded(names []string) Dependencies {
-	var ds Dependencies
-	for _, name := range names {
-		ds.Add(&Permission{id: name}, false)
-	}
-	return ds
-}
-
 func promptDependencies(r prompts.Prompt) Dependencies {
 	var ds Dependencies
 	for _, s := range r.Servers {
@@ -284,4 +276,12 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 	}
 	return out, nil
+}
+
+func pluginsIn(is *configRead) []statustree.Node {
+	out := make([]statustree.Node, len(is.plugins))
+	for i, p := range is.plugins {
+		out[i] = &Plugin{name: p.Name}
+	}
+	return out
 }
