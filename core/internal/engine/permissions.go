@@ -37,7 +37,6 @@ type Permission struct {
 	id      string
 	state   atomic.Pointer[permissionState]
 	request atomic.Pointer[askedFor]
-	g       *graph
 	met
 }
 
@@ -46,7 +45,6 @@ type askedFor struct {
 	was permissions.Status
 }
 
-func (p *Permission) joined(g *graph)          { p.g = g }
 func (p *Permission) Name() string             { return p.id }
 func (*Permission) Target() runstatus.Target   { return runstatus.Target{Action: "show-setup"} }
 func (p *Permission) Below() []statustree.Node { return []statustree.Node{p.g.permissionSystem()} }

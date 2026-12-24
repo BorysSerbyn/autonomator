@@ -23,7 +23,6 @@ type notifyTool struct {
 	elements
 	met
 	unsaved
-	g    *graph
 	sent atomic.Pointer[archive.Archive[reporters.Notice]]
 }
 
@@ -40,7 +39,7 @@ func announced(notices []reporters.Notice) []notifications.Notification {
 var sentKept = archive.Keep[reporters.Notice]{Within: streams.SeenFor, While: func(n reporters.Notice) bool { return n.Acknowledge || n.DeliveredAt == nil || n.Red }}
 
 func (n *notifyTool) joined(g *graph) {
-	n.g = g
+	n.elements.joined(g)
 	sent, err := archive.Open(g.app.Layout.Notices(), sentKept)
 	if err != nil {
 		logf("the notifications can't all be read: %v", err)

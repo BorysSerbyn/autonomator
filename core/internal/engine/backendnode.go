@@ -19,7 +19,6 @@ import (
 type backendNode struct {
 	leafOfTheApp
 	elements
-	a       *App
 	reading atomic.Pointer[backendReading]
 	usage   atomic.Pointer[stamped[usage.Report]]
 	spent   atomic.Pointer[archive.Archive[spend]]
@@ -120,7 +119,7 @@ func spentOn(e history.Entry) *spend {
 var weekOfSpend = archive.Keep[spend]{Within: usage.Week}
 
 func (n *backendNode) joined(g *graph) {
-	n.a = g.app
+	n.elements.joined(g)
 	spent, err := archive.Open(g.app.Layout.Spent(), weekOfSpend)
 	if err != nil {
 		logf("the week's spend can't all be read: %v", err)

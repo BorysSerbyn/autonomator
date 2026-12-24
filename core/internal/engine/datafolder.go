@@ -24,15 +24,12 @@ const readAgain = time.Minute
 type dataFolder struct {
 	leafOfTheApp
 	elements
-	g       *graph
 	refused error
 	reading atomic.Pointer[folderReading]
 	files   atomic.Pointer[filesOnDisk]
 	checker *Hook
 	looker  *Hook
 }
-
-func (n *dataFolder) joined(g *graph) { n.g = g }
 
 type filesOnDisk struct {
 	config string

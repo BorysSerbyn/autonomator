@@ -22,12 +22,9 @@ import (
 type configFile struct {
 	leafOfTheApp
 	elements
-	g       *graph
 	taken   atomic.Pointer[string]
 	content atomic.Pointer[configRead]
 }
-
-func (n *configFile) joined(g *graph) { n.g = g }
 
 func (n *configFile) sways() any { return *n.read() }
 

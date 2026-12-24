@@ -195,7 +195,7 @@ func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) er
 
 func (n *backendNode) Implies() []statustree.Node {
 	var out []statustree.Node
-	for _, x := range n.a.signInsOfBackends() {
+	for _, x := range n.g.app.signInsOfBackends() {
 		out = append(out, &SignIn{name: x.Name})
 	}
 	return out

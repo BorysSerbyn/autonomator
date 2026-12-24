@@ -130,7 +130,6 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 
 type Stream struct {
 	Installed
-	elements
 	definition atomic.Pointer[streamDefinition]
 	paused     atomic.Pointer[pause]
 	stateAndLog

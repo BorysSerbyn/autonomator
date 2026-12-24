@@ -218,7 +218,6 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 
 type ExternalApp struct {
 	Installed
-	elements
 	definition atomic.Pointer[appDefinition]
 	closed     atomic.Pointer[closedApp]
 	running    atomic.Pointer[bool]

@@ -27,7 +27,6 @@ import (
 type Plugin struct {
 	elements
 	name       string
-	g          *graph
 	definition atomic.Pointer[plugins.Plugin]
 	reach      atomic.Pointer[pluginReach]
 	taken      atomic.Bool
@@ -35,7 +34,6 @@ type Plugin struct {
 	met
 }
 
-func (p *Plugin) joined(g *graph)  { p.g = g }
 func (p *Plugin) Name() string     { return p.name }
 func (p *Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
 func (p *Plugin) present() bool    { return p.definition.Load() != nil }

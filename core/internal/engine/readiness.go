@@ -249,7 +249,6 @@ func (n *automation) belowOf(def *automationDefinition) []statustree.Node {
 
 type automation struct {
 	Installed
-	elements
 	definition atomic.Pointer[automationDefinition]
 	inFlight   atomic.Pointer[map[string]*automationDefinition]
 	settings   atomic.Pointer[map[string]string]

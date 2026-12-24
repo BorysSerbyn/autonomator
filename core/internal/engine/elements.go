@@ -18,6 +18,7 @@ type thing interface {
 	statustree.Tended
 	ownsHooks
 	keepsElements
+	joined(g *graph)
 	tend(g *graph)
 }
 
@@ -43,9 +44,12 @@ func (d deed) shortly(what string) deed {
 }
 
 type elements struct {
+	g       *graph
 	own     []element
 	streams []*heldStream
 }
+
+func (es *elements) joined(g *graph) { es.g = g }
 
 func (es *elements) tendedBy(e element) { es.own = append(es.own, e) }
 

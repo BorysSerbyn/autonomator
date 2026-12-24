@@ -53,18 +53,12 @@ type linked interface {
 	edges() []edge
 }
 
-type joinsGraph interface {
-	joined(g *graph)
-}
-
 func (g *graph) join(n statustree.Node) {
 	if o, mine := n.(savedThing); mine {
 		g.restored(o)
 	}
-	if j, joins := n.(joinsGraph); joins {
-		j.joined(g)
-	}
 	if t, tended := n.(thing); tended {
+		t.joined(g)
 		t.tend(g)
 	}
 }

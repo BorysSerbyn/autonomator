@@ -24,7 +24,7 @@ type UserDefined interface {
 }
 
 type Installed struct {
-	g        *graph
+	elements
 	store    Store
 	name     string
 	unloaded atomic.Pointer[unloaded]
@@ -44,8 +44,6 @@ type unloaded struct {
 func (in *Installed) Name() string          { return in.name }
 func (in *Installed) installed() *Installed { return in }
 func (*Installed) DefinedByAFile()          {}
-
-func (in *Installed) joined(g *graph) { in.g = g }
 
 func (in *Installed) notLoading(defined bool) *problem.Problem {
 	if !in.hasRead() {
