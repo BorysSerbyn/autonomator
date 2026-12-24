@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/schedule"
@@ -14,7 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
-var markKinds = map[runstatus.ElementKind]runstatus.GraphKind{
+var elementKinds = map[runstatus.ElementKind]runstatus.GraphKind{
 	runstatus.Sensor:     {Title: "Sensor", Icon: edge.IconEye},
 	runstatus.Controller: {Title: "Controller", Icon: edge.IconSliders},
 	runstatus.Actuator:   {Title: "Actuator", Icon: edge.IconHand},
@@ -23,27 +22,34 @@ var markKinds = map[runstatus.ElementKind]runstatus.GraphKind{
 var (
 	youKind   = runstatus.GraphKind{Title: "You, told by the status", Icon: edge.IconPerson}
 	arrowKind = runstatus.GraphKind{Title: "wakes or tells what it points at, or crosses the outside's line", Icon: edge.IconArrow}
-	loopsKey  = []runstatus.GraphKind{markKinds[runstatus.Sensor], markKinds[runstatus.Controller], markKinds[runstatus.Actuator], youKind, arrowKind}
+	loopsKey  = []runstatus.GraphKind{elementKinds[runstatus.Sensor], elementKinds[runstatus.Controller], elementKinds[runstatus.Actuator], youKind, arrowKind}
 
-	whyOpen = []string{"no actuator,", "no verdict"}
+	noActuatorNoVerdict = "no actuator, no verdict"
 )
 
-func drawLoops(s *runstatus.Status, nodes []runstatus.Node, h Hiding) {
-	if len(nodes) == 0 {
+func drawLoops(s *runstatus.Status, h Hiding) {
+	if len(s.Nodes) == 0 {
 		return
 	}
-	groups, hiding := groupsBelowHead(nodes), h.of(runstatus.DetailLoops)
-	hidden := hiding.hidden(nodes, groups)
-	tended, inOne := map[string]legendGroup{}, inALoop(nodes)
+	groups, hiding := groupsBelowHead(s.Nodes), h.of(runstatus.DetailLoops)
+	hidden := hiding.hidden(s.Nodes, groups)
+	tended, inOne := map[string]legendGroup{}, inALoop(s.Nodes)
 	for key, g := range groups {
 		if inOne[key] {
 			tended[key] = g
 		}
 	}
-	shown := slices.DeleteFunc(slices.Clone(nodes), func(n runstatus.Node) bool { return hidden[n.Key] })
-	laid := looplayout.Draw(loopsOf(shown, nodes, groups), "outside")
+	shown := slices.DeleteFunc(slices.Clone(s.Nodes), func(n runstatus.Node) bool { return hidden[n.Key] })
+	laid := looplayout.Draw(loopsOf(shown, s.Nodes, groups), "outside")
 	laid.Key = loopsKey
-	s.Graph = &runstatus.Graph{IconSize: looplayout.ThingSize, Width: laid.Width, Height: laid.Height, Legend: hiding.legend(tended), Loops: &laid.Loops}
+	s.Graph = &runstatus.Graph{IconSize: looplayout.ThingSize, Width: laid.Width, Height: laid.Height, Views: graphViews, Legend: hiding.legend(tended), Loops: &laid.Loops}
+	switch {
+	case len(laid.Each) > 0:
+	case len(tended) > 0:
+		s.Graph.Nothing = "Every group is hidden."
+	default:
+		s.Graph.Nothing = "Nothing here is in a control loop."
+	}
 	for i, n := range s.Nodes {
 		if at, ok := laid.At[n.Key]; ok {
 			s.Nodes[i].Drawn = drawnNode(n, drawing{at: map[string]runstatus.Point{n.Key: at.Point}}, nil)
@@ -84,7 +90,7 @@ func sensed(nodes []runstatus.Node) map[string]bool {
 }
 
 func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*looplayout.Loop {
-	inOne, isSensed, named := inALoop(shown), sensed(all), byKey(all)
+	inOne, isSensed := inALoop(shown), sensed(all)
 	var loops []*looplayout.Loop
 	alike, tended, of := map[string][]runstatus.Node{}, []string{}, map[string]*looplayout.Loop{}
 	for _, n := range inDrawnOrder(shown, groups) {
@@ -97,7 +103,7 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 		}
 	}
 	for _, how := range tended {
-		l := &looplayout.Loop{}
+		l := &looplayout.Loop{Group: groups[alike[how][0].Key].word}
 		for _, n := range alike[how] {
 			l.Things = append(l.Things, looplayout.Thing{Key: n.Key, Name: cmp.Or(n.Name, drawnKind(n).Title)})
 			of[n.Key] = l
@@ -112,7 +118,7 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 				wakers = append(wakers, n.TendedBy[j].WokenBy)
 			}
 			into := map[runstatus.ElementKind]*[]*looplayout.Element{runstatus.Sensor: &l.Sensors, runstatus.Controller: &l.Controllers, runstatus.Actuator: &l.Actuators}[e.Kind]
-			*into = append(*into, element(e, wakers, e.WokenBy.Thing == things[0].Key, l, of, named))
+			*into = append(*into, element(e, wakers, things[0].Key, l, of))
 			for _, key := range e.Writes {
 				if to := of[key]; to != nil && to != l && !slices.Contains(l.Tells, to) {
 					l.Tells = append(l.Tells, to)
@@ -124,42 +130,56 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 		}
 		switch {
 		case things[0].JudgesItself:
-			l.You = &runstatus.Mark{GraphKind: youKind, Label: youKind.Title, Summary: "What's wrong is in the status, for you to fix"}
+			l.You = &runstatus.Drawn{Key: "you, of " + things[0].Key, GraphKind: youKind, Label: youKind.Title, Summary: "What's wrong is in the status, for you to fix"}
 		case isSensed[things[0].Key] && len(l.Actuators) == 0:
-			l.WhyOpen = whyOpen
+			l.WhyOpen = noActuatorNoVerdict
 		}
 	}
 	return loops
 }
 
-func element(e runstatus.Element, wakers []runstatus.Waker, byItself bool, on *looplayout.Loop, of map[string]*looplayout.Loop, named map[string]runstatus.Node) *looplayout.Element {
-	kind := markKinds[e.Kind]
-	drawn := &looplayout.Element{Mark: runstatus.Mark{GraphKind: kind, Label: kind.Title + " · " + e.Short}, Does: e.Short, ByItself: byItself}
-	by, alike := wakers[0], len(slices.Compact(slices.Clone(wakers))) == 1
+func element(e runstatus.Element, wakers []runstatus.Waker, on string, in *looplayout.Loop, of map[string]*looplayout.Loop) *looplayout.Element {
+	kind, by, byItself := elementKinds[e.Kind], wakers[0], e.WokenBy.Thing == on
+	alike := len(slices.Compact(slices.Clone(wakers))) == 1
+	drawn := &looplayout.Element{Drawn: runstatus.Drawn{Key: e.Name, GraphKind: kind, Label: kind.Title + " · " + e.Short}, Does: e.Short, ByItself: byItself}
 	how := "Woken when "
 	switch {
 	case byItself:
 		drawn.When = "it changes"
+	case by.File != "":
+		drawn.When, drawn.Icon = "its file is taken in", edge.IconArrow
+		if by.File != on {
+			drawn.When = "the file of " + thingText(by.File, alike) + " is taken in"
+		}
 	case by.Schedule != "":
-		drawn.When, drawn.Icon, how = everyText(by.Schedule), edge.IconClock, "Woken "
+		drawn.When, drawn.Icon, how = words.Uncapitalize(schedule.Text(by.Schedule)), edge.IconClock, "Woken "
 	case by.Stream != "":
 		drawn.When, drawn.Icon, how = "its own stream", edge.IconWave, "Woken by "
 		if alike {
 			drawn.When = by.Stream
 		}
 	default:
-		drawn.When, drawn.Icon = "its "+words.Uncapitalize(kindOf(by.Thing).Title)+" changes", edge.IconArrow
-		if alike {
-			drawn.When = cmp.Or(named[by.Thing].Name, by.Thing) + " changes"
-		}
+		drawn.When, drawn.Icon = thingText(by.Thing, alike)+" changes", edge.IconArrow
 	}
-	drawn.Mark.Summary = how + drawn.When
+	drawn.Drawn.Summary = how + drawn.When
 	for _, w := range wakers {
-		if from := of[w.Thing]; !byItself && from != nil && from != on && !slices.Contains(drawn.WokenFrom, from) {
+		if from := of[w.Thing]; !byItself && from != nil && from != in && !slices.Contains(drawn.WokenFrom, from) {
 			drawn.WokenFrom = append(drawn.WokenFrom, from)
 		}
 	}
 	return drawn
+}
+
+func thingText(key string, theSame bool) string {
+	_, name, kinded := strings.Cut(key, ":")
+	kind := words.Uncapitalize(kindOf(key).Title)
+	switch {
+	case !kinded:
+		return "the " + key
+	case theSame:
+		return "the " + kind + " " + name
+	}
+	return "its " + kind
 }
 
 func inDrawnOrder(nodes []runstatus.Node, groups map[string]legendGroup) []runstatus.Node {
@@ -176,31 +196,15 @@ func howTended(n runstatus.Node, g legendGroup) string {
 	how := []string{g.word, fmt.Sprint(n.JudgesItself)}
 	for _, e := range n.TendedBy {
 		by := e.WokenBy.Schedule
-		switch e.WokenBy.Thing {
-		case "":
-		case n.Key:
+		switch {
+		case e.WokenBy.Thing == n.Key:
 			by = "itself"
-		default:
+		case e.WokenBy.Thing != "":
 			by = "another"
+		case e.WokenBy.File == n.Key:
+			by = "its file"
 		}
 		how = append(how, string(e.Kind), e.Short, by)
 	}
 	return strings.Join(how, "\n")
-}
-
-func everyText(expr string) string {
-	every, isEvery := strings.CutPrefix(expr, "@every ")
-	d, err := time.ParseDuration(every)
-	if !isEvery || err != nil {
-		return schedule.Text(expr)
-	}
-	for _, unit := range []struct {
-		of   time.Duration
-		name string
-	}{{time.Hour, "h"}, {time.Minute, "min"}, {time.Second, "s"}} {
-		if d >= unit.of && d%unit.of == 0 {
-			return fmt.Sprintf("every %d %s", d/unit.of, unit.name)
-		}
-	}
-	return "every " + every
 }

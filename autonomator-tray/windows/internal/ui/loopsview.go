@@ -1,16 +1,12 @@
 package ui
 
 import (
-	"image"
 	"image/color"
 	"math"
-	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/theme"
-	"github.com/srwiley/rasterx"
-	"golang.org/x/image/math/fixed"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
@@ -25,7 +21,6 @@ const (
 	dashGap    = 5
 	hatchPitch = 8
 	glyphShare = 0.6
-	wakeGlyph  = 11
 	loopDot    = 13
 	leastDot   = 6
 )
@@ -40,17 +35,6 @@ type loopPiece struct {
 	place func(v *graphView, gone bool)
 }
 
-func marksOf(l contract.RunStatusLoop) []contract.RunStatusMark {
-	if l.You == nil {
-		return l.Elements
-	}
-	return append(slices.Clone(l.Elements), *l.You)
-}
-
-func markKey(l contract.RunStatusLoop, m contract.RunStatusMark) string {
-	return l.Things[0] + " " + m.Label
-}
-
 func drawnLoops(s *contract.RunStatus) *loopsDrawing {
 	d, g, l := &loopsDrawing{}, s.Graph, s.Graph.Loops
 	nodes := map[string]contract.RunStatusNode{}
@@ -59,31 +43,22 @@ func drawnLoops(s *contract.RunStatus) *loopsDrawing {
 			nodes[n.Key] = n
 		}
 	}
-	groupOf := func(each contract.RunStatusLoop) string {
-		if n := nodes[each.Things[0]]; n.Drawn != nil {
-			return n.Drawn.Group
-		}
-		return ""
-	}
 	for _, o := range l.Outside {
 		d.outside(o)
 		d.words("", &o.Words, l, l.TextSize, false, theme.ColorNamePlaceHolder)
 	}
 	for _, each := range l.Each {
 		if each.Frame != nil {
-			d.frame(groupOf(each), *each.Frame)
+			d.frame(each.Group, *each.Frame)
 		}
 	}
 	for _, each := range l.Each {
 		for _, line := range each.Lines {
-			d.line(groupOf(each), line.Points, each.Open && !line.Dotted, line.Arrow, line.Dotted)
-		}
-		for _, a := range each.Arrows {
-			d.line(groupOf(each), a.Points, false, true, false)
+			d.line(each.Group, line)
 		}
 	}
 	for _, each := range l.Each {
-		group := groupOf(each)
+		group := each.Group
 		for _, key := range each.Things {
 			n, ok := nodes[key]
 			if !ok {
@@ -94,11 +69,11 @@ func drawnLoops(s *contract.RunStatus) *loopsDrawing {
 			d.health(group, n, g.IconSize)
 			d.words(group, n.Drawn.Name, l, l.NameSize, true, theme.ColorNameForeground)
 		}
-		for _, m := range each.Elements {
-			d.circle(group, markKey(each, m), m.X, m.Y, l.ElementSize, each.Open)
-			d.icon(group, m.Icon, m.X, m.Y, l.ElementSize*glyphShare, theme.ColorNameForeground, 0)
-			d.words(group, m.Name, l, l.TextSize, false, theme.ColorNameForeground)
-			d.words(group, m.Wake, l, l.TextSize, false, theme.ColorNamePlaceHolder)
+		for _, e := range each.Elements {
+			d.circle(group, e.Key, e.X, e.Y, l.ElementSize, each.Open)
+			d.icon(group, e.Icon, e.X, e.Y, l.ElementSize*glyphShare, theme.ColorNameForeground, 0)
+			d.words(group, e.Name, l, l.TextSize, false, theme.ColorNameForeground)
+			d.words(group, e.Wake, l, l.TextSize, false, theme.ColorNamePlaceHolder)
 		}
 		if y := each.You; y != nil {
 			d.icon(group, y.Icon, y.X, y.Y, l.ElementSize, theme.ColorNamePlaceHolder, 0)
@@ -126,18 +101,16 @@ func (d *loopsDrawing) outside(o contract.RunStatusOutside) {
 	edge := canvas.NewLine(color.Transparent)
 	var hatch []*canvas.Line
 	objects := []fyne.CanvasObject{edge}
-	for x := 0.0; x+o.Depth <= o.Width; x += hatchPitch {
+	for x := o.Hatch; x+o.Depth <= o.X+o.Width; x += hatchPitch {
 		stripe := canvas.NewLine(color.Transparent)
 		hatch, objects = append(hatch, stripe), append(objects, stripe)
 	}
-	wordsEnd := o.Words.X*2 - o.X
 	d.add("", func(v *graphView, _ bool) {
 		edge.StrokeColor, edge.StrokeWidth = theme.Color(theme.ColorNameInputBorder), loopLine
 		edge.Position1, edge.Position2 = v.onScreen(o.X, o.Y), v.onScreen(o.X+o.Width, o.Y)
 		edge.Refresh()
 		for i, stripe := range hatch {
-			x := o.X + float64(i)*hatchPitch
-			stripe.Hidden = x < wordsEnd
+			x := o.Hatch + float64(i)*hatchPitch
 			stripe.StrokeColor, stripe.StrokeWidth = tint(theme.ColorNameForeground, 26), 1
 			stripe.Position1, stripe.Position2 = v.onScreen(x, o.Y+o.Depth), v.onScreen(x+o.Depth, o.Y)
 			stripe.Refresh()
@@ -156,79 +129,117 @@ func (d *loopsDrawing) frame(group string, f contract.RunStatusFrame) {
 	}, box)
 }
 
-type pen struct {
-	zoom, width float32
-	line, head  color.Color
+type stroke struct {
+	from, to fyne.Position
+	bend     []fyne.Position
+	object   fyne.CanvasObject
 }
 
-func (d *loopsDrawing) line(group string, points []contract.RunStatusPoint, heavy, arrow, dotted bool) {
-	if len(points) < 2 {
+func (d *loopsDrawing) line(group string, l contract.RunStatusLine) {
+	if len(l.Points) < 2 {
 		return
 	}
-	pitch := 1.0
-	if heavy {
-		pitch = heavyHead
-	}
-	tip, before := points[len(points)-1], points[len(points)-2]
-	along := math.Hypot(tip.X-before.X, tip.Y-before.Y)
-	dx, dy := (tip.X-before.X)/along, (tip.Y-before.Y)/along
-	low, high := tip, tip
-	for _, p := range points {
-		low = contract.RunStatusPoint{X: min(low.X, p.X), Y: min(low.Y, p.Y)}
-		high = contract.RunStatusPoint{X: max(high.X, p.X), Y: max(high.Y, p.Y)}
-	}
-	low = contract.RunStatusPoint{X: low.X - headWidth, Y: low.Y - headWidth}
-	points = slices.Clone(points)
-	if arrow {
-		cut := min(along, headLength*pitch/2)
-		points[len(points)-1] = contract.RunStatusPoint{X: tip.X - dx*cut, Y: tip.Y - dy*cut}
-	}
-	var held pen
-	var drawn *canvas.Raster
-	drawn = canvas.NewRaster(func(w, h int) image.Image {
-		img := image.NewRGBA(image.Rect(0, 0, w, h))
-		density := float64(w) / float64(drawn.Size().Width)
-		scale := density * float64(held.zoom)
-		at := func(x, y float64) fixed.Point26_6 { return rasterx.ToFixedP((x-low.X)*scale, (y-low.Y)*scale) }
-		stroke := rasterx.NewDasher(w, h, rasterx.NewScannerGV(w, h, img, img.Bounds()))
-		var dashes []float64
-		if dotted {
-			dashes = []float64{dashLength * scale, dashGap * scale}
+	at := func(p contract.RunStatusPoint) fyne.Position { return fyne.NewPos(float32(p.X), float32(p.Y)) }
+	var strokes []stroke
+	for i, p := range l.Points[1:] {
+		s := stroke{from: at(l.Points[i].RunStatusPoint), to: at(p.RunStatusPoint)}
+		for _, control := range p.Bend {
+			s.bend = append(s.bend, at(control))
 		}
-		stroke.SetStroke(fixed.Int26_6(float64(held.width)*density*64), 0, rasterx.ButtCap, nil, rasterx.RoundGap, rasterx.Round, dashes, 0)
-		stroke.SetColor(held.line)
-		stroke.Start(at(points[0].X, points[0].Y))
-		for _, p := range points[1:] {
-			stroke.Line(at(p.X, p.Y))
+		if l.Dotted {
+			strokes = append(strokes, dashes(s)...)
+			continue
 		}
-		stroke.Stop(false)
-		stroke.Draw()
-		if arrow {
-			long, half := headLength*pitch, headWidth*pitch/2
-			head := rasterx.NewFiller(w, h, rasterx.NewScannerGV(w, h, img, img.Bounds()))
-			head.SetColor(held.head)
-			head.Start(at(tip.X, tip.Y))
-			head.Line(at(tip.X-dx*long-dy*half, tip.Y-dy*long+dx*half))
-			head.Line(at(tip.X-dx*long+dy*half, tip.Y-dy*long-dx*half))
-			head.Stop(true)
-			head.Draw()
+		strokes = append(strokes, s)
+	}
+	long, half := float32(headLength), float32(headWidth/2)
+	if l.Heavy {
+		long, half = long*heavyHead, half*heavyHead
+	}
+	var head []fyne.Position
+	var tip *canvas.ArbitraryPolygon
+	if l.Arrow {
+		last := &strokes[len(strokes)-1]
+		before := last.from
+		if len(last.bend) > 0 {
+			before = last.bend[len(last.bend)-1]
 		}
-		return img
-	})
+		along := unit(before, last.to)
+		across := fyne.NewPos(-along.Y, along.X)
+		base := last.to.SubtractXY(along.X*long, along.Y*long)
+		head = []fyne.Position{last.to, base.AddXY(across.X*half, across.Y*half), base.SubtractXY(across.X*half, across.Y*half)}
+		last.to = last.to.SubtractXY(along.X*long/2, along.Y*long/2)
+		if len(last.bend) > 0 {
+			last.bend[len(last.bend)-1] = last.bend[len(last.bend)-1].SubtractXY(along.X*long/2, along.Y*long/2)
+		}
+		tip = canvas.NewArbitraryPolygon(nil, color.Transparent)
+	}
+	var objects []fyne.CanvasObject
+	for i := range strokes {
+		strokes[i].object = canvas.NewLine(color.Transparent)
+		if len(strokes[i].bend) > 0 {
+			strokes[i].object = &canvas.BezierCurve{}
+		}
+		objects = append(objects, strokes[i].object)
+	}
+	if tip != nil {
+		objects = append(objects, tip)
+	}
 	d.add(group, func(v *graphView, gone bool) {
-		next := pen{v.zoom, max(loopLine*v.zoom, 1), fade(theme.Color(theme.ColorNameDisabled), gone), fade(theme.Color(theme.ColorNamePlaceHolder), gone)}
-		if heavy {
-			next.width, next.line = max(heavyLine*v.zoom, 1.8), fade(theme.Color(theme.ColorNameForeground), gone)
-			next.head = next.line
+		width, line, end := max(loopLine*v.zoom, 1), fade(theme.Color(theme.ColorNameDisabled), gone), fade(theme.Color(theme.ColorNamePlaceHolder), gone)
+		if l.Heavy {
+			width, line = max(heavyLine*v.zoom, 1.8), fade(theme.Color(theme.ColorNameForeground), gone)
+			end = line
 		}
-		drawn.Move(v.onScreen(low.X, low.Y))
-		if next == held {
-			return
+		shown := func(p fyne.Position) fyne.Position { return v.onScreen(float64(p.X), float64(p.Y)) }
+		for _, s := range strokes {
+			switch o := s.object.(type) {
+			case *canvas.Line:
+				o.StrokeColor, o.StrokeWidth, o.Position1, o.Position2 = line, width, shown(s.from), shown(s.to)
+			case *canvas.BezierCurve:
+				o.StrokeColor, o.StrokeWidth = line, width
+				within := boxed(o, width, shown(s.from), shown(s.to), shown(s.bend[0]), shown(s.bend[1]))
+				o.StartPoint, o.EndPoint, o.ControlPoints = within[0], within[1], within[2:]
+			}
+			s.object.Refresh()
 		}
-		held = next
-		drawn.Resize(fyne.NewSize(float32(math.Ceil((high.X-low.X+headWidth)*float64(v.zoom))), float32(math.Ceil((high.Y-low.Y+headWidth)*float64(v.zoom)))))
-		drawn.Refresh()
-	}, drawn)
+		if tip != nil {
+			tip.FillColor = end
+			tip.Points = boxed(tip, 1, shown(head[0]), shown(head[1]), shown(head[2]))
+			tip.Refresh()
+		}
+	}, objects...)
+}
+
+func dashes(s stroke) (dashed []stroke) {
+	along := unit(s.from, s.to)
+	length := float32(math.Hypot(float64(s.to.X-s.from.X), float64(s.to.Y-s.from.Y)))
+	for at := float32(0); at < length; at += dashLength + dashGap {
+		end := min(at+dashLength, length)
+		dashed = append(dashed, stroke{from: s.from.AddXY(along.X*at, along.Y*at), to: s.from.AddXY(along.X*end, along.Y*end)})
+	}
+	return dashed
+}
+
+func unit(from, to fyne.Position) fyne.Position {
+	d := to.Subtract(from)
+	length := float32(math.Hypot(float64(d.X), float64(d.Y)))
+	return fyne.NewPos(d.X/length, d.Y/length)
+}
+
+func boxed(o fyne.CanvasObject, margin float32, points ...fyne.Position) []fyne.Position {
+	low, high := points[0], points[0]
+	for _, p := range points {
+		low, high = fyne.NewPos(min(low.X, p.X), min(low.Y, p.Y)), fyne.NewPos(max(high.X, p.X), max(high.Y, p.Y))
+	}
+	low = low.SubtractXY(margin, margin)
+	o.Move(low)
+	o.Resize(fyne.NewSize(high.X-low.X+margin, high.Y-low.Y+margin))
+	within := make([]fyne.Position, len(points))
+	for i, p := range points {
+		within[i] = p.Subtract(low)
+	}
+	return within
 }
 
 func (d *loopsDrawing) circle(group, key string, x, y, size float64, heavy bool) {
@@ -297,7 +308,7 @@ func (d *loopsDrawing) words(group string, w *contract.RunStatusWords, l *contra
 		}, line)
 	}
 	if w.Icon != nil {
-		d.icon(group, w.Icon.Name, w.Icon.X, w.Icon.Y, wakeGlyph, colour, wordedZoom)
+		d.icon(group, w.Icon.Name, w.Icon.X, w.Icon.Y, w.Icon.Size, colour, wordedZoom)
 	}
 }
 

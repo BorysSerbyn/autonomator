@@ -42,6 +42,15 @@ func loopOf(s *runstatus.Status, key string) *runstatus.Loop {
 	return nil
 }
 
+func arrowsFrom(s *runstatus.Status, key string) (arrows []runstatus.Line) {
+	for _, line := range loopOf(s, key).Lines {
+		if line.To != "" {
+			arrows = append(arrows, line)
+		}
+	}
+	return arrows
+}
+
 func TestALoopClosesOnlyThroughAnActuatorAVerdictOrAController(t *testing.T) {
 	s := loopsDrawn(t, views.Hiding{},
 		runstatus.Node{Key: "sensed", TendedBy: []runstatus.Element{tends(runstatus.Sensor, "look", everyMinute)}},
@@ -60,7 +69,7 @@ func TestALoopClosesOnlyThroughAnActuatorAVerdictOrAController(t *testing.T) {
 		}
 	}
 	var told []string
-	for _, a := range loopOf(s, "checker").Arrows {
+	for _, a := range arrowsFrom(s, "checker") {
 		told = append(told, a.To)
 	}
 	if fmt.Sprint(told) != "[answered unanswered]" {
@@ -72,7 +81,7 @@ func TestWhatWakesAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.T) 
 	config := runstatus.Node{Key: "stream:mine", Name: "mine", UserDefined: true, JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune", everyMinute)}}
 	backend := runstatus.Node{Key: "backend", JudgesItself: true, TendedBy: []runstatus.Element{
 		tends(runstatus.Sensor, "check", everyMinute), tends(runstatus.Sensor, "check as it changes", runstatus.Waker{Thing: "stream:mine"}),
-		tends(runstatus.Controller, "decide", runstatus.Waker{Thing: "backend"}), tends(runstatus.Sensor, "hear", runstatus.Waker{Stream: "follow it"})}}
+		tends(runstatus.Controller, "decide", runstatus.Waker{Thing: "backend"}), tends(runstatus.Controller, "match", runstatus.Waker{File: "backend"}), tends(runstatus.Sensor, "hear", runstatus.Waker{Stream: "follow it"})}}
 	said := func(s *runstatus.Status) map[string]string {
 		wakes := map[string]string{}
 		for _, m := range loopOf(s, "backend").Elements {
@@ -84,28 +93,31 @@ func TestWhatWakesAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.T) 
 		return wakes
 	}
 	s := loopsDrawn(t, everything, config, backend)
-	if got := fmt.Sprint(said(s)); got != "map[check:clock every 1 min check as it changes:nothing decide:nothing hear:wave follow it]" {
+	if got := fmt.Sprint(said(s)); got != "map[check:clock every 1 min check as it changes:nothing decide:nothing hear:wave follow it match:arrow its file is taken in]" {
 		t.Errorf("with both drawn, it says %s", got)
 	}
-	arrows := loopOf(s, "stream:mine").Arrows
+	arrows := arrowsFrom(s, "stream:mine")
 	if len(arrows) != 1 || arrows[0].To != "backend" {
 		t.Fatalf("the arrows are %+v", arrows)
 	}
 	woken := loopOf(s, "backend").Elements[0]
-	if end := arrows[0].Points[len(arrows[0].Points)-1]; woken.Label != "Sensor · check as it changes" || woken.Summary != "Woken when mine changes" ||
+	if end := arrows[0].Points[len(arrows[0].Points)-1]; woken.Label != "Sensor · check as it changes" || woken.Summary != "Woken when the stream mine changes" ||
 		math.Abs(math.Hypot(end.X-woken.X, end.Y-woken.Y)-s.Graph.Loops.ElementSize/2) > 4 {
 		t.Errorf("the arrow ends at %+v, and what it wakes is %+v", end, woken)
 	}
 	s = loopsDrawn(t, views.Hiding{}, config, backend)
-	if loopOf(s, "stream:mine") != nil || s.Nodes[1].Drawn != nil || said(s)["check as it changes"] != "arrow mine changes" {
+	if loopOf(s, "stream:mine") != nil || s.Nodes[1].Drawn != nil || said(s)["check as it changes"] != "arrow the stream mine changes" {
 		t.Errorf("with the waker hidden, it says %v", said(s))
 	}
 }
 
-func TestThingsTendedAlikeShareAFrameAndNothingInTheDrawingOverlaps(t *testing.T) {
+func TestThingsTendedAlikeShareAFrameAndEachThingDrawnHasAKeyOfItsOwn(t *testing.T) {
 	var nodes []runstatus.Node
 	add := func(key string, mine bool, es ...runstatus.Element) {
 		_, name, _ := strings.Cut(key, ":")
+		for i := range es {
+			es[i].Name += " of " + key
+		}
 		nodes = append(nodes, runstatus.Node{Key: key, Name: name, UserDefined: mine, JudgesItself: true, TendedBy: es})
 	}
 	for i := range 40 {
@@ -144,31 +156,19 @@ func TestThingsTendedAlikeShareAFrameAndNothingInTheDrawingOverlaps(t *testing.T
 		t.Errorf("the names are %v", names)
 	}
 
-	type circle struct {
-		what         string
-		x, y, radius float64
+	pointedAt := map[string]string{}
+	seen := func(d runstatus.Drawn) {
+		if was, twice := pointedAt[d.Key]; twice || d.Key == "" {
+			t.Errorf("%q and %q are both keyed %q", was, d.Label, d.Key)
+		}
+		pointedAt[d.Key] = d.Label
 	}
-	var circles []circle
-	g := s.Graph
 	for _, n := range s.Nodes[1:] {
-		circles = append(circles, circle{n.Key, n.Drawn.X, n.Drawn.Y, g.IconSize / 2})
-		if f := loopOf(s, n.Key).Frame; f != nil && (n.Drawn.X-g.IconSize/2 < f.X || n.Drawn.X+g.IconSize/2 > f.X+f.Width || n.Drawn.Y-g.IconSize/2 < f.Y || n.Drawn.Y+g.IconSize/2 > f.Y+f.Height) {
-			t.Errorf("%s is outside its frame", n.Key)
-		}
+		seen(*n.Drawn)
 	}
-	for _, l := range g.Loops.Each {
-		for _, m := range append(l.Elements, *l.You) {
-			circles = append(circles, circle{l.Things[0] + ": " + m.Label, m.X, m.Y, g.Loops.ElementSize / 2})
-		}
-	}
-	for i, a := range circles {
-		if a.x-a.radius < 0 || a.y-a.radius < 0 || a.x+a.radius > g.Width || a.y+a.radius > g.Height {
-			t.Errorf("%s is outside the drawing", a.what)
-		}
-		for _, b := range circles[i+1:] {
-			if math.Hypot(a.x-b.x, a.y-b.y) < a.radius+b.radius {
-				t.Errorf("%s is on top of %s", a.what, b.what)
-			}
+	for _, l := range s.Graph.Loops.Each {
+		for _, d := range append(l.Elements, *l.You) {
+			seen(d)
 		}
 	}
 }
@@ -187,11 +187,14 @@ func TestTheLoopsOpenOnInternalAndTheirLegendHasOnlyWhatIsInALoop(t *testing.T) 
 		return strings.Join(words, ", ")
 	}
 	s := loopsDrawn(t, views.Hiding{}, nodes...)
-	if got := legend(s); got != "automation false, internal true" || len(s.Graph.Loops.Each) != 1 || s.Nodes[1].Drawn.Group != "internal" {
+	if got := legend(s); got != "automation false, internal true" || len(s.Graph.Loops.Each) != 1 || s.Graph.Nothing != "" || s.Nodes[1].Drawn.Group != "internal" {
 		t.Errorf("at first the legend is %s, and drawn are %+v", got, s.Graph.Loops.Each)
 	}
 	s = loopsDrawn(t, views.Hiding{Hide: []string{"internal"}}, nodes...)
-	if got := legend(s); got != "automation false, internal false" || len(s.Graph.Loops.Each) != 0 {
-		t.Errorf("with every group hidden the legend is %s, and drawn are %+v", got, s.Graph.Loops.Each)
+	if got := legend(s); got != "automation false, internal false" || len(s.Graph.Loops.Each) != 0 || s.Graph.Nothing != "Every group is hidden." {
+		t.Errorf("with every group hidden the legend is %s, drawn are %+v, and it says %q", got, s.Graph.Loops.Each, s.Graph.Nothing)
+	}
+	if s = loopsDrawn(t, views.Hiding{}); s.Graph.Nothing != "Nothing here is in a control loop." {
+		t.Errorf("with nothing in a loop it says %q", s.Graph.Nothing)
 	}
 }

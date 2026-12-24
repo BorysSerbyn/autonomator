@@ -17,9 +17,7 @@ import (
 	pwa "github.com/BorysSerbyn/autonomator/relay/web"
 )
 
-type graphView struct{ word, icon, title, drawing string }
-
-var graphViews = []graphView{{"graph", "graph", "Relies on", "graph"}, {"loops", "loop", "Control loops", "control loops"}}
+var graphDetails = []string{"graph", "loops"}
 
 type viewLink struct {
 	Icon, Title, Href string
@@ -27,7 +25,8 @@ type viewLink struct {
 }
 
 type graphPage struct {
-	View, Title   string
+	Detail        string
+	Nothing       string
 	Width, Height float64
 	Nodes         []graphNode
 	Edges         []graphEdge
@@ -81,7 +80,7 @@ func iconOf(name string) string {
 	return "circle"
 }
 
-func (s *Server) graph(v graphView) http.HandlerFunc {
+func (s *Server) graph(detail string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, ok := s.Cores.Core(r.PathValue("name"))
 		if !ok {
@@ -89,21 +88,21 @@ func (s *Server) graph(v graphView) http.HandlerFunc {
 			return
 		}
 		asked := r.URL.Query()
-		p := page{Title: c.Name + " " + v.drawing, Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Script: "graph.js", Drawing: v.drawing, Views: views(c.Name, v, asked)}
-		args := map[string]any{"detail": v.word}
+		p := page{Title: c.Name + " graph", Back: &link{"/cores/" + c.Name, c.Name}, Core: view(c), Script: "graph.js"}
+		args := map[string]any{"detail": detail}
 		for flag, words := range chosen(asked) {
 			args[flag] = words
 		}
 		var st wire.RunStatus
 		code, err := s.ask(r, "status", args, &st)
 		if words := len(asked["hide"]) + len(asked["show"]); code == http.StatusBadGateway && words > 0 {
-			if taken, ok := s.takenWords(r, v, asked); ok && len(taken["hide"])+len(taken["show"]) < words {
-				http.Redirect(w, r, graphHref(c.Name, v, taken), http.StatusSeeOther)
+			if taken, ok := s.takenWords(r, detail, asked); ok && len(taken["hide"])+len(taken["show"]) < words {
+				http.Redirect(w, r, graphHref(c.Name, detail, taken), http.StatusSeeOther)
 				return
 			}
 		}
 		switch {
-		case err != nil && strings.Contains(err.Error(), fmt.Sprintf("--detail %q", v.word)) && c.Hello != nil:
+		case err != nil && strings.Contains(err.Error(), fmt.Sprintf("--detail %q", detail)) && c.Hello != nil:
 			p.Older = c.Hello.App + " " + c.Hello.Version
 		case err != nil:
 			p.Error = err.Error()
@@ -112,7 +111,7 @@ func (s *Server) graph(v graphView) http.HandlerFunc {
 				p.Reasons = append(p.Reasons, reason(c.Name, why))
 			}
 		default:
-			p.Graph = drawn(c.Name, v, st, asked)
+			p.Graph, p.Views = drawn(c.Name, detail, st, asked), views(c.Name, detail, st.Graph.Views, asked)
 		}
 		render(w, http.StatusOK, "graph", p)
 	}
@@ -130,25 +129,25 @@ func chosen(asked url.Values) url.Values {
 	return words
 }
 
-func views(core string, here graphView, asked url.Values) []viewLink {
+func views(core, here string, offered []wire.RunStatusGraphView, asked url.Values) []viewLink {
 	var links []viewLink
-	for _, v := range graphViews {
+	for _, v := range offered {
 		words := asked
-		if v != here {
+		if v.Detail != here {
 			others, _ := url.ParseQuery(asked.Get(otherView))
 			words = chosen(others)
 			if mine := chosen(asked).Encode(); mine != "" {
 				words.Set(otherView, mine)
 			}
 		}
-		links = append(links, viewLink{Icon: v.icon, Title: v.title, Href: graphHref(core, v, words), Here: v == here})
+		links = append(links, viewLink{Icon: iconOf(v.Icon), Title: v.Title, Href: graphHref(core, v.Detail, words), Here: v.Detail == here})
 	}
 	return links
 }
 
-func (s *Server) takenWords(r *http.Request, v graphView, asked url.Values) (url.Values, bool) {
+func (s *Server) takenWords(r *http.Request, detail string, asked url.Values) (url.Values, bool) {
 	var st wire.RunStatus
-	if _, err := s.ask(r, "status", map[string]any{"detail": v.word}, &st); err != nil || st.Graph == nil {
+	if _, err := s.ask(r, "status", map[string]any{"detail": detail}, &st); err != nil || st.Graph == nil {
 		return nil, false
 	}
 	taken := maps.Clone(asked)
@@ -160,9 +159,9 @@ func (s *Server) takenWords(r *http.Request, v graphView, asked url.Values) (url
 	return taken, true
 }
 
-func drawn(core string, v graphView, st wire.RunStatus, asked url.Values) *graphPage {
+func drawn(core, detail string, st wire.RunStatus, asked url.Values) *graphPage {
 	g := st.Graph
-	p := &graphPage{View: v.word, Title: v.title, Width: g.Width, Height: g.Height}
+	p := &graphPage{Detail: detail, Nothing: g.Nothing, Width: g.Width, Height: g.Height}
 	if g.Loops != nil {
 		p.Loops = loopsIn(core, st)
 	} else {
@@ -179,7 +178,7 @@ func drawn(core string, v graphView, st wire.RunStatus, asked url.Values) *graph
 	for _, k := range g.Legend {
 		chip := legendChip{Icon: iconOf(k.Icon), Title: k.Title, Word: k.Word, Shown: k.Shown}
 		if k.Word != "" {
-			chip.Href = graphHref(core, v, toggled(asked, k.Word, k.Shown))
+			chip.Href = graphHref(core, detail, toggled(asked, k.Word, k.Shown))
 		}
 		p.Legend = append(p.Legend, chip)
 	}
@@ -187,19 +186,24 @@ func drawn(core string, v graphView, st wire.RunStatus, asked url.Values) *graph
 }
 
 func drawnNode(core string, n wire.RunStatusNode, size float64) graphNode {
-	d := n.Drawn
-	node := graphNode{Key: n.Key, Icon: iconOf(d.Icon), Label: d.Label, Summary: oneLine(d.Summary), Health: cmp.Or(n.Status.Health, "none"), X: d.X, Y: d.Y, Size: size}
-	if d.Name == nil {
-		node.Name = shortened(cmp.Or(n.Name, d.Title))
-	}
-	if d.Opens != nil {
-		node.Href = targetHref(core, *d.Opens)
+	node := drawnMark(core, *n.Drawn, size)
+	node.Key, node.Health = n.Key, cmp.Or(n.Status.Health, "none")
+	if n.Drawn.Name == nil {
+		node.Name = shortened(cmp.Or(n.Name, n.Drawn.Title))
 	}
 	return node
 }
 
-func graphHref(core string, v graphView, q url.Values) string {
-	href := "/cores/" + core + "/" + v.word
+func drawnMark(core string, d wire.RunStatusDrawn, size float64) graphNode {
+	mark := graphNode{Key: d.Key, Icon: iconOf(d.Icon), Label: d.Label, Summary: oneLine(d.Summary), X: d.X, Y: d.Y, Size: size}
+	if d.Opens != nil {
+		mark.Href = targetHref(core, *d.Opens)
+	}
+	return mark
+}
+
+func graphHref(core, detail string, q url.Values) string {
+	href := "/cores/" + core + "/" + detail
 	if enc := q.Encode(); enc != "" {
 		href += "?" + enc
 	}
@@ -229,10 +233,12 @@ func route(points []wire.RunStatusPoint) string {
 		} else {
 			b.WriteString("L")
 		}
-		b.WriteString(tenths(p.X) + " " + tenths(p.Y))
+		b.WriteString(at(p))
 	}
 	return b.String()
 }
+
+func at(p wire.RunStatusPoint) string { return tenths(p.X) + " " + tenths(p.Y) }
 
 func tenths(v float64) string { return strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64) }
 

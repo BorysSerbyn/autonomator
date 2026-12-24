@@ -9,16 +9,17 @@ import (
 
 type Loop struct {
 	Things                          []Thing
+	Group                           string
 	Sensors, Controllers, Actuators []*Element
-	You                             *runstatus.Mark
-	WhyOpen                         []string
+	You                             *runstatus.Drawn
+	WhyOpen                         string
 	Tells                           []*Loop
 }
 
 type Thing struct{ Key, Name string }
 
 type Element struct {
-	Mark       runstatus.Mark
+	Drawn      runstatus.Drawn
 	Does, When string
 	Icon       string
 	ByItself   bool
@@ -88,14 +89,14 @@ func (p *placedLoop) deep() float64 { return float64(p.rows-1) * framePitch }
 func measured(l *Loop) *placedLoop {
 	p := &placedLoop{Loop: l, columns: 1, rows: 1, half: thingRadius, at: map[*Element]runstatus.Point{}}
 	for _, n := range l.Things {
-		p.name = max(p.name, nameWidth(shortened(n.Name)))
+		p.name = max(p.name, textWidth(l.nameOf(n), nameSize)*boldWidth)
 	}
 	p.sensing = float64(len(l.Sensors)) * columnWidth
 	p.closing = float64(len(l.Actuators)) * columnWidth
 	switch {
 	case l.You != nil:
 		p.closing += youWidth
-	case l.WhyOpen != nil:
+	case l.WhyOpen != "":
 		p.closing += columnWidth
 	}
 	if p.framed() {
@@ -112,7 +113,7 @@ func measured(l *Loop) *placedLoop {
 	} else {
 		p.beside = max(0, p.name/2-thingRadius-10)
 		p.sensing = max(p.sensing+p.beside, p.name/2+wordsGap, thingRadius+sideRoom)
-		p.closing = max(p.closing+p.beside, p.name/2+wordsGap, thingRadius+sideRoom)
+		p.closing = max(p.closing+p.beside, p.name/2+wordsGap+markRadius, thingRadius+sideRoom)
 	}
 	p.left, p.right, p.top = p.sensing, p.closing, p.edge()
 	if n := len(l.Controllers); n > 0 {
@@ -180,40 +181,50 @@ func Draw(loops []*Loop, outside string) Drawing {
 }
 
 func joined(loops []*Loop) [][]*Loop {
-	before := map[*Loop][]*Loop{}
+	before, beside := map[*Loop][]*Loop{}, map[*Loop][]*Loop{}
+	arrow := func(from, to *Loop) {
+		before[to] = append(before[to], from)
+		beside[to], beside[from] = append(beside[to], from), append(beside[from], to)
+	}
 	for _, l := range loops {
 		for _, e := range slices.Concat(l.Sensors, l.Controllers, l.Actuators) {
-			before[l] = append(before[l], e.WokenFrom...)
+			for _, from := range e.WokenFrom {
+				arrow(from, l)
+			}
 		}
 		for _, to := range l.Tells {
-			before[to] = append(before[to], l)
+			arrow(l, to)
 		}
 	}
 	var groups [][]*Loop
 	taken := map[*Loop]bool{}
-	var take func(l *Loop, into []*Loop) []*Loop
-	take = func(l *Loop, into []*Loop) []*Loop {
+	for _, l := range loops {
 		if taken[l] {
-			return into
+			continue
 		}
 		taken[l] = true
-		for _, b := range before[l] {
-			into = take(b, into)
-		}
-		into = append(into, l)
-		for _, after := range loops {
-			if slices.Contains(before[after], l) {
-				into = take(after, into)
+		group := []*Loop{l}
+		for i := 0; i < len(group); i++ {
+			for _, other := range beside[group[i]] {
+				if !taken[other] {
+					taken[other] = true
+					group = append(group, other)
+				}
 			}
 		}
-		return into
-	}
-	for _, l := range loops {
-		if group := take(l, nil); len(group) > 0 {
-			groups = append(groups, group)
-		}
+		groups = append(groups, leftToRight(group, before))
 	}
 	return groups
+}
+
+func leftToRight(group []*Loop, before map[*Loop][]*Loop) (ordered []*Loop) {
+	for len(group) > 0 {
+		next := max(0, slices.IndexFunc(group, func(l *Loop) bool {
+			return !slices.ContainsFunc(before[l], func(from *Loop) bool { return slices.Contains(group, from) })
+		}))
+		ordered, group = append(ordered, group[next]), slices.Delete(group, next, next+1)
+	}
+	return ordered
 }
 
 func inRows(groups [][]*Loop, placed map[*Loop]*placedLoop) (best [][]*placedLoop, width float64) {
@@ -330,23 +341,23 @@ func (d *Drawing) row(loops []*placedLoop, y, width float64, outside string) (bo
 		p.draw(r, d.At)
 	}
 	for _, a := range arrowsIn(loops) {
-		a.from.drawn.Arrows = append(a.from.drawn.Arrows, runstatus.Edge{To: a.to.Things[0].Key, Points: a.route(r)})
+		a.from.drawn.Lines = append(a.from.drawn.Lines, runstatus.Line{Points: a.route(r), To: a.to.Things[0].Key, Arrow: true})
 	}
 	for _, p := range loops {
 		d.Each = append(d.Each, p.drawn)
 	}
 	d.Outside = append(d.Outside, runstatus.Outside{Y: tenth(r.ground), Width: tenth(width + 2*drawingMargin), Depth: outsideDepth,
-		Words: said([]string{outside}, wordsGap+textWidth(outside, textSize)/2, r.ground+outsideDepth/2)})
+		Words: said([]string{outside}, wordsGap+textWidth(outside, textSize)/2, r.ground+outsideDepth/2), Hatch: tenth(2*wordsGap + textWidth(outside, textSize))})
 	return r.ground + outsideDepth
 }
 
 func (p *placedLoop) draw(r loopRow, at map[string]Place) {
-	p.drawn = runstatus.Loop{Open: p.WhyOpen != nil}
+	p.drawn = runstatus.Loop{Group: p.Group, Open: p.WhyOpen != ""}
 	for i, n := range p.Things {
 		row := i / p.columns
 		inRow := min(p.columns, len(p.Things)-row*p.columns)
 		x, y := p.x+(float64(i%p.columns)-float64(inRow-1)/2)*p.pitch, r.things-p.deep()+float64(row)*framePitch
-		at[n.Key] = Place{Point: point(x, y), Name: said([]string{shortened(n.Name)}, x, y+thingRadius+nameDrop/2)}
+		at[n.Key] = Place{Point: point(x, y), Name: said([]string{p.nameOf(n)}, x, y+thingRadius+nameDrop/2)}
 		p.drawn.Things = append(p.drawn.Things, n.Key)
 	}
 	if p.framed() {
@@ -371,23 +382,23 @@ func (p *placedLoop) draw(r loopRow, at map[string]Place) {
 	}
 	switch {
 	case p.You != nil:
-		x := max(closing+float64(len(p.Actuators))*columnWidth+youWidth/2, p.x+thingRadius+sideRoom-markRadius)
+		x := max(closing+float64(len(p.Actuators))*columnWidth+youWidth/2, p.x+thingRadius+sideRoom-markRadius, p.x+p.name/2+wordsGap)
 		p.line(true, p.leg(x, r.ground-markSize-2*arrowGap, r))
 		you := *p.You
 		you.X, you.Y = tenth(x), tenth(r.ground-markRadius)
 		p.drawn.You = &you
-	case p.WhyOpen != nil:
+	case p.WhyOpen != "":
 		p.drawEnd(p.x+p.closing-columnWidth/2, r)
 	}
 }
 
-func (p *placedLoop) line(arrow bool, points []runstatus.Point) {
-	p.drawn.Lines = append(p.drawn.Lines, runstatus.Line{Points: points, Arrow: arrow})
+func (p *placedLoop) line(arrow bool, points []runstatus.LinePoint) {
+	p.drawn.Lines = append(p.drawn.Lines, runstatus.Line{Points: points, Arrow: arrow, Heavy: p.drawn.Open})
 }
 
-func (p *placedLoop) leg(x, end float64, r loopRow) []runstatus.Point {
+func (p *placedLoop) leg(x, end float64, r loopRow) []runstatus.LinePoint {
 	if p.framed() && math.Abs(x-p.x) <= p.half {
-		return straight(x, r.things+thingRadius+nameDrop, end)
+		return upright(x, r.things+thingRadius+nameDrop, end)
 	}
 	from := runstatus.Point{X: p.x + math.Copysign(p.half, x-p.x), Y: r.things - p.deep()/2}
 	return curved(from, runstatus.Point{X: x, Y: from.Y}, runstatus.Point{X: x, Y: from.Y + 4}, runstatus.Point{X: x, Y: end})
@@ -403,7 +414,7 @@ func (p *placedLoop) legTo(t *Element, r loopRow) {
 
 func (p *placedLoop) mark(t *Element, x, y, firstWord float64) {
 	p.at[t] = runstatus.Point{X: x, Y: y}
-	m := t.Mark
+	m := t.Drawn
 	m.X, m.Y = tenth(x), tenth(y)
 	m.Name, m.Wake = t.words(x, firstWord)
 	p.drawn.Elements = append(p.drawn.Elements, m)
@@ -417,11 +428,11 @@ func (p *placedLoop) markBelow(t *Element, x float64, r loopRow) (underWords flo
 }
 
 func (p *placedLoop) drawSensor(t *Element, x float64, r loopRow) {
-	p.line(true, straight(x, r.ground, p.markBelow(t, x, r)))
+	p.line(true, upright(x, r.ground, p.markBelow(t, x, r)))
 }
 
 func (p *placedLoop) drawActuator(t *Element, x float64, r loopRow) {
-	p.line(true, straight(x, p.markBelow(t, x, r), r.ground-arrowGap/2))
+	p.line(true, upright(x, p.markBelow(t, x, r), r.ground-arrowGap/2))
 }
 
 func (p *placedLoop) drawController(t *Element, fromMiddle float64, r loopRow) {
@@ -448,12 +459,12 @@ func (p *placedLoop) drawController(t *Element, fromMiddle float64, r loopRow) {
 func (p *placedLoop) drawEnd(x float64, r loopRow) {
 	y := r.marks - wordsGap
 	p.line(false, p.leg(x, y-endSize/2, r))
-	firstWord := y + endSize/2 + wordsGap + lineHeight/2
-	p.drawn.End = &runstatus.End{X: tenth(x), Y: tenth(y), Size: endSize, Words: said(p.WhyOpen, x, firstWord)}
-	p.drawn.Lines = append(p.drawn.Lines, runstatus.Line{Dotted: true, Points: straight(x, firstWord+float64(len(p.WhyOpen))*lineHeight, r.ground)})
+	why, firstWord := wrapped(p.WhyOpen, textSize, wordsRoom/boldWidth), y+endSize/2+wordsGap+lineHeight/2
+	p.drawn.End = &runstatus.End{X: tenth(x), Y: tenth(y), Size: endSize, Words: said(why, x, firstWord)}
+	p.drawn.Lines = append(p.drawn.Lines, runstatus.Line{Dotted: true, Points: upright(x, firstWord+float64(len(why))*lineHeight, r.ground)})
 }
 
-func (a loopArrow) route(r loopRow) []runstatus.Point {
+func (a loopArrow) route(r loopRow) []runstatus.LinePoint {
 	const corner = thingRadius * math.Sqrt2 / 2
 	lane := r.things - a.lift
 	from := runstatus.Point{X: a.from.x + corner, Y: r.things - corner}
@@ -477,8 +488,4 @@ func (a loopArrow) route(r loopRow) []runstatus.Point {
 		bends = append(bends, runstatus.Point{X: x, Y: lane}, runstatus.Point{X: x, Y: r.things - corner - arrowGap})
 	}
 	return rounded(bends)
-}
-
-func said(lines []string, x, y float64) runstatus.Words {
-	return runstatus.Words{Lines: lines, X: tenth(x), Y: tenth(y)}
 }

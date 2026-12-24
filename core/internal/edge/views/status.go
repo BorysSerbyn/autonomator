@@ -36,9 +36,6 @@ func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus
 		if detail == runstatus.DetailMinimum || detail == runstatus.DetailTree {
 			n.Problems, n.ProblemsBelow, n.UserDefined = nil, nil, false
 		}
-		if detail != runstatus.DetailAll {
-			n.TendedBy, n.JudgesItself = nil, false
-		}
 		if detail == runstatus.DetailMinimum {
 			n.Below = nil
 		}
@@ -47,7 +44,12 @@ func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus
 	case runstatus.DetailGraph:
 		draw(&worded, h)
 	case runstatus.DetailLoops:
-		drawLoops(&worded, s.Nodes, h)
+		drawLoops(&worded, h)
+	}
+	if detail != runstatus.DetailAll {
+		for i := range worded.Nodes {
+			worded.Nodes[i].TendedBy, worded.Nodes[i].JudgesItself = nil, false
+		}
 	}
 	return &worded
 }

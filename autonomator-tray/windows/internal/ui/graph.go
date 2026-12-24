@@ -21,18 +21,19 @@ import (
 const noticeWidth = 420
 
 type graphSide struct {
-	detail, title string
-	icon          fyne.Resource
-	shown         map[string]bool
-	view          *graphView
+	detail string
+	shown  map[string]bool
+	view   *graphView
 }
 
 type Graph struct {
 	follow Follow
 	stop   context.CancelFunc
 	heard  bool
-	sides  []*graphSide
+	open   func(contract.RunStatusTarget)
+	sides  map[string]*graphSide
 	side   *graphSide
+	views  []contract.RunStatusGraphView
 
 	bar     *fyne.Container
 	drawing *fyne.Container
@@ -43,12 +44,8 @@ type Graph struct {
 }
 
 func NewGraph(follow Follow, show func(tray.Window)) *Graph {
-	open := func(t contract.RunStatusTarget) { show(tray.Target(t).Window) }
 	g := &Graph{follow: follow, bar: container.NewHBox(), drawing: container.NewStack(), legend: container.NewVBox(), key: container.NewStack(), notice: container.NewStack(),
-		sides: []*graphSide{
-			{detail: "graph", title: "Relies on", icon: GraphIcon, shown: map[string]bool{}, view: newGraphView(graphOpening{smallest: readableZoom}, open)},
-			{detail: "loops", title: "Control loops", icon: loopIcon, shown: map[string]bool{}, view: newGraphView(graphOpening{smallest: loopsZoom, below: keyRoom, corner: true}, open)},
-		}}
+		open: func(t contract.RunStatusTarget) { show(tray.Target(t).Window) }, sides: map[string]*graphSide{}}
 	zoom := func(icon fyne.Resource, do func()) *widget.Button {
 		b := widget.NewButtonWithIcon("", icon, do)
 		b.Importance = widget.LowImportance
@@ -60,7 +57,7 @@ func NewGraph(follow Follow, show func(tray.Window)) *Graph {
 		zoom(theme.ZoomInIcon(), func() { g.side.view.zoomBy(zoomStep) }))
 	corner := container.NewVBox(layout.NewSpacer(), right(g.legend), right(overlaid(buttons)))
 	g.content = container.NewStack(g.drawing, container.NewCenter(g.notice), padded(0, 12, 12, 12, container.NewBorder(nil, nil, nil, corner, g.key)))
-	g.turn(g.sides[0])
+	g.turn("graph")
 	return g
 }
 
@@ -68,16 +65,26 @@ func (g *Graph) Content() fyne.CanvasObject { return g.content }
 
 func (g *Graph) Bar() fyne.CanvasObject { return g.bar }
 
-func (g *Graph) turn(to *graphSide) {
-	g.side, g.heard = to, to.view.status != nil
-	g.drawing.Objects = []fyne.CanvasObject{to.view}
-	g.bar.Objects = []fyne.CanvasObject{segments(g.sides, to, func(side *graphSide) {
-		g.Left()
-		g.turn(side)
-		g.Load()
-	})}
-	g.bar.Refresh()
-	g.refresh(to.view.status)
+var graphOpenings = map[string]graphOpening{
+	"graph": {smallest: readableZoom},
+	"loops": {smallest: loopsZoom, below: keyRoom, corner: true},
+}
+
+func (g *Graph) turn(detail string) {
+	side := g.sides[detail]
+	if side == nil {
+		side = &graphSide{detail: detail, shown: map[string]bool{}, view: newGraphView(graphOpenings[detail], g.open)}
+		g.sides[detail] = side
+	}
+	g.side, g.heard = side, side.view.status != nil
+	g.drawing.Objects = []fyne.CanvasObject{side.view}
+	g.refresh(side.view.status)
+}
+
+func (g *Graph) turned(detail string) {
+	g.Left()
+	g.turn(detail)
+	g.Load()
 }
 
 func (g *Graph) Load() {
@@ -133,6 +140,10 @@ func (g *Graph) followed(side *graphSide, s *contract.RunStatus) {
 func (g *Graph) refresh(s *contract.RunStatus) {
 	g.legend.Objects, g.key.Objects, g.notice.Objects = nil, nil, nil
 	if s != nil {
+		g.views = s.Graph.Views
+		if s.Graph.Nothing != "" {
+			g.notice.Objects = []fyne.CanvasObject{widget.NewLabel(s.Graph.Nothing)}
+		}
 		rows := container.NewVBox()
 		for _, k := range s.Graph.Legend {
 			rows.Add(newLegendRow(k, g.side.view.pointGroup, g.toggle))
@@ -146,23 +157,24 @@ func (g *Graph) refresh(s *contract.RunStatus) {
 		g.notice.Objects = []fyne.CanvasObject{fixedWidth(noticeWidth, banner("Not responding", "The graph shows once the app's status can be read."))}
 	case s.Graph.Loops != nil:
 		g.key.Objects = []fyne.CanvasObject{loopsKey(s.Graph.Loops.Key)}
-		if len(s.Graph.Loops.Each) == 0 {
-			g.notice.Objects = []fyne.CanvasObject{widget.NewLabel("Every group is hidden.")}
-		}
 	}
+	if len(g.views) > 0 {
+		g.bar.Objects = []fyne.CanvasObject{segments(g.views, g.side.detail, g.turned)}
+	}
+	g.bar.Refresh()
 	g.content.Refresh()
 }
 
-func segments(sides []*graphSide, on *graphSide, turn func(*graphSide)) fyne.CanvasObject {
+func segments(views []contract.RunStatusGraphView, on string, turn func(detail string)) fyne.CanvasObject {
 	track := canvas.NewRectangle(tint(theme.ColorNameForeground, 13))
 	track.CornerRadius = 8
 	row := container.New(layout.NewCustomPaddedHBoxLayout(0))
-	for _, side := range sides {
-		b := widget.NewButtonWithIcon(side.title, side.icon, func() { turn(side) })
+	for _, view := range views {
+		b := widget.NewButtonWithIcon(view.Title, graphIcon(view.Icon), func() { turn(view.Detail) })
 		b.Importance = widget.LowImportance
 		back := canvas.NewRectangle(color.Transparent)
 		back.CornerRadius = 7
-		if side == on {
+		if view.Detail == on {
 			back.FillColor, b.OnTapped = theme.Color(theme.ColorNameButton), func() {}
 			back.StrokeColor, back.StrokeWidth = tint(theme.ColorNameForeground, 24), 1
 		}

@@ -339,13 +339,13 @@ func TestTheLoopsWithNoGroupShownStillHaveTheirLegend(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
 	none := *s.loops
 	graph := *none.Graph
-	graph.Width, graph.Height = 0, 0
+	graph.Width, graph.Height, graph.Nothing = 0, 0, "Every group is hidden."
 	graph.Loops = &contract.RunStatusLoops{Key: graph.Loops.Key}
 	none.Graph, none.Nodes = &graph, none.Nodes[:1]
 	s.loops = &none
 	s.turn("Control loops")
 	test.Tap(s.button(theme.ZoomFitIcon()))
-	if got := s.texts(); !slices.Contains(got, "Internal") || !slices.Contains(got, "Actuator") {
+	if got := s.texts(); !slices.Contains(got, "Internal") || !slices.Contains(got, "Actuator") || !slices.Contains(got, "Relies on") {
 		t.Fatalf("with every group hidden it shows %q", got)
 	}
 }

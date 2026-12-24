@@ -1,1263 +1,1796 @@
 {
- "schemaVersion": 5,
- "updatedAt": "2026-12-24T02:02:11.174042239-05:00",
- "nodes": [
-  {
-   "key": "core",
-   "name": "",
-   "status": {
-    "health": "error",
-    "idling": true
-   },
-   "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-   "target": {
-    "action": "show-app"
-   }
-  },
-  {
-   "key": "backend",
-   "name": "backend",
-   "status": {
-    "health": "error",
-    "idling": true
-   },
-   "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-   "target": {
-    "action": "show-app"
-   },
-   "drawn": {
-    "icon": "circle",
-    "title": "Internal",
-    "x": 829.2,
-    "y": 144,
-    "label": "Internal · backend",
-    "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-    "name": {
-     "lines": [
-      "backend"
-     ],
-     "x": 829.2,
-     "y": 177
-    },
-    "group": "internal"
-   }
-  },
-  {
-   "key": "config",
-   "name": "config",
-   "status": {
-    "health": "ok",
-    "idling": true
-   },
-   "summary": "All good",
-   "target": {
-    "action": "show-app"
-   },
-   "drawn": {
-    "icon": "circle",
-    "title": "Internal",
-    "x": 431.9,
-    "y": 144,
-    "label": "Internal · config",
-    "summary": "All good",
-    "name": {
-     "lines": [
-      "config"
-     ],
-     "x": 431.9,
-     "y": 177
-    },
-    "group": "internal"
-   }
-  },
-  {
-   "key": "stream:the clock",
-   "name": "the clock",
-   "status": {
-    "health": "ok",
-    "idling": true
-   },
-   "summary": "All good",
-   "target": {
-    "action": "show-app"
-   },
-   "drawn": {
-    "icon": "wave",
-    "title": "Stream",
-    "x": 1349.3,
-    "y": 520.5,
-    "label": "Stream · the clock",
-    "summary": "All good",
-    "name": {
-     "lines": [
-      "the clock"
-     ],
-     "x": 1349.3,
-     "y": 553.5
-    },
-    "group": "internal"
-   }
-  },
-  {
-   "key": "automation:backup",
-   "name": "backup",
-   "status": {
-    "health": "ok",
-    "idling": true
-   },
-   "summary": "Next: tomorrow 02:00",
-   "target": {
-    "action": "show-run",
-    "routine": "backup",
-    "section": "routines",
-    "review": true
-   },
-   "drawn": {
-    "icon": "clock",
-    "title": "Routine",
-    "x": 1539,
-    "y": 446.5,
-    "label": "Routine · backup",
-    "summary": "Next: tomorrow 02:00",
-    "name": {
-     "lines": [
-      "backup"
-     ],
-     "x": 1539,
-     "y": 479.5
-    },
-    "group": "automation",
-    "opens": {
-     "action": "show-run",
-     "routine": "backup",
-     "section": "routines",
-     "review": true
-    }
-   }
-  },
-  {
-   "key": "automation:brief",
-   "name": "brief",
-   "status": {
-    "health": "error",
-    "idling": true
-   },
-   "summary": "the plugin calendar can't be reached: secret service get \"oauth/calendar\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-   "target": {
-    "action": "show-run",
-    "routine": "brief",
-    "section": "routines",
-    "review": true
-   },
-   "drawn": {
-    "icon": "clock",
-    "title": "Routine",
-    "x": 1630.3,
-    "y": 446.5,
-    "label": "Routine · brief",
-    "summary": "the plugin calendar can't be reached: secret service get \"oauth/calendar\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-    "name": {
-     "lines": [
-      "brief"
-     ],
-     "x": 1630.3,
-     "y": 479.5
-    },
-    "group": "automation",
-    "opens": {
-     "action": "show-run",
-     "routine": "brief",
-     "section": "routines",
-     "review": true
-    }
-   }
-  },
-  {
-   "key": "automation:health-check",
-   "name": "health-check",
-   "status": {
-    "health": "error",
-    "idling": true
-   },
-   "summary": "the stream endpoints is failing: it stopped: it ended",
-   "target": {
-    "action": "show-run",
-    "routine": "health-check",
-    "section": "hooks",
-    "review": true
-   },
-   "drawn": {
-    "icon": "bolt",
-    "title": "Hook",
-    "x": 1721.7,
-    "y": 446.5,
-    "label": "Hook · health-check",
-    "summary": "the stream endpoints is failing: it stopped: it ended",
-    "name": {
-     "lines": [
-      "health-check"
-     ],
-     "x": 1721.7,
-     "y": 479.5
-    },
-    "group": "automation",
-    "opens": {
-     "action": "show-run",
-     "routine": "health-check",
-     "section": "hooks",
-     "review": true
-    }
-   }
-  },
-  {
-   "key": "automation:open-meet",
-   "name": "open-meet",
-   "status": {
-    "health": "error",
-    "idling": true
-   },
-   "summary": "the stream cal is failing: it stopped: it ended",
-   "target": {
-    "action": "show-run",
-    "routine": "open-meet",
-    "section": "hooks",
-    "review": true
-   },
-   "drawn": {
-    "icon": "bolt",
-    "title": "Hook",
-    "x": 1813,
-    "y": 446.5,
-    "label": "Hook · open-meet",
-    "summary": "the stream cal is failing: it stopped: it ended",
-    "name": {
-     "lines": [
-      "open-meet"
-     ],
-     "x": 1813,
-     "y": 479.5
-    },
-    "group": "automation",
-    "opens": {
-     "action": "show-run",
-     "routine": "open-meet",
-     "section": "hooks",
-     "review": true
-    }
-   }
-  },
-  {
-   "key": "automation:standup",
-   "name": "standup",
-   "status": {
-    "health": "error",
-    "idling": true
-   },
-   "summary": "the plugin slack can't be reached: secret service get \"oauth/slack\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-   "target": {
-    "action": "show-run",
-    "routine": "standup",
-    "section": "routines",
-    "review": true
-   },
-   "drawn": {
-    "icon": "clock",
-    "title": "Routine",
-    "x": 1904.3,
-    "y": 446.5,
-    "label": "Routine · standup",
-    "summary": "the plugin slack can't be reached: secret service get \"oauth/slack\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-    "name": {
-     "lines": [
-      "standup"
-     ],
-     "x": 1904.3,
-     "y": 479.5
-    },
-    "group": "automation",
-    "opens": {
-     "action": "show-run",
-     "routine": "standup",
-     "section": "routines",
-     "review": true
-    }
-   }
-  },
-  {
-   "key": "automation:tell",
-   "name": "tell",
-   "status": {
-    "health": "error",
-    "idling": true
-   },
-   "summary": "the stream home-key is failing: it stopped: it ended",
-   "target": {
-    "action": "show-run",
-    "routine": "tell",
-    "section": "hooks",
-    "review": true
-   },
-   "drawn": {
-    "icon": "bolt",
-    "title": "Hook",
-    "x": 1676,
-    "y": 520.5,
-    "label": "Hook · tell",
-    "summary": "the stream home-key is failing: it stopped: it ended",
-    "name": {
-     "lines": [
-      "tell"
-     ],
-     "x": 1676,
-     "y": 553.5
-    },
-    "group": "automation",
-    "opens": {
-     "action": "show-run",
-     "routine": "tell",
-     "section": "hooks",
-     "review": true
-    }
-   }
-  },
-  {
-   "key": "automation:timesheet",
-   "name": "timesheet",
-   "status": {
-    "health": "error",
-    "idling": true
-   },
-   "summary": "the plugin files can't be reached: connect files: connection closed: calling \"initialize\": client is closing: write |1: broken pipe",
-   "target": {
-    "action": "show-run",
-    "routine": "timesheet",
-    "section": "routines",
-    "review": true
-   },
-   "drawn": {
-    "icon": "clock",
-    "title": "Routine",
-    "x": 1767.3,
-    "y": 520.5,
-    "label": "Routine · timesheet",
-    "summary": "the plugin files can't be reached: connect files: connection closed: calling \"initialize\": client is closing: write |1: broken pipe",
-    "name": {
-     "lines": [
-      "timesheet"
-     ],
-     "x": 1767.3,
-     "y": 553.5
-    },
-    "group": "automation",
-    "opens": {
-     "action": "show-run",
-     "routine": "timesheet",
-     "section": "routines",
-     "review": true
-    }
-   }
-  }
- ],
- "graph": {
-  "width": 1980,
-  "height": 1243,
-  "iconSize": 44,
-  "legend": [
-   {
-    "icon": "bolt",
-    "title": "Automation",
-    "word": "automation",
-    "shown": true
-   },
-   {
-    "icon": "gear",
-    "title": "Internal",
-    "word": "internal",
-    "shown": true
-   },
-   {
-    "icon": "plug",
-    "title": "External",
-    "word": "external",
-    "shown": true
-   },
-   {
-    "icon": "server",
-    "title": "Remote",
-    "word": "remote",
-    "shown": true
-   }
-  ],
-  "loops": {
-   "elementSize": 22,
-   "textSize": 11,
-   "lineHeight": 13.5,
-   "nameSize": 12,
-   "outside": [
+  "schemaVersion": 5,
+  "updatedAt": "2026-12-24T03:01:36.540827032-05:00",
+  "nodes": [
     {
-     "x": 0,
-     "y": 293.5,
-     "width": 1980,
-     "depth": 16,
-     "words": {
-      "lines": [
-       "outside"
-      ],
-      "x": 25.7,
-      "y": 301.5
-     }
-    },
-    {
-     "x": 0,
-     "y": 710.5,
-     "width": 1980,
-     "depth": 16,
-     "words": {
-      "lines": [
-       "outside"
-      ],
-      "x": 25.7,
-      "y": 718.5
-     }
-    },
-    {
-     "x": 0,
-     "y": 1013,
-     "width": 1980,
-     "depth": 16,
-     "words": {
-      "lines": [
-       "outside"
-      ],
-      "x": 25.7,
-      "y": 1021
-     }
-    },
-    {
-     "x": 0,
-     "y": 1213,
-     "width": 1980,
-     "depth": 16,
-     "words": {
-      "lines": [
-       "outside"
-      ],
-      "x": 25.7,
-      "y": 1221
-     }
-    }
-   ],
-   "each": [
-    {
-     "things": [
-      "config"
-     ],
-     "you": {
-      "icon": "person",
-      "title": "You, told by the status",
-      "x": 476.9,
-      "y": 282.5,
-      "label": "You, told by the status",
-      "summary": "What's wrong is in the status, for you to fix"
-     },
-     "lines": [
-      {
-       "points": [
+      "key": "core",
+      "name": "",
+      "status": {
+        "health": "error",
+        "idling": true
+      },
+      "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+      "problemsBelow": [
         {
-         "x": 453.9,
-         "y": 144
+          "action": "show-setup",
+          "text": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "fix": "choose the backend: `autono settings set llm.backend <backend>`, `autono settings set llm.api.url <value>`, `autono settings set llm.api.model <value>`",
+          "health": "error",
+          "setup": true,
+          "node": "backend"
         },
         {
-         "x": 465.4,
-         "y": 145.5
+          "action": "show-setup",
+          "text": "the data folder can't be converted: converting what an earlier version left: secret service get \"openai-compat-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "fix": "fix what it says, then restart the daemon: `autono login-items stop`, then `autono login-items start`",
+          "health": "error",
+          "setup": true,
+          "node": "data folder"
         },
         {
-         "x": 472.3,
-         "y": 153.8
+          "action": "show-run",
+          "routine": "backup",
+          "section": "routines",
+          "review": true,
+          "text": "backup isn't trusted (not trusted yet)",
+          "fix": "autono automations trust backup",
+          "health": "error",
+          "setup": true,
+          "node": "automation:backup"
         },
         {
-         "x": 475.6,
-         "y": 174.8
+          "action": "show-app",
+          "text": "the app photos isn't trusted (not trusted yet)",
+          "fix": "autono apps trust photos",
+          "health": "error",
+          "setup": true,
+          "node": "app:photos"
         },
         {
-         "x": 476.8,
-         "y": 214.3
+          "action": "show-run",
+          "routine": "brief",
+          "section": "routines",
+          "review": true,
+          "text": "brief isn't trusted (not trusted yet)",
+          "fix": "autono automations trust brief",
+          "health": "error",
+          "setup": true,
+          "node": "automation:brief"
         },
         {
-         "x": 476.9,
-         "y": 253.7
+          "action": "show-run",
+          "routine": "brief",
+          "section": "routines",
+          "review": true,
+          "text": "brief: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention",
+          "node": "automation:brief"
         },
         {
-         "x": 476.9,
-         "y": 265.5
+          "action": "show-app",
+          "text": "the plugin calendar can't be reached: secret service get \"oauth/calendar\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "error",
+          "node": "plugin:calendar"
+        },
+        {
+          "action": "show-setup",
+          "text": "can't check the sign-in calendar: its sign-in can't be read: secret service get \"oauth/calendar\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "attention",
+          "quiet": true,
+          "node": "sign-in:calendar"
+        },
+        {
+          "action": "show-app",
+          "text": "the plugin gmail can't be reached: secret service get \"oauth/gmail\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "error",
+          "node": "plugin:gmail"
+        },
+        {
+          "action": "show-setup",
+          "text": "can't check the sign-in gmail: its sign-in can't be read: secret service get \"oauth/gmail\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "attention",
+          "quiet": true,
+          "node": "sign-in:gmail"
+        },
+        {
+          "action": "show-run",
+          "routine": "dead-man-switch",
+          "section": "hooks",
+          "review": true,
+          "text": "dead-man-switch isn't trusted (not trusted yet)",
+          "fix": "autono automations trust dead-man-switch",
+          "health": "error",
+          "setup": true,
+          "node": "automation:dead-man-switch"
+        },
+        {
+          "action": "show-run",
+          "routine": "dead-man-switch",
+          "section": "hooks",
+          "review": true,
+          "text": "dead-man-switch: its ping URL can't be kept: secret service get \"ping/dead-man-switch\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "error",
+          "node": "automation:dead-man-switch"
+        },
+        {
+          "action": "show-run",
+          "routine": "health-check",
+          "section": "hooks",
+          "review": true,
+          "text": "health-check isn't trusted (not trusted yet)",
+          "fix": "autono automations trust health-check",
+          "health": "error",
+          "setup": true,
+          "node": "automation:health-check"
+        },
+        {
+          "action": "show-stream",
+          "stream": "endpoints",
+          "text": "the stream endpoints isn't trusted (not trusted yet)",
+          "fix": "autono streams trust endpoints",
+          "health": "error",
+          "setup": true,
+          "node": "stream:endpoints"
+        },
+        {
+          "action": "show-run",
+          "routine": "open-meet",
+          "section": "hooks",
+          "review": true,
+          "text": "open-meet isn't trusted (not trusted yet)",
+          "fix": "autono automations trust open-meet",
+          "health": "error",
+          "setup": true,
+          "node": "automation:open-meet"
+        },
+        {
+          "action": "show-stream",
+          "stream": "cal",
+          "text": "the stream cal isn't trusted (not trusted yet)",
+          "fix": "autono streams trust cal",
+          "health": "error",
+          "setup": true,
+          "node": "stream:cal"
+        },
+        {
+          "action": "show-run",
+          "routine": "standup",
+          "section": "routines",
+          "review": true,
+          "text": "standup isn't trusted (not trusted yet)",
+          "fix": "autono automations trust standup",
+          "health": "error",
+          "setup": true,
+          "node": "automation:standup"
+        },
+        {
+          "action": "show-run",
+          "routine": "standup",
+          "section": "routines",
+          "review": true,
+          "text": "standup: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention",
+          "node": "automation:standup"
+        },
+        {
+          "action": "show-app",
+          "text": "the plugin slack can't be reached: secret service get \"oauth/slack\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "error",
+          "node": "plugin:slack"
+        },
+        {
+          "action": "show-setup",
+          "text": "can't check the sign-in slack: its sign-in can't be read: secret service get \"oauth/slack\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "attention",
+          "quiet": true,
+          "node": "sign-in:slack"
+        },
+        {
+          "action": "show-run",
+          "routine": "tell",
+          "section": "hooks",
+          "review": true,
+          "text": "tell isn't trusted (not trusted yet)",
+          "fix": "autono automations trust tell",
+          "health": "error",
+          "setup": true,
+          "node": "automation:tell"
+        },
+        {
+          "action": "show-run",
+          "routine": "tell",
+          "section": "hooks",
+          "review": true,
+          "text": "tell: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention",
+          "node": "automation:tell"
+        },
+        {
+          "action": "show-stream",
+          "stream": "home-key",
+          "text": "the stream home-key isn't trusted (not trusted yet)",
+          "fix": "autono streams trust home-key",
+          "health": "error",
+          "setup": true,
+          "node": "stream:home-key"
+        },
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true,
+          "text": "timesheet isn't trusted (not trusted yet)",
+          "fix": "autono automations trust timesheet",
+          "health": "error",
+          "setup": true,
+          "node": "automation:timesheet"
+        },
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true,
+          "text": "timesheet: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention",
+          "node": "automation:timesheet"
+        },
+        {
+          "action": "show-app",
+          "text": "the plugin files can't be reached: connect files: connection closed: calling \"initialize\": client is closing: EOF",
+          "health": "error",
+          "node": "plugin:files"
+        },
+        {
+          "action": "show-remotes",
+          "remote": "the-computer-with-the-longest-name",
+          "text": "can't reach the-computer-with-the-longest-name (since today 03:01): exit status 255: ssh: Could not resolve hostname longest.invalid: Name or service not known; run `ssh me@longest.invalid` yourself to see why",
+          "fix": "run `ssh me@longest.invalid` yourself to see why, then `autono remotes check the-computer-with-the-longest-name`",
+          "health": "error",
+          "quiet": true,
+          "node": "remote:the-computer-with-the-longest-name"
         }
-       ],
-       "arrow": true
+      ],
+      "below": [
+        "MCP endpoint",
+        "backend",
+        "config",
+        "data folder",
+        "installed app",
+        "login shell",
+        "permissions",
+        "ping addresses",
+        "reporter:log status changes",
+        "reporter:notify of status changes",
+        "stream:app-events",
+        "stream:the clock",
+        "stream:watch the status",
+        "automation:backup",
+        "automation:brief",
+        "automation:dead-man-switch",
+        "automation:health-check",
+        "automation:open-meet",
+        "automation:standup",
+        "automation:tell",
+        "automation:timesheet",
+        "remote:the-computer-with-the-longest-name"
+      ],
+      "target": {
+        "action": "show-app"
       }
-     ],
-     "arrows": [
-      {
-       "to": "backend",
-       "points": [
-        {
-         "x": 447.4,
-         "y": 128.4
-        },
-        {
-         "x": 467.3,
-         "y": 99.2
-        },
-        {
-         "x": 541,
-         "y": 100.7
-        },
-        {
-         "x": 551.7,
-         "y": 122
-        },
-        {
-         "x": 558.4,
-         "y": 212
-        },
-        {
-         "x": 565.2,
-         "y": 212
-        }
-       ]
-      }
-     ]
     },
     {
-     "things": [
-      "backend"
-     ],
-     "elements": [
-      {
-       "icon": "eye",
-       "title": "Sensor",
-       "x": 579.2,
-       "y": 212,
-       "label": "Sensor · check the backend as the settings change",
-       "summary": "Woken when config changes",
-       "name": {
-        "lines": [
-         "check the",
-         "backend as the",
-         "settings change"
-        ],
-        "x": 579.2,
-        "y": 235.8
-       }
+      "key": "backend",
+      "name": "backend",
+      "status": {
+        "health": "error",
+        "idling": true
       },
-      {
-       "icon": "eye",
-       "title": "Sensor",
-       "x": 679.2,
-       "y": 212,
-       "label": "Sensor · check the backend",
-       "summary": "Woken every 1 min",
-       "name": {
-        "lines": [
-         "check the",
-         "backend"
-        ],
-        "x": 679.2,
-        "y": 235.8
-       },
-       "wake": {
-        "lines": [
-         "every 1 min"
-        ],
-        "x": 685.2,
-        "y": 262.8,
-        "icon": {
-         "name": "clock",
-         "x": 646.7,
-         "y": 262.8
+      "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+      "problems": [
+        {
+          "action": "show-setup",
+          "text": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "fix": "choose the backend: `autono settings set llm.backend <backend>`, `autono settings set llm.api.url <value>`, `autono settings set llm.api.model <value>`",
+          "health": "error",
+          "setup": true,
+          "node": "backend"
         }
-       }
+      ],
+      "target": {
+        "action": "show-app"
       },
-      {
-       "icon": "eye",
-       "title": "Sensor",
-       "x": 779.2,
-       "y": 212,
-       "label": "Sensor · check plan usage",
-       "summary": "Woken every 30 s",
-       "name": {
-        "lines": [
-         "check plan",
-         "usage"
-        ],
-        "x": 779.2,
-        "y": 235.8
-       },
-       "wake": {
-        "lines": [
-         "every 30 s"
-        ],
-        "x": 785.2,
-        "y": 262.8,
-        "icon": {
-         "name": "clock",
-         "x": 750.3,
-         "y": 262.8
-        }
-       }
-      },
-      {
-       "icon": "sliders",
-       "title": "Controller",
-       "x": 829.2,
-       "y": 85,
-       "label": "Controller · prune the week's spend",
-       "summary": "Woken every 1 h",
-       "name": {
-        "lines": [
-         "prune the",
-         "week's spend"
-        ],
+      "drawn": {
+        "key": "backend",
+        "icon": "circle",
+        "title": "Internal",
         "x": 829.2,
-        "y": 34.3
-       },
-       "wake": {
-        "lines": [
-         "every 1 h"
-        ],
-        "x": 835.2,
-        "y": 61.3,
-        "icon": {
-         "name": "clock",
-         "x": 803.2,
-         "y": 61.3
-        }
-       }
+        "y": 144,
+        "label": "Internal · backend",
+        "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+        "name": {
+          "lines": [
+            "backend"
+          ],
+          "x": 829.2,
+          "y": 177
+        },
+        "group": "internal"
       }
-     ],
-     "you": {
-      "icon": "person",
-      "title": "You, told by the status",
-      "x": 874.2,
-      "y": 282.5,
-      "label": "You, told by the status",
-      "summary": "What's wrong is in the status, for you to fix"
-     },
-     "lines": [
-      {
-       "points": [
-        {
-         "x": 807.2,
-         "y": 144
-        },
-        {
-         "x": 742.5,
-         "y": 144.2
-        },
-        {
-         "x": 691.4,
-         "y": 145
-        },
-        {
-         "x": 652.2,
-         "y": 146.6
-        },
-        {
-         "x": 623.4,
-         "y": 149.5
-        },
-        {
-         "x": 603.4,
-         "y": 153.9
-        },
-        {
-         "x": 590.6,
-         "y": 160.1
-        },
-        {
-         "x": 583.3,
-         "y": 168.5
-        },
-        {
-         "x": 580.1,
-         "y": 179.4
-        },
-        {
-         "x": 579.2,
-         "y": 193
-        },
-        {
-         "x": 579.2,
-         "y": 198.3
-        },
-        {
-         "x": 579.2,
-         "y": 201
-        }
-       ]
-      },
-      {
-       "points": [
-        {
-         "x": 579.2,
-         "y": 293.5
-        },
-        {
-         "x": 579.2,
-         "y": 293.5
-        },
-        {
-         "x": 579.2,
-         "y": 275.5
-        }
-       ],
-       "arrow": true
-      },
-      {
-       "points": [
-        {
-         "x": 807.2,
-         "y": 144
-        },
-        {
-         "x": 754.5,
-         "y": 144.5
-        },
-        {
-         "x": 718.7,
-         "y": 146.8
-        },
-        {
-         "x": 696.5,
-         "y": 152
-        },
-        {
-         "x": 684.7,
-         "y": 161.3
-        },
-        {
-         "x": 680.1,
-         "y": 175.9
-        },
-        {
-         "x": 679.2,
-         "y": 196.8
-        },
-        {
-         "x": 679.2,
-         "y": 196.8
-        },
-        {
-         "x": 679.2,
-         "y": 201
-        }
-       ]
-      },
-      {
-       "points": [
-        {
-         "x": 679.2,
-         "y": 293.5
-        },
-        {
-         "x": 679.2,
-         "y": 293.5
-        },
-        {
-         "x": 679.2,
-         "y": 275.5
-        }
-       ],
-       "arrow": true
-      },
-      {
-       "points": [
-        {
-         "x": 807.2,
-         "y": 144
-        },
-        {
-         "x": 786.8,
-         "y": 147.5
-        },
-        {
-         "x": 779.9,
-         "y": 165.8
-        },
-        {
-         "x": 779.2,
-         "y": 192.1
-        },
-        {
-         "x": 779.2,
-         "y": 201
-        }
-       ]
-      },
-      {
-       "points": [
-        {
-         "x": 779.2,
-         "y": 293.5
-        },
-        {
-         "x": 779.2,
-         "y": 293.5
-        },
-        {
-         "x": 779.2,
-         "y": 275.5
-        }
-       ],
-       "arrow": true
-      },
-      {
-       "points": [
-        {
-         "x": 822.2,
-         "y": 124.5
-        },
-        {
-         "x": 819.1,
-         "y": 99
-        },
-        {
-         "x": 819.1,
-         "y": 99
-        },
-        {
-         "x": 820.7,
-         "y": 92.7
-        }
-       ]
-      },
-      {
-       "points": [
-        {
-         "x": 837.7,
-         "y": 92.7
-        },
-        {
-         "x": 837.8,
-         "y": 118.9
-        },
-        {
-         "x": 837.8,
-         "y": 118.9
-        },
-        {
-         "x": 836.2,
-         "y": 124.5
-        }
-       ]
-      },
-      {
-       "points": [
-        {
-         "x": 851.2,
-         "y": 144
-        },
-        {
-         "x": 862.7,
-         "y": 145.5
-        },
-        {
-         "x": 869.6,
-         "y": 153.8
-        },
-        {
-         "x": 872.9,
-         "y": 174.8
-        },
-        {
-         "x": 874.1,
-         "y": 214.3
-        },
-        {
-         "x": 874.2,
-         "y": 253.7
-        },
-        {
-         "x": 874.2,
-         "y": 265.5
-        }
-       ],
-       "arrow": true
-      }
-     ]
     },
     {
-     "things": [
-      "stream:the clock"
-     ],
-     "open": true,
-     "elements": [
-      {
-       "icon": "eye",
-       "title": "Sensor",
-       "x": 1299.3,
-       "y": 588.5,
-       "label": "Sensor · read the wakes",
-       "summary": "Woken by watch for wakes",
-       "name": {
-        "lines": [
-         "read the wakes"
-        ],
-        "x": 1299.3,
-        "y": 612.3
-       },
-       "wake": {
-        "lines": [
-         "watch for",
-         "wakes"
-        ],
-        "x": 1305.3,
-        "y": 625.8,
-        "icon": {
-         "name": "wave",
-         "x": 1271.7,
-         "y": 625.8
-        }
-       }
-      }
-     ],
-     "end": {
-      "x": 1399.3,
-      "y": 582.5,
-      "size": 10,
-      "words": {
-       "lines": [
-        "no actuator,",
-        "no verdict"
-       ],
-       "x": 1399.3,
-       "y": 600.3
-      }
-     },
-     "lines": [
-      {
-       "points": [
-        {
-         "x": 1327.3,
-         "y": 520.5
-        },
-        {
-         "x": 1306.9,
-         "y": 524
-        },
-        {
-         "x": 1300,
-         "y": 542.3
-        },
-        {
-         "x": 1299.3,
-         "y": 568.6
-        },
-        {
-         "x": 1299.3,
-         "y": 577.5
-        }
-       ]
+      "key": "config",
+      "name": "config",
+      "status": {
+        "health": "ok",
+        "idling": true
       },
-      {
-       "points": [
-        {
-         "x": 1299.3,
-         "y": 710.5
-        },
-        {
-         "x": 1299.3,
-         "y": 710.5
-        },
-        {
-         "x": 1299.3,
-         "y": 652
-        }
-       ],
-       "arrow": true
+      "summary": "All good",
+      "target": {
+        "action": "show-app"
       },
-      {
-       "points": [
-        {
-         "x": 1371.3,
-         "y": 520.5
+      "drawn": {
+        "key": "config",
+        "icon": "circle",
+        "title": "Internal",
+        "x": 431.9,
+        "y": 144,
+        "label": "Internal · config",
+        "summary": "All good",
+        "name": {
+          "lines": [
+            "config"
+          ],
+          "x": 431.9,
+          "y": 177
         },
-        {
-         "x": 1391.7,
-         "y": 524
-        },
-        {
-         "x": 1398.6,
-         "y": 542.3
-        },
-        {
-         "x": 1399.3,
-         "y": 568.6
-        },
-        {
-         "x": 1399.3,
-         "y": 577.5
-        }
-       ]
-      },
-      {
-       "points": [
-        {
-         "x": 1399.3,
-         "y": 627.3
-        },
-        {
-         "x": 1399.3,
-         "y": 627.3
-        },
-        {
-         "x": 1399.3,
-         "y": 710.5
-        }
-       ],
-       "dotted": true
+        "group": "internal"
       }
-     ]
     },
     {
-     "things": [
-      "automation:backup",
-      "automation:brief",
-      "automation:health-check",
-      "automation:open-meet",
-      "automation:standup",
-      "automation:tell",
-      "automation:timesheet"
-     ],
-     "frame": {
-      "x": 1485.3,
-      "y": 416.5,
-      "width": 472.7,
-      "height": 148,
-      "radius": 24
-     },
-     "elements": [
-      {
-       "icon": "sliders",
-       "title": "Controller",
-       "x": 1671.7,
-       "y": 379.5,
-       "label": "Controller · match it to its template",
-       "summary": "Woken when it changes",
-       "name": {
-        "lines": [
-         "match it to its",
-         "template"
-        ],
-        "x": 1671.7,
-        "y": 342.3
-       }
+      "key": "stream:the clock",
+      "name": "the clock",
+      "status": {
+        "health": "ok",
+        "idling": true
       },
-      {
-       "icon": "sliders",
-       "title": "Controller",
-       "x": 1771.7,
-       "y": 379.5,
-       "label": "Controller · prune its history",
-       "summary": "Woken every 1 h",
-       "name": {
-        "lines": [
-         "prune its history"
-        ],
-        "x": 1771.7,
-        "y": 342.3
-       },
-       "wake": {
-        "lines": [
-         "every 1 h"
-        ],
-        "x": 1777.7,
-        "y": 355.8,
-        "icon": {
-         "name": "clock",
-         "x": 1745.6,
-         "y": 355.8
-        }
-       }
+      "summary": "All good",
+      "target": {
+        "action": "show-app"
       },
-      {
-       "icon": "hand",
-       "title": "Actuator",
-       "x": 1870,
-       "y": 588.5,
-       "label": "Actuator · keep its state file",
-       "summary": "Woken when it changes",
-       "name": {
-        "lines": [
-         "keep its state",
-         "file"
-        ],
-        "x": 1870,
-        "y": 612.3
-       }
+      "drawn": {
+        "key": "stream:the clock",
+        "icon": "wave",
+        "title": "Stream",
+        "x": 1349.3,
+        "y": 547.5,
+        "label": "Stream · the clock",
+        "summary": "All good",
+        "name": {
+          "lines": [
+            "the clock"
+          ],
+          "x": 1349.3,
+          "y": 580.5
+        },
+        "group": "internal"
       }
-     ],
-     "you": {
-      "icon": "person",
-      "title": "You, told by the status",
-      "x": 1943,
-      "y": 699.5,
-      "label": "You, told by the status",
-      "summary": "What's wrong is in the status, for you to fix"
-     },
-     "lines": [
-      {
-       "points": [
-        {
-         "x": 1664.7,
-         "y": 416.5
-        },
-        {
-         "x": 1661.4,
-         "y": 396.1
-        },
-        {
-         "x": 1663.2,
-         "y": 390.2
-        }
-       ],
-       "arrow": true
+    },
+    {
+      "key": "automation:backup",
+      "name": "backup",
+      "status": {
+        "health": "error",
+        "idling": true
       },
-      {
-       "points": [
+      "summary": "backup isn't trusted (not trusted yet)",
+      "problemsBelow": [
         {
-         "x": 1680.2,
-         "y": 387.2
-        },
-        {
-         "x": 1680.2,
-         "y": 411.8
-        },
-        {
-         "x": 1680.2,
-         "y": 411.8
-        },
-        {
-         "x": 1678.7,
-         "y": 416.5
+          "action": "show-app",
+          "text": "the app photos isn't trusted (not trusted yet)",
+          "fix": "autono apps trust photos",
+          "health": "error",
+          "setup": true,
+          "node": "app:photos"
         }
-       ]
+      ],
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "backup",
+          "section": "routines",
+          "review": true,
+          "text": "backup isn't trusted (not trusted yet)",
+          "fix": "autono automations trust backup",
+          "health": "error",
+          "setup": true,
+          "node": "automation:backup"
+        }
+      ],
+      "below": [
+        "app:photos"
+      ],
+      "userDefined": true,
+      "target": {
+        "action": "show-run",
+        "routine": "backup",
+        "section": "routines",
+        "review": true
       },
-      {
-       "points": [
-        {
-         "x": 1764.7,
-         "y": 416.5
+      "drawn": {
+        "key": "automation:backup",
+        "icon": "clock",
+        "title": "Routine",
+        "x": 1539,
+        "y": 473.5,
+        "label": "Routine · backup",
+        "summary": "backup isn't trusted (not trusted yet)",
+        "name": {
+          "lines": [
+            "backup"
+          ],
+          "x": 1539,
+          "y": 506.5
         },
-        {
-         "x": 1761.6,
-         "y": 393.5
-        },
-        {
-         "x": 1761.6,
-         "y": 393.5
-        },
-        {
-         "x": 1763.2,
-         "y": 387.2
+        "group": "automation",
+        "opens": {
+          "action": "show-run",
+          "routine": "backup",
+          "section": "routines",
+          "review": true
         }
-       ]
-      },
-      {
-       "points": [
-        {
-         "x": 1780.2,
-         "y": 387.2
-        },
-        {
-         "x": 1780.2,
-         "y": 411.8
-        },
-        {
-         "x": 1780.2,
-         "y": 411.8
-        },
-        {
-         "x": 1778.7,
-         "y": 416.5
-        }
-       ]
-      },
-      {
-       "points": [
-        {
-         "x": 1870,
-         "y": 564.5
-        },
-        {
-         "x": 1870,
-         "y": 564.5
-        },
-        {
-         "x": 1870,
-         "y": 574.5
-        }
-       ],
-       "arrow": true
-      },
-      {
-       "points": [
-        {
-         "x": 1870,
-         "y": 638.5
-        },
-        {
-         "x": 1870,
-         "y": 638.5
-        },
-        {
-         "x": 1870,
-         "y": 709
-        }
-       ],
-       "arrow": true
-      },
-      {
-       "points": [
-        {
-         "x": 1943,
-         "y": 564.5
-        },
-        {
-         "x": 1943,
-         "y": 564.5
-        },
-        {
-         "x": 1943,
-         "y": 682.5
-        }
-       ],
-       "arrow": true
       }
-     ]
+    },
+    {
+      "key": "automation:brief",
+      "name": "brief",
+      "status": {
+        "health": "error",
+        "idling": true
+      },
+      "summary": "brief isn't trusted (not trusted yet)",
+      "problemsBelow": [
+        {
+          "action": "show-app",
+          "text": "the plugin calendar can't be reached: secret service get \"oauth/calendar\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "error",
+          "node": "plugin:calendar"
+        },
+        {
+          "action": "show-setup",
+          "text": "can't check the sign-in calendar: its sign-in can't be read: secret service get \"oauth/calendar\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "attention",
+          "quiet": true,
+          "node": "sign-in:calendar"
+        },
+        {
+          "action": "show-app",
+          "text": "the plugin gmail can't be reached: secret service get \"oauth/gmail\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "error",
+          "node": "plugin:gmail"
+        },
+        {
+          "action": "show-setup",
+          "text": "can't check the sign-in gmail: its sign-in can't be read: secret service get \"oauth/gmail\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "attention",
+          "quiet": true,
+          "node": "sign-in:gmail"
+        }
+      ],
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "brief",
+          "section": "routines",
+          "review": true,
+          "text": "brief isn't trusted (not trusted yet)",
+          "fix": "autono automations trust brief",
+          "health": "error",
+          "setup": true,
+          "node": "automation:brief"
+        },
+        {
+          "action": "show-run",
+          "routine": "brief",
+          "section": "routines",
+          "review": true,
+          "text": "brief: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention",
+          "node": "automation:brief"
+        }
+      ],
+      "below": [
+        "plugin:calendar",
+        "plugin:gmail"
+      ],
+      "userDefined": true,
+      "target": {
+        "action": "show-run",
+        "routine": "brief",
+        "section": "routines",
+        "review": true
+      },
+      "drawn": {
+        "key": "automation:brief",
+        "icon": "clock",
+        "title": "Routine",
+        "x": 1630.3,
+        "y": 473.5,
+        "label": "Routine · brief",
+        "summary": "brief isn't trusted (not trusted yet)",
+        "name": {
+          "lines": [
+            "brief"
+          ],
+          "x": 1630.3,
+          "y": 506.5
+        },
+        "group": "automation",
+        "opens": {
+          "action": "show-run",
+          "routine": "brief",
+          "section": "routines",
+          "review": true
+        }
+      }
+    },
+    {
+      "key": "automation:health-check",
+      "name": "health-check",
+      "status": {
+        "health": "error",
+        "idling": true
+      },
+      "summary": "health-check isn't trusted (not trusted yet)",
+      "problemsBelow": [
+        {
+          "action": "show-stream",
+          "stream": "endpoints",
+          "text": "the stream endpoints isn't trusted (not trusted yet)",
+          "fix": "autono streams trust endpoints",
+          "health": "error",
+          "setup": true,
+          "node": "stream:endpoints"
+        }
+      ],
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "health-check",
+          "section": "hooks",
+          "review": true,
+          "text": "health-check isn't trusted (not trusted yet)",
+          "fix": "autono automations trust health-check",
+          "health": "error",
+          "setup": true,
+          "node": "automation:health-check"
+        }
+      ],
+      "below": [
+        "stream:endpoints"
+      ],
+      "userDefined": true,
+      "target": {
+        "action": "show-run",
+        "routine": "health-check",
+        "section": "hooks",
+        "review": true
+      },
+      "drawn": {
+        "key": "automation:health-check",
+        "icon": "bolt",
+        "title": "Hook",
+        "x": 1721.7,
+        "y": 473.5,
+        "label": "Hook · health-check",
+        "summary": "health-check isn't trusted (not trusted yet)",
+        "name": {
+          "lines": [
+            "health-check"
+          ],
+          "x": 1721.7,
+          "y": 506.5
+        },
+        "group": "automation",
+        "opens": {
+          "action": "show-run",
+          "routine": "health-check",
+          "section": "hooks",
+          "review": true
+        }
+      }
+    },
+    {
+      "key": "automation:open-meet",
+      "name": "open-meet",
+      "status": {
+        "health": "error",
+        "idling": true
+      },
+      "summary": "open-meet isn't trusted (not trusted yet)",
+      "problemsBelow": [
+        {
+          "action": "show-stream",
+          "stream": "cal",
+          "text": "the stream cal isn't trusted (not trusted yet)",
+          "fix": "autono streams trust cal",
+          "health": "error",
+          "setup": true,
+          "node": "stream:cal"
+        }
+      ],
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "open-meet",
+          "section": "hooks",
+          "review": true,
+          "text": "open-meet isn't trusted (not trusted yet)",
+          "fix": "autono automations trust open-meet",
+          "health": "error",
+          "setup": true,
+          "node": "automation:open-meet"
+        }
+      ],
+      "below": [
+        "stream:cal"
+      ],
+      "userDefined": true,
+      "target": {
+        "action": "show-run",
+        "routine": "open-meet",
+        "section": "hooks",
+        "review": true
+      },
+      "drawn": {
+        "key": "automation:open-meet",
+        "icon": "bolt",
+        "title": "Hook",
+        "x": 1813,
+        "y": 473.5,
+        "label": "Hook · open-meet",
+        "summary": "open-meet isn't trusted (not trusted yet)",
+        "name": {
+          "lines": [
+            "open-meet"
+          ],
+          "x": 1813,
+          "y": 506.5
+        },
+        "group": "automation",
+        "opens": {
+          "action": "show-run",
+          "routine": "open-meet",
+          "section": "hooks",
+          "review": true
+        }
+      }
+    },
+    {
+      "key": "automation:standup",
+      "name": "standup",
+      "status": {
+        "health": "error",
+        "idling": true
+      },
+      "summary": "standup isn't trusted (not trusted yet)",
+      "problemsBelow": [
+        {
+          "action": "show-app",
+          "text": "the plugin slack can't be reached: secret service get \"oauth/slack\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "error",
+          "node": "plugin:slack"
+        },
+        {
+          "action": "show-setup",
+          "text": "can't check the sign-in slack: its sign-in can't be read: secret service get \"oauth/slack\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+          "health": "attention",
+          "quiet": true,
+          "node": "sign-in:slack"
+        }
+      ],
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "standup",
+          "section": "routines",
+          "review": true,
+          "text": "standup isn't trusted (not trusted yet)",
+          "fix": "autono automations trust standup",
+          "health": "error",
+          "setup": true,
+          "node": "automation:standup"
+        },
+        {
+          "action": "show-run",
+          "routine": "standup",
+          "section": "routines",
+          "review": true,
+          "text": "standup: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention",
+          "node": "automation:standup"
+        }
+      ],
+      "below": [
+        "plugin:slack"
+      ],
+      "userDefined": true,
+      "target": {
+        "action": "show-run",
+        "routine": "standup",
+        "section": "routines",
+        "review": true
+      },
+      "drawn": {
+        "key": "automation:standup",
+        "icon": "clock",
+        "title": "Routine",
+        "x": 1904.3,
+        "y": 473.5,
+        "label": "Routine · standup",
+        "summary": "standup isn't trusted (not trusted yet)",
+        "name": {
+          "lines": [
+            "standup"
+          ],
+          "x": 1904.3,
+          "y": 506.5
+        },
+        "group": "automation",
+        "opens": {
+          "action": "show-run",
+          "routine": "standup",
+          "section": "routines",
+          "review": true
+        }
+      }
+    },
+    {
+      "key": "automation:tell",
+      "name": "tell",
+      "status": {
+        "health": "error",
+        "idling": true
+      },
+      "summary": "tell isn't trusted (not trusted yet)",
+      "problemsBelow": [
+        {
+          "action": "show-stream",
+          "stream": "home-key",
+          "text": "the stream home-key isn't trusted (not trusted yet)",
+          "fix": "autono streams trust home-key",
+          "health": "error",
+          "setup": true,
+          "node": "stream:home-key"
+        }
+      ],
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "tell",
+          "section": "hooks",
+          "review": true,
+          "text": "tell isn't trusted (not trusted yet)",
+          "fix": "autono automations trust tell",
+          "health": "error",
+          "setup": true,
+          "node": "automation:tell"
+        },
+        {
+          "action": "show-run",
+          "routine": "tell",
+          "section": "hooks",
+          "review": true,
+          "text": "tell: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention",
+          "node": "automation:tell"
+        }
+      ],
+      "below": [
+        "stream:home-key"
+      ],
+      "userDefined": true,
+      "target": {
+        "action": "show-run",
+        "routine": "tell",
+        "section": "hooks",
+        "review": true
+      },
+      "drawn": {
+        "key": "automation:tell",
+        "icon": "bolt",
+        "title": "Hook",
+        "x": 1676,
+        "y": 547.5,
+        "label": "Hook · tell",
+        "summary": "tell isn't trusted (not trusted yet)",
+        "name": {
+          "lines": [
+            "tell"
+          ],
+          "x": 1676,
+          "y": 580.5
+        },
+        "group": "automation",
+        "opens": {
+          "action": "show-run",
+          "routine": "tell",
+          "section": "hooks",
+          "review": true
+        }
+      }
+    },
+    {
+      "key": "automation:timesheet",
+      "name": "timesheet",
+      "status": {
+        "health": "error",
+        "idling": true
+      },
+      "summary": "timesheet isn't trusted (not trusted yet)",
+      "problemsBelow": [
+        {
+          "action": "show-app",
+          "text": "the plugin files can't be reached: connect files: connection closed: calling \"initialize\": client is closing: EOF",
+          "health": "error",
+          "node": "plugin:files"
+        }
+      ],
+      "problems": [
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true,
+          "text": "timesheet isn't trusted (not trusted yet)",
+          "fix": "autono automations trust timesheet",
+          "health": "error",
+          "setup": true,
+          "node": "automation:timesheet"
+        },
+        {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true,
+          "text": "timesheet: it declares no autonomator.outcome: say what done means (autonomator.outcome.done) and the only cases of nothing to do (autonomator.outcome.nothingToDo, [] for none); until it does, it can report only done or failed, told nothing of what done means",
+          "health": "attention",
+          "node": "automation:timesheet"
+        }
+      ],
+      "below": [
+        "plugin:files"
+      ],
+      "userDefined": true,
+      "target": {
+        "action": "show-run",
+        "routine": "timesheet",
+        "section": "routines",
+        "review": true
+      },
+      "drawn": {
+        "key": "automation:timesheet",
+        "icon": "clock",
+        "title": "Routine",
+        "x": 1767.3,
+        "y": 547.5,
+        "label": "Routine · timesheet",
+        "summary": "timesheet isn't trusted (not trusted yet)",
+        "name": {
+          "lines": [
+            "timesheet"
+          ],
+          "x": 1767.3,
+          "y": 580.5
+        },
+        "group": "automation",
+        "opens": {
+          "action": "show-run",
+          "routine": "timesheet",
+          "section": "routines",
+          "review": true
+        }
+      }
     }
-   ],
-   "key": [
-    {
-     "icon": "eye",
-     "title": "Sensor"
-    },
-    {
-     "icon": "sliders",
-     "title": "Controller"
-    },
-    {
-     "icon": "hand",
-     "title": "Actuator"
-    },
-    {
-     "icon": "person",
-     "title": "You, told by the status"
-    },
-    {
-     "icon": "arrow",
-     "title": "wakes or tells what it points at, or crosses the outside's line"
+  ],
+  "graph": {
+    "width": 1980,
+    "height": 1310.5,
+    "iconSize": 44,
+    "views": [
+      {
+        "icon": "graph",
+        "title": "Relies on",
+        "detail": "graph"
+      },
+      {
+        "icon": "loop",
+        "title": "Control loops",
+        "detail": "loops"
+      }
+    ],
+    "legend": [
+      {
+        "icon": "bolt",
+        "title": "Automation",
+        "word": "automation",
+        "shown": true
+      },
+      {
+        "icon": "gear",
+        "title": "Internal",
+        "word": "internal",
+        "shown": true
+      },
+      {
+        "icon": "plug",
+        "title": "External",
+        "word": "external",
+        "shown": true
+      },
+      {
+        "icon": "server",
+        "title": "Remote",
+        "word": "remote",
+        "shown": true
+      }
+    ],
+    "loops": {
+      "elementSize": 22,
+      "textSize": 11,
+      "lineHeight": 13.5,
+      "nameSize": 12,
+      "outside": [
+        {
+          "x": 0,
+          "y": 293.5,
+          "width": 1980,
+          "depth": 16,
+          "words": {
+            "lines": [
+              "outside"
+            ],
+            "x": 25.7,
+            "y": 301.5
+          },
+          "hatch": 51.4
+        },
+        {
+          "x": 0,
+          "y": 737.5,
+          "width": 1980,
+          "depth": 16,
+          "words": {
+            "lines": [
+              "outside"
+            ],
+            "x": 25.7,
+            "y": 745.5
+          },
+          "hatch": 51.4
+        },
+        {
+          "x": 0,
+          "y": 1067,
+          "width": 1980,
+          "depth": 16,
+          "words": {
+            "lines": [
+              "outside"
+            ],
+            "x": 25.7,
+            "y": 1075
+          },
+          "hatch": 51.4
+        },
+        {
+          "x": 0,
+          "y": 1280.5,
+          "width": 1980,
+          "depth": 16,
+          "words": {
+            "lines": [
+              "outside"
+            ],
+            "x": 25.7,
+            "y": 1288.5
+          },
+          "hatch": 51.4
+        }
+      ],
+      "each": [
+        {
+          "things": [
+            "config"
+          ],
+          "group": "internal",
+          "you": {
+            "key": "you, of config",
+            "icon": "person",
+            "title": "You, told by the status",
+            "x": 476.9,
+            "y": 282.5,
+            "label": "You, told by the status",
+            "summary": "What's wrong is in the status, for you to fix"
+          },
+          "lines": [
+            {
+              "points": [
+                {
+                  "x": 453.9,
+                  "y": 144
+                },
+                {
+                  "x": 476.9,
+                  "y": 265.5,
+                  "bend": [
+                    {
+                      "x": 476.9,
+                      "y": 144
+                    },
+                    {
+                      "x": 476.9,
+                      "y": 148
+                    }
+                  ]
+                }
+              ],
+              "arrow": true
+            },
+            {
+              "points": [
+                {
+                  "x": 447.4,
+                  "y": 128.4
+                },
+                {
+                  "x": 453.4,
+                  "y": 113.2
+                },
+                {
+                  "x": 475.8,
+                  "y": 98,
+                  "bend": [
+                    {
+                      "x": 457.4,
+                      "y": 103.1
+                    },
+                    {
+                      "x": 464.9,
+                      "y": 98
+                    }
+                  ]
+                },
+                {
+                  "x": 527.7,
+                  "y": 98
+                },
+                {
+                  "x": 551.7,
+                  "y": 122,
+                  "bend": [
+                    {
+                      "x": 543.7,
+                      "y": 98
+                    },
+                    {
+                      "x": 551.7,
+                      "y": 106
+                    }
+                  ]
+                },
+                {
+                  "x": 551.7,
+                  "y": 205.3
+                },
+                {
+                  "x": 558.4,
+                  "y": 212,
+                  "bend": [
+                    {
+                      "x": 551.7,
+                      "y": 209.8
+                    },
+                    {
+                      "x": 553.9,
+                      "y": 212
+                    }
+                  ]
+                },
+                {
+                  "x": 565.2,
+                  "y": 212
+                }
+              ],
+              "to": "backend",
+              "arrow": true
+            }
+          ]
+        },
+        {
+          "things": [
+            "backend"
+          ],
+          "group": "internal",
+          "elements": [
+            {
+              "key": "check the backend as the settings change",
+              "icon": "eye",
+              "title": "Sensor",
+              "x": 579.2,
+              "y": 212,
+              "label": "Sensor · check the backend as the settings change",
+              "summary": "Woken when the config changes",
+              "name": {
+                "lines": [
+                  "check the",
+                  "backend as the",
+                  "settings change"
+                ],
+                "x": 579.2,
+                "y": 235.8
+              }
+            },
+            {
+              "key": "check the backend",
+              "icon": "eye",
+              "title": "Sensor",
+              "x": 679.2,
+              "y": 212,
+              "label": "Sensor · check the backend",
+              "summary": "Woken every 1 min",
+              "name": {
+                "lines": [
+                  "check the",
+                  "backend"
+                ],
+                "x": 679.2,
+                "y": 235.8
+              },
+              "wake": {
+                "lines": [
+                  "every 1 min"
+                ],
+                "x": 685.2,
+                "y": 262.8,
+                "icon": {
+                  "name": "clock",
+                  "x": 646.7,
+                  "y": 262.8,
+                  "size": 10
+                }
+              }
+            },
+            {
+              "key": "check plan usage",
+              "icon": "eye",
+              "title": "Sensor",
+              "x": 779.2,
+              "y": 212,
+              "label": "Sensor · check plan usage",
+              "summary": "Woken every 30 s",
+              "name": {
+                "lines": [
+                  "check plan",
+                  "usage"
+                ],
+                "x": 779.2,
+                "y": 235.8
+              },
+              "wake": {
+                "lines": [
+                  "every 30 s"
+                ],
+                "x": 785.2,
+                "y": 262.8,
+                "icon": {
+                  "name": "clock",
+                  "x": 750.3,
+                  "y": 262.8,
+                  "size": 10
+                }
+              }
+            },
+            {
+              "key": "prune the week's spend",
+              "icon": "sliders",
+              "title": "Controller",
+              "x": 829.2,
+              "y": 85,
+              "label": "Controller · prune the week's spend",
+              "summary": "Woken every 1 h",
+              "name": {
+                "lines": [
+                  "prune the",
+                  "week's spend"
+                ],
+                "x": 829.2,
+                "y": 34.3
+              },
+              "wake": {
+                "lines": [
+                  "every 1 h"
+                ],
+                "x": 835.2,
+                "y": 61.3,
+                "icon": {
+                  "name": "clock",
+                  "x": 803.2,
+                  "y": 61.3,
+                  "size": 10
+                }
+              }
+            }
+          ],
+          "you": {
+            "key": "you, of backend",
+            "icon": "person",
+            "title": "You, told by the status",
+            "x": 874.2,
+            "y": 282.5,
+            "label": "You, told by the status",
+            "summary": "What's wrong is in the status, for you to fix"
+          },
+          "lines": [
+            {
+              "points": [
+                {
+                  "x": 807.2,
+                  "y": 144
+                },
+                {
+                  "x": 579.2,
+                  "y": 201,
+                  "bend": [
+                    {
+                      "x": 579.2,
+                      "y": 144
+                    },
+                    {
+                      "x": 579.2,
+                      "y": 148
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 579.2,
+                  "y": 293.5
+                },
+                {
+                  "x": 579.2,
+                  "y": 275.5
+                }
+              ],
+              "arrow": true
+            },
+            {
+              "points": [
+                {
+                  "x": 807.2,
+                  "y": 144
+                },
+                {
+                  "x": 679.2,
+                  "y": 201,
+                  "bend": [
+                    {
+                      "x": 679.2,
+                      "y": 144
+                    },
+                    {
+                      "x": 679.2,
+                      "y": 148
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 679.2,
+                  "y": 293.5
+                },
+                {
+                  "x": 679.2,
+                  "y": 275.5
+                }
+              ],
+              "arrow": true
+            },
+            {
+              "points": [
+                {
+                  "x": 807.2,
+                  "y": 144
+                },
+                {
+                  "x": 779.2,
+                  "y": 201,
+                  "bend": [
+                    {
+                      "x": 779.2,
+                      "y": 144
+                    },
+                    {
+                      "x": 779.2,
+                      "y": 148
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 779.2,
+                  "y": 293.5
+                },
+                {
+                  "x": 779.2,
+                  "y": 275.5
+                }
+              ],
+              "arrow": true
+            },
+            {
+              "points": [
+                {
+                  "x": 822.2,
+                  "y": 124.5
+                },
+                {
+                  "x": 820.7,
+                  "y": 92.7,
+                  "bend": [
+                    {
+                      "x": 818.2,
+                      "y": 109.5
+                    },
+                    {
+                      "x": 816.2,
+                      "y": 109.5
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 837.7,
+                  "y": 92.7
+                },
+                {
+                  "x": 836.2,
+                  "y": 124.5,
+                  "bend": [
+                    {
+                      "x": 842.2,
+                      "y": 109.5
+                    },
+                    {
+                      "x": 840.2,
+                      "y": 109.5
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 851.2,
+                  "y": 144
+                },
+                {
+                  "x": 874.2,
+                  "y": 265.5,
+                  "bend": [
+                    {
+                      "x": 874.2,
+                      "y": 144
+                    },
+                    {
+                      "x": 874.2,
+                      "y": 148
+                    }
+                  ]
+                }
+              ],
+              "arrow": true
+            }
+          ]
+        },
+        {
+          "things": [
+            "stream:the clock"
+          ],
+          "group": "internal",
+          "open": true,
+          "elements": [
+            {
+              "key": "read the wakes",
+              "icon": "eye",
+              "title": "Sensor",
+              "x": 1299.3,
+              "y": 615.5,
+              "label": "Sensor · read the wakes",
+              "summary": "Woken by watch for wakes",
+              "name": {
+                "lines": [
+                  "read the wakes"
+                ],
+                "x": 1299.3,
+                "y": 639.3
+              },
+              "wake": {
+                "lines": [
+                  "watch for",
+                  "wakes"
+                ],
+                "x": 1305.3,
+                "y": 652.8,
+                "icon": {
+                  "name": "wave",
+                  "x": 1271.7,
+                  "y": 652.8,
+                  "size": 10
+                }
+              }
+            }
+          ],
+          "end": {
+            "x": 1399.3,
+            "y": 609.5,
+            "size": 10,
+            "words": {
+              "lines": [
+                "no actuator,",
+                "no verdict"
+              ],
+              "x": 1399.3,
+              "y": 627.3
+            }
+          },
+          "lines": [
+            {
+              "points": [
+                {
+                  "x": 1327.3,
+                  "y": 547.5
+                },
+                {
+                  "x": 1299.3,
+                  "y": 604.5,
+                  "bend": [
+                    {
+                      "x": 1299.3,
+                      "y": 547.5
+                    },
+                    {
+                      "x": 1299.3,
+                      "y": 551.5
+                    }
+                  ]
+                }
+              ],
+              "heavy": true
+            },
+            {
+              "points": [
+                {
+                  "x": 1299.3,
+                  "y": 737.5
+                },
+                {
+                  "x": 1299.3,
+                  "y": 679
+                }
+              ],
+              "arrow": true,
+              "heavy": true
+            },
+            {
+              "points": [
+                {
+                  "x": 1371.3,
+                  "y": 547.5
+                },
+                {
+                  "x": 1399.3,
+                  "y": 604.5,
+                  "bend": [
+                    {
+                      "x": 1399.3,
+                      "y": 547.5
+                    },
+                    {
+                      "x": 1399.3,
+                      "y": 551.5
+                    }
+                  ]
+                }
+              ],
+              "heavy": true
+            },
+            {
+              "points": [
+                {
+                  "x": 1399.3,
+                  "y": 654.3
+                },
+                {
+                  "x": 1399.3,
+                  "y": 737.5
+                }
+              ],
+              "dotted": true
+            }
+          ]
+        },
+        {
+          "things": [
+            "automation:backup",
+            "automation:brief",
+            "automation:health-check",
+            "automation:open-meet",
+            "automation:standup",
+            "automation:tell",
+            "automation:timesheet"
+          ],
+          "group": "automation",
+          "frame": {
+            "x": 1485.3,
+            "y": 443.5,
+            "width": 472.7,
+            "height": 148,
+            "radius": 24
+          },
+          "elements": [
+            {
+              "key": "match automation backup to its template",
+              "icon": "sliders",
+              "title": "Controller",
+              "x": 1671.7,
+              "y": 406.5,
+              "label": "Controller · match it to its template",
+              "summary": "Woken when its file is taken in",
+              "name": {
+                "lines": [
+                  "match it to",
+                  "its template"
+                ],
+                "x": 1671.7,
+                "y": 342.3
+              },
+              "wake": {
+                "lines": [
+                  "its file is",
+                  "taken in"
+                ],
+                "x": 1677.7,
+                "y": 369.3,
+                "icon": {
+                  "name": "arrow",
+                  "x": 1647.2,
+                  "y": 369.3,
+                  "size": 10
+                }
+              }
+            },
+            {
+              "key": "prune the history of automation backup",
+              "icon": "sliders",
+              "title": "Controller",
+              "x": 1771.7,
+              "y": 406.5,
+              "label": "Controller · prune its history",
+              "summary": "Woken every 1 h",
+              "name": {
+                "lines": [
+                  "prune its history"
+                ],
+                "x": 1771.7,
+                "y": 369.3
+              },
+              "wake": {
+                "lines": [
+                  "every 1 h"
+                ],
+                "x": 1777.7,
+                "y": 382.8,
+                "icon": {
+                  "name": "clock",
+                  "x": 1745.6,
+                  "y": 382.8,
+                  "size": 10
+                }
+              }
+            },
+            {
+              "key": "keep the state file of automation backup",
+              "icon": "hand",
+              "title": "Actuator",
+              "x": 1870,
+              "y": 615.5,
+              "label": "Actuator · keep its state file",
+              "summary": "Woken when it changes",
+              "name": {
+                "lines": [
+                  "keep its",
+                  "state file"
+                ],
+                "x": 1870,
+                "y": 639.3
+              }
+            }
+          ],
+          "you": {
+            "key": "you, of automation:backup",
+            "icon": "person",
+            "title": "You, told by the status",
+            "x": 1943,
+            "y": 726.5,
+            "label": "You, told by the status",
+            "summary": "What's wrong is in the status, for you to fix"
+          },
+          "lines": [
+            {
+              "points": [
+                {
+                  "x": 1664.7,
+                  "y": 443.5
+                },
+                {
+                  "x": 1663.2,
+                  "y": 414.2,
+                  "bend": [
+                    {
+                      "x": 1660.7,
+                      "y": 431
+                    },
+                    {
+                      "x": 1658.7,
+                      "y": 431
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 1680.2,
+                  "y": 414.2
+                },
+                {
+                  "x": 1678.7,
+                  "y": 443.5,
+                  "bend": [
+                    {
+                      "x": 1684.7,
+                      "y": 431
+                    },
+                    {
+                      "x": 1682.7,
+                      "y": 431
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 1764.7,
+                  "y": 443.5
+                },
+                {
+                  "x": 1763.2,
+                  "y": 414.2,
+                  "bend": [
+                    {
+                      "x": 1760.7,
+                      "y": 431
+                    },
+                    {
+                      "x": 1758.7,
+                      "y": 431
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 1780.2,
+                  "y": 414.2
+                },
+                {
+                  "x": 1778.7,
+                  "y": 443.5,
+                  "bend": [
+                    {
+                      "x": 1784.7,
+                      "y": 431
+                    },
+                    {
+                      "x": 1782.7,
+                      "y": 431
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 1870,
+                  "y": 591.5
+                },
+                {
+                  "x": 1870,
+                  "y": 601.5
+                }
+              ],
+              "arrow": true
+            },
+            {
+              "points": [
+                {
+                  "x": 1870,
+                  "y": 665.5
+                },
+                {
+                  "x": 1870,
+                  "y": 736
+                }
+              ],
+              "arrow": true
+            },
+            {
+              "points": [
+                {
+                  "x": 1943,
+                  "y": 591.5
+                },
+                {
+                  "x": 1943,
+                  "y": 709.5
+                }
+              ],
+              "arrow": true
+            }
+          ]
+        }
+      ],
+      "key": [
+        {
+          "icon": "eye",
+          "title": "Sensor"
+        },
+        {
+          "icon": "sliders",
+          "title": "Controller"
+        },
+        {
+          "icon": "hand",
+          "title": "Actuator"
+        },
+        {
+          "icon": "person",
+          "title": "You, told by the status"
+        },
+        {
+          "icon": "arrow",
+          "title": "wakes or tells what it points at, or crosses the outside's line"
+        }
+      ]
     }
-   ]
   }
- }
 }

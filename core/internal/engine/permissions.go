@@ -94,8 +94,8 @@ func (g *graph) permission(name string) *Permission {
 
 func (g *graph) holdPermissions() {
 	g.hold(&permissionSystem{})
-	for _, name := range permissions.Names() {
-		g.hold(&Permission{id: name})
+	for _, p := range everyPermission() {
+		g.hold(p)
 	}
 }
 

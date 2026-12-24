@@ -39,6 +39,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "core",
         "icon": "home",
         "title": "Autonomator",
         "x": 310.9084855092858,
@@ -311,6 +312,7 @@
         "review": true
       },
       "drawn": {
+        "key": "automation:backup",
         "icon": "clock",
         "title": "Routine",
         "x": 401.2201139348774,
@@ -345,6 +347,7 @@
         "review": true
       },
       "drawn": {
+        "key": "automation:meet",
         "icon": "bolt",
         "title": "Hook",
         "x": 439.76797017372763,
@@ -389,6 +392,7 @@
         "stream": "cal"
       },
       "drawn": {
+        "key": "stream:cal",
         "icon": "wave",
         "title": "Stream",
         "x": 520.2803446964883,
@@ -414,6 +418,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "MCP endpoint",
         "icon": "circle",
         "title": "Internal",
         "x": 461.19824238617264,
@@ -435,6 +440,7 @@
         "action": "show-updates"
       },
       "drawn": {
+        "key": "installed app",
         "icon": "circle",
         "title": "Internal",
         "x": 462.6641514914136,
@@ -462,6 +468,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "reporter:notify of status changes",
         "icon": "gear",
         "title": "Reporter",
         "x": 350.67533801128525,
@@ -501,6 +508,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "tool:notify_me",
         "icon": "wrench",
         "title": "Tool",
         "x": 375.5219663411272,
@@ -540,6 +548,7 @@
         "action": "show-setup"
       },
       "drawn": {
+        "key": "permission:notifications",
         "icon": "lock",
         "title": "Permission",
         "x": 400.3685946709692,
@@ -616,6 +625,7 @@
         "remote": "lab"
       },
       "drawn": {
+        "key": "remote:lab",
         "icon": "server",
         "title": "Remote",
         "x": 101.5366263220833,
@@ -674,6 +684,7 @@
         "review": true
       },
       "drawn": {
+        "key": "automation:lab:sync",
         "icon": "clock",
         "title": "Routine",
         "x": 16,
@@ -707,6 +718,7 @@
         "review": true
       },
       "drawn": {
+        "key": "automation:lab:watch",
         "icon": "bolt",
         "title": "Hook",
         "x": 106.56087812140592,
@@ -744,6 +756,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "backend",
         "icon": "circle",
         "title": "Internal",
         "x": 443.9709673743224,
@@ -765,6 +778,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "config",
         "icon": "circle",
         "title": "Internal",
         "x": 407.60187666783213,
@@ -786,6 +800,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "data folder",
         "icon": "circle",
         "title": "Internal",
         "x": 358.38811835876203,
@@ -807,6 +822,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "login shell",
         "icon": "circle",
         "title": "Internal",
         "x": 302.8672061218287,
@@ -828,6 +844,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "ping addresses",
         "icon": "circle",
         "title": "Internal",
         "x": 248.41449057955876,
@@ -849,6 +866,7 @@
         "action": "show-setup"
       },
       "drawn": {
+        "key": "permissions",
         "icon": "circle",
         "title": "Internal",
         "x": 391.39231685102425,
@@ -873,6 +891,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "reporter:log status changes",
         "icon": "gear",
         "title": "Reporter",
         "x": 202.2634240167259,
@@ -894,6 +913,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "stream:the clock",
         "icon": "wave",
         "title": "Stream",
         "x": 170.5446747489353,
@@ -932,6 +952,18 @@
         "title": "Remote",
         "word": "remote",
         "shown": true
+      }
+    ],
+    "views": [
+      {
+        "icon": "graph",
+        "title": "Relies on",
+        "detail": "graph"
+      },
+      {
+        "icon": "loop",
+        "title": "Control loops",
+        "detail": "loops"
       }
     ]
   }

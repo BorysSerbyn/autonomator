@@ -156,11 +156,16 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 	if _, drawn := loops["stream:cal"]; drawn {
 		t.Error("what I installed is drawn before it's asked for")
 	}
-	if to := loops["permissions"].Arrows; len(to) != 1 || to[0].To != "permission:notifications" {
-		t.Errorf("permissions tells %+v", to)
-	}
-	if to := loops["config"].Arrows; len(to) != 1 || to[0].To != "backend" {
-		t.Errorf("config wakes %+v", to)
+	for from, want := range map[string]string{"permissions": "permission:notifications", "config": "backend"} {
+		var to []string
+		for _, line := range loops[from].Lines {
+			if line.To != "" {
+				to = append(to, line.To)
+			}
+		}
+		if !slices.Equal(to, []string{want}) {
+			t.Errorf("%s has arrows to %q, want one to %s", from, to, want)
+		}
 	}
 	s = cliJSON[runstatus.Status](t, cfg, "status", "--detail", "loops", "--show", "external", "--hide", "internal")
 	if each := s.Graph.Loops.Each; len(each) != 1 || !slices.Equal(each[0].Things, []string{"stream:cal"}) {

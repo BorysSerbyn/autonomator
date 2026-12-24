@@ -524,12 +524,14 @@ type RunStatusCatchingUp struct {
 }
 
 type RunStatusDrawn struct {
+	Key string `json:"key"`
 	RunStatusGraphKind
 	X       float64          `json:"x"`
 	Y       float64          `json:"y"`
 	Label   string           `json:"label"`
 	Summary string           `json:"summary"`
 	Name    *RunStatusWords  `json:"name,omitempty"`
+	Wake    *RunStatusWords  `json:"wake,omitempty"`
 	Group   string           `json:"group,omitempty"`
 	Opens   *RunStatusTarget `json:"opens,omitempty"`
 	Edges   []RunStatusEdge  `json:"edges,omitempty"`
@@ -594,8 +596,10 @@ type RunStatusGraph struct {
 	Width    float64                `json:"width"`
 	Height   float64                `json:"height"`
 	IconSize float64                `json:"iconSize"`
+	Views    []RunStatusGraphView   `json:"views"`
 	Legend   []RunStatusLegendGroup `json:"legend"`
 	Loops    *RunStatusLoops        `json:"loops,omitempty"`
+	Nothing  string                 `json:"nothing,omitempty"`
 }
 
 type RunStatusGraphKind struct {
@@ -603,10 +607,16 @@ type RunStatusGraphKind struct {
 	Title string `json:"title"`
 }
 
+type RunStatusGraphView struct {
+	RunStatusGraphKind
+	Detail string `json:"detail"`
+}
+
 type RunStatusIcon struct {
 	Name string  `json:"name"`
 	X    float64 `json:"x"`
 	Y    float64 `json:"y"`
+	Size float64 `json:"size"`
 }
 
 type RunStatusLegendGroup struct {
@@ -616,20 +626,27 @@ type RunStatusLegendGroup struct {
 }
 
 type RunStatusLine struct {
-	Points []RunStatusPoint `json:"points"`
-	Arrow  bool             `json:"arrow,omitempty"`
-	Dotted bool             `json:"dotted,omitempty"`
+	Points []RunStatusLinePoint `json:"points"`
+	To     string               `json:"to,omitempty"`
+	Arrow  bool                 `json:"arrow,omitempty"`
+	Heavy  bool                 `json:"heavy,omitempty"`
+	Dotted bool                 `json:"dotted,omitempty"`
+}
+
+type RunStatusLinePoint struct {
+	RunStatusPoint
+	Bend []RunStatusPoint `json:"bend,omitempty"`
 }
 
 type RunStatusLoop struct {
-	Things   []string        `json:"things"`
-	Frame    *RunStatusFrame `json:"frame,omitempty"`
-	Open     bool            `json:"open,omitempty"`
-	Elements []RunStatusMark `json:"elements,omitempty"`
-	You      *RunStatusMark  `json:"you,omitempty"`
-	End      *RunStatusEnd   `json:"end,omitempty"`
-	Lines    []RunStatusLine `json:"lines,omitempty"`
-	Arrows   []RunStatusEdge `json:"arrows,omitempty"`
+	Things   []string         `json:"things"`
+	Group    string           `json:"group,omitempty"`
+	Frame    *RunStatusFrame  `json:"frame,omitempty"`
+	Open     bool             `json:"open,omitempty"`
+	Elements []RunStatusDrawn `json:"elements,omitempty"`
+	You      *RunStatusDrawn  `json:"you,omitempty"`
+	End      *RunStatusEnd    `json:"end,omitempty"`
+	Lines    []RunStatusLine  `json:"lines,omitempty"`
 }
 
 type RunStatusLoops struct {
@@ -640,16 +657,6 @@ type RunStatusLoops struct {
 	Outside     []RunStatusOutside   `json:"outside"`
 	Each        []RunStatusLoop      `json:"each"`
 	Key         []RunStatusGraphKind `json:"key"`
-}
-
-type RunStatusMark struct {
-	RunStatusGraphKind
-	X       float64         `json:"x"`
-	Y       float64         `json:"y"`
-	Label   string          `json:"label"`
-	Summary string          `json:"summary"`
-	Name    *RunStatusWords `json:"name,omitempty"`
-	Wake    *RunStatusWords `json:"wake,omitempty"`
 }
 
 type RunStatusNode struct {
@@ -679,6 +686,7 @@ type RunStatusOutside struct {
 	Width float64        `json:"width"`
 	Depth float64        `json:"depth"`
 	Words RunStatusWords `json:"words"`
+	Hatch float64        `json:"hatch"`
 }
 
 type RunStatusPoint struct {
@@ -760,6 +768,7 @@ type RunStatusWaker struct {
 	Schedule string `json:"schedule,omitempty"`
 	Stream   string `json:"stream,omitempty"`
 	Thing    string `json:"thing,omitempty"`
+	File     string `json:"file,omitempty"`
 }
 
 type RunStatusWords struct {
