@@ -12,6 +12,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -27,24 +28,32 @@ type shownGraph struct {
 	opened  []tray.Window
 	asked   []string
 	drawing *contract.RunStatus
+	loops   *contract.RunStatus
 	tell    func(*contract.RunStatus)
 }
 
 func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 	t.Helper()
 	test.NewTempApp(t)
-	b, err := os.ReadFile(filepath.Join("testdata", "graph.json"))
-	if err != nil {
-		t.Fatal(err)
+	read := func(name string) *contract.RunStatus {
+		b, err := os.ReadFile(filepath.Join("testdata", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cli.ParseStatus(b)
 	}
-	s := &shownGraph{t: t, drawing: cli.ParseStatus(b)}
+	s := &shownGraph{t: t, drawing: read("graph.json"), loops: read("loops.json")}
 	follow := func(_ context.Context, on func(*contract.RunStatus), args ...string) {
 		s.asked = append(s.asked, strings.Join(args, " "))
 		s.tell = on
+		if args[1] == "loops" {
+			on(s.loops)
+			return
+		}
 		on(s.drawing)
 	}
 	g := NewGraph(follow, func(w tray.Window) { s.opened = append(s.opened, w) })
-	s.w = test.NewWindow(g.Content())
+	s.w = test.NewWindow(container.NewBorder(g.Bar(), nil, nil, nil, g.Content()))
 	t.Cleanup(s.w.Close)
 	s.w.Resize(size)
 	g.Load()
@@ -275,5 +284,68 @@ func TestTheGraphSaysWhenTheStatusCantBeRead(t *testing.T) {
 	test.TapCanvas(s.w.Canvas(), cal)
 	if len(s.opened) > 0 || slices.Contains(s.texts(), "Stream · cal") {
 		t.Fatal("the last graph is still there to point at and click")
+	}
+}
+
+func (s *shownGraph) turn(title string) {
+	s.t.Helper()
+	for _, o := range s.shown() {
+		if b, ok := o.CanvasObject.(*widget.Button); ok && b.Text == title {
+			test.Tap(b)
+			return
+		}
+	}
+	s.t.Fatalf("no button %q", title)
+}
+
+func TestTheLoopsAndTheGraphEachKeepTheirOwnGroups(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(1400, 1000))
+	test.TapCanvas(s.w.Canvas(), s.text("External"))
+	s.turn("Control loops")
+	test.TapCanvas(s.w.Canvas(), s.text("Internal"))
+	s.turn("Relies on")
+	s.turn("Control loops")
+	want := []string{"--detail graph", "--detail graph --hide external", "--detail loops", "--detail loops --hide internal", "--detail graph --hide external", "--detail loops --hide internal"}
+	if !slices.Equal(s.asked, want) {
+		t.Fatalf("it asked for %q", s.asked)
+	}
+}
+
+func TestTheLoopsSayWhatTendsAThingAndWhatClosesItsLoop(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(2100, 1400))
+	s.turn("Control loops")
+	for _, want := range []string{"the clock", "read the wakes", "no actuator,", "outside", "Sensor", "You, told by the status"} {
+		if !slices.Contains(s.texts(), want) {
+			t.Errorf("no %q in %q", want, s.texts())
+		}
+	}
+	s.point(s.node("Sensor · read the wakes"))
+	if !slices.Contains(s.texts(), "Woken by watch for wakes") {
+		t.Errorf("pointing at a sensor shows %q", s.texts())
+	}
+	s.point(fyne.Position{})
+	s.node("Controller · prune its history")
+	s.scroll(s.text("the clock"), -wheelNotch*4)
+	if slices.Contains(s.texts(), "read the wakes") {
+		t.Error("the words are shown too small to read")
+	}
+	test.TapCanvas(s.w.Canvas(), s.node("Routine · backup"))
+	if len(s.opened) != 1 || s.opened[0].Name != "backup" {
+		t.Errorf("clicking backup opened %+v", s.opened)
+	}
+}
+
+func TestTheLoopsWithNoGroupShownStillHaveTheirLegend(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(900, 700))
+	none := *s.loops
+	graph := *none.Graph
+	graph.Width, graph.Height = 0, 0
+	graph.Loops = &contract.RunStatusLoops{Key: graph.Loops.Key}
+	none.Graph, none.Nodes = &graph, none.Nodes[:1]
+	s.loops = &none
+	s.turn("Control loops")
+	test.Tap(s.button(theme.ZoomFitIcon()))
+	if got := s.texts(); !slices.Contains(got, "Internal") || !slices.Contains(got, "Actuator") {
+		t.Fatalf("with every group hidden it shows %q", got)
 	}
 }

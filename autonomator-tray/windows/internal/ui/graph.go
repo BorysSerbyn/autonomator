@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"image/color"
 	"maps"
 	"slices"
 
@@ -19,40 +20,65 @@ import (
 
 const noticeWidth = 420
 
+type graphSide struct {
+	detail, title string
+	icon          fyne.Resource
+	shown         map[string]bool
+	view          *graphView
+}
+
 type Graph struct {
 	follow Follow
-	show   func(tray.Window)
 	stop   context.CancelFunc
 	heard  bool
-	shown  map[string]bool
+	sides  []*graphSide
+	side   *graphSide
 
-	view    *graphView
+	bar     *fyne.Container
+	drawing *fyne.Container
 	legend  *fyne.Container
+	key     *fyne.Container
 	notice  *fyne.Container
 	content fyne.CanvasObject
 }
 
 func NewGraph(follow Follow, show func(tray.Window)) *Graph {
-	g := &Graph{follow: follow, show: show, shown: map[string]bool{}, legend: container.NewVBox(), notice: container.NewStack()}
-	g.view = newGraphView(func(t contract.RunStatusTarget) { g.show(tray.Target(t).Window) })
+	open := func(t contract.RunStatusTarget) { show(tray.Target(t).Window) }
+	g := &Graph{follow: follow, bar: container.NewHBox(), drawing: container.NewStack(), legend: container.NewVBox(), key: container.NewStack(), notice: container.NewStack(),
+		sides: []*graphSide{
+			{detail: "graph", title: "Relies on", icon: GraphIcon, shown: map[string]bool{}, view: newGraphView(graphOpening{smallest: readableZoom}, open)},
+			{detail: "loops", title: "Control loops", icon: loopIcon, shown: map[string]bool{}, view: newGraphView(graphOpening{smallest: loopsZoom, below: keyRoom, corner: true}, open)},
+		}}
 	zoom := func(icon fyne.Resource, do func()) *widget.Button {
 		b := widget.NewButtonWithIcon("", icon, do)
 		b.Importance = widget.LowImportance
 		return b
 	}
 	buttons := container.NewHBox(
-		zoom(theme.ZoomOutIcon(), func() { g.view.zoomBy(1 / zoomStep) }),
-		zoom(theme.ZoomFitIcon(), g.view.showWhole),
-		zoom(theme.ZoomInIcon(), func() { g.view.zoomBy(zoomStep) }))
+		zoom(theme.ZoomOutIcon(), func() { g.side.view.zoomBy(1 / zoomStep) }),
+		zoom(theme.ZoomFitIcon(), func() { g.side.view.showWhole() }),
+		zoom(theme.ZoomInIcon(), func() { g.side.view.zoomBy(zoomStep) }))
 	corner := container.NewVBox(layout.NewSpacer(), right(g.legend), right(overlaid(buttons)))
-	header := padded(16, 8, 16, 16, pageTitle("Graph"))
-	g.content = container.NewBorder(container.NewVBox(header, widget.NewSeparator()), nil, nil, nil,
-		container.NewStack(g.view, container.NewCenter(g.notice), padded(0, 12, 0, 12, corner)))
-	g.refresh(nil)
+	g.content = container.NewStack(g.drawing, container.NewCenter(g.notice), padded(0, 12, 12, 12, container.NewBorder(nil, nil, nil, corner, g.key)))
+	g.turn(g.sides[0])
 	return g
 }
 
 func (g *Graph) Content() fyne.CanvasObject { return g.content }
+
+func (g *Graph) Bar() fyne.CanvasObject { return g.bar }
+
+func (g *Graph) turn(to *graphSide) {
+	g.side, g.heard = to, to.view.status != nil
+	g.drawing.Objects = []fyne.CanvasObject{to.view}
+	g.bar.Objects = []fyne.CanvasObject{segments(g.sides, to, func(side *graphSide) {
+		g.Left()
+		g.turn(side)
+		g.Load()
+	})}
+	g.bar.Refresh()
+	g.refresh(to.view.status)
+}
 
 func (g *Graph) Load() {
 	if g.stop != nil {
@@ -60,13 +86,14 @@ func (g *Graph) Load() {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	g.stop = stop
-	g.follow(ctx, g.followed, g.asked()...)
+	side := g.side
+	g.follow(ctx, func(s *contract.RunStatus) { g.followed(side, s) }, side.asked()...)
 }
 
-func (g *Graph) asked() []string {
-	args := []string{"--detail", "graph"}
-	for _, group := range slices.Sorted(maps.Keys(g.shown)) {
-		if g.shown[group] {
+func (s *graphSide) asked() []string {
+	args := []string{"--detail", s.detail}
+	for _, group := range slices.Sorted(maps.Keys(s.shown)) {
+		if s.shown[group] {
 			args = append(args, "--show", group)
 		} else {
 			args = append(args, "--hide", group)
@@ -76,11 +103,11 @@ func (g *Graph) asked() []string {
 }
 
 func (g *Graph) toggle(group contract.RunStatusLegendGroup) {
-	shown, chosen := g.shown[group.Word]
+	shown, chosen := g.side.shown[group.Word]
 	if !chosen {
 		shown = group.Shown
 	}
-	g.shown[group.Word] = !shown
+	g.side.shown[group.Word] = !shown
 	g.Left()
 	g.Load()
 }
@@ -92,32 +119,97 @@ func (g *Graph) Left() {
 	}
 }
 
-func (g *Graph) followed(s *contract.RunStatus) {
-	g.heard = true
+func (g *Graph) followed(side *graphSide, s *contract.RunStatus) {
 	if s != nil && s.Graph == nil {
 		s = nil
 	}
-	g.view.show(s)
-	g.refresh(s)
+	side.view.show(s)
+	if side == g.side {
+		g.heard = true
+		g.refresh(s)
+	}
 }
 
 func (g *Graph) refresh(s *contract.RunStatus) {
-	g.legend.Objects = nil
+	g.legend.Objects, g.key.Objects, g.notice.Objects = nil, nil, nil
 	if s != nil {
 		rows := container.NewVBox()
 		for _, k := range s.Graph.Legend {
-			rows.Add(newLegendRow(k, g.view.pointGroup, g.toggle))
+			rows.Add(newLegendRow(k, g.side.view.pointGroup, g.toggle))
 		}
 		g.legend.Objects = []fyne.CanvasObject{overlaid(padded(4, 4, 4, 8, rows))}
 	}
-	g.notice.Objects = nil
 	switch {
 	case !g.heard:
 		g.notice.Objects = []fyne.CanvasObject{spinner()}
 	case s == nil:
 		g.notice.Objects = []fyne.CanvasObject{fixedWidth(noticeWidth, banner("Not responding", "The graph shows once the app's status can be read."))}
+	case s.Graph.Loops != nil:
+		g.key.Objects = []fyne.CanvasObject{loopsKey(s.Graph.Loops.Key)}
+		if len(s.Graph.Loops.Each) == 0 {
+			g.notice.Objects = []fyne.CanvasObject{widget.NewLabel("Every group is hidden.")}
+		}
 	}
 	g.content.Refresh()
+}
+
+func segments(sides []*graphSide, on *graphSide, turn func(*graphSide)) fyne.CanvasObject {
+	track := canvas.NewRectangle(tint(theme.ColorNameForeground, 13))
+	track.CornerRadius = 8
+	row := container.New(layout.NewCustomPaddedHBoxLayout(0))
+	for _, side := range sides {
+		b := widget.NewButtonWithIcon(side.title, side.icon, func() { turn(side) })
+		b.Importance = widget.LowImportance
+		back := canvas.NewRectangle(color.Transparent)
+		back.CornerRadius = 7
+		if side == on {
+			back.FillColor, b.OnTapped = theme.Color(theme.ColorNameButton), func() {}
+			back.StrokeColor, back.StrokeWidth = tint(theme.ColorNameForeground, 24), 1
+		}
+		row.Add(container.NewStack(back, b))
+	}
+	return container.NewStack(track, padded(2, 2, 2, 2, row))
+}
+
+func loopsKey(kinds []contract.RunStatusGraphKind) fyne.CanvasObject {
+	objects := []fyne.CanvasObject{overlaid(container.NewStack())}
+	for _, k := range kinds {
+		title := canvas.NewText(k.Title, theme.Color(theme.ColorNameForeground))
+		title.TextSize = theme.CaptionTextSize()
+		objects = append(objects, container.NewHBox(container.NewCenter(sized(16, widget.NewIcon(graphIcon(k.Icon)))), container.NewCenter(title)))
+	}
+	return container.New(keyLayout{}, objects...)
+}
+
+type keyLayout struct{}
+
+const (
+	keyGap    = 14
+	keyRowGap = 4
+	keyPad    = 10
+	keyRoom   = 40
+)
+
+func (keyLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.Size{} }
+
+func (keyLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	at, widest, row := fyne.NewPos(keyPad, keyPad), float32(0), float32(0)
+	for _, o := range objects[1:] {
+		item := o.MinSize()
+		if at.X > keyPad && at.X+item.Width+keyPad > size.Width {
+			at = fyne.NewPos(keyPad, at.Y+row+keyRowGap)
+		}
+		o.Resize(item)
+		o.Move(at)
+		at.X += item.Width + keyGap
+		widest, row = max(widest, at.X-keyGap+keyPad), item.Height
+	}
+	high := at.Y + row + keyPad
+	for _, o := range objects {
+		o.Move(o.Position().AddXY(0, size.Height-high))
+	}
+	objects[0].Move(fyne.NewPos(0, size.Height-high))
+	objects[0].Resize(fyne.NewSize(widest, high))
 }
 
 func overlaid(o fyne.CanvasObject) fyne.CanvasObject {

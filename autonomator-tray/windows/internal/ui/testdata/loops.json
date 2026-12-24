@@ -1,0 +1,1263 @@
+{
+ "schemaVersion": 5,
+ "updatedAt": "2026-12-24T02:02:11.174042239-05:00",
+ "nodes": [
+  {
+   "key": "core",
+   "name": "",
+   "status": {
+    "health": "error",
+    "idling": true
+   },
+   "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+   "target": {
+    "action": "show-app"
+   }
+  },
+  {
+   "key": "backend",
+   "name": "backend",
+   "status": {
+    "health": "error",
+    "idling": true
+   },
+   "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+   "target": {
+    "action": "show-app"
+   },
+   "drawn": {
+    "icon": "circle",
+    "title": "Internal",
+    "x": 829.2,
+    "y": 144,
+    "label": "Internal · backend",
+    "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+    "name": {
+     "lines": [
+      "backend"
+     ],
+     "x": 829.2,
+     "y": 177
+    },
+    "group": "internal"
+   }
+  },
+  {
+   "key": "config",
+   "name": "config",
+   "status": {
+    "health": "ok",
+    "idling": true
+   },
+   "summary": "All good",
+   "target": {
+    "action": "show-app"
+   },
+   "drawn": {
+    "icon": "circle",
+    "title": "Internal",
+    "x": 431.9,
+    "y": 144,
+    "label": "Internal · config",
+    "summary": "All good",
+    "name": {
+     "lines": [
+      "config"
+     ],
+     "x": 431.9,
+     "y": 177
+    },
+    "group": "internal"
+   }
+  },
+  {
+   "key": "stream:the clock",
+   "name": "the clock",
+   "status": {
+    "health": "ok",
+    "idling": true
+   },
+   "summary": "All good",
+   "target": {
+    "action": "show-app"
+   },
+   "drawn": {
+    "icon": "wave",
+    "title": "Stream",
+    "x": 1349.3,
+    "y": 520.5,
+    "label": "Stream · the clock",
+    "summary": "All good",
+    "name": {
+     "lines": [
+      "the clock"
+     ],
+     "x": 1349.3,
+     "y": 553.5
+    },
+    "group": "internal"
+   }
+  },
+  {
+   "key": "automation:backup",
+   "name": "backup",
+   "status": {
+    "health": "ok",
+    "idling": true
+   },
+   "summary": "Next: tomorrow 02:00",
+   "target": {
+    "action": "show-run",
+    "routine": "backup",
+    "section": "routines",
+    "review": true
+   },
+   "drawn": {
+    "icon": "clock",
+    "title": "Routine",
+    "x": 1539,
+    "y": 446.5,
+    "label": "Routine · backup",
+    "summary": "Next: tomorrow 02:00",
+    "name": {
+     "lines": [
+      "backup"
+     ],
+     "x": 1539,
+     "y": 479.5
+    },
+    "group": "automation",
+    "opens": {
+     "action": "show-run",
+     "routine": "backup",
+     "section": "routines",
+     "review": true
+    }
+   }
+  },
+  {
+   "key": "automation:brief",
+   "name": "brief",
+   "status": {
+    "health": "error",
+    "idling": true
+   },
+   "summary": "the plugin calendar can't be reached: secret service get \"oauth/calendar\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+   "target": {
+    "action": "show-run",
+    "routine": "brief",
+    "section": "routines",
+    "review": true
+   },
+   "drawn": {
+    "icon": "clock",
+    "title": "Routine",
+    "x": 1630.3,
+    "y": 446.5,
+    "label": "Routine · brief",
+    "summary": "the plugin calendar can't be reached: secret service get \"oauth/calendar\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+    "name": {
+     "lines": [
+      "brief"
+     ],
+     "x": 1630.3,
+     "y": 479.5
+    },
+    "group": "automation",
+    "opens": {
+     "action": "show-run",
+     "routine": "brief",
+     "section": "routines",
+     "review": true
+    }
+   }
+  },
+  {
+   "key": "automation:health-check",
+   "name": "health-check",
+   "status": {
+    "health": "error",
+    "idling": true
+   },
+   "summary": "the stream endpoints is failing: it stopped: it ended",
+   "target": {
+    "action": "show-run",
+    "routine": "health-check",
+    "section": "hooks",
+    "review": true
+   },
+   "drawn": {
+    "icon": "bolt",
+    "title": "Hook",
+    "x": 1721.7,
+    "y": 446.5,
+    "label": "Hook · health-check",
+    "summary": "the stream endpoints is failing: it stopped: it ended",
+    "name": {
+     "lines": [
+      "health-check"
+     ],
+     "x": 1721.7,
+     "y": 479.5
+    },
+    "group": "automation",
+    "opens": {
+     "action": "show-run",
+     "routine": "health-check",
+     "section": "hooks",
+     "review": true
+    }
+   }
+  },
+  {
+   "key": "automation:open-meet",
+   "name": "open-meet",
+   "status": {
+    "health": "error",
+    "idling": true
+   },
+   "summary": "the stream cal is failing: it stopped: it ended",
+   "target": {
+    "action": "show-run",
+    "routine": "open-meet",
+    "section": "hooks",
+    "review": true
+   },
+   "drawn": {
+    "icon": "bolt",
+    "title": "Hook",
+    "x": 1813,
+    "y": 446.5,
+    "label": "Hook · open-meet",
+    "summary": "the stream cal is failing: it stopped: it ended",
+    "name": {
+     "lines": [
+      "open-meet"
+     ],
+     "x": 1813,
+     "y": 479.5
+    },
+    "group": "automation",
+    "opens": {
+     "action": "show-run",
+     "routine": "open-meet",
+     "section": "hooks",
+     "review": true
+    }
+   }
+  },
+  {
+   "key": "automation:standup",
+   "name": "standup",
+   "status": {
+    "health": "error",
+    "idling": true
+   },
+   "summary": "the plugin slack can't be reached: secret service get \"oauth/slack\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+   "target": {
+    "action": "show-run",
+    "routine": "standup",
+    "section": "routines",
+    "review": true
+   },
+   "drawn": {
+    "icon": "clock",
+    "title": "Routine",
+    "x": 1904.3,
+    "y": 446.5,
+    "label": "Routine · standup",
+    "summary": "the plugin slack can't be reached: secret service get \"oauth/slack\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
+    "name": {
+     "lines": [
+      "standup"
+     ],
+     "x": 1904.3,
+     "y": 479.5
+    },
+    "group": "automation",
+    "opens": {
+     "action": "show-run",
+     "routine": "standup",
+     "section": "routines",
+     "review": true
+    }
+   }
+  },
+  {
+   "key": "automation:tell",
+   "name": "tell",
+   "status": {
+    "health": "error",
+    "idling": true
+   },
+   "summary": "the stream home-key is failing: it stopped: it ended",
+   "target": {
+    "action": "show-run",
+    "routine": "tell",
+    "section": "hooks",
+    "review": true
+   },
+   "drawn": {
+    "icon": "bolt",
+    "title": "Hook",
+    "x": 1676,
+    "y": 520.5,
+    "label": "Hook · tell",
+    "summary": "the stream home-key is failing: it stopped: it ended",
+    "name": {
+     "lines": [
+      "tell"
+     ],
+     "x": 1676,
+     "y": 553.5
+    },
+    "group": "automation",
+    "opens": {
+     "action": "show-run",
+     "routine": "tell",
+     "section": "hooks",
+     "review": true
+    }
+   }
+  },
+  {
+   "key": "automation:timesheet",
+   "name": "timesheet",
+   "status": {
+    "health": "error",
+    "idling": true
+   },
+   "summary": "the plugin files can't be reached: connect files: connection closed: calling \"initialize\": client is closing: write |1: broken pipe",
+   "target": {
+    "action": "show-run",
+    "routine": "timesheet",
+    "section": "routines",
+    "review": true
+   },
+   "drawn": {
+    "icon": "clock",
+    "title": "Routine",
+    "x": 1767.3,
+    "y": 520.5,
+    "label": "Routine · timesheet",
+    "summary": "the plugin files can't be reached: connect files: connection closed: calling \"initialize\": client is closing: write |1: broken pipe",
+    "name": {
+     "lines": [
+      "timesheet"
+     ],
+     "x": 1767.3,
+     "y": 553.5
+    },
+    "group": "automation",
+    "opens": {
+     "action": "show-run",
+     "routine": "timesheet",
+     "section": "routines",
+     "review": true
+    }
+   }
+  }
+ ],
+ "graph": {
+  "width": 1980,
+  "height": 1243,
+  "iconSize": 44,
+  "legend": [
+   {
+    "icon": "bolt",
+    "title": "Automation",
+    "word": "automation",
+    "shown": true
+   },
+   {
+    "icon": "gear",
+    "title": "Internal",
+    "word": "internal",
+    "shown": true
+   },
+   {
+    "icon": "plug",
+    "title": "External",
+    "word": "external",
+    "shown": true
+   },
+   {
+    "icon": "server",
+    "title": "Remote",
+    "word": "remote",
+    "shown": true
+   }
+  ],
+  "loops": {
+   "elementSize": 22,
+   "textSize": 11,
+   "lineHeight": 13.5,
+   "nameSize": 12,
+   "outside": [
+    {
+     "x": 0,
+     "y": 293.5,
+     "width": 1980,
+     "depth": 16,
+     "words": {
+      "lines": [
+       "outside"
+      ],
+      "x": 25.7,
+      "y": 301.5
+     }
+    },
+    {
+     "x": 0,
+     "y": 710.5,
+     "width": 1980,
+     "depth": 16,
+     "words": {
+      "lines": [
+       "outside"
+      ],
+      "x": 25.7,
+      "y": 718.5
+     }
+    },
+    {
+     "x": 0,
+     "y": 1013,
+     "width": 1980,
+     "depth": 16,
+     "words": {
+      "lines": [
+       "outside"
+      ],
+      "x": 25.7,
+      "y": 1021
+     }
+    },
+    {
+     "x": 0,
+     "y": 1213,
+     "width": 1980,
+     "depth": 16,
+     "words": {
+      "lines": [
+       "outside"
+      ],
+      "x": 25.7,
+      "y": 1221
+     }
+    }
+   ],
+   "each": [
+    {
+     "things": [
+      "config"
+     ],
+     "you": {
+      "icon": "person",
+      "title": "You, told by the status",
+      "x": 476.9,
+      "y": 282.5,
+      "label": "You, told by the status",
+      "summary": "What's wrong is in the status, for you to fix"
+     },
+     "lines": [
+      {
+       "points": [
+        {
+         "x": 453.9,
+         "y": 144
+        },
+        {
+         "x": 465.4,
+         "y": 145.5
+        },
+        {
+         "x": 472.3,
+         "y": 153.8
+        },
+        {
+         "x": 475.6,
+         "y": 174.8
+        },
+        {
+         "x": 476.8,
+         "y": 214.3
+        },
+        {
+         "x": 476.9,
+         "y": 253.7
+        },
+        {
+         "x": 476.9,
+         "y": 265.5
+        }
+       ],
+       "arrow": true
+      }
+     ],
+     "arrows": [
+      {
+       "to": "backend",
+       "points": [
+        {
+         "x": 447.4,
+         "y": 128.4
+        },
+        {
+         "x": 467.3,
+         "y": 99.2
+        },
+        {
+         "x": 541,
+         "y": 100.7
+        },
+        {
+         "x": 551.7,
+         "y": 122
+        },
+        {
+         "x": 558.4,
+         "y": 212
+        },
+        {
+         "x": 565.2,
+         "y": 212
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "things": [
+      "backend"
+     ],
+     "elements": [
+      {
+       "icon": "eye",
+       "title": "Sensor",
+       "x": 579.2,
+       "y": 212,
+       "label": "Sensor · check the backend as the settings change",
+       "summary": "Woken when config changes",
+       "name": {
+        "lines": [
+         "check the",
+         "backend as the",
+         "settings change"
+        ],
+        "x": 579.2,
+        "y": 235.8
+       }
+      },
+      {
+       "icon": "eye",
+       "title": "Sensor",
+       "x": 679.2,
+       "y": 212,
+       "label": "Sensor · check the backend",
+       "summary": "Woken every 1 min",
+       "name": {
+        "lines": [
+         "check the",
+         "backend"
+        ],
+        "x": 679.2,
+        "y": 235.8
+       },
+       "wake": {
+        "lines": [
+         "every 1 min"
+        ],
+        "x": 685.2,
+        "y": 262.8,
+        "icon": {
+         "name": "clock",
+         "x": 646.7,
+         "y": 262.8
+        }
+       }
+      },
+      {
+       "icon": "eye",
+       "title": "Sensor",
+       "x": 779.2,
+       "y": 212,
+       "label": "Sensor · check plan usage",
+       "summary": "Woken every 30 s",
+       "name": {
+        "lines": [
+         "check plan",
+         "usage"
+        ],
+        "x": 779.2,
+        "y": 235.8
+       },
+       "wake": {
+        "lines": [
+         "every 30 s"
+        ],
+        "x": 785.2,
+        "y": 262.8,
+        "icon": {
+         "name": "clock",
+         "x": 750.3,
+         "y": 262.8
+        }
+       }
+      },
+      {
+       "icon": "sliders",
+       "title": "Controller",
+       "x": 829.2,
+       "y": 85,
+       "label": "Controller · prune the week's spend",
+       "summary": "Woken every 1 h",
+       "name": {
+        "lines": [
+         "prune the",
+         "week's spend"
+        ],
+        "x": 829.2,
+        "y": 34.3
+       },
+       "wake": {
+        "lines": [
+         "every 1 h"
+        ],
+        "x": 835.2,
+        "y": 61.3,
+        "icon": {
+         "name": "clock",
+         "x": 803.2,
+         "y": 61.3
+        }
+       }
+      }
+     ],
+     "you": {
+      "icon": "person",
+      "title": "You, told by the status",
+      "x": 874.2,
+      "y": 282.5,
+      "label": "You, told by the status",
+      "summary": "What's wrong is in the status, for you to fix"
+     },
+     "lines": [
+      {
+       "points": [
+        {
+         "x": 807.2,
+         "y": 144
+        },
+        {
+         "x": 742.5,
+         "y": 144.2
+        },
+        {
+         "x": 691.4,
+         "y": 145
+        },
+        {
+         "x": 652.2,
+         "y": 146.6
+        },
+        {
+         "x": 623.4,
+         "y": 149.5
+        },
+        {
+         "x": 603.4,
+         "y": 153.9
+        },
+        {
+         "x": 590.6,
+         "y": 160.1
+        },
+        {
+         "x": 583.3,
+         "y": 168.5
+        },
+        {
+         "x": 580.1,
+         "y": 179.4
+        },
+        {
+         "x": 579.2,
+         "y": 193
+        },
+        {
+         "x": 579.2,
+         "y": 198.3
+        },
+        {
+         "x": 579.2,
+         "y": 201
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 579.2,
+         "y": 293.5
+        },
+        {
+         "x": 579.2,
+         "y": 293.5
+        },
+        {
+         "x": 579.2,
+         "y": 275.5
+        }
+       ],
+       "arrow": true
+      },
+      {
+       "points": [
+        {
+         "x": 807.2,
+         "y": 144
+        },
+        {
+         "x": 754.5,
+         "y": 144.5
+        },
+        {
+         "x": 718.7,
+         "y": 146.8
+        },
+        {
+         "x": 696.5,
+         "y": 152
+        },
+        {
+         "x": 684.7,
+         "y": 161.3
+        },
+        {
+         "x": 680.1,
+         "y": 175.9
+        },
+        {
+         "x": 679.2,
+         "y": 196.8
+        },
+        {
+         "x": 679.2,
+         "y": 196.8
+        },
+        {
+         "x": 679.2,
+         "y": 201
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 679.2,
+         "y": 293.5
+        },
+        {
+         "x": 679.2,
+         "y": 293.5
+        },
+        {
+         "x": 679.2,
+         "y": 275.5
+        }
+       ],
+       "arrow": true
+      },
+      {
+       "points": [
+        {
+         "x": 807.2,
+         "y": 144
+        },
+        {
+         "x": 786.8,
+         "y": 147.5
+        },
+        {
+         "x": 779.9,
+         "y": 165.8
+        },
+        {
+         "x": 779.2,
+         "y": 192.1
+        },
+        {
+         "x": 779.2,
+         "y": 201
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 779.2,
+         "y": 293.5
+        },
+        {
+         "x": 779.2,
+         "y": 293.5
+        },
+        {
+         "x": 779.2,
+         "y": 275.5
+        }
+       ],
+       "arrow": true
+      },
+      {
+       "points": [
+        {
+         "x": 822.2,
+         "y": 124.5
+        },
+        {
+         "x": 819.1,
+         "y": 99
+        },
+        {
+         "x": 819.1,
+         "y": 99
+        },
+        {
+         "x": 820.7,
+         "y": 92.7
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 837.7,
+         "y": 92.7
+        },
+        {
+         "x": 837.8,
+         "y": 118.9
+        },
+        {
+         "x": 837.8,
+         "y": 118.9
+        },
+        {
+         "x": 836.2,
+         "y": 124.5
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 851.2,
+         "y": 144
+        },
+        {
+         "x": 862.7,
+         "y": 145.5
+        },
+        {
+         "x": 869.6,
+         "y": 153.8
+        },
+        {
+         "x": 872.9,
+         "y": 174.8
+        },
+        {
+         "x": 874.1,
+         "y": 214.3
+        },
+        {
+         "x": 874.2,
+         "y": 253.7
+        },
+        {
+         "x": 874.2,
+         "y": 265.5
+        }
+       ],
+       "arrow": true
+      }
+     ]
+    },
+    {
+     "things": [
+      "stream:the clock"
+     ],
+     "open": true,
+     "elements": [
+      {
+       "icon": "eye",
+       "title": "Sensor",
+       "x": 1299.3,
+       "y": 588.5,
+       "label": "Sensor · read the wakes",
+       "summary": "Woken by watch for wakes",
+       "name": {
+        "lines": [
+         "read the wakes"
+        ],
+        "x": 1299.3,
+        "y": 612.3
+       },
+       "wake": {
+        "lines": [
+         "watch for",
+         "wakes"
+        ],
+        "x": 1305.3,
+        "y": 625.8,
+        "icon": {
+         "name": "wave",
+         "x": 1271.7,
+         "y": 625.8
+        }
+       }
+      }
+     ],
+     "end": {
+      "x": 1399.3,
+      "y": 582.5,
+      "size": 10,
+      "words": {
+       "lines": [
+        "no actuator,",
+        "no verdict"
+       ],
+       "x": 1399.3,
+       "y": 600.3
+      }
+     },
+     "lines": [
+      {
+       "points": [
+        {
+         "x": 1327.3,
+         "y": 520.5
+        },
+        {
+         "x": 1306.9,
+         "y": 524
+        },
+        {
+         "x": 1300,
+         "y": 542.3
+        },
+        {
+         "x": 1299.3,
+         "y": 568.6
+        },
+        {
+         "x": 1299.3,
+         "y": 577.5
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 1299.3,
+         "y": 710.5
+        },
+        {
+         "x": 1299.3,
+         "y": 710.5
+        },
+        {
+         "x": 1299.3,
+         "y": 652
+        }
+       ],
+       "arrow": true
+      },
+      {
+       "points": [
+        {
+         "x": 1371.3,
+         "y": 520.5
+        },
+        {
+         "x": 1391.7,
+         "y": 524
+        },
+        {
+         "x": 1398.6,
+         "y": 542.3
+        },
+        {
+         "x": 1399.3,
+         "y": 568.6
+        },
+        {
+         "x": 1399.3,
+         "y": 577.5
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 1399.3,
+         "y": 627.3
+        },
+        {
+         "x": 1399.3,
+         "y": 627.3
+        },
+        {
+         "x": 1399.3,
+         "y": 710.5
+        }
+       ],
+       "dotted": true
+      }
+     ]
+    },
+    {
+     "things": [
+      "automation:backup",
+      "automation:brief",
+      "automation:health-check",
+      "automation:open-meet",
+      "automation:standup",
+      "automation:tell",
+      "automation:timesheet"
+     ],
+     "frame": {
+      "x": 1485.3,
+      "y": 416.5,
+      "width": 472.7,
+      "height": 148,
+      "radius": 24
+     },
+     "elements": [
+      {
+       "icon": "sliders",
+       "title": "Controller",
+       "x": 1671.7,
+       "y": 379.5,
+       "label": "Controller · match it to its template",
+       "summary": "Woken when it changes",
+       "name": {
+        "lines": [
+         "match it to its",
+         "template"
+        ],
+        "x": 1671.7,
+        "y": 342.3
+       }
+      },
+      {
+       "icon": "sliders",
+       "title": "Controller",
+       "x": 1771.7,
+       "y": 379.5,
+       "label": "Controller · prune its history",
+       "summary": "Woken every 1 h",
+       "name": {
+        "lines": [
+         "prune its history"
+        ],
+        "x": 1771.7,
+        "y": 342.3
+       },
+       "wake": {
+        "lines": [
+         "every 1 h"
+        ],
+        "x": 1777.7,
+        "y": 355.8,
+        "icon": {
+         "name": "clock",
+         "x": 1745.6,
+         "y": 355.8
+        }
+       }
+      },
+      {
+       "icon": "hand",
+       "title": "Actuator",
+       "x": 1870,
+       "y": 588.5,
+       "label": "Actuator · keep its state file",
+       "summary": "Woken when it changes",
+       "name": {
+        "lines": [
+         "keep its state",
+         "file"
+        ],
+        "x": 1870,
+        "y": 612.3
+       }
+      }
+     ],
+     "you": {
+      "icon": "person",
+      "title": "You, told by the status",
+      "x": 1943,
+      "y": 699.5,
+      "label": "You, told by the status",
+      "summary": "What's wrong is in the status, for you to fix"
+     },
+     "lines": [
+      {
+       "points": [
+        {
+         "x": 1664.7,
+         "y": 416.5
+        },
+        {
+         "x": 1661.4,
+         "y": 396.1
+        },
+        {
+         "x": 1663.2,
+         "y": 390.2
+        }
+       ],
+       "arrow": true
+      },
+      {
+       "points": [
+        {
+         "x": 1680.2,
+         "y": 387.2
+        },
+        {
+         "x": 1680.2,
+         "y": 411.8
+        },
+        {
+         "x": 1680.2,
+         "y": 411.8
+        },
+        {
+         "x": 1678.7,
+         "y": 416.5
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 1764.7,
+         "y": 416.5
+        },
+        {
+         "x": 1761.6,
+         "y": 393.5
+        },
+        {
+         "x": 1761.6,
+         "y": 393.5
+        },
+        {
+         "x": 1763.2,
+         "y": 387.2
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 1780.2,
+         "y": 387.2
+        },
+        {
+         "x": 1780.2,
+         "y": 411.8
+        },
+        {
+         "x": 1780.2,
+         "y": 411.8
+        },
+        {
+         "x": 1778.7,
+         "y": 416.5
+        }
+       ]
+      },
+      {
+       "points": [
+        {
+         "x": 1870,
+         "y": 564.5
+        },
+        {
+         "x": 1870,
+         "y": 564.5
+        },
+        {
+         "x": 1870,
+         "y": 574.5
+        }
+       ],
+       "arrow": true
+      },
+      {
+       "points": [
+        {
+         "x": 1870,
+         "y": 638.5
+        },
+        {
+         "x": 1870,
+         "y": 638.5
+        },
+        {
+         "x": 1870,
+         "y": 709
+        }
+       ],
+       "arrow": true
+      },
+      {
+       "points": [
+        {
+         "x": 1943,
+         "y": 564.5
+        },
+        {
+         "x": 1943,
+         "y": 564.5
+        },
+        {
+         "x": 1943,
+         "y": 682.5
+        }
+       ],
+       "arrow": true
+      }
+     ]
+    }
+   ],
+   "key": [
+    {
+     "icon": "eye",
+     "title": "Sensor"
+    },
+    {
+     "icon": "sliders",
+     "title": "Controller"
+    },
+    {
+     "icon": "hand",
+     "title": "Actuator"
+    },
+    {
+     "icon": "person",
+     "title": "You, told by the status"
+    },
+    {
+     "icon": "arrow",
+     "title": "wakes or tells what it points at, or crosses the outside's line"
+    }
+   ]
+  }
+ }
+}
