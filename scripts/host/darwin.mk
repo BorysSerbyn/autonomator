@@ -21,7 +21,7 @@ KEYCHAIN_SERVICE=$(BUNDLE_ID)
 endef
 export MACOS_INSTALL_ENV
 
-.PHONY: deps build build-core build-ui bundle package install publish check-identity test-ui lint-ui fmt-ui clean-ui ci-test-ui ci-windows-arm64 ci-package-macos ci-install-macos
+.PHONY: deps build build-core build-ui bundle package install publish publish-macos check-identity test-ui lint-ui fmt-ui clean-ui ci-test-ui ci-windows-arm64 ci-package-macos ci-install-macos
 
 deps: ## Install dev tools (Brewfile)
 	brew bundle --file=Brewfile
@@ -49,6 +49,9 @@ install: bundle ## Build, install and (re)start in place (the installer every in
 
 publish: ## Build, sign, test and publish the release tagged at HEAD (SIGN_IDENTITY or SIGN_P12): see scripts/publish.sh
 	scripts/publish.sh
+
+publish-macos: ## Build, sign and test only the macOS app of the release tagged at HEAD, then have the Release workflow publish it with the rest (SIGN_IDENTITY or SIGN_P12)
+	MACOS_ONLY=1 scripts/publish.sh
 
 check-identity:
 	@[ "$(SIGN_IDENTITY)" = "-" ] || security find-identity -p codesigning | grep -qF -e "\"$(SIGN_IDENTITY)\"" -e ") $(SIGN_IDENTITY) " || { \

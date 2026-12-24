@@ -3,17 +3,19 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 # A newer push to a pull request cancels the run it made stale.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Kept short, and on what matters: macOS and Linux. The core's
+# Kept short, and on what matters: Linux. The core's
 # tests run once, on Linux (make ci runs them on my Mac, its darwin files'
-# tests included), and so do the tray's and the windows app's; macOS gets what
-# only it has (autonomator-ui, the app's package and install test), Linux its
-# package and install test. Windows (experimental) only cross-compiles here; the
+# tests included), and so do the tray's and the windows app's, and Linux gets its
+# package and install test. The macOS jobs (autonomator-ui, the app's package and
+# install test) run only when this workflow is run by hand: GitHub's macOS runners
+# keep a push waiting, so they're run on a machine of mine. Windows (experimental) only cross-compiles here; the
 # release workflow tests its install before publishing.
 # Every job restores what main's latest run of it compiled; the tests still all
 # run (-count=1: none is taken from Go's test cache).
@@ -82,6 +84,7 @@ jobs:
 
   # swift test builds every target (the app's too) before testing.
   autonomator-ui:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     defaults:
       run:
@@ -99,9 +102,8 @@ jobs:
   installer:
     strategy:
       matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         include:
-          - os: macos-latest
-            artifact: build/dist/autonomator-*-macos.zip
           - os: ubuntu-latest
             artifact: build/dist/autonomator-*-linux-amd64.tar.gz
     runs-on: ${{ matrix.os }}
@@ -142,7 +144,7 @@ jobs:
       - run: make package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test
         env:
           LINUX_WINDOWS_GO_CACHE: ${{ runner.temp }}/linux-windows-go
-      - run: scripts/test-install.sh ${{ matrix.artifact }}
+      - run: scripts/test-install.sh ${{ matrix.artifact || 'build/dist/autonomator-*-macos.zip' }}
       - name: The relay's package and install
         if: runner.os == 'Linux'
         run: make package-relay && scripts/test-install.sh --relay build/dist/autono-relay-*-linux-amd64.tar.gz

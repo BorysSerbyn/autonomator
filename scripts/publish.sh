@@ -52,17 +52,19 @@ rm -rf "$out"
 export TIMINGS="$PWD/build/release/$tag.timings.tsv"
 mkdir -p "$(dirname "$TIMINGS")" && : > "$TIMINGS"
 timed() { "$scripts/timed.sh" "$@"; }
-for arch in amd64 arm64; do
-  timed "package: linux $arch" "make package-linux LINUX_ARCH=$arch SOURCE_DIR= DIST='$out'"
-done
-if [[ -d relay ]]; then
+if [[ -z ${MACOS_ONLY:-} ]]; then
+  for arch in amd64 arm64; do
+    timed "package: linux $arch" "make package-linux LINUX_ARCH=$arch SOURCE_DIR= DIST='$out'"
+  done
+fi
+if [[ -z ${MACOS_ONLY:-} && -d relay ]]; then
   for arch in amd64 arm64; do
     timed "package: relay linux $arch" "make package-relay LINUX_ARCH=$arch DIST='$out'"
   done
 fi
 timed "package: macos" "make package SOURCE_DIR= SIGN_IDENTITY='$identity' DIST='$out'"
 installer_ps1="$(dirname "$installer")/install.ps1"
-if [[ -f $installer_ps1 ]]; then
+if [[ -z ${MACOS_ONLY:-} && -f $installer_ps1 ]]; then
   timed "package: windows amd64" "make package-windows SOURCE_DIR= INSTALL_PS1='$installer_ps1' DIST='$out'"
 fi
 
@@ -91,6 +93,17 @@ if [[ -n $previous ]]; then
   rm -rf "$prev"
 fi
 timed "test: install (macos artifact)" "INSTALL_SH='$installer' '$scripts/test-install.sh' '$zip'"
+if [[ -n ${MACOS_ONLY:-} ]]; then
+  "$scripts/timed.sh" --summary "$TIMINGS"
+  if [[ -n ${DRY_RUN:-} ]]; then
+    echo "publish: dry run: $zip built and tested; nothing pushed or uploaded"
+    exit 0
+  fi
+  gh release create "$tag" "$zip" -R "$repo" --draft --title "$tag" --notes "The macOS app, for the Release workflow to publish"
+  git push origin "$tag"
+  echo "publish: $tag's macOS app is on its draft release; the Release workflow builds the rest and publishes it"
+  exit 0
+fi
 cp "$installer" "$out/install.sh"
 if [[ -f $installer_ps1 ]]; then cp "$installer_ps1" "$out/install.ps1"; fi
 (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)
