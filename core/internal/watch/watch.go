@@ -18,17 +18,10 @@ type file struct {
 }
 
 func Print(ctx context.Context, w io.Writer, paths []string, every time.Duration) error {
-	events := streams.NewEmitter(w)
+	events, was := streams.NewEmitter(w), snapshot(paths)
 	if err := events.Emit("watching", nil); err != nil {
 		return err
 	}
-	return Poll(ctx, paths, every, func(changed []string) error {
-		return events.Emit("files.changed", map[string][]string{"paths": changed})
-	})
-}
-
-func Poll(ctx context.Context, paths []string, every time.Duration, changed func(paths []string) error) error {
-	was := snapshot(paths)
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -50,7 +43,7 @@ func Poll(ctx context.Context, paths []string, every time.Duration, changed func
 			}
 		}
 		if len(differ) > 0 {
-			if err := changed(differ); err != nil {
+			if err := events.Emit("files.changed", map[string][]string{"paths": differ}); err != nil {
 				return err
 			}
 		}
