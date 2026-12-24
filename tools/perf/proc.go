@@ -7,36 +7,45 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
+	"unsafe"
 )
-
-const clockTicksPerSecond = 100
 
 type usage struct {
 	cpuSeconds   float64
 	writtenBytes int64
 	rssBytes     int64
+	shown        shown
 }
 
 func readUsage(pid int) (usage, error) {
-	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	cpu, err := cpuSeconds(pid)
 	if err != nil {
 		return usage{}, err
 	}
-	fields := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+2:]))
-	user, _ := strconv.ParseFloat(fields[11], 64)
-	system, _ := strconv.ParseFloat(fields[12], 64)
-	written, err := procField(fmt.Sprintf("/proc/%d/io", pid), "wchar:")
+	written, err := procField(pid, "io", "wchar:")
 	if err != nil {
 		return usage{}, err
 	}
-	rss, err := procField(fmt.Sprintf("/proc/%d/status", pid), "VmRSS:")
+	rss, err := procField(pid, "status", "VmRSS:")
 	if err != nil {
 		return usage{}, err
 	}
-	return usage{cpuSeconds: (user + system) / clockTicksPerSecond, writtenBytes: written, rssBytes: rss * 1024}, nil
+	return usage{cpuSeconds: cpu, writtenBytes: written, rssBytes: rss * 1024}, nil
 }
 
-func procField(path, key string) (int64, error) {
+func cpuSeconds(pid int) (float64, error) {
+	const wholeProcess = 2
+	clock := ^pid<<3 | wholeProcess
+	var used syscall.Timespec
+	if _, _, errno := syscall.Syscall(syscall.SYS_CLOCK_GETTIME, uintptr(clock), uintptr(unsafe.Pointer(&used)), 0); errno != 0 {
+		return 0, fmt.Errorf("the CPU clock of process %d: %w", pid, errno)
+	}
+	return float64(used.Nano()) / 1e9, nil
+}
+
+func procField(pid int, file, key string) (int64, error) {
+	path := fmt.Sprintf("/proc/%d/%s", pid, file)
 	contents, err := os.ReadFile(path)
 	if err != nil {
 		return 0, err
