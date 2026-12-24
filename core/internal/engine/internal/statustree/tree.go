@@ -37,7 +37,7 @@ type answer struct {
 func ask(n Node) answer {
 	a := answer{Verdict: n.Verdict(), Activity: Activity{Idling: true}}
 	if t, ok := n.(Tended); ok {
-		a.Problems = slices.Concat(a.Problems, t.ElementProblems())
+		a.Problems = slices.Concat(a.Problems, t.TendingProblems())
 	}
 	if r, runs := n.(RunNode); runs {
 		a.Activity = r.Activity()
@@ -47,7 +47,7 @@ func ask(n Node) answer {
 
 type Tended interface {
 	Elements() []string
-	ElementProblems() []problem.Problem
+	TendingProblems() []problem.Problem
 }
 
 type UserDefined interface {

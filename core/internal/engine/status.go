@@ -41,9 +41,6 @@ func (g *graph) tops() (whole, own *topNode) {
 	for _, n := range installed[*automation](g) {
 		own.below = append(own.below, n)
 	}
-	for _, n := range allKept[*appStream](g) {
-		own.below = append(own.below, n)
-	}
 	for _, e := range g.closedApps() {
 		own.below = append(own.below, e)
 	}

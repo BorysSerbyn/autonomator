@@ -225,8 +225,8 @@ func (n *automation) belowOf(def *automationDefinition) []statustree.Node {
 	if def == nil || def.On == nil || !n.g.app.hearsBuiltIn(def.On.Stream) {
 		return out
 	}
-	if s, runs := known(n.g, &appStream{name: def.On.Stream}); runs {
-		out = append(out, s)
+	if of, _ := n.g.streamCalled(def.On.Stream); of != nil {
+		out = append(out, of)
 	}
 	return out
 }
@@ -521,7 +521,7 @@ func (rd *readiness) Check(ctx context.Context, a *App) {
 func (rd readiness) entry(now time.Time) runstatus.Entry {
 	n := rd.node
 	e := runstatus.Entry{Name: n.name, Shown: runstatus.Shown{Section: n.section()}, Enabled: n.enabled(), Ran: n.runs()}
-	facts := append(n.factProblems(), n.ElementProblems()...)
+	facts := append(n.factProblems(), n.TendingProblems()...)
 	for i := range facts {
 		facts[i].On = n
 	}

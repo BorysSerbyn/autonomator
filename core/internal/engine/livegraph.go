@@ -8,12 +8,11 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type graph struct {
 	app        *App
-	ownRuns    []streams.Run
+	judged     judgements
 	saving     sync.Mutex
 	mu         sync.Mutex
 	kept       map[string]statustree.Node
@@ -24,6 +23,12 @@ type graph struct {
 	refused    map[string]error
 	unreadable map[string][]string
 	loop       *loop
+}
+
+type judgements interface {
+	changes() <-chan struct{}
+	statusLines(ctx context.Context, cursor string, w io.Writer) error
+	appEventLines(ctx context.Context, cursor string, w io.Writer) error
 }
 
 type loop struct {

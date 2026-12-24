@@ -35,13 +35,11 @@ func (remotesSection) take(g *graph, c *configRead) (did []statustree.Node) {
 
 func (n *remoteNode) following() string { return "follow " + n.name }
 
-func (n *remoteNode) follow() streams.Run {
+func (n *remoteNode) follow() (lines streams.Lines, key string, needed bool) {
 	def, otherApps := n.def(), n.g.app.Settings().Bool(OtherAppsSetting)
-	r := ownStream(n.following(), func(ctx context.Context, _ string, w io.Writer) error {
+	return func(ctx context.Context, _ string, w io.Writer) error {
 		return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
-	})
-	r.Key = strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00")
-	return r
+	}, strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00"), true
 }
 
 func (n *remoteNode) hear(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {

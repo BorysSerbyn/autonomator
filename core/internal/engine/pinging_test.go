@@ -204,7 +204,15 @@ func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
 	if notices := reporters.Told(s, nil); len(notices) != 0 {
 		t.Fatalf("I'm told of it: %+v", notices)
 	}
+	if why := problemSaying(s.Reaching(), says); why.Node != "ping addresses" {
+		t.Fatalf("it's a problem of %s", why.Node)
+	}
 	if rows := viewOf(t, a, ok(a.InstalledAutomation("backup-check"))(t)).Dependencies; len(rows) != 0 {
 		t.Fatalf("it's listed as something to install or set up: %+v", rows)
+	}
+	setEnabled(t, a, "backup-check", false)
+	p.sync(context.Background(), a, daemonPass(t, a))
+	if got := judgedStatus(t, a, time.Now()).Reaching(); len(got) != 0 {
+		t.Fatalf("once nothing listens for pings: %+v", got)
 	}
 }

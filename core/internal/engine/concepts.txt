@@ -33,7 +33,7 @@ the app's node: appnode.go
 status tree: status.go
 streams: stream.go
 streams' readings: streamread.go
-a stream's state and log: streamnode.go
+a stream's state and log: heldstream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
 program dependencies: programdependencies.go

@@ -123,12 +123,12 @@ func checkPermissions(context.Context, *App, dispatch.Due) ([]Mutation, error) {
 
 const followingRequests = "follow permission requests"
 
-func (g *graph) followRequests(changes func() <-chan struct{}) streams.Lines {
+func (g *graph) followRequests(j judgements) streams.Lines {
 	return func(ctx context.Context, _ string, w io.Writer) error {
 		events := streams.NewEmitter(w)
 		var emitted time.Time
 		for {
-			changed := changes()
+			changed := j.changes()
 			now := time.Now()
 			asked, following := g.followed(now)
 			if following && (asked.After(emitted) || now.Sub(emitted) >= followPoll) {

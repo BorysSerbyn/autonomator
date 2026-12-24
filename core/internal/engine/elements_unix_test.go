@@ -5,6 +5,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -26,7 +28,7 @@ func TestTheThingsWithNothingInstalled(t *testing.T) {
 		keys = append(keys, n.Key)
 	}
 	want := []string{"MCP endpoint", "backend", "config", "data folder", "installed app", "login shell", "permission:notifications", "permissions", "ping addresses",
-		"reporter:log status changes", "reporter:notify of status changes", "stream:the clock", "tool:notify_me"}
+		"reporter:log status changes", "reporter:notify of status changes", "stream:app-events", "stream:the clock", "stream:watch the status", "tool:notify_me"}
 	if slices.Sort(keys); !slices.Equal(keys, want) {
 		t.Fatalf("the nodes: %q", keys)
 	}
@@ -47,6 +49,24 @@ func TestNoTwoHooksHaveOneName(t *testing.T) {
 			t.Errorf("two hooks are called %q", h.Name)
 		}
 		seen[h.Name] = true
+	}
+}
+
+func TestAStreamOfMineHidesTheAppsUntilItGoes(t *testing.T) {
+	a := testApp(t)
+	shown := func() bool {
+		g := loaded(a)
+		return published(&judgedOn(t, a, g, time.Now()).Status, "stream:app-events").Key != ""
+	}
+	addStream(t, a, "app-events", "executable: ./watch\nmode: live\n", "true\n")
+	if shown() {
+		t.Fatal("the app's events are still given beside my stream of that name")
+	}
+	if err := os.RemoveAll(filepath.Join(a.Layout.Streams(), "app-events")); err != nil {
+		t.Fatal(err)
+	}
+	if !shown() {
+		t.Fatal("the app's events don't come back once my stream is gone")
 	}
 }
 

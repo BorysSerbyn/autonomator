@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 )
 
@@ -178,10 +177,6 @@ func updateNotice(p update.Progress) Notification {
 }
 
 const watchingTheUpdate = "watch the update"
-
-func watchingUpdate(l Layout) streams.Run {
-	return ownStream(watchingTheUpdate, watching(l.UpdateProgress()))
-}
 
 func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
 	a := g.app
