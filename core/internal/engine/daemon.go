@@ -145,6 +145,7 @@ func (d *daemon) changed(ctx context.Context) error {
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
+	defer d.pl.wake.poke()
 	return d.pl.runNowAndWait(ctx, d.live.readingHooks()...)
 }
 

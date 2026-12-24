@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"time"
 
@@ -28,12 +29,12 @@ type ranOwn struct {
 }
 
 func (c *ranOwn) apply(*graph) (effect, error) {
-	var did effect
-	if c.hook.failed() || c.run.Outcome == runstatus.OutcomeFailed {
-		did = changed()
-	}
+	was := c.hook.failure()
 	_, err := c.hook.file(history.Entry{Run: c.run})
-	return did, err
+	if reflect.DeepEqual(was, c.hook.failure()) {
+		return effect{}, err
+	}
+	return changed(), err
 }
 
 type ownRun struct {
