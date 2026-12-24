@@ -69,13 +69,18 @@
             "window",
             "server",
             "wrench",
-            "circle"
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), or a legend's\ngroup (\"Automation\", \"External\")."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), or a mark of a loop (\"Sensor\")."
         },
         "x": {
           "type": "number",
@@ -178,6 +183,62 @@
         "wokenBy"
       ]
     },
+    "RunStatusEnd": {
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "X and Y are the centre of a small empty circle, Size wide, at the end of\nthe line."
+        },
+        "y": {
+          "type": "number"
+        },
+        "size": {
+          "type": "number"
+        },
+        "words": {
+          "$ref": "#/$defs/RunStatusWords",
+          "description": "Words say why it ends there, in bold."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "size",
+        "words"
+      ]
+    },
+    "RunStatusFrame": {
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "X and Y are its top left corner."
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "radius": {
+          "type": "number",
+          "description": "Radius is its corners'."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height",
+        "radius"
+      ]
+    },
     "RunStatusGraph": {
       "properties": {
         "width": {
@@ -196,7 +257,11 @@
             "$ref": "#/$defs/RunStatusLegendGroup"
           },
           "type": "array",
-          "description": "Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. Of a remote's tree, only the\nremote and its automations are in one."
+          "description": "Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. Of a remote's tree, only the\nremote and its automations are in one. With detail loops, only the groups\nof things that would be drawn."
+        },
+        "loops": {
+          "$ref": "#/$defs/RunStatusLoops",
+          "description": "Loops is the rest of the drawing, with detail loops: what tends the\nnodes and closes their loops, drawn around them."
         }
       },
       "additionalProperties": false,
@@ -206,6 +271,69 @@
         "height",
         "iconSize",
         "legend"
+      ]
+    },
+    "RunStatusGraphKind": {
+      "properties": {
+        "icon": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "gear",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "wrench",
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow"
+          ],
+          "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), or a mark of a loop (\"Sensor\")."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "icon",
+        "title"
+      ]
+    },
+    "RunStatusIcon": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "clock",
+            "wave",
+            "arrow"
+          ],
+          "description": "Name names its symbol, as a node's icon does: the clock, a stream (wave)\nor a change to a thing (arrow)."
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "x",
+        "y"
       ]
     },
     "RunStatusLegendGroup": {
@@ -224,13 +352,18 @@
             "window",
             "server",
             "wrench",
-            "circle"
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow"
           ],
           "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), or a legend's\ngroup (\"Automation\", \"External\")."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), or a mark of a loop (\"Sensor\")."
         },
         "word": {
           "type": "string",
@@ -238,7 +371,7 @@
         },
         "shown": {
           "type": "boolean",
-          "description": "Shown is false while the group is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."
+          "description": "Shown is false while the group is hidden: its nodes aren't drawn, and\non the graph what they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."
         }
       },
       "additionalProperties": false,
@@ -248,6 +381,195 @@
         "title",
         "word",
         "shown"
+      ]
+    },
+    "RunStatusLine": {
+      "properties": {
+        "points": {
+          "items": {
+            "$ref": "#/$defs/RunStatusPoint"
+          },
+          "type": "array",
+          "description": "Points are its route."
+        },
+        "arrow": {
+          "type": "boolean",
+          "description": "Arrow is true when it ends in a head: it wakes what it points at, tells\nme, or crosses the outside's line. Without one it only says that the\nelement belongs to the thing."
+        },
+        "dotted": {
+          "type": "boolean",
+          "description": "Dotted is true for the line that isn't there: from an open end down to\nthe outside it never reaches. It's drawn thin."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "points"
+      ]
+    },
+    "RunStatusLoop": {
+      "properties": {
+        "things": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Things are the keys of the nodes in it: one, or those that are tended\nalike, inside Frame."
+        },
+        "nameWidth": {
+          "type": "number",
+          "description": "NameWidth is the room for each one's name, on one line right under its\nicon: shorten a longer one."
+        },
+        "frame": {
+          "$ref": "#/$defs/RunStatusFrame"
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Open is true for a loop that doesn't close: something senses its things,\nand neither an actuator nor a verdict of theirs answers. It's drawn\nheavy: its lines, its nodes' circles and its elements'."
+        },
+        "elements": {
+          "items": {
+            "$ref": "#/$defs/RunStatusMark"
+          },
+          "type": "array",
+          "description": "Elements are what tends each of its things."
+        },
+        "you": {
+          "$ref": "#/$defs/RunStatusMark",
+          "description": "You is me, who closes it: its things judge themselves, and the status\ntells me what's wrong."
+        },
+        "end": {
+          "$ref": "#/$defs/RunStatusEnd",
+          "description": "End is where an open loop ends, in mid-air."
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/RunStatusLine"
+          },
+          "type": "array",
+          "description": "Lines are its own, drawn under its marks and nodes."
+        },
+        "arrows": {
+          "items": {
+            "$ref": "#/$defs/RunStatusEdge"
+          },
+          "type": "array",
+          "description": "Arrows go from it to other loops, each with a head at its end: a change\nto a thing here wakes an element there, or a sensor here writes what it\nfinds onto the things there. To is the first of that loop's Things."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "things",
+        "nameWidth"
+      ]
+    },
+    "RunStatusLoops": {
+      "properties": {
+        "elementSize": {
+          "type": "number",
+          "description": "ElementSize is the width and height of the circle an element's icon is\nin, centred on its X and Y; You's icon is that size too, without the\ncircle. A node's circle is the graph's IconSize, its icon inside it."
+        },
+        "textSize": {
+          "type": "number",
+          "description": "TextSize is the font size the words are laid out for, and LineHeight how\nfar each line's middle is below the one before."
+        },
+        "lineHeight": {
+          "type": "number"
+        },
+        "outside": {
+          "items": {
+            "$ref": "#/$defs/RunStatusOutside"
+          },
+          "type": "array",
+          "description": "Outside are the lines that stand for the world outside the app, one under\neach row of loops."
+        },
+        "each": {
+          "items": {
+            "$ref": "#/$defs/RunStatusLoop"
+          },
+          "type": "array",
+          "description": "Each is every loop drawn, row by row from the left."
+        },
+        "key": {
+          "items": {
+            "$ref": "#/$defs/RunStatusGraphKind"
+          },
+          "type": "array",
+          "description": "Key names the marks, to show beside the legend."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "elementSize",
+        "textSize",
+        "lineHeight",
+        "outside",
+        "each",
+        "key"
+      ]
+    },
+    "RunStatusMark": {
+      "properties": {
+        "icon": {
+          "type": "string",
+          "enum": [
+            "home",
+            "clock",
+            "bolt",
+            "wave",
+            "gear",
+            "key",
+            "plug",
+            "lock",
+            "window",
+            "server",
+            "wrench",
+            "circle",
+            "eye",
+            "sliders",
+            "hand",
+            "person",
+            "arrow"
+          ],
+          "description": "Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."
+        },
+        "title": {
+          "type": "string",
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), or a mark of a loop (\"Sensor\")."
+        },
+        "x": {
+          "type": "number",
+          "description": "X and Y are its centre."
+        },
+        "y": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string",
+          "description": "Label and Summary identify it where it's pointed at: its kind and what it\ndoes (\"Sensor · check it\"), and what wakes it (\"Woken every 1 min\")."
+        },
+        "summary": {
+          "type": "string"
+        },
+        "name": {
+          "$ref": "#/$defs/RunStatusWords",
+          "description": "Name is what it does, and Wake what wakes it, said beside it. Wake is\nabsent when an arrow says it, or a change to its own thing does."
+        },
+        "wake": {
+          "$ref": "#/$defs/RunStatusWords"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "icon",
+        "title",
+        "x",
+        "y",
+        "label",
+        "summary"
       ]
     },
     "RunStatusNode": {
@@ -313,7 +635,7 @@
         },
         "drawn": {
           "$ref": "#/$defs/RunStatusDrawn",
-          "description": "Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden, and for what else than automations is below a remote."
+          "description": "Drawn is where and how it's drawn, with detail graph or loops; absent\nwhile its group is hidden, for what else than automations is below a\nremote, and with loops for a thing no loop is about."
         }
       },
       "additionalProperties": false,
@@ -347,6 +669,35 @@
       "required": [
         "health",
         "idling"
+      ]
+    },
+    "RunStatusOutside": {
+      "properties": {
+        "x": {
+          "type": "number",
+          "description": "X and Y are the line's left end; it runs Width to the right. Below it is\nthe outside, Depth deep."
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "depth": {
+          "type": "number"
+        },
+        "words": {
+          "$ref": "#/$defs/RunStatusWords"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "width",
+        "depth",
+        "words"
       ]
     },
     "RunStatusPoint": {
@@ -528,6 +879,34 @@
       "additionalProperties": false,
       "type": "object"
     },
+    "RunStatusWords": {
+      "properties": {
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Lines are what to write, already broken into lines, the first centred on\nX with its middle at Y, the rest a line height below each other."
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "icon": {
+          "$ref": "#/$defs/RunStatusIcon",
+          "description": "Icon goes with them, small, centred on its own X and Y."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "lines",
+        "x",
+        "y"
+      ]
+    },
     "Said": {
       "properties": {
         "parts": {
@@ -560,11 +939,11 @@
         "$ref": "#/$defs/RunStatusNode"
       },
       "type": "array",
-      "description": "Nodes are the tree: the one asked about first (core, the app, unless\na head is named), then with tree, all or graph every node below it, each\nonce. Each has its status and a summary; with all or graph also its own\nproblems and those below it that reach it."
+      "description": "Nodes are the tree: the one asked about first (core, the app, unless\na head is named), then with any other detail than minimum every node below it,\neach once. Each has its status and a summary; with all, graph or loops also its own\nproblems and those below it that reach it."
     },
     "graph": {
       "$ref": "#/$defs/RunStatusGraph",
-      "description": "Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."
+      "description": "Graph is how to draw Nodes, with detail graph or loops: each node's Drawn\nis its place in it."
     }
   },
   "additionalProperties": false,

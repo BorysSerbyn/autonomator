@@ -327,10 +327,11 @@ func draw(s *runstatus.Status, h Hiding) {
 		return
 	}
 	groups := groupsBelowHead(s.Nodes)
-	hidden := h.hidden(s.Nodes, groups)
+	hiding := h.of(runstatus.DetailGraph)
+	hidden := hiding.hidden(s.Nodes, groups)
 	below := drawnBelow(s.Nodes, hidden)
 	d := laidOut(s.Nodes, below)
-	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: h.legend(groups)}
+	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: hiding.legend(groups)}
 	for i, n := range s.Nodes {
 		if !hidden[n.Key] {
 			s.Nodes[i].Drawn = drawnNode(n, d, below[n.Key])

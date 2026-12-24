@@ -234,15 +234,15 @@ commands:
       additionalProperties: false
       properties:
         detail:
-          description: 'how much to show: minimum, tree, all or graph (default tree)'
+          description: 'how much to show: minimum, tree, all, graph or loops (default tree)'
           type: string
         hide:
-          description: with --detail graph, a group not to draw, by its word in the legend (repeatable)
+          description: with --detail graph or loops, a group not to draw, by its word in the legend (repeatable)
           items:
             type: string
           type: array
         show:
-          description: with --detail graph, a group hidden by default to draw, by its word in the legend (repeatable)
+          description: with --detail graph or loops, a group hidden by default to draw, by its word in the legend (repeatable)
           items:
             type: string
           type: array
