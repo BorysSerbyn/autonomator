@@ -76,20 +76,16 @@ func (c *appsReleased) apply(g *graph) (effect, error) {
 	return did, nil
 }
 
-type appClaims []appClaim
-
-func (e *ExternalApp) claimsNow() appClaims {
+func (e *ExternalApp) claimsNow() []appClaim {
 	if cs := e.claims.Load(); cs != nil {
 		return slices.Clone(*cs)
 	}
 	return nil
 }
 
-func (e *ExternalApp) holders() []string { return e.claimsNow().holders() }
-
-func (cs appClaims) holders() []string {
+func (e *ExternalApp) holders() []string {
 	var out []string
-	for _, c := range cs {
+	for _, c := range e.claimsNow() {
 		if c.Holds && !slices.Contains(out, c.By) {
 			out = append(out, c.By)
 		}
@@ -100,10 +96,8 @@ func (cs appClaims) holders() []string {
 
 func (e *ExternalApp) claimed() bool { return len(e.claimsNow()) > 0 }
 
-func (e *ExternalApp) used() bool { return e.claimsNow().used() }
-
-func (cs appClaims) used() bool {
-	return slices.ContainsFunc(cs, func(c appClaim) bool { return !c.Holds })
+func (e *ExternalApp) used() bool {
+	return slices.ContainsFunc(e.claimsNow(), func(c appClaim) bool { return !c.Holds })
 }
 
 func heldText(name string, by []string) string {

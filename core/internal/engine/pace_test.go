@@ -16,22 +16,21 @@ import (
 func TestAnActuatorRunsAtItsPace(t *testing.T) {
 	broke := errors.New("it broke")
 	type step struct {
-		asked string
-		after time.Duration
-		fails error
-		runs  int
+		request string
+		after   time.Duration
+		fails   error
+		runs    int
 	}
 	for name, c := range map[string]struct {
 		pace  pace
 		steps []step
 	}{
-		"what it keeps is tried again after a wait, or once it's asked something else": {pace{retryAfter: 5 * time.Minute}, []step{
-			{"open", 0, broke, 1}, {"open", time.Minute, broke, 1}, {"shut", time.Minute, broke, 2}, {"shut", 4 * time.Minute, broke, 2},
-			{"shut", time.Minute, nil, 3}, {"shut", 5 * time.Minute, nil, 5}}},
-		"what says nothing of what it's asked takes each wake as new": {pace{retryAfter: time.Minute}, []step{
-			{"", 0, broke, 1}, {"", time.Second, broke, 2}, {"", time.Minute, nil, 4}}},
-		"a request is acted on once": {pace{retryAfter: time.Minute, once: true}, []step{
-			{"first", 0, broke, 1}, {"first", time.Second, nil, 1}, {"first", time.Minute, nil, 2}, {"first", time.Hour, nil, 2}, {"second", 0, nil, 3}, {"second", time.Hour, nil, 3}}},
+		"a failure is tried again after its wait, or at the next wake": {pace{retryAfter: 5 * time.Minute}, []step{
+			{"", 0, broke, 1}, {"", time.Minute, broke, 2}, {"", 4 * time.Minute, broke, 3}, {"", 6 * time.Minute, nil, 5}, {"", time.Hour, nil, 6}}},
+		"with no wait of its own, a failure is over until the next wake": {pace{}, []step{
+			{"", 0, broke, 1}, {"", time.Hour, nil, 2}}},
+		"a request is acted on once, whether it worked or not": {pace{}, []step{
+			{"first", 0, broke, 1}, {"first", time.Second, nil, 1}, {"second", 0, nil, 2}, {"second", time.Hour, nil, 2}}},
 		"it runs no oftener than it says": {pace{atMostEvery: time.Second}, []step{
 			{"", 0, nil, 1}, {"", 100 * time.Millisecond, nil, 1}, {"", 100 * time.Millisecond, nil, 1}, {"", time.Second, nil, 2}, {"", time.Minute, nil, 4}}},
 	} {
@@ -41,7 +40,7 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 				var now atomic.Pointer[step]
 				var runs atomic.Int32
 				h := a.graph.actuator(a.graph.mcpEndpoint(), "try", anyChange, said.Text{}, c.pace, func(*App) task {
-					return task{asked: now.Load().asked, do: func(context.Context) error { runs.Add(1); return now.Load().fails }}
+					return task{request: now.Load().request, do: func(context.Context) error { runs.Add(1); return now.Load().fails }}
 				})
 				ctx, cancel := context.WithCancel(context.Background())
 				d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error { return a.graph.runOwn(ctx, h, due) }}
@@ -52,7 +51,7 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 					d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
 					synctest.Wait()
 					if runs := int(runs.Load()); runs != s.runs {
-						t.Errorf("step %d, asked %q: %d runs, not %d", i, s.asked, runs, s.runs)
+						t.Errorf("step %d: %d runs, not %d", i, runs, s.runs)
 					}
 				}
 				cancel()

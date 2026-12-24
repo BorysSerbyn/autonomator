@@ -29,14 +29,13 @@ type Hook struct {
 }
 
 type task struct {
-	asked string
-	do    func(ctx context.Context) error
+	request string
+	do      func(ctx context.Context) error
 }
 
 type pace struct {
 	atMostEvery time.Duration
 	retryAfter  time.Duration
-	once        bool
 }
 
 const rateWindow = time.Hour

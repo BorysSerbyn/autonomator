@@ -26,7 +26,7 @@ func (g *graph) runOwn(ctx context.Context, h *Hook, d dispatch.Due) error {
 	acted := t.do != nil && h.flow.Out.Outside == Direct
 	if acted || r.submitted || err != nil || h.failed() {
 		run := taskOutcome(started, time.Now(), err)
-		run.Occurrence = t.asked
+		run.Occurrence = t.request
 		if err := g.loop.apply(&ranOwn{hook: h, run: run}); err != nil {
 			logf("%s: its run can't be recorded: %v", h.Name, err)
 		}
@@ -45,16 +45,12 @@ func (h *Hook) paced(d dispatch.Due, now time.Time, submit func(Changes) error) 
 	if last == nil {
 		return h.task(), 0
 	}
-	since := now.Sub(*last.FinishedAt)
-	if since < h.pace.atMostEvery && !byHand(d) {
-		return task{}, h.pace.atMostEvery - since
+	if left := h.pace.atMostEvery - now.Sub(*last.FinishedAt); left > 0 && !byHand(d) {
+		return task{}, left
 	}
 	t = h.task()
-	switch askedAgain := t.asked != "" && t.asked == last.Occurrence; {
-	case askedAgain && last.Outcome == runstatus.OutcomeFailed && !byHand(d):
-		return t, h.pace.retryAfter - since
-	case askedAgain && last.Outcome == runstatus.OutcomeSuccess && h.pace.once:
-		return task{}, 0
+	if t.request != "" && t.request == last.Occurrence {
+		t.do = nil
 	}
 	return t, 0
 }

@@ -87,7 +87,7 @@ func (n *appUpdate) install(a *App) task {
 	if s == nil || s.Tag == "" {
 		return task{}
 	}
-	t := task{asked: s.Tag + " at " + s.At.Format(time.RFC3339Nano)}
+	t := task{request: s.Tag + " at " + s.At.Format(time.RFC3339Nano)}
 	if n.starting(time.Now()) == s {
 		t.do = func(context.Context) error {
 			logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)

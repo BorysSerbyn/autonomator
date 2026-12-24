@@ -95,12 +95,11 @@ const scriptTimeout = 30 * time.Second
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
 func (e *ExternalApp) keepInLine(a *App) task {
-	claims, is, closed := e.claimsNow(), e.running.Load(), e.closed.Load()
-	t := task{asked: fmt.Sprint(claims, is != nil && *is, closed != nil)}
-	if running, wants := e.wanted(a, claims, closed); wants && (is == nil || *is != running) {
-		t.do = func(ctx context.Context) error { return e.bring(ctx, running) }
+	running, wants := e.wanted(a)
+	if is := e.running.Load(); !wants || is != nil && *is == running {
+		return task{}
 	}
-	return t
+	return task{do: func(ctx context.Context) error { return e.bring(ctx, running) }}
 }
 
 func (e *ExternalApp) bring(ctx context.Context, running bool) error {
@@ -129,11 +128,12 @@ func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 	return fmt.Errorf("it's still running: its running script still said so %s after its stop script", appWait)
 }
 
-func (e *ExternalApp) wanted(a *App, claims appClaims, closed *closedApp) (running, wants bool) {
+func (e *ExternalApp) wanted(a *App) (running, wants bool) {
+	closed := e.closed.Load()
 	switch {
-	case len(claims.holders()) > 0:
+	case len(e.holders()) > 0:
 		return false, true
-	case claims.used():
+	case e.used():
 		return true, true
 	case blocking(e) != nil:
 		return false, false
@@ -221,7 +221,7 @@ type ExternalApp struct {
 	definition atomic.Pointer[appDefinition]
 	closed     atomic.Pointer[closedApp]
 	running    atomic.Pointer[bool]
-	claims     atomic.Pointer[appClaims]
+	claims     atomic.Pointer[[]appClaim]
 	checker    *Hook
 	keeper     *Hook
 	checks     apps.RunningChecks

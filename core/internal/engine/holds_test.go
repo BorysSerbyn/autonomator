@@ -405,7 +405,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if _, err := a.SetEnabled(Streams, w.Name(), true); err != nil {
 		t.Fatal(err)
 	}
-	app.claims.Store(&appClaims{{ID: "1", By: "backup", Holds: true}})
+	app.claims.Store(&[]appClaim{{ID: "1", By: "backup", Holds: true}})
 	if got := judged(); got != nil {
 		t.Fatalf("held closed, the stream's failure is the hold's: %q", got)
 	}

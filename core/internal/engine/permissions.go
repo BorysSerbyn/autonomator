@@ -197,7 +197,7 @@ func (p *Permission) ask(*App) task {
 	if r == nil {
 		return task{}
 	}
-	return task{asked: r.at.Format(time.RFC3339Nano), do: func(context.Context) error {
+	return task{request: r.at.Format(time.RFC3339Nano), do: func(context.Context) error {
 		if ok, _ := canRequestPermission(p.id); ok {
 			logf("permissions: asking the OS for %s", p.id)
 			askTheOSFor(p.id)

@@ -41,7 +41,7 @@ func (tending) tend(g *graph, n statustree.Node) {
 		g.sensor(n, "read the update", onStream(watchingTheUpdate), readUpdate)
 		n.reader = g.sensor(n, "read the update again", every(updateReadEvery), readUpdate)
 		g.controller(n, "decide when to update", changeTo(n), decideUpdate)
-		g.actuator(n, "install updates", changeTo(n), said.Text{}, pace{retryAfter: updateWaitsEvery, once: true}, n.install)
+		g.actuator(n, "install updates", changeTo(n), said.Text{}, pace{}, n.install)
 	case *backendNode:
 		n.checker = g.sensor(n, "check the backend", every(time.Minute), readBackend)
 		g.sensor(n, "check the backend as the settings change", changeTo(g.config()), readBackend)
@@ -65,7 +65,7 @@ func (tending) tend(g *graph, n statustree.Node) {
 		n.checker = g.sensor(n, "check permissions", every(time.Minute), checkPermissions)
 		g.sensor(n, "check a permission asked for", onStream(followingRequests), checkPermissions)
 	case *Permission:
-		g.actuator(n, "ask for the "+n.id+" permission", changeTo(n), said.Text{}, pace{once: true}, n.ask)
+		g.actuator(n, "ask for the "+n.id+" permission", changeTo(n), said.Text{}, pace{}, n.ask)
 	case *SignIn:
 		n.checker = g.sensor(n, "check the sign-in "+n.name, every(time.Minute), n.read)
 	case *Plugin:

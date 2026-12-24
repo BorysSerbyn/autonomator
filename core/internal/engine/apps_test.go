@@ -456,6 +456,9 @@ func TestARunNeedingAnAppThatWontStartStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
+	if err := a.graph.loop.applyThenRun(context.Background(), &appRead{Name: "bridge-app", Running: new(false)}); err != nil {
+		t.Fatal(err)
+	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {
 		t.Fatalf("a run went on without the app it needs: %v", err)
 	}
