@@ -54,9 +54,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	d.pl = newPipeline(ctx, a)
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
-			if err := d.judging.judge(); err != nil {
-				logf("run status: %v", err)
-			}
+			d.judging.judgeOnceRested()
 			d.pl.wake.poke()
 		}
 		return d.pl.heardChanges(ctx, changed)

@@ -128,8 +128,10 @@ func every(d time.Duration) wake {
 	return wake{Trigger{Stream: theClock, Event: "@every " + d.String()}, In{State: true}}
 }
 
-func changeTo(n statustree.Node) wake {
-	return wake{Trigger{Stream: stateChanges, Event: n.Key()}, In{State: true}}
+func changeTo(n statustree.Node) wake { return changeOf(n.Key()) }
+
+func changeOf(what string) wake {
+	return wake{Trigger{Stream: stateChanges, Event: what}, In{State: true}}
 }
 
 func (w wake) of(name string, f Flow) Trigger {

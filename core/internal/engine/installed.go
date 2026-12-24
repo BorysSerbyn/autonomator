@@ -36,7 +36,6 @@ type Installed struct {
 	trusted  atomic.Pointer[trust.Record]
 	template atomic.Pointer[installs.Record]
 	fileGone atomic.Pointer[time.Time]
-	unlike   atomic.Pointer[Installation]
 }
 
 type unloaded struct {

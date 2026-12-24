@@ -18,8 +18,8 @@ func (tending) tend(g *graph, n statustree.Node) {
 	if o, mine := n.(UserDefined); mine {
 		kind, name, _ := strings.Cut(o.Key(), ":")
 		called := kind + " " + name
-		o.versions().taker = g.controller(o, "take in the file of "+called, changeTo(o), whenBehind(o.versions(), takenIn{Names: []string{name}}))
-		g.controller(o, "match "+called+" to its template", changeTo(o), matchTemplate(o))
+		o.versions().taker = g.controller(o, "take in the file of "+called, changeOf(fileOf(o)), whenBehind(o.versions(), takenIn{Names: []string{name}}))
+		g.controller(o, "match "+called+" to its template", changeOf(definitionOf(o)), matchTemplate(o))
 		g.actuator(o, "keep the state file of "+called, changeTo(o), said.Text{}, keepStateFile(o))
 		g.actuator(o, "delete the secrets of "+called+" once it's long gone", every(time.Hour), said.Text{}, deleteSecretsOnceGone(o))
 		g.sensor(o, "forget "+called+" once it's long gone", every(time.Hour), forgetOnceGone(o))
@@ -32,7 +32,7 @@ func (tending) tend(g *graph, n statustree.Node) {
 	case *automation:
 		g.controller(n, "prune the history of automation "+n.name, every(time.Hour), n.prune)
 	case *configFile:
-		n.taker = g.controller(n, "take in the config file", changeTo(n), whenBehind(n.versions(), takenIn{Config: true}))
+		n.taker = g.controller(n, "take in the config file", changeOf(fileOf(n)), whenBehind(n.versions(), takenIn{Config: true}))
 	case *notifyTool:
 		g.controller(n, "prune the notifications", every(time.Hour), pruneNotices)
 	case *appUpdate:

@@ -103,7 +103,7 @@ type fileSeen struct {
 func (c *fileSeen) apply(g *graph) (effect, error) {
 	n := c.of(g)
 	n.versions().seen.Store(&c.version)
-	return bookkeeping(n), nil
+	return fileNoticed(n), nil
 }
 
 func noticeFiles(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
@@ -241,11 +241,11 @@ func (g *graph) takeIn(c takenIn) (effect, error) {
 	was := g.shapes()
 	did, errs := g.takeDefinitionsIn(c)
 	g.holdPresent()
-	did = append(did, movedBetween(was, g.shapes())...)
-	if len(did) == 0 {
+	linked := movedBetween(was, g.shapes())
+	if len(did)+len(linked) == 0 {
 		return effect{}, errs
 	}
-	return changed(did...), errs
+	return redefined(did...).and(changed(linked...)), errs
 }
 
 func (g *graph) takeDefinitionsIn(c takenIn) (did []statustree.Node, err error) {

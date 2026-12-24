@@ -88,7 +88,7 @@ func (n *automation) choose(change func(chosen map[string]string)) effect {
 	}
 	n.settings.Store(&now)
 	n.settle()
-	return changed(n)
+	return redefined(n)
 }
 
 func (n *automation) remembered() memory.List {
@@ -104,5 +104,5 @@ func (n *automation) remember(now memory.List) effect {
 	}
 	n.memories.Store(&now)
 	n.settle()
-	return changed(n)
+	return redefined(n)
 }

@@ -20,6 +20,8 @@ type judging struct {
 	ready   <-chan struct{}
 	begun   int
 	ended   int
+	at      time.Time
+	due     bool
 	latest  keptSnapshot
 	own     keptSnapshot
 	changed chan struct{}
@@ -60,6 +62,32 @@ func (j *judging) judge() error {
 	return j.judgeValid(time.Time{})
 }
 
+const restBetweenJudgements = 100 * time.Millisecond
+
+func (j *judging) judgeOnceRested() {
+	j.mu.Lock()
+	left := restBetweenJudgements - time.Since(j.at)
+	waits := j.due
+	j.due = waits || left > 0
+	j.mu.Unlock()
+	switch {
+	case waits:
+	case left > 0:
+		time.AfterFunc(left, j.judgeDue)
+	default:
+		j.judgeDue()
+	}
+}
+
+func (j *judging) judgeDue() {
+	j.mu.Lock()
+	j.due = false
+	j.mu.Unlock()
+	if err := j.judge(); err != nil {
+		logf("run status: %v", err)
+	}
+}
+
 func (j *judging) ticked(now time.Time) error {
 	j.turn.Lock()
 	defer j.turn.Unlock()
@@ -69,6 +97,7 @@ func (j *judging) ticked(now time.Time) error {
 func (j *judging) judgeValid(until time.Time) error {
 	j.mu.Lock()
 	j.begun++
+	j.at = time.Now()
 	j.mu.Unlock()
 	now := time.Now()
 	ss, err := j.live.snapshots(now, StatusQuery{}, StatusQuery{Own: true})

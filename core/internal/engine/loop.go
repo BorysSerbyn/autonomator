@@ -57,9 +57,9 @@ func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) e
 	for _, m := range ms {
 		var did effect
 		did, err = m.apply(l.g)
-		for _, n := range did.nodes {
-			if !slices.Contains(keys, n.Key()) {
-				keys = append(keys, n.Key())
+		for _, key := range did.moved() {
+			if !slices.Contains(keys, key) {
+				keys = append(keys, key)
 			}
 		}
 		judge = judge || did.shown

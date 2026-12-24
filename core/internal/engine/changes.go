@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -21,6 +22,7 @@ type Mutation interface {
 
 type effect struct {
 	nodes []statustree.Node
+	parts []string
 	shown bool
 }
 
@@ -28,8 +30,30 @@ func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, show
 
 func bookkeeping(nodes ...statustree.Node) effect { return effect{nodes: nodes} }
 
+func fileOf(n statustree.Node) string { return "the file of " + n.Key() }
+
+func definitionOf(n statustree.Node) string { return "the definition of " + n.Key() }
+
+func fileNoticed(n statustree.Node) effect { return effect{parts: []string{fileOf(n)}} }
+
+func redefined(nodes ...statustree.Node) effect {
+	did := changed(nodes...)
+	for _, n := range nodes {
+		did.parts = append(did.parts, definitionOf(n))
+	}
+	return did
+}
+
 func (e effect) and(o effect) effect {
-	return effect{nodes: append(e.nodes, o.nodes...), shown: e.shown || o.shown}
+	return effect{nodes: append(e.nodes, o.nodes...), parts: append(e.parts, o.parts...), shown: e.shown || o.shown}
+}
+
+func (e effect) moved() []string {
+	keys := slices.Clone(e.parts)
+	for _, n := range e.nodes {
+		keys = append(keys, n.Key())
+	}
+	return keys
 }
 
 type Directness int
