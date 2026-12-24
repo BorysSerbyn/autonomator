@@ -38,7 +38,7 @@ type element struct {
 
 type deed struct {
 	name, short string
-	unshown     bool
+	shows       func(moved bool) bool
 }
 
 func does(what string) deed { return deed{name: what, short: what} }
@@ -48,8 +48,8 @@ func (d deed) shortly(what string) deed {
 	return d
 }
 
-func (d deed) showingNothing() deed {
-	d.unshown = true
+func (d deed) shownWhen(shows func(moved bool) bool) deed {
+	d.shows = shows
 	return d
 }
 
@@ -77,6 +77,15 @@ func (es *elements) ownHooks() []*Hook {
 		hooks[i] = e.hook
 	}
 	return hooks
+}
+
+func (es *elements) ownHook(name string) *Hook {
+	for _, e := range es.own {
+		if e.hook.Name == name {
+			return e.hook
+		}
+	}
+	return nil
 }
 
 func (es *elements) takers() []*Hook {
@@ -150,11 +159,14 @@ func (change ownChange[T]) on(of T) (effect, error) {
 	return changed(of), err
 }
 
-type unshown struct{ Mutation }
+type shownWhen struct {
+	Mutation
+	shows func(moved bool) bool
+}
 
-func (c unshown) apply(g *graph) (effect, error) {
+func (c shownWhen) apply(g *graph) (effect, error) {
 	did, err := c.Mutation.apply(g)
-	did.shown = false
+	did.shown = c.shows(did.shown)
 	return did, err
 }
 
@@ -167,8 +179,8 @@ func (g *graph) submitting[T thing](of T, d deed, act changing[T]) Action {
 			return err
 		}
 		var m Mutation = &owned[T]{of, change}
-		if d.unshown {
-			m = unshown{m}
+		if d.shows != nil {
+			m = shownWhen{m, d.shows}
 		}
 		return errors.Join(err, submit(Changes{Mutations: []Mutation{m}}))
 	}
@@ -186,6 +198,22 @@ type takesWhatsItsOwn interface {
 	thing
 	untaken() (what string, there bool)
 	takers() []*Hook
+}
+
+func (g *graph) onceSettled(moved bool) bool { return moved && g.exists.Match() && !g.takingIn() }
+
+func (g *graph) takingIn() bool {
+	return slices.ContainsFunc(g.exists.All(), func(n statustree.Node) bool {
+		if again, ok := n.(interface{ toReadAgain() bool }); ok && again.toReadAgain() {
+			return false
+		}
+		taker, ok := n.(takesWhatsItsOwn)
+		if !ok {
+			return false
+		}
+		_, there := taker.untaken()
+		return there
+	})
 }
 
 type hasAFile interface {
@@ -207,6 +235,11 @@ func (f *ownFile) differsFrom(there string) bool {
 	return was == nil || was.again || was.version != there
 }
 
+func (f *ownFile) toReadAgain() bool {
+	was := f.taken.Load()
+	return was != nil && was.again
+}
+
 func (f *ownFile) written() (moved bool) {
 	if was := f.taken.Load(); was != nil {
 		f.taken.Store(&fileTaken{was.version, true})
@@ -219,13 +252,18 @@ func (f *ownFile) took(was *fileTaken, version string, again bool) (first bool) 
 }
 
 func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take changing[T]) {
-	hears := changeTo(from)
+	hears, waiting := changeTo(from), func() bool {
+		_, there := of.untaken()
+		return there
+	}
+	d = d.shownWhen(func(bool) bool { return !g.takingIn() })
 	h := newHook(d.name, hears, controlling, g.submitting(of, d, func(ctx context.Context, a *App, d dispatch.Due) (ownChange[T], error) {
-		if _, there := of.untaken(); !there {
+		if !waiting() {
 			return nil, nil
 		}
 		return take(ctx, a, d)
 	}))
+	h.needed = waiting
 	of.tendedBy(element{Element: d.drawn(runstatus.Controller, hears), hook: h, takes: true})
 }
 

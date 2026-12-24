@@ -20,9 +20,11 @@ func (g *graph) hook(name string) *Hook {
 }
 
 func (g *graph) ownHook(name string) *Hook {
-	for _, h := range g.ownHooks() {
-		if h.Name == name {
-			return h
+	for _, n := range g.exists.All() {
+		if n, ok := n.(ownsHooks); ok {
+			if h := n.ownHook(name); h != nil {
+				return h
+			}
 		}
 	}
 	return nil

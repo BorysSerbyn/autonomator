@@ -110,7 +110,7 @@ func (p *pipeline) firstWakes() []dispatch.Due {
 	var dues []dispatch.Due
 	for _, h := range p.a.graph.ownHooks() {
 		if t := h.Trigger(); t.Stream == stateChanges {
-			if p.woken[h] = true; !was[h] {
+			if p.woken[h] = true; !was[h] && h.hasToRun() {
 				ev := occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + h.Name, Type: t.Event, At: now, Stream: stateChanges}
 				dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, ev), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: true})
 			}
@@ -166,11 +166,13 @@ func (p *pipeline) ownHeard(ctx context.Context, stream string, evs []occurrence
 func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.Due {
 	var dues []dispatch.Due
 	for _, h := range p.a.graph.ownHooks() {
-		if h.Trigger().Stream != stream {
-			continue
+		var reaching []occurrence.Observed
+		for t, i := h.Trigger(), 0; t.Stream == stream && i < len(evs); i++ {
+			if evs[i].Reaches(h.Name) && t.hears(stream, evs[i].Type) {
+				reaching = append(reaching, evs[i])
+			}
 		}
-		reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool { return !ev.Reaches(h.Name) || !h.hears(stream, ev.Type) })
-		if len(reaching) > 0 {
+		if len(reaching) > 0 && h.hasToRun() {
 			dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, reaching...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: onlySaysItMoved(stream)})
 		}
 	}

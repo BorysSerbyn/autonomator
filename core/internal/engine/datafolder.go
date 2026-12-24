@@ -58,9 +58,10 @@ func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
 		if err != nil {
 			names, errs = keyedIn(s, maps.Keys(was.things)), append(errs, fmt.Errorf("%s: %w", s.Name(), err))
 		}
+		onDisk := s.onDisk(l)
 		for _, name := range names {
 			key := s.key(name)
-			there, err := s.onDisk(l, name)
+			there, err := onDisk(name)
 			if err != nil {
 				there, errs = was.things[key], append(errs, fmt.Errorf("%s: %w", s.Name(), err))
 			}

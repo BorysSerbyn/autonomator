@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -106,35 +107,52 @@ func programAt(name, path, source, from string) (Definition, error) {
 	return d, err
 }
 
-func OnDisk(dir, name string) (string, error) {
-	folder, err := programs.FolderOnDisk(filepath.Join(Programs(dir), name))
-	files := []string{PromptPath(dir, name)}
-	if isPrompt(dir, name) {
-		in, unread := programs.Files(Prompts(dir))
-		err = errors.Join(err, unread)
-		for _, f := range in {
-			if strings.HasPrefix(f, prompts.PartialPrefix) {
-				files = append(files, filepath.Join(Prompts(dir), f))
-			}
+func OnDisk(dir string) func(name string) (string, error) {
+	partials := sync.OnceValues(func() (string, error) {
+		files, err := partialFiles(dir)
+		there, unread := programs.OnDisk(files...)
+		return there, errors.Join(err, unread)
+	})
+	return func(name string) (string, error) {
+		folder, err := programs.FolderOnDisk(filepath.Join(Programs(dir), name))
+		prompt, unread := programs.OnDisk(PromptPath(dir, name))
+		if err = errors.Join(err, unread); prompt == "" {
+			return folder, err
+		}
+		with, unread := partials()
+		return prompt + with + folder, errors.Join(err, unread)
+	}
+}
+
+func partialFiles(dir string) (files []string, err error) {
+	in, err := programs.Files(Prompts(dir))
+	for _, f := range in {
+		if strings.HasPrefix(f, prompts.PartialPrefix) {
+			files = append(files, filepath.Join(Prompts(dir), f))
 		}
 	}
-	prompt, unread := programs.OnDisk(files...)
-	return prompt + folder, errors.Join(err, unread)
+	return files, err
 }
 
 func Partials(dir, source string) map[string]string {
 	kept := map[string]string{}
-	files, _ := programs.Files(Prompts(dir))
+	files := sync.OnceValue(func() []string {
+		in, _ := partialFiles(dir)
+		return in
+	})
 	var add func(source string)
 	add = func(source string) {
 		names, dynamic := prompts.PartialsIn(source)
-		for _, f := range files {
-			stem, prompt := strings.CutSuffix(f, prompts.Ext)
-			name, partial := strings.CutPrefix(stem, prompts.PartialPrefix)
-			if _, read := kept[name]; read || !prompt || !partial || !dynamic && !slices.Contains(names, name) {
+		if len(names) == 0 {
+			return
+		}
+		for _, path := range files() {
+			stem, prompt := strings.CutSuffix(filepath.Base(path), prompts.Ext)
+			name := strings.TrimPrefix(stem, prompts.PartialPrefix)
+			if _, read := kept[name]; read || !prompt || !dynamic && !slices.Contains(names, name) {
 				continue
 			}
-			raw, err := os.ReadFile(filepath.Join(Prompts(dir), f))
+			raw, err := os.ReadFile(path)
 			if err != nil {
 				continue
 			}

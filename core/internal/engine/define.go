@@ -113,7 +113,7 @@ func (g *graph) asItWas(s Store, name string, replacing bool) error {
 	}
 	path := s.file(g.app.Layout, name)
 	for _, other := range stores {
-		there, err := other.onDisk(g.app.Layout, name)
+		there, err := other.onDisk(g.app.Layout)(name)
 		if err != nil && other == s {
 			return err
 		}

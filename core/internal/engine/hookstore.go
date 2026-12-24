@@ -52,8 +52,8 @@ func (s *hookStore) file(l Layout, name string) string {
 	return automations.Path(l.Automations(), name)
 }
 
-func (s *hookStore) onDisk(l Layout, name string) (string, error) {
-	return automations.OnDisk(l.Automations(), name)
+func (s *hookStore) onDisk(l Layout) func(name string) (string, error) {
+	return automations.OnDisk(l.Automations())
 }
 
 func (s *hookStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
