@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -199,11 +198,13 @@ func (a *App) recordInterrupted() {
 			run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
 			logf("%s: %s", n.name, run.Reason)
 			run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
-			run.Occurrence = occurrence.Key(time.Time{})
-			if run.For != nil {
-				run.Occurrence = occurrence.Key(*run.For)
+			filed, err := a.runEntry(e.ID)
+			if err != nil {
+				logf("%s: what its run was for is lost: %v", e.ID, err)
+				filed = &e
 			}
-			fileRun(a, history.Entry{Run: run})
+			filed.Run = run
+			fileRun(a, *filed)
 		}
 	}
 }

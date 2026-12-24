@@ -54,6 +54,16 @@ func caughtUpBy(t *testing.T, a *App, name string) (told string) {
 	return ""
 }
 
+func TestARunOnAnEventTheDaemonDiedDuringCanBeCaughtUp(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
+	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, event("m1", "meeting.started", time.Now())), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
+	caughtUpBy(t, a, "notes")
+	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1"}) {
+		t.Fatalf("caught up with %+v", got)
+	}
+}
+
 func notificationsOf(t *testing.T, a *App) []notifications.Standing {
 	t.Helper()
 	f, err := a.Notifications()
