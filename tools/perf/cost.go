@@ -9,75 +9,63 @@ import (
 const (
 	settling   = time.Minute
 	idleWindow = 3 * time.Minute
+	idling     = "idle"
+	kilobyte   = 1e3
 	megabyte   = 1e6
 )
 
-type window struct {
-	start, end usage
-	took       time.Duration
-	rss        []float64
-	keptBefore int64
-	keptAfter  int64
-}
-
-func (w window) cpuSeconds() float64   { return w.end.cpuSeconds - w.start.cpuSeconds }
-func (w window) writtenBytes() float64 { return float64(w.end.writtenBytes - w.start.writtenBytes) }
-
 func measureCost(daemons []*daemon) ([]figure, error) {
-	fmt.Printf("Settling for %s, then idle for %s, then the load: %d events in %s, %d of them heard by %d hooks (%d runs)\n",
-		settling, idleWindow, loadEvents, loadPrinting, loadEvents/loadJobEvery, loadHooks, loadRuns)
-	time.Sleep(settling)
-	if err := allHealthy(daemons); err != nil {
+	fmt.Printf("%d timed boots of each, then settling for %s, then idle for %s, then the load, then files changing\n", timedBoots, settling, idleWindow)
+	if err := timeBoots(daemons); err != nil {
 		return nil, err
 	}
-	if err := watch(daemons, idleWindow, func(d *daemon) *window { return &d.idle }); err != nil {
+	m := newMeasurement(daemons)
+	if err := m.settle(settling); err != nil {
 		return nil, err
 	}
-	fmt.Println("Idle measured; now the load")
-	startLoad(daemons)
-	if err := watch(daemons, loadPrinting+loadDraining, func(d *daemon) *window { return &d.load }); err != nil {
+	if err := m.part(idling, idleWindow, nil); err != nil {
 		return nil, err
 	}
+	if err := m.load(); err != nil {
+		return nil, err
+	}
+	steps := []step{editAFile, dropFiles, takeFolder, bringFolder, addToConfig, putConfigBack}
+	if err := m.changeFiles(steps); err != nil {
+		return nil, err
+	}
+	cpu := func(name string, m margin, first, last string) figure {
+		return figure{name, "CPU seconds", m, func(d *daemon) float64 { return d.window(first, last).cpuSeconds() }}
+	}
+	peak := func(name string, first, last string) figure {
+		return figure{name, "MB, peak", margin{0.2, 5}, func(d *daemon) float64 { return slices.Max(d.window(first, last).memory()) }}
+	}
+	disk := func(name string, m margin, first, last string) figure {
+		return figure{name, "MB", m, func(d *daemon) float64 { return d.window(first, last).toDisk() }}
+	}
+	idle := func(d *daemon) window { return d.window(idling, idling) }
+	drop := func(d *daemon) window { return d.window(dropFiles.name, dropFiles.name) }
 	return []figure{
-		{"idle cpu", "% of a core", margin{0.5, 0.05}, func(d *daemon) float64 { return d.idle.cpuSeconds() / d.idle.took.Seconds() * 100 }},
-		{"idle memory", "MB, median", margin{0.2, 5}, func(d *daemon) float64 { return median(d.idle.rss) / megabyte }},
-		{"idle disk written", "MB an hour", margin{0.5, 1}, func(d *daemon) float64 { return d.idle.writtenBytes() / d.idle.took.Hours() / megabyte }},
-		{"load cpu", "CPU seconds", margin{0.2, 1}, func(d *daemon) float64 { return d.load.cpuSeconds() }},
-		{"load memory", "MB, peak", margin{0.2, 5}, func(d *daemon) float64 { return slices.Max(d.load.rss) / megabyte }},
-		{"load disk written", "MB", margin{0.25, 1}, func(d *daemon) float64 { return d.load.writtenBytes() / megabyte }},
-		{"load disk kept", "MB more", margin{0.25, 0.5}, func(d *daemon) float64 { return float64(d.load.keptAfter-d.load.keptBefore) / megabyte }},
+		{"boot, to the first full status", "ms, median", margin{0.25, 5}, func(d *daemon) float64 { return median(d.eachBoot(func(b boot) float64 { return b.milliseconds })) }},
+		{"boot cpu", "CPU seconds, median", margin{0.25, 0.05}, func(d *daemon) float64 { return median(d.eachBoot(func(b boot) float64 { return b.cpuSeconds })) }},
+		{"idle cpu", "% of a core", margin{0.25, 0.03}, func(d *daemon) float64 { return idle(d).cpuSeconds() / idle(d).took().Seconds() * 100 }},
+		{"idle memory", "MB, median", margin{0.2, 5}, func(d *daemon) float64 { return median(idle(d).memory()) }},
+		{"idle disk written", "MB an hour", margin{0.5, 0.2}, func(d *daemon) float64 { return idle(d).toDisk() / idle(d).took().Hours() }},
+		cpu("things added cpu", margin{0.25, 0.2}, addingThings, addingThings),
+		cpu("load cpu", margin{0.2, 1}, underLoad, underLoad),
+		cpu("load cpu, app open", margin{0.2, 1}, withTheAppOpen, draining),
+		peak("load memory", underLoad, draining),
+		disk("load disk written", margin{0.25, 0.2}, underLoad, underLoad),
+		{"load disk kept", "MB more", margin{0.25, 0.2}, func(d *daemon) float64 { return float64(d.window(underLoad, draining).keptBytes) / megabyte }},
 		loadRunsMissed,
+		cpu("file edited cpu", margin{0.25, 0.05}, editAFile.name, editAFile.name),
+		cpu("files dropped cpu", margin{0.25, 0.05}, dropFiles.name, dropFiles.name),
+		cpu("folder gone and back cpu", margin{0.25, 0.05}, takeFolder.name, bringFolder.name),
+		cpu("config edited cpu", margin{0.25, 0.05}, addToConfig.name, putConfigBack.name),
+		peak("files changing memory", editAFile.name, putConfigBack.name),
+		disk("files dropped disk written", margin{0.25, 0.01}, dropFiles.name, dropFiles.name),
+		disk("folder gone and back disk written", margin{0.25, 0.01}, takeFolder.name, bringFolder.name),
+		{"files dropped, updates shown", "a watcher's", margin{0.5, 1}, func(d *daemon) float64 { return drop(d).updates() }},
+		{"files dropped, updates' size", "MB, a watcher's", margin{0.5, 0.2}, func(d *daemon) float64 { return drop(d).updatesSize() }},
+		changesMissed(steps),
 	}, nil
-}
-
-func watch(daemons []*daemon, length time.Duration, windowOf func(*daemon) *window) error {
-	for _, d := range daemons {
-		u, err := d.usage()
-		if err != nil {
-			return err
-		}
-		w := windowOf(d)
-		w.start, w.keptBefore = u, bytesKept(d.path("cfg"))
-	}
-	began := time.Now()
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
-	for now := range tick.C {
-		for _, d := range daemons {
-			u, err := d.usage()
-			if err != nil {
-				return err
-			}
-			w := windowOf(d)
-			w.end, w.rss = u, append(w.rss, float64(u.rssBytes))
-		}
-		if now.Sub(began) >= length {
-			break
-		}
-	}
-	for _, d := range daemons {
-		w := windowOf(d)
-		w.took, w.keptAfter = time.Since(began), bytesKept(d.path("cfg"))
-	}
-	return nil
 }

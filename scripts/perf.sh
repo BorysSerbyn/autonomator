@@ -34,15 +34,21 @@ else
   base=$(git merge-base origin/main "${CANDIDATE:-HEAD}") || die "no merge base with origin/main: name one with BASE="
   compared="$compared against $(git rev-parse --short "$base"), where it left origin/main"
 fi
-echo "$test: $compared"
+compared="$test: $compared"
+echo "$compared"
 
 go_version=$(sed -n 's/^go //p' tools/perf/go.mod)
+mkdir -p build/perf
+timeline=build/perf/$test-$(date +%Y%m%d-%H%M%S).txt
+container=autonomator-perf-$$
+trap '"$engine" rm -f "$container" >/dev/null 2>&1 || true' EXIT
+measured=0
 # shellcheck disable=SC2016
 {
   git archive --prefix=base/ "$base" core
   git archive --prefix=candidate/ "$candidate" core
   git archive --prefix=harness/ "$here" tools/perf
-} | "$engine" run --rm -i --init \
+} | "$engine" run --name "$container" -i --init \
   -v autonomator-perf-gomod:/go/pkg/mod -v autonomator-perf-gocache:/root/.cache/go-build -e GOTOOLCHAIN=auto \
   "golang:$go_version-bookworm" bash -c '
     set -e
@@ -50,4 +56,8 @@ go_version=$(sed -n 's/^go //p' tools/perf/go.mod)
     echo "Building both builds and the harness"
     for b in base candidate; do (cd "$b/core" && go build -o "/perf/bin/$b" ./cmd/autono 2>/perf/build.log) || { cat /perf/build.log; exit 2; }; done
     (cd harness/tools/perf && go build -o /perf/bin/perf .)
-    exec /perf/bin/perf "$1" /perf/homes /perf/bin/base /perf/bin/candidate' perf "$test"
+    exec /perf/bin/perf "$1" "$2" /perf/homes /perf/timeline /perf/bin/base /perf/bin/candidate' perf "$test" "$compared" || measured=$?
+[ $measured -le 1 ] || exit $measured
+"$engine" cp "$container:/perf/timeline" "$timeline" >/dev/null
+echo "What each daemon used over time: $timeline"
+exit $measured
