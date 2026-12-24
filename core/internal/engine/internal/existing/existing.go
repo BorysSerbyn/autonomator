@@ -87,7 +87,7 @@ func (l *List) shouldExist(made func(statustree.Node) bool) (should map[string]s
 		return should, false
 	}
 	for _, n := range l.All() {
-		if i, ok := n.(Implying); ok && AnswersWithItself(i) && !follow(n) {
+		if i, ok := n.(Implying); ok && should[n.Key()] == nil && AnswersWithItself(i) && !follow(n) {
 			return should, false
 		}
 	}

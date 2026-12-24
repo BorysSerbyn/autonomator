@@ -22,6 +22,7 @@ type Hook struct {
 	Name    string
 	flow    *Flow
 	trigger func() Trigger
+	needed  func() bool
 	act     Action
 	task    func() task
 	pace    pace
@@ -65,6 +66,8 @@ func (h *Hook) Trigger() Trigger {
 }
 
 func (h *Hook) inForce() bool { return h.Trigger() != Trigger{} }
+
+func (h *Hook) hasToRun() bool { return h.needed == nil || h.needed() || h.failed() }
 
 func (h *Hook) action() Action { return h.act }
 

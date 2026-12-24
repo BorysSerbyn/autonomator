@@ -42,7 +42,7 @@ type Store interface {
 	names(l Layout) ([]string, error)
 	read(l Layout, name string) (Installation, error)
 	placed(l Layout, x Installation, staged string) (Installation, error)
-	onDisk(l Layout, name string) (string, error)
+	onDisk(l Layout) func(name string) (string, error)
 	file(l Layout, name string) string
 	parse(name, from string, raw []byte) (Installation, error)
 	stage(l Layout, x Installation) (string, error)
@@ -75,8 +75,8 @@ func (p place) folder(l Layout) string     { return p.dir(l) }
 
 func (p place) names(l Layout) ([]string, error) { return programs.Folders(p.dir(l)) }
 
-func (p place) onDisk(l Layout, name string) (string, error) {
-	return programs.FolderOnDisk(filepath.Join(p.dir(l), name))
+func (p place) onDisk(l Layout) func(name string) (string, error) {
+	return func(name string) (string, error) { return programs.FolderOnDisk(filepath.Join(p.dir(l), name)) }
 }
 
 func (p place) file(l Layout, name string) string {

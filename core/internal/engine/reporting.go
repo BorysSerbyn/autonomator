@@ -26,6 +26,13 @@ const reporterKey = "reporter:"
 func (r *Reporter) Key() string       { return reporterKey + r.Name() }
 func (r *Reporter) Name() string      { return r.hook.Name }
 func (r *Reporter) ownHooks() []*Hook { return []*Hook{r.hook} }
+
+func (r *Reporter) ownHook(name string) *Hook {
+	if name != r.hook.Name {
+		return nil
+	}
+	return r.hook
+}
 func (r *Reporter) Verdict() statustree.Verdict {
 	if p := r.hook.failure(); p != nil {
 		p.Severity, p.Quiet = problem.Attention, true

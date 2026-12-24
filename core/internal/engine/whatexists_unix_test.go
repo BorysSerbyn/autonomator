@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -235,19 +236,110 @@ func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
 	}
 }
 
-func TestAnEditIsShownOnce(t *testing.T) {
+func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 	a := testApp(t)
-	trustedProgram(t, a, "backup", "", "true\n")
+	g, dir := a.graph, a.Layout.Automations()
+	write := func(names ...string) {
+		for _, name := range names {
+			writeFile(t, automations.PromptPath(dir, name), standup)
+		}
+	}
+	write("standup", "torn")
+	told(t, a)
+	g.automation("torn").taken.Store(&fileTaken{again: true})
 	shown := 0
-	a.graph.loop.onEachChange(func(_ []string, judge bool) func(context.Context) error {
+	g.loop.onEachChange(func(_ []string, judge bool) func(context.Context) error {
 		if judge {
 			shown++
 		}
 		return nil
 	}, nil, nil)
-	writeFile(t, automations.Path(a.Layout.Automations(), "backup"), "executable: [\n")
-	if err := a.graph.settle(t.Context()); err != nil || shown != 1 {
-		t.Fatalf("shown %d times: %v", shown, err)
+	for _, c := range []struct {
+		what   string
+		change func()
+	}{
+		{"one broken", func() { writeFile(t, automations.PromptPath(dir, "standup"), "---\ntools: [\n---\nGo.\n") }},
+		{"several dropped", func() { write("one", "two", "three") }},
+		{"some gone, one new", func() {
+			if err := errors.Join(os.Remove(automations.PromptPath(dir, "one")), os.Remove(automations.PromptPath(dir, "two"))); err != nil {
+				t.Fatal(err)
+			}
+			write("four")
+		}},
+	} {
+		c.change()
+		if shown = 0; g.run(t.Context(), g.dataFolder().looker) != nil || g.makeWhatShouldExist(t.Context()) != nil || shown != 0 {
+			t.Errorf("%s: shown %d times before it's taken in", c.what, shown)
+		}
+		var takers []*Hook
+		for _, n := range all[*automation](g) {
+			if _, there := n.untaken(); there && n.name != "torn" {
+				takers = append(takers, n.takers()...)
+			}
+		}
+		if err := g.run(t.Context(), takers...); err != nil || shown != 1 {
+			t.Errorf("%s: shown %d times as %d were taken in: %v", c.what, shown, len(takers), err)
+		}
+		if err := g.settle(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestWhatWaitedForAFilePutBackIsStillShown(t *testing.T) {
+	a := testApp(t)
+	g, dir := a.graph, a.Layout.Automations()
+	for _, name := range []string{"one", "two"} {
+		writeFile(t, automations.PromptPath(dir, name), standup)
+	}
+	told(t, a)
+	shown := 0
+	g.loop.onEachChange(func(_ []string, judge bool) func(context.Context) error {
+		if judge {
+			shown++
+		}
+		return nil
+	}, nil, nil)
+	two := automations.PromptPath(dir, "two")
+	was, err := os.Stat(two)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"one", "two"} {
+		writeFile(t, automations.PromptPath(dir, name), standup+"More.\n")
+	}
+	err = g.run(t.Context(), append([]*Hook{g.dataFolder().looker}, g.automation("one").takers()...)...)
+	if err != nil || shown != 0 {
+		t.Fatalf("shown %d times with one still waiting: %v", shown, err)
+	}
+	writeFile(t, two, standup)
+	if err := errors.Join(os.Chtimes(two, was.ModTime(), was.ModTime()), g.run(t.Context(), g.dataFolder().looker)); err != nil || shown != 1 {
+		t.Fatalf("shown %d times once nothing waits: %v", shown, err)
+	}
+}
+
+func TestAChangedFileWakesOnlyItsOwnThing(t *testing.T) {
+	a := testApp(t)
+	g, p := a.graph, newPipeline(t.Context(), a)
+	for _, name := range []string{"one", "two", "three"} {
+		writeFile(t, automations.PromptPath(a.Layout.Automations(), name), standup)
+	}
+	told(t, a)
+	woken := func() (names []string) {
+		for _, d := range p.ownDues(stateChanges, []occurrence.Observed{{ID: "1", Type: g.dataFolder().Key(), Stream: stateChanges, At: time.Now()}}) {
+			names = append(names, d.Hook())
+		}
+		return names
+	}
+	if names := woken(); len(names) != 0 {
+		t.Fatalf("woken with nothing to take in: %q", names)
+	}
+	writeFile(t, automations.PromptPath(a.Layout.Automations(), "two"), standup+"More.\n")
+	if err := g.run(t.Context(), g.dataFolder().looker); err != nil {
+		t.Fatal(err)
+	}
+	if names := woken(); !slices.Equal(names, []string{"take in the file of automation two"}) {
+		t.Fatalf("woken: %q", names)
 	}
 }
 

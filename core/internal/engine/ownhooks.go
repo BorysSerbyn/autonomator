@@ -5,6 +5,7 @@ import "github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statust
 type ownsHooks interface {
 	statustree.Node
 	ownHooks() []*Hook
+	ownHook(name string) *Hook
 }
 
 var (
