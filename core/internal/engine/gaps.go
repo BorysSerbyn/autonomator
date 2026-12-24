@@ -146,11 +146,20 @@ func gapList(listed []runstatus.Gap) string {
 }
 
 func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error) {
-	page, err := history.ListPage(a.Layout.History(), f, before)
+	return answered[history.RunsPage](a, &runsPageAsked{Filter: f, Before: before})
+}
+
+type runsPageAsked struct {
+	Filter history.Filter
+	Before string
+}
+
+func (q *runsPageAsked) answer(_ context.Context, g *graph) (any, error) {
+	page, err := history.ListPage(g.app.Layout.History(), q.Filter, q.Before)
 	dismissed := map[string]map[string]bool{}
 	for i, r := range page.Runs {
 		if dismissed[r.Hook] == nil {
-			dismissed[r.Hook] = a.dismissedOf(r.Hook)
+			dismissed[r.Hook] = g.app.dismissedOf(r.Hook)
 		}
 		page.Runs[i].Dismissed = dismissed[r.Hook][r.Occurrence]
 	}
@@ -158,11 +167,17 @@ func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error
 }
 
 func (a *App) RunEntry(id string) (*history.Entry, error) {
-	e, err := a.runEntry(id)
+	return answered[*history.Entry](a, &runEntryAsked{id})
+}
+
+type runEntryAsked struct{ ID string }
+
+func (q *runEntryAsked) answer(_ context.Context, g *graph) (any, error) {
+	e, err := g.app.runEntry(q.ID)
 	if err != nil {
 		return e, err
 	}
-	e.Dismissed = a.dismissedOf(e.Hook)[e.Occurrence]
+	e.Dismissed = g.app.dismissedOf(e.Hook)[e.Occurrence]
 	return e, nil
 }
 

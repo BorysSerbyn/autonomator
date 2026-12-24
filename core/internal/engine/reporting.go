@@ -2,15 +2,11 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
-	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const (
@@ -47,8 +43,7 @@ func (*statusNotifier) Key() string                { return reporterKey + notify
 func (r *statusNotifier) Below() []statustree.Node { return r.links.Below() }
 
 func (g *graph) holdReporters() {
-	heard := &statusHeard{}
-	g.hold(heard.reporter("log status changes", func(c statusChange) []Notification {
+	g.hold(g.reporter("log status changes", func(c reporters.Change) []Notification {
 		var out []Notification
 		for _, line := range reporters.Logged(c.Was, c.Is) {
 			out = append(out, logged(line))
@@ -56,7 +51,7 @@ func (g *graph) holdReporters() {
 		return out
 	}))
 	notifier := &statusNotifier{}
-	notifier.Reporter = heard.reporter(notifyingOfStatusChanges, func(c statusChange) []Notification {
+	notifier.Reporter = g.reporter(notifyingOfStatusChanges, func(c reporters.Change) []Notification {
 		var out []Notification
 		for _, n := range reporters.Told(c.Is, g.notifyTool().toldRed()) {
 			if !n.Red || g.app.failureNotifications() {
@@ -73,42 +68,10 @@ func (g *graph) holdReporters() {
 	notifier.link(below)
 }
 
-type statusChange struct {
-	Was *runstatus.Snapshot `json:"was,omitempty"`
-	Is  *runstatus.Snapshot `json:"is"`
-}
-
-type statusHeard struct {
-	mu   sync.Mutex
-	id   string
-	last statusChange
-}
-
-func (h *statusHeard) of(ev occurrence.Observed) (statusChange, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if ev.ID != "" && ev.ID == h.id {
-		return h.last, nil
-	}
-	var heard statusChange
-	raw, err := json.Marshal(ev.Data)
-	if err == nil {
-		err = json.Unmarshal(raw, &heard)
-	}
-	if err == nil {
-		h.id, h.last = ev.ID, heard
-	}
-	return heard, err
-}
-
-func (h *statusHeard) reporter(name string, report func(statusChange) []Notification) *Reporter {
-	return &Reporter{hook: newHook(name, theStatus, reporting, func(_ context.Context, d dispatch.Due, submit func(Changes) error) error {
-		for _, ev := range d.Occurrence.Observed() {
-			heard, err := h.of(ev)
-			if err != nil {
-				return err
-			}
-			if err := submit(Changes{Notifications: report(heard)}); err != nil {
+func (g *graph) reporter(name string, report func(reporters.Change) []Notification) *Reporter {
+	return &Reporter{hook: newHook(name, theStatus, reporting, func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
+		for _, c := range g.judged.untold(name) {
+			if err := submit(Changes{Notifications: report(c)}); err != nil {
 				return err
 			}
 		}

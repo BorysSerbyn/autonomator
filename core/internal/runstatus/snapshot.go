@@ -4,8 +4,8 @@ import "slices"
 
 type Snapshot struct {
 	Status
-	Held map[string]bool `json:"held,omitempty"`
-	Rows []Entry         `json:"rows,omitempty"`
+	Held map[string]bool
+	Rows []Entry
 }
 
 func (s *Snapshot) Row(name string) Entry {

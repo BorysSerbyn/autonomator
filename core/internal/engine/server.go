@@ -21,10 +21,18 @@ func installerArgs() []string {
 }
 
 func SecretStore(configPath string) secrets.Store {
-	if product.Server() {
-		return secrets.InFile(LayoutOf(configPath).secretsFile())
+	l := LayoutOf(configPath)
+	return l.secretStore(l.AtUsualPath())
+}
+
+func (l Layout) secretStore(atUsualPath bool) secrets.Store {
+	switch {
+	case product.Server():
+		return secrets.InFile(l.secretsFile())
+	case atUsualPath:
+		return secrets.Default(product.KeychainService())
 	}
-	return secrets.Default(product.KeychainService())
+	return secrets.Default(product.KeychainService() + " " + l.absolute())
 }
 
 func LoginItemLabels() map[string]string {

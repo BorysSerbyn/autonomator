@@ -77,7 +77,7 @@ In control-theory terms it's open-loop: the actuator deletes and never learns wh
 
 The report prefers the second.
 
-*Looked at since: neither, and there's no list.* No secrets store here can list its keys (on macOS the keychain is reached through `/usr/bin/security`), and the keychain is keyed by the product, not by the config folder, so a second daemon on another config would delete every real secret as "not wanted". So a thing's secrets are deleted before the thing is, and a delete is refused while the keychain won't let them go: nothing is ever left to forget.
+*Looked at since: neither, and there's no list.* No secrets store here can list its keys (on macOS the keychain is reached through `/usr/bin/security`). So a thing's secrets are deleted before the thing is, and a delete is refused while the keychain won't let them go: nothing is ever left to forget.
 
 ### 3. Judge only what a change named
 Incremental build systems (Salsa, Shake, Bazel's Skyframe) recompute only what depends on what changed, and stop early when a result comes out the same. They have to track what each computation read. This app doesn't: a node judges only from itself, so what a judgement depends on is known in advance.

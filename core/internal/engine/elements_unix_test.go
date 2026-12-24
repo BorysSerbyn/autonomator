@@ -80,10 +80,14 @@ func TestPermissionsThatCantBeCheckedAreAttentionOnTheirSystem(t *testing.T) {
 
 func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 	a := testApp(t)
-	n := a.graph.mcpEndpoint()
+	n := a.graph.dataFolder()
 	var fails error
 	keep := a.graph.actuator(n, "try", anyChange, fixAndRestart(), pace{}, func(*App) task { return task{do: func(context.Context) error { return fails }} })
-	n.cantServe.Store(new("the socket is taken"))
+	watch := n.streamsHeld()[0]
+	watch.openLog(a.Layout, watch.Name)
+	if err := watch.log().Failed("too many watches", time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	told := func(want ...string) {
 		t.Helper()
 		_ = ranByHand(a.graph, keep)
@@ -103,7 +107,7 @@ func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 	told("can't try: it broke")
 	told()
 	fails = nil
-	told("MCP endpoint recovered")
+	told("data folder recovered")
 }
 
 func TestWhatWasToldOfAnActuatorIsToldOfItsThing(t *testing.T) {

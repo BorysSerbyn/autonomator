@@ -53,6 +53,7 @@ func (n *loginShell) tend(g *graph) {
 }
 
 func (n *mcpEndpoint) tend(g *graph) {
+	n.server = g.actuator(n, "serve MCP", changeTo(n), said.T("fix what it says: it's tried again every minute"), pace{retryAfter: serveMCPAgain}, n.serve)
 	g.sensor(n, "check the MCP connection", every(clock.TickInterval), readMCPEndpoint)
 	g.actuator(n, "connect the MCP server", changeTo(n), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect)
 }

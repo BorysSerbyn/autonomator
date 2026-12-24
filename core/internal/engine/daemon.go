@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -23,7 +22,7 @@ import (
 
 const HeartbeatTTL = 2 * clock.TickInterval
 
-func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
+func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
@@ -52,6 +51,9 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
 	live.gathering.Store(true)
 	live.judged = d.judging
+	server := newMCPServer(ctx, serve)
+	defer server.close()
+	live.mcp = server
 	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
 	}
@@ -65,9 +67,9 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		}
 		return d.pl.heardChanges(ctx, changed)
 	}, d.changed, d.act)
-	serving, stopServing := context.WithCancel(ctx)
-	defer live.serveMCP(serving, serve)()
-	defer stopServing()
+	if err := d.pl.runNowAndWait(ctx, live.mcpEndpoint().server); err != nil {
+		logf("can't serve MCP: %v", err)
+	}
 	a.recordInterrupted()
 	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
 	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
@@ -200,11 +202,13 @@ func (a *App) recordInterrupted() {
 			run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
 			logf("%s: %s", n.name, run.Reason)
 			run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
-			run.Occurrence = occurrence.Key(time.Time{})
-			if run.For != nil {
-				run.Occurrence = occurrence.Key(*run.For)
+			filed, err := a.runEntry(e.ID)
+			if err != nil {
+				logf("%s: what its run was for is lost: %v", e.ID, err)
+				filed = &e
 			}
-			fileRun(a, history.Entry{Run: run})
+			filed.Run = run
+			fileRun(a, *filed)
 		}
 	}
 }

@@ -23,7 +23,7 @@ func newPluginsCmd() *cobra.Command {
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
-		Short:       "List installed plugins: the built-in ones plus servers added in config",
+		Short:       "List the installed plugins (MCP servers)",
 		Args:        cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			facts, err := a.PluginViews()
@@ -72,8 +72,8 @@ func newPluginsAddCmd() *cobra.Command {
 			"declare annotations (readOnlyHint). A server that needs credentials is tried as far as it can be; " +
 			"sign in with `auth login <name>`, then `plugins check <name>`. Secrets are referenced as {key} in " +
 			"--header/--env values (or the manifest's env), never given here. " + edge.Titles + " use it by listing <name> " +
-			"in autonomator.servers. With --account-of <plugin>, <name> is instead another account of that plugin (a " +
-			"built-in one or an added server): the same server under its own name, with credentials of its own " +
+			"in autonomator.servers. With --account-of <plugin>, <name> is instead another account of that plugin: " +
+			"the same server under its own name, with credentials of its own " +
 			"(`auth login <name>`). How to add one, or write your own: `" + product.Command + " guide plugins`.",
 		Example: "  " + product.Command + " plugins add notion --url https://mcp.notion.com/mcp\n" +
 			"  " + product.Command + " plugins add weather --dir ./weather-mcp\n" +

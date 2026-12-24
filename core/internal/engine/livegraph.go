@@ -7,12 +7,14 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type graph struct {
 	app        *App
 	judged     judgements
+	mcp        mcpServing
 	saving     sync.Mutex
 	mu         sync.Mutex
 	kept       map[string]statustree.Node
@@ -25,8 +27,14 @@ type graph struct {
 	loop       *loop
 }
 
+type mcpServing interface {
+	toServe() bool
+	serve(ctx context.Context) error
+}
+
 type judgements interface {
 	changes() <-chan struct{}
+	untold(reporter string) []reporters.Change
 	statusLines(ctx context.Context, cursor string, w io.Writer) error
 	appEventLines(ctx context.Context, cursor string, w io.Writer) error
 }

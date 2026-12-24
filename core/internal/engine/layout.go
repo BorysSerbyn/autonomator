@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -13,6 +14,18 @@ type Layout struct{ config string }
 func LayoutOf(configPath string) Layout { return Layout{config: configPath} }
 
 func (l Layout) Config() string { return l.config }
+
+func (l Layout) absolute() string {
+	if path, err := filepath.Abs(l.config); err == nil {
+		return path
+	}
+	return l.config
+}
+
+func (l Layout) AtUsualPath() bool {
+	def, err := config.DefaultPath()
+	return err == nil && def == l.absolute()
+}
 
 func (l Layout) Data() string { return filepath.Dir(l.config) }
 

@@ -609,7 +609,7 @@ commands:
     jsonOutput: cli/plugins-check.schema.json
   - command: plugins list
     usage: autono plugins list [flags]
-    summary: 'List installed plugins: the built-in ones plus servers added in config'
+    summary: List the installed plugins (MCP servers)
     flags:
       - name: --json
         type: bool

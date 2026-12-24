@@ -37,7 +37,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Every command a frontend needs has `--json`**, with a stable shape. A command that fails prints `{"error": "..."}`
 - **`contracts/` is generated from the code** and committed: every command and flag, a schema for each `--json` output, every setting, run status, notifications, and the serve protocol. A test fails when it's out of date, and frontends generate their types from it
 - **`status --watch` and `automations list --watch`** print a JSON line each time what they show changes, the list at most once a second. A list that can't be had prints as empty, and the status says why. A status says until when it's valid (`validUntil`), so a daemon that hangs shows as red
-- **The daemon answers for what's installed**: a command that shows or changes automations, streams, apps, plugins, remotes, templates or settings asks it, and reads none of my files itself. With it down, such a command says so and changes nothing. `runs`, `paths`, `guide`, `version` and `update` need no daemon
+- **The daemon answers for what's installed**: a command that shows or changes automations, streams, apps, plugins, remotes, templates or settings, or shows runs, asks it, and reads none of my files itself. With it down, such a command says so and changes nothing. `paths`, `guide`, `version` and `update` need no daemon
 - **Commands find what a terminal finds**: the daemon and what a frontend starts use my login shell's `PATH`
 - **Commands' former names still work** (`routines`, `hooks`, `watchers`, `doctor`), so what I scripted goes on working
 
@@ -132,6 +132,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 
 ## Sign-ins and secrets
 - **Kept in the OS's store**: the Keychain, the Secret Service or the Credential Manager. A server's are in `secrets.json`, which only I can read (`0600`)
+- **A store per config file**: the config file at its usual path keeps its secrets under the app's name, and any other under that name and its own path, so a second daemon never reads or deletes mine. Which one it is goes by the path as written: a link to the usual file is another file. The daemon judges it, and a command follows the daemon
 - **Never in config, in a command's arguments or in logs**. They're typed in the terminal, or on a page on my own machine
 - **OAuth** uses PKCE, and two processes never refresh the same sign-in at once
 - **A secret that can't be read is never taken for one that isn't there**: a locked keyring is said to be locked
@@ -139,6 +140,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 
 ## The app's MCP server
 - **Served by the daemon on `127.0.0.1`**, over Streamable HTTP, at `/mcp`, and `/mcp/read-only` with only the tools that read. Every request needs the token in `mcp.json`, made new each time the daemon starts, and DNS rebinding is refused
+- **When it can't be served**, the app is red and tells me, tries again every minute, and tells me when it's back
 - **`autono mcp serve`** relays a client that speaks stdio, and stays connected through the daemon's restarts and updates
 - **`autono mcp connect`** registers it with Claude Code and Codex. The daemon does it by itself for the one that's the backend, unless `mcp.connect` is off
 - **Its tools are CLI commands**, named by their path (`automations_create`), and take the same arguments. Which ones, and what they leave to me, is in [[Spec/Requirements/Functional/Agentic Functional Requirements|Agentic Functional Requirements]]

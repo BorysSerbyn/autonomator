@@ -15,7 +15,7 @@ macOS ties permissions and secrets to these, so changing one loses them.
 
 | What | Value |
 |---|---|
-| Bundle ID, signing identifier and secrets service | `<prefix>.autono` (`dev` unless `BUNDLE_PREFIX` says) |
+| Bundle ID, signing identifier, and the secrets service of the config file at its usual path | `<prefix>.autono` (`dev` unless `BUNDLE_PREFIX` says) |
 | Login items | macOS `<prefix>.autono.ui` and `<prefix>.autono.daemon`; Linux `autono-tray.desktop` and `autono-daemon.service`; Windows `autono-tray` and `autono-daemon` |
 | Development signing identity | `Autonomator Dev`, so permissions survive a rebuild |
 
@@ -49,7 +49,7 @@ macOS ties permissions and secrets to these, so changing one loses them.
 - **Login items**: LaunchAgents on macOS; a systemd user unit and an XDG autostart entry on Linux; Run values on Windows
 - **A server** gets the CLI and the daemon's unit alone. It runs without a session only once lingering is on, which is mine to turn on; the installer gives the command
 - **`--files-only`** writes the files and touches no service or secret
-- **Uninstalling** removes the app, its link and its login items; `--purge` also the data folder, the logs and the secrets, saying so when a locked keyring keeps some
+- **Uninstalling** removes the app, its link and its login items; `--purge` also the data folder, the logs and the secrets of the config file at its usual path, saying so when a locked keyring keeps some
 - **Asks only at a terminal**: with `--yes`, or none to ask in, it chooses nothing and says to run `setup`
 - **The relay** is installed by `install.sh --relay`, touching nothing of a core and setting up no service
 

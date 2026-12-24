@@ -18,7 +18,7 @@ import (
 
 func (a *App) LLMEnv() llm.Env {
 	return llm.Env{
-		ReadSettings: a.ReadSettings, Secrets: a.Plugins.Secrets,
+		ReadSettings: a.ReadSettings, Secrets: a.secretsInUse(),
 		CLIVersions: a.Layout.CLIVersions(), LoginPath: a.Layout.LoginPath(), StatusLine: a.Layout.StatusLine(),
 		SaveLoginPath: func(path string) error { return saveLoginPath(path) },
 	}
