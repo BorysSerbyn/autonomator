@@ -2,6 +2,7 @@ package cli
 
 import (
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -104,18 +105,25 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	}
 }
 
-func TestOnlyDetailAllListsAThingsElements(t *testing.T) {
+func TestOnlyDetailAllSaysHowAThingIsTended(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
 	for detail, listed := range map[string]bool{"minimum": false, "tree": false, "graph": false, "all": true} {
 		s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", detail)
-		if got := slices.ContainsFunc(s.Nodes, func(n runstatus.Node) bool { return len(n.Elements) > 0 }); got != listed {
-			t.Errorf("--detail %s lists elements: %t", detail, got)
+		if got := slices.ContainsFunc(s.Nodes, func(n runstatus.Node) bool { return len(n.TendedBy) > 0 || n.JudgesItself }); got != listed {
+			t.Errorf("--detail %s says how things are tended: %t", detail, got)
 		}
 		for _, n := range s.Nodes {
-			if n.Key == "login shell" && listed && !slices.Equal(n.Elements, []string{"read the login shell's PATH", "use the login shell's PATH"}) {
-				t.Errorf("the login shell's elements: %q", n.Elements)
+			if n.Key != "login shell" || !listed {
+				continue
+			}
+			want := []runstatus.Element{
+				{Kind: runstatus.Sensor, Name: "read the login shell's PATH", Short: "read the login shell's PATH", WokenBy: runstatus.Waker{Schedule: "@every 1h0m0s"}},
+				{Kind: runstatus.Actuator, Name: "use the login shell's PATH", Short: "use the login shell's PATH", WokenBy: runstatus.Waker{Thing: "login shell"}},
+			}
+			if !reflect.DeepEqual(n.TendedBy, want) || !n.JudgesItself {
+				t.Errorf("the login shell is tended by %+v, and judges itself: %t", n.TendedBy, n.JudgesItself)
 			}
 		}
 	}

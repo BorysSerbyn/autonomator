@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -33,7 +34,11 @@ func (e effect) and(o effect) effect {
 	return effect{nodes: append(e.nodes, o.nodes...), taken: append(e.taken, o.taken...), shown: e.shown || o.shown}
 }
 
-func fileOf(n statustree.Node) string { return "the file of " + n.Key() }
+const itsFile = "the file of "
+
+func fileOf(n statustree.Node) string { return itsFile + n.Key() }
+
+func whoseChange(event string) string { return strings.TrimPrefix(event, itsFile) }
 
 func (e effect) keys() []string {
 	keys := make([]string, 0, len(e.nodes)+len(e.taken))

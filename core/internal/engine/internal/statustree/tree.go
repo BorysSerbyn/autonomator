@@ -17,7 +17,10 @@ type Node interface {
 
 type Verdict struct {
 	Problems []problem.Problem
+	nothing  bool
 }
+
+var JudgesNothing = Verdict{nothing: true}
 
 type RunNode interface {
 	Node
@@ -35,15 +38,17 @@ type answer struct {
 }
 
 func ask(n Node) answer {
-	a := answer{Verdict: Verdict{Problems: ProblemsOf(n)}, Activity: Activity{Idling: true}}
+	a := answer{Verdict: n.Verdict(), Activity: Activity{Idling: true}}
+	a.Problems = withTending(n, a.Problems)
 	if r, runs := n.(RunNode); runs {
 		a.Activity = r.Activity()
 	}
 	return a
 }
 
-func ProblemsOf(n Node) []problem.Problem {
-	own := n.Verdict().Problems
+func ProblemsOf(n Node) []problem.Problem { return withTending(n, n.Verdict().Problems) }
+
+func withTending(n Node, own []problem.Problem) []problem.Problem {
 	if t, ok := n.(Tended); ok {
 		own = slices.Concat(own, t.TendingProblems())
 	}
@@ -51,7 +56,7 @@ func ProblemsOf(n Node) []problem.Problem {
 }
 
 type Tended interface {
-	Elements() []string
+	Elements() []runstatus.Element
 	TendingProblems() []problem.Problem
 }
 

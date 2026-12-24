@@ -2530,6 +2530,43 @@ components:
         - to
         - points
       type: object
+    RunStatusElement:
+      additionalProperties: false
+      properties:
+        kind:
+          description: |-
+            Kind is its part in the loop: a sensor reads how things are outside, a
+            controller works in what the app holds, an actuator changes the outside.
+          enum:
+            - sensor
+            - controller
+            - actuator
+          type: string
+        name:
+          description: |-
+            Name is what it does ("check the sign-in google"), unique among all
+            elements.
+          type: string
+        short:
+          description: |-
+            Short is what it does, said on its thing ("check it"): the same on each
+            thing tended alike.
+          type: string
+        wokenBy:
+          $ref: '#/components/schemas/RunStatusWaker'
+        writes:
+          description: |-
+            Writes are the keys of the things it writes what it finds onto, when
+            that's not its own thing: that's where its loop closes.
+          items:
+            type: string
+          type: array
+      required:
+        - kind
+        - name
+        - short
+        - wokenBy
+      type: object
     RunStatusGap:
       additionalProperties: false
       description: Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss.
@@ -2664,14 +2701,12 @@ components:
           description: |-
             Drawn is where and how it's drawn, with detail graph; absent while its
             group is hidden, and for what else than automations is below a remote.
-        elements:
+        judgesItself:
           description: |-
-            Elements are the control loop elements that check it or keep it as I
-            asked, by what each does ("check the backend"), with detail all: what one
-            couldn't do is one of its problems.
-          items:
-            type: string
-          type: array
+            JudgesItself is true for a node that has a verdict of its own, whatever
+            it says now, with detail all: a gap in it is told here, for me to close.
+            False for one that never judges, so it's never wrong by itself.
+          type: boolean
         key:
           description: |-
             Key names it in the tree, unique there: its kind and name
@@ -2711,6 +2746,13 @@ components:
         target:
           $ref: '#/components/schemas/RunStatusTarget'
           description: Target is what choosing it shows.
+        tendedBy:
+          description: |-
+            TendedBy are the control loop elements in force that check it or keep it
+            as I asked, with detail all: what one couldn't do is one of its problems.
+          items:
+            $ref: '#/components/schemas/RunStatusElement'
+          type: array
         userDefined:
           description: |-
             UserDefined is true for a node a file of mine defines (an automation,
@@ -3049,6 +3091,20 @@ components:
           type: string
       required:
         - action
+      type: object
+    RunStatusWaker:
+      additionalProperties: false
+      properties:
+        schedule:
+          description: |-
+            Schedule, Stream or Thing is what wakes it: the clock, on this schedule
+            ("@every 1m0s"); an event of this stream; or a change to the thing with
+            this key, which can be its own.
+          type: string
+        stream:
+          type: string
+        thing:
+          type: string
       type: object
     RunSummary:
       additionalProperties: false

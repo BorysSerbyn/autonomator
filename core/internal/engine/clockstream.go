@@ -23,7 +23,7 @@ func (g *graph) clock() *clockStream {
 
 func (*clockStream) Name() string                { return theClock }
 func (n *clockStream) Key() string               { return streamKey + n.Name() }
-func (*clockStream) Verdict() statustree.Verdict { return statustree.Verdict{} }
+func (*clockStream) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
 func (n *clockStream) ticked() clock.State {
 	if st := n.state.Load(); st != nil {

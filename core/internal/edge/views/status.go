@@ -37,7 +37,7 @@ func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus
 			n.Problems, n.ProblemsBelow, n.UserDefined = nil, nil, false
 		}
 		if detail != runstatus.DetailAll {
-			n.Elements = nil
+			n.TendedBy, n.JudgesItself = nil, false
 		}
 		if detail == runstatus.DetailMinimum {
 			n.Below = nil

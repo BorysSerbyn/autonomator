@@ -323,3 +323,14 @@ func TestIdlingIsTrueOnlyWhileANodeAndAllBelowItAreAndOnlyANodesOwnRunHoldsIt(t 
 		t.Fatalf("beside what runs: %+v", s)
 	}
 }
+
+type unjudging struct{ node }
+
+func (*unjudging) Verdict() statustree.Verdict { return statustree.JudgesNothing }
+
+func TestANodeThatNeverJudgesIsToldApartFromOneThatPasses(t *testing.T) {
+	tree := statustree.NewTree(time.Now())
+	if passes, never := tree.Describe(&node{key: "fine"}), tree.Describe(&unjudging{node{key: "silent"}}); !passes.JudgesItself || never.JudgesItself || passes.Status != never.Status {
+		t.Fatalf("one that passes: %+v, one that never judges: %+v", passes, never)
+	}
+}

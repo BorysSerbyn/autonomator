@@ -241,6 +241,45 @@
         "points"
       ]
     },
+    "RunStatusElement": {
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "sensor",
+            "controller",
+            "actuator"
+          ],
+          "description": "Kind is its part in the loop: a sensor reads how things are outside, a\ncontroller works in what the app holds, an actuator changes the outside."
+        },
+        "name": {
+          "type": "string",
+          "description": "Name is what it does (\"check the sign-in google\"), unique among all\nelements."
+        },
+        "short": {
+          "type": "string",
+          "description": "Short is what it does, said on its thing (\"check it\"): the same on each\nthing tended alike."
+        },
+        "wokenBy": {
+          "$ref": "#/$defs/RunStatusWaker"
+        },
+        "writes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Writes are the keys of the things it writes what it finds onto, when\nthat's not its own thing: that's where its loop closes."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "short",
+        "wokenBy"
+      ]
+    },
     "RunStatusGraph": {
       "properties": {
         "width": {
@@ -355,12 +394,16 @@
           "type": "array",
           "description": "Below are the keys of the nodes directly below it."
         },
-        "elements": {
+        "tendedBy": {
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/RunStatusElement"
           },
           "type": "array",
-          "description": "Elements are the control loop elements that check it or keep it as I\nasked, by what each does (\"check the backend\"), with detail all: what one\ncouldn't do is one of its problems."
+          "description": "TendedBy are the control loop elements in force that check it or keep it\nas I asked, with detail all: what one couldn't do is one of its problems."
+        },
+        "judgesItself": {
+          "type": "boolean",
+          "description": "JudgesItself is true for a node that has a verdict of its own, whatever\nit says now, with detail all: a gap in it is told here, for me to close.\nFalse for one that never judges, so it's never wrong by itself."
         },
         "userDefined": {
           "type": "boolean",
@@ -570,6 +613,22 @@
         "action"
       ],
       "description": "Target is where choosing something leads (a reason, a notification): its action, worked out by the core, and what it's about."
+    },
+    "RunStatusWaker": {
+      "properties": {
+        "schedule": {
+          "type": "string",
+          "description": "Schedule, Stream or Thing is what wakes it: the clock, on this schedule\n(\"@every 1m0s\"); an event of this stream; or a change to the thing with\nthis key, which can be its own."
+        },
+        "stream": {
+          "type": "string"
+        },
+        "thing": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     },
     "Said": {
       "properties": {

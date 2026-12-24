@@ -299,6 +299,14 @@ type RunStatusEdge struct {
 	Points []RunStatusPoint `json:"points"`
 }
 
+type RunStatusElement struct {
+	Kind    string         `json:"kind"`
+	Name    string         `json:"name"`
+	Short   string         `json:"short"`
+	WokenBy RunStatusWaker `json:"wokenBy"`
+	Writes  []string       `json:"writes,omitempty"`
+}
+
 type RunStatusEntry struct {
 	Name   string `json:"name"`
 	Remote string `json:"remote,omitempty"`
@@ -353,7 +361,8 @@ type RunStatusNode struct {
 	ProblemsBelow []RunStatusReason   `json:"problemsBelow,omitempty"`
 	Problems      []RunStatusReason   `json:"problems,omitempty"`
 	Below         []string            `json:"below,omitempty"`
-	Elements      []string            `json:"elements,omitempty"`
+	TendedBy      []RunStatusElement  `json:"tendedBy,omitempty"`
+	JudgesItself  bool                `json:"judgesItself,omitempty"`
 	UserDefined   bool                `json:"userDefined,omitempty"`
 	Target        RunStatusTarget     `json:"target"`
 	Drawn         *RunStatusDrawn     `json:"drawn,omitempty"`
@@ -425,6 +434,12 @@ type RunStatusTarget struct {
 	Stream  string `json:"stream,omitempty"`
 	Remote  string `json:"remote,omitempty"`
 	Review  bool   `json:"review,omitempty"`
+}
+
+type RunStatusWaker struct {
+	Schedule string `json:"schedule,omitempty"`
+	Stream   string `json:"stream,omitempty"`
+	Thing    string `json:"thing,omitempty"`
 }
 
 type RunSummary struct {

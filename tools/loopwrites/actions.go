@@ -66,10 +66,8 @@ func (a *actions) actionsMadeAt(n ast.Node) []action {
 			return nil
 		}
 		name := a.p.Fset.Position(n.Pos()).String()
-		for _, arg := range n.Args {
-			if tv := a.p.TypesInfo.Types[arg]; tv.Value != nil && tv.Value.Kind() == constant.String {
-				name = constant.StringVal(tv.Value)
-			}
+		if said := a.saidIn(n.Args); said != "" {
+			name = said
 		}
 		for _, arg := range n.Args {
 			if a.isFunc(arg) {
@@ -87,6 +85,22 @@ func (a *actions) actionsMadeAt(n ast.Node) []action {
 		}
 	}
 	return out
+}
+
+func (a *actions) saidIn(args []ast.Expr) (said string) {
+	for _, arg := range args {
+		if a.isFunc(arg) {
+			continue
+		}
+		ast.Inspect(arg, func(n ast.Node) bool {
+			e, ok := n.(ast.Expr)
+			if tv := a.p.TypesInfo.Types[e]; ok && said == "" && tv.Value != nil && tv.Value.Kind() == constant.String {
+				said = constant.StringVal(tv.Value)
+			}
+			return said == ""
+		})
+	}
+	return said
 }
 
 func (a *actions) isFunc(e ast.Expr) bool {

@@ -91,6 +91,16 @@ func (t Trigger) hears(stream, eventType string) bool {
 	return t.Stream != theClock && t.Stream == stream && (automations.On{Stream: stream, Type: t.Event}).Matches(eventType)
 }
 
+func (t Trigger) waker() runstatus.Waker {
+	switch t.Stream {
+	case theClock:
+		return runstatus.Waker{Schedule: t.Event}
+	case stateChanges:
+		return runstatus.Waker{Thing: whoseChange(t.Event)}
+	}
+	return runstatus.Waker{Stream: t.Stream}
+}
+
 func (h *Hook) LastRun() *runstatus.Run {
 	e, ok := h.runs.Newest(func(e history.Entry) bool { return !occurrence.CatchesUp(e.Origin) })
 	if !ok {

@@ -48,7 +48,7 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 				a := testApp(t)
 				var now atomic.Pointer[step]
 				var runs atomic.Int32
-				h := a.graph.actuator(a.graph.mcpEndpoint(), "try", anyChange, said.Text{}, c.pace, func(*App) task {
+				h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), anyChange, said.Text{}, c.pace, func(*App) task {
 					if now.Load().idle {
 						return task{}
 					}
