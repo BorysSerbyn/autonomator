@@ -129,6 +129,46 @@ func TestOnlyDetailAllSaysHowAThingIsTended(t *testing.T) {
 	}
 }
 
+func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
+	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
+	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "loops")
+	if s.Graph == nil || s.Graph.Loops == nil || s.ValidUntil != nil {
+		t.Fatalf("status --detail loops: %+v", s)
+	}
+	loops := map[string]runstatus.Loop{}
+	for _, l := range s.Graph.Loops.Each {
+		for _, key := range l.Things {
+			loops[key] = l
+		}
+		if l.Open != slices.Contains(l.Things, "stream:the clock") {
+			t.Errorf("%v: open is %t, and only the clock's loop is", l.Things, l.Open)
+		}
+	}
+	for _, key := range []string{"stream:the clock", "permissions", "config", "backend", "data folder", "login shell", "MCP endpoint", "installed app"} {
+		if len(loops[key].Things) != 1 {
+			t.Errorf("%s has no loop of its own: %+v", key, loops[key])
+		}
+	}
+	if _, drawn := loops["stream:cal"]; drawn {
+		t.Error("what I installed is drawn before it's asked for")
+	}
+	if to := loops["permissions"].Arrows; len(to) != 1 || to[0].To != "permission:notifications" {
+		t.Errorf("permissions tells %+v", to)
+	}
+	if to := loops["config"].Arrows; len(to) != 1 || to[0].To != "backend" {
+		t.Errorf("config wakes %+v", to)
+	}
+	s = cliJSON[runstatus.Status](t, cfg, "status", "--detail", "loops", "--show", "external", "--hide", "internal")
+	if each := s.Graph.Loops.Each; len(each) != 1 || !slices.Equal(each[0].Things, []string{"stream:cal"}) {
+		t.Errorf("only what I installed: %+v", each)
+	}
+	cliFails(t, cfg, "--detail graph or loops", "status", "--hide", "internal")
+}
+
 func TestTheGraphHidesWhatIsntInstalledUnlessAsked(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()

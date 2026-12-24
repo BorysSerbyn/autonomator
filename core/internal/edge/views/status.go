@@ -43,8 +43,11 @@ func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus
 			n.Below = nil
 		}
 	}
-	if detail == runstatus.DetailGraph {
+	switch detail {
+	case runstatus.DetailGraph:
 		draw(&worded, h)
+	case runstatus.DetailLoops:
+		drawLoops(&worded, s.Nodes, h)
 	}
 	return &worded
 }

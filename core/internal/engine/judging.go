@@ -129,7 +129,7 @@ func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status,
 	if was != nil && bytes.Equal(bodyOf(&s), bodyOf(was)) {
 		s.UpdatedAt = was.UpdatedAt
 	}
-	if v.Detail != runstatus.DetailGraph {
+	if !v.Detail.Drawn() {
 		s.ValidUntil = &kept.until
 	}
 	return &s, nil

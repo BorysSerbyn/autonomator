@@ -12,23 +12,27 @@ import (
 
 type legendGroup struct {
 	runstatus.GraphKind
-	word   string
-	hidden bool
+	word string
 }
 
 var (
-	automationGroup = legendGroup{runstatus.GraphKind{Title: "Automation", Icon: edge.IconBolt}, "automation", false}
-	internalGroup   = legendGroup{runstatus.GraphKind{Title: "Internal", Icon: edge.IconGear}, "internal", true}
-	externalGroup   = legendGroup{runstatus.GraphKind{Title: "External", Icon: edge.IconPlug}, "external", false}
-	remoteGroup     = legendGroup{runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}, "remote", false}
+	automationGroup = legendGroup{runstatus.GraphKind{Title: "Automation", Icon: edge.IconBolt}, "automation"}
+	internalGroup   = legendGroup{runstatus.GraphKind{Title: "Internal", Icon: edge.IconGear}, "internal"}
+	externalGroup   = legendGroup{runstatus.GraphKind{Title: "External", Icon: edge.IconPlug}, "external"}
+	remoteGroup     = legendGroup{runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}, "remote"}
 	legendGroups    = []legendGroup{automationGroup, internalGroup, externalGroup, remoteGroup}
 )
+
+var hiddenAtFirst = map[runstatus.Detail][]legendGroup{
+	runstatus.DetailGraph: {internalGroup},
+	runstatus.DetailLoops: {automationGroup, externalGroup, remoteGroup},
+}
 
 type Hiding struct{ Hide, Show []string }
 
 func (h Hiding) Check(detail runstatus.Detail) error {
-	if detail != runstatus.DetailGraph && len(h.Hide)+len(h.Show) > 0 {
-		return errors.New("--hide and --show go with --detail graph")
+	if !detail.Drawn() && len(h.Hide)+len(h.Show) > 0 {
+		return errors.New("--hide and --show go with --detail graph or loops")
 	}
 	var words []string
 	for _, g := range legendGroups {
@@ -45,20 +49,26 @@ func (h Hiding) Check(detail runstatus.Detail) error {
 	return nil
 }
 
-func (h Hiding) hides(g legendGroup) bool {
-	return slices.Contains(h.Hide, g.word) || g.hidden && !slices.Contains(h.Show, g.word)
-}
-
-func (h Hiding) hidden(nodes []runstatus.Node, groups map[string]legendGroup) map[string]bool {
-	hidden := map[string]bool{}
-	for _, n := range nodes[1:] {
-		g, grouped := groups[n.Key]
-		hidden[n.Key] = !grouped || h.hides(g) || n.Target.Remote != "" && h.hides(remoteGroup)
+func (h Hiding) of(detail runstatus.Detail) hiddenGroups {
+	hidden := hiddenGroups{}
+	for _, g := range legendGroups {
+		hidden[g] = slices.Contains(h.Hide, g.word) || slices.Contains(hiddenAtFirst[detail], g) && !slices.Contains(h.Show, g.word)
 	}
 	return hidden
 }
 
-func (h Hiding) legend(groups map[string]legendGroup) []runstatus.LegendGroup {
+type hiddenGroups map[legendGroup]bool
+
+func (h hiddenGroups) hidden(nodes []runstatus.Node, groups map[string]legendGroup) map[string]bool {
+	hidden := map[string]bool{}
+	for _, n := range nodes[1:] {
+		g, grouped := groups[n.Key]
+		hidden[n.Key] = !grouped || h[g] || n.Target.Remote != "" && h[remoteGroup]
+	}
+	return hidden
+}
+
+func (h hiddenGroups) legend(groups map[string]legendGroup) []runstatus.LegendGroup {
 	present := map[string]bool{}
 	for _, g := range groups {
 		present[g.word] = true
@@ -66,7 +76,7 @@ func (h Hiding) legend(groups map[string]legendGroup) []runstatus.LegendGroup {
 	legend := []runstatus.LegendGroup{}
 	for _, g := range legendGroups {
 		if present[g.word] {
-			legend = append(legend, runstatus.LegendGroup{GraphKind: g.GraphKind, Word: g.word, Shown: !h.hides(g)})
+			legend = append(legend, runstatus.LegendGroup{GraphKind: g.GraphKind, Word: g.word, Shown: !h[g]})
 		}
 	}
 	return legend

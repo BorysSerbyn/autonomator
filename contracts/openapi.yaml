@@ -2400,13 +2400,13 @@ components:
         graph:
           $ref: '#/components/schemas/RunStatusGraph'
           description: |-
-            Graph is how to draw Nodes, with detail graph: each node's Drawn is its
-            place in it.
+            Graph is how to draw Nodes, with detail graph or loops: each node's Drawn
+            is its place in it.
         nodes:
           description: |-
             Nodes are the tree: the one asked about first (core, the app, unless
-            a head is named), then with tree, all or graph every node below it, each
-            once. Each has its status and a summary; with all or graph also its own
+            a head is named), then with any other detail than minimum every node below it,
+            each once. Each has its status and a summary; with all, graph or loops also its own
             problems and those below it that reach it.
           items:
             $ref: '#/components/schemas/RunStatusNode'
@@ -2482,6 +2482,11 @@ components:
             - server
             - wrench
             - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
           type: string
         label:
           description: |-
@@ -2497,8 +2502,8 @@ components:
           type: string
         title:
           description: |-
-            Title names it: a node's kind ("Routine", "Sign-in"), or a legend's
-            group ("Automation", "External").
+            Title names it: a node's kind ("Routine", "Sign-in"), a legend's
+            group ("Automation", "External"), or a mark of a loop ("Sensor").
           type: string
         x:
           description: X and Y are its icon's centre.
@@ -2567,6 +2572,49 @@ components:
         - short
         - wokenBy
       type: object
+    RunStatusEnd:
+      additionalProperties: false
+      properties:
+        size:
+          type: number
+        words:
+          $ref: '#/components/schemas/RunStatusWords'
+          description: Words say why it ends there, in bold.
+        x:
+          description: |-
+            X and Y are the centre of a small empty circle, Size wide, at the end of
+            the line.
+          type: number
+        "y":
+          type: number
+      required:
+        - x
+        - "y"
+        - size
+        - words
+      type: object
+    RunStatusFrame:
+      additionalProperties: false
+      properties:
+        height:
+          type: number
+        radius:
+          description: Radius is its corners'.
+          type: number
+        width:
+          type: number
+        x:
+          description: X and Y are its top left corner.
+          type: number
+        "y":
+          type: number
+      required:
+        - x
+        - "y"
+        - width
+        - height
+        - radius
+      type: object
     RunStatusGap:
       additionalProperties: false
       description: Gap is an occurrence of an automation whose runs stand alone that no run succeeded at and I didn't dismiss.
@@ -2632,10 +2680,16 @@ components:
           description: |-
             Legend is each group a node below the head is in, once, in the graph's
             order of groups, hidden ones included. Of a remote's tree, only the
-            remote and its automations are in one.
+            remote and its automations are in one. With detail loops, only the groups
+            of things that would be drawn.
           items:
             $ref: '#/components/schemas/RunStatusLegendGroup'
           type: array
+        loops:
+          $ref: '#/components/schemas/RunStatusLoops'
+          description: |-
+            Loops is the rest of the drawing, with detail loops: what tends the
+            nodes and closes their loops, drawn around them.
         width:
           description: |-
             Width and Height are the drawing's size, in points at zoom 1, from 0,0:
@@ -2646,6 +2700,62 @@ components:
         - height
         - iconSize
         - legend
+      type: object
+    RunStatusGraphKind:
+      additionalProperties: false
+      properties:
+        icon:
+          description: |-
+            Icon names the symbol it's drawn as; each frontend maps it, one to
+            one, to a symbol of its own.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+          type: string
+        title:
+          description: |-
+            Title names it: a node's kind ("Routine", "Sign-in"), a legend's
+            group ("Automation", "External"), or a mark of a loop ("Sensor").
+          type: string
+      required:
+        - icon
+        - title
+      type: object
+    RunStatusIcon:
+      additionalProperties: false
+      properties:
+        name:
+          description: |-
+            Name names its symbol, as a node's icon does: the clock, a stream (wave)
+            or a change to a thing (arrow).
+          enum:
+            - clock
+            - wave
+            - arrow
+          type: string
+        x:
+          type: number
+        "y":
+          type: number
+      required:
+        - name
+        - x
+        - "y"
       type: object
     RunStatusLegendGroup:
       additionalProperties: false
@@ -2667,17 +2777,22 @@ components:
             - server
             - wrench
             - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
           type: string
         shown:
           description: |-
             Shown is false while the group is hidden: its nodes aren't drawn, and
-            what they lead to hangs from what leads to them; a hidden remote takes
+            on the graph what they lead to hangs from what leads to them; a hidden remote takes
             its automations with it.
           type: boolean
         title:
           description: |-
-            Title names it: a node's kind ("Routine", "Sign-in"), or a legend's
-            group ("Automation", "External").
+            Title names it: a node's kind ("Routine", "Sign-in"), a legend's
+            group ("Automation", "External"), or a mark of a loop ("Sensor").
           type: string
         word:
           description: Word names the group as status takes it in --hide and --show.
@@ -2687,6 +2802,180 @@ components:
         - title
         - word
         - shown
+      type: object
+    RunStatusLine:
+      additionalProperties: false
+      properties:
+        arrow:
+          description: |-
+            Arrow is true when it ends in a head: it wakes what it points at, tells
+            me, or crosses the outside's line. Without one it only says that the
+            element belongs to the thing.
+          type: boolean
+        dotted:
+          description: |-
+            Dotted is true for the line that isn't there: from an open end down to
+            the outside it never reaches. It's drawn thin.
+          type: boolean
+        points:
+          description: Points are its route.
+          items:
+            $ref: '#/components/schemas/RunStatusPoint'
+          type: array
+      required:
+        - points
+      type: object
+    RunStatusLoop:
+      additionalProperties: false
+      properties:
+        arrows:
+          description: |-
+            Arrows go from it to other loops, each with a head at its end: a change
+            to a thing here wakes an element there, or a sensor here writes what it
+            finds onto the things there. To is the first of that loop's Things.
+          items:
+            $ref: '#/components/schemas/RunStatusEdge'
+          type: array
+        elements:
+          description: Elements are what tends each of its things.
+          items:
+            $ref: '#/components/schemas/RunStatusMark'
+          type: array
+        end:
+          $ref: '#/components/schemas/RunStatusEnd'
+          description: End is where an open loop ends, in mid-air.
+        frame:
+          $ref: '#/components/schemas/RunStatusFrame'
+        lines:
+          description: Lines are its own, drawn under its marks and nodes.
+          items:
+            $ref: '#/components/schemas/RunStatusLine'
+          type: array
+        nameWidth:
+          description: |-
+            NameWidth is the room for each one's name, on one line right under its
+            icon: shorten a longer one.
+          type: number
+        open:
+          description: |-
+            Open is true for a loop that doesn't close: something senses its things,
+            and neither an actuator nor a verdict of theirs answers. It's drawn
+            heavy: its lines, its nodes' circles and its elements'.
+          type: boolean
+        things:
+          description: |-
+            Things are the keys of the nodes in it: one, or those that are tended
+            alike, inside Frame.
+          items:
+            type: string
+          type: array
+        you:
+          $ref: '#/components/schemas/RunStatusMark'
+          description: |-
+            You is me, who closes it: its things judge themselves, and the status
+            tells me what's wrong.
+      required:
+        - things
+        - nameWidth
+      type: object
+    RunStatusLoops:
+      additionalProperties: false
+      properties:
+        each:
+          description: Each is every loop drawn, row by row from the left.
+          items:
+            $ref: '#/components/schemas/RunStatusLoop'
+          type: array
+        elementSize:
+          description: |-
+            ElementSize is the width and height of the circle an element's icon is
+            in, centred on its X and Y; You's icon is that size too, without the
+            circle. A node's circle is the graph's IconSize, its icon inside it.
+          type: number
+        key:
+          description: Key names the marks, to show beside the legend.
+          items:
+            $ref: '#/components/schemas/RunStatusGraphKind'
+          type: array
+        lineHeight:
+          type: number
+        outside:
+          description: |-
+            Outside are the lines that stand for the world outside the app, one under
+            each row of loops.
+          items:
+            $ref: '#/components/schemas/RunStatusOutside'
+          type: array
+        textSize:
+          description: |-
+            TextSize is the font size the words are laid out for, and LineHeight how
+            far each line's middle is below the one before.
+          type: number
+      required:
+        - elementSize
+        - textSize
+        - lineHeight
+        - outside
+        - each
+        - key
+      type: object
+    RunStatusMark:
+      additionalProperties: false
+      properties:
+        icon:
+          description: |-
+            Icon names the symbol it's drawn as; each frontend maps it, one to
+            one, to a symbol of its own.
+          enum:
+            - home
+            - clock
+            - bolt
+            - wave
+            - gear
+            - key
+            - plug
+            - lock
+            - window
+            - server
+            - wrench
+            - circle
+            - eye
+            - sliders
+            - hand
+            - person
+            - arrow
+          type: string
+        label:
+          description: |-
+            Label and Summary identify it where it's pointed at: its kind and what it
+            does ("Sensor · check it"), and what wakes it ("Woken every 1 min").
+          type: string
+        name:
+          $ref: '#/components/schemas/RunStatusWords'
+          description: |-
+            Name is what it does, and Wake what wakes it, said beside it. Wake is
+            absent when an arrow says it, or a change to its own thing does.
+        summary:
+          type: string
+        title:
+          description: |-
+            Title names it: a node's kind ("Routine", "Sign-in"), a legend's
+            group ("Automation", "External"), or a mark of a loop ("Sensor").
+          type: string
+        wake:
+          $ref: '#/components/schemas/RunStatusWords'
+        x:
+          description: X and Y are its centre.
+          type: number
+        "y":
+          type: number
+      required:
+        - icon
+        - title
+        - x
+        - "y"
+        - label
+        - summary
       type: object
     RunStatusNode:
       additionalProperties: false
@@ -2699,8 +2988,9 @@ components:
         drawn:
           $ref: '#/components/schemas/RunStatusDrawn'
           description: |-
-            Drawn is where and how it's drawn, with detail graph; absent while its
-            group is hidden, and for what else than automations is below a remote.
+            Drawn is where and how it's drawn, with detail graph or loops; absent
+            while its group is hidden, for what else than automations is below a
+            remote, and with loops for a thing no loop is about.
         judgesItself:
           description: |-
             JudgesItself is true for a node that has a verdict of its own, whatever
@@ -2788,6 +3078,29 @@ components:
       required:
         - health
         - idling
+      type: object
+    RunStatusOutside:
+      additionalProperties: false
+      properties:
+        depth:
+          type: number
+        width:
+          type: number
+        words:
+          $ref: '#/components/schemas/RunStatusWords'
+        x:
+          description: |-
+            X and Y are the line's left end; it runs Width to the right. Below it is
+            the outside, Depth deep.
+          type: number
+        "y":
+          type: number
+      required:
+        - x
+        - "y"
+        - width
+        - depth
+        - words
       type: object
     RunStatusPoint:
       additionalProperties: false
@@ -3105,6 +3418,28 @@ components:
           type: string
         thing:
           type: string
+      type: object
+    RunStatusWords:
+      additionalProperties: false
+      properties:
+        icon:
+          $ref: '#/components/schemas/RunStatusIcon'
+          description: Icon goes with them, small, centred on its own X and Y.
+        lines:
+          description: |-
+            Lines are what to write, already broken into lines, the first centred on
+            X with its middle at Y, the rest a line height below each other.
+          items:
+            type: string
+          type: array
+        x:
+          type: number
+        "y":
+          type: number
+      required:
+        - lines
+        - x
+        - "y"
       type: object
     RunSummary:
       additionalProperties: false
