@@ -24,8 +24,9 @@ func TestRemoteNotifications(t *testing.T) {
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
 	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true, Target: runstatus.Target{Hook: "open-meet"}}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
+	f := ok(there.Notifications())(t)
 	enginetest.Daemon(t, cfg)
-	follow(t, here, there)
+	follow(t, here, f)
 	ids := func(args ...string) string {
 		t.Helper()
 		list := cliJSON[[]notifications.ListedNotification](t, cfg, append([]string{"notifications", "list"}, args...)...)
@@ -75,11 +76,14 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	theirs := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "theirs", Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "backup"}}, now.Add(-time.Minute))
 	addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "mine", Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "mine"}}, now)
 	enginetest.Daemon(t, cfg)
-	follow(t, here, there)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all")
-	toAcknowledge := slices.DeleteFunc(s.Reaching(), func(why runstatus.Reason) bool { return why.Action != "show-notifications" })
-	if got := names(toAcknowledge, func(why runstatus.Reason) string { return why.Node }); strings.Join(got, " ") != "automation:mine automation:homelab:backup" {
-		t.Fatalf("mine and theirs wait, as list --waiting shows them: status says %+v", s.Reaching())
+	toAcknowledge := func() string {
+		s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all")
+		waiting := slices.DeleteFunc(s.Reaching(), func(why runstatus.Reason) bool { return why.Action != "show-notifications" })
+		return strings.Join(names(waiting, func(why runstatus.Reason) string { return why.Node }), " ")
+	}
+	both := "automation:mine automation:homelab:backup"
+	if got := waitFor(t, toAcknowledge, both); got != both {
+		t.Fatalf("mine and theirs wait, as list --waiting shows them: status says %q", got)
 	}
 	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", "--all")
 	if got := names(acked.Acknowledged, func(n notifications.Notification) string { return n.Title }); strings.Join(got, " ") != "mine theirs" {
@@ -96,10 +100,9 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	}
 }
 
-func follow(t *testing.T, here, there *engine.App) {
+func follow(t *testing.T, here *engine.App, f *notifications.File) {
 	t.Helper()
-	status := cliJSON[runstatus.Status](t, there.Layout.Config(), "status", "--local", "--detail", "all")
-	enginetest.Follow(t, here.Layout.Config(), engine.Followed{Remote: runstatus.Remote{Name: "homelab", State: runstatus.RemoteConnected}, Status: &status}, ok(there.Notifications())(t).Notifications...)
+	enginetest.Follow(t, here.Layout.Config(), engine.Followed{Remote: runstatus.Remote{Name: "homelab", State: runstatus.RemoteConnected}}, f.Notifications...)
 }
 
 func waitFor(t *testing.T, got func() string, want string) string {
