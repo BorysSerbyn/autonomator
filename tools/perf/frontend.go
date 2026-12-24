@@ -3,62 +3,117 @@ package main
 import (
 	"bufio"
 	"bytes"
-	"os"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+	"sync"
 	"sync/atomic"
 )
 
-type frontend struct{ latest atomic.Pointer[shown] }
+type frontend struct {
+	mu       sync.Mutex
+	watchers []*follower
+	status   []byte
+	shown    shown
+	session  *follower
+}
 
 type shown struct {
-	updates, bytes int64
-	dropped        int
+	updates, updatesBytes int64
+	dropped               int
+}
+
+type follower struct {
+	process *exec.Cmd
+	input   io.Closer
+	leaving atomic.Bool
 }
 
 func (d *daemon) openFrontend() error {
-	if err := d.follow(d.frontend.showStatus, "status", "--watch", "--detail", "all"); err != nil {
-		return err
-	}
-	for _, followed := range [][]string{{"status", "--watch", "--detail", "graph"}, {"automations", "list", "--watch"}, {"serve"}} {
-		if err := d.follow(func([]byte) {}, followed...); err != nil {
+	for _, watched := range []struct {
+		args   []string
+		onLine func([]byte)
+	}{
+		{[]string{"status", "--watch", "--detail", "all"}, d.frontend.show},
+		{[]string{"status", "--watch", "--detail", "graph"}, func([]byte) {}},
+		{[]string{"automations", "list", "--watch"}, func([]byte) {}},
+	} {
+		watcher, err := d.follow(watched.onLine, watched.args...)
+		if err != nil {
 			return err
 		}
+		d.frontend.mu.Lock()
+		d.frontend.watchers = append(d.frontend.watchers, watcher)
+		d.frontend.mu.Unlock()
 	}
-	return nil
+	session, err := d.follow(func([]byte) {}, "serve")
+	d.frontend.session = session
+	return err
 }
 
-func (d *daemon) follow(each func(line []byte), args ...string) error {
-	follower := d.command(args...)
-	follower.Stderr = os.Stderr
-	if _, err := follower.StdinPipe(); err != nil {
-		return err
-	}
-	out, err := follower.StdoutPipe()
+func (d *daemon) follow(onLine func([]byte), args ...string) (*follower, error) {
+	f := &follower{process: d.command(args...)}
+	var complaints bytes.Buffer
+	f.process.Stderr = &complaints
+	input, err := f.process.StdinPipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := follower.Start(); err != nil {
-		return err
+	f.input = input
+	out, err := f.process.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := f.process.Start(); err != nil {
+		return nil, err
 	}
 	go func() {
-		for lines := bufio.NewReader(out); ; {
+		lines := bufio.NewReader(out)
+		for {
 			line, err := lines.ReadBytes('\n')
 			if err != nil {
-				return
+				break
 			}
-			each(line)
+			onLine(line)
+		}
+		if ended := f.process.Wait(); !f.leaving.Load() {
+			fail(fmt.Errorf("%s: `%s` ended while it was being measured (%v)\n%s", d.name, strings.Join(args, " "), ended, complaints.String()))
 		}
 	}()
-	return nil
+	return f, nil
 }
 
-func (f *frontend) showStatus(line []byte) {
-	before := f.shown()
-	f.latest.Store(&shown{before.updates + 1, before.bytes + int64(len(line)), bytes.Count(line, []byte(`"key":"automation:`+droppedPrefix))})
+func (f *follower) leave() error {
+	f.leaving.Store(true)
+	return f.input.Close()
 }
 
-func (f *frontend) shown() shown {
-	if latest := f.latest.Load(); latest != nil {
-		return *latest
+func (f *frontend) show(status []byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.status = status
+	f.shown = shown{f.shown.updates + 1, f.shown.updatesBytes + int64(len(status)), bytes.Count(status, thingKey(droppedThing))}
+}
+
+func (f *frontend) shows(thing string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return bytes.Count(f.status, thingKey(thing))
+}
+
+func thingKey(starts string) []byte { return []byte(`"key":"` + starts) }
+
+func (f *frontend) now() (shown, int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var read int64
+	for _, watcher := range f.watchers {
+		bytes, err := procField(watcher.process.Process.Pid, "io", "rchar:")
+		if err != nil {
+			return f.shown, 0, err
+		}
+		read += bytes
 	}
-	return shown{}
+	return f.shown, read, nil
 }

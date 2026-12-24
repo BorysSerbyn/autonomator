@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,15 +24,14 @@ type daemon struct {
 	process  *exec.Cmd
 	frontend frontend
 	boots    []boot
-	samples  []usage
+	parts    []part
 }
 
 type boot struct{ milliseconds, cpuSeconds float64 }
 
 const (
 	timedBoots  = 8
-	bootTurn    = 600 * time.Millisecond
-	bootWork    = 2 * time.Second
+	bootWork    = 500 * time.Millisecond
 	bootTimeout = 30 * time.Second
 )
 
@@ -68,15 +68,23 @@ func (d *daemon) command(args ...string) *exec.Cmd {
 	return cmd
 }
 
-func (d *daemon) run(args ...string) error {
-	out, err := d.command(args...).CombinedOutput()
+func (d *daemon) ask(args ...string) ([]byte, error) {
+	command := d.command(args...)
+	var complaints bytes.Buffer
+	command.Stderr = &complaints
+	out, err := command.Output()
 	if err != nil {
-		return fmt.Errorf("%s %s: %w\n%s", d.name, strings.Join(args, " "), err, out)
+		return nil, fmt.Errorf("%s %s: %w\n%s", d.name, strings.Join(args, " "), err, complaints.String())
 	}
-	return nil
+	return out, nil
 }
 
-func (d *daemon) start() error {
+func (d *daemon) run(args ...string) error {
+	_, err := d.ask(args...)
+	return err
+}
+
+func (d *daemon) start(routinesInstalled int) error {
 	log, err := os.OpenFile(d.path("daemon.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
@@ -90,11 +98,11 @@ func (d *daemon) start() error {
 		if _, err := os.Stat(d.path("cfg", "daemon.sock")); err != nil {
 			continue
 		}
-		if status, err := d.status(); err == nil && len(status) > 1 {
+		if nodes, err := d.status(); err == nil && len(nodes) > 1 && routinesIn(nodes) == routinesInstalled {
 			return nil
 		}
 	}
-	return fmt.Errorf("%s didn't answer within %s", d.name, bootTimeout)
+	return fmt.Errorf("%s didn't answer with everything installed within %s", d.name, bootTimeout)
 }
 
 func (d *daemon) stop() error {
@@ -105,58 +113,62 @@ func (d *daemon) stop() error {
 }
 
 func timeBoots(daemons []*daemon) error {
-	began := time.Now()
-	buildsInTurn := slices.SortedStableFunc(slices.Values(daemons), func(a, b *daemon) int { return a.number - b.number })
-	return each(daemons, func(d *daemon) error {
-		return d.timeBoots(began.Add(time.Duration(slices.Index(buildsInTurn, d))*bootTurn), time.Duration(len(daemons))*bootTurn)
-	})
-}
-
-func (d *daemon) timeBoots(next time.Time, every time.Duration) error {
+	inTurn := slices.SortedStableFunc(slices.Values(daemons), func(a, b *daemon) int { return a.number - b.number })
 	for range timedBoots {
-		time.Sleep(time.Until(next))
-		next = next.Add(every)
-		if err := d.stop(); err != nil {
-			return fmt.Errorf("stopping %s: %w", d.name, err)
+		for _, d := range inTurn {
+			if err := d.stop(); err != nil {
+				return fmt.Errorf("stopping %s: %w", d.name, err)
+			}
+			started := time.Now()
+			if err := d.start(promptRoutines); err != nil {
+				return err
+			}
+			answered := time.Since(started)
+			time.Sleep(bootWork)
+			u, err := d.usage()
+			if err != nil {
+				return err
+			}
+			d.boots = append(d.boots, boot{float64(answered.Microseconds()) / 1000, u.cpuSeconds})
 		}
-		started := time.Now()
-		if err := d.start(); err != nil {
-			return err
-		}
-		answered := time.Since(started)
-		time.Sleep(bootWork)
-		u, err := d.usage()
-		if err != nil {
-			return err
-		}
-		d.boots = append(d.boots, boot{float64(answered.Microseconds()) / 1000, u.cpuSeconds})
 	}
 	return nil
 }
 
 func (d *daemon) eachBoot(value func(boot) float64) []float64 {
-	var values []float64
-	for _, b := range d.boots {
-		values = append(values, value(b))
+	values := make([]float64, len(d.boots))
+	for i, b := range d.boots {
+		values[i] = value(b)
 	}
 	return values
 }
 
 type statusNode struct {
+	Key     string
 	Status  struct{ Health string }
 	Summary string
 }
 
 func (d *daemon) status() ([]statusNode, error) {
-	out, err := d.command("status", "--json").Output()
+	out, err := d.ask("status", "--json")
 	if err != nil {
-		return nil, fmt.Errorf("the status of %s: %w", d.name, err)
+		return nil, err
 	}
 	var status struct{ Nodes []statusNode }
 	if err := json.Unmarshal(out, &status); err != nil {
 		return nil, fmt.Errorf("the status of %s: %w", d.name, err)
 	}
 	return status.Nodes, nil
+}
+
+func routinesIn(nodes []statusNode) int {
+	count := 0
+	for _, n := range nodes {
+		if strings.HasPrefix(n.Key, "automation:"+routineName) {
+			count++
+		}
+	}
+	return count
 }
 
 func (d *daemon) healthy() error {
@@ -179,6 +191,5 @@ func (d *daemon) usage() (usage, error) {
 		lines := strings.Split(strings.TrimSpace(string(log)), "\n")
 		return u, fmt.Errorf("%s is gone (%w); its log ends:\n%s", d.name, err, strings.Join(lines[max(0, len(lines)-20):], "\n"))
 	}
-	u.shown = d.frontend.shown()
 	return u, nil
 }

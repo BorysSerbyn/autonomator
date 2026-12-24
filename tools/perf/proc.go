@@ -15,7 +15,6 @@ type usage struct {
 	cpuSeconds   float64
 	writtenBytes int64
 	rssBytes     int64
-	shown        shown
 }
 
 func readUsage(pid int) (usage, error) {

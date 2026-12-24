@@ -43,22 +43,25 @@ while [ $i -lt %d ]; do
 done
 exec sleep 1000000`, loadEvents, loadJobEvery, 1.0/loadPerSecond), "mode: live\nevents:\n  tick: A tick nobody hears\n  job: A job to do\n"}
 
-func (t *timeline) load() error {
-	fmt.Printf("Now %d things added, then the load: %d events in %s, %d of them heard by %d hooks, %d routines due every minute and %d streams polled every %s (%d runs), with the app open for the second half\n",
+func (m *measurement) load() error {
+	fmt.Printf("Now %d things added, then the load: %d events in %s, %d of them heard by %d hooks, %d routines due every minute and %d streams polled every %s (%d runs), with the app open and followed by another core for the second half\n",
 		2*loadPolls+loadScheduled, loadEvents, loadPrinting, loadEvents/loadJobEvery, loadHooks, loadScheduled, loadPolls, loadPollEvery, loadRuns)
-	if err := t.part(addingThings, loadAdding, (*daemon).addLoad); err != nil {
+	if err := m.part(addingThings, loadAdding, (*daemon).addLoad); err != nil {
 		return err
 	}
-	if err := t.part(underLoad, loadPrinting/2, (*daemon).startLoad); err != nil {
+	if err := m.part(underLoad, loadPrinting/2, (*daemon).startLoad); err != nil {
 		return err
 	}
-	if err := t.part(withTheAppOpen, loadPrinting/2, (*daemon).openFrontend); err != nil {
+	if err := m.part(withTheAppOpen, loadPrinting/2, (*daemon).openFrontend); err != nil {
 		return err
 	}
-	if err := t.part(draining, loadDraining, nil); err != nil {
+	if err := m.part(draining, loadDraining, nil); err != nil {
 		return err
 	}
-	return each(t.daemons, (*daemon).healthy)
+	if err := each(m.daemons, func(d *daemon) error { return d.frontend.session.leave() }); err != nil {
+		return err
+	}
+	return each(m.daemons, (*daemon).healthy)
 }
 
 func (d *daemon) addLoad() error {
@@ -86,7 +89,7 @@ echo '{"cursor":"c"}'`, loadPrinting.Seconds()+20)
 
 func (d *daemon) startLoad() error {
 	go func() {
-		if err := d.edit(loadEditEvery, loadPrinting); err != nil {
+		if err := d.edit("Edited under load", int(loadPrinting/loadEditEvery), loadEditEvery); err != nil {
 			fail(err)
 		}
 	}()

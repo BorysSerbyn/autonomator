@@ -11,6 +11,7 @@ import (
 
 const (
 	addedLater     = "added"
+	routineName    = "routine-"
 	promptRoutines = 100
 	remoteRunEvery = 10 * time.Second
 )
@@ -49,6 +50,9 @@ func (d *daemon) setUp() error {
 			return err
 		}
 	}
+	if err := d.addSSH(); err != nil {
+		return err
+	}
 	if err := d.startWith(remotes, plugins); err != nil {
 		return err
 	}
@@ -79,29 +83,29 @@ func (d *daemon) setUp() error {
 	return nil
 }
 
-func (d *daemon) startWith(remotes, plugins []string) error {
+func (d *daemon) startWith(remoteNames, pluginNames []string) error {
 	for _, dir := range []string{"cfg", "src", "tmp"} {
 		if err := os.MkdirAll(d.path(dir), 0o755); err != nil {
 			return err
 		}
 	}
-	if err := d.configure(remotes, plugins); err != nil {
+	if err := d.configure(remoteNames, pluginNames); err != nil {
 		return err
 	}
-	return d.start()
+	return d.start(0)
 }
 
 const settings = "settings:\n  update.auto: false\n  mcp.connect: false\n" +
 	"  llm.backend: api\n  llm.api.url: http://127.0.0.1:9/v1\n  llm.api.model: unused\n"
 
-func (d *daemon) configure(remotes, plugins []string) error {
+func (d *daemon) configure(remoteNames, pluginNames []string) error {
 	var c strings.Builder
 	c.WriteString(settings + "remotes:\n")
-	for _, remote := range remotes {
+	for _, remote := range remoteNames {
 		fmt.Fprintf(&c, "  %s: {destination: %s, command: autono}\n", remote, remote)
 	}
 	c.WriteString("mcpServers:\n")
-	for _, plugin := range plugins {
+	for _, plugin := range pluginNames {
 		fmt.Fprintf(&c, "  %s:\n    command: %s\n    args: [--config, %s, mcp, serve, --read-only]\n", plugin, d.binary, d.config())
 	}
 	return os.WriteFile(d.config(), []byte(c.String()), 0o644)
@@ -122,6 +126,10 @@ while :; do i=$((i+1)); echo "{\"id\":\"b$i\",\"type\":\"beat\"}"; sleep %g; don
 			return err
 		}
 	}
+	return nil
+}
+
+func (d *daemon) addSSH() error {
 	return writeScript(d.path("bin", "ssh"), fmt.Sprintf(`while [ "$1" != -- ]; do shift; done
 export HOME=%s/$2
 shift 3
@@ -171,7 +179,7 @@ func (d *daemon) addPrompt(i int) error {
 	return d.addFrom("automations", "create", name, d.path("src", name+".prompt"), prompt, "--resume")
 }
 
-func routine(i int) string { return fmt.Sprintf("routine-%d", i+1) }
+func routine(i int) string { return fmt.Sprintf("%s%d", routineName, i+1) }
 
 func (d *daemon) addProgram(p executable) error {
 	dir := d.path("src", "program-"+p.name)

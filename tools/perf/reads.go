@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"slices"
 	"time"
 )
@@ -15,8 +14,7 @@ type read struct {
 type reading struct {
 	at   time.Duration
 	read string
-	part string
-	ms   map[*daemon]float64
+	ms   float64
 }
 
 const (
@@ -25,93 +23,82 @@ const (
 	atRest       = "at rest"
 )
 
-func measureReads(t *timeline) ([]figure, error) {
-	fmt.Printf("Settling for %s, then each read from each daemon in turn: at rest for %s, then under the load, then as files change\n", readSettling, readAtRest)
-	if err := t.part("settling", readSettling, nil); err != nil {
+var (
+	statusInFull    = read{"status in full", []string{"status", "--detail", "graph", "--json"}}
+	statusPlain     = read{"status", []string{"status", "--json"}}
+	automationsList = read{"automations list", []string{"automations", "list", "--json"}}
+)
+
+func measureReads(daemons []*daemon) ([]figure, error) {
+	fmt.Printf("Settling for %s, then each read from each daemon in turn: at rest for %s, then under the load, then as files are dropped\n", readSettling, readAtRest)
+	m := newMeasurement(daemons)
+	if err := m.settle(readSettling); err != nil {
 		return nil, err
 	}
-	if err := each(t.daemons, (*daemon).healthy); err != nil {
+	m.reading = m.readInTurn
+	if err := m.part(atRest, readAtRest, nil); err != nil {
 		return nil, err
 	}
-	t.reads = []read{
-		{"status in full", []string{"status", "--detail", "graph", "--json"}},
-		{"automations list", []string{"automations", "list", "--json"}},
-	}
-	if err := t.part(atRest, readAtRest, nil); err != nil {
+	if err := m.load(); err != nil {
 		return nil, err
 	}
-	if err := t.load(); err != nil {
-		return nil, err
-	}
-	if err := t.changeFiles(); err != nil {
+	m.reading = m.readAtOnce
+	steps := []step{dropFiles}
+	if err := m.changeFiles(steps); err != nil {
 		return nil, err
 	}
 	var figures []figure
-	for _, during := range []struct {
-		part, taking string
-		of           func([]float64) float64
-	}{
-		{atRest, "median", median},
-		{underLoad, "median", median},
-		{withTheAppOpen, "median", median},
-		{droppingFiles, "slowest", slices.Max[[]float64]},
-	} {
-		for _, r := range t.reads {
-			figures = append(figures, figure{r.name + ", " + during.part, "ms, " + during.taking, margin{0.25, 2}, func(d *daemon) float64 {
-				return during.of(t.readTimes(d, r, during.part))
+	for _, during := range []string{atRest, underLoad, withTheAppOpen} {
+		for _, r := range []read{statusInFull, automationsList} {
+			figures = append(figures, figure{r.name + ", " + during, "ms, median", margin{0.25, 2}, func(d *daemon) float64 {
+				return median(d.readTimes(r, during))
 			}})
 		}
 	}
-	return append(figures, loadRunsMissed, t.filesMissed()), nil
+	return append(figures, figure{statusPlain.name + ", " + dropFiles.name, "ms, slowest", margin{0.25, 100}, func(d *daemon) float64 {
+		return slices.Max(d.readTimes(statusPlain, dropFiles.name))
+	}}, loadRunsMissed, changesMissed(steps)), nil
 }
 
-func (t *timeline) readUntil(over time.Time) error {
-	for round := 0; len(t.reads) > 0 && time.Now().Before(over); round++ {
-		for _, r := range t.reads {
-			this := reading{at: time.Since(t.began), read: r.name, part: t.parts[len(t.parts)-1].name, ms: map[*daemon]float64{}}
-			for turn := range t.daemons {
-				d := t.daemons[(turn+round)%len(t.daemons)]
-				started := time.Now()
-				if err := d.run(r.args...); err != nil {
+func (m *measurement) readInTurn(over time.Time) error {
+	for round := 0; time.Now().Before(over); round++ {
+		for _, r := range []read{statusInFull, automationsList, automationsList, automationsList} {
+			for turn := range m.daemons {
+				if err := m.read(m.daemons[(turn+round)%len(m.daemons)], r); err != nil {
 					return err
 				}
-				this.ms[d] = float64(time.Since(started).Microseconds()) / 1000
 			}
-			t.readings = append(t.readings, this)
 		}
 	}
 	return nil
 }
 
-func (t *timeline) readTimes(d *daemon, r read, part string) []float64 {
+func (m *measurement) readAtOnce(over time.Time) error {
+	return each(m.daemons, func(d *daemon) error {
+		for time.Now().Before(over) {
+			if err := m.read(d, statusPlain); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (m *measurement) read(d *daemon, r read) error {
+	asked := time.Now()
+	if err := d.run(r.args...); err != nil {
+		return err
+	}
+	d.now().readings = append(d.now().readings, reading{asked.Sub(m.began), r.name, float64(time.Since(asked).Microseconds()) / 1000})
+	return nil
+}
+
+func (d *daemon) readTimes(of read, during string) []float64 {
 	var times []float64
-	for _, taken := range t.readings {
-		if taken.part == part && taken.read == r.name {
-			times = append(times, taken.ms[d])
+	for _, r := range d.parts[d.partCalled(during)].readings {
+		if r.read == of.name {
+			times = append(times, r.ms)
 		}
 	}
 	return times
-}
-
-func (t *timeline) writeReadings(out io.Writer) {
-	if len(t.readings) == 0 {
-		return
-	}
-	fmt.Fprintf(out, "\nEvery read: when its round began, and how long each daemon took to answer, ms\n\n%7s", "s")
-	for _, d := range t.daemons {
-		fmt.Fprintf(out, "%8s", d.short())
-	}
-	fmt.Fprintln(out, "  read, part")
-	before := ""
-	for _, r := range t.readings {
-		if r.part != before {
-			fmt.Fprintln(out)
-		}
-		before = r.part
-		fmt.Fprintf(out, "%7.1f", r.at.Seconds())
-		for _, d := range t.daemons {
-			fmt.Fprintf(out, "%8.1f", r.ms[d])
-		}
-		fmt.Fprintf(out, "  %s, %s\n", r.read, r.part)
-	}
 }

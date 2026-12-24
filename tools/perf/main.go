@@ -11,23 +11,23 @@ import (
 const replicas = 2
 
 func main() {
-	tests := map[string]func(*timeline) ([]figure, error){"cost": measureCost, "reads": measureReads}
-	if len(os.Args) != 6 || tests[os.Args[1]] == nil {
-		fmt.Fprintln(os.Stderr, "usage: perf cost|reads <work folder> <timeline file> <base binary> <candidate binary>")
+	tests := map[string]func([]*daemon) ([]figure, error){"cost": measureCost, "reads": measureReads}
+	if len(os.Args) != 7 || tests[os.Args[1]] == nil {
+		fmt.Fprintln(os.Stderr, "usage: perf cost|reads <what's compared> <work folder> <timeline file> <base binary> <candidate binary>")
 		os.Exit(2)
 	}
-	daemons, err := setUp(os.Args[2], map[string]string{"base": os.Args[4], "candidate": os.Args[5]})
+	test, compared, work, timeline := os.Args[1], os.Args[2], os.Args[3], os.Args[4]
+	daemons, err := setUp(work, map[string]string{"base": os.Args[5], "candidate": os.Args[6]})
 	if err != nil {
 		fail(err)
 	}
-	t := newTimeline(daemons)
-	figures, err := tests[os.Args[1]](t)
+	figures, err := tests[test](daemons)
 	if err != nil {
 		fail(err)
 	}
 	var table bytes.Buffer
 	regressed := report(io.MultiWriter(os.Stdout, &table), figures, daemons)
-	if err := t.writeTo(os.Args[3], table.String()); err != nil {
+	if err := writeTimeline(timeline, compared+"\n\n"+table.String(), daemons); err != nil {
 		fail(err)
 	}
 	if regressed {
@@ -43,11 +43,8 @@ func setUp(work string, binaries map[string]string) ([]*daemon, error) {
 			daemons = append(daemons, &daemon{build: build, number: n + 1, name: name, binary: binaries[build], home: filepath.Join(work, name)})
 		}
 	}
-	fmt.Printf("Setting up %d daemons, %d of each build, side by side: %d things installed on each, %d remotes, and %d timed boots\n", len(daemons), replicas, installedAtSetup, len(remotes), timedBoots)
-	if err := each(daemons, (*daemon).setUp); err != nil {
-		return nil, err
-	}
-	return daemons, timeBoots(daemons)
+	fmt.Printf("Setting up %d daemons, %d of each build, side by side: %d things installed on each, and %d remotes\n", len(daemons), replicas, installedAtSetup, len(remotes))
+	return daemons, each(daemons, (*daemon).setUp)
 }
 
 func fail(err error) {
