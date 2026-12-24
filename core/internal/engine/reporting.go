@@ -15,7 +15,7 @@ const (
 	notifyingOfStatusChanges = "notify of status changes"
 )
 
-var theStatus = wake{Trigger{Stream: watchingTheStatus}, In{Status: true}}
+var theStatus = wake{Trigger: Trigger{Stream: watchingTheStatus}, reads: In{Status: true}}
 
 type Reporter struct {
 	leafOfTheApp

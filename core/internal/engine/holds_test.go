@@ -143,6 +143,9 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 		return r != nil && r.Outcome == runstatus.OutcomeQueued && r.Reason == "waiting for photos: backup holds it closed"
 	})
 	setEnabled(t, a, "viewer", true)
+	if err := a.OpenExternalApp(context.Background(), "nowhere"); err == nil || err.Error() != "the app nowhere isn't installed" {
+		t.Fatalf("opening an app that isn't installed: %v", err)
+	}
 	if err := a.OpenExternalApp(context.Background(), "photos"); err == nil || !strings.Contains(err.Error(), "held closed by backup") {
 		t.Fatalf("opened while held: %v", err)
 	}

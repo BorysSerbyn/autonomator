@@ -2,6 +2,7 @@ package engine
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"sync/atomic"
 
@@ -78,12 +79,6 @@ func (g *graph) drop(key string) {
 	g.dropped([]string{key})
 }
 
-type controlLoops interface {
-	tend(g *graph, n statustree.Node)
-}
-
-var loops controlLoops
-
 type joinsGraph interface {
 	joined(g *graph)
 }
@@ -111,9 +106,11 @@ func keep[T statustree.Node](g *graph, n T) T {
 	if j, joins := statustree.Node(n).(joinsGraph); joins {
 		j.joined(g)
 	}
-	loops.tend(g, n)
+	if t, tended := statustree.Node(n).(thing); tended {
+		t.tend(g)
+	}
 	g.mu.Lock()
-	kept, ok := g.kept[key].(T)
+	kept, ok := keptLike(g, n)
 	if !ok {
 		kept = n
 		g.kept[key] = n
@@ -136,10 +133,15 @@ func keep[T statustree.Node](g *graph, n T) T {
 func known[T statustree.Node](g *graph, n T) (T, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if kept, ok := g.kept[n.Key()].(T); ok {
+	if kept, ok := keptLike(g, n); ok {
 		return kept, true
 	}
 	return n, false
+}
+
+func keptLike[T statustree.Node](g *graph, n T) (T, bool) {
+	kept, ok := g.kept[n.Key()].(T)
+	return kept, ok && reflect.TypeOf(kept) == reflect.TypeOf(n)
 }
 
 func (g *graph) has(key string) bool {

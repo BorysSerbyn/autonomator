@@ -4,9 +4,8 @@ import "slices"
 
 type Snapshot struct {
 	Status
-	Held  map[string]bool
-	Quiet []Reason
-	Rows  []Entry
+	Held map[string]bool
+	Rows []Entry
 }
 
 func (s *Snapshot) Row(name string) Entry {

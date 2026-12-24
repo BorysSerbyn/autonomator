@@ -221,6 +221,7 @@ type Reason struct {
 	Fix    string `json:"fix,omitempty"`
 	Health Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."`
 	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
+	Quiet  bool   `json:"quiet,omitempty" desc:"Quiet is true for a problem that's only shown: no notification tells of it."`
 	Node   string `json:"node,omitempty" desc:"Node is the key of the node in the status tree it's a problem of."`
 }
 

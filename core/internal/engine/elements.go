@@ -17,6 +17,7 @@ type thing interface {
 	statustree.Tended
 	ownsHooks
 	keepsElements
+	tend(g *graph)
 }
 
 type keepsElements interface {
@@ -52,7 +53,9 @@ func (es *elements) ownHooks() []*Hook {
 func (es *elements) Elements() []string {
 	var names []string
 	for _, h := range es.ownHooks() {
-		names = append(names, h.Name)
+		if h.inForce() {
+			names = append(names, h.Name)
+		}
 	}
 	slices.Sort(names)
 	return names
@@ -61,7 +64,7 @@ func (es *elements) Elements() []string {
 func (es *elements) TendingProblems() []problem.Problem {
 	var out []problem.Problem
 	for _, e := range es.own {
-		if p := e.hook.failure(); p != nil {
+		if p := e.hook.failure(); p != nil && e.hook.inForce() {
 			p.Severity, p.Quiet, p.PassesPause = problem.Attention, true, true
 			if e.hook.flow.Out.Outside == Direct {
 				p.Severity, p.Quiet, p.Fix = problem.Error, false, e.fix

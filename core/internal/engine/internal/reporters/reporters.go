@@ -26,7 +26,7 @@ func Told(heard *runstatus.Snapshot, toldRed []string) []Notice {
 		if heard.Held[n.Key] {
 			continue
 		}
-		loud := slices.DeleteFunc(slices.Clone(n.Problems), func(p runstatus.Reason) bool { return slices.Contains(heard.Quiet, p) })
+		loud := slices.DeleteFunc(slices.Clone(n.Problems), func(p runstatus.Reason) bool { return p.Quiet })
 		why := red(loud, heard)
 		switch told := slices.Contains(toldRed, n.Key); {
 		case why != nil && !told:

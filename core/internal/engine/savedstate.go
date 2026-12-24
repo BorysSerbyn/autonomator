@@ -16,6 +16,16 @@ import (
 
 func (l Layout) savedOfThings() map[string][]byte {
 	out := map[string][]byte{}
+	for _, key := range l.savedKeys() {
+		if raw, err := os.ReadFile(l.StateOf(key)); !errors.Is(err, fs.ErrNotExist) {
+			out[key] = raw
+		}
+	}
+	return out
+}
+
+func (l Layout) savedKeys() []string {
+	var out []string
 	for _, d := range stateFolders {
 		files, _ := os.ReadDir(filepath.Join(l.State(), d.folder))
 		for _, f := range files {
@@ -23,10 +33,7 @@ func (l Layout) savedOfThings() map[string][]byte {
 			if !ok || strings.HasPrefix(name, ".") {
 				continue
 			}
-			key := d.key + name
-			if raw, err := os.ReadFile(l.StateOf(key)); !errors.Is(err, fs.ErrNotExist) {
-				out[key] = raw
-			}
+			out = append(out, d.key+name)
 		}
 	}
 	return out
@@ -91,8 +98,6 @@ func (g *graph) savedKeys() map[string]bool {
 	}
 	return keys
 }
-
-func (g *graph) keepsState(key string) bool { return g.savedKeys()[key] }
 
 func (l Layout) startsAfresh(path string) string {
 	return l.called(path) + " couldn't be read, so it starts afresh"

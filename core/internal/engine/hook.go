@@ -38,8 +38,8 @@ var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, 
 }}
 
 func newHook(name string, hears wake, f Flow, action Action) *Hook {
-	t := hears.of(name, f)
-	return &Hook{Name: name, flow: &f, trigger: func() Trigger { return t }, act: action, runs: archive.InMemory(ownHookRuns)}
+	hears.readBy(name, f)
+	return &Hook{Name: name, flow: &f, trigger: hears.now, act: action, runs: archive.InMemory(ownHookRuns)}
 }
 
 func (h *Hook) theAppsOwn() bool { return h.flow != nil }
@@ -50,6 +50,8 @@ func (h *Hook) Trigger() Trigger {
 	}
 	return h.trigger()
 }
+
+func (h *Hook) inForce() bool { return h.Trigger() != Trigger{} }
 
 func (h *Hook) action() Action { return h.act }
 
@@ -120,23 +122,39 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 type wake struct {
 	Trigger
 	reads In
+	while func() bool
 }
 
-func onStream(stream string) wake { return wake{Trigger{Stream: stream}, In{Outside: true}} }
+func (w wake) onlyWhile(on func() bool) wake {
+	w.while = on
+	return w
+}
+
+func onStream(stream string) wake {
+	return wake{Trigger: Trigger{Stream: stream}, reads: In{Outside: true}}
+}
 
 func every(d time.Duration) wake {
-	return wake{Trigger{Stream: theClock, Event: "@every " + d.String()}, In{State: true}}
+	return wake{Trigger: Trigger{Stream: theClock, Event: "@every " + d.String()}, reads: In{State: true}}
 }
 
 func changeTo(n statustree.Node) wake {
-	return wake{Trigger{Stream: stateChanges, Event: n.Key()}, In{State: true}}
+	return wake{Trigger: Trigger{Stream: stateChanges, Event: n.Key()}, reads: In{State: true}}
 }
 
-func (w wake) of(name string, f Flow) Trigger {
-	if w.reads.Outside && !f.In.Outside || w.reads.State && !f.In.State || w.reads.Status && !f.In.Status {
-		panic(fmt.Sprintf("%s is woken by %s, which its kind doesn't read", name, cmp.Or(w.Stream, "nothing")))
+func fileTakenInOf(n statustree.Node) wake {
+	return wake{Trigger: Trigger{Stream: stateChanges, Event: fileOf(n)}, reads: In{State: true}}
+}
+
+func (w wake) now() Trigger {
+	if w.while != nil && !w.while() {
+		return Trigger{}
 	}
 	return w.Trigger
 }
 
-var anyChange = wake{Trigger{Stream: stateChanges}, In{State: true}}
+func (w wake) readBy(name string, f Flow) {
+	if w.reads.Outside && !f.In.Outside || w.reads.State && !f.In.State || w.reads.Status && !f.In.Status {
+		panic(fmt.Sprintf("%s is woken by %s, which its kind doesn't read", name, cmp.Or(w.Stream, "nothing")))
+	}
+}

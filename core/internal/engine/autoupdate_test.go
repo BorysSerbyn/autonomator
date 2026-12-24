@@ -48,7 +48,10 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 			t.Fatal(err)
 		}
 		if n.start.Load() != was {
-			failed = n.installs()(context.Background(), a, dispatch.Due{})
+			failed = n.install(context.Background(), a, dispatch.Due{})
+			if err := n.install(context.Background(), a, dispatch.Due{}); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	waiting := func() string {

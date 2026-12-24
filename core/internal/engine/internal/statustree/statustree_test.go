@@ -112,7 +112,7 @@ func TestTheStatusOfATree(t *testing.T) {
 	if len(s.Rows) != 1 || len(s.Nodes) != 2 || s.Reaching()[0].Health != runstatus.HealthAttention {
 		t.Fatalf("brief's status: %+v", s)
 	}
-	if n := s.Nodes[0]; n.Status.Health != runstatus.HealthError || len(n.Problems) != 1 || len(s.Quiet) != 0 || s.Held[n.Key] {
+	if n := s.Nodes[0]; n.Status.Health != runstatus.HealthError || len(n.Problems) != 1 || n.Problems[0].Quiet || s.Held[n.Key] {
 		t.Fatalf("brief's node shows its status, with only its own problems on it: %+v", n)
 	}
 	if s := tree.Snapshot(digest, false); s.Held["thing:digest"] || s.Nodes[0].Status.Health != runstatus.HealthNone {
@@ -121,7 +121,7 @@ func TestTheStatusOfATree(t *testing.T) {
 	if s := tree.Snapshot(digest, true); !s.Held["thing:digest"] {
 		t.Fatalf("a node while the daemon gathers everything the first time: %+v", s)
 	}
-	if s := tree.Snapshot(homelab, false); len(s.Quiet) != 1 || s.Quiet[0] != s.Nodes[0].Problems[0] || s.Head().Status.Health != runstatus.HealthError {
+	if s := tree.Snapshot(homelab, false); !s.Head().Problems[0].Quiet || s.Head().Status.Health != runstatus.HealthError {
 		t.Fatalf("a problem that's only shown: %+v", s)
 	}
 }

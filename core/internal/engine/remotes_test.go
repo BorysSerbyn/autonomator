@@ -155,7 +155,7 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 		t.Fatalf("what reaches it is what reached its core's head, each on its node: %q", below)
 	}
 	if d := node(s, "automation:homelab:digest"); d == nil || len(d.Problems) != 2 || d.Status.Health != runstatus.HealthError || d.Name != "homelab:digest" ||
-		d.Target.Hook != "homelab:digest" || !slices.Contains(s.Quiet, d.Problems[0]) {
+		d.Target.Hook != "homelab:digest" || !d.Problems[0].Quiet {
 		t.Fatalf("a paused automation of theirs, with its own problems as they were judged: %+v", d)
 	}
 	if n := node(s, "homelab:backend"); n == nil || n.Status.Health != runstatus.HealthOK {
