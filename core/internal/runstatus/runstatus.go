@@ -93,6 +93,7 @@ type Loops struct {
 	ElementSize float64     `json:"elementSize" desc:"ElementSize is the width and height of the circle an element's icon is\nin, centred on its X and Y; You's icon is that size too, without the\ncircle. A node's circle is the graph's IconSize, its icon inside it."`
 	TextSize    float64     `json:"textSize" desc:"TextSize is the font size the words are laid out for, and LineHeight how\nfar each line's middle is below the one before."`
 	LineHeight  float64     `json:"lineHeight"`
+	NameSize    float64     `json:"nameSize" desc:"NameSize is the font size of the nodes' names, in bold."`
 	Outside     []Outside   `json:"outside" desc:"Outside are the lines that stand for the world outside the app, one under\neach row of loops."`
 	Each        []Loop      `json:"each" desc:"Each is every loop drawn, row by row from the left."`
 	Key         []GraphKind `json:"key" desc:"Key names the marks, to show beside the legend."`
@@ -107,15 +108,14 @@ type Outside struct {
 }
 
 type Loop struct {
-	Things    []string `json:"things" desc:"Things are the keys of the nodes in it: one, or those that are tended\nalike, inside Frame."`
-	NameWidth float64  `json:"nameWidth" desc:"NameWidth is the room for each one's name, on one line right under its\nicon: shorten a longer one."`
-	Frame     *Frame   `json:"frame,omitempty"`
-	Open      bool     `json:"open,omitempty" desc:"Open is true for a loop that doesn't close: something senses its things,\nand neither an actuator nor a verdict of theirs answers. It's drawn\nheavy: its lines, its nodes' circles and its elements'."`
-	Elements  []Mark   `json:"elements,omitempty" desc:"Elements are what tends each of its things."`
-	You       *Mark    `json:"you,omitempty" desc:"You is me, who closes it: its things judge themselves, and the status\ntells me what's wrong."`
-	End       *End     `json:"end,omitempty" desc:"End is where an open loop ends, in mid-air."`
-	Lines     []Line   `json:"lines,omitempty" desc:"Lines are its own, drawn under its marks and nodes."`
-	Arrows    []Edge   `json:"arrows,omitempty" desc:"Arrows go from it to other loops, each with a head at its end: a change\nto a thing here wakes an element there, or a sensor here writes what it\nfinds onto the things there. To is the first of that loop's Things."`
+	Things   []string `json:"things" desc:"Things are the keys of the nodes in it: one, or those that are tended\nalike, inside Frame."`
+	Frame    *Frame   `json:"frame,omitempty"`
+	Open     bool     `json:"open,omitempty" desc:"Open is true for a loop that doesn't close: something senses its things,\nand neither an actuator nor a verdict of theirs answers. It's drawn\nheavy: its lines, its nodes' circles and its elements'."`
+	Elements []Mark   `json:"elements,omitempty" desc:"Elements are what tends each of its things."`
+	You      *Mark    `json:"you,omitempty" desc:"You is me, who closes it: its things judge themselves, and the status\ntells me what's wrong."`
+	End      *End     `json:"end,omitempty" desc:"End is where an open loop ends, in mid-air."`
+	Lines    []Line   `json:"lines,omitempty" desc:"Lines are its own, drawn under its marks and nodes."`
+	Arrows   []Edge   `json:"arrows,omitempty" desc:"Arrows go from it to other loops, each with a head at its end: a change\nto a thing here wakes an element there, or a sensor here writes what it\nfinds onto the things there. To is the first of that loop's Things."`
 }
 
 type Frame struct {
@@ -179,6 +179,7 @@ type Drawn struct {
 	Y       float64 `json:"y"`
 	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its node's Summary."`
 	Summary string  `json:"summary"`
+	Name    *Words  `json:"name,omitempty" desc:"Name is its name under its icon, with detail loops, shortened to the room\nit has there."`
 	Group   string  `json:"group,omitempty" desc:"Group is the Word of its legend's entry; absent for the head, which\nhas none."`
 	Opens   *Target `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
 	Edges   []Edge  `json:"edges,omitempty" desc:"Edges are the lines down to the drawn nodes below it: one to each of\nBelow that's drawn, and for each that isn't (its group hidden), one to\neach drawn node it leads to."`

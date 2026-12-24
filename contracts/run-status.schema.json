@@ -96,6 +96,10 @@
         "summary": {
           "type": "string"
         },
+        "name": {
+          "$ref": "#/$defs/RunStatusWords",
+          "description": "Name is its name under its icon, with detail loops, shortened to the room\nit has there."
+        },
         "group": {
           "type": "string",
           "description": "Group is the Word of its legend's entry; absent for the head, which\nhas none."
@@ -416,10 +420,6 @@
           "type": "array",
           "description": "Things are the keys of the nodes in it: one, or those that are tended\nalike, inside Frame."
         },
-        "nameWidth": {
-          "type": "number",
-          "description": "NameWidth is the room for each one's name, on one line right under its\nicon: shorten a longer one."
-        },
         "frame": {
           "$ref": "#/$defs/RunStatusFrame"
         },
@@ -460,8 +460,7 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "things",
-        "nameWidth"
+        "things"
       ]
     },
     "RunStatusLoops": {
@@ -476,6 +475,10 @@
         },
         "lineHeight": {
           "type": "number"
+        },
+        "nameSize": {
+          "type": "number",
+          "description": "NameSize is the font size of the nodes' names, in bold."
         },
         "outside": {
           "items": {
@@ -505,6 +508,7 @@
         "elementSize",
         "textSize",
         "lineHeight",
+        "nameSize",
         "outside",
         "each",
         "key"

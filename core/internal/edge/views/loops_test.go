@@ -119,6 +119,7 @@ func TestThingsTendedAlikeShareAFrameAndNothingInTheDrawingOverlaps(t *testing.T
 		add("plugin:"+name, false, tends(runstatus.Sensor, "check it", everyMinute), tends(runstatus.Sensor, "check it as its sign-in changes", runstatus.Waker{Thing: "sign-in:" + name}))
 		add("remote:"+name, false, tends(runstatus.Sensor, "reach it", runstatus.Waker{Stream: "follow " + name}))
 	}
+	add("remote:the-computer-with-the-longest-name", false, tends(runstatus.Sensor, "reach it", runstatus.Waker{Stream: "follow it"}))
 	add("backend", false, tends(runstatus.Sensor, "check the backend", everyMinute), tends(runstatus.Controller, "prune the week's spend", everyMinute))
 	s := loopsDrawn(t, everything, nodes...)
 	var together []string
@@ -128,11 +129,19 @@ func TestThingsTendedAlikeShareAFrameAndNothingInTheDrawingOverlaps(t *testing.T
 		}
 		together = append(together, fmt.Sprintf("%s %d", l.Things[0], len(l.Things)))
 	}
-	if got := strings.Join(together, ", "); got != "sign-in:calendar 2, plugin:calendar 2, backend 1, automation:routine-0 40, automation:pinged 1, remote:calendar 2" {
+	if got := strings.Join(together, ", "); got != "sign-in:calendar 2, plugin:calendar 2, backend 1, automation:routine-0 40, automation:pinged 1, remote:calendar 3" {
 		t.Errorf("tended alike: %s", got)
 	}
 	if by := loopOf(s, "remote:gmail").Elements[0]; fmt.Sprint(by.Wake.Lines) != "[its own stream]" {
 		t.Errorf("two remotes, each followed on a stream of its own, are woken by %v", by.Wake.Lines)
+	}
+
+	names := map[string]string{}
+	for _, n := range s.Nodes[1:] {
+		names[n.Name] = n.Drawn.Name.Lines[0]
+	}
+	if long := names["the-computer-with-the-longest-name"]; names["routine-39"] != "routine-39" || !strings.HasPrefix(long, "the-comp") || !strings.HasSuffix(long, "…est-name") {
+		t.Errorf("the names are %v", names)
 	}
 
 	type circle struct {

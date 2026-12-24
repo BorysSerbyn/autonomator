@@ -11,6 +11,7 @@ const (
 	lineHeight = 13.5
 	nameSize   = 12.0
 	wakeIcon   = 12.0
+	boldWidth  = 1.06
 )
 
 func textWidth(text string, size float64) float64 {
@@ -32,6 +33,17 @@ func textWidth(text string, size float64) float64 {
 		}
 	}
 	return ems * size
+}
+
+func nameWidth(name string) float64 { return textWidth(name, nameSize) * boldWidth }
+
+func shortened(name string) string {
+	letters := []rune(name)
+	short := name
+	for kept := len(letters) - 1; kept > 0 && nameWidth(short) > longestName; kept-- {
+		short = string(letters[:kept/2]) + "…" + string(letters[len(letters)-(kept-kept/2):])
+	}
+	return short
 }
 
 func wrapped(text string, width float64) []string {

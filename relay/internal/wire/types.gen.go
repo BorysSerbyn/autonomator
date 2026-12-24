@@ -289,6 +289,7 @@ type RunStatusDrawn struct {
 	Y       float64          `json:"y"`
 	Label   string           `json:"label"`
 	Summary string           `json:"summary"`
+	Name    *RunStatusWords  `json:"name,omitempty"`
 	Group   string           `json:"group,omitempty"`
 	Opens   *RunStatusTarget `json:"opens,omitempty"`
 	Edges   []RunStatusEdge  `json:"edges,omitempty"`
@@ -381,21 +382,21 @@ type RunStatusLine struct {
 }
 
 type RunStatusLoop struct {
-	Things    []string        `json:"things"`
-	NameWidth float64         `json:"nameWidth"`
-	Frame     *RunStatusFrame `json:"frame,omitempty"`
-	Open      bool            `json:"open,omitempty"`
-	Elements  []RunStatusMark `json:"elements,omitempty"`
-	You       *RunStatusMark  `json:"you,omitempty"`
-	End       *RunStatusEnd   `json:"end,omitempty"`
-	Lines     []RunStatusLine `json:"lines,omitempty"`
-	Arrows    []RunStatusEdge `json:"arrows,omitempty"`
+	Things   []string        `json:"things"`
+	Frame    *RunStatusFrame `json:"frame,omitempty"`
+	Open     bool            `json:"open,omitempty"`
+	Elements []RunStatusMark `json:"elements,omitempty"`
+	You      *RunStatusMark  `json:"you,omitempty"`
+	End      *RunStatusEnd   `json:"end,omitempty"`
+	Lines    []RunStatusLine `json:"lines,omitempty"`
+	Arrows   []RunStatusEdge `json:"arrows,omitempty"`
 }
 
 type RunStatusLoops struct {
 	ElementSize float64              `json:"elementSize"`
 	TextSize    float64              `json:"textSize"`
 	LineHeight  float64              `json:"lineHeight"`
+	NameSize    float64              `json:"nameSize"`
 	Outside     []RunStatusOutside   `json:"outside"`
 	Each        []RunStatusLoop      `json:"each"`
 	Key         []RunStatusGraphKind `json:"key"`

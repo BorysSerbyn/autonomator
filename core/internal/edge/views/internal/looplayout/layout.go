@@ -28,7 +28,12 @@ type Element struct {
 type Drawing struct {
 	runstatus.Loops
 	Width, Height float64
-	At            map[string]runstatus.Point
+	At            map[string]Place
+}
+
+type Place struct {
+	runstatus.Point
+	Name runstatus.Words
 }
 
 const ThingSize = 44.0
@@ -44,7 +49,6 @@ const (
 	youWidth     = 46.0
 	nameDrop     = 22.0
 	longestName  = 130.0
-	boldWidth    = 1.06
 	sideRoom     = 34.0
 	framePadding = 8.0
 	frameRadius  = 24.0
@@ -84,7 +88,7 @@ func (p *placedLoop) deep() float64 { return float64(p.rows-1) * framePitch }
 func measured(l *Loop) *placedLoop {
 	p := &placedLoop{Loop: l, columns: 1, rows: 1, half: thingRadius, at: map[*Element]runstatus.Point{}}
 	for _, n := range l.Things {
-		p.name = max(p.name, min(textWidth(n.Name, nameSize)*boldWidth, longestName))
+		p.name = max(p.name, nameWidth(shortened(n.Name)))
 	}
 	p.sensing = float64(len(l.Sensors)) * columnWidth
 	p.closing = float64(len(l.Actuators)) * columnWidth
@@ -157,7 +161,7 @@ func mostLines(ts []*Element) float64 {
 }
 
 func Draw(loops []*Loop, outside string) Drawing {
-	d := Drawing{At: map[string]runstatus.Point{}, Loops: runstatus.Loops{ElementSize: markSize, TextSize: textSize, LineHeight: lineHeight,
+	d := Drawing{At: map[string]Place{}, Loops: runstatus.Loops{ElementSize: markSize, TextSize: textSize, LineHeight: lineHeight, NameSize: nameSize,
 		Outside: []runstatus.Outside{}, Each: []runstatus.Loop{}}}
 	if len(loops) == 0 {
 		return d
@@ -336,12 +340,13 @@ func (d *Drawing) row(loops []*placedLoop, y, width float64, outside string) (bo
 	return r.ground + outsideDepth
 }
 
-func (p *placedLoop) draw(r loopRow, at map[string]runstatus.Point) {
-	p.drawn = runstatus.Loop{NameWidth: tenth(max(p.name, ThingSize)), Open: p.WhyOpen != nil}
+func (p *placedLoop) draw(r loopRow, at map[string]Place) {
+	p.drawn = runstatus.Loop{Open: p.WhyOpen != nil}
 	for i, n := range p.Things {
 		row := i / p.columns
 		inRow := min(p.columns, len(p.Things)-row*p.columns)
-		at[n.Key] = point(p.x+(float64(i%p.columns)-float64(inRow-1)/2)*p.pitch, r.things-p.deep()+float64(row)*framePitch)
+		x, y := p.x+(float64(i%p.columns)-float64(inRow-1)/2)*p.pitch, r.things-p.deep()+float64(row)*framePitch
+		at[n.Key] = Place{Point: point(x, y), Name: said([]string{shortened(n.Name)}, x, y+thingRadius+nameDrop/2)}
 		p.drawn.Things = append(p.drawn.Things, n.Key)
 	}
 	if p.framed() {
