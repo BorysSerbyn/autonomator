@@ -24,7 +24,14 @@ func SecretStore(configPath string) secrets.Store {
 	if product.Server() {
 		return secrets.InFile(LayoutOf(configPath).secretsFile())
 	}
-	return secrets.Default(product.KeychainService())
+	return secrets.Default(keychainServiceOf(LayoutOf(configPath)))
+}
+
+func keychainServiceOf(l Layout) string {
+	if l.isDefault() {
+		return product.KeychainService()
+	}
+	return product.KeychainService() + " " + l.absolute()
 }
 
 func LoginItemLabels() map[string]string {

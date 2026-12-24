@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -40,6 +41,21 @@ func TestAServerKeepsSecretsInItsFileAndLoginItemsAreTheDaemon(t *testing.T) {
 	}
 	if got := installerArgs(); got != nil {
 		t.Errorf("an update of a desktop runs the installer with %v", got)
+	}
+}
+
+func TestADesktopKeepsTheSecretsOfEachConfigFileApart(t *testing.T) {
+	installedAs(t, false)
+	def := ok(config.DefaultPath())(t)
+	if SecretStore(def) != secrets.Default(product.KeychainService()) {
+		t.Error("the default config file's secrets moved")
+	}
+	here := ok(filepath.Abs("config.yaml"))(t)
+	if SecretStore("config.yaml") != SecretStore(here) {
+		t.Error("one config file has two stores, by how it's named")
+	}
+	if other := filepath.Join(t.TempDir(), "config.yaml"); SecretStore(other) == SecretStore(def) || SecretStore(other) == SecretStore(here) {
+		t.Error("two config files share their secrets")
 	}
 }
 

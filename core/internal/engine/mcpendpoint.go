@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -96,7 +95,7 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 	if !a.Settings().Bool(ConnectMCPSetting) {
 		return nothing, "", nil
 	}
-	if def, err := config.DefaultPath(); err != nil || def != a.Layout.Config() {
+	if !a.Layout.isDefault() {
 		return nothing, "", nil
 	}
 	b, err := a.Backend()
