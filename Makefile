@@ -163,7 +163,7 @@ lint: ## Lint Go, and Swift on macOS (the tray as built for Linux and Windows, t
 	cd autonomator-tray && golangci-lint run && GOOS=linux golangci-lint run && GOOS=windows golangci-lint run
 	cd autonomator-tray/windows && golangci-lint run
 	cd relay && golangci-lint run
-	cd tools/perf && golangci-lint run --config ../../core/.golangci.yml
+	cd tools/perf && GOOS=linux golangci-lint run --config ../../core/.golangci.yml
 
 fmt: ## Format Go, and Swift on macOS
 	cd core && gofmt -w .
@@ -220,10 +220,10 @@ ci-package-linux:
 	  tar -tzf "$(BUILD)"/ci/*-linux-$(LINUX_ARCH).tar.gz | grep -Eq '^[^/]+/share/[^/]+/tray/status-green-dim\.png$$' || \
 	  { echo "the Linux package lacks the tray, the windows app or the tray's icons"; exit 1; }
 
-perf: ## Whether the daemon got more expensive to run (CPU, memory and disk, idle and under load): CANDIDATE (this checkout) against BASE (where it left origin/main), in a container
+perf: ## Whether the daemon got more expensive to run (CPU, memory and disk: starting, idle, under load and as files change): CANDIDATE (this checkout) against BASE (where it left origin/main), in a container; what each used over time goes to build/perf
 	@BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh cost
 
-perf-reads: ## Whether reads got slower to answer (the status in full, the automations list, at rest and under load): CANDIDATE against BASE, in a container
+perf-reads: ## Whether reads got slower to answer (the status in full, the automations list: at rest, under load and as files are dropped in): CANDIDATE against BASE, in a container
 	@BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh reads
 
 clean: ## Remove build output
