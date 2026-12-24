@@ -8,6 +8,8 @@ const show = async (res, asked) => {
   const main = next.querySelector("main");
   if (!main) return location.reload();
   const focused = document.activeElement, id = focused?.id, href = focused?.getAttribute("href");
+  const bar = next.querySelector(".bar");
+  if (bar) document.querySelector(".bar")?.replaceWith(bar);
   document.querySelector("main").replaceWith(main);
   document.title = next.title;
   (id ? document.getElementById(id) : href && document.querySelector(`main [href="${CSS.escape(href)}"]`))?.focus();
