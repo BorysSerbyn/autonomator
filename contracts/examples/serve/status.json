@@ -27,6 +27,7 @@
         "action": "show-app"
       },
       "drawn": {
+        "key": "core",
         "icon": "home",
         "title": "Autonomator",
         "x": 99.13843876330614,
@@ -95,6 +96,7 @@
         "review": true
       },
       "drawn": {
+        "key": "automation:open-meet",
         "icon": "bolt",
         "title": "Hook",
         "x": 99.13843876330614,
@@ -139,6 +141,7 @@
         "stream": "cal"
       },
       "drawn": {
+        "key": "stream:cal",
         "icon": "wave",
         "title": "Stream",
         "x": 99.13843876330616,
@@ -197,6 +200,7 @@
         "gaps": true
       },
       "drawn": {
+        "key": "automation:timesheet",
         "icon": "clock",
         "title": "Routine",
         "x": 182.27687752661225,
@@ -224,6 +228,7 @@
         "action": "show-setup"
       },
       "drawn": {
+        "key": "permission:notifications",
         "icon": "lock",
         "title": "Permission",
         "x": 16.000000000000043,
@@ -241,6 +246,18 @@
     "width": 198.27687752661225,
     "height": 320,
     "iconSize": 32,
+    "views": [
+      {
+        "icon": "graph",
+        "title": "Relies on",
+        "detail": "graph"
+      },
+      {
+        "icon": "loop",
+        "title": "Control loops",
+        "detail": "loops"
+      }
+    ],
     "legend": [
       {
         "icon": "bolt",
