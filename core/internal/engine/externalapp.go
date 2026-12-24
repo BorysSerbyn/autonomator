@@ -322,7 +322,7 @@ func (e *ExternalApp) unusable() *problem.Problem {
 
 func (e *ExternalApp) Verdict() statustree.Verdict {
 	var out []problem.Problem
-	if unusable := e.unusable(); unusable != nil && e.hasRead() && !e.installedWhenNeeded() {
+	if unusable := e.unusable(); unusable != nil && !e.installedWhenNeeded() {
 		out = append(out, blocks(e, *unusable))
 	}
 	return statustree.Verdict{Problems: out}

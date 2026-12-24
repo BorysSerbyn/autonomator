@@ -86,35 +86,25 @@ func stagedFor(dir, name, path string) bool {
 
 func (a *App) written(ctx context.Context, x Installation, staged string, replace bool) error {
 	g, s, l, name := a.graph, x.Store(), a.Layout, x.Name()
-	_ = g.takeInNow(ctx, name)
+	_ = g.settle(ctx)
 	placed, err := s.placed(l, x, staged)
 	if err != nil {
 		return err
 	}
-	there := g.at(s, name) != nil
-	if replace && !there {
+	if replace && g.at(s, name) == nil {
 		return said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
-	}
-	if n, ok := g.keptIn(s, name).(interface {
-		pausable
-		startsPaused()
-	}); ok && !there {
-		if err := a.change(&pausedBefore{n}); err != nil {
-			return err
-		}
 	}
 	return a.writesFile(ctx, &fileWritten{
 		unless: func(g *graph) error { return g.asItWas(s, name, replace) },
 		write:  func() error { return s.write(l, placed, staged) },
-		taken:  func(g *graph) error { return g.takenIn(s, name) },
+		of: func(g *graph) hasAFile {
+			if o := g.keptIn(s, name); o != nil {
+				return o
+			}
+			return nil
+		},
+		taken: func(g *graph) error { return g.takenIn(s, name) },
 	})
-}
-
-type pausedBefore struct{ n pausable }
-
-func (c *pausedBefore) apply(*graph) (effect, error) {
-	c.n.pausing().Store(&pause{})
-	return changed(c.n), nil
 }
 
 func (g *graph) asItWas(s Store, name string, replacing bool) error {
@@ -147,10 +137,14 @@ func (g *graph) nameTaken(name string) said.Text {
 }
 
 func (g *graph) takenIn(s Store, name string) error {
-	if o := g.at(s, name); o == nil {
-		return errors.New("it couldn't be taken in")
-	} else if o.defined() == nil {
+	o := g.at(s, name)
+	if o != nil && o.defined() == nil {
 		return o.installed().notLoading(false).Err()
 	}
-	return nil
+	if o != nil {
+		if _, there := o.untaken(); !there {
+			return nil
+		}
+	}
+	return errors.New("it couldn't be taken in")
 }

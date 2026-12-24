@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"iter"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -15,8 +14,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
 const readAgain = time.Minute
@@ -49,8 +48,11 @@ func lookAtFiles(_ context.Context, a *App, d dispatch.Due) (ownChange[*dataFold
 }
 
 func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
-	is := filesOnDisk{config: configOnDisk(l.Config()), things: map[string]string{}}
-	var errs []error
+	config, err := programs.OnDisk(l.Config())
+	if err != nil {
+		config = was.config
+	}
+	is, errs := filesOnDisk{config: config, things: map[string]string{}}, []error{err}
 	for _, s := range stores {
 		names, err := s.names(l)
 		if err != nil {
@@ -77,14 +79,6 @@ func keyedIn(s Store, keys iter.Seq[string]) (names []string) {
 		}
 	}
 	return names
-}
-
-func configOnDisk(path string) string {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return err.Error()
-	}
-	return templates.TextHash(string(raw))
 }
 
 func (n *dataFolder) onDisk() filesOnDisk {

@@ -123,7 +123,7 @@ func streamRuns(a *App, listening map[string][]*automation) []streams.Run {
 	var want []streams.Run
 	for _, o := range installed[*Stream](a.graph) {
 		def := o.definition.Load()
-		if def == nil || len(listening[o.name]) == 0 || o.appHeldClosed() != "" || problem.Blocking(o.Verdict().Problems) != nil || len(statustree.Unmet(o.Below())) > 0 || a.graph.unready(o.needs()) != nil {
+		if def == nil || len(listening[o.name]) == 0 || o.appHeldClosed() != "" || problem.Blocking(statustree.VerdictOf(o).Problems) != nil || len(statustree.Unmet(o.Below())) > 0 || a.graph.unready(o) != nil {
 			continue
 		}
 		if o.reviewOf(def).Trusted {

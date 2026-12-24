@@ -18,13 +18,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func (n *remoteNode) hasRead() bool { return n.present() }
-
 func (n *remoteNode) configured() *config.RemoteCore { return n.g.config().read().remotes[n.name] }
 
 func (n *remoteNode) untaken() (string, bool) {
 	c := n.g.config()
-	return c.version(), c.hasRead() && !same(n.definition.Load(), n.configured())
+	return c.version(), c.Ready() && !same(n.definition.Load(), n.configured())
 }
 
 func takeRemote(context.Context, *App, dispatch.Due) (ownChange[*remoteNode], error) {

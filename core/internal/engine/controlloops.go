@@ -115,7 +115,7 @@ func (n *remoteNode) tend(g *graph) {
 func (n *dataFolder) tend(g *graph) {
 	g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
 	n.checker = g.sensor(n, does("check the data folder"), every(5*time.Minute), readDataFolder)
-	n.looker = g.controller(n, does("look at which files are there"), myFiles, lookAtFiles)
+	n.looker = g.controller(n, does("look at which files are there").showingNothing(), myFiles, lookAtFiles)
 	g.controller(n, does("prune the history of what's gone"), every(time.Hour), pruneGoneHistory)
 	g.actuator(n, does("delete the state files of what's gone"), changeTo(&appNode{}), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles)
 }

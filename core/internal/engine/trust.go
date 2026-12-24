@@ -97,10 +97,8 @@ func (c *trusted) apply(g *graph) (effect, error) {
 		if err != nil {
 			return effect{}, err
 		}
-		if n, ok := o.(needing); ok {
-			if err := g.unready(n.needs()); err != nil {
-				return effect{}, err
-			}
+		if err := g.unready(o); err != nil {
+			return effect{}, err
 		}
 		owners[name] = o
 	}

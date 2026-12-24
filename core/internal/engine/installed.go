@@ -15,23 +15,24 @@ import (
 type UserDefined interface {
 	savedThing
 	takesWhatsItsOwn
-	readsWhatsItsOwn
+	statustree.Reading
 	present() bool
 	installed() *Installed
 	defined() Installation
 	take(x Installation, why *unloaded) bool
+	hasAFile
 	dropLogs() error
 }
 
 type Installed struct {
 	elements
+	ownFile
 	store    Store
 	name     string
 	unloaded atomic.Pointer[unloaded]
 	trusted  atomic.Pointer[trust.Record]
 	template atomic.Pointer[installs.Record]
 	fileGone atomic.Pointer[time.Time]
-	taken    atomic.Pointer[fileTaken]
 }
 
 type unloaded struct {
@@ -46,9 +47,6 @@ func (in *Installed) installed() *Installed { return in }
 func (*Installed) DefinedByAFile()          {}
 
 func (in *Installed) notLoading(defined bool) *problem.Problem {
-	if !in.hasRead() {
-		return &problem.Problem{What: said.T("isn't read yet"), Severity: problem.Error}
-	}
 	if u := in.unloaded.Load(); u != nil {
 		return &problem.Problem{What: said.T("doesn't load: ", u.why), Severity: problem.Error}
 	}
@@ -168,10 +166,3 @@ func (g *graph) installationIn(s Store, name string) (UserDefined, Installation,
 	}
 	return g.at(s, name), x, nil
 }
-
-type fileTaken struct {
-	version string
-	again   bool
-}
-
-func (in *Installed) hasRead() bool { return in.taken.Load() != nil }

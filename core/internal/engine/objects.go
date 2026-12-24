@@ -21,18 +21,13 @@ type needing interface {
 	needs() Dependencies
 }
 
-type readsWhatsItsOwn interface {
-	statustree.Node
-	hasRead() bool
-}
-
 func holdsNothingAnymore(n statustree.Node) bool {
 	is, ok := n.(interface {
 		existing.Implying
-		readsWhatsItsOwn
+		statustree.Reading
 		present() bool
 	})
-	return ok && is.hasRead() && !is.present() && !existing.AnswersWithItself(is)
+	return ok && is.Ready() && !is.present() && !existing.AnswersWithItself(is)
 }
 
 type edge struct {
@@ -116,28 +111,30 @@ func (g *graph) lookup(ds Dependencies) []edge {
 
 func (ds Dependencies) nodes() []statustree.Node { return below(ds) }
 
-func (g *graph) unready(ds Dependencies) error {
+func (g *graph) unready(n statustree.Node) error {
 	seen := map[string]bool{}
-	var in func(ds Dependencies) error
-	in = func(ds Dependencies) error {
-		for _, d := range ds {
+	var in func(n statustree.Node) error
+	in = func(n statustree.Node) error {
+		of, ok := n.(needing)
+		if !ok {
+			return nil
+		}
+		for _, d := range of.needs() {
 			if seen[d.to.Key()] {
 				continue
 			}
 			seen[d.to.Key()] = true
 			n, ok := made(g, d.to)
-			if r, reads := n.(readsWhatsItsOwn); !ok || reads && !r.hasRead() {
+			if !ok || !statustree.Ready(n) {
 				return fmt.Errorf("the %s %s isn't read yet", d.to.called(), d.to.Name())
 			}
-			if n, ok := n.(needing); ok {
-				if err := in(n.needs()); err != nil {
-					return err
-				}
+			if err := in(n); err != nil {
+				return err
 			}
 		}
 		return nil
 	}
-	return in(ds)
+	return in(n)
 }
 
 func copied[T any](p *T) *T {

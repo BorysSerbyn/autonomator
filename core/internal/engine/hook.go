@@ -19,7 +19,6 @@ import (
 )
 
 type Hook struct {
-	takes   bool
 	Name    string
 	flow    *Flow
 	trigger func() Trigger
