@@ -32,7 +32,7 @@ func (g *graph) mcpEndpoint() *mcpEndpoint {
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }
 
-func (*mcpEndpoint) Verdict() statustree.Verdict { return statustree.Verdict{} }
+func (*mcpEndpoint) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
 type mcpServer struct {
 	start ServeMCP

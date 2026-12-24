@@ -76,7 +76,7 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	n := probed(g)
 	var found Mutation
 	var failure error
-	h := g.sensor(n, "try", onStream("s"), func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
+	h := g.sensor(n, does("try"), onStream("s"), func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
 		if found != nil {
 			return []Mutation{found}, failure
 		}

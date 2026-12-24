@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -35,6 +36,90 @@ func TestNoTwoHooksHaveOneName(t *testing.T) {
 			t.Errorf("two hooks are called %q", h.Name)
 		}
 		seen[h.Name] = true
+	}
+}
+
+func TestASensorSaysWhichOtherThingsItWritesOnto(t *testing.T) {
+	fakePermissions(t, map[string]permissions.Status{"camera": permissions.Missing})
+	a := testApp(t)
+	if err := errors.Join(config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: "autono"}),
+		config.SetServer(a.Layout.Config(), "cal", config.Server{Command: "false"})); err != nil {
+		t.Fatal(err)
+	}
+	trustedProgram(t, a, "backup", "on: {stream: pings}\n", "true\n")
+	addStream(t, a, "mail", "executable: ./watch\nmode: live\n", "true\n")
+	addApp(t, a, "bridge", "true\n", "true\n", true)
+	g := loaded(a)
+	var changed []string
+	g.loop.onEachChange(func(keys []string, _ bool) func(context.Context) error {
+		changed = append(changed, keys...)
+		return nil
+	}, nil, nil)
+	wrote := 0
+	for _, n := range allKept[thing](g) {
+		for _, h := range n.ownHooks() {
+			e := elementNamed(n, h.Name)
+			if e == nil || e.Kind != runstatus.Sensor {
+				continue
+			}
+			changed = nil
+			_ = ranByHand(g, h)
+			onto := e.Writes
+			if len(onto) == 0 {
+				onto = []string{n.Key()}
+			}
+			for _, key := range changed {
+				wrote++
+				if !slices.Contains(onto, key) {
+					t.Errorf("%s writes onto %s, and says it writes onto %s", h.Name, key, strings.Join(onto, ", "))
+				}
+			}
+		}
+	}
+	if wrote < 10 {
+		t.Fatalf("the sensors wrote only %d times", wrote)
+	}
+}
+
+func elementNamed(n thing, name string) *runstatus.Element {
+	es := n.Elements()
+	if i := slices.IndexFunc(es, func(e runstatus.Element) bool { return e.Name == name }); i >= 0 {
+		return &es[i]
+	}
+	return nil
+}
+
+func TestTwoOfAKindAreTendedAlikeByShortNamesThatLeaveThemOut(t *testing.T) {
+	a := testApp(t)
+	for _, name := range []string{"backup", "digest"} {
+		trustedProgram(t, a, name, "", "true\n")
+		addStream(t, a, "on-"+name, "executable: ./watch\nmode: live\n", "true\n")
+	}
+	shorts := map[string][]string{}
+	for _, n := range allKept[thing](loaded(a)) {
+		for _, e := range n.Elements() {
+			shorts[n.Key()] = append(shorts[n.Key()], e.Short)
+			if _, name, installed := strings.Cut(n.Key(), ":"); installed && strings.Contains(e.Short, name) {
+				t.Errorf("%s is short for %s, and names its thing", e.Short, e.Name)
+			}
+		}
+	}
+	for _, kind := range []string{"automation:", "stream:on-"} {
+		if one, other := shorts[kind+"backup"], shorts[kind+"digest"]; len(one) == 0 || !slices.Equal(one, other) {
+			t.Errorf("one %s is tended by %q, the other by %q", kind, one, other)
+		}
+	}
+}
+
+func TestOnlyAPingedAutomationHasAPingAddressTended(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	trustedProgram(t, a, "pinged", "on: {stream: pings}\n", "true\n")
+	g := loaded(a)
+	for name, tended := range map[string]bool{"backup": false, "pinged": true} {
+		if e := elementNamed(g.automation(name), "read the ping address of automation "+name); (e != nil) != tended {
+			t.Errorf("%s: its ping address is read by %+v", name, e)
+		}
 	}
 }
 
@@ -82,7 +167,7 @@ func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 	a := testApp(t)
 	n := a.graph.dataFolder()
 	var fails error
-	keep := a.graph.actuator(n, "try", anyChange, fixAndRestart(), pace{}, func(*App) task { return task{do: func(context.Context) error { return fails }} })
+	keep := a.graph.actuator(n, does("try"), anyChange, fixAndRestart(), pace{}, func(*App) task { return task{do: func(context.Context) error { return fails }} })
 	watch := n.streamsHeld()[0]
 	watch.openLog(a.Layout, watch.Name)
 	if err := watch.log().Failed("too many watches", time.Now()); err != nil {

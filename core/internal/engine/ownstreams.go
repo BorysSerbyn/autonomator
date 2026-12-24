@@ -20,7 +20,7 @@ func (g *graph) stream(of thing, name string, from source) {
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
 	of.holds(s)
 	if logs {
-		g.controller(of, "prune the log of "+name, every(time.Hour), pruneLog(&s.stateAndLog))
+		g.controller(of, does("prune the log of "+name).shortly("prune its log"), every(time.Hour), pruneLog(&s.stateAndLog))
 	}
 }
 
@@ -62,7 +62,7 @@ type appStream struct {
 
 func (n *appStream) Name() string              { return n.name }
 func (n *appStream) Key() string               { return streamKey + n.Name() }
-func (*appStream) Verdict() statustree.Verdict { return statustree.Verdict{} }
+func (*appStream) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
 func (g *graph) holdAnnouncements() {
 	for _, n := range []*appStream{

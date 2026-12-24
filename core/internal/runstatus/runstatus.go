@@ -145,10 +145,33 @@ type Node struct {
 	ProblemsBelow []Reason   `json:"problemsBelow,omitempty" desc:"ProblemsBelow are the problems that reach it from the nodes below it,\neach naming its node, with detail all: with its own, what makes its\nhealth."`
 	Problems      []Reason   `json:"problems,omitempty" desc:"Problems are its own, each with its fix."`
 	Below         []string   `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
-	Elements      []string   `json:"elements,omitempty" desc:"Elements are the control loop elements that check it or keep it as I\nasked, by what each does (\"check the backend\"), with detail all: what one\ncouldn't do is one of its problems."`
+	TendedBy      []Element  `json:"tendedBy,omitempty" desc:"TendedBy are the control loop elements in force that check it or keep it\nas I asked, with detail all: what one couldn't do is one of its problems."`
+	JudgesItself  bool       `json:"judgesItself,omitempty" desc:"JudgesItself is true for a node that has a verdict of its own, whatever\nit says now, with detail all: a gap in it is told here, for me to close.\nFalse for one that never judges, so it's never wrong by itself."`
 	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
 	Target        Target     `json:"target" desc:"Target is what choosing it shows."`
 	Drawn         *Drawn     `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden, and for what else than automations is below a remote."`
+}
+
+type ElementKind string
+
+const (
+	Sensor     ElementKind = "sensor"
+	Controller ElementKind = "controller"
+	Actuator   ElementKind = "actuator"
+)
+
+type Element struct {
+	Kind    ElementKind `json:"kind" jsonschema:"enum=sensor,enum=controller,enum=actuator" desc:"Kind is its part in the loop: a sensor reads how things are outside, a\ncontroller works in what the app holds, an actuator changes the outside."`
+	Name    string      `json:"name" desc:"Name is what it does (\"check the sign-in google\"), unique among all\nelements."`
+	Short   string      `json:"short" desc:"Short is what it does, said on its thing (\"check it\"): the same on each\nthing tended alike."`
+	WokenBy Waker       `json:"wokenBy"`
+	Writes  []string    `json:"writes,omitempty" desc:"Writes are the keys of the things it writes what it finds onto, when\nthat's not its own thing: that's where its loop closes."`
+}
+
+type Waker struct {
+	Schedule string `json:"schedule,omitempty" desc:"Schedule, Stream or Thing is what wakes it: the clock, on this schedule\n(\"@every 1m0s\"); an event of this stream; or a change to the thing with\nthis key, which can be its own."`
+	Stream   string `json:"stream,omitempty"`
+	Thing    string `json:"thing,omitempty"`
 }
 
 type RemoteState string

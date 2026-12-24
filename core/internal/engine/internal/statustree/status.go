@@ -281,12 +281,12 @@ func (t *Tree) Describe(n Node) runstatus.Node {
 	_, userDefined := n.(UserDefined)
 	st, v := t.StatusOf(n), t.verdict(n)
 	node := runstatus.Node{Key: n.Key(), Name: n.Name(), Status: st,
-		UserDefined: userDefined, Target: problem.TargetOf(n), ProblemsBelow: reasons(t.problemsOf(t.work(n).up[1:], nil))}
+		UserDefined: userDefined, Target: problem.TargetOf(n), JudgesItself: !v.nothing, ProblemsBelow: reasons(t.problemsOf(t.work(n).up[1:], nil))}
 	if sayer, ok := n.(Sayer); ok {
 		node.Says = sayer.Says(t)
 	}
 	if tended, ok := n.(Tended); ok {
-		node.Elements = tended.Elements()
+		node.TendedBy = tended.Elements()
 	}
 	for _, p := range v.Problems {
 		p.On = n
