@@ -15,7 +15,7 @@
 </head><body{{with .Core.Name}} data-core="{{.}}"{{end}}>{{template "body" .}}</body></html>{{end}}
 
 {{define "bar"}}<header class="bar"><div class="bar-in">
-{{with .Back}}<a class="back" href="{{.Href}}">{{.Text}}</a>{{end}}<span class="spacer"></span><span class="live">Live</span></div></header>{{end}}
+{{with .Back}}<a class="back" href="{{.Href}}"><span>{{.Text}}</span></a>{{end}}<span class="spacer"></span>{{with .Views}}<nav class="switch" aria-label="Views">{{range .}}<a id="view-{{.Icon}}" href="{{.Href}}"{{if .Here}} aria-current="page"{{end}} data-in-place><svg><use href="{{glyph .Icon}}"/></svg>{{.Title}}</a>{{end}}</nav><span class="spacer"></span>{{end}}<span class="live">Live</span></div></header>{{end}}
 
 {{define "dot"}}<span class="dot {{.Health}}{{if .Running}} running{{end}}" role="img" aria-label="{{dotLabel .Health}}{{if .Running}}, running{{end}}"></span>{{end}}
 

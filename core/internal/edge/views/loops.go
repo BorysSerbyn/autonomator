@@ -41,12 +41,13 @@ func drawLoops(s *runstatus.Status, nodes []runstatus.Node, h Hiding) {
 		}
 	}
 	shown := slices.DeleteFunc(slices.Clone(nodes), func(n runstatus.Node) bool { return hidden[n.Key] })
-	drawing := looplayout.Draw(loopsOf(shown, nodes, groups), "outside")
-	drawing.Key = loopsKey
-	s.Graph = &runstatus.Graph{IconSize: looplayout.ThingSize, Width: drawing.Width, Height: drawing.Height, Legend: hiding.legend(tended), Loops: &drawing.Loops}
+	laid := looplayout.Draw(loopsOf(shown, nodes, groups), "outside")
+	laid.Key = loopsKey
+	s.Graph = &runstatus.Graph{IconSize: looplayout.ThingSize, Width: laid.Width, Height: laid.Height, Legend: hiding.legend(tended), Loops: &laid.Loops}
 	for i, n := range s.Nodes {
-		if at, ok := drawing.At[n.Key]; ok {
-			s.Nodes[i].Drawn = drawnThing(n, at)
+		if at, ok := laid.At[n.Key]; ok {
+			s.Nodes[i].Drawn = drawnNode(n, drawing{at: map[string]runstatus.Point{n.Key: at.Point}}, nil)
+			s.Nodes[i].Drawn.Name = &at.Name
 			s.Nodes[i].Drawn.Group = groups[n.Key].word
 		}
 	}
@@ -202,8 +203,4 @@ func everyText(expr string) string {
 		}
 	}
 	return "every " + every
-}
-
-func drawnThing(n runstatus.Node, at runstatus.Point) *runstatus.Drawn {
-	return drawnNode(n, drawing{at: map[string]runstatus.Point{n.Key: at}}, nil)
 }

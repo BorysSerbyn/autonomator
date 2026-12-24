@@ -2493,6 +2493,11 @@ components:
             Label and Summary identify it where it's pointed at: its kind and name
             ("Sign-in · google"), and its node's Summary.
           type: string
+        name:
+          $ref: '#/components/schemas/RunStatusWords'
+          description: |-
+            Name is its name under its icon, with detail loops, shortened to the room
+            it has there.
         opens:
           $ref: '#/components/schemas/RunStatusTarget'
           description: |-
@@ -2851,11 +2856,6 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusLine'
           type: array
-        nameWidth:
-          description: |-
-            NameWidth is the room for each one's name, on one line right under its
-            icon: shorten a longer one.
-          type: number
         open:
           description: |-
             Open is true for a loop that doesn't close: something senses its things,
@@ -2876,7 +2876,6 @@ components:
             tells me what's wrong.
       required:
         - things
-        - nameWidth
       type: object
     RunStatusLoops:
       additionalProperties: false
@@ -2899,6 +2898,9 @@ components:
           type: array
         lineHeight:
           type: number
+        nameSize:
+          description: NameSize is the font size of the nodes' names, in bold.
+          type: number
         outside:
           description: |-
             Outside are the lines that stand for the world outside the app, one under
@@ -2915,6 +2917,7 @@ components:
         - elementSize
         - textSize
         - lineHeight
+        - nameSize
         - outside
         - each
         - key

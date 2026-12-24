@@ -50,9 +50,15 @@ main { max-width: 640px; margin: 0 auto; padding: 0 var(--page) 32px; }
   background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
 .bar-in { max-width: 640px; margin: 0 auto; height: 44px; display: flex; align-items: center; gap: var(--gap); }
-.back { color: var(--blue); display: flex; align-items: center; gap: 2px; font-size: var(--fs-body); }
-.back::before { content: ""; width: 10px; height: 10px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: rotate(45deg); margin: 0 4px 0 2px; border-radius: 1px; }
+.back { color: var(--blue); display: flex; align-items: center; gap: 2px; font-size: var(--fs-body); min-width: 0; }
+.back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.back::before { content: ""; flex: none; width: 10px; height: 10px; border: solid currentColor; border-width: 0 0 2.5px 2.5px; transform: rotate(45deg); margin: 0 4px 0 2px; border-radius: 1px; }
 .bar .spacer { flex: 1; }
+.switch { flex: none; display: flex; padding: 2px; border-radius: 9px; background: var(--fill); font-size: var(--fs-foot); font-weight: 500; }
+.switch a { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border-radius: 7px; color: var(--secondary); white-space: nowrap; }
+.switch a[aria-current] { background: light-dark(#ffffff, #636366); color: var(--label); box-shadow: 0 1px 3px rgb(0 0 0 / .12); }
+.switch a.pending { opacity: .5; }
+.switch svg { width: 15px; height: 15px; fill: currentColor; }
 .live { font-size: var(--fs-cap); color: var(--secondary); display: flex; align-items: center; gap: 5px; }
 .live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 
@@ -147,8 +153,30 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .drawing .health.ok { fill: var(--green); }
 .drawing .health.attention { fill: var(--yellow); }
 .drawing .health.error { fill: var(--red); }
-.drawing .name { display: none; font-size: calc(11px / var(--z, 1)); fill: var(--secondary); text-anchor: middle; dominant-baseline: hanging; paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px / var(--z, 1)); stroke-linejoin: round; }
-.drawing.named .name { display: inline; }
+.drawing .lines { fill: none; stroke: var(--gray); stroke-width: max(1.3px, calc(1px / var(--z, 1))); stroke-linejoin: round; }
+.drawing .lines.heavy { stroke: var(--label); stroke-width: max(2.2px, calc(1.8px / var(--z, 1))); }
+.drawing .lines .dotted { stroke: var(--gray); stroke-width: 1.3px; stroke-dasharray: 2 5; }
+.drawing .lines .arrow { marker-end: url(#head); }
+.drawing .lines.heavy .arrow { marker-end: url(#heavy-head); }
+.drawing #head { fill: var(--gray); }
+.drawing #heavy-head { fill: var(--label); }
+.drawing .outside { stroke: var(--tertiary); stroke-width: 1.3px; }
+.drawing .hatch { fill: url(#hatch); }
+.drawing #hatch path { stroke: var(--separator); stroke-width: 1.6; }
+.drawing .frame { fill: color-mix(in srgb, var(--card) 55%, transparent); stroke: var(--tertiary); }
+.drawing .heavy .disc, .drawing .end { stroke: var(--label); stroke-width: 2.2; }
+.drawing .end { fill: var(--bg); }
+.graph[data-view="loops"] .node .disc + use { color: var(--label); }
+.drawing .words { display: none; font-size: var(--text); fill: var(--label); text-anchor: middle; }
+.drawing.worded .words { display: inline; }
+.words text { dominant-baseline: central; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.words use { transform: translate(-5px, -5px); }
+.words .name { font-size: var(--name); font-weight: 600; }
+.words .bold { font-weight: 600; }
+.words .dim { fill: var(--secondary); }
+.graph .nothing { position: absolute; inset: 0; margin: 0; display: grid; place-content: center; pointer-events: none; }
+.drawing .node .name { display: none; font-size: calc(11px / var(--z, 1)); fill: var(--secondary); text-anchor: middle; dominant-baseline: hanging; paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px / var(--z, 1)); stroke-linejoin: round; }
+.drawing.named .node .name { display: inline; }
 
 .zoom { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right)); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
   background: var(--card); box-shadow: 0 1px 6px rgb(0 0 0 / .12); }
@@ -172,6 +200,11 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .sheet .open { margin-top: 12px; padding: 11px; text-align: center; }
 .sheet .open[hidden] { display: none; }
 
+.marks { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 0; padding: 8px var(--page); list-style: none; font-size: var(--fs-cap); color: var(--secondary); border-top: .5px solid var(--separator); }
+.marks li { display: flex; align-items: center; gap: 5px; }
+.marks svg { flex: none; width: 15px; height: 15px; fill: currentColor; }
+.marks + .legend { border-top: 0; padding-top: 2px; }
+
 .legend { flex: none; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
   padding: 10px max(var(--page), env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(var(--page), env(safe-area-inset-left));
   background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-top: .5px solid var(--separator); }
@@ -188,7 +221,13 @@ a.chip:active { background: var(--fill); }
 .graph-problem { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-auto-rows: max-content; align-content: safe center; justify-items: center; padding: 24px var(--page); text-align: center; }
 .graph-problem .card { width: min(100%, 480px); text-align: left; }
 
+@media (max-width: 480px) {
+  .switch svg { display: none; }
+}
+
 @media (max-width: 370px) {
+  .switch { font-size: var(--fs-cap); }
+  .switch a { padding: 0 8px; }
   :root { --fs-large: 30px; --page: 12px; }
   .row { gap: 10px; }
 }
