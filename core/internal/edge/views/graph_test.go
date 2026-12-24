@@ -89,7 +89,7 @@ func TestEachNodeKeepsItsKindsTitleAndIconWhateverItsGroup(t *testing.T) {
 		{"automation:a", "automation", "Automation", "clock", true},
 		{"reporter:r", "internal", "Reporter", "gear", false},
 		{"tool:notify_me", "internal", "Tool", "wrench", false},
-		{"stream:pings", "internal", "Stream", "wave", false},
+		{"stream:app-events", "internal", "Stream", "wave", false},
 		{"stream:cal", "external", "Stream", "wave", true},
 		{"plugin:p", "external", "Plugin", "plug", false},
 		{"sign-in:g", "external", "Sign-in", "key", false},

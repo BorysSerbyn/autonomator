@@ -79,16 +79,11 @@ func (p *pipeline) sync(ctx context.Context, a *App, ps *pass) {
 			p.drop(name, name+" is no longer installed")
 		}
 	}
-	want := streamRuns(a, ps.listening)
-	own := p.a.graph.ownStreams()
-	var names []string
-	for _, r := range own {
-		names = append(names, r.Stream.Name)
-	}
-	if err := p.a.graph.runningOnly(names); err != nil {
+	own, stopped := p.a.graph.ownStreams()
+	p.runner.Sync(ctx, append(streamRuns(a, ps.listening), own...))
+	if err := p.a.graph.loop.apply(stopped...); err != nil {
 		logf("streams: %v", err)
 	}
-	p.runner.Sync(ctx, append(want, own...))
 }
 
 func (p *pipeline) hold(ps *pass) {

@@ -7,9 +7,9 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type tending struct{}
@@ -24,10 +24,11 @@ func (tending) tend(g *graph, n statustree.Node) {
 		g.actuator(o, "delete the secrets of "+called+" once it's long gone", every(time.Hour), said.Text{}, deleteSecretsOnceGone(o))
 		g.sensor(o, "forget "+called+" once it's long gone", every(time.Hour), forgetOnceGone(o))
 	}
-	if s, logs := n.(streamNode); logs {
-		g.controller(s, "prune the log of stream "+s.Name(), every(time.Hour), pruneLog(s))
-	}
 	switch n := n.(type) {
+	case *Stream:
+		g.controller(n, "prune the log of stream "+n.name, every(time.Hour), pruneLog(&n.stateAndLog))
+	case *appStream:
+		g.stream(n, n.name, g.onceJudged(n.lines))
 	case *automation:
 		g.controller(n, "prune the history of automation "+n.name, every(time.Hour), n.prune)
 	case *configFile:
@@ -35,6 +36,7 @@ func (tending) tend(g *graph, n statustree.Node) {
 	case *notifyTool:
 		g.controller(n, "prune the notifications", every(time.Hour), pruneNotices)
 	case *appUpdate:
+		g.stream(n, watchingTheUpdate, always(watching(g.app.Layout.UpdateProgress())))
 		g.sensor(n, "read the latest release", every(time.Hour), readRelease)
 		g.sensor(n, "read the update", onStream(watchingTheUpdate), readUpdate)
 		n.reader = g.sensor(n, "read the update again", every(updateReadEvery), readUpdate)
@@ -52,11 +54,14 @@ func (tending) tend(g *graph, n statustree.Node) {
 		g.sensor(n, "check the MCP connection", every(clock.TickInterval), readMCPEndpoint)
 		g.actuator(n, "connect the MCP server", changeTo(n), said.T(said.Cmd("mcp", "connect")), n.connect)
 	case *pingAddresses:
+		g.stream(n, pings.Stream.Name, g.pinging)
 		g.sensor(n, "read the ping addresses", every(time.Second), readPings)
 		g.actuator(n, "make the ping addresses", changeTo(n), said.Text{}, makePings)
 	case *clockStream:
+		g.stream(n, watchingForWakes, always(wakes))
 		g.sensor(n, "read the wakes", onStream(watchingForWakes), readWakes)
 	case *permissionSystem:
+		g.stream(n, followingRequests, g.onceJudged(g.followRequests))
 		n.checker = g.sensor(n, "check permissions", every(time.Minute), checkPermissions)
 		g.sensor(n, "check a permission asked for", onStream(followingRequests), checkPermissions)
 	case *Permission:
@@ -70,18 +75,15 @@ func (tending) tend(g *graph, n statustree.Node) {
 		n.checker = g.sensor(n, "check the app "+n.name, every(appsEvery), n.read)
 		n.keeper = g.actuator(n, "keep "+n.name+" open", changeTo(n), said.T(said.Cmd("apps", "open", n.name)), retriedAfter(appRetry, func() any { return n.asked() }, n.keepInLine))
 	case *remoteNode:
+		g.stream(n, n.following(), n.follow)
 		g.sensor(n, "reach "+n.name, onStream(n.following()), n.hear)
 	case *dataFolder:
+		g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
 		n.checker = g.sensor(n, "check the data folder", every(5*time.Minute), readDataFolder)
 		n.noticer = g.controller(n, "notice which files changed", myFiles, noticeFiles)
 		g.controller(n, "prune the history of what's gone", every(time.Hour), pruneGoneHistory)
 		g.actuator(n, "delete the state files of what's gone", changeTo(n), said.Text{}, deleteGoneStateFiles)
 	}
-}
-
-func (tending) streams(g *graph, changes func() <-chan struct{}) []streams.Run {
-	l := g.app.Layout
-	return []streams.Run{ownStream(watchingMyFiles, watchMyFiles(l)), watchingUpdate(l), watchingWakes(), ownStream(followingRequests, g.followRequests(changes))}
 }
 
 func readDataFolder(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {

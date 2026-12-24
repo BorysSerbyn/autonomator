@@ -30,6 +30,7 @@ func appEventsBuiltIn(a *App, _ secrets.Store) error {
 	g.mu.Lock()
 	g.drop("stream:" + formerAppEvents)
 	g.mu.Unlock()
+	g.holdAnnouncements()
 	return errors.Join(
 		dropSettings(a.Layout.Config(), func(key string) bool { return strings.HasPrefix(key, "streams."+formerAppEvents+".") }),
 		g.save())

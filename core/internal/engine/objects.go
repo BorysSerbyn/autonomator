@@ -7,7 +7,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type object interface {
@@ -26,8 +25,6 @@ type savedThing interface {
 	saved() any
 	restore(states atomicfile.States, key string) error
 }
-
-type leavesByItself interface{ leavesByItself() }
 
 type edge struct {
 	to  Dependency
@@ -66,8 +63,7 @@ func (g *graph) forgetUnreached(reached map[string]bool) {
 	var gone []string
 	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
 		_, mine := n.(savedThing)
-		_, leaves := n.(leavesByItself)
-		drops := !mine && !leaves && !reached[key] && !g.installed[key]
+		drops := !mine && !reached[key] && !g.installed[key]
 		if drops {
 			gone = append(gone, key)
 		}
@@ -84,7 +80,6 @@ func (g *graph) drop(key string) {
 
 type controlLoops interface {
 	tend(g *graph, n statustree.Node)
-	streams(g *graph, changes func() <-chan struct{}) []streams.Run
 }
 
 var loops controlLoops

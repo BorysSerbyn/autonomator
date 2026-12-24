@@ -117,7 +117,7 @@ func (n *remoteNode) Below() []statustree.Node {
 
 func (n *remoteNode) Judgement() *statustree.Judgement {
 	if s := n.theirs(); s != nil {
-		return &statustree.Judgement{Status: s.Head().Status, Passes: slices.Concat(n.Verdict().Problems, n.ElementProblems())}
+		return &statustree.Judgement{Status: s.Head().Status, Passes: slices.Concat(n.Verdict().Problems, n.TendingProblems())}
 	}
 	return nil
 }

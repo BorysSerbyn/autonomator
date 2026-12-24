@@ -3,7 +3,7 @@ package engine
 import (
 	"context"
 	"io"
-	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -12,15 +12,29 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-func (g *graph) telling(lines streams.Lines) *graph {
-	told := appevents.Stream
-	told.Open = streams.Reading(lines)
-	g.ownRuns = append(g.ownRuns, streams.Run{Stream: told})
-	return g
+func (g *graph) stream(of thing, name string, from source) {
+	b, logs := builtIn(name)
+	if !logs {
+		b = builtInStream{streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage}, name}
+	}
+	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
+	of.holds(s)
+	if logs {
+		g.controller(of, "prune the log of "+name, every(time.Hour), pruneLog(&s.stateAndLog))
+	}
 }
 
-func ownStream(name string, lines streams.Lines) streams.Run {
-	return streams.Run{Stream: streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage, Open: streams.Reading(lines)}}
+func always(lines streams.Lines) source {
+	return func() (streams.Lines, string, bool) { return lines, "", true }
+}
+
+func (g *graph) onceJudged(lines func(judgements) streams.Lines) source {
+	return func() (streams.Lines, string, bool) {
+		if g.judged == nil {
+			return nil, "", false
+		}
+		return lines(g.judged), "", true
+	}
 }
 
 func watching(paths ...string) streams.Lines {
@@ -39,20 +53,39 @@ func watchMyFiles(l Layout) streams.Lines {
 	return watching(paths...)
 }
 
-type streamed interface {
-	statustree.Node
-	follow() streams.Run
+type appStream struct {
+	leafOfTheApp
+	elements
+	name  string
+	lines func(judgements) streams.Lines
 }
 
-func (g *graph) ownStreams() []streams.Run {
-	out := slices.DeleteFunc(slices.Clone(g.ownRuns), func(r streams.Run) bool { return g.at(Streams, r.Stream.Name) != nil })
-	if r, ok := g.pinging(); ok {
-		out = append(out, r)
+func (n *appStream) Name() string              { return n.name }
+func (n *appStream) Key() string               { return streamKey + n.Name() }
+func (*appStream) Verdict() statustree.Verdict { return statustree.Verdict{} }
+
+func (g *graph) holdAnnouncements() {
+	for _, n := range []*appStream{
+		{name: appevents.Stream.Name, lines: func(j judgements) streams.Lines { return j.appEventLines }},
+		{name: watchingTheStatus, lines: func(j judgements) streams.Lines { return j.statusLines }},
+	} {
+		if g.at(Streams, n.name) == nil {
+			g.hold(keep(g, n))
+		}
 	}
-	for _, n := range installed[streamed](g) {
-		out = append(out, n.follow())
+}
+
+func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
+	for _, n := range installed[thing](g) {
+		for _, s := range n.streamsHeld() {
+			if r, needed := s.needed(); needed {
+				runs = append(runs, r)
+			} else if s.log() != (streams.Log{}) {
+				stopped = append(stopped, &streamStopped{of: n, stream: s})
+			}
+		}
 	}
-	return out
+	return runs, stopped
 }
 
 func (g *graph) readingHooks() []*Hook {

@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 const (
@@ -20,11 +19,6 @@ const (
 )
 
 var theStatus = wake{Trigger{Stream: watchingTheStatus}, In{Status: true}}
-
-func (g *graph) reporting(statuses streams.Lines) *graph {
-	g.ownRuns = append(g.ownRuns, ownStream(watchingTheStatus, statuses))
-	return g
-}
 
 type Reporter struct {
 	leafOfTheApp

@@ -50,8 +50,7 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	live := a.loadSaved()
 	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
 	live.gathering.Store(true)
-	live.ownRuns = loops.streams(live, d.judging.changes)
-	live.reporting(d.judging.statusLines).telling(d.judging.appEventLines)
+	live.judged = d.judging
 	d.pl = newPipeline(ctx, a)
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {

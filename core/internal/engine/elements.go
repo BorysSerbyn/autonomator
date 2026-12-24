@@ -19,16 +19,27 @@ type thing interface {
 	keepsElements
 }
 
-type keepsElements interface{ tendedBy(e element) }
+type keepsElements interface {
+	tendedBy(e element)
+	holds(s *heldStream)
+	streamsHeld() []*heldStream
+}
 
 type element struct {
 	hook *Hook
 	fix  said.Text
 }
 
-type elements struct{ own []element }
+type elements struct {
+	own     []element
+	streams []*heldStream
+}
 
 func (es *elements) tendedBy(e element) { es.own = append(es.own, e) }
+
+func (es *elements) holds(s *heldStream) { es.streams = append(es.streams, s) }
+
+func (es *elements) streamsHeld() []*heldStream { return es.streams }
 
 func (es *elements) ownHooks() []*Hook {
 	hooks := make([]*Hook, len(es.own))
@@ -47,7 +58,7 @@ func (es *elements) Elements() []string {
 	return names
 }
 
-func (es *elements) ElementProblems() []problem.Problem {
+func (es *elements) TendingProblems() []problem.Problem {
 	var out []problem.Problem
 	for _, e := range es.own {
 		if p := e.hook.failure(); p != nil {
@@ -55,6 +66,11 @@ func (es *elements) ElementProblems() []problem.Problem {
 			if e.hook.flow.Out.Outside == Direct {
 				p.Severity, p.Quiet, p.Fix = problem.Error, false, e.fix
 			}
+			out = append(out, *p)
+		}
+	}
+	for _, s := range es.streams {
+		if p := s.failure(); p != nil {
 			out = append(out, *p)
 		}
 	}

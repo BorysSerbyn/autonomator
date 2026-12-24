@@ -65,7 +65,7 @@ func pipelineOf(t testing.TB, a *App) *pipeline {
 	p := newPipeline(ctx, a)
 	t.Cleanup(func() {
 		cancel()
-		p.disp.Wait()
+		p.stop()
 	})
 	return p
 }
@@ -97,6 +97,11 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	if err := a.change(&ranRun{Name: name, Entry: history.Entry{Run: run}}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func started(a *App, stream string) streams.Log {
+	_ = a.graph.loop.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Started: true}})
+	return a.graph.streamLog(stream)
 }
 
 func lastRunOf(a *App, name string) *runstatus.Run {

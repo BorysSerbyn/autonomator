@@ -55,16 +55,16 @@ func (a *App) agedRuns(hook string, now, catchUpFrom time.Time) ([]Mutation, err
 	return []Mutation{&runsDropped{Hook: hook, IDs: ids}}, errors.Join(opened, read)
 }
 
-func pruneLog(n streamNode) mutating {
+func pruneLog(of *stateAndLog) mutating {
 	return func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
-		if n.log() == (streams.Log{}) {
+		if of.log() == (streams.Log{}) {
 			return nil, nil
 		}
-		stale, err := n.log().Stale(time.Now())
+		stale, err := of.log().Stale(time.Now())
 		if len(stale) == 0 {
 			return nil, err
 		}
-		return []Mutation{&streamEventsDropped{of: n, ids: stale}}, err
+		return []Mutation{&streamEventsDropped{log: of.log(), ids: stale}}, err
 	}
 }
 
