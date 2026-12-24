@@ -10,13 +10,26 @@ func (g *graph) hookNamed(name string) (*Hook, error) {
 }
 
 func (g *graph) hook(name string) *Hook {
-	for _, h := range g.ownHooks() {
-		if h.Name == name {
-			return h
-		}
+	if h := g.ownHook(name); h != nil {
+		return h
 	}
 	if x := g.automation(name); x != nil {
 		return x.hook
+	}
+	return nil
+}
+
+func (g *graph) ownHook(name string) *Hook {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, n := range g.kept {
+		if owner, ok := n.(ownsHooks); ok {
+			for _, h := range owner.ownHooks() {
+				if h.Name == name {
+					return h
+				}
+			}
+		}
 	}
 	return nil
 }

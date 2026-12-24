@@ -255,33 +255,27 @@ func paramsAreOf(t templates.Template, n configurable) bool {
 
 func matchTemplate(o UserDefined) mutating {
 	return func(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-		in, x := o.installed(), o.defined()
-		if unlike := in.unlike.Load(); product.TemplatesDir == "" || x == nil || in.template.Load() != nil || unlike != nil && *unlike == x {
+		if product.TemplatesDir == "" || o.defined() == nil || o.installed().template.Load() != nil {
 			return nil, nil
 		}
 		list, err := shipped()
 		if err != nil {
 			return nil, err
 		}
-		c := &templateSought{of: o, x: x}
 		if rec, ok := a.match(o, list); ok {
-			c.found = &rec
+			return []Mutation{&templateMatched{o, rec}}, nil
 		}
-		return []Mutation{c}, nil
+		return nil, nil
 	}
 }
 
-type templateSought struct {
-	of    UserDefined
-	x     Installation
-	found *installs.Record
+type templateMatched struct {
+	of  UserDefined
+	rec installs.Record
 }
 
-func (c *templateSought) apply(*graph) (effect, error) {
-	in := c.of.installed()
-	if c.found == nil {
-		in.unlike.Store(&c.x)
-	} else if !in.template.CompareAndSwap(nil, c.found) {
+func (c *templateMatched) apply(*graph) (effect, error) {
+	if !c.of.installed().template.CompareAndSwap(nil, &c.rec) {
 		return effect{}, nil
 	}
 	return bookkeeping(c.of), nil

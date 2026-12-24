@@ -74,28 +74,25 @@ func (c *updateStarting) apply(g *graph) (effect, error) {
 	return changed(n), nil
 }
 
-func (n *appUpdate) starting(now time.Time) *updateStarting {
-	s, a := n.start.Load(), n.attempt.Load()
+func (n *appUpdate) starting(now time.Time, a *update.Attempt) *updateStarting {
+	s := n.start.Load()
 	if s == nil || now.Before(s.At) || now.Sub(s.At) >= startLapses || a != nil && a.Recorded && !a.Progress.StartedAt.Before(s.At) {
 		return nil
 	}
 	return s
 }
 
-func (n *appUpdate) installs() acting {
-	var begun *updateStarting
-	return func(_ context.Context, a *App, _ dispatch.Due) error {
-		s := n.starting(time.Now())
-		if s == nil || s.Tag == "" || s == begun {
-			return nil
-		}
-		logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
-		err := a.StartDetachedUpdate(s.Tag, true)
-		if err == nil {
-			begun = s
-		}
+func (n *appUpdate) install(_ context.Context, a *App, _ dispatch.Due) error {
+	tried, err := a.readAttempt()
+	if err != nil {
 		return err
 	}
+	s := n.starting(time.Now(), &tried)
+	if s == nil || s.Tag == "" {
+		return nil
+	}
+	logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
+	return a.StartDetachedUpdate(s.Tag, true)
 }
 
 type updateAsked struct{}
@@ -197,7 +194,7 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
 	out.Progress = progressOf(*attempt, now)
 	f := update.Facts{
 		Now: now, Enabled: out.Automatic, Current: product.Version, Latest: r.Latest, Downloadable: r.Downloadable, Blocked: out.AutomaticBlocked,
-		Installing: out.Progress.State == update.StateInstalling || n.starting(now) != nil, Busy: running(g.runs(), now), When: words.Soon,
+		Installing: out.Progress.State == update.StateInstalling || n.starting(now, n.attempt.Load()) != nil, Busy: running(g.runs(), now), When: words.Soon,
 	}
 	f.Failed, _, f.FailedAt = attempt.Failed(now)
 	plan := update.Decide(f)
