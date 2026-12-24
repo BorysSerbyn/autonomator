@@ -22,16 +22,6 @@ func Print(ctx context.Context, w io.Writer, paths []string, every time.Duration
 	if err := events.Emit("watching", nil); err != nil {
 		return err
 	}
-	return poll(ctx, paths, was, every, func(changed []string) error {
-		return events.Emit("files.changed", map[string][]string{"paths": changed})
-	})
-}
-
-func Poll(ctx context.Context, paths []string, every time.Duration, changed func(paths []string) error) error {
-	return poll(ctx, paths, snapshot(paths), every, changed)
-}
-
-func poll(ctx context.Context, paths []string, was map[string]file, every time.Duration, changed func(paths []string) error) error {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -53,7 +43,7 @@ func poll(ctx context.Context, paths []string, was map[string]file, every time.D
 			}
 		}
 		if len(differ) > 0 {
-			if err := changed(differ); err != nil {
+			if err := events.Emit("files.changed", map[string][]string{"paths": differ}); err != nil {
 				return err
 			}
 		}
