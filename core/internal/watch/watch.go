@@ -12,17 +12,6 @@ import (
 
 var Every = 2 * time.Second
 
-type Change struct {
-	Path string
-	Kind string
-}
-
-const (
-	Added   = "added"
-	Changed = "changed"
-	Removed = "removed"
-)
-
 type file struct {
 	size int64
 	mod  time.Time
@@ -33,10 +22,12 @@ func Print(ctx context.Context, w io.Writer, paths []string, every time.Duration
 	if err := events.Emit("watching", nil); err != nil {
 		return err
 	}
-	return Poll(ctx, paths, every, func(c Change) error { return events.Emit("file."+c.Kind, map[string]string{"path": c.Path}) })
+	return Poll(ctx, paths, every, func(changed []string) error {
+		return events.Emit("files.changed", map[string][]string{"paths": changed})
+	})
 }
 
-func Poll(ctx context.Context, paths []string, every time.Duration, changed func(Change) error) error {
+func Poll(ctx context.Context, paths []string, every time.Duration, changed func(paths []string) error) error {
 	was := snapshot(paths)
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -47,21 +38,19 @@ func Poll(ctx context.Context, paths []string, every time.Duration, changed func
 		case <-t.C:
 		}
 		now := snapshot(paths)
-		var changes []Change
+		var differ []string
 		for path, f := range now {
-			if old, ok := was[path]; !ok {
-				changes = append(changes, Change{path, Added})
-			} else if old != f {
-				changes = append(changes, Change{path, Changed})
+			if old, ok := was[path]; !ok || old != f {
+				differ = append(differ, path)
 			}
 		}
 		for path := range was {
 			if _, ok := now[path]; !ok {
-				changes = append(changes, Change{path, Removed})
+				differ = append(differ, path)
 			}
 		}
-		for _, c := range changes {
-			if err := changed(c); err != nil {
+		if len(differ) > 0 {
+			if err := changed(differ); err != nil {
 				return err
 			}
 		}
