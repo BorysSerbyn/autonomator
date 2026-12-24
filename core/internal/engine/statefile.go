@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 )
 
 const (
@@ -20,34 +19,27 @@ const (
 	savingRetry = time.Minute
 )
 
-func keepStateFile(o UserDefined) acting {
-	return func(_ context.Context, a *App, d dispatch.Due) error {
-		if written, err := os.Stat(a.Layout.StateOf(o.Key())); err == nil {
-			if left := savingEvery - time.Since(written.ModTime()); left > 0 && left <= savingEvery {
-				d.Again(left)
-				return nil
+func keepStateFile(o UserDefined) func(a *App) task {
+	return func(a *App) task {
+		return task{do: func(context.Context) error {
+			if err := a.graph.keepStateFile(o.Key()); err != nil {
+				return fmt.Errorf("what the daemon keeps of it is lost if it stops: %w", err)
 			}
-		}
-		if err := a.graph.keepStateFile(o.Key()); err != nil {
-			d.Again(savingRetry)
-			return fmt.Errorf("what the daemon keeps of it is lost if it stops: %w", err)
-		}
-		return nil
+			return nil
+		}}
 	}
 }
 
-func deleteGoneStateFiles(_ context.Context, a *App, d dispatch.Due) error {
-	var errs []error
-	for key := range a.Layout.savedOfThings() {
-		if !a.graph.keepsState(key) {
-			errs = append(errs, a.graph.keepStateFile(key))
+func deleteGoneStateFiles(a *App) task {
+	return task{do: func(context.Context) error {
+		var errs []error
+		for key := range a.Layout.savedOfThings() {
+			if !a.graph.keepsState(key) {
+				errs = append(errs, a.graph.keepStateFile(key))
+			}
 		}
-	}
-	err := errors.Join(errs...)
-	if err != nil {
-		d.Again(savingRetry)
-	}
-	return err
+		return errors.Join(errs...)
+	}}
 }
 
 func (g *graph) keepStateFile(key string) error {

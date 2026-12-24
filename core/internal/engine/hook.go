@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"time"
 
@@ -22,7 +23,20 @@ type Hook struct {
 	flow    *Flow
 	trigger func() Trigger
 	act     Action
+	task    func() task
+	pace    pace
 	runs    *archive.Archive[history.Entry]
+}
+
+type task struct {
+	asked string
+	do    func(ctx context.Context) error
+}
+
+type pace struct {
+	atMostEvery time.Duration
+	retryAfter  time.Duration
+	once        bool
 }
 
 const rateWindow = time.Hour

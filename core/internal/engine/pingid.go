@@ -92,12 +92,8 @@ func (*pingAddresses) Verdict() statustree.Verdict { return statustree.Verdict{}
 
 const pingIDRetry = 5 * time.Minute
 
-func makePings(_ context.Context, a *App, d dispatch.Due) error {
-	err := a.graph.makePingIDs()
-	if err != nil {
-		d.Again(pingIDRetry)
-	}
-	return err
+func makePings(a *App) task {
+	return task{do: func(context.Context) error { return a.graph.makePingIDs() }}
 }
 
 func (g *graph) makePingIDs() error {

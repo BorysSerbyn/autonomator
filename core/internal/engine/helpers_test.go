@@ -43,7 +43,7 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 		}
 	}
 	if slices.Contains(changed, g.dataFolder().Key()) {
-		_ = deleteGoneStateFiles(context.Background(), g.app, dispatch.Due{})
+		_ = deleteGoneStateFiles(g.app).do(context.Background())
 	}
 	if slices.Contains(changed, g.pingAddresses().Key()) {
 		_ = g.makePingIDs()

@@ -82,20 +82,19 @@ func (n *appUpdate) starting(now time.Time) *updateStarting {
 	return s
 }
 
-func (n *appUpdate) installs() acting {
-	var begun *updateStarting
-	return func(_ context.Context, a *App, _ dispatch.Due) error {
-		s := n.starting(time.Now())
-		if s == nil || s.Tag == "" || s == begun {
-			return nil
-		}
-		logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
-		err := a.StartDetachedUpdate(s.Tag, true)
-		if err == nil {
-			begun = s
-		}
-		return err
+func (n *appUpdate) install(a *App) task {
+	s := n.start.Load()
+	if s == nil || s.Tag == "" {
+		return task{}
 	}
+	t := task{asked: s.Tag + " at " + s.At.Format(time.RFC3339Nano)}
+	if n.starting(time.Now()) == s {
+		t.do = func(context.Context) error {
+			logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
+			return a.StartDetachedUpdate(s.Tag, true)
+		}
+	}
+	return t
 }
 
 type updateAsked struct{}

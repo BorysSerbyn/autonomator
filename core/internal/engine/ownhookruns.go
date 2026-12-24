@@ -12,14 +12,51 @@ import (
 )
 
 func (g *graph) runOwn(ctx context.Context, h *Hook, d dispatch.Due) error {
-	r := &ownRun{g: g, flow: h.flow, started: time.Now()}
-	err := r.ran(h.action()(ctx, d, r.submit))
-	if r.submitted || err != nil || h.failed() {
-		if err := g.loop.apply(&ranOwn{hook: h, run: taskOutcome(r.started, time.Now(), err)}); err != nil {
+	r := &ownRun{g: g, flow: h.flow}
+	started := time.Now()
+	t, wait := h.paced(d, started, r.submit)
+	if wait > 0 {
+		d.Again(wait)
+		return nil
+	}
+	var err error
+	if t.do != nil {
+		err = r.ran(t.do(ctx))
+	}
+	acted := t.do != nil && h.flow.Out.Outside == Direct
+	if acted || r.submitted || err != nil || h.failed() {
+		run := taskOutcome(started, time.Now(), err)
+		run.Occurrence = t.asked
+		if err := g.loop.apply(&ranOwn{hook: h, run: run}); err != nil {
 			logf("%s: its run can't be recorded: %v", h.Name, err)
 		}
 	}
+	if err != nil && h.pace.retryAfter > 0 {
+		d.Again(h.pace.retryAfter)
+	}
 	return err
+}
+
+func (h *Hook) paced(d dispatch.Due, now time.Time, submit func(Changes) error) (t task, wait time.Duration) {
+	if h.task == nil {
+		return task{do: func(ctx context.Context) error { return h.act(ctx, d, submit) }}, 0
+	}
+	last := h.LastRun()
+	if last == nil {
+		return h.task(), 0
+	}
+	since := now.Sub(*last.FinishedAt)
+	if since < h.pace.atMostEvery && !byHand(d) {
+		return task{}, h.pace.atMostEvery - since
+	}
+	t = h.task()
+	switch askedAgain := t.asked != "" && t.asked == last.Occurrence; {
+	case askedAgain && last.Outcome == runstatus.OutcomeFailed && !byHand(d):
+		return t, h.pace.retryAfter - since
+	case askedAgain && last.Outcome == runstatus.OutcomeSuccess && h.pace.once:
+		return task{}, 0
+	}
+	return t, 0
 }
 
 type ranOwn struct {
@@ -39,7 +76,6 @@ func (c *ranOwn) apply(*graph) (effect, error) {
 type ownRun struct {
 	g         *graph
 	flow      *Flow
-	started   time.Time
 	mu        sync.Mutex
 	submitted bool
 	broke     error

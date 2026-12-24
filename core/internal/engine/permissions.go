@@ -192,24 +192,20 @@ var (
 	followFor  = 3 * time.Minute
 )
 
-func (p *Permission) asks() acting {
-	var answered *askedFor
-	return func(context.Context, *App, dispatch.Due) error {
-		if r := p.request.Load(); r != answered {
-			answered = r
-			p.ask()
+func (p *Permission) ask(*App) task {
+	r := p.request.Load()
+	if r == nil {
+		return task{}
+	}
+	return task{asked: r.at.Format(time.RFC3339Nano), do: func(context.Context) error {
+		if ok, _ := canRequestPermission(p.id); ok {
+			logf("permissions: asking the OS for %s", p.id)
+			askTheOSFor(p.id)
+		} else {
+			logf("permissions: can't ask the OS for %s", p.id)
 		}
 		return nil
-	}
-}
-
-func (p *Permission) ask() {
-	if ok, _ := canRequestPermission(p.id); ok {
-		logf("permissions: asking the OS for %s", p.id)
-		askTheOSFor(p.id)
-	} else {
-		logf("permissions: can't ask the OS for %s", p.id)
-	}
+	}}
 }
 
 type permissionRequested struct {

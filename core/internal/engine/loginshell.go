@@ -56,19 +56,20 @@ func readLoginPath(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error
 	return []Mutation{foundOn(n, &n.read, read)}, nil
 }
 
-func (n *loginShell) use(_ context.Context, a *App, d dispatch.Due) error {
+func (n *loginShell) use(a *App) task {
 	r := n.read.Load()
 	if r == nil || r.Unread != "" {
+		return task{}
+	}
+	return task{do: func(context.Context) error {
+		if err := sysenv.UseLoginShellPath(r.Path); err != nil {
+			return err
+		}
+		if err := atomicfile.Write(a.Layout.LoginPath(), []byte(r.Path)); err != nil {
+			return fmt.Errorf("commands started from here won't have the login shell's PATH: %w", err)
+		}
 		return nil
-	}
-	if err := sysenv.UseLoginShellPath(r.Path); err != nil {
-		return err
-	}
-	if err := atomicfile.Write(a.Layout.LoginPath(), []byte(r.Path)); err != nil {
-		d.Again(loginPathAgain)
-		return fmt.Errorf("commands started from here won't have the login shell's PATH: %w", err)
-	}
-	return nil
+	}}
 }
 
 func (n *loginShell) Key() string { return n.Name() }

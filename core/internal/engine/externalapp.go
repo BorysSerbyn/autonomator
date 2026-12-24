@@ -94,11 +94,16 @@ const scriptTimeout = 30 * time.Second
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
-func (e *ExternalApp) keepInLine(ctx context.Context, a *App, _ dispatch.Due) error {
-	running, wants := e.wanted(a)
-	if r := e.running.Load(); !wants || r != nil && *r == running {
-		return nil
+func (e *ExternalApp) keepInLine(a *App) task {
+	claims, is, closed := e.claimsNow(), e.running.Load(), e.closed.Load()
+	t := task{asked: fmt.Sprint(claims, is != nil && *is, closed != nil)}
+	if running, wants := e.wanted(a, claims, closed); wants && (is == nil || *is != running) {
+		t.do = func(ctx context.Context) error { return e.bring(ctx, running) }
 	}
+	return t
+}
+
+func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 	def, p := e.trustedDefinition()
 	if p != nil {
 		return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
@@ -124,12 +129,11 @@ func (e *ExternalApp) keepInLine(ctx context.Context, a *App, _ dispatch.Due) er
 	return fmt.Errorf("it's still running: its running script still said so %s after its stop script", appWait)
 }
 
-func (e *ExternalApp) wanted(a *App) (running, wants bool) {
-	closed := e.closed.Load()
+func (e *ExternalApp) wanted(a *App, claims appClaims, closed *closedApp) (running, wants bool) {
 	switch {
-	case len(e.holders()) > 0:
+	case len(claims.holders()) > 0:
 		return false, true
-	case e.used():
+	case claims.used():
 		return true, true
 	case blocking(e) != nil:
 		return false, false
@@ -217,7 +221,7 @@ type ExternalApp struct {
 	definition atomic.Pointer[appDefinition]
 	closed     atomic.Pointer[closedApp]
 	running    atomic.Pointer[bool]
-	claims     atomic.Pointer[[]appClaim]
+	claims     atomic.Pointer[appClaims]
 	checker    *Hook
 	keeper     *Hook
 	checks     apps.RunningChecks
@@ -273,10 +277,6 @@ func (e *ExternalApp) read(ctx context.Context, a *App, d dispatch.Due) ([]Mutat
 		running = &r
 	}
 	return []Mutation{&appRead{Name: e.name, Running: running}}, nil
-}
-
-func (e *ExternalApp) asked() string {
-	return fmt.Sprint(e.claimsNow(), e.running.Load() != nil && *e.running.Load(), e.closed.Load() != nil)
 }
 
 func (*ExternalApp) Below() []statustree.Node { return nil }

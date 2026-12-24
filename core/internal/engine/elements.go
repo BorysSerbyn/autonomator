@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -94,35 +93,13 @@ func (g *graph) controller(of thing, name string, hears wake, decide mutating) *
 	return owned(of, newHook(name, hears, controlling, g.submitting(decide)), said.Text{})
 }
 
-type acting func(ctx context.Context, a *App, d dispatch.Due) error
-
-func (g *graph) actuator(of thing, name string, hears wake, fix said.Text, act acting) *Hook {
-	return owned(of, newHook(name, hears, actuating, func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
-		return act(ctx, g.app, d)
-	}), fix)
+func (g *graph) actuator(of thing, name string, hears wake, fix said.Text, p pace, does func(a *App) task) *Hook {
+	h := newHook(name, hears, actuating, nil)
+	h.pace, h.task = p, func() task { return does(g.app) }
+	return owned(of, h, fix)
 }
 
 func owned(of thing, h *Hook, fix said.Text) *Hook {
 	of.tendedBy(element{h, fix})
 	return h
-}
-
-func retriedAfter(wait time.Duration, asked func() any, act acting) acting {
-	var last struct {
-		asked  any
-		at     time.Time
-		failed error
-	}
-	return func(ctx context.Context, a *App, d dispatch.Due) error {
-		now, asks := time.Now(), asked()
-		if left := last.at.Add(wait).Sub(now); last.failed != nil && asks == last.asked && left > 0 && !byHand(d) {
-			d.Again(left)
-			return last.failed
-		}
-		last.asked, last.at, last.failed = asks, now, act(ctx, a, d)
-		if last.failed != nil {
-			d.Again(wait)
-		}
-		return last.failed
-	}
 }

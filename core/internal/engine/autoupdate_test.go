@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -10,7 +9,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -42,14 +40,10 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
-		n := a.graph.appUpdate()
-		was := n.start.Load()
 		if err := sensedNow(a, decideUpdate); err != nil {
 			t.Fatal(err)
 		}
-		if n.start.Load() != was {
-			failed = n.installs()(context.Background(), a, dispatch.Due{})
-		}
+		failed = ranNamed(a, "install updates")
 	}
 	waiting := func() string {
 		t.Helper()

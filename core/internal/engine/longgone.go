@@ -14,12 +14,12 @@ func (a *App) longGone(o UserDefined) bool {
 	return o.installed().goneBefore(time.Now().AddDate(0, 0, -a.Settings().Int("history.retention-days"))) && o.saved() != nil
 }
 
-func deleteSecretsOnceGone(o UserDefined) acting {
-	return func(_ context.Context, a *App, _ dispatch.Due) error {
+func deleteSecretsOnceGone(o UserDefined) func(a *App) task {
+	return func(a *App) task {
 		if !a.longGone(o) {
-			return nil
+			return task{}
 		}
-		return deleteSecrets(a.Plugins.Secrets, secretKeysOf(o))
+		return task{do: func(context.Context) error { return deleteSecrets(a.Plugins.Secrets, secretKeysOf(o)) }}
 	}
 }
 

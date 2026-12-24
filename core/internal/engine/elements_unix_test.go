@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -96,7 +95,7 @@ func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 	a := testApp(t)
 	n := a.graph.mcpEndpoint()
 	var fails error
-	keep := a.graph.actuator(n, "try", anyChange, fixAndRestart(), func(context.Context, *App, dispatch.Due) error { return fails })
+	keep := a.graph.actuator(n, "try", anyChange, fixAndRestart(), pace{}, func(*App) task { return task{do: func(context.Context) error { return fails }} })
 	n.cantServe.Store(new("the socket is taken"))
 	told := func(want ...string) {
 		t.Helper()
