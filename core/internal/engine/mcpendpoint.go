@@ -24,10 +24,7 @@ type mcpEndpoint struct {
 	server  *Hook
 }
 
-func (g *graph) mcpEndpoint() *mcpEndpoint {
-	n, _ := known(g, &mcpEndpoint{})
-	return n
-}
+func (g *graph) mcpEndpoint() *mcpEndpoint { return known(g, &mcpEndpoint{}) }
 
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }

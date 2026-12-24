@@ -103,16 +103,7 @@ func (s *SignIn) Verdict() statustree.Verdict {
 	return statustree.Verdict{}
 }
 
-func (g *graph) holdSignIns() {
-	for _, x := range g.app.signIns().List {
-		g.hold(&SignIn{name: x.Name})
-	}
-}
-
-func (g *graph) signIn(name string) *SignIn {
-	s, _ := known(g, &SignIn{name: name})
-	return s
-}
+func (g *graph) signIn(name string) *SignIn { return known(g, &SignIn{name: name}) }
 
 func (s *SignIn) view(users dependents) SignInFacts {
 	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Problems: problem.Reasons(statustree.Reaching(s)), Dependents: users.on(s)}
@@ -178,19 +169,21 @@ func (a *App) signIns() *signin.Set {
 }
 
 func (a *App) signInsBeside() *signin.Set {
-	set := &signin.Set{Plugins: a.Plugins}
+	return &signin.Set{Plugins: a.Plugins, List: append(a.signInsOfBackends(), signin.OfPlugins(a.Plugins)...)}
+}
+
+func (a *App) signInsOfBackends() (list []signin.SignIn) {
 	for _, b := range registry.All(a.LLMEnv()) {
 		for _, k := range b.Keys() {
 			switch {
 			case k.Elsewhere != "":
-				set.List = append(set.List, signin.SignIn{Name: k.Name, Kind: k.Kind, Elsewhere: k.Elsewhere})
+				list = append(list, signin.SignIn{Name: k.Name, Kind: k.Kind, Elsewhere: k.Elsewhere})
 			case !k.Unlisted:
-				set.List = append(set.List, signin.SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label}}})
+				list = append(list, signin.SignIn{Name: k.Name, Kind: k.Kind, Optional: k.Optional, Secrets: []signin.Secret{{Key: k.Key, Label: k.Label}}})
 			}
 		}
 	}
-	set.List = append(set.List, signin.OfPlugins(a.Plugins)...)
-	return set
+	return list
 }
 
 func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) error {
@@ -198,4 +191,12 @@ func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) er
 		return said.Errorf("%s is already a sign-in's name (`%s`): give a %s with secrets another name", name, said.Cmd("auth", "login", name), said.NounOf(s.section()))
 	}
 	return nil
+}
+
+func (n *backendNode) Implies() []statustree.Node {
+	var out []statustree.Node
+	for _, x := range n.g.app.signInsOfBackends() {
+		out = append(out, &SignIn{name: x.Name})
+	}
+	return out
 }

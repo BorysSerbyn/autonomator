@@ -62,8 +62,8 @@ func (s *appStore) parse(name, from string, raw []byte) (Installation, error) {
 	return &appDefinition{Definition: d}, err
 }
 
-func (s *appStore) define(_ context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
-	return Defined{Path: s.file(a.Layout, x.Name())}, a.written(x, staged, replace, false)
+func (s *appStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
+	return Defined{Path: s.file(a.Layout, x.Name())}, a.written(ctx, x, staged, replace)
 }
 
 func (s *appStore) stage(l Layout, x Installation) (string, error) {
@@ -86,7 +86,7 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
-func (s *appStore) node(_ *graph, name string) UserDefined { return newExternalApp(name) }
+func (s *appStore) node(name string) UserDefined { return newExternalApp(name) }
 
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
 
@@ -218,7 +218,6 @@ func (e *ExternalApp) view(a *App, users dependents) AppFacts {
 
 type ExternalApp struct {
 	Installed
-	elements
 	definition atomic.Pointer[appDefinition]
 	closed     atomic.Pointer[closedApp]
 	running    atomic.Pointer[bool]
@@ -248,8 +247,11 @@ func newExternalApp(name string) *ExternalApp {
 	return &ExternalApp{Installed: Installed{store: Apps, name: name}}
 }
 
-func (e *ExternalApp) present() bool     { return hasFile(e) }
-func (*ExternalApp) needs() Dependencies { return nil }
+func (e *ExternalApp) present() bool { return hasFile(e) }
+
+func (*ExternalApp) dropLogs() error { return nil }
+
+func (e *ExternalApp) Implies() []statustree.Node { return holdsItself(e, e.claimed(), nil) }
 
 func (e *ExternalApp) defined() Installation {
 	if def := e.definition.Load(); def != nil {
@@ -320,7 +322,7 @@ func (e *ExternalApp) unusable() *problem.Problem {
 
 func (e *ExternalApp) Verdict() statustree.Verdict {
 	var out []problem.Problem
-	if unusable := e.unusable(); unusable != nil && !e.installedWhenNeeded() {
+	if unusable := e.unusable(); unusable != nil && e.hasRead() && !e.installedWhenNeeded() {
 		out = append(out, blocks(e, *unusable))
 	}
 	return statustree.Verdict{Problems: out}

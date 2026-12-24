@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -39,6 +38,7 @@ type readiness struct {
 	found     []problem.Problem
 	untrusted []problem.Problem
 	blocked   []problem.Problem
+	unready   error
 }
 
 func (rd readiness) Problems() []problem.Problem { return problem.Errors(rd.found) }
@@ -52,7 +52,9 @@ func (rd readiness) Err() error {
 
 func (rd readiness) broken() bool { return rd.wrong != nil }
 
-func (rd readiness) runs() bool { return len(rd.untrusted) == 0 && len(rd.blocked) == 0 }
+func (rd readiness) runs() bool {
+	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.unready == nil
+}
 
 func (rd readiness) listens() bool {
 	on, ok := rd.given()
@@ -67,7 +69,7 @@ func (rd readiness) given() (on, ok bool) {
 }
 
 func (rd readiness) stalled() bool {
-	return rd.Config.Schedule != "" && rd.node.enabled() && len(rd.blocked) > 0
+	return rd.Config.Schedule != "" && rd.node.enabled() && (len(rd.blocked) > 0 || rd.unready != nil)
 }
 
 func (g *graph) assess(name string) (readiness, error) {
@@ -91,7 +93,7 @@ func (n *automation) assess() readiness { return n.assessIn(statustree.NewTree(t
 
 func (n *automation) assessIn(t *statustree.Tree) readiness {
 	def := n.shown()
-	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t}
+	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t, unready: n.g.unready(n.needsOf(def))}
 	if def != nil {
 		rd.Config = def.Config
 	}
@@ -160,6 +162,9 @@ func (n *automation) defined() Installation {
 
 func (n *automation) take(x Installation, why *unloaded) bool {
 	def, _ := x.(*automationDefinition)
+	if x != nil || why != nil {
+		n.startsPaused()
+	}
 	if def != nil {
 		def = n.settled(def)
 		if onPings(def.On) {
@@ -167,6 +172,13 @@ func (n *automation) take(x Installation, why *unloaded) bool {
 		}
 	}
 	return takeInto(&n.Installed, &n.definition, def, why)
+}
+
+func (n *automation) startsPaused() {
+	if n.saved() == nil {
+		n.paused.Store(&pause{})
+	}
+	n.here.Store(true)
 }
 
 func (n *automation) settle() {
@@ -205,6 +217,10 @@ func (n *automation) checks(def *automationDefinition) []problem.Problem {
 	return out
 }
 
+func (n *automation) Implies() []statustree.Node {
+	return holdsItself(n, len(n.going()) > 0, n.needs())
+}
+
 func (n *automation) needs() Dependencies { return n.needsOf(n.shown()) }
 
 func (n *automation) needsOf(def *automationDefinition) Dependencies {
@@ -233,7 +249,6 @@ func (n *automation) belowOf(def *automationDefinition) []statustree.Node {
 
 type automation struct {
 	Installed
-	elements
 	definition atomic.Pointer[automationDefinition]
 	inFlight   atomic.Pointer[map[string]*automationDefinition]
 	settings   atomic.Pointer[map[string]string]
@@ -244,24 +259,27 @@ type automation struct {
 	marks      atomic.Pointer[clock.Marks]
 	ping       atomic.Pointer[pingKept]
 	heardPings atomic.Bool
+	here       atomic.Bool
 	waiting    waitingNotices
 	unfiled    unsaved
 }
 
-func (g *graph) newAutomation(name string) *automation {
-	runs, err := history.Runs(g.app.Layout.History(), name, automationRuns)
+func newAutomation(name string) *automation {
+	return &automation{Installed: Installed{store: Hooks, name: name}}
+}
+
+func (n *automation) joined(g *graph) {
+	n.Installed.joined(g)
+	runs, err := history.Runs(g.app.Layout.History(), n.name, automationRuns)
 	if err != nil {
-		logf("%s: its runs can't all be read: %v", name, err)
+		logf("%s: its runs can't all be read: %v", n.name, err)
 	}
-	open, err := gaps.Open(g.app.Layout.Gaps(name))
-	if err != nil {
-		logf("%s: its gaps can't all be read: %v", name, err)
+	if n.gaps, err = gaps.Open(g.app.Layout.Gaps(n.name)); err != nil {
+		logf("%s: its gaps can't all be read: %v", n.name, err)
 	}
-	n := &automation{Installed: Installed{store: Hooks, name: name}, gaps: open}
-	n.hook = &Hook{Name: name, trigger: n.trigger, runs: runs, act: func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
+	n.hook = &Hook{Name: n.name, trigger: n.trigger, runs: runs, act: func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
 		return carryOut(ctx, g.app, d, submit)
 	}}
-	return n
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
@@ -381,14 +399,15 @@ type savedAutomation struct {
 	Clock      *clock.Marks      `json:"clock,omitempty"`
 	Waiting    []string          `json:"waiting,omitempty"`
 	HeardPings bool              `json:"heardPings,omitempty"`
+	Here       bool              `json:"here,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load()}
+	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load()}
 	if m := n.marked(); m != (clock.Marks{}) {
 		v.Clock = &m
 	}
-	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Clock == nil && len(v.Waiting) == 0 && !v.HeardPings {
+	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Clock == nil && len(v.Waiting) == 0 && !v.HeardPings && !v.Here {
 		return nil
 	}
 	return v
@@ -403,6 +422,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.marks.Store(v.Clock)
 	n.waiting.held.Store(&v.Waiting)
 	n.heardPings.Store(v.HeardPings)
+	n.here.Store(v.Here)
 	return err
 }
 
@@ -659,6 +679,4 @@ func (n *automation) staleGaps(now time.Time) ([]string, error) {
 	return n.gaps.Stale(now.Add(-def.Config.gapWindow()))
 }
 
-func (n *automation) forgotten(g *graph) error {
-	return errors.Join(n.gaps.DropAll(), g.notifyTool().notices().Drop(n.waiting.ids()...))
-}
+func (n *automation) dropLogs() error { return n.gaps.DropAll() }

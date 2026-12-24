@@ -27,10 +27,7 @@ type loginPathRead struct{ Path, Unread string }
 
 func (*loginShell) Name() string { return "login shell" }
 
-func (g *graph) loginShell() *loginShell {
-	n, _ := known(g, &loginShell{})
-	return n
-}
+func (g *graph) loginShell() *loginShell { return known(g, &loginShell{}) }
 
 func (n *loginShell) Verdict() statustree.Verdict {
 	if r := n.read.Load(); r != nil && r.Unread != "" {

@@ -142,10 +142,7 @@ type appUpdate struct {
 	attempt atomic.Pointer[update.Attempt]
 }
 
-func (g *graph) appUpdate() *appUpdate {
-	n, _ := known(g, &appUpdate{})
-	return n
-}
+func (g *graph) appUpdate() *appUpdate { return known(g, &appUpdate{}) }
 
 func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }

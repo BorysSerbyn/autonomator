@@ -80,7 +80,7 @@ func TestWhatsKeptOfAThingGoesOnceItsFileIsLongGone(t *testing.T) {
 	if exists(a.Layout.StateOf("automation:standup")) {
 		t.Fatal("its state file stayed")
 	}
-	if n := back(); !n.enabled() || n.trusted.Load() != nil {
+	if n := back(); n.enabled() || n.trusted.Load() != nil {
 		t.Fatalf("one of its name, much later: enabled %v, trusted %v", n.enabled(), n.trusted.Load())
 	}
 }

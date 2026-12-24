@@ -3,8 +3,10 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -16,6 +18,7 @@ type thing interface {
 	statustree.Tended
 	ownsHooks
 	keepsElements
+	joined(g *graph)
 	tend(g *graph)
 }
 
@@ -41,9 +44,12 @@ func (d deed) shortly(what string) deed {
 }
 
 type elements struct {
+	g       *graph
 	own     []element
 	streams []*heldStream
 }
+
+func (es *elements) joined(g *graph) { es.g = g }
 
 func (es *elements) tendedBy(e element) { es.own = append(es.own, e) }
 
@@ -95,7 +101,30 @@ type owned[T thing] struct {
 	change ownChange[T]
 }
 
-func (c *owned[T]) apply(*graph) (effect, error) { return c.change.on(c.of) }
+func (c *owned[T]) apply(*graph) (effect, error) {
+	answered := answerOf(c.of)
+	did, err := c.change.on(c.of)
+	did.answered = len(did.nodes) > 0 && !same(answered, answerOf(c.of))
+	return did, err
+}
+
+type swaysAnswers interface{ sways() any }
+
+func answerOf(n statustree.Node) (answer struct {
+	keys  []string
+	sways any
+}) {
+	if i, ok := n.(existing.Implying); ok {
+		for _, x := range i.Implies() {
+			answer.keys = append(answer.keys, x.Key())
+		}
+		slices.Sort(answer.keys)
+	}
+	if s, ok := n.(swaysAnswers); ok {
+		answer.sways = s.sways()
+	}
+	return answer
+}
 
 func (change ownChange[T]) on(of T) (effect, error) {
 	moved, err := change(of)
@@ -125,18 +154,21 @@ func (g *graph) controller[T thing](of T, d deed, hears wake, decide changing[T]
 	return tending(of, d, runstatus.Controller, hears, newHook(d.name, hears, controlling, g.submitting(of, decide)), said.Text{})
 }
 
-type changingMany func(ctx context.Context, a *App, d dispatch.Due) (Mutation, error)
+type takesWhatsItsOwn interface {
+	thing
+	untaken() (what string, there bool)
+}
 
-var flows = map[runstatus.ElementKind]Flow{runstatus.Sensor: sensing, runstatus.Controller: controlling}
-
-func (g *graph) overMany(of thing, d deed, kind runstatus.ElementKind, hears wake, act changingMany) *Hook {
-	return tending(of, d, kind, hears, newHook(d.name, hears, flows[kind], func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
-		change, err := act(ctx, g.app, d)
-		if change == nil {
-			return err
+func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take changing[T]) {
+	hears := changeTo(from)
+	h := newHook(d.name, hears, controlling, g.submitting(of, func(ctx context.Context, a *App, d dispatch.Due) (ownChange[T], error) {
+		if _, there := of.untaken(); !there {
+			return nil, nil
 		}
-		return errors.Join(err, submit(Changes{Mutations: []Mutation{change}}))
-	}), said.Text{})
+		return take(ctx, a, d)
+	}))
+	h.takes = true
+	tending(of, d, runstatus.Controller, hears, h, said.Text{})
 }
 
 func (g *graph) actuator(of thing, d deed, hears wake, fix said.Text, p pace, act func(a *App) task) *Hook {

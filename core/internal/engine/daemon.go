@@ -66,7 +66,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 			d.pl.wake.poke()
 		}
 		return d.pl.heardChanges(ctx, changed)
-	}, d.changed, d.act)
+	}, d.act, d.pl.runAndWait)
 	if err := d.pl.runNowAndWait(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
@@ -108,11 +108,13 @@ func (a *App) loadSaved() *graph {
 	return a.hold(newGraph()).readSaved(a)
 }
 
-func (a *App) hold(g *graph) *graph {
+func (a *App) hold(g *graph) *graph { return a.holding(g, theAppsParts) }
+
+func (a *App) holding(g *graph, parts func(g *graph) []statustree.Node) *graph {
 	g.app, a.graph = a, g
 	a.Plugins.Listed = func() []plugins.Plugin { return g.config().read().plugins }
 	a.Plugins.Writes = a.writesConfig
-	return g
+	return g.withTheApp(parts)
 }
 
 type daemon struct {
@@ -123,9 +125,8 @@ type daemon struct {
 }
 
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
-	g := a.hold(newGraph())
-	g.hold(&appNode{})
-	g.hold(&dataFolder{refused: why})
+	g := a.holding(newGraph(), func(*graph) []statustree.Node { return []statustree.Node{&dataFolder{refused: why}} })
+	_ = g.run(context.Background(), g.theApp().maker)
 	return &daemon{live: g, judging: newJudging(g, ready), refused: why}
 }
 
@@ -148,18 +149,11 @@ func (d *daemon) changed(ctx context.Context) error {
 
 func (d *daemon) readNow(ctx context.Context) error {
 	defer d.pl.wake.poke()
-	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.pl.runNowAndWait(ctx, d.live.answersToTake()...))
-}
-
-type everythingLoaded struct{}
-
-func (*everythingLoaded) apply(g *graph) (effect, error) {
-	all := allKept[statustree.Node](g)
-	return effect{nodes: all, taken: all, shown: true}, nil
+	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
 }
 
 func (d *daemon) readEverything(ctx context.Context) {
-	if err := errors.Join(d.live.loop.applyThenRun(ctx, &everythingLoaded{}), d.readNow(ctx)); ctx.Err() != nil {
+	if err := errors.Join(d.pl.disp.Awaiting(ctx, d.pl.firstWakes())(ctx), d.readNow(ctx)); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)
@@ -172,11 +166,11 @@ func (d *daemon) readEverything(ctx context.Context) {
 
 func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
 	hooks := append([]*Hook{d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().reader}, also...)
-	for _, s := range allKept[*SignIn](d.live) {
+	for _, s := range all[*SignIn](d.live) {
 		hooks = append(hooks, s.checker)
 	}
 	_ = d.pl.runNowAndWait(ctx, hooks...)
-	_ = d.pl.runNowAndWait(ctx, d.live.answersToTake()...)
+	_ = d.live.takeAll(ctx)
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {
@@ -190,7 +184,7 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 }
 
 func (a *App) recordInterrupted() {
-	for _, n := range allKept[*automation](a.graph) {
+	for _, n := range all[*automation](a.graph) {
 		for _, e := range n.hook.runs.Kept() {
 			run, now := e.Run, time.Now()
 			if run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {

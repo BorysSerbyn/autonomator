@@ -132,6 +132,11 @@ func TestRowActions(t *testing.T) {
 	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
+	for _, a := range []*engine.App{here, there} {
+		if _, err := a.SetEnabled(engine.Hooks, "raw", true); err != nil {
+			t.Fatal(err)
+		}
+	}
 	stream := routineFiles(t, streams.File, "executable: ./watch\nmode: poll\ninterval: 30s\n", "watch", "true\n")
 	program := routineFiles(t, "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "act", "true\n")
 	cliJSON[Change](t, cfg, "streams", "add", "keys", "--from", stream)

@@ -6,7 +6,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -34,7 +33,7 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("loopwrites: nothing but the loop writes a node, an action only through its submit, and an element only its own thing")
+	fmt.Println("loopwrites: nothing but the loop writes a node, an action only through its submit, an element only its own thing, and only the app what exists")
 }
 
 const advice = `Only the loop writes (coding-standards, rule 7): an action builds a Mutation and submits it, and the
@@ -43,12 +42,15 @@ that can't move yet is named in the interim writers file, with the phase that mo
 out when it does. An action changes memory only through the submit it's handed, which holds it to its
 kind's Flow: return or submit the Mutation instead of calling change, or the loop, around it. An element's
 change writes only the thing it's handed: when something else should change too, that thing is woken by
-this one and changes itself.`
+this one and changes itself. What exists follows from what each thing holds (Implies), and the app's element
+makes it: change what the thing holds.`
 
 type loaded struct {
 	all    []*packages.Package
 	engine *packages.Package
 }
+
+var machinery = []string{"graph", "App", "loop"}
 
 var systems = []string{"linux", "darwin", "windows"}
 
@@ -69,14 +71,11 @@ func check(dir, pattern, writersPath string) ([]string, error) {
 			found = append(found, line)
 		}
 	}
-	excuses := map[string]bool{}
 	for _, l := range pkgs {
 		p := l.engine
-		beyond, excused := ownChangeWrites(l.all, p, interim)
-		for _, w := range beyond {
+		for _, w := range slices.Concat(ownChangeWrites(l.all, p, interim), makesWhatExists(p)) {
 			add(w)
 		}
-		maps.Copy(excuses, excused)
 		c := callsAndWrites(p)
 		for _, w := range c.outsideTheLoop(interim) {
 			add(w.String())
@@ -85,7 +84,7 @@ func check(dir, pattern, writersPath string) ([]string, error) {
 			add(w)
 		}
 		for _, name := range interim {
-			if !excuses[name] && len(c.outsideTheLoop(slices.DeleteFunc(slices.Clone(interim), func(n string) bool { return n == name }))) == len(c.outsideTheLoop(interim)) {
+			if len(c.outsideTheLoop(slices.DeleteFunc(slices.Clone(interim), func(n string) bool { return n == name }))) == len(c.outsideTheLoop(interim)) {
 				add(fmt.Sprintf("%s: %s excuses no write now: take it out", writersPath, name))
 			}
 		}
@@ -111,6 +110,28 @@ func readWriters(path string) ([]string, error) {
 		names = append(names, strings.TrimSpace(name))
 	}
 	return names, nil
+}
+
+const makesMatch, appsElement = "MakeMatch", "makeWhatShouldExist"
+
+func makesWhatExists(p *packages.Package) (found []string) {
+	for _, f := range p.Syntax {
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Name.Name == appsElement {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok && id.Name == makesMatch {
+					if m, ok := p.TypesInfo.Uses[id].(*types.Func); ok && strings.HasSuffix(m.Pkg().Path(), "/existing") {
+						found = append(found, fmt.Sprintf("%s: %s makes what exists: only the app decides that, in %s", p.Fset.Position(id.Pos()), funcName(fn), appsElement))
+					}
+				}
+				return true
+			})
+		}
+	}
+	return found
 }
 
 type write struct {
@@ -446,7 +467,7 @@ func nodeFields(pkg *types.Package) map[*types.Var]string {
 			break
 		}
 		named, ok := t.(*types.Named)
-		if !ok || named.Obj().Pkg() != pkg || held[named.Obj()] {
+		if !ok || named.Obj().Pkg() != pkg || held[named.Obj()] || slices.Contains(machinery, named.Obj().Name()) {
 			return
 		}
 		st, ok := named.Underlying().(*types.Struct)

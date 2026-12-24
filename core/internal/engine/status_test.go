@@ -130,7 +130,7 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n    env: {KEY: \"{cal-key}\"}\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nautonomator.schedule: \"0 9 * * *\"\n")
-	cal := allKept[*Plugin](loaded(a))[0]
+	cal := all[*Plugin](loaded(a))[0]
 	asked := func() []string {
 		t.Helper()
 		gather[*SignIn](a.graph)
@@ -184,8 +184,8 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	d := &daemon{live: loaded(a), judging: newJudging(a.graph, nil), pl: p}
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
-	}, nil, d.act)
-	cal := allKept[*Plugin](a.graph)[0]
+	}, d.act, p.runAndWait)
+	cal := all[*Plugin](a.graph)[0]
 	command := func() int64 {
 		t.Helper()
 		before := asked.Load()
@@ -396,7 +396,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 }
 
 func gather[T ownsHooks](g *graph) {
-	for _, n := range allKept[T](g) {
+	for _, n := range all[T](g) {
 		for _, h := range n.ownHooks() {
 			if h.flow.In.Outside {
 				_ = ranByHand(g, h)
@@ -407,7 +407,6 @@ func gather[T ownsHooks](g *graph) {
 
 func gatheringGraph() *graph {
 	g := newGraph()
-	g.hold(&appNode{})
 	g.gathering.Store(true)
 	return g
 }

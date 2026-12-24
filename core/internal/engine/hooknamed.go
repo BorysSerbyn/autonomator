@@ -20,15 +20,9 @@ func (g *graph) hook(name string) *Hook {
 }
 
 func (g *graph) ownHook(name string) *Hook {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	for _, n := range g.kept {
-		if owner, ok := n.(ownsHooks); ok {
-			for _, h := range owner.ownHooks() {
-				if h.Name == name {
-					return h
-				}
-			}
+	for _, h := range g.ownHooks() {
+		if h.Name == name {
+			return h
 		}
 	}
 	return nil
@@ -36,7 +30,7 @@ func (g *graph) ownHook(name string) *Hook {
 
 func (g *graph) ownHooks() []*Hook {
 	var out []*Hook
-	for _, n := range allKept[ownsHooks](g) {
+	for _, n := range all[ownsHooks](g) {
 		out = append(out, n.ownHooks()...)
 	}
 	return out

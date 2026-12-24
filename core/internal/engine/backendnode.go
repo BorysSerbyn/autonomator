@@ -27,10 +27,7 @@ type backendNode struct {
 	counter *Hook
 }
 
-func (g *graph) backend() *backendNode {
-	n, _ := known(g, &backendNode{})
-	return n
-}
+func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
 
 func (*backendNode) Name() string { return "backend" }
 
@@ -121,7 +118,8 @@ func spentOn(e history.Entry) *spend {
 
 var weekOfSpend = archive.Keep[spend]{Within: usage.Week}
 
-func (n *backendNode) define(g *graph) {
+func (n *backendNode) joined(g *graph) {
+	n.elements.joined(g)
 	spent, err := archive.Open(g.app.Layout.Spent(), weekOfSpend)
 	if err != nil {
 		logf("the week's spend can't all be read: %v", err)

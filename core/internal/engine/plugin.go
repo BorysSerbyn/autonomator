@@ -27,14 +27,13 @@ import (
 type Plugin struct {
 	elements
 	name       string
-	g          *graph
 	definition atomic.Pointer[plugins.Plugin]
 	reach      atomic.Pointer[pluginReach]
+	taken      atomic.Bool
 	checker    *Hook
 	met
 }
 
-func (p *Plugin) joined(g *graph)  { p.g = g }
 func (p *Plugin) Name() string     { return p.name }
 func (p *Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
 func (p *Plugin) present() bool    { return p.definition.Load() != nil }
@@ -131,6 +130,8 @@ func (p *Plugin) needs() Dependencies {
 	return ds
 }
 
+func (p *Plugin) Implies() []statustree.Node { return p.needs().nodes() }
+
 func (p *Plugin) edges() []edge {
 	if p.g == nil {
 		return nil
@@ -141,7 +142,10 @@ func (p *Plugin) edges() []edge {
 func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
 
 func (p *Plugin) Verdict() statustree.Verdict {
-	if !p.present() {
+	switch {
+	case !p.hasRead():
+		return statustree.Verdict{}
+	case !p.present():
 		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error, Blocks: true}}}
 	}
 	r := p.reading()
@@ -173,14 +177,6 @@ func (p *Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
 	v.Dependencies = nil
 	r.Plugin = &v
-}
-
-func permissionsNeeded(names []string) Dependencies {
-	var ds Dependencies
-	for _, name := range names {
-		ds.Add(&Permission{id: name}, false)
-	}
-	return ds
 }
 
 func promptDependencies(r prompts.Prompt) Dependencies {
@@ -234,22 +230,27 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	return c
 }
 
-type pluginsSection struct{}
+func (p *Plugin) hasRead() bool { return p.taken.Load() }
 
-func (pluginsSection) take(g *graph, c *configRead) (did []statustree.Node) {
-	named := map[string]*plugins.Plugin{}
-	for i := range c.plugins {
-		p := &c.plugins[i]
-		named[p.Name] = p
-		keep(g, &Plugin{name: p.Name})
+func (p *Plugin) configured() *plugins.Plugin {
+	is := p.g.config().read().plugins
+	if i := slices.IndexFunc(is, func(d plugins.Plugin) bool { return d.Name == p.name }); i >= 0 {
+		return &is[i]
 	}
-	for _, p := range allKept[*Plugin](g) {
-		if was, is := p.definition.Load(), named[p.name]; !same(was, is) {
-			p.definition.Store(is)
-			did = append(did, p)
-		}
-	}
-	return did
+	return nil
+}
+
+func (p *Plugin) untaken() (string, bool) {
+	c := p.g.config()
+	return c.version(), c.hasRead() && (!p.hasRead() || !same(p.definition.Load(), p.configured()))
+}
+
+func takePlugin(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {
+	return func(p *Plugin) (bool, error) {
+		p.definition.Store(p.configured())
+		p.taken.Store(true)
+		return true, nil
+	}, nil
 }
 
 type pluginsAsked struct{ Names []string }
@@ -267,4 +268,12 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 	}
 	return out, nil
+}
+
+func pluginsIn(is *configRead) []statustree.Node {
+	out := make([]statustree.Node, len(is.plugins))
+	for i, p := range is.plugins {
+		out[i] = &Plugin{name: p.Name}
+	}
+	return out
 }

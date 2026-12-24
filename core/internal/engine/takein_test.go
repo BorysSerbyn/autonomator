@@ -240,7 +240,7 @@ func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	p := pipelineOf(t, a)
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
-	}, nil, (&daemon{live: a.graph}).act)
+	}, (&daemon{live: a.graph}).act, p.runAndWait)
 	path := automations.PromptPath(a.Layout.Automations(), "standup")
 	edited := func(schedule string) {
 		t.Helper()
@@ -269,9 +269,9 @@ func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
-	taker := a.graph.dataFolder().taker
-	first, act := true, taker.act
-	taker.act = func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
+	looker := a.graph.dataFolder().looker
+	first, act := true, looker.act
+	looker.act = func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
 		err := act(ctx, d, submit)
 		if first {
 			first = false
@@ -281,6 +281,9 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 		return err
 	}
 	p := pipelineOf(t, a)
+	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+		return p.heardChanges(context.Background(), changed)
+	}, nil, p.runAndWait)
 	lines, printed := io.Pipe()
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()

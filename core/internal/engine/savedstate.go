@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,7 +44,7 @@ func (g *graph) readSaved(a *App) *graph {
 	l := a.Layout
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.app, g.kept, g.installed, g.things = a, map[string]statustree.Node{}, map[string]bool{}, atomicfile.States{}
+	g.app, g.things = a, atomicfile.States{}
 	g.refused, g.unreadable = map[string]error{}, map[string][]string{}
 	for key, raw := range l.savedOfThings() {
 		if path := l.StateOf(key); json.Unmarshal(raw, new(map[string]json.RawMessage)) != nil {
@@ -75,7 +76,7 @@ func (g *graph) toSave(key string) ([]byte, error) {
 	if raw, held := g.things[key]; held {
 		is = raw
 	}
-	if o, mine := g.kept[key].(savedThing); mine {
+	if o, mine := g.exists.At(key).(savedThing); mine {
 		is = o.saved()
 	}
 	if why := g.refused[path]; why != nil || is == nil {
@@ -91,10 +92,8 @@ func (g *graph) savedKeys() map[string]bool {
 	for key := range g.things {
 		keys[key] = true
 	}
-	for key, n := range g.kept {
-		if _, mine := n.(savedThing); mine {
-			keys[key] = true
-		}
+	for _, o := range all[savedThing](g) {
+		keys[o.Key()] = true
 	}
 	return keys
 }
@@ -142,4 +141,10 @@ func (l Layout) setAsideKept() []string {
 		out[i] = cmp.Or(whys[filepath.Base(path)], file+".json couldn't be read") + "; it's kept as " + path
 	}
 	return out
+}
+
+func (g *graph) savedThings() []statustree.Node {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return thingsNamed(maps.Keys(g.things))
 }

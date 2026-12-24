@@ -228,7 +228,7 @@ type offeredTools = map[string][]*sdk.Tool
 func (g *graph) offeredBy(servers []string) offeredTools {
 	var offers []any
 	for _, s := range servers {
-		if p, ok := known(g, &Plugin{name: s}); ok {
+		if p, ok := made(g, &Plugin{name: s}); ok {
 			offers = append(offers, p.Offers())
 		}
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -32,9 +33,19 @@ func testApp(t testing.TB) *App {
 func withGraph(a *App) *App {
 	g := a.loadSaved()
 	_ = g.reload()
-	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return nil }, (&daemon{live: g}).act)
-	_ = g.loop.apply(&everythingLoaded{})
+	g.loop.onEachChange(g.holdingAfter, (&daemon{live: g}).act, nil)
+	for _, n := range all[statustree.Node](g) {
+		g.holdingAfter([]string{n.Key()}, true)
+	}
 	return a
+}
+
+func needed[T statustree.Node](a *App, n T) T {
+	app := a.graph.theApp()
+	was := app.parts
+	app.parts = func() []statustree.Node { return append(was(), n) }
+	_ = a.graph.settle(context.Background())
+	return known(a.graph, n)
 }
 
 func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
@@ -46,7 +57,7 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 			do(makePing(g.automation(name))(g.app))
 		}
 	}
-	if slices.Contains(changed, g.dataFolder().Key()) {
+	if slices.Contains(changed, g.theApp().Key()) {
 		do(deleteGoneStateFiles(g.app))
 	}
 	return nil
@@ -166,7 +177,7 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot
 		if err != nil {
 			t.Fatal(err)
 		}
-		on.hold(g)
+		on.hold(g).readSaved(on)
 	}
 	_ = g.reload()
 	s, err := g.snapshot(now, StatusQuery{})
@@ -218,7 +229,12 @@ func writeUntrusted(t testing.TB, a *App, name, front string) *automationDefinit
 	if front == "" {
 		src = "Go.\n"
 	}
-	writeFile(t, promptPath(a.Layout, name, src), src)
+	if err := addedOn(a, name, func() error {
+		writeFile(t, promptPath(a.Layout, name, src), src)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	told(t, a)
 	x, err := a.InstalledAutomation(name)
 	if err != nil {
@@ -237,10 +253,24 @@ func writeFile(t testing.TB, path, src string) {
 	}
 }
 
+func addedOn(a *App, name string, write func() error) error {
+	added := !a.graph.has(automationKey + name)
+	if err := write(); err != nil {
+		return err
+	}
+	_ = a.graph.reload()
+	if !added {
+		return nil
+	}
+	_, err := a.SetEnabled(Hooks, name, true)
+	return err
+}
+
 func storeAdd(a *App, name, path string) (automations.Definition, error) {
-	defer func() { _ = a.graph.reload() }()
 	dir := a.Layout.Automations()
-	if err := written(dir, name, path, automations.Parse, automations.Stage, automations.Write); err != nil {
+	if err := addedOn(a, name, func() error {
+		return written(dir, name, path, automations.Parse, automations.Stage, automations.Write)
+	}); err != nil {
 		return automations.Definition{}, err
 	}
 	return automations.ReadIn(dir, name)
@@ -286,13 +316,12 @@ func loaded(a *App) *graph {
 
 func told(t testing.TB, a *App) {
 	t.Helper()
-	_ = a.graph.reload()
-	if err := a.graph.loop.changed(context.Background()); err != nil {
+	if err := a.graph.reload(); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func setEnabled(t *testing.T, a *App, hook string, on bool) time.Time {
+func setEnabled(t testing.TB, a *App, hook string, on bool) time.Time {
 	t.Helper()
 	if _, err := a.SetEnabled(Hooks, hook, on); err != nil {
 		t.Fatal(err)

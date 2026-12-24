@@ -1,25 +1,14 @@
 package engine
 
 import (
-	"maps"
+	"fmt"
 	"reflect"
 	"slices"
-	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
-
-type object interface {
-	statustree.Node
-	define(g *graph)
-}
-
-type fromAFile interface {
-	statustree.Node
-	present() bool
-	needs() Dependencies
-}
 
 type savedThing interface {
 	statustree.UserDefined
@@ -27,14 +16,29 @@ type savedThing interface {
 	restore(states atomicfile.States, key string) error
 }
 
+type needing interface {
+	statustree.Node
+	needs() Dependencies
+}
+
+type readsWhatsItsOwn interface {
+	statustree.Node
+	hasRead() bool
+}
+
+func holdsNothingAnymore(n statustree.Node) bool {
+	is, ok := n.(interface {
+		existing.Implying
+		readsWhatsItsOwn
+		present() bool
+	})
+	return ok && is.hasRead() && !is.present() && !existing.AnswersWithItself(is)
+}
+
 type edge struct {
 	to  Dependency
 	off bool
 }
-
-type links struct{ below atomic.Pointer[[]edge] }
-
-func (e *links) Below() []statustree.Node { return below(e.edges()) }
 
 func below(es []edge) []statustree.Node {
 	var out []statustree.Node
@@ -44,176 +48,96 @@ func below(es []edge) []statustree.Node {
 	return out
 }
 
-func (e *links) edges() []edge {
-	if b := e.below.Load(); b != nil {
-		return *b
-	}
-	return nil
-}
-
 type linked interface {
 	statustree.Node
 	edges() []edge
 }
 
-func (e *links) link(below []edge) { e.below.Store(&below) }
-
-func (g *graph) forgetUnreached(reached map[string]bool) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var gone []string
-	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
-		_, mine := n.(savedThing)
-		drops := !mine && !reached[key] && !g.installed[key]
-		if drops {
-			gone = append(gone, key)
-		}
-		return drops
-	})
-	g.dropped(gone)
-}
-
-func (g *graph) drop(key string) {
-	delete(g.kept, key)
-	delete(g.things, key)
-	g.dropped([]string{key})
-}
-
-type joinsGraph interface {
-	joined(g *graph)
-}
-
-type hearsDrops interface {
-	dropped(keys []string)
-}
-
-func (g *graph) dropped(keys []string) {
-	if len(keys) == 0 {
-		return
+func (g *graph) join(n statustree.Node) {
+	if o, mine := n.(savedThing); mine {
+		g.restored(o)
 	}
-	for _, n := range g.kept {
-		if h, ok := n.(hearsDrops); ok {
-			h.dropped(keys)
-		}
-	}
-}
-
-func keep[T statustree.Node](g *graph, n T) T {
-	key := n.Key()
-	if kept, ok := known(g, n); ok {
-		return kept
-	}
-	if j, joins := statustree.Node(n).(joinsGraph); joins {
-		j.joined(g)
-	}
-	if t, tended := statustree.Node(n).(thing); tended {
+	if t, tended := n.(thing); tended {
+		t.joined(g)
 		t.tend(g)
 	}
-	g.mu.Lock()
-	kept, ok := keptLike(g, n)
-	if !ok {
-		kept = n
-		g.kept[key] = n
-		if o, mine := statustree.Node(n).(savedThing); mine {
-			if err := o.restore(g.things, key); err != nil {
-				path := g.app.Layout.StateOf(key)
-				g.unreadable[path] = append(g.unreadable[path], g.app.Layout.called(path)+" couldn't be read: "+err.Error())
-			}
-		}
-	}
-	g.mu.Unlock()
-	if !ok {
-		if o, defines := statustree.Node(n).(object); defines {
-			o.define(g)
-		}
-	}
-	return kept
 }
 
-func known[T statustree.Node](g *graph, n T) (T, bool) {
+func (g *graph) restored(o savedThing) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if kept, ok := keptLike(g, n); ok {
-		return kept, true
+	key := o.Key()
+	if err := o.restore(g.things, key); err != nil {
+		path := g.app.Layout.StateOf(key)
+		g.unreadable[path] = append(g.unreadable[path], g.app.Layout.called(path)+" couldn't be read: "+err.Error())
 	}
-	return n, false
 }
 
-func keptLike[T statustree.Node](g *graph, n T) (T, bool) {
-	kept, ok := g.kept[n.Key()].(T)
-	return kept, ok && reflect.TypeOf(kept) == reflect.TypeOf(n)
+func made[T statustree.Node](g *graph, n T) (T, bool) {
+	is, ok := g.exists.At(n.Key()).(T)
+	return is, ok && reflect.TypeOf(is) == reflect.TypeOf(n)
 }
 
-func (g *graph) has(key string) bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.kept[key] != nil
-}
-
-func (g *graph) hold(n statustree.Node) statustree.Node {
-	n = keep(g, n)
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	key := n.Key()
-	g.installed[key] = true
-	if g.installing != nil {
-		g.installing[key] = true
+func known[T statustree.Node](g *graph, n T) T {
+	if is, ok := made(g, n); ok {
+		return is
 	}
 	return n
 }
 
-func (g *graph) defineAll() {
-	all := allKept[object](g)
-	for _, linksOut := range []bool{true, false} {
-		for _, o := range all {
-			if _, ok := o.(linked); ok == linksOut {
-				o.define(g)
-			}
+func (g *graph) has(key string) bool { return g.exists.At(key) != nil }
+
+func all[T statustree.Node](g *graph) []T {
+	var out []T
+	for _, n := range g.exists.All() {
+		if n, ok := n.(T); ok {
+			out = append(out, n)
 		}
 	}
-}
-
-func allKept[T statustree.Node](g *graph) []T {
-	return nodesWhere[T](g, func(string) bool { return true })
+	return out
 }
 
 func installed[T statustree.Node](g *graph) []T {
-	return nodesWhere[T](g, func(key string) bool { return g.installed[key] })
-}
-
-func nodesWhere[T statustree.Node](g *graph, with func(key string) bool) []T {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var keys []string
-	for key, n := range g.kept {
-		if _, ok := n.(T); ok && with(key) {
-			keys = append(keys, key)
-		}
-	}
-	slices.Sort(keys)
-	out := make([]T, len(keys))
-	for i, key := range keys {
-		out[i] = g.kept[key].(T)
-	}
-	return out
+	return slices.DeleteFunc(all[T](g), func(n T) bool {
+		p, may := statustree.Node(n).(interface{ present() bool })
+		return may && !p.present()
+	})
 }
 
 func (g *graph) lookup(ds Dependencies) []edge {
 	var out []edge
 	for _, d := range ds {
-		if kept, ok := known(g, d.to); ok {
-			out = append(out, edge{kept, d.off})
+		if is, ok := made(g, d.to); ok {
+			out = append(out, edge{is, d.off})
 		}
 	}
 	return out
 }
 
-func (g *graph) nodes(ds Dependencies) []edge {
-	out := make([]edge, len(ds))
-	for i, d := range ds {
-		out[i] = edge{keep(g, d.to), d.off}
+func (ds Dependencies) nodes() []statustree.Node { return below(ds) }
+
+func (g *graph) unready(ds Dependencies) error {
+	seen := map[string]bool{}
+	var in func(ds Dependencies) error
+	in = func(ds Dependencies) error {
+		for _, d := range ds {
+			if seen[d.to.Key()] {
+				continue
+			}
+			seen[d.to.Key()] = true
+			n, ok := made(g, d.to)
+			if r, reads := n.(readsWhatsItsOwn); !ok || reads && !r.hasRead() {
+				return fmt.Errorf("the %s %s isn't read yet", d.to.called(), d.to.Name())
+			}
+			if n, ok := n.(needing); ok {
+				if err := in(n.needs()); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
 	}
-	return out
+	return in(ds)
 }
 
 func copied[T any](p *T) *T {

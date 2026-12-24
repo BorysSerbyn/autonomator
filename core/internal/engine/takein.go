@@ -1,323 +1,164 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"maps"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type takenIn struct {
-	All, Config bool
-	Names       []string
-	read        filesRead
-	unlisted    error
+func (in *Installed) untaken() (string, bool) {
+	there, looked := in.g.dataFolder().versionOf(in.store, in.name)
+	was := in.taken.Load()
+	return there, looked && (was == nil || was.again || was.version != there)
 }
 
-type filesRead map[string]map[Store]fileRead
+var templateOf func(a *App, o UserDefined) (*installs.Record, error)
 
-type fileRead struct {
-	onDisk string
-	x      Installation
-	why    *unloaded
-}
-
-func (l Layout) read(s Store, name string) (fileRead, error) {
-	there, err := s.onDisk(l, name)
-	if err != nil || there == "" {
-		return fileRead{}, err
+func takeOwnFile(o UserDefined) changing[UserDefined] {
+	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[UserDefined], error) {
+		in := o.installed()
+		there, _ := in.untaken()
+		x, why, again := a.graph.readOwnFile(in.store, in.name)
+		if again {
+			d.Again(readAgain)
+		}
+		return func(o UserDefined) (bool, error) {
+			in, moved := o.installed(), o.take(x, why)
+			var err error
+			if x != nil && in.template.Load() == nil {
+				var from *installs.Record
+				from, err = templateOf(a, o)
+				moved = in.template.Swap(from) != from || moved
+			}
+			return in.taken.Swap(&fileTaken{version: there, again: again}) == nil || moved, err
+		}, nil
 	}
-	r := fileRead{onDisk: there}
-	x, unread := s.read(l, name)
-	if unread == nil {
-		r.x = x
-		return r, nil
+}
+
+func (g *graph) readOwnFile(s Store, name string) (x Installation, why *unloaded, again bool) {
+	l, having := g.app.Layout, g.dataFolder().storesHaving(name)
+	if !slices.Contains(having, s) {
+		return nil, nil, false
 	}
 	path := s.file(l, name)
-	source, _ := os.ReadFile(path)
+	if i := slices.IndexFunc(having, func(other Store) bool { return other != s }); i >= 0 {
+		taken := having[i].section()
+		if x, err := having[i].read(l, name); err == nil {
+			taken = x.Section()
+		}
+		return nil, &unloaded{path: path, why: said.F("a %s named %q already exists: delete one (neither runs until then)", said.NounOf(taken), name)}, false
+	}
+	x, err := s.read(l, name)
+	if err == nil {
+		return x, nil, false
+	}
+	source, unread := os.ReadFile(path)
 	contents, _ := contentsAt(path)
-	r.why = &unloaded{path: path, why: said.TextOf(unread), source: string(source), contents: contents}
-	return r, nil
+	return nil, &unloaded{path: path, why: said.TextOf(err), source: string(source), contents: contents}, unread != nil && !errors.Is(unread, fs.ErrNotExist)
 }
 
-func (l Layout) readFor(c takenIn) *takenIn {
-	c.read = filesRead{}
-	for _, s := range stores {
-		names, err := c.Names, error(nil)
-		if c.All {
-			names, err = s.names(l)
-			c.unlisted = errors.Join(c.unlisted, err)
+func (g *graph) settle(ctx context.Context) error {
+	if err := g.makeWhatShouldExist(ctx); err != nil {
+		return err
+	}
+	return errors.Join(g.run(ctx, g.dataFolder().looker), g.takeAll(ctx))
+}
+
+func (g *graph) takeAll(ctx context.Context) error {
+	taken := map[string]bool{}
+	for {
+		if err := g.makeWhatShouldExist(ctx); err != nil {
+			return err
 		}
-		for _, name := range names {
-			if c.read[name] == nil {
-				c.read[name] = map[Store]fileRead{}
-			}
-			if r, err := l.read(s, name); err == nil {
-				c.read[name][s] = r
-			}
-		}
-	}
-	return &c
-}
-
-func (c *takenIn) of(l Layout, s Store, name string) (fileRead, error) {
-	r := c.read[name][s]
-	if now, err := s.onDisk(l, name); err != nil || now == r.onDisk {
-		return r, err
-	}
-	return l.read(s, name)
-}
-
-func takeFilesIn(_ context.Context, a *App, d dispatch.Due) (Mutation, error) {
-	c := takenIn{All: byHand(d)}
-	for _, ev := range d.Occurrence.Observed() {
-		paths, ok := ev.Data["paths"].([]any)
-		c.All = c.All || !ok
-		for _, path := range paths {
-			c.changed(a.Layout, fmt.Sprint(path))
-		}
-	}
-	if !c.All && !c.Config && len(c.Names) == 0 {
-		return nil, nil
-	}
-	return a.Layout.readFor(c), nil
-}
-
-func (g *graph) thingIn(s Store, name string) UserDefined {
-	if o := g.keptIn(s, name); o != nil {
-		return o
-	}
-	return keep(g, s.node(g, name))
-}
-
-func (g *graph) takeInNow(name string) error {
-	took := g.takeNamesInNow(name)
-	var needed []string
-	for _, o := range allKept[UserDefined](g) {
-		if o.Name() != name {
-			continue
-		}
-		for _, n := range needsBelow(o) {
-			if x, ok := n.to.(UserDefined); ok {
-				needed = append(needed, x.Name())
+		var takers []*Hook
+		for _, n := range all[takesWhatsItsOwn](g) {
+			what, there := n.untaken()
+			if what = n.Key() + "\n" + what; there && !taken[what] {
+				taken[what] = true
+				takers = append(takers, slices.DeleteFunc(n.ownHooks(), func(h *Hook) bool { return !h.takes })...)
 			}
 		}
-	}
-	if len(needed) > 0 {
-		took = errors.Join(took, g.takeNamesInNow(needed...))
-	}
-	return took
-}
-
-func (g *graph) takeNamesInNow(names ...string) error {
-	return g.loop.apply(g.app.Layout.readFor(takenIn{Config: true, Names: names}))
-}
-
-func (c *takenIn) changed(l Layout, path string) {
-	if path == l.Config() {
-		c.Config = true
-		return
-	}
-	for _, s := range stores {
-		rel, err := filepath.Rel(s.folder(l), path)
-		if err != nil || !filepath.IsLocal(rel) {
-			continue
+		if len(takers) == 0 {
+			return ctx.Err()
 		}
-		name, all := s.named(rel)
-		if c.All = c.All || all; name != "" && !slices.Contains(c.Names, name) {
-			c.Names = append(c.Names, name)
-		}
+		_ = g.run(ctx, takers...)
 	}
 }
 
-type section interface {
-	take(g *graph, c *configRead) []statustree.Node
-}
-
-var sections []section
-
-func (g *graph) takeConfigIn() (did []statustree.Node) {
-	n := keep(g, &configFile{})
-	now, moved := n.takeIn(g.app.Layout.Config())
-	if !moved {
+func (g *graph) makeWhatShouldExist(ctx context.Context) error {
+	if g.exists.Match() {
 		return nil
 	}
-	did = append(did, n)
-	for _, s := range sections {
-		did = append(did, s.take(g, now)...)
+	return g.run(ctx, g.theApp().maker)
+}
+
+func (g *graph) run(ctx context.Context, hooks ...*Hook) error {
+	g.loop.mu.Lock()
+	running := g.loop.running
+	g.loop.mu.Unlock()
+	dues := byHandNow(hooks)
+	if running != nil {
+		return running(ctx, dues)
 	}
-	return did
+	var errs []error
+	for i, h := range hooks {
+		errs = append(errs, g.runOwn(ctx, h, dues[i]))
+	}
+	return errors.Join(errs...)
 }
 
-func (g *graph) configWritten(write func() error) (effect, error) {
-	err := write()
-	did, unread := g.takeIn(takenIn{Config: true})
-	return did, errors.Join(err, unread)
+func (g *graph) takeInNow(ctx context.Context, name string) error {
+	_ = g.settle(ctx)
+	if o, ok := g.installedOwner(name).(needing); ok && ctx.Err() == nil {
+		return g.unready(o.needs())
+	}
+	return ctx.Err()
 }
 
-func (a *App) writesConfig(w func() error) error {
+type fileWritten struct {
+	unless func(g *graph) error
+	write  func() error
+	taken  func(g *graph) error
+}
+
+func (c *fileWritten) apply(g *graph) (effect, error) {
+	if c.unless != nil {
+		if err := c.unless(g); err != nil {
+			return effect{}, err
+		}
+	}
+	return effect{}, c.write()
+}
+
+func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
 	if a.graph == nil {
-		return errors.New("only the daemon writes the config file")
+		return errors.New("only the daemon writes your files")
 	}
-	return a.change(configWrite(w))
+	if err := a.graph.loop.apply(c); err != nil {
+		return err
+	}
+	unsettled := a.graph.settle(ctx)
+	if err := c.taken(a.graph); err != nil {
+		return fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))
+	}
+	return nil
 }
 
-type configWrite func() error
+func (a *App) writesConfig(w func() error) error { return a.writesTheConfig(context.Background(), w) }
 
-func (w configWrite) apply(g *graph) (effect, error) { return g.configWritten(w) }
-
-func (c *takenIn) apply(g *graph) (effect, error) { return g.takeIn(*c) }
-
-func (g *graph) takeIn(c takenIn) (effect, error) {
-	was := g.shapes()
-	did, errs := g.takeDefinitionsIn(c)
-	g.holdPresent()
-	if moved := movedBetween(was, g.shapes()); len(moved) > 0 {
-		did = did.and(changed(moved...))
-	}
-	return did, errs
-}
-
-func (g *graph) takeDefinitionsIn(c takenIn) (did effect, err error) {
-	if c.All || c.Config {
-		if moved := g.takeConfigIn(); len(moved) > 0 {
-			did = changed(moved...)
+func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
+	return a.writesFile(ctx, &fileWritten{write: w, taken: func(g *graph) error {
+		if _, there := g.config().untaken(); there {
+			return errors.New("the config couldn't be taken in")
 		}
-	}
-	names := slices.Clone(c.Names)
-	if c.All {
-		g.keepSaved()
-		names = slices.AppendSeq(names, maps.Keys(c.read))
-		for _, o := range allKept[UserDefined](g) {
-			names = append(names, o.Name())
-		}
-	}
-	slices.Sort(names)
-	err = c.unlisted
-	for _, name := range slices.Compact(names) {
-		took, unread := g.takeNameIn(name, c)
-		did, err = did.and(took), errors.Join(err, unread)
-	}
-	return did, err
-}
-
-func (g *graph) takeNameIn(name string, c takenIn) (did effect, err error) {
-	l := g.app.Layout
-	read := map[Store]fileRead{}
-	var having []Store
-	for _, s := range stores {
-		r, unread := c.of(l, s, name)
-		if unread != nil {
-			err = errors.Join(err, fmt.Errorf("%s: %w", s.Name(), unread))
-			continue
-		}
-		if read[s] = r; r.onDisk != "" {
-			having = append(having, s)
-		}
-	}
-	for _, s := range stores {
-		r, known := read[s]
-		o := g.keptIn(s, name)
-		if !known || o == nil && r.onDisk == "" {
-			continue
-		}
-		o = g.thingIn(s, name)
-		if i := slices.IndexFunc(having, func(other Store) bool { return other != s }); i >= 0 && r.onDisk != "" {
-			taken := having[i].section()
-			if x := read[having[i]].x; x != nil {
-				taken = x.Section()
-			}
-			r.x, r.why = nil, &unloaded{path: s.file(l, name), why: said.F("a %s named %q already exists: delete one (neither runs until then)", said.NounOf(taken), name)}
-		}
-		if o.take(r.x, r.why) {
-			did = did.and(effect{nodes: []statustree.Node{o}, taken: []statustree.Node{o}, shown: true})
-		}
-	}
-	return did, err
-}
-
-func (g *graph) holdPresent() {
-	g.mu.Lock()
-	g.installing = map[string]bool{}
-	g.mu.Unlock()
-	for _, held := range alwaysHeld {
-		held(g)
-	}
-	var needed Dependencies
-	for _, n := range allKept[fromAFile](g) {
-		if !n.present() {
-			continue
-		}
-		g.hold(n)
-		needed = append(needed, n.needs()...)
-	}
-	g.nodes(needed)
-	g.mu.Lock()
-	g.installed, g.installing = g.installing, nil
-	g.mu.Unlock()
-	g.defineAll()
-	g.forgetUnreached(g.reached())
-}
-
-type shape struct {
-	node      statustree.Node
-	installed bool
-	below     []string
-}
-
-func (g *graph) shapes() map[string]shape {
-	g.mu.Lock()
-	kept, installed := maps.Clone(g.kept), maps.Clone(g.installed)
-	g.mu.Unlock()
-	out := make(map[string]shape, len(kept))
-	for key, n := range kept {
-		s := shape{node: n, installed: installed[key]}
-		if l, ok := n.(linked); ok {
-			for _, e := range l.edges() {
-				s.below = append(s.below, fmt.Sprintf("%s off=%t", e.to.Key(), e.off))
-			}
-		} else {
-			for _, b := range n.Below() {
-				s.below = append(s.below, b.Key())
-			}
-		}
-		out[key] = s
-	}
-	return out
-}
-
-func movedBetween(was, is map[string]shape) []statustree.Node {
-	var out []statustree.Node
-	for _, key := range slices.Sorted(maps.Keys(is)) {
-		if w, ok := was[key]; !ok || w.node != is[key].node || w.installed != is[key].installed || !slices.Equal(w.below, is[key].below) {
-			out = append(out, is[key].node)
-		}
-	}
-	for _, key := range slices.Sorted(maps.Keys(was)) {
-		if _, ok := is[key]; !ok {
-			out = append(out, was[key].node)
-		}
-	}
-	return slices.DeleteFunc(out, func(n statustree.Node) bool { _, app := n.(*appNode); return app })
-}
-
-var alwaysHeld []func(g *graph)
-
-func (g *graph) reached() map[string]bool {
-	out := map[string]bool{}
-	var heads []edge
-	for _, n := range installed[linked](g) {
-		heads = append(heads, n.edges()...)
-	}
-	for _, n := range needsOf(heads) {
-		out[n.to.Key()] = true
-	}
-	return out
+		return nil
+	}})
 }

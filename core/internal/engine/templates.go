@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -275,7 +276,7 @@ func (a *App) installTemplateNamed(ctx context.Context, x templateInstallAct, lo
 func (a *App) installTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) (added []Added, warning string, err error) {
 	t, name := plan.Template, plan.Name
 	if !t.Folder() {
-		x, err := a.installPrompt(t, name, values)
+		x, err := a.installPrompt(ctx, t, name, values)
 		if err != nil {
 			return nil, "", err
 		}
@@ -317,7 +318,7 @@ func (a *App) uninstall(added []Added) {
 	}
 }
 
-func (a *App) installPrompt(t templates.Template, name string, values map[string]string) (Installation, error) {
+func (a *App) installPrompt(ctx context.Context, t templates.Template, name string, values map[string]string) (Installation, error) {
 	if err := prompts.RequireOutcome(t.Prompt); err != nil {
 		return nil, fmt.Errorf("template %s: %w", t.ID, err)
 	}
@@ -338,7 +339,10 @@ func (a *App) installPrompt(t templates.Template, name string, values map[string
 			chosen["params."+p.Name] = v
 		}
 	}
-	if err := a.writtenWith(parsed, "", false, true, chosen); err != nil {
+	if err := a.written(ctx, parsed, "", false); err != nil {
+		return nil, err
+	}
+	if err := a.change(&chosenFor{name, chosen}); err != nil {
 		return nil, err
 	}
 	return a.find(parsed.Store(), name)
@@ -358,4 +362,17 @@ func (a *App) installFolder(ctx context.Context, t templates.Template, name stri
 		return nil, err
 	}
 	return a.find(formStore(t), name)
+}
+
+type chosenFor struct {
+	name   string
+	values map[string]string
+}
+
+func (c *chosenFor) apply(g *graph) (effect, error) {
+	n, err := g.configurable(c.name)
+	if err != nil {
+		return effect{}, err
+	}
+	return n.choose(func(chosen map[string]string) { maps.Copy(chosen, c.values) }), nil
 }

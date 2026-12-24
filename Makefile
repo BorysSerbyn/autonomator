@@ -166,10 +166,10 @@ lint: ## Lint Go, and Swift on macOS (the tray as built for Linux and Windows, t
 	cd tools/perf && golangci-lint run --config ../../core/.golangci.yml
 
 fmt: ## Format Go, and Swift on macOS
-	cd core && gofmt -w .
-	cd autonomator-tray && gofmt -w .
-	cd relay && gofmt -w .
-	cd tools/perf && gofmt -w .
+	cd core && "$$(go env GOROOT)/bin/gofmt" -w .
+	cd autonomator-tray && "$$(go env GOROOT)/bin/gofmt" -w .
+	cd relay && "$$(go env GOROOT)/bin/gofmt" -w .
+	cd tools/perf && "$$(go env GOROOT)/bin/gofmt" -w .
 
 uninstall: ## Remove the app, CLI link and login items; PURGE=1 also removes config, data, routines folder, logs and secrets
 	"$(BIN_DIR)/$(CLI)" uninstall --yes $(if $(PURGE),--purge)

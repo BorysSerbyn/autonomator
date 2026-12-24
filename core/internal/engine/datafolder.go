@@ -1,20 +1,125 @@
 package engine
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"iter"
+	"maps"
+	"os"
+	"slices"
+	"strings"
 	"sync/atomic"
+	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
+
+const readAgain = time.Minute
 
 type dataFolder struct {
 	leafOfTheApp
 	elements
 	refused error
 	reading atomic.Pointer[folderReading]
+	files   atomic.Pointer[filesOnDisk]
 	checker *Hook
-	taker   *Hook
+	looker  *Hook
+}
+
+type filesOnDisk struct {
+	config string
+	things map[string]string
+}
+
+func lookAtFiles(_ context.Context, a *App, d dispatch.Due) (ownChange[*dataFolder], error) {
+	was := a.graph.dataFolder().onDisk()
+	is, err := a.Layout.look(was)
+	if err != nil {
+		d.Again(readAgain)
+	}
+	if same(was, is) {
+		return nil, err
+	}
+	return func(n *dataFolder) (bool, error) { return holds(&n.files, is), nil }, err
+}
+
+func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
+	is := filesOnDisk{config: configOnDisk(l.Config()), things: map[string]string{}}
+	var errs []error
+	for _, s := range stores {
+		names, err := s.names(l)
+		if err != nil {
+			names, errs = keyedIn(s, maps.Keys(was.things)), append(errs, fmt.Errorf("%s: %w", s.Name(), err))
+		}
+		for _, name := range names {
+			key := s.key(name)
+			there, err := s.onDisk(l, name)
+			if err != nil {
+				there, errs = was.things[key], append(errs, fmt.Errorf("%s: %w", s.Name(), err))
+			}
+			if there != "" {
+				is.things[key] = there
+			}
+		}
+	}
+	return is, errors.Join(errs...)
+}
+
+func keyedIn(s Store, keys iter.Seq[string]) (names []string) {
+	for key := range keys {
+		if name, ok := strings.CutPrefix(key, s.key("")); ok {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func configOnDisk(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err.Error()
+	}
+	return templates.TextHash(string(raw))
+}
+
+func (n *dataFolder) onDisk() filesOnDisk {
+	if is := n.files.Load(); is != nil {
+		return *is
+	}
+	return filesOnDisk{}
+}
+
+func (n *dataFolder) versionOf(s Store, name string) (version string, looked bool) {
+	is := n.onDisk().things
+	if version = is[s.key(name)]; version != "" {
+		for _, other := range n.storesHaving(name) {
+			if other != s {
+				version += "\n" + other.Name() + " " + is[other.key(name)]
+			}
+		}
+	}
+	return version, is != nil
+}
+
+func (n *dataFolder) storesHaving(name string) []Store {
+	is := n.onDisk().things
+	return slices.DeleteFunc(slices.Clone(stores), func(s Store) bool { return is[s.key(name)] == "" })
+}
+
+func (n *dataFolder) Implies() []statustree.Node { return thingsNamed(maps.Keys(n.onDisk().things)) }
+
+func thingsNamed(keys iter.Seq[string]) (named []statustree.Node) {
+	for _, s := range stores {
+		for _, name := range keyedIn(s, keys) {
+			named = append(named, s.node(name))
+		}
+	}
+	return named
 }
 
 type folderReading struct {
@@ -26,10 +131,7 @@ type folderReading struct {
 
 func (*dataFolder) Name() string { return "data folder" }
 
-func (g *graph) dataFolder() *dataFolder {
-	n, _ := known(g, &dataFolder{})
-	return n
-}
+func (g *graph) dataFolder() *dataFolder { return known(g, &dataFolder{}) }
 
 func (n *dataFolder) Verdict() statustree.Verdict {
 	var out []problem.Problem

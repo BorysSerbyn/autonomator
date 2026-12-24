@@ -20,9 +20,9 @@ type Mutation interface {
 }
 
 type effect struct {
-	nodes []statustree.Node
-	taken []statustree.Node
-	shown bool
+	nodes    []statustree.Node
+	shown    bool
+	answered bool
 }
 
 func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, shown: true} }
@@ -30,18 +30,18 @@ func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, show
 func bookkeeping(nodes ...statustree.Node) effect { return effect{nodes: nodes} }
 
 func (e effect) and(o effect) effect {
-	return effect{nodes: append(e.nodes, o.nodes...), taken: append(e.taken, o.taken...), shown: e.shown || o.shown}
+	return effect{nodes: append(e.nodes, o.nodes...), shown: e.shown || o.shown, answered: e.answered || o.answered}
 }
 
-func fileOf(n statustree.Node) string { return "the file of " + n.Key() }
+const answers = "what should exist"
 
 func (e effect) keys() []string {
-	keys := make([]string, 0, len(e.nodes)+len(e.taken))
+	keys := make([]string, 0, len(e.nodes)+1)
 	for _, n := range e.nodes {
 		keys = append(keys, n.Key())
 	}
-	for _, n := range e.taken {
-		keys = append(keys, fileOf(n))
+	if e.answered {
+		keys = append(keys, answers)
 	}
 	return keys
 }
@@ -114,3 +114,5 @@ func restamps[V any](field *atomic.Pointer[stamped[V]], v V, readFor string, at 
 	was := field.Swap(&stamped[V]{Value: v, For: readFor, At: at})
 	return was == nil || !reflect.DeepEqual(was.Value, v)
 }
+
+func same(a, b any) bool { return reflect.DeepEqual(a, b) }

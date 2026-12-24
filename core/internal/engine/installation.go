@@ -39,7 +39,6 @@ type Store interface {
 	section() string
 	secretPrefix() string
 	folder(l Layout) string
-	named(rel string) (name string, all bool)
 	names(l Layout) ([]string, error)
 	read(l Layout, name string) (Installation, error)
 	placed(l Layout, x Installation, staged string) (Installation, error)
@@ -49,7 +48,7 @@ type Store interface {
 	stage(l Layout, x Installation) (string, error)
 	write(l Layout, x Installation, staged string) error
 	remove(l Layout, name string) error
-	node(g *graph, name string) UserDefined
+	node(name string) UserDefined
 	define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error)
 	deleted(a *App, o UserDefined) said.Text
 	installed(a *App, id string, x Installation) said.Text
@@ -73,14 +72,6 @@ func (p place) key(name string) string     { return p.noun + ":" + name }
 func (p place) section() string            { return p.name }
 func (p place) secretPrefix() string       { return p.noun }
 func (p place) folder(l Layout) string     { return p.dir(l) }
-
-func (p place) named(rel string) (name string, all bool) {
-	name, _, _ = strings.Cut(rel, string(filepath.Separator))
-	if strings.HasPrefix(name, ".") {
-		return "", rel == "."
-	}
-	return name, false
-}
 
 func (p place) names(l Layout) ([]string, error) { return programs.Folders(p.dir(l)) }
 
@@ -186,24 +177,6 @@ func storeNamed(name string) Store {
 		}
 	}
 	return nil
-}
-
-func (g *graph) nameTaken(name string) said.Text {
-	if g.installedOwner(name) == nil {
-		return said.Text{}
-	}
-	return said.F("a %s named %q already exists", said.NounOf(g.sectionOf(name)), name)
-}
-
-func (g *graph) sectionOf(name string) string {
-	o := g.installedOwner(name)
-	if o == nil {
-		return ""
-	}
-	if x := o.defined(); x != nil {
-		return x.Section()
-	}
-	return o.installed().store.section()
 }
 
 func SecretKey(noun, name, secret string) string { return noun + "/" + name + "/" + secret }

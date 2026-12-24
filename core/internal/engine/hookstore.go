@@ -25,29 +25,6 @@ func (s *hookStore) section() string { return automations.Scheduled }
 
 func (s *hookStore) secretPrefix() string { return "program" }
 
-func (s *hookStore) named(rel string) (name string, all bool) {
-	kind, file, _ := strings.Cut(rel, string(filepath.Separator))
-	file, _, _ = strings.Cut(file, string(filepath.Separator))
-	switch kind {
-	case filepath.Base(automations.Programs("")):
-	case filepath.Base(automations.Prompts("")):
-		stem, prompt := strings.CutSuffix(file, prompts.Ext)
-		if file != "" && !prompt {
-			return "", false
-		}
-		if strings.HasPrefix(stem, prompts.PartialPrefix) {
-			return "", true
-		}
-		file = stem
-	default:
-		return "", rel == "."
-	}
-	if strings.HasPrefix(file, ".") {
-		return "", false
-	}
-	return file, file == ""
-}
-
 func (s *hookStore) names(l Layout) ([]string, error) { return automations.Names(l.Automations()) }
 
 func (s *hookStore) read(l Layout, name string) (Installation, error) {
@@ -113,9 +90,7 @@ func (s *hookStore) remove(l Layout, name string) error {
 	return automations.Delete(l.Automations(), name)
 }
 
-func (s *hookStore) node(g *graph, name string) UserDefined {
-	return g.newAutomation(name)
-}
+func (s *hookStore) node(name string) UserDefined { return newAutomation(name) }
 
 func (s *hookStore) deleted(a *App, o UserDefined) said.Text {
 	name, path := o.Name(), s.file(a.Layout, o.Name())

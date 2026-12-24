@@ -8,7 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -28,9 +27,18 @@ func (n *automation) tend(g *graph) {
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), changeTo(n).onlyWhile(n.onPings), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n))
 }
 
+func (n *appNode) tend(g *graph) {
+	n.maker = g.controller(n, does("make what should exist"), anAnswer, makeWhatShouldExist)
+}
+
+func (n *configFile) tend(g *graph) {
+	g.taker(n, does("take in the config file").shortly(takeInIts), &dataFolder{}, takeConfig)
+}
+
 func (n *notifyTool) tend(g *graph) {
 	g.controller(n, does("prune the notifications"), every(time.Hour), pruneNotices)
 	g.controller(n, does("say the app was updated"), changeTo(&appUpdate{}), fileUpdateNotice)
+	g.controller(n, does("forget what was last told of what's gone"), changeTo(&appNode{}), forgetToldOfGone)
 }
 
 func (n *appUpdate) tend(g *graph) {
@@ -76,7 +84,7 @@ func (n *permissionSystem) tend(g *graph) {
 }
 
 func (n *Permission) tend(g *graph) {
-	n.taker = g.controller(n, does("take the answer about the "+n.id+" permission").shortly("take its answer"), changeTo(&permissionSystem{}), n.takeAnswer)
+	g.taker(n, does("take the answer about the "+n.id+" permission").shortly("take its answer"), &permissionSystem{}, takeAnswer)
 	g.actuator(n, does("ask for the "+n.id+" permission").shortly("ask for it"), changeTo(n), said.Text{}, pace{}, n.ask)
 }
 
@@ -84,7 +92,10 @@ func (n *SignIn) tend(g *graph) {
 	n.checker = g.sensor(n, does("check the sign-in "+n.name).shortly("check it"), every(time.Minute), n.read)
 }
 
+const takeInIts = "take in what's mine"
+
 func (n *Plugin) tend(g *graph) {
+	g.taker(n, does("take in the plugin "+n.name).shortly(takeInIts), &configFile{}, takePlugin)
 	n.checker = g.sensor(n, does("check the plugin "+n.name).shortly("check it"), every(time.Minute), n.tryReaching)
 	g.sensor(n, does("check the plugin "+n.name+" as its sign-in changes").shortly("check it as its sign-in changes"), changeTo(&SignIn{name: n.name}), n.tryReaching)
 }
@@ -98,22 +109,23 @@ func (n *ExternalApp) tend(g *graph) {
 func (n *remoteNode) tend(g *graph) {
 	g.stream(n, n.following(), n.follow)
 	g.sensor(n, does("reach "+n.name).shortly("reach it"), onStream(n.following()), n.hear)
+	g.taker(n, does("take in the remote "+n.name).shortly(takeInIts), &configFile{}, takeRemote)
 }
 
 func (n *dataFolder) tend(g *graph) {
 	g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
 	n.checker = g.sensor(n, does("check the data folder"), every(5*time.Minute), readDataFolder)
-	n.taker = g.overMany(n, does("take in the files that changed"), runstatus.Controller, myFiles, takeFilesIn)
+	n.looker = g.controller(n, does("look at which files are there"), myFiles, lookAtFiles)
 	g.controller(n, does("prune the history of what's gone"), every(time.Hour), pruneGoneHistory)
-	g.actuator(n, does("delete the state files of what's gone"), changeTo(n), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles)
+	g.actuator(n, does("delete the state files of what's gone"), changeTo(&appNode{}), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles)
 }
 
 func (g *graph) tendInstalled(o UserDefined) {
 	called := strings.Replace(o.Key(), ":", " ", 1)
-	g.controller(o, does("match "+called+" to its template").shortly("match it to its template"), fileTakenInOf(o), matchTemplate(o))
+	g.taker(o, does("take in the file of "+called).shortly(takeInIts), &dataFolder{}, takeOwnFile(o))
 	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), changeTo(o), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o))
 	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), said.Text{}, pace{}, deleteSecretsOnceGone(o))
-	g.overMany(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), runstatus.Sensor, every(time.Hour).onlyWhile(o.installed().fileMissing), forgetOnceGone(o))
+	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), forgetOnceGone(o))
 }
 
 func readDataFolder(_ context.Context, a *App, _ dispatch.Due) (ownChange[*dataFolder], error) {

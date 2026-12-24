@@ -13,7 +13,6 @@ import (
 	"sync"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
@@ -157,7 +156,7 @@ func shipped() ([]templates.Template, error) {
 
 func (a *App) installRecords(list []templates.Template) map[string]installs.Record {
 	recs := map[string]installs.Record{}
-	for _, o := range allKept[UserDefined](a.graph) {
+	for _, o := range all[UserDefined](a.graph) {
 		if !hasFile(o) {
 			continue
 		}
@@ -251,22 +250,6 @@ func paramsAreOf(t templates.Template, n configurable) bool {
 		}
 	}
 	return have == len(t.Params) && !slices.ContainsFunc(t.Params, func(p prompts.Param) bool { return !paramSet(p, n) })
-}
-
-func matchTemplate(o UserDefined) changing[UserDefined] {
-	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[UserDefined], error) {
-		if product.TemplatesDir == "" || o.defined() == nil || o.installed().template.Load() != nil {
-			return nil, nil
-		}
-		list, err := shipped()
-		if err != nil {
-			return nil, err
-		}
-		if rec, ok := a.match(o, list); ok {
-			return func(o UserDefined) (bool, error) { return o.installed().template.CompareAndSwap(nil, &rec), nil }, nil
-		}
-		return nil, nil
-	}
 }
 
 type templateUpdatesAsked struct{ All bool }
@@ -474,7 +457,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 		}
 		x, err := promptOf(t, name, src)
 		if err == nil {
-			err = a.written(x, "", true, false)
+			err = a.written(ctx, x, "", true)
 		}
 		return err
 	}
@@ -504,4 +487,15 @@ func (a *App) trustNow(name string) error {
 		return err
 	}
 	return a.trustWith(map[string]trust.Approval{name: reviewOf(o).Approval})
+}
+
+func shippedAs(a *App, o UserDefined) (*installs.Record, error) {
+	if product.TemplatesDir == "" {
+		return nil, nil
+	}
+	list, err := shipped()
+	if rec, ok := a.match(o, list); ok {
+		return &rec, nil
+	}
+	return nil, err
 }
