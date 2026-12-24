@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"image/color"
 	"math"
 	"slices"
@@ -8,6 +9,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/theme"
+	"github.com/srwiley/rasterx"
+	"golang.org/x/image/math/fixed"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
@@ -19,7 +22,7 @@ const (
 	headWidth  = 6.8
 	heavyHead  = 1.25
 	dashLength = 2
-	dashPitch  = 7
+	dashGap    = 5
 	hatchPitch = 8
 	glyphShare = 0.6
 	wakeGlyph  = 11
@@ -153,6 +156,11 @@ func (d *loopsDrawing) frame(group string, f contract.RunStatusFrame) {
 	}, box)
 }
 
+type pen struct {
+	zoom, width float32
+	line, head  color.Color
+}
+
 func (d *loopsDrawing) line(group string, points []contract.RunStatusPoint, heavy, arrow, dotted bool) {
 	if len(points) < 2 {
 		return
@@ -164,59 +172,63 @@ func (d *loopsDrawing) line(group string, points []contract.RunStatusPoint, heav
 	tip, before := points[len(points)-1], points[len(points)-2]
 	along := math.Hypot(tip.X-before.X, tip.Y-before.Y)
 	dx, dy := (tip.X-before.X)/along, (tip.Y-before.Y)/along
+	low, high := tip, tip
+	for _, p := range points {
+		low = contract.RunStatusPoint{X: min(low.X, p.X), Y: min(low.Y, p.Y)}
+		high = contract.RunStatusPoint{X: max(high.X, p.X), Y: max(high.Y, p.Y)}
+	}
+	low = contract.RunStatusPoint{X: low.X - headWidth, Y: low.Y - headWidth}
 	points = slices.Clone(points)
 	if arrow {
 		cut := min(along, headLength*pitch/2)
 		points[len(points)-1] = contract.RunStatusPoint{X: tip.X - dx*cut, Y: tip.Y - dy*cut}
 	}
-	type stroke struct{ from, to contract.RunStatusPoint }
-	var strokes []stroke
-	if dotted {
-		for at := 0.0; at < along; at += dashPitch {
-			end := min(at+dashLength, along)
-			strokes = append(strokes, stroke{contract.RunStatusPoint{X: before.X + dx*at, Y: before.Y + dy*at}, contract.RunStatusPoint{X: before.X + dx*end, Y: before.Y + dy*end}})
+	var held pen
+	var drawn *canvas.Raster
+	drawn = canvas.NewRaster(func(w, h int) image.Image {
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		density := float64(w) / float64(drawn.Size().Width)
+		scale := density * float64(held.zoom)
+		at := func(x, y float64) fixed.Point26_6 { return rasterx.ToFixedP((x-low.X)*scale, (y-low.Y)*scale) }
+		stroke := rasterx.NewDasher(w, h, rasterx.NewScannerGV(w, h, img, img.Bounds()))
+		var dashes []float64
+		if dotted {
+			dashes = []float64{dashLength * scale, dashGap * scale}
 		}
-	} else {
-		for i := range points[1:] {
-			strokes = append(strokes, stroke{points[i], points[i+1]})
+		stroke.SetStroke(fixed.Int26_6(float64(held.width)*density*64), 0, rasterx.ButtCap, nil, rasterx.RoundGap, rasterx.Round, dashes, 0)
+		stroke.SetColor(held.line)
+		stroke.Start(at(points[0].X, points[0].Y))
+		for _, p := range points[1:] {
+			stroke.Line(at(p.X, p.Y))
 		}
-	}
-	var lines []*canvas.Line
-	var objects []fyne.CanvasObject
-	for range strokes {
-		line := canvas.NewLine(color.Transparent)
-		lines, objects = append(lines, line), append(objects, line)
-	}
-	head := &canvas.ArbitraryPolygon{NormalizedPoints: false}
-	if arrow {
-		objects = append(objects, head)
-	}
+		stroke.Stop(false)
+		stroke.Draw()
+		if arrow {
+			long, half := headLength*pitch, headWidth*pitch/2
+			head := rasterx.NewFiller(w, h, rasterx.NewScannerGV(w, h, img, img.Bounds()))
+			head.SetColor(held.head)
+			head.Start(at(tip.X, tip.Y))
+			head.Line(at(tip.X-dx*long-dy*half, tip.Y-dy*long+dx*half))
+			head.Line(at(tip.X-dx*long+dy*half, tip.Y-dy*long-dx*half))
+			head.Stop(true)
+			head.Draw()
+		}
+		return img
+	})
 	d.add(group, func(v *graphView, gone bool) {
-		colour, headColour, width := fade(theme.Color(theme.ColorNameDisabled), gone), fade(theme.Color(theme.ColorNamePlaceHolder), gone), max(loopLine*v.zoom, 1)
+		next := pen{v.zoom, max(loopLine*v.zoom, 1), fade(theme.Color(theme.ColorNameDisabled), gone), fade(theme.Color(theme.ColorNamePlaceHolder), gone)}
 		if heavy {
-			colour, width = fade(theme.Color(theme.ColorNameForeground), gone), max(heavyLine*v.zoom, 1.8)
-			headColour = colour
+			next.width, next.line = max(heavyLine*v.zoom, 1.8), fade(theme.Color(theme.ColorNameForeground), gone)
+			next.head = next.line
 		}
-		for i, line := range lines {
-			line.StrokeColor, line.StrokeWidth = colour, width
-			line.Position1, line.Position2 = v.onScreen(strokes[i].from.X, strokes[i].from.Y), v.onScreen(strokes[i].to.X, strokes[i].to.Y)
-			line.Refresh()
-		}
-		if !arrow {
+		drawn.Move(v.onScreen(low.X, low.Y))
+		if next == held {
 			return
 		}
-		long, half := headLength*pitch, headWidth*pitch/2
-		corners := []fyne.Position{v.onScreen(tip.X, tip.Y), v.onScreen(tip.X-dx*long-dy*half, tip.Y-dy*long+dx*half), v.onScreen(tip.X-dx*long+dy*half, tip.Y-dy*long-dx*half)}
-		low := fyne.NewPos(min(corners[0].X, corners[1].X, corners[2].X), min(corners[0].Y, corners[1].Y, corners[2].Y))
-		high := fyne.NewPos(max(corners[0].X, corners[1].X, corners[2].X), max(corners[0].Y, corners[1].Y, corners[2].Y))
-		for i := range corners {
-			corners[i] = corners[i].Subtract(low)
-		}
-		head.Points, head.FillColor = corners, headColour
-		head.Move(low)
-		head.Resize(fyne.NewSize(high.X-low.X, high.Y-low.Y))
-		head.Refresh()
-	}, objects...)
+		held = next
+		drawn.Resize(fyne.NewSize(float32(math.Ceil((high.X-low.X+headWidth)*float64(v.zoom))), float32(math.Ceil((high.Y-low.Y+headWidth)*float64(v.zoom)))))
+		drawn.Refresh()
+	}, drawn)
 }
 
 func (d *loopsDrawing) circle(group, key string, x, y, size float64, heavy bool) {
