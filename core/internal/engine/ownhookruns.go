@@ -13,47 +13,47 @@ import (
 )
 
 func (g *graph) runOwn(ctx context.Context, h *Hook, d dispatch.Due) error {
-	r := &ownRun{g: g, flow: h.flow}
-	started := time.Now()
-	t, wait := h.paced(d, started, r.submit)
-	if wait > 0 {
-		d.Again(wait)
+	if h.task != nil {
+		return g.actuate(ctx, h, d)
+	}
+	r, started := &ownRun{g: g, flow: h.flow}, time.Now()
+	err := r.ran(h.act(ctx, d, r.submit))
+	if r.submitted || err != nil || h.failed() {
+		g.recordOwn(h, taskOutcome(started, time.Now(), err))
+	}
+	return err
+}
+
+func (g *graph) actuate(ctx context.Context, h *Hook, d dispatch.Due) error {
+	last, started := h.LastRun(), time.Now()
+	if last != nil && !byHand(d) {
+		if left := h.pace.atMostEvery - started.Sub(*last.FinishedAt); left > 0 {
+			d.Again(left)
+			return nil
+		}
+	}
+	t := h.task()
+	answered := t.request != "" && last != nil && t.request == last.Occurrence
+	if answered || t.do == nil && !h.failed() {
 		return nil
 	}
 	var err error
 	if t.do != nil {
-		err = r.ran(t.do(ctx))
+		err = t.do(ctx)
 	}
-	acted := t.do != nil && h.flow.Out.Outside == Direct
-	if acted || r.submitted || err != nil || h.failed() {
-		run := taskOutcome(started, time.Now(), err)
-		run.Occurrence = t.request
-		if err := g.loop.apply(&ranOwn{hook: h, run: run}); err != nil {
-			logf("%s: its run can't be recorded: %v", h.Name, err)
-		}
-	}
+	run := taskOutcome(started, time.Now(), err)
+	run.Occurrence = t.request
+	g.recordOwn(h, run)
 	if err != nil && h.pace.retryAfter > 0 {
 		d.Again(h.pace.retryAfter)
 	}
 	return err
 }
 
-func (h *Hook) paced(d dispatch.Due, now time.Time, submit func(Changes) error) (t task, wait time.Duration) {
-	if h.task == nil {
-		return task{do: func(ctx context.Context) error { return h.act(ctx, d, submit) }}, 0
+func (g *graph) recordOwn(h *Hook, run runstatus.Run) {
+	if err := g.loop.apply(&ranOwn{hook: h, run: run}); err != nil {
+		logf("%s: its run can't be recorded: %v", h.Name, err)
 	}
-	last := h.LastRun()
-	if last == nil {
-		return h.task(), 0
-	}
-	if left := h.pace.atMostEvery - now.Sub(*last.FinishedAt); left > 0 && !byHand(d) {
-		return task{}, left
-	}
-	t = h.task()
-	if t.request != "" && t.request == last.Occurrence {
-		t.do = nil
-	}
-	return t, 0
 }
 
 type ranOwn struct {

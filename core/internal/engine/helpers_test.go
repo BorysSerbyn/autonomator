@@ -43,15 +43,19 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 			_ = g.saveState(key)
 		}
 		if name, ok := strings.CutPrefix(key, automationKey); ok && g.automation(name) != nil {
-			if t := makePing(g.automation(name))(g.app); t.do != nil {
-				_ = t.do(context.Background())
-			}
+			do(makePing(g.automation(name))(g.app))
 		}
 	}
 	if slices.Contains(changed, g.dataFolder().Key()) {
-		_ = deleteGoneStateFiles(g.app).do(context.Background())
+		do(deleteGoneStateFiles(g.app))
 	}
 	return nil
+}
+
+func do(t task) {
+	if t.do != nil {
+		_ = t.do(context.Background())
+	}
 }
 
 func restarted(a *App) {

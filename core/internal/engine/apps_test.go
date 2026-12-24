@@ -434,7 +434,7 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	}
 }
 
-func TestARunNeedingAnAppThatWontStartStartsItOnce(t *testing.T) {
+func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 	a := testApp(t)
 	shortAppWait(t)
 	log := filepath.Join(t.TempDir(), "started")

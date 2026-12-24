@@ -2327,7 +2327,8 @@ components:
           description: |-
             Occurrence is the one time it was due that the run is about: its
             For (occurrence.Key) on a schedule, or its event (<stream>:<event ID>,
-            its batch's latest) on events.
+            its batch's latest) on events. For one of the app's own hooks it's the
+            request the run acted on, if there was one.
           type: string
         occurrenceId:
           description: OccurrenceID identifies the occurrence, e.g. "schedule:2026-11-19T09:20:00".
@@ -2940,7 +2941,8 @@ components:
           description: |-
             Occurrence is the one time it was due that the run is about: its
             For (occurrence.Key) on a schedule, or its event (<stream>:<event ID>,
-            its batch's latest) on events.
+            its batch's latest) on events. For one of the app's own hooks it's the
+            request the run acted on, if there was one.
           type: string
         occurrenceId:
           description: OccurrenceID identifies the occurrence, e.g. "schedule:2026-11-19T09:20:00".
@@ -3109,7 +3111,8 @@ components:
           description: |-
             Occurrence is the one time it was due that the run is about: its
             For (occurrence.Key) on a schedule, or its event (<stream>:<event ID>,
-            its batch's latest) on events.
+            its batch's latest) on events. For one of the app's own hooks it's the
+            request the run acted on, if there was one.
           type: string
         occurrenceId:
           description: OccurrenceID identifies the occurrence, e.g. "schedule:2026-11-19T09:20:00".
