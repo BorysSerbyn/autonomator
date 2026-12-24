@@ -6,9 +6,10 @@ import (
 )
 
 type App struct {
-	Layout  Layout
-	Plugins *plugins.Set
-	graph   *graph
+	Layout   Layout
+	Plugins  *plugins.Set
+	graph    *graph
+	startMCP func() error
 }
 
 func Load(path string, store secrets.Store) (*App, error) {

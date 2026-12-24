@@ -4,15 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 const ConnectMCPSetting = "mcp.connect"
@@ -22,8 +21,8 @@ type ServeMCP func(ctx context.Context) (wait func(), err error)
 type mcpEndpoint struct {
 	leafOfTheApp
 	elements
-	missing   atomic.Pointer[stamped[string]]
-	cantServe atomic.Pointer[string]
+	missing atomic.Pointer[stamped[string]]
+	server  *Hook
 }
 
 func (g *graph) mcpEndpoint() *mcpEndpoint {
@@ -34,32 +33,36 @@ func (g *graph) mcpEndpoint() *mcpEndpoint {
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }
 
-func (n *mcpEndpoint) Verdict() statustree.Verdict {
-	var out []problem.Problem
-	if why := n.cantServe.Load(); why != nil {
-		out = append(out, problem.Problem{What: said.T("can't serve MCP: " + *why), Severity: problem.Error, Quiet: true,
-			Fix: fixAndRestart()})
-	}
-	return statustree.Verdict{Problems: out}
-}
+func (*mcpEndpoint) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
-func (g *graph) serveMCP(ctx context.Context, serve []ServeMCP) (wait func()) {
-	var waits []func()
-	for _, start := range serve {
-		w, err := start(ctx)
-		if err != nil {
-			logf("can't serve MCP: %v", err)
-			n := g.mcpEndpoint()
-			_ = g.loop.apply(foundOn(n, &n.cantServe, err.Error()))
-			continue
+var mcpServedAgain = time.Minute
+
+func (a *App) servesMCP(ctx context.Context, start ServeMCP) (ended func()) {
+	ctx, stop := context.WithCancel(ctx)
+	var serving sync.WaitGroup
+	a.startMCP = func() error {
+		wait, err := start(ctx)
+		if err == nil {
+			serving.Go(wait)
 		}
-		waits = append(waits, w)
+		return err
 	}
 	return func() {
-		for _, w := range waits {
-			w()
-		}
+		stop()
+		serving.Wait()
 	}
+}
+
+func serveMCP(_ context.Context, a *App, d dispatch.Due) error {
+	if a.startMCP == nil {
+		return nil
+	}
+	if err := a.startMCP(); err != nil {
+		d.Again(mcpServedAgain)
+		return err
+	}
+	a.startMCP = nil
+	return nil
 }
 
 const mcpEndpointEvery = 5 * time.Minute

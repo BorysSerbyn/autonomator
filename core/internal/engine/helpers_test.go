@@ -51,6 +51,8 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 	return nil
 }
 
+func servesNothing(context.Context) (wait func(), err error) { return func() {}, nil }
+
 func restarted(a *App) {
 	withGraph(a)
 }

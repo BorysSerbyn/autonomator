@@ -51,6 +51,7 @@ func (tending) tend(g *graph, n statustree.Node) {
 		n.reader = g.sensor(n, "read the login shell's PATH", every(time.Hour), readLoginPath)
 		n.keeper = g.actuator(n, "use the login shell's PATH", changeTo(n), said.Text{}, n.use)
 	case *mcpEndpoint:
+		n.server = g.actuator(n, "serve MCP", changeTo(n), said.T("fix what it says: it's tried again every minute"), serveMCP)
 		g.sensor(n, "check the MCP connection", every(clock.TickInterval), readMCPEndpoint)
 		g.actuator(n, "connect the MCP server", changeTo(n), said.T(said.Cmd("mcp", "connect")), n.connect)
 	case *pingAddresses:

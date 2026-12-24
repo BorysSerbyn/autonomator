@@ -23,6 +23,12 @@ func FastPolls(t interface{ Cleanup(func()) }) {
 	t.Cleanup(func() { turnPoll = was })
 }
 
+func ServeMCPAgainSoon(t interface{ Cleanup(func()) }) {
+	was := mcpServedAgain
+	mcpServedAgain = 20 * time.Millisecond
+	t.Cleanup(func() { mcpServedAgain = was })
+}
+
 func (a *App) LoadInstallations() { loaded(a) }
 
 func (a *App) Assess(x *automationDefinition) readiness {

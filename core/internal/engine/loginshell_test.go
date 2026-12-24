@@ -22,7 +22,7 @@ func TestTheDaemonUsesTheLoginShellsPATHAndKeepsItForCommands(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- a.Daemon(ctx) }()
+	go func() { done <- a.Daemon(ctx, servesNothing) }()
 	defer func() {
 		cancel()
 		if err := <-done; err != nil {

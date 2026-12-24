@@ -232,7 +232,7 @@ func TestWaitingForItsTurnAtShutdownIsMissed(t *testing.T) {
 	trustedProgram(t, a, "standup", "needs: [photos]\n", "true\n")
 	ctx, stop := context.WithCancel(context.Background())
 	stopped := make(chan error, 1)
-	go func() { stopped <- a.Daemon(ctx) }()
+	go func() { stopped <- a.Daemon(ctx, servesNothing) }()
 	waitUntil(t, "the daemon's first pass", func() bool { return statusHook(a, "standup") != nil })
 	if err := a.graph.loop.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
 		t.Fatal(err)

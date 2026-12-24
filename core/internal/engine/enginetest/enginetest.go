@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -260,7 +259,7 @@ func savedWhileStopped(t testing.TB, a *engine.App, save func() error) {
 		t.Fatal(err)
 	}
 	if ran {
-		RunDaemon(t, cfg, was.(*daemonRun).serve...)
+		RunDaemon(t, cfg, was.(*daemonRun).serve)
 	}
 }
 
@@ -436,29 +435,32 @@ func FilesChanged(t testing.TB, a *engine.App) {
 
 func Daemon(t testing.TB, cfg string) (stop func()) {
 	t.Helper()
-	return RunDaemon(t, cfg)
+	return RunDaemon(t, cfg, ServesNothing)
 }
 
 type daemonRun struct {
 	app   *engine.App
 	stop  func()
-	serve []engine.ServeMCP
+	serve engine.ServeMCP
 }
 
 var running sync.Map
 
-func RunDaemon(t testing.TB, cfg string, serve ...engine.ServeMCP) (stop func()) {
+func ServesNothing(context.Context) (wait func(), err error) { return func() {}, nil }
+
+func RunDaemon(t testing.TB, cfg string, serve engine.ServeMCP) (stop func()) {
 	t.Helper()
 	StopDaemon(cfg)
 	a, asking := Load(t, cfg), Load(t, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	graphed := make(chan struct{})
+	loaded := sync.OnceFunc(func() { close(graphed) })
 	go func() {
-		done <- a.Daemon(ctx, append(slices.Clone(serve), func(context.Context) (func(), error) {
-			close(graphed)
-			return func() {}, nil
-		})...)
+		done <- a.Daemon(ctx, func(ctx context.Context) (func(), error) {
+			loaded()
+			return serve(ctx)
+		})
 	}()
 	run := &daemonRun{app: a, serve: serve}
 	var once sync.Once

@@ -22,7 +22,7 @@ import (
 
 const HeartbeatTTL = 2 * clock.TickInterval
 
-func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
+func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
 	defer done()
@@ -64,9 +64,8 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
 	}
-	serving, stopServing := context.WithCancel(ctx)
-	defer live.serveMCP(serving, serve)()
-	defer stopServing()
+	defer a.servesMCP(ctx, serve)()
+	_ = d.pl.runNowAndWait(ctx, live.mcpEndpoint().server)
 	a.recordInterrupted()
 	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
 	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
