@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -74,7 +75,13 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
 	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
 	asked.daemon = d
-	go d.readEverything(ctx)
+	toRead, stopReading := context.WithCancel(ctx)
+	var reading sync.WaitGroup
+	reading.Go(func() { d.readEverything(toRead) })
+	defer func() {
+		stopReading()
+		reading.Wait()
+	}()
 
 	heartbeat := time.NewTicker(clock.TickInterval)
 	defer heartbeat.Stop()
