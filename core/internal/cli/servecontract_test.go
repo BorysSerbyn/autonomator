@@ -12,6 +12,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -85,6 +86,9 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	enginetest.Daemon(t, a.Layout.Config())
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "open-meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal, type: meeting.started}\n", "cat\n", true)
+	if _, err := a.SetEnabled(engine.Hooks, "timesheet", true); err != nil {
+		t.Fatal(err)
+	}
 	id := history.RunID("timesheet", started)
 
 	message := contractSchema(t, contractFile(t, "serve-message.schema.json"))

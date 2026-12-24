@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -138,7 +139,7 @@ func (a *App) AddRemote(ctx context.Context, name, destination, command string, 
 		}
 		return RemoteAdded{}, fmt.Errorf("%s: %s", name, why)
 	}
-	if err := a.change(&remoteSet{Name: name, Remote: r}); err != nil {
+	if err := a.asks(&remoteSet{Name: name, Remote: r}); err != nil {
 		return RemoteAdded{}, err
 	}
 	return RemoteAdded{Remote: checked.Remote, AuthorizedKeys: authorizedKeys(checked.executable, command)}, nil
@@ -151,29 +152,31 @@ func authorizedKeys(executable, command string) string {
 	return `restrict,command="` + strings.ReplaceAll(serve.ShellWord(executable)+" serve", `"`, `\"`) + `"`
 }
 
-func (a *App) RemoveRemote(name string) error { return a.change(&remoteRemoved{Name: name}) }
+func (a *App) RemoveRemote(name string) error { return a.asks(&remoteRemoved{Name: name}) }
 
 type remoteSet struct {
 	Name   string
 	Remote config.RemoteCore
 }
 
-func (c *remoteSet) apply(g *graph) (effect, error) {
-	return g.configWritten(func() error { return config.SetRemote(g.app.Layout.Config(), c.Name, c.Remote) })
+func (c *remoteSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	a := d.live.app
+	return nil, a.writesFile(ctx, &fileWritten{write: func() error { return config.SetRemote(a.Layout.Config(), c.Name, c.Remote) }})
 }
 
 type remoteRemoved struct {
 	Name string
 }
 
-func (c *remoteRemoved) apply(g *graph) (effect, error) {
-	return g.configWritten(func() error {
-		removed, err := config.RemoveRemote(g.app.Layout.Config(), c.Name)
+func (c *remoteRemoved) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	a := d.live.app
+	return nil, a.writesFile(ctx, &fileWritten{write: func() error {
+		removed, err := config.RemoveRemote(a.Layout.Config(), c.Name)
 		if err == nil && !removed {
 			err = fmt.Errorf("no remote %q", c.Name)
 		}
 		return err
-	})
+	}})
 }
 
 type checkedRemote struct {

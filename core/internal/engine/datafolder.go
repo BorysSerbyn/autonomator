@@ -1,20 +1,120 @@
 package engine
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
 	"sync/atomic"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
 type dataFolder struct {
 	leafOfTheApp
 	elements
+	g       *graph
 	refused error
 	reading atomic.Pointer[folderReading]
+	files   atomic.Pointer[filesOnDisk]
 	checker *Hook
-	taker   *Hook
+	looker  *Hook
+}
+
+func (n *dataFolder) joined(g *graph) { n.g = g }
+
+type filesOnDisk struct {
+	config string
+	things map[string]map[string]string
+}
+
+func lookAtFiles(_ context.Context, a *App, _ dispatch.Due) (ownChange[*dataFolder], error) {
+	was := a.graph.dataFolder().onDisk()
+	is, err := a.Layout.look(was)
+	if same(was, is) {
+		return nil, err
+	}
+	return func(n *dataFolder) (bool, error) { return holds(&n.files, is), nil }, err
+}
+
+func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
+	is := filesOnDisk{config: configOnDisk(l.Config()), things: map[string]map[string]string{}}
+	var errs []error
+	for _, s := range stores {
+		had := was.things[s.Name()]
+		names, err := s.names(l)
+		if err != nil {
+			is.things[s.Name()], errs = had, append(errs, fmt.Errorf("%s: %w", s.Name(), err))
+			continue
+		}
+		have := map[string]string{}
+		for _, name := range names {
+			there, err := s.onDisk(l, name)
+			if err != nil {
+				there, errs = had[name], append(errs, fmt.Errorf("%s: %w", s.Name(), err))
+			}
+			if there != "" {
+				have[name] = there
+			}
+		}
+		is.things[s.Name()] = have
+	}
+	return is, errors.Join(errs...)
+}
+
+func configOnDisk(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err.Error()
+	}
+	return templates.TextHash(string(raw))
+}
+
+func (n *dataFolder) onDisk() filesOnDisk {
+	if is := n.files.Load(); is != nil {
+		return *is
+	}
+	return filesOnDisk{}
+}
+
+func (n *dataFolder) versionOf(s Store, name string) (version string, looked bool) {
+	is := n.onDisk()
+	if version = is.things[s.Name()][name]; version != "" {
+		for _, other := range n.storesHaving(name) {
+			if other != s {
+				version += "\n" + other.Name() + " " + is.things[other.Name()][name]
+			}
+		}
+	}
+	return version, is.things != nil
+}
+
+func (n *dataFolder) storesHaving(name string) []Store {
+	is := n.onDisk()
+	return slices.DeleteFunc(slices.Clone(stores), func(s Store) bool { return is.things[s.Name()][name] == "" })
+}
+
+func (n *dataFolder) Implies() []statustree.Node {
+	var out []statustree.Node
+	is := n.onDisk()
+	saved := n.g.savedState()
+	for _, s := range stores {
+		for name := range is.things[s.Name()] {
+			out = append(out, s.node(name))
+		}
+		for _, key := range saved {
+			if name, ok := strings.CutPrefix(key, s.key("")); ok {
+				out = append(out, s.node(name))
+			}
+		}
+	}
+	return out
 }
 
 type folderReading struct {

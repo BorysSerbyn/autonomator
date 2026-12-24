@@ -51,7 +51,7 @@ func streamApproval(d streams.Definition) trust.Approval {
 
 type streamStore struct{ place }
 
-func (s *streamStore) node(_ *graph, name string) UserDefined { return newStream(name) }
+func (s *streamStore) node(name string) UserDefined { return newStream(name) }
 
 func newStream(name string) *Stream { return &Stream{Installed: Installed{store: Streams, name: name}} }
 
@@ -79,11 +79,11 @@ func (s *streamStore) parse(name, from string, raw []byte) (Installation, error)
 	return &streamDefinition{Definition: d}, err
 }
 
-func (s *streamStore) define(_ context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
+func (s *streamStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
 	if err := a.secretNameFree(Streams, x.Name(), x.(*streamDefinition).Secrets); err != nil {
 		return Defined{}, err
 	}
-	if err := a.written(x, staged, replace, false); err != nil {
+	if err := a.written(ctx, x, staged, replace); err != nil {
 		return Defined{}, err
 	}
 	done := Defined{Path: s.file(a.Layout, x.Name()), Undeclared: streamUndeclared(x.(*streamDefinition).Definition)}
@@ -138,9 +138,14 @@ type Stream struct {
 	met
 }
 
-func (s *Stream) define(g *graph) { s.openLog(g.app.Layout, s.name) }
+func (s *Stream) joined(g *graph) {
+	s.Installed.joined(g)
+	s.openLog(g.app.Layout, s.name)
+}
 
-func (s *Stream) forgotten(*graph) error { return s.log().DropAll() }
+func (s *Stream) dropLogs() error { return s.log().DropAll() }
+
+func (s *Stream) Implies() []statustree.Node { return holdsItself(s, false, s.needs()) }
 
 func (s *Stream) present() bool { return hasFile(s) }
 
@@ -280,7 +285,7 @@ func (s *Stream) unusable() *problem.Problem {
 }
 
 func (s *Stream) Verdict() statustree.Verdict {
-	if p := s.unusable(); p != nil {
+	if p := s.unusable(); p != nil && s.hasRead() {
 		return statustree.Verdict{Problems: []problem.Problem{blocks(s, *p)}}
 	}
 	return statustree.Verdict{}

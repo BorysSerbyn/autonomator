@@ -30,6 +30,8 @@ type Plugin struct {
 	g          *graph
 	definition atomic.Pointer[plugins.Plugin]
 	reach      atomic.Pointer[pluginReach]
+	taken      atomic.Bool
+	taker      *Hook
 	checker    *Hook
 	met
 }
@@ -131,6 +133,8 @@ func (p *Plugin) needs() Dependencies {
 	return ds
 }
 
+func (p *Plugin) Implies() []statustree.Node { return p.needs().nodes() }
+
 func (p *Plugin) edges() []edge {
 	if p.g == nil {
 		return nil
@@ -141,7 +145,10 @@ func (p *Plugin) edges() []edge {
 func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
 
 func (p *Plugin) Verdict() statustree.Verdict {
-	if !p.present() {
+	switch {
+	case !p.hasRead():
+		return statustree.Verdict{}
+	case !p.present():
 		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error, Blocks: true}}}
 	}
 	r := p.reading()
@@ -234,22 +241,32 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	return c
 }
 
-type pluginsSection struct{}
+func (p *Plugin) hasRead() bool { return p.taken.Load() }
 
-func (pluginsSection) take(g *graph, c *configRead) (did []statustree.Node) {
-	named := map[string]*plugins.Plugin{}
-	for i := range c.plugins {
-		p := &c.plugins[i]
-		named[p.Name] = p
-		keep(g, &Plugin{name: p.Name})
+func (p *Plugin) configured() *plugins.Plugin {
+	is := p.g.config().read().plugins
+	if i := slices.IndexFunc(is, func(d plugins.Plugin) bool { return d.Name == p.name }); i >= 0 {
+		return &is[i]
 	}
-	for _, p := range allKept[*Plugin](g) {
-		if was, is := p.definition.Load(), named[p.name]; !same(was, is) {
-			p.definition.Store(is)
-			did = append(did, p)
-		}
+	return nil
+}
+
+func (p *Plugin) untaken() (string, *Hook) {
+	if !p.g.config().hasRead() || p.hasRead() && same(p.definition.Load(), p.configured()) {
+		return "", nil
 	}
-	return did
+	return p.g.config().version(), p.taker
+}
+
+func (p *Plugin) takeDefinition(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {
+	if _, by := p.untaken(); by == nil {
+		return nil, nil
+	}
+	is := p.configured()
+	return func(p *Plugin) (bool, error) {
+		first := !p.taken.Swap(true)
+		return !same(p.definition.Swap(is), is) || first, nil
+	}, nil
 }
 
 type pluginsAsked struct{ Names []string }

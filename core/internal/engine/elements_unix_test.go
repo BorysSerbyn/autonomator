@@ -53,7 +53,7 @@ func TestTwoOfAKindAreTendedAlikeByShortNamesThatLeaveThemOut(t *testing.T) {
 		addStream(t, a, "on-"+name, "executable: ./watch\nmode: live\n", "true\n")
 	}
 	shorts := map[string][]string{}
-	for _, n := range allKept[thing](loaded(a)) {
+	for _, n := range all[thing](loaded(a)) {
 		for _, e := range n.Elements() {
 			shorts[n.Key()] = append(shorts[n.Key()], e.Short)
 			if _, name, installed := strings.Cut(n.Key(), ":"); installed && strings.Contains(e.Short, name) {

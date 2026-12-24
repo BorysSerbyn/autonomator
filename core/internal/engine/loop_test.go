@@ -34,7 +34,7 @@ func sees(n *probe, what string) *owned[*probe] {
 
 var anyChange = wake{Trigger: Trigger{Stream: stateChanges}, reads: In{State: true}}
 
-func probed(g *graph) *probe { return g.hold(&probe{}).(*probe) }
+func probed(g *graph) *probe { return needed(g.app, &probe{}) }
 
 func TestWhatASubmitChangedIsThereOnceItReturns(t *testing.T) {
 	g := loaded(testApp(t))
@@ -115,9 +115,10 @@ func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	if told := toldRed(g); !slices.Equal(told, []string{"probe"}) {
 		t.Fatalf("told red: %q", told)
 	}
-	g.mu.Lock()
-	g.drop("probe")
-	g.mu.Unlock()
+	g.node.parts = g.parts()
+	if err := errors.Join(g.settle(t.Context()), ranNamed(g.app, "forget what was last told of what's gone")); err != nil {
+		t.Fatal(err)
+	}
 	if told := toldRed(g); len(told) != 0 {
 		t.Fatalf("told red after it was dropped: %q", told)
 	}
@@ -130,7 +131,7 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		woken = append(woken, changed)
 		return nil
-	}, nil, nil)
+	}, nil, nil, nil)
 	for range 2 {
 		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{sees(n, "same")}}); err != nil {
 			t.Fatal(err)
@@ -148,11 +149,11 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		woken = append(woken, changed)
 		return nil
-	}, nil, nil)
+	}, nil, nil, nil)
 	held := func() []string {
 		t.Helper()
 		woken = nil
-		if err := g.loop.apply(a.Layout.readFor(takenIn{All: true})); err != nil {
+		if err := g.settle(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 		return slices.Concat(woken...)
@@ -164,7 +165,7 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	writeFile(t, promptPath(a.Layout, "p", src), src)
 	added := held()
 	p := "automation:p"
-	if !slices.Contains(added, p) || slices.Contains(added, g.top().Key()) {
+	if !slices.Contains(added, p) {
 		t.Fatalf("adding p named %q", added)
 	}
 	if err := os.Remove(promptPath(a.Layout, "p", src)); err != nil {

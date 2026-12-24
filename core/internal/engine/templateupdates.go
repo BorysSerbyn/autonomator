@@ -157,7 +157,7 @@ func shipped() ([]templates.Template, error) {
 
 func (a *App) installRecords(list []templates.Template) map[string]installs.Record {
 	recs := map[string]installs.Record{}
-	for _, o := range allKept[UserDefined](a.graph) {
+	for _, o := range all[UserDefined](a.graph) {
 		if !hasFile(o) {
 			continue
 		}
@@ -474,7 +474,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 		}
 		x, err := promptOf(t, name, src)
 		if err == nil {
-			err = a.written(x, "", true, false)
+			err = a.written(ctx, x, "", true)
 		}
 		return err
 	}

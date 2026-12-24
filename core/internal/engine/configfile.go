@@ -2,15 +2,16 @@ package engine
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"maps"
 	"os"
-	"reflect"
 	"slices"
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -20,7 +21,54 @@ import (
 
 type configFile struct {
 	leafOfTheApp
+	elements
+	g       *graph
+	taken   atomic.Pointer[string]
 	content atomic.Pointer[configRead]
+	taker   *Hook
+}
+
+func (n *configFile) joined(g *graph) { n.g = g }
+
+func (n *configFile) hasRead() bool { return n.taken.Load() != nil }
+
+func (n *configFile) version() string {
+	if v := n.taken.Load(); v != nil {
+		return *v
+	}
+	return ""
+}
+
+func (n *configFile) untaken() (string, *Hook) {
+	is := n.g.dataFolder().onDisk()
+	if was := n.taken.Load(); is.things == nil || was != nil && *was == is.config {
+		return "", nil
+	}
+	return is.config, n.taker
+}
+
+func takeConfig(_ context.Context, a *App, _ dispatch.Due) (ownChange[*configFile], error) {
+	there, by := a.graph.config().untaken()
+	if by == nil {
+		return nil, nil
+	}
+	read := readConfig(a.Layout.Config())
+	return func(n *configFile) (bool, error) {
+		n.taken.Store(&there)
+		return holds(&n.content, *read), nil
+	}, nil
+}
+
+func (n *configFile) Implies() []statustree.Node {
+	var out []statustree.Node
+	is := n.read()
+	for _, p := range is.plugins {
+		out = append(out, &Plugin{name: p.Name})
+	}
+	for name := range is.remotes {
+		out = append(out, newRemoteNode(name))
+	}
+	return out
 }
 
 type configRead struct {
@@ -59,10 +107,10 @@ func misplacedSetting(key string) problem.Problem {
 		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Error, Quiet: true}
 }
 
-func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
+func readConfig(path string) *configRead {
 	raw, err := os.ReadFile(path)
 	read := func(string) ([]byte, error) { return raw, err }
-	now = &configRead{}
+	now := &configRead{}
 	cfg, unread := config.Load(path, read)
 	if unread == nil {
 		now.remotes = map[string]*config.RemoteCore{}
@@ -88,11 +136,7 @@ func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
 	if why := cmp.Or(unread, now.wrong); why != nil {
 		now.problem = &problem.Problem{What: said.T("the config file can't be read: " + why.Error()), Severity: problem.Error, Quiet: true}
 	}
-	if was := n.content.Load(); reflect.DeepEqual(was, now) {
-		return was, false
-	}
-	n.content.Store(now)
-	return now, true
+	return now
 }
 
 func (n *configFile) read() *configRead {

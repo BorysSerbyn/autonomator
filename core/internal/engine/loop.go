@@ -57,6 +57,7 @@ func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) e
 	for _, m := range ms {
 		var did effect
 		did, err = m.apply(l.g)
+		did.answered = did.answered || slices.ContainsFunc(did.nodes, holdsNothingAnymore)
 		for _, key := range did.keys() {
 			if !slices.Contains(keys, key) {
 				keys = append(keys, key)
@@ -83,10 +84,10 @@ func (l *loop) changed(ctx context.Context) error {
 	return told(ctx)
 }
 
-func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error)) {
+func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error), running func(ctx context.Context, hooks ...*Hook) error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.afterChange, l.told, l.acting = after, told, acting
+	l.afterChange, l.told, l.acting, l.running = after, told, acting, running
 }
 
 func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {

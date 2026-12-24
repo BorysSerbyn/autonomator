@@ -24,7 +24,7 @@ const StartShows = 30 * time.Second
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
 	a := p.a.graph.app
 	q.Extra = strings.TrimSpace(q.Extra)
-	if err := a.graph.takeInNow(q.Name); err != nil {
+	if err := a.graph.takeInNow(ctx, q.Name); err != nil {
 		logf("%s: reading its file before its run: %v", q.Name, err)
 	}
 	d, err := a.readAutomation(q.Name)
@@ -104,8 +104,8 @@ func (x *defineAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error
 	return d.live.app.defineHere(ctx, *x)
 }
 
-func (x *deleteAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.live.app.deleteHere(*x)
+func (x *deleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.deleteHere(ctx, *x)
 }
 
 type pluginAddAct struct {

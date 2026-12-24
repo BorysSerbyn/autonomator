@@ -1,28 +1,30 @@
 package engine
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"reflect"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
 type UserDefined interface {
 	savedThing
-	fromAFile
-	thing
+	takesWhatsItsOwn
+	readsWhatsItsOwn
+	present() bool
 	installed() *Installed
 	defined() Installation
 	take(x Installation, why *unloaded) bool
+	dropLogs() error
 }
 
 type Installed struct {
@@ -33,6 +35,8 @@ type Installed struct {
 	trusted  atomic.Pointer[trust.Record]
 	template atomic.Pointer[installs.Record]
 	fileGone atomic.Pointer[time.Time]
+	taken    atomic.Pointer[fileTaken]
+	taker    *Hook
 }
 
 type unloaded struct {
@@ -49,6 +53,9 @@ func (*Installed) DefinedByAFile()          {}
 func (in *Installed) joined(g *graph) { in.g = g }
 
 func (in *Installed) notLoading(defined bool) *problem.Problem {
+	if !in.hasRead() {
+		return &problem.Problem{What: said.T("isn't read yet"), Severity: problem.Error}
+	}
 	if u := in.unloaded.Load(); u != nil {
 		return &problem.Problem{What: said.T("doesn't load: ", u.why), Severity: problem.Error}
 	}
@@ -122,45 +129,22 @@ func (in *Installed) fileThere(there bool) (moved bool) {
 	return there != (was == nil)
 }
 
-func (g *graph) keepSaved() {
+func (g *graph) savedState() []string {
 	g.mu.Lock()
-	keys := slices.Sorted(maps.Keys(g.things))
-	g.mu.Unlock()
-	for _, key := range keys {
-		for _, s := range stores {
-			if name, ok := strings.CutPrefix(key, s.key("")); ok {
-				keep(g, s.node(g, name))
-			}
-		}
-	}
+	defer g.mu.Unlock()
+	return slices.Sorted(maps.Keys(g.things))
 }
 
-type keepsLogs interface {
-	forgotten(g *graph) error
-}
-
-func (g *graph) forget(s Store, name string) (effect, error) {
-	gone := changed()
-	var errs []error
-	for _, n := range allKept[UserDefined](g) {
-		if n.Key() != s.key(name) {
-			continue
-		}
-		if logs, ok := n.(keepsLogs); ok {
-			errs = append(errs, logs.forgotten(g))
-		}
-		g.mu.Lock()
-		g.drop(n.Key())
-		g.mu.Unlock()
-		gone.nodes = append(gone.nodes, n, g.dataFolder())
+func holdsItself(o savedThing, going bool, needs Dependencies) []statustree.Node {
+	out := needs.nodes()
+	if going || o.saved() != nil {
+		out = append(out, o)
 	}
-	return gone, errors.Join(errs...)
+	return out
 }
 
 func (g *graph) keptIn(s Store, name string) UserDefined {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	o, _ := g.kept[s.key(name)].(UserDefined)
+	o, _ := g.node.exists.At(s.key(name)).(UserDefined)
 	return o
 }
 
@@ -205,4 +189,9 @@ func (g *graph) installationIn(s Store, name string) (UserDefined, Installation,
 		return nil, nil, err
 	}
 	return g.at(s, name), x, nil
+}
+
+func holdsNothingAnymore(n statustree.Node) bool {
+	o, ok := n.(UserDefined)
+	return ok && o.hasRead() && !hasFile(o) && !existing.AnswersWithItself(o)
 }

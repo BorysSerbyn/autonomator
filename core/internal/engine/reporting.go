@@ -36,36 +36,37 @@ func (r *Reporter) Verdict() statustree.Verdict {
 
 type statusNotifier struct {
 	*Reporter
-	links
+	g *graph
 }
 
-func (*statusNotifier) Key() string                { return reporterKey + notifyingOfStatusChanges }
-func (r *statusNotifier) Below() []statustree.Node { return r.links.Below() }
+func (*statusNotifier) Key() string { return reporterKey + notifyingOfStatusChanges }
 
-func (g *graph) holdReporters() {
-	g.hold(g.reporter("log status changes", func(c reporters.Change) []Notification {
-		var out []Notification
-		for _, line := range reporters.Logged(c.Was, c.Is) {
-			out = append(out, logged(line))
-		}
-		return out
-	}))
-	notifier := &statusNotifier{}
-	notifier.Reporter = g.reporter(notifyingOfStatusChanges, func(c reporters.Change) []Notification {
-		var out []Notification
-		for _, n := range reporters.Told(c.Is, g.notifyTool().toldRed()) {
-			if !n.Red || g.app.failureNotifications() {
-				out = append(out, Notification{Notice: n})
-			}
-		}
-		return out
-	})
-	notifier = g.hold(notifier).(*statusNotifier)
-	var below []edge
-	if g.app.failureNotifications() {
-		below = append(below, edge{to: g.notifyTool()})
+func (r *statusNotifier) Below() []statustree.Node {
+	if !r.g.app.failureNotifications() {
+		return nil
 	}
-	notifier.link(below)
+	return []statustree.Node{r.g.notifyTool()}
+}
+
+func (g *graph) reporters() []statustree.Node {
+	return []statustree.Node{
+		g.reporter("log status changes", func(c reporters.Change) []Notification {
+			var out []Notification
+			for _, line := range reporters.Logged(c.Was, c.Is) {
+				out = append(out, logged(line))
+			}
+			return out
+		}),
+		&statusNotifier{g: g, Reporter: g.reporter(notifyingOfStatusChanges, func(c reporters.Change) []Notification {
+			var out []Notification
+			for _, n := range reporters.Told(c.Is, g.notifyTool().toldRed()) {
+				if !n.Red || g.app.failureNotifications() {
+					out = append(out, Notification{Notice: n})
+				}
+			}
+			return out
+		})},
+	}
 }
 
 func (g *graph) reporter(name string, report func(reporters.Change) []Notification) *Reporter {

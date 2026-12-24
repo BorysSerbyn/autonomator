@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -27,11 +28,11 @@ func appEventsBuiltIn(a *App, _ secrets.Store) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return leftAsIs(err)
 	}
+	settled := g.settle(context.Background())
 	g.mu.Lock()
-	g.drop("stream:" + formerAppEvents)
+	delete(g.things, streamKey+formerAppEvents)
 	g.mu.Unlock()
-	g.holdAnnouncements()
-	return errors.Join(
+	return errors.Join(settled,
 		dropSettings(a.Layout.Config(), func(key string) bool { return strings.HasPrefix(key, "streams."+formerAppEvents+".") }),
 		g.save())
 }

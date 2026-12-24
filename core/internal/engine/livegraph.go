@@ -8,7 +8,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type graph struct {
@@ -16,10 +15,8 @@ type graph struct {
 	judged     judgements
 	mcp        mcpServing
 	saving     sync.Mutex
+	node       *appNode
 	mu         sync.Mutex
-	kept       map[string]statustree.Node
-	installed  map[string]bool
-	installing map[string]bool
 	gathering  atomic.Bool
 	things     atomicfile.States
 	refused    map[string]error
@@ -44,11 +41,14 @@ type loop struct {
 	mu          sync.Mutex
 	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
 	told        func(ctx context.Context) error
+	running     func(ctx context.Context, hooks ...*Hook) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
 
 func newGraph() *graph {
-	g := &graph{kept: map[string]statustree.Node{}, installed: map[string]bool{}, things: atomicfile.States{}}
+	g := &graph{node: &appNode{}, things: atomicfile.States{}}
+	g.node.g, g.node.parts = g, g.parts()
+	g.node.tend(g)
 	g.loop = &loop{g: g}
 	return g
 }

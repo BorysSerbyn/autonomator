@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -71,7 +72,7 @@ func notifyTheAppsOwn(a *App, _ secrets.Store) error {
 			}
 		}
 	}
-	return errors.Join(append(errs, g.loop.apply(a.Layout.readFor(takenIn{All: true})), g.save())...)
+	return errors.Join(append(errs, g.settle(context.Background()), g.save())...)
 }
 
 func withoutNotifyServer(src string) string {

@@ -3,8 +3,10 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -95,7 +97,42 @@ type owned[T thing] struct {
 	change ownChange[T]
 }
 
-func (c *owned[T]) apply(*graph) (effect, error) { return c.change.on(c.of) }
+func (c *owned[T]) apply(*graph) (effect, error) {
+	answered, took := answerOf(c.of), fileTakenBy(c.of)
+	did, err := c.change.on(c.of)
+	if len(did.nodes) > 0 {
+		did.answered = !same(answered, answerOf(c.of))
+		if took != fileTakenBy(c.of) {
+			did.taken = did.nodes
+		}
+	}
+	return did, err
+}
+
+type answer struct {
+	keys     []string
+	settings *configRead
+}
+
+func answerOf(n statustree.Node) (a answer) {
+	if i, ok := n.(existing.Implying); ok {
+		for _, x := range i.Implies() {
+			a.keys = append(a.keys, x.Key())
+		}
+		slices.Sort(a.keys)
+	}
+	if c, ok := n.(*configFile); ok {
+		a.settings = c.read()
+	}
+	return a
+}
+
+func fileTakenBy(n statustree.Node) *fileTaken {
+	if o, ok := n.(UserDefined); ok {
+		return o.installed().taken.Load()
+	}
+	return nil
+}
 
 func (change ownChange[T]) on(of T) (effect, error) {
 	moved, err := change(of)
@@ -123,20 +160,6 @@ func (g *graph) sensor[T thing](of T, d deed, hears wake, read changing[T]) *Hoo
 
 func (g *graph) controller[T thing](of T, d deed, hears wake, decide changing[T]) *Hook {
 	return tending(of, d, runstatus.Controller, hears, newHook(d.name, hears, controlling, g.submitting(of, decide)), said.Text{})
-}
-
-type changingMany func(ctx context.Context, a *App, d dispatch.Due) (Mutation, error)
-
-var flows = map[runstatus.ElementKind]Flow{runstatus.Sensor: sensing, runstatus.Controller: controlling}
-
-func (g *graph) overMany(of thing, d deed, kind runstatus.ElementKind, hears wake, act changingMany) *Hook {
-	return tending(of, d, kind, hears, newHook(d.name, hears, flows[kind], func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
-		change, err := act(ctx, g.app, d)
-		if change == nil {
-			return err
-		}
-		return errors.Join(err, submit(Changes{Mutations: []Mutation{change}}))
-	}), said.Text{})
 }
 
 func (g *graph) actuator(of thing, d deed, hears wake, fix said.Text, p pace, act func(a *App) task) *Hook {

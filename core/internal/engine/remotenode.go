@@ -36,6 +36,7 @@ type remoteNode struct {
 	definition atomic.Pointer[config.RemoteCore]
 	writing    sync.Mutex
 	state      atomic.Pointer[remoteState]
+	taker      *Hook
 }
 
 type remoteState struct {
@@ -54,8 +55,7 @@ func (n *remoteNode) unheard() *remoteState {
 	return &remoteState{followed: Followed{Remote: runstatus.Remote{Name: n.name, State: runstatus.RemoteUnknown}}}
 }
 
-func (n *remoteNode) present() bool     { return n.definition.Load() != nil }
-func (*remoteNode) needs() Dependencies { return nil }
+func (n *remoteNode) present() bool { return n.definition.Load() != nil }
 
 func (n *remoteNode) joined(g *graph) { n.g = g }
 

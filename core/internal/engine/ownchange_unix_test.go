@@ -25,8 +25,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-var overManyYet = []string{"take in the files that changed", "forget it once it's long gone"}
-
 func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{"camera": permissions.Missing})
 	was := product.Version
@@ -54,13 +52,13 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	g.loop.onEachChange(func(keys []string, _ bool) func(context.Context) error {
 		changed = append(changed, keys...)
 		return nil
-	}, nil, nil)
+	}, nil, nil, nil)
 	moved := 0
 	for range 2 {
-		for _, n := range allKept[thing](g) {
+		for _, n := range all[thing](g) {
 			for _, h := range n.ownHooks() {
 				e := elementNamed(n, h.Name)
-				if e == nil || e.Kind == runstatus.Actuator || slices.Contains(overManyYet, e.Short) {
+				if e == nil || e.Kind == runstatus.Actuator {
 					continue
 				}
 				changed = nil
@@ -71,16 +69,18 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name, n.Key(), key, before[key], is)
 					}
 				}
-				for _, key := range changed {
+				for _, key := range slices.DeleteFunc(changed, func(key string) bool { return key == answers }) {
 					if moved++; key != n.Key() {
 						t.Errorf("%s of %s said that %s changed", h.Name, n.Key(), key)
 					}
 				}
 			}
 		}
-		_ = ranByHand(g, g.dataFolder().taker)
+		_ = g.settle(t.Context())
 		long := time.Now().AddDate(-1, 0, 0)
-		g.automation("leaves").installed().fileGone.Store(&long)
+		if left := g.automation("leaves"); left != nil {
+			left.installed().fileGone.Store(&long)
+		}
 	}
 	if moved < 12 {
 		t.Fatalf("the elements changed their things only %d times", moved)
@@ -88,8 +88,8 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 }
 
 func heldByEach(g *graph) map[string]string {
-	out := map[string]string{"what exists": strings.Join(slices.Sorted(maps.Keys(g.kept)), " ")}
-	for _, n := range allKept[statustree.Node](g) {
+	out := map[string]string{}
+	for _, n := range all[statustree.Node](g) {
 		var b strings.Builder
 		holding{of: n, into: &b, seen: map[unsafe.Pointer]bool{}}.write(reflect.ValueOf(n))
 		out[n.Key()] = b.String()

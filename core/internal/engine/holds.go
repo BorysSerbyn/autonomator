@@ -46,10 +46,13 @@ func (c *appsClaimed) apply(g *graph) (effect, error) {
 	if err := c.refused(g); err != nil {
 		return effect{}, err
 	}
+	apps, err := g.externalApps(c.apps())
+	if err != nil {
+		return effect{}, err
+	}
 	did := changed()
-	for _, name := range c.apps() {
-		e := keep(g, newExternalApp(name))
-		holds := slices.Contains(c.Hold, name)
+	for _, e := range apps {
+		holds := slices.Contains(c.Hold, e.name)
 		e.claims.Store(new(append(e.claimsNow(), appClaim{ID: c.ID, By: c.By, Holds: holds})))
 		if r := e.running.Load(); holds && e.closed.Load() == nil {
 			e.closed.Store(&closedApp{WasRunning: r != nil && *r})
@@ -126,5 +129,5 @@ func (g *graph) externalApps(names []string) (kept []*ExternalApp, err error) {
 }
 
 func (g *graph) closedApps() []*ExternalApp {
-	return slices.DeleteFunc(allKept[*ExternalApp](g), func(e *ExternalApp) bool { return e.closed.Load() == nil })
+	return slices.DeleteFunc(all[*ExternalApp](g), func(e *ExternalApp) bool { return e.closed.Load() == nil })
 }

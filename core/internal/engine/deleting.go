@@ -21,7 +21,7 @@ func (a *App) Delete(s Store, name string) (Deleted, error) {
 
 type deleteAct struct{ Store, Name string }
 
-func (a *App) deleteHere(x deleteAct) (Deleted, error) {
+func (a *App) deleteHere(ctx context.Context, x deleteAct) (Deleted, error) {
 	o, err := a.graph.deletable(storeNamed(x.Store), x.Name)
 	if err != nil {
 		return Deleted{}, err
@@ -30,14 +30,46 @@ func (a *App) deleteHere(x deleteAct) (Deleted, error) {
 	if err != nil {
 		return Deleted{}, fmt.Errorf("%s isn't deleted, as its secrets can't be: %w", x.Name, err)
 	}
-	c := &deleted{store: o.installed().store, name: x.Name}
-	if err := a.change(c); err != nil {
+	s, l := o.installed().store, a.Layout
+	done := Deleted{Path: s.file(l, x.Name), Text: s.deleted(a, o)}
+	c := &fileWritten{
+		unless: func(g *graph) error { _, err := g.deletable(s, x.Name); return err },
+		write:  func() error { return s.remove(l, x.Name) },
+	}
+	if err := a.graph.loop.apply(c); err != nil {
 		return Deleted{}, errors.Join(err, putBack())
 	}
-	if len(c.left) > 0 {
-		return c.done, fmt.Errorf("deleted %s, %s", c.done.Path, strings.Join(c.left, "; "))
+	var left []string
+	if err := a.graph.settle(ctx); err != nil {
+		left = append(left, err.Error())
 	}
-	return c.done, nil
+	if err := a.change(&forgotten{o}); err != nil {
+		left = append(left, fmt.Sprintf("but not all it kept: %v", err))
+	}
+	if err := a.graph.settle(ctx); err != nil && len(left) == 0 {
+		left = append(left, err.Error())
+	}
+	if len(left) > 0 {
+		return done, fmt.Errorf("deleted %s, %s", done.Path, strings.Join(left, "; "))
+	}
+	return done, nil
+}
+
+type forgotten struct{ of UserDefined }
+
+func (c *forgotten) apply(g *graph) (effect, error) {
+	var waited []string
+	if asker, asks := c.of.(keepsWaitingNotices); asks {
+		waited = asker.waitingNotices().ids()
+	}
+	held, err := holdNothing(c.of)
+	if !held {
+		return effect{}, err
+	}
+	g.mu.Lock()
+	delete(g.things, c.of.Key())
+	g.mu.Unlock()
+	return changed(c.of), errors.Join(err, g.notifyTool().notices().Drop(waited...))
 }
 
 func (g *graph) deletable(s Store, name string) (UserDefined, error) {
@@ -52,34 +84,6 @@ func (g *graph) deletable(s Store, name string) (UserDefined, error) {
 		}
 	}
 	return o, nil
-}
-
-type deleted struct {
-	store Store
-	name  string
-	done  Deleted
-	left  []string
-}
-
-func (c *deleted) apply(g *graph) (effect, error) {
-	a, s := g.app, c.store
-	o, err := g.deletable(s, c.name)
-	if err != nil {
-		return effect{}, err
-	}
-	c.done = Deleted{Path: s.file(a.Layout, c.name), Text: s.deleted(a, o)}
-	if err := s.remove(a.Layout, c.name); err != nil {
-		return effect{}, err
-	}
-	did, err := g.forget(s, c.name)
-	if err != nil {
-		c.left = append(c.left, fmt.Sprintf("but not all it kept: %v", err))
-	}
-	took, err := g.takeIn(takenIn{Names: []string{c.name}})
-	if err != nil {
-		c.left = append(c.left, err.Error())
-	}
-	return did.and(took), nil
 }
 
 var whyNotDeletable []func(g *graph, s Store, name string) error

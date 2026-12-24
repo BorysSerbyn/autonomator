@@ -126,6 +126,9 @@ func (r *automationRun) run(ctx context.Context) error {
 			return r.refused(err)
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
+		if err := r.g.unready(actionDependencies(r.def.Definition)); err != nil {
+			return r.refused(err)
+		}
 		c, err := claimFor(needsOf(r.g.lookup(actionDependencies(r.def.Definition))), r.n.name, !r.dryRun)
 		if err != nil {
 			return r.ended(ctx, called, err)
@@ -404,19 +407,10 @@ func (c *ranEnded) apply(g *graph) (effect, error) {
 	var err error
 	c.Entry, err = n.hook.file(c.Entry)
 	n.finished(c.Entry.ID)
-	did = did.and(n.filed(errors.Join(err, n.gapRan(c.Entry.Run))))
-	left, err := g.withoutItsFile(n)
-	return did.and(left), err
+	return did.and(n.filed(errors.Join(err, n.gapRan(c.Entry.Run)))), nil
 }
 
 func errForgotten(name string) error { return fmt.Errorf("%s was deleted while it ran", name) }
-
-func (g *graph) withoutItsFile(n *automation) (effect, error) {
-	if hasFile(n) {
-		return effect{}, nil
-	}
-	return g.takeIn(takenIn{Names: []string{n.name}})
-}
 
 type ranRun struct {
 	Name  string
@@ -434,8 +428,7 @@ func (c *ranRun) apply(g *graph) (effect, error) {
 	did := n.filed(err)
 	if c.with != nil {
 		n.started(c.Entry.ID, c.with)
-		held, err := g.withoutItsFile(n)
-		return did.and(held), err
+		return did.and(changed(n)), nil
 	}
 	return did, nil
 }

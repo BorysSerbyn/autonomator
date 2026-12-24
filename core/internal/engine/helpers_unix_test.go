@@ -33,12 +33,12 @@ func judgingOnChange(t *testing.T, a *App) {
 			}
 		}
 		return ran
-	}, func(context.Context) error { return nil }, (&daemon{live: g}).act)
+	}, func(context.Context) error { return nil }, (&daemon{live: g}).act, nil)
 }
 
 func signInsRead(a *App) {
 	g := loaded(a)
-	for _, n := range allKept[*SignIn](g) {
+	for _, n := range all[*SignIn](g) {
 		_ = sensedNow(a, n, n.read)
 	}
 }

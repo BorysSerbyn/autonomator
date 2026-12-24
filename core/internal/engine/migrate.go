@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -294,7 +295,7 @@ func (a *App) formerRecords() (map[string]installs.Record, error) {
 		return nil, err
 	}
 	if a.graph != nil {
-		for _, o := range allKept[UserDefined](a.graph) {
+		for _, o := range all[UserDefined](a.graph) {
 			if rec := o.installed().template.Load(); rec != nil {
 				f.Installs[o.Name()] = *rec
 			}
@@ -557,18 +558,29 @@ func editKey(text, key string, edit func(value string) string) string {
 }
 
 func (g *graph) reload() error {
-	err := g.loop.apply(g.app.Layout.readFor(takenIn{All: true}))
+	err := g.settle(context.Background())
 	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
+	err = errors.Join(err, g.settle(context.Background()))
+	g.letGoOfSaved()
 	return err
+}
+
+func (g *graph) letGoOfSaved() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	maps.DeleteFunc(g.things, func(key string, _ json.RawMessage) bool {
+		_, taken := g.node.exists.At(key).(savedThing)
+		return taken
+	})
 }
 
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	raw := g.things[key]
-	o, kept := g.kept[key].(UserDefined)
+	o, kept := g.node.exists.At(key).(UserDefined)
 	if kept {
 		var err error
 		if raw, err = json.Marshal(o.saved()); err != nil {

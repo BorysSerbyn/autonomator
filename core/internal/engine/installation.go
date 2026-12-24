@@ -45,11 +45,12 @@ type Store interface {
 	placed(l Layout, x Installation, staged string) (Installation, error)
 	onDisk(l Layout, name string) (string, error)
 	file(l Layout, name string) string
+	startsPaused() bool
 	parse(name, from string, raw []byte) (Installation, error)
 	stage(l Layout, x Installation) (string, error)
 	write(l Layout, x Installation, staged string) error
 	remove(l Layout, name string) error
-	node(g *graph, name string) UserDefined
+	node(name string) UserDefined
 	define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error)
 	deleted(a *App, o UserDefined) said.Text
 	installed(a *App, id string, x Installation) said.Text
@@ -91,6 +92,8 @@ func (p place) onDisk(l Layout, name string) (string, error) {
 func (p place) file(l Layout, name string) string {
 	return filepath.Join(p.dir(l), name, p.DescriptionFiles()[0])
 }
+
+func (place) startsPaused() bool { return false }
 
 func (place) inUse(string, []DependentFacts) error { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {

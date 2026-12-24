@@ -6,11 +6,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func TestAWriteIsSeenAtOnceAndRefusedIfTheFileChangedSinceItWasRead(t *testing.T) {
@@ -33,13 +31,16 @@ func TestAWriteIsSeenAtOnceAndRefusedIfTheFileChangedSinceItWasRead(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	was := asRead(a.graph.at(Streams, "keys"))
 	writeFile(t, Streams.file(a.Layout, "keys"), "executable: ./watch\nmode: poll\n")
 	staged, err := Streams.stage(a.Layout, x)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.change(&defined{x: x, staged: staged, was: was}); err == nil || !strings.Contains(err.Error(), "changed on disk") {
+	over := &fileWritten{
+		unless: func(g *graph) error { return g.asItWas(Streams, "keys", true) },
+		write:  func() error { return Streams.write(a.Layout, x, staged) },
+	}
+	if err := a.writesFile(t.Context(), over); err == nil || !strings.Contains(err.Error(), "changed on disk") {
 		t.Fatalf("a write over a file that changed since it was read: %v", err)
 	}
 	if raw, _ := os.ReadFile(Streams.file(a.Layout, "keys")); !strings.Contains(string(raw), "poll") {
@@ -62,20 +63,16 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Dir(Streams.file(a.Layout, "keys"))
-	var evs []occurrence.Observed
-	for _, path := range []string{filepath.Join(dir, "other"), filepath.Join(dir, "watch"), Streams.file(a.Layout, "keys")} {
-		evs = append(evs, occurrence.Observed{Type: "files.changed", Data: map[string]any{"paths": []any{path}}})
-	}
-	noticed := func(evs ...occurrence.Observed) effect {
-		t.Helper()
-		took := ok(takeFilesIn(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of("take in", occurrence.OnEvent, evs...)}))(t)
-		return ok(took.apply(a.graph))(t)
-	}
-	if did := noticed(evs...); did.shown || len(did.keys()) != 0 {
-		t.Fatalf("the app's own write came back as a change: %+v", did)
+	var changed []string
+	a.graph.loop.onEachChange(func(keys []string, _ bool) func(context.Context) error {
+		changed = append(changed, keys...)
+		return nil
+	}, nil, nil, nil)
+	if err := a.graph.settle(t.Context()); err != nil || len(changed) != 0 {
+		t.Fatalf("the app's own write came back as a change: %q %v", changed, err)
 	}
 	writeExe(t, dir, "other", "false\n")
-	if did := noticed(evs[0]); len(did.keys()) == 0 {
+	if err := a.graph.settle(t.Context()); err != nil || !slices.Contains(changed, "stream:keys") {
 		t.Fatal("a person's change to the copied executable went unnoticed")
 	}
 }

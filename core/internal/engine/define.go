@@ -2,10 +2,8 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,71 +83,65 @@ func stagedFor(dir, name, path string) bool {
 	return err == nil && filepath.IsLocal(rel) && strings.HasPrefix(filepath.Base(path), "."+name+"-")
 }
 
-func (a *App) written(x Installation, staged string, replace, off bool) error {
-	return a.writtenWith(x, staged, replace, off, nil)
-}
-
-func (a *App) writtenWith(x Installation, staged string, replace, off bool, chosen map[string]string) error {
-	placed, err := x.Store().placed(a.Layout, x, staged)
+func (a *App) written(ctx context.Context, x Installation, staged string, replace bool) error {
+	s, l, name := x.Store(), a.Layout, x.Name()
+	if err := a.graph.takeInNow(ctx, name); err != nil {
+		return err
+	}
+	placed, err := s.placed(l, x, staged)
 	if err != nil {
 		return err
 	}
-	c := &defined{x: placed, staged: staged, off: off, chosen: chosen, read: a.Layout.readFor(takenIn{Names: []string{x.Name()}}).read}
-	if replace {
-		o := a.graph.at(x.Store(), x.Name())
-		if o == nil {
-			return said.Errorf("no %s %q to update; add it instead", said.NounOf(x.Store().Name()), x.Name())
+	o := a.graph.at(s, name)
+	if replace && o == nil {
+		return said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
+	}
+	if n, ok := a.graph.keptIn(s, name).(pausable); ok && !replace && s.startsPaused() {
+		if err := a.change(&pausedBefore{n}); err != nil {
+			return err
 		}
-		c.was = asRead(o)
 	}
-	return a.change(c)
-}
-
-type defined struct {
-	x      Installation
-	staged string
-	was    any
-	off    bool
-	chosen map[string]string
-	read   filesRead
-}
-
-func (c *defined) apply(g *graph) (effect, error) {
-	l, s, name := g.app.Layout, c.x.Store(), c.x.Name()
-	did, err := g.takeIn(takenIn{Names: []string{name}, read: c.read})
-	if err == nil {
-		err = c.unchanged(g)
-	}
+	err = a.writesFile(ctx, &fileWritten{
+		unless: func(g *graph) error { return g.asItWas(s, name, replace) },
+		write:  func() error { return s.write(l, placed, staged) },
+	})
 	if err != nil {
-		return did, err
+		return err
 	}
-	err = s.write(l, c.x, c.staged)
-	is := takenIn{Names: []string{name}}
-	if there, unread := s.onDisk(l, name); err == nil && unread == nil {
-		is.read = filesRead{name: {s: {onDisk: there, x: c.x}}}
-	}
-	took, terr := g.takeIn(is)
-	o := g.at(s, name)
-	if n, ok := o.(pausable); ok && c.off && err == nil {
-		n.pausing().Store(&pause{})
-		took = took.and(changed(n))
-	}
-	if n, ok := o.(configurable); ok && err == nil {
-		took = took.and(n.choose(func(chosen map[string]string) { maps.Copy(chosen, c.chosen) }))
-	}
-	return did.and(took), errors.Join(err, terr)
+	return a.graph.takenIn(s, name)
 }
 
-func (c *defined) unchanged(g *graph) error {
-	name := c.x.Name()
-	if c.was == nil {
-		if why := g.nameTaken(name); !why.IsZero() {
-			return &said.Error{Text: why}
-		}
-		return nil
+type pausedBefore struct{ n pausable }
+
+func (c *pausedBefore) apply(*graph) (effect, error) {
+	c.n.pausing().Store(&pause{})
+	return changed(c.n), nil
+}
+
+func (g *graph) asItWas(s Store, name string, replacing bool) error {
+	if why := g.nameTaken(name); !replacing && !why.IsZero() {
+		return &said.Error{Text: why}
 	}
-	if o := g.at(c.x.Store(), name); o == nil || !same(asRead(o), c.was) {
-		return said.Errorf("%s changed on disk while it was being replaced: try again", c.x.Store().file(g.app.Layout, name))
+	path := s.file(g.app.Layout, name)
+	for _, other := range stores {
+		there, err := other.onDisk(g.app.Layout, name)
+		if err != nil {
+			return err
+		}
+		if there != g.dataFolder().onDisk().things[other.Name()][name] {
+			return said.Errorf("%s changed on disk while it was being written: try again", path)
+		}
+	}
+	return nil
+}
+
+func (g *graph) takenIn(s Store, name string) error {
+	o := g.at(s, name)
+	if o == nil {
+		return fmt.Errorf("%s is written, but it couldn't be taken in", s.file(g.app.Layout, name))
+	}
+	if o.defined() == nil {
+		return fmt.Errorf("%s is written, but %w", s.file(g.app.Layout, name), o.installed().notLoading(false).Err())
 	}
 	return nil
 }

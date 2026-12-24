@@ -21,6 +21,8 @@ var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations
 
 func (s *hookStore) key(name string) string { return automationKey + name }
 
+func (s *hookStore) startsPaused() bool { return true }
+
 func (s *hookStore) section() string { return automations.Scheduled }
 
 func (s *hookStore) secretPrefix() string { return "program" }
@@ -113,9 +115,7 @@ func (s *hookStore) remove(l Layout, name string) error {
 	return automations.Delete(l.Automations(), name)
 }
 
-func (s *hookStore) node(g *graph, name string) UserDefined {
-	return g.newAutomation(name)
-}
+func (s *hookStore) node(name string) UserDefined { return newAutomation(name) }
 
 func (s *hookStore) deleted(a *App, o UserDefined) said.Text {
 	name, path := o.Name(), s.file(a.Layout, o.Name())

@@ -212,7 +212,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := statustree.Unmet([]statustree.Node{keep(a.graph, newExternalApp("nowhere"))}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := statustree.Unmet([]statustree.Node{needed(a, newExternalApp("nowhere"))}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -228,7 +228,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := blocking(keep(a.graph, newExternalApp("imcp"))); p != nil {
+	if p := blocking(needed(a, newExternalApp("imcp"))); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if err := a.installShipped(context.Background(), "imcp"); err != nil {

@@ -11,26 +11,30 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-type remotesSection struct{}
+func (n *remoteNode) hasRead() bool { return n.present() }
 
-func (remotesSection) take(g *graph, c *configRead) (did []statustree.Node) {
-	for name := range c.remotes {
-		keep(g, newRemoteNode(name))
+func (n *remoteNode) untaken() (string, *Hook) {
+	if c := n.g.config(); c.hasRead() && !same(n.definition.Load(), c.read().remotes[n.name]) {
+		return c.version(), n.taker
 	}
-	for _, n := range allKept[*remoteNode](g) {
-		if was, is := n.definition.Load(), c.remotes[n.name]; !same(was, is) {
-			n.definition.Store(is)
-			n.change(func(st *remoteState) { *st = *n.unheard() })
-			did = append(did, n)
-		}
+	return "", nil
+}
+
+func (n *remoteNode) takeDefinition(_ context.Context, a *App, _ dispatch.Due) (ownChange[*remoteNode], error) {
+	if _, by := n.untaken(); by == nil {
+		return nil, nil
 	}
-	return did
+	is := a.graph.config().read().remotes[n.name]
+	return func(n *remoteNode) (bool, error) {
+		n.definition.Store(is)
+		n.change(func(st *remoteState) { *st = *n.unheard() })
+		return true, nil
+	}, nil
 }
 
 func (n *remoteNode) following() string { return "follow " + n.name }

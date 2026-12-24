@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
@@ -110,36 +111,43 @@ func (q *settingAsked) answer(_ context.Context, g *graph) (any, error) {
 type settingChanged struct {
 	Key, Value string
 	Reset      bool
-	Done       settings.State
 }
 
 func (a *App) ChangeSetting(key, value string, reset bool) (settings.State, error) {
-	c, err := asApplied(a, &settingChanged{Key: key, Value: value, Reset: reset})
-	return c.Done, err
+	return requested[settings.State](context.Background(), a, &settingChanged{Key: key, Value: value, Reset: reset}, io.Discard)
 }
 
 func (a *App) SetSetting(key, value string) (settings.State, error) {
 	return a.ChangeSetting(key, value, false)
 }
 
-func (c *settingChanged) apply(g *graph) (effect, error) {
-	if name, field, own := automations.KeyOf(c.Key); own {
-		return c.ofAnAutomation(g, name, field)
+func (c *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	a := d.live.app
+	if _, _, own := automations.KeyOf(c.Key); own {
+		s := &settingOfAnAutomation{settingChanged: c}
+		err := a.graph.loop.applyThenRun(ctx, s)
+		return s.done, err
 	}
-	did, err := g.configWritten(func() error {
-		st := settings.Store{Path: g.app.Layout.Config()}
+	err := a.writesFile(ctx, &fileWritten{write: func() error {
+		st := settings.Store{Path: a.Layout.Config()}
 		if c.Reset {
 			return st.Reset(c.Key)
 		}
 		return st.Set(c.Key, c.Value)
-	})
-	if err == nil {
-		c.Done, err = g.app.Settings().Get(c.Key)
+	}})
+	if err != nil {
+		return settings.State{}, err
 	}
-	return did, err
+	return a.Settings().Get(c.Key)
 }
 
-func (c *settingChanged) ofAnAutomation(g *graph, name, field string) (effect, error) {
+type settingOfAnAutomation struct {
+	*settingChanged
+	done settings.State
+}
+
+func (c *settingOfAnAutomation) apply(g *graph) (effect, error) {
+	name, field, _ := automations.KeyOf(c.Key)
 	n, err := g.configurable(name)
 	if err != nil {
 		return effect{}, err
@@ -160,10 +168,10 @@ func (c *settingChanged) ofAnAutomation(g *graph, name, field string) (effect, e
 	}
 	did := n.choose(change)
 	if undeclared != nil {
-		c.Done = settings.State{Setting: settings.Setting{Key: key}, IsDefault: true}
+		c.done = settings.State{Setting: settings.Setting{Key: key}, IsDefault: true}
 		return did, nil
 	}
 	now, _ := n.values()
-	c.Done, err = now.Get(key)
+	c.done, err = now.Get(key)
 	return did, err
 }

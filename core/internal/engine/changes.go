@@ -23,6 +23,8 @@ type effect struct {
 	nodes []statustree.Node
 	taken []statustree.Node
 	shown bool
+
+	answered bool
 }
 
 func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, shown: true} }
@@ -30,8 +32,10 @@ func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, show
 func bookkeeping(nodes ...statustree.Node) effect { return effect{nodes: nodes} }
 
 func (e effect) and(o effect) effect {
-	return effect{nodes: append(e.nodes, o.nodes...), taken: append(e.taken, o.taken...), shown: e.shown || o.shown}
+	return effect{nodes: append(e.nodes, o.nodes...), taken: append(e.taken, o.taken...), shown: e.shown || o.shown, answered: e.answered || o.answered}
 }
+
+const answers = "what should exist"
 
 func fileOf(n statustree.Node) string { return "the file of " + n.Key() }
 
@@ -42,6 +46,9 @@ func (e effect) keys() []string {
 	}
 	for _, n := range e.taken {
 		keys = append(keys, fileOf(n))
+	}
+	if e.answered {
+		keys = append(keys, answers)
 	}
 	return keys
 }

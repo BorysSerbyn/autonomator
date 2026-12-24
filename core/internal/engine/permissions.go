@@ -94,11 +94,8 @@ func (g *graph) permission(name string) *Permission {
 	return p
 }
 
-func (g *graph) holdPermissions() {
-	g.hold(&permissionSystem{})
-	for _, name := range permissions.Names() {
-		g.hold(&Permission{id: name})
-	}
+func (*permissionSystem) Implies() []statustree.Node {
+	return permissionsNeeded(permissions.Names()).nodes()
 }
 
 type permissionSystem struct {
@@ -153,7 +150,7 @@ func (p *Permission) takeAnswer(_ context.Context, a *App, _ dispatch.Due) (ownC
 func (g *graph) answersToTake() []*Hook {
 	var takers []*Hook
 	is := g.permissionSystem().found.Load()
-	for _, p := range allKept[*Permission](g) {
+	for _, p := range all[*Permission](g) {
 		if is != nil && p.learns(is) {
 			takers = append(takers, p.taker)
 		}

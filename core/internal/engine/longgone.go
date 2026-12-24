@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -23,26 +24,29 @@ func deleteSecretsOnceGone(o UserDefined) func(a *App) task {
 	}
 }
 
-func forgetOnceGone(o UserDefined) changingMany {
-	return func(_ context.Context, a *App, _ dispatch.Due) (Mutation, error) {
+func forgetOnceGone(o UserDefined) changing[UserDefined] {
+	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[UserDefined], error) {
 		if !a.longGone(o) || slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
 			_, stored, err := secrets.Lookup(a.Plugins.Secrets, key)
 			return stored || err != nil
 		}) {
 			return nil, nil
 		}
-		return &goneForgotten{o}, nil
+		return holdNothing, nil
 	}
 }
 
-type goneForgotten struct{ of UserDefined }
-
-func (c *goneForgotten) apply(g *graph) (effect, error) {
-	in := c.of.installed()
-	if !in.fileMissing() {
-		return effect{}, nil
+func holdNothing(o UserDefined) (bool, error) {
+	if hasFile(o) {
+		return false, nil
 	}
-	did, err := g.forget(in.store, in.name)
-	took, unread := g.takeIn(takenIn{Names: []string{in.name}})
-	return did.and(took), errors.Join(err, unread)
+	return true, errors.Join(o.restore(atomicfile.States{}, o.Key()), o.dropLogs())
+}
+
+func forgetToldOfGone(_ context.Context, a *App, _ dispatch.Due) (ownChange[*notifyTool], error) {
+	gone := slices.DeleteFunc(a.graph.notifyTool().toldRed(), func(key string) bool { return a.graph.has(key) || a.graph.isARemotes(key) })
+	if len(gone) == 0 {
+		return nil, nil
+	}
+	return func(n *notifyTool) (bool, error) { return true, n.notRedAnymore(gone...) }, nil
 }

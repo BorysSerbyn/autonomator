@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -24,8 +25,18 @@ func appRecordsInState(a *App, _ secrets.Store) error {
 		if err != nil {
 			continue
 		}
-		n := keep(g, newExternalApp(e.Name()))
-		n.closed.CompareAndSwap(nil, &closedApp{WasRunning: string(raw) == "was running"})
+		closed, _ := json.Marshal(closedApp{WasRunning: string(raw) == "was running"})
+		if err := g.edit(Apps.key(e.Name()), func(saved json.RawMessage) (json.RawMessage, error) {
+			fields := map[string]json.RawMessage{"closed": closed}
+			if len(saved) > 0 {
+				if err := json.Unmarshal(saved, &fields); err != nil {
+					return nil, err
+				}
+			}
+			return json.Marshal(fields)
+		}); err != nil {
+			return leftAsIs(err)
+		}
 	}
 	if err := g.save(); err != nil {
 		return err

@@ -384,7 +384,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	w := addStream(t, a, "cal", "executable: ./watch\nmode: live\nneeds: [cal-app]\n", "true\n")
 	addApp(t, a, "cal-app", "true\n", "true\n", true)
 	a.LoadInstallations()
-	s, app := keep(a.graph, newStream("cal")), a.graph.externalApp("cal-app")
+	s, app := a.graph.at(Streams, "cal").(*Stream), a.graph.externalApp("cal-app")
 	if err := s.log().Failed("the calendar went away", time.Now()); err != nil {
 		t.Fatal(err)
 	}
