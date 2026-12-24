@@ -132,7 +132,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 
 ## Sign-ins and secrets
 - **Kept in the OS's store**: the Keychain, the Secret Service or the Credential Manager. A server's are in `secrets.json`, which only I can read (`0600`)
-- **A store per config file**: the config file at its usual path keeps its secrets under the app's name, and any other under that name and its own path, so a second daemon never reads or deletes mine. Which one it is goes by the path as written: a link to the usual file is another file
+- **A store per config file**: the config file at its usual path keeps its secrets under the app's name, and any other under that name and its own path, so a second daemon never reads or deletes mine. Which one it is goes by the path as written: a link to the usual file is another file. The daemon judges it, and a command follows the daemon
 - **Never in config, in a command's arguments or in logs**. They're typed in the terminal, or on a page on my own machine
 - **OAuth** uses PKCE, and two processes never refresh the same sign-in at once
 - **A secret that can't be read is never taken for one that isn't there**: a locked keyring is said to be locked
