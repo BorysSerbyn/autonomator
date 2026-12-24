@@ -225,6 +225,13 @@ func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, curso
 		readIt()
 		read(Read{Failed: said.TextOf(err)})
 	}
+	heard := func(ev occurrence.Observed) {
+		if undeclared.keep(ev) {
+			readIt()
+			ev.Stream = stream.Name
+			unread.Events = []occurrence.Observed{ev}
+		}
+	}
 	lw := &lineWriter{fn: func(raw []byte) {
 		ev, c, err := ParseLine(raw, time.Now())
 		switch {
@@ -233,12 +240,10 @@ func (r *Runner) readLive(ctx context.Context, stream Stream, lines Lines, curso
 		case c != nil:
 			unread.Cursor = c
 			readIt()
-		case ev != nil && undeclared.keep(*ev):
-			readIt()
-			ev.Stream = stream.Name
-			unread.Events = []occurrence.Observed{*ev}
+		case ev != nil:
+			heard(*ev)
 		}
-	}, skipped: skipped, caughtUp: readIt, max: stream.lineCap()}
+	}, handed: heard, skipped: skipped, caughtUp: readIt, max: stream.lineCap()}
 	err := lines(ctx, cursor, lw)
 	lw.flush()
 	if ctx.Err() != nil {

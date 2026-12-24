@@ -4,7 +4,6 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,12 +33,7 @@ func judgingOnChange(t *testing.T, a *App) {
 			t.Error(err)
 			return ran
 		}
-		var data map[string]any
-		if raw, err := json.Marshal(statusChange{Is: s}); err != nil || json.Unmarshal(raw, &data) != nil {
-			t.Errorf("the status isn't an event's data: %v", err)
-			return ran
-		}
-		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
+		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: statusChange{is: s}.data()}
 		for _, h := range g.ownHooks() {
 			if *h.flow == reporting {
 				_ = g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, heard)})

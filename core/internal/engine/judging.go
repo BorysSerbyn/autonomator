@@ -193,7 +193,7 @@ func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error 
 			return nil
 		}
 		defer func() { was = is }()
-		return events.Emit("status", statusChange{Was: was, Is: is})
+		return events.Hand("status", statusChange{was: was, is: is}.data())
 	})
 }
 
