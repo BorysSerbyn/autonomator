@@ -63,7 +63,7 @@ func Example(name string) json.RawMessage {
 func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	s.mu.Lock()
 	s.dials++
-	unreachable, hello, status, plain, notes := s.Unreachable, s.Hello, s.Status, s.Plain, s.Notes
+	unreachable, plain := s.Unreachable, s.Plain
 	s.mu.Unlock()
 	if unreachable != nil {
 		return nil, unreachable
@@ -83,7 +83,7 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 			delete(s.conns, conn)
 			s.mu.Unlock()
 		}()
-		if !s.greet(conn, toRelay, hello, status, notes) {
+		if !s.greet(conn, toRelay) {
 			return
 		}
 		for {
@@ -112,15 +112,15 @@ func (s *Serve) Dial() (io.ReadWriteCloser, error) {
 	return pipes{Reader: fromServe, WriteCloser: fromRelay, closers: []io.Closer{fromServe, toServe}}, nil
 }
 
-func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer, hello serve.Hello, status wire.RunStatus, notes []wire.Notification) bool {
+func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.conns == nil {
 		s.conns = map[*serve.Conn]io.Closer{}
 	}
 	s.conns[conn] = toRelay
-	for _, m := range []wire.Message{{Type: "hello", Hello: &hello}, {Type: "replay", Replay: notes},
-		{Type: "rows", Rows: s.Rows}, {Type: "status", Status: &status}} {
+	for _, m := range []wire.Message{{Type: "hello", Hello: &s.Hello}, {Type: "replay", Replay: s.Notes},
+		{Type: "rows", Rows: s.Rows}, {Type: "status", Status: &s.Status}} {
 		if conn.Send(m) != nil {
 			return false
 		}
@@ -131,6 +131,10 @@ func (s *Serve) greet(conn *serve.Conn, toRelay io.Closer, hello serve.Hello, st
 func (s *Serve) Send(m wire.Message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.send(m)
+}
+
+func (s *Serve) send(m wire.Message) {
 	for c := range s.conns {
 		_ = c.Send(m)
 	}
@@ -138,10 +142,10 @@ func (s *Serve) Send(m wire.Message) {
 
 func (s *Serve) Notify(list ...wire.Notification) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.Notes = append(s.Notes, list...)
-	s.mu.Unlock()
 	for _, n := range list {
-		s.Send(wire.Message{Type: "notification", Notification: &n})
+		s.send(wire.Message{Type: "notification", Notification: &n})
 	}
 }
 
