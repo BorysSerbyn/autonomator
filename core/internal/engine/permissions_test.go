@@ -160,7 +160,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	addOnEvents(t, a, "on-key", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	addOnEvents(t, a, "say-hi", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: keys}\n", "true\n")
 	e := pipelineOf(t, a)
-	gatherPermissions(t, a)
+	permissionsRead(a)
 	running := func() bool {
 		t.Helper()
 		runs := streamRuns(a, daemonPass(t, a).listening)
@@ -180,7 +180,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
-	gatherPermissions(t, a)
+	permissionsRead(a)
 	if !running() {
 		t.Fatal("not started once granted")
 	}
@@ -202,14 +202,14 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	}
 
 	fake.set("input-monitoring", permissions.Missing)
-	gatherPermissions(t, a)
+	permissionsRead(a)
 	s, reasons = reasonTexts(t, a)
 	if !slices.Equal(reasons, []string{"on-key failed", failing, "the Input Monitoring permission isn't allowed for Autonomator"}) || s.Head().Status.Health != runstatus.HealthError {
 		t.Fatalf("taken away: %s %q", s.Head().Status.Health, reasons)
 	}
 
 	fake.set("input-monitoring", permissions.Granted)
-	gatherPermissions(t, a)
+	permissionsRead(a)
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"on-key failed", failing}) {
 		t.Fatalf("given back: %q", reasons)
 	}
@@ -248,9 +248,9 @@ func sayAll(ts []said.Text) []string {
 	return out
 }
 
-func gatherPermissions(t *testing.T, a *App) {
-	t.Helper()
-	_ = sensedNow(a, checkPermissions)
+func permissionsRead(a *App) {
+	_ = ranByHand(a.graph, a.graph.permissionSystem().checker)
+	_ = a.graph.takeAll(context.Background())
 }
 
 func TestTheAppsNotificationsNeedTheirPermissionWhileTheyreOn(t *testing.T) {
@@ -260,7 +260,7 @@ func TestTheAppsNotificationsNeedTheirPermissionWhileTheyreOn(t *testing.T) {
 		writePrompt(t, a, "agenda", "tools: [notify_me]\nschedule: \"0 9 * * *\"\n")
 		setEnabled(t, a, "agenda", false)
 		a = a.reloaded(t)
-		_ = sensedNow(a, checkPermissions)
+		permissionsRead(a)
 		r := problemSaying(judgedStatus(t, a, time.Now()).Reaching(), "Notifications permission")
 		if needed != (r != nil && r.Setup) {
 			t.Fatalf("with %q: %+v", config, r)

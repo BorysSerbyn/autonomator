@@ -223,16 +223,3 @@ func (c *dismissedGaps) apply(g *graph) (effect, error) {
 	}
 	return changed(), n.gaps.Dismiss(c.Occurrences, c.At)
 }
-
-type gapsDropped struct {
-	Name string
-	IDs  []string
-}
-
-func (c *gapsDropped) apply(g *graph) (effect, error) {
-	n, err := g.automationNamed(c.Name)
-	if err != nil {
-		return effect{}, err
-	}
-	return changed(), n.gaps.Drop(c.IDs...)
-}

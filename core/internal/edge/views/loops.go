@@ -3,6 +3,8 @@ package views
 import (
 	"cmp"
 	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -21,8 +23,9 @@ var elementKinds = map[runstatus.ElementKind]runstatus.GraphKind{
 
 var (
 	youKind   = runstatus.GraphKind{Title: "You, told by the status", Icon: edge.IconPerson}
-	arrowKind = runstatus.GraphKind{Title: "wakes or tells what it points at, or crosses the outside's line", Icon: edge.IconArrow}
-	loopsKey  = []runstatus.GraphKind{elementKinds[runstatus.Sensor], elementKinds[runstatus.Controller], elementKinds[runstatus.Actuator], youKind, arrowKind}
+	arrowKind = runstatus.GraphKind{Title: "wakes what it points at, or crosses the outside's line", Icon: edge.IconArrow}
+	madeKind  = runstatus.GraphKind{Title: "makes every other thing, so no arrow says it", Icon: edge.IconHome}
+	loopsKey  = []runstatus.GraphKind{elementKinds[runstatus.Sensor], elementKinds[runstatus.Controller], elementKinds[runstatus.Actuator], youKind, arrowKind, madeKind}
 
 	noActuatorNoVerdict = "no actuator, no verdict"
 )
@@ -33,6 +36,9 @@ func drawLoops(s *runstatus.Status, h Hiding) {
 	}
 	groups, hiding := groupsBelowHead(s.Nodes), h.of(runstatus.DetailLoops)
 	hidden := hiding.hidden(s.Nodes, groups)
+	if s.Nodes[0].Key == headKey {
+		groups[headKey], hidden[headKey] = internalGroup, hiding[internalGroup]
+	}
 	tended, inOne := map[string]legendGroup{}, inALoop(s.Nodes)
 	for key, g := range groups {
 		if inOne[key] {
@@ -64,33 +70,38 @@ func inALoop(nodes []runstatus.Node) map[string]bool {
 	for _, n := range nodes {
 		for _, e := range n.TendedBy {
 			in[n.Key] = true
-			in[e.WokenBy.Thing] = true
-			for _, other := range e.Writes {
-				in[other] = true
+			for _, by := range wokenBy(e.WokenBy) {
+				in[by] = true
 			}
 		}
 	}
 	return in
 }
 
-func sensed(nodes []runstatus.Node) map[string]bool {
-	by := map[string]bool{}
+func wokenBy(w runstatus.Waker) []string {
+	if w.Thing == "" {
+		return w.Answers
+	}
+	return append([]string{w.Thing}, w.Answers...)
+}
+
+func sensedInVain(nodes []runstatus.Node) map[string]bool {
+	senses, heeded := map[string]bool{}, map[string]bool{}
 	for _, n := range nodes {
 		for _, e := range n.TendedBy {
-			if e.Kind != runstatus.Sensor {
-				continue
-			}
-			by[n.Key] = by[n.Key] || len(e.Writes) == 0
-			for _, other := range e.Writes {
-				by[other] = true
+			senses[n.Key] = senses[n.Key] || e.Kind == runstatus.Sensor
+			heeded[n.Key] = heeded[n.Key] || e.Kind == runstatus.Actuator
+			for _, by := range wokenBy(e.WokenBy) {
+				heeded[by] = heeded[by] || by != n.Key
 			}
 		}
 	}
-	return by
+	maps.DeleteFunc(senses, func(key string, isSensed bool) bool { return !isSensed || heeded[key] })
+	return senses
 }
 
 func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*looplayout.Loop {
-	inOne, isSensed := inALoop(shown), sensed(all)
+	inOne, inVain := inALoop(shown), sensedInVain(all)
 	var loops []*looplayout.Loop
 	alike, tended, of := map[string][]runstatus.Node{}, []string{}, map[string]*looplayout.Loop{}
 	for _, n := range inDrawnOrder(shown, groups) {
@@ -119,11 +130,6 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 			}
 			into := map[runstatus.ElementKind]*[]*looplayout.Element{runstatus.Sensor: &l.Sensors, runstatus.Controller: &l.Controllers, runstatus.Actuator: &l.Actuators}[e.Kind]
 			*into = append(*into, element(e, wakers, things[0].Key, l, of))
-			for _, key := range e.Writes {
-				if to := of[key]; to != nil && to != l && !slices.Contains(l.Tells, to) {
-					l.Tells = append(l.Tells, to)
-				}
-			}
 		}
 		for _, es := range [][]*looplayout.Element{l.Sensors, l.Controllers, l.Actuators} {
 			slices.SortStableFunc(es, func(a, b *looplayout.Element) int { return cmp.Compare(len(b.WokenFrom), len(a.WokenFrom)) })
@@ -131,7 +137,7 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 		switch {
 		case things[0].JudgesItself:
 			l.You = &runstatus.Drawn{Key: "you, of " + things[0].Key, GraphKind: youKind, Label: youKind.Title, Summary: "What's wrong is in the status, for you to fix"}
-		case isSensed[things[0].Key] && len(l.Actuators) == 0:
+		case inVain[things[0].Key]:
 			l.WhyOpen = noActuatorNoVerdict
 		}
 	}
@@ -140,17 +146,14 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 
 func element(e runstatus.Element, wakers []runstatus.Waker, on string, in *looplayout.Loop, of map[string]*looplayout.Loop) *looplayout.Element {
 	kind, by, byItself := elementKinds[e.Kind], wakers[0], e.WokenBy.Thing == on
-	alike := len(slices.Compact(slices.Clone(wakers))) == 1
+	alike := !slices.ContainsFunc(wakers, func(w runstatus.Waker) bool { return !reflect.DeepEqual(w, by) })
 	drawn := &looplayout.Element{Drawn: runstatus.Drawn{Key: e.Name, GraphKind: kind, Label: kind.Title + " · " + e.Short}, Does: e.Short, ByItself: byItself}
 	how := "Woken when "
 	switch {
 	case byItself:
 		drawn.When = "it changes"
-	case by.File != "":
-		drawn.When, drawn.Icon = "its file is taken in", edge.IconArrow
-		if by.File != on {
-			drawn.When = "the file of " + thingText(by.File, alike) + " is taken in"
-		}
+	case by.Answers != nil:
+		drawn.When, drawn.Icon = "what follows from another thing changes", edge.IconArrow
 	case by.Schedule != "":
 		drawn.When, drawn.Icon, how = words.Uncapitalize(schedule.Text(by.Schedule)), edge.IconClock, "Woken "
 	case by.Stream != "":
@@ -163,8 +166,10 @@ func element(e runstatus.Element, wakers []runstatus.Waker, on string, in *loopl
 	}
 	drawn.Drawn.Summary = how + drawn.When
 	for _, w := range wakers {
-		if from := of[w.Thing]; !byItself && from != nil && from != in && !slices.Contains(drawn.WokenFrom, from) {
-			drawn.WokenFrom = append(drawn.WokenFrom, from)
+		for _, key := range wokenBy(w) {
+			if from := of[key]; !byItself && from != nil && from != in && !slices.Contains(drawn.WokenFrom, from) {
+				drawn.WokenFrom = append(drawn.WokenFrom, from)
+			}
 		}
 	}
 	return drawn
@@ -201,8 +206,6 @@ func howTended(n runstatus.Node, g legendGroup) string {
 			by = "itself"
 		case e.WokenBy.Thing != "":
 			by = "another"
-		case e.WokenBy.File == n.Key:
-			by = "its file"
 		}
 		how = append(how, string(e.Kind), e.Short, by)
 	}

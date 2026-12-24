@@ -33,14 +33,24 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("loopwrites: nothing but the loop writes a node, and an action only through its submit")
+	fmt.Println("loopwrites: nothing but the loop writes a node, an action only through its submit, an element only its own thing, and only the app what exists")
 }
 
 const advice = `Only the loop writes (coding-standards, rule 7): an action builds a Mutation and submits it, and the
 loop applies it. Write the change as a Mutation's apply, or as a changing func, and submit it. A writer
 that can't move yet is named in the interim writers file, with the phase that moves it; take its line
 out when it does. An action changes memory only through the submit it's handed, which holds it to its
-kind's Flow: return or submit the Mutation instead of calling change, or the loop, around it.`
+kind's Flow: return or submit the Mutation instead of calling change, or the loop, around it. An element's
+change writes only the thing it's handed: when something else should change too, that thing is woken by
+this one and changes itself. What exists follows from what each thing holds (Implies), and the app's element
+makes it: change what the thing holds.`
+
+type loaded struct {
+	all    []*packages.Package
+	engine *packages.Package
+}
+
+var machinery = []string{"graph", "App", "loop"}
 
 var systems = []string{"linux", "darwin", "windows"}
 
@@ -61,7 +71,11 @@ func check(dir, pattern, writersPath string) ([]string, error) {
 			found = append(found, line)
 		}
 	}
-	for _, p := range pkgs {
+	for _, l := range pkgs {
+		p := l.engine
+		for _, w := range slices.Concat(ownChangeWrites(l.all, p, interim), makesWhatExists(p)) {
+			add(w)
+		}
 		c := callsAndWrites(p)
 		for _, w := range c.outsideTheLoop(interim) {
 			add(w.String())
@@ -98,6 +112,28 @@ func readWriters(path string) ([]string, error) {
 	return names, nil
 }
 
+const makesMatch, appsElement = "MakeMatch", "makeWhatShouldExist"
+
+func makesWhatExists(p *packages.Package) (found []string) {
+	for _, f := range p.Syntax {
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Name.Name == appsElement {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok && id.Name == makesMatch {
+					if m, ok := p.TypesInfo.Uses[id].(*types.Func); ok && strings.HasSuffix(m.Pkg().Path(), "/existing") {
+						found = append(found, fmt.Sprintf("%s: %s makes what exists: only the app decides that, in %s", p.Fset.Position(id.Pos()), funcName(fn), appsElement))
+					}
+				}
+				return true
+			})
+		}
+	}
+	return found
+}
+
 type write struct {
 	at    token.Position
 	in    string
@@ -122,6 +158,7 @@ type calls struct {
 	p      *packages.Package
 	owner  map[*types.Var]string
 	change *types.Interface
+	thing  *types.Interface
 	funcs  map[*types.Func]*function
 	making map[types.Object]bool
 }
@@ -130,6 +167,9 @@ func callsAndWrites(p *packages.Package) *calls {
 	c := &calls{p: p, owner: nodeFields(p.Types), funcs: map[*types.Func]*function{}, making: map[types.Object]bool{}}
 	if m := p.Types.Scope().Lookup("Mutation"); m != nil {
 		c.change, _ = m.Type().Underlying().(*types.Interface)
+	}
+	if t := p.Types.Scope().Lookup("thing"); t != nil {
+		c.thing, _ = t.Type().Underlying().(*types.Interface)
 	}
 	var decls []*ast.FuncDecl
 	for _, f := range p.Syntax {
@@ -235,7 +275,19 @@ func (c *calls) isChange(t types.Type) bool {
 	return c.change != nil && t != nil && (types.Implements(t, c.change) || types.Implements(types.NewPointer(t), c.change))
 }
 
+func (c *calls) isOwnChange(t types.Type) bool {
+	sig, ok := t.(*types.Signature)
+	if !ok || c.thing == nil || sig.Params().Len() != 1 || sig.Results().Len() != 2 {
+		return false
+	}
+	return types.Implements(sig.Params().At(0).Type(), c.thing) && types.Identical(sig.Results().At(0).Type(), types.Typ[types.Bool]) &&
+		types.Identical(sig.Results().At(1).Type(), types.Universe.Lookup("error").Type())
+}
+
 func (c *calls) applies(fn *ast.FuncDecl) bool {
+	if c.isOwnChange(c.p.TypesInfo.TypeOf(fn.Name)) {
+		return true
+	}
 	if fn.Recv == nil || fn.Name.Name != "apply" || len(fn.Recv.List) == 0 {
 		return false
 	}
@@ -256,7 +308,17 @@ func (c *calls) inspect(in *function, body ast.Node) {
 					c.making[c.p.TypesInfo.ObjectOf(id)] = true
 				}
 			}
+		case *ast.FuncLit:
+			if !in.applies && c.isOwnChange(c.p.TypesInfo.TypeOf(n)) {
+				c.inspect(&function{name: in.name, applies: true}, n.Body)
+				return false
+			}
 		case *ast.CallExpr:
+			for _, arg := range n.Args {
+				if field, ok := arg.(*ast.UnaryExpr); ok && field.Op == token.AND && fromAtomic(c.p.TypesInfo.TypeOf(field.X)) {
+					c.fieldWrite(in, field.X)
+				}
+			}
 			if tv, ok := c.p.TypesInfo.Types[n.Fun]; ok && tv.IsType() && c.isChange(tv.Type) {
 				for _, arg := range n.Args {
 					c.inspect(&function{name: in.name, applies: true}, arg)
@@ -327,6 +389,11 @@ func calledIdent(fun ast.Expr) *ast.Ident {
 			return nil
 		}
 	}
+}
+
+func fromAtomic(t types.Type) bool {
+	named, ok := t.(*types.Named)
+	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "sync/atomic"
 }
 
 var atomicWrites = []string{"Store", "Swap", "CompareAndSwap", "Add", "And", "Or"}
@@ -400,7 +467,7 @@ func nodeFields(pkg *types.Package) map[*types.Var]string {
 			break
 		}
 		named, ok := t.(*types.Named)
-		if !ok || named.Obj().Pkg() != pkg || held[named.Obj()] {
+		if !ok || named.Obj().Pkg() != pkg || held[named.Obj()] || slices.Contains(machinery, named.Obj().Name()) {
 			return
 		}
 		st, ok := named.Underlying().(*types.Struct)
@@ -469,24 +536,31 @@ func nodeInterface(pkg *types.Package) *types.Interface {
 	return nil
 }
 
-func load(dir, pattern string) ([]*packages.Package, error) {
-	pkgs := make([]*packages.Package, len(systems))
+const theCore = "./internal/..."
+
+func load(dir, pattern string) ([]loaded, error) {
+	pkgs := make([]loaded, len(systems))
 	errs := make([]error, len(systems))
 	var wg sync.WaitGroup
 	for i, goos := range systems {
 		wg.Go(func() {
 			cfg := &packages.Config{Dir: dir, Env: append(os.Environ(), "GOOS="+goos),
 				Mode: packages.NeedName | packages.NeedFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo | packages.NeedImports}
-			loaded, err := packages.Load(cfg, pattern)
-			switch {
-			case err != nil:
+			all, err := packages.Load(cfg, theCore)
+			if err != nil {
 				errs[i] = err
-			case len(loaded) != 1:
-				errs[i] = fmt.Errorf("%s: want one package, got %d", pattern, len(loaded))
-			case len(loaded[0].Errors) > 0:
-				errs[i] = fmt.Errorf("%s: %w", goos, loaded[0].Errors[0])
-			default:
-				pkgs[i] = loaded[0]
+				return
+			}
+			for _, p := range all {
+				if len(p.Errors) > 0 {
+					errs[i] = fmt.Errorf("%s: %w", goos, p.Errors[0])
+				}
+				if strings.HasSuffix(p.PkgPath, strings.TrimPrefix(pattern, ".")) {
+					pkgs[i] = loaded{all, p}
+				}
+			}
+			if pkgs[i].engine == nil {
+				errs[i] = fmt.Errorf("%s: no such package", pattern)
 			}
 		})
 	}

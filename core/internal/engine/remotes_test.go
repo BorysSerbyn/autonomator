@@ -44,8 +44,7 @@ func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {
 		}
 	}
 	now := time.Now()
-	g := newGraph().readSaved(reloaded(t, a))
-	_ = g.reload()
+	g := reloaded(t, a).graph
 	heard := func(name string, h remote.Heard) {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
@@ -73,8 +72,7 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	g := newGraph().readSaved(reloaded(t, a))
-	_ = g.reload()
+	g := reloaded(t, a).graph
 	heard := func(h remote.Heard) *runstatus.Snapshot {
 		raw, _ := json.Marshal(h)
 		var data map[string]any
@@ -112,8 +110,7 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	g := newGraph().readSaved(reloaded(t, a))
-	_ = g.reload()
+	g := reloaded(t, a).graph
 	heard := func(h remote.Heard) *runstatus.Snapshot {
 		raw, _ := json.Marshal(h)
 		var data map[string]any

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,71 +84,67 @@ func stagedFor(dir, name, path string) bool {
 	return err == nil && filepath.IsLocal(rel) && strings.HasPrefix(filepath.Base(path), "."+name+"-")
 }
 
-func (a *App) written(x Installation, staged string, replace, off bool) error {
-	return a.writtenWith(x, staged, replace, off, nil)
-}
-
-func (a *App) writtenWith(x Installation, staged string, replace, off bool, chosen map[string]string) error {
-	placed, err := x.Store().placed(a.Layout, x, staged)
+func (a *App) written(ctx context.Context, x Installation, staged string, replace bool) error {
+	g, s, l, name := a.graph, x.Store(), a.Layout, x.Name()
+	_ = g.settle(ctx)
+	placed, err := s.placed(l, x, staged)
 	if err != nil {
 		return err
 	}
-	c := &defined{x: placed, staged: staged, off: off, chosen: chosen, read: a.Layout.readFor(takenIn{Names: []string{x.Name()}}).read}
-	if replace {
-		o := a.graph.at(x.Store(), x.Name())
-		if o == nil {
-			return said.Errorf("no %s %q to update; add it instead", said.NounOf(x.Store().Name()), x.Name())
+	if replace && g.at(s, name) == nil {
+		return said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
+	}
+	return a.writesFile(ctx, &fileWritten{
+		unless: func(g *graph) error { return g.asItWas(s, name, replace) },
+		write:  func() error { return s.write(l, placed, staged) },
+		of: func(g *graph) hasAFile {
+			if o := g.keptIn(s, name); o != nil {
+				return o
+			}
+			return nil
+		},
+		taken: func(g *graph) error { return g.takenIn(s, name) },
+	})
+}
+
+func (g *graph) asItWas(s Store, name string, replacing bool) error {
+	if why := g.nameTaken(name); !replacing && !why.IsZero() {
+		return &said.Error{Text: why}
+	}
+	path := s.file(g.app.Layout, name)
+	for _, other := range stores {
+		there, err := other.onDisk(g.app.Layout)(name)
+		if err != nil && other == s {
+			return err
 		}
-		c.was = asRead(o)
-	}
-	return a.change(c)
-}
-
-type defined struct {
-	x      Installation
-	staged string
-	was    any
-	off    bool
-	chosen map[string]string
-	read   filesRead
-}
-
-func (c *defined) apply(g *graph) (effect, error) {
-	l, s, name := g.app.Layout, c.x.Store(), c.x.Name()
-	did, err := g.takeIn(takenIn{Names: []string{name}, read: c.read})
-	if err == nil {
-		err = c.unchanged(g)
-	}
-	if err != nil {
-		return did, err
-	}
-	err = s.write(l, c.x, c.staged)
-	is := takenIn{Names: []string{name}}
-	if there, unread := s.onDisk(l, name); err == nil && unread == nil {
-		is.read = filesRead{name: {s: {onDisk: there, x: c.x}}}
-	}
-	took, terr := g.takeIn(is)
-	o := g.at(s, name)
-	if n, ok := o.(pausable); ok && c.off && err == nil {
-		n.pausing().Store(&pause{})
-		took = took.and(changed(n))
-	}
-	if n, ok := o.(configurable); ok && err == nil {
-		took = took.and(n.choose(func(chosen map[string]string) { maps.Copy(chosen, c.chosen) }))
-	}
-	return did.and(took), errors.Join(err, terr)
-}
-
-func (c *defined) unchanged(g *graph) error {
-	name := c.x.Name()
-	if c.was == nil {
-		if why := g.nameTaken(name); !why.IsZero() {
-			return &said.Error{Text: why}
+		if err == nil && there != g.dataFolder().onDisk().things[other.key(name)] {
+			return said.Errorf("%s changed on disk while it was being written: try again", path)
 		}
-		return nil
-	}
-	if o := g.at(c.x.Store(), name); o == nil || !same(asRead(o), c.was) {
-		return said.Errorf("%s changed on disk while it was being replaced: try again", c.x.Store().file(g.app.Layout, name))
 	}
 	return nil
+}
+
+func (g *graph) nameTaken(name string) said.Text {
+	having := g.dataFolder().storesHaving(name)
+	if len(having) == 0 {
+		return said.Text{}
+	}
+	section := having[0].section()
+	if o := g.installedOwner(name); o != nil && o.defined() != nil {
+		section = o.defined().Section()
+	}
+	return said.F("a %s named %q already exists", said.NounOf(section), name)
+}
+
+func (g *graph) takenIn(s Store, name string) error {
+	o := g.at(s, name)
+	if o != nil && o.defined() == nil {
+		return o.installed().notLoading(false).Err()
+	}
+	if o != nil {
+		if _, there := o.untaken(); !there {
+			return nil
+		}
+	}
+	return errors.New("it couldn't be taken in")
 }

@@ -9,8 +9,10 @@ import (
 	"time"
 )
 
-func (a *App) change(c Mutation) error {
-	_, err := requested[any](context.Background(), a, c, io.Discard)
+func (a *App) change(c Mutation) error { return a.asks(c) }
+
+func (a *App) asks(x any) error {
+	_, err := requested[any](context.Background(), a, x, io.Discard)
 	return err
 }
 

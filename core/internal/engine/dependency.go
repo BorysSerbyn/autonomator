@@ -92,7 +92,7 @@ func blocks(d Dependency, p problem.Problem) problem.Problem {
 }
 
 func blocking(n statustree.Node) *problem.Problem {
-	p := problem.Blocking(n.Verdict().Problems)
+	p := problem.Blocking(statustree.VerdictOf(n).Problems)
 	if p != nil {
 		p.On = n
 	}

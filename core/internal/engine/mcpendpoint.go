@@ -24,10 +24,7 @@ type mcpEndpoint struct {
 	server  *Hook
 }
 
-func (g *graph) mcpEndpoint() *mcpEndpoint {
-	n, _ := known(g, &mcpEndpoint{})
-	return n
-}
+func (g *graph) mcpEndpoint() *mcpEndpoint { return known(g, &mcpEndpoint{}) }
 
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }
@@ -85,7 +82,7 @@ func (*mcpEndpoint) serve(a *App) task {
 
 const mcpEndpointEvery = 5 * time.Minute
 
-func readMCPEndpoint(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func readMCPEndpoint(ctx context.Context, a *App, d dispatch.Due) (ownChange[*mcpEndpoint], error) {
 	n, now := a.graph.mcpEndpoint(), time.Now()
 	check, readFor, err := a.mcpCheck()
 	if err != nil || !byHand(d) && !n.missing.Load().due(now, mcpEndpointEvery, readFor) {
@@ -95,7 +92,7 @@ func readMCPEndpoint(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, e
 	if err != nil {
 		return nil, err
 	}
-	return []Mutation{stampedOn(n, &n.missing, why, readFor, now)}, nil
+	return func(n *mcpEndpoint) (bool, error) { return restamps(&n.missing, why, readFor, now), nil }, nil
 }
 
 func (n *mcpEndpoint) connect(a *App) task {

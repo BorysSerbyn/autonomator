@@ -13,7 +13,6 @@ type Loop struct {
 	Sensors, Controllers, Actuators []*Element
 	You                             *runstatus.Drawn
 	WhyOpen                         string
-	Tells                           []*Loop
 }
 
 type Thing struct{ Key, Name string }
@@ -192,9 +191,6 @@ func joined(loops []*Loop) [][]*Loop {
 				arrow(from, l)
 			}
 		}
-		for _, to := range l.Tells {
-			arrow(l, to)
-		}
 	}
 	var groups [][]*Loop
 	taken := map[*Loop]bool{}
@@ -290,9 +286,6 @@ func arrowsIn(row []*placedLoop) []loopArrow {
 				if slices.Contains(e.WokenFrom, from.Loop) {
 					point(e)
 				}
-			}
-			if slices.Contains(from.Tells, to.Loop) {
-				point(nil)
 			}
 		}
 		for k := range arrows[first:] {
@@ -471,21 +464,10 @@ func (a loopArrow) route(r loopRow) []runstatus.LinePoint {
 	if a.from.framed() {
 		from = runstatus.Point{X: a.from.x + a.from.half - frameRadius, Y: r.things - a.from.edge()}
 	}
-	bends := []runstatus.Point{from, {X: from.X + frameRadius/2, Y: lane}}
-	switch {
-	case a.wakes != nil:
-		mark := a.to.at[a.wakes]
-		x := mark.X - 2.5*markRadius
-		if a.to.framed() {
-			x = min(x, a.to.x-a.to.half-frameRadius/2)
-		}
-		bends = append(bends, runstatus.Point{X: x, Y: lane}, runstatus.Point{X: x, Y: mark.Y}, runstatus.Point{X: mark.X - markRadius - arrowGap, Y: mark.Y})
-	case a.to.framed():
-		x := a.to.x - a.to.half + frameRadius
-		bends = append(bends, runstatus.Point{X: x, Y: lane}, runstatus.Point{X: x, Y: r.things - a.to.edge() - arrowGap})
-	default:
-		x := a.to.x - corner
-		bends = append(bends, runstatus.Point{X: x, Y: lane}, runstatus.Point{X: x, Y: r.things - corner - arrowGap})
+	mark := a.to.at[a.wakes]
+	x := mark.X - 2.5*markRadius
+	if a.to.framed() {
+		x = min(x, a.to.x-a.to.half-frameRadius/2)
 	}
-	return rounded(bends)
+	return rounded([]runstatus.Point{from, {X: from.X + frameRadius/2, Y: lane}, {X: x, Y: lane}, {X: x, Y: mark.Y}, {X: mark.X - markRadius - arrowGap, Y: mark.Y}})
 }

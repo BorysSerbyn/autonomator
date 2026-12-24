@@ -179,9 +179,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		if err := sensedNow(a, func(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-			return a.graph.externalApp("cal-app").read(ctx, a, dispatch.Due{})
-		}); err != nil {
+		if err := sensedNow(a, a.graph.externalApp("cal-app"), a.graph.externalApp("cal-app").read); err != nil {
 			t.Fatal(err)
 		}
 		ps := a.Assess(hook).Problems()
@@ -214,7 +212,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 			t.Errorf("%s: %+v", c.name, p)
 		}
 	}
-	if ps := statustree.Unmet([]statustree.Node{keep(a.graph, newExternalApp("nowhere"))}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
+	if ps := statustree.Unmet([]statustree.Node{needed(a, newExternalApp("nowhere"))}); len(ps) != 1 || ps[0].What.String() != "the app nowhere isn't installed" {
 		t.Errorf("a program's missing app: %+v", ps)
 	}
 }
@@ -230,7 +228,7 @@ func TestAShippedAppIsInstalledWhenFirstNeeded(t *testing.T) {
 	product.TemplatesDir = root
 	t.Cleanup(func() { product.TemplatesDir = was })
 	a := testApp(t)
-	if p := blocking(keep(a.graph, newExternalApp("imcp"))); p != nil {
+	if p := blocking(needed(a, newExternalApp("imcp"))); p != nil {
 		t.Fatalf("an app its template installs is unmet: %+v", p)
 	}
 	if err := a.installShipped(context.Background(), "imcp"); err != nil {
@@ -456,7 +454,7 @@ func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
-	if err := a.graph.loop.applyThenRun(context.Background(), &appRead{Name: "bridge-app", Running: new(false)}); err != nil {
+	if err := a.graph.loop.applyThenRun(context.Background(), &owned[*ExternalApp]{a.graph.externalApp("bridge-app"), found(new(false))}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {

@@ -5,70 +5,95 @@ import (
 	"errors"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-func pruneNotices(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func pruneNotices(_ context.Context, a *App, _ dispatch.Due) (ownChange[*notifyTool], error) {
 	aged, err := a.graph.agedNotices(a.notificationRetention(), time.Now())
 	if len(aged) == 0 {
 		return nil, err
 	}
-	return []Mutation{&notificationsDropped{IDs: aged}}, err
+	return func(n *notifyTool) (bool, error) { return true, n.notices().Drop(aged...) }, err
 }
 
-func (n *automation) prune(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func (n *automation) prune(_ context.Context, a *App, _ dispatch.Due) (ownChange[*automation], error) {
 	now := time.Now()
 	var from time.Time
 	if def := n.runnable(); def != nil && def.Config.gapWindow() != 0 {
 		from = now.Add(-def.Config.gapWindow())
 	}
-	pruned, err := a.agedRuns(n.name, now, from)
-	stale, listed := n.staleGaps(now)
-	if len(stale) > 0 {
-		pruned = append(pruned, &gapsDropped{Name: n.name, IDs: stale})
+	aged, unread := a.agedRuns(n.name, now, from)
+	stale, unlisted := n.staleGaps(now)
+	err := errors.Join(unread, unlisted)
+	if len(aged)+len(stale) == 0 {
+		return nil, err
 	}
-	return pruned, errors.Join(err, listed)
+	return func(n *automation) (bool, error) {
+		return true, errors.Join(n.dropRuns(aged), n.gaps.Drop(stale...))
+	}, err
 }
 
-func pruneGoneHistory(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-	var pruned []Mutation
+func (n *automation) dropRuns(ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	if at, ticked := n.g.clock().ticked().UpTo(n.name); ticked {
+		n.listenedUpTo(at)
+	}
+	return n.hook.runs.Drop(ids...)
+}
+
+func pruneGoneHistory(_ context.Context, a *App, _ dispatch.Due) (ownChange[*dataFolder], error) {
+	gone := map[string][]string{}
 	hooks, err := history.Hooks(a.Layout.History())
 	for _, hook := range hooks {
 		if a.graph.automation(hook) == nil {
 			aged, unread := a.agedRuns(hook, time.Now(), time.Time{})
-			pruned, err = append(pruned, aged...), errors.Join(err, unread)
+			if err = errors.Join(err, unread); len(aged) > 0 {
+				gone[hook] = aged
+			}
 		}
 	}
-	return pruned, err
+	if len(gone) == 0 {
+		return nil, err
+	}
+	return func(*dataFolder) (moved bool, err error) {
+		for hook, aged := range gone {
+			if a.graph.automation(hook) != nil {
+				continue
+			}
+			runs, opened := history.Runs(a.Layout.History(), hook, archive.Keep[history.Entry]{})
+			moved, err = true, errors.Join(err, opened, runs.Drop(aged...))
+		}
+		return moved, err
+	}, err
 }
 
-func (a *App) agedRuns(hook string, now, catchUpFrom time.Time) ([]Mutation, error) {
+func (a *App) agedRuns(hook string, now, catchUpFrom time.Time) ([]string, error) {
 	vals := a.Settings()
 	runs, opened := a.runsOf(hook)
 	ids, read := history.Pruned(runs, history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs"), CatchUpFrom: catchUpFrom})
-	if len(ids) == 0 {
-		return nil, errors.Join(opened, read)
-	}
-	return []Mutation{&runsDropped{Hook: hook, IDs: ids}}, errors.Join(opened, read)
+	return ids, errors.Join(opened, read)
 }
 
-func pruneLog(of *stateAndLog) mutating {
-	return func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
-		if of.log() == (streams.Log{}) {
+func pruneLog[T thing](of T, log func(T) *stateAndLog) changing[T] {
+	return func(context.Context, *App, dispatch.Due) (ownChange[T], error) {
+		if log(of).log() == (streams.Log{}) {
 			return nil, nil
 		}
-		stale, err := of.log().Stale(time.Now())
+		stale, err := log(of).log().Stale(time.Now())
 		if len(stale) == 0 {
 			return nil, err
 		}
-		return []Mutation{&streamEventsDropped{log: of.log(), ids: stale}}, err
+		return func(of T) (bool, error) { return true, log(of).log().Drop(stale...) }, err
 	}
 }
 
-func pruneSpend(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func pruneSpend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendNode], error) {
 	spent, err := a.graph.backend().spends().Listed()
 	var old []string
 	for _, s := range spent {
@@ -79,26 +104,5 @@ func pruneSpend(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
 	if len(old) == 0 {
 		return nil, err
 	}
-	return []Mutation{&spendDropped{IDs: old}}, err
-}
-
-type spendDropped struct{ IDs []string }
-
-func (c *spendDropped) apply(g *graph) (effect, error) {
-	return changed(), g.backend().spends().Drop(c.IDs...)
-}
-
-type runsDropped struct {
-	Hook string
-	IDs  []string
-}
-
-func (c *runsDropped) apply(g *graph) (effect, error) {
-	runs, err := g.app.runsOf(c.Hook)
-	err = errors.Join(err, runs.Drop(c.IDs...))
-	at, ticked := g.clock().ticked().UpTo(c.Hook)
-	if n := g.automation(c.Hook); n != nil && ticked && n.listenedUpTo(at) {
-		return changed(n), err
-	}
-	return changed(), err
+	return func(n *backendNode) (bool, error) { return true, n.spends().Drop(old...) }, err
 }

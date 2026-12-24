@@ -79,3 +79,9 @@ func theirProblem(remote string, why runstatus.Reason) problem.Problem {
 	}
 	return p
 }
+
+func (g *graph) isARemotes(key string) bool {
+	_, name, _ := strings.Cut(key, ":")
+	remote, _, qualified := strings.Cut(name, ":")
+	return qualified && g.has(remoteKey+remote)
+}

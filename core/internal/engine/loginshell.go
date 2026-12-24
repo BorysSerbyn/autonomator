@@ -27,10 +27,7 @@ type loginPathRead struct{ Path, Unread string }
 
 func (*loginShell) Name() string { return "login shell" }
 
-func (g *graph) loginShell() *loginShell {
-	n, _ := known(g, &loginShell{})
-	return n
-}
+func (g *graph) loginShell() *loginShell { return known(g, &loginShell{}) }
 
 func (n *loginShell) Verdict() statustree.Verdict {
 	if r := n.read.Load(); r != nil && r.Unread != "" {
@@ -43,7 +40,7 @@ const loginPathAgain = time.Minute
 
 var readLoginShellPath = sysenv.LoginShellPath
 
-func readLoginPath(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func readLoginPath(_ context.Context, _ *App, d dispatch.Due) (ownChange[*loginShell], error) {
 	var read loginPathRead
 	path, err := readLoginShellPath()
 	if err != nil {
@@ -52,8 +49,7 @@ func readLoginPath(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error
 	} else {
 		read.Path = path
 	}
-	n := a.graph.loginShell()
-	return []Mutation{foundOn(n, &n.read, read)}, nil
+	return func(n *loginShell) (bool, error) { return holds(&n.read, read), nil }, nil
 }
 
 func (n *loginShell) use(a *App) task {

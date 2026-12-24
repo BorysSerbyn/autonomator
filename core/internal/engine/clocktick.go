@@ -24,7 +24,7 @@ func (c *clockTicked) apply(g *graph) (effect, error) {
 	c.tick = clock.Ticked(n.ticked(), c.Hooks, c.At)
 	n.state.Store(&c.tick.State)
 	did := bookkeeping(n)
-	for _, x := range allKept[*automation](g) {
+	for _, x := range all[*automation](g) {
 		if x.mark(c.tick.Marks[x.name]) {
 			did.nodes = append(did.nodes, x)
 		}

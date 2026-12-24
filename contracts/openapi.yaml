@@ -2578,14 +2578,6 @@ components:
           type: string
         wokenBy:
           $ref: '#/components/schemas/RunStatusWaker'
-        writes:
-          description: |-
-            Writes are the keys of the things it writes what it finds onto, when
-            that's not its own thing: that's where its loop closes. One that isn't
-            among the nodes is a thing nothing here uses.
-          items:
-            type: string
-          type: array
       required:
         - kind
         - name
@@ -3465,13 +3457,16 @@ components:
     RunStatusWaker:
       additionalProperties: false
       properties:
-        file:
-          type: string
+        answers:
+          items:
+            type: string
+          type: array
         schedule:
           description: |-
-            Schedule, Stream, Thing or File is what wakes it: the clock, on this
+            Schedule, Stream, Thing or Answers is what wakes it: the clock, on this
             schedule ("@every 1m0s"); an event of this stream; a change to the thing
-            with this key, which can be its own; or that thing's file, taken in.
+            with this key, which can be its own; or a new answer from one of these
+            things, by key, to what should exist.
           type: string
         stream:
           type: string

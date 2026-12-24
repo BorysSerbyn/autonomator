@@ -22,6 +22,9 @@ func (d *daemon) permissionRequest(ctx context.Context, name string) (Permission
 		return PermissionRequestFacts{}, err
 	}
 	p := d.live.permission(name)
+	if err := d.live.takeAll(ctx); err != nil {
+		return PermissionRequestFacts{}, err
+	}
 	out := PermissionRequestFacts{PermissionFacts: p.view(d.live.dependents()), Asked: ok}
 	if !ok {
 		out.Why = said.T(why)

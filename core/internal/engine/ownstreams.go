@@ -21,8 +21,17 @@ func (g *graph) stream(of thing, name string, from source) {
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
 	of.holds(s)
 	if logs {
-		g.controller(of, does("prune the log of "+name).shortly("prune its log"), every(time.Hour), pruneLog(&s.stateAndLog))
+		g.controller(of, does("prune the log of "+name).shortly("prune its log"), every(time.Hour), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))
 	}
+}
+
+func heldBy(of thing, stream string) *stateAndLog {
+	for _, s := range of.streamsHeld() {
+		if s.Name == stream {
+			return &s.stateAndLog
+		}
+	}
+	return &stateAndLog{}
 }
 
 func always(lines streams.Lines) source {
@@ -65,14 +74,10 @@ func (n *appStream) Name() string              { return n.name }
 func (n *appStream) Key() string               { return streamKey + n.Name() }
 func (*appStream) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
-func (g *graph) holdAnnouncements() {
-	for _, n := range []*appStream{
-		{name: appevents.Stream.Name, lines: func(j judgements) streams.Lines { return j.appEventLines }},
-		{name: watchingTheStatus, lines: func(j judgements) streams.Lines { return j.statusLines }},
-	} {
-		if g.at(Streams, n.name) == nil {
-			g.hold(n)
-		}
+func announcements() []statustree.Node {
+	return []statustree.Node{
+		&appStream{name: appevents.Stream.Name, lines: func(j judgements) streams.Lines { return j.appEventLines }},
+		&appStream{name: watchingTheStatus, lines: func(j judgements) streams.Lines { return j.statusLines }},
 	}
 }
 
@@ -92,7 +97,7 @@ func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
 func (g *graph) readingHooks() []*Hook {
 	var out []*Hook
 	for _, h := range g.ownHooks() {
-		if h.flow.In.Outside && h.inForce() || h == g.dataFolder().taker {
+		if h.flow.In.Outside && h.inForce() || h == g.dataFolder().looker {
 			out = append(out, h)
 		}
 	}

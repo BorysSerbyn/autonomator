@@ -386,7 +386,7 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 
 func hasFinding(t *testing.T, a *App, text string) bool {
 	t.Helper()
-	_ = sensedNow(a, readDataFolder)
+	_ = sensedNow(a, a.graph.dataFolder(), readDataFolder)
 	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 
@@ -846,7 +846,7 @@ func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *tes
 			t.Errorf("%s needs %v", name, below)
 		}
 	}
-	if _, ok := known(a.graph, &Plugin{name: formerNotifyServer}); ok || len(a.Layout.LeftAsIs()) != 0 {
+	if _, ok := made(a.graph, &Plugin{name: formerNotifyServer}); ok || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("the notify plugin is still held, or something was left: %q", a.Layout.LeftAsIs())
 	}
 }

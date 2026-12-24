@@ -22,7 +22,6 @@ const failureNotificationsSetting = "runs.failure-notifications"
 type notifyTool struct {
 	elements
 	met
-	links
 	unsaved
 	sent atomic.Pointer[archive.Archive[reporters.Notice]]
 }
@@ -39,15 +38,24 @@ func announced(notices []reporters.Notice) []notifications.Notification {
 
 var sentKept = archive.Keep[reporters.Notice]{Within: streams.SeenFor, While: func(n reporters.Notice) bool { return n.Acknowledge || n.DeliveredAt == nil || n.Red }}
 
-func (n *notifyTool) define(g *graph) {
-	if n.sent.Load() == nil {
-		sent, err := archive.Open(g.app.Layout.Notices(), sentKept)
-		if err != nil {
-			logf("the notifications can't all be read: %v", err)
-		}
-		n.sent.CompareAndSwap(nil, sent)
+func (n *notifyTool) joined(g *graph) {
+	n.elements.joined(g)
+	sent, err := archive.Open(g.app.Layout.Notices(), sentKept)
+	if err != nil {
+		logf("the notifications can't all be read: %v", err)
 	}
-	n.link([]edge{{to: g.permission(notificationsPermission)}})
+	n.sent.Store(sent)
+}
+
+func (*notifyTool) needs() Dependencies { return permissionsNeeded([]string{notificationsPermission}) }
+
+func (n *notifyTool) Implies() []statustree.Node { return n.needs().nodes() }
+
+func (n *notifyTool) edges() []edge {
+	if n.g == nil {
+		return nil
+	}
+	return n.g.lookup(n.needs())
 }
 
 func (n *notifyTool) notices() *archive.Archive[reporters.Notice] {
@@ -78,15 +86,9 @@ func (n *notifyTool) notRedAnymore(keys ...string) error {
 	return errors.Join(errs...)
 }
 
-func (n *notifyTool) dropped(keys []string) {
-	if err := n.notRedAnymore(keys...); err != nil {
-		logf("what was last told of what's gone can't be saved: %v", err)
-	}
-}
-
 func (*notifyTool) Name() string                    { return NotifyTool }
 func (*notifyTool) Key() string                     { return toolKey + NotifyTool }
-func (n *notifyTool) Below() []statustree.Node      { return n.links.Below() }
+func (n *notifyTool) Below() []statustree.Node      { return below(n.edges()) }
 func (*notifyTool) called() string                  { return "tool" }
 func (*notifyTool) outcome() runstatus.Outcome      { return "" }
 func (*notifyTool) describe(*App, *DependencyFacts) {}
@@ -102,7 +104,7 @@ func (n *notifyTool) Verdict() statustree.Verdict {
 	return statustree.Verdict{Problems: out}
 }
 
-func (g *graph) notifyTool() *notifyTool { return keep(g, &notifyTool{}) }
+func (g *graph) notifyTool() *notifyTool { return known(g, &notifyTool{}) }
 
 func (a *App) failureNotifications() bool {
 	return a.Settings().Bool(failureNotificationsSetting)
@@ -110,7 +112,7 @@ func (a *App) failureNotifications() bool {
 
 func (g *graph) waiting() map[string]bool {
 	out := map[string]bool{}
-	for _, n := range allKept[keepsWaitingNotices](g) {
+	for _, n := range all[keepsWaitingNotices](g) {
 		for _, id := range n.waitingNotices().ids() {
 			out[id] = true
 		}
@@ -177,7 +179,7 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 	if !c.Acknowledge {
 		return nil, nil
 	}
-	for _, asker := range allKept[keepsWaitingNotices](g) {
+	for _, asker := range all[keepsWaitingNotices](g) {
 		if asker.Name() == c.Hook {
 			return asker, nil
 		}
@@ -185,11 +187,20 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Hook)
 }
 
+func (n *notifyTool) file(notice reporters.Notice) (reporters.Notice, error) {
+	if err := notifications.Admits(announced(n.notices().Kept()), notice.Notification); err != nil {
+		return notice, err
+	}
+	filed, err := n.notices().Append(notice)
+	if notice.About != "" && !notice.Red {
+		err = errors.Join(err, n.notRedAnymore(notice.About))
+	}
+	n.saved("a notification", err)
+	return filed, nil
+}
+
 func (c *notified) apply(g *graph) (effect, error) {
 	tool := g.notifyTool()
-	if err := notifications.Admits(announced(tool.notices().Kept()), c.Notification); err != nil {
-		return effect{}, err
-	}
 	asker, err := c.asker(g)
 	if err != nil {
 		return effect{}, err
@@ -199,12 +210,11 @@ func (c *notified) apply(g *graph) (effect, error) {
 			return effect{}, err
 		}
 	}
-	filed, err := tool.notices().Append(c.Notice)
-	c.Notification = filed.Notification
-	if c.About != "" && !c.Red {
-		err = errors.Join(err, tool.notRedAnymore(c.About))
+	filed, err := tool.file(c.Notice)
+	if err != nil {
+		return effect{}, err
 	}
-	tool.saved("a notification", err)
+	c.Notification = filed.Notification
 	nodes := []statustree.Node{tool}
 	if asker != nil {
 		asker.waitingNotices().add(filed.ID)
@@ -240,7 +250,7 @@ func (c *acknowledged) apply(g *graph) (effect, error) {
 	c.done = []notifications.Notification{}
 	var errs []error
 	var askers []statustree.Node
-	for _, n := range allKept[keepsWaitingNotices](g) {
+	for _, n := range all[keepsWaitingNotices](g) {
 		done := n.waitingNotices().acknowledge(c.IDs, c.All)
 		if len(done) == 0 {
 			continue
@@ -298,12 +308,6 @@ func (g *graph) agedNotices(retention time.Duration, now time.Time) ([]string, e
 		}
 	}
 	return old, err
-}
-
-type notificationsDropped struct{ IDs []string }
-
-func (c *notificationsDropped) apply(g *graph) (effect, error) {
-	return changed(), g.notifyTool().notices().Drop(c.IDs...)
 }
 
 func (a *App) notificationRetention() time.Duration {

@@ -39,7 +39,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
-		if err := sensedNow(a, decideUpdate); err != nil {
+		if err := sensedNow(a, a.graph.appUpdate(), decideUpdate); err != nil {
 			t.Fatal(err)
 		}
 		for range 2 {
@@ -157,7 +157,7 @@ func TestAnUpdateThatFailedOrDiedNeedsAttention(t *testing.T) {
 
 func readUpdateNow(t *testing.T, a *App) {
 	t.Helper()
-	if err := sensedNow(a, readUpdate); err != nil {
+	if err := errors.Join(sensedNow(a, a.graph.appUpdate(), readUpdate), sensedNow(a, a.graph.notifyTool(), fileUpdateNotice)); err != nil {
 		t.Fatal(err)
 	}
 }

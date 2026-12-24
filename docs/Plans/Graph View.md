@@ -46,7 +46,7 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
 - See "the core draws the graph view" in [[Spec/Technical Decisions|Technical Decisions]].
 
 ## The control loop view (decided)
-- **The page's other view** (issue #311): how each thing is checked and kept, drawn from what every control loop element declares in code: its thing, its kind, what wakes it (the clock, a stream, a change to a thing, or a thing's file taken in), and the other things a sensor writes. A node says whether it judges itself, so a loop with neither an actuator nor a verdict shows as open.
+- **The page's other view** (issue #311): how each thing is checked and kept, drawn from what every control loop element declares in code: its thing, its kind and what wakes it (the clock, a stream, a change to a thing, or, for the app's own controller, the things it asks what should exist). An element changes only its own thing, so an arrow between two loops is always a wake. A node says whether it judges itself, so a loop with neither an actuator nor a verdict shows as open.
 - **`status --detail loops`** is the status with this drawing added by the edge, as `graph` is: each loop's things, elements, lines (those to other loops among them, curves as Bézier bends), the figure of me or the open end, the lines marked outside, and a key. Everything drawn has a key of its own. Words come already broken into lines and placed, shortened to their room.
 - **Both details name the page's views** and their titles, and say in words why a drawing is empty, so a frontend writes neither.
 - **The same legend and words** (`--hide`, `--show`), but it opens showing only Internal, and each frontend keeps the two views' choices apart.

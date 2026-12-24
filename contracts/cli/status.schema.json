@@ -180,13 +180,6 @@
         },
         "wokenBy": {
           "$ref": "#/$defs/RunStatusWaker"
-        },
-        "writes": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array",
-          "description": "Writes are the keys of the things it writes what it finds onto, when\nthat's not its own thing: that's where its loop closes. One that isn't\namong the nodes is a thing nothing here uses."
         }
       },
       "additionalProperties": false,
@@ -922,7 +915,7 @@
       "properties": {
         "schedule": {
           "type": "string",
-          "description": "Schedule, Stream, Thing or File is what wakes it: the clock, on this\nschedule (\"@every 1m0s\"); an event of this stream; a change to the thing\nwith this key, which can be its own; or that thing's file, taken in."
+          "description": "Schedule, Stream, Thing or Answers is what wakes it: the clock, on this\nschedule (\"@every 1m0s\"); an event of this stream; a change to the thing\nwith this key, which can be its own; or a new answer from one of these\nthings, by key, to what should exist."
         },
         "stream": {
           "type": "string"
@@ -930,8 +923,11 @@
         "thing": {
           "type": "string"
         },
-        "file": {
-          "type": "string"
+        "answers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         }
       },
       "additionalProperties": false,

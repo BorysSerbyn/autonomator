@@ -148,7 +148,7 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 			t.Errorf("%v: open is %t, and only the clock's loop is", l.Things, l.Open)
 		}
 	}
-	for _, key := range []string{"stream:the clock", "permissions", "config", "backend", "data folder", "login shell", "MCP endpoint", "installed app"} {
+	for _, key := range []string{"stream:the clock", "permissions", "config", "backend", "core", "data folder", "login shell", "MCP endpoint", "installed app"} {
 		if len(loops[key].Things) != 1 {
 			t.Errorf("%s has no loop of its own: %+v", key, loops[key])
 		}
@@ -156,15 +156,16 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 	if _, drawn := loops["stream:cal"]; drawn {
 		t.Error("what I installed is drawn before it's asked for")
 	}
-	for from, want := range map[string]string{"permissions": "permission:notifications", "config": "backend"} {
+	for from, want := range map[string][]string{"permissions": {"core", "permission:notifications"}, "config": {"backend", "core"}, "core": {"data folder", "tool:notify_me"}} {
 		var to []string
 		for _, line := range loops[from].Lines {
 			if line.To != "" {
 				to = append(to, line.To)
 			}
 		}
-		if !slices.Equal(to, []string{want}) {
-			t.Errorf("%s has arrows to %q, want one to %s", from, to, want)
+		slices.Sort(to)
+		if !slices.Equal(to, want) {
+			t.Errorf("%s has arrows to %q, want %q", from, to, want)
 		}
 	}
 	s = cliJSON[runstatus.Status](t, cfg, "status", "--detail", "loops", "--show", "external", "--hide", "internal")
