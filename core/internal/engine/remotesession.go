@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -19,20 +20,16 @@ import (
 
 func (n *remoteNode) hasRead() bool { return n.present() }
 
-func (n *remoteNode) untaken() (string, *Hook) {
-	if c := n.g.config(); c.hasRead() && !same(n.definition.Load(), c.read().remotes[n.name]) {
-		return c.version(), n.taker
-	}
-	return "", nil
+func (n *remoteNode) configured() *config.RemoteCore { return n.g.config().read().remotes[n.name] }
+
+func (n *remoteNode) untaken() (string, bool) {
+	c := n.g.config()
+	return c.version(), c.hasRead() && !same(n.definition.Load(), n.configured())
 }
 
-func (n *remoteNode) takeDefinition(_ context.Context, a *App, _ dispatch.Due) (ownChange[*remoteNode], error) {
-	if _, by := n.untaken(); by == nil {
-		return nil, nil
-	}
-	is := a.graph.config().read().remotes[n.name]
+func takeRemote(context.Context, *App, dispatch.Due) (ownChange[*remoteNode], error) {
 	return func(n *remoteNode) (bool, error) {
-		n.definition.Store(is)
+		n.definition.Store(n.configured())
 		n.change(func(st *remoteState) { *st = *n.unheard() })
 		return true, nil
 	}, nil

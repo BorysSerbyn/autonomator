@@ -39,6 +39,7 @@ func TestAWriteIsSeenAtOnceAndRefusedIfTheFileChangedSinceItWasRead(t *testing.T
 	over := &fileWritten{
 		unless: func(g *graph) error { return g.asItWas(Streams, "keys", true) },
 		write:  func() error { return Streams.write(a.Layout, x, staged) },
+		taken:  func(*graph) error { return nil },
 	}
 	if err := a.writesFile(t.Context(), over); err == nil || !strings.Contains(err.Error(), "changed on disk") {
 		t.Fatalf("a write over a file that changed since it was read: %v", err)
@@ -67,7 +68,7 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	a.graph.loop.onEachChange(func(keys []string, _ bool) func(context.Context) error {
 		changed = append(changed, keys...)
 		return nil
-	}, nil, nil, nil)
+	}, nil, nil)
 	if err := a.graph.settle(t.Context()); err != nil || len(changed) != 0 {
 		t.Fatalf("the app's own write came back as a change: %q %v", changed, err)
 	}

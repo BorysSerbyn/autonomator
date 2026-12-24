@@ -127,13 +127,13 @@ func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (setting
 		err := a.graph.loop.applyThenRun(ctx, s)
 		return s.done, err
 	}
-	err := a.writesFile(ctx, &fileWritten{write: func() error {
+	err := a.writesTheConfig(ctx, func() error {
 		st := settings.Store{Path: a.Layout.Config()}
 		if c.Reset {
 			return st.Reset(c.Key)
 		}
 		return st.Set(c.Key, c.Value)
-	}})
+	})
 	if err != nil {
 		return settings.State{}, err
 	}

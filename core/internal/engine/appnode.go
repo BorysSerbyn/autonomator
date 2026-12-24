@@ -28,10 +28,7 @@ func (g *graph) withTheApp(parts func(g *graph) []statustree.Node) *graph {
 	return g
 }
 
-func (g *graph) theApp() *appNode {
-	n, _ := known(g, &appNode{})
-	return n
-}
+func (g *graph) theApp() *appNode { return known(g, &appNode{}) }
 
 func (*appNode) Name() string                 { return "" }
 func (*appNode) Below() []statustree.Node     { return nil }

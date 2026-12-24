@@ -564,7 +564,7 @@ func (g *graph) reload() error {
 	}
 	err = errors.Join(err, g.settle(context.Background()))
 	g.letGoOfSaved()
-	return err
+	return errors.Join(err, g.makeWhatShouldExist(context.Background()))
 }
 
 func (g *graph) letGoOfSaved() {

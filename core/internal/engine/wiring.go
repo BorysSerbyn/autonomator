@@ -21,6 +21,7 @@ func init() {
 		&deleteAct{}, &stopAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &toolsAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &pluginAddAct{}, &pluginRemoveAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	toolsByDaemon = askTools
 	followsFromTheConfig = []func(*configRead) []statustree.Node{pluginsIn, remotesIn}
+	templateOf = shippedAs
 	theAppsParts = (*graph).parts
 	theAppsOwnTools = ownTools{notifyMe}
 	whyNotDeletable = []func(*graph, Store, string) error{stoppedFirst, notInUse}
@@ -29,5 +30,5 @@ func init() {
 func (g *graph) parts() []statustree.Node {
 	return slices.Concat(
 		[]statustree.Node{&notifyTool{}, &backendNode{}, &dataFolder{}, &configFile{}, &loginShell{}, &clockStream{}, &mcpEndpoint{}, &appUpdate{}, &pingAddresses{}, &permissionSystem{}},
-		g.reporters(), g.announcements())
+		g.reporters(), announcements(), g.savedThings())
 }

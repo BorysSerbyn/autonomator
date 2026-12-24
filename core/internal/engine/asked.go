@@ -25,7 +25,7 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	a := p.a.graph.app
 	q.Extra = strings.TrimSpace(q.Extra)
 	if err := a.graph.takeInNow(ctx, q.Name); err != nil {
-		logf("%s: reading its file before its run: %v", q.Name, err)
+		return nil, err
 	}
 	d, err := a.readAutomation(q.Name)
 	if err != nil {
@@ -268,7 +268,7 @@ func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Ti
 	since = time.Now()
 	var hooks []*Hook
 	for _, name := range names {
-		if p, ok := known(d.live, &Plugin{name: name}); ok {
+		if p, ok := made(d.live, &Plugin{name: name}); ok {
 			hooks = append(hooks, p.checker)
 		}
 	}
@@ -287,7 +287,7 @@ func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 	}
 	since := d.readPlugins(ctx, names)
 	for _, name := range names {
-		if p, ok := known(d.live, &Plugin{name: name}); ok {
+		if p, ok := made(d.live, &Plugin{name: name}); ok {
 			out = append(out, p.checked(a, since))
 		}
 	}

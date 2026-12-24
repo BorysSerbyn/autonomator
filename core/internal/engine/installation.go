@@ -39,13 +39,11 @@ type Store interface {
 	section() string
 	secretPrefix() string
 	folder(l Layout) string
-	named(rel string) (name string, all bool)
 	names(l Layout) ([]string, error)
 	read(l Layout, name string) (Installation, error)
 	placed(l Layout, x Installation, staged string) (Installation, error)
 	onDisk(l Layout, name string) (string, error)
 	file(l Layout, name string) string
-	startsPaused() bool
 	parse(name, from string, raw []byte) (Installation, error)
 	stage(l Layout, x Installation) (string, error)
 	write(l Layout, x Installation, staged string) error
@@ -75,14 +73,6 @@ func (p place) section() string            { return p.name }
 func (p place) secretPrefix() string       { return p.noun }
 func (p place) folder(l Layout) string     { return p.dir(l) }
 
-func (p place) named(rel string) (name string, all bool) {
-	name, _, _ = strings.Cut(rel, string(filepath.Separator))
-	if strings.HasPrefix(name, ".") {
-		return "", rel == "."
-	}
-	return name, false
-}
-
 func (p place) names(l Layout) ([]string, error) { return programs.Folders(p.dir(l)) }
 
 func (p place) onDisk(l Layout, name string) (string, error) {
@@ -92,8 +82,6 @@ func (p place) onDisk(l Layout, name string) (string, error) {
 func (p place) file(l Layout, name string) string {
 	return filepath.Join(p.dir(l), name, p.DescriptionFiles()[0])
 }
-
-func (place) startsPaused() bool { return false }
 
 func (place) inUse(string, []DependentFacts) error { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {

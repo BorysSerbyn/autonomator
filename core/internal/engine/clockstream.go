@@ -16,10 +16,7 @@ type clockStream struct {
 	woke  atomic.Pointer[time.Time]
 }
 
-func (g *graph) clock() *clockStream {
-	n, _ := known(g, &clockStream{})
-	return n
-}
+func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
 
 func (*clockStream) Name() string                { return theClock }
 func (n *clockStream) Key() string               { return streamKey + n.Name() }

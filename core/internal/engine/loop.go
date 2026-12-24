@@ -76,20 +76,10 @@ func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) e
 	return func() func(context.Context) error { return l.afterChange(keys, judge) }, err
 }
 
-func (l *loop) changed(ctx context.Context) error {
-	l.mu.Lock()
-	told := l.told
-	l.mu.Unlock()
-	if told == nil {
-		return nil
-	}
-	return told(ctx)
-}
-
-func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), told func(ctx context.Context) error, acting func(ctx context.Context, x any, log io.Writer) (any, error), running func(ctx context.Context, dues []dispatch.Due) error) {
+func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), acting func(ctx context.Context, x any, log io.Writer) (any, error), running func(ctx context.Context, dues []dispatch.Due) error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.afterChange, l.told, l.acting, l.running = after, told, acting, running
+	l.afterChange, l.acting, l.running = after, acting, running
 }
 
 func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {

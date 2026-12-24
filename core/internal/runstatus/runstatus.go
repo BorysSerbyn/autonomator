@@ -254,12 +254,10 @@ type Element struct {
 }
 
 type Waker struct {
-	Schedule string `json:"schedule,omitempty" desc:"Schedule, Stream, Thing, File or Answers is what wakes it: the clock, on\nthis schedule (\"@every 1m0s\"); an event of this stream; a change to the\nthing with this key, which can be its own; that thing's file, taken in; or a\nnew answer from one of these things, by key, to what should exist."`
-	Stream   string `json:"stream,omitempty"`
-	Thing    string `json:"thing,omitempty"`
-	File     string `json:"file,omitempty"`
-
-	Answers []string `json:"answers,omitempty"`
+	Schedule string   `json:"schedule,omitempty" desc:"Schedule, Stream, Thing or Answers is what wakes it: the clock, on this\nschedule (\"@every 1m0s\"); an event of this stream; a change to the thing\nwith this key, which can be its own; or a new answer from one of these\nthings, by key, to what should exist."`
+	Stream   string   `json:"stream,omitempty"`
+	Thing    string   `json:"thing,omitempty"`
+	Answers  []string `json:"answers,omitempty"`
 }
 
 type RemoteState string

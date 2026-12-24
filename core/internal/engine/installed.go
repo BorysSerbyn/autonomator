@@ -2,8 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"maps"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -16,7 +14,7 @@ import (
 
 type UserDefined interface {
 	savedThing
-	thing
+	takesWhatsItsOwn
 	readsWhatsItsOwn
 	present() bool
 	installed() *Installed
@@ -34,7 +32,6 @@ type Installed struct {
 	template atomic.Pointer[installs.Record]
 	fileGone atomic.Pointer[time.Time]
 	taken    atomic.Pointer[fileTaken]
-	taker    *Hook
 }
 
 type unloaded struct {
@@ -118,12 +115,6 @@ func (in *Installed) fileThere(there bool) (moved bool) {
 	return there != (was == nil)
 }
 
-func (g *graph) savedState() []string {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return slices.Sorted(maps.Keys(g.things))
-}
-
 func holdsItself(o savedThing, going bool, needs Dependencies) []statustree.Node {
 	out := needs.nodes()
 	if going || o.saved() != nil {
@@ -184,7 +175,5 @@ type fileTaken struct {
 	version string
 	again   bool
 }
-
-func (in *Installed) lastTaken() any { return in.taken.Load() }
 
 func (in *Installed) hasRead() bool { return in.taken.Load() != nil }

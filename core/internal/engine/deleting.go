@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -32,26 +31,20 @@ func (a *App) deleteHere(ctx context.Context, x deleteAct) (Deleted, error) {
 	}
 	s, l := o.installed().store, a.Layout
 	done := Deleted{Path: s.file(l, x.Name), Text: s.deleted(a, o)}
-	c := &fileWritten{
+	if err := a.graph.loop.apply(&fileWritten{
 		unless: func(g *graph) error { _, err := g.deletable(s, x.Name); return err },
 		write:  func() error { return s.remove(l, x.Name) },
-	}
-	if err := a.graph.loop.apply(c); err != nil {
+	}); err != nil {
 		return Deleted{}, errors.Join(err, putBack())
 	}
-	var left []string
-	if err := a.graph.settle(ctx); err != nil {
-		left = append(left, err.Error())
+	unsettled := a.graph.settle(ctx)
+	if a.graph.at(s, x.Name) != nil {
+		return done, fmt.Errorf("deleted %s, but it couldn't be taken in: %w", done.Path, unsettled)
 	}
 	if err := a.change(&forgotten{o}); err != nil {
-		left = append(left, fmt.Sprintf("but not all it kept: %v", err))
+		return done, fmt.Errorf("deleted %s, but not all it kept: %w", done.Path, err)
 	}
-	if err := a.graph.settle(ctx); err != nil && len(left) == 0 {
-		left = append(left, err.Error())
-	}
-	if len(left) > 0 {
-		return done, fmt.Errorf("deleted %s, %s", done.Path, strings.Join(left, "; "))
-	}
+	_ = a.graph.makeWhatShouldExist(ctx)
 	return done, nil
 }
 
@@ -66,9 +59,6 @@ func (c *forgotten) apply(g *graph) (effect, error) {
 	if !held {
 		return effect{}, err
 	}
-	g.mu.Lock()
-	delete(g.things, c.of.Key())
-	g.mu.Unlock()
 	return changed(c.of), errors.Join(err, g.notifyTool().notices().Drop(waited...))
 }
 

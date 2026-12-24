@@ -98,14 +98,9 @@ type owned[T thing] struct {
 }
 
 func (c *owned[T]) apply(*graph) (effect, error) {
-	answered, took := answerOf(c.of), lastTaken(c.of)
+	answered := answerOf(c.of)
 	did, err := c.change.on(c.of)
-	if len(did.nodes) > 0 {
-		did.answered = !same(answered, answerOf(c.of))
-		if took != lastTaken(c.of) {
-			did.taken = did.nodes
-		}
-	}
+	did.answered = len(did.nodes) > 0 && !same(answered, answerOf(c.of))
 	return did, err
 }
 
@@ -125,13 +120,6 @@ func answerOf(n statustree.Node) (answer struct {
 		answer.sways = s.sways()
 	}
 	return answer
-}
-
-func lastTaken(n statustree.Node) any {
-	if t, ok := n.(interface{ lastTaken() any }); ok {
-		return t.lastTaken()
-	}
-	return nil
 }
 
 func (change ownChange[T]) on(of T) (effect, error) {
@@ -160,6 +148,23 @@ func (g *graph) sensor[T thing](of T, d deed, hears wake, read changing[T]) *Hoo
 
 func (g *graph) controller[T thing](of T, d deed, hears wake, decide changing[T]) *Hook {
 	return tending(of, d, runstatus.Controller, hears, newHook(d.name, hears, controlling, g.submitting(of, decide)), said.Text{})
+}
+
+type takesWhatsItsOwn interface {
+	thing
+	untaken() (what string, there bool)
+}
+
+func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take changing[T]) {
+	hears := changeTo(from)
+	h := newHook(d.name, hears, controlling, g.submitting(of, func(ctx context.Context, a *App, d dispatch.Due) (ownChange[T], error) {
+		if _, there := of.untaken(); !there {
+			return nil, nil
+		}
+		return take(ctx, a, d)
+	}))
+	h.takes = true
+	tending(of, d, runstatus.Controller, hears, h, said.Text{})
 }
 
 func (g *graph) actuator(of thing, d deed, hears wake, fix said.Text, p pace, act func(a *App) task) *Hook {

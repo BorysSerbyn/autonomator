@@ -103,10 +103,7 @@ func (s *SignIn) Verdict() statustree.Verdict {
 	return statustree.Verdict{}
 }
 
-func (g *graph) signIn(name string) *SignIn {
-	s, _ := known(g, &SignIn{name: name})
-	return s
-}
+func (g *graph) signIn(name string) *SignIn { return known(g, &SignIn{name: name}) }
 
 func (s *SignIn) view(users dependents) SignInFacts {
 	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Problems: problem.Reasons(statustree.Reaching(s)), Dependents: users.on(s)}

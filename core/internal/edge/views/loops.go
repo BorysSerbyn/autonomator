@@ -154,11 +154,6 @@ func element(e runstatus.Element, wakers []runstatus.Waker, on string, in *loopl
 		drawn.When = "it changes"
 	case by.Answers != nil:
 		drawn.When, drawn.Icon = "what follows from another thing changes", edge.IconArrow
-	case by.File != "":
-		drawn.When, drawn.Icon = "its file is taken in", edge.IconArrow
-		if by.File != on {
-			drawn.When = "the file of " + thingText(by.File, alike) + " is taken in"
-		}
 	case by.Schedule != "":
 		drawn.When, drawn.Icon, how = words.Uncapitalize(schedule.Text(by.Schedule)), edge.IconClock, "Woken "
 	case by.Stream != "":
@@ -211,8 +206,6 @@ func howTended(n runstatus.Node, g legendGroup) string {
 			by = "itself"
 		case e.WokenBy.Thing != "":
 			by = "another"
-		case e.WokenBy.File == n.Key:
-			by = "its file"
 		}
 		how = append(how, string(e.Kind), e.Short, by)
 	}

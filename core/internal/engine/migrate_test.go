@@ -846,7 +846,7 @@ func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *tes
 			t.Errorf("%s needs %v", name, below)
 		}
 	}
-	if _, ok := known(a.graph, &Plugin{name: formerNotifyServer}); ok || len(a.Layout.LeftAsIs()) != 0 {
+	if _, ok := made(a.graph, &Plugin{name: formerNotifyServer}); ok || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("the notify plugin is still held, or something was left: %q", a.Layout.LeftAsIs())
 	}
 }

@@ -160,7 +160,7 @@ type remoteSet struct {
 }
 
 func (a *App) setRemoteHere(ctx context.Context, c *remoteSet) error {
-	return a.writesFile(ctx, &fileWritten{write: func() error { return config.SetRemote(a.Layout.Config(), c.Name, c.Remote) }})
+	return a.writesTheConfig(ctx, func() error { return config.SetRemote(a.Layout.Config(), c.Name, c.Remote) })
 }
 
 type remoteRemoved struct {
@@ -168,13 +168,13 @@ type remoteRemoved struct {
 }
 
 func (a *App) removeRemoteHere(ctx context.Context, c *remoteRemoved) error {
-	return a.writesFile(ctx, &fileWritten{write: func() error {
+	return a.writesTheConfig(ctx, func() error {
 		removed, err := config.RemoveRemote(a.Layout.Config(), c.Name)
 		if err == nil && !removed {
 			err = fmt.Errorf("no remote %q", c.Name)
 		}
 		return err
-	}})
+	})
 }
 
 type checkedRemote struct {

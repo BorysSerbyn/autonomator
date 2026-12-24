@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"io"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
@@ -75,12 +74,11 @@ func (n *appStream) Name() string              { return n.name }
 func (n *appStream) Key() string               { return streamKey + n.Name() }
 func (*appStream) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
-func (g *graph) announcements() []statustree.Node {
-	streamsOfMine := g.dataFolder().onDisk().things[Streams.Name()]
-	return slices.DeleteFunc([]statustree.Node{
+func announcements() []statustree.Node {
+	return []statustree.Node{
 		&appStream{name: appevents.Stream.Name, lines: func(j judgements) streams.Lines { return j.appEventLines }},
 		&appStream{name: watchingTheStatus, lines: func(j judgements) streams.Lines { return j.statusLines }},
-	}, func(n statustree.Node) bool { return streamsOfMine[n.Name()] != "" })
+	}
 }
 
 func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {

@@ -32,7 +32,7 @@ func (n *appNode) tend(g *graph) {
 }
 
 func (n *configFile) tend(g *graph) {
-	n.taker = g.controller(n, does("take in the config file").shortly(takeInIts), changeTo(&dataFolder{}), takeConfig)
+	g.taker(n, does("take in the config file").shortly(takeInIts), &dataFolder{}, takeConfig)
 }
 
 func (n *notifyTool) tend(g *graph) {
@@ -84,7 +84,7 @@ func (n *permissionSystem) tend(g *graph) {
 }
 
 func (n *Permission) tend(g *graph) {
-	n.taker = g.controller(n, does("take the answer about the "+n.id+" permission").shortly("take its answer"), changeTo(&permissionSystem{}), n.takeAnswer)
+	g.taker(n, does("take the answer about the "+n.id+" permission").shortly("take its answer"), &permissionSystem{}, takeAnswer)
 	g.actuator(n, does("ask for the "+n.id+" permission").shortly("ask for it"), changeTo(n), said.Text{}, pace{}, n.ask)
 }
 
@@ -95,7 +95,7 @@ func (n *SignIn) tend(g *graph) {
 const takeInIts = "take in what's mine"
 
 func (n *Plugin) tend(g *graph) {
-	n.taker = g.controller(n, does("take in the plugin "+n.name).shortly(takeInIts), changeTo(&configFile{}), n.takeDefinition)
+	g.taker(n, does("take in the plugin "+n.name).shortly(takeInIts), &configFile{}, takePlugin)
 	n.checker = g.sensor(n, does("check the plugin "+n.name).shortly("check it"), every(time.Minute), n.tryReaching)
 	g.sensor(n, does("check the plugin "+n.name+" as its sign-in changes").shortly("check it as its sign-in changes"), changeTo(&SignIn{name: n.name}), n.tryReaching)
 }
@@ -109,7 +109,7 @@ func (n *ExternalApp) tend(g *graph) {
 func (n *remoteNode) tend(g *graph) {
 	g.stream(n, n.following(), n.follow)
 	g.sensor(n, does("reach "+n.name).shortly("reach it"), onStream(n.following()), n.hear)
-	n.taker = g.controller(n, does("take in the remote "+n.name).shortly(takeInIts), changeTo(&configFile{}), n.takeDefinition)
+	g.taker(n, does("take in the remote "+n.name).shortly(takeInIts), &configFile{}, takeRemote)
 }
 
 func (n *dataFolder) tend(g *graph) {
@@ -122,8 +122,7 @@ func (n *dataFolder) tend(g *graph) {
 
 func (g *graph) tendInstalled(o UserDefined) {
 	called := strings.Replace(o.Key(), ":", " ", 1)
-	o.installed().taker = g.controller(o, does("take in the file of "+called).shortly(takeInIts), changeTo(&dataFolder{}), takeOwnFile(o))
-	g.controller(o, does("match "+called+" to its template").shortly("match it to its template"), fileTakenInOf(o), matchTemplate(o))
+	g.taker(o, does("take in the file of "+called).shortly(takeInIts), &dataFolder{}, takeOwnFile(o))
 	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), changeTo(o), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o))
 	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), said.Text{}, pace{}, deleteSecretsOnceGone(o))
 	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), forgetOnceGone(o))

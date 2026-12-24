@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 func (l Layout) savedOfThings() map[string][]byte {
@@ -139,4 +141,10 @@ func (l Layout) setAsideKept() []string {
 		out[i] = cmp.Or(whys[filepath.Base(path)], file+".json couldn't be read") + "; it's kept as " + path
 	}
 	return out
+}
+
+func (g *graph) savedThings() []statustree.Node {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return thingsNamed(maps.Keys(g.things))
 }

@@ -8,41 +8,37 @@ import (
 	"io/fs"
 	"os"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-const readAgain = time.Minute
-
-type takesWhatsItsOwn interface {
-	thing
-	untaken() (what string, by *Hook)
-}
-
-func (in *Installed) untaken() (string, *Hook) {
+func (in *Installed) untaken() (string, bool) {
 	there, looked := in.g.dataFolder().versionOf(in.store, in.name)
-	if was := in.taken.Load(); !looked || was != nil && !was.again && was.version == there {
-		return "", nil
-	}
-	return there, in.taker
+	was := in.taken.Load()
+	return there, looked && (was == nil || was.again || was.version != there)
 }
+
+var templateOf func(a *App, o UserDefined) (*installs.Record, error)
 
 func takeOwnFile(o UserDefined) changing[UserDefined] {
 	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[UserDefined], error) {
 		in := o.installed()
-		there, by := in.untaken()
-		if by == nil {
-			return nil, nil
-		}
+		there, _ := in.untaken()
 		x, why, again := a.graph.readOwnFile(in.store, in.name)
 		if again {
 			d.Again(readAgain)
 		}
 		return func(o UserDefined) (bool, error) {
-			first := o.installed().taken.Swap(&fileTaken{version: there, again: again}) == nil
-			return o.take(x, why) || first, nil
+			in := o.installed()
+			moved := in.taken.Swap(&fileTaken{version: there, again: again}) == nil
+			moved = o.take(x, why) || moved
+			if x == nil || in.template.Load() != nil {
+				return moved, nil
+			}
+			from, err := templateOf(a, o)
+			return in.template.Swap(from) != from || moved, err
 		}, nil
 	}
 }
@@ -73,23 +69,27 @@ func (g *graph) settle(ctx context.Context) error {
 	if err := g.makeWhatShouldExist(ctx); err != nil {
 		return err
 	}
-	unlooked := g.run(ctx, g.dataFolder().looker)
+	return errors.Join(g.run(ctx, g.dataFolder().looker), g.takeAll(ctx))
+}
+
+func (g *graph) takeAll(ctx context.Context) error {
 	taken := map[string]bool{}
 	for {
 		if err := g.makeWhatShouldExist(ctx); err != nil {
-			return errors.Join(unlooked, err)
+			return err
 		}
-		var hooks []*Hook
+		var takers []*Hook
 		for _, n := range all[takesWhatsItsOwn](g) {
-			what, by := n.untaken()
-			if what = n.Key() + "\n" + what; by != nil && !taken[what] {
-				taken[what], hooks = true, append(hooks, by)
+			what, there := n.untaken()
+			if what = n.Key() + "\n" + what; there && !taken[what] {
+				taken[what] = true
+				takers = append(takers, slices.DeleteFunc(n.ownHooks(), func(h *Hook) bool { return !h.takes })...)
 			}
 		}
-		if len(hooks) == 0 {
-			return errors.Join(unlooked, ctx.Err())
+		if len(takers) == 0 {
+			return ctx.Err()
 		}
-		_ = g.run(ctx, hooks...)
+		_ = g.run(ctx, takers...)
 	}
 }
 
@@ -116,16 +116,17 @@ func (g *graph) run(ctx context.Context, hooks ...*Hook) error {
 }
 
 func (g *graph) takeInNow(ctx context.Context, name string) error {
-	err := g.settle(ctx)
-	if o, ok := g.installedOwner(name).(needing); ok {
-		err = cmp.Or(err, g.unready(o.needs()))
+	_ = g.settle(ctx)
+	if o, ok := g.installedOwner(name).(needing); ok && ctx.Err() == nil {
+		return g.unready(o.needs())
 	}
-	return err
+	return ctx.Err()
 }
 
 type fileWritten struct {
 	unless func(g *graph) error
 	write  func() error
+	taken  func(g *graph) error
 }
 
 func (c *fileWritten) apply(g *graph) (effect, error) {
@@ -144,12 +145,20 @@ func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
 	if err := a.graph.loop.apply(c); err != nil {
 		return err
 	}
-	if err := a.graph.settle(ctx); err != nil {
-		return fmt.Errorf("it's written, but not all of it could be taken in: %w", err)
+	unsettled := a.graph.settle(ctx)
+	if err := c.taken(a.graph); err != nil {
+		return fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))
 	}
 	return nil
 }
 
-func (a *App) writesConfig(w func() error) error {
-	return a.writesFile(context.Background(), &fileWritten{write: w})
+func (a *App) writesConfig(w func() error) error { return a.writesTheConfig(context.Background(), w) }
+
+func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
+	return a.writesFile(ctx, &fileWritten{write: w, taken: func(g *graph) error {
+		if _, there := g.config().untaken(); there {
+			return errors.New("the config couldn't be taken in")
+		}
+		return nil
+	}})
 }

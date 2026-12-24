@@ -25,7 +25,6 @@ type configFile struct {
 	g       *graph
 	taken   atomic.Pointer[string]
 	content atomic.Pointer[configRead]
-	taker   *Hook
 }
 
 func (n *configFile) joined(g *graph) { n.g = g }
@@ -41,19 +40,13 @@ func (n *configFile) version() string {
 	return ""
 }
 
-func (n *configFile) untaken() (string, *Hook) {
+func (n *configFile) untaken() (string, bool) {
 	is := n.g.dataFolder().onDisk()
-	if was := n.taken.Load(); is.things == nil || was != nil && *was == is.config {
-		return "", nil
-	}
-	return is.config, n.taker
+	return is.config, is.things != nil && (!n.hasRead() || n.version() != is.config)
 }
 
 func takeConfig(_ context.Context, a *App, _ dispatch.Due) (ownChange[*configFile], error) {
-	there, by := a.graph.config().untaken()
-	if by == nil {
-		return nil, nil
-	}
+	there, _ := a.graph.config().untaken()
 	read := readConfig(a.Layout.Config())
 	return func(n *configFile) (bool, error) {
 		n.taken.Store(&there)
@@ -83,10 +76,7 @@ type configRead struct {
 func (*configFile) Name() string  { return "config" }
 func (n *configFile) Key() string { return n.Name() }
 
-func (g *graph) config() *configFile {
-	n, _ := known(g, &configFile{})
-	return n
-}
+func (g *graph) config() *configFile { return known(g, &configFile{}) }
 
 func (n *configFile) problem() *problem.Problem { return n.read().problem }
 

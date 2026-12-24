@@ -42,7 +42,6 @@ type loop struct {
 	g           *graph
 	mu          sync.Mutex
 	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
-	told        func(ctx context.Context) error
 	running     func(ctx context.Context, dues []dispatch.Due) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }

@@ -36,7 +36,6 @@ type remoteNode struct {
 	definition atomic.Pointer[config.RemoteCore]
 	writing    sync.Mutex
 	state      atomic.Pointer[remoteState]
-	taker      *Hook
 }
 
 type remoteState struct {

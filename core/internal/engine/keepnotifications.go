@@ -105,10 +105,7 @@ func (n *notifyTool) Verdict() statustree.Verdict {
 	return statustree.Verdict{Problems: out}
 }
 
-func (g *graph) notifyTool() *notifyTool {
-	n, _ := known(g, &notifyTool{})
-	return n
-}
+func (g *graph) notifyTool() *notifyTool { return known(g, &notifyTool{}) }
 
 func (a *App) failureNotifications() bool {
 	return a.Settings().Bool(failureNotificationsSetting)

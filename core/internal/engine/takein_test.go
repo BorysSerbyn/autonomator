@@ -240,7 +240,7 @@ func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	p := pipelineOf(t, a)
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
-	}, nil, (&daemon{live: a.graph}).act, p.runAndWait)
+	}, (&daemon{live: a.graph}).act, p.runAndWait)
 	path := automations.PromptPath(a.Layout.Automations(), "standup")
 	edited := func(schedule string) {
 		t.Helper()
@@ -283,7 +283,7 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	p := pipelineOf(t, a)
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
-	}, nil, nil, p.runAndWait)
+	}, nil, p.runAndWait)
 	lines, printed := io.Pipe()
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()

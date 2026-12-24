@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -84,31 +85,29 @@ func stagedFor(dir, name, path string) bool {
 }
 
 func (a *App) written(ctx context.Context, x Installation, staged string, replace bool) error {
-	s, l, name := x.Store(), a.Layout, x.Name()
-	if err := a.graph.takeInNow(ctx, name); err != nil {
-		return err
-	}
+	g, s, l, name := a.graph, x.Store(), a.Layout, x.Name()
+	_ = g.takeInNow(ctx, name)
 	placed, err := s.placed(l, x, staged)
 	if err != nil {
 		return err
 	}
-	o := a.graph.at(s, name)
-	if replace && o == nil {
+	there := g.at(s, name) != nil
+	if replace && !there {
 		return said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
 	}
-	if n, ok := a.graph.keptIn(s, name).(pausable); ok && !replace && s.startsPaused() {
+	if n, ok := g.keptIn(s, name).(interface {
+		pausable
+		startsPaused()
+	}); ok && !there {
 		if err := a.change(&pausedBefore{n}); err != nil {
 			return err
 		}
 	}
-	err = a.writesFile(ctx, &fileWritten{
+	return a.writesFile(ctx, &fileWritten{
 		unless: func(g *graph) error { return g.asItWas(s, name, replace) },
 		write:  func() error { return s.write(l, placed, staged) },
+		taken:  func(g *graph) error { return g.takenIn(s, name) },
 	})
-	if err != nil {
-		return err
-	}
-	return a.graph.takenIn(s, name)
 }
 
 type pausedBefore struct{ n pausable }
@@ -125,10 +124,10 @@ func (g *graph) asItWas(s Store, name string, replacing bool) error {
 	path := s.file(g.app.Layout, name)
 	for _, other := range stores {
 		there, err := other.onDisk(g.app.Layout, name)
-		if err != nil {
+		if err != nil && other == s {
 			return err
 		}
-		if there != g.dataFolder().onDisk().things[other.Name()][name] {
+		if err == nil && there != g.dataFolder().onDisk().things[other.key(name)] {
 			return said.Errorf("%s changed on disk while it was being written: try again", path)
 		}
 	}
@@ -136,12 +135,10 @@ func (g *graph) asItWas(s Store, name string, replacing bool) error {
 }
 
 func (g *graph) takenIn(s Store, name string) error {
-	o := g.at(s, name)
-	if o == nil {
-		return fmt.Errorf("%s is written, but it couldn't be taken in", s.file(g.app.Layout, name))
-	}
-	if o.defined() == nil {
-		return fmt.Errorf("%s is written, but %w", s.file(g.app.Layout, name), o.installed().notLoading(false).Err())
+	if o := g.at(s, name); o == nil {
+		return errors.New("it couldn't be taken in")
+	} else if o.defined() == nil {
+		return o.installed().notLoading(false).Err()
 	}
 	return nil
 }

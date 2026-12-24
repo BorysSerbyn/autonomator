@@ -66,7 +66,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 			d.pl.wake.poke()
 		}
 		return d.pl.heardChanges(ctx, changed)
-	}, d.changed, d.act, d.pl.runAndWait)
+	}, d.act, d.pl.runAndWait)
 	if err := d.pl.runNowAndWait(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
@@ -149,7 +149,7 @@ func (d *daemon) changed(ctx context.Context) error {
 
 func (d *daemon) readNow(ctx context.Context) error {
 	defer d.pl.wake.poke()
-	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.pl.runNowAndWait(ctx, d.live.answersToTake()...))
+	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
 }
 
 func (d *daemon) readEverything(ctx context.Context) {
@@ -170,7 +170,7 @@ func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
 		hooks = append(hooks, s.checker)
 	}
 	_ = d.pl.runNowAndWait(ctx, hooks...)
-	_ = d.pl.runNowAndWait(ctx, d.live.answersToTake()...)
+	_ = d.live.takeAll(ctx)
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

@@ -31,7 +31,6 @@ type Plugin struct {
 	definition atomic.Pointer[plugins.Plugin]
 	reach      atomic.Pointer[pluginReach]
 	taken      atomic.Bool
-	taker      *Hook
 	checker    *Hook
 	met
 }
@@ -243,21 +242,16 @@ func (p *Plugin) configured() *plugins.Plugin {
 	return nil
 }
 
-func (p *Plugin) untaken() (string, *Hook) {
-	if !p.g.config().hasRead() || p.hasRead() && same(p.definition.Load(), p.configured()) {
-		return "", nil
-	}
-	return p.g.config().version(), p.taker
+func (p *Plugin) untaken() (string, bool) {
+	c := p.g.config()
+	return c.version(), c.hasRead() && (!p.hasRead() || !same(p.definition.Load(), p.configured()))
 }
 
-func (p *Plugin) takeDefinition(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {
-	if _, by := p.untaken(); by == nil {
-		return nil, nil
-	}
-	is := p.configured()
+func takePlugin(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {
 	return func(p *Plugin) (bool, error) {
-		first := !p.taken.Swap(true)
-		return !same(p.definition.Swap(is), is) || first, nil
+		p.definition.Store(p.configured())
+		p.taken.Store(true)
+		return true, nil
 	}, nil
 }
 

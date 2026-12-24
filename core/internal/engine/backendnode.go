@@ -28,10 +28,7 @@ type backendNode struct {
 	counter *Hook
 }
 
-func (g *graph) backend() *backendNode {
-	n, _ := known(g, &backendNode{})
-	return n
-}
+func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
 
 func (*backendNode) Name() string { return "backend" }
 

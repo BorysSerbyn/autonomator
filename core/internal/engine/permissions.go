@@ -36,7 +36,6 @@ type Permission struct {
 	elements
 	id      string
 	state   atomic.Pointer[permissionState]
-	taker   *Hook
 	request atomic.Pointer[askedFor]
 	g       *graph
 	met
@@ -89,10 +88,7 @@ func (p *Permission) describe(_ *App, r *DependencyFacts) {
 	r.Permission = &v
 }
 
-func (g *graph) permission(name string) *Permission {
-	p, _ := known(g, &Permission{id: name})
-	return p
-}
+func (g *graph) permission(name string) *Permission { return known(g, &Permission{id: name}) }
 
 func (*permissionSystem) Implies() []statustree.Node {
 	return permissionsNeeded(permissions.Names()).nodes()
@@ -110,10 +106,7 @@ type permissionsFound struct {
 	at       time.Time
 }
 
-func (g *graph) permissionSystem() *permissionSystem {
-	n, _ := known(g, &permissionSystem{})
-	return n
-}
+func (g *graph) permissionSystem() *permissionSystem { return known(g, &permissionSystem{}) }
 
 func (*permissionSystem) Name() string                { return "permissions" }
 func (n *permissionSystem) Key() string               { return n.Name() }
@@ -136,26 +129,20 @@ func (p *Permission) learns(is *permissionsFound) bool {
 	return answered || p.status() != is.statuses[p.id]
 }
 
-func (p *Permission) takeAnswer(_ context.Context, a *App, _ dispatch.Due) (ownChange[*Permission], error) {
-	is := a.graph.permissionSystem().found.Load()
+func (p *Permission) untaken() (string, bool) {
+	is := p.g.permissionSystem().found.Load()
 	if is == nil || !p.learns(is) {
-		return nil, nil
+		return "", false
 	}
+	return is.at.String(), true
+}
+
+func takeAnswer(_ context.Context, a *App, _ dispatch.Due) (ownChange[*Permission], error) {
+	is := a.graph.permissionSystem().found.Load()
 	return func(p *Permission) (bool, error) {
 		p.state.Store(&permissionState{is.statuses[p.id], is.at})
 		return true, nil
 	}, nil
-}
-
-func (g *graph) answersToTake() []*Hook {
-	var takers []*Hook
-	is := g.permissionSystem().found.Load()
-	for _, p := range all[*Permission](g) {
-		if is != nil && p.learns(is) {
-			takers = append(takers, p.taker)
-		}
-	}
-	return takers
 }
 
 const followingRequests = "follow permission requests"

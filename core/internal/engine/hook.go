@@ -19,6 +19,7 @@ import (
 )
 
 type Hook struct {
+	takes   bool
 	Name    string
 	flow    *Flow
 	trigger func() Trigger
@@ -155,10 +156,6 @@ func every(d time.Duration) wake {
 
 func changeTo(n statustree.Node) wake {
 	return wake{Trigger: Trigger{Stream: stateChanges, Event: n.Key()}, by: runstatus.Waker{Thing: n.Key()}, reads: In{State: true}}
-}
-
-func fileTakenInOf(n statustree.Node) wake {
-	return wake{Trigger: Trigger{Stream: stateChanges, Event: fileOf(n)}, by: runstatus.Waker{File: n.Key()}, reads: In{State: true}}
 }
 
 var anAnswer = wake{Trigger: Trigger{Stream: stateChanges, Event: answers}, reads: In{State: true}}

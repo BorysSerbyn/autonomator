@@ -21,34 +21,9 @@ var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations
 
 func (s *hookStore) key(name string) string { return automationKey + name }
 
-func (s *hookStore) startsPaused() bool { return true }
-
 func (s *hookStore) section() string { return automations.Scheduled }
 
 func (s *hookStore) secretPrefix() string { return "program" }
-
-func (s *hookStore) named(rel string) (name string, all bool) {
-	kind, file, _ := strings.Cut(rel, string(filepath.Separator))
-	file, _, _ = strings.Cut(file, string(filepath.Separator))
-	switch kind {
-	case filepath.Base(automations.Programs("")):
-	case filepath.Base(automations.Prompts("")):
-		stem, prompt := strings.CutSuffix(file, prompts.Ext)
-		if file != "" && !prompt {
-			return "", false
-		}
-		if strings.HasPrefix(stem, prompts.PartialPrefix) {
-			return "", true
-		}
-		file = stem
-	default:
-		return "", rel == "."
-	}
-	if strings.HasPrefix(file, ".") {
-		return "", false
-	}
-	return file, file == ""
-}
 
 func (s *hookStore) names(l Layout) ([]string, error) { return automations.Names(l.Automations()) }
 

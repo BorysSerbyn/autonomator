@@ -515,7 +515,6 @@ type RunStatusWaker struct {
 	Schedule string   `json:"schedule,omitempty"`
 	Stream   string   `json:"stream,omitempty"`
 	Thing    string   `json:"thing,omitempty"`
-	File     string   `json:"file,omitempty"`
 	Answers  []string `json:"answers,omitempty"`
 }
 

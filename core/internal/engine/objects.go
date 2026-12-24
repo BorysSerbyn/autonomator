@@ -79,11 +79,16 @@ func (g *graph) restored(o savedThing) {
 	}
 }
 
-func known[T statustree.Node](g *graph, n T) (T, bool) {
-	if is, ok := g.exists.At(n.Key()).(T); ok && reflect.TypeOf(is) == reflect.TypeOf(n) {
-		return is, true
+func made[T statustree.Node](g *graph, n T) (T, bool) {
+	is, ok := g.exists.At(n.Key()).(T)
+	return is, ok && reflect.TypeOf(is) == reflect.TypeOf(n)
+}
+
+func known[T statustree.Node](g *graph, n T) T {
+	if is, ok := made(g, n); ok {
+		return is
 	}
-	return n, false
+	return n
 }
 
 func (g *graph) has(key string) bool { return g.exists.At(key) != nil }
@@ -108,7 +113,7 @@ func installed[T statustree.Node](g *graph) []T {
 func (g *graph) lookup(ds Dependencies) []edge {
 	var out []edge
 	for _, d := range ds {
-		if is, ok := known(g, d.to); ok {
+		if is, ok := made(g, d.to); ok {
 			out = append(out, edge{is, d.off})
 		}
 	}
@@ -126,9 +131,9 @@ func (g *graph) unready(ds Dependencies) error {
 				continue
 			}
 			seen[d.to.Key()] = true
-			n, made := known(g, d.to)
-			if r, reads := n.(readsWhatsItsOwn); !made || reads && !r.hasRead() {
-				return fmt.Errorf("the %s %s isn't read yet", n.called(), n.Name())
+			n, ok := made(g, d.to)
+			if r, reads := n.(readsWhatsItsOwn); !ok || reads && !r.hasRead() {
+				return fmt.Errorf("the %s %s isn't read yet", d.to.called(), d.to.Name())
 			}
 			if n, ok := n.(needing); ok {
 				if err := in(n.needs()); err != nil {

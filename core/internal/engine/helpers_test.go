@@ -33,7 +33,7 @@ func testApp(t testing.TB) *App {
 func withGraph(a *App) *App {
 	g := a.loadSaved()
 	_ = g.reload()
-	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return nil }, (&daemon{live: g}).act, nil)
+	g.loop.onEachChange(g.holdingAfter, (&daemon{live: g}).act, nil)
 	for _, n := range all[statustree.Node](g) {
 		g.holdingAfter([]string{n.Key()}, true)
 	}
@@ -45,8 +45,7 @@ func needed[T statustree.Node](a *App, n T) T {
 	was := app.parts
 	app.parts = func() []statustree.Node { return append(was(), n) }
 	_ = a.graph.settle(context.Background())
-	is, _ := known(a.graph, n)
-	return is
+	return known(a.graph, n)
 }
 
 func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
@@ -317,8 +316,7 @@ func loaded(a *App) *graph {
 
 func told(t testing.TB, a *App) {
 	t.Helper()
-	_ = a.graph.reload()
-	if err := a.graph.loop.changed(context.Background()); err != nil {
+	if err := a.graph.reload(); err != nil {
 		t.Fatal(err)
 	}
 }
