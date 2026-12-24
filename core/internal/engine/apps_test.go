@@ -179,9 +179,7 @@ func TestWhatKeepsAnAppFromOpening(t *testing.T) {
 	}
 	about := func() problem.Problem {
 		t.Helper()
-		if err := sensedNow(a, func(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
-			return a.graph.externalApp("cal-app").read(ctx, a, dispatch.Due{})
-		}); err != nil {
+		if err := sensedNow(a, a.graph.externalApp("cal-app"), a.graph.externalApp("cal-app").read); err != nil {
 			t.Fatal(err)
 		}
 		ps := a.Assess(hook).Problems()
@@ -456,7 +454,7 @@ func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
-	if err := a.graph.loop.applyThenRun(context.Background(), &appRead{Name: "bridge-app", Running: new(false)}); err != nil {
+	if err := a.graph.loop.applyThenRun(context.Background(), &owned[*ExternalApp]{a.graph.externalApp("bridge-app"), found(new(false))}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {

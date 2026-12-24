@@ -73,7 +73,7 @@ type signInReading struct {
 	state  signin.State
 }
 
-func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) (ownChange[*SignIn], error) {
 	set := a.signIns()
 	x, found := set.Find(s.name)
 	st := signin.State{SignedIn: true}
@@ -87,7 +87,9 @@ func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, er
 			st.SignedIn = true
 		}
 	}
-	read := []Mutation{foundOn(s, &s.state, signInReading{signIn: x, found: found, state: st})}
+	read := func(s *SignIn) (bool, error) {
+		return holds(&s.state, signInReading{signIn: x, found: found, state: st}), nil
+	}
 	if st.Problem != "" {
 		return read, errors.New(st.Problem)
 	}

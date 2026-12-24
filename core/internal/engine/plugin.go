@@ -69,7 +69,7 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
 }
 
-func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
 	if def == nil || !byHand(d) && reachKept(p) {
 		return nil, nil
@@ -82,15 +82,16 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mut
 		list, err = session.ListTools(ctx, nil)
 		_ = session.Close()
 	}
-	r := &pluginReach{of: def, builtAt: builtAt(*def), at: time.Now()}
+	r := pluginReach{of: def, builtAt: builtAt(*def), at: time.Now()}
+	read := func(p *Plugin) (bool, error) { return holds(&p.reach, r), nil }
 	var reauth *mcp.NeedsReauthError
 	switch {
 	case ctx.Err() != nil:
 		if last := p.reading(); last != nil {
-			*r = *last
+			r = *last
 		}
 		r.couldnt, r.couldntAt = fmt.Sprintf("it didn't answer within %s", plugins.TrialTimeout), time.Now()
-		return []Mutation{foundOn(p, &p.reach, *r)}, errors.New(r.couldnt)
+		return read, errors.New(r.couldnt)
 	case err == nil:
 		r.listed, r.offered = true, list.Tools
 		r.tools, r.broken, r.warnings = plugins.Judge(list.Tools, a.Plugins.Managed(def.Spec))
@@ -99,7 +100,7 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mut
 	default:
 		r.unreachable = words.Clip(err.Error(), words.LineCap)
 	}
-	return []Mutation{foundOn(p, &p.reach, *r)}, nil
+	return read, nil
 }
 
 func (p *Plugin) signedIn() bool {

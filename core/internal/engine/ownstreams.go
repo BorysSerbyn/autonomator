@@ -21,8 +21,17 @@ func (g *graph) stream(of thing, name string, from source) {
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
 	of.holds(s)
 	if logs {
-		g.controller(of, does("prune the log of "+name).shortly("prune its log"), every(time.Hour), pruneLog(&s.stateAndLog))
+		g.controller(of, does("prune the log of "+name).shortly("prune its log"), every(time.Hour), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))
 	}
+}
+
+func heldBy(of thing, stream string) *stateAndLog {
+	for _, s := range of.streamsHeld() {
+		if s.Name == stream {
+			return &s.stateAndLog
+		}
+	}
+	return &stateAndLog{}
 }
 
 func always(lines streams.Lines) source {

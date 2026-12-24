@@ -232,21 +232,16 @@ const appsEvery = 30 * time.Second
 
 var appRetry = 5 * time.Minute
 
-type appRead struct {
-	Name    string
-	Running *bool
-}
-
-func (c *appRead) apply(g *graph) (effect, error) {
-	e := keep(g, newExternalApp(c.Name))
-	reopened := c.Running != nil && *c.Running && e.closed.Load() != nil && len(e.holders()) == 0
-	if reopened {
-		e.closed.Store(nil)
+func found(running *bool) ownChange[*ExternalApp] {
+	return func(e *ExternalApp) (bool, error) {
+		reopened := running != nil && *running && e.closed.Load() != nil && len(e.holders()) == 0
+		if reopened {
+			e.closed.Store(nil)
+		}
+		was := e.running.Swap(running)
+		same := was == running || was != nil && running != nil && *was == *running
+		return reopened || !same, nil
 	}
-	if was := e.running.Swap(c.Running); !reopened && (was == c.Running || was != nil && c.Running != nil && *was == *c.Running) {
-		return effect{}, nil
-	}
-	return changed(e), nil
 }
 
 func newExternalApp(name string) *ExternalApp {
@@ -268,7 +263,7 @@ func (e *ExternalApp) take(x Installation, why *unloaded) bool {
 	return takeInto(&e.Installed, &e.definition, def, why)
 }
 
-func (e *ExternalApp) read(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func (e *ExternalApp) read(ctx context.Context, a *App, d dispatch.Due) (ownChange[*ExternalApp], error) {
 	var running *bool
 	if def, p := e.trustedDefinition(); p == nil && (byHand(d) || e.watched(a)) {
 		r, err := e.checks.Check(ctx, def.Definition)
@@ -277,7 +272,7 @@ func (e *ExternalApp) read(ctx context.Context, a *App, d dispatch.Due) ([]Mutat
 		}
 		running = &r
 	}
-	return []Mutation{&appRead{Name: e.name, Running: running}}, nil
+	return found(running), nil
 }
 
 func (*ExternalApp) Below() []statustree.Node { return nil }

@@ -75,7 +75,7 @@ func (c *takenIn) of(l Layout, s Store, name string) (fileRead, error) {
 	return l.read(s, name)
 }
 
-func takeFilesIn(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func takeFilesIn(_ context.Context, a *App, d dispatch.Due) (Mutation, error) {
 	c := takenIn{All: byHand(d)}
 	for _, ev := range d.Occurrence.Observed() {
 		paths, ok := ev.Data["paths"].([]any)
@@ -87,7 +87,7 @@ func takeFilesIn(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) 
 	if !c.All && !c.Config && len(c.Names) == 0 {
 		return nil, nil
 	}
-	return []Mutation{a.Layout.readFor(c)}, nil
+	return a.Layout.readFor(c), nil
 }
 
 func (g *graph) thingIn(s Store, name string) UserDefined {

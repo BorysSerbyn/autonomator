@@ -185,11 +185,20 @@ func (c *notified) asker(g *graph) (keepsWaitingNotices, error) {
 	return nil, fmt.Errorf("%s can't ask for a notification to wait for me", c.Hook)
 }
 
+func (n *notifyTool) file(notice reporters.Notice) (reporters.Notice, error) {
+	if err := notifications.Admits(announced(n.notices().Kept()), notice.Notification); err != nil {
+		return notice, err
+	}
+	filed, err := n.notices().Append(notice)
+	if notice.About != "" && !notice.Red {
+		err = errors.Join(err, n.notRedAnymore(notice.About))
+	}
+	n.saved("a notification", err)
+	return filed, nil
+}
+
 func (c *notified) apply(g *graph) (effect, error) {
 	tool := g.notifyTool()
-	if err := notifications.Admits(announced(tool.notices().Kept()), c.Notification); err != nil {
-		return effect{}, err
-	}
 	asker, err := c.asker(g)
 	if err != nil {
 		return effect{}, err
@@ -199,12 +208,11 @@ func (c *notified) apply(g *graph) (effect, error) {
 			return effect{}, err
 		}
 	}
-	filed, err := tool.notices().Append(c.Notice)
-	c.Notification = filed.Notification
-	if c.About != "" && !c.Red {
-		err = errors.Join(err, tool.notRedAnymore(c.About))
+	filed, err := tool.file(c.Notice)
+	if err != nil {
+		return effect{}, err
 	}
-	tool.saved("a notification", err)
+	c.Notification = filed.Notification
 	nodes := []statustree.Node{tool}
 	if asker != nil {
 		asker.waitingNotices().add(filed.ID)
@@ -298,12 +306,6 @@ func (g *graph) agedNotices(retention time.Duration, now time.Time) ([]string, e
 		}
 	}
 	return old, err
-}
-
-type notificationsDropped struct{ IDs []string }
-
-func (c *notificationsDropped) apply(g *graph) (effect, error) {
-	return changed(), g.notifyTool().notices().Drop(c.IDs...)
 }
 
 func (a *App) notificationRetention() time.Duration {

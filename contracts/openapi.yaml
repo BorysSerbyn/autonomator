@@ -2578,14 +2578,6 @@ components:
           type: string
         wokenBy:
           $ref: '#/components/schemas/RunStatusWaker'
-        writes:
-          description: |-
-            Writes are the keys of the things it writes what it finds onto, when
-            that's not its own thing: that's where its loop closes. One that isn't
-            among the nodes is a thing nothing here uses.
-          items:
-            type: string
-          type: array
       required:
         - kind
         - name

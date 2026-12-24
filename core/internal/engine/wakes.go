@@ -23,20 +23,19 @@ func wakes(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func readWakes(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
-	var woke []Mutation
+func readWakes(_ context.Context, _ *App, d dispatch.Due) (ownChange[*clockStream], error) {
+	var woke *time.Time
 	for _, ev := range d.Occurrence.Observed() {
 		logf("the computer woke up (asleep %v)", ev.Data["asleep"])
-		woke = append(woke, &wokeUp{At: ev.At})
+		woke = &ev.At
 	}
-	return woke, nil
-}
-
-type wokeUp struct{ At time.Time }
-
-func (c *wokeUp) apply(g *graph) (effect, error) {
-	g.clock().woke.Store(&c.At)
-	return changed(g.clock()), nil
+	if woke == nil {
+		return nil, nil
+	}
+	return func(n *clockStream) (bool, error) {
+		n.woke.Store(woke)
+		return true, nil
+	}, nil
 }
 
 func (a *App) untilSettled(ctx context.Context, name string) bool {

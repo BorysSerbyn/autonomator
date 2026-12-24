@@ -3,6 +3,7 @@ package views
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -21,7 +22,7 @@ var elementKinds = map[runstatus.ElementKind]runstatus.GraphKind{
 
 var (
 	youKind   = runstatus.GraphKind{Title: "You, told by the status", Icon: edge.IconPerson}
-	arrowKind = runstatus.GraphKind{Title: "wakes or tells what it points at, or crosses the outside's line", Icon: edge.IconArrow}
+	arrowKind = runstatus.GraphKind{Title: "wakes what it points at, or crosses the outside's line", Icon: edge.IconArrow}
 	loopsKey  = []runstatus.GraphKind{elementKinds[runstatus.Sensor], elementKinds[runstatus.Controller], elementKinds[runstatus.Actuator], youKind, arrowKind}
 
 	noActuatorNoVerdict = "no actuator, no verdict"
@@ -65,32 +66,28 @@ func inALoop(nodes []runstatus.Node) map[string]bool {
 		for _, e := range n.TendedBy {
 			in[n.Key] = true
 			in[e.WokenBy.Thing] = true
-			for _, other := range e.Writes {
-				in[other] = true
-			}
 		}
 	}
 	return in
 }
 
-func sensed(nodes []runstatus.Node) map[string]bool {
-	by := map[string]bool{}
+func sensedInVain(nodes []runstatus.Node) map[string]bool {
+	senses, heeded := map[string]bool{}, map[string]bool{}
 	for _, n := range nodes {
 		for _, e := range n.TendedBy {
-			if e.Kind != runstatus.Sensor {
-				continue
-			}
-			by[n.Key] = by[n.Key] || len(e.Writes) == 0
-			for _, other := range e.Writes {
-				by[other] = true
+			senses[n.Key] = senses[n.Key] || e.Kind == runstatus.Sensor
+			heeded[n.Key] = heeded[n.Key] || e.Kind == runstatus.Actuator
+			if e.WokenBy.Thing != n.Key {
+				heeded[e.WokenBy.Thing] = true
 			}
 		}
 	}
-	return by
+	maps.DeleteFunc(senses, func(key string, isSensed bool) bool { return !isSensed || heeded[key] })
+	return senses
 }
 
 func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*looplayout.Loop {
-	inOne, isSensed := inALoop(shown), sensed(all)
+	inOne, inVain := inALoop(shown), sensedInVain(all)
 	var loops []*looplayout.Loop
 	alike, tended, of := map[string][]runstatus.Node{}, []string{}, map[string]*looplayout.Loop{}
 	for _, n := range inDrawnOrder(shown, groups) {
@@ -119,11 +116,6 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 			}
 			into := map[runstatus.ElementKind]*[]*looplayout.Element{runstatus.Sensor: &l.Sensors, runstatus.Controller: &l.Controllers, runstatus.Actuator: &l.Actuators}[e.Kind]
 			*into = append(*into, element(e, wakers, things[0].Key, l, of))
-			for _, key := range e.Writes {
-				if to := of[key]; to != nil && to != l && !slices.Contains(l.Tells, to) {
-					l.Tells = append(l.Tells, to)
-				}
-			}
 		}
 		for _, es := range [][]*looplayout.Element{l.Sensors, l.Controllers, l.Actuators} {
 			slices.SortStableFunc(es, func(a, b *looplayout.Element) int { return cmp.Compare(len(b.WokenFrom), len(a.WokenFrom)) })
@@ -131,7 +123,7 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 		switch {
 		case things[0].JudgesItself:
 			l.You = &runstatus.Drawn{Key: "you, of " + things[0].Key, GraphKind: youKind, Label: youKind.Title, Summary: "What's wrong is in the status, for you to fix"}
-		case isSensed[things[0].Key] && len(l.Actuators) == 0:
+		case inVain[things[0].Key]:
 			l.WhyOpen = noActuatorNoVerdict
 		}
 	}

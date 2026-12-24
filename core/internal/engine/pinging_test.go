@@ -39,7 +39,7 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 	}
 	told(t, a)
 	for range 2 {
-		if err := sensedNow(a, readPing(a.graph.automation(name))); err != nil {
+		if err := sensedNow(a, a.graph.automation(name), readPing(a.graph.automation(name))); err != nil {
 			t.Fatal(err)
 		}
 	}

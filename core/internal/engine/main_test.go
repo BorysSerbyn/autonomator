@@ -52,7 +52,7 @@ func TestMain(m *testing.M) {
 	saveLoginPath = func(string) error { return nil }
 	readLoginShellPath = func() (string, error) { return "", nil }
 	measureUsage = func(context.Context, *App) (usage.Report, error) { return usage.Report{}, nil }
-	readLatestRelease = func(context.Context, *App) error { return nil }
+	readLatestRelease = func(context.Context, *App) (*releaseRead, error) { return nil, nil }
 	updateCommand = func(*App, []string) (*exec.Cmd, error) { return nil, errors.New("tests never install updates") }
 	checkPermission = func(string) permissions.Status { return permissions.Unsupported }
 	canRequestPermission = func(string) (bool, string) { return false, "tests don't ask the OS" }

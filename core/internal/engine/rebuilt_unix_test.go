@@ -74,7 +74,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	for _, f := range filed {
 		ids = append(ids, f.ID)
 	}
-	if err := a.change(&runsDropped{Hook: "sheet", IDs: ids}); err != nil {
+	if err := a.change(&owned[*automation]{a.graph.automation("sheet"), func(n *automation) (bool, error) { return true, n.dropRuns(ids) }}); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)

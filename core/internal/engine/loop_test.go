@@ -28,6 +28,10 @@ func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 func (*probe) tend(*graph) {}
 
+func sees(n *probe, what string) *owned[*probe] {
+	return &owned[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }}
+}
+
 var anyChange = wake{Trigger: Trigger{Stream: stateChanges}, reads: In{State: true}}
 
 func probed(g *graph) *probe { return g.hold(&probe{}).(*probe) }
@@ -36,7 +40,7 @@ func TestWhatASubmitChangedIsThereOnceItReturns(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	for _, seen := range []string{"one", "two", "three"} {
-		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{foundOn(n, &n.seen, seen)}}); err != nil {
+		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{sees(n, seen)}}); err != nil {
 			t.Fatal(err)
 		}
 		if got := n.seen.Load(); got == nil || *got != seen {
@@ -53,9 +57,9 @@ func TestAHookThatBreaksItsKindsFlowFailsAndChangesNothing(t *testing.T) {
 		hook    *Hook
 		changes Changes
 	}{
-		{newHook("tells and writes", theStatus, reporting, told), Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{newHook("tells and writes", theStatus, reporting, told), Changes{Mutations: []Mutation{sees(n, "x")}}},
 		{newHook("senses and tells", anyChange, sensing, told), Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
-		{newHook("acts and writes", anyChange, actuating, told), Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{newHook("acts and writes", anyChange, actuating, told), Changes{Mutations: []Mutation{sees(n, "x")}}},
 	} {
 		h := c.hook
 		h.act = func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
@@ -74,13 +78,10 @@ func TestAHookThatBreaksItsKindsFlowFailsAndChangesNothing(t *testing.T) {
 func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
-	var found Mutation
+	var found ownChange[*probe]
 	var failure error
-	h := g.sensor(n, does("try"), onStream("s"), func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
-		if found != nil {
-			return []Mutation{found}, failure
-		}
-		return nil, failure
+	h := g.sensor(n, does("try"), onStream("s"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) {
+		return found, failure
 	})
 	ran := func(want string) {
 		t.Helper()
@@ -100,7 +101,7 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	failure = nil
 	ran(string(runstatus.OutcomeSuccess))
 	ran("")
-	found = foundOn(n, &n.seen, "seen")
+	found = sees(n, "seen").change
 	ran(string(runstatus.OutcomeSuccess))
 }
 
@@ -131,7 +132,7 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 		return nil
 	}, nil, nil)
 	for range 2 {
-		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "same")}}); err != nil {
+		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{sees(n, "same")}}); err != nil {
 			t.Fatal(err)
 		}
 	}

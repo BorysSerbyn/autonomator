@@ -33,7 +33,7 @@ func updatingDaemon(t *testing.T) (*App, *atomic.Int32) {
 	})
 	product.Version = "1.0.0"
 	autoBlocked = func() string { return "" }
-	readLatestRelease = func(context.Context, *App) error { return nil }
+	readLatestRelease = func(context.Context, *App) (*releaseRead, error) { return nil, nil }
 	started := new(atomic.Int32)
 	updateCommand = func(*App, []string) (*exec.Cmd, error) {
 		started.Add(1)

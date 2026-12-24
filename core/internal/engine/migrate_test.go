@@ -386,7 +386,7 @@ func TestAnAutomationWhoseNewPlaceIsTakenStaysWhereItWasAndTheRestMove(t *testin
 
 func hasFinding(t *testing.T, a *App, text string) bool {
 	t.Helper()
-	_ = sensedNow(a, readDataFolder)
+	_ = sensedNow(a, a.graph.dataFolder(), readDataFolder)
 	return slices.ContainsFunc(judgedStatus(t, a, time.Now()).Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
 }
 

@@ -253,8 +253,8 @@ func paramsAreOf(t templates.Template, n configurable) bool {
 	return have == len(t.Params) && !slices.ContainsFunc(t.Params, func(p prompts.Param) bool { return !paramSet(p, n) })
 }
 
-func matchTemplate(o UserDefined) mutating {
-	return func(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func matchTemplate(o UserDefined) changing[UserDefined] {
+	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[UserDefined], error) {
 		if product.TemplatesDir == "" || o.defined() == nil || o.installed().template.Load() != nil {
 			return nil, nil
 		}
@@ -263,22 +263,10 @@ func matchTemplate(o UserDefined) mutating {
 			return nil, err
 		}
 		if rec, ok := a.match(o, list); ok {
-			return []Mutation{&templateMatched{o, rec}}, nil
+			return func(o UserDefined) (bool, error) { return o.installed().template.CompareAndSwap(nil, &rec), nil }, nil
 		}
 		return nil, nil
 	}
-}
-
-type templateMatched struct {
-	of  UserDefined
-	rec installs.Record
-}
-
-func (c *templateMatched) apply(*graph) (effect, error) {
-	if !c.of.installed().template.CompareAndSwap(nil, &c.rec) {
-		return effect{}, nil
-	}
-	return bookkeeping(c.of), nil
 }
 
 type templateUpdatesAsked struct{ All bool }

@@ -23,15 +23,15 @@ func deleteSecretsOnceGone(o UserDefined) func(a *App) task {
 	}
 }
 
-func forgetOnceGone(o UserDefined) mutating {
-	return func(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func forgetOnceGone(o UserDefined) changingMany {
+	return func(_ context.Context, a *App, _ dispatch.Due) (Mutation, error) {
 		if !a.longGone(o) || slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
 			_, stored, err := secrets.Lookup(a.Plugins.Secrets, key)
 			return stored || err != nil
 		}) {
 			return nil, nil
 		}
-		return []Mutation{&goneForgotten{o}}, nil
+		return &goneForgotten{o}, nil
 	}
 }
 
