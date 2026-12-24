@@ -22,6 +22,7 @@ type judging struct {
 	ended   int
 	at      time.Time
 	due     bool
+	rested  *time.Timer
 	latest  keptSnapshot
 	own     keptSnapshot
 	changed chan struct{}
@@ -44,7 +45,9 @@ func (j keptSnapshot) next(s *runstatus.Snapshot, until time.Time) keptSnapshot 
 }
 
 func newJudging(live *graph, ready <-chan struct{}) *judging {
-	return &judging{live: live, ready: ready, changed: make(chan struct{})}
+	j := &judging{live: live, ready: ready, changed: make(chan struct{}), rested: time.NewTimer(restBetweenJudgements)}
+	j.rested.Stop()
+	return j
 }
 
 func (j *judging) judge() error {
@@ -73,7 +76,7 @@ func (j *judging) judgeOnceRested() {
 	switch {
 	case waits:
 	case left > 0:
-		time.AfterFunc(left, j.judgeDue)
+		j.rested.Reset(left)
 	default:
 		j.judgeDue()
 	}

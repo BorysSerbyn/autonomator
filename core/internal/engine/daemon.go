@@ -91,6 +91,8 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 			return nil
 		case <-heartbeat.C:
 			beat = true
+		case <-d.judging.rested.C:
+			d.judging.judgeDue()
 		case <-d.pl.wake.c:
 		}
 	}
