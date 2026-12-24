@@ -84,7 +84,6 @@ type page struct {
 	Push     pushView
 	Notify   bool
 	Graph    *graphPage
-	Drawing  string
 	Older    string
 	Views    []viewLink
 	Reasons  []Reason

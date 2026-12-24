@@ -12,6 +12,7 @@ final class GraphModel: ObservableObject {
     }
 
     @Published var side = GraphSide.graph
+    @Published private(set) var views: [Components.Schemas.RunStatusGraphView] = []
     @Published private var sides = Dictionary(
         uniqueKeysWithValues: GraphSide.allCases.map { ($0, Shown(groups: GraphGroups(of: $0))) })
     private let cli: CLI
@@ -56,6 +57,7 @@ final class GraphModel: ObservableObject {
         guard sides[asked.side]?.groups == asked else { return }
         sides[asked.side]?.read = true
         sides[asked.side]?.status = status
+        if let drawing = status?.graph { views = drawing.views }
     }
 
     func shown(in size: CGSize) -> GraphViewport? {
@@ -83,12 +85,16 @@ struct GraphSwitch: View {
     @ObservedObject var model: GraphModel
 
     var body: some View {
-        Picker("View", selection: $model.side) {
-            ForEach(GraphSide.allCases, id: \.self) { Text($0.title).tag($0) }
+        if !model.views.isEmpty {
+            Picker("View", selection: $model.side) {
+                ForEach(model.views, id: \.detail) { view in
+                    if let side = GraphSide(rawValue: view.detail.rawValue) { Text(view.title).tag(side) }
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
     }
 }
 
@@ -185,7 +191,7 @@ struct GraphView: View {
                 )
                 .onContinuousHover { phase in
                     switch phase {
-                    case .active(let point): hovered = model.status?.graphTarget(at: point, in: viewport)?.key
+                    case .active(let point): hovered = model.status?.graphTarget(at: point, in: viewport)?.drawn.key
                     case .ended: hovered = nil
                     }
                 }
@@ -212,7 +218,7 @@ struct GraphView: View {
             }
             if dragFrom == nil, let target = pointedAt {
                 Beside(
-                    anchor: viewport.onScreen(x: target.x, y: target.y),
+                    anchor: viewport.onScreen(x: target.drawn.x, y: target.drawn.y),
                     clearance: target.radius * viewport.zoom + 8
                 ) {
                     GraphCard(target: target)
@@ -224,23 +230,21 @@ struct GraphView: View {
         .simultaneousGesture(pinch(viewport))
         .overlay(ScrollWheel { event, point in scrolled(event, at: point) })
         .overlay {
-            if drawing.loops?.each.isEmpty == true {
-                Text("Every group is hidden.").foregroundStyle(.secondary)
-            }
+            if let nothing = drawing.nothing { Text(nothing).foregroundStyle(.secondary) }
         }
     }
 
-    private var pointedAt: GraphTarget? { model.status?.graphTargets.first { $0.key == hovered } }
+    private var pointedAt: GraphTarget? { model.status?.graphTargets.first { $0.drawn.key == hovered } }
 
     private func spoken(_ viewport: GraphViewport) -> some View {
-        ForEach(model.status?.graphTargets ?? [], id: \.key) { target in
+        ForEach(model.status?.graphTargets ?? [], id: \.drawn.key) { target in
             Circle()
                 .frame(width: target.radius * 2 * viewport.zoom, height: target.radius * 2 * viewport.zoom)
-                .position(viewport.onScreen(x: target.x, y: target.y))
-                .accessibilityLabel(target.label)
-                .accessibilityValue(target.summary)
-                .accessibilityAddTraits(target.opens == nil ? [] : .isButton)
-                .accessibilityAction { if let opens = target.opens { open(opens) } }
+                .position(viewport.onScreen(x: target.drawn.x, y: target.drawn.y))
+                .accessibilityLabel(target.drawn.label)
+                .accessibilityValue(target.drawn.summary)
+                .accessibilityAddTraits(target.drawn.opens == nil ? [] : .isButton)
+                .accessibilityAction { if let target = target.drawn.opens { open(target.opens) } }
         }
     }
 
@@ -295,7 +299,7 @@ struct GraphView: View {
                 model.viewport = from.panned(by: drag.translation)
             }
             .onEnded { _ in
-                if dragFrom == nil, let opens = pointedAt?.opens { open(opens) }
+                if dragFrom == nil, let target = pointedAt?.drawn.opens { open(target.opens) }
                 dragFrom = nil
             }
     }
@@ -407,13 +411,13 @@ struct GraphCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(target.label).font(.headline)
+            Text(target.drawn.label).font(.headline)
             HStack(spacing: 6) {
                 if let health = target.health { HealthDot(health: health, size: 8) }
-                Text(target.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(target.drawn.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .font(.subheadline)
-            if target.opens != nil {
+            if target.drawn.opens != nil {
                 Text("Click to open").font(.caption).foregroundStyle(.tertiary)
             }
         }

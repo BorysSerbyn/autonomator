@@ -85,6 +85,10 @@ func graphIcon(name string) fyne.Resource {
 		return handIcon
 	case "person":
 		return personIcon
+	case "graph":
+		return GraphIcon
+	case "loop":
+		return loopIcon
 	case "arrow":
 		return arrowIcon
 	}

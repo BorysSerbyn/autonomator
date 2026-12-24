@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -43,7 +44,7 @@ func watching(paths ...string) streams.Lines {
 
 const watchingMyFiles = "watch the installations"
 
-var myFiles = wake{Trigger: Trigger{Stream: watchingMyFiles}, reads: In{State: true}}
+var myFiles = wake{Trigger: Trigger{Stream: watchingMyFiles}, by: runstatus.Waker{Stream: watchingMyFiles}, reads: In{State: true}}
 
 func watchMyFiles(l Layout) streams.Lines {
 	paths := []string{l.Config()}

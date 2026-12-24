@@ -7,68 +7,38 @@ public typealias GraphLegendGroup = Components.Schemas.RunStatusLegendGroup
 public enum GraphSide: String, CaseIterable, Sendable {
     case graph, loops
 
-    public var title: String {
-        switch self {
-        case .graph: "Relies on"
-        case .loops: "Control loops"
-        }
-    }
-
     var opensAtLeast: CGFloat { self == .graph ? 0.5 : 0.7 }
     var opensAtTheCorner: Bool { self == .loops }
 }
 
 public struct GraphTarget: Equatable {
-    public let key, label, summary: String
+    public let drawn: Components.Schemas.RunStatusDrawn
+    public let radius: Double
     public let health: String?
-    public let opens: Target?
-    public let x, y, radius: Double
 
-    init(_ node: StatusNode, _ drawn: Components.Schemas.RunStatusDrawn, size: Double) {
-        key = node.key
-        label = drawn.label
-        summary = drawn.summary
-        health = node.status.health.rawValue
-        opens = drawn.opens?.opens
-        x = drawn.x
-        y = drawn.y
+    init(_ drawn: Components.Schemas.RunStatusDrawn, size: Double, health: String? = nil) {
+        self.drawn = drawn
+        self.health = health
         radius = size / 2
     }
-
-    init(_ mark: Components.Schemas.RunStatusMark, in loop: Components.Schemas.RunStatusLoop, size: Double) {
-        key = loop.key(of: mark)
-        label = mark.label
-        summary = mark.summary
-        health = nil
-        opens = nil
-        x = mark.x
-        y = mark.y
-        radius = size / 2
-    }
-}
-
-extension Components.Schemas.RunStatusLoop {
-    public func key(of mark: Components.Schemas.RunStatusMark) -> String {
-        (things.first ?? "") + " " + mark.label
-    }
-
-    public var marks: [Components.Schemas.RunStatusMark] { (elements ?? []) + [you].compactMap { $0 } }
 }
 
 extension RunStatus {
     public var graphTargets: [GraphTarget] {
         guard let graph else { return [] }
-        let things = nodes.compactMap { node in node.drawn.map { GraphTarget(node, $0, size: graph.iconSize) } }
+        let things = nodes.compactMap { node in
+            node.drawn.map { GraphTarget($0, size: graph.iconSize, health: node.status.health.rawValue) }
+        }
         guard let loops = graph.loops else { return things }
         return things
             + loops.each.flatMap { loop in
-                loop.marks.map { GraphTarget($0, in: loop, size: loops.elementSize) }
+                ((loop.elements ?? []) + [loop.you].compactMap { $0 }).map { GraphTarget($0, size: loops.elementSize) }
             }
     }
 
     public func graphTarget(at point: CGPoint, in viewport: GraphViewport) -> GraphTarget? {
         graphTargets.first { target in
-            let centre = viewport.onScreen(x: target.x, y: target.y)
+            let centre = viewport.onScreen(x: target.drawn.x, y: target.drawn.y)
             return hypot(centre.x - point.x, centre.y - point.y) <= target.radius * viewport.zoom
         }
     }

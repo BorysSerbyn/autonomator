@@ -1,11 +1,11 @@
 {{define "body"}}{{template "bar" .}}<main class="graph-page">
-{{range .Views}}{{if .Here}}<h1 class="unseen">{{.Title}} in {{$.Core.Name}}</h1>{{end}}{{end}}
-{{with .Graph}}<div class="graph" data-view="{{.View}}" data-width="{{.Width}}" data-height="{{.Height}}">
-<svg class="drawing" viewBox="0 0 {{.Width}} {{.Height}}" aria-label="{{.Title}} in {{$.Core.Name}}">
+<h1 class="unseen">Graph of {{.Core.Name}}{{range .Views}}{{if .Here}}: {{.Title}}{{end}}{{end}}</h1>
+{{with .Graph}}<div class="graph" data-view="{{.Detail}}" data-width="{{.Width}}" data-height="{{.Height}}">
+<svg class="drawing" viewBox="0 0 {{.Width}} {{.Height}}" aria-label="Graph of {{$.Core.Name}}">
 {{with .Loops}}{{template "loops" .}}{{else}}<g class="edges">{{range .Edges}}<path d="{{.Path}}" data-from="{{.From}}" data-to="{{.To}}"/>{{end}}</g>
 <g class="nodes">{{range .Nodes}}{{template "node" .}}{{end}}</g>{{end}}
 </svg>
-{{with .Loops}}{{if not .Each}}<p class="lede nothing">Every group is hidden.</p>{{end}}{{end}}
+{{with .Nothing}}<p class="lede nothing">{{.}}</p>{{end}}
 <div class="zoom" hidden><button type="button" data-zoom="in" aria-label="Zoom in">+</button><button type="button" data-zoom="out" aria-label="Zoom out">−</button>
 <button type="button" data-zoom="fit" aria-label="Show it all"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
 <div class="sheet" role="dialog" aria-label="Selected" hidden><div class="sheet-head"><span class="glyph"><svg><use href=""/></svg></span>
@@ -16,9 +16,9 @@
 {{with .Loops}}<ul class="marks" aria-label="Key">{{range .Key}}<li><svg><use href="{{glyph .Icon}}"/></svg>{{.Title}}</li>{{end}}</ul>{{end}}
 <nav class="legend" aria-label="Groups">{{range .Legend}}{{if .Href}}<a class="chip{{if not .Shown}} off{{end}}" id="group-{{.Word}}" href="{{.Href}}" data-in-place{{else}}<span class="chip"{{end}}>
 <svg><use href="{{glyph .Icon}}"/></svg>{{.Title}}{{if not .Shown}}<span class="unseen"> (hidden)</span>{{end}}{{if .Href}}</a>{{else}}</span>{{end}}{{end}}</nav>
-{{else}}<div class="graph-problem">{{if .Older}}<p class="lede">{{.Core.Name}} runs {{.Older}}, which can't show its {{.Drawing}} yet. Update it there to see them here.</p>
-{{else if .Error}}<p class="lede">{{.Core.Name}} didn't send its {{.Drawing}}: {{.Error}}.</p>
-{{else}}<p class="lede">{{.Core.Name}} didn't send its {{.Drawing}}.</p>{{with .Reasons}}{{template "reasons" .}}{{end}}{{end}}</div>{{end}}
+{{else}}<div class="graph-problem">{{if .Older}}<p class="lede">{{.Core.Name}} runs {{.Older}}, which can't draw this yet. Update it there to see it here.</p>
+{{else if .Error}}<p class="lede">{{.Core.Name}} didn't send its graph: {{.Error}}.</p>
+{{else}}<p class="lede">{{.Core.Name}} didn't send its graph.</p>{{with .Reasons}}{{template "reasons" .}}{{end}}{{end}}</div>{{end}}
 </main>{{end}}
 
 {{define "node"}}<a class="node"{{with .Href}} href="{{.}}"{{end}} data-key="{{.Key}}" data-x="{{.X}}" data-y="{{.Y}}" data-radius="{{.Radius}}" data-label="{{.Label}}" data-summary="{{.Summary}}" data-health="{{.Health}}" transform="translate({{.X}} {{.Y}})" aria-label="{{.Label}}: {{.Summary}}">
@@ -28,8 +28,8 @@
 {{define "loops"}}<defs><marker id="head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 .6L7 4 0 7.4z"/></marker>
 <marker id="heavy-head" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 .6L7 4 0 7.4z"/></marker>
 <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0v6"/></pattern></defs>
-{{range .Outside}}<rect class="hatch" x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Depth}}"/><path class="outside" d="M{{.X}} {{.Y}}h{{.Width}}"/>{{end}}
+{{range .Outside}}<rect class="hatch" x="{{.Hatch}}" y="{{.Y}}" width="{{.HatchWidth}}" height="{{.Depth}}"/><path class="outside" d="M{{.X}} {{.Y}}h{{.Width}}"/>{{end}}
 {{range .Each}}{{with .Frame}}<rect class="frame" x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}" rx="{{.Radius}}"/>{{end}}{{end}}
-{{range .Each}}<g class="lines{{if .Open}} heavy{{end}}">{{range .Lines}}<path d="{{.Path}}"{{if .Arrow}} class="arrow"{{else if .Dotted}} class="dotted"{{end}}/>{{end}}</g>{{end}}
+{{range .Each}}<g class="lines">{{range .Lines}}<path d="{{.Path}}" class="{{if .Heavy}}heavy{{end}}{{if .Arrow}} arrow{{end}}{{if .Dotted}} dotted{{end}}"/>{{end}}</g>{{end}}
 {{range .Each}}<g{{if .Open}} class="heavy"{{end}}>{{range .Nodes}}{{template "node" .}}{{end}}{{with .End}}<circle class="end" cx="{{.X}}" cy="{{.Y}}" r="{{half .Size}}"/>{{end}}</g>{{end}}
-<g class="words" style="--text: {{.TextSize}}px; --name: {{.NameSize}}px" aria-hidden="true">{{range .Words}}<g{{with .As}} class="{{.}}"{{end}}>{{with .Icon}}<use href="{{glyph .Name}}" x="{{.X}}" y="{{.Y}}" width="10" height="10"/>{{end}}{{range .Lines}}<text x="{{.X}}" y="{{.Y}}">{{.Text}}</text>{{end}}</g>{{end}}</g>{{end}}
+<g class="words" style="--text: {{.TextSize}}px; --name: {{.NameSize}}px" aria-hidden="true">{{range .Words}}<g{{with .As}} class="{{.}}"{{end}}>{{with .Icon}}<use href="{{glyph .Name}}" x="{{.X}}" y="{{.Y}}" width="{{.Size}}" height="{{.Size}}" style="--size: {{.Size}}px"/>{{end}}{{range .Lines}}<text x="{{.X}}" y="{{.Y}}">{{.Text}}</text>{{end}}</g>{{end}}</g>{{end}}

@@ -26,8 +26,7 @@ type keepsElements interface {
 }
 
 type element struct {
-	deed
-	kind runstatus.ElementKind
+	runstatus.Element
 	hook *Hook
 	fix  said.Text
 }
@@ -71,10 +70,10 @@ func (es *elements) ownHooks() []*Hook {
 }
 
 func (es *elements) Elements() []runstatus.Element {
-	var inForce []runstatus.Element
+	inForce := make([]runstatus.Element, 0, len(es.own))
 	for _, e := range es.own {
-		if t := e.hook.Trigger(); t != (Trigger{}) {
-			inForce = append(inForce, runstatus.Element{Kind: e.kind, Name: e.name, Short: e.short, WokenBy: t.waker(), Writes: e.writes})
+		if e.hook.inForce() {
+			inForce = append(inForce, e.Element)
 		}
 	}
 	return inForce
@@ -109,20 +108,20 @@ func (g *graph) submitting(m mutating) Action {
 }
 
 func (g *graph) sensor(of thing, d deed, hears wake, read mutating) *Hook {
-	return owned(of, element{deed: d, kind: runstatus.Sensor, hook: newHook(d.name, hears, sensing, g.submitting(read))})
+	return owned(of, d, runstatus.Sensor, hears, newHook(d.name, hears, sensing, g.submitting(read)), said.Text{})
 }
 
 func (g *graph) controller(of thing, d deed, hears wake, decide mutating) *Hook {
-	return owned(of, element{deed: d, kind: runstatus.Controller, hook: newHook(d.name, hears, controlling, g.submitting(decide))})
+	return owned(of, d, runstatus.Controller, hears, newHook(d.name, hears, controlling, g.submitting(decide)), said.Text{})
 }
 
 func (g *graph) actuator(of thing, d deed, hears wake, fix said.Text, p pace, act func(a *App) task) *Hook {
 	h := newHook(d.name, hears, actuating, nil)
 	h.pace, h.task = p, func() task { return act(g.app) }
-	return owned(of, element{deed: d, kind: runstatus.Actuator, hook: h, fix: fix})
+	return owned(of, d, runstatus.Actuator, hears, h, fix)
 }
 
-func owned(of thing, e element) *Hook {
-	of.tendedBy(e)
-	return e.hook
+func owned(of thing, d deed, kind runstatus.ElementKind, hears wake, h *Hook, fix said.Text) *Hook {
+	of.tendedBy(element{Element: runstatus.Element{Kind: kind, Name: d.name, Short: d.short, WokenBy: hears.by, Writes: d.writes}, hook: h, fix: fix})
+	return h
 }

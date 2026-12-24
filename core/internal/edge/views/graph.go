@@ -23,6 +23,11 @@ const (
 
 var (
 	otherInternal = runstatus.GraphKind{Title: "Internal", Icon: edge.IconCircle}
+
+	graphViews = []runstatus.GraphView{
+		{GraphKind: runstatus.GraphKind{Title: "Relies on", Icon: edge.IconGraph}, Detail: runstatus.DetailGraph},
+		{GraphKind: runstatus.GraphKind{Title: "Control loops", Icon: edge.IconLoop}, Detail: runstatus.DetailLoops},
+	}
 )
 
 var nodeKinds = map[string]runstatus.GraphKind{
@@ -331,7 +336,7 @@ func draw(s *runstatus.Status, h Hiding) {
 	hidden := hiding.hidden(s.Nodes, groups)
 	below := drawnBelow(s.Nodes, hidden)
 	d := laidOut(s.Nodes, below)
-	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: hiding.legend(groups)}
+	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Views: graphViews, Legend: hiding.legend(groups)}
 	for i, n := range s.Nodes {
 		if !hidden[n.Key] {
 			s.Nodes[i].Drawn = drawnNode(n, d, below[n.Key])
@@ -342,7 +347,7 @@ func draw(s *runstatus.Status, h Hiding) {
 
 func drawnNode(n runstatus.Node, d drawing, below []string) *runstatus.Drawn {
 	kind := drawnKind(n)
-	drawn := &runstatus.Drawn{GraphKind: kind, X: d.at[n.Key].X, Y: d.at[n.Key].Y, Label: kind.Title, Summary: n.Summary, Opens: nodeOpens(n)}
+	drawn := &runstatus.Drawn{Key: n.Key, GraphKind: kind, X: d.at[n.Key].X, Y: d.at[n.Key].Y, Label: kind.Title, Summary: n.Summary, Opens: nodeOpens(n)}
 	if n.Name != "" {
 		drawn.Label += " · " + n.Name
 	}

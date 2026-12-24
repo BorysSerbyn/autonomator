@@ -54,9 +54,8 @@ type graphOpening struct {
 }
 
 type graphTarget struct {
-	key, label, summary string
-	x, y, radius        float64
-	opens               *contract.RunStatusTarget
+	contract.RunStatusDrawn
+	radius float64
 }
 
 func newGraphView(opening graphOpening, open func(contract.RunStatusTarget)) *graphView {
@@ -84,13 +83,16 @@ func targetsIn(s *contract.RunStatus) []graphTarget {
 	var targets []graphTarget
 	for _, n := range s.Nodes {
 		if d := n.Drawn; d != nil {
-			targets = append(targets, graphTarget{key: n.Key, label: d.Label, summary: d.Summary, x: d.X, y: d.Y, radius: radius, opens: d.Opens})
+			targets = append(targets, graphTarget{*d, radius})
 		}
 	}
 	if s.Graph.Loops != nil {
 		for _, l := range s.Graph.Loops.Each {
-			for _, m := range marksOf(l) {
-				targets = append(targets, graphTarget{key: markKey(l, m), label: m.Label, summary: m.Summary, x: m.X, y: m.Y, radius: s.Graph.Loops.ElementSize / 2})
+			for _, e := range l.Elements {
+				targets = append(targets, graphTarget{e, s.Graph.Loops.ElementSize / 2})
+			}
+			if l.You != nil {
+				targets = append(targets, graphTarget{*l.You, s.Graph.Loops.ElementSize / 2})
 			}
 		}
 	}
@@ -98,7 +100,7 @@ func targetsIn(s *contract.RunStatus) []graphTarget {
 }
 
 func (v *graphView) target(key string) (graphTarget, bool) {
-	i := slices.IndexFunc(v.targets, func(t graphTarget) bool { return t.key == key })
+	i := slices.IndexFunc(v.targets, func(t graphTarget) bool { return t.Key == key })
 	if i < 0 {
 		return graphTarget{}, false
 	}
@@ -111,7 +113,7 @@ func (v *graphView) onScreen(x, y float64) fyne.Position {
 
 func (v *graphView) at(p fyne.Position) (graphTarget, bool) {
 	for _, t := range v.targets {
-		c, reach := v.onScreen(t.x, t.y), float32(t.radius)*v.zoom
+		c, reach := v.onScreen(t.X, t.Y), float32(t.radius)*v.zoom
 		if dx, dy := p.X-c.X, p.Y-c.Y; dx*dx+dy*dy <= reach*reach {
 			return t, true
 		}
@@ -201,8 +203,8 @@ func (v *graphView) MouseIn(ev *desktop.MouseEvent) { v.MouseMoved(ev) }
 
 func (v *graphView) MouseMoved(ev *desktop.MouseEvent) {
 	t, _ := v.at(ev.Position)
-	if t.key != v.hovered {
-		v.hovered = t.key
+	if t.Key != v.hovered {
+		v.hovered = t.Key
 		v.Refresh()
 	}
 }
@@ -215,15 +217,15 @@ func (v *graphView) MouseOut() {
 }
 
 func (v *graphView) Cursor() desktop.Cursor {
-	if t, ok := v.target(v.hovered); ok && t.opens != nil {
+	if t, ok := v.target(v.hovered); ok && t.Opens != nil {
 		return desktop.PointerCursor
 	}
 	return desktop.DefaultCursor
 }
 
 func (v *graphView) Tapped(ev *fyne.PointEvent) {
-	if t, ok := v.at(ev.Position); ok && t.opens != nil {
-		v.open(*t.opens)
+	if t, ok := v.at(ev.Position); ok && t.Opens != nil {
+		v.open(*t.Opens)
 	}
 }
 
@@ -391,11 +393,11 @@ func (r *graphRenderer) placeCard() {
 	if !ok {
 		return
 	}
-	r.card.label.Text, r.card.summary.Text = t.label, t.summary
+	r.card.label.Text, r.card.summary.Text = t.Label, t.Summary
 	l, s := r.card.label.MinSize(), r.card.summary.MinSize()
 	pad := theme.InnerPadding()
 	size := fyne.NewSize(max(l.Width, s.Width)+2*pad, l.Height+s.Height+pad)
-	c, beside := r.v.onScreen(t.x, t.y), float32(t.radius)*r.v.zoom
+	c, beside := r.v.onScreen(t.X, t.Y), float32(t.radius)*r.v.zoom
 	at := c.AddXY(beside+8, -size.Height/2)
 	if area := r.v.Size(); at.X+size.Width > area.Width {
 		at.X = c.X - beside - 8 - size.Width

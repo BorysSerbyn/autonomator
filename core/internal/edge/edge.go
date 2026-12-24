@@ -47,6 +47,8 @@ const (
 	IconHand    = "hand"
 	IconPerson  = "person"
 	IconArrow   = "arrow"
+	IconGraph   = "graph"
+	IconLoop    = "loop"
 )
 
 func Icon(section string, run bool) string {

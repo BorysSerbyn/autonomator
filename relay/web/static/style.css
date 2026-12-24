@@ -154,10 +154,10 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .drawing .health.attention { fill: var(--yellow); }
 .drawing .health.error { fill: var(--red); }
 .drawing .lines { fill: none; stroke: var(--gray); stroke-width: max(1.3px, calc(1px / var(--z, 1))); stroke-linejoin: round; }
-.drawing .lines.heavy { stroke: var(--label); stroke-width: max(2.2px, calc(1.8px / var(--z, 1))); }
+.drawing .lines .heavy { stroke: var(--label); stroke-width: max(2.2px, calc(1.8px / var(--z, 1))); }
 .drawing .lines .dotted { stroke: var(--gray); stroke-width: 1.3px; stroke-dasharray: 2 5; }
 .drawing .lines .arrow { marker-end: url(#head); }
-.drawing .lines.heavy .arrow { marker-end: url(#heavy-head); }
+.drawing .lines .heavy.arrow { marker-end: url(#heavy-head); }
 .drawing #head { fill: var(--gray); }
 .drawing #heavy-head { fill: var(--label); }
 .drawing .outside { stroke: var(--tertiary); stroke-width: 1.3px; }
@@ -170,7 +170,7 @@ main.graph-page { flex: 1; min-height: 0; width: 100%; max-width: none; padding:
 .drawing .words { display: none; font-size: var(--text); fill: var(--label); text-anchor: middle; }
 .drawing.worded .words { display: inline; }
 .words text { dominant-baseline: central; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
-.words use { transform: translate(-5px, -5px); }
+.words use { transform: translate(calc(var(--size) / -2), calc(var(--size) / -2)); }
 .words .name { font-size: var(--name); font-weight: 600; }
 .words .bold { font-weight: 600; }
 .words .dim { fill: var(--secondary); }

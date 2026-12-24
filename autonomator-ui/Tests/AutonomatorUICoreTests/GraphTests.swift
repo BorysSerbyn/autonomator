@@ -6,7 +6,7 @@ import Testing
 
 private func drawing(_ width: Double, _ height: Double) throws -> GraphDrawing {
     try JSONDecoder().decode(
-        GraphDrawing.self, from: Data(#"{"width":\#(width),"height":\#(height),"iconSize":32,"legend":[]}"#.utf8))
+        GraphDrawing.self, from: Data(#"{"width":\#(width),"height":\#(height),"iconSize":32,"views":[],"legend":[]}"#.utf8))
 }
 
 private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 && abs(a.y - b.y) < 1e-9 }
@@ -71,7 +71,7 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 &&
     let node = try JSONDecoder().decode(
         StatusNode.self,
         from: Data(
-            #"{"key":"backend","name":"backend","status":{"health":"ok","idling":true},"target":{"action":"show-app"},"drawn":{"icon":"circle","title":"Internal","x":1,"y":2,"label":"Internal · backend","summary":"All good","group":"internal"}}"#
+            #"{"key":"backend","name":"backend","status":{"health":"ok","idling":true},"target":{"action":"show-app"},"drawn":{"key":"backend","icon":"circle","title":"Internal","x":1,"y":2,"label":"Internal · backend","summary":"All good","group":"internal"}}"#
                 .utf8))
     #expect(node.key == "backend" && node.drawn?.label == "Internal · backend" && node.drawn?.group == "internal")
 }
@@ -82,20 +82,20 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 &&
             #"""
             {"schemaVersion": 5, "updatedAt": "2026-12-24T02:00:00Z",
              "nodes": [{"key": "config", "name": "config", "status": {"health": "error", "idling": true}, "target": {"action": "show-app"},
-               "drawn": {"icon": "circle", "title": "Internal", "x": 80, "y": 50, "label": "Internal · config", "summary": "It can't be read",
+               "drawn": {"key": "config", "icon": "circle", "title": "Internal", "x": 80, "y": 50, "label": "Internal · config", "summary": "It can't be read",
                  "group": "internal", "name": {"lines": ["config"], "x": 80, "y": 83}}}],
-             "graph": {"width": 200, "height": 180, "iconSize": 44, "legend": [],
+             "graph": {"width": 200, "height": 180, "iconSize": 44, "views": [], "legend": [],
                "loops": {"elementSize": 22, "textSize": 11, "lineHeight": 13.5, "nameSize": 12, "key": [], "outside": [],
                  "each": [{"things": ["config"],
-                   "elements": [{"icon": "sliders", "title": "Controller", "x": 80, "y": 10, "label": "Controller · take it in", "summary": "Woken when it changes"}],
-                   "you": {"icon": "person", "title": "You", "x": 150, "y": 150, "label": "You, told by the status", "summary": "What's wrong is in the status"}}]}}}
+                   "elements": [{"key": "take it in", "icon": "sliders", "title": "Controller", "x": 80, "y": 10, "label": "Controller · take it in", "summary": "Woken when it changes"}],
+                   "you": {"key": "you, of config", "icon": "person", "title": "You", "x": 150, "y": 150, "label": "You, told by the status", "summary": "What's wrong is in the status"}}]}}}
             """#.utf8))
     let viewport = GraphViewport(zoom: 2, origin: CGPoint(x: 10, y: 20))
     func pointed(_ x: Double, _ y: Double) -> GraphTarget? {
         status.graphTarget(at: viewport.onScreen(x: x, y: y), in: viewport)
     }
-    #expect(pointed(80, 65)?.label == "Internal · config" && pointed(80, 65)?.health == "error")
-    #expect(pointed(88, 10)?.summary == "Woken when it changes" && pointed(88, 10)?.health == nil)
-    #expect(pointed(150, 150)?.label == "You, told by the status")
+    #expect(pointed(80, 65)?.drawn.label == "Internal · config" && pointed(80, 65)?.health == "error")
+    #expect(pointed(88, 10)?.drawn.summary == "Woken when it changes" && pointed(88, 10)?.health == nil)
+    #expect(pointed(150, 150)?.drawn.label == "You, told by the status")
     #expect(pointed(95, 10) == nil)
 }
