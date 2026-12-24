@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,11 +75,15 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	now := time.Now()
 	theirs := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "theirs", Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "backup"}}, now.Add(-time.Minute))
 	addNotification(t, here, notifications.Notification{Source: notifications.SourceRun, Title: "mine", Body: "b", Acknowledge: true, Target: runstatus.Target{Hook: "mine"}}, now)
-	f, _ := there.Notifications()
 	enginetest.Daemon(t, cfg)
-	follow(t, here, f)
-	if s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all"); len(s.Reaching()) != 2 {
-		t.Fatalf("mine and theirs wait, as list --waiting shows them: status says %+v", s.Reaching())
+	toAcknowledge := func() string {
+		s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "all")
+		waiting := slices.DeleteFunc(s.Reaching(), func(why runstatus.Reason) bool { return why.Action != "show-notifications" })
+		return strings.Join(names(waiting, func(why runstatus.Reason) string { return why.Node }), " ")
+	}
+	both := "automation:mine automation:homelab:backup"
+	if got := waitFor(t, toAcknowledge, both); got != both {
+		t.Fatalf("mine and theirs wait, as list --waiting shows them: status says %q", got)
 	}
 	acked := cliJSON[AckOutput](t, cfg, "notifications", "ack", "--all")
 	if got := names(acked.Acknowledged, func(n notifications.Notification) string { return n.Title }); strings.Join(got, " ") != "mine theirs" {
