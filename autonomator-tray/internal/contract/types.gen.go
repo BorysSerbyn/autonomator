@@ -622,6 +622,7 @@ type RunStatusReason struct {
 	Fix    string `json:"fix,omitempty"`
 	Health string `json:"health"`
 	Setup  bool   `json:"setup,omitempty"`
+	Quiet  bool   `json:"quiet,omitempty"`
 	Node   string `json:"node,omitempty"`
 }
 

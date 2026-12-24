@@ -39,7 +39,7 @@ type goneForgotten struct{ of UserDefined }
 
 func (c *goneForgotten) apply(g *graph) (effect, error) {
 	in := c.of.installed()
-	if in.fileGone.Load() == nil {
+	if !in.fileMissing() {
 		return effect{}, nil
 	}
 	did, err := g.forget(in.store, in.name)

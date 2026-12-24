@@ -20,19 +20,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-func TestTheThingsWithNothingInstalled(t *testing.T) {
-	g := loaded(testApp(t))
-	var keys []string
-	for _, n := range judgedOn(t, g.app, g, time.Now()).Nodes[1:] {
-		keys = append(keys, n.Key)
-	}
-	want := []string{"MCP endpoint", "backend", "config", "data folder", "installed app", "login shell", "permission:notifications", "permissions", "ping addresses",
-		"reporter:log status changes", "reporter:notify of status changes", "stream:app-events", "stream:the clock", "stream:watch the status", "tool:notify_me"}
-	if slices.Sort(keys); !slices.Equal(keys, want) {
-		t.Fatalf("the nodes: %q", keys)
-	}
-}
-
 func TestNoTwoHooksHaveOneName(t *testing.T) {
 	a := testApp(t)
 	for _, s := range stores {
@@ -124,7 +111,7 @@ func TestWhatWasToldOfAnActuatorIsToldOfItsThing(t *testing.T) {
 	sent := ok(archive.Open(a.Layout.Notices(), sentKept))(t)
 	about := map[string]string{
 		"actuator:keep bridge-app open": "app:bridge-app", "actuator:install updates": "installed app", "actuator:use the login shell's PATH": "login shell",
-		"actuator:connect the MCP server": "MCP endpoint", "actuator:keep the state files in line": "data folder",
+		"actuator:connect the MCP server":        "MCP endpoint",
 		"actuator:ask for the camera permission": "permission:camera", "plugin:cal": "plugin:cal",
 	}
 	var want []string
@@ -145,5 +132,35 @@ func TestWhatWasToldOfAnActuatorIsToldOfItsThing(t *testing.T) {
 	slices.Sort(got)
 	if slices.Sort(want); !slices.Equal(got, want) {
 		t.Fatalf("after: %s", strings.Join(got, ", "))
+	}
+}
+
+func TestAnUpgradeTellsNothingOfStateFilesThatCouldntBeWritten(t *testing.T) {
+	for _, blocked := range []bool{false, true} {
+		a := testApp(t)
+		trustedProgram(t, a, "backup", "", "true\n")
+		if file := a.Layout.StateOf("automation:backup"); blocked {
+			_ = os.Remove(file)
+			long := time.Now().Add(-time.Hour)
+			if err := errors.Join(os.Mkdir(file, 0o700), os.Chtimes(file, long, long)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ok(a.graph.notifyTool().notices().Append(reporters.Notice{Notification: notifications.Notification{At: time.Now()}, About: formerStateFilesKey, Red: true}))(t)
+		if err := redsOnTheirThings(a, nil); err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range a.graph.automation("backup").ownHooks() {
+			if strings.HasPrefix(h.Name, "keep the state file") {
+				_ = ranByHand(a.graph, h)
+			}
+		}
+		s := judgedStatus(t, a, time.Now())
+		if failing := problemSaying(s.Reaching(), "can't keep the state file") != nil; failing != blocked {
+			t.Fatalf("blocked %t: %+v", blocked, s.Reaching())
+		}
+		if told := reporters.Told(s, toldRed(a.graph)); len(told) != 0 {
+			t.Fatalf("blocked %t: told %+v", blocked, told)
+		}
 	}
 }

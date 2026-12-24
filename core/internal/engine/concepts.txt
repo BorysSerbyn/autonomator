@@ -9,7 +9,6 @@ installations: installation.go installed.go
 changing settings: settings.go
 adding and deleting: define.go deleting.go
 taking files in: takein.go
-which version of its file a thing holds: fileversions.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go remotenode.go remotetree.go
 the app's own hooks: ownhooks.go

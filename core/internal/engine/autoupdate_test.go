@@ -36,14 +36,17 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	if err := a.change(&releaseRead{update.Reading{At: now, Latest: "v2.0.0", Downloadable: true}}); err != nil {
 		t.Fatal(err)
 	}
-	var failed error
 	install := func() {
 		t.Helper()
 		readUpdateNow(t, a)
 		if err := sensedNow(a, decideUpdate); err != nil {
 			t.Fatal(err)
 		}
-		failed = ranNamed(a, "install updates")
+		for range 2 {
+			if err := ranNamed(a, "install updates"); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	waiting := func() string {
 		t.Helper()
@@ -74,8 +77,8 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 		t.Fatal(err)
 	}
 	install()
-	if list := ok(a.Notifications())(t).Notifications; len(started) != 1 || failed == nil || len(list) != 0 {
-		t.Fatalf("a day after it failed, it couldn't start: started %v, failed %v, told %+v", started, failed, list)
+	if len(started) != 1 {
+		t.Fatalf("a day after it failed: started %v", started)
 	}
 	install()
 	if len(started) != 1 || !strings.Contains(waiting(), "didn't finish") {

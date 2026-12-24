@@ -31,22 +31,25 @@ func testApp(t testing.TB) *App {
 
 func withGraph(a *App) *App {
 	g := a.loadSaved()
-	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return nil }, (&daemon{live: g}).act)
 	_ = g.reload()
+	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return nil }, (&daemon{live: g}).act)
+	_ = g.loop.apply(&everythingLoaded{})
 	return a
 }
 
 func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
 	for _, key := range changed {
-		if g.keepsState(key) {
-			_ = g.keepStateFile(key)
+		if g.savedKeys()[key] {
+			_ = g.saveState(key)
+		}
+		if name, ok := strings.CutPrefix(key, automationKey); ok && g.automation(name) != nil {
+			if t := makePing(g.automation(name))(g.app); t.do != nil {
+				_ = t.do(context.Background())
+			}
 		}
 	}
 	if slices.Contains(changed, g.dataFolder().Key()) {
 		_ = deleteGoneStateFiles(g.app).do(context.Background())
-	}
-	if slices.Contains(changed, g.pingAddresses().Key()) {
-		_ = g.makePingIDs()
 	}
 	return nil
 }

@@ -35,14 +35,19 @@ type answer struct {
 }
 
 func ask(n Node) answer {
-	a := answer{Verdict: n.Verdict(), Activity: Activity{Idling: true}}
-	if t, ok := n.(Tended); ok {
-		a.Problems = slices.Concat(a.Problems, t.TendingProblems())
-	}
+	a := answer{Verdict: Verdict{Problems: ProblemsOf(n)}, Activity: Activity{Idling: true}}
 	if r, runs := n.(RunNode); runs {
 		a.Activity = r.Activity()
 	}
 	return a
+}
+
+func ProblemsOf(n Node) []problem.Problem {
+	own := n.Verdict().Problems
+	if t, ok := n.(Tended); ok {
+		own = slices.Concat(own, t.TendingProblems())
+	}
+	return own
 }
 
 type Tended interface {

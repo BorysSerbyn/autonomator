@@ -52,11 +52,19 @@ func (g *graph) stillRed(raw json.RawMessage) error {
 	if err := json.Unmarshal(raw, &former); err != nil {
 		return err
 	}
+	var errs []error
+	for _, key := range former.Told {
+		errs = append(errs, g.alreadyTold(g.thingsOf(key)))
+	}
+	return errors.Join(errs...)
+}
+
+func (g *graph) alreadyTold(keys []string) error {
 	tool := g.notifyTool()
 	known := tool.toldRed()
 	var errs []error
-	for _, key := range former.Told {
-		if key = thingOf(key); !slices.Contains(known, key) {
+	for _, key := range keys {
+		if !slices.Contains(known, key) {
 			known = append(known, key)
 			_, err := tool.notices().Append(reporters.Notice{Notification: notifications.Notification{At: time.Now()}, About: key, Red: true})
 			errs = append(errs, err)

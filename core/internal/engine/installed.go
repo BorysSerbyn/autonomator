@@ -20,15 +20,12 @@ type UserDefined interface {
 	savedThing
 	fromAFile
 	thing
-	takesItsFile
 	installed() *Installed
 	defined() Installation
 	take(x Installation, why *unloaded) bool
 }
 
 type Installed struct {
-	elements
-	fileVersions
 	g        *graph
 	store    Store
 	name     string
@@ -36,7 +33,6 @@ type Installed struct {
 	trusted  atomic.Pointer[trust.Record]
 	template atomic.Pointer[installs.Record]
 	fileGone atomic.Pointer[time.Time]
-	unlike   atomic.Pointer[Installation]
 }
 
 type unloaded struct {
@@ -111,6 +107,8 @@ func (in *Installed) goneBefore(t time.Time) bool {
 	at := in.fileGone.Load()
 	return at != nil && at.Before(t)
 }
+
+func (in *Installed) fileMissing() bool { return in.fileGone.Load() != nil }
 
 func (in *Installed) fileThere(there bool) (moved bool) {
 	was := in.fileGone.Load()

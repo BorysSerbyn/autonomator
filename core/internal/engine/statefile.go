@@ -22,7 +22,7 @@ const (
 func keepStateFile(o UserDefined) func(a *App) task {
 	return func(a *App) task {
 		return task{do: func(context.Context) error {
-			if err := a.graph.keepStateFile(o.Key()); err != nil {
+			if err := a.graph.saveState(o.Key()); err != nil {
 				return fmt.Errorf("what the daemon keeps of it is lost if it stops: %w", err)
 			}
 			return nil
@@ -32,17 +32,18 @@ func keepStateFile(o UserDefined) func(a *App) task {
 
 func deleteGoneStateFiles(a *App) task {
 	return task{do: func(context.Context) error {
+		kept := a.graph.savedKeys()
 		var errs []error
-		for key := range a.Layout.savedOfThings() {
-			if !a.graph.keepsState(key) {
-				errs = append(errs, a.graph.keepStateFile(key))
+		for _, key := range a.Layout.savedKeys() {
+			if !kept[key] {
+				errs = append(errs, a.graph.saveState(key))
 			}
 		}
 		return errors.Join(errs...)
 	}}
 }
 
-func (g *graph) keepStateFile(key string) error {
+func (g *graph) saveState(key string) error {
 	g.saving.Lock()
 	defer g.saving.Unlock()
 	is, err := g.toSave(key)
@@ -60,14 +61,25 @@ func (g *graph) keepStateFile(key string) error {
 	return atomicfile.Write(path, is)
 }
 
-func (g *graph) save() error {
+func (g *graph) saveEach() map[string]error {
 	keys := g.savedKeys()
-	for key := range g.app.Layout.savedOfThings() {
+	for _, key := range g.app.Layout.savedKeys() {
 		keys[key] = true
 	}
+	failed := map[string]error{}
+	for key := range keys {
+		if err := g.saveState(key); err != nil {
+			failed[key] = err
+		}
+	}
+	return failed
+}
+
+func (g *graph) save() error {
+	failed := g.saveEach()
 	var errs []error
-	for _, key := range slices.Sorted(maps.Keys(keys)) {
-		errs = append(errs, g.keepStateFile(key))
+	for _, key := range slices.Sorted(maps.Keys(failed)) {
+		errs = append(errs, failed[key])
 	}
 	return errors.Join(errs...)
 }

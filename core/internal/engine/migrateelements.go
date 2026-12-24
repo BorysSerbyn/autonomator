@@ -2,19 +2,39 @@ package engine
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
 const formerActuatorKey = "actuator:"
 
 var formerActuators = map[string]string{
-	"install updates":              (&appUpdate{}).Key(),
-	"use the login shell's PATH":   (&loginShell{}).Key(),
-	"connect the MCP server":       (&mcpEndpoint{}).Key(),
-	"keep the state files in line": (&dataFolder{}).Key(),
+	"install updates":            (&appUpdate{}).Key(),
+	"use the login shell's PATH": (&loginShell{}).Key(),
+	"connect the MCP server":     (&mcpEndpoint{}).Key(),
+}
+
+const formerStateFilesKey = formerActuatorKey + "keep the state files in line"
+
+func (g *graph) thingsOf(key string) []string {
+	if key != formerStateFilesKey {
+		return []string{thingOf(key)}
+	}
+	var out []string
+	for key := range g.saveEach() {
+		if !g.has(key) {
+			key = g.dataFolder().Key()
+		}
+		if !slices.Contains(out, key) {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 func thingOf(key string) string {
@@ -44,16 +64,31 @@ func redsOnTheirThings(a *App, _ secrets.Store) error {
 	if !exists(a.Layout.Notices()) {
 		return nil
 	}
-	sent, err := archive.Open(a.Layout.Notices(), sentKept)
-	if a.graph != nil {
-		sent, err = a.graph.notifyTool().notices(), nil
-	}
-	errs := []error{leftAsIs(err)}
+	sent, errs := a.sentNotices()
 	for _, n := range sent.Kept() {
-		if thing := thingOf(n.About); n.Red && thing != n.About {
-			n.About = thing
-			errs = append(errs, leftAsIs(sent.Change(n)))
+		switch {
+		case !n.Red || !strings.HasPrefix(n.About, formerActuatorKey):
+			continue
+		case n.About == formerStateFilesKey:
+			g, err := a.state()
+			if err != nil {
+				errs = append(errs, leftAsIs(fmt.Errorf("that its state files couldn't be written: %w", err)))
+				continue
+			}
+			errs = append(errs, leftAsIs(g.alreadyTold(g.thingsOf(n.About))))
+			n.Red = false
+		default:
+			n.About = thingOf(n.About)
 		}
+		errs = append(errs, leftAsIs(sent.Change(n)))
 	}
 	return errors.Join(errs...)
+}
+
+func (a *App) sentNotices() (*archive.Archive[reporters.Notice], []error) {
+	if a.graph != nil {
+		return a.graph.notifyTool().notices(), nil
+	}
+	sent, err := archive.Open(a.Layout.Notices(), sentKept)
+	return sent, []error{leftAsIs(err)}
 }

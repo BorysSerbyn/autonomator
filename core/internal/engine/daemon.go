@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -51,6 +52,9 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
 	live.gathering.Store(true)
 	live.judged = d.judging
+	if err := live.reload(); err != nil {
+		logf("loading what's installed: %v", err)
+	}
 	d.pl = newPipeline(ctx, a)
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
@@ -61,9 +65,6 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		}
 		return d.pl.heardChanges(ctx, changed)
 	}, d.changed, d.act)
-	if err := live.reload(); err != nil {
-		logf("loading what's installed: %v", err)
-	}
 	serving, stopServing := context.WithCancel(ctx)
 	defer live.serveMCP(serving, serve)()
 	defer stopServing()
@@ -144,11 +145,19 @@ func (d *daemon) changed(ctx context.Context) error {
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
-	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.pl.runNowAndWait(ctx, d.live.behind()...))
+	defer d.pl.wake.poke()
+	return d.pl.runNowAndWait(ctx, d.live.readingHooks()...)
+}
+
+type everythingLoaded struct{}
+
+func (*everythingLoaded) apply(g *graph) (effect, error) {
+	all := allKept[statustree.Node](g)
+	return effect{nodes: all, taken: all, shown: true}, nil
 }
 
 func (d *daemon) readEverything(ctx context.Context) {
-	if err := d.readNow(ctx); ctx.Err() != nil {
+	if err := errors.Join(d.live.loop.applyThenRun(ctx, &everythingLoaded{}), d.readNow(ctx)); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)

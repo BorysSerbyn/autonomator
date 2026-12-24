@@ -74,12 +74,16 @@ func (c *updateStarting) apply(g *graph) (effect, error) {
 	return changed(n), nil
 }
 
-func (n *appUpdate) starting(now time.Time) *updateStarting {
-	s, a := n.start.Load(), n.attempt.Load()
-	if s == nil || now.Before(s.At) || now.Sub(s.At) >= startLapses || a != nil && a.Recorded && !a.Progress.StartedAt.Before(s.At) {
+func (n *appUpdate) starting(now time.Time, a *update.Attempt) *updateStarting {
+	s := n.start.Load()
+	if s == nil || now.Before(s.At) || now.Sub(s.At) >= startLapses || a != nil && s.recordedIn(*a) {
 		return nil
 	}
 	return s
+}
+
+func (c *updateStarting) recordedIn(a update.Attempt) bool {
+	return a.Recorded && !a.Progress.StartedAt.Before(c.At)
 }
 
 func (n *appUpdate) install(a *App) task {
@@ -88,10 +92,18 @@ func (n *appUpdate) install(a *App) task {
 		return task{}
 	}
 	t := task{request: s.Tag + " at " + s.At.Format(time.RFC3339Nano)}
-	if n.starting(time.Now()) == s {
+	if n.starting(time.Now(), n.attempt.Load()) == s {
 		t.do = func(context.Context) error {
 			logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
-			return a.StartDetachedUpdate(s.Tag, true)
+			err := a.StartDetachedUpdate(s.Tag, true)
+			if err == nil {
+				return nil
+			}
+			logf("update: %s couldn't start: %v", s.Tag, err)
+			if tried, unread := a.readAttempt(); unread == nil && s.recordedIn(tried) {
+				return nil
+			}
+			return err
 		}
 	}
 	return t
@@ -196,7 +208,7 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
 	out.Progress = progressOf(*attempt, now)
 	f := update.Facts{
 		Now: now, Enabled: out.Automatic, Current: product.Version, Latest: r.Latest, Downloadable: r.Downloadable, Blocked: out.AutomaticBlocked,
-		Installing: out.Progress.State == update.StateInstalling || n.starting(now) != nil, Busy: running(g.runs(), now), When: words.Soon,
+		Installing: out.Progress.State == update.StateInstalling || n.starting(now, attempt) != nil, Busy: running(g.runs(), now), When: words.Soon,
 	}
 	f.Failed, _, f.FailedAt = attempt.Failed(now)
 	plan := update.Decide(f)

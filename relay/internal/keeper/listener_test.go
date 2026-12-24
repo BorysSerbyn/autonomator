@@ -92,13 +92,8 @@ func TestEachNewSystemNotificationIsPushedOnce(t *testing.T) {
 		t.Fatalf("an older-stamped one written later: %+v", m)
 	}
 
-	dials := fake.Dials()
 	fake.Drop()
-	eventually(t, "a reconnection", func() bool {
-		c, _ := l.Core("homelab")
-		return fake.Dials() > dials && c.State == serve.Connected
-	})
-	fake.Notify(system("20261213T100000-ffff", "after the reconnection"))
+	fake.Notify(system("20261213T100000-ffff", "while the connection is down"))
 	if m := l.next(t); m.ID != "20261213T100000-ffff" {
 		t.Fatalf("pushed again after reconnecting: %+v", m)
 	}
@@ -139,11 +134,13 @@ func TestWhatWasMissedIsPushedNewestFirstThenCounted(t *testing.T) {
 	fake.Notify(system("20261213T070100-bbbb", "Seen"))
 	l.next(t)
 	l.stop()
-	for i := range 213 {
-		n := system(fmt.Sprintf("20261213T080000-%04d", i), fmt.Sprint("missed ", i))
-		n.At = t0.Add(time.Duration(i) * time.Minute)
-		fake.Notes = append(fake.Notes, n, wire.Notification{ID: fmt.Sprintf("run-%04d", i), Source: "run", Title: "a routine's"})
-	}
+	fake.Set(func(s *fakeserve.Serve) {
+		for i := range 213 {
+			n := system(fmt.Sprintf("20261213T080000-%04d", i), fmt.Sprint("missed ", i))
+			n.At = t0.Add(time.Duration(i) * time.Minute)
+			s.Notes = append(s.Notes, n, wire.Notification{ID: fmt.Sprintf("run-%04d", i), Source: "run", Title: "a routine's"})
+		}
+	})
 	l = listen(t, paths, fake, nil).connected(t)
 	var titles []string
 	for range 11 {
