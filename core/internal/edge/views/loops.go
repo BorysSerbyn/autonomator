@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -23,7 +24,8 @@ var elementKinds = map[runstatus.ElementKind]runstatus.GraphKind{
 var (
 	youKind   = runstatus.GraphKind{Title: "You, told by the status", Icon: edge.IconPerson}
 	arrowKind = runstatus.GraphKind{Title: "wakes what it points at, or crosses the outside's line", Icon: edge.IconArrow}
-	loopsKey  = []runstatus.GraphKind{elementKinds[runstatus.Sensor], elementKinds[runstatus.Controller], elementKinds[runstatus.Actuator], youKind, arrowKind}
+	madeKind  = runstatus.GraphKind{Title: "makes every other thing, so no arrow says it", Icon: edge.IconHome}
+	loopsKey  = []runstatus.GraphKind{elementKinds[runstatus.Sensor], elementKinds[runstatus.Controller], elementKinds[runstatus.Actuator], youKind, arrowKind, madeKind}
 
 	noActuatorNoVerdict = "no actuator, no verdict"
 )
@@ -34,6 +36,9 @@ func drawLoops(s *runstatus.Status, h Hiding) {
 	}
 	groups, hiding := groupsBelowHead(s.Nodes), h.of(runstatus.DetailLoops)
 	hidden := hiding.hidden(s.Nodes, groups)
+	if s.Nodes[0].Key == headKey {
+		groups[headKey], hidden[headKey] = internalGroup, hiding[internalGroup]
+	}
 	tended, inOne := map[string]legendGroup{}, inALoop(s.Nodes)
 	for key, g := range groups {
 		if inOne[key] {
@@ -65,10 +70,19 @@ func inALoop(nodes []runstatus.Node) map[string]bool {
 	for _, n := range nodes {
 		for _, e := range n.TendedBy {
 			in[n.Key] = true
-			in[e.WokenBy.Thing] = true
+			for _, by := range wokenBy(e.WokenBy) {
+				in[by] = true
+			}
 		}
 	}
 	return in
+}
+
+func wokenBy(w runstatus.Waker) []string {
+	if w.Thing == "" {
+		return w.Answers
+	}
+	return append([]string{w.Thing}, w.Answers...)
 }
 
 func sensedInVain(nodes []runstatus.Node) map[string]bool {
@@ -77,8 +91,8 @@ func sensedInVain(nodes []runstatus.Node) map[string]bool {
 		for _, e := range n.TendedBy {
 			senses[n.Key] = senses[n.Key] || e.Kind == runstatus.Sensor
 			heeded[n.Key] = heeded[n.Key] || e.Kind == runstatus.Actuator
-			if e.WokenBy.Thing != n.Key {
-				heeded[e.WokenBy.Thing] = true
+			for _, by := range wokenBy(e.WokenBy) {
+				heeded[by] = heeded[by] || by != n.Key
 			}
 		}
 	}
@@ -132,12 +146,14 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 
 func element(e runstatus.Element, wakers []runstatus.Waker, on string, in *looplayout.Loop, of map[string]*looplayout.Loop) *looplayout.Element {
 	kind, by, byItself := elementKinds[e.Kind], wakers[0], e.WokenBy.Thing == on
-	alike := len(slices.Compact(slices.Clone(wakers))) == 1
+	alike := !slices.ContainsFunc(wakers, func(w runstatus.Waker) bool { return !reflect.DeepEqual(w, by) })
 	drawn := &looplayout.Element{Drawn: runstatus.Drawn{Key: e.Name, GraphKind: kind, Label: kind.Title + " · " + e.Short}, Does: e.Short, ByItself: byItself}
 	how := "Woken when "
 	switch {
 	case byItself:
 		drawn.When = "it changes"
+	case by.Answers != nil:
+		drawn.When, drawn.Icon = "what follows from another thing changes", edge.IconArrow
 	case by.File != "":
 		drawn.When, drawn.Icon = "its file is taken in", edge.IconArrow
 		if by.File != on {
@@ -155,8 +171,10 @@ func element(e runstatus.Element, wakers []runstatus.Waker, on string, in *loopl
 	}
 	drawn.Drawn.Summary = how + drawn.When
 	for _, w := range wakers {
-		if from := of[w.Thing]; !byItself && from != nil && from != in && !slices.Contains(drawn.WokenFrom, from) {
-			drawn.WokenFrom = append(drawn.WokenFrom, from)
+		for _, key := range wokenBy(w) {
+			if from := of[key]; !byItself && from != nil && from != in && !slices.Contains(drawn.WokenFrom, from) {
+				drawn.WokenFrom = append(drawn.WokenFrom, from)
+			}
 		}
 	}
 	return drawn

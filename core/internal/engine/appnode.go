@@ -32,6 +32,21 @@ func (n *appNode) Implies() []statustree.Node {
 	})
 }
 
+func (n *appNode) Elements() []runstatus.Element {
+	es := n.elements.Elements()
+	for i := range es {
+		if es[i].Name != n.maker.Name {
+			continue
+		}
+		for _, x := range n.exists.All() {
+			if _, asked := x.(existing.Implying); asked && x != statustree.Node(n) {
+				es[i].WokenBy.Answers = append(es[i].WokenBy.Answers, x.Key())
+			}
+		}
+	}
+	return es
+}
+
 func makeWhatShouldExist(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appNode], error) {
 	if g := a.graph; g.node.exists.Matches(g.node) {
 		return nil, nil
