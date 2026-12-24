@@ -35,7 +35,7 @@ func newStatusCmd() *cobra.Command {
 			"goes or waits its turn. A node with nothing wrong of its own is red when something below it is. --detail picks how much: minimum, " +
 			"the node asked about alone, with its status and a summary; tree (the default), also every node below it, each with its status, " +
 			"its summary and the keys of the nodes directly below it; all, also each node's own problems, each with its fix, and the " +
-			"problems below it that reach it; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
+			"problems below it that reach it, and in --json its elements: the names of the checks and fixes that tend it, whether or not one fails; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
 			"the route of each edge down from it), the drawing's size and a legend of the groups in it. --hide and --show " +
 			"pick the groups drawn, from a default that hides the internal ones (what's there without anything I installed): what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
 			"lists its group, with the word --hide and --show take for it. --local leaves out its " +

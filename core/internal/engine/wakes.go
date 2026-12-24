@@ -16,12 +16,10 @@ const (
 	watchingForWakes = "watch for wakes"
 )
 
-func watchingWakes() streams.Run {
-	return ownStream(watchingForWakes, func(ctx context.Context, _ string, w io.Writer) error {
-		events := streams.NewEmitter(w)
-		return sysenv.Wakes(ctx, wakesEvery, func(asleep time.Duration) error {
-			return events.Emit("woke", map[string]string{"asleep": asleep.Round(time.Second).String()})
-		})
+func wakes(ctx context.Context, _ string, w io.Writer) error {
+	events := streams.NewEmitter(w)
+	return sysenv.Wakes(ctx, wakesEvery, func(asleep time.Duration) error {
+		return events.Emit("woke", map[string]string{"asleep": asleep.Round(time.Second).String()})
 	})
 }
 

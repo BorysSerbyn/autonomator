@@ -355,6 +355,13 @@
           "type": "array",
           "description": "Below are the keys of the nodes directly below it."
         },
+        "elements": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Elements are the control loop elements that check it or keep it as I\nasked, by what each does (\"check the backend\"), with detail all: what one\ncouldn't do is one of its problems."
+        },
         "userDefined": {
           "type": "boolean",
           "description": "UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."
@@ -486,6 +493,10 @@
         "setup": {
           "type": "boolean",
           "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
+        },
+        "quiet": {
+          "type": "boolean",
+          "description": "Quiet is true for a problem that's only shown: no notification tells of it."
         },
         "node": {
           "type": "string",

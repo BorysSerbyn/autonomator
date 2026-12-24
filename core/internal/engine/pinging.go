@@ -20,17 +20,15 @@ func (g *graph) pingListeners() []*automation {
 	return out
 }
 
-func (g *graph) pinging() (streams.Run, bool) {
+func (g *graph) pinging() (lines streams.Lines, key string, needed bool) {
 	a := g.app
 	if !a.hearsBuiltIn(pings.Stream.Name) || len(g.pingListeners()) == 0 {
-		return streams.Run{}, false
+		return nil, "", false
 	}
 	port := a.pingsPort()
-	s := pings.Stream
-	s.Open = streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
+	return func(ctx context.Context, _ string, w io.Writer) error {
 		return pings.Serve(ctx, port, g.pinged, w, logf)
-	})
-	return streams.Run{Stream: s, Key: strconv.Itoa(port)}, true
+	}, strconv.Itoa(port), true
 }
 
 func (g *graph) pinged(id string) (string, bool) {

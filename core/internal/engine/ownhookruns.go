@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"time"
 
@@ -11,8 +12,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (g *graph) runOwn(ctx context.Context, owner hookOwner, h *Hook, d dispatch.Due) error {
-	r := &ownRun{g: g, flow: owner.Flow(), started: time.Now()}
+func (g *graph) runOwn(ctx context.Context, h *Hook, d dispatch.Due) error {
+	r := &ownRun{g: g, flow: h.flow, started: time.Now()}
 	err := r.ran(h.action()(ctx, d, r.submit))
 	if r.submitted || err != nil || h.failed() {
 		if err := g.loop.apply(&ranOwn{hook: h, run: taskOutcome(r.started, time.Now(), err)}); err != nil {
@@ -28,17 +29,17 @@ type ranOwn struct {
 }
 
 func (c *ranOwn) apply(*graph) (effect, error) {
-	var did effect
-	if c.hook.failed() || c.run.Outcome == runstatus.OutcomeFailed {
-		did = changed()
-	}
+	was := c.hook.failure()
 	_, err := c.hook.file(history.Entry{Run: c.run})
-	return did, err
+	if reflect.DeepEqual(was, c.hook.failure()) {
+		return effect{}, err
+	}
+	return changed(), err
 }
 
 type ownRun struct {
 	g         *graph
-	flow      Flow
+	flow      *Flow
 	started   time.Time
 	mu        sync.Mutex
 	submitted bool
@@ -49,7 +50,7 @@ func (r *ownRun) submit(c Changes) error {
 	if c.empty() {
 		return nil
 	}
-	err := r.g.loop.submit(&r.flow, c)
+	err := r.g.loop.submit(r.flow, c)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.submitted = r.submitted || err == nil

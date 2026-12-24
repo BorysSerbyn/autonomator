@@ -11,7 +11,7 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-var runsAHook = []string{"Hook", "Sensor", "Controller", "Actuator", "Reporter"}
+var runsAHook = []string{"Hook", "Reporter"}
 
 var loopWrites = []string{"submit", "take", "apply", "applied"}
 
@@ -66,8 +66,8 @@ func (a *actions) actionsMadeAt(n ast.Node) []action {
 			return nil
 		}
 		name := a.p.Fset.Position(n.Pos()).String()
-		if len(n.Args) > 0 {
-			if tv := a.p.TypesInfo.Types[n.Args[0]]; tv.Value != nil && tv.Value.Kind() == constant.String {
+		for _, arg := range n.Args {
+			if tv := a.p.TypesInfo.Types[arg]; tv.Value != nil && tv.Value.Kind() == constant.String {
 				name = constant.StringVal(tv.Value)
 			}
 		}
@@ -113,6 +113,13 @@ func (a *actions) walk(n ast.Node, name string) {
 	}
 	a.seen[n] = true
 	if e, ok := n.(ast.Expr); ok {
+		if call, made := e.(*ast.CallExpr); made {
+			for _, arg := range call.Args {
+				if a.isFunc(arg) {
+					a.walk(arg, name)
+				}
+			}
+		}
 		if _, lit := e.(*ast.FuncLit); !lit {
 			for _, fn := range a.funcsOf(calledIdent(e)) {
 				a.walk(fn.Body, name)

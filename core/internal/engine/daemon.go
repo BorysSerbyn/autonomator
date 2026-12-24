@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -48,16 +49,12 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		return nil
 	}
 	live := a.loadSaved()
+	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
+	live.gathering.Store(true)
+	live.judged = d.judging
 	if err := live.reload(); err != nil {
 		logf("loading what's installed: %v", err)
 	}
-	ctx, stopServing := context.WithCancel(ctx)
-	defer live.serveMCP(ctx, serve)()
-	defer stopServing()
-	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
-	live.controlLoops(a.Layout, d.judging.changes).reporting(d.judging.statusLines).telling(d.judging.appEventLines)
-	a.recordInterrupted()
-
 	d.pl = newPipeline(ctx, a)
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
@@ -68,8 +65,12 @@ func (a *App) Daemon(ctx context.Context, serve ...ServeMCP) error {
 		}
 		return d.pl.heardChanges(ctx, changed)
 	}, d.changed, d.act)
-	d.readLocally(ctx, readingLoginPath, checkingPermissions)
-	_ = d.pl.runNowAndWait(ctx, live.hook(keepingLoginPath))
+	serving, stopServing := context.WithCancel(ctx)
+	defer live.serveMCP(serving, serve)()
+	defer stopServing()
+	a.recordInterrupted()
+	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
+	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
 	asked.daemon = d
 	go d.readEverything(ctx)
 
@@ -143,22 +144,34 @@ func (d *daemon) changed(ctx context.Context) error {
 	return d.judging.judge()
 }
 
+func (d *daemon) readNow(ctx context.Context) error {
+	defer d.pl.wake.poke()
+	return d.pl.runNowAndWait(ctx, d.live.readingHooks()...)
+}
+
+type everythingLoaded struct{}
+
+func (*everythingLoaded) apply(g *graph) (effect, error) {
+	all := allKept[statustree.Node](g)
+	return effect{nodes: all, taken: all, shown: true}, nil
+}
+
 func (d *daemon) readEverything(ctx context.Context) {
-	if err := d.pl.runNowAndWait(ctx, d.live.readingHooks()...); ctx.Err() != nil {
+	if err := errors.Join(d.live.loop.applyThenRun(ctx, &everythingLoaded{}), d.readNow(ctx)); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)
 	}
-	d.live.sensed.Store(true)
+	d.live.gathering.Store(false)
 	if err := d.judging.judge(); err != nil {
 		logf("run status: %v", err)
 	}
 }
 
-func (d *daemon) readLocally(ctx context.Context, also ...string) {
-	var hooks []*Hook
-	for _, name := range append([]string{checkingSignIns, checkingBackend, checkingDataFolder, readingUpdate}, also...) {
-		hooks = append(hooks, d.live.hook(name))
+func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
+	hooks := append([]*Hook{d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().reader}, also...)
+	for _, s := range allKept[*SignIn](d.live) {
+		hooks = append(hooks, s.checker)
 	}
 	_ = d.pl.runNowAndWait(ctx, hooks...)
 }

@@ -19,7 +19,7 @@ func init() {
 		&deleteAct{}, &stopAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &toolsAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &pluginAddAct{}, &pluginRemoveAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	toolsByDaemon = askTools
 	theAppsOwnTools = ownTools{notifyMe}
-	alwaysHeld = []func(g *graph){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdRemotes, (*graph).holdReporters, (*graph).holdElements}
+	alwaysHeld = []func(g *graph){(*graph).holdOwn, (*graph).holdPermissions, (*graph).holdSignIns, (*graph).holdReporters, (*graph).holdAnnouncements}
 	whyNotDeletable = []func(*graph, Store, string) error{stoppedFirst, notInUse}
 	sections = []section{pluginsSection{}, remotesSection{}}
 }
@@ -32,5 +32,4 @@ func (g *graph) holdOwn() {
 	}
 	g.hold(&appUpdate{})
 	g.hold(&pingAddresses{})
-	g.hold(g.savesState())
 }

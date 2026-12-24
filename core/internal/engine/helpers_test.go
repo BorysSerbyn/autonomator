@@ -7,9 +7,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -30,21 +31,23 @@ func testApp(t testing.TB) *App {
 
 func withGraph(a *App) *App {
 	g := a.loadSaved()
-	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return nil }, (&daemon{live: g}).act)
 	_ = g.reload()
+	g.loop.onEachChange(g.holdingAfter, func(context.Context) error { return nil }, (&daemon{live: g}).act)
+	_ = g.loop.apply(&everythingLoaded{})
 	return a
 }
 
-var savingOneAtATime sync.Mutex
-
 func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
-	if len(changed) > 0 {
-		savingOneAtATime.Lock()
-		g.savedAtStop()
-		savingOneAtATime.Unlock()
+	for _, key := range changed {
+		if g.savedKeys()[key] {
+			_ = g.saveState(key)
+		}
+		if name, ok := strings.CutPrefix(key, automationKey); ok && g.automation(name) != nil {
+			_ = makePing(g.automation(name))(context.Background(), g.app, dispatch.Due{})
+		}
 	}
-	if slices.Contains(changed, g.pingAddresses().Key()) {
-		_ = g.makePingIDs()
+	if slices.Contains(changed, g.dataFolder().Key()) {
+		_ = deleteGoneStateFiles(context.Background(), g.app, dispatch.Due{})
 	}
 	return nil
 }
@@ -56,6 +59,28 @@ func restarted(a *App) {
 func sensedNow(a *App, read mutating) error {
 	ms, err := read(context.Background(), a, dispatch.Due{})
 	return errors.Join(err, a.graph.loop.apply(ms...))
+}
+
+func pipelineOf(t testing.TB, a *App) *pipeline {
+	ctx, cancel := context.WithCancel(context.Background())
+	p := newPipeline(ctx, a)
+	t.Cleanup(func() {
+		cancel()
+		p.stop()
+	})
+	return p
+}
+
+func ranByHand(g *graph, h *Hook) error {
+	return g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())})
+}
+
+func ranNamed(a *App, name string) error {
+	h, err := a.graph.hookNamed(name)
+	if err != nil {
+		return err
+	}
+	return ranByHand(a.graph, h)
 }
 
 func ok[T any](v T, err error) func(testing.TB) T {
@@ -73,6 +98,11 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	if err := a.change(&ranRun{Name: name, Entry: history.Entry{Run: run}}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func started(a *App, stream string) streams.Log {
+	_ = a.graph.loop.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Started: true}})
+	return a.graph.streamLog(stream)
 }
 
 func lastRunOf(a *App, name string) *runstatus.Run {

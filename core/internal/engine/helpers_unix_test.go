@@ -40,10 +40,9 @@ func judgingOnChange(t *testing.T, a *App) {
 			return ran
 		}
 		heard := occurrence.Observed{ID: now.String(), Type: "status", At: now, Data: data}
-		for _, c := range installed[hookOwner](g) {
-			if c.Flow() == reporting {
-				h := c.ownHooks()[0]
-				_ = g.runOwn(context.Background(), c, h, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, heard)})
+		for _, h := range g.ownHooks() {
+			if *h.flow == reporting {
+				_ = g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, heard)})
 			}
 		}
 		return ran
@@ -53,9 +52,8 @@ func judgingOnChange(t *testing.T, a *App) {
 func signInsRead(a *App) {
 	g := loaded(a)
 	for _, n := range allKept[*SignIn](g) {
-		if m, _ := readSignIn(context.Background(), a, n, false); m != nil {
-			_ = g.loop.apply(m)
-		}
+		ms, _ := n.read(context.Background(), a, dispatch.Due{})
+		_ = g.loop.apply(ms...)
 	}
 }
 

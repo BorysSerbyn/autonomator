@@ -3,15 +3,22 @@
 package engine
 
 import (
+	"bufio"
 	"context"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 )
 
 func swapExecutable(t *testing.T, a *App, name, body string) {
@@ -226,4 +233,81 @@ func TestAnInstallRecordedByAnEarlierVersionStillCountsAsUnedited(t *testing.T) 
 			t.Errorf("%s: %s, recorded as %s", name, is, was)
 		}
 	}
+}
+
+func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
+	a := testApp(t)
+	p := pipelineOf(t, a)
+	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+		return p.heardChanges(context.Background(), changed)
+	}, nil, (&daemon{live: a.graph}).act)
+	path := automations.PromptPath(a.Layout.Automations(), "standup")
+	edited := func(schedule string) {
+		t.Helper()
+		writeFile(t, path, "---\nautonomator.schedule: \""+schedule+"\"\n---\nGo.")
+		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: schedule, Type: "files.changed", At: time.Now(), Data: map[string]any{"paths": []any{path}}}}, time.Now())
+		waitUntil(t, "its file to be taken in", func() bool {
+			n := a.graph.automation("standup")
+			return n != nil && n.runnable() != nil && string(n.runnable().Config.Schedule) == schedule
+		})
+	}
+	edited("0 9 * * *")
+	setEnabled(t, a, "standup", false)
+	waitUntil(t, "its state to be kept", func() bool { return exists(a.Layout.StateOf("automation:standup")) })
+	edited("0 10 * * *")
+	if _, err := a.Delete(Hooks, "standup"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "its state to go with it", func() bool { return !exists(a.Layout.StateOf("automation:standup")) })
+	addOnEvents(t, a, "agenda", "program.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n")
+	a.graph.savedAtStop()
+	if exists(a.Layout.StateOf("stream:cal")) {
+		t.Fatal("a stream never installed has a state file")
+	}
+}
+
+func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
+	a := testApp(t)
+	busy, free := make(chan struct{}), make(chan struct{})
+	taker := a.graph.dataFolder().taker
+	first, act := true, taker.act
+	taker.act = func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
+		err := act(ctx, d, submit)
+		if first {
+			first = false
+			close(busy)
+			<-free
+		}
+		return err
+	}
+	p := pipelineOf(t, a)
+	lines, printed := io.Pipe()
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go func() { _ = printed.CloseWithError(watchMyFiles(a.Layout)(ctx, "", printed)) }()
+	heardLast := make(chan struct{})
+	go func() {
+		for in := bufio.NewScanner(lines); in.Scan(); {
+			ev, _, err := streams.ParseLine(in.Bytes(), time.Now())
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			p.heard(ctx, watchingMyFiles, []occurrence.Observed{*ev}, time.Now())
+			if strings.Contains(in.Text(), "last.prompt") {
+				close(heardLast)
+				return
+			}
+		}
+	}()
+	<-busy
+	const dropped = occurrence.MaxBatch + 50
+	for i := range dropped {
+		writeFile(t, automations.PromptPath(a.Layout.Automations(), fmt.Sprintf("dropped-%d", i)), "Go.")
+	}
+	time.Sleep(3 * watch.Every)
+	writeFile(t, automations.PromptPath(a.Layout.Automations(), "last"), "Go.")
+	<-heardLast
+	close(free)
+	waitUntil(t, "every file to be taken in", func() bool { return len(installed[*automation](a.graph)) == dropped+1 })
 }

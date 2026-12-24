@@ -19,7 +19,7 @@ import (
 )
 
 type configFile struct {
-	kindless
+	leafOfTheApp
 	content atomic.Pointer[configRead]
 }
 
@@ -56,7 +56,7 @@ func (n *configFile) Verdict() statustree.Verdict {
 func misplacedSetting(key string) problem.Problem {
 	name, field, _ := automations.KeyOf(key)
 	return problem.Problem{What: said.T("the config file sets " + key + ", which isn't read from there"),
-		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Error}
+		Fix: said.T("take it out of the file, and if you still want it: `", said.Cmd("settings", "set", automations.Key(name, field), "<value>"), "`"), Severity: problem.Error, Quiet: true}
 }
 
 func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
@@ -86,7 +86,7 @@ func (n *configFile) takeIn(path string) (now *configRead, moved bool) {
 		}
 	}
 	if why := cmp.Or(unread, now.wrong); why != nil {
-		now.problem = &problem.Problem{What: said.T("the config file can't be read: " + why.Error()), Severity: problem.Error}
+		now.problem = &problem.Problem{What: said.T("the config file can't be read: " + why.Error()), Severity: problem.Error, Quiet: true}
 	}
 	if was := n.content.Load(); reflect.DeepEqual(was, now) {
 		return was, false

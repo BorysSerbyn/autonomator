@@ -1,11 +1,14 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -26,6 +29,26 @@ func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 	restarted(a)
 	if read() != 0 {
 		t.Fatal("app-events handed on again what it printed before the restart")
+	}
+}
+
+func TestAStreamThatFailsShowsOnWhatHoldsItAndIsntTold(t *testing.T) {
+	for stream, on := range map[string]string{
+		watchingMyFiles: "data folder", watchingTheUpdate: "installed app", followingRequests: "permissions", watchingForWakes: "stream:the clock",
+		watchingTheStatus: "stream:" + watchingTheStatus, appevents.Stream.Name: "stream:app-events",
+	} {
+		a := testApp(t)
+		failed := &streamReading{Name: stream, Read: streams.Read{At: time.Now(), Failed: said.T("no space left")}}
+		if err := a.graph.loop.apply(failed); err != nil {
+			t.Fatal(err)
+		}
+		s := judgedStatus(t, a, time.Now())
+		if got := s.Reaching(); len(got) != 1 || got[0].Node != on || got[0].Health != runstatus.HealthError || !strings.HasSuffix(got[0].Text, ": no space left") {
+			t.Errorf("%s failing: %+v", stream, got)
+		}
+		if told := reporters.Told(s, nil); len(told) != 0 {
+			t.Errorf("%s failing is told: %+v", stream, told)
+		}
 	}
 }
 

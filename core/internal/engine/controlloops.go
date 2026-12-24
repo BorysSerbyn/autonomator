@@ -1,75 +1,118 @@
 package engine
 
 import (
+	"context"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-const (
-	readingLoginPath    = "read the login shell's PATH"
-	readingWakes        = "read the wakes"
-	checkingPermissions = "check permissions"
-	checkingAsked       = "check a permission asked for"
-	checkingSignIns     = "check sign-ins"
-	checkingMCPServers  = "check MCP servers"
-	checkingBackend     = "check the backend"
-	recheckingBackend   = "check the backend as the settings change"
-	checkingDataFolder  = "check the data folder"
-	pruningHistory      = "prune history"
-)
-
-func (g *graph) controlLoops(l Layout, changes func() <-chan struct{}) *graph {
-	updateWatch, wakes, requests := watchingUpdate(l), watchingWakes(), ownStream(followingRequests, g.followRequests(changes))
-	g.ownRuns = []streams.Run{ownStream(watchingMyFiles, watchMyFiles(l)), updateWatch, wakes, requests}
-	signIns := &kindCheck[*SignIn]{nodes: func() []*SignIn { return allKept[*SignIn](g) }, check: readSignIn}
-	apps := &kindCheck[*ExternalApp]{nodes: func() []*ExternalApp { return allKept[*ExternalApp](g) }, check: readApp}
-	servers := &kindCheck[*Plugin]{nodes: func() []*Plugin { return allKept[*Plugin](g) }, check: reachPlugin}
-	g.elements = []statustree.Node{
-		g.controller(takingFilesIn, myFiles, takeFilesIn),
-		g.controller(matchingInstalls, myFiles, matchInstalls),
-		g.sensor(readingWakes, onStream(wakes.Stream.Name), readWakes),
-		g.sensor(checkingSignIns, every(time.Minute), signIns.sense),
-		g.sensor(checkingPermissions, every(time.Minute), checkPermissions),
-		g.sensor(checkingAsked, onStream(requests.Stream.Name), checkPermissions),
-		g.sensor(checkingApps, every(appsEvery), apps.sense),
-		g.sensor(checkingMCPServers, every(time.Minute), servers.sense),
-		g.sensor(checkingBackend, every(time.Minute), readBackend),
-		g.sensor(recheckingBackend, changeTo(&configFile{}), readBackend),
-		g.sensor(checkingDataFolder, every(5*time.Minute), readDataFolder),
-		g.sensor(checkingUsage, every(clock.TickInterval), readUsage),
-		g.sensor(readingMCPEndpoint, every(clock.TickInterval), readMCPEndpoint),
-		g.sensor(readingLoginPath, every(time.Hour), readLoginPath),
-		g.sensor(readingRelease, every(time.Hour), readRelease),
-		g.sensor(readingUpdate, onStream(updateWatch.Stream.Name), readUpdate),
-		g.sensor(rereadingUpdate, every(updateReadEvery), readUpdate),
-		g.controller(decidingUpdate, changeTo(&appUpdate{}), decideUpdate),
-		g.controller(pruningHistory, every(time.Hour), pruneHistory),
-		g.sensor(readingPings, every(time.Second), readPings),
-		g.actuator(deletingSecretsOfTheGone, every(time.Hour), said.Text{}, g.deleteSecretsOfTheGone),
-		g.sensor(forgettingTheGone, every(time.Hour), forgetTheGone),
-	}
-	g.holdElements()
-	return g
+func (n *Stream) tend(g *graph) {
+	g.tendInstalled(n)
+	g.controller(n, "prune the log of stream "+n.name, every(time.Hour), pruneLog(&n.stateAndLog))
 }
 
-func (g *graph) holdElements() {
-	for _, n := range g.elements {
-		g.hold(n)
-	}
+func (n *appStream) tend(g *graph) {
+	g.stream(n, n.name, g.onceJudged(n.lines))
 }
 
-func (g *graph) readingHooks() []*Hook {
-	var out []*Hook
-	for _, e := range installed[ControlLoopElement](g) {
-		for _, h := range e.ownHooks() {
-			if e.Flow().In.Outside || h.Trigger() == myFiles.Trigger {
-				out = append(out, h)
-			}
-		}
-	}
-	return out
+func (n *automation) tend(g *graph) {
+	g.tendInstalled(n)
+	g.controller(n, "prune the history of automation "+n.name, every(time.Hour), n.prune)
+	g.sensor(n, "read the ping address of automation "+n.name, every(time.Second).onlyWhile(n.onPings), readPing(n))
+	g.actuator(n, "make the ping address of automation "+n.name, changeTo(n).onlyWhile(n.onPings), said.Text{}, makePing(n))
+}
+
+func (n *notifyTool) tend(g *graph) {
+	g.controller(n, "prune the notifications", every(time.Hour), pruneNotices)
+}
+
+func (n *appUpdate) tend(g *graph) {
+	g.stream(n, watchingTheUpdate, always(watching(g.app.Layout.UpdateProgress())))
+	g.sensor(n, "read the latest release", every(time.Hour), readRelease)
+	g.sensor(n, "read the update", onStream(watchingTheUpdate), readUpdate)
+	n.reader = g.sensor(n, "read the update again", every(updateReadEvery), readUpdate)
+	g.controller(n, "decide when to update", changeTo(n), decideUpdate)
+	g.actuator(n, "install updates", changeTo(n), said.Text{}, retriedAfter(updateWaitsEvery, func() any { return n.start.Load() }, n.install))
+}
+
+func (n *backendNode) tend(g *graph) {
+	n.checker = g.sensor(n, "check the backend", every(time.Minute), readBackend)
+	g.sensor(n, "check the backend as the settings change", changeTo(g.config()), readBackend)
+	n.counter = g.sensor(n, "check plan usage", every(clock.TickInterval), readUsage)
+	g.controller(n, "prune the week's spend", every(time.Hour), pruneSpend)
+}
+
+func (n *loginShell) tend(g *graph) {
+	n.reader = g.sensor(n, "read the login shell's PATH", every(time.Hour), readLoginPath)
+	n.keeper = g.actuator(n, "use the login shell's PATH", changeTo(n), said.Text{}, n.use)
+}
+
+func (n *mcpEndpoint) tend(g *graph) {
+	g.sensor(n, "check the MCP connection", every(clock.TickInterval), readMCPEndpoint)
+	g.actuator(n, "connect the MCP server", changeTo(n), said.T(said.Cmd("mcp", "connect")), n.connect)
+}
+
+func (n *pingAddresses) tend(g *graph) {
+	g.stream(n, pings.Stream.Name, g.pinging)
+}
+
+func (n *clockStream) tend(g *graph) {
+	g.stream(n, watchingForWakes, always(wakes))
+	g.sensor(n, "read the wakes", onStream(watchingForWakes), readWakes)
+}
+
+func (n *permissionSystem) tend(g *graph) {
+	g.stream(n, followingRequests, g.onceJudged(g.followRequests))
+	n.checker = g.sensor(n, "check permissions", every(time.Minute), checkPermissions)
+	g.sensor(n, "check a permission asked for", onStream(followingRequests), checkPermissions)
+}
+
+func (n *Permission) tend(g *graph) {
+	g.actuator(n, "ask for the "+n.id+" permission", changeTo(n), said.Text{}, n.asks())
+}
+
+func (n *SignIn) tend(g *graph) {
+	n.checker = g.sensor(n, "check the sign-in "+n.name, every(time.Minute), n.read)
+}
+
+func (n *Plugin) tend(g *graph) {
+	n.checker = g.sensor(n, "check the plugin "+n.name, every(time.Minute), n.tryReaching)
+	g.sensor(n, "check the plugin "+n.name+" as its sign-in changes", changeTo(&SignIn{name: n.name}), n.tryReaching)
+}
+
+func (n *ExternalApp) tend(g *graph) {
+	g.tendInstalled(n)
+	n.checker = g.sensor(n, "check the app "+n.name, every(appsEvery), n.read)
+	n.keeper = g.actuator(n, "keep "+n.name+" open", changeTo(n), said.T(said.Cmd("apps", "open", n.name)), retriedAfter(appRetry, func() any { return n.asked() }, n.keepInLine))
+}
+
+func (n *remoteNode) tend(g *graph) {
+	g.stream(n, n.following(), n.follow)
+	g.sensor(n, "reach "+n.name, onStream(n.following()), n.hear)
+}
+
+func (n *dataFolder) tend(g *graph) {
+	g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
+	n.checker = g.sensor(n, "check the data folder", every(5*time.Minute), readDataFolder)
+	n.taker = g.controller(n, "take in the files that changed", myFiles, takeFilesIn)
+	g.controller(n, "prune the history of what's gone", every(time.Hour), pruneGoneHistory)
+	g.actuator(n, "delete the state files of what's gone", changeTo(n), said.Text{}, deleteGoneStateFiles)
+}
+
+func (g *graph) tendInstalled(o UserDefined) {
+	called := strings.Replace(o.Key(), ":", " ", 1)
+	g.controller(o, "match "+called+" to its template", fileTakenInOf(o), matchTemplate(o))
+	g.actuator(o, "keep the state file of "+called, changeTo(o), said.Text{}, keepStateFile(o))
+	g.actuator(o, "delete the secrets of "+called+" once it's long gone", every(time.Hour).onlyWhile(o.installed().fileMissing), said.Text{}, deleteSecretsOnceGone(o))
+	g.sensor(o, "forget "+called+" once it's long gone", every(time.Hour).onlyWhile(o.installed().fileMissing), forgetOnceGone(o))
+}
+
+func readDataFolder(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+	n := a.graph.dataFolder()
+	return []Mutation{foundOn(n, &n.reading, folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()})}, nil
 }

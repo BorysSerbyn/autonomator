@@ -84,6 +84,7 @@ var migrations = []migration{
 	streamsRememberInTheirLogs,
 	noStateFile,
 	whichHeardPings,
+	redsOnTheirThings,
 }
 
 func retired(*App, secrets.Store) error { return nil }
@@ -331,7 +332,7 @@ func (a *App) savedSays(what string) bool {
 		}
 		return false
 	}
-	files := a.Layout.onDisk()
+	files := a.Layout.savedOfThings()
 	files[a.Layout.formerState()], _ = os.ReadFile(a.Layout.formerState())
 	for _, raw := range files {
 		if bytes.Contains(raw, []byte(what)) {

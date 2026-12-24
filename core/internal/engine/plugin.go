@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -24,15 +25,16 @@ import (
 )
 
 type Plugin struct {
+	elements
 	name       string
 	g          *graph
 	definition atomic.Pointer[plugins.Plugin]
 	reach      atomic.Pointer[pluginReach]
+	checker    *Hook
 	met
 }
 
-func (p *Plugin) joined(g *graph) { p.g = g }
-
+func (p *Plugin) joined(g *graph)  { p.g = g }
 func (p *Plugin) Name() string     { return p.name }
 func (p *Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
 func (p *Plugin) present() bool    { return p.definition.Load() != nil }
@@ -64,18 +66,18 @@ func (p *Plugin) reading() *pluginReach {
 
 func reachKept(o *Plugin) bool {
 	r := o.reading()
-	return r != nil && r.unreachable == "" && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
+	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
 }
 
-func reachPlugin(ctx context.Context, a *App, o *Plugin, scheduled bool) (Mutation, error) {
-	def := o.definition.Load()
-	if def == nil || scheduled && reachKept(o) {
+func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+	def := p.definition.Load()
+	if def == nil || !byHand(d) && reachKept(p) {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)
 	defer cancel()
 	var list *sdk.ListToolsResult
-	session, err := a.Plugins.Connect(ctx, o.name)
+	session, err := a.Plugins.Connect(ctx, p.name)
 	if err == nil {
 		list, err = session.ListTools(ctx, nil)
 		_ = session.Close()
@@ -84,11 +86,11 @@ func reachPlugin(ctx context.Context, a *App, o *Plugin, scheduled bool) (Mutati
 	var reauth *mcp.NeedsReauthError
 	switch {
 	case ctx.Err() != nil:
-		if last := o.reading(); last != nil {
+		if last := p.reading(); last != nil {
 			*r = *last
 		}
 		r.couldnt, r.couldntAt = fmt.Sprintf("it didn't answer within %s", plugins.TrialTimeout), time.Now()
-		return foundOn(o, &o.reach, *r), errors.New(r.couldnt)
+		return []Mutation{foundOn(p, &p.reach, *r)}, errors.New(r.couldnt)
 	case err == nil:
 		r.listed, r.offered = true, list.Tools
 		r.tools, r.broken, r.warnings = plugins.Judge(list.Tools, a.Plugins.Managed(def.Spec))
@@ -97,7 +99,17 @@ func reachPlugin(ctx context.Context, a *App, o *Plugin, scheduled bool) (Mutati
 	default:
 		r.unreachable = words.Clip(err.Error(), words.LineCap)
 	}
-	return foundOn(o, &o.reach, *r), nil
+	return []Mutation{foundOn(p, &p.reach, *r)}, nil
+}
+
+func (p *Plugin) signedIn() bool {
+	r := p.g.signIn(p.name).state.Load()
+	return r != nil && r.found && r.state.SignedIn
+}
+
+func (p *Plugin) needsSignIn() bool {
+	r := p.reading()
+	return r != nil && r.signIn
 }
 
 func builtAt(found plugins.Plugin) string {
@@ -134,6 +146,8 @@ func (p *Plugin) Verdict() statustree.Verdict {
 	r := p.reading()
 	switch {
 	case r == nil:
+	case r.signIn:
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " isn't signed in"), Fix: SignInFix(p.name), Severity: problem.Error, Setup: true, Blocks: true}}}
 	case r.unreachable != "":
 		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}}
 	case len(r.broken) > 0:
@@ -142,8 +156,14 @@ func (p *Plugin) Verdict() statustree.Verdict {
 	return statustree.Verdict{}
 }
 
-func (*Plugin) called() string             { return "plugin" }
-func (*Plugin) outcome() runstatus.Outcome { return "" }
+func (*Plugin) called() string { return "plugin" }
+
+func (p *Plugin) outcome() runstatus.Outcome {
+	if p.needsSignIn() {
+		return runstatus.OutcomeNeedsReauth
+	}
+	return ""
+}
 
 const pluginKey = "plugin:"
 
@@ -205,10 +225,10 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 		c.Problem = said.T("its tools couldn't be read: " + r.couldnt)
 	case r == nil || r.at.Before(since):
 		c.Problem = said.T("its tools weren't read")
-	case len(own) > 0:
-		c.Problem = own[0].What
 	case r.signIn:
 		c.NeedsSignIn, c.Problem = true, said.T("not signed in: ", SignInFix(p.name))
+	case len(own) > 0:
+		c.Problem = own[0].What
 	}
 	return c
 }

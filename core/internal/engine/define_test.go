@@ -64,21 +64,18 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	dir := filepath.Dir(Streams.file(a.Layout, "keys"))
 	var evs []occurrence.Observed
 	for _, path := range []string{filepath.Join(dir, "other"), filepath.Join(dir, "watch"), Streams.file(a.Layout, "keys")} {
-		evs = append(evs, occurrence.Observed{Type: "file.changed", Data: map[string]any{"path": path}})
+		evs = append(evs, occurrence.Observed{Type: "files.changed", Data: map[string]any{"paths": []any{path}}})
 	}
 	noticed := func(evs ...occurrence.Observed) effect {
 		t.Helper()
-		ms, err := takeFilesIn(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of(takingFilesIn, occurrence.OnEvent, evs...)})
-		if err != nil || len(ms) != 1 {
-			t.Fatalf("%+v %v", ms, err)
-		}
+		ms := ok(takeFilesIn(context.Background(), a, dispatch.Due{Occurrence: occurrence.Of("take in", occurrence.OnEvent, evs...)}))(t)
 		return ok(ms[0].apply(a.graph))(t)
 	}
-	if did := noticed(evs...); did.shown || len(did.nodes) != 0 {
+	if did := noticed(evs...); did.shown || len(did.keys()) != 0 {
 		t.Fatalf("the app's own write came back as a change: %+v", did)
 	}
 	writeExe(t, dir, "other", "false\n")
-	if did := noticed(evs[0]); len(did.nodes) == 0 {
+	if did := noticed(evs[0]); len(did.keys()) == 0 {
 		t.Fatal("a person's change to the copied executable went unnoticed")
 	}
 }

@@ -16,26 +16,30 @@ import (
 )
 
 type loginShell struct {
-	kindless
+	leafOfTheApp
+	elements
 	read   atomic.Pointer[loginPathRead]
-	keeper *Actuator
+	reader *Hook
+	keeper *Hook
 }
 
 type loginPathRead struct{ Path, Unread string }
 
 func (*loginShell) Name() string { return "login shell" }
 
+func (g *graph) loginShell() *loginShell {
+	n, _ := known(g, &loginShell{})
+	return n
+}
+
 func (n *loginShell) Verdict() statustree.Verdict {
 	if r := n.read.Load(); r != nil && r.Unread != "" {
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("can't read the login shell's PATH: " + r.Unread), Severity: problem.Attention}}}
+		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("can't read the login shell's PATH: " + r.Unread), Severity: problem.Attention, Quiet: true}}}
 	}
 	return statustree.Verdict{}
 }
 
-const (
-	loginPathAgain   = time.Minute
-	keepingLoginPath = "use the login shell's PATH"
-)
+const loginPathAgain = time.Minute
 
 var readLoginShellPath = sysenv.LoginShellPath
 
@@ -48,28 +52,23 @@ func readLoginPath(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error
 	} else {
 		read.Path = path
 	}
-	n, _ := known(a.graph, &loginShell{})
+	n := a.graph.loginShell()
 	return []Mutation{foundOn(n, &n.read, read)}, nil
 }
 
-func (n *loginShell) bring(g *graph) {
-	n.keeper = g.actuator(keepingLoginPath, changeTo(n), said.Text{}, func(_ context.Context, d dispatch.Due) error {
-		r := n.read.Load()
-		if r == nil || r.Unread != "" {
-			return nil
-		}
-		if err := sysenv.UseLoginShellPath(r.Path); err != nil {
-			return err
-		}
-		if err := atomicfile.Write(g.app.Layout.LoginPath(), []byte(r.Path)); err != nil {
-			d.Again(loginPathAgain)
-			return fmt.Errorf("commands started from here won't have the login shell's PATH: %w", err)
-		}
+func (n *loginShell) use(_ context.Context, a *App, d dispatch.Due) error {
+	r := n.read.Load()
+	if r == nil || r.Unread != "" {
 		return nil
-	})
+	}
+	if err := sysenv.UseLoginShellPath(r.Path); err != nil {
+		return err
+	}
+	if err := atomicfile.Write(a.Layout.LoginPath(), []byte(r.Path)); err != nil {
+		d.Again(loginPathAgain)
+		return fmt.Errorf("commands started from here won't have the login shell's PATH: %w", err)
+	}
+	return nil
 }
-
-func (n *loginShell) element() ControlLoopElement { return n.keeper }
-func (n *loginShell) Below() []statustree.Node    { return brought(n.keeper) }
 
 func (n *loginShell) Key() string { return n.Name() }

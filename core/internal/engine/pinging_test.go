@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -15,8 +16,10 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -36,7 +39,7 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 	}
 	told(t, a)
 	for range 2 {
-		if err := sensedNow(a, readPings); err != nil {
+		if err := sensedNow(a, readPing(a.graph.automation(name))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -176,5 +179,74 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	tick(at(19, 9, 30, 30))
 	if got := gotEvents(a, "standup-check"); !slices.Equal(got, []string{"started", occurrence.Missed + ":" + occurrence.Key(at(19, 9, 0, 0))}) {
 		t.Fatalf("it got %v", got)
+	}
+}
+
+func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
+	a := testApp(t)
+	taken := ok(net.Listen("tcp", "127.0.0.1:0"))(t)
+	defer taken.Close()
+	if _, err := a.SetSetting(settings.PingsPort, strconv.Itoa(taken.Addr().(*net.TCPAddr).Port)); err != nil {
+		t.Fatal(err)
+	}
+	src := t.TempDir()
+	writeExe(t, src, "act", "true\n")
+	desc := filepath.Join(src, automations.ProgramFile)
+	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")
+	addPinged(t, a, "backup-check", desc, true)
+	p := pipelineOf(t, a)
+	defer p.stop()
+	p.sync(context.Background(), a, daemonPass(t, a))
+	const says = "can't listen for pings"
+	waitUntil(t, "the port to be found taken", func() bool { return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), says) != nil })
+	s := judgedStatus(t, a, time.Now())
+	if row := s.Row("backup-check"); row.Health != runstatus.HealthError || problemSaying(row.Problems, says) == nil {
+		t.Fatalf("the automation: %+v", row)
+	}
+	if notices := reporters.Told(s, nil); len(notices) != 0 {
+		t.Fatalf("I'm told of it: %+v", notices)
+	}
+	if why := problemSaying(s.Reaching(), says); why.Node != "ping addresses" {
+		t.Fatalf("it's a problem of %s", why.Node)
+	}
+	if rows := viewOf(t, a, ok(a.InstalledAutomation("backup-check"))(t)).Dependencies; len(rows) != 0 {
+		t.Fatalf("it's listed as something to install or set up: %+v", rows)
+	}
+	setEnabled(t, a, "backup-check", false)
+	p.sync(context.Background(), a, daemonPass(t, a))
+	if got := judgedStatus(t, a, time.Now()).Reaching(); len(got) != 0 {
+		t.Fatalf("once nothing listens for pings: %+v", got)
+	}
+}
+
+type noPingFor struct {
+	secrets.Store
+	name string
+}
+
+func (s noPingFor) Set(key, value string) error {
+	if key == pingKey(s.name) {
+		return errors.New("the keyring is locked")
+	}
+	return s.Store.Set(key, value)
+}
+
+func TestAnAddressThatCantBeMadeIsItsOwnAutomationsProblem(t *testing.T) {
+	a := testApp(t)
+	desc := filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile)
+	a.Plugins.Secrets = noPingFor{a.Plugins.Secrets, "locked"}
+	addPinged(t, a, "fine", desc, true)
+	addPinged(t, a, "locked", desc, true)
+	for _, h := range a.graph.automation("locked").ownHooks() {
+		if strings.HasPrefix(h.Name, "make the ping address") {
+			_ = ranByHand(a.graph, h)
+		}
+	}
+	s := judgedStatus(t, a, time.Now())
+	if why := problemSaying(s.Reaching(), "the keyring is locked"); why == nil || why.Node != "automation:locked" {
+		t.Fatalf("the address that couldn't be made: %+v", s.Reaching())
+	}
+	if got := s.Row("fine"); got.Health != runstatus.HealthOK || pingURLOf(t, a, a.graph.automation("fine").definition.Load()) == "" {
+		t.Fatalf("the other automation: %+v", got)
 	}
 }

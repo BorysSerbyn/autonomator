@@ -6,10 +6,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,21 +89,20 @@ func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 		}
 		return out
 	}
-	couldnt := "backup: a secret can't be read: secrets.json.lock is a directory"
 	toldCouldnt := func(got []string) bool {
 		return slices.ContainsFunc(got, func(r string) bool {
-			return strings.HasPrefix(r, "attention: can't check sign-ins: ") && strings.Contains(r, couldnt)
+			return r == "attention: can't check the sign-in backup: a secret can't be read: secrets.json.lock is a directory"
 		})
 	}
 	reasons(a.reloaded(t))
-	gather(live, "sign-ins")
+	gather[*SignIn](live)
 	if got := reasons(a.reloaded(t)); !toldCouldnt(got) || slices.ContainsFunc(got, func(r string) bool { return strings.Contains(r, "isn't signed in") }) {
 		t.Fatalf("couldn't ask: %q", got)
 	}
 	store.failing = false
 	b := a.reloaded(t)
 	reasons(b)
-	gather(live, "sign-ins")
+	gather[*SignIn](live)
 	if got := reasons(b); toldCouldnt(got) || !slices.Contains(got, "error: backup isn't signed in") {
 		t.Fatalf("asked again: %q", got)
 	}
@@ -112,7 +115,7 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 	live := gatheringGraph()
 	b := a.reloaded(t)
 	judgedOn(t, b, live, time.Now())
-	gather(live, "MCP servers")
+	gather[*Plugin](live)
 	s := judgedOn(t, b, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthError && strings.HasPrefix(r.Text, "the plugin cal can't be reached: ")
@@ -121,6 +124,91 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 	}
 	if e := s.Row("agenda"); e.Health != runstatus.HealthError {
 		t.Fatalf("the automation that needs it: %+v", e)
+	}
+}
+
+func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
+	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n    env: {KEY: \"{cal-key}\"}\n")
+	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nautonomator.schedule: \"0 9 * * *\"\n")
+	cal := allKept[*Plugin](loaded(a))[0]
+	asked := func() []string {
+		t.Helper()
+		gather[*SignIn](a.graph)
+		if err := sensedNow(a, cal.tryReaching); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
+			if strings.Contains(r.Text, "cal ") {
+				out = append(out, fmt.Sprintf("%s setup=%t %s", r.Text, r.Setup, r.Fix))
+			}
+		}
+		return out
+	}
+	if got, want := asked(), []string{"the plugin cal isn't signed in setup=true autono auth login cal"}; !slices.Equal(got, want) {
+		t.Fatalf("signed out: %q, want %q", got, want)
+	}
+	_, unmet := claimFor(needsOf(a.graph.automation("agenda").edges()), "agenda", true)
+	if run := runOutcome(time.Now(), time.Now(), unmet); run.Outcome != runstatus.OutcomeNeedsReauth {
+		t.Fatalf("a run that needs it: %+v", run)
+	}
+	if err := a.Plugins.Secrets.Set("cal-key", "s3cret"); err != nil {
+		t.Fatal(err)
+	}
+	if got := asked(); len(got) != 1 || !strings.Contains(got[0], "can't be reached") {
+		t.Fatalf("signed in: %q", got)
+	}
+}
+
+func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T) {
+	var asked atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		if r.Header.Get("Authorization") == "Bearer new" {
+			w.WriteHeader(http.StatusTeapot)
+			return
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	a := permApp(t, "mcpServers:\n  cal:\n    url: "+srv.URL+"\n    auth: oauth\n")
+	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
+	signIn := func(token string) {
+		t.Helper()
+		if err := a.Plugins.Client.Tokens.Save("cal", `{"clientId":"x","tokenUrl":"`+srv.URL+`","token":{"access_token":"`+token+`","expiry":"2099-01-01T00:00:00Z"}}`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signIn("old")
+	p := pipelineOf(t, a)
+	d := &daemon{live: loaded(a), judging: newJudging(a.graph, nil), pl: p}
+	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+		return p.heardChanges(context.Background(), changed)
+	}, nil, d.act)
+	cal := allKept[*Plugin](a.graph)[0]
+	command := func() int64 {
+		t.Helper()
+		before := asked.Load()
+		if err := d.changed(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		p.disp.Wait()
+		return asked.Load() - before
+	}
+	if err := p.runNowAndWait(context.Background(), cal.checker); err != nil || !cal.needsSignIn() {
+		t.Fatalf("%v, needs a sign-in: %t", err, cal.needsSignIn())
+	}
+	for range 3 {
+		if n := command(); n != 0 {
+			t.Fatalf("a command that has nothing to do with it asked its server %d times", n)
+		}
+	}
+	if did, err := cal.tryReaching(context.Background(), a, dispatch.Due{}); err != nil || did != nil {
+		t.Fatalf("the clock asked again at once: %v %v", did, err)
+	}
+	signIn("new")
+	if n := command(); n == 0 || cal.needsSignIn() {
+		t.Fatalf("signed in: asked its server %d times, needs a sign-in: %t", n, cal.needsSignIn())
 	}
 }
 
@@ -133,7 +221,7 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	a := testApp(t)
 	live := gatheringGraph()
 	judgedOn(t, a, live, time.Now())
-	gather(live, "plan usage")
+	_ = ranByHand(live, live.backend().counter)
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
@@ -150,7 +238,7 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	now := time.Now()
 	judgedOn(t, b, live, now)
 	live.automation("agenda").paused.Store(&pause{})
-	gather(live, "MCP servers")
+	gather[*Plugin](live)
 	judgedOn(t, b, live, now)
 	s, err := live.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
 	if err != nil {
@@ -307,10 +395,12 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	}
 }
 
-func gather(g *graph, what string) {
-	for _, n := range installed[*Sensor](g) {
-		if n.Name() == "check "+what {
-			_ = g.runOwn(context.Background(), n, n.hook, dispatch.Due{})
+func gather[T ownsHooks](g *graph) {
+	for _, n := range allKept[T](g) {
+		for _, h := range n.ownHooks() {
+			if h.flow.In.Outside {
+				_ = ranByHand(g, h)
+			}
 		}
 	}
 }
@@ -318,7 +408,8 @@ func gather(g *graph, what string) {
 func gatheringGraph() *graph {
 	g := newGraph()
 	g.hold(&appNode{})
-	return g.controlLoops(Layout{}, func() <-chan struct{} { return nil })
+	g.gathering.Store(true)
+	return g
 }
 
 func TestOnlyATickMovesValidUntil(t *testing.T) {

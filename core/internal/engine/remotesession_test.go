@@ -106,7 +106,8 @@ func following(t *testing.T, a *App) (pass func()) {
 		judgedOn(t, a, g, time.Now())
 		follows := map[string]*remoteNode{}
 		for _, n := range installed[*remoteNode](g) {
-			follows[n.follow().Key] = n
+			_, key, _ := n.follow()
+			follows[key] = n
 		}
 		for key, stop := range running {
 			if follows[key] == nil {
@@ -121,7 +122,7 @@ func following(t *testing.T, a *App) (pass func()) {
 			session, stop := context.WithCancel(ctx)
 			running[key] = stop
 			out, in := io.Pipe()
-			lines, _ := n.follow().Stream.Open()
+			lines, _, _ := n.follow()
 			wg.Go(func() { _ = in.CloseWithError(lines(session, "", in)) })
 			wg.Go(func() {
 				lines := bufio.NewScanner(out)

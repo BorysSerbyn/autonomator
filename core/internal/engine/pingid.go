@@ -32,13 +32,10 @@ type pingKept struct {
 	unkept *problem.Problem
 }
 
-const readingPings = "read the ping addresses"
-
-func readPings(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
-	var ms []Mutation
-	for _, n := range installed[*automation](a.graph) {
+func readPing(n *automation) mutating {
+	return func(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 		if !n.onPings() || n.pingID() != "" && !byHand(d) {
-			continue
+			return nil, nil
 		}
 		var read pingKept
 		id, err := a.Plugins.Secrets.Get(pingKey(n.name))
@@ -49,9 +46,8 @@ func readPings(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 		default:
 			read.id = id
 		}
-		ms = append(ms, &pingRead{node: n, read: read})
+		return []Mutation{&pingRead{node: n, read: read}}, nil
 	}
-	return ms, nil
 }
 
 type pingRead struct {
@@ -59,11 +55,11 @@ type pingRead struct {
 	read pingKept
 }
 
-func (r *pingRead) apply(g *graph) (effect, error) {
+func (r *pingRead) apply(*graph) (effect, error) {
 	if was := r.node.ping.Swap(&r.read); was != nil && reflect.DeepEqual(*was, r.read) {
 		return effect{}, nil
 	}
-	return changed(r.node, g.pingAddresses()), nil
+	return changed(r.node), nil
 }
 
 func (n *automation) onPings() bool {
@@ -79,41 +75,27 @@ func (n *automation) ownSecrets() []string {
 }
 
 type pingAddresses struct {
-	kindless
-	maker *Actuator
+	leafOfTheApp
+	elements
 }
 
-func (g *graph) pingAddresses() *pingAddresses {
-	n, _ := known(g, &pingAddresses{})
-	return n
-}
-
-func (*pingAddresses) Name() string                  { return "ping addresses" }
-func (n *pingAddresses) Key() string                 { return n.Name() }
-func (*pingAddresses) Verdict() statustree.Verdict   { return statustree.Verdict{} }
-func (n *pingAddresses) Below() []statustree.Node    { return brought(n.maker) }
-func (n *pingAddresses) element() ControlLoopElement { return n.maker }
+func (*pingAddresses) Name() string                { return "ping addresses" }
+func (n *pingAddresses) Key() string               { return n.Name() }
+func (*pingAddresses) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 const pingIDRetry = 5 * time.Minute
 
-func (n *pingAddresses) bring(g *graph) {
-	n.maker = g.actuator("make the ping addresses", changeTo(n), said.Text{}, func(_ context.Context, d dispatch.Due) error {
-		err := g.makePingIDs()
+func makePing(n *automation) acting {
+	return func(_ context.Context, a *App, d dispatch.Due) error {
+		if kept := n.ping.Load(); !n.onPings() || kept == nil || kept.id != "" || kept.unkept != nil {
+			return nil
+		}
+		err := a.Plugins.Secrets.Set(pingKey(n.name), pings.NewID())
 		if err != nil {
 			d.Again(pingIDRetry)
 		}
 		return err
-	})
-}
-
-func (g *graph) makePingIDs() error {
-	var failed error
-	for _, n := range installed[*automation](g) {
-		if kept := n.ping.Load(); n.onPings() && kept != nil && kept.id == "" && kept.unkept == nil {
-			failed = errors.Join(failed, g.app.Plugins.Secrets.Set(pingKey(n.name), pings.NewID()))
-		}
 	}
-	return failed
 }
 
 func (n *automation) pingID() string {

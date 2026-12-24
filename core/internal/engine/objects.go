@@ -2,6 +2,7 @@ package engine
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"sync/atomic"
 
@@ -25,8 +26,6 @@ type savedThing interface {
 	saved() any
 	restore(states atomicfile.States, key string) error
 }
-
-type leavesByItself interface{ leavesByItself() }
 
 type edge struct {
 	to  Dependency
@@ -65,8 +64,7 @@ func (g *graph) forgetUnreached(reached map[string]bool) {
 	var gone []string
 	maps.DeleteFunc(g.kept, func(key string, n statustree.Node) bool {
 		_, mine := n.(savedThing)
-		_, leaves := n.(leavesByItself)
-		drops := !mine && !leaves && !reached[key] && !g.installed[key]
+		drops := !mine && !reached[key] && !g.installed[key]
 		if drops {
 			gone = append(gone, key)
 		}
@@ -80,8 +78,6 @@ func (g *graph) drop(key string) {
 	delete(g.things, key)
 	g.dropped([]string{key})
 }
-
-type brings interface{ bring(g *graph) }
 
 type joinsGraph interface {
 	joined(g *graph)
@@ -110,11 +106,11 @@ func keep[T statustree.Node](g *graph, n T) T {
 	if j, joins := statustree.Node(n).(joinsGraph); joins {
 		j.joined(g)
 	}
-	if b, ok := statustree.Node(n).(brings); ok {
-		b.bring(g)
+	if t, tended := statustree.Node(n).(thing); tended {
+		t.tend(g)
 	}
 	g.mu.Lock()
-	kept, ok := g.kept[key].(T)
+	kept, ok := keptLike(g, n)
 	if !ok {
 		kept = n
 		g.kept[key] = n
@@ -137,10 +133,15 @@ func keep[T statustree.Node](g *graph, n T) T {
 func known[T statustree.Node](g *graph, n T) (T, bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if kept, ok := g.kept[n.Key()].(T); ok {
+	if kept, ok := keptLike(g, n); ok {
 		return kept, true
 	}
 	return n, false
+}
+
+func keptLike[T statustree.Node](g *graph, n T) (T, bool) {
+	kept, ok := g.kept[n.Key()].(T)
+	return kept, ok && reflect.TypeOf(kept) == reflect.TypeOf(n)
 }
 
 func (g *graph) has(key string) bool {
@@ -223,13 +224,12 @@ func copied[T any](p *T) *T {
 	return &c
 }
 
-type underTheHead interface {
+type rightBelowTheApp interface {
 	statustree.Node
 	belowTheApp()
 }
 
-type kindless struct{}
+type leafOfTheApp struct{}
 
-func (kindless) Below() []statustree.Node { return nil }
-func (kindless) Notifies() bool           { return false }
-func (kindless) belowTheApp()             {}
+func (leafOfTheApp) Below() []statustree.Node { return nil }
+func (leafOfTheApp) belowTheApp()             {}

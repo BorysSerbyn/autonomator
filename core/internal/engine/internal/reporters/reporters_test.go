@@ -31,7 +31,7 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 	onlyPausedNeedIt := runstatus.Node{Key: "plugin:cal", Name: "cal", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
 		Problems: []runstatus.Reason{{Text: "the plugin cal can't be reached", Health: runstatus.HealthError, Node: "plugin:cal"}}}
 	heard := holding(tree(failing("standup"), ok, failing("running"), failing("theirs")), "automation:running")
-	heard.Untold = map[string]bool{"automation:theirs": true}
+	heard.Nodes[4].Problems[0].Quiet = true
 	heard.Nodes = append(heard.Nodes, onlyPausedNeedIt)
 	toldOf := func(toldRed ...string) []string {
 		var told []string

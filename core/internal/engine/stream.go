@@ -130,6 +130,7 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 
 type Stream struct {
 	Installed
+	elements
 	definition atomic.Pointer[streamDefinition]
 	paused     atomic.Pointer[pause]
 	stateAndLog
@@ -313,14 +314,12 @@ type savedStream struct {
 	Unmoved json.RawMessage `json:"read,omitempty"`
 }
 
-func (v savedStream) isEmpty() bool { return same(v, savedStream{}) }
-
 func (s *Stream) saved() any {
 	v := savedStream{savedInstallation: s.kept(), Paused: s.paused.Load()}
 	if raw := s.unmoved.Load(); raw != nil {
 		v.Unmoved = *raw
 	}
-	if v.isEmpty() {
+	if v.empty() && v.Paused == nil && v.Unmoved == nil {
 		return nil
 	}
 	return v
@@ -434,11 +433,4 @@ func (a *App) openProgram(parsed *streamDefinition) func() (streams.Lines, error
 
 func (s *Stream) needsRunning(app string) bool {
 	return slices.ContainsFunc(s.edges(), func(e edge) bool { return !e.off && e.to.Key() == appKey+app })
-}
-
-func doing(s streams.Stream) string {
-	if b, ok := builtIn(s.Name); ok {
-		return b.doing
-	}
-	return s.Name
 }

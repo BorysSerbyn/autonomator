@@ -3,14 +3,12 @@
 package engine
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 )
 
 func TestAnAutomationIsForgottenTheSameWayHoweverItGoes(t *testing.T) {
@@ -26,8 +24,8 @@ func TestAnAutomationIsForgottenTheSameWayHoweverItGoes(t *testing.T) {
 			told(t, a)
 			restarted(a)
 			tried := func() error {
-				err := a.graph.deleteSecretsOfTheGone(context.Background(), dispatch.Due{})
-				if err := sensedNow(a, forgetTheGone); err != nil {
+				err := ranNamed(a, "delete the secrets of automation backup once it's long gone")
+				if err := ranNamed(a, "forget automation backup once it's long gone"); err != nil {
 					t.Fatal(err)
 				}
 				a.graph.savedAtStop()

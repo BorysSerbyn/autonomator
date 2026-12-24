@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -10,46 +12,73 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type ControlLoopElement interface {
-	hookOwner
-	inAControlLoop()
-}
-
-type bringsAnElement interface {
+type thing interface {
 	statustree.Node
-	element() ControlLoopElement
+	statustree.Tended
+	ownsHooks
+	keepsElements
+	tend(g *graph)
 }
 
-type element struct{ ownsAHook }
-
-func (element) inAControlLoop() {}
-
-type Sensor struct{ element }
-
-func (s *Sensor) Key() string { return "sensor:" + s.Name() }
-func (*Sensor) Flow() Flow    { return sensing }
-
-type Controller struct{ element }
-
-func (c *Controller) Key() string { return "controller:" + c.Name() }
-func (*Controller) Flow() Flow    { return controlling }
-
-type Actuator struct {
-	element
-	fix said.Text
+type keepsElements interface {
+	tendedBy(e element)
+	holds(s *heldStream)
+	streamsHeld() []*heldStream
 }
 
-func (c *Actuator) Key() string { return "actuator:" + c.Name() }
+type element struct {
+	hook *Hook
+	fix  said.Text
+}
 
-func (c *Actuator) Verdict() statustree.Verdict {
-	out := failedRun(c.hook, c.Name(), problem.Error)
-	for i := range out {
-		out[i].Fix = c.fix
+type elements struct {
+	own     []element
+	streams []*heldStream
+}
+
+func (es *elements) tendedBy(e element) { es.own = append(es.own, e) }
+
+func (es *elements) holds(s *heldStream) { es.streams = append(es.streams, s) }
+
+func (es *elements) streamsHeld() []*heldStream { return es.streams }
+
+func (es *elements) ownHooks() []*Hook {
+	hooks := make([]*Hook, len(es.own))
+	for i, e := range es.own {
+		hooks[i] = e.hook
 	}
-	return statustree.Verdict{Problems: out}
+	return hooks
 }
-func (*Actuator) Notifies() bool { return true }
-func (*Actuator) Flow() Flow     { return actuating }
+
+func (es *elements) Elements() []string {
+	var names []string
+	for _, h := range es.ownHooks() {
+		if h.inForce() {
+			names = append(names, h.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+func (es *elements) TendingProblems() []problem.Problem {
+	var out []problem.Problem
+	for _, e := range es.own {
+		if p := e.hook.failure(); p != nil && e.hook.inForce() {
+			p.Severity, p.Quiet, p.PassesPause = problem.Attention, true, true
+			if e.hook.flow.Out.Outside == Direct {
+				p.Severity, p.Quiet, p.Fix = problem.Error, false, e.fix
+			}
+			out = append(out, *p)
+		}
+	}
+	for _, s := range es.streams {
+		if p := s.failure(); p != nil {
+			out = append(out, *p)
+		}
+	}
+	return out
+}
 
 type mutating func(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error)
 
@@ -60,23 +89,43 @@ func (g *graph) submitting(m mutating) Action {
 	}
 }
 
-func (g *graph) sensor(name string, hears wake, read mutating) *Sensor {
-	return &Sensor{element{ownsAHook{newHook(name, hears.of(name, sensing), g.submitting(read))}}}
+func (g *graph) sensor(of thing, name string, hears wake, read mutating) *Hook {
+	return owned(of, newHook(name, hears, sensing, g.submitting(read)), said.Text{})
 }
 
-func (g *graph) controller(name string, hears wake, decide mutating) *Controller {
-	return &Controller{element{ownsAHook{newHook(name, hears.of(name, controlling), g.submitting(decide))}}}
+func (g *graph) controller(of thing, name string, hears wake, decide mutating) *Hook {
+	return owned(of, newHook(name, hears, controlling, g.submitting(decide)), said.Text{})
 }
 
-func (g *graph) actuator(name string, hears wake, fix said.Text, act func(ctx context.Context, d dispatch.Due) error) *Actuator {
-	return &Actuator{element{ownsAHook{newHook(name, hears.of(name, actuating), func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
-		return act(ctx, d)
-	})}}, fix}
+type acting func(ctx context.Context, a *App, d dispatch.Due) error
+
+func (g *graph) actuator(of thing, name string, hears wake, fix said.Text, act acting) *Hook {
+	return owned(of, newHook(name, hears, actuating, func(ctx context.Context, d dispatch.Due, _ func(Changes) error) error {
+		return act(ctx, g.app, d)
+	}), fix)
 }
 
-func brought(a *Actuator) []statustree.Node {
-	if a == nil {
-		return nil
+func owned(of thing, h *Hook, fix said.Text) *Hook {
+	of.tendedBy(element{h, fix})
+	return h
+}
+
+func retriedAfter(wait time.Duration, asked func() any, act acting) acting {
+	var last struct {
+		asked  any
+		at     time.Time
+		failed error
 	}
-	return []statustree.Node{a}
+	return func(ctx context.Context, a *App, d dispatch.Due) error {
+		now, asks := time.Now(), asked()
+		if left := last.at.Add(wait).Sub(now); last.failed != nil && asks == last.asked && left > 0 && !byHand(d) {
+			d.Again(left)
+			return last.failed
+		}
+		last.asked, last.at, last.failed = asks, now, act(ctx, a, d)
+		if last.failed != nil {
+			d.Again(wait)
+		}
+		return last.failed
+	}
 }

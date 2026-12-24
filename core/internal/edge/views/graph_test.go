@@ -63,9 +63,9 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 
 func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
-		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}, Below: []string{"sensor:g", "stream:p"}},
-		{Key: "sensor:g", Below: []string{"stream:p", "reporter:r"}, Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
-		{Key: "reporter:r", Below: []string{"app:x", "sensor:g"}},
+		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}, Below: []string{"tool:g", "stream:p"}},
+		{Key: "tool:g", Below: []string{"stream:p", "reporter:r"}, Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
+		{Key: "reporter:r", Below: []string{"app:x", "tool:g"}},
 		{Key: "stream:p", UserDefined: true},
 		{Key: "app:x", UserDefined: true},
 	}}, runstatus.DetailGraph, views.Hiding{})
@@ -77,7 +77,7 @@ func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 		t.Fatalf("with the app's own machinery hidden, its edges go to %v", edges)
 	}
 	if head := s.Nodes[0]; head.Status.Health != runstatus.HealthOK || len(head.Problems) != 0 {
-		t.Fatalf("hiding a failing sensor changed the head: %+v", head)
+		t.Fatalf("hiding a failing tool changed the head: %+v", head)
 	}
 }
 
@@ -87,12 +87,9 @@ func TestEachNodeKeepsItsKindsTitleAndIconWhateverItsGroup(t *testing.T) {
 		userDefined             bool
 	}{
 		{"automation:a", "automation", "Automation", "clock", true},
-		{"sensor:s", "internal", "Control loop element", "gear", false},
-		{"controller:c", "internal", "Control loop element", "gear", false},
-		{"actuator:a", "internal", "Control loop element", "gear", false},
 		{"reporter:r", "internal", "Reporter", "gear", false},
 		{"tool:notify_me", "internal", "Tool", "wrench", false},
-		{"stream:pings", "internal", "Stream", "wave", false},
+		{"stream:app-events", "internal", "Stream", "wave", false},
 		{"stream:cal", "external", "Stream", "wave", true},
 		{"plugin:p", "external", "Plugin", "plug", false},
 		{"sign-in:g", "external", "Sign-in", "key", false},
@@ -184,9 +181,9 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 			withBelow(automation("", "a", "routines"), "stream:p"),
 			automation("", "b", "hooks"),
 			{Key: "stream:p", Name: "p", UserDefined: true},
-			{Key: "remote:up", Name: "up", Below: []string{"up:backend", "automation:up:x", "automation:up:y", "automation:up:z", "sensor:up:s"}},
+			{Key: "remote:up", Name: "up", Below: []string{"up:backend", "automation:up:x", "automation:up:y", "automation:up:z", "tool:up:s"}},
 			theirs("up:backend"),
-			theirs("sensor:up:s"),
+			theirs("tool:up:s"),
 			theirs("sign-in:up:g"),
 			withBelow(automation("up", "up:x", "hooks"), "sign-in:up:g"),
 			automation("up", "up:y", "routines"),

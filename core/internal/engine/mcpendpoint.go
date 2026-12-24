@@ -20,8 +20,8 @@ const ConnectMCPSetting = "mcp.connect"
 type ServeMCP func(ctx context.Context) (wait func(), err error)
 
 type mcpEndpoint struct {
-	kindless
-	connector *Actuator
+	leafOfTheApp
+	elements
 	missing   atomic.Pointer[stamped[string]]
 	cantServe atomic.Pointer[string]
 }
@@ -31,28 +31,13 @@ func (g *graph) mcpEndpoint() *mcpEndpoint {
 	return n
 }
 
-const readingMCPEndpoint = "check the MCP connection"
-
-func (n *mcpEndpoint) bring(g *graph) {
-	n.connector = g.actuator("connect the MCP server", changeTo(n), said.T(said.Cmd("mcp", "connect")), func(ctx context.Context, d dispatch.Due) error {
-		err := n.connect(ctx, g.app)
-		if err != nil {
-			d.Again(mcpEndpointEvery)
-		}
-		return err
-	})
-}
-
-func (n *mcpEndpoint) element() ControlLoopElement { return n.connector }
-func (n *mcpEndpoint) Below() []statustree.Node    { return brought(n.connector) }
-
 func (*mcpEndpoint) Name() string  { return "MCP endpoint" }
 func (n *mcpEndpoint) Key() string { return n.Name() }
 
 func (n *mcpEndpoint) Verdict() statustree.Verdict {
 	var out []problem.Problem
 	if why := n.cantServe.Load(); why != nil {
-		out = append(out, problem.Problem{What: said.T("can't serve MCP: " + *why), Severity: problem.Error,
+		out = append(out, problem.Problem{What: said.T("can't serve MCP: " + *why), Severity: problem.Error, Quiet: true,
 			Fix: fixAndRestart()})
 	}
 	return statustree.Verdict{Problems: out}
@@ -92,11 +77,14 @@ func readMCPEndpoint(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, e
 	return []Mutation{stampedOn(n, &n.missing, why, readFor, now)}, nil
 }
 
-func (n *mcpEndpoint) connect(ctx context.Context, a *App) error {
+func (n *mcpEndpoint) connect(ctx context.Context, a *App, d dispatch.Due) error {
 	if why := n.missing.Load(); why == nil || why.Value == "" {
 		return nil
 	}
 	_, _, err := a.ConnectMCP(ctx)
+	if err != nil {
+		d.Again(mcpEndpointEvery)
+	}
 	return err
 }
 

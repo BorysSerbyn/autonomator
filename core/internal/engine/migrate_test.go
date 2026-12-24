@@ -583,7 +583,7 @@ func TestTheShippedAppEventsStreamGivesWayToTheBuiltInOneAndAStreamOfMineStays(t
 	if o := a.graph.at(Streams, formerAppEvents); exists(shipped) || o != nil {
 		t.Fatalf("left %v, %+v", exists(shipped), o)
 	}
-	if log := a.graph.streamLog(formerAppEvents); exists(a.Layout.StreamState()) || log.Failing() != nil || a.graph.streamLog(formerAppEvents).Cursor() != "c" {
+	if log := started(a, formerAppEvents); exists(a.Layout.StreamState()) || log.Failing() != nil || log.Cursor() != "c" {
 		t.Fatalf("it reads from %q, failing of %+v", log.Cursor(), log.Failing())
 	}
 
@@ -742,7 +742,7 @@ func TestWhatAStreamHadReadMovesToItsLogOnce(t *testing.T) {
 			t.Fatalf("%s's archive: %v", stream, files)
 		}
 	}
-	if fresh, _ := a.graph.stream("cal").log().New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, "", time.Now()); len(fresh) != 1 || fresh[0].ID != "old" {
+	if fresh, _ := a.graph.streamLog("cal").New([]occurrence.Observed{{ID: "a"}, {ID: "old"}}, "", time.Now()); len(fresh) != 1 || fresh[0].ID != "old" {
 		t.Fatalf("what the stream saw before is still seen, and only within a week: %+v", fresh)
 	}
 }
@@ -770,7 +770,7 @@ func TestAStreamIsntReadUntilAnUpgradeThatCouldntMoveItsCursorHas(t *testing.T) 
 			if b, _ := os.ReadFile(path); !bytes.Contains(b, []byte(`"cursor": "c"`)) || a.MigrationProblem() == nil && len(a.Layout.LeftAsIs()) == 0 {
 				t.Fatalf("its cursor went, or nothing says it's left: %s", b)
 			}
-			if a.graph.stream("cal").(*Stream).unusable() == nil {
+			if a.graph.at(Streams, "cal").(*Stream).unusable() == nil {
 				t.Fatal("it's read from the start")
 			}
 
@@ -779,7 +779,7 @@ func TestAStreamIsntReadUntilAnUpgradeThatCouldntMoveItsCursorHas(t *testing.T) 
 			}
 			attempted.Delete(a.Layout.Data())
 			a = a.reloaded(t)
-			if p := a.graph.stream("cal").(*Stream).unusable(); p != nil || a.graph.streamLog("cal").Cursor() != "c" || len(a.Layout.LeftAsIs()) != 0 {
+			if p := a.graph.at(Streams, "cal").(*Stream).unusable(); p != nil || a.graph.streamLog("cal").Cursor() != "c" || len(a.Layout.LeftAsIs()) != 0 {
 				t.Fatalf("once it could: %+v, reads from %q", p, a.graph.streamLog("cal").Cursor())
 			}
 		})

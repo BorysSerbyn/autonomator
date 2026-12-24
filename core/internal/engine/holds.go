@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -111,6 +112,17 @@ type closedApp struct {
 func (g *graph) externalApp(name string) *ExternalApp {
 	e, _ := known(g, newExternalApp(name))
 	return e
+}
+
+func (g *graph) externalApps(names []string) (kept []*ExternalApp, err error) {
+	for _, name := range names {
+		if e, ok := known(g, newExternalApp(name)); ok {
+			kept = append(kept, e)
+		} else {
+			err = errors.Join(err, fmt.Errorf("the app %s isn't installed", name))
+		}
+	}
+	return kept, err
 }
 
 func (g *graph) closedApps() []*ExternalApp {

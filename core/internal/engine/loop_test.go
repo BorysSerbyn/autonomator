@@ -17,13 +17,18 @@ import (
 )
 
 type probe struct {
-	kindless
+	leafOfTheApp
+	elements
 	seen atomic.Pointer[string]
 }
 
 func (*probe) Key() string                 { return "probe" }
 func (*probe) Name() string                { return "probe" }
 func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
+
+func (*probe) tend(*graph) {}
+
+var anyChange = wake{Trigger: Trigger{Stream: stateChanges}, reads: In{State: true}}
 
 func probed(g *graph) *probe { return g.hold(&probe{}).(*probe) }
 
@@ -45,19 +50,18 @@ func TestAHookThatBreaksItsKindsFlowFailsAndChangesNothing(t *testing.T) {
 	n := probed(g)
 	told := func(context.Context, dispatch.Due, func(Changes) error) error { return nil }
 	for _, c := range []struct {
-		owner   hookOwner
+		hook    *Hook
 		changes Changes
 	}{
-		{&Reporter{ownsAHook{newHook("tells and writes", Trigger{}, told)}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
-		{&Sensor{element{ownsAHook{newHook("senses and tells", Trigger{}, told)}}}, Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
-		{&Actuator{element: element{ownsAHook{newHook("acts and writes", Trigger{}, told)}}}, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{newHook("tells and writes", theStatus, reporting, told), Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{newHook("senses and tells", anyChange, sensing, told), Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
+		{newHook("acts and writes", anyChange, actuating, told), Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
 	} {
-		h := c.owner.ownHooks()[0]
+		h := c.hook
 		h.act = func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
 			return submit(c.changes)
 		}
-		g.hold(c.owner)
-		err := g.runOwn(context.Background(), c.owner, h, dispatch.Due{})
+		err := g.runOwn(context.Background(), h, dispatch.Due{})
 		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.notifyTool().notices().Kept()) > 0 {
 			t.Errorf("%s: %v", h.Name, err)
 		}
@@ -72,18 +76,17 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	n := probed(g)
 	var found Mutation
 	var failure error
-	s := g.sensor("try", onStream("s"), func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
+	h := g.sensor(n, "try", onStream("s"), func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
 		if found != nil {
 			return []Mutation{found}, failure
 		}
 		return nil, failure
 	})
-	g.hold(s)
 	ran := func(want string) {
 		t.Helper()
-		before := s.hook.LastRun()
-		_ = g.runOwn(context.Background(), s, s.hook, dispatch.Due{})
-		after := s.hook.LastRun()
+		before := h.LastRun()
+		_ = g.runOwn(context.Background(), h, dispatch.Due{})
+		after := h.LastRun()
 		switch {
 		case want == "" && !reflect.DeepEqual(after, before):
 			t.Fatalf("recorded %+v", after)

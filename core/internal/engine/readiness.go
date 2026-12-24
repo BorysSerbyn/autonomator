@@ -96,7 +96,7 @@ func (n *automation) assessIn(t *statustree.Tree) readiness {
 		rd.Config = def.Config
 	}
 	own := append(n.problemsOf(def), t.Combined(n)...)
-	below := below(n.edgesOf(def))
+	below := n.belowOf(def)
 	rd.found = append(slices.Clone(own), t.Reaching(below...)...)
 	for i := range rd.found {
 		if rd.found[i].On == nil {
@@ -218,10 +218,22 @@ func (n *automation) edges() []edge { return n.edgesOf(n.shown()) }
 
 func (n *automation) edgesOf(def *automationDefinition) []edge { return n.g.lookup(n.needsOf(def)) }
 
-func (n *automation) Below() []statustree.Node { return below(n.edges()) }
+func (n *automation) Below() []statustree.Node { return n.belowOf(n.shown()) }
+
+func (n *automation) belowOf(def *automationDefinition) []statustree.Node {
+	out := below(n.edgesOf(def))
+	if def == nil || def.On == nil || !n.g.app.hearsBuiltIn(def.On.Stream) {
+		return out
+	}
+	if of, _ := n.g.streamCalled(def.On.Stream); of != nil {
+		out = append(out, of)
+	}
+	return out
+}
 
 type automation struct {
 	Installed
+	elements
 	definition atomic.Pointer[automationDefinition]
 	inFlight   atomic.Pointer[map[string]*automationDefinition]
 	settings   atomic.Pointer[map[string]string]
@@ -233,6 +245,7 @@ type automation struct {
 	ping       atomic.Pointer[pingKept]
 	heardPings atomic.Bool
 	waiting    waitingNotices
+	unfiled    unsaved
 }
 
 func (g *graph) newAutomation(name string) *automation {
@@ -436,8 +449,18 @@ func (n *automation) Combined(offered []any) []problem.Problem {
 	return append(n.triggerProblems(def.Definition, offered), out...)
 }
 
+func (n *automation) filed(err error) effect {
+	if n.unfiled.saved(n.name+"'s run history", err) {
+		return changed(n)
+	}
+	return changed()
+}
+
 func (n *automation) factProblems() []problem.Problem {
-	var out []problem.Problem
+	out := n.unfiled.problems("the run history of " + n.name + " can't be saved")
+	for i := range out {
+		out[i].PassesPause = true
+	}
 	if why := n.pastRate(); why != nil {
 		out = append(out, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
 	}
@@ -499,7 +522,7 @@ func (rd *readiness) Check(ctx context.Context, a *App) {
 func (rd readiness) entry(now time.Time) runstatus.Entry {
 	n := rd.node
 	e := runstatus.Entry{Name: n.name, Shown: runstatus.Shown{Section: n.section()}, Enabled: n.enabled(), Ran: n.runs()}
-	facts := n.factProblems()
+	facts := append(n.factProblems(), n.TendingProblems()...)
 	for i := range facts {
 		facts[i].On = n
 	}

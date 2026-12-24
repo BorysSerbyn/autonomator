@@ -23,7 +23,7 @@ import (
 )
 
 func ticksOf(t *testing.T, a *App) func(time.Time) {
-	p := newPipeline(context.Background(), a)
+	p := pipelineOf(t, a)
 	return func(now time.Time) {
 		t.Helper()
 		ps := loaded(a).plan(now)
@@ -74,7 +74,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	for _, f := range filed {
 		ids = append(ids, f.ID)
 	}
-	if err := a.change(&runsDropped{Drops: map[string][]string{"sheet": ids}}); err != nil {
+	if err := a.change(&runsDropped{Hook: "sheet", IDs: ids}); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
@@ -226,7 +226,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 		if exists(a.Layout.formerState()) {
 			t.Fatal("state.json is still there")
 		}
-		if got := a.graph.streamLog("app-events").Cursor(); got != "c" || len(a.Layout.LeftAsIs()) != 0 {
+		if got := started(a, "app-events").Cursor(); got != "c" || len(a.Layout.LeftAsIs()) != 0 {
 			t.Fatalf("app-events reads from %q, left %q", got, a.Layout.LeftAsIs())
 		}
 		a = a.reloaded(t)

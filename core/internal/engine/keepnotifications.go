@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -21,10 +20,11 @@ import (
 const failureNotificationsSetting = "runs.failure-notifications"
 
 type notifyTool struct {
+	elements
 	met
 	links
-	sent    atomic.Pointer[archive.Archive[reporters.Notice]]
-	unfiled atomic.Pointer[string]
+	unsaved
+	sent atomic.Pointer[archive.Archive[reporters.Notice]]
 }
 
 func announced(notices []reporters.Notice) []notifications.Notification {
@@ -87,7 +87,6 @@ func (n *notifyTool) dropped(keys []string) {
 func (*notifyTool) Name() string                    { return NotifyTool }
 func (*notifyTool) Key() string                     { return toolKey + NotifyTool }
 func (n *notifyTool) Below() []statustree.Node      { return n.links.Below() }
-func (*notifyTool) Notifies() bool                  { return false }
 func (*notifyTool) called() string                  { return "tool" }
 func (*notifyTool) outcome() runstatus.Outcome      { return "" }
 func (*notifyTool) describe(*App, *DependencyFacts) {}
@@ -96,19 +95,11 @@ func (n *notifyTool) Named() said.Text              { return said.T("its tool " 
 const toolKey = "tool:"
 
 func (n *notifyTool) Verdict() statustree.Verdict {
-	if why := n.unfiled.Load(); why != nil {
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("notifications can't be saved, so they're lost when the daemon stops: " + *why), Severity: problem.Error}}}
+	out := n.problems("notifications can't be saved, so they're lost when the daemon stops")
+	for i := range out {
+		out[i].Quiet = true
 	}
-	return statustree.Verdict{}
-}
-
-func (n *notifyTool) filed(err error) {
-	if err == nil {
-		n.unfiled.Store(nil)
-		return
-	}
-	logf("a notification can't be saved: %v", err)
-	n.unfiled.Store(new(innermost(err)))
+	return statustree.Verdict{Problems: out}
 }
 
 func (g *graph) notifyTool() *notifyTool { return keep(g, &notifyTool{}) }
@@ -213,7 +204,7 @@ func (c *notified) apply(g *graph) (effect, error) {
 	if c.About != "" && !c.Red {
 		err = errors.Join(err, tool.notRedAnymore(c.About))
 	}
-	tool.filed(err)
+	tool.saved("a notification", err)
 	nodes := []statustree.Node{tool}
 	if asker != nil {
 		asker.waitingNotices().add(filed.ID)

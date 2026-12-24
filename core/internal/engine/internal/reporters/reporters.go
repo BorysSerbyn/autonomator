@@ -23,14 +23,15 @@ func (n Notice) FiledAs(id string) Notice {
 func Told(heard *runstatus.Snapshot, toldRed []string) []Notice {
 	var out []Notice
 	for _, n := range heard.Nodes {
-		if heard.Held[n.Key] || heard.Untold[n.Key] {
+		if heard.Held[n.Key] {
 			continue
 		}
-		why := red(n, heard)
+		loud := slices.DeleteFunc(slices.Clone(n.Problems), func(p runstatus.Reason) bool { return p.Quiet })
+		why := red(loud, heard)
 		switch told := slices.Contains(toldRed, n.Key); {
 		case why != nil && !told:
 			out = append(out, turnedRed(n, why, heard))
-		case told && len(n.Problems) == 0 && n.Status.Health != runstatus.HealthNone:
+		case told && len(loud) == 0 && n.Status.Health != runstatus.HealthNone:
 			out = append(out, recovered(n, heard))
 		}
 	}
@@ -68,9 +69,9 @@ func texts(n runstatus.Node) []string {
 	return out
 }
 
-func red(n runstatus.Node, heard *runstatus.Snapshot) *runstatus.Reason {
+func red(loud []runstatus.Reason, heard *runstatus.Snapshot) *runstatus.Reason {
 	reaching := heard.Reaching()
-	for _, p := range n.Problems {
+	for _, p := range loud {
 		if p.Health == runstatus.HealthError && !p.Setup && slices.Contains(reaching, p) {
 			return &p
 		}

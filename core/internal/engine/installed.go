@@ -19,6 +19,7 @@ import (
 type UserDefined interface {
 	savedThing
 	fromAFile
+	thing
 	installed() *Installed
 	defined() Installation
 	take(x Installation, why *unloaded) bool
@@ -107,6 +108,8 @@ func (in *Installed) goneBefore(t time.Time) bool {
 	return at != nil && at.Before(t)
 }
 
+func (in *Installed) fileMissing() bool { return in.fileGone.Load() != nil }
+
 func (in *Installed) fileThere(there bool) (moved bool) {
 	was := in.fileGone.Load()
 	switch {
@@ -149,7 +152,7 @@ func (g *graph) forget(s Store, name string) (effect, error) {
 		g.mu.Lock()
 		g.drop(n.Key())
 		g.mu.Unlock()
-		gone.nodes = append(gone.nodes, n)
+		gone.nodes = append(gone.nodes, n, g.dataFolder())
 	}
 	return gone, errors.Join(errs...)
 }

@@ -2,82 +2,56 @@ package watch
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
-	"sync"
 	"testing"
 	"time"
 )
 
-func TestPoll(t *testing.T) {
+type hearing func(line []byte)
+
+func (h hearing) Write(line []byte) (int, error) {
+	h(line)
+	return len(line), nil
+}
+
+func TestWhatChangesOnceItSaysItsWatchingIsSaid(t *testing.T) {
 	dir := t.TempDir()
-	kept, gone := filepath.Join(dir, "a", "kept.yaml"), filepath.Join(dir, "gone.yaml")
+	kept, added, gone := filepath.Join(dir, "a", "kept.yaml"), filepath.Join(dir, "b", "new.yaml"), filepath.Join(dir, "gone.yaml")
 	write(t, kept, "one")
 	write(t, gone, "x")
-	var mu sync.Mutex
-	var seen []Change
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go func() {
-		_ = Poll(ctx, []string{dir, filepath.Join(dir, "missing")}, 10*time.Millisecond, func(c Change) error {
-			mu.Lock()
-			defer mu.Unlock()
-			seen = append(seen, c)
-			return nil
-		})
-	}()
-	saw := func() []Change {
-		mu.Lock()
-		defer mu.Unlock()
-		got := slices.DeleteFunc(slices.Clone(seen), isSentinel)
-		slices.SortFunc(got, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
-		return got
-	}
-	for i := 0; ; i++ {
-		if i == 500 {
-			t.Fatal("no poll was seen")
+	want := []string{kept, added, gone}
+	var heard []string
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	err := Print(ctx, hearing(func(line []byte) {
+		var ev struct {
+			Type string
+			Data struct{ Paths []string }
 		}
-		write(t, filepath.Join(dir, fmt.Sprintf("sentinel-%d", i)), "")
-		time.Sleep(10 * time.Millisecond)
-		mu.Lock()
-		polled := slices.ContainsFunc(seen, func(c Change) bool { return c.Kind == Added && isSentinel(c) })
-		mu.Unlock()
-		if polled {
-			break
-		}
-	}
-	added := filepath.Join(dir, "b", "new.yaml")
-	must(t, os.MkdirAll(filepath.Dir(added), 0o700))
-	moveIn(t, added, "new")
-	moveIn(t, kept, "two, longer")
-	must(t, os.Remove(gone))
-	want := []Change{{kept, Changed}, {added, Added}, {gone, Removed}}
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		if slices.Equal(saw(), want) {
+		must(t, json.Unmarshal(line, &ev))
+		if ev.Type == "watching" {
+			write(t, kept, "two, longer")
+			write(t, added, "new")
+			must(t, os.Remove(gone))
 			return
 		}
+		heard = append(heard, ev.Data.Paths...)
+		stop()
+	}), []string{dir, filepath.Join(dir, "missing")}, 10*time.Millisecond)
+	must(t, err)
+	slices.Sort(heard)
+	if !slices.Equal(heard, want) {
+		t.Fatalf("heard of %q, want %q", heard, want)
 	}
-	t.Fatalf("saw %+v, want %+v", saw(), want)
 }
 
 func write(t *testing.T, path, text string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func moveIn(t *testing.T, path, text string) {
-	t.Helper()
-	staged := filepath.Join(t.TempDir(), "staged")
-	must(t, os.WriteFile(staged, []byte(text), 0o600))
-	must(t, os.Rename(staged, path))
+	must(t, os.MkdirAll(filepath.Dir(path), 0o700))
+	must(t, os.WriteFile(path, []byte(text), 0o600))
 }
 
 func must(t *testing.T, err error) {
@@ -86,5 +60,3 @@ func must(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
-
-func isSentinel(c Change) bool { return strings.HasPrefix(filepath.Base(c.Path), "sentinel-") }

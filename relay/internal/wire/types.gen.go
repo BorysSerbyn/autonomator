@@ -353,6 +353,7 @@ type RunStatusNode struct {
 	ProblemsBelow []RunStatusReason   `json:"problemsBelow,omitempty"`
 	Problems      []RunStatusReason   `json:"problems,omitempty"`
 	Below         []string            `json:"below,omitempty"`
+	Elements      []string            `json:"elements,omitempty"`
 	UserDefined   bool                `json:"userDefined,omitempty"`
 	Target        RunStatusTarget     `json:"target"`
 	Drawn         *RunStatusDrawn     `json:"drawn,omitempty"`
@@ -381,6 +382,7 @@ type RunStatusReason struct {
 	Fix    string `json:"fix,omitempty"`
 	Health string `json:"health"`
 	Setup  bool   `json:"setup,omitempty"`
+	Quiet  bool   `json:"quiet,omitempty"`
 	Node   string `json:"node,omitempty"`
 }
 

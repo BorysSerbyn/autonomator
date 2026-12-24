@@ -14,8 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-const takingFilesIn = "take in the files that changed"
-
 type takenIn struct {
 	All, Config bool
 	Names       []string
@@ -80,17 +78,23 @@ func (c *takenIn) of(l Layout, s Store, name string) (fileRead, error) {
 func takeFilesIn(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	c := takenIn{All: byHand(d)}
 	for _, ev := range d.Occurrence.Observed() {
-		path, ok := ev.Data["path"].(string)
-		if !ok {
-			c.All = true
-			continue
+		paths, ok := ev.Data["paths"].([]any)
+		c.All = c.All || !ok
+		for _, path := range paths {
+			c.changed(a.Layout, fmt.Sprint(path))
 		}
-		c.changed(a.Layout, path)
 	}
 	if !c.All && !c.Config && len(c.Names) == 0 {
 		return nil, nil
 	}
 	return []Mutation{a.Layout.readFor(c)}, nil
+}
+
+func (g *graph) thingIn(s Store, name string) UserDefined {
+	if o := g.keptIn(s, name); o != nil {
+		return o
+	}
+	return keep(g, s.node(g, name))
 }
 
 func (g *graph) takeInNow(name string) error {
@@ -175,16 +179,17 @@ func (g *graph) takeIn(c takenIn) (effect, error) {
 	was := g.shapes()
 	did, errs := g.takeDefinitionsIn(c)
 	g.holdPresent()
-	did = append(did, movedBetween(was, g.shapes())...)
-	if len(did) == 0 {
-		return effect{}, errs
+	if moved := movedBetween(was, g.shapes()); len(moved) > 0 {
+		did = did.and(changed(moved...))
 	}
-	return changed(did...), errs
+	return did, errs
 }
 
-func (g *graph) takeDefinitionsIn(c takenIn) (did []statustree.Node, err error) {
+func (g *graph) takeDefinitionsIn(c takenIn) (did effect, err error) {
 	if c.All || c.Config {
-		did = g.takeConfigIn()
+		if moved := g.takeConfigIn(); len(moved) > 0 {
+			did = changed(moved...)
+		}
 	}
 	names := slices.Clone(c.Names)
 	if c.All {
@@ -198,12 +203,12 @@ func (g *graph) takeDefinitionsIn(c takenIn) (did []statustree.Node, err error) 
 	err = c.unlisted
 	for _, name := range slices.Compact(names) {
 		took, unread := g.takeNameIn(name, c)
-		did, err = append(did, took...), errors.Join(err, unread)
+		did, err = did.and(took), errors.Join(err, unread)
 	}
 	return did, err
 }
 
-func (g *graph) takeNameIn(name string, c takenIn) (did []statustree.Node, err error) {
+func (g *graph) takeNameIn(name string, c takenIn) (did effect, err error) {
 	l := g.app.Layout
 	read := map[Store]fileRead{}
 	var having []Store
@@ -223,9 +228,7 @@ func (g *graph) takeNameIn(name string, c takenIn) (did []statustree.Node, err e
 		if !known || o == nil && r.onDisk == "" {
 			continue
 		}
-		if o == nil {
-			o = keep(g, s.node(g, name))
-		}
+		o = g.thingIn(s, name)
 		if i := slices.IndexFunc(having, func(other Store) bool { return other != s }); i >= 0 && r.onDisk != "" {
 			taken := having[i].section()
 			if x := read[having[i]].x; x != nil {
@@ -234,7 +237,7 @@ func (g *graph) takeNameIn(name string, c takenIn) (did []statustree.Node, err e
 			r.x, r.why = nil, &unloaded{path: s.file(l, name), why: said.F("a %s named %q already exists: delete one (neither runs until then)", said.NounOf(taken), name)}
 		}
 		if o.take(r.x, r.why) {
-			did = append(did, o)
+			did = did.and(effect{nodes: []statustree.Node{o}, taken: []statustree.Node{o}, shown: true})
 		}
 	}
 	return did, err
