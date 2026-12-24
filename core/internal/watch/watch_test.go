@@ -18,22 +18,22 @@ func TestPoll(t *testing.T) {
 	write(t, kept, "one")
 	write(t, gone, "x")
 	var mu sync.Mutex
-	var seen []Change
+	var seen []string
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
-		_ = Poll(ctx, []string{dir, filepath.Join(dir, "missing")}, 10*time.Millisecond, func(c Change) error {
+		_ = Poll(ctx, []string{dir, filepath.Join(dir, "missing")}, 10*time.Millisecond, func(paths []string) error {
 			mu.Lock()
 			defer mu.Unlock()
-			seen = append(seen, c)
+			seen = append(seen, paths...)
 			return nil
 		})
 	}()
-	saw := func() []Change {
+	saw := func() []string {
 		mu.Lock()
 		defer mu.Unlock()
 		got := slices.DeleteFunc(slices.Clone(seen), isSentinel)
-		slices.SortFunc(got, func(a, b Change) int { return strings.Compare(a.Path, b.Path) })
+		slices.Sort(got)
 		return got
 	}
 	for i := 0; ; i++ {
@@ -43,7 +43,7 @@ func TestPoll(t *testing.T) {
 		write(t, filepath.Join(dir, fmt.Sprintf("sentinel-%d", i)), "")
 		time.Sleep(10 * time.Millisecond)
 		mu.Lock()
-		polled := slices.ContainsFunc(seen, func(c Change) bool { return c.Kind == Added && isSentinel(c) })
+		polled := slices.ContainsFunc(seen, isSentinel)
 		mu.Unlock()
 		if polled {
 			break
@@ -54,7 +54,7 @@ func TestPoll(t *testing.T) {
 	moveIn(t, added, "new")
 	moveIn(t, kept, "two, longer")
 	must(t, os.Remove(gone))
-	want := []Change{{kept, Changed}, {added, Added}, {gone, Removed}}
+	want := []string{kept, added, gone}
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if slices.Equal(saw(), want) {
 			return
@@ -87,4 +87,4 @@ func must(t *testing.T, err error) {
 	}
 }
 
-func isSentinel(c Change) bool { return strings.HasPrefix(filepath.Base(c.Path), "sentinel-") }
+func isSentinel(path string) bool { return strings.HasPrefix(filepath.Base(path), "sentinel-") }

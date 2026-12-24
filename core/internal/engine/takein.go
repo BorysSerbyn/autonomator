@@ -109,12 +109,11 @@ func (c *fileSeen) apply(g *graph) (effect, error) {
 func noticeFiles(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
 	c := takenIn{All: byHand(d)}
 	for _, ev := range d.Occurrence.Observed() {
-		path, ok := ev.Data["path"].(string)
-		if !ok {
-			c.All = true
-			continue
+		paths, ok := ev.Data["paths"].([]any)
+		c.All = c.All || !ok
+		for _, path := range paths {
+			c.changed(a.Layout, fmt.Sprint(path))
 		}
-		c.changed(a.Layout, path)
 	}
 	var seen []Mutation
 	var errs []error

@@ -65,7 +65,7 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	dir := filepath.Dir(Streams.file(a.Layout, "keys"))
 	var evs []occurrence.Observed
 	for _, path := range []string{filepath.Join(dir, "other"), filepath.Join(dir, "watch"), Streams.file(a.Layout, "keys")} {
-		evs = append(evs, occurrence.Observed{Type: "file.changed", Data: map[string]any{"path": path}})
+		evs = append(evs, occurrence.Observed{Type: "files.changed", Data: map[string]any{"paths": []any{path}}})
 	}
 	noticed := func(evs ...occurrence.Observed) []Mutation {
 		t.Helper()
