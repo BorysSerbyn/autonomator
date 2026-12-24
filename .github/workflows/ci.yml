@@ -7,7 +7,7 @@ on:
 
 # A newer push to a pull request cancels the run it made stale.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Kept short, and on what matters: Linux. The core's
@@ -103,9 +103,6 @@ jobs:
     strategy:
       matrix:
         os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
-        include:
-          - os: ubuntu-latest
-            artifact: build/dist/autonomator-*-linux-amd64.tar.gz
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -144,7 +141,7 @@ jobs:
       - run: make package SIGN_IDENTITY=- BUNDLE_PREFIX=ci.test
         env:
           LINUX_WINDOWS_GO_CACHE: ${{ runner.temp }}/linux-windows-go
-      - run: scripts/test-install.sh ${{ matrix.artifact || 'build/dist/autonomator-*-macos.zip' }}
+      - run: scripts/test-install.sh build/dist/autonomator-*
       - name: The relay's package and install
         if: runner.os == 'Linux'
         run: make package-relay && scripts/test-install.sh --relay build/dist/autono-relay-*-linux-amd64.tar.gz

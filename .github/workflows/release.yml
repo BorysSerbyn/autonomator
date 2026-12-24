@@ -28,16 +28,13 @@ jobs:
     if: github.event_name == 'push' && vars.MACOS_ON_GITHUB != 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
       - name: The macOS app on the draft release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release download "$GITHUB_REF_NAME" --pattern '*-macos.zip' --dir build/dist ||
-            { echo "::error::$GITHUB_REF_NAME has no draft release with its macOS app: run make publish-macos on a Mac, then rerun this job"; exit 1; }
-          previous=$(gh release view --json tagName --jq .tagName)
-          gh release download "$previous" --pattern '*-macos.zip' --dir previous
-          scripts/check-macos-zip.sh build/dist/*-macos.zip "${GITHUB_REF_NAME#v}" previous/*-macos.zip
+            { echo "::error::$GITHUB_REF_NAME has no draft release with its macOS app: run make publish-macos on a Mac, then rerun this workflow"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -221,6 +218,13 @@ jobs:
           path: dist
           pattern: "{macos,linux-*,windows-amd64}"
           merge-multiple: true
+      - name: The macOS app is this tag's, signed as the previous release was
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_NEW_SIGNER: ${{ vars.ALLOW_NEW_SIGNER }}
+        run: |
+          gh release download "$(gh release view --json tagName --jq .tagName)" --pattern '*-macos.zip' --dir previous
+          scripts/check-macos-zip.sh dist/*-macos.zip "${GITHUB_REF_NAME#v}" "$(git rev-parse HEAD)" previous/*-macos.zip
       # install.sh and install.ps1 too: the one-line installs download the latest release's.
       - run: cp install.sh install.ps1 dist/ && cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - name: GitHub release
