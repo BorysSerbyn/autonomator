@@ -4,18 +4,42 @@ import SwiftUI
 
 @MainActor
 final class GraphModel: ObservableObject {
-    @Published private(set) var status: RunStatus?
-    @Published private(set) var read = false
-    @Published var viewport: GraphViewport?
-    @Published var groups = GraphGroups()
+    private struct Shown {
+        var groups: GraphGroups
+        var status: RunStatus?
+        var read = false
+        var viewport: GraphViewport?
+    }
+
+    @Published var side = GraphSide.graph
+    @Published private(set) var views: [Components.Schemas.RunStatusGraphView] = []
+    @Published private var sides = Dictionary(
+        uniqueKeysWithValues: GraphSide.allCases.map { ($0, Shown(groups: GraphGroups(of: $0))) })
     private let cli: CLI
 
     init(cli: CLI) {
         self.cli = cli
     }
 
+    private var shown: Shown {
+        get { sides[side] ?? Shown(groups: GraphGroups(of: side)) }
+        set { sides[side] = newValue }
+    }
+
+    var status: RunStatus? { shown.status }
+    var read: Bool { shown.read }
     var drawing: GraphDrawing? { status?.graph }
     var nodes: [StatusNode] { status?.nodes.filter { $0.drawn != nil } ?? [] }
+
+    var groups: GraphGroups {
+        get { shown.groups }
+        set { shown.groups = newValue }
+    }
+
+    var viewport: GraphViewport? {
+        get { shown.viewport }
+        set { shown.viewport = newValue }
+    }
 
     func follow() async {
         let asked = groups
@@ -30,26 +54,47 @@ final class GraphModel: ObservableObject {
     }
 
     private func followed(_ status: RunStatus?, asked: GraphGroups) {
-        guard asked == groups else { return }
-        read = true
-        self.status = status
+        guard sides[asked.side]?.groups == asked else { return }
+        sides[asked.side]?.read = true
+        sides[asked.side]?.status = status
+        if let drawing = status?.graph { views = drawing.views }
     }
 
     func shown(in size: CGSize) -> GraphViewport? {
-        viewport ?? fitting(in: size, atLeast: GraphViewport.readable)
+        guard viewport == nil else { return viewport }
+        guard let drawing, let room = room(in: size) else { return nil }
+        return .opening(side, drawing, in: room)
     }
 
     func fit(in size: CGSize) {
-        viewport = fitting(in: size, atLeast: GraphViewport.zooms.lowerBound)
+        guard let drawing, let room = room(in: size) else { return }
+        viewport = .fitting(drawing, in: room)
     }
 
     func zoom(by factor: CGFloat, in size: CGSize) {
         viewport = shown(in: size)?.zoomed(by: factor, around: CGPoint(x: size.width / 2, y: size.height / 2))
     }
 
-    private func fitting(in size: CGSize, atLeast smallest: CGFloat) -> GraphViewport? {
-        guard let drawing, size.width > 0, size.height > 0 else { return nil }
-        return .fitting(drawing, in: size, atLeast: smallest)
+    private func room(in size: CGSize) -> CGSize? {
+        let height = size.height - (side == .loops ? LoopsKey.room : 0)
+        return size.width > 0 && height > 0 ? CGSize(width: size.width, height: height) : nil
+    }
+}
+
+struct GraphSwitch: View {
+    @ObservedObject var model: GraphModel
+
+    var body: some View {
+        if !model.views.isEmpty {
+            Picker("View", selection: $model.side) {
+                ForEach(model.views, id: \.detail) { view in
+                    if let side = GraphSide(rawValue: view.detail.rawValue) { Text(view.title).tag(side) }
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+        }
     }
 }
 
@@ -64,53 +109,59 @@ struct GraphView: View {
     @State private var pinchFrom: GraphViewport?
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            GeometryReader { geometry in
-                surface(in: geometry.size)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .onAppear { area = geometry.size }
-                    .onChange(of: geometry.size) { _, size in area = size }
-            }
-            .clipped()
+        GeometryReader { geometry in
+            surface(in: geometry.size)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .overlay(alignment: .bottom) { panels.padding(12) }
+                .onAppear { area = geometry.size }
+                .onChange(of: geometry.size) { _, size in area = size }
         }
+        .clipped()
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 520, minHeight: 320)
         .task(id: model.groups) { await model.follow() }
+        .onChange(of: model.side) {
+            hovered = nil
+            hoveredGroup = nil
+        }
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Destination.graph.title).font(.title2.weight(.semibold))
-                if let summary = model.status?.head?.summary {
-                    Text(summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            Spacer()
-            ControlGroup {
-                Button { model.zoom(by: 1 / GraphViewport.step, in: area) } label: {
-                    Image(systemName: "minus.magnifyingglass")
-                }
-                .help("Zoom Out (⌘−)")
-                .keyboardShortcut("-")
-                Button { model.fit(in: area) } label: {
-                    Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
-                }
-                .help("Zoom to Fit (⌘0)")
-                .keyboardShortcut("0")
-                Button { model.zoom(by: GraphViewport.step, in: area) } label: {
-                    Image(systemName: "plus.magnifyingglass")
-                }
-                .help("Zoom In (⌘+)")
-                .keyboardShortcut("=")
+    private var panels: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            if let loops = model.drawing?.loops { LoopsKey(kinds: loops.key).layoutPriority(1) }
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 8) {
+                if let drawing = model.drawing { legend(drawing) }
+                zoomButtons
             }
             .fixedSize()
-            .disabled(model.drawing == nil)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+    }
+
+    private var zoomButtons: some View {
+        HStack(spacing: 12) {
+            Button { model.zoom(by: 1 / GraphViewport.step, in: area) } label: {
+                Image(systemName: "minus.magnifyingglass")
+            }
+            .help("Zoom Out (⌘−)")
+            .accessibilityLabel("Zoom Out")
+            .keyboardShortcut("-")
+            Button { model.fit(in: area) } label: {
+                Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
+            }
+            .help("Zoom to Fit (⌘0)")
+            .accessibilityLabel("Zoom to Fit")
+            .keyboardShortcut("0")
+            Button { model.zoom(by: GraphViewport.step, in: area) } label: {
+                Image(systemName: "plus.magnifyingglass")
+            }
+            .help("Zoom In (⌘+)")
+            .accessibilityLabel("Zoom In")
+            .keyboardShortcut("=")
+        }
+        .buttonStyle(.borderless)
+        .disabled(model.drawing == nil)
+        .graphPanel()
     }
 
     @ViewBuilder private func surface(in size: CGSize) -> some View {
@@ -133,8 +184,22 @@ struct GraphView: View {
         let size = drawing.iconSize * viewport.zoom
         return ZStack(alignment: .topLeading) {
             Color.clear.contentShape(Rectangle())
-            Canvas { context, _ in drawEdges(of: nodes, in: &context, viewport) }
-            ForEach(nodes, id: \.key) { node in
+            if let loops = drawing.loops {
+                LoopsCanvas(
+                    loops: loops, nodes: nodes, iconSize: drawing.iconSize, viewport: viewport, hovered: hovered,
+                    hoveredGroup: hoveredGroup
+                )
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point): hovered = model.status?.graphTarget(at: point, in: viewport)?.drawn.key
+                    case .ended: hovered = nil
+                    }
+                }
+                .accessibilityChildren { spoken(viewport) }
+            } else {
+                Canvas { context, _ in drawEdges(of: nodes, in: &context, viewport) }
+            }
+            ForEach(drawing.loops == nil ? nodes : [], id: \.key) { node in
                 if let place = node.drawn {
                     GraphNodeView(
                         node: node, drawn: place, size: size, lit: node.key == hovered, named: viewport.zoom >= 1)
@@ -151,9 +216,12 @@ struct GraphView: View {
                         .position(viewport.onScreen(x: place.x, y: place.y))
                 }
             }
-            if dragFrom == nil, let node = nodes.first(where: { $0.key == hovered }), let place = node.drawn {
-                Beside(anchor: viewport.onScreen(x: place.x, y: place.y), clearance: size / 2 + 8) {
-                    GraphCard(node: node, drawn: place)
+            if dragFrom == nil, let target = pointedAt {
+                Beside(
+                    anchor: viewport.onScreen(x: target.drawn.x, y: target.drawn.y),
+                    clearance: target.radius * viewport.zoom + 8
+                ) {
+                    GraphCard(target: target)
                 }
                 .allowsHitTesting(false)
             }
@@ -161,7 +229,23 @@ struct GraphView: View {
         .gesture(pan(viewport))
         .simultaneousGesture(pinch(viewport))
         .overlay(ScrollWheel { event, point in scrolled(event, at: point) })
-        .overlay(alignment: .bottomLeading) { legend(drawing).padding(12) }
+        .overlay {
+            if let nothing = drawing.nothing { Text(nothing).foregroundStyle(.secondary) }
+        }
+    }
+
+    private var pointedAt: GraphTarget? { model.status?.graphTargets.first { $0.drawn.key == hovered } }
+
+    private func spoken(_ viewport: GraphViewport) -> some View {
+        ForEach(model.status?.graphTargets ?? [], id: \.drawn.key) { target in
+            Circle()
+                .frame(width: target.radius * 2 * viewport.zoom, height: target.radius * 2 * viewport.zoom)
+                .position(viewport.onScreen(x: target.drawn.x, y: target.drawn.y))
+                .accessibilityLabel(target.drawn.label)
+                .accessibilityValue(target.drawn.summary)
+                .accessibilityAddTraits(target.drawn.opens == nil ? [] : .isButton)
+                .accessibilityAction { if let target = target.drawn.opens { open(target.opens) } }
+        }
     }
 
     private func dimmed(_ node: StatusNode, near: Set<String>?) -> Bool {
@@ -215,9 +299,7 @@ struct GraphView: View {
                 model.viewport = from.panned(by: drag.translation)
             }
             .onEnded { _ in
-                if dragFrom == nil, let target = model.nodes.first(where: { $0.key == hovered })?.drawn?.opens {
-                    open(target.opens)
-                }
+                if dragFrom == nil, let target = pointedAt?.drawn.opens { open(target.opens) }
                 dragFrom = nil
             }
     }
@@ -256,9 +338,7 @@ struct GraphView: View {
                 .accessibilityValue(group.shown ? "Shown" : "Hidden")
             }
         }
-        .padding(10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+        .graphPanel()
     }
 
     private func legendEntry(_ group: GraphLegendGroup) -> some View {
@@ -318,19 +398,26 @@ struct GraphNodeView: View {
     }
 }
 
+extension View {
+    func graphPanel() -> some View {
+        padding(10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.primary.opacity(0.1)))
+    }
+}
+
 struct GraphCard: View {
-    let node: StatusNode
-    let drawn: Components.Schemas.RunStatusDrawn
+    let target: GraphTarget
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(drawn.label).font(.headline)
+            Text(target.drawn.label).font(.headline)
             HStack(spacing: 6) {
-                HealthDot(health: node.status.health.rawValue, size: 8)
-                Text(drawn.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if let health = target.health { HealthDot(health: health, size: 8) }
+                Text(target.drawn.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .font(.subheadline)
-            if drawn.opens != nil {
+            if target.drawn.opens != nil {
                 Text("Click to open").font(.caption).foregroundStyle(.tertiary)
             }
         }

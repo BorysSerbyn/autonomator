@@ -81,7 +81,7 @@ type pingAddresses struct {
 
 func (*pingAddresses) Name() string                { return "ping addresses" }
 func (n *pingAddresses) Key() string               { return n.Name() }
-func (*pingAddresses) Verdict() statustree.Verdict { return statustree.Verdict{} }
+func (*pingAddresses) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
 const pingIDRetry = 5 * time.Minute
 

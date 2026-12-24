@@ -3,11 +3,11 @@ package engine
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -26,8 +26,28 @@ type keepsElements interface {
 }
 
 type element struct {
+	runstatus.Element
 	hook *Hook
 	fix  said.Text
+}
+
+type deed struct {
+	name, short string
+	writes      []string
+}
+
+func does(what string) deed { return deed{name: what, short: what} }
+
+func (d deed) shortly(what string) deed {
+	d.short = what
+	return d
+}
+
+func (d deed) onto(others ...statustree.Node) deed {
+	for _, n := range others {
+		d.writes = append(d.writes, n.Key())
+	}
+	return d
 }
 
 type elements struct {
@@ -49,15 +69,14 @@ func (es *elements) ownHooks() []*Hook {
 	return hooks
 }
 
-func (es *elements) Elements() []string {
-	var names []string
-	for _, h := range es.ownHooks() {
-		if h.inForce() {
-			names = append(names, h.Name)
+func (es *elements) Elements() []runstatus.Element {
+	inForce := make([]runstatus.Element, 0, len(es.own))
+	for _, e := range es.own {
+		if e.hook.inForce() {
+			inForce = append(inForce, e.Element)
 		}
 	}
-	slices.Sort(names)
-	return names
+	return inForce
 }
 
 func (es *elements) TendingProblems() []problem.Problem {
@@ -88,21 +107,21 @@ func (g *graph) submitting(m mutating) Action {
 	}
 }
 
-func (g *graph) sensor(of thing, name string, hears wake, read mutating) *Hook {
-	return owned(of, newHook(name, hears, sensing, g.submitting(read)), said.Text{})
+func (g *graph) sensor(of thing, d deed, hears wake, read mutating) *Hook {
+	return owned(of, d, runstatus.Sensor, hears, newHook(d.name, hears, sensing, g.submitting(read)), said.Text{})
 }
 
-func (g *graph) controller(of thing, name string, hears wake, decide mutating) *Hook {
-	return owned(of, newHook(name, hears, controlling, g.submitting(decide)), said.Text{})
+func (g *graph) controller(of thing, d deed, hears wake, decide mutating) *Hook {
+	return owned(of, d, runstatus.Controller, hears, newHook(d.name, hears, controlling, g.submitting(decide)), said.Text{})
 }
 
-func (g *graph) actuator(of thing, name string, hears wake, fix said.Text, p pace, does func(a *App) task) *Hook {
-	h := newHook(name, hears, actuating, nil)
-	h.pace, h.task = p, func() task { return does(g.app) }
-	return owned(of, h, fix)
+func (g *graph) actuator(of thing, d deed, hears wake, fix said.Text, p pace, act func(a *App) task) *Hook {
+	h := newHook(d.name, hears, actuating, nil)
+	h.pace, h.task = p, func() task { return act(g.app) }
+	return owned(of, d, runstatus.Actuator, hears, h, fix)
 }
 
-func owned(of thing, h *Hook, fix said.Text) *Hook {
-	of.tendedBy(element{h, fix})
+func owned(of thing, d deed, kind runstatus.ElementKind, hears wake, h *Hook, fix said.Text) *Hook {
+	of.tendedBy(element{Element: runstatus.Element{Kind: kind, Name: d.name, Short: d.short, WokenBy: hears.by, Writes: d.writes}, hook: h, fix: fix})
 	return h
 }

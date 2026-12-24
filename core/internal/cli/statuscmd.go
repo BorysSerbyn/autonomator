@@ -35,12 +35,13 @@ func newStatusCmd() *cobra.Command {
 			"goes or waits its turn. A node with nothing wrong of its own is red when something below it is. --detail picks how much: minimum, " +
 			"the node asked about alone, with its status and a summary; tree (the default), also every node below it, each with its status, " +
 			"its summary and the keys of the nodes directly below it; all, also each node's own problems, each with its fix, and the " +
-			"problems below it that reach it, and in --json its elements: the names of the checks and fixes that tend it, whether or not one fails; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
-			"the route of each edge down from it), the drawing's size and a legend of the groups in it. --hide and --show " +
-			"pick the groups drawn, from a default that hides the internal ones (what's there without anything I installed): what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
+			"problems below it that reach it, and in --json what tends it (each check and fix in force, what it does and what wakes it, whether or not one fails) and whether it judges itself; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
+			"the route of each edge down from it), the drawing's size and a legend of the groups in it; loops, all's nodes drawn by how each is checked and kept instead: " +
+			"what tends it, what closes its loop, and the lines between them. --hide and --show " +
+			"pick the groups drawn. graph hides the internal ones at first (what's there without anything I installed), and loops all but those: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
 			"lists its group, with the word --hide and --show take for it. --local leaves out its " +
 			"remotes, as serve does: only this core's own tree. Past validUntil the " +
-			"daemon isn't responding; with graph there's no validUntil. --watch prints it " +
+			"daemon isn't responding; with graph or loops there's no validUntil. --watch prints it " +
 			"again, one JSON line each time it changes, until stopped (frontends follow it so). --check has the daemon check " +
 			"everything again first (every sign-in, permission, server, the backend, …), shows all unless --detail says otherwise, and fails if " +
 			"what was asked about is error; attention (a notification waiting, gaps to catch up) doesn't make it fail. " + formerCheck + " is status --check.",
@@ -52,7 +53,7 @@ func newStatusCmd() *cobra.Command {
 				v.Detail = runstatus.DetailAll
 			}
 			if !slices.Contains(runstatus.Details, v.Detail) {
-				return fmt.Errorf("--detail %q: one of minimum, tree, all, graph", detail)
+				return fmt.Errorf("--detail %q: one of minimum, tree, all, graph, loops", detail)
 			}
 			if err := hiding.Check(v.Detail); err != nil {
 				return err
@@ -84,9 +85,9 @@ func newStatusCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
 	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
-	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailTree), "how much to show: minimum, tree, all or graph")
-	cmd.Flags().StringSliceVar(&hiding.Hide, "hide", nil, "with --detail graph, a group not to draw, by its word in the legend (repeatable)")
-	cmd.Flags().StringSliceVar(&hiding.Show, "show", nil, "with --detail graph, a group hidden by default to draw, by its word in the legend (repeatable)")
+	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailTree), "how much to show: minimum, tree, all, graph or loops")
+	cmd.Flags().StringSliceVar(&hiding.Hide, "hide", nil, "with --detail graph or loops, a group not to draw, by its word in the legend (repeatable)")
+	cmd.Flags().StringSliceVar(&hiding.Show, "show", nil, "with --detail graph or loops, a group hidden by default to draw, by its word in the legend (repeatable)")
 	cmd.Flags().BoolVar(&local, "local", false, "only this core's own tree, not its remotes'")
 	hideFromTools(cmd, "watch")
 	keepFromMCP(cmd, "hide")

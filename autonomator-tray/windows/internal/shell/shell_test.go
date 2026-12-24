@@ -156,8 +156,9 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	s, w, _ := newShell(t)
 	var asked []string
 	var follows []context.Context
-	s.follow = func(ctx context.Context, _ func(*contract.RunStatus), args ...string) {
+	s.follow = func(ctx context.Context, on func(*contract.RunStatus), args ...string) {
 		asked, follows = append(asked, strings.Join(args, " ")), append(follows, ctx)
+		on(&contract.RunStatus{Graph: &contract.RunStatusGraph{Views: []contract.RunStatusGraphView{{Detail: "loops", RunStatusGraphKind: contract.RunStatusGraphKind{Title: "Control loops"}}}}})
 	}
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	if len(s.bar.Objects) != 2 {
@@ -171,6 +172,9 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	test.Tap(graph)
 	if _, ok := s.Shown().(*ui.Graph); !ok || s.State().Section() != tray.AutomationsWindow || w.Title() != "Graph — Acme" {
 		t.Fatalf("showing %T in %s titled %q", s.Shown(), s.State().Section(), w.Title())
+	}
+	if buttons(s.bar)["Control loops"] == nil {
+		t.Fatal("the switch to the control loops isn't in the bar")
 	}
 	if !slices.Equal(asked, []string{"--detail graph"}) {
 		t.Fatalf("the graph follows the status with %q", asked)

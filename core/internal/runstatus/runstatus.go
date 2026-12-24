@@ -77,35 +77,118 @@ type Status struct {
 	SchemaVersion int        `json:"schemaVersion"`
 	UpdatedAt     time.Time  `json:"updatedAt"`
 	ValidUntil    *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
-	Nodes         []Node     `json:"nodes" desc:"Nodes are the tree: the one asked about first (core, the app, unless\na head is named), then with tree, all or graph every node below it, each\nonce. Each has its status and a summary; with all or graph also its own\nproblems and those below it that reach it."`
-	Graph         *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph: each node's Drawn is its\nplace in it."`
+	Nodes         []Node     `json:"nodes" desc:"Nodes are the tree: the one asked about first (core, the app, unless\na head is named), then with any other detail than minimum every node below it,\neach once. Each has its status and a summary; with all, graph or loops also its own\nproblems and those below it that reach it."`
+	Graph         *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph or loops: each node's Drawn\nis its place in it."`
 }
 
 type Graph struct {
 	Width    float64       `json:"width" desc:"Width and Height are the drawing's size, in points at zoom 1, from 0,0:\nevery node's icon and every edge lies inside them."`
 	Height   float64       `json:"height"`
 	IconSize float64       `json:"iconSize" desc:"IconSize is the width and height of each node's icon, centred on its X\nand Y: its edges start and end on the circle that size around it."`
-	Legend   []LegendGroup `json:"legend" desc:"Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. Of a remote's tree, only the\nremote and its automations are in one."`
+	Views    []GraphView   `json:"views" desc:"Views are the drawings there are, to switch between: this one, and what\nelse the same nodes can be drawn as."`
+	Legend   []LegendGroup `json:"legend" desc:"Legend is each group a node below the head is in, once, in the graph's\norder of groups, hidden ones included. Of a remote's tree, only the\nremote and its automations are in one. With detail loops, only the groups\nof things that would be drawn."`
+	Loops    *Loops        `json:"loops,omitempty" desc:"Loops is the rest of the drawing, with detail loops: what tends the\nnodes and closes their loops, drawn around them."`
+	Nothing  string        `json:"nothing,omitempty" desc:"Nothing says why there's nothing in the drawing, when there isn't, to\nshow in its place."`
+}
+
+type GraphView struct {
+	GraphKind
+	Detail Detail `json:"detail" jsonschema:"enum=graph,enum=loops" desc:"Detail is what status takes in --detail for it."`
+}
+
+type Loops struct {
+	ElementSize float64     `json:"elementSize" desc:"ElementSize is the width and height of the circle an element's icon is\nin, centred on its X and Y; You's icon is that size too, without the\ncircle. A node's circle is the graph's IconSize, its icon inside it."`
+	TextSize    float64     `json:"textSize" desc:"TextSize is the font size the words are laid out for, and LineHeight how\nfar each line's middle is below the one before."`
+	LineHeight  float64     `json:"lineHeight"`
+	NameSize    float64     `json:"nameSize" desc:"NameSize is the font size of the nodes' names, in bold."`
+	Outside     []Outside   `json:"outside" desc:"Outside are the lines that stand for the world outside the app, one under\neach row of loops."`
+	Each        []Loop      `json:"each" desc:"Each is every loop drawn, row by row from the left."`
+	Key         []GraphKind `json:"key" desc:"Key names the marks, to show beside the legend."`
+}
+
+type Outside struct {
+	X     float64 `json:"x" desc:"X and Y are the line's left end; it runs Width to the right. Below it is\nthe outside, Depth deep."`
+	Y     float64 `json:"y"`
+	Width float64 `json:"width"`
+	Depth float64 `json:"depth"`
+	Words Words   `json:"words"`
+	Hatch float64 `json:"hatch" desc:"Hatch is the X the outside is hatched from, past its words."`
+}
+
+type Loop struct {
+	Things   []string `json:"things" desc:"Things are the keys of the nodes in it: one, or those that are tended\nalike, inside Frame."`
+	Group    string   `json:"group,omitempty" desc:"Group is the Word of its things' legend entry, as in their Drawn."`
+	Frame    *Frame   `json:"frame,omitempty"`
+	Open     bool     `json:"open,omitempty" desc:"Open is true for a loop that doesn't close: something senses its things,\nand neither an actuator nor a verdict of theirs answers. The circles of\nits nodes, its elements and its End are drawn heavy, as its Heavy lines\nare."`
+	Elements []Drawn  `json:"elements,omitempty" desc:"Elements are what tends each of its things."`
+	You      *Drawn   `json:"you,omitempty" desc:"You is me, who closes it: its things judge themselves, and the status\ntells me what's wrong."`
+	End      *End     `json:"end,omitempty" desc:"End is where an open loop ends, in mid-air."`
+	Lines    []Line   `json:"lines,omitempty" desc:"Lines are its own and those that go from it to other loops, drawn under\nevery node and element."`
+}
+
+type Frame struct {
+	X      float64 `json:"x" desc:"X and Y are its top left corner."`
+	Y      float64 `json:"y"`
+	Width  float64 `json:"width"`
+	Height float64 `json:"height"`
+	Radius float64 `json:"radius" desc:"Radius is its corners'."`
+}
+
+type End struct {
+	X     float64 `json:"x" desc:"X and Y are the centre of a small empty circle, Size wide, at the end of\nthe line."`
+	Y     float64 `json:"y"`
+	Size  float64 `json:"size"`
+	Words Words   `json:"words" desc:"Words say why it ends there, in bold."`
+}
+
+type Words struct {
+	Lines []string `json:"lines" desc:"Lines are what to write, already broken into lines, the first centred on\nX with its middle at Y, the rest a line height below each other."`
+	X     float64  `json:"x"`
+	Y     float64  `json:"y"`
+	Icon  *Icon    `json:"icon,omitempty" desc:"Icon goes with them, centred on its own X and Y."`
+}
+
+type Icon struct {
+	Name string  `json:"name" jsonschema:"enum=clock,enum=wave,enum=arrow" desc:"Name names its symbol, as a node's icon does: the clock, a stream (wave)\nor a change to a thing (arrow)."`
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Size float64 `json:"size" desc:"Size is its width and height."`
+}
+
+type Line struct {
+	Points []LinePoint `json:"points" desc:"Points are its route: where it starts, and where each stretch of it ends."`
+	To     string      `json:"to,omitempty" desc:"To is the first of another loop's Things, for a line that goes there: a\nchange to a thing here wakes an element there, or a sensor here writes\nwhat it finds onto the things there."`
+	Arrow  bool        `json:"arrow,omitempty" desc:"Arrow is true when it ends in a head: it wakes what it points at, tells\nme, or crosses the outside's line. Without one it only says that the\nelement belongs to the thing."`
+	Heavy  bool        `json:"heavy,omitempty" desc:"Heavy is true for a line that goes round an open loop."`
+	Dotted bool        `json:"dotted,omitempty" desc:"Dotted is true for the line that isn't there: from an open end down to\nthe outside it never reaches."`
+}
+
+type LinePoint struct {
+	Point
+	Bend []Point `json:"bend,omitempty" desc:"Bend are the two control points of the cubic Bézier curve that ends here;\nabsent where the line comes straight."`
 }
 
 type LegendGroup struct {
 	GraphKind
 	Word  string `json:"word" desc:"Word names the group as status takes it in --hide and --show."`
-	Shown bool   `json:"shown" desc:"Shown is false while the group is hidden: its nodes aren't drawn, and\nwhat they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."`
+	Shown bool   `json:"shown" desc:"Shown is false while the group is hidden: its nodes aren't drawn, and\non the graph what they lead to hangs from what leads to them; a hidden remote takes\nits automations with it."`
 }
 
 type GraphKind struct {
-	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=wrench,enum=circle" desc:"Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."`
-	Title string `json:"title" desc:"Title names it: a node's kind (\"Routine\", \"Sign-in\"), or a legend's\ngroup (\"Automation\", \"External\")."`
+	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=wrench,enum=circle,enum=eye,enum=sliders,enum=hand,enum=person,enum=arrow,enum=graph,enum=loop" desc:"Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."`
+	Title string `json:"title" desc:"Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."`
 }
 
 type Drawn struct {
+	Key string `json:"key" desc:"Key names it among all that's drawn: a node's is the node's own."`
 	GraphKind
 	X       float64 `json:"x" desc:"X and Y are its icon's centre."`
 	Y       float64 `json:"y"`
-	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: its kind and name\n(\"Sign-in · google\"), and its node's Summary."`
+	Label   string  `json:"label" desc:"Label and Summary identify it where it's pointed at: a node by its kind\nand name (\"Sign-in · google\"), and its Summary; an element of a loop by\nits kind and what it does (\"Sensor · check it\"), and what wakes it\n(\"Woken every 1 min\")."`
 	Summary string  `json:"summary"`
-	Group   string  `json:"group,omitempty" desc:"Group is the Word of its legend's entry; absent for the head, which\nhas none."`
+	Name    *Words  `json:"name,omitempty" desc:"Name is what's written by it, with detail loops: a node's name, or what\nan element does, shortened to the room it has there."`
+	Wake    *Words  `json:"wake,omitempty" desc:"Wake is what wakes an element, written under its Name; absent when a line\nsays it."`
+	Group   string  `json:"group,omitempty" desc:"Group is the Word of a node's legend entry; absent for the head, which\nhas none."`
 	Opens   *Target `json:"opens,omitempty" desc:"Opens is what clicking it opens: its target, when that's something other\nthan the app's window the graph is drawn in; absent when it opens nothing."`
 	Edges   []Edge  `json:"edges,omitempty" desc:"Edges are the lines down to the drawn nodes below it: one to each of\nBelow that's drawn, and for each that isn't (its group hidden), one to\neach drawn node it leads to."`
 }
@@ -127,9 +210,12 @@ const (
 	DetailTree    Detail = "tree"
 	DetailAll     Detail = "all"
 	DetailGraph   Detail = "graph"
+	DetailLoops   Detail = "loops"
 )
 
-var Details = []Detail{DetailMinimum, DetailTree, DetailAll, DetailGraph}
+var Details = []Detail{DetailMinimum, DetailTree, DetailAll, DetailGraph, DetailLoops}
+
+func (d Detail) Drawn() bool { return d == DetailGraph || d == DetailLoops }
 
 type NodeStatus struct {
 	Health Health `json:"health" jsonschema:"enum=ok,enum=error,enum=attention,enum=none" desc:"Health is the worst of what it passes up, itself and below (error, or\nattention while nothing is wrong but something waits for me); ok while\nit's on and fine; none while it's off: an automation paused, or nothing\non below what has automations below it."`
@@ -145,10 +231,34 @@ type Node struct {
 	ProblemsBelow []Reason   `json:"problemsBelow,omitempty" desc:"ProblemsBelow are the problems that reach it from the nodes below it,\neach naming its node, with detail all: with its own, what makes its\nhealth."`
 	Problems      []Reason   `json:"problems,omitempty" desc:"Problems are its own, each with its fix."`
 	Below         []string   `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
-	Elements      []string   `json:"elements,omitempty" desc:"Elements are the control loop elements that check it or keep it as I\nasked, by what each does (\"check the backend\"), with detail all: what one\ncouldn't do is one of its problems."`
+	TendedBy      []Element  `json:"tendedBy,omitempty" desc:"TendedBy are the control loop elements in force that check it or keep it\nas I asked, with detail all: what one couldn't do is one of its problems."`
+	JudgesItself  bool       `json:"judgesItself,omitempty" desc:"JudgesItself is true for a node that has a verdict of its own, whatever\nit says now, with detail all: a gap in it is told here, for me to close.\nFalse for one that never judges, so it's never wrong by itself."`
 	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
 	Target        Target     `json:"target" desc:"Target is what choosing it shows."`
-	Drawn         *Drawn     `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph; absent while its\ngroup is hidden, and for what else than automations is below a remote."`
+	Drawn         *Drawn     `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph or loops; absent\nwhile its group is hidden, for what else than automations is below a\nremote, and with loops for a thing no loop is about."`
+}
+
+type ElementKind string
+
+const (
+	Sensor     ElementKind = "sensor"
+	Controller ElementKind = "controller"
+	Actuator   ElementKind = "actuator"
+)
+
+type Element struct {
+	Kind    ElementKind `json:"kind" jsonschema:"enum=sensor,enum=controller,enum=actuator" desc:"Kind is its part in the loop: a sensor reads how things are outside, a\ncontroller works in what the app holds, an actuator changes the outside."`
+	Name    string      `json:"name" desc:"Name is what it does (\"check the sign-in google\"), unique among all\nelements."`
+	Short   string      `json:"short" desc:"Short is what it does, said on its thing (\"check it\"): the same on each\nthing tended alike."`
+	WokenBy Waker       `json:"wokenBy"`
+	Writes  []string    `json:"writes,omitempty" desc:"Writes are the keys of the things it writes what it finds onto, when\nthat's not its own thing: that's where its loop closes. One that isn't\namong the nodes is a thing nothing here uses."`
+}
+
+type Waker struct {
+	Schedule string `json:"schedule,omitempty" desc:"Schedule, Stream, Thing or File is what wakes it: the clock, on this\nschedule (\"@every 1m0s\"); an event of this stream; a change to the thing\nwith this key, which can be its own; or that thing's file, taken in."`
+	Stream   string `json:"stream,omitempty"`
+	Thing    string `json:"thing,omitempty"`
+	File     string `json:"file,omitempty"`
 }
 
 type RemoteState string

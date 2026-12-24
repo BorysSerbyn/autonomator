@@ -43,6 +43,9 @@ func Describe(expr string, now time.Time, n int) (Info, error) {
 }
 
 func Text(expr string) string {
+	if every, ok := strings.CutPrefix(expr, "@every "); ok {
+		return "Every " + lengthText(every)
+	}
 	d, err := desc.NewDescriptor(desc.Use24HourTimeFormat(true))
 	if err != nil {
 		return expr
@@ -52,6 +55,19 @@ func Text(expr string) string {
 		return expr
 	}
 	return s
+}
+
+func lengthText(length string) string {
+	d, err := time.ParseDuration(length)
+	for _, unit := range []struct {
+		of   time.Duration
+		name string
+	}{{time.Hour, "h"}, {time.Minute, "min"}, {time.Second, "s"}} {
+		if err == nil && d >= unit.of && d%unit.of == 0 {
+			return fmt.Sprintf("%d %s", d/unit.of, unit.name)
+		}
+	}
+	return length
 }
 
 func Build(p Picker) (string, error) {

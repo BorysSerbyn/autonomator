@@ -2,6 +2,7 @@ package cli
 
 import (
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -104,21 +105,73 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	}
 }
 
-func TestOnlyDetailAllListsAThingsElements(t *testing.T) {
+func TestOnlyDetailAllSaysHowAThingIsTended(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	cfg := a.Layout.Config()
 	enginetest.Daemon(t, cfg)
 	for detail, listed := range map[string]bool{"minimum": false, "tree": false, "graph": false, "all": true} {
 		s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", detail)
-		if got := slices.ContainsFunc(s.Nodes, func(n runstatus.Node) bool { return len(n.Elements) > 0 }); got != listed {
-			t.Errorf("--detail %s lists elements: %t", detail, got)
+		if got := slices.ContainsFunc(s.Nodes, func(n runstatus.Node) bool { return len(n.TendedBy) > 0 || n.JudgesItself }); got != listed {
+			t.Errorf("--detail %s says how things are tended: %t", detail, got)
 		}
 		for _, n := range s.Nodes {
-			if n.Key == "login shell" && listed && !slices.Equal(n.Elements, []string{"read the login shell's PATH", "use the login shell's PATH"}) {
-				t.Errorf("the login shell's elements: %q", n.Elements)
+			if n.Key != "login shell" || !listed {
+				continue
+			}
+			want := []runstatus.Element{
+				{Kind: runstatus.Sensor, Name: "read the login shell's PATH", Short: "read the login shell's PATH", WokenBy: runstatus.Waker{Schedule: "@every 1h0m0s"}},
+				{Kind: runstatus.Actuator, Name: "use the login shell's PATH", Short: "use the login shell's PATH", WokenBy: runstatus.Waker{Thing: "login shell"}},
+			}
+			if !reflect.DeepEqual(n.TendedBy, want) || !n.JudgesItself {
+				t.Errorf("the login shell is tended by %+v, and judges itself: %t", n.TendedBy, n.JudgesItself)
 			}
 		}
 	}
+}
+
+func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
+	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
+	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "loops")
+	if s.Graph == nil || s.Graph.Loops == nil || s.ValidUntil != nil {
+		t.Fatalf("status --detail loops: %+v", s)
+	}
+	loops := map[string]runstatus.Loop{}
+	for _, l := range s.Graph.Loops.Each {
+		for _, key := range l.Things {
+			loops[key] = l
+		}
+		if l.Open != slices.Contains(l.Things, "stream:the clock") {
+			t.Errorf("%v: open is %t, and only the clock's loop is", l.Things, l.Open)
+		}
+	}
+	for _, key := range []string{"stream:the clock", "permissions", "config", "backend", "data folder", "login shell", "MCP endpoint", "installed app"} {
+		if len(loops[key].Things) != 1 {
+			t.Errorf("%s has no loop of its own: %+v", key, loops[key])
+		}
+	}
+	if _, drawn := loops["stream:cal"]; drawn {
+		t.Error("what I installed is drawn before it's asked for")
+	}
+	for from, want := range map[string]string{"permissions": "permission:notifications", "config": "backend"} {
+		var to []string
+		for _, line := range loops[from].Lines {
+			if line.To != "" {
+				to = append(to, line.To)
+			}
+		}
+		if !slices.Equal(to, []string{want}) {
+			t.Errorf("%s has arrows to %q, want one to %s", from, to, want)
+		}
+	}
+	s = cliJSON[runstatus.Status](t, cfg, "status", "--detail", "loops", "--show", "external", "--hide", "internal")
+	if each := s.Graph.Loops.Each; len(each) != 1 || !slices.Equal(each[0].Things, []string{"stream:cal"}) {
+		t.Errorf("only what I installed: %+v", each)
+	}
+	cliFails(t, cfg, "--detail graph or loops", "status", "--hide", "internal")
 }
 
 func TestTheGraphHidesWhatIsntInstalledUnlessAsked(t *testing.T) {

@@ -83,7 +83,9 @@ type page struct {
 	Said     string
 	Push     pushView
 	Notify   bool
-	Graph    *graphView
+	Graph    *graphPage
+	Older    string
+	Views    []viewLink
 	Reasons  []Reason
 	Script   string
 }
@@ -274,6 +276,7 @@ func asset(path string) string { return "/static/" + path + "?v=" + pwa.Version 
 var templates = func() map[string]*template.Template {
 	funcs := template.FuncMap{"short": short, "ago": ago, "took": took, "tint": tint, "dotLabel": dotLabel,
 		"dot":   func(health string, running bool) dot { return dot{health, running} },
+		"half":  func(size float64) float64 { return size / 2 },
 		"asset": asset, "glyph": func(icon string) string { return asset(graphIcons) + "#" + icon }}
 	m := map[string]*template.Template{}
 	for _, name := range []string{"signin", "cores", "core", "runs", "run", "problem", "notifications", "graph"} {

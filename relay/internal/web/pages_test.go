@@ -362,3 +362,36 @@ func TestGraph(t *testing.T) {
 	c.has(t, "/cores/homelab/graph", 200, "homelab didn't send its graph: serve doesn't run status.")
 	c.has(t, "/cores/nas/graph", 200, "nas didn't send its graph: the core can't be reached.")
 }
+
+func TestControlLoops(t *testing.T) {
+	c := newCores(t)
+	c.fake.Set(func(s *fakeserve.Serve) {
+		s.Answers["status"] = json.RawMessage(`{"nodes": [{"key": "core", "status": {"health": "ok", "idling": true}},
+			{"key": "stream:the clock", "name": "the clock", "status": {"health": "ok", "idling": true}, "drawn": {"key": "stream:the clock", "icon": "wave", "title": "Stream", "x": 80, "y": 50,
+				"label": "Stream · the clock", "summary": "Next: 02:00", "name": {"lines": ["the clock"], "x": 80, "y": 83}}}],
+			"graph": {"width": 200, "height": 180, "iconSize": 44, "views": [{"icon": "graph", "title": "Relies on", "detail": "graph"}, {"icon": "loop", "title": "Control loops", "detail": "loops"}], "legend": [{"icon": "gear", "title": "Internal", "word": "internal", "shown": true}],
+			"loops": {"elementSize": 22, "textSize": 11, "lineHeight": 13.5, "nameSize": 12, "key": [{"icon": "eye", "title": "Sensor"}],
+				"outside": [{"x": 0, "y": 160, "width": 200, "depth": 16, "words": {"lines": ["outside"], "x": 26, "y": 168}, "hatch": 52}],
+				"each": [{"things": ["stream:the clock"], "open": true, "lines": [{"points": [{"x": 30, "y": 160}, {"x": 30, "y": 140}], "arrow": true, "heavy": true},
+					{"points": [{"x": 58, "y": 50}, {"x": 30, "y": 99, "bend": [{"x": 30, "y": 50}, {"x": 30, "y": 54}]}]}],
+					"elements": [{"key": "read the wakes", "icon": "eye", "title": "Sensor", "x": 30, "y": 110, "label": "Sensor · read the wakes", "summary": "Woken by watch for wakes", "name": {"lines": ["read the", "wakes"], "x": 30, "y": 130}}],
+					"end": {"x": 130, "y": 110, "size": 10, "words": {"lines": ["no actuator,", "no verdict"], "x": 130, "y": 126}}}]}}}`)
+	})
+	page := body(c.do("GET", "/cores/homelab/loops?hide=remote&other=show%3Dinternal", "", c.cookie))
+	if last := c.fake.Asked()[len(c.fake.Asked())-1]; !reflect.DeepEqual(last.Args, map[string]any{"detail": "loops", "hide": []any{"remote"}}) {
+		t.Fatalf("%+v", last)
+	}
+	for _, want := range []string{
+		`data-label="Stream · the clock" data-summary="Next: 02:00" data-health="ok"`, `data-label="Sensor · read the wakes" data-summary="Woken by watch for wakes" data-health=""`,
+		`<path d="M30 160L30 140" class="heavy arrow"/><path d="M58 50C30 50 30 54 30 99" class=""/>`, `<rect class="hatch" x="52" y="160" width="148"`, `data-key="read the wakes"`, `<text x="30" y="143.5">wakes</text>`, `<text x="130" y="139.5">no verdict</text>`, `#eye"/></svg>Sensor</li>`,
+		`href="/cores/homelab/graph?other=hide%3Dremote&amp;show=internal"`, `href="/cores/homelab/loops?hide=remote&amp;hide=internal&amp;other=show%3Dinternal"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s in %s", want, page)
+		}
+	}
+	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["status"] = `--detail "loops": one of minimum, tree, all, graph` })
+	c.has(t, "/cores/homelab/loops?hide=remote", 200, "homelab runs Autonomator 6.1.0, which can't draw this yet.")
+	c.fake.Set(func(s *fakeserve.Serve) { s.Failures["status"] = "serve doesn't run status" })
+	c.has(t, "/cores/homelab/loops", 200, "homelab didn't send its graph: serve doesn't run status.")
+}

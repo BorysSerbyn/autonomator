@@ -94,9 +94,16 @@ func (g *graph) permission(name string) *Permission {
 
 func (g *graph) holdPermissions() {
 	g.hold(&permissionSystem{})
-	for _, name := range permissions.Names() {
-		g.hold(&Permission{id: name})
+	for _, p := range everyPermission() {
+		g.hold(p)
 	}
+}
+
+func everyPermission() (all []statustree.Node) {
+	for _, name := range permissions.Names() {
+		all = append(all, &Permission{id: name})
+	}
+	return all
 }
 
 type permissionSystem struct {
@@ -113,7 +120,7 @@ func (g *graph) permissionSystem() *permissionSystem {
 func (*permissionSystem) Name() string                { return "permissions" }
 func (n *permissionSystem) Key() string               { return n.Name() }
 func (*permissionSystem) Target() runstatus.Target    { return runstatus.Target{Action: "show-setup"} }
-func (*permissionSystem) Verdict() statustree.Verdict { return statustree.Verdict{} }
+func (*permissionSystem) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
 func checkPermissions(context.Context, *App, dispatch.Due) ([]Mutation, error) {
 	started := time.Now()

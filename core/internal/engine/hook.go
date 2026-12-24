@@ -134,6 +134,7 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 
 type wake struct {
 	Trigger
+	by    runstatus.Waker
 	reads In
 	while func() bool
 }
@@ -144,19 +145,20 @@ func (w wake) onlyWhile(on func() bool) wake {
 }
 
 func onStream(stream string) wake {
-	return wake{Trigger: Trigger{Stream: stream}, reads: In{Outside: true}}
+	return wake{Trigger: Trigger{Stream: stream}, by: runstatus.Waker{Stream: stream}, reads: In{Outside: true}}
 }
 
 func every(d time.Duration) wake {
-	return wake{Trigger: Trigger{Stream: theClock, Event: "@every " + d.String()}, reads: In{State: true}}
+	schedule := "@every " + d.String()
+	return wake{Trigger: Trigger{Stream: theClock, Event: schedule}, by: runstatus.Waker{Schedule: schedule}, reads: In{State: true}}
 }
 
 func changeTo(n statustree.Node) wake {
-	return wake{Trigger: Trigger{Stream: stateChanges, Event: n.Key()}, reads: In{State: true}}
+	return wake{Trigger: Trigger{Stream: stateChanges, Event: n.Key()}, by: runstatus.Waker{Thing: n.Key()}, reads: In{State: true}}
 }
 
 func fileTakenInOf(n statustree.Node) wake {
-	return wake{Trigger: Trigger{Stream: stateChanges, Event: fileOf(n)}, reads: In{State: true}}
+	return wake{Trigger: Trigger{Stream: stateChanges, Event: fileOf(n)}, by: runstatus.Waker{File: n.Key()}, reads: In{State: true}}
 }
 
 func (w wake) now() Trigger {

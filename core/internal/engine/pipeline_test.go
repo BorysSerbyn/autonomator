@@ -569,7 +569,7 @@ func TestABusyControllerStillHearsOfEachFileThatChanged(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
 	var heard []string
-	a.graph.controller(a.graph.dataFolder(), "takes files in", myFiles, func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
+	a.graph.controller(a.graph.dataFolder(), does("takes files in"), myFiles, func(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
 		for _, ev := range d.Occurrence.Observed() {
 			heard = append(heard, ev.ID)
 		}

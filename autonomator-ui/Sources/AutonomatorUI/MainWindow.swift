@@ -322,6 +322,10 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
     }
 
+    @ViewBuilder var graphSwitch: some View {
+        if nav.shown == .graph, let model = graphModel { GraphSwitch(model: model) }
+    }
+
     private func list(_ model: RoutinesModel) -> some View {
         RoutinesListView(
             model: model, allWords: words, open: { [weak self] in self?.push($0) },
@@ -382,6 +386,7 @@ struct MainView: View {
                     .help("Show the graph")
                     .accessibilityLabel(Destination.graph.title)
             }
+            main.graphSwitch
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -431,6 +436,11 @@ func iconSymbol(_ icon: String) -> String {
     case "window": "macwindow"
     case "server": "server.rack"
     case "wrench": "wrench.and.screwdriver"
+    case "eye": "eye"
+    case "sliders": "slider.horizontal.3"
+    case "hand": "hand.tap"
+    case "person": "person.fill"
+    case "arrow": "arrow.right"
     default: "circle"
     }
 }
