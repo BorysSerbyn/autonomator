@@ -26,6 +26,10 @@ func (*probe) Key() string                 { return "probe" }
 func (*probe) Name() string                { return "probe" }
 func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
+func (*probe) tend(*graph) {}
+
+var anyChange = wake{Trigger: Trigger{Stream: stateChanges}, reads: In{State: true}}
+
 func probed(g *graph) *probe { return g.hold(&probe{}).(*probe) }
 
 func TestWhatASubmitChangedIsThereOnceItReturns(t *testing.T) {

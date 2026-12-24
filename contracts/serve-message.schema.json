@@ -494,6 +494,10 @@
           "type": "boolean",
           "description": "Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."
         },
+        "quiet": {
+          "type": "boolean",
+          "description": "Quiet is true for a problem that's only shown: no notification tells of it."
+        },
         "node": {
           "type": "string",
           "description": "Node is the key of the node in the status tree it's a problem of."

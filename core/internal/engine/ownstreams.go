@@ -43,7 +43,7 @@ func watching(paths ...string) streams.Lines {
 
 const watchingMyFiles = "watch the installations"
 
-var myFiles = wake{Trigger{Stream: watchingMyFiles}, In{State: true}}
+var myFiles = wake{Trigger: Trigger{Stream: watchingMyFiles}, reads: In{State: true}}
 
 func watchMyFiles(l Layout) streams.Lines {
 	paths := []string{l.Config()}
@@ -70,7 +70,7 @@ func (g *graph) holdAnnouncements() {
 		{name: watchingTheStatus, lines: func(j judgements) streams.Lines { return j.statusLines }},
 	} {
 		if g.at(Streams, n.name) == nil {
-			g.hold(keep(g, n))
+			g.hold(n)
 		}
 	}
 }
@@ -91,7 +91,7 @@ func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
 func (g *graph) readingHooks() []*Hook {
 	var out []*Hook
 	for _, h := range g.ownHooks() {
-		if h.flow.In.Outside || h == g.dataFolder().noticer {
+		if h.flow.In.Outside && h.inForce() || h == g.dataFolder().taker {
 			out = append(out, h)
 		}
 	}

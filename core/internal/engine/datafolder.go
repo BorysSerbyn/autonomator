@@ -14,7 +14,7 @@ type dataFolder struct {
 	refused error
 	reading atomic.Pointer[folderReading]
 	checker *Hook
-	noticer *Hook
+	taker   *Hook
 }
 
 type folderReading struct {

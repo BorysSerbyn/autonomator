@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
@@ -37,7 +39,7 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 	}
 	told(t, a)
 	for range 2 {
-		if err := sensedNow(a, readPings); err != nil {
+		if err := sensedNow(a, readPing(a.graph.automation(name))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -214,5 +216,37 @@ func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
 	p.sync(context.Background(), a, daemonPass(t, a))
 	if got := judgedStatus(t, a, time.Now()).Reaching(); len(got) != 0 {
 		t.Fatalf("once nothing listens for pings: %+v", got)
+	}
+}
+
+type noPingFor struct {
+	secrets.Store
+	name string
+}
+
+func (s noPingFor) Set(key, value string) error {
+	if key == pingKey(s.name) {
+		return errors.New("the keyring is locked")
+	}
+	return s.Store.Set(key, value)
+}
+
+func TestAnAddressThatCantBeMadeIsItsOwnAutomationsProblem(t *testing.T) {
+	a := testApp(t)
+	desc := filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile)
+	a.Plugins.Secrets = noPingFor{a.Plugins.Secrets, "locked"}
+	addPinged(t, a, "fine", desc, true)
+	addPinged(t, a, "locked", desc, true)
+	for _, h := range a.graph.automation("locked").ownHooks() {
+		if strings.HasPrefix(h.Name, "make the ping address") {
+			_ = ranByHand(a.graph, h)
+		}
+	}
+	s := judgedStatus(t, a, time.Now())
+	if why := problemSaying(s.Reaching(), "the keyring is locked"); why == nil || why.Node != "automation:locked" {
+		t.Fatalf("the address that couldn't be made: %+v", s.Reaching())
+	}
+	if got := s.Row("fine"); got.Health != runstatus.HealthOK || pingURLOf(t, a, a.graph.automation("fine").definition.Load()) == "" {
+		t.Fatalf("the other automation: %+v", got)
 	}
 }

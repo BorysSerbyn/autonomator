@@ -271,11 +271,6 @@ func (t *Tree) Snapshot(head Node, gathering bool) *runstatus.Snapshot {
 		if gathering || !t.verdict(n).Idling {
 			s.Held[n.Key()] = true
 		}
-		for _, p := range t.verdict(n).Problems {
-			if p.On = n; p.Quiet {
-				s.Quiet = append(s.Quiet, reason(p))
-			}
-		}
 		s.Rows = append(s.Rows, t.shows(n)...)
 		return true
 	})
