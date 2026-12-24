@@ -15,6 +15,12 @@ func lock(f *os.File, wait bool) error {
 	if !wait {
 		flags |= windows.LOCKFILE_FAIL_IMMEDIATELY
 	}
+	return lockFile(f, flags)
+}
+
+func lockShared(f *os.File) error { return lockFile(f, windows.LOCKFILE_FAIL_IMMEDIATELY) }
+
+func lockFile(f *os.File, flags uint32) error {
 	ol := &windows.Overlapped{Offset: lockOffset, OffsetHigh: lockOffset}
 	err := windows.LockFileEx(windows.Handle(f.Fd()), flags, 0, 1, 0, ol)
 	if errors.Is(err, windows.ERROR_LOCK_VIOLATION) {

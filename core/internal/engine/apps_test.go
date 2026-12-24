@@ -434,7 +434,7 @@ func TestTheRunningDaemonOpensTheAppsItKeepsOpenAndLeavesTheRest(t *testing.T) {
 	}
 }
 
-func TestARunNeedingAnAppThatWontStartStartsItOnce(t *testing.T) {
+func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 	a := testApp(t)
 	shortAppWait(t)
 	log := filepath.Join(t.TempDir(), "started")
@@ -456,6 +456,9 @@ func TestARunNeedingAnAppThatWontStartStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
+	if err := a.graph.loop.applyThenRun(context.Background(), &appRead{Name: "bridge-app", Running: new(false)}); err != nil {
+		t.Fatal(err)
+	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {
 		t.Fatalf("a run went on without the app it needs: %v", err)
 	}

@@ -77,15 +77,14 @@ func readMCPEndpoint(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, e
 	return []Mutation{stampedOn(n, &n.missing, why, readFor, now)}, nil
 }
 
-func (n *mcpEndpoint) connect(ctx context.Context, a *App, d dispatch.Due) error {
+func (n *mcpEndpoint) connect(a *App) task {
 	if why := n.missing.Load(); why == nil || why.Value == "" {
-		return nil
+		return task{}
 	}
-	_, _, err := a.ConnectMCP(ctx)
-	if err != nil {
-		d.Again(mcpEndpointEvery)
-	}
-	return err
+	return task{do: func(ctx context.Context) error {
+		_, _, err := a.ConnectMCP(ctx)
+		return err
+	}}
 }
 
 func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor string, err error) {

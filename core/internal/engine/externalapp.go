@@ -94,11 +94,15 @@ const scriptTimeout = 30 * time.Second
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
-func (e *ExternalApp) keepInLine(ctx context.Context, a *App, _ dispatch.Due) error {
+func (e *ExternalApp) keepInLine(a *App) task {
 	running, wants := e.wanted(a)
-	if r := e.running.Load(); !wants || r != nil && *r == running {
-		return nil
+	if is := e.running.Load(); !wants || is != nil && *is == running {
+		return task{}
 	}
+	return task{do: func(ctx context.Context) error { return e.bring(ctx, running) }}
+}
+
+func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 	def, p := e.trustedDefinition()
 	if p != nil {
 		return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
@@ -274,10 +278,6 @@ func (e *ExternalApp) read(ctx context.Context, a *App, d dispatch.Due) ([]Mutat
 		running = &r
 	}
 	return []Mutation{&appRead{Name: e.name, Running: running}}, nil
-}
-
-func (e *ExternalApp) asked() string {
-	return fmt.Sprint(e.claimsNow(), e.running.Load() != nil && *e.running.Load(), e.closed.Load() != nil)
 }
 
 func (*ExternalApp) Below() []statustree.Node { return nil }

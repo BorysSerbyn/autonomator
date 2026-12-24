@@ -85,16 +85,12 @@ func (*pingAddresses) Verdict() statustree.Verdict { return statustree.Verdict{}
 
 const pingIDRetry = 5 * time.Minute
 
-func makePing(n *automation) acting {
-	return func(_ context.Context, a *App, d dispatch.Due) error {
+func makePing(n *automation) func(a *App) task {
+	return func(a *App) task {
 		if kept := n.ping.Load(); !n.onPings() || kept == nil || kept.id != "" || kept.unkept != nil {
-			return nil
+			return task{}
 		}
-		err := a.Plugins.Secrets.Set(pingKey(n.name), pings.NewID())
-		if err != nil {
-			d.Again(pingIDRetry)
-		}
-		return err
+		return task{do: func(context.Context) error { return a.Plugins.Secrets.Set(pingKey(n.name), pings.NewID()) }}
 	}
 }
 

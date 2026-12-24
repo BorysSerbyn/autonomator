@@ -49,15 +49,6 @@ const (
 
 const startGrace = 30 * time.Second
 
-func Installing(lockPath string) bool {
-	unlock, err := filelock.Lock(lockPath, false)
-	if err != nil {
-		return errors.Is(err, filelock.ErrHeld)
-	}
-	unlock()
-	return false
-}
-
 type Attempt struct {
 	Progress Progress
 	Recorded bool
@@ -70,7 +61,7 @@ func ReadAttempt(progressPath, lockPath, logPath string) (Attempt, error) {
 	if err != nil {
 		return Attempt{}, err
 	}
-	return Attempt{Progress: p, Recorded: ok, Held: Installing(lockPath), Log: logPath}, nil
+	return Attempt{Progress: p, Recorded: ok, Held: filelock.Held(lockPath), Log: logPath}, nil
 }
 
 func (a Attempt) At(now time.Time) (state string, p Progress) {

@@ -24,7 +24,7 @@ func (n *automation) tend(g *graph) {
 	g.tendInstalled(n)
 	g.controller(n, "prune the history of automation "+n.name, every(time.Hour), n.prune)
 	g.sensor(n, "read the ping address of automation "+n.name, every(time.Second).onlyWhile(n.onPings), readPing(n))
-	g.actuator(n, "make the ping address of automation "+n.name, changeTo(n).onlyWhile(n.onPings), said.Text{}, makePing(n))
+	g.actuator(n, "make the ping address of automation "+n.name, changeTo(n).onlyWhile(n.onPings), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n))
 }
 
 func (n *notifyTool) tend(g *graph) {
@@ -37,7 +37,7 @@ func (n *appUpdate) tend(g *graph) {
 	g.sensor(n, "read the update", onStream(watchingTheUpdate), readUpdate)
 	n.reader = g.sensor(n, "read the update again", every(updateReadEvery), readUpdate)
 	g.controller(n, "decide when to update", changeTo(n), decideUpdate)
-	g.actuator(n, "install updates", changeTo(n), said.Text{}, retriedAfter(updateWaitsEvery, func() any { return n.start.Load() }, n.install))
+	g.actuator(n, "install updates", changeTo(n), said.Text{}, pace{}, n.install)
 }
 
 func (n *backendNode) tend(g *graph) {
@@ -49,12 +49,12 @@ func (n *backendNode) tend(g *graph) {
 
 func (n *loginShell) tend(g *graph) {
 	n.reader = g.sensor(n, "read the login shell's PATH", every(time.Hour), readLoginPath)
-	n.keeper = g.actuator(n, "use the login shell's PATH", changeTo(n), said.Text{}, n.use)
+	n.keeper = g.actuator(n, "use the login shell's PATH", changeTo(n), said.Text{}, pace{retryAfter: loginPathAgain}, n.use)
 }
 
 func (n *mcpEndpoint) tend(g *graph) {
 	g.sensor(n, "check the MCP connection", every(clock.TickInterval), readMCPEndpoint)
-	g.actuator(n, "connect the MCP server", changeTo(n), said.T(said.Cmd("mcp", "connect")), n.connect)
+	g.actuator(n, "connect the MCP server", changeTo(n), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect)
 }
 
 func (n *pingAddresses) tend(g *graph) {
@@ -73,7 +73,7 @@ func (n *permissionSystem) tend(g *graph) {
 }
 
 func (n *Permission) tend(g *graph) {
-	g.actuator(n, "ask for the "+n.id+" permission", changeTo(n), said.Text{}, n.asks())
+	g.actuator(n, "ask for the "+n.id+" permission", changeTo(n), said.Text{}, pace{}, n.ask)
 }
 
 func (n *SignIn) tend(g *graph) {
@@ -88,7 +88,7 @@ func (n *Plugin) tend(g *graph) {
 func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
 	n.checker = g.sensor(n, "check the app "+n.name, every(appsEvery), n.read)
-	n.keeper = g.actuator(n, "keep "+n.name+" open", changeTo(n), said.T(said.Cmd("apps", "open", n.name)), retriedAfter(appRetry, func() any { return n.asked() }, n.keepInLine))
+	n.keeper = g.actuator(n, "keep "+n.name+" open", changeTo(n), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine)
 }
 
 func (n *remoteNode) tend(g *graph) {
@@ -101,14 +101,14 @@ func (n *dataFolder) tend(g *graph) {
 	n.checker = g.sensor(n, "check the data folder", every(5*time.Minute), readDataFolder)
 	n.taker = g.controller(n, "take in the files that changed", myFiles, takeFilesIn)
 	g.controller(n, "prune the history of what's gone", every(time.Hour), pruneGoneHistory)
-	g.actuator(n, "delete the state files of what's gone", changeTo(n), said.Text{}, deleteGoneStateFiles)
+	g.actuator(n, "delete the state files of what's gone", changeTo(n), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles)
 }
 
 func (g *graph) tendInstalled(o UserDefined) {
 	called := strings.Replace(o.Key(), ":", " ", 1)
 	g.controller(o, "match "+called+" to its template", fileTakenInOf(o), matchTemplate(o))
-	g.actuator(o, "keep the state file of "+called, changeTo(o), said.Text{}, keepStateFile(o))
-	g.actuator(o, "delete the secrets of "+called+" once it's long gone", every(time.Hour).onlyWhile(o.installed().fileMissing), said.Text{}, deleteSecretsOnceGone(o))
+	g.actuator(o, "keep the state file of "+called, changeTo(o), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o))
+	g.actuator(o, "delete the secrets of "+called+" once it's long gone", every(time.Hour).onlyWhile(o.installed().fileMissing), said.Text{}, pace{}, deleteSecretsOnceGone(o))
 	g.sensor(o, "forget "+called+" once it's long gone", every(time.Hour).onlyWhile(o.installed().fileMissing), forgetOnceGone(o))
 }
 

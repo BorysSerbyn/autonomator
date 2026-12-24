@@ -333,7 +333,7 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		res.Note = plan.Note()
 	}
 	if r.Check {
-		res.InProgress = update.Installing(a.Layout.UpdateLock())
+		res.InProgress = filelock.Held(a.Layout.UpdateLock())
 	}
 	if res.UpdateAvailable && automatic && !plan.Downloads() {
 		return failed(errors.New(latest + " has no download for this computer, and automatic updates install only downloads (`" +

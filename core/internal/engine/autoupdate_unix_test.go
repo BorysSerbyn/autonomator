@@ -5,17 +5,22 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func updatingDaemon(t *testing.T) (*App, *atomic.Int32) {
@@ -53,6 +58,32 @@ func TestTheDaemonStartsAnUpdateOnceHoweverSoonItWakesAgain(t *testing.T) {
 	time.Sleep(500 * time.Millisecond)
 	if n := started.Load(); n != 1 {
 		t.Fatalf("the update started %d times", n)
+	}
+}
+
+func TestAnUpdateThatCantStartIsShownAndNotTold(t *testing.T) {
+	a, _ := updatingDaemon(t)
+	updateCommand = func(*App, []string) (*exec.Cmd, error) { return nil, errors.New("no executable") }
+	if err := a.change(&releaseRead{update.Reading{At: time.Now(), Latest: "v2.0.0", Downloadable: true}}); err != nil {
+		t.Fatal(err)
+	}
+	about := func() (out []runstatus.Reason) {
+		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
+			if r.Node == a.graph.appUpdate().Key() {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	waitUntil(t, "the failed update to show", func() bool { return len(about()) > 0 })
+	time.Sleep(500 * time.Millisecond)
+	if rs := about(); len(rs) != 1 || rs[0].Health != runstatus.HealthAttention || rs[0].Text != "the update to v2.0.0 failed: no executable" {
+		t.Fatalf("shown: %+v", rs)
+	}
+	if told := ok(a.Notifications())(t).Notifications; slices.ContainsFunc(told, func(n notifications.Standing) bool {
+		return strings.Contains(n.Title, "update") || strings.Contains(n.Title, "installed app")
+	}) {
+		t.Fatalf("told: %+v", told)
 	}
 }
 
