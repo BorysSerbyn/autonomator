@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -27,31 +26,39 @@ const (
 type releaseRead struct{ update.Reading }
 
 func (c *releaseRead) apply(g *graph) (effect, error) {
-	n := g.appUpdate()
-	if was := n.release.Load(); c.Error != "" && was != nil {
-		c.Latest, c.Downloadable = was.Latest, was.Downloadable
+	return ownChange[*appUpdate](c.taken).on(g.appUpdate())
+}
+
+func (c *releaseRead) taken(n *appUpdate) (bool, error) {
+	is := c.Reading
+	if was := n.release.Load(); is.Error != "" && was != nil {
+		is.Latest, is.Downloadable = was.Latest, was.Downloadable
 	}
-	n.release.Store(&c.Reading)
-	return changed(n), nil
+	n.release.Store(&is)
+	return true, nil
 }
 
-var readLatestRelease = func(ctx context.Context, a *App) error {
-	_, err := a.planUpdate(ctx)
-	return err
+var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) {
+	_, read, err := a.planUpdate(ctx)
+	return read, err
 }
 
-func readRelease(ctx context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func readRelease(ctx context.Context, a *App, _ dispatch.Due) (ownChange[*appUpdate], error) {
 	if r := a.graph.appUpdate().release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return nil, r.Err()
 	}
 	ctx, cancel := context.WithTimeout(ctx, releaseReadTimeout)
 	defer cancel()
-	return nil, readLatestRelease(ctx, a)
+	read, err := readLatestRelease(ctx, a)
+	if read == nil {
+		return nil, err
+	}
+	return read.taken, err
 }
 
 const startLapses = 5 * time.Minute
 
-func decideUpdate(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func decideUpdate(_ context.Context, a *App, d dispatch.Due) (ownChange[*appUpdate], error) {
 	now := time.Now()
 	_, plan := a.graph.updates(now)
 	if plan.Waiting != "" {
@@ -60,7 +67,7 @@ func decideUpdate(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error)
 	if plan.Install == "" {
 		return nil, nil
 	}
-	return []Mutation{&updateStarting{Tag: plan.Install, At: now}}, nil
+	return (&updateStarting{Tag: plan.Install, At: now}).taken, nil
 }
 
 type updateStarting struct {
@@ -69,9 +76,12 @@ type updateStarting struct {
 }
 
 func (c *updateStarting) apply(g *graph) (effect, error) {
-	n := g.appUpdate()
+	return ownChange[*appUpdate](c.taken).on(g.appUpdate())
+}
+
+func (c *updateStarting) taken(n *appUpdate) (bool, error) {
 	n.start.Store(c)
-	return changed(n), nil
+	return true, nil
 }
 
 func (n *appUpdate) starting(now time.Time, a *update.Attempt) *updateStarting {
@@ -132,10 +142,7 @@ type appUpdate struct {
 	attempt atomic.Pointer[update.Attempt]
 }
 
-func (g *graph) appUpdate() *appUpdate {
-	n, _ := known(g, &appUpdate{})
-	return n
-}
+func (g *graph) appUpdate() *appUpdate { return known(g, &appUpdate{}) }
 
 func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
@@ -151,31 +158,33 @@ func (n *appUpdate) Verdict() statustree.Verdict {
 	return statustree.Verdict{}
 }
 
-func readUpdate(_ context.Context, a *App, _ dispatch.Due) ([]Mutation, error) {
+func readUpdate(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appUpdate], error) {
 	attempt, err := a.readAttempt()
 	if err != nil {
 		return nil, err
 	}
-	return []Mutation{&attemptRead{attempt}}, nil
+	return func(n *appUpdate) (bool, error) { return holds(&n.attempt, attempt), nil }, nil
 }
 
-type attemptRead struct{ Attempt update.Attempt }
-
-func (c *attemptRead) apply(g *graph) (effect, error) {
-	n := g.appUpdate()
-	did, err := foundOn(n, &n.attempt, c.Attempt).apply(g)
+func fileUpdateNotice(_ context.Context, a *App, _ dispatch.Due) (ownChange[*notifyTool], error) {
+	attempt := a.graph.appUpdate().attempt.Load()
+	if attempt == nil {
+		return nil, nil
+	}
 	now := time.Now()
-	state, p := c.Attempt.At(now)
-	if len(did.nodes) == 0 || state != update.StateDone || !p.Detached || p.Tag != "v"+product.Version || now.Sub(*p.FinishedAt) > g.app.notificationRetention() {
-		return did, err
+	state, p := attempt.At(now)
+	if state != update.StateDone || !p.Detached || p.Tag != "v"+product.Version || now.Sub(*p.FinishedAt) > a.notificationRetention() {
+		return nil, nil
 	}
 	news := updateNotice(p)
-	since, unread := g.notifyTool().notices().From(*p.FinishedAt)
-	if slices.ContainsFunc(since, func(n reporters.Notice) bool { return n.Source == news.Source && n.Title == news.Title }) {
-		return did, unread
+	since, err := a.graph.notifyTool().notices().From(*p.FinishedAt)
+	if err != nil || slices.ContainsFunc(since, func(n reporters.Notice) bool { return n.Source == news.Source && n.Title == news.Title }) {
+		return nil, err
 	}
-	told, untold := news.apply(g)
-	return did.and(told), errors.Join(unread, untold)
+	return func(n *notifyTool) (bool, error) {
+		_, err := n.file(news.notified().Notice)
+		return err == nil, err
+	}, nil
 }
 
 func updateNotice(p update.Progress) Notification {

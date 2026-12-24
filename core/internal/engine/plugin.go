@@ -27,14 +27,13 @@ import (
 type Plugin struct {
 	elements
 	name       string
-	g          *graph
 	definition atomic.Pointer[plugins.Plugin]
 	reach      atomic.Pointer[pluginReach]
+	taken      atomic.Bool
 	checker    *Hook
 	met
 }
 
-func (p *Plugin) joined(g *graph)  { p.g = g }
 func (p *Plugin) Name() string     { return p.name }
 func (p *Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
 func (p *Plugin) present() bool    { return p.definition.Load() != nil }
@@ -69,7 +68,7 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
 }
 
-func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
 	if def == nil || !byHand(d) && reachKept(p) {
 		return nil, nil
@@ -82,15 +81,16 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mut
 		list, err = session.ListTools(ctx, nil)
 		_ = session.Close()
 	}
-	r := &pluginReach{of: def, builtAt: builtAt(*def), at: time.Now()}
+	r := pluginReach{of: def, builtAt: builtAt(*def), at: time.Now()}
+	read := func(p *Plugin) (bool, error) { return holds(&p.reach, r), nil }
 	var reauth *mcp.NeedsReauthError
 	switch {
 	case ctx.Err() != nil:
 		if last := p.reading(); last != nil {
-			*r = *last
+			r = *last
 		}
 		r.couldnt, r.couldntAt = fmt.Sprintf("it didn't answer within %s", plugins.TrialTimeout), time.Now()
-		return []Mutation{foundOn(p, &p.reach, *r)}, errors.New(r.couldnt)
+		return read, errors.New(r.couldnt)
 	case err == nil:
 		r.listed, r.offered = true, list.Tools
 		r.tools, r.broken, r.warnings = plugins.Judge(list.Tools, a.Plugins.Managed(def.Spec))
@@ -99,7 +99,7 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) ([]Mut
 	default:
 		r.unreachable = words.Clip(err.Error(), words.LineCap)
 	}
-	return []Mutation{foundOn(p, &p.reach, *r)}, nil
+	return read, nil
 }
 
 func (p *Plugin) signedIn() bool {
@@ -129,6 +129,8 @@ func (p *Plugin) needs() Dependencies {
 	ds.Add(&SignIn{name: p.name}, false)
 	return ds
 }
+
+func (p *Plugin) Implies() []statustree.Node { return p.needs().nodes() }
 
 func (p *Plugin) edges() []edge {
 	if p.g == nil {
@@ -172,14 +174,6 @@ func (p *Plugin) describe(a *App, r *DependencyFacts) {
 	v := p.view(a, dependents{})
 	v.Dependencies = nil
 	r.Plugin = &v
-}
-
-func permissionsNeeded(names []string) Dependencies {
-	var ds Dependencies
-	for _, name := range names {
-		ds.Add(&Permission{id: name}, false)
-	}
-	return ds
 }
 
 func promptDependencies(r prompts.Prompt) Dependencies {
@@ -233,22 +227,27 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	return c
 }
 
-type pluginsSection struct{}
+func (p *Plugin) Ready() bool { return p.taken.Load() }
 
-func (pluginsSection) take(g *graph, c *configRead) (did []statustree.Node) {
-	named := map[string]*plugins.Plugin{}
-	for i := range c.plugins {
-		p := &c.plugins[i]
-		named[p.Name] = p
-		keep(g, &Plugin{name: p.Name})
+func (p *Plugin) configured() *plugins.Plugin {
+	is := p.g.config().read().plugins
+	if i := slices.IndexFunc(is, func(d plugins.Plugin) bool { return d.Name == p.name }); i >= 0 {
+		return &is[i]
 	}
-	for _, p := range allKept[*Plugin](g) {
-		if was, is := p.definition.Load(), named[p.name]; !same(was, is) {
-			p.definition.Store(is)
-			did = append(did, p)
-		}
-	}
-	return did
+	return nil
+}
+
+func (p *Plugin) untaken() (string, bool) {
+	c := p.g.config()
+	return c.version(), c.Ready() && (!p.Ready() || !same(p.definition.Load(), p.configured()))
+}
+
+func takePlugin(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {
+	return func(p *Plugin) (bool, error) {
+		p.definition.Store(p.configured())
+		p.taken.Store(true)
+		return true, nil
+	}, nil
 }
 
 type pluginsAsked struct{ Names []string }
@@ -266,4 +265,12 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 	}
 	return out, nil
+}
+
+func pluginsIn(is *configRead) []statustree.Node {
+	out := make([]statustree.Node, len(is.plugins))
+	for i, p := range is.plugins {
+		out[i] = &Plugin{name: p.Name}
+	}
+	return out
 }

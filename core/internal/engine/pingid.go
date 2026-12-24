@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"reflect"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -32,8 +31,8 @@ type pingKept struct {
 	unkept *problem.Problem
 }
 
-func readPing(n *automation) mutating {
-	return func(_ context.Context, a *App, d dispatch.Due) ([]Mutation, error) {
+func readPing(n *automation) changing[*automation] {
+	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[*automation], error) {
 		if !n.onPings() || n.pingID() != "" && !byHand(d) {
 			return nil, nil
 		}
@@ -46,20 +45,8 @@ func readPing(n *automation) mutating {
 		default:
 			read.id = id
 		}
-		return []Mutation{&pingRead{node: n, read: read}}, nil
+		return func(n *automation) (bool, error) { return holds(&n.ping, read), nil }, nil
 	}
-}
-
-type pingRead struct {
-	node *automation
-	read pingKept
-}
-
-func (r *pingRead) apply(*graph) (effect, error) {
-	if was := r.node.ping.Swap(&r.read); was != nil && reflect.DeepEqual(*was, r.read) {
-		return effect{}, nil
-	}
-	return changed(r.node), nil
 }
 
 func (n *automation) onPings() bool {

@@ -251,14 +251,13 @@ type Element struct {
 	Name    string      `json:"name" desc:"Name is what it does (\"check the sign-in google\"), unique among all\nelements."`
 	Short   string      `json:"short" desc:"Short is what it does, said on its thing (\"check it\"): the same on each\nthing tended alike."`
 	WokenBy Waker       `json:"wokenBy"`
-	Writes  []string    `json:"writes,omitempty" desc:"Writes are the keys of the things it writes what it finds onto, when\nthat's not its own thing: that's where its loop closes. One that isn't\namong the nodes is a thing nothing here uses."`
 }
 
 type Waker struct {
-	Schedule string `json:"schedule,omitempty" desc:"Schedule, Stream, Thing or File is what wakes it: the clock, on this\nschedule (\"@every 1m0s\"); an event of this stream; a change to the thing\nwith this key, which can be its own; or that thing's file, taken in."`
-	Stream   string `json:"stream,omitempty"`
-	Thing    string `json:"thing,omitempty"`
-	File     string `json:"file,omitempty"`
+	Schedule string   `json:"schedule,omitempty" desc:"Schedule, Stream, Thing or Answers is what wakes it: the clock, on this\nschedule (\"@every 1m0s\"); an event of this stream; a change to the thing\nwith this key, which can be its own; or a new answer from one of these\nthings, by key, to what should exist."`
+	Stream   string   `json:"stream,omitempty"`
+	Thing    string   `json:"thing,omitempty"`
+	Answers  []string `json:"answers,omitempty"`
 }
 
 type RemoteState string

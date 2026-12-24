@@ -547,7 +547,6 @@ type RunStatusElement struct {
 	Name    string         `json:"name"`
 	Short   string         `json:"short"`
 	WokenBy RunStatusWaker `json:"wokenBy"`
-	Writes  []string       `json:"writes,omitempty"`
 }
 
 type RunStatusEnd struct {
@@ -765,10 +764,10 @@ type RunStatusTarget struct {
 }
 
 type RunStatusWaker struct {
-	Schedule string `json:"schedule,omitempty"`
-	Stream   string `json:"stream,omitempty"`
-	Thing    string `json:"thing,omitempty"`
-	File     string `json:"file,omitempty"`
+	Schedule string   `json:"schedule,omitempty"`
+	Stream   string   `json:"stream,omitempty"`
+	Thing    string   `json:"thing,omitempty"`
+	Answers  []string `json:"answers,omitempty"`
 }
 
 type RunStatusWords struct {

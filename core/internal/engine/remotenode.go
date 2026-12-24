@@ -32,7 +32,6 @@ func (f Followed) ReadOnly() bool { return f.Hello != nil && f.Hello.ReadOnlyKey
 type remoteNode struct {
 	elements
 	name       string
-	g          *graph
 	definition atomic.Pointer[config.RemoteCore]
 	writing    sync.Mutex
 	state      atomic.Pointer[remoteState]
@@ -54,10 +53,7 @@ func (n *remoteNode) unheard() *remoteState {
 	return &remoteState{followed: Followed{Remote: runstatus.Remote{Name: n.name, State: runstatus.RemoteUnknown}}}
 }
 
-func (n *remoteNode) present() bool     { return n.definition.Load() != nil }
-func (*remoteNode) needs() Dependencies { return nil }
-
-func (n *remoteNode) joined(g *graph) { n.g = g }
+func (n *remoteNode) present() bool { return n.definition.Load() != nil }
 
 func (n *remoteNode) def() config.RemoteCore {
 	if def := n.definition.Load(); def != nil {

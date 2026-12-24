@@ -28,6 +28,9 @@ func TestAnAutomationIsForgottenTheSameWayHoweverItGoes(t *testing.T) {
 				if err := ranNamed(a, "forget automation backup once it's long gone"); err != nil {
 					t.Fatal(err)
 				}
+				if err := a.graph.settle(t.Context()); err != nil {
+					t.Fatal(err)
+				}
 				a.graph.savedAtStop()
 				return err
 			}

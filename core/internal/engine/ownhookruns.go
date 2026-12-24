@@ -9,8 +9,17 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
+
+func byHandNow(hooks []*Hook) []dispatch.Due {
+	dues := make([]dispatch.Due, len(hooks))
+	for i, h := range hooks {
+		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
+	}
+	return dues
+}
 
 func (g *graph) runOwn(ctx context.Context, h *Hook, d dispatch.Due) error {
 	if h.task != nil {

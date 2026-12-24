@@ -68,15 +68,6 @@ func (c *streamStopped) apply(*graph) (effect, error) {
 	return changed(c.of), nil
 }
 
-type streamEventsDropped struct {
-	log streams.Log
-	ids []string
-}
-
-func (c *streamEventsDropped) apply(*graph) (effect, error) {
-	return changed(), c.log.Drop(c.ids...)
-}
-
 type dismissedStreamError struct{ Name string }
 
 func (c *dismissedStreamError) apply(g *graph) (effect, error) {

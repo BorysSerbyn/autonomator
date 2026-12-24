@@ -165,8 +165,13 @@ Everything the app knows of is a node: each automation, stream, plugin, sign-in,
 
 A dependency is the thing itself: a stream's permission is the permission's node. What runs code says what it needs, and a prompt needs what its plugins need, so a missing permission shows before the first run.
 
+Only the app decides what exists; everything else reports what it holds. Each thing says what should exist because of it: the data folder the things my files name, the config file its plugins and remotes, any thing what it needs, and itself while it still holds something of its own. The app starts from its fixed parts, asks each thing in turn, and makes and drops nodes to match. What should exist is worked out each time and never stored, and the app knows no source by name, so a new way for things to arrive is one more thing that answers. Existing isn't being relied on: what's below a thing is still only what it needs.
+
 ### Rejected
 - **A status tree beside a dependency graph**: two structures with the same edges, one step from drifting apart
+- **Whatever finds a thing makes its node** (the step that reads my files, a command, a run that installs an app): as many ways to exist as places that look, each with its own idea of when a thing goes
+- **A stored list of what should exist**: a second truth beside my files, to keep in step with them
+- **What names a thing relying on it**: an unused plugin that's broken would turn the app red
 - **Work beside the graph** (a timer, a watcher, a loop of its own): it fails without anyone seeing
 - **Finding out at the first run**: green until a hook fires, days later, and then a failure that names the wrong thing
 
@@ -182,7 +187,7 @@ A **node** is a thing in the graph, something that can break. A **hook**, inside
 **State** is how things are now, and each sort has one home, so nothing is told twice and nothing in memory grows without a bound. What's bounded has its source of truth in memory; what grows without a bound has it in storage:
 - **A fact** (trust, a pause, a sign-in that works) is bounded, so it's in memory, on the node it describes; the copy on disk is only for a restart, and holds only what a start couldn't rebuild from a log or learn again by itself
 - **A log** (runs, gaps, notifications, what a stream gave) grows with every event, so it's on disk and the disk is the truth: what the log can answer is asked of the log, and only what's asked for is read
-- **A file** is what I wrote, so it stays as I wrote it: one step takes it in and puts what it says on its thing's node, whole, and nothing else reads it
+- **A file** is what I wrote, so it stays as I wrote it: its thing takes it in and puts what it says on its own node, whole, and nothing else reads it. The data folder only passes on which files are there and when each last changed
 
 ### Rejected
 - **Everything in memory**: what I wanted first; a log grows forever
@@ -190,6 +195,7 @@ A **node** is a thing in the graph, something that can break. A **hook**, inside
 - **A copy on disk of every fact**: what a log already says is recorded twice, and times that change constantly rewrite a file all day for a restart that doesn't need them
 - **A file read through a cache whenever it's asked about**: the struct doesn't say what the thing is, and every reader goes through a function
 - **A database**: a dependency, and records I couldn't open in an editor, for what files already do
+- **One step taking in every file that changed, as one change**: cheaper when many files change at once, but it writes the nodes of things that aren't its own
 
 ## Decision: my file is what I want, and a run is what's happening
 What I install is where the app has a wanted state and a current one. My file is what I want, and its thing's node says the same the moment the file changes. A run keeps the definition it started with, so an edit never reaches a run that's going, and the list says when a run is on the version before my edit. Trust is a comparison: what the file says now against what I approved. What the app knows about a thing (my trust, a pause, my settings for it, its memories, what it heard) is the thing's own state, kept apart from my file, in one place, and found by the thing's name alone. The app's own state has no wanted side: it's saved only so a restart loses nothing.
@@ -203,18 +209,22 @@ What I install is where the app has a wanted state and a current one. My file is
 ## Decision: only the loop writes
 Whatever runs submits what should change, and **the loop** applies the changes one at a time, as a database commits. Writing one of my files is a change like any other. So there's one place where state changes, and one place that says it did, which is what wakes everything else.
 
+A command does what I'd do by hand. What I could change by editing a file, a command changes by having the daemon write that file and nothing else; the app then takes it in exactly as it takes in my own edit, and the command answers once the thing is ready. So what a file says has one way in, and a thing behaves the same however it arrived. What no file says (trust, a pause, an acknowledgement, a memory, a setting of one automation) a command changes on the thing.
+
 ### Rejected
 - **Actions writing onto nodes themselves**: only a careful reviewer would hold who may write what
 - **Commands writing files and telling the daemon**: two writers, and changes made while nothing watches
+- **A command that writes the file and the node together**: two ways in that drift apart: an automation made by command started paused, and the same file dropped in the folder didn't
 
 ## Decision: the app works by control loops
 The app has one event mechanism, streams that give events and the dispatcher that wakes the hooks that asked for them, and two kinds of work on it. My automations are my own work, run when their trigger fires: an event and then an action, with nothing held at a value. Control loops are the app's: they keep it and its world as I asked. A control loop keeps a desired state and a current state apart, and works to make the current match the desired. The app has its own, my settings against what's actually so, and each thing I install has its own, its file against what the app holds for it. The truth of what I want is in my files and settings, and the app holds it in memory beside how things are: a loop compares the two there, so the gap lasts for as long as the world differs from what I asked for.
 
-Three kinds of element make up a loop, each belonging to the one thing it tends: a **sensor** reads how things are outside and writes state, a **controller** reads state and writes state, whether that's what I want or how things are, and an **actuator** changes the outside to match. Every loop closes: the app closes it with an actuator, or the node judges itself and shows me the gap in the status, and I close it. A gap that's wholly inside the state, a log over its cap, a controller closes by itself. A **reporter** stands outside the loop: it interrupts me when the status turns red. The loop refuses a change its kind may not make, so an actuator can't wake itself, and any part of the app's work can be explained by which loop it's in. This is control theory's loop, reached by another road.
+Three kinds of element make up a loop, each belonging to the one thing it tends: a **sensor** reads how things are outside and writes state, a **controller** reads state and writes state, whether that's what I want or how things are, and an **actuator** changes the outside to match. An element changes only the thing it tends. What one thing does to another is a wake: its change wakes an element of the other, which changes itself. So every relation between things is declared, the drawing of the loops shows all of them, and the graph can be believed. The rule is the control loops': my commands and the runs of my automations are the system's inputs. Every loop closes: the app closes it with an actuator, or the node judges itself and shows me the gap in the status, and I close it. A gap that's wholly inside the state, a log over its cap, a controller closes by itself. A **reporter** stands outside the loop: it interrupts me when the status turns red. The loop refuses a change its kind may not make, so an actuator can't wake itself, and any part of the app's work can be explained by which loop it's in. This is control theory's loop, reached by another road.
 
 ### Rejected
 - **Chores, keepers, janitors**: names for whatever is left over, where any work fits and nothing is explained
 - **An actuator that also writes state**: what it did would wake it again; if it has something to record, that part is a controller's
+- **An element that writes another thing**, even one that says which: a relation the graph doesn't show, held only by review
 - **Counting runs and stopping past a limit**: it lets the loop happen first
 
 ## Decision: whatever is wrong is a problem on the thing that's broken

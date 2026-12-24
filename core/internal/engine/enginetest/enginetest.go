@@ -369,7 +369,7 @@ func trust(t *testing.T, a *engine.App, s engine.Store, name string) {
 	r, err := a.ReviewTrust(s, name)
 	if err == nil {
 		r.Approvals = map[string]approvals.Approval{name: r.Approval}
-		_, err = a.ApplyTrust(s, name, r, false)
+		_, err = a.ApplyTrust(s, name, r, s == engine.Hooks)
 	}
 	if err != nil {
 		t.Fatal(err)

@@ -28,15 +28,19 @@ func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 func (*probe) tend(*graph) {}
 
+func sees(n *probe, what string) *owned[*probe] {
+	return &owned[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }}
+}
+
 var anyChange = wake{Trigger: Trigger{Stream: stateChanges}, reads: In{State: true}}
 
-func probed(g *graph) *probe { return g.hold(&probe{}).(*probe) }
+func probed(g *graph) *probe { return needed(g.app, &probe{}) }
 
 func TestWhatASubmitChangedIsThereOnceItReturns(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	for _, seen := range []string{"one", "two", "three"} {
-		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{foundOn(n, &n.seen, seen)}}); err != nil {
+		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{sees(n, seen)}}); err != nil {
 			t.Fatal(err)
 		}
 		if got := n.seen.Load(); got == nil || *got != seen {
@@ -53,9 +57,9 @@ func TestAHookThatBreaksItsKindsFlowFailsAndChangesNothing(t *testing.T) {
 		hook    *Hook
 		changes Changes
 	}{
-		{newHook("tells and writes", theStatus, reporting, told), Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{newHook("tells and writes", theStatus, reporting, told), Changes{Mutations: []Mutation{sees(n, "x")}}},
 		{newHook("senses and tells", anyChange, sensing, told), Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
-		{newHook("acts and writes", anyChange, actuating, told), Changes{Mutations: []Mutation{foundOn(n, &n.seen, "x")}}},
+		{newHook("acts and writes", anyChange, actuating, told), Changes{Mutations: []Mutation{sees(n, "x")}}},
 	} {
 		h := c.hook
 		h.act = func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
@@ -74,13 +78,10 @@ func TestAHookThatBreaksItsKindsFlowFailsAndChangesNothing(t *testing.T) {
 func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
-	var found Mutation
+	var found ownChange[*probe]
 	var failure error
-	h := g.sensor(n, does("try"), onStream("s"), func(context.Context, *App, dispatch.Due) ([]Mutation, error) {
-		if found != nil {
-			return []Mutation{found}, failure
-		}
-		return nil, failure
+	h := g.sensor(n, does("try"), onStream("s"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) {
+		return found, failure
 	})
 	ran := func(want string) {
 		t.Helper()
@@ -100,7 +101,7 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	failure = nil
 	ran(string(runstatus.OutcomeSuccess))
 	ran("")
-	found = foundOn(n, &n.seen, "seen")
+	found = sees(n, "seen").change
 	ran(string(runstatus.OutcomeSuccess))
 }
 
@@ -114,9 +115,10 @@ func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	if told := toldRed(g); !slices.Equal(told, []string{"probe"}) {
 		t.Fatalf("told red: %q", told)
 	}
-	g.mu.Lock()
-	g.drop("probe")
-	g.mu.Unlock()
+	g.theApp().parts = g.parts
+	if err := errors.Join(g.settle(t.Context()), ranNamed(g.app, "forget what was last told of what's gone")); err != nil {
+		t.Fatal(err)
+	}
 	if told := toldRed(g); len(told) != 0 {
 		t.Fatalf("told red after it was dropped: %q", told)
 	}
@@ -131,7 +133,7 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 		return nil
 	}, nil, nil)
 	for range 2 {
-		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{foundOn(n, &n.seen, "same")}}); err != nil {
+		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{sees(n, "same")}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -151,7 +153,7 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	held := func() []string {
 		t.Helper()
 		woken = nil
-		if err := g.loop.apply(a.Layout.readFor(takenIn{All: true})); err != nil {
+		if err := g.settle(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 		return slices.Concat(woken...)
@@ -163,7 +165,7 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	writeFile(t, promptPath(a.Layout, "p", src), src)
 	added := held()
 	p := "automation:p"
-	if !slices.Contains(added, p) || slices.Contains(added, g.top().Key()) {
+	if !slices.Contains(added, p) {
 		t.Fatalf("adding p named %q", added)
 	}
 	if err := os.Remove(promptPath(a.Layout, "p", src)); err != nil {

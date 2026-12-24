@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -59,7 +60,7 @@ func TestAnEditToAFileOfMineLeavesWhatTheAppsOwnStreamsAreFailingOf(t *testing.T
 		t.Fatal(err)
 	}
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := a.graph.loop.apply(a.Layout.readFor(takenIn{All: true})); err != nil {
+	if err := a.graph.settle(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.graph.streamLog(watchingTheStatus).Failing(); got == nil || got.Error != "it stopped" {

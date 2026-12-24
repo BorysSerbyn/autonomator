@@ -11,7 +11,7 @@ func TestABackendNotChosenIsSetupButNoneIsAChoice(t *testing.T) {
 	setup := func() []string {
 		t.Helper()
 		top := a.graph.backend()
-		if err := sensedNow(a, readBackend); err != nil {
+		if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
 			t.Fatal(err)
 		}
 		var out []string

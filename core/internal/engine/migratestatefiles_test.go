@@ -41,7 +41,7 @@ func savedOf(t *testing.T, a *App, s Store, name string) atomicfile.States {
 func formerState(t *testing.T, a *App, config string, more map[string]string) {
 	t.Helper()
 	trusted := map[string]json.RawMessage{}
-	for _, o := range allKept[UserDefined](a.graph) {
+	for _, o := range all[UserDefined](a.graph) {
 		if r := o.installed().trusted.Load(); r != nil {
 			trusted[o.Key()] = must(json.Marshal(map[string]any{"trust": r}))
 		}

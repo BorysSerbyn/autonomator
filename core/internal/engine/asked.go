@@ -24,9 +24,7 @@ const StartShows = 30 * time.Second
 func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
 	a := p.a.graph.app
 	q.Extra = strings.TrimSpace(q.Extra)
-	if err := a.graph.takeInNow(q.Name); err != nil {
-		logf("%s: reading its file before its run: %v", q.Name, err)
-	}
+	_ = a.graph.settle(ctx)
 	d, err := a.readAutomation(q.Name)
 	if err != nil {
 		return nil, err
@@ -104,8 +102,12 @@ func (x *defineAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error
 	return d.live.app.defineHere(ctx, *x)
 }
 
-func (x *deleteAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.live.app.deleteHere(*x)
+func (x *deleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.deleteHere(ctx, *x)
+}
+
+func (x *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.changeSettingHere(ctx, x)
 }
 
 type pluginAddAct struct {
@@ -264,7 +266,7 @@ func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Ti
 	since = time.Now()
 	var hooks []*Hook
 	for _, name := range names {
-		if p, ok := known(d.live, &Plugin{name: name}); ok {
+		if p, ok := made(d.live, &Plugin{name: name}); ok {
 			hooks = append(hooks, p.checker)
 		}
 	}
@@ -283,7 +285,7 @@ func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 	}
 	since := d.readPlugins(ctx, names)
 	for _, name := range names {
-		if p, ok := known(d.live, &Plugin{name: name}); ok {
+		if p, ok := made(d.live, &Plugin{name: name}); ok {
 			out = append(out, p.checked(a, since))
 		}
 	}

@@ -30,11 +30,9 @@ func (a *App) ReviewTrust(s Store, name string) (*TrustReview, error) {
 	return &r, err
 }
 
-func (x *reviewAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+func (x *reviewAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	g := d.live
-	if err := g.takeInNow(x.Name); err != nil {
-		return nil, err
-	}
+	_ = g.settle(ctx)
 	if p := g.config().problem(); p != nil {
 		return nil, p.Err()
 	}
@@ -48,6 +46,9 @@ func (q *reviewAsked) answer(_ context.Context, g *graph) (any, error) {
 func (g *graph) review(s Store, name string) (any, error) {
 	o, x, err := g.installationIn(s, name)
 	if err != nil {
+		return nil, err
+	}
+	if err := g.unready(o); err != nil {
 		return nil, err
 	}
 	t, err := x.turnOn(g.app)

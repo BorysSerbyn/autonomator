@@ -51,14 +51,13 @@ func (p UpdatePlan) Note() string {
 	return BuildNote
 }
 
-func (a *App) planUpdate(ctx context.Context) (UpdatePlan, error) {
+func (a *App) planUpdate(ctx context.Context) (UpdatePlan, *releaseRead, error) {
 	plan, err := a.findUpdate(ctx)
 	read := &releaseRead{update.Reading{At: time.Now(), Latest: plan.Tag, Downloadable: plan.Downloads()}}
 	if err != nil {
 		read.Error = err.Error()
 	}
-	_ = a.change(read)
-	return plan, err
+	return plan, read, err
 }
 
 func (a *App) findUpdate(ctx context.Context) (UpdatePlan, error) {
@@ -322,7 +321,8 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		_ = a.Changed()
 		return UpdateOutput{}, err
 	}
-	plan, err := a.planUpdate(ctx)
+	plan, read, err := a.planUpdate(ctx)
+	_ = a.change(read)
 	if err != nil {
 		return failed(err)
 	}

@@ -392,7 +392,7 @@ func (a *App) writeHook(ctx context.Context, parsed automations.Definition, stag
 			return warning, err
 		}
 	}
-	return warning, a.written(&automationDefinition{Definition: parsed}, staged, replace, !replace)
+	return warning, a.written(ctx, &automationDefinition{Definition: parsed}, staged, replace)
 }
 
 func declaredText(es streams.Events) string {

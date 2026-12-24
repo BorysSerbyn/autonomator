@@ -16,8 +16,8 @@ var (
 	everything  = views.Hiding{Show: []string{"automation", "external", "remote"}}
 )
 
-func tends(kind runstatus.ElementKind, does string, by runstatus.Waker, writes ...string) runstatus.Element {
-	return runstatus.Element{Kind: kind, Name: does, Short: does, WokenBy: by, Writes: writes}
+func tends(kind runstatus.ElementKind, does string, by runstatus.Waker) runstatus.Element {
+	return runstatus.Element{Kind: kind, Name: does, Short: does, WokenBy: by}
 }
 
 func loopsDrawn(t *testing.T, h views.Hiding, below ...runstatus.Node) *runstatus.Status {
@@ -57,23 +57,42 @@ func TestALoopClosesOnlyThroughAnActuatorAVerdictOrAController(t *testing.T) {
 		runstatus.Node{Key: "kept", TendedBy: []runstatus.Element{tends(runstatus.Sensor, "look", everyMinute), tends(runstatus.Actuator, "act", runstatus.Waker{Thing: "kept"})}},
 		runstatus.Node{Key: "judged", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "look", everyMinute)}},
 		runstatus.Node{Key: "pruned", TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune", everyMinute)}},
-		runstatus.Node{Key: "checker", TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check them", everyMinute, "answered", "unanswered")}},
-		runstatus.Node{Key: "answered", JudgesItself: true},
-		runstatus.Node{Key: "unanswered"},
+		runstatus.Node{Key: "checker", TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check them", everyMinute)}},
+		runstatus.Node{Key: "answered", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "take its answer", runstatus.Waker{Thing: "checker"})}},
 	)
 	for key, want := range map[string]struct{ open, you bool }{
-		"sensed": {open: true}, "kept": {}, "judged": {you: true}, "pruned": {}, "checker": {}, "answered": {you: true}, "unanswered": {open: true},
+		"sensed": {open: true}, "kept": {}, "judged": {you: true}, "pruned": {}, "checker": {}, "answered": {you: true},
 	} {
 		if l := loopOf(s, key); l == nil || l.Open != want.open || (l.End != nil) != want.open || (l.You != nil) != want.you {
 			t.Errorf("%s: %+v, want open %t and me closing it %t", key, l, want.open, want.you)
 		}
 	}
-	var told []string
-	for _, a := range arrowsFrom(s, "checker") {
-		told = append(told, a.To)
+	if to := arrowsFrom(s, "checker"); len(to) != 1 || to[0].To != "answered" {
+		t.Errorf("the checker's arrows go to %+v", to)
 	}
-	if fmt.Sprint(told) != "[answered unanswered]" {
-		t.Errorf("the checker's arrows go to %v", told)
+}
+
+func TestTheAppsBoxIsWokenByTheAnswersOfTheThingsItAsks(t *testing.T) {
+	nodes := []runstatus.Node{
+		{Key: "core", Below: []string{"config", "backend"}, TendedBy: []runstatus.Element{tends(runstatus.Controller, "make what should exist", runstatus.Waker{Answers: []string{"config", "stream:mine"}})}},
+		{Key: "config", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "take in the config file", everyMinute)}},
+		{Key: "backend", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check", everyMinute)}},
+		{Key: "stream:mine", UserDefined: true, JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune", everyMinute)}},
+	}
+	drawn := func(h views.Hiding) *runstatus.Status {
+		return views.StatusAt(&runstatus.Status{Nodes: slices.Clone(nodes)}, runstatus.DetailLoops, h)
+	}
+	s := drawn(everything)
+	if l := loopOf(s, "core"); l == nil || l.Group != "internal" || l.Open {
+		t.Fatalf("the app's box: %+v", l)
+	}
+	for key, asked := range map[string]bool{"config": true, "stream:mine": true, "backend": false} {
+		if to := arrowsFrom(s, key); (len(to) == 1 && to[0].To == "core") != asked {
+			t.Errorf("the arrows of %s go to %+v", key, to)
+		}
+	}
+	if s := drawn(views.Hiding{Hide: []string{"internal"}, Show: []string{"external"}}); loopOf(s, "core") != nil || loopOf(s, "stream:mine") == nil {
+		t.Errorf("with internal hidden, drawn are %+v", s.Graph.Loops.Each)
 	}
 }
 
@@ -81,7 +100,7 @@ func TestWhatWakesAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.T) 
 	config := runstatus.Node{Key: "stream:mine", Name: "mine", UserDefined: true, JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune", everyMinute)}}
 	backend := runstatus.Node{Key: "backend", JudgesItself: true, TendedBy: []runstatus.Element{
 		tends(runstatus.Sensor, "check", everyMinute), tends(runstatus.Sensor, "check as it changes", runstatus.Waker{Thing: "stream:mine"}),
-		tends(runstatus.Controller, "decide", runstatus.Waker{Thing: "backend"}), tends(runstatus.Controller, "match", runstatus.Waker{File: "backend"}), tends(runstatus.Sensor, "hear", runstatus.Waker{Stream: "follow it"})}}
+		tends(runstatus.Controller, "decide", runstatus.Waker{Thing: "backend"}), tends(runstatus.Sensor, "hear", runstatus.Waker{Stream: "follow it"})}}
 	said := func(s *runstatus.Status) map[string]string {
 		wakes := map[string]string{}
 		for _, m := range loopOf(s, "backend").Elements {
@@ -93,7 +112,7 @@ func TestWhatWakesAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.T) 
 		return wakes
 	}
 	s := loopsDrawn(t, everything, config, backend)
-	if got := fmt.Sprint(said(s)); got != "map[check:clock every 1 min check as it changes:nothing decide:nothing hear:wave follow it match:arrow its file is taken in]" {
+	if got := fmt.Sprint(said(s)); got != "map[check:clock every 1 min check as it changes:nothing decide:nothing hear:wave follow it]" {
 		t.Errorf("with both drawn, it says %s", got)
 	}
 	arrows := arrowsFrom(s, "stream:mine")

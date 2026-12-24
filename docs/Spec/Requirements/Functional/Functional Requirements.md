@@ -9,7 +9,9 @@ What the app does for me. Its words are in the [[Glossary]]. Commands, their fla
 ## Automations
 - **One list**: routines and hooks, prompts and programs, are in one list and one folder, with one set of commands, and share everything around a run
 - **Files on my device**: I add, change and delete them without an app update, from a file or a prompt's text, and by editing the file in place
-- **Checked as they're added**: a prompt's servers must exist and offer its tools, when they can be asked. What's added starts paused and untrusted
+- **Checked as they're added**: a prompt's servers must exist and offer its tools, when they can be asked. What's added starts paused and untrusted, whether by a command or as a file put in the folder
+- **A file I take out of the folder** takes its automation off the list, and what the app holds for it (my trust, a pause, its settings and memories) is kept for 90 days: put back in that time, it's as it was. Added again by a command, it starts paused; one I deleted by command starts again paused and untrusted
+- **A folder that can't be read** is a problem on the app, and what was in it stays as it was until it can be read again
 - **Names are unique** across automations, streams and apps, so a command finds a thing by its name alone
 - **Run now**: any routine can be run by hand, in the terminal or the background, as a dry run or for real. A hook is given a sample event instead
 - **Something extra for one run** (`--extra`): a run by hand can be given instructions (a prompt) or arguments (a program) for that run alone. A prompt's come after it, under a line saying I added them and that they win where the two conflict. The run's record keeps them

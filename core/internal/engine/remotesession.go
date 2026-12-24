@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -17,20 +18,19 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-type remotesSection struct{}
+func (n *remoteNode) configured() *config.RemoteCore { return n.g.config().read().remotes[n.name] }
 
-func (remotesSection) take(g *graph, c *configRead) (did []statustree.Node) {
-	for name := range c.remotes {
-		keep(g, newRemoteNode(name))
-	}
-	for _, n := range allKept[*remoteNode](g) {
-		if was, is := n.definition.Load(), c.remotes[n.name]; !same(was, is) {
-			n.definition.Store(is)
-			n.change(func(st *remoteState) { *st = *n.unheard() })
-			did = append(did, n)
-		}
-	}
-	return did
+func (n *remoteNode) untaken() (string, bool) {
+	c := n.g.config()
+	return c.version(), c.Ready() && !same(n.definition.Load(), n.configured())
+}
+
+func takeRemote(context.Context, *App, dispatch.Due) (ownChange[*remoteNode], error) {
+	return func(n *remoteNode) (bool, error) {
+		n.change(func(st *remoteState) { *st = *n.unheard() })
+		n.definition.Store(n.configured())
+		return true, nil
+	}, nil
 }
 
 func (n *remoteNode) following() string { return "follow " + n.name }
@@ -42,29 +42,33 @@ func (n *remoteNode) follow() (lines streams.Lines, key string, needed bool) {
 	}, strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00"), true
 }
 
-func (n *remoteNode) hear(_ context.Context, _ *App, d dispatch.Due) ([]Mutation, error) {
-	var heard []Mutation
+func (n *remoteNode) hear(_ context.Context, a *App, d dispatch.Due) (ownChange[*remoteNode], error) {
+	var heard []remoteHeard
 	for _, ev := range d.Occurrence.Observed() {
 		var h remote.Heard
 		if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &h) == nil {
-			heard = append(heard, &remoteHeard{Name: n.name, Heard: h, At: ev.At})
+			heard = append(heard, remoteHeard{Heard: h, At: ev.At, keep: a.notificationRetention()})
 		}
 	}
-	return heard, nil
+	if len(heard) == 0 {
+		return nil, nil
+	}
+	return func(n *remoteNode) (bool, error) {
+		for _, h := range heard {
+			h.on(n)
+		}
+		return true, nil
+	}, nil
 }
 
 type remoteHeard struct {
-	Name  string
 	Heard remote.Heard
 	At    time.Time
+	keep  time.Duration
 }
 
-func (c *remoteHeard) apply(g *graph) (effect, error) {
-	n := g.remoteNode(c.Name)
-	if n == nil {
-		return effect{}, nil
-	}
-	heard, keep, at := c.Heard, g.app.notificationRetention(), c.At
+func (c remoteHeard) on(n *remoteNode) {
+	heard, keep, at := c.Heard, c.keep, c.At
 	n.change(func(st *remoteState) {
 		f := &st.followed
 		switch heard.Type {
@@ -95,5 +99,12 @@ func (c *remoteHeard) apply(g *graph) (effect, error) {
 			}
 		}
 	})
-	return changed(n), nil
+}
+
+func remotesIn(is *configRead) []statustree.Node {
+	var out []statustree.Node
+	for name := range is.remotes {
+		out = append(out, newRemoteNode(name))
+	}
+	return out
 }
