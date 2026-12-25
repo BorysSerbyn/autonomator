@@ -2,26 +2,17 @@ package phase2
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/graph"
-	imonitor "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/monitor"
 )
 
 // Process runs this layering algorithm on the input graph. The graph must be acyclic.
-func (alg Alg) Process(g *graph.DGraph, params graph.Params) {
-	imonitor.PrefixFor(alg)
+func Process(g *graph.DGraph) {
 
 	if len(g.Nodes) == 1 {
 		// a single node defaults to layer zero
 		goto initLayers
 	}
 
-	switch alg {
-	case LongestPath:
-		execLongestPath(g)
-	case NetworkSimplex:
-		execNetworkSimplex(g, params)
-	default:
-		panic("layering: unknown alg value")
-	}
+	execLongestPath(g)
 
 initLayers:
 	size := 0

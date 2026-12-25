@@ -2,16 +2,6 @@ package phase5
 
 import "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/graph"
 
-func execStraightRouting(routes []routableEdge) {
-	for _, r := range routes {
-		if r.IsFlat() {
-			r.Points = flatStraight(r.ns[0], r.ns[len(r.ns)-1])
-		} else {
-			r.Points = straight(r.ns[0], r.ns[len(r.ns)-1])
-		}
-	}
-}
-
 func straight(from, to *graph.Node) [][2]float64 {
 	return [][2]float64{startPoint(from), endPoint(to)}
 }

@@ -1,24 +1,10 @@
 package autog
 
-import (
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/graph"
-	imonitor "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/monitor"
-	cbreaking "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase1"
-	layering "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase2"
-	ordering "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase3"
-	positioning "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase4"
-	routing "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase5"
-)
+import "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/graph"
 
 type options struct {
-	p1      cbreaking.Alg
-	p2      layering.Alg
-	p3      ordering.Alg
-	p4      positioning.Alg
-	p5      routing.Alg
-	params  graph.Params
-	monitor imonitor.Monitor
-	output  output
+	params graph.Params
+	output output
 }
 
 type output struct {
@@ -26,11 +12,6 @@ type output struct {
 }
 
 var defaultOptions = options{
-	p1: cbreaking.Greedy,
-	p2: layering.NetworkSimplex,
-	p3: ordering.WMedian,
-	p4: positioning.SinkColoring,
-	p5: routing.Polyline,
 	params: graph.Params{
 		GreedyCycleBreakerRandomNodeChoice:       false,
 		NetworkSimplexThoroughness:               28,
@@ -49,8 +30,7 @@ var defaultOptions = options{
 		NodeFixedH: 50.0,
 		NodeFixedW: 50.0,
 	},
-	monitor: nil,
-	output:  defaultOutputOptions,
+	output: defaultOutputOptions,
 }
 
 var defaultOutputOptions = output{

@@ -5,8 +5,11 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/graph"
 	ig "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/graph"
-	imonitor "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/monitor"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/processor"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase1"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase2"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase3"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase4"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/phase5"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/processor/postprocessor"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/processor/preprocessor"
 )
@@ -17,17 +20,6 @@ func Layout(source graph.Source, opts ...Option) graph.Layout {
 	layoutOpts := defaultOptions
 	for _, opt := range opts {
 		opt(&layoutOpts)
-	}
-
-	imonitor.Set(layoutOpts.monitor)
-	defer imonitor.Reset()
-
-	pipeline := []processor.P{
-		layoutOpts.p1, // cycle breaking
-		layoutOpts.p2, // layering
-		layoutOpts.p3, // ordering
-		layoutOpts.p4, // positioning
-		layoutOpts.p5, // edge routing
 	}
 
 	// populate the graph struct from the graph source
@@ -78,9 +70,11 @@ func Layout(source graph.Source, opts ...Option) graph.Layout {
 		restoreSelfLoops := preprocessor.IgnoreSelfLoops(g)
 
 		// run subgraph through the pipeline
-		for _, phase := range pipeline {
-			phase.Process(g, layoutOpts.params)
-		}
+		phase1.Process(g, layoutOpts.params)
+		phase2.Process(g)
+		phase3.Process(g, layoutOpts.params)
+		phase4.Process(g, layoutOpts.params)
+		phase5.Process(g)
 
 		// post-processing
 		restoreSelfLoops(g)

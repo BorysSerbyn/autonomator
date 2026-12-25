@@ -2,7 +2,6 @@ package preprocessor
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/graph"
-	imonitor "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/monitor"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/processor"
 )
 
@@ -10,7 +9,6 @@ func IgnoreSelfLoops(g *graph.DGraph) processor.F {
 	del := graph.EdgeSet{}
 	for _, e := range g.Edges {
 		if e.From == e.To {
-			imonitor.Log(imonitor.KeySelfLoop, "removed: "+e.From.ID)
 			del[e] = true
 		}
 	}
@@ -23,7 +21,6 @@ func IgnoreSelfLoops(g *graph.DGraph) processor.F {
 	}
 	return func(g *graph.DGraph) {
 		for e := range del {
-			imonitor.Log(imonitor.KeySelfLoop, "added: "+e.From.ID)
 			e.From.Out.Add(e)
 			e.To.In.Add(e)
 			g.Edges.Add(e)

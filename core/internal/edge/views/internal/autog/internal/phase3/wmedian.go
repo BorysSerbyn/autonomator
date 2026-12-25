@@ -5,7 +5,6 @@ import (
 	"sort"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/graph"
-	imonitor "github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/monitor"
 )
 
 type initDirection uint8
@@ -50,17 +49,10 @@ func execWeightedMedian(g *graph.DGraph, params graph.Params) {
 	bestx_top, bestpos_top := wmedianRun(g, wmedianRunParams{maxiter, fixedPositions, initDirectionTop})
 	bestx_btm, bestpos_btm := wmedianRun(g, wmedianRunParams{maxiter, fixedPositions, initDirectionBottom})
 
-	var (
-		bestx                  = 0
-		bestp graph.NodeIntMap = nil
-	)
+	bestp := bestpos_btm
 	if bestx_top < bestx_btm {
-		bestx, bestp = bestx_top, bestpos_top
-	} else {
-		bestx, bestp = bestx_btm, bestpos_btm
+		bestp = bestpos_top
 	}
-
-	imonitor.Log("crossings", bestx)
 
 	// reset the best node positions using the saved bestp
 	for _, n := range g.Nodes {

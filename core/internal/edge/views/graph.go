@@ -183,8 +183,7 @@ func laidOut(keys []string, below map[string][]string) drawing {
 		}
 	}
 	laid := autog.Layout(graph.EdgeSlice(edges),
-		autog.WithNodeFixedSize(iconSize, iconSize), autog.WithNodeSpacing(iconSpacing), autog.WithLayerSpacing(layerSpacing),
-		autog.WithLayering(autog.LayeringLongestPath), autog.WithPositioning(autog.PositioningBrandesKoepf))
+		autog.WithNodeFixedSize(iconSize, iconSize), autog.WithNodeSpacing(iconSpacing), autog.WithLayerSpacing(layerSpacing))
 	rows := map[string]runstatus.Point{keys[0]: {}}
 	for _, n := range laid.Nodes {
 		rows[n.ID] = runstatus.Point{X: n.X + n.W/2, Y: n.Y + n.H/2}
