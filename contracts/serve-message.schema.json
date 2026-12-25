@@ -188,7 +188,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."
         },
         "x": {
           "type": "number",
@@ -424,7 +424,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."
         }
       },
       "additionalProperties": false,
@@ -463,7 +463,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."
         },
         "detail": {
           "type": "string",
@@ -542,7 +542,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."
         },
         "word": {
           "type": "string",

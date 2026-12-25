@@ -18,14 +18,14 @@ type legendGroup struct {
 var (
 	automationGroup = legendGroup{runstatus.GraphKind{Title: "Automation", Icon: edge.IconBolt}, "automation"}
 	internalGroup   = legendGroup{runstatus.GraphKind{Title: "Internal", Icon: edge.IconGear}, "internal"}
-	externalGroup   = legendGroup{runstatus.GraphKind{Title: "External", Icon: edge.IconPlug}, "external"}
+	sharedGroup     = legendGroup{runstatus.GraphKind{Title: "Shared", Icon: edge.IconGraph}, "shared"}
 	remoteGroup     = legendGroup{runstatus.GraphKind{Title: "Remote", Icon: edge.IconServer}, "remote"}
-	legendGroups    = []legendGroup{automationGroup, internalGroup, externalGroup, remoteGroup}
+	legendGroups    = []legendGroup{automationGroup, internalGroup, sharedGroup, remoteGroup}
 )
 
 var hiddenAtFirst = map[runstatus.Detail][]legendGroup{
-	runstatus.DetailGraph: {internalGroup},
-	runstatus.DetailLoops: {automationGroup, externalGroup, remoteGroup},
+	runstatus.DetailGraph: {internalGroup, sharedGroup},
+	runstatus.DetailLoops: {automationGroup, remoteGroup},
 }
 
 type Hiding struct{ Hide, Show []string }
