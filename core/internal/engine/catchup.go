@@ -151,6 +151,9 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 	if err := n.mayRun(def, false); err != nil {
 		return err
 	}
+	if err := n.unreadToCatchUp(def); err != nil {
+		return err
+	}
 	var stream []problem.Problem
 	if on := def.On; on != nil {
 		if s := g.at(Streams, on.Stream); s != nil {
