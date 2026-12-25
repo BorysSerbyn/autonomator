@@ -36,9 +36,10 @@ a stream's state and log: heldstream.go
 plugins: plugin.go
 external apps: externalapp.go holds.go
 program dependencies: programdependencies.go
-daemon: daemon.go daemonsocket.go judging.go wake.go pipeline.go catchingup.go claiming.go asked.go permissionrequests.go daemonstop_*.go
-runs: run.go runask.go admission.go hearing.go turn.go
+daemon: daemon.go daemonsocket.go judging.go coalesced.go pipeline.go claiming.go asked.go permissionrequests.go daemonstop_*.go
+runs: run.go runask.go admission.go turn.go
 gaps: gaps.go catchup.go
+what an automation does next: hearing.go catchingup.go
 trust: trust.go
 permissions: permissions.go
 wakes: wakes.go

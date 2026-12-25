@@ -41,6 +41,7 @@ type judgements interface {
 type loop struct {
 	g           *graph
 	mu          sync.Mutex
+	changed     chan struct{}
 	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
 	running     func(ctx context.Context, dues []dispatch.Due) error
 	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
@@ -48,6 +49,6 @@ type loop struct {
 
 func newGraph() *graph {
 	g := &graph{things: atomicfile.States{}}
-	g.loop = &loop{g: g}
+	g.loop = &loop{g: g, changed: make(chan struct{})}
 	return g
 }

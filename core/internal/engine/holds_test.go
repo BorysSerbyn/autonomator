@@ -128,7 +128,6 @@ func finished(t *testing.T, done chan error) {
 }
 
 func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
-	FastPolls(t)
 	a := testApp(t)
 	p := photosApp(t, a)
 	_, release := holder(t, a, "backup")
@@ -175,7 +174,6 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 }
 
 func TestAHoldWaitsForRunsThatNeedTheApp(t *testing.T) {
-	FastPolls(t)
 	a := testApp(t)
 	p := photosApp(t, a)
 	gate := filepath.Join(t.TempDir(), "go")
@@ -204,7 +202,6 @@ func TestAHoldWaitsForRunsThatNeedTheApp(t *testing.T) {
 }
 
 func TestOverlappingHoldsReopenOnceTheLastIsDone(t *testing.T) {
-	FastPolls(t)
 	a := testApp(t)
 	p := photosApp(t, a)
 	_, releaseBackup := holder(t, a, "backup")

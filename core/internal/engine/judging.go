@@ -15,12 +15,10 @@ import (
 )
 
 type judging struct {
-	turn    sync.Mutex
+	turns   coalesced
 	mu      sync.Mutex
 	live    *graph
 	ready   <-chan struct{}
-	begun   int
-	ended   int
 	latest  keptSnapshot
 	own     keptSnapshot
 	judged  reporters.Judged
@@ -48,30 +46,14 @@ func newJudging(live *graph, ready <-chan struct{}) *judging {
 }
 
 func (j *judging) judge() error {
-	j.mu.Lock()
-	asked := j.begun
-	j.mu.Unlock()
-	j.turn.Lock()
-	defer j.turn.Unlock()
-	j.mu.Lock()
-	if j.ended > asked {
-		j.mu.Unlock()
-		return nil
-	}
-	j.mu.Unlock()
-	return j.judgeValid(time.Time{})
+	return j.turns.sinceAsked(func() error { return j.judgeValid(time.Time{}) })
 }
 
 func (j *judging) ticked(now time.Time) error {
-	j.turn.Lock()
-	defer j.turn.Unlock()
-	return j.judgeValid(now.Add(HeartbeatTTL))
+	return j.turns.anyway(func() error { return j.judgeValid(now.Add(HeartbeatTTL)) })
 }
 
 func (j *judging) judgeValid(until time.Time) error {
-	j.mu.Lock()
-	j.begun++
-	j.mu.Unlock()
 	now := time.Now()
 	ss, err := j.live.snapshots(now, StatusQuery{}, StatusQuery{Own: true})
 	if err != nil {
@@ -84,7 +66,6 @@ func (j *judging) judgeValid(until time.Time) error {
 	}
 	j.latest, j.own = j.latest.next(ss[0], until), j.own.next(ss[1], until)
 	j.judged.Add(j.latest.snap)
-	j.ended = j.begun
 	j.announce()
 	return nil
 }
