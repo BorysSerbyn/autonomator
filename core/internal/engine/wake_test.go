@@ -265,3 +265,15 @@ func TestANewSecretIsAskedForAndTakenAtOnce(t *testing.T) {
 		t.Error("the second secret isn't asked for once the command is done")
 	}
 }
+
+func TestAFirstCheckThatDoesntAnswerIsSaid(t *testing.T) {
+	was := firstCheckWithin
+	firstCheckWithin = time.Millisecond
+	t.Cleanup(func() { firstCheckWithin = was })
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	read := firstAnswer(func() promptChecked { <-never; return promptChecked{} })()
+	if len(read.problems) != 1 || !strings.Contains(read.problems[0].What.String(), "didn't answer") {
+		t.Fatalf("%+v", read)
+	}
+}

@@ -178,11 +178,7 @@ func (d *daemon) readNow(ctx context.Context) error {
 	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
 }
 
-const promptsCheckedWithin = 5 * time.Second
-
 func (d *daemon) checkPrompts(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, promptsCheckedWithin)
-	defer cancel()
 	var hooks []*Hook
 	for _, n := range all[*automation](d.live) {
 		if n.runsAPrompt() {

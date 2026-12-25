@@ -320,8 +320,20 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 				takers = append(takers, n.takers()...)
 			}
 		}
-		if err := g.run(t.Context(), takers...); err != nil || shown != 1 {
-			t.Errorf("%s: shown %d times as %d were taken in: %v", c.what, shown, len(takers), err)
+		if err := g.run(t.Context(), takers...); err != nil {
+			t.Fatal(err)
+		}
+		var checkers []*Hook
+		for _, n := range all[*automation](g) {
+			if n.unchecked() != nil {
+				checkers = append(checkers, n.checker)
+			}
+		}
+		if len(checkers) > 0 && shown != 0 {
+			t.Errorf("%s: shown %d times before what it runs with is checked", c.what, shown)
+		}
+		if err := g.run(t.Context(), checkers...); err != nil || shown != 1 {
+			t.Errorf("%s: shown %d times as %d were taken in and %d checked: %v", c.what, shown, len(takers), len(checkers), err)
 		}
 		if err := g.settle(t.Context()); err != nil {
 			t.Fatal(err)
