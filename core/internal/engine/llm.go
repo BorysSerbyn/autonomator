@@ -181,8 +181,27 @@ func checkWhatItRunsWith(n *automation) changing[*automation] {
 		if def == nil || def.Prompt == nil {
 			return nil, nil
 		}
-		read := promptChecked{a.promptProblems(def.Definition, *def.Config.LLM)}
+		check := func() promptChecked { return promptChecked{a.promptProblems(def.Definition, *def.Config.LLM)} }
+		if n.unchecked() != nil {
+			check = firstAnswer(check)
+		}
+		read := check()
 		return func(n *automation) (bool, error) { return holds(&n.prompt, read), nil }, nil
+	}
+}
+
+var firstCheckWithin = 5 * time.Second
+
+func firstAnswer(check func() promptChecked) func() promptChecked {
+	return func() promptChecked {
+		answer := make(chan promptChecked, 1)
+		go func() { answer <- check() }()
+		select {
+		case read := <-answer:
+			return read
+		case <-time.After(firstCheckWithin):
+			return promptChecked{[]problem.Problem{{Severity: problem.Error, What: said.T("what it runs with (its folder, its model's key) didn't answer within " + firstCheckWithin.String())}}}
+		}
 	}
 }
 

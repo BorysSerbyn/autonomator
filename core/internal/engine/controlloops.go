@@ -24,10 +24,10 @@ func (n *automation) tend(g *graph) {
 	g.tendInstalled(n)
 	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), every(time.Hour), n.prune)
 	g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), every(time.Second).onlyWhile(n.onPings), readPing(n))
-	checks := does("check what automation " + n.name + " runs with").shortly("check what it runs with")
+	checks := does("check what automation " + n.name + " runs with").shortly("check what it runs with").shownWhen(g.onceTakenIn)
 	g.check(n, checks, every(time.Minute).onlyWhile(n.runsAPrompt), checkWhatItRunsWith(n))
-	g.sensor(n, does(checks.name+" as it changes").shortly(checks.short+" as it changes"), changeTo(n).onlyWhile(n.runsAPrompt), checkWhatItRunsWith(n))
-	g.sensor(n, does(checks.name+" as the backend changes").shortly(checks.short+" as the backend changes"), changeTo(&backendNode{}).onlyWhile(n.runsAPrompt), checkWhatItRunsWith(n))
+	g.sensor(n, checks.also("as it changes"), changeTo(n).onlyWhile(n.runsAPrompt), checkWhatItRunsWith(n))
+	g.sensor(n, checks.also("as the backend changes"), changeTo(&backendNode{}).onlyWhile(n.runsAPrompt), checkWhatItRunsWith(n))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), changeTo(n).onlyWhile(n.onPings), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n))
 }
 

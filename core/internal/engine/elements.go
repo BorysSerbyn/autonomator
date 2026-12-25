@@ -54,6 +54,11 @@ func (d deed) shownWhen(shows func(moved bool) bool) deed {
 	return d
 }
 
+func (d deed) also(when string) deed {
+	d.name, d.short = d.name+" "+when, d.short+" "+when
+	return d
+}
+
 func (d deed) drawn(kind runstatus.ElementKind, hears wake) runstatus.Element {
 	return runstatus.Element{Kind: kind, Name: d.name, Short: d.short, WokenBy: hears.by}
 }
@@ -210,10 +215,15 @@ type takesWhatsItsOwn interface {
 
 func (g *graph) onceSettled(moved bool) bool { return moved && g.exists.Match() && !g.takingIn() }
 
+func (g *graph) onceTakenIn(moved bool) bool { return moved && !g.takingIn() }
+
 func (g *graph) takingIn() bool {
 	return slices.ContainsFunc(g.exists.All(), func(n statustree.Node) bool {
 		if again, ok := n.(interface{ toReadAgain() bool }); ok && again.toReadAgain() {
 			return false
+		}
+		if checked, ok := n.(interface{ unchecked() error }); ok && checked.unchecked() != nil {
+			return true
 		}
 		taker, ok := n.(takesWhatsItsOwn)
 		if !ok {
