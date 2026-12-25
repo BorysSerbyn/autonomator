@@ -117,10 +117,10 @@ func dependenciesOf(a *App, d automations.Definition) Dependencies {
 	return append(actionDependencies(d), triggerDependencies(a, d)...)
 }
 
-func fileProblems(a *App, d automations.Definition, c RunConfig) []problem.Problem {
+func (n *automation) fileProblems(d automations.Definition, c RunConfig) []problem.Problem {
 	var own []problem.Problem
 	if d.Prompt != nil {
-		own = promptProblems(a, d, *c.LLM)
+		own = n.promptProblems(d, *c.LLM)
 	}
 	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
 		own = append(own, problem.Problem{What: said.TextOf(err), Severity: problem.Error})
