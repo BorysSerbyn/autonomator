@@ -242,6 +242,8 @@ A node judges only itself: its **verdict** is its own problems. Its **status** i
 - **Each node working out its own status**: the same walk written into every kind of thing
 - **`status` as the frontends' whole picture**: it became a second copy of what other commands own
 - **A parallel verdict shown to readers**: two colours for one node, and a reader who has to choose
+- **A second relation, for what's relied on without its problems coming up**: everything below acts the same, the model backend below each prompt included; how crowded a drawing gets is the edge's to deal with
+- **A setup object that reads the graph and makes its own problems**: a second judge of the same facts; a setup problem is the problem of the thing that isn't set up
 
 ## Decision: what the colours mean
 Red means something can't do its job, so it's shown before a run fails and not after, and I can fix it first. Yellow means something wants me and nothing is broken, so red never hides behind something to read. What each covers is in [[Spec/Requirements/Functional/Functional Requirements#Status|Status]].
