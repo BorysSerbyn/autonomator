@@ -10,6 +10,7 @@ import (
 	"github.com/nulab/autog/graph"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/looplayout"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -156,23 +157,36 @@ func drawnBelow(nodes []runstatus.Node, hidden map[string]bool) map[string][]str
 	return below
 }
 
-func laidOut(nodes []runstatus.Node, below map[string][]string) drawing {
-	hubs, apart := hubsOf(nodes, below)
+type lastLayout struct {
+	keys  []string
+	below map[string][]string
+	drawing
+}
+
+func (l *lastLayout) of(keys []string, below map[string][]string) drawing {
+	if !slices.Equal(keys, l.keys) || !maps.EqualFunc(below, l.below, slices.Equal) {
+		*l = lastLayout{keys, below, laidOut(keys, below)}
+	}
+	return l.drawing
+}
+
+func laidOut(keys []string, below map[string][]string) drawing {
+	hubs, apart := hubsOf(keys, below)
 	var edges [][]string
 	var straight [][2]string
-	for _, n := range nodes {
-		for _, b := range below[n.Key] {
-			if apart[n.Key] || apart[b] {
-				straight = append(straight, [2]string{n.Key, b})
+	for _, key := range keys {
+		for _, b := range below[key] {
+			if apart[key] || apart[b] {
+				straight = append(straight, [2]string{key, b})
 			} else {
-				edges = append(edges, []string{n.Key, b})
+				edges = append(edges, []string{key, b})
 			}
 		}
 	}
 	laid := autog.Layout(graph.EdgeSlice(edges),
 		autog.WithNodeFixedSize(iconSize, iconSize), autog.WithNodeSpacing(iconSpacing), autog.WithLayerSpacing(layerSpacing),
 		autog.WithPositioning(autog.PositioningBrandesKoepf))
-	rows := map[string]runstatus.Point{nodes[0].Key: {}}
+	rows := map[string]runstatus.Point{keys[0]: {}}
 	for _, n := range laid.Nodes {
 		rows[n.ID] = runstatus.Point{X: n.X + n.W/2, Y: n.Y + n.H/2}
 	}
@@ -314,8 +328,8 @@ func framed(at map[string]runstatus.Point, routes map[[2]string][]runstatus.Poin
 			reach(p, 0)
 		}
 	}
-	moved := func(p runstatus.Point) runstatus.Point { return runstatus.Point{X: p.X - low.X, Y: p.Y - low.Y} }
-	d := drawing{at: map[string]runstatus.Point{}, routes: map[[2]string][]runstatus.Point{}, width: high.X - low.X, height: high.Y - low.Y}
+	moved := func(p runstatus.Point) runstatus.Point { return looplayout.InTenths(p.X-low.X, p.Y-low.Y) }
+	d := drawing{at: map[string]runstatus.Point{}, routes: map[[2]string][]runstatus.Point{}, width: math.Ceil((high.X-low.X)*10) / 10, height: math.Ceil((high.Y-low.Y)*10) / 10}
 	for k, p := range at {
 		d.at[k] = moved(p)
 	}
@@ -327,7 +341,7 @@ func framed(at map[string]runstatus.Point, routes map[[2]string][]runstatus.Poin
 	return d
 }
 
-func draw(s *runstatus.Status, h Hiding) {
+func draw(s *runstatus.Status, h Hiding, last *lastLayout) {
 	if len(s.Nodes) == 0 {
 		return
 	}
@@ -335,7 +349,13 @@ func draw(s *runstatus.Status, h Hiding) {
 	hiding := h.of(runstatus.DetailGraph)
 	hidden := hiding.hidden(s.Nodes, groups)
 	below := drawnBelow(s.Nodes, hidden)
-	d := laidOut(s.Nodes, below)
+	var keys []string
+	for _, n := range s.Nodes {
+		if !hidden[n.Key] {
+			keys = append(keys, n.Key)
+		}
+	}
+	d := last.of(keys, below)
 	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Views: graphViews, Legend: hiding.legend(groups)}
 	for i, n := range s.Nodes {
 		if !hidden[n.Key] {

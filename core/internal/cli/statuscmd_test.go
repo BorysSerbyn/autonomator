@@ -49,7 +49,7 @@ func TestStatusOfOneThingAtEachDetail(t *testing.T) {
 }
 
 func onIcon(p runstatus.Point, n *runstatus.Drawn, size float64) bool {
-	return math.Abs(math.Hypot(p.X-n.X, p.Y-n.Y)-size/2) < 0.001
+	return math.Abs(math.Hypot(p.X-n.X, p.Y-n.Y)-size/2) < 0.15
 }
 
 func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
