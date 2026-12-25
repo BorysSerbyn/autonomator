@@ -34,7 +34,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release download "$GITHUB_REF_NAME" --pattern '*-macos.zip' --dir build/dist ||
-            { echo "::error::$GITHUB_REF_NAME has no draft release with its macOS app: run make publish-macos on a Mac, then rerun this workflow"; exit 1; }
+            { echo "::error::$GITHUB_REF_NAME has no draft release with its macOS app: run make publish-macos MACOS_ZIP=<the app>, then rerun this workflow"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: macos

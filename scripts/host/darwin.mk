@@ -1,10 +1,13 @@
 INSTALL_DIR   ?= $(HOME)/Applications
 LINUX_ARCH    ?= amd64
 SIGN_IDENTITY ?= $(APP_NAME) Dev
+HOST_ARCH     := $(shell uname -m)
+MACOS_ARCH    ?= $(HOST_ARCH)
 APP           := $(INSTALL_DIR)/$(APP_NAME).app
 APP_BUILD     := $(BUILD)/$(APP_NAME).app
 UI_SCRATCH    := .build-release
-UI_BIN         = $(shell cd autonomator-ui && swift build -c release --scratch-path $(UI_SCRATCH) --show-bin-path)/AutonomatorUI
+UI_BUILD      := swift build -c release --scratch-path $(UI_SCRATCH) $(if $(filter-out $(HOST_ARCH),$(MACOS_ARCH)),--triple $(MACOS_ARCH)-apple-macosx14.0)
+UI_BIN         = $(shell cd autonomator-ui && $(UI_BUILD) --show-bin-path)/AutonomatorUI
 CI_STEPS      += ci-test-ui ci-windows-arm64 ci-package-macos ci-install-macos
 
 define MACOS_INSTALL_ENV
@@ -21,7 +24,7 @@ KEYCHAIN_SERVICE=$(BUNDLE_ID)
 endef
 export MACOS_INSTALL_ENV
 
-.PHONY: deps build build-core build-ui bundle package install publish publish-macos check-identity test-ui lint-ui fmt-ui clean-ui ci-test-ui ci-windows-arm64 ci-package-macos ci-install-macos
+.PHONY: deps build build-core build-ui bundle package install publish check-identity test-ui lint-ui fmt-ui clean-ui ci-test-ui ci-windows-arm64 ci-package-macos ci-install-macos
 
 deps: ## Install dev tools (Brewfile)
 	brew bundle --file=Brewfile
@@ -30,18 +33,18 @@ build: build-core build-ui ## Build the core and autonomator-ui
 
 build-core:
 	@mkdir -p "$(BUILD)"
-	cd "$(GO_DIR)" && MACOSX_DEPLOYMENT_TARGET=14.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" \
+	cd "$(GO_DIR)" && CGO_ENABLED=1 GOARCH=$(MACOS_ARCH:x86_64=amd64) MACOSX_DEPLOYMENT_TARGET=14.0 CGO_CFLAGS="-O2 -g -mmacosx-version-min=14.0" \
 	  go build -trimpath -ldflags '$(COMMON_LDFLAGS) -X "$(AUTONOMATOR).templatesDir=../Resources/templates"' -o "$(CORE_BIN)" $(MAIN)
 
 build-ui:
-	@$(TIMED) "· autonomator-ui (swift build)" 'cd autonomator-ui && swift build -c release --scratch-path $(UI_SCRATCH)'
+	@$(TIMED) "· autonomator-ui (swift build)" 'cd autonomator-ui && $(UI_BUILD)'
 
 bundle: build check-identity ## Assemble and sign the .app
 	@printf '%s\n' "$$MACOS_INSTALL_ENV" > "$(BUILD)/install.env"
 	SIGN_FLAGS="$(SIGN_FLAGS)" TEMPLATES="$(TEMPLATES)" LOGO="$(LOGO)" \
 	  scripts/bundle.sh "$(CORE_BIN)" "$(UI_BIN)" "$(BUILD)" "$(SIGN_IDENTITY)" "$(BUILD)/install.env"
 
-package: bundle ## This machine's release artifact (build/dist): the signed .app, zipped
+package: bundle ## The release artifact (build/dist): the signed .app, zipped, for MACOS_ARCH=arm64|x86_64 (this machine's)
 	scripts/package.sh macos "$(APP_BUILD)" "$(DIST)"
 
 install: bundle ## Build, install and (re)start in place (the installer every install runs)
@@ -49,9 +52,6 @@ install: bundle ## Build, install and (re)start in place (the installer every in
 
 publish: ## Build, sign, test and publish the release tagged at HEAD (SIGN_IDENTITY or SIGN_P12): see scripts/publish.sh
 	scripts/publish.sh
-
-publish-macos: ## Build, sign and test only the macOS app of the release tagged at HEAD, then have the Release workflow publish it with the rest (SIGN_IDENTITY or SIGN_P12)
-	MACOS_ONLY=1 scripts/publish.sh
 
 check-identity:
 	@[ "$(SIGN_IDENTITY)" = "-" ] || security find-identity -p codesigning | grep -qF -e "\"$(SIGN_IDENTITY)\"" -e ") $(SIGN_IDENTITY) " || { \
