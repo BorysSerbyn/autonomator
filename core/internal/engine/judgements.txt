@@ -1,2 +1,1 @@
-automation.promptProblems: whether its folder is there, and whether its backend can run its model (which can read a key), is looked at as it's judged
 shipped: what comes with the app can't change while it runs, and is read once

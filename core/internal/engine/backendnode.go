@@ -34,6 +34,7 @@ func (*backendNode) Name() string { return "backend" }
 type backendReading struct {
 	state             llm.State
 	settings          []string
+	values            []string
 	chosen            bool
 	err               error
 	statusLineMissing bool
@@ -44,6 +45,10 @@ func readBackend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendN
 	b, err := a.Backend()
 	if err == nil {
 		r.state, r.settings = llm.StateOf(b), b.Info().Settings
+		vals, _ := a.settingsRead()
+		for _, key := range r.settings {
+			r.values = append(r.values, vals.String(key))
+		}
 		r.chosen, err = a.backendChosen()
 	}
 	r.err = err

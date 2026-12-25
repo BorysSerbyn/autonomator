@@ -119,8 +119,8 @@ func dependenciesOf(a *App, d automations.Definition) Dependencies {
 
 func (n *automation) fileProblems(d automations.Definition, c RunConfig) []problem.Problem {
 	var own []problem.Problem
-	if d.Prompt != nil {
-		own = n.promptProblems(d, *c.LLM)
+	if read := n.prompt.Load(); d.Prompt != nil && read != nil {
+		own = slices.Clone(read.problems)
 	}
 	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
 		own = append(own, problem.Problem{What: said.TextOf(err), Severity: problem.Error})

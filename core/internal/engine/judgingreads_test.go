@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type countedSecrets struct {
@@ -57,5 +58,27 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 	}
 	if len(store.gets) > 0 {
 		t.Fatalf("judging read secrets: %v", store.gets)
+	}
+}
+
+func TestJudgingAPromptOnTheAPIReadsNoSecret(t *testing.T) {
+	a := testApp(t)
+	useModel(t, a, &fakeModel{})
+	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nmodel: openai/some-model\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	if err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "api"); err != nil {
+		t.Fatal(err)
+	}
+	store := &countedSecrets{Store: a.Plugins.Secrets, gets: map[string]int{}}
+	b, err := Load(a.Layout.Config(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withGraph(b)
+	if err := b.graph.run(t.Context(), b.graph.automation("sorter").checker); err != nil || len(store.gets) == 0 {
+		t.Fatalf("its check read no key: %v", err)
+	}
+	store.gets = map[string]int{}
+	if _, err := b.graph.snapshot(time.Now(), StatusQuery{}); err != nil || len(store.gets) > 0 {
+		t.Fatalf("judging read secrets: %v %v", store.gets, err)
 	}
 }
