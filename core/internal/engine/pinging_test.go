@@ -75,6 +75,17 @@ func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
 	}
 }
 
+func TestAPingAddressIsMadeWithinSeconds(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\n", "true\n")
+	startDaemon(t, a, "backup")
+	ok(NewCommandsOwn(a.Layout, a.Plugins.Secrets).Add(t.Context(), Hooks, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), false))(t)
+	waitUntil(t, "its address", func() bool {
+		v, err := NewClient(a.Layout).ShownHook("backup-check")
+		return err == nil && v.PingURL != ""
+	})
+}
+
 func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	a := testApp(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")

@@ -23,7 +23,7 @@ func (n *appStream) tend(g *graph) {
 func (n *automation) tend(g *graph) {
 	g.tendInstalled(n)
 	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), every(time.Hour), n.prune)
-	g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), every(time.Second).onlyWhile(n.onPings), readPing(n))
+	g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), changeTo(n).onlyWhile(n.onPings), readPing(n))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder").shownWhen(g.onceTakenIn), every(time.Minute).onlyWhile(n.hasAFolder), n.checkFolder)
 	g.sensor(n, does("check the folder automation "+n.name+" now runs in").shortly("check its new folder").shownWhen(g.onceTakenIn), changeTo(n).onlyWhile(n.unread), n.checkFolder)
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), changeTo(n).onlyWhile(n.onPings), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n))

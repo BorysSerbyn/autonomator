@@ -33,7 +33,7 @@ type pingKept struct {
 
 func readPing(n *automation) changing[*automation] {
 	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[*automation], error) {
-		if !n.onPings() || n.pingID() != "" && !byHand(d) {
+		if !n.onPings() || n.pingID() != "" {
 			return nil, nil
 		}
 		var read pingKept
@@ -44,6 +44,9 @@ func readPing(n *automation) changing[*automation] {
 			read.unkept = &problem.Problem{What: said.T(n.name+": its ping URL can't be kept: ", said.TextOf(err)), Severity: problem.Error}
 		default:
 			read.id = id
+		}
+		if read.id == "" {
+			d.Again(pingReadAgain)
 		}
 		return func(n *automation) (bool, error) { return holds(&n.ping, read), nil }, nil
 	}
@@ -70,7 +73,10 @@ func (*pingAddresses) Name() string                { return "ping addresses" }
 func (n *pingAddresses) Key() string               { return n.Name() }
 func (*pingAddresses) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
-const pingIDRetry = 5 * time.Minute
+const (
+	pingReadAgain = 2 * time.Second
+	pingIDRetry   = 5 * time.Minute
+)
 
 func makePing(n *automation) func(a *App) task {
 	return func(a *App) task {
