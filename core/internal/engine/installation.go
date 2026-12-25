@@ -30,6 +30,10 @@ type Installation interface {
 	secrets() []programs.Secret
 	executables() map[string]string
 	turnOn(a *App) (TurnOn, error)
+	placed(l Layout, staged string) (Installation, error)
+	stage(l Layout) (string, error)
+	write(l Layout, staged string) error
+	define(ctx context.Context, a *App, staged string, replace bool) (Defined, error)
 }
 
 type Store interface {
@@ -41,15 +45,11 @@ type Store interface {
 	folder(l Layout) string
 	names(l Layout) ([]string, error)
 	read(l Layout, name string) (Installation, error)
-	placed(l Layout, x Installation, staged string) (Installation, error)
 	onDisk(l Layout) func(name string) (string, error)
 	file(l Layout, name string) string
 	parse(name, from string, raw []byte) (Installation, error)
-	stage(l Layout, x Installation) (string, error)
-	write(l Layout, x Installation, staged string) error
 	remove(l Layout, name string) error
 	node(name string) UserDefined
-	define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error)
 	deleted(a *App, o UserDefined) said.Text
 	installed(a *App, id string, x Installation) said.Text
 	missing(a *App, name string, have []string) error

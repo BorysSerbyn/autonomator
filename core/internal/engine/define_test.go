@@ -32,13 +32,13 @@ func TestAWriteIsSeenAtOnceAndRefusedIfTheFileChangedSinceItWasRead(t *testing.T
 		t.Fatal(err)
 	}
 	writeFile(t, Streams.file(a.Layout, "keys"), "executable: ./watch\nmode: poll\n")
-	staged, err := Streams.stage(a.Layout, x)
+	staged, err := x.stage(a.Layout)
 	if err != nil {
 		t.Fatal(err)
 	}
 	over := &fileWritten{
 		unless: func(g *graph) error { return g.asItWas(Streams, "keys", true) },
-		write:  func() error { return Streams.write(a.Layout, x, staged) },
+		write:  func() error { return x.write(a.Layout, staged) },
 		taken:  func(*graph) error { return nil },
 	}
 	if err := a.writesFile(t.Context(), over); err == nil || !strings.Contains(err.Error(), "changed on disk") {

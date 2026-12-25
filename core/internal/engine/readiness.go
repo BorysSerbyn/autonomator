@@ -158,13 +158,6 @@ func (n *automation) shown() *automationDefinition {
 	return going[slices.Max(slices.Collect(maps.Keys(going)))]
 }
 
-func (n *automation) defined() Installation {
-	if def := n.definition.Load(); def != nil {
-		return def
-	}
-	return nil
-}
-
 func (n *automation) take(x Installation, why *unloaded) bool {
 	def, _ := x.(*automationDefinition)
 	if x != nil || why != nil {
@@ -176,7 +169,7 @@ func (n *automation) take(x Installation, why *unloaded) bool {
 			n.heardPings.Store(true)
 		}
 	}
-	return takeInto(&n.Installed, &n.definition, def, why)
+	return n.installedWith.take(def, why)
 }
 
 func (n *automation) written() bool {
@@ -257,8 +250,7 @@ func (n *automation) Below() []statustree.Node {
 }
 
 type automation struct {
-	Installed
-	definition atomic.Pointer[automationDefinition]
+	installedWith[automationDefinition, *automationDefinition]
 	inFlight   atomic.Pointer[map[string]*automationDefinition]
 	settings   atomic.Pointer[map[string]string]
 	memories   atomic.Pointer[memory.List]
@@ -274,7 +266,9 @@ type automation struct {
 }
 
 func newAutomation(name string) *automation {
-	return &automation{Installed: Installed{store: Hooks, name: name}}
+	n := &automation{}
+	n.store, n.name = Hooks, name
+	return n
 }
 
 func (n *automation) joined(g *graph) {
