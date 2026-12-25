@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -99,7 +99,9 @@ func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, req serve.R
 		_ = s.daemon.judging.whenJudged(ctx, func() error { return conn.Send(remote.Message{Type: "ping"}) })
 		return
 	}
-	_ = s.daemon.judging.each(ctx, queryOf(req.Args), func(st *runstatus.Status) error { return conn.Send(remote.Message{Type: "status", Status: st}) })
+	_ = s.daemon.judging.each(ctx, queryOf(req.Args), func(st *encodedStatus) error {
+		return conn.Send(serve.Message[encodedStatus, notifications.Standing]{Type: "status", Status: st})
+	})
 }
 
 func queryOf(args map[string]any) StatusQuery {
@@ -127,9 +129,9 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		if q.Check && d.refused == nil && d.readNow(ctx) == nil {
 			d.live.gathering.Store(false)
 		}
-		out, err = d.judging.view(q, nil)
+		out, err = d.judging.view(q)
 	case req.Command == askWatch:
-		_, err = d.judging.view(queryOf(req.Args), nil)
+		_, err = d.judging.view(queryOf(req.Args))
 	case req.Command == askJudgements:
 	case d.refused != nil:
 		err = d.refused

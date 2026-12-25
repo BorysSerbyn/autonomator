@@ -28,19 +28,36 @@ type judging struct {
 }
 
 type keptSnapshot struct {
-	snap  *runstatus.Snapshot
-	body  []byte
-	until time.Time
+	snap        *runstatus.Snapshot
+	nodes, rest []byte
+	since       time.Time
+	until       time.Time
 }
 
 func (j keptSnapshot) next(s *runstatus.Snapshot, until time.Time) keptSnapshot {
-	undated := *s
-	undated.UpdatedAt = time.Time{}
-	body, _ := json.Marshal(undated)
-	if j.snap != nil && bytes.Equal(body, j.body) {
-		s = j.snap
+	kept := keptSnapshot{snap: s, since: s.UpdatedAt, until: until}
+	kept.nodes, _ = json.Marshal(s.Nodes)
+	kept.rest, _ = json.Marshal([]any{s.Held, s.Rows})
+	if j.snap != nil && bytes.Equal(kept.nodes, j.nodes) {
+		kept.since = j.since
+		if bytes.Equal(kept.rest, j.rest) {
+			kept.snap = j.snap
+		}
 	}
-	return keptSnapshot{snap: s, body: body, until: until}
+	return kept
+}
+
+type encodedStatus struct {
+	runstatus.Status
+	Nodes json.RawMessage `json:"nodes"`
+}
+
+func (j keptSnapshot) status(d runstatus.Detail) *encodedStatus {
+	s := &encodedStatus{Status: runstatus.Status{SchemaVersion: j.snap.SchemaVersion, UpdatedAt: j.since}, Nodes: j.nodes}
+	if !d.Drawn() {
+		s.ValidUntil = &j.until
+	}
+	return s
 }
 
 func newJudging(live *graph, ready <-chan struct{}) *judging {
@@ -102,37 +119,40 @@ func (j *judging) validUntil(now time.Time) time.Time {
 	return now.Add(HeartbeatTTL)
 }
 
-func (j *judging) view(v StatusQuery, was *runstatus.Status) (*runstatus.Status, error) {
-	v = v.normal()
-	var kept keptSnapshot
+func (j *judging) view(v StatusQuery) (*encodedStatus, error) {
 	if v.Head == "" {
-		if was == nil {
-			if err := j.judge(); err != nil {
-				return nil, err
-			}
-		}
-		kept = j.kept(v.Own)
-	} else {
-		now := time.Now()
-		snap, err := j.live.snapshot(now, v)
-		if err != nil {
+		if err := j.judge(); err != nil {
 			return nil, err
 		}
-		j.mu.Lock()
-		kept = keptSnapshot{snap: snap, until: j.validUntil(now)}
-		j.mu.Unlock()
 	}
-	s := kept.snap.Status
+	kept, err := j.shown(v, keptSnapshot{})
+	if err != nil {
+		return nil, err
+	}
+	return kept.status(v.Detail), nil
+}
+
+func (j *judging) shown(v StatusQuery, was keptSnapshot) (keptSnapshot, error) {
+	kept, now := j.kept(v.Own), time.Now()
+	if v.Head == "" && v.Detail != runstatus.DetailMinimum {
+		return kept, nil
+	}
+	part := &runstatus.Snapshot{}
+	if v.Head == "" {
+		part.Status, part.UpdatedAt = kept.snap.Status, kept.since
+	} else {
+		snap, err := j.live.snapshot(now, v)
+		if err != nil {
+			return kept, err
+		}
+		part.Status = snap.Status
+	}
 	if v.Detail == runstatus.DetailMinimum {
-		s.Nodes = s.Nodes[:1]
+		part.Nodes = part.Nodes[:1]
 	}
-	if was != nil && bytes.Equal(bodyOf(&s), bodyOf(was)) {
-		s.UpdatedAt = was.UpdatedAt
-	}
-	if !v.Detail.Drawn() {
-		s.ValidUntil = &kept.until
-	}
-	return &s, nil
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return was.next(part, j.validUntil(now)), nil
 }
 
 func (j *judging) kept(own bool) keptSnapshot {
@@ -142,13 +162,6 @@ func (j *judging) kept(own bool) keptSnapshot {
 		return j.own
 	}
 	return j.latest
-}
-
-func bodyOf(s *runstatus.Status) []byte {
-	c := *s
-	c.UpdatedAt, c.ValidUntil = time.Time{}, nil
-	b, _ := json.Marshal(c)
-	return b
 }
 
 func (j *judging) announce() {
@@ -162,15 +175,15 @@ func (j *judging) changes() <-chan struct{} {
 	return j.changed
 }
 
-func (j *judging) each(ctx context.Context, v StatusQuery, each func(*runstatus.Status) error) error {
-	var sent *runstatus.Status
+func (j *judging) each(ctx context.Context, v StatusQuery, each func(*encodedStatus) error) error {
+	var sent keptSnapshot
 	return j.whenJudged(ctx, func() error {
-		st, err := j.view(v, sent)
+		is, err := j.shown(v, sent)
 		if err != nil {
 			return nil
 		}
-		sent = st
-		return each(st)
+		sent = is
+		return each(is.status(v.Detail))
 	})
 }
 
