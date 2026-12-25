@@ -1,6 +1,7 @@
 package phase3
 
 import (
+	"slices"
 	"sort"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/internal/graph"
@@ -268,13 +269,17 @@ func (p *wmedianProcessor) adjacentNodesPositions(n *graph.Node, edges []*graph.
 }
 
 func (p *wmedianProcessor) sortLayer(nodes []*graph.Node, medians graph.NodeFloatMap) {
+	inOrder := make([]float64, len(nodes)) // the medians, moved as the nodes are
+	for i, n := range nodes {
+		inOrder[i] = medians[n]
+	}
 	ep := len(nodes) // end pointer
 	// back iteration slightly more efficient because it compares the iteration variable to zero
 	for iter := len(nodes) - 1; iter >= 0; iter-- {
 		lp := 0 // left pointer
 		rp := 0 // right pointer
 		for lp < ep {
-			for lp < ep && medians[nodes[lp]] == -1 {
+			for lp < ep && inOrder[lp] == -1 {
 				lp++
 			}
 			if lp >= ep {
@@ -287,7 +292,7 @@ func (p *wmedianProcessor) sortLayer(nodes []*graph.Node, medians graph.NodeFloa
 					canSwap = false
 					break
 				}
-				if medians[nodes[rp]] >= 0 {
+				if inOrder[rp] >= 0 {
 					break
 				}
 			}
@@ -296,11 +301,11 @@ func (p *wmedianProcessor) sortLayer(nodes []*graph.Node, medians graph.NodeFloa
 				break
 			}
 			if canSwap {
-				ml := medians[nodes[lp]]
-				mr := medians[nodes[rp]]
+				ml := inOrder[lp]
+				mr := inOrder[rp]
 				if ml > mr || (ml == mr && p.flipEqual) {
-					p.swap(nodes[lp], nodes[rp])
 					nodes[lp], nodes[rp] = nodes[rp], nodes[lp]
+					inOrder[lp], inOrder[rp] = inOrder[rp], inOrder[lp]
 				}
 			}
 			lp = rp
@@ -310,10 +315,13 @@ func (p *wmedianProcessor) sortLayer(nodes []*graph.Node, medians graph.NodeFloa
 			ep--
 		}
 	}
+	for i, n := range nodes {
+		p.setPos(n, i)
+	}
 }
 
 // transpose sweeps through layers in order and swaps pairs of adjacent nodes in the same layer;
-// it counts the number of crossings between L, L-1 and L+1, if there's an improvement it keeps looping
+// it counts the crossings between the pair's edges to L-1 and L+1, if there's an improvement it keeps looping
 // until no improvement is found.
 func (p *wmedianProcessor) transpose(layers []*graph.Layer) {
 	improved := true
@@ -341,20 +349,11 @@ func (p *wmedianProcessor) transpose(layers []*graph.Layer) {
 					continue
 				}
 
-				curX := crossingsAround(layer.Index, layers)
-				p.swap(v, w)
-				newX := crossingsAround(layer.Index, layers)
-
-				switch {
-				case newX < curX:
-					// improved and keep new order
+				if kept, swapped := crossingsOfPair(v, w); swapped < kept {
 					improved = true
+					p.swap(v, w)
 					layer.Nodes[i] = w
 					layer.Nodes[i+1] = v
-
-				default:
-					// no improvement, restore order
-					p.swap(v, w)
 				}
 			}
 		}
@@ -369,14 +368,31 @@ func crossings(layers []*graph.Layer) int {
 	return crossings
 }
 
-func crossingsAround(l int, layers []*graph.Layer) int {
-	if l == 0 {
-		return countCrossings(layers[l], layers[l+1])
+// swapping two adjacent nodes changes only the crossings between their own edges
+func crossingsOfPair(v, w *graph.Node) (kept, swapped int) {
+	for _, layer := range []int{v.Layer - 1, v.Layer + 1} {
+		ws := neighbourPositions(w, layer)
+		for _, x := range neighbourPositions(v, layer) {
+			before, _ := slices.BinarySearch(ws, x)
+			upTo, _ := slices.BinarySearch(ws, x+1)
+			kept += before
+			swapped += len(ws) - upTo
+		}
 	}
-	if l == len(layers)-1 {
-		return countCrossings(layers[l-1], layers[l])
+	return kept, swapped
+}
+
+func neighbourPositions(n *graph.Node, layer int) []int {
+	var positions []int
+	for _, edges := range [][]*graph.Edge{n.In, n.Out} {
+		for _, e := range edges {
+			if m := e.ConnectedNode(n); m.Layer == layer {
+				positions = append(positions, m.LayerPos)
+			}
+		}
 	}
-	return countCrossings(layers[l-1], layers[l]) + countCrossings(layers[l], layers[l+1])
+	slices.Sort(positions)
+	return slices.Compact(positions)
 }
 
 func (p *wmedianProcessor) swap(v, w *graph.Node) {
