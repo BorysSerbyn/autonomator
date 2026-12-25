@@ -57,22 +57,7 @@ if [[ -n ${MACOS_ZIP:-} ]]; then
 fi
 
 identity=${SIGN_IDENTITY:-}
-if [[ -n ${SIGN_P12:-} ]]; then
-  tmp=$(mktemp -d)
-  keychain="$tmp/release.keychain-db" pw=$(uuidgen)
-  original=$(security list-keychains -d user | tr -d '"' | xargs)
-  # shellcheck disable=SC2086
-  trap 'security list-keychains -d user -s $original; security delete-keychain "$keychain" 2>/dev/null; rm -rf "$tmp"' EXIT
-  security create-keychain -p "$pw" "$keychain"
-  security set-keychain-settings -lut 3600 "$keychain"
-  security unlock-keychain -p "$pw" "$keychain"
-  security import "$SIGN_P12" -k "$keychain" -P "${SIGN_P12_PASSWORD:-}" -T /usr/bin/codesign >/dev/null
-  security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$keychain" >/dev/null
-  # shellcheck disable=SC2086
-  security list-keychains -d user -s "$keychain" $original
-  identity=$(security find-identity -p codesigning "$keychain" | sed -n 's/^ *1) \([0-9A-F]\{40\}\) .*/\1/p')
-  [[ -n $identity ]] || die "no code-signing identity in $SIGN_P12"
-fi
+[[ -z ${SIGN_P12:-} ]] || exec "$scripts/with-signing-cert.sh" "$scripts/publish.sh"
 [[ -n $identity ]] || die "set SIGN_IDENTITY (an identity in your keychains) or SIGN_P12 (a .p12 file)"
 
 out="$PWD/build/release/$tag"

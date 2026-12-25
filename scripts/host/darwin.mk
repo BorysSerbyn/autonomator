@@ -1,12 +1,11 @@
 INSTALL_DIR   ?= $(HOME)/Applications
 LINUX_ARCH    ?= amd64
 SIGN_IDENTITY ?= $(APP_NAME) Dev
-HOST_ARCH     := $(shell uname -m)
-MACOS_ARCH    ?= $(HOST_ARCH)
+MACOS_ARCH    ?= $(shell uname -m)
 APP           := $(INSTALL_DIR)/$(APP_NAME).app
 APP_BUILD     := $(BUILD)/$(APP_NAME).app
 UI_SCRATCH    := .build-release
-UI_BUILD      := swift build -c release --scratch-path $(UI_SCRATCH) $(if $(filter-out $(HOST_ARCH),$(MACOS_ARCH)),--triple $(MACOS_ARCH)-apple-macosx14.0)
+UI_BUILD      := swift build -c release --scratch-path $(UI_SCRATCH) --arch $(MACOS_ARCH)
 UI_BIN         = $(shell cd autonomator-ui && $(UI_BUILD) --show-bin-path)/AutonomatorUI
 CI_STEPS      += ci-test-ui ci-windows-arm64 ci-package-macos ci-install-macos
 
