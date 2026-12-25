@@ -31,8 +31,9 @@ func Every(ctx context.Context, period time.Duration, do func(at time.Time) erro
 		if err := do(at); err != nil {
 			return err
 		}
-		for gone := time.Duration(0); gone >= 0 && gone < period; gone = time.Now().Round(0).Sub(at) {
-			if !Wait(ctx, min(period-gone, time.Second)) {
+		next := at.Truncate(period).Add(period)
+		for now := at; now.Before(next) && !now.Before(at); now = time.Now().Round(0) {
+			if !Wait(ctx, min(next.Sub(now), time.Second)) {
 				return nil
 			}
 		}
