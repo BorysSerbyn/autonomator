@@ -22,7 +22,7 @@ func readUsage(pid int) (usage, error) {
 	if err != nil {
 		return usage{}, err
 	}
-	written, err := procField(pid, "io", "wchar:")
+	written, err := procField(pid, "io", "write_bytes:")
 	if err != nil {
 		return usage{}, err
 	}

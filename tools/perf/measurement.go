@@ -26,7 +26,7 @@ type sample struct {
 	at time.Duration
 	usage
 	shown
-	watchers watchersUsage
+	watchersCPUSeconds float64
 }
 
 func newMeasurement(daemons []*daemon) *measurement {
@@ -129,11 +129,11 @@ func (w window) took() time.Duration { return w.last().at - w.first().at }
 func (w window) cpuSeconds() float64 { return w.last().cpuSeconds - w.first().cpuSeconds }
 
 func (w window) watchersCPUSeconds() float64 {
-	return w.last().watchers.cpuSeconds - w.first().watchers.cpuSeconds
+	return w.last().watchersCPUSeconds - w.first().watchersCPUSeconds
 }
 
 func (w window) toDisk() float64 {
-	return float64(w.last().diskBytes()-w.first().diskBytes()) / megabyte
+	return float64(w.last().writtenBytes-w.first().writtenBytes) / megabyte
 }
 
 func (w window) updates() float64 { return float64(w.last().updates - w.first().updates) }
@@ -149,5 +149,3 @@ func (w window) memory() []float64 {
 	}
 	return megabytes
 }
-
-func (s sample) diskBytes() int64 { return s.writtenBytes - s.watchers.readBytes }
