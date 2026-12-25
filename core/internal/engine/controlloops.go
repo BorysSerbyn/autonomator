@@ -52,7 +52,7 @@ func (n *appUpdate) tend(g *graph) {
 
 func (n *backendNode) tend(g *graph) {
 	n.checker = g.sensor(n, does("check the backend"), every(time.Minute), readBackend)
-	g.sensor(n, does("check the backend as the settings change"), changeTo(g.config()), readBackend)
+	g.sensor(n, does("check the backend as the settings change"), changeTo(&configFile{}), readBackend)
 	n.counter = g.sensor(n, does("check plan usage"), every(clock.TickInterval), readUsage)
 	g.controller(n, does("prune the week's spend"), every(time.Hour), pruneSpend)
 }

@@ -160,9 +160,19 @@ func (g *graph) installation(name string) (UserDefined, Installation, error) {
 }
 
 func (g *graph) installationIn(s Store, name string) (UserDefined, Installation, error) {
-	x, err := g.app.find(s, name)
-	if err != nil {
-		return nil, nil, err
+	if o := g.at(s, name); o != nil {
+		if x := o.defined(); x != nil {
+			return o, x, nil
+		}
+		if b := brokenOf(o); b != nil {
+			return nil, nil, *b
+		}
 	}
-	return g.at(s, name), x, nil
+	var have []string
+	for _, o := range installed[UserDefined](g) {
+		if o.installed().store == s && o.defined() != nil {
+			have = append(have, o.Name())
+		}
+	}
+	return nil, nil, s.missing(g.app, name, have)
 }

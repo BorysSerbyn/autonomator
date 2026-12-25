@@ -74,10 +74,8 @@ func made[T statustree.Node](g *graph, n T) (T, bool) {
 }
 
 func known[T statustree.Node](g *graph, n T) T {
-	if is, ok := made(g, n); ok {
-		return is
-	}
-	return n
+	is, _ := made(g, n)
+	return is
 }
 
 func (g *graph) has(key string) bool { return g.exists.At(key) != nil }

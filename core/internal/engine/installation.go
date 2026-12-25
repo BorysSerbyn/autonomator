@@ -141,21 +141,8 @@ func brokenOf(o UserDefined) *installation.Broken {
 }
 
 func (a *App) find(s Store, name string) (Installation, error) {
-	if o := a.graph.at(s, name); o != nil {
-		if x := o.defined(); x != nil {
-			return x, nil
-		}
-		if b := brokenOf(o); b != nil {
-			return nil, *b
-		}
-	}
-	var have []string
-	for _, o := range installed[UserDefined](a.graph) {
-		if o.installed().store == s && o.defined() != nil {
-			have = append(have, o.Name())
-		}
-	}
-	return nil, s.missing(a, name, have)
+	_, x, err := a.graph.installationIn(s, name)
+	return x, err
 }
 
 type Defined struct {

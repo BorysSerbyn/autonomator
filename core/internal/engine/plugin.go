@@ -132,12 +132,7 @@ func (p *Plugin) needs() Dependencies {
 
 func (p *Plugin) Implies() []statustree.Node { return p.needs().nodes() }
 
-func (p *Plugin) edges() []edge {
-	if p.g == nil {
-		return nil
-	}
-	return p.g.lookup(p.needs())
-}
+func (p *Plugin) edges() []edge { return p.g.lookup(p.needs()) }
 
 func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
 

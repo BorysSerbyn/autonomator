@@ -169,8 +169,6 @@ func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool
 	}
 }
 
-func (a *App) heldBy(name string) []string { return a.graph.externalApp(name).holders() }
-
 func appInstallFix(name string) said.Text {
 	if t := shippedApp(name); t != nil {
 		return said.T(said.Cmd("templates", "install", t.ID))
@@ -189,8 +187,8 @@ func shippedApp(name string) *templates.Template {
 	return nil
 }
 
-func (e *ExternalApp) view(a *App, users dependents) AppFacts {
-	v := AppFacts{Name: e.name, HeldBy: a.heldBy(e.name), Dependents: users.on(e), Problems: problem.Reasons(statustree.Reaching(e))}
+func (e *ExternalApp) view(users dependents) AppFacts {
+	v := AppFacts{Name: e.name, HeldBy: e.holders(), Dependents: users.on(e), Problems: problem.Reasons(statustree.Reaching(e))}
 	if d := e.definition.Load(); d != nil {
 		script := func(path string) *ScriptFacts { return &ScriptFacts{path, d.Checksums[path]} }
 		v.FileFacts, v.Changes = fileFacts(d.File), e.reviewOf(d).Changes
@@ -277,7 +275,7 @@ const appKey = "app:"
 func (e *ExternalApp) Key() string { return appKey + e.Name() }
 
 func (e *ExternalApp) describe(a *App, r *DependencyFacts) {
-	v := e.view(a, dependents{})
+	v := e.view(dependents{})
 	r.App = &v
 }
 
@@ -333,7 +331,7 @@ func (e *ExternalApp) watched(a *App) bool {
 	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || a.keptOpen(e)
 }
 
-func (e *ExternalApp) streamsNeed() bool { return e.g != nil && e.g.neededRunning(e) }
+func (e *ExternalApp) streamsNeed() bool { return e.g.neededRunning(e) }
 
 func (e *ExternalApp) claim(c *appsClaimed, off bool) { c.claim(e.name, off) }
 

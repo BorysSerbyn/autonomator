@@ -28,12 +28,11 @@ type turnedOn struct {
 }
 
 func (c *turnedOn) apply(g *graph) (effect, error) {
-	s := storeNamed(c.Store)
-	x, err := g.app.find(s, c.Name)
+	o, x, err := g.installationIn(storeNamed(c.Store), c.Name)
 	if err != nil {
 		return effect{}, err
 	}
-	n, ok := g.at(s, c.Name).(pausable)
+	n, ok := o.(pausable)
 	if !ok {
 		return effect{}, said.Errorf("a %s isn't paused or resumed", said.NounOf(c.Store))
 	}
