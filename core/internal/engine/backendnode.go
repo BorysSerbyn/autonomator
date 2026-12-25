@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -33,6 +34,7 @@ func (*backendNode) Name() string { return "backend" }
 type backendReading struct {
 	state             llm.State
 	settings          []string
+	readFor           []any
 	able              llm.Able
 	chosen            bool
 	err               error
@@ -40,16 +42,31 @@ type backendReading struct {
 }
 
 func readBackend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendNode], error) {
-	r := backendReading{}
+	r, asked := backendReading{}, a.Settings()
 	b, err := a.Backend()
 	if err == nil {
 		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
 		r.chosen, err = a.backendChosen()
 	}
-	r.err = err
+	r.err, r.readFor = err, chosenIn(asked, r.settings)
 	r.statusLineMissing, err = a.statusLineMissing()
 	return func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, err
 }
+
+func chosenIn(vals settings.Values, keys []string) []any {
+	chosen := []any{vals.Value("llm.backend")}
+	for _, key := range keys {
+		chosen = append(chosen, vals.Value(key))
+	}
+	return chosen
+}
+
+func (n *backendNode) unread() bool {
+	r := n.reading.Load()
+	return r == nil || !same(r.readFor, chosenIn(n.g.app.Settings(), r.settings))
+}
+
+func (n *backendNode) Ready() bool { return !n.unread() }
 
 type BackendState struct {
 	llm.State

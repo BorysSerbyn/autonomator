@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -292,5 +293,40 @@ func TestOnlyAPromptWithAFolderIsChecked(t *testing.T) {
 	}
 	if bare, housed := checks("bare"), checks("housed"); len(bare) != 0 || len(housed) != 1 {
 		t.Fatalf("checks: %q without a folder, %q with one", bare, housed)
+	}
+}
+
+func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
+	a := testApp(t)
+	useModel(t, a, &fakeModel{})
+	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	setEnabled(t, a, "sorter", true)
+	red := func() (shown bool, notices []reporters.Notice) {
+		t.Helper()
+		s := ok(a.graph.snapshot(time.Now(), StatusQuery{}))(t)
+		return problemSaying(s.Reaching(), "no model backend") != nil, reporters.Told(s, a.graph.notifyTool().toldRed())
+	}
+	choose := func(backend string) {
+		t.Helper()
+		ok(asked(a).SetSetting("llm.backend", backend))(t)
+	}
+	read := func() {
+		t.Helper()
+		if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choose("none")
+	read()
+	if shown, notices := red(); !shown || len(notices) != 1 {
+		t.Fatalf("with no backend: %v %+v", shown, notices)
+	}
+	choose("claude-code")
+	if shown, notices := red(); shown || len(notices) != 0 {
+		t.Fatalf("the new one not read yet: %v %+v", shown, notices)
+	}
+	read()
+	if shown, notices := red(); shown || len(notices) != 0 {
+		t.Fatalf("the new one read: %v %+v", shown, notices)
 	}
 }
