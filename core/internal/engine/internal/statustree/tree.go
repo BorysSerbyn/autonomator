@@ -102,6 +102,8 @@ type Combiner interface {
 	Combined(offered []any) []problem.Problem
 }
 
+type Consulter interface{ Consults() []Node }
+
 func (t *Tree) walk(heads []Node, visit func(n Node) (below bool)) {
 	seen := map[Node]bool{}
 	var down func(ns []Node)

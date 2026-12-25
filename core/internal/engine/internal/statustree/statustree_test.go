@@ -334,3 +334,34 @@ func TestANodeThatNeverJudgesIsToldApartFromOneThatPasses(t *testing.T) {
 		t.Fatalf("one that passes: %+v, one that never judges: %+v", passes, never)
 	}
 }
+
+type offers struct{ node }
+
+func (n *offers) Offers() any { return "what " + n.key + " can do" }
+
+type consults struct {
+	node
+	of statustree.Node
+}
+
+func (n *consults) Consults() []statustree.Node { return []statustree.Node{n.of} }
+
+func (n *consults) Combined(offered []any) []problem.Problem {
+	var out []problem.Problem
+	for _, o := range offered {
+		out = append(out, wrong("judged from "+o.(string), problem.Attention))
+	}
+	return out
+}
+
+func TestWhatIsConsultedOffersButPassesNothingUp(t *testing.T) {
+	backend := &offers{node{key: "backend", problems: []problem.Problem{wrong("backend is broken", problem.Error)}}}
+	brief := &consults{node{key: "brief"}, backend}
+	tree := statustree.NewTree(time.Time{})
+	if got := whats(tree.PassedUp(brief)); !slices.Equal(got, []string{"judged from what backend can do"}) {
+		t.Fatalf("passed up: %q", got)
+	}
+	if d := tree.Describe(brief); len(d.Below) != 0 || d.Status.Health != runstatus.HealthAttention {
+		t.Fatalf("described: %+v", d)
+	}
+}

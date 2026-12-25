@@ -33,7 +33,7 @@ func (*backendNode) Name() string { return "backend" }
 type backendReading struct {
 	state             llm.State
 	settings          []string
-	values            []string
+	able              llm.Able
 	chosen            bool
 	err               error
 	statusLineMissing bool
@@ -43,11 +43,7 @@ func readBackend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendN
 	r := backendReading{}
 	b, err := a.Backend()
 	if err == nil {
-		r.state, r.settings = llm.StateOf(b), b.Info().Settings
-		vals, _ := a.settingsRead()
-		for _, key := range r.settings {
-			r.values = append(r.values, vals.String(key))
-		}
+		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
 		r.chosen, err = a.backendChosen()
 	}
 	r.err = err
@@ -58,6 +54,18 @@ func readBackend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendN
 type BackendState struct {
 	llm.State
 	Chosen bool
+}
+
+type backendOffer struct {
+	name string
+	able llm.Able
+}
+
+func (n *backendNode) Offers() any {
+	if r := n.reading.Load(); r != nil && r.able != nil {
+		return backendOffer{r.state.Name, r.able}
+	}
+	return nil
 }
 
 func (b *backendReading) choose() said.Text {

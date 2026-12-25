@@ -74,7 +74,6 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	a.recordInterrupted()
 	d.readLocally(ctx, live.loginShell().checker, live.permissionSystem().checker)
 	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
-	d.checkPrompts(ctx)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
@@ -178,16 +177,6 @@ func (d *daemon) readNow(ctx context.Context) error {
 	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
 }
 
-func (d *daemon) checkPrompts(ctx context.Context) {
-	var hooks []*Hook
-	for _, n := range all[*automation](d.live) {
-		if n.runsAPrompt() {
-			hooks = append(hooks, n.checker)
-		}
-	}
-	_ = d.pl.runNowAndWait(ctx, hooks...)
-}
-
 func (d *daemon) readEverything(ctx context.Context) {
 	if err := errors.Join(d.pl.disp.Awaiting(ctx, d.pl.firstWakes())(ctx), d.readNow(ctx)); ctx.Err() != nil {
 		return
@@ -201,6 +190,11 @@ func (d *daemon) readEverything(ctx context.Context) {
 }
 
 func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
+	for _, n := range all[*automation](d.live) {
+		if n.hasAFolder() {
+			also = append(also, n.checker)
+		}
+	}
 	d.live.checkSignIns(ctx, append(also, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)...)
 	_ = d.live.takeAll(ctx)
 }
