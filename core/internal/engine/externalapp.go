@@ -274,7 +274,7 @@ const appKey = "app:"
 
 func (e *ExternalApp) Key() string { return appKey + e.Name() }
 
-func (e *ExternalApp) describe(a *App, r *DependencyFacts) {
+func (e *ExternalApp) describe(_ *App, r *DependencyFacts) {
 	v := e.view(dependents{})
 	r.App = &v
 }
