@@ -326,6 +326,39 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	}
 }
 
+func TestWhetherAnAppRunsHasOneAnswer(t *testing.T) {
+	a := testApp(t)
+	answer, asked := filepath.Join(t.TempDir(), "answer"), filepath.Join(t.TempDir(), "asked")
+	addApp(t, a, "cal-app", "echo >> '"+asked+"'\nexit \"$(cat '"+answer+"')\"\n", "true\n", true)
+	listed := func() AppFacts { t.Helper(); return ok(a.ListExternalApps())(t).Rows[0] }
+	shown := func(code string) AppFacts {
+		t.Helper()
+		writeFile(t, answer, code)
+		return ok(a.AppView("cal-app"))(t)
+	}
+	if v := listed(); starts(asked) != 0 || !strings.Contains(v.RunningError, "not checked") {
+		t.Fatalf("listing ran its script %d times, and says %+v", starts(asked), v)
+	}
+	if v := shown("0"); !v.Running || v.RunningError != "" || starts(asked) != 1 {
+		t.Fatalf("shown: %+v, asked %d times", v, starts(asked))
+	}
+	if v := listed(); !v.Running || starts(asked) != 1 {
+		t.Fatalf("the list doesn't say what's known: %+v, asked %d times", v, starts(asked))
+	}
+	if v := shown("3"); !v.Running || v.RunningError != "" {
+		t.Fatalf("one check that didn't answer lost the last answer: %+v", v)
+	}
+	kept := runningKept
+	runningKept = 0
+	t.Cleanup(func() { runningKept = kept })
+	if v := shown("3"); v.RunningError == "" {
+		t.Fatalf("it still doesn't answer, and that isn't said: %+v", v)
+	}
+	if v := shown("1"); v.Running || v.RunningError != "" {
+		t.Fatalf("it answers again: %+v", v)
+	}
+}
+
 func TestAProblemIsSaidOnceWhateverPathsLeadToIt(t *testing.T) {
 	a := permApp(t, "")
 	w := addStream(t, a, "mail-watch", "executable: ./watch\nmode: live\nneeds: [mail]\n", "true\n")
@@ -454,7 +487,7 @@ func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
-	if err := a.graph.loop.applyThenRun(context.Background(), &owned[*ExternalApp]{a.graph.externalApp("bridge-app"), found(new(false))}); err != nil {
+	if err := a.graph.loop.applyThenRun(context.Background(), &owned[*ExternalApp]{a.graph.externalApp("bridge-app"), found(runningRead{is: new(false)})}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {

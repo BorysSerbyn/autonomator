@@ -54,7 +54,7 @@ func (c *appsClaimed) apply(g *graph) (effect, error) {
 	for _, e := range apps {
 		holds := slices.Contains(c.Hold, e.name)
 		e.claims.Store(new(append(e.claimsNow(), appClaim{ID: c.ID, By: c.By, Holds: holds})))
-		if r := e.running.Load(); holds && e.closed.Load() == nil {
+		if r := e.runs(); holds && e.closed.Load() == nil {
 			e.closed.Store(&closedApp{WasRunning: r != nil && *r})
 		}
 		did.nodes = append(did.nodes, e)

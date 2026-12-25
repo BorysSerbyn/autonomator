@@ -12,7 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-func TestARunningCheckThatDoesntAnswerKeepsTheLastAnswer(t *testing.T) {
+func TestARunningScriptAnswersYesNoOrNeither(t *testing.T) {
 	dir := t.TempDir()
 	answer := filepath.Join(dir, "answer")
 	script := filepath.Join(dir, "running")
@@ -29,19 +29,12 @@ func TestARunningCheckThatDoesntAnswerKeepsTheLastAnswer(t *testing.T) {
 		if err := os.WriteFile(answer, []byte(code), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		var reloaded RunningChecks
-		got, err := reloaded.Check(context.Background(), d)
+		got, err := d.IsRunning(context.Background())
 		if got != running || (err != nil) != failed {
 			t.Fatalf("answered %s: running %v, error %v", code, got, err)
 		}
 	}
-	check("3", false, true)
 	check("0", true, false)
-	check("3", true, false)
 	check("1", false, false)
-	check("3", false, false)
-	kept := runningKept
-	runningKept = 0
-	t.Cleanup(func() { runningKept = kept })
 	check("3", false, true)
 }

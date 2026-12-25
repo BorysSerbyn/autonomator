@@ -96,7 +96,7 @@ var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
 func (e *ExternalApp) keepInLine(a *App) task {
 	running, wants := e.wanted(a)
-	if is := e.running.Load(); !wants || is != nil && *is == running {
+	if is := e.runs(); !wants || is != nil && *is == running {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error { return e.bring(ctx, running) }}
@@ -108,8 +108,8 @@ func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 		return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
 	}
 	d := def.Definition
-	now, err := e.checks.Check(ctx, d)
-	if err != nil || now == running {
+	now, err := e.ask(ctx, d)
+	if err != nil || *now.is == running {
 		return err
 	}
 	script, did := d.Start, "start"
@@ -155,7 +155,7 @@ func (e *ExternalApp) trustedDefinition() (*appDefinition, *problem.Problem) {
 func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool) bool {
 	deadline := time.Now().Add(appWait)
 	for {
-		if now, err := e.checks.Check(ctx, d); err == nil && now == running {
+		if now, err := e.ask(ctx, d); err == nil && *now.is == running {
 			return true
 		}
 		if time.Now().After(deadline) {
@@ -194,11 +194,15 @@ func (e *ExternalApp) view(users dependents) AppFacts {
 		v.FileFacts, v.Changes = fileFacts(d.File), e.reviewOf(d).Changes
 		v.RunningScript, v.Start, v.Stop = script(d.Running), script(d.Start), script(d.Stop)
 	}
-	if def, p := e.trustedDefinition(); p == nil {
-		var err error
+	if _, p := e.trustedDefinition(); p == nil {
 		v.Trusted = true
-		if v.Running, err = e.checks.Recent(def.Definition); err != nil {
-			v.RunningError = err.Error()
+		switch r := e.running.Load(); {
+		case r != nil && r.why != "":
+			v.RunningError = r.why
+		case r == nil || r.is == nil:
+			v.RunningError = said.T("not checked (`", said.Cmd("apps", "show", e.name), "` checks it)").String()
+		default:
+			v.Running = *r.is
 		}
 	}
 	return v
@@ -207,25 +211,53 @@ func (e *ExternalApp) view(users dependents) AppFacts {
 type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
 	closed  atomic.Pointer[closedApp]
-	running atomic.Pointer[bool]
+	running atomic.Pointer[runningRead]
 	claims  atomic.Pointer[[]appClaim]
 	keeper  *Hook
-	checks  apps.RunningChecks
 }
 
 const appsEvery = 30 * time.Second
 
 var appRetry = 5 * time.Minute
 
-func found(running *bool) ownChange[*ExternalApp] {
+type runningRead struct {
+	is  *bool
+	why string
+	at  time.Time
+}
+
+var runningKept = 2 * time.Minute
+
+func (e *ExternalApp) runs() *bool {
+	if r := e.running.Load(); r != nil {
+		return r.is
+	}
+	return nil
+}
+
+func (e *ExternalApp) ask(ctx context.Context, d apps.Definition) (runningRead, error) {
+	is, err := d.IsRunning(ctx)
+	if err == nil {
+		return runningRead{is: &is, at: time.Now()}, nil
+	}
+	last := runningRead{}
+	if r := e.running.Load(); r != nil {
+		last = *r
+	}
+	if last.why = err.Error(); last.is != nil && time.Since(last.at) < runningKept {
+		last.why, err = "", nil
+	}
+	return last, err
+}
+
+func found(now runningRead) ownChange[*ExternalApp] {
 	return func(e *ExternalApp) (bool, error) {
-		reopened := running != nil && *running && e.closed.Load() != nil && len(e.holders()) == 0
+		reopened := now.is != nil && *now.is && now.why == "" && e.closed.Load() != nil && len(e.holders()) == 0
 		if reopened {
 			e.closed.Store(nil)
 		}
-		was := e.running.Swap(running)
-		same := was == running || was != nil && running != nil && *was == *running
-		return reopened || !same, nil
+		was := e.running.Swap(&now)
+		return reopened || was == nil || !same(was.is, now.is) || was.why != now.why, nil
 	}
 }
 
@@ -240,15 +272,12 @@ func (*ExternalApp) dropLogs() error { return nil }
 func (e *ExternalApp) Implies() []statustree.Node { return holdsItself(e, e.claimed(), nil) }
 
 func (e *ExternalApp) read(ctx context.Context, a *App, d dispatch.Due) (ownChange[*ExternalApp], error) {
-	var running *bool
-	if def, p := e.trustedDefinition(); p == nil && (byHand(d) || e.watched(a)) {
-		r, err := e.checks.Check(ctx, def.Definition)
-		if err != nil {
-			return nil, err
-		}
-		running = &r
+	def, p := e.trustedDefinition()
+	if p != nil || !byHand(d) && !e.watched(a) {
+		return found(runningRead{}), nil
 	}
-	return found(running), nil
+	now, err := e.ask(ctx, def.Definition)
+	return found(now), err
 }
 
 func (*ExternalApp) Below() []statustree.Node { return nil }
@@ -309,7 +338,7 @@ type appOffer struct {
 }
 
 func (e *ExternalApp) Offers() any {
-	r := e.running.Load()
+	r := e.runs()
 	return appOffer{name: e.name, closed: r != nil && !*r, heldBy: e.holders()}
 }
 

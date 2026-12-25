@@ -278,7 +278,7 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 			h = append(h, *row.App)
 		}
 	}
-	if len(h) != 2 || h[0].Name != "photos" || !h[0].Running || len(h[1].Problems) != 1 || h[1].Problems[0].Text != "the app albums isn't installed" || !strings.Contains(h[1].Problems[0].Fix, "autono apps add albums") {
+	if len(h) != 2 || h[0].Name != "photos" || !h[0].Trusted || len(h[1].Problems) != 1 || h[1].Problems[0].Text != "the app albums isn't installed" || !strings.Contains(h[1].Problems[0].Fix, "autono apps add albums") {
 		t.Fatalf("the first review doesn't show what it holds: %+v", h)
 	}
 }
@@ -385,7 +385,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if err := s.log().Failed("the calendar went away", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	app.running.Store(new(false))
+	app.running.Store(&runningRead{is: new(false)})
 	judged := func() []string {
 		var out []string
 		for _, p := range statustree.NewTree(time.Now()).Combined(s) {
@@ -417,6 +417,6 @@ func appRunning(a *App, name string) bool {
 	if p != nil {
 		return false
 	}
-	running, err := e.checks.Recent(def.Definition)
+	running, err := def.IsRunning(context.Background())
 	return err == nil && running
 }

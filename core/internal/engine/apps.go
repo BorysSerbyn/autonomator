@@ -13,12 +13,14 @@ func (a *App) AppView(name string) (AppFacts, error) {
 	return answered[AppFacts](a, &appAsked{name})
 }
 
-func (q *appAsked) answer(_ context.Context, g *graph) (any, error) {
+func (q *appAsked) answer(ctx context.Context, g *graph) (any, error) {
 	o, x, err := g.installationIn(Apps, q.Name)
 	if err != nil {
 		return AppFacts{}, err
 	}
-	v := o.(*ExternalApp).view(g.dependents())
+	e := o.(*ExternalApp)
+	_ = g.run(ctx, e.checker)
+	v := e.view(g.dependents())
 	v.Source = x.Source()
 	return v, nil
 }
