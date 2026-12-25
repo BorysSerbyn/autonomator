@@ -5,7 +5,7 @@ die() { echo "publish: $*" >&2; exit 1; }
 
 tag=$(git describe --tags --exact-match --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null) ||
   die "HEAD has no release tag: tag it with make release PART=major|minor|patch first"
-[[ -z $(git status --porcelain) ]] || die "the working tree isn't clean"
+[[ -n ${MACOS_ZIP:-} || -z $(git status --porcelain) ]] || die "the working tree isn't clean"
 version=${tag#v}
 url=$(git remote get-url origin)
 repo=$(sed -E 's#^(https://[^/]+/|[^:]+:)##; s#\.git$##' <<<"$url")
@@ -30,23 +30,34 @@ draft=$(gh release view "$tag" -R "$repo" --json isDraft --jq .isDraft 2>/dev/nu
 [[ $draft != false ]] || die "$repo already has a $tag release"
 drop_draft() { [[ $draft != true ]] || gh release delete "$tag" -R "$repo" --yes; }
 
-identity=${SIGN_IDENTITY:-}
-if [[ -n ${SIGN_P12:-} ]]; then
-  tmp=$(mktemp -d)
-  keychain="$tmp/release.keychain-db" pw=$(uuidgen)
-  original=$(security list-keychains -d user | tr -d '"' | xargs)
-  # shellcheck disable=SC2086
-  trap 'security list-keychains -d user -s $original; security delete-keychain "$keychain" 2>/dev/null; rm -rf "$tmp"' EXIT
-  security create-keychain -p "$pw" "$keychain"
-  security set-keychain-settings -lut 3600 "$keychain"
-  security unlock-keychain -p "$pw" "$keychain"
-  security import "$SIGN_P12" -k "$keychain" -P "${SIGN_P12_PASSWORD:-}" -T /usr/bin/codesign >/dev/null
-  security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$keychain" >/dev/null
-  # shellcheck disable=SC2086
-  security list-keychains -d user -s "$keychain" $original
-  identity=$(security find-identity -p codesigning "$keychain" | sed -n 's/^ *1) \([0-9A-F]\{40\}\) .*/\1/p')
-  [[ -n $identity ]] || die "no code-signing identity in $SIGN_P12"
+check_zip() {
+  local zip=$1 previous prev=
+  previous=$(gh release view -R "$repo" --json tagName --jq .tagName 2>/dev/null || true)
+  if [[ -n $previous ]]; then
+    prev="$PWD/build/release/$previous-previous"
+    rm -rf "$prev" && mkdir -p "$prev"
+    gh release download "$previous" -R "$repo" --pattern '*-macos.zip' --dir "$prev" ||
+      die "can't download $previous's macOS app to compare its signer"
+  fi
+  "$scripts/check-macos-zip.sh" "$zip" "$version" "$(git rev-parse HEAD)" ${prev:+"$prev"/*-macos.zip}
+  [[ -z $prev ]] || rm -rf "$prev"
+}
+
+if [[ -n ${MACOS_ZIP:-} ]]; then
+  check_zip "$MACOS_ZIP"
+  if [[ -n ${DRY_RUN:-} ]]; then
+    echo "publish: dry run: $MACOS_ZIP can be released as $tag; nothing pushed or uploaded"
+    exit 0
+  fi
+  drop_draft
+  gh release create "$tag" "$MACOS_ZIP" -R "$repo" --draft --title "$tag" --notes "The macOS app, for the Release workflow to publish"
+  git push origin "$tag"
+  echo "publish: $tag's macOS app is on its draft release; the Release workflow builds the rest and publishes it (if the tag was already pushed, rerun that workflow)"
+  exit 0
 fi
+
+identity=${SIGN_IDENTITY:-}
+[[ -z ${SIGN_P12:-} ]] || exec "$scripts/with-signing-cert.sh" "$scripts/publish.sh"
 [[ -n $identity ]] || die "set SIGN_IDENTITY (an identity in your keychains) or SIGN_P12 (a .p12 file)"
 
 out="$PWD/build/release/$tag"
@@ -56,40 +67,18 @@ mkdir -p "$(dirname "$TIMINGS")" && : > "$TIMINGS"
 timed() { "$scripts/timed.sh" "$@"; }
 timed "package: macos" "make package SOURCE_DIR= SIGN_IDENTITY='$identity' DIST='$out'"
 installer_ps1="$(dirname "$installer")/install.ps1"
-if [[ -z ${MACOS_ONLY:-} ]]; then
-  for arch in amd64 arm64; do
-    timed "package: linux $arch" "make package-linux LINUX_ARCH=$arch SOURCE_DIR= DIST='$out'"
-    [[ ! -d relay ]] || timed "package: relay linux $arch" "make package-relay LINUX_ARCH=$arch DIST='$out'"
-  done
-  if [[ -f $installer_ps1 ]]; then
-    timed "package: windows amd64" "make package-windows SOURCE_DIR= INSTALL_PS1='$installer_ps1' DIST='$out'"
-  fi
+for arch in amd64 arm64; do
+  timed "package: linux $arch" "make package-linux LINUX_ARCH=$arch SOURCE_DIR= DIST='$out'"
+  [[ ! -d relay ]] || timed "package: relay linux $arch" "make package-relay LINUX_ARCH=$arch DIST='$out'"
+done
+if [[ -f $installer_ps1 ]]; then
+  timed "package: windows amd64" "make package-windows SOURCE_DIR= INSTALL_PS1='$installer_ps1' DIST='$out'"
 fi
 
 zip=$(find "$out" -name "*-$version-macos.zip")
 [[ -n $zip ]] || die "no $version macOS artifact in $out (is the build's version $version?)"
-previous=$(gh release view -R "$repo" --json tagName --jq .tagName 2>/dev/null || true)
-if [[ -n $previous ]]; then
-  prev="$out/../$previous-previous"
-  rm -rf "$prev" && mkdir -p "$prev"
-  gh release download "$previous" -R "$repo" --pattern '*-macos.zip' --dir "$prev" ||
-    die "can't download $previous's macOS app to compare its signer"
-  "$scripts/check-macos-zip.sh" "$zip" "$version" "$(git rev-parse HEAD)" "$prev"/*-macos.zip
-  rm -rf "$prev"
-fi
+check_zip "$zip"
 timed "test: install (macos artifact)" "INSTALL_SH='$installer' '$scripts/test-install.sh' '$zip'"
-if [[ -n ${MACOS_ONLY:-} ]]; then
-  "$scripts/timed.sh" --summary "$TIMINGS"
-  if [[ -n ${DRY_RUN:-} ]]; then
-    echo "publish: dry run: $zip built and tested; nothing pushed or uploaded"
-    exit 0
-  fi
-  drop_draft
-  gh release create "$tag" "$zip" -R "$repo" --draft --title "$tag" --notes "The macOS app, for the Release workflow to publish"
-  git push origin "$tag"
-  echo "publish: $tag's macOS app is on its draft release; the Release workflow builds the rest and publishes it (if the tag was already pushed, rerun that workflow)"
-  exit 0
-fi
 cp "$installer" "$out/install.sh"
 if [[ -f $installer_ps1 ]]; then cp "$installer_ps1" "$out/install.ps1"; fi
 (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)
