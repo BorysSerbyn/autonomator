@@ -53,7 +53,6 @@ func TestTrust(t *testing.T) {
 }
 
 func TestDoctor(t *testing.T) {
-	enginetest.UsePlanUsage(t)
 	a := enginetest.Fixture(t, map[string]string{"ok": "queue"}, nil)
 	cfg := a.Layout.Config()
 	withNotesServer(t, cfg)
