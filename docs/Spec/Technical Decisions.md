@@ -90,7 +90,7 @@ The trigger is a stream and an event; the action is a prompt or a program, neith
 - **Programs as an add-on to prompts**: whether a model does the work is a detail of a routine, not a lesser category
 
 ## Decision: a stream is what produces events
-A stream produces events and does nothing else: it isn't the file that describes it. One I install is a program with a description file, polled or live; the ones built into the app are its own code: the clock, the app's own events, and pings from my jobs. A hook hears either sort the same way, so a new source of events is always a stream.
+A stream produces events and does nothing else: it isn't the file that describes it. One I install is a program with a description file, polled or live; the ones built into the app are its own code: the clock, the app's own events, and pings from my jobs. The clock is dumb: it ticks, and that's all. Whatever hears a tick works out for itself what came due. A hook hears either sort the same way, so a new source of events is always a stream.
 
 A hook can say when it expects its events, so that silence becomes an event too.
 
