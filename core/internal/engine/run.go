@@ -127,6 +127,9 @@ func (r *automationRun) run(ctx context.Context) error {
 			return r.refused(err)
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
+		if r.def.Config.UsesModel {
+			_ = r.g.backend().readIfNew(ctx)
+		}
 		if err := r.g.unread(actionDependencies(r.def.Definition)); err != nil {
 			return r.refused(err)
 		}

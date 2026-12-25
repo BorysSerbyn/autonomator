@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -302,7 +303,15 @@ func useModel(t *testing.T, a *App, m llm.Runner) {
 	t.Cleanup(registry.ReplaceForTests(claudecode.Name, func(e llm.Env) llm.Backend {
 		return &modelBackend{Backend: claudecode.New(e), m: m}
 	}))
-	if err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "claude-code"); err != nil {
+	choosesByHand(t, a, "claude-code")
+	if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func choosesByHand(t *testing.T, a *App, backend string) {
+	t.Helper()
+	if err := errors.Join((settings.Store{Path: a.Layout.Config()}).Set("llm.backend", backend), a.graph.settle(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 }

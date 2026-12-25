@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -20,6 +21,7 @@ import (
 type backendNode struct {
 	leafOfTheApp
 	elements
+	met
 	reading atomic.Pointer[backendReading]
 	usage   atomic.Pointer[stamped[usage.Report]]
 	spent   atomic.Pointer[archive.Archive[spend]]
@@ -29,7 +31,16 @@ type backendNode struct {
 
 func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
 
-func (*backendNode) Name() string { return "backend" }
+func (*backendNode) Name() string                    { return "backend" }
+func (*backendNode) called() string                  { return "LLM" }
+func (*backendNode) describe(*App, *DependencyFacts) {}
+
+func (n *backendNode) outcome() runstatus.Outcome {
+	if r := n.reading.Load(); r != nil && r.state.SignIn != "" {
+		return runstatus.OutcomeNeedsReauth
+	}
+	return runstatus.OutcomeFailed
+}
 
 type backendReading struct {
 	state             llm.State
@@ -68,6 +79,13 @@ func (n *backendNode) unread() bool {
 
 func (n *backendNode) Ready() bool { return !n.unread() }
 
+func (n *backendNode) readIfNew(ctx context.Context) error {
+	if !n.unread() {
+		return nil
+	}
+	return n.g.run(ctx, n.checker)
+}
+
 type BackendState struct {
 	llm.State
 	Chosen bool
@@ -99,13 +117,13 @@ func (n *backendNode) Verdict() statustree.Verdict {
 	switch {
 	case b == nil:
 	case b.err != nil:
-		out = append(out, setupProblem(said.TextOf(b.err), said.Text{}, problem.Error))
+		out = append(out, blockingSetup(said.TextOf(b.err), said.Text{}))
 	case !b.state.Problem.IsZero():
 		fix := b.choose()
 		if b.state.SignIn != "" {
 			fix = said.T("sign in: `", said.Cmd("auth", "login", b.state.SignIn), "`; or ", fix)
 		}
-		out = append(out, setupProblem(b.state.Status(), fix, problem.Error))
+		out = append(out, blockingSetup(b.state.Status(), fix))
 	case !b.chosen:
 		out = append(out, setupProblem(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), b.choose(), problem.Attention))
 	}
@@ -120,6 +138,12 @@ func (n *backendNode) Verdict() statustree.Verdict {
 		out = append(out, problem.Problem{What: said.T("scheduled runs don't start: " + u.Reason), Fix: said.T(u.Fix), Severity: problem.Attention})
 	}
 	return statustree.Verdict{Problems: append(out, n.unspent.problems("what runs cost can't be saved, so the budget forgets it when the daemon stops")...)}
+}
+
+func blockingSetup(what, fix said.Text) problem.Problem {
+	p := setupProblem(what, fix, problem.Error)
+	p.Blocks = true
+	return p
 }
 
 func (n *backendNode) overBudget() string {

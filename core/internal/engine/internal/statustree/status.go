@@ -176,11 +176,7 @@ func (t *Tree) problemsOf(nodes, showingAll []Node) []problem.Problem {
 func (t *Tree) StatusOf(n Node) runstatus.NodeStatus { return t.work(n).NodeStatus }
 
 func (t *Tree) offerers(n Node) []Node {
-	asked := t.below(n)
-	if c, consults := n.(Consulter); consults {
-		asked = slices.Concat(asked, c.Consults())
-	}
-	return slices.DeleteFunc(slices.Clone(asked), func(b Node) bool { _, offers := b.(Offerer); return !offers })
+	return slices.DeleteFunc(slices.Clone(t.below(n)), func(b Node) bool { _, offers := b.(Offerer); return !offers })
 }
 
 func (t *Tree) Offered(n Node) []any {

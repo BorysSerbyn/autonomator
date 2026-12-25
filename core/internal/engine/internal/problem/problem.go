@@ -1,6 +1,8 @@
 package problem
 
 import (
+	"strings"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -68,8 +70,11 @@ func Blocking(ps []Problem) *Problem {
 }
 
 func (p Problem) Err() error {
-	if p.Fix.IsZero() {
+	switch {
+	case p.Fix.IsZero():
 		return &said.Error{Text: p.What}
+	case strings.Contains(p.Fix.String(), "`"):
+		return said.Errorf("%s: %s", p.What, p.Fix)
 	}
 	return said.Errorf("%s: `%s`", p.What, p.Fix)
 }
