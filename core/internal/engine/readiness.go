@@ -56,25 +56,27 @@ func (rd readiness) runs() bool {
 	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.unready == nil
 }
 
-type standing int
-
-const (
-	leftOut standing = iota
-	stalled
-	inactive
-	active
-)
-
-func (rd readiness) standing() standing {
-	switch n := rd.node; {
-	case n.gone() || rd.broken():
-		return leftOut
-	case n.enabled() && rd.runs():
-		return active
-	case n.enabled() && rd.Config.Schedule != "" && (len(rd.blocked) > 0 || rd.unready != nil):
-		return stalled
+func (rd readiness) standing() occurrence.Standing {
+	switch {
+	case !rd.node.enabled() || rd.broken():
+		return occurrence.Off
+	case rd.runs():
+		return occurrence.Ready
+	case rd.Config.Schedule != "" && (len(rd.blocked) > 0 || rd.unready != nil):
+		return occurrence.Held
 	}
-	return inactive
+	return occurrence.Off
+}
+
+func (rd readiness) mayComeDue() bool {
+	return !rd.node.gone() && !rd.broken() && rd.standing() != occurrence.Held
+}
+
+func (n *automation) standing() occurrence.Standing {
+	if !n.enabled() {
+		return occurrence.Off
+	}
+	return n.assess().standing()
 }
 
 func (g *graph) assess(name string) (readiness, error) {
@@ -548,7 +550,7 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	if d := rd.def; d != nil && d.On != nil {
 		e.Stream = d.On.Stream
 	}
-	if n.enabled() && rd.standing() >= inactive {
+	if n.enabled() && rd.mayComeDue() {
 		e.NextRunAt = rd.Config.Next(n.name, now)
 	}
 	if e.LastRun != nil {

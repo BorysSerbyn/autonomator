@@ -41,11 +41,11 @@ func TestWhatTheDaemonSees(t *testing.T) {
 		_, _ = asked(a).SetEnabled(Hooks, n.name, true)
 	}
 	writeUntrusted(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
-	standings, problems := map[string]standing{}, statusProblems(t, a)
+	standings, problems := map[string]occurrence.Standing{}, statusProblems(t, a)
 	for _, rd := range loaded(a).assessed() {
 		standings[rd.node.name] = rd.standing()
 	}
-	if standings["fresh"] != inactive || standings["good"] != active {
+	if standings["fresh"] != occurrence.Off || standings["good"] != occurrence.Ready {
 		t.Fatalf("they stand %v", standings)
 	}
 	if problems["typo"] == "" || problems["badcron"] == "" || !strings.Contains(problems["nofolder"], "folder") ||

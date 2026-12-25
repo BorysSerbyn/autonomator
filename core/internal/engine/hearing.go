@@ -12,12 +12,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (n *automation) heard(stream string, ev occurrence.Observed, now time.Time, busy bool) []dispatch.Due {
+func (n *automation) heard(stream string, ev occurrence.Observed, now time.Time, busy func(name string) bool) []dispatch.Due {
 	if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
-		return n.comesDue(t, busy)
+		return n.comesDue(t, busy(n.name))
 	}
 	def := n.runnable()
-	if def == nil || !n.hears(stream, ev.Type) || !ev.Reaches(n.name) || n.assess().standing() != active {
+	if def == nil || !n.hears(stream, ev.Type) || !ev.Reaches(n.name) || n.standing() != occurrence.Ready {
 		return nil
 	}
 	if def.Config.Expect.Set() {
@@ -45,7 +45,7 @@ func (n *automation) leftToDo(now time.Time) []dispatch.Due {
 }
 
 func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
-	l := occurrence.Listener{Name: n.name, Busy: busy, Standing: sync.OnceValue(n.standsWithTheClock), Resumes: sync.OnceValue(n.resumes)}
+	l := occurrence.Listener{Name: n.name, Busy: busy, Standing: sync.OnceValue(n.standing), Resumes: sync.OnceValue(n.resumes)}
 	def := n.runnable()
 	if def != nil {
 		l.Trigger, l.Stream = def.Config.Trigger, n.hook.Trigger().Stream
@@ -71,19 +71,6 @@ func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
 		}
 	}
 	return dues
-}
-
-func (n *automation) standsWithTheClock() occurrence.Standing {
-	if !n.enabled() {
-		return occurrence.Off
-	}
-	switch n.assess().standing() {
-	case active:
-		return occurrence.Ready
-	case stalled:
-		return occurrence.Held
-	}
-	return occurrence.Off
 }
 
 func (n *automation) resumes() time.Time {

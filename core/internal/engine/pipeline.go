@@ -109,7 +109,7 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 	for _, ev := range evs {
 		var dues []dispatch.Due
 		for _, n := range all[*automation](p.a.graph) {
-			dues = append(dues, n.heard(stream, ev, now, p.disp.Busy(n.name))...)
+			dues = append(dues, n.heard(stream, ev, now, p.disp.Busy)...)
 		}
 		p.disp.SubmitAll(ctx, dues)
 		if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
@@ -174,7 +174,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 	if err != nil {
 		return notRun(g.app, d, err)
 	}
-	if d.Run == nil && !d.Occurrence.CatchesUp() && n.assess().standing() < inactive {
+	if d.Run == nil && !d.Occurrence.CatchesUp() && !n.assess().mayComeDue() {
 		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
 		_ = notRun(g.app, d, fmt.Errorf("%s was no longer due to run once its turn came", name))
 		return nil

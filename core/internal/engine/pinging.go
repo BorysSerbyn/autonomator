@@ -7,13 +7,14 @@ import (
 	"strconv"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (g *graph) pingListeners() []*automation {
 	var out []*automation
 	for _, n := range installed[*automation](g) {
-		if n.pingID() != "" && n.assess().standing() == active {
+		if n.pingID() != "" && n.standing() == occurrence.Ready {
 			out = append(out, n)
 		}
 	}

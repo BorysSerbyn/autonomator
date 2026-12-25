@@ -252,7 +252,7 @@ func shutdown(pl *pipeline) {
 func (g *graph) streamsHeard() map[string]bool {
 	heard := map[string]bool{}
 	for _, rd := range g.assessed() {
-		if t := rd.node.hook.Trigger(); t.Stream != "" && t.Stream != theClock && rd.standing() == active {
+		if t := rd.node.hook.Trigger(); t.Stream != "" && t.Stream != theClock && rd.standing() == occurrence.Ready {
 			heard[t.Stream] = true
 		}
 	}
