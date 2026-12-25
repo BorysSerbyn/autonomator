@@ -15,7 +15,7 @@ An Obsidian-like graph of the app's tree, the one the daemon already models, ope
   - The status's `graph`: the drawing's size, the icon size and a legend of the groups present (see the legend, below).
 - **Groups can be hidden.** `--hide <group>` and `--show <group>` pick the groups drawn, changes to the edge's default, which hides Internal (what the app has without what I installed, most of the first ring). A hidden node isn't laid out; what it leads to hangs from what leads to it. Hiding changes no node's health or problems, the head's included. The legend lists every group present, hidden ones included, each with its word for the flags and whether it's shown.
 - **One table in the edge** gives each kind its title and icon, as `shownWords` does for routines and hooks (an automation is drawn as its section: a routine or a hook).
-- **The layout is layered**, computed once in the edge by `github.com/nulab/autog` (MIT, pure Go, no dependencies beyond its tests'). Its layers are drawn as rings: the head at the centre, each layer a ring around it. Positions are points at zoom 1, from 0,0, which each frontend scales for zoom and pan.
+- **The layout is layered**, computed once in the edge by `github.com/nulab/autog` (MIT, pure Go, no dependencies beyond its tests'). Its layers are drawn as rings: the head at the centre, each layer a ring around it. Positions are points at zoom 1, from 0,0, which each frontend scales for zoom and pan. A status that's followed is laid out again only when the drawing's shape changes: a new colour or a run starting keeps the last layout.
 - `make contracts` regenerates the contract, and from it the Go types and the Swift clients.
 
 ## The frontends: draw only, no graph library (decided)
