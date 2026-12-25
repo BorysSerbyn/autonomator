@@ -33,6 +33,7 @@ type Secret struct {
 type Set struct {
 	List    []SignIn
 	Plugins *plugins.Set
+	Changed func()
 }
 
 func (s *Set) Find(name string) (SignIn, bool) {
@@ -80,7 +81,14 @@ func (x SignIn) Listed(st State) bool {
 	return !x.Optional || st.Problem != "" || slices.Contains(slices.Collect(maps.Values(st.Stored)), true)
 }
 
+func (s *Set) changed() {
+	if s.Changed != nil {
+		s.Changed()
+	}
+}
+
 func (s *Set) Forget(x SignIn, all bool) error {
+	defer s.changed()
 	if x.OAuth {
 		if err := s.Plugins.Client.Tokens.Forget(x.Name); err != nil {
 			return err
@@ -130,6 +138,7 @@ func (s *Set) Login(ctx context.Context, name string, ui UI) error {
 	if len(x.Secrets) == 0 && !x.OAuth {
 		return fmt.Errorf("%s needs no sign-in", x.Name)
 	}
+	defer s.changed()
 	if x.Pairing != "" {
 		ui.Say("Connecting to %s so it can ask you to approve "+product.Command+"…\n%s", x.Name, x.Pairing)
 		if err := s.Plugins.Pair(ctx, x.Name); err != nil {

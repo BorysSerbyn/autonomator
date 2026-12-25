@@ -24,7 +24,6 @@ import (
 
 const (
 	askStatus     = "status"
-	askChanged    = "changed"
 	askDaemon     = "ask"
 	askWatch      = "watch"
 	askJudgements = "judged"

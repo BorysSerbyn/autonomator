@@ -206,14 +206,62 @@ func TestWhatAPromptRunsWithShows(t *testing.T) {
 	const noKey = "no API key is stored"
 	set("llm.api.url", "https://api.anthropic.com")
 	within(t, "the backend's missing key shows", set("llm.backend", "api"), func() bool { return says(noKey) })
-	if err := a.Plugins.Secrets.Set(api.AnthropicKey, "k"); err != nil {
-		t.Fatal(err)
-	}
-	if err := asker.Changed(); err != nil {
-		t.Fatal(err)
-	}
+	signIn(t, asker, api.APIBackend)
 	within(t, "the sign-in shows", time.Now(), func() bool { return !says(noKey) })
 	const notServed = "isn't one"
 	within(t, "a model the backend doesn't serve shows", time.Now(), func() bool { return says(notServed) })
 	within(t, "the model it runs instead shows", set("llm.api.model", "claude-some"), func() bool { return !says(notServed) })
+}
+
+type pastes struct{}
+
+func (pastes) Secret(context.Context, string, string) (string, error) { return "k", nil }
+func (pastes) SignIn(context.Context, string, string) (string, error) { return "", nil }
+func (pastes) Say(string, ...any)                                     {}
+
+func signIn(t *testing.T, a *App, name string) {
+	t.Helper()
+	set, err := a.SignIns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := set.Login(context.Background(), name, pastes{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestANewSecretIsAskedForAndTakenAtOnce(t *testing.T) {
+	a := testApp(t)
+	const program = "executable: ./act\nwrites: false\n"
+	addOnEvents(t, a, "backup", "program.yaml", program, "true\n")
+	startDaemon(t, a, "backup")
+	asker, err := Load(a.Layout.Config(), a.Plugins.Secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signedOut := func() bool {
+		h := statusHook(a, "backup")
+		return h != nil && slices.ContainsFunc(h.Problems, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") })
+	}
+	needs := func(secrets string) {
+		t.Helper()
+		src := t.TempDir()
+		writeExe(t, src, "act", "true\n")
+		writeFile(t, filepath.Join(src, "program.yaml"), program+"secrets: ["+secrets+"]\n")
+		if _, err := asker.Add(context.Background(), Hooks, "backup", filepath.Join(src, "program.yaml"), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	needs("{name: token}")
+	if !signedOut() {
+		t.Error("the secret it came to need isn't asked for once the command is done")
+	}
+	signIn(t, asker, "backup")
+	if signedOut() {
+		t.Error("the sign-in doesn't show once the command is done")
+	}
+	needs("{name: token}, {name: other}")
+	if !signedOut() {
+		t.Error("the second secret isn't asked for once the command is done")
+	}
 }

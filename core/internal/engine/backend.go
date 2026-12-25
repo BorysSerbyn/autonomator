@@ -1,16 +1,10 @@
 package engine
 
 import (
-	"context"
-	"errors"
-	"fmt"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
-	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -53,25 +47,6 @@ var saveLoginPath = sysenv.SaveLoginShellPath
 
 func AdoptLoginPath(configPath string, resolve bool) error {
 	return sysenv.UseSavedLoginShellPath(LayoutOf(configPath).LoginPath(), resolve)
-}
-
-func (a *App) ConnectMCP(ctx context.Context) (want llm.MCPRegistration, connected []registry.Connected, err error) {
-	if want, err = a.mcpRegistration(); err != nil {
-		return want, nil, err
-	}
-	connected, err = registry.ConnectMCP(ctx, a.LLMEnv(), want)
-	return want, connected, err
-}
-
-func (a *App) mcpRegistration() (llm.MCPRegistration, error) {
-	e, err := mcp.ReadEndpoint(a.Layout.MCPEndpoint())
-	if errors.Is(err, mcp.ErrNeverServed) {
-		return llm.MCPRegistration{}, fmt.Errorf("%w, so there's nothing to connect to yet: start it with `%s login-items start`", err, product.Command)
-	}
-	if err != nil {
-		return llm.MCPRegistration{}, err
-	}
-	return llm.AppMCPServer(e.URL, a.Layout.Config())
 }
 
 func (a *App) statusLineMissing() (bool, error) {

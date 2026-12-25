@@ -209,7 +209,6 @@ type ExternalApp struct {
 	closed  atomic.Pointer[closedApp]
 	running atomic.Pointer[bool]
 	claims  atomic.Pointer[[]appClaim]
-	checker *Hook
 	keeper  *Hook
 	checks  apps.RunningChecks
 }

@@ -10,7 +10,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
 const ConnectMCPSetting = "mcp.connect"
@@ -100,7 +103,7 @@ func (n *mcpEndpoint) connect(a *App) task {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error {
-		_, _, err := a.ConnectMCP(ctx)
+		_, _, err := a.connectMCP(ctx)
 		return err
 	}}
 }
@@ -129,4 +132,34 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 		return nothing, "", err
 	}
 	return func(ctx context.Context) (string, error) { return c.Check(ctx, want) }, fmt.Sprintf("%s %+v", b.Name(), want), nil
+}
+
+func (a *App) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []registry.Connected, error) {
+	defer a.tellChanged(&mcpRegistered{})
+	return a.connectMCP(ctx)
+}
+
+type mcpRegistered struct{}
+
+func (*mcpRegistered) answer(ctx context.Context, g *graph) (any, error) {
+	return nil, g.run(ctx, g.mcpEndpoint().checker)
+}
+
+func (a *App) connectMCP(ctx context.Context) (want llm.MCPRegistration, connected []registry.Connected, err error) {
+	if want, err = a.mcpRegistration(); err != nil {
+		return want, nil, err
+	}
+	connected, err = registry.ConnectMCP(ctx, a.LLMEnv(), want)
+	return want, connected, err
+}
+
+func (a *App) mcpRegistration() (llm.MCPRegistration, error) {
+	e, err := mcp.ReadEndpoint(a.Layout.MCPEndpoint())
+	if errors.Is(err, mcp.ErrNeverServed) {
+		return llm.MCPRegistration{}, fmt.Errorf("%w, so there's nothing to connect to yet: start it with `%s login-items start`", err, product.Command)
+	}
+	if err != nil {
+		return llm.MCPRegistration{}, err
+	}
+	return llm.AppMCPServer(e.URL, a.Layout.Config())
 }

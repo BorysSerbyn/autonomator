@@ -83,9 +83,8 @@ func newReportCmd() *cobra.Command {
 			"opens it in the browser: you read it and submit it from your GitHub account. With --include-logs, its " +
 			"logs (as `" + edge.Tree + " logs` exports them) are saved too and shown in the file manager: drag the zip onto " +
 			"the issue (GitHub's page can't be handed a file). Issues on a public repository are public.",
-		Example:     "  " + product.Command + " " + edge.Tree + " report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
-		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
-		Args:        cobra.ExactArgs(1),
+		Example: "  " + product.Command + " " + edge.Tree + " report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
+		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			res, err := a.BugReport(args[0], o, title, description, includeLogs, time.Now())
 			if err != nil {

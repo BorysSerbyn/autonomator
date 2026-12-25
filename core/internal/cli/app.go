@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,28 +14,6 @@ import (
 )
 
 var secretStore = engine.SecretStore
-
-func withUsedApp(ctx context.Context) context.Context {
-	return context.WithValue(ctx, usedKey{}, &usedApp{})
-}
-
-type usedKey struct{}
-
-type usedApp struct{ a *engine.App }
-
-func used(cmd *cobra.Command) *usedApp {
-	u, _ := cmd.Context().Value(usedKey{}).(*usedApp)
-	if u == nil {
-		return &usedApp{}
-	}
-	return u
-}
-
-func (u *usedApp) take() *engine.App {
-	a := u.a
-	u.a = nil
-	return a
-}
 
 func secretsOf(cmd *cobra.Command, path string) secrets.Store {
 	if cmd.Annotations[annLasting] != "" {
@@ -66,7 +43,6 @@ func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) f
 		if err != nil {
 			return err
 		}
-		used(cmd).a = a
 		warnLeft(cmd, a)
 		return run(cmd, a, args)
 	}

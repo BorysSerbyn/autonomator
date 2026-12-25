@@ -188,7 +188,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	command := func() int64 {
 		t.Helper()
 		before := asked.Load()
-		if err := d.changed(context.Background()); err != nil {
+		if _, err := (&secretsChanged{}).answer(context.Background(), a.graph); err != nil {
 			t.Fatal(err)
 		}
 		p.disp.Wait()

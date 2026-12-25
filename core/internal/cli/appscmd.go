@@ -183,7 +183,6 @@ func newAppsTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
-	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), views.AppView{})
 	return cmd
 }

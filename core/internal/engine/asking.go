@@ -25,16 +25,6 @@ func (v StatusQuery) args() map[string]any {
 	return map[string]any{"head": v.Head, "detail": string(v.normal().Detail), "check": v.Check, "own": v.Own}
 }
 
-func (a *App) Changed() error {
-	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
-	defer cancel()
-	_, err := a.askFor(ctx, askChanged, nil, io.Discard)
-	if errors.Is(err, errDaemonDown) {
-		return nil
-	}
-	return err
-}
-
 func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstatus.Status)) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()

@@ -19,7 +19,6 @@ type loginShell struct {
 	leafOfTheApp
 	elements
 	read   atomic.Pointer[loginPathRead]
-	reader *Hook
 	keeper *Hook
 }
 

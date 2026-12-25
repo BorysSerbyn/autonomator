@@ -46,9 +46,8 @@ func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars ma
 
 type SignIn struct {
 	elements
-	name    string
-	state   atomic.Pointer[signInReading]
-	checker *Hook
+	name  string
+	state atomic.Pointer[signInReading]
 	met
 }
 
@@ -130,7 +129,21 @@ func (a *App) SignIns() (*signin.Set, error) {
 		return nil, err
 	}
 	c, err := a.configured()
-	return &signin.Set{List: list, Plugins: a.pluginsOf(c)}, err
+	return &signin.Set{List: list, Plugins: a.pluginsOf(c), Changed: func() { a.tellChanged(&secretsChanged{}) }}, err
+}
+
+func (g *graph) checkSignIns(ctx context.Context, also ...*Hook) {
+	for _, s := range all[*SignIn](g) {
+		also = append(also, s.checker)
+	}
+	_ = g.run(ctx, also...)
+}
+
+type secretsChanged struct{}
+
+func (*secretsChanged) answer(ctx context.Context, g *graph) (any, error) {
+	g.checkSignIns(ctx, g.backend().checker)
+	return nil, nil
 }
 
 type signInsAsked struct{}

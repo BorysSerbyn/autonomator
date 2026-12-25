@@ -26,7 +26,6 @@ type dataFolder struct {
 	refused error
 	reading atomic.Pointer[folderReading]
 	files   atomic.Pointer[filesOnDisk]
-	checker *Hook
 	looker  *Hook
 }
 

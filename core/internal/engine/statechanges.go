@@ -63,6 +63,8 @@ func answered[T any](a *App, x any) (T, error) {
 	return requested[T](ctx, a, x, io.Discard)
 }
 
+func (a *App) tellChanged(outside question) { _, _ = answered[any](a, outside) }
+
 func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, error) {
 	var v T
 	if a.graph != nil {

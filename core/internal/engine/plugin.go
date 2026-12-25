@@ -30,7 +30,6 @@ type Plugin struct {
 	definition atomic.Pointer[plugins.Plugin]
 	reach      atomic.Pointer[pluginReach]
 	taken      atomic.Bool
-	checker    *Hook
 	met
 }
 
