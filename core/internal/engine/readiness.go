@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -97,7 +98,7 @@ func (n *automation) assess() readiness { return n.assessIn(statustree.NewTree(t
 
 func (n *automation) assessIn(t *statustree.Tree) readiness {
 	def := n.shown()
-	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t, unready: n.g.unready(n)}
+	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t, unready: cmp.Or(n.g.unready(n), n.unchecked())}
 	if def != nil {
 		rd.Config = def.Config
 	}
@@ -258,6 +259,8 @@ type automation struct {
 	gaps       gaps.Log
 	clockPlace atomic.Pointer[occurrence.Place]
 	ping       atomic.Pointer[pingKept]
+	prompt     atomic.Pointer[promptChecked]
+	checker    *Hook
 	heardPings atomic.Bool
 	here       atomic.Bool
 	waiting    waitingNotices

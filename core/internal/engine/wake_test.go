@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -159,4 +160,60 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 	if took := time.Since(failed); took > occurrence.TickEvery/3 {
 		t.Fatalf("shown %s after it failed, as late as a pass", took)
 	}
+}
+
+func TestWhatAPromptRunsWithShows(t *testing.T) {
+	a := testApp(t)
+	useModel(t, a, &fakeModel{})
+	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nmodel: openai/some-model\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	startDaemon(t, a, "sorter")
+	asker, err := Load(a.Layout.Config(), a.Plugins.Secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	says := func(text string) bool {
+		h := statusHook(a, "sorter")
+		return h != nil && slices.ContainsFunc(h.Problems, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
+	}
+	set := func(key, value string) time.Time {
+		t.Helper()
+		if _, err := asker.SetSetting(key, value); err != nil {
+			t.Fatal(err)
+		}
+		return time.Now()
+	}
+	const gone = "doesn't exist"
+	folder := t.TempDir()
+	kept, moved := filepath.Join(folder, "kept"), filepath.Join(folder, "moved")
+	if err := os.Mkdir(kept, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	set("automations.sorter.folder", moved)
+	if !says(gone) {
+		t.Error("a folder that isn't there doesn't show once the setting is made")
+	}
+	set("automations.sorter.folder", kept)
+	if says(gone) {
+		t.Error("a folder that's there still shows as gone once the setting is made")
+	}
+	if err := os.Rename(kept, moved); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asker.Status(context.Background(), StatusQuery{Check: true}); err != nil || !says(gone) {
+		t.Errorf("a folder deleted outside the app doesn't show once it's checked: %v", err)
+	}
+	set("automations.sorter.folder", moved)
+	const noKey = "no API key is stored"
+	set("llm.api.url", "https://api.anthropic.com")
+	within(t, "the backend's missing key shows", set("llm.backend", "api"), func() bool { return says(noKey) })
+	if err := a.Plugins.Secrets.Set(api.AnthropicKey, "k"); err != nil {
+		t.Fatal(err)
+	}
+	if err := asker.Changed(); err != nil {
+		t.Fatal(err)
+	}
+	within(t, "the sign-in shows", time.Now(), func() bool { return !says(noKey) })
+	const notServed = "isn't one"
+	within(t, "a model the backend doesn't serve shows", time.Now(), func() bool { return says(notServed) })
+	within(t, "the model it runs instead shows", set("llm.api.model", "claude-some"), func() bool { return !says(notServed) })
 }

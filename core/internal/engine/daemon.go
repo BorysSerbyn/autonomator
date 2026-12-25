@@ -74,6 +74,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	a.recordInterrupted()
 	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
 	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
+	d.checkPrompts(ctx)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
@@ -180,6 +181,20 @@ func (d *daemon) changed(ctx context.Context) error {
 func (d *daemon) readNow(ctx context.Context) error {
 	defer d.sync(ctx)
 	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
+}
+
+const promptsCheckedWithin = 5 * time.Second
+
+func (d *daemon) checkPrompts(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, promptsCheckedWithin)
+	defer cancel()
+	var hooks []*Hook
+	for _, n := range all[*automation](d.live) {
+		if n.runsAPrompt() {
+			hooks = append(hooks, n.checker)
+		}
+	}
+	_ = d.pl.runNowAndWait(ctx, hooks...)
 }
 
 func (d *daemon) readEverything(ctx context.Context) {

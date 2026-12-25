@@ -17,6 +17,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -171,8 +172,32 @@ func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	return r
 }
 
-func (n *automation) promptProblems(d automations.Definition, c LLMConfig) []problem.Problem {
-	a := n.g.app
+type promptChecked struct{ problems []problem.Problem }
+
+func checkWhatItRunsWith(n *automation) changing[*automation] {
+	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[*automation], error) {
+		def := n.runnable()
+		if def == nil || def.Prompt == nil {
+			return nil, nil
+		}
+		read := promptChecked{a.promptProblems(def.Definition, *def.Config.LLM)}
+		return func(n *automation) (bool, error) { return holds(&n.prompt, read), nil }, nil
+	}
+}
+
+func (n *automation) runsAPrompt() bool {
+	def := n.runnable()
+	return def != nil && def.Prompt != nil
+}
+
+func (n *automation) unchecked() error {
+	if n.runsAPrompt() && n.prompt.Load() == nil {
+		return fmt.Errorf("what %s runs with isn't read yet", n.name)
+	}
+	return nil
+}
+
+func (a *App) promptProblems(d automations.Definition, c LLMConfig) []problem.Problem {
 	if p := a.NoModel(); p != nil {
 		return []problem.Problem{*p}
 	}
