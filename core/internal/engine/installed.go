@@ -35,6 +35,14 @@ type Installed struct {
 	fileGone atomic.Pointer[time.Time]
 }
 
+type installedWith[D any, P interface {
+	*D
+	Installation
+}] struct {
+	Installed
+	definition atomic.Pointer[D]
+}
+
 type unloaded struct {
 	path     string
 	why      said.Text
@@ -56,17 +64,29 @@ func (in *Installed) notLoading(defined bool) *problem.Problem {
 	return nil
 }
 
-func takeInto[D any](in *Installed, at *atomic.Pointer[D], d *D, why *unloaded) bool {
+func (in *installedWith[D, P]) defined() Installation {
+	if d := in.definition.Load(); d != nil {
+		return P(d)
+	}
+	return nil
+}
+
+func (in *installedWith[D, P]) present() bool {
+	return in.defined() != nil || in.unloaded.Load() != nil
+}
+
+func (in *installedWith[D, P]) take(x Installation, why *unloaded) bool {
+	d, _ := x.(P)
 	moved := in.fileThere(d != nil || why != nil)
-	was := at.Load()
-	if same(was, d) && same(in.unloaded.Load(), why) {
+	was := in.definition.Load()
+	if same(was, (*D)(d)) && same(in.unloaded.Load(), why) {
 		return moved
 	}
 	if d == nil {
 		in.unloaded.Store(why)
-		at.Store(nil)
+		in.definition.Store(nil)
 	} else {
-		at.Store(d)
+		in.definition.Store(d)
 		in.unloaded.Store(nil)
 	}
 	return true

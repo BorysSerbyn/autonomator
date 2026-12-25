@@ -46,8 +46,8 @@ func (s *appStore) read(l Layout, name string) (Installation, error) {
 	return approvedApp(apps.ReadIn(s.dir(l), name))
 }
 
-func (s *appStore) placed(l Layout, x Installation, staged string) (Installation, error) {
-	return approvedApp(apps.Placed(s.dir(l), x.(*appDefinition).Definition, staged))
+func (x *appDefinition) placed(l Layout, staged string) (Installation, error) {
+	return approvedApp(apps.Placed(Apps.folder(l), x.Definition, staged))
 }
 
 func approvedApp(d apps.Definition, err error) (Installation, error) {
@@ -62,16 +62,16 @@ func (s *appStore) parse(name, from string, raw []byte) (Installation, error) {
 	return &appDefinition{Definition: d}, err
 }
 
-func (s *appStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
-	return Defined{Path: s.file(a.Layout, x.Name())}, a.written(ctx, x, staged, replace)
+func (x *appDefinition) define(ctx context.Context, a *App, staged string, replace bool) (Defined, error) {
+	return Defined{Path: Apps.file(a.Layout, x.Name())}, a.written(ctx, x, staged, replace)
 }
 
-func (s *appStore) stage(l Layout, x Installation) (string, error) {
-	return apps.Stage(s.dir(l), x.(*appDefinition).Definition)
+func (x *appDefinition) stage(l Layout) (string, error) {
+	return apps.Stage(Apps.folder(l), x.Definition)
 }
 
-func (s *appStore) write(l Layout, x Installation, staged string) error {
-	return apps.Write(s.dir(l), x.(*appDefinition).Definition, staged)
+func (x *appDefinition) write(l Layout, staged string) error {
+	return apps.Write(Apps.folder(l), x.Definition, staged)
 }
 
 func (s *appStore) remove(l Layout, name string) error { return apps.Delete(s.dir(l), name) }
@@ -205,14 +205,13 @@ func (e *ExternalApp) view(users dependents) AppFacts {
 }
 
 type ExternalApp struct {
-	Installed
-	definition atomic.Pointer[appDefinition]
-	closed     atomic.Pointer[closedApp]
-	running    atomic.Pointer[bool]
-	claims     atomic.Pointer[[]appClaim]
-	checker    *Hook
-	keeper     *Hook
-	checks     apps.RunningChecks
+	installedWith[appDefinition, *appDefinition]
+	closed  atomic.Pointer[closedApp]
+	running atomic.Pointer[bool]
+	claims  atomic.Pointer[[]appClaim]
+	checker *Hook
+	keeper  *Hook
+	checks  apps.RunningChecks
 }
 
 const appsEvery = 30 * time.Second
@@ -232,26 +231,14 @@ func found(running *bool) ownChange[*ExternalApp] {
 }
 
 func newExternalApp(name string) *ExternalApp {
-	return &ExternalApp{Installed: Installed{store: Apps, name: name}}
+	e := &ExternalApp{}
+	e.store, e.name = Apps, name
+	return e
 }
-
-func (e *ExternalApp) present() bool { return hasFile(e) }
 
 func (*ExternalApp) dropLogs() error { return nil }
 
 func (e *ExternalApp) Implies() []statustree.Node { return holdsItself(e, e.claimed(), nil) }
-
-func (e *ExternalApp) defined() Installation {
-	if def := e.definition.Load(); def != nil {
-		return def
-	}
-	return nil
-}
-
-func (e *ExternalApp) take(x Installation, why *unloaded) bool {
-	def, _ := x.(*appDefinition)
-	return takeInto(&e.Installed, &e.definition, def, why)
-}
 
 func (e *ExternalApp) read(ctx context.Context, a *App, d dispatch.Due) (ownChange[*ExternalApp], error) {
 	var running *bool

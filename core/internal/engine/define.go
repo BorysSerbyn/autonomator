@@ -51,7 +51,7 @@ func (x *defineAct) readFrom(a *App, s Store) error {
 	if err := a.stagingAllowed(); err != nil {
 		return err
 	}
-	x.Staged, err = s.stage(a.Layout, parsed)
+	x.Staged, err = parsed.stage(a.Layout)
 	return err
 }
 
@@ -67,7 +67,7 @@ func (a *App) defineHere(ctx context.Context, x defineAct) (Defined, error) {
 	if err != nil {
 		return Defined{}, err
 	}
-	d, err := s.define(ctx, a, parsed, x.Staged, x.Replace)
+	d, err := parsed.define(ctx, a, x.Staged, x.Replace)
 	if err != nil {
 		return d, err
 	}
@@ -87,7 +87,7 @@ func stagedFor(dir, name, path string) bool {
 func (a *App) written(ctx context.Context, x Installation, staged string, replace bool) error {
 	g, s, l, name := a.graph, x.Store(), a.Layout, x.Name()
 	_ = g.settle(ctx)
-	placed, err := s.placed(l, x, staged)
+	placed, err := x.placed(l, staged)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (a *App) written(ctx context.Context, x Installation, staged string, replac
 	}
 	return a.writesFile(ctx, &fileWritten{
 		unless: func(g *graph) error { return g.asItWas(s, name, replace) },
-		write:  func() error { return s.write(l, placed, staged) },
+		write:  func() error { return placed.write(l, staged) },
 		of: func(g *graph) hasAFile {
 			if o := g.keptIn(s, name); o != nil {
 				return o

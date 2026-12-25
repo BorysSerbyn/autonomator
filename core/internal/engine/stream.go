@@ -53,7 +53,11 @@ type streamStore struct{ place }
 
 func (s *streamStore) node(name string) UserDefined { return newStream(name) }
 
-func newStream(name string) *Stream { return &Stream{Installed: Installed{store: Streams, name: name}} }
+func newStream(name string) *Stream {
+	s := &Stream{}
+	s.store, s.name = Streams, name
+	return s
+}
 
 func (x *streamDefinition) executables() map[string]string {
 	return map[string]string{x.Executable: x.Checksum}
@@ -63,8 +67,8 @@ func (s *streamStore) read(l Layout, name string) (Installation, error) {
 	return approvedStream(streams.ReadIn(s.dir(l), name))
 }
 
-func (s *streamStore) placed(l Layout, x Installation, staged string) (Installation, error) {
-	return approvedStream(streams.Placed(s.dir(l), x.(*streamDefinition).Definition, staged))
+func (x *streamDefinition) placed(l Layout, staged string) (Installation, error) {
+	return approvedStream(streams.Placed(Streams.folder(l), x.Definition, staged))
 }
 
 func approvedStream(d streams.Definition, err error) (Installation, error) {
@@ -79,14 +83,14 @@ func (s *streamStore) parse(name, from string, raw []byte) (Installation, error)
 	return &streamDefinition{Definition: d}, err
 }
 
-func (s *streamStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
-	if err := a.secretNameFree(Streams, x.Name(), x.(*streamDefinition).Secrets); err != nil {
+func (x *streamDefinition) define(ctx context.Context, a *App, staged string, replace bool) (Defined, error) {
+	if err := a.secretNameFree(Streams, x.Name(), x.Secrets); err != nil {
 		return Defined{}, err
 	}
 	if err := a.written(ctx, x, staged, replace); err != nil {
 		return Defined{}, err
 	}
-	done := Defined{Path: s.file(a.Layout, x.Name()), Undeclared: streamUndeclared(x.(*streamDefinition).Definition)}
+	done := Defined{Path: Streams.file(a.Layout, x.Name()), Undeclared: streamUndeclared(x.Definition)}
 	n, _ := a.graph.at(Streams, x.Name()).(*Stream)
 	if !replace || n == nil {
 		return done, nil
@@ -103,12 +107,12 @@ func (s *streamStore) define(ctx context.Context, a *App, x Installation, staged
 	return done, nil
 }
 
-func (s *streamStore) stage(l Layout, x Installation) (string, error) {
-	return streams.Stage(s.dir(l), x.(*streamDefinition).Definition)
+func (x *streamDefinition) stage(l Layout) (string, error) {
+	return streams.Stage(Streams.folder(l), x.Definition)
 }
 
-func (s *streamStore) write(l Layout, x Installation, staged string) error {
-	return streams.Write(s.dir(l), x.(*streamDefinition).Definition, staged)
+func (x *streamDefinition) write(l Layout, staged string) error {
+	return streams.Write(Streams.folder(l), x.Definition, staged)
 }
 
 func (s *streamStore) remove(l Layout, name string) error { return streams.Delete(s.dir(l), name) }
@@ -129,9 +133,8 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 }
 
 type Stream struct {
-	Installed
-	definition atomic.Pointer[streamDefinition]
-	paused     atomic.Pointer[pause]
+	installedWith[streamDefinition, *streamDefinition]
+	paused atomic.Pointer[pause]
 	stateAndLog
 	unmoved atomic.Pointer[json.RawMessage]
 	met
@@ -145,20 +148,6 @@ func (s *Stream) joined(g *graph) {
 func (s *Stream) dropLogs() error { return s.log().DropAll() }
 
 func (s *Stream) Implies() []statustree.Node { return holdsItself(s, false, s.needs()) }
-
-func (s *Stream) present() bool { return hasFile(s) }
-
-func (s *Stream) defined() Installation {
-	if def := s.definition.Load(); def != nil {
-		return def
-	}
-	return nil
-}
-
-func (s *Stream) take(x Installation, why *unloaded) bool {
-	def, _ := x.(*streamDefinition)
-	return takeInto(&s.Installed, &s.definition, def, why)
-}
 
 func (s *Stream) needs() Dependencies {
 	if def := s.definition.Load(); def != nil {
