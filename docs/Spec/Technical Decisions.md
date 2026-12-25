@@ -165,7 +165,7 @@ Everything the app knows of is a node: each automation, stream, plugin, sign-in,
 
 A dependency is the thing itself: a stream's permission is the permission's node. What runs code says what it needs, and a prompt needs what its plugins need, so a missing permission shows before the first run.
 
-Only the app decides what exists; everything else reports what it holds. Each thing says what should exist because of it: the data folder the things my files name, the config file its plugins and remotes, any thing what it needs, and itself while it still holds something of its own. The app starts from its fixed parts, asks each thing in turn, and makes and drops nodes to match. What should exist is worked out each time and never stored, and the app knows no source by name, so a new way for things to arrive is one more thing that answers. Existing isn't being relied on: what's below a thing is still only what it needs.
+Only the app decides what exists; everything else reports what it holds. Each thing says what should exist because of it: the data folder the things my files name, the config file its plugins and remotes, any thing what it needs, and itself while it still holds something of its own. The app starts from its fixed parts, asks each thing in turn, and makes and drops nodes to match. What should exist is worked out each time and never stored: the app keeps only what each thing last answered, to notice a new answer and to log what it changed. It knows no source by name, so a new way for things to arrive is one more thing that answers. Existing isn't being relied on: what's below a thing is still only what it needs.
 
 ### Rejected
 - **A status tree beside a dependency graph**: two structures with the same edges, one step from drifting apart
