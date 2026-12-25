@@ -32,10 +32,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &countedSecrets{Store: a.Plugins.Secrets, gets: map[string]int{}}
-	b, err := Load(a.Layout.Config(), store)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := NewApp(a.Layout, store)
 	withGraph(b)
 	if len(store.gets) == 0 {
 		t.Fatal("loading read no secret")
@@ -69,10 +66,7 @@ func TestJudgingAPromptOnTheAPIReadsNoSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &countedSecrets{Store: a.Plugins.Secrets, gets: map[string]int{}}
-	b, err := Load(a.Layout.Config(), store)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := NewApp(a.Layout, store)
 	withGraph(b)
 	if err := b.graph.run(t.Context(), b.graph.backend().checker); err != nil || len(store.gets) == 0 {
 		t.Fatalf("the backend's check read no key: %v", err)

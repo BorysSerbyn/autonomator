@@ -4,25 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"reflect"
-	"time"
 )
 
-func (a *App) change(c Mutation) error { return a.asks(c) }
-
-func (a *App) asks(x any) error {
-	_, err := requested[any](context.Background(), a, x, io.Discard)
-	return err
-}
-
-func asApplied[M Mutation](a *App, m M) (M, error) {
-	out, err := requested[M](context.Background(), a, m, io.Discard)
-	if err != nil || reflect.ValueOf(out).IsNil() {
-		return m, err
-	}
-	return out, nil
-}
+func (a *App) change(c Mutation) error { return a.graph.loop.applyThenRun(context.Background(), c) }
 
 func kindOf(v any) string { return reflect.TypeOf(v).Elem().Name() }
 
@@ -43,40 +28,6 @@ func requestOf(args map[string]any) (any, error) {
 	return nil, fmt.Errorf("the daemon doesn't know %q", kind)
 }
 
-func (a *App) request(ctx context.Context, x any, log io.Writer) (json.RawMessage, error) {
-	fields, err := json.Marshal(x)
-	if err != nil {
-		return nil, err
-	}
-	return a.askFor(ctx, askDaemon, map[string]any{"kind": kindOf(x), "fields": json.RawMessage(fields)}, log)
-}
-
 type question interface {
 	answer(ctx context.Context, g *graph) (any, error)
-}
-
-var answerWait = 10 * time.Second
-
-func answered[T any](a *App, x any) (T, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), answerWait)
-	defer cancel()
-	return requested[T](ctx, a, x, io.Discard)
-}
-
-func (a *App) tellChanged(outside question) { _, _ = answered[any](a, outside) }
-
-func requested[T any](ctx context.Context, a *App, x any, log io.Writer) (T, error) {
-	var v T
-	if a.graph != nil {
-		out, err := a.graph.loop.answer(ctx, x, log)
-		if out != nil {
-			v = out.(T)
-		}
-		return v, err
-	}
-	raw, err := a.request(ctx, x, log)
-	if err != nil {
-		return v, err
-	}
-	return v, json.Unmarshal(raw, &v)
 }

@@ -17,20 +17,20 @@ import (
 
 var watchRetry = time.Second
 
-func (a *App) Status(ctx context.Context, v StatusQuery) (*runstatus.Status, error) {
-	return a.ask(ctx, askStatus, v.args())
+func (c *Client) Status(ctx context.Context, v StatusQuery) (*runstatus.Status, error) {
+	return c.ask(ctx, askStatus, v.args())
 }
 
 func (v StatusQuery) args() map[string]any {
 	return map[string]any{"head": v.Head, "detail": string(v.normal().Detail), "check": v.Check, "own": v.Own}
 }
 
-func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstatus.Status)) error {
+func (c *Client) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstatus.Status)) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	show := changes(each)
 	var refused atomic.Pointer[error]
-	l := serve.NewLink(a.Layout.DaemonSocket(), nil, func(st remote.LinkState) {
+	l := serve.NewLink(c.daemon, nil, func(st remote.LinkState) {
 		if st.State != serve.Connected {
 			show(daemonDown())
 			return
@@ -55,8 +55,8 @@ func (a *App) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstat
 	return nil
 }
 
-func (a *App) WatchJudgements(ctx context.Context, each func()) {
-	l := serve.NewLink(a.Layout.DaemonSocket(), nil, func(st remote.LinkState) {
+func (c *Client) WatchJudgements(ctx context.Context, each func()) {
+	l := serve.NewLink(c.daemon, nil, func(st remote.LinkState) {
 		if st.State != serve.Connected {
 			each()
 			return
@@ -71,8 +71,8 @@ func (a *App) WatchJudgements(ctx context.Context, each func()) {
 	l.Run(ctx)
 }
 
-func (a *App) ask(ctx context.Context, command string, args map[string]any) (*runstatus.Status, error) {
-	out, err := a.askFor(ctx, command, args, io.Discard)
+func (c *Client) ask(ctx context.Context, command string, args map[string]any) (*runstatus.Status, error) {
+	out, err := c.askFor(ctx, command, args, io.Discard)
 	if errors.Is(err, errDaemonDown) {
 		return daemonDown(), nil
 	}

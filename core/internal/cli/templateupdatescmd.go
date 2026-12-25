@@ -37,7 +37,7 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 			"with, the stream overridden with the " + edge.EventNoun + " listening to it. A change I chose not to take (`templates skip`) is listed " +
 			"only with --all. The app offers these in a window after it updates.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			ups, err := a.TemplateUpdates(cmd.Context(), all)
 			if err != nil {
 				return err
@@ -81,7 +81,7 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 	return cmd
 }
 
-func restOffered(cmd *cobra.Command, a *engine.App, names []string) ([]string, error) {
+func restOffered(cmd *cobra.Command, a *engine.Client, names []string) ([]string, error) {
 	ups, err := a.TemplateUpdates(cmd.Context(), false)
 	if err != nil {
 		return nil, err
@@ -104,7 +104,7 @@ func restOffered(cmd *cobra.Command, a *engine.App, names []string) ([]string, e
 	return rest, nil
 }
 
-func pickUpdates(cmd *cobra.Command, a *engine.App, names []string, all bool) ([]string, error) {
+func pickUpdates(cmd *cobra.Command, a *engine.Client, names []string, all bool) ([]string, error) {
 	switch {
 	case all && len(names) > 0:
 		return nil, errors.New("name some, or --all, not both")
@@ -138,7 +138,7 @@ func newTemplatesOverrideCmd() *cobra.Command {
 			"(not those I chose not to take, nor blocked ones). --skip-rest then leaves every other one offered as it is, " +
 			"as `templates skip` does, once all of those named were overridden.",
 		Args: cobra.ArbitraryArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			names, err := pickUpdates(cmd, a, args, all)
 			if err != nil {
 				return err
@@ -196,7 +196,7 @@ func newTemplatesSkipCmd() *cobra.Command {
 		Use:   "skip [<name>...]",
 		Short: "Leave what I installed from a template as it is: its template's change isn't offered again, a later one is",
 		Args:  cobra.ArbitraryArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			names := args
 			if all {
 				if len(args) > 0 {

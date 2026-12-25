@@ -70,7 +70,7 @@ func TestWatchStatusFollowsTheDaemon(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
-		_ = watchStatus(ctx, a, engine.StatusQuery{Detail: runstatus.DetailAll}, views.Hiding{}, w)
+		_ = watchStatus(ctx, a.Client, engine.StatusQuery{Detail: runstatus.DetailAll}, views.Hiding{}, w)
 		_ = w.Close()
 		close(done)
 	}()

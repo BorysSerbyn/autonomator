@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -35,11 +34,11 @@ var errDaemonBusy error = &said.Error{Text: said.T("the daemon is running but di
 
 var startingWait = 10 * time.Second
 
-func (a *App) whileStarting(ctx context.Context, dial func() error) error {
+func (c *Client) whileStarting(ctx context.Context, dial func() error) error {
 	until := time.Now().Add(startingWait)
 	for {
 		err := dial()
-		if !errors.Is(err, serve.ErrUnreachable) || time.Now().After(until) || !filelock.Held(a.Layout.DaemonLock()) {
+		if !errors.Is(err, serve.ErrUnreachable) || time.Now().After(until) || !c.running() {
 			return err
 		}
 		select {
@@ -50,17 +49,17 @@ func (a *App) whileStarting(ctx context.Context, dial func() error) error {
 	}
 }
 
-func (a *App) stagingAllowed() error {
-	if a.graph == nil && !filelock.Held(a.Layout.DaemonLock()) {
+func (c *Client) stagingAllowed() error {
+	if !c.running() {
 		return errDaemonDown
 	}
 	return nil
 }
 
-func (a *App) askFor(ctx context.Context, command string, args map[string]any, log io.Writer) (json.RawMessage, error) {
-	var c io.ReadWriteCloser
-	err := a.whileStarting(ctx, func() (err error) {
-		if c, err = a.Layout.DaemonSocket().Dial(); err != nil {
+func (c *Client) askFor(ctx context.Context, command string, args map[string]any, log io.Writer) (json.RawMessage, error) {
+	var conn io.ReadWriteCloser
+	err := c.whileStarting(ctx, func() (err error) {
+		if conn, err = c.daemon.Dial(); err != nil {
 			return serve.ErrUnreachable
 		}
 		return nil
@@ -68,15 +67,15 @@ func (a *App) askFor(ctx context.Context, command string, args map[string]any, l
 	if err != nil {
 		return nil, errDaemonDown
 	}
-	defer context.AfterFunc(ctx, func() { _ = c.Close() })()
-	defer func() { _ = c.Close() }()
-	conn := serve.NewConn(c, c, serve.MaxMessage)
-	if err := conn.Send(serve.Request{ID: 1, Command: command, Args: args}); err != nil {
+	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
+	defer func() { _ = conn.Close() }()
+	session := serve.NewConn(conn, conn, serve.MaxMessage)
+	if err := session.Send(serve.Request{ID: 1, Command: command, Args: args}); err != nil {
 		return nil, errDaemonDown
 	}
 	for {
 		var m remote.Message
-		if err := conn.Receive(&m); err != nil {
+		if err := session.Receive(&m); err != nil {
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				return nil, errDaemonBusy
 			}

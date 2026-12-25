@@ -19,7 +19,7 @@ func newDaemonCmd() *cobra.Command {
 		Long: "Runs in the foreground and checks every 30s for due " + edge.ClockNouns + ". The config file and " + edge.Noun + " " +
 			"files are read again within seconds of changing, so changes apply without a restart. Only one daemon runs at a time.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: given(daemonsApp, func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			exe, err := os.Executable()
 			if err != nil {
 				return err
@@ -30,3 +30,5 @@ func newDaemonCmd() *cobra.Command {
 		}),
 	}
 }
+
+func daemonsApp(l engine.Layout) *engine.App { return engine.NewApp(l, secretStore(l.Config())) }

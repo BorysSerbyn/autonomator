@@ -26,7 +26,7 @@ func runNotice(hook, run, title string, waits bool) notifications.Notification {
 func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
-	if _, err := a.SetEnabled(x.Store(), x.Name(), true); err != nil {
+	if _, err := asked(a).SetEnabled(x.Store(), x.Name(), true); err != nil {
 		t.Fatal(err)
 	}
 	var ids []string
@@ -40,7 +40,7 @@ func TestAnAutomationAsksOnlySoManyWaitingNotifications(t *testing.T) {
 	if e := entryOf(t, a, "scout"); problemSaying(e.Problems, "can't ask for more") == nil {
 		t.Fatalf("no problem: %+v", e)
 	}
-	if _, err := a.Acknowledge(ids[:1], false); err != nil {
+	if _, err := asked(a).Acknowledge(ids[:1], false); err != nil {
 		t.Fatal(err)
 	}
 	if e := entryOf(t, a, "scout"); problemSaying(e.Problems, "can't ask for more") != nil {
@@ -59,7 +59,7 @@ func TestANotificationIsAcknowledgedByOneClickOnly(t *testing.T) {
 		var clicks sync.WaitGroup
 		for range 8 {
 			clicks.Go(func() {
-				if c, err := a.Click(n.ID); err == nil && c.Acknowledged {
+				if c, err := asked(a).Click(n.ID); err == nil && c.Acknowledged {
 					acknowledged.Add(1)
 				}
 			})
@@ -89,10 +89,10 @@ func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T
 	if s := judgedStatus(t, a, time.Now()); waiting(s) != 2 {
 		t.Fatalf("waiting: %d", waiting(s))
 	}
-	if done, err := a.Acknowledge(ids, false); err != nil || len(done) != 2 {
+	if done, err := asked(a).Acknowledge(ids, false); err != nil || len(done) != 2 {
 		t.Fatalf("acknowledged %+v, %v", done, err)
 	}
-	if s := judgedStatus(t, a, time.Now()); waiting(s) != 0 || len(ok(a.Notifications())(t).Waiting()) != 0 || len(ok(a.Notifications())(t).Notifications) != 2 {
+	if s := judgedStatus(t, a, time.Now()); waiting(s) != 0 || len(ok(asked(a).Notifications())(t).Waiting()) != 0 || len(ok(asked(a).Notifications())(t).Notifications) != 2 {
 		t.Fatalf("still waiting: %d", waiting(s))
 	}
 }
@@ -117,7 +117,7 @@ func TestTheToolKeepsEveryRecentNotificationAndWhatWaits(t *testing.T) {
 	if err := ranNamed(b, "prune the notifications"); err != nil {
 		t.Fatal(err)
 	}
-	list, err := b.ListNotifications([]string{""}, notifications.Filter{}, 0)
+	list, err := asked(b).ListNotifications([]string{""}, notifications.Filter{}, 0)
 	if err != nil || len(list) != 251 || list[0].Title != "waits" || slices.ContainsFunc(list, func(n notifications.ListedNotification) bool { return n.Title == "old" }) {
 		t.Fatalf("%d kept, %v", len(list), err)
 	}
@@ -133,16 +133,16 @@ func TestDeletingARoutineDropsWhatWaitedOnIt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := a.Delete(Hooks, "scout"); err != nil {
+	if _, err := asked(a).Delete(Hooks, "scout"); err != nil {
 		t.Fatal(err)
 	}
-	if list, err := a.ListNotifications([]string{""}, notifications.Filter{Waiting: true}, 0); err != nil || len(list) != 1 || list[0].Title != "standup" {
+	if list, err := asked(a).ListNotifications([]string{""}, notifications.Filter{Waiting: true}, 0); err != nil || len(list) != 1 || list[0].Title != "standup" {
 		t.Fatalf("%+v %v", list, err)
 	}
-	if list, err := a.ListNotifications([]string{""}, notifications.Filter{Acknowledged: true}, 0); err != nil || len(list) != 0 {
+	if list, err := asked(a).ListNotifications([]string{""}, notifications.Filter{Acknowledged: true}, 0); err != nil || len(list) != 0 {
 		t.Fatalf("what waited on a routine deleted reads as acknowledged: %+v %v", list, err)
 	}
-	if all, err := a.ListNotifications([]string{""}, notifications.Filter{}, 0); err != nil || len(all) != 1 {
+	if all, err := asked(a).ListNotifications([]string{""}, notifications.Filter{}, 0); err != nil || len(all) != 1 {
 		t.Fatalf("what waited on a routine deleted is still kept: %+v %v", all, err)
 	}
 }
@@ -151,10 +151,10 @@ func TestWhatWaitsIsShownWhilePaused(t *testing.T) {
 	a := testApp(t)
 	paused := writePrompt(t, a, "scout", "autonomator.schedule: \"0 9 * * *\"\n")
 	x := writePrompt(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-	if _, err := a.SetEnabled(x.Store(), x.Name(), true); err != nil {
+	if _, err := asked(a).SetEnabled(x.Store(), x.Name(), true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.SetEnabled(paused.Store(), paused.Name(), false); err != nil {
+	if _, err := asked(a).SetEnabled(paused.Store(), paused.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	why := said.T("too many runs")

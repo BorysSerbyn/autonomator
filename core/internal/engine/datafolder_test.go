@@ -30,7 +30,7 @@ func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		woken = append(woken, changed)
 		return nil
-	}, nil, nil)
+	}, nil)
 	ran := func() {
 		now := time.Now()
 		if err := a.graph.loop.apply(&ranRun{Name: "p", Entry: history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}}); err != nil {

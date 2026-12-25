@@ -44,7 +44,6 @@ type loop struct {
 	changed     chan struct{}
 	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
 	running     func(ctx context.Context, dues []dispatch.Due) error
-	acting      func(ctx context.Context, x any, log io.Writer) (any, error)
 }
 
 func newGraph() *graph {

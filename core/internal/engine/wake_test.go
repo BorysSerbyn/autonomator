@@ -35,10 +35,7 @@ func streamPID(a *App, name string) int {
 }
 
 func statusHook(a *App, hook string) *runstatus.Entry {
-	asker, err := Load(a.Layout.Config(), a.Plugins.Secrets)
-	if err != nil {
-		return nil
-	}
+	asker := NewClient(a.Layout)
 	v, err := asker.HookView(hook)
 	if err != nil {
 		return nil
@@ -90,13 +87,13 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	if streamPID(a, "mail") != 0 {
 		t.Fatal("a stream runs without the permission it needs")
 	}
-	out, err := a.RequestPermission(context.Background(), "full-disk-access")
+	out, err := NewClient(a.Layout).RequestPermission(context.Background(), "full-disk-access")
 	if err != nil || out.Asked {
 		t.Fatalf("%+v %v", out, err)
 	}
 	fake.set("full-disk-access", permissions.Granted)
 	within(t, "the stream started", time.Now(), func() bool { return streamPID(a, "mail") != 0 })
-	if report, err := a.PermissionReport(true); err != nil || !slices.ContainsFunc(report.Permissions, func(p PermissionFacts) bool {
+	if report, err := asked(a).PermissionReport(true); err != nil || !slices.ContainsFunc(report.Permissions, func(p PermissionFacts) bool {
 		return p.Permission == "full-disk-access" && p.State == permissions.Granted
 	}) {
 		t.Fatalf("recorded %+v %v", report, err)
@@ -119,7 +116,7 @@ func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 	if err := a.Plugins.Secrets.Set(SecretKey(x.Store().secretPrefix(), "backup", "token"), "t"); err != nil {
 		t.Fatal(err)
 	}
-	s, err := a.Status(context.Background(), StatusQuery{Check: true, Detail: runstatus.DetailAll})
+	s, err := NewClient(a.Layout).Status(context.Background(), StatusQuery{Check: true, Detail: runstatus.DetailAll})
 	if err != nil || published(s, "automation:backup").Status.Health == runstatus.HealthError || slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") }) {
 		t.Fatalf("status --check didn't check the sign-in again first: %+v %v", s, err)
 	}
@@ -146,7 +143,7 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 	setEnabled(t, a, "open-meet", true)
 	startDaemon(t, a, "open-meet")
 	failing := func() bool {
-		s, err := a.Status(context.Background(), StatusQuery{Detail: runstatus.DetailAll})
+		s, err := NewClient(a.Layout).Status(context.Background(), StatusQuery{Detail: runstatus.DetailAll})
 		return err == nil && slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the stream cal is failing") })
 	}
 	if failing() {
@@ -167,10 +164,7 @@ func TestWhatAPromptRunsWithShows(t *testing.T) {
 	useModel(t, a, &fakeModel{})
 	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nmodel: openai/some-model\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	startDaemon(t, a, "sorter")
-	asker, err := Load(a.Layout.Config(), a.Plugins.Secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asker := NewCommandsOwn(a.Layout, a.Plugins.Secrets)
 	says := func(text string) bool {
 		h := statusHook(a, "sorter")
 		return h != nil && slices.ContainsFunc(h.Problems, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
@@ -219,9 +213,9 @@ func (pastes) Secret(context.Context, string, string) (string, error) { return "
 func (pastes) SignIn(context.Context, string, string) (string, error) { return "", nil }
 func (pastes) Say(string, ...any)                                     {}
 
-func signIn(t *testing.T, a *App, name string) {
+func signIn(t *testing.T, o *CommandsOwn, name string) {
 	t.Helper()
-	set, err := a.SignIns()
+	set, err := o.SignIns()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,10 +229,7 @@ func TestANewSecretIsAskedForAndTakenAtOnce(t *testing.T) {
 	const program = "executable: ./act\nwrites: false\n"
 	addOnEvents(t, a, "backup", "program.yaml", program, "true\n")
 	startDaemon(t, a, "backup")
-	asker, err := Load(a.Layout.Config(), a.Plugins.Secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
+	asker := NewCommandsOwn(a.Layout, a.Plugins.Secrets)
 	signedOut := func() bool {
 		h := statusHook(a, "backup")
 		return h != nil && slices.ContainsFunc(h.Problems, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") })

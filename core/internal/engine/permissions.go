@@ -297,8 +297,8 @@ type PermissionReportFacts struct {
 
 type permissionsAsked struct{ All bool }
 
-func (a *App) PermissionReport(all bool) (PermissionReportFacts, error) {
-	return answered[PermissionReportFacts](a, &permissionsAsked{all})
+func (c *Client) PermissionReport(all bool) (PermissionReportFacts, error) {
+	return answered[PermissionReportFacts](c, &permissionsAsked{all})
 }
 
 func (q *permissionsAsked) answer(_ context.Context, g *graph) (any, error) {

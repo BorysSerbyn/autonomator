@@ -137,9 +137,6 @@ func (c *fileWritten) apply(g *graph) (effect, error) {
 }
 
 func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
-	if a.graph == nil {
-		return errors.New("only the daemon writes your files")
-	}
 	if err := a.graph.loop.apply(c); err != nil {
 		return err
 	}

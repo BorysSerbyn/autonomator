@@ -123,13 +123,13 @@ func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 	return g.app.signIns().List, nil
 }
 
-func (a *App) SignIns() (*signin.Set, error) {
-	list, err := answered[[]signin.SignIn](a, &signInsToStore{})
+func (o *CommandsOwn) SignIns() (*signin.Set, error) {
+	list, err := answered[[]signin.SignIn](o.Client, &signInsToStore{})
 	if err != nil {
 		return nil, err
 	}
-	c, err := a.configured()
-	return &signin.Set{List: list, Plugins: a.pluginsOf(c), Changed: func() { a.tellChanged(&secretsChanged{}) }}, err
+	c, err := o.configured()
+	return &signin.Set{List: list, Plugins: o.pluginsOf(c), Changed: func() { o.tellChanged(&secretsChanged{}) }}, err
 }
 
 func (g *graph) checkSignIns(ctx context.Context, also ...*Hook) {
@@ -148,8 +148,8 @@ func (*secretsChanged) answer(ctx context.Context, g *graph) (any, error) {
 
 type signInsAsked struct{}
 
-func (a *App) SignInViews() ([]SignInFacts, error) {
-	return answered[[]SignInFacts](a, &signInsAsked{})
+func (c *Client) SignInViews() ([]SignInFacts, error) {
+	return answered[[]SignInFacts](c, &signInsAsked{})
 }
 
 func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {

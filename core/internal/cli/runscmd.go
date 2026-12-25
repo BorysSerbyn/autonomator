@@ -30,7 +30,7 @@ func newRunsCmd() *cobra.Command {
 		Example: "  " + product.Command + " runs\n  " + product.Command + " runs standup --since 7d\n" +
 			"  " + product.Command + " runs show standup/2026-11-19T172022Z",
 		Args: cobra.MaximumNArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			page, err := listRuns(cmd, a, args, remoteName, func(f history.Filter) (history.RunsPage, error) {
 				f.Limit = limit
 				if since != "" {
@@ -81,7 +81,7 @@ func newRunsCmd() *cobra.Command {
 	return mcpTool(served(forwarded(cmd), true))
 }
 
-func listRuns(cmd *cobra.Command, a *engine.App, args []string, remoteName string, local func(history.Filter) (history.RunsPage, error)) (history.RunsPage, error) {
+func listRuns(cmd *cobra.Command, a *engine.Client, args []string, remoteName string, local func(history.Filter) (history.RunsPage, error)) (history.RunsPage, error) {
 	var f history.Filter
 	if len(args) == 1 {
 		theirs, name := remote.Split(args[0])
@@ -109,8 +109,8 @@ func newRunsShowCmd() *cobra.Command {
 		Short:       "Show one run in full: what it covered, how it ended, its tool calls and writes, and its final text",
 		Long:        "Shows one run in full: what it covered, how it ended and why, its tool calls and writes, and its final text; a program's run, its exit code, summary and output.",
 		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			found, err := remoteOr(cmd, a, args, func() (history.Entry, error) {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, args []string) error {
+			found, err := remoteOr(cmd, a.Client, args, func() (history.Entry, error) {
 				e, err := a.RunEntry(args[0])
 				if err != nil {
 					return history.Entry{}, err

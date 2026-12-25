@@ -131,7 +131,7 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		woken = append(woken, changed)
 		return nil
-	}, nil, nil)
+	}, nil)
 	for range 2 {
 		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{sees(n, "same")}}); err != nil {
 			t.Fatal(err)
@@ -149,7 +149,7 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		woken = append(woken, changed)
 		return nil
-	}, nil, nil)
+	}, nil)
 	held := func() []string {
 		t.Helper()
 		woken = nil

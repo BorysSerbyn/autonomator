@@ -34,7 +34,7 @@ func ids(list []notifications.Standing) string {
 
 func listed(t *testing.T, a *App, pending bool) string {
 	t.Helper()
-	list, err := a.ListNotifications([]string{"homelab"}, notifications.Filter{Pending: pending}, 0)
+	list, err := asked(a).ListNotifications([]string{"homelab"}, notifications.Filter{Pending: pending}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func listed(t *testing.T, a *App, pending bool) string {
 func mirrors(t *testing.T, here, there *App) func() bool {
 	return func() bool {
 		copied, ok := snapshot(t, here)
-		theirs, err := there.Notifications()
+		theirs, err := asked(there).Notifications()
 		if !ok || err != nil || len(copied.Notifications) != len(theirs.Notifications) {
 			return false
 		}
@@ -99,7 +99,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	all := q(first) + " " + q(second) + " " + q(third)
 	waitUntil(t, "pending on both", func() bool { return listed(t, here, true) == all && listed(t, other, true) == all })
 
-	if err := here.MarkDelivered([]string{q(first)}, time.Now()); err != nil {
+	if err := asked(here).MarkDelivered([]string{q(first)}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
@@ -108,7 +108,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if got := listed(t, other, true); got != all {
 		t.Fatalf("the other client's changed: %s", got)
 	}
-	if n, _ := ok(there.Notifications())(t).Get(second.ID); n.DeliveredAt != nil {
+	if n, _ := ok(asked(there).Notifications())(t).Get(second.ID); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")
 	}
 	if _, err := config.RemoveRemote(here.Layout.Config(), "homelab"); err != nil {
@@ -119,7 +119,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
 		t.Fatalf("removed and added again between passes: %s", got)
 	}
-	if err := here.RemoveRemote("homelab"); err != nil {
+	if err := asked(here).RemoveRemote("homelab"); err != nil {
 		t.Fatal(err)
 	}
 	pass()
@@ -186,7 +186,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 	if got := listed(t, here, true); got != q(after) {
 		t.Fatalf("made in the session, it's pending: %s", got)
 	}
-	if _, err := there.Acknowledge([]string{before.ID}, false); err != nil {
+	if _, err := asked(there).Acknowledge([]string{before.ID}, false); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "acknowledged there", mirrors(t, here, there))

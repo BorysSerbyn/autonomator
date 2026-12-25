@@ -39,7 +39,7 @@ func (c *releaseRead) taken(n *appUpdate) (bool, error) {
 }
 
 var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) {
-	_, read, err := a.planUpdate(ctx)
+	_, read, err := planUpdate(ctx, a.sourceDir)
 	return read, err
 }
 
@@ -105,12 +105,12 @@ func (n *appUpdate) install(a *App) task {
 	if n.starting(time.Now(), n.attempt.Load()) == s {
 		t.do = func(context.Context) error {
 			logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
-			err := a.StartDetachedUpdate(s.Tag, true)
+			err := a.Layout.startUpdate(s.Tag, true)
 			if err == nil {
 				return nil
 			}
 			logf("update: %s couldn't start: %v", s.Tag, err)
-			if tried, unread := a.readAttempt(); unread == nil && s.recordedIn(tried) {
+			if tried, unread := a.Layout.updateAttempt(); unread == nil && s.recordedIn(tried) {
 				return nil
 			}
 			return err
@@ -121,7 +121,7 @@ func (n *appUpdate) install(a *App) task {
 
 type updateAsked struct{}
 
-func (a *App) UpdateStatus() (UpdateFacts, error) { return answered[UpdateFacts](a, &updateAsked{}) }
+func (c *Client) UpdateStatus() (UpdateFacts, error) { return answered[UpdateFacts](c, &updateAsked{}) }
 
 func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 	facts, _ := g.updates(time.Now())
@@ -164,7 +164,7 @@ func (*updateEnded) answer(ctx context.Context, g *graph) (any, error) {
 }
 
 func readUpdate(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appUpdate], error) {
-	attempt, err := a.readAttempt()
+	attempt, err := a.Layout.updateAttempt()
 	if err != nil {
 		return nil, err
 	}

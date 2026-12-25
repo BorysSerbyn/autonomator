@@ -326,7 +326,7 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 	if t == nil || a.graph.at(Apps, name) != nil {
 		return nil
 	}
-	if _, _, err := a.InstallTemplate(ctx, TemplatePlan{Name: name, Template: *t}, nil, io.Discard); err != nil {
+	if _, err := a.installTemplateNamed(ctx, templateInstallAct{ID: t.ID, As: name}, io.Discard); err != nil {
 		return err
 	}
 	if err := a.trustNow(name); err != nil {

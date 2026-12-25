@@ -9,8 +9,8 @@ import (
 
 type appAsked struct{ Name string }
 
-func (a *App) AppView(name string) (AppFacts, error) {
-	return answered[AppFacts](a, &appAsked{name})
+func (c *Client) AppView(name string) (AppFacts, error) {
+	return answered[AppFacts](c, &appAsked{name})
 }
 
 func (q *appAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -25,8 +25,8 @@ func (q *appAsked) answer(_ context.Context, g *graph) (any, error) {
 
 type appsListed struct{}
 
-func (a *App) ListExternalApps() (Listed[AppFacts], error) {
-	return answered[Listed[AppFacts]](a, &appsListed{})
+func (c *Client) ListExternalApps() (Listed[AppFacts], error) {
+	return answered[Listed[AppFacts]](c, &appsListed{})
 }
 
 func (*appsListed) answer(_ context.Context, g *graph) (any, error) {

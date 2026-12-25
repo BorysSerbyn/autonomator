@@ -67,7 +67,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 			}
 		}
 		return d.pl.heardChanges(ctx, changed)
-	}, d.act, d.pl.runAndWait)
+	}, d.pl.runAndWait)
 	if err := d.pl.runNowAndWait(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}

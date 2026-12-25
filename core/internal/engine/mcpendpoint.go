@@ -103,7 +103,7 @@ func (n *mcpEndpoint) connect(a *App) task {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error {
-		_, _, err := a.connectMCP(ctx)
+		_, _, err := a.Layout.connectMCP(ctx)
 		return err
 	}}
 }
@@ -124,7 +124,7 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 	if !ok {
 		return nothing, "", nil
 	}
-	want, err := a.mcpRegistration()
+	want, err := a.Layout.mcpRegistration()
 	if errors.Is(err, mcp.ErrNeverServed) {
 		return nothing, "", nil
 	}
@@ -134,9 +134,9 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 	return func(ctx context.Context) (string, error) { return c.Check(ctx, want) }, fmt.Sprintf("%s %+v", b.Name(), want), nil
 }
 
-func (a *App) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []registry.Connected, error) {
-	defer a.tellChanged(&mcpRegistered{})
-	return a.connectMCP(ctx)
+func (o *CommandsOwn) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []registry.Connected, error) {
+	defer o.tellChanged(&mcpRegistered{})
+	return o.Layout.connectMCP(ctx)
 }
 
 type mcpRegistered struct{}
@@ -145,21 +145,21 @@ func (*mcpRegistered) answer(ctx context.Context, g *graph) (any, error) {
 	return nil, g.run(ctx, g.mcpEndpoint().checker)
 }
 
-func (a *App) connectMCP(ctx context.Context) (want llm.MCPRegistration, connected []registry.Connected, err error) {
-	if want, err = a.mcpRegistration(); err != nil {
+func (l Layout) connectMCP(ctx context.Context) (want llm.MCPRegistration, connected []registry.Connected, err error) {
+	if want, err = l.mcpRegistration(); err != nil {
 		return want, nil, err
 	}
-	connected, err = registry.ConnectMCP(ctx, a.LLMEnv(), want)
+	connected, err = registry.ConnectMCP(ctx, l.agentCLIs(), want)
 	return want, connected, err
 }
 
-func (a *App) mcpRegistration() (llm.MCPRegistration, error) {
-	e, err := mcp.ReadEndpoint(a.Layout.MCPEndpoint())
+func (l Layout) mcpRegistration() (llm.MCPRegistration, error) {
+	e, err := mcp.ReadEndpoint(l.MCPEndpoint())
 	if errors.Is(err, mcp.ErrNeverServed) {
 		return llm.MCPRegistration{}, fmt.Errorf("%w, so there's nothing to connect to yet: start it with `%s login-items start`", err, product.Command)
 	}
 	if err != nil {
 		return llm.MCPRegistration{}, err
 	}
-	return llm.AppMCPServer(e.URL, a.Layout.Config())
+	return llm.AppMCPServer(e.URL, l.Config())
 }

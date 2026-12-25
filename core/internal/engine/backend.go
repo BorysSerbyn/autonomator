@@ -5,17 +5,21 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func (a *App) LLMEnv() llm.Env {
-	return llm.Env{
-		ReadSettings: a.ReadSettings, Secrets: a.secretsInUse(),
-		CLIVersions: a.Layout.CLIVersions(), LoginPath: a.Layout.LoginPath(), StatusLine: a.Layout.StatusLine(),
-		SaveLoginPath: func(path string) error { return saveLoginPath(path) },
-	}
+	e := a.Layout.agentCLIs()
+	e.ReadSettings, e.Secrets = func() (settings.Values, error) { return a.Settings(), nil }, a.Plugins.Secrets
+	return e
+}
+
+func (l Layout) agentCLIs() llm.Env {
+	return llm.Env{CLIVersions: l.CLIVersions(), LoginPath: l.LoginPath(), StatusLine: l.StatusLine(),
+		SaveLoginPath: func(path string) error { return saveLoginPath(path) }}
 }
 
 func (a *App) Backend() (llm.Backend, error) { return registry.Select(a.LLMEnv()) }
@@ -54,7 +58,7 @@ func (a *App) statusLineMissing() (bool, error) {
 	if err != nil || b.Usage().Kind() != usage.KindPlan {
 		return false, err
 	}
-	format, err := claudecode.StatusLine(a.LLMEnv())
+	format, err := claudecode.StatusLine(a.Layout.agentCLIs())
 	if err != nil {
 		return false, nil
 	}

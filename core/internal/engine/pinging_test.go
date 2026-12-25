@@ -25,7 +25,7 @@ import (
 
 func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automationDefinition {
 	t.Helper()
-	if _, err := a.Add(context.Background(), Hooks, name, from, false); err != nil {
+	if _, err := ownOf(a).Add(context.Background(), Hooks, name, from, false); err != nil {
 		t.Fatal(err)
 	}
 	x := ok(a.InstalledAutomation(name))(t)
@@ -34,7 +34,7 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 			t.Fatal(err)
 		}
 	}
-	if _, err := a.SetEnabled(x.Store(), x.Name(), true); err != nil {
+	if _, err := asked(a).SetEnabled(x.Store(), x.Name(), true); err != nil {
 		t.Fatal(err)
 	}
 	told(t, a)
@@ -48,7 +48,7 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 
 func pingURLOf(t *testing.T, a *App, x *automationDefinition) string {
 	t.Helper()
-	return ok(a.ShownHook(x.Name()))(t).PingURL
+	return ok(asked(a).ShownHook(x.Name()))(t).PingURL
 }
 
 func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
@@ -83,7 +83,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	if _, err := a.SetSetting(settings.PingsPort, strconv.Itoa(port)); err != nil {
+	if _, err := asked(a).SetSetting(settings.PingsPort, strconv.Itoa(port)); err != nil {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
@@ -141,10 +141,10 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	}
 	was := pingURLOf(t, a, other)
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: cal}\n")
-	if _, err := a.Add(context.Background(), Hooks, other.Name(), desc, true); err != nil {
+	if _, err := ownOf(a).Add(context.Background(), Hooks, other.Name(), desc, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Delete(Hooks, other.Name()); err != nil {
+	if _, err := asked(a).Delete(Hooks, other.Name()); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")
@@ -185,7 +185,7 @@ func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
 	a := testApp(t)
 	taken := ok(net.Listen("tcp", "127.0.0.1:0"))(t)
 	defer taken.Close()
-	if _, err := a.SetSetting(settings.PingsPort, strconv.Itoa(taken.Addr().(*net.TCPAddr).Port)); err != nil {
+	if _, err := asked(a).SetSetting(settings.PingsPort, strconv.Itoa(taken.Addr().(*net.TCPAddr).Port)); err != nil {
 		t.Fatal(err)
 	}
 	src := t.TempDir()

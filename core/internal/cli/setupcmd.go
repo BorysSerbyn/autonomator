@@ -1,10 +1,10 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -31,7 +31,7 @@ func newSetupCmd() *cobra.Command {
 			"it. With --json it changes nothing: it lists the setup problems, each with its fix and the commands that " +
 			"take it, for an LLM or a frontend guiding me. Run it again any time.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			if wantsJSON(cmd) {
 				ps, err := a.Setup()
 				if err != nil {
@@ -50,10 +50,10 @@ func newSetupCmd() *cobra.Command {
 	return cmd
 }
 
-func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error {
+func setupInteractive(cmd *cobra.Command, a *engine.Client, backendOnly bool) error {
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
-	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), w, cmd.ErrOrStderr(), args...) }
+	self := func(args ...string) { runSelf(cmd, args...) }
 	if _, err := a.Setup(); err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.Se
 	}
 }
 
-func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...string)) error {
+func setupBackend(cmd *cobra.Command, a *engine.Client, p *prompt, self func(...string)) error {
 	w := cmd.OutOrStdout()
 	b, err := a.BackendState(cmd.Context())
 	if err != nil {
@@ -158,7 +158,7 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 	return nil
 }
 
-func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string)) error {
+func setupAPI(ctx context.Context, a *engine.Client, p *prompt, self func(...string)) error {
 	w := p.out
 	set, err := a.GetSetting(api.URLSetting)
 	if err != nil {
@@ -231,15 +231,16 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	return nil
 }
 
-func runSelf(a *engine.App, in io.Reader, out, errOut io.Writer, args ...string) {
+func runSelf(cmd *cobra.Command, args ...string) {
 	exe, err := os.Executable()
-	if err == nil {
-		c := exec.Command(exe, append([]string{"--config", a.Layout.Config()}, args...)...)
-		c.Stdin, c.Stdout, c.Stderr = in, out, errOut
+	config, noConfig := configPath(cmd)
+	if err = cmp.Or(err, noConfig); err == nil {
+		c := exec.Command(exe, append([]string{"--config", config}, args...)...)
+		c.Stdin, c.Stdout, c.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 		err = c.Run()
 	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
-		fmt.Fprintln(errOut, "  ", err)
+		fmt.Fprintln(cmd.ErrOrStderr(), "  ", err)
 	}
 }

@@ -38,7 +38,7 @@ func newTrustCmd(g group) *cobra.Command {
 		Example: "  " + product.Command + " " + edge.Tree + " trust digest --check --json   # review only\n" +
 			"  " + product.Command + " " + edge.Tree + " trust digest --yes --resume    # trust it and turn it on",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			name := args[0]
 			if err := g.check(a, name); err != nil {
 				return err
@@ -85,7 +85,7 @@ type trusting struct {
 	describe           func() error
 }
 
-func trustFlow(cmd *cobra.Command, a *engine.App, s engine.Store, name string, r *engine.TrustReview, t trusting) error {
+func trustFlow(cmd *cobra.Command, a *engine.Client, s engine.Store, name string, r *engine.TrustReview, t trusting) error {
 	resuming := t.resume && r.TurnOn.Resumes
 	question := "Trust " + name + t.what
 	if len(r.Also) > 0 {

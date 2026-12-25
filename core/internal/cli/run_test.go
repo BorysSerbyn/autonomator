@@ -168,7 +168,7 @@ func setupWith(t *testing.T, cfg, input string, backendOnly bool) string {
 	cmd.SetOut(&out)
 	cmd.SetErr(&out)
 	cmd.SetIn(strings.NewReader(input))
-	if err := setupInteractive(cmd, a, backendOnly); err != nil {
+	if err := setupInteractive(cmd, a.Client, backendOnly); err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 	return out.String()

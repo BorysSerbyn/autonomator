@@ -25,7 +25,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	autoBlocked = func() string { return blocked }
 	var started [][]string
 	startErr := error(nil)
-	updateCommand = func(_ *App, env []string) (*exec.Cmd, error) {
+	updateCommand = func(_ Layout, env []string) (*exec.Cmd, error) {
 		started = append(started, env)
 		if startErr != nil {
 			return nil, startErr
@@ -50,7 +50,7 @@ func TestUpdatesInstallThemselves(t *testing.T) {
 	}
 	waiting := func() string {
 		t.Helper()
-		return ok(a.UpdateStatus())(t).Waiting
+		return ok(asked(a).UpdateStatus())(t).Waiting
 	}
 
 	running := runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}

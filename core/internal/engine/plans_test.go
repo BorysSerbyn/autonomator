@@ -45,7 +45,7 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Dismiss(x.Name(), occurrence.Key(at(17, 21)), false, now); err != nil {
+	if _, err := asked(a).Dismiss(x.Name(), occurrence.Key(at(17, 21)), false, now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -69,11 +69,11 @@ func planText(t *testing.T, a *App, name string, now time.Time) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gaps, err := a.Gaps(x.Name(), now)
+	gaps, err := asked(a).Gaps(x.Name(), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := a.PlanCatchUp(x.Name(), Backfill{}, false, now)
+	plan, err := asked(a).PlanCatchUp(x.Name(), Backfill{}, false, now)
 	if err != nil {
 		t.Fatal(err)
 	}

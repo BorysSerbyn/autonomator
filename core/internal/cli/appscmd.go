@@ -39,7 +39,7 @@ func newAppsListCmd() *cobra.Command {
 		Short:       "List apps: whether each is running, and trust",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			all, err := a.ListExternalApps()
 			if err != nil {
 				return err
@@ -74,7 +74,7 @@ func newAppsShowCmd() *cobra.Command {
 		Short:       "Show an app: its app.yaml, whether it's running, and trust",
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			f, err := a.AppView(args[0])
 			if err != nil {
 				return err
@@ -107,7 +107,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 			" apps trust <app>`). Only you add an app, from a terminal.",
 		Example: "  " + product.Command + " apps add photos --from ./photos/app.yaml",
 		Args:    cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
 				return errors.New("an app is added from its description file's path (--from <path>/" + apps.File + "), in a terminal")
@@ -140,7 +140,7 @@ func newAppsDeleteCmd() *cobra.Command {
 		Use:   "delete <app>",
 		Short: "Delete an app: its copy and trust",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			d, err := a.Delete(engine.Apps, args[0])
 			if err != nil {
 				return err
@@ -160,7 +160,7 @@ func newAppsTrustCmd() *cobra.Command {
 		Long: "Shows its running, start and stop scripts (their checksums) and what changed since you last " +
 			"trusted it, then asks. Another script or a changed app.yaml takes the trust away.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			name := args[0]
 			r, err := a.ReviewTrust(engine.Apps, name)
 			if err != nil {
@@ -194,7 +194,7 @@ func newAppsOpenCmd() *cobra.Command {
 		Long: "The daemon keeps the apps that " + edge.Nouns + " and streams that are on need open (apps.keep-open), and a " +
 			"run opens the apps it needs first; this opens one now. Its start script runs only once it's trusted.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			if err := a.OpenExternalApp(cmd.Context(), args[0]); err != nil {
 				return err
 			}

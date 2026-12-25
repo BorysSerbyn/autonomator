@@ -31,7 +31,7 @@ func (a *App) Assess(x *automationDefinition) readiness {
 }
 
 func (a *App) InstalledAutomation(name string) (*automationDefinition, error) {
-	x, err := a.reading().find(Hooks, name)
+	x, err := a.find(Hooks, name)
 	if err != nil {
 		return nil, err
 	}
@@ -54,35 +54,41 @@ func MeasureUsage(t interface{ Cleanup(func()) }) {
 	t.Cleanup(func() { measureUsage = was })
 }
 
-func (a *App) reading() *App {
-	if a.graph != nil {
-		return a
-	}
-	b, err := Load(a.Layout.Config(), a.Plugins.Secrets)
-	if err != nil {
-		panic(err)
-	}
-	b.hold(newGraph())
-	_ = b.graph.settle(context.Background())
-	return b
+func (o *CommandsOwn) app() *App {
+	a := NewApp(o.Layout, o.secrets)
+	a.hold(newGraph())
+	_ = a.graph.settle(context.Background())
+	return a
 }
 
-func (a *App) TrustNow(name string) error {
-	r, err := answered[TrustReview](a, &reviewAsked{a.Layout.storeHaving(name).Name(), name})
+func (a *App) TrustNow(name string) error { return ownOf(a).TrustNow(name) }
+
+func (o *CommandsOwn) TrustNow(name string) error {
+	r, err := answered[TrustReview](o.Client, &reviewAsked{o.Layout.storeHaving(name).Name(), name})
 	if err != nil {
 		return err
 	}
-	return a.trustWith(map[string]trust.Approval{name: r.Approval})
+	return o.TrustAs(map[string]trust.Approval{name: r.Approval})
 }
 
-func (a *App) TrustAs(approvals map[string]trust.Approval) error { return a.trustWith(approvals) }
+func (o *CommandsOwn) TrustAs(approvals map[string]trust.Approval) error {
+	return o.asks(&trusted{Approvals: approvals, At: time.Now()})
+}
+
+func (o *CommandsOwn) InstalledAutomation(name string) (*automationDefinition, error) {
+	return o.app().InstalledAutomation(name)
+}
 
 func (a *App) FindStream(name string) (streams.Definition, error) {
-	x, err := a.reading().find(Streams, name)
+	x, err := a.find(Streams, name)
 	if err != nil {
 		return streams.Definition{}, err
 	}
 	return x.(*streamDefinition).Definition, nil
 }
 
-func (a *App) NameTaken(name string) said.Text { return a.reading().graph.nameTaken(name) }
+func (o *CommandsOwn) FindStream(name string) (streams.Definition, error) {
+	return o.app().FindStream(name)
+}
+
+func (o *CommandsOwn) NameTaken(name string) said.Text { return o.app().graph.nameTaken(name) }

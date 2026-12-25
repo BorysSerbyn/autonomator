@@ -142,14 +142,14 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 	return g.standing(announced(sent.Kept())), nil
 }
 
-func (a *App) notesOf(remote string, all bool) (*notifications.File, error) {
-	return answered[*notifications.File](a, &notesAsked{Remote: remote, All: all})
+func (c *Client) notesOf(remote string, all bool) (*notifications.File, error) {
+	return answered[*notifications.File](c, &notesAsked{Remote: remote, All: all})
 }
 
-func (a *App) Notifications() (*notifications.File, error) { return a.notesOf("", false) }
+func (c *Client) Notifications() (*notifications.File, error) { return c.notesOf("", false) }
 
-func (a *App) notification(id string) (notifications.Standing, error) {
-	f, err := answered[*notifications.File](a, &notesAsked{ID: id})
+func (c *Client) notification(id string) (notifications.Standing, error) {
+	f, err := answered[*notifications.File](c, &notesAsked{ID: id})
 	if err != nil {
 		return notifications.Standing{}, err
 	}

@@ -54,11 +54,11 @@ type LogOptions struct {
 
 const issueURLMax = 7500
 
-func (a *App) LogsPath(name, out string, now time.Time) (string, error) {
+func (o *CommandsOwn) LogsPath(name, out string, now time.Time) (string, error) {
 	if out != "" {
 		return out, nil
 	}
-	dir := a.Layout.Reports()
+	dir := o.Layout.Reports()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
@@ -66,12 +66,12 @@ func (a *App) LogsPath(name, out string, now time.Time) (string, error) {
 	return filepath.Join(dir, strings.ReplaceAll(name, ":", "-")+"-logs-"+now.Format("2006-01-02T150405")+".zip"), nil
 }
 
-func (a *App) BugReport(ctx context.Context, name string, o LogOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
+func (o *CommandsOwn) BugReport(ctx context.Context, name string, opts LogOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
 	repo := product.BugReports
 	if repo == "" {
 		return nil, said.Errorf("%s takes no bug reports (its build names nowhere to send them): export the logs with `%s` and send them to whoever maintains it", product.Name, said.Cmd(Hooks.Name(), "logs", name))
 	}
-	e, err := a.exported(ctx, &exportAsked{Name: name, LogOptions: o, Now: now, Zipped: includeLogs})
+	e, err := o.exported(ctx, &exportAsked{Name: name, LogOptions: opts, Now: now, Zipped: includeLogs})
 	if err != nil {
 		return nil, err
 	}
@@ -80,13 +80,13 @@ func (a *App) BugReport(ctx context.Context, name string, o LogOptions, title, d
 		res.Title = name + ": "
 	}
 	if includeLogs {
-		if res.Logs, err = e.save(a, name, "", now); err != nil {
+		if res.Logs, err = o.save(e, name, "", now); err != nil {
 			return nil, err
 		}
 	}
 	description = scrub(strings.TrimSpace(description))
 	for runs := len(e.Runs); ; runs-- {
-		res.Body = e.issueBody(name, o.Noun, description, runs, res.Logs)
+		res.Body = e.issueBody(name, opts.Noun, description, runs, res.Logs)
 		res.URL = issueURL(repo, res.Title, res.Body)
 		if len(res.URL) <= issueURLMax || runs == 0 {
 			break
@@ -95,7 +95,7 @@ func (a *App) BugReport(ctx context.Context, name string, o LogOptions, title, d
 	for len(res.URL) > issueURLMax && description != "" {
 		r := []rune(description)
 		description = string(r[:len(r)*3/4]) + "…"
-		res.Body = e.issueBody(name, o.Noun, description, 0, res.Logs)
+		res.Body = e.issueBody(name, opts.Noun, description, 0, res.Logs)
 		res.URL = issueURL(repo, res.Title, res.Body)
 	}
 	return res, nil
@@ -161,20 +161,20 @@ type exported struct {
 	Logs                   LogsOutput
 }
 
-func (a *App) exported(ctx context.Context, q *exportAsked) (*exported, error) {
-	return requested[*exported](ctx, a, q, io.Discard)
+func (o *CommandsOwn) exported(ctx context.Context, q *exportAsked) (*exported, error) {
+	return requested[*exported](ctx, o.Client, q, io.Discard)
 }
 
-func (a *App) ExportLogs(ctx context.Context, name string, o LogOptions, out string, now time.Time) (*LogsOutput, error) {
-	e, err := a.exported(ctx, &exportAsked{Name: name, LogOptions: o, Now: now, Zipped: true})
+func (o *CommandsOwn) ExportLogs(ctx context.Context, name string, opts LogOptions, out string, now time.Time) (*LogsOutput, error) {
+	e, err := o.exported(ctx, &exportAsked{Name: name, LogOptions: opts, Now: now, Zipped: true})
 	if err != nil {
 		return nil, err
 	}
-	return e.save(a, name, out, now)
+	return o.save(e, name, out, now)
 }
 
-func (e *exported) save(a *App, name, out string, now time.Time) (*LogsOutput, error) {
-	path, err := a.LogsPath(name, out, now)
+func (o *CommandsOwn) save(e *exported, name, out string, now time.Time) (*LogsOutput, error) {
+	path, err := o.LogsPath(name, out, now)
 	if err != nil {
 		return nil, err
 	}
@@ -417,8 +417,8 @@ func pruneReports(dir string, now time.Time) {
 	}
 }
 
-func (a *App) RunReport(e *history.Entry, now time.Time) (string, error) {
-	dir := a.Layout.Reports()
+func (o *CommandsOwn) RunReport(e *history.Entry, now time.Time) (string, error) {
+	dir := o.Layout.Reports()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}

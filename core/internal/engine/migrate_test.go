@@ -101,7 +101,7 @@ func TestAnAppNamingItsProcessGetsARunningScriptAndStaysTrusted(t *testing.T) {
 	if d.Source() != "description: Photos\nrunning: ./running\nstart: ./start\nstop: ./stop\n" || !strings.Contains(string(script), "pgrep -x 'Photos'") {
 		t.Fatalf("not turned into a running script: %q, %q", d.Source(), script)
 	}
-	if v := ok(a.AppView("photos"))(t); !v.Trusted {
+	if v := ok(asked(a).AppView("photos"))(t); !v.Trusted {
 		t.Fatalf("no longer trusted: %+v", v)
 	}
 	if raw, _ := os.ReadFile(filepath.Join(a.Layout.Apps(), "albums", apps.File)); string(raw) != former {
@@ -195,13 +195,13 @@ func TestA660DataFolderMovesIntoTheAutomationsFolderAndKeepsWhatItHad(t *testing
 			t.Errorf("%s is missing", kept)
 		}
 	}
-	all, err := a.ListHooks()
+	all, err := asked(a).ListHooks()
 	if err != nil || len(all.Rows) != 4 || len(all.Broken) != 0 {
 		t.Fatalf("%d of them, broken %v, %v", len(all.Rows), all.Broken, err)
 	}
 	for _, name := range []string{"standup", "backup", "open-meet"} {
 		x, _ := a.InstalledAutomation(name)
-		if why, err := a.Untrusted(x.Store(), x.Name()); !why.IsZero() || err != nil {
+		if why, err := asked(a).Untrusted(x.Store(), x.Name()); !why.IsZero() || err != nil {
 			t.Errorf("%s isn't trusted any more: %s %v", name, why, err)
 		}
 	}
@@ -253,10 +253,7 @@ func TestAMigrationThatFailsStopsThereAndARetryCompletesIt(t *testing.T) {
 	if err := a.Layout.migrate(store, nil); err != nil {
 		t.Fatal(err)
 	}
-	b, err := Load(a.Layout.Config(), store)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := NewApp(a.Layout, store)
 	withGraph(b)
 	x, err := b.InstalledAutomation("backup")
 	if err != nil {
@@ -292,7 +289,7 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(a.Layout.History(), "standup", "2026-11-17T092000.json")); strings.Contains(string(b), `"error"`) {
 		t.Errorf("the former error stayed: %s", b)
 	}
-	f, err := a.Notifications()
+	f, err := asked(a).Notifications()
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Source != notifications.SourceRun || f.Notifications[1].Source != notifications.SourceSystem ||
 		f.Notifications[0].Action != "show-app" || f.Notifications[1].Action != "show-updates" {
 		t.Fatalf("notifications: %+v %v", f, err)
@@ -305,7 +302,7 @@ func TestNothingIsTrustedWithoutATrustRecord(t *testing.T) {
 	n := a.graph.automation("standup")
 	n.trusted.Store(nil)
 	told(t, a)
-	if why, err := a.Untrusted(x.Store(), x.Name()); why.IsZero() || err != nil {
+	if why, err := asked(a).Untrusted(x.Store(), x.Name()); why.IsZero() || err != nil {
 		t.Fatalf("trusted without a record: %v", err)
 	}
 	if err := n.mayRun(x, false); err == nil || !strings.Contains(err.Error(), "isn't trusted to run for real") {
@@ -339,7 +336,7 @@ func TestAnAppWhoseRunningScriptIsTakenStaysAsItWasAndTheRestMoves(t *testing.T)
 	if err := a.MigrationProblem(); err != nil {
 		t.Fatalf("one app stopped the conversion: %v", err)
 	}
-	if all, _ := a.ListHooks(); len(all.Rows) != 4 {
+	if all, _ := asked(a).ListHooks(); len(all.Rows) != 4 {
 		t.Fatalf("%d automations after the conversion", len(all.Rows))
 	}
 	if raw, _ := os.ReadFile(filepath.Join(dir, apps.File)); string(raw) != former {
@@ -440,7 +437,7 @@ func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.formerNotifications(), `{"schemaVersion":1,"notifications":[{"id":"20261118T092000-0000000000000005","title":"Finish setting up","action":"show-setup"},{"id":"20261118T092000-000000000000000c","title":"kept","action":"show-app"}]}`)
 	a = a.asIfEarlier(t)
-	f, err := a.Notifications()
+	f, err := asked(a).Notifications()
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].Title != "kept" {
 		t.Fatalf("%+v %v", f, err)
 	}
@@ -457,7 +454,7 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 		t.Fatalf("state.json %v, a remote's copy %v", exists(a.Layout.formerState()), exists(remote))
 	}
 	for _, r := range []string{""} {
-		f, _ := a.notesOf(r, false)
+		f, _ := asked(a).notesOf(r, false)
 		if len(f.Notifications) != 2 {
 			t.Fatalf("%+v", f)
 		}
@@ -496,7 +493,7 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 	writeFile(t, cache, `{"name":"homelab","state":"connected"}`)
 	writeFile(t, a.Layout.formerState(), `{"core":{"notifications":{"":{"notifications":[{"id":"20261118T092000-000000000000000a","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
 	a = a.asIfEarlier(t)
-	if f, _ := a.Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].Title != "mine" {
+	if f, _ := asked(a).Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].Title != "mine" {
 		t.Fatalf("cache %v, %+v", exists(cache), f)
 	}
 }
@@ -525,7 +522,7 @@ func TestDismissedAndBackfilledTimesBecomeGaps(t *testing.T) {
 	writeFile(t, filepath.Join(a.Layout.in("backfilled"), "broken.json"), `{`)
 	writeFile(t, a.Layout.in("scheduler-state.json"), `{"version": 2}`)
 	a = a.asIfEarlier(t)
-	if gaps := ok(a.Gaps(x.Name(), time.Now()))(t); exists(dismissed) || exists(backfilled) || len(gaps) != 1 || !gaps[0].At.Equal(day) || gaps[0].Origin != occurrence.Backfill {
+	if gaps := ok(asked(a).Gaps(x.Name(), time.Now()))(t); exists(dismissed) || exists(backfilled) || len(gaps) != 1 || !gaps[0].At.Equal(day) || gaps[0].Origin != occurrence.Backfill {
 		t.Fatalf("files left %v %v, gaps %+v", exists(dismissed), exists(backfilled), gaps)
 	}
 	if !a.dismissedOf("sheet")[key(day.AddDate(0, 0, 1))] {
@@ -559,7 +556,7 @@ func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
 	if err := a.Layout.migrate(nil, a.graph); err != nil {
 		t.Fatal(err)
 	}
-	if gaps := ok(a.Gaps(x.Name(), time.Now()))(t); exists(dismissed) || len(gaps) != 1 || !gaps[0].At.Equal(missed.Add(-time.Hour)) || len(a.Layout.LeftAsIs()) != 0 {
+	if gaps := ok(asked(a).Gaps(x.Name(), time.Now()))(t); exists(dismissed) || len(gaps) != 1 || !gaps[0].At.Equal(missed.Add(-time.Hour)) || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("file left %v, gaps %+v, left %q", exists(dismissed), gaps, a.Layout.LeftAsIs())
 	}
 }
@@ -612,7 +609,7 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 		missed = append([]string{e.Key()}, missed...)
 	}
 	var gaps []string
-	for _, g := range ok(a.Gaps("sheet", time.Now()))(t) {
+	for _, g := range ok(asked(a).Gaps("sheet", time.Now()))(t) {
 		gaps = append(gaps, g.Occurrence)
 	}
 	if len(missed) == 0 || !slices.Equal(gaps, missed) {
@@ -636,10 +633,10 @@ func TestHistoryReadAgainForWhatItLeftAddsNothingTwice(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(a.Layout.History(), "sheet", archive.Stamp(started.Add(time.Minute))+".json"), "not a run")
 	a = a.asIfEarlier(t)
-	if gaps := ok(a.Gaps("sheet", time.Now()))(t); len(gaps) != 1 {
+	if gaps := ok(asked(a).Gaps("sheet", time.Now()))(t); len(gaps) != 1 {
 		t.Fatalf("gaps: %+v", gaps)
 	}
-	if _, err := a.Dismiss("sheet", "", true, time.Now()); err != nil {
+	if _, err := asked(a).Dismiss("sheet", "", true, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -653,7 +650,7 @@ func TestHistoryReadAgainForWhatItLeftAddsNothingTwice(t *testing.T) {
 	if runs := a.graph.backend().spentOn("api", started.Add(-time.Minute)); len(runs) != 1 || runs[0].CostUSD != 2 {
 		t.Fatalf("spend: %+v", runs)
 	}
-	if gaps := ok(a.Gaps("sheet", time.Now()))(t); len(gaps) != 0 {
+	if gaps := ok(asked(a).Gaps("sheet", time.Now()))(t); len(gaps) != 0 {
 		t.Fatalf("a dismissed gap is back: %+v", gaps)
 	}
 }
@@ -682,7 +679,7 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 	if err := a.Layout.migrate(nil, a.graph); err != nil {
 		t.Fatal(err)
 	}
-	f, err := a.notesOf("", true)
+	f, err := asked(a).notesOf("", true)
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Title != "one" || f.Notifications[1].Title != "two" || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("%+v %v, left %q", f, err, a.Layout.LeftAsIs())
 	}
@@ -698,7 +695,7 @@ func TestTheAppsNotificationsMoveToTheToolUnderTheirIDsAndWaitOnWhatAsked(t *tes
 		`{"id":"20261201T090000-000000000000000f","at":"2026-12-01T09:00:00Z","source":"system","title":"told","action":"show-app"},`+
 		`{"id":"20261201T090100-000000000000001a","at":"2026-12-01T09:01:00Z","source":"run","title":"asks","routine":"sheet","acknowledge":true}]}}}`)
 	a = a.asIfEarlier(t)
-	f, err := a.notesOf("", true)
+	f, err := asked(a).notesOf("", true)
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].ID != "20261201T090000-000000000000000f" || f.Notifications[1].ID != "20261201T090100-000000000000001a" {
 		t.Fatalf("%+v %v", f, err)
 	}

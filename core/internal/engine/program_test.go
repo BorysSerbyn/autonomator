@@ -21,12 +21,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func run(t *testing.T, a *engine.App, q engine.RunAsked) (*engine.RunResult, error) {
+func run(t *testing.T, a *engine.CommandsOwn, q engine.RunAsked) (*engine.RunResult, error) {
 	t.Helper()
 	return a.RunByDaemon(context.Background(), q, io.Discard)
 }
 
-func latest(t *testing.T, a *engine.App, name string) *history.Entry {
+func latest(t *testing.T, a *engine.CommandsOwn, name string) *history.Entry {
 	t.Helper()
 	runs, err := history.List(a.Layout.History(), history.Filter{Hook: name, Limit: 1})
 	if err != nil || len(runs) == 0 {

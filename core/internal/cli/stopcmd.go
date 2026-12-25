@@ -29,7 +29,7 @@ func newStopCmd() *cobra.Command {
 			"and it waits for the run to end. A stopped run is recorded as stopped, not as a failure. A catch-up (`catch-up`) is stopped as a " +
 			"whole: its run ends, and the gaps it didn't run stay gaps.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			out, err := remoteOr(cmd, a, args, func() (StopOutput, error) { return stop(cmd, a, args[0]) })
 			if err != nil {
 				return err
@@ -41,7 +41,7 @@ func newStopCmd() *cobra.Command {
 	return mcpTool(served(forwarded(cmd), false))
 }
 
-func stop(cmd *cobra.Command, a *engine.App, name string) (StopOutput, error) {
+func stop(cmd *cobra.Command, a *engine.Client, name string) (StopOutput, error) {
 	stopped, err := a.Stop(cmd.Context(), name)
 	if err != nil {
 		return StopOutput{}, err

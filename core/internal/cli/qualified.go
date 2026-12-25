@@ -60,11 +60,11 @@ func takesName(c *cobra.Command) bool {
 }
 
 func doneOnRemote(cmd *cobra.Command, r string, args []string) error {
-	a, err := loadApp(cmd)
+	l, err := layoutOf(cmd)
 	if err != nil {
 		return err
 	}
-	command, err := a.RemoteCommand(r)
+	command, err := engine.NewClient(l).RemoteCommand(r)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func originOf(cmd *cobra.Command, f engine.Followed, readOnly bool) origin {
 	return origin{Followed: f, served: servedKeys(cmd.Root(), readOnly)}
 }
 
-func remoteOr[T any](cmd *cobra.Command, a *engine.App, args []string, local func() (T, error)) (T, error) {
+func remoteOr[T any](cmd *cobra.Command, a *engine.Client, args []string, local func() (T, error)) (T, error) {
 	var out T
 	if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &out); ok {
 		return out, err
@@ -115,7 +115,7 @@ func remoteOr[T any](cmd *cobra.Command, a *engine.App, args []string, local fun
 	return local()
 }
 
-func remoteAnswer(cmd *cobra.Command, a *engine.App, args []string, command string, extra map[string]any, out any) (serve.Response, bool, error) {
+func remoteAnswer(cmd *cobra.Command, a *engine.Client, args []string, command string, extra map[string]any, out any) (serve.Response, bool, error) {
 	if len(args) == 0 {
 		return serve.Response{}, false, nil
 	}
@@ -130,7 +130,7 @@ func remoteAnswer(cmd *cobra.Command, a *engine.App, args []string, command stri
 	return res, true, err
 }
 
-func decodeAnswer(cmd *cobra.Command, a *engine.App, res serve.Response, r string, out any) error {
+func decodeAnswer(cmd *cobra.Command, a *engine.Client, res serve.Response, r string, out any) error {
 	if err := json.Unmarshal(res.Output, out); err != nil {
 		return fmt.Errorf("%s: %w", r, err)
 	}
@@ -141,7 +141,7 @@ func decodeAnswer(cmd *cobra.Command, a *engine.App, res serve.Response, r strin
 	return nil
 }
 
-func forward(cmd *cobra.Command, a *engine.App, r, command string, args []string, extra map[string]any) (serve.Response, error) {
+func forward(cmd *cobra.Command, a *engine.Client, r, command string, args []string, extra map[string]any) (serve.Response, error) {
 	req, err := requestArgs(cmd, r, command, args)
 	if err != nil {
 		return serve.Response{}, err
@@ -258,7 +258,7 @@ func (s *listScope) flags(cmd *cobra.Command) {
 	keepFromMCP(cmd, "local")
 }
 
-func (s listScope) sources(a *engine.App) ([]string, error) {
+func (s listScope) sources(a *engine.Client) ([]string, error) {
 	switch {
 	case s.local:
 		return []string{""}, nil
@@ -269,7 +269,7 @@ func (s listScope) sources(a *engine.App) ([]string, error) {
 	return append([]string{""}, remotes...), err
 }
 
-func scoped[T any](cmd *cobra.Command, a *engine.App, s listScope, list string, local func() ([]T, error)) ([]T, error) {
+func scoped[T any](cmd *cobra.Command, a *engine.Client, s listScope, list string, local func() ([]T, error)) ([]T, error) {
 	rows := []T{}
 	if s.remote == "" {
 		mine, err := local()

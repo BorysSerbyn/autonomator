@@ -37,7 +37,7 @@ func newPermissionsListCmd() *cobra.Command {
 		Long:        "Each permission something installed needs (--all: every permission), with its state as the daemon last recorded it: granted, missing, unknown (it can't be checked), unsupported (not on this OS) or not-checked (nothing recorded yet), what needs it and where it's turned on.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			facts, err := a.PermissionReport(all)
 			if err != nil {
 				return err
@@ -83,7 +83,7 @@ func newPermissionsRequestCmd() *cobra.Command {
 		Example:   "  " + product.Command + " permissions request input-monitoring",
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: permissions.Names(),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			facts, err := a.RequestPermission(cmd.Context(), args[0])
 			if err != nil {
 				return err

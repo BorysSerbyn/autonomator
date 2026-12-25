@@ -57,7 +57,7 @@ func TestMemoriesMoveToTheAutomationsTheyreFor(t *testing.T) {
 		t.Errorf("what couldn't be moved: %q", left)
 	}
 
-	ok(a.RemoveMemory(memory.Of("digest", "Be brief").ID))(t)
+	ok(asked(a).RemoveMemory(memory.Of("digest", "Be brief").ID))(t)
 	a = a.reloaded(t)
 	if got := remembered("digest"); !slices.Equal(got, []string{"Weeks start on Monday"}) || len(a.Layout.LeftAsIs()) != 2 {
 		t.Errorf("one I removed came back: %q", got)
@@ -91,15 +91,15 @@ func TestAMemoryIsGivenToTheRunsThatStartAfterIt(t *testing.T) {
 	writePrompt(t, a, "brief", "")
 	writePrompt(t, a, "digest", "")
 	was := a.graph.automation("brief").definition.Load()
-	m := ok(a.AddMemory("brief", "Be brief"))(t)
+	m := ok(asked(a).AddMemory("brief", "Be brief"))(t)
 	if len(was.Memories) != 0 || same(was, a.graph.automation("brief").definition.Load()) {
 		t.Fatalf("a run going on has it too, or its row doesn't say it's on an earlier version: %q", was.Memories)
 	}
-	ok(a.AddMemory("digest", "Be brief"))(t)
-	ok(a.EditMemory(m.ID, "Be long"))(t)
+	ok(asked(a).AddMemory("digest", "Be brief"))(t)
+	ok(asked(a).EditMemory(m.ID, "Be long"))(t)
 	a.graph.savedAtStop()
 	a = a.reloaded(t)
-	all := ok(a.ListMemories(""))(t)
+	all := ok(asked(a).ListMemories(""))(t)
 	if len(all) != 2 || all[0].Text != "Be long" || all[0].Hook != "brief" || all[1].Text != "Be brief" {
 		t.Fatalf("%+v", all)
 	}

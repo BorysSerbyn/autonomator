@@ -40,18 +40,18 @@ func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time
 		}})
 }
 
-func (a *App) RecordStatusLine(in []byte, now time.Time) (mine string) {
+func (o *CommandsOwn) RecordStatusLine(in []byte, now time.Time) (mine string) {
 	protocol, err := claudecode.ForStatusLine(in)
 	if err != nil {
 		protocol = claudecode.Protocols.Oldest()
 	} else if session, weekly, err := protocol.StatusLineUsage(in); err == nil {
-		_ = usage.RecordStatusLine(a.Layout.PlanUsage(), session, weekly, now)
+		_ = usage.RecordStatusLine(o.Layout.PlanUsage(), session, weekly, now)
 	}
 	format, err := protocol.StatusLine()
 	if err != nil {
 		return ""
 	}
-	mine, _ = statusline.Original(format, a.Layout.StatusLine())
+	mine, _ = statusline.Original(format, o.Layout.StatusLine())
 	return mine
 }
 
@@ -60,24 +60,28 @@ type StatusLineOutput struct {
 	Wraps     string `json:"wraps,omitempty" desc:"Wraps is the status line command of mine the app runs (empty: none)."`
 }
 
-func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
-	format, err := claudecode.StatusLine(a.LLMEnv())
+func (o *CommandsOwn) SetStatusLine(command string) (StatusLineOutput, error) {
+	format, err := claudecode.StatusLine(o.Layout.agentCLIs())
 	if err != nil {
 		return StatusLineOutput{}, err
 	}
 	if command != "" {
-		err = statusline.Install(format, a.Layout.StatusLine(), command+" "+statusline.Marker)
+		err = statusline.Install(format, o.Layout.StatusLine(), command+" "+statusline.Marker)
 	} else {
-		err = claudecode.UninstallStatusLine(a.LLMEnv())
+		err = o.UninstallStatusLine()
 	}
 	if err != nil {
 		return StatusLineOutput{}, err
 	}
-	a.tellChanged(&statusLineChanged{})
+	o.tellChanged(&statusLineChanged{})
 	out := StatusLineOutput{}
 	out.Installed, _ = statusline.Installed(format)
-	out.Wraps, _ = statusline.Original(format, a.Layout.StatusLine())
+	out.Wraps, _ = statusline.Original(format, o.Layout.StatusLine())
 	return out, nil
+}
+
+func (o *CommandsOwn) UninstallStatusLine() error {
+	return claudecode.UninstallStatusLine(o.Layout.agentCLIs())
 }
 
 type statusLineChanged struct{}
