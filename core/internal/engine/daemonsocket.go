@@ -129,9 +129,9 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		if q.Check && d.refused == nil && d.readNow(ctx) == nil {
 			d.live.gathering.Store(false)
 		}
-		out, err = d.judging.view(q)
+		out, err = d.judging.judgedNow(q)
 	case req.Command == askWatch:
-		_, err = d.judging.view(queryOf(req.Args))
+		_, err = d.judging.judgedNow(queryOf(req.Args))
 	case req.Command == askJudgements:
 	case d.refused != nil:
 		err = d.refused

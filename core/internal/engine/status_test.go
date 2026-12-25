@@ -414,7 +414,7 @@ func gatheringGraph() *graph {
 func viewed(t *testing.T, j *judging, v StatusQuery) *runstatus.Status {
 	t.Helper()
 	var s runstatus.Status
-	if err := json.Unmarshal(ok(json.Marshal(ok(j.view(v))(t)))(t), &s); err != nil {
+	if err := json.Unmarshal(ok(json.Marshal(ok(j.judgedNow(v))(t)))(t), &s); err != nil {
 		t.Fatal(err)
 	}
 	return &s
