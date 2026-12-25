@@ -57,7 +57,7 @@ func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) e
 	for _, m := range ms {
 		var did effect
 		did, err = m.apply(l.g)
-		did.answered = did.answered || slices.ContainsFunc(did.nodes, holdsNothingAnymore)
+		did.answered = l.g.exists != nil && slices.ContainsFunc(did.nodes, l.g.exists.AnswersAnew)
 		for _, key := range did.keys() {
 			if !slices.Contains(keys, key) {
 				keys = append(keys, key)

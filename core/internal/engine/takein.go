@@ -93,9 +93,6 @@ func (g *graph) takeAll(ctx context.Context) error {
 }
 
 func (g *graph) makeWhatShouldExist(ctx context.Context) error {
-	if g.exists.Match() {
-		return nil
-	}
 	return g.run(ctx, g.theApp().maker)
 }
 

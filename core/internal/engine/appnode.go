@@ -52,10 +52,13 @@ func (n *appNode) Elements() []runstatus.Element {
 }
 
 func makeWhatShouldExist(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appNode], error) {
-	if a.graph.exists.Match() {
-		return nil, nil
-	}
-	return func(n *appNode) (bool, error) { return n.exists.MakeMatch(a.graph.join), nil }, nil
+	return func(n *appNode) (bool, error) {
+		did, moved := n.exists.MakeMatch(a.graph.join)
+		if said := did.String(); said != "" && !a.graph.gathering.Load() {
+			logf("what should exist changed: %s", said)
+		}
+		return moved, nil
+	}, nil
 }
 
 func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {

@@ -4,6 +4,8 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -18,6 +20,7 @@ type Things interface {
 	At(key string) statustree.Node
 	All() []statustree.Node
 	Match() bool
+	AnswersAnew(n statustree.Node) bool
 }
 
 type List struct {
@@ -27,12 +30,13 @@ type List struct {
 
 type held struct {
 	byKey   map[string]statustree.Node
+	answers map[string][]string
 	ordered []statustree.Node
 }
 
 func Only(app Implying) *List {
 	l := &List{app: app}
-	l.is.Store(&held{map[string]statustree.Node{app.Key(): app}, []statustree.Node{app}})
+	l.is.Store(&held{byKey: map[string]statustree.Node{app.Key(): app}, ordered: []statustree.Node{app}})
 	return l
 }
 
@@ -45,21 +49,79 @@ func (l *List) Match() bool {
 	return allMade && len(should) == len(l.All())
 }
 
-func (l *List) MakeMatch(made func(statustree.Node)) (moved bool) {
+func (l *List) MakeMatch(made func(statustree.Node)) (did Change, moved bool) {
 	should, _ := l.shouldExist(func(n statustree.Node) bool {
 		made(n)
 		moved = true
 		return true
 	})
-	if !moved && len(should) == len(l.All()) {
-		return false
-	}
-	is := &held{byKey: should}
+	moved = moved || len(should) != len(l.All())
+	was, is := l.is.Load(), &held{byKey: should, answers: map[string][]string{}}
 	for _, key := range slices.Sorted(maps.Keys(should)) {
 		is.ordered = append(is.ordered, should[key])
+		is.answers[key] = answerOf(should[key])
 	}
 	l.is.Store(is)
-	return true
+	return Change{Added: is.beside(was), Dropped: was.beside(is)}, moved
+}
+
+type Answered struct{ Key, By string }
+
+type Change struct{ Added, Dropped []Answered }
+
+const named = 5
+
+func (c Change) String() string {
+	var parts []string
+	for _, went := range []struct {
+		how  string
+		what []Answered
+	}{{"added", c.Added}, {"dropped", c.Dropped}} {
+		var each []string
+		for _, a := range went.what[:min(named, len(went.what))] {
+			each = append(each, a.Key+" ("+a.By+")")
+		}
+		if more := len(went.what) - len(each); more > 0 {
+			each = append(each, strconv.Itoa(more)+" more")
+		}
+		if len(each) > 0 {
+			parts = append(parts, went.how+" "+strings.Join(each, ", "))
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
+func (h *held) beside(other *held) (only []Answered) {
+	for _, n := range h.ordered {
+		if key := n.Key(); other.byKey[key] == nil {
+			only = append(only, Answered{key, h.answeredBy(key)})
+		}
+	}
+	return only
+}
+
+func (h *held) answeredBy(key string) string {
+	for _, n := range h.ordered {
+		if by := n.Key(); by != key && slices.Contains(h.answers[by], key) {
+			return by
+		}
+	}
+	return key
+}
+
+func (l *List) AnswersAnew(n statustree.Node) bool {
+	is := l.is.Load()
+	return is.byKey[n.Key()] == n && !slices.Equal(is.answers[n.Key()], answerOf(n))
+}
+
+func answerOf(n statustree.Node) (keys []string) {
+	if i, ok := n.(Implying); ok {
+		for _, x := range i.Implies() {
+			keys = append(keys, x.Key())
+		}
+		slices.Sort(keys)
+	}
+	return keys
 }
 
 func AnswersWithItself(n Implying) bool {
