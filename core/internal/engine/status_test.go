@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
@@ -428,7 +427,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	if was := j.kept(false).snap; judged() == nil || j.kept(false).snap != was {
 		t.Fatal("judging again with nothing changed is a change to whoever follows the snapshot")
 	}
-	tick := first.ValidUntil.Add(clock.TickInterval)
+	tick := first.ValidUntil.Add(occurrence.TickEvery)
 	if err := j.ticked(tick); err != nil {
 		t.Fatal(err)
 	}
@@ -445,16 +444,13 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	didnt := func() bool {
 		return slices.ContainsFunc(judgedStatus(t, a, now).Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
 	}
-	ticked := func(at time.Time) {
-		tick(t, a, job{Name: "backup", Schedule: "0 * * * *", Enabled: true}, at)
+	ticked(t, a, "backup", now.Add(-3*time.Hour))
+	if !didnt() {
+		t.Fatal("not red though the clock stopped past its time")
 	}
-	ticked(now.Add(-time.Minute))
+	ticked(t, a, "backup", now.Add(-time.Minute))
 	if didnt() {
 		t.Fatal("red while the clock keeps ticking")
-	}
-	ticked(now.Add(-3 * time.Hour))
-	if !didnt() {
-		t.Fatal("not red once the clock stopped past its time")
 	}
 }
 

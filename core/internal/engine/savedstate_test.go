@@ -22,9 +22,6 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 	a.Reread()
 	told(t, a)
 	a.LoadInstallations()
-	if err := a.change(&clockTicked{At: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
 	restarted(a)
 	if err := os.Rename(aside, x.Path()); err != nil {
 		t.Fatal(err)
@@ -95,9 +92,7 @@ func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
 			writeFile(t, file, damaged)
 			restarted(a)
 			a.LoadInstallations()
-			if err := a.change(&clockTicked{At: time.Now()}); err != nil {
-				t.Fatal(err)
-			}
+			ticked(t, a, "standup", time.Now())
 			kept, _ := filepath.Glob(filepath.Join(a.Layout.Data(), "*.unreadable-*.json"))
 			if len(kept) != 1 || string(ok(os.ReadFile(kept[0]))(t)) != damaged {
 				t.Fatalf("the damaged file wasn't kept as it was: %v", kept)

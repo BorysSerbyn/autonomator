@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -24,11 +23,10 @@ import (
 
 func ticksOf(t *testing.T, a *App) func(time.Time) {
 	p := pipelineOf(t, a)
+	tick := ticksOn(t, p)
 	return func(now time.Time) {
 		t.Helper()
-		ps := loaded(a).plan(now)
-		p.hold(ps)
-		p.tick(context.Background(), ps)
+		tick(now)
 		p.disp.Wait()
 	}
 }
@@ -211,7 +209,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 	a = beforeStateFiles(t, a)
 	for range 2 {
 		for name, since := range map[string]time.Time{"backup": ticked, "sheet": due} {
-			if l := a.graph.automation(name).marked().Listening; l == nil || !l.Since.Equal(since) {
+			if l := a.graph.automation(name).place().Listening; l == nil || !l.Since.Equal(since) {
 				t.Fatalf("%s listens from %+v, want %s", name, l, since)
 			}
 		}

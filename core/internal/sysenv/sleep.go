@@ -25,6 +25,20 @@ func Wakes(ctx context.Context, every time.Duration, woke func(asleep time.Durat
 	return nil
 }
 
+func Every(ctx context.Context, period time.Duration, do func(at time.Time) error) error {
+	for {
+		at := time.Now().Round(0)
+		if err := do(at); err != nil {
+			return err
+		}
+		for gone := time.Duration(0); gone >= 0 && gone < period; gone = time.Now().Round(0).Sub(at) {
+			if !Wait(ctx, min(period-gone, time.Second)) {
+				return nil
+			}
+		}
+	}
+}
+
 func Wait(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
 	defer t.Stop()

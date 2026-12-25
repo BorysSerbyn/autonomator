@@ -546,9 +546,7 @@ func TestTheDaemonMovesGapMarksLeftForItIntoWhatItHolds(t *testing.T) {
 	}
 	defer unlock()
 	missed := time.Now().AddDate(0, 0, -1).Truncate(time.Hour)
-	if err := a.change(&gapsCameDue{Name: "sheet", At: []time.Time{missed, missed.Add(-time.Hour)}}); err != nil {
-		t.Fatal(err)
-	}
+	missedAt(t, a, "sheet", missed, missed.Add(-time.Hour))
 	dismissed := filepath.Join(a.Layout.in("dismissed"), "sheet.json")
 	writeFile(t, dismissed, fmt.Sprintf(`{%q: %q}`, occurrence.Key(missed), occurrence.Key(time.Now())))
 	writeFile(t, a.Layout.in("scheduler-state.json"), `{"version": 2}`)
@@ -604,10 +602,10 @@ func TestTheClocksFileMovesIntoState(t *testing.T) {
 	writeFile(t, file, fmt.Sprintf(`{"version": 2, "ticked": %q, "routines": {"sheet": {"heard": %q}}, "on": {"sheet": {"schedule": "0 9 * * *", "since": %q}}}`,
 		ticked.Format(time.RFC3339), ticked.Format(time.RFC3339), since.Format(time.RFC3339)))
 	a = a.asIfEarlier(t)
-	if m := a.graph.marks(a.graph.hook("sheet")); exists(file) || m.Heard == nil || !m.Heard.Equal(ticked) {
+	if m := a.graph.automation("sheet").place(); exists(file) || m.Heard == nil || !m.Heard.Equal(ticked) {
 		t.Fatalf("file left %v, marks %+v", exists(file), m)
 	}
-	if l := a.graph.marks(a.graph.hook("sheet")).Listening; l == nil || !l.Since.Equal(ticked) {
+	if l := a.graph.automation("sheet").place().Listening; l == nil || !l.Since.Equal(ticked) {
 		t.Fatalf("it listens from %+v, want the last tick", l)
 	}
 	var missed []string

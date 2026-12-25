@@ -6,34 +6,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
+func ticked(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
-	on := job{Name: name, Schedule: schedule, Enabled: true, StandsAlone: true}
-	if a.graph.clock().ticked().Ticked == nil {
-		off := on
-		off.Enabled = false
-		tick(t, a, off, since)
-	}
-	tick(t, a, on, since)
+	loaded(a).automation(name).comesDue(occurrence.Tick{Since: at, At: at}, false)
 }
 
-func tick(t testing.TB, a *App, j job, now time.Time) {
+func missedAt(t testing.TB, a *App, name string, at ...time.Time) {
 	t.Helper()
-	h := clock.Hook{Name: j.Name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(j.Schedule)}, On: j.Enabled}
-	if rd, err := a.graph.assess(j.Name); err == nil {
-		h.Trigger.Staleness = rd.Config.Staleness
-	}
-	if j.StandsAlone {
-		h.Keep = 14 * 24 * time.Hour
-	}
-	for _, m := range a.graph.tick([]clock.Hook{h}, now).Missed {
-		recordMissed(a, m.Due.Occurrence, runstatus.Run{StartedAt: m.Due.Occurrence.At(), Outcome: runstatus.OutcomeMissed, Reason: "not run"})
+	for _, at := range at {
+		if err := a.graph.automation(name).gaps.Opened(gaps.Missed(at, occurrence.StoredClock)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -50,8 +39,8 @@ func TestGapsByEachRun(t *testing.T) {
 	hour := time.Now().Truncate(time.Hour)
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
 	for _, name := range []string{"timesheet", "login"} {
-		turnOn(t, a, name, "0 * * * *", due(-4).Add(-time.Minute))
-		tick(t, a, job{Name: name, Schedule: "0 * * * *", Enabled: true, StandsAlone: name == "timesheet"}, time.Now())
+		ticked(t, a, name, due(-4).Add(-time.Minute))
+		ticked(t, a, name, time.Now())
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-3)), runstatus.Run{StartedAt: due(-3), Outcome: runstatus.OutcomeFailed})
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-2)), runstatus.Run{StartedAt: due(-2), Outcome: runstatus.OutcomeStopped})
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess})
@@ -120,16 +109,15 @@ func TestGapsByEachRun(t *testing.T) {
 
 func TestGapsOnceReadFollowWhatHappensWithoutTheDisk(t *testing.T) {
 	a := testApp(t)
-	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
+	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\nautonomator.staleness: 10m\n")
 	hour := time.Now().Truncate(time.Hour)
-	turnOn(t, a, "timesheet", "0 * * * *", hour.Add(-3*time.Hour-time.Minute))
+	ticked(t, a, "timesheet", hour.Add(-3*time.Hour-time.Minute))
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-3*time.Hour)), runstatus.Run{StartedAt: hour.Add(-3 * time.Hour), Outcome: runstatus.OutcomeFailed})
 	if err := os.RemoveAll(a.Layout.History()); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.change(&gapsCameDue{Name: "timesheet", At: []time.Time{hour.Add(-2 * time.Hour), hour.Add(-time.Hour)}}); err != nil {
-		t.Fatal(err)
-	}
+	ticked(t, a, "timesheet", hour.Add(-90*time.Minute))
+	ticked(t, a, "timesheet", hour.Add(-30*time.Minute))
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-2*time.Hour)), runstatus.Run{StartedAt: hour.Add(-2 * time.Hour), Outcome: runstatus.OutcomeSuccess})
 	gaps, err := a.Gaps(sheet.Name(), time.Now())
 	if err != nil || len(gaps) != 2 || gaps[0].Outcome != runstatus.OutcomeFailed || !gaps[1].At.Equal(hour.Add(-time.Hour)) || gaps[1].Outcome != runstatus.OutcomeMissed {
@@ -145,8 +133,8 @@ func TestGapsOpenAsTheClockPassesTheirTimesCloseAsTheyRunAndAreKept(t *testing.T
 	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\nautonomator.staleness: 10m\n")
 	hour := time.Now().Truncate(time.Hour)
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
-	turnOn(t, a, "timesheet", "0 * * * *", time.Now())
-	turnOn(t, a, "timesheet", "0 * * * *", due(4).Add(30*time.Minute))
+	ticked(t, a, "timesheet", time.Now())
+	ticked(t, a, "timesheet", due(4).Add(30*time.Minute))
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(2)), runstatus.Run{StartedAt: due(2), Outcome: runstatus.OutcomeSuccess})
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(3)), runstatus.Run{StartedAt: due(3), Outcome: runstatus.OutcomeFailed})
 	var got []string

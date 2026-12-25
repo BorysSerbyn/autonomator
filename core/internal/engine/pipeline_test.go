@@ -107,7 +107,7 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 func listen(t *testing.T, a *App) *pipeline {
 	t.Helper()
 	p := pipelineOf(t, a)
-	p.hold(daemonPass(t, a))
+	loaded(a)
 	return p
 }
 
@@ -315,9 +315,6 @@ func TestBatching(t *testing.T) {
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo. {{> memories}}\n", "")
 	p := listen(t, a)
-	if len(p.listening["inbox"]) != 1 {
-		t.Fatalf("listening: %+v", p.listening)
-	}
 	ev := func(id string) occurrence.Observed {
 		return occurrence.Observed{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}
 	}
@@ -352,22 +349,38 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "standup", "autonomator.schedule: \"20 9 * * *\"\n")
 	p := pipelineOf(t, a)
-	tick := func(now time.Time) {
-		t.Helper()
-		ps := loaded(a).plan(now)
-		p.hold(ps)
-		p.tick(context.Background(), ps)
-	}
+	tick := ticksOn(t, p)
 	morning := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
 	tick(morning)
 	tick(morning.Add(3 * time.Hour))
 	a = a.reloaded(t)
-	p = pipelineOf(t, a)
+	tick = ticksOn(t, pipelineOf(t, a))
 	tick(morning.Add(3*time.Hour + time.Minute))
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !runs[0].StartedAt.Equal(morning.Add(20*time.Minute)) {
 		t.Fatalf("runs %+v", runs)
 	}
+}
+
+func TestATimeThatComesWhileItRunsStartsAsTheRunEnds(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\nstaleness: 2h\n", "echo ran >> ran\n"+untilExists("go"))
+	setEnabled(t, a, "sheet", true)
+	ran := func() int {
+		b, _ := os.ReadFile(filepath.Join(a.Layout.ProgramData("sheet"), "ran"))
+		return strings.Count(string(b), "ran")
+	}
+	hour := time.Now().Truncate(time.Hour)
+	tick := ticksOn(t, pipelineOf(t, a))
+	tick(hour.Add(-70 * time.Minute))
+	tick(hour.Add(-59 * time.Minute))
+	waitUntil(t, "the first run", func() bool { return ran() == 1 })
+	tick(hour.Add(time.Second))
+	if ran() != 1 {
+		t.Fatal("it ran twice at once")
+	}
+	writeFile(t, filepath.Join(a.Layout.ProgramData("sheet"), "go"), "")
+	waitUntil(t, "the one that came due meanwhile", func() bool { return ran() == 2 })
 }
 
 func TestEventsReachRoutines(t *testing.T) {
@@ -392,7 +405,8 @@ echo '{"cursor":"c1"}'
 		t.Helper()
 		ctx, cancel := context.WithCancel(context.Background())
 		p := pipelineOf(t, a)
-		p.sync(ctx, a, daemonPass(t, a))
+		loaded(a)
+		p.sync(ctx)
 		waitUntil(t, "the poll's events", func() bool { return len(gotEvents(a, "open-meet")) == want })
 		cancel()
 		p.stop()
@@ -433,7 +447,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
 			p := newPipeline(ctx, a)
-			p.hold(daemonPass(t, a))
+			loaded(a)
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
@@ -533,9 +547,7 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.change(&gapsCameDue{Name: "sheet", At: []time.Time{at(9), at(10), at(11), at(12)}}); err != nil {
-		t.Fatal(err)
-	}
+	missedAt(t, a, "sheet", at(9), at(10), at(11), at(12))
 	recordRun(a, occurrence.At("sheet", occurrence.OnEvent, at(10)), runstatus.Run{StartedAt: at(10).Add(time.Minute), Outcome: runstatus.OutcomeFailed})
 	for id, origin := range map[string]string{"m1": occurrence.Manual, "m2": occurrence.OnEvent} {
 		ev := occurrence.Observed{ID: id, Type: "meeting", Stream: "cal", At: at(10)}

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -53,7 +53,7 @@ func (n *appUpdate) tend(g *graph) {
 func (n *backendNode) tend(g *graph) {
 	n.checker = g.sensor(n, does("check the backend"), every(time.Minute), readBackend)
 	g.sensor(n, does("check the backend as the settings change"), changeTo(&configFile{}), readBackend)
-	n.counter = g.sensor(n, does("check plan usage"), every(clock.TickInterval), readUsage)
+	n.counter = g.sensor(n, does("check plan usage"), every(occurrence.TickEvery), readUsage)
 	g.controller(n, does("prune the week's spend"), every(time.Hour), pruneSpend)
 }
 
@@ -64,7 +64,7 @@ func (n *loginShell) tend(g *graph) {
 
 func (n *mcpEndpoint) tend(g *graph) {
 	n.server = g.actuator(n, does("serve MCP"), changeTo(n), said.T("fix what it says: it's tried again every minute"), pace{retryAfter: serveMCPAgain}, n.serve)
-	g.sensor(n, does("check the MCP connection"), every(clock.TickInterval), readMCPEndpoint)
+	g.sensor(n, does("check the MCP connection"), every(occurrence.TickEvery), readMCPEndpoint)
 	g.actuator(n, does("connect the MCP server"), changeTo(n), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect)
 }
 
@@ -73,8 +73,9 @@ func (n *pingAddresses) tend(g *graph) {
 }
 
 func (n *clockStream) tend(g *graph) {
+	g.stream(n, theClock, always(ticks))
 	g.stream(n, watchingForWakes, always(wakes))
-	g.sensor(n, does("read the wakes"), onStream(watchingForWakes), readWakes)
+	g.sensor(n, does("read the wakes").shownWhen(func(bool) bool { return false }), onStream(watchingForWakes), readWakes)
 }
 
 func (n *permissionSystem) tend(g *graph) {

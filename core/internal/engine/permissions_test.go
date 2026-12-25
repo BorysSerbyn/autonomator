@@ -163,7 +163,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	permissionsRead(a)
 	running := func() bool {
 		t.Helper()
-		runs := streamRuns(a, daemonPass(t, a).listening)
+		runs := streamRuns(a, loaded(a).streamsHeard())
 		return slices.ContainsFunc(runs, func(r streams.Run) bool { return r.Stream.Name == "keys" })
 	}
 	if running() {

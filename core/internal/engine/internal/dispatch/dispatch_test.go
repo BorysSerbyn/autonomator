@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
@@ -301,6 +302,28 @@ func TestABatchOfTheNewestKeepsOnlyIt(t *testing.T) {
 	close(g)
 	r.d.Wait()
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"t1", "t4"}) {
+		t.Fatalf("ran %v", ran)
+	}
+}
+
+func TestWhatsOnlyForAnIdleHookIsDroppedWhileItRunsAndItsFreeingIsTold(t *testing.T) {
+	r := newRecorder()
+	freed := make(chan string, 2)
+	r.d.Freed = func(hook string) { freed <- hook }
+	idle := due("sensor", "t2", true)
+	idle.Batch, idle.OnlyIdle = true, true
+	g := r.gate("t1")
+	r.d.Submit(context.Background(), due("sensor", "t1", true))
+	if err := r.d.Awaiting(context.Background(), []Due{idle})(context.Background()); !errors.Is(err, ErrDropped) {
+		t.Fatalf("while it ran: %v", err)
+	}
+	close(g)
+	if hook := <-freed; hook != "sensor" || r.d.Busy(hook) {
+		t.Fatalf("told that %q is free, busy: %v", hook, r.d.Busy(hook))
+	}
+	r.d.Submit(context.Background(), idle)
+	r.d.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"t1", "t2"}) {
 		t.Fatalf("ran %v", ran)
 	}
 }
