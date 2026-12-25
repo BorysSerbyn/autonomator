@@ -11,7 +11,8 @@ type App struct {
 	graph   *graph
 }
 
-func Load(path string, store secrets.Store) (*App, error) {
-	layout := LayoutOf(path)
-	return &App{Layout: layout, Plugins: plugins.New(store, path, layout.Plugins(), layout.Locks())}, nil
+func NewApp(l Layout, store secrets.Store) *App { return &App{Layout: l, Plugins: l.plugins(store)} }
+
+func (l Layout) plugins(store secrets.Store) *plugins.Set {
+	return plugins.New(store, l.Config(), l.Plugins(), l.Locks())
 }

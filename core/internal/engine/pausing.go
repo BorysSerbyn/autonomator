@@ -16,9 +16,9 @@ type pausable interface {
 	pausing() *atomic.Pointer[pause]
 }
 
-func (a *App) SetEnabled(s Store, name string, on bool) (path string, err error) {
-	c, err := asApplied(a, &turnedOn{Store: s.Name(), Name: name, On: on})
-	return c.Path, err
+func (c *Client) SetEnabled(s Store, name string, on bool) (path string, err error) {
+	done, err := asApplied(c, &turnedOn{Store: s.Name(), Name: name, On: on})
+	return done.Path, err
 }
 
 type turnedOn struct {

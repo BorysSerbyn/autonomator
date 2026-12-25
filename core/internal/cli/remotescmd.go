@@ -32,7 +32,7 @@ func newRemotesCmd() *cobra.Command {
 		Example: "  " + product.Command + " remotes add homelab me@homelab.local\n" +
 			"  " + product.Command + " remotes add nas nas --command ~/.local/bin/" + product.Command,
 		Args: cobra.ExactArgs(2),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			added, err := a.AddRemote(cmd.Context(), args[0], args[1], command, replace)
 			if err != nil {
 				return err
@@ -60,7 +60,7 @@ func newRemotesCmd() *cobra.Command {
 		Use:   "remove <name>",
 		Short: "Remove a remote",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			if err := a.RemoveRemote(args[0]); err != nil {
 				return err
 			}
@@ -74,7 +74,7 @@ func newRemotesCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "List the remotes, each as the daemon last saw it (unknown until it has)",
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			remotes, err := a.Remotes()
 			if err != nil {
 				return err
@@ -94,7 +94,7 @@ func newRemotesCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "Connect to each remote (or the one named) now, and say how it answered",
 		Args:        cobra.MaximumNArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			name := ""
 			if len(args) == 1 {
 				name = args[0]

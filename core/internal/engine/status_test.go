@@ -57,7 +57,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 
 	for _, name := range []string{"brief", "digest"} {
 		x, _ := a.InstalledAutomation(name)
-		if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
+		if _, err := asked(a).SetEnabled(x.Store(), x.Name(), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -71,10 +71,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 
 func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	store := &failingSecrets{Store: secrets.NewMemory()}
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), store)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := NewApp(LayoutOf(filepath.Join(t.TempDir(), "config.yaml")), store)
 	withGraph(a)
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
 	setEnabled(t, a, "backup", true)
@@ -181,10 +178,10 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	}
 	signIn("old")
 	p := pipelineOf(t, a)
-	d := &daemon{live: loaded(a), judging: newJudging(a.graph, nil), pl: p}
+	loaded(a)
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
-	}, d.act, p.runAndWait)
+	}, p.runAndWait)
 	cal := all[*Plugin](a.graph)[0]
 	command := func() int64 {
 		t.Helper()
@@ -278,7 +275,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	var toldRed, told []string
 	pause := func(paused bool) *runstatus.Snapshot {
 		t.Helper()
-		if _, err := a.SetEnabled(Streams, w.Name(), !paused); err != nil {
+		if _, err := asked(a).SetEnabled(Streams, w.Name(), !paused); err != nil {
 			t.Fatal(err)
 		}
 		s, err := a.graph.snapshot(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
@@ -312,7 +309,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	if ok(a.graph.automationNamed("brief"))(t).assess().runs() {
 		t.Fatal("a hook on a paused stream can run")
 	}
-	if v := ok(a.StreamView("cal"))(t); v.Node.Status.Health != runstatus.HealthError {
+	if v := ok(asked(a).StreamView("cal"))(t); v.Node.Status.Health != runstatus.HealthError {
 		t.Fatalf("the paused stream's row: %+v", v)
 	}
 
@@ -342,7 +339,7 @@ func TestAStreamNeverTrustedIsSetupWhilePaused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
+	if _, err := asked(a).SetEnabled(x.Store(), x.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	s, err := a.graph.snapshot(time.Now(), StatusQuery{})

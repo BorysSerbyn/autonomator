@@ -44,7 +44,7 @@ func newSettingsCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "List every setting with its value, default and description",
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			if scope == automations.Scheduled || scope == automations.OnEvents {
 				scope = engine.AutomationSettings
 			}
@@ -96,7 +96,7 @@ func newSettingsCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "Print one setting's value",
 		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			return printSetting(cmd)(a.GetSetting(args[0]))
 		}),
 	}
@@ -105,7 +105,7 @@ func newSettingsCmd() *cobra.Command {
 		Short:   "Change a setting (validated against its type and limits)",
 		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + automations.Key("standup", "timeout") + " 30m",
 		Args:    cobra.ExactArgs(2),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			return printSetting(cmd)(a.ChangeSetting(args[0], args[1], false))
 		}),
 	}
@@ -113,7 +113,7 @@ func newSettingsCmd() *cobra.Command {
 		Use:   "reset <key>",
 		Short: "Remove an override so the default applies",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			return printSetting(cmd)(a.ChangeSetting(args[0], "", true))
 		}),
 	}

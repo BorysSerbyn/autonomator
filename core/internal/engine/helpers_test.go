@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,22 +25,47 @@ import (
 
 func testApp(t testing.TB) *App {
 	t.Helper()
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), secrets.NewMemory())
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := NewApp(LayoutOf(filepath.Join(t.TempDir(), "config.yaml")), secrets.NewMemory())
 	return withGraph(a)
 }
 
 func withGraph(a *App) *App {
 	g := a.loadSaved()
 	_ = g.reload()
-	g.loop.onEachChange(g.holdingAfter, (&daemon{live: g}).act, nil)
+	g.loop.onEachChange(g.holdingAfter, nil)
 	for _, n := range all[statustree.Node](g) {
 		g.holdingAfter([]string{n.Key()}, true)
 	}
 	return a
 }
+
+type inProcess struct{ daemon *daemon }
+
+func (p inProcess) Dial() (io.ReadWriteCloser, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = l.Close() }()
+	here, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		return nil, err
+	}
+	there, err := l.Accept()
+	if err != nil {
+		return nil, err
+	}
+	s := &daemonSocket{daemon: p.daemon, ready: make(chan struct{})}
+	s.started()
+	go s.serve(context.Background(), there)
+	return here, nil
+}
+
+func asked(a *App) *Client {
+	return &Client{daemon: inProcess{&daemon{live: a.graph}}, running: func() bool { return true }}
+}
+
+func ownOf(a *App) *CommandsOwn { return &CommandsOwn{asked(a), a.Layout, a.Plugins.Secrets} }
 
 func needed[T statustree.Node](a *App, n T) T {
 	app := a.graph.theApp()
@@ -129,7 +156,7 @@ func started(a *App, stream string) streams.Log {
 }
 
 func lastRunOf(a *App, name string) *runstatus.Run {
-	f, _ := a.RunFacts()
+	f, _ := asked(a).RunFacts()
 	return f.Ran(name).LastRun
 }
 
@@ -170,10 +197,7 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Snapshot {
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot {
 	t.Helper()
 	if g.app == nil {
-		on, err := Load(a.Layout.Config(), a.Plugins.Secrets)
-		if err != nil {
-			t.Fatal(err)
-		}
+		on := NewApp(a.Layout, a.Plugins.Secrets)
 		on.hold(g).readSaved(on)
 	}
 	_ = g.reload()
@@ -259,7 +283,7 @@ func addedOn(a *App, name string, write func() error) error {
 	if !added {
 		return nil
 	}
-	_, err := a.SetEnabled(Hooks, name, true)
+	_, err := asked(a).SetEnabled(Hooks, name, true)
 	return err
 }
 
@@ -299,10 +323,7 @@ func promptPath(l Layout, name, _ string) string {
 
 func reloaded(t *testing.T, a *App) *App {
 	t.Helper()
-	cur, err := Load(a.Layout.Config(), secrets.NewMemory())
-	if err != nil {
-		t.Fatal(err)
-	}
+	cur := NewApp(a.Layout, secrets.NewMemory())
 	return withGraph(cur)
 }
 
@@ -320,7 +341,7 @@ func told(t testing.TB, a *App) {
 
 func setEnabled(t testing.TB, a *App, hook string, on bool) time.Time {
 	t.Helper()
-	if _, err := a.SetEnabled(Hooks, hook, on); err != nil {
+	if _, err := asked(a).SetEnabled(Hooks, hook, on); err != nil {
 		t.Fatal(err)
 	}
 	return time.Now()
@@ -337,10 +358,7 @@ func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {
 
 func (a *App) reloaded(t *testing.T) *App {
 	t.Helper()
-	b, err := Load(a.Layout.Config(), a.Plugins.Secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := NewApp(a.Layout, a.Plugins.Secrets)
 	return withGraph(b)
 }
 

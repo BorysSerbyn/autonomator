@@ -23,7 +23,7 @@ func (g group) in(name, section string) error {
 	return nil
 }
 
-func (g group) check(a *engine.App, name string) error {
+func (g group) check(a *engine.Client, name string) error {
 	if g.section == "" {
 		return nil
 	}
@@ -34,7 +34,7 @@ func (g group) check(a *engine.App, name string) error {
 	return g.in(name, f.Section)
 }
 
-func (g group) shown(a *engine.App, name string) (engine.HookFacts, error) {
+func (g group) shown(a *engine.Client, name string) (engine.HookFacts, error) {
 	f, err := a.ShownHook(name)
 	if err != nil {
 		return f, err

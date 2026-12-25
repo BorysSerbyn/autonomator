@@ -17,11 +17,11 @@ func TestAWriteIsSeenAtOnceAndRefusedIfTheFileChangedSinceItWasRead(t *testing.T
 	writeExe(t, src, "watch", "true\n")
 	desc := filepath.Join(src, "stream.yaml")
 	writeFile(t, desc, "executable: ./watch\nmode: live\n")
-	if _, err := a.Add(context.Background(), Streams, "keys", desc, false); err != nil {
+	if _, err := ownOf(a).Add(context.Background(), Streams, "keys", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, desc, "executable: ./watch\nmode: live\nevents: {key.end: End key pressed}\n")
-	if _, err := a.Add(context.Background(), Streams, "keys", desc, true); err != nil {
+	if _, err := ownOf(a).Add(context.Background(), Streams, "keys", desc, true); err != nil {
 		t.Fatal(err)
 	}
 	if w, err := a.FindStream("keys"); err != nil || len(w.Events) != 1 {
@@ -56,11 +56,11 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	writeExe(t, src, "other", "true\n")
 	desc := filepath.Join(src, "stream.yaml")
 	writeFile(t, desc, "executable: ./watch\nmode: live\n")
-	if _, err := a.Add(context.Background(), Streams, "keys", desc, false); err != nil {
+	if _, err := ownOf(a).Add(context.Background(), Streams, "keys", desc, false); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, desc, "executable: ./other\nmode: live\n")
-	if _, err := a.Add(context.Background(), Streams, "keys", desc, true); err != nil {
+	if _, err := ownOf(a).Add(context.Background(), Streams, "keys", desc, true); err != nil {
 		t.Fatal(err)
 	}
 	dir := filepath.Dir(Streams.file(a.Layout, "keys"))
@@ -68,7 +68,7 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	a.graph.loop.onEachChange(func(keys []string, _ bool) func(context.Context) error {
 		changed = append(changed, keys...)
 		return nil
-	}, nil, nil)
+	}, nil)
 	if err := a.graph.settle(t.Context()); err != nil || len(changed) != 0 {
 		t.Fatalf("the app's own write came back as a change: %q %v", changed, err)
 	}

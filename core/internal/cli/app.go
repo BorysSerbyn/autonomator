@@ -21,22 +21,33 @@ func configPath(cmd *cobra.Command) (string, error) {
 	return config.DefaultPath()
 }
 
-func loadApp(cmd *cobra.Command) (*engine.App, error) {
+func layoutOf(cmd *cobra.Command) (engine.Layout, error) {
 	path, err := configPath(cmd)
-	if err != nil {
-		return nil, err
-	}
-	return engine.Load(path, secretStore(path))
+	return engine.LayoutOf(path), err
 }
 
-func withApp(run func(cmd *cobra.Command, a *engine.App, args []string) error) func(*cobra.Command, []string) error {
+func commandsOwn(l engine.Layout) *engine.CommandsOwn {
+	return engine.NewCommandsOwn(l, secretStore(l.Config()))
+}
+
+type command[A any] = func(cmd *cobra.Command, a A, args []string) error
+
+func withApp(run command[*engine.Client]) func(*cobra.Command, []string) error {
+	return given(engine.NewClient, run)
+}
+
+func withCommandsOwn(run command[*engine.CommandsOwn]) func(*cobra.Command, []string) error {
+	return given(commandsOwn, run)
+}
+
+func given[A any](of func(engine.Layout) A, run command[A]) func(*cobra.Command, []string) error {
 	return func(cmd *cobra.Command, args []string) error {
-		a, err := loadApp(cmd)
+		l, err := layoutOf(cmd)
 		if err != nil {
 			return err
 		}
-		warnLeft(cmd, a)
-		return run(cmd, a, args)
+		warnLeft(cmd, l)
+		return run(cmd, of(l), args)
 	}
 }
 
@@ -46,8 +57,8 @@ func writeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-func warnLeft(cmd *cobra.Command, a *engine.App) {
-	for _, left := range a.Layout.LeftAsIs() {
+func warnLeft(cmd *cobra.Command, l engine.Layout) {
+	for _, left := range l.LeftAsIs() {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s (`%s status` lists it)\n", left, product.Command)
 	}
 }

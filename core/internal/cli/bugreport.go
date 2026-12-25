@@ -34,7 +34,7 @@ func newLogsCmd() *cobra.Command {
 			"read it before sharing it.",
 		Example: "  " + product.Command + " " + edge.Tree + " logs standup\n  " + product.Command + " " + edge.Tree + " logs standup --since 2d --out ~/Desktop/standup.zip",
 		Args:    cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, args []string) error {
 			res, err := remoteLogs(cmd, a, args, out)
 			if res == nil && err == nil {
 				res, err = a.ExportLogs(cmd.Context(), args[0], o, out, time.Now())
@@ -60,9 +60,9 @@ func newLogsCmd() *cobra.Command {
 	return annotate(served(forwarded(cmd), false), annFileOut, "out")
 }
 
-func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, out string) (*engine.LogsOutput, error) {
+func remoteLogs(cmd *cobra.Command, a *engine.CommandsOwn, args []string, out string) (*engine.LogsOutput, error) {
 	var logs engine.LogsOutput
-	res, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &logs)
+	res, ok, err := remoteAnswer(cmd, a.Client, args, commandKey(cmd), nil, &logs)
 	if !ok || err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func newReportCmd() *cobra.Command {
 			"the issue (GitHub's page can't be handed a file). Issues on a public repository are public.",
 		Example: "  " + product.Command + " " + edge.Tree + " report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
 		Args:    cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, args []string) error {
 			res, err := a.BugReport(cmd.Context(), args[0], o, title, description, includeLogs, time.Now())
 			if err != nil {
 				return err

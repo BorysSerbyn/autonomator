@@ -51,8 +51,8 @@ func (p UpdatePlan) Note() string {
 	return BuildNote
 }
 
-func (a *App) planUpdate(ctx context.Context) (UpdatePlan, *releaseRead, error) {
-	plan, err := a.findUpdate(ctx)
+func planUpdate(ctx context.Context, buildsFrom func() (string, error)) (UpdatePlan, *releaseRead, error) {
+	plan, err := findUpdate(ctx, buildsFrom)
 	read := &releaseRead{update.Reading{At: time.Now(), Latest: plan.Tag, Downloadable: plan.Downloads()}}
 	if err != nil {
 		read.Error = err.Error()
@@ -60,7 +60,7 @@ func (a *App) planUpdate(ctx context.Context) (UpdatePlan, *releaseRead, error) 
 	return plan, read, err
 }
 
-func (a *App) findUpdate(ctx context.Context) (UpdatePlan, error) {
+func findUpdate(ctx context.Context, buildsFrom func() (string, error)) (UpdatePlan, error) {
 	src := ReleaseSource(ctx)
 	rel, err := src.Latest(ctx)
 	if err != nil {
@@ -73,7 +73,7 @@ func (a *App) findUpdate(ctx context.Context) (UpdatePlan, error) {
 			}
 		}
 	}
-	dir, err := a.sourceDir()
+	dir, err := buildsFrom()
 	if err != nil {
 		return UpdatePlan{}, fmt.Errorf("no published release has a download for this machine, and %w", err)
 	}
@@ -94,16 +94,24 @@ func (p UpdatePlan) Install(ctx context.Context, appRoot string, step func(strin
 	return update.BuildInstall(ctx, p.dir, p.Tag, out, installerArgs()...)
 }
 
-func (a *App) sourceDir() (string, error) {
-	vals, err := a.ReadSettings()
+const sourceDirSetting = "update.source-dir"
+
+func (a *App) sourceDir() (string, error) { return sourceDirIn(a.Settings().String(sourceDirSetting)) }
+
+func (o *CommandsOwn) sourceDir() (string, error) {
+	set, err := o.GetSetting(sourceDirSetting)
 	if err != nil {
 		return "", err
 	}
-	if dir := vals.String("update.source-dir"); dir != "" {
-		return dir, nil
+	return sourceDirIn(set.ValueText)
+}
+
+func sourceDirIn(setting string) (string, error) {
+	if setting != "" {
+		return setting, nil
 	}
 	if product.SourceDir == "" {
-		return "", errors.New("no source checkout is known to build from: set one with `" + product.Command + " settings set update.source-dir <path>`")
+		return "", errors.New("no source checkout is known to build from: set one with `" + product.Command + " settings set " + sourceDirSetting + " <path>`")
 	}
 	return product.SourceDir, nil
 }
@@ -156,7 +164,7 @@ type UpdateFacts struct {
 	Progress         UpdateProgress
 }
 
-func (a *App) ReleaseNotes(ctx context.Context, tag string) (update.Notes, error) {
+func (o *CommandsOwn) ReleaseNotes(ctx context.Context, tag string) (update.Notes, error) {
 	if tag == "" {
 		if Development() {
 			return update.Notes{}, errors.New("this is a development build (" + product.Version + "): it has no release notes")
@@ -166,7 +174,7 @@ func (a *App) ReleaseNotes(ctx context.Context, tag string) (update.Notes, error
 	if !strings.HasPrefix(tag, "v") {
 		tag = "v" + tag
 	}
-	return update.CachedNotes(ctx, ReleaseSource(ctx), a.Layout.ReleaseNotes(), tag, time.Now())
+	return update.CachedNotes(ctx, ReleaseSource(ctx), o.Layout.ReleaseNotes(), tag, time.Now())
 }
 
 const (
@@ -174,42 +182,42 @@ const (
 	AutoUpdateEnv     = "AUTONO_AUTO_UPDATE"
 )
 
-var updateCommand = func(a *App, env []string) (*exec.Cmd, error) {
+var updateCommand = func(l Layout, env []string) (*exec.Cmd, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(exe, "--config", a.Layout.Config(), "update")
+	cmd := exec.Command(exe, "--config", l.Config(), "update")
 	cmd.Env = append(os.Environ(), env...)
 	return cmd, nil
 }
 
-func (a *App) StartDetachedUpdate(tag string, automatic bool) error {
-	started := update.NewReporter(a.Layout.UpdateProgress(), "Starting the update")
+func (l Layout) startUpdate(tag string, automatic bool) error {
+	started := update.NewReporter(l.UpdateProgress(), "Starting the update")
 	started.Tag(tag)
-	err := a.startDetachedUpdate(automatic)
+	err := l.startDetachedUpdate(automatic)
 	if err != nil {
 		started.Finish("", err)
 	}
 	return err
 }
 
-func (a *App) startDetachedUpdate(automatic bool) error {
+func (l Layout) startDetachedUpdate(automatic bool) error {
 	env := []string{DetachedUpdateEnv + "=1"}
 	if automatic {
 		env = append(env, AutoUpdateEnv+"=1")
 	}
-	cmd, err := updateCommand(a, env)
+	cmd, err := updateCommand(l, env)
 	if err != nil {
 		return err
 	}
-	log, err := os.OpenFile(a.Layout.UpdateLog(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	log, err := os.OpenFile(l.UpdateLog(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = log.Close() }()
 	cmd.Stdout, cmd.Stderr = log, log
-	return startDetached(cmd, a.Layout.UpdateLog())
+	return startDetached(cmd, l.UpdateLog())
 }
 
 type UpdateOutput struct {
@@ -255,13 +263,13 @@ func (p *UpdateProgress) said() {
 	}
 }
 
-func (a *App) UpdateProgress(now time.Time) (UpdateProgress, error) {
-	attempt, err := a.readAttempt()
+func (o *CommandsOwn) UpdateProgress(now time.Time) (UpdateProgress, error) {
+	attempt, err := o.Layout.updateAttempt()
 	return progressOf(attempt, now), err
 }
 
-func (a *App) readAttempt() (update.Attempt, error) {
-	return update.ReadAttempt(a.Layout.UpdateProgress(), a.Layout.UpdateLock(), a.Layout.UpdateLog())
+func (l Layout) updateAttempt() (update.Attempt, error) {
+	return update.ReadAttempt(l.UpdateProgress(), l.UpdateLock(), l.UpdateLog())
 }
 
 func progressOf(attempt update.Attempt, now time.Time) UpdateProgress {
@@ -292,25 +300,25 @@ type UpdateRequest struct {
 	Log           io.Writer
 }
 
-func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error) {
+func (o *CommandsOwn) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error) {
 	detached := os.Getenv(DetachedUpdateEnv) == "1"
 	automatic := detached && os.Getenv(AutoUpdateEnv) == "1"
 	progress := update.NewReporter("", "")
 	if !r.Check {
-		unlock, err := filelock.Lock(a.Layout.UpdateLock(), false)
+		unlock, err := filelock.Lock(o.Layout.UpdateLock(), false)
 		if errors.Is(err, filelock.ErrHeld) {
-			return UpdateOutput{}, errors.New("an update is already installing (log: " + a.Layout.UpdateLog() + ")")
+			return UpdateOutput{}, errors.New("an update is already installing (log: " + o.Layout.UpdateLog() + ")")
 		}
 		if err != nil {
 			return UpdateOutput{}, err
 		}
-		_ = a.change(&updateStarting{At: time.Now()})
+		_ = o.asks(&updateStarting{At: time.Now()})
 		if r.Detach {
 			unlock()
 		} else {
 			defer unlock()
-			progress = update.NewReporter(a.Layout.UpdateProgress(), "Checking for the latest release")
-			defer a.tellChanged(&updateEnded{})
+			progress = update.NewReporter(o.Layout.UpdateProgress(), "Checking for the latest release")
+			defer o.tellChanged(&updateEnded{})
 			if detached {
 				progress.Detached(automatic)
 			}
@@ -321,8 +329,8 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		progress.Finish("", err)
 		return UpdateOutput{}, err
 	}
-	plan, read, err := a.planUpdate(ctx)
-	_ = a.change(read)
+	plan, read, err := planUpdate(ctx, o.sourceDir)
+	_ = o.asks(read)
 	if err != nil {
 		return failed(err)
 	}
@@ -333,7 +341,7 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		res.Note = plan.Note()
 	}
 	if r.Check {
-		res.InProgress = filelock.Held(a.Layout.UpdateLock())
+		res.InProgress = filelock.Held(o.Layout.UpdateLock())
 	}
 	if res.UpdateAvailable && automatic && !plan.Downloads() {
 		return failed(errors.New(latest + " has no download for this computer, and automatic updates install only downloads (`" +
@@ -346,7 +354,7 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		}
 	}
 	if res.UpdateAvailable && !r.Check && r.Detach {
-		if err := a.StartDetachedUpdate(latest, false); err != nil {
+		if err := o.Layout.startUpdate(latest, false); err != nil {
 			return UpdateOutput{}, err
 		}
 		res.Started, res.InProgress = true, true
@@ -364,8 +372,8 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 	return res, nil
 }
 
-func (a *App) UninstallCommand(ctx context.Context, installer string, purge bool) *exec.Cmd {
-	args := []string{"uninstall", "--config", a.Layout.Config()}
+func (o *CommandsOwn) UninstallCommand(ctx context.Context, installer string, purge bool) *exec.Cmd {
+	args := []string{"uninstall", "--config", o.Layout.Config()}
 	if purge {
 		args = append(args, "--purge")
 	}

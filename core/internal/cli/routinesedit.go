@@ -30,7 +30,7 @@ func newClockShowCmd(g group) *cobra.Command {
 		Short:       "Show an " + edge.Noun + ": its file, what sets it off, its effective settings and last run",
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			d, err := remoteOr(cmd, a, args, func() (views.HookView, error) {
 				f, err := g.shown(a, args[0])
 				if err != nil {
@@ -136,7 +136,7 @@ func newClockCreateCmd() *cobra.Command {
 		Example: "  " + product.Command + " " + edge.Tree + " create standup --from ./standup.prompt\n" +
 			"  " + product.Command + " " + edge.Tree + " create backup --from ./backup/" + automations.ProgramFile,
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, args []string) error {
 			program, err := isProgram(src, kind)
 			if err != nil {
 				return err
@@ -209,9 +209,9 @@ func newClockUpdateCmd(g group) *cobra.Command {
 			"`" + edge.Tree + " create` takes it: a program's executable is copied again. How to write one: `" + product.Command +
 			" guide " + edge.Tree + "`.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, args []string) error {
 			name := args[0]
-			if err := g.check(a, name); err != nil {
+			if err := g.check(a.Client, name); err != nil {
 				return err
 			}
 			var d engine.Defined
@@ -244,7 +244,7 @@ func newClockDeleteCmd(g group) *cobra.Command {
 		Short: "Delete an " + edge.Noun + ": its file, settings, trust, secrets and memories",
 		Long:  "Deletes an " + edge.Noun + ": its file, settings, trust, secrets and memories. Its run history, and a program's data folder, are kept.",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			if err := g.check(a, args[0]); err != nil {
 				return err
 			}
@@ -272,7 +272,7 @@ func newClockCheckCmd() *cobra.Command {
 			"it checks every " + edge.Noun + " (--kind llm or program: only that kind). Fails if any " + edge.Noun + " has a problem.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			var rows []views.HookView
 			broken := func(name, why string) {
 				rows = append(rows, views.HookView{Entry: runstatus.Entry{Name: name, Problems: []runstatus.Reason{{Text: why, Health: runstatus.HealthError}}}})
@@ -331,7 +331,7 @@ func newClockCheckCmd() *cobra.Command {
 	return cmd
 }
 
-func checkedViews(cmd *cobra.Command, a *engine.App, names []string) ([]views.HookView, error) {
+func checkedViews(cmd *cobra.Command, a *engine.Client, names []string) ([]views.HookView, error) {
 	if len(names) == 0 {
 		return nil, nil
 	}

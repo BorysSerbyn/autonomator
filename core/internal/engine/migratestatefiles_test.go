@@ -93,7 +93,7 @@ func TestWhatWasKeptOfEachThingMovesToAFileOfItsOwn(t *testing.T) {
 	if why := a.graph.automation("looping").pastRate(); why == nil || why.String() != "too many runs" {
 		t.Errorf("why the app paused it: %v", why)
 	}
-	if s := ok(a.StreamView("cal"))(t); s.Enabled || !s.Trusted {
+	if s := ok(asked(a).StreamView("cal"))(t); s.Enabled || !s.Trusted {
 		t.Errorf("the stream: enabled %v, trusted %v", s.Enabled, s.Trusted)
 	}
 	if e := savedOf(t, a, Hooks, "backup"); !strings.Contains(string(e["clock"]), "2026-12-01") {
@@ -135,7 +135,7 @@ func TestAMoveToStateFilesCutShortIsFinished(t *testing.T) {
 	if n := a.graph.automation("albums"); n.enabled() || n.trusted.Load() == nil {
 		t.Errorf("what wasn't moved yet: enabled %v, trusted %v", n.enabled(), n.trusted.Load())
 	}
-	if _, err := a.SetEnabled(Hooks, "albums", true); err != nil {
+	if _, err := asked(a).SetEnabled(Hooks, "albums", true); err != nil {
 		t.Fatal(err)
 	}
 	if a = beforeStateFiles(t, a); !a.graph.automation("albums").enabled() || a.graph.automation("backup").enabled() {
@@ -169,7 +169,7 @@ func TestWhatHappensWhileAMigrationCantFinishIsKeptAndSoIsWhatItWouldHaveMoved(t
 	if a.MigrationProblem() == nil || a.graph.automation("albums").trusted.Load() != nil {
 		t.Fatal("it migrated")
 	}
-	if _, err := a.SetEnabled(Hooks, "albums", false); err != nil {
+	if _, err := asked(a).SetEnabled(Hooks, "albums", false); err != nil {
 		t.Fatal(err)
 	}
 	a.graph.savedAtStop()

@@ -41,10 +41,6 @@ const cliEnv = "AUTONO_TEST_AS_CLI"
 
 var testSecrets = enginetest.Secrets
 
-func loadTest(cfg string) (*engine.App, error) {
-	return engine.Load(cfg, testSecrets)
-}
-
 func TestMain(m *testing.M) {
 	secretStore = func(string) secrets.Store { return testSecrets }
 	useLoginPath = false

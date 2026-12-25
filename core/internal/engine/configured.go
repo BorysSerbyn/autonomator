@@ -25,16 +25,8 @@ func (*configuredAsked) answer(_ context.Context, g *graph) (any, error) {
 	return configured{Settings: c.values, Remotes: c.remotes, Plugins: c.plugins, SecretsApart: !g.app.Layout.AtUsualPath()}, nil
 }
 
-func (a *App) configured() (configured, error) {
-	return answered[configured](a, &configuredAsked{})
-}
-
-func (a *App) ReadSettings() (settings.Values, error) {
-	if a.graph != nil {
-		return a.Settings(), nil
-	}
-	c, err := a.configured()
-	return c.Settings, err
+func (c *Client) configured() (configured, error) {
+	return answered[configured](c, &configuredAsked{})
 }
 
 func (c configured) remote(name string) (config.RemoteCore, error) {
@@ -45,33 +37,23 @@ func (c configured) remote(name string) (config.RemoteCore, error) {
 	return *r, nil
 }
 
-func (a *App) pluginsOf(c configured) *plugins.Set {
-	set := *a.Plugins
-	set.Secrets = a.secretsOf(c)
+func (o *CommandsOwn) pluginsOf(c configured) *plugins.Set {
+	set := o.Layout.plugins(o.secretsOf(c))
 	set.Listed = func() []plugins.Plugin { return c.Plugins }
-	return &set
+	return set
 }
 
-func (a *App) secretsOf(c configured) secrets.Store {
-	if c.SecretsApart == a.Layout.AtUsualPath() {
-		return a.Layout.secretStore(!c.SecretsApart)
+func (o *CommandsOwn) secretsOf(c configured) secrets.Store {
+	if c.SecretsApart == o.Layout.AtUsualPath() {
+		return o.Layout.secretStore(!c.SecretsApart)
 	}
-	return a.Plugins.Secrets
+	return o.secrets
 }
 
-func (a *App) secretsInUse() secrets.Store {
-	if a.graph == nil {
-		if c, err := a.configured(); err == nil {
-			return a.secretsOf(c)
-		}
-	}
-	return a.Plugins.Secrets
-}
-
-func (a *App) ConnectPlugin(ctx context.Context, name string) (*mcp.Session, error) {
-	c, err := a.configured()
+func (o *CommandsOwn) ConnectPlugin(ctx context.Context, name string) (*mcp.Session, error) {
+	c, err := o.configured()
 	if err != nil {
 		return nil, err
 	}
-	return a.pluginsOf(c).Connect(ctx, name)
+	return o.pluginsOf(c).Connect(ctx, name)
 }

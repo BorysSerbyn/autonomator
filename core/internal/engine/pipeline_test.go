@@ -149,7 +149,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if got := gotEvents(a, "open-meet"); len(got) != 1 {
 		t.Fatalf("it ran again: %v", got)
 	}
-	f, err := a.Notifications()
+	f, err := asked(a).Notifications()
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].Hook != "open-meet" {
 		t.Fatalf("notifications %+v %v", f, err)
 	}
@@ -157,10 +157,10 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if e := s.Row("open-meet"); e.Enabled || e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) || problemSaying(e.Problems, "open-meet was paused: ") == nil {
 		t.Fatalf("paused past its rate, it isn't red: %+v %v", e, reasons)
 	}
-	if _, err := a.SetEnabled(Hooks, "open-meet", true); err != nil {
+	if _, err := asked(a).SetEnabled(Hooks, "open-meet", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.SetEnabled(Hooks, "open-meet", false); err != nil {
+	if _, err := asked(a).SetEnabled(Hooks, "open-meet", false); err != nil {
 		t.Fatal(err)
 	}
 	if s, reasons := reasonTexts(t, a); s.Row("open-meet").Health != runstatus.HealthNone || slices.ContainsFunc(reasons, func(r string) bool { return strings.Contains(r, "paused") }) {
@@ -458,7 +458,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				x, _ = a.InstalledAutomation("open-meet")
 				fallthrough
 			default:
-				if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
+				if _, err := asked(a).SetEnabled(x.Store(), x.Name(), false); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(a.Layout.ProgramData("open-meet"), "go"), nil, 0o600); err != nil {
@@ -501,11 +501,11 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
 	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
-	gaps, err := a.Gaps(x.Name(), time.Now())
+	gaps, err := asked(a).Gaps(x.Name(), time.Now())
 	if err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m1" || gaps[0].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
-	rec, err := a.RunEntry(gaps[0].Run)
+	rec, err := asked(a).RunEntry(gaps[0].Run)
 	if err != nil || len(rec.Events) != 1 || rec.Events[0].ID != "m1" {
 		t.Fatalf("its event isn't kept: %+v %v", rec, err)
 	}
@@ -527,11 +527,11 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	}
 	now := time.Now()
 	failed("m1", now.Add(-3*time.Hour))
-	if _, err := a.SetSetting(x.Key("each-run"), "stands-alone"); err != nil {
+	if _, err := asked(a).SetSetting(x.Key("each-run"), "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
 	failed("m2", now.Add(-time.Hour))
-	if gaps, err := a.Gaps(x.Name(), now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
+	if gaps, err := asked(a).Gaps(x.Name(), now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
 }
@@ -556,7 +556,7 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	gapsNow := func() string {
 		var out []string
 		for _, x := range []*automationDefinition{sheet, notes} {
-			gaps, err := a.Gaps(x.Name(), now)
+			gaps, err := asked(a).Gaps(x.Name(), now)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -101,7 +101,7 @@ func TestWhatDoesntLoadKeepsItsTrustAndRunsOnceItDoes(t *testing.T) {
 	runs := func(what string, want bool, why string) {
 		t.Helper()
 		told(t, a)
-		_, err := a.RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr)
+		_, err := NewClient(a.Layout).RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr)
 		if (err == nil) != want || err != nil && !strings.Contains(err.Error(), why) {
 			t.Fatalf("%s: %v", what, err)
 		}
@@ -118,7 +118,7 @@ func TestWhatDoesntLoadKeepsItsTrustAndRunsOnceItDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	runs("with a stream of its name", false, `a stream named "backup" already exists`)
-	if broken := ok(a.ListStreams())(t).Broken; len(broken) != 1 || !strings.Contains(broken[0].Why.String(), `a routine named "backup" already exists`) {
+	if broken := ok(asked(a).ListStreams())(t).Broken; len(broken) != 1 || !strings.Contains(broken[0].Why.String(), `a routine named "backup" already exists`) {
 		t.Fatalf("the stream loads: %+v", broken)
 	}
 	if err := os.RemoveAll(filepath.Join(a.Layout.Streams(), "backup")); err != nil {
@@ -130,10 +130,10 @@ func TestWhatDoesntLoadKeepsItsTrustAndRunsOnceItDoes(t *testing.T) {
 func TestAChangedSettingShowsAtOnce(t *testing.T) {
 	a := testApp(t)
 	trustedProgram(t, a, "backup", "", "true\n")
-	if _, err := a.SetSetting("automations.backup.timeout", "7m"); err != nil {
+	if _, err := asked(a).SetSetting("automations.backup.timeout", "7m"); err != nil {
 		t.Fatal(err)
 	}
-	if v := ok(a.HookView("backup"))(t); v.Timeout != "7m" || !v.Trusted {
+	if v := ok(asked(a).HookView("backup"))(t); v.Timeout != "7m" || !v.Trusted {
 		t.Fatalf("%q, trusted %v", v.Timeout, v.Trusted)
 	}
 }
@@ -144,7 +144,7 @@ func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
 	trustedProgram(t, a, "backup", "", "touch '"+gate+".at'\n"+untilExists(gate))
 	startDaemon(t, a, "backup")
 	row := func() (HookFacts, bool) {
-		rows := ok(a.ListHooks())(t).Rows
+		rows := ok(asked(a).ListHooks())(t).Rows
 		if len(rows) == 0 {
 			return HookFacts{}, false
 		}
@@ -173,7 +173,7 @@ func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
 	if !shown || v.LastRun.Reason != "though its file is deleted" || v.Actions.Has("run") || !v.Actions.Has("stop") || len(v.Problems) != 0 {
 		t.Fatalf("deleted as it ran: %v, %+v %+v", shown, v.LastRun, v.Actions)
 	}
-	if _, err := a.RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr); err == nil {
+	if _, err := NewClient(a.Layout).RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr); err == nil {
 		t.Fatal("it ran again, with no file")
 	}
 	touch(t, gate)
@@ -198,11 +198,11 @@ func TestAskingForAThingJustEditedTakesTheEdit(t *testing.T) {
 		t.Fatalf("a run asked for right after an edit: %v", err)
 	}
 	swapExecutable(t, a, "backup", "echo newer >> '"+said+"'\n")
-	r, err := a.ReviewTrust(Hooks, "backup")
+	r, err := asked(a).ReviewTrust(Hooks, "backup")
 	if err != nil || r.Trusted {
 		t.Fatalf("reviewed %+v: %v", r, err)
 	}
-	if _, err := a.ApplyTrust(Hooks, "backup", r, false); err != nil {
+	if _, err := asked(a).ApplyTrust(Hooks, "backup", r, false); err != nil {
 		t.Fatal(err)
 	}
 	finished(t, byDaemon(a, "backup", false))
@@ -217,7 +217,7 @@ func TestARunRefusedForItsSettingsSaysSo(t *testing.T) {
 	saveAlso(t, a, "backup", "settings", `{"timeout": "soon"}`)
 	a = a.reloaded(t)
 	startDaemon(t, a, "backup")
-	if _, err := a.RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr); err == nil || !strings.Contains(err.Error(), "automations.backup.timeout") {
+	if _, err := NewClient(a.Layout).RunByDaemon(context.Background(), RunAsked{Name: "backup"}, os.Stderr); err == nil || !strings.Contains(err.Error(), "automations.backup.timeout") {
 		t.Fatalf("refused: %v", err)
 	}
 }
@@ -239,7 +239,7 @@ func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	p := pipelineOf(t, a)
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
-	}, (&daemon{live: a.graph}).act, p.runAndWait)
+	}, p.runAndWait)
 	path := automations.PromptPath(a.Layout.Automations(), "standup")
 	edited := func(schedule string) {
 		t.Helper()
@@ -254,7 +254,7 @@ func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	setEnabled(t, a, "standup", false)
 	waitUntil(t, "its state to be kept", func() bool { return exists(a.Layout.StateOf("automation:standup")) })
 	edited("0 10 * * *")
-	if _, err := a.Delete(Hooks, "standup"); err != nil {
+	if _, err := asked(a).Delete(Hooks, "standup"); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "its state to go with it", func() bool { return !exists(a.Layout.StateOf("automation:standup")) })
@@ -282,7 +282,7 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	p := pipelineOf(t, a)
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
-	}, nil, p.runAndWait)
+	}, p.runAndWait)
 	lines, printed := io.Pipe()
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()

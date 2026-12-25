@@ -43,8 +43,8 @@ func (g *graph) remember(n *automation, now memory.List) (effect, error) {
 
 type memoriesAsked struct{ Hook string }
 
-func (a *App) ListMemories(hook string) ([]memory.Memory, error) {
-	return answered[[]memory.Memory](a, &memoriesAsked{hook})
+func (c *Client) ListMemories(hook string) ([]memory.Memory, error) {
+	return answered[[]memory.Memory](c, &memoriesAsked{hook})
 }
 
 func (q *memoriesAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -67,9 +67,9 @@ type memoryAdded struct {
 	Done       memory.Memory
 }
 
-func (a *App) AddMemory(hook, text string) (memory.Memory, error) {
-	c, err := asApplied(a, &memoryAdded{Hook: hook, Text: text})
-	return c.Done, err
+func (c *Client) AddMemory(hook, text string) (memory.Memory, error) {
+	done, err := asApplied(c, &memoryAdded{Hook: hook, Text: text})
+	return done.Done, err
 }
 
 func (c *memoryAdded) apply(g *graph) (effect, error) {
@@ -90,9 +90,9 @@ type memoryRemoved struct {
 	Done memory.Memory
 }
 
-func (a *App) RemoveMemory(id string) (memory.Memory, error) {
-	c, err := asApplied(a, &memoryRemoved{ID: id})
-	return c.Done, err
+func (c *Client) RemoveMemory(id string) (memory.Memory, error) {
+	done, err := asApplied(c, &memoryRemoved{ID: id})
+	return done.Done, err
 }
 
 func (c *memoryRemoved) apply(g *graph) (effect, error) {
@@ -109,9 +109,9 @@ type memoryEdited struct {
 	Done     memory.Memory
 }
 
-func (a *App) EditMemory(id, text string) (memory.Memory, error) {
-	c, err := asApplied(a, &memoryEdited{ID: id, Text: text})
-	return c.Done, err
+func (c *Client) EditMemory(id, text string) (memory.Memory, error) {
+	done, err := asApplied(c, &memoryEdited{ID: id, Text: text})
+	return done.Done, err
 }
 
 func (c *memoryEdited) apply(g *graph) (effect, error) {
@@ -132,8 +132,8 @@ type memoriesCompacted struct {
 	From, To []string
 }
 
-func (a *App) SaveCompacted(hook string, from, to []string) error {
-	return a.change(&memoriesCompacted{hook, from, to})
+func (c *Client) SaveCompacted(hook string, from, to []string) error {
+	return c.asks(&memoriesCompacted{hook, from, to})
 }
 
 func (c *memoriesCompacted) apply(g *graph) (effect, error) {

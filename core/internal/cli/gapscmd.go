@@ -35,7 +35,7 @@ func newDismissCmd(g group) *cobra.Command {
 		Long: "A gap is an occurrence (a time it was due, or its event, on events) within its catch-up window that no run succeeded at, whatever the reason. Dismissing it " +
 			"closes it for good, as a success would. The occurrence is as `show` lists it.",
 		Args: cobra.RangeArgs(1, 2),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			out, err := remoteOr(cmd, a, args, func() (Dismissed, error) {
 				if len(args) == 2 == all {
 					return Dismissed{}, fmt.Errorf("give one gap's occurrence or --all")
@@ -118,7 +118,7 @@ func catchUpCmd(g group, backfill bool, cmd *cobra.Command) *cobra.Command {
 	var from, to string
 	var at []string
 	cmd.Args = cobra.ExactArgs(1)
-	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+	cmd.RunE = withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 		out, err := remoteOr(cmd, a, args, func() (CatchUpOutput, error) {
 			name, now := args[0], time.Now()
 			if err := g.check(a, name); err != nil {

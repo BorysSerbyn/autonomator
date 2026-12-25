@@ -20,21 +20,30 @@ type defineAct struct {
 	Replace     bool
 }
 
-func (a *App) define(ctx context.Context, s Store, name, from, text string, replace bool) (Defined, error) {
-	x := defineAct{Store: s.Name(), Name: name, From: from, Text: text, Replace: replace}
-	if text == "" {
-		if err := x.readFrom(a, s); err != nil {
-			return Defined{}, err
-		}
-		defer func() { _ = os.RemoveAll(x.Staged) }()
+func (o *CommandsOwn) Add(ctx context.Context, s Store, name, from string, replace bool) (Defined, error) {
+	if err := o.stagingAllowed(); err != nil {
+		return Defined{}, err
 	}
-	if a.graph != nil {
-		return a.defineHere(ctx, x)
+	x := defineAct{Store: s.Name(), Name: name, From: from, Replace: replace}
+	defer x.unstage()
+	if err := x.readFrom(o.Layout, s); err != nil {
+		return Defined{}, err
 	}
-	return requested[Defined](ctx, a, &x, io.Discard)
+	return requested[Defined](ctx, o.Client, &x, io.Discard)
 }
 
-func (x *defineAct) readFrom(a *App, s Store) error {
+func (a *App) define(ctx context.Context, s Store, name, from string, replace bool) (Defined, error) {
+	x := defineAct{Store: s.Name(), Name: name, From: from, Replace: replace}
+	defer x.unstage()
+	if err := x.readFrom(a.Layout, s); err != nil {
+		return Defined{}, err
+	}
+	return a.defineHere(ctx, x)
+}
+
+func (x *defineAct) unstage() { _ = os.RemoveAll(x.Staged) }
+
+func (x *defineAct) readFrom(l Layout, s Store) error {
 	from, err := filepath.Abs(x.From)
 	if err != nil {
 		return err
@@ -48,10 +57,7 @@ func (x *defineAct) readFrom(a *App, s Store) error {
 	if err != nil {
 		return nil
 	}
-	if err := a.stagingAllowed(); err != nil {
-		return err
-	}
-	x.Staged, err = parsed.stage(a.Layout)
+	x.Staged, err = parsed.stage(l)
 	return err
 }
 

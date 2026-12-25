@@ -221,8 +221,8 @@ func (*Stream) outcome() runstatus.Outcome { return "" }
 
 type streamAsked struct{ Name string }
 
-func (a *App) StreamView(name string) (StreamFacts, error) {
-	return answered[StreamFacts](a, &streamAsked{name})
+func (c *Client) StreamView(name string) (StreamFacts, error) {
+	return answered[StreamFacts](c, &streamAsked{name})
 }
 
 func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -237,8 +237,8 @@ func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
 
 type streamsListed struct{}
 
-func (a *App) ListStreams() (Listed[StreamFacts], error) {
-	return answered[Listed[StreamFacts]](a, &streamsListed{})
+func (c *Client) ListStreams() (Listed[StreamFacts], error) {
+	return answered[Listed[StreamFacts]](c, &streamsListed{})
 }
 
 func (*streamsListed) answer(_ context.Context, g *graph) (any, error) {

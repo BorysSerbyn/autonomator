@@ -20,7 +20,7 @@ func newPauseCmd(g group, resume bool) *cobra.Command {
 		Use:   use,
 		Short: short,
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			out, err := remoteOr(cmd, a, args, func() (Change, error) {
 				if err := g.check(a, args[0]); err != nil {
 					return Change{}, err
@@ -44,7 +44,7 @@ func newPauseCmd(g group, resume bool) *cobra.Command {
 	return served(forwarded(cmd), false)
 }
 
-func resumable(a *engine.App, name string, mustBeTrusted bool) error {
+func resumable(a *engine.Client, name string, mustBeTrusted bool) error {
 	if !mustBeTrusted {
 		return nil
 	}

@@ -15,8 +15,8 @@ type Deleted struct {
 	Text said.Text
 }
 
-func (a *App) Delete(s Store, name string) (Deleted, error) {
-	return requested[Deleted](context.Background(), a, &deleteAct{Store: s.Name(), Name: name}, io.Discard)
+func (c *Client) Delete(s Store, name string) (Deleted, error) {
+	return requested[Deleted](context.Background(), c, &deleteAct{Store: s.Name(), Name: name}, io.Discard)
 }
 
 type deleteAct struct{ Store, Name string }

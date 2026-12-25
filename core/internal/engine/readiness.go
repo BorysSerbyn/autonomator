@@ -287,19 +287,15 @@ func (n *automation) joined(g *graph) {
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
-	if a.graph != nil {
-		if n := a.graph.automation(name); n != nil {
-			return n.hook.runs, nil
-		}
+	if n := a.graph.automation(name); n != nil {
+		return n.hook.runs, nil
 	}
 	return history.Runs(a.Layout.History(), name, archive.Keep[history.Entry]{})
 }
 
 func (a *App) gapsOf(name string) (gaps.Log, error) {
-	if a.graph != nil {
-		if n := a.graph.automation(name); n != nil {
-			return n.gaps, nil
-		}
+	if n := a.graph.automation(name); n != nil {
+		return n.gaps, nil
 	}
 	return gaps.Open(a.Layout.Gaps(name))
 }
@@ -600,8 +596,8 @@ func (g *graph) runs() *RunFacts {
 	return f
 }
 
-func (a *App) RunFacts() (*RunFacts, error) {
-	return answered[*RunFacts](a, &runsAsked{})
+func (c *Client) RunFacts() (*RunFacts, error) {
+	return answered[*RunFacts](c, &runsAsked{})
 }
 
 func (g *graph) automation(name string) *automation {

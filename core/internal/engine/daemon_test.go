@@ -29,19 +29,16 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	} {
 		writeFile(t, filepath.Join(rd, name+".prompt"), "---\n"+front+"---\nhi")
 	}
-	a, err := Load(cfg, secrets.NewMemory())
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := NewApp(LayoutOf(cfg), secrets.NewMemory())
 	withGraph(a)
 	for key, value := range map[string]string{"automations.good.timeout": "90m", "automations.good.effort": "high"} {
-		if _, err := a.SetSetting(key, value); err != nil {
+		if _, err := asked(a).SetSetting(key, value); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, n := range installed[*automation](a.graph) {
 		_ = a.TrustNow(n.name)
-		_, _ = a.SetEnabled(Hooks, n.name, true)
+		_, _ = asked(a).SetEnabled(Hooks, n.name, true)
 	}
 	writeUntrusted(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
 	standings, problems := map[string]standing{}, statusProblems(t, a)
@@ -164,7 +161,7 @@ func TestACommandAskingWhileTheDaemonStartsWaitsForItsAnswer(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if s := ok(a.Status(ctx, StatusQuery{}))(t); s.ValidUntil == nil {
+	if s := ok(NewClient(a.Layout).Status(ctx, StatusQuery{}))(t); s.ValidUntil == nil {
 		t.Fatalf("asked while the daemon started: %+v", s)
 	}
 }

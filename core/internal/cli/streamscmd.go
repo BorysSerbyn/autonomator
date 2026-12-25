@@ -39,7 +39,7 @@ func newStreamsListCmd() *cobra.Command {
 		Short:       "List streams: their mode, trust, the " + edge.EventNouns + " listening and how they last went",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			rows, err := scoped(cmd, a, scope, "streams", func() ([]views.StreamView, error) {
 				all, err := a.ListStreams()
 				warnBroken(cmd, all.Broken)
@@ -77,7 +77,7 @@ func newStreamsShowCmd() *cobra.Command {
 		Short:       "Show a stream: its description file, trust, the " + edge.EventNouns + " listening and how it last went",
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			d, err := remoteOr(cmd, a, args, func() (views.StreamView, error) {
 				f, err := a.StreamView(args[0])
 				return views.Stream(f), err
@@ -131,7 +131,7 @@ func newStreamsAddCmd(update bool) *cobra.Command {
 			" streams trust <stream>`), and only while a " + edge.EventNoun + " that's on listens to it. Only you add a stream, from a terminal.",
 		Example: "  " + product.Command + " streams add calendar --from ./calendar/stream.yaml",
 		Args:    cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
 				return errors.New("a stream is added from its description file's path (--from <path>/" + streams.File + "), in a terminal")
@@ -167,7 +167,7 @@ func newStreamsDeleteCmd() *cobra.Command {
 		Use:   "delete <stream>",
 		Short: "Delete a stream: its copy, settings, trust, secrets and state (the " + edge.EventNouns + " listening to it stay)",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			name := args[0]
 			d, err := a.Delete(engine.Streams, name)
 			if err != nil {
@@ -187,7 +187,7 @@ func newStreamsDismissCmd() *cobra.Command {
 		Long: "A stream's last error stays until it prints an event, which a quiet stream may never do once it's working " +
 			"again. Dismissing it forgets the error, and the " + edge.EventNouns + " listening to it stop being held up by it.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			name := args[0]
 			if err := a.DismissStreamError(name); err != nil {
 				return err
@@ -208,7 +208,7 @@ func newStreamsTrustCmd() *cobra.Command {
 			"trusted it, then asks. Another executable or a changed description file takes the trust away. The " + edge.EventNouns + " that " +
 			"listen to it need trusting of their own.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			name := args[0]
 			r, err := a.ReviewTrust(engine.Streams, name)
 			if err != nil {
@@ -259,7 +259,7 @@ func newStreamsPauseCmd(resume bool) *cobra.Command {
 		Long: "Pausing a stream stops it (the daemon ends its process within about a second) and keeps it " +
 			"stopped: the " + edge.EventNouns + " listening to it hear nothing until it's resumed. Its cursor and the events it has seen are kept.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			path, err := a.SetEnabled(engine.Streams, args[0], resume)
 			if err != nil {
 				return err

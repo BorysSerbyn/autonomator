@@ -16,7 +16,7 @@ import (
 func TestAnAutomationKeepsWhatsItsOwnWhenItsTriggerChanges(t *testing.T) {
 	a := testApp(t)
 	x := trustedProgram(t, a, "backup", "schedule: \"0 2 * * *\"\nsecrets: [{name: token}]\n", "true\n")
-	set := ok(a.SetSetting("routines.backup.timeout", "7m"))(t)
+	set := ok(asked(a).SetSetting("routines.backup.timeout", "7m"))(t)
 	if set.Key != "automations.backup.timeout" || set.Value != "7m" {
 		t.Fatalf("by its former key: %+v", set)
 	}
@@ -28,7 +28,7 @@ func TestAnAutomationKeepsWhatsItsOwnWhenItsTriggerChanges(t *testing.T) {
 	src := string(ok(os.ReadFile(path))(t))
 	onDisk := filepath.Join(filepath.Dir(path), "next.yaml")
 	writeFile(t, onDisk, strings.Replace(src, "schedule: \"0 2 * * *\"", "on: {stream: cal}", 1))
-	if _, err := a.define(t.Context(), Hooks, "backup", onDisk, "", true); err != nil {
+	if _, err := a.define(t.Context(), Hooks, "backup", onDisk, true); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
@@ -45,11 +45,11 @@ func TestAnAutomationKeepsWhatsItsOwnWhenItsTriggerChanges(t *testing.T) {
 		t.Errorf("the config file has what's the automation's:\n%s", cfg)
 	}
 
-	if _, err := a.Delete(Hooks, "backup"); err != nil {
+	if _, err := asked(a).Delete(Hooks, "backup"); err != nil {
 		t.Fatal(err)
 	}
 	trustedProgram(t, a, "backup", "", "true\n")
-	if s := ok(a.GetSetting("automations.backup.timeout"))(t); !s.IsDefault {
+	if s := ok(asked(a).GetSetting("automations.backup.timeout"))(t); !s.IsDefault {
 		t.Errorf("a new one of that name has the deleted one's: %+v", s)
 	}
 }
@@ -58,7 +58,7 @@ func TestWhatsAnAutomationsOwnWaitsForItsFileToComeBack(t *testing.T) {
 	a := testApp(t)
 	path := writePrompt(t, a, "brief", "").Path()
 	changeSetting(t, a, "automations.brief.timeout", "7m")
-	ok(a.AddMemory("brief", "Be brief"))(t)
+	ok(asked(a).AddMemory("brief", "Be brief"))(t)
 	aside := filepath.Join(t.TempDir(), "brief.prompt")
 	for _, move := range [][2]string{{path, aside}, {aside, path}} {
 		if err := os.Rename(move[0], move[1]); err != nil {
@@ -80,19 +80,19 @@ func TestWhatTheFileNoLongerDeclaresCanBeReset(t *testing.T) {
 	saveAlso(t, a, "brief", "settings", `{"rate": "3", "params.old": "x", "timeout": "7m"}`)
 	a = a.reloaded(t)
 	n := a.graph.automation("brief")
-	if _, err := a.SetSetting("automations.brief.rate", "4"); err == nil {
+	if _, err := asked(a).SetSetting("automations.brief.rate", "4"); err == nil {
 		t.Error("set, though its file has no such setting")
 	}
 	writeFile(t, automations.Path(a.Layout.Automations(), "torn"), "---\nautonomator.schedule: [\n---\n")
 	told(t, a)
-	if _, err := a.GetSetting("automations.torn.timeout"); err == nil || !strings.Contains(err.Error(), "torn") {
+	if _, err := asked(a).GetSetting("automations.torn.timeout"); err == nil || !strings.Contains(err.Error(), "torn") {
 		t.Errorf("asked of one that doesn't load: %v", err)
 	}
 	for _, field := range []string{"rate", "params.old"} {
-		if s := ok(a.ChangeSetting("hooks.brief."+field, "", true))(t); s.Key != "automations.brief."+field || !s.IsDefault {
+		if s := ok(asked(a).ChangeSetting("hooks.brief."+field, "", true))(t); s.Key != "automations.brief."+field || !s.IsDefault {
 			t.Errorf("%+v", s)
 		}
-		if _, err := a.ChangeSetting("automations.brief."+field, "", true); err == nil {
+		if _, err := asked(a).ChangeSetting("automations.brief."+field, "", true); err == nil {
 			t.Errorf("%s reset twice", field)
 		}
 	}

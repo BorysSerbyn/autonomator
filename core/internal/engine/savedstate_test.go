@@ -27,17 +27,17 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 	}
 	told(t, a)
 	a.LoadInstallations()
-	if why, err := a.Untrusted(x.Store(), x.Name()); !why.IsZero() || err != nil {
+	if why, err := asked(a).Untrusted(x.Store(), x.Name()); !why.IsZero() || err != nil {
 		t.Fatalf("its trust was lost: %v %v", why, err)
 	}
 	if run := lastRunOf(a, "standup"); run == nil || !run.StartedAt.Equal(at) {
 		t.Fatalf("its runs were lost: %+v", run)
 	}
-	if _, err := a.Delete(Hooks, "standup"); err != nil {
+	if _, err := asked(a).Delete(Hooks, "standup"); err != nil {
 		t.Fatal(err)
 	}
 	x = writeUntrusted(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-	if why, _ := a.Untrusted(x.Store(), x.Name()); why.IsZero() {
+	if why, _ := asked(a).Untrusted(x.Store(), x.Name()); why.IsZero() {
 		t.Fatal("a deleted automation's trust came back with one of its name")
 	}
 }

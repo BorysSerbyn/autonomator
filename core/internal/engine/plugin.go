@@ -258,8 +258,8 @@ func (g *graph) readPlugins(ctx context.Context, names []string) (since time.Tim
 	return since
 }
 
-func (a *App) PluginViews(names ...string) ([]PluginFacts, error) {
-	return answered[[]PluginFacts](a, &pluginsAsked{names})
+func (c *Client) PluginViews(names ...string) ([]PluginFacts, error) {
+	return answered[[]PluginFacts](c, &pluginsAsked{names})
 }
 
 func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {

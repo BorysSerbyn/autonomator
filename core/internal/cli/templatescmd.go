@@ -51,7 +51,7 @@ func newTemplatesListCmd() *cobra.Command {
 			"parameters are among the " + edge.EventNoun + "'s while it isn't installed, and it isn't listed on its own; an app it needs is " +
 			"listed on its own too); `templates install <stream>` still installs a stream alone.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			facts, err := a.Templates(cmd.Context(), all)
 			if err != nil {
 				return err
@@ -139,7 +139,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 			return install(cmd, args)
 		},
 	}
-	install = withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+	install = withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 		plan, err := a.PlanTemplate(cmd.Context(), args[0], as)
 		if err != nil {
 			return err
@@ -213,7 +213,7 @@ func paramValues(params []prompts.Param, sets []string, in io.Reader, prompt io.
 	return values, nil
 }
 
-func installTemplate(cmd *cobra.Command, a *engine.App, plan engine.TemplatePlan, values map[string]string) error {
+func installTemplate(cmd *cobra.Command, a *engine.Client, plan engine.TemplatePlan, values map[string]string) error {
 	t := plan.Template
 	if t.Build != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Building %s (%s)…\n", t.ID, strings.Join(t.Build.Command, " "))
@@ -244,12 +244,12 @@ func warnTemplates(cmd *cobra.Command) {
 	}
 }
 
-func pickTemplates(cmd *cobra.Command, a *engine.App, _ []string) error {
+func pickTemplates(cmd *cobra.Command, a *engine.Client, _ []string) error {
 	if !isTerminal(os.Stdin) {
 		return errors.New("name the template to install: `" + product.Command + " templates list` lists them")
 	}
 	p := newPrompt(cmd)
-	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), args...) }
+	self := func(args ...string) { runSelf(cmd, args...) }
 	w := p.out
 	facts, err := a.Templates(cmd.Context(), false)
 	if err != nil {

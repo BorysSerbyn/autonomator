@@ -10,7 +10,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -23,7 +22,7 @@ func newUninstallCmd() *cobra.Command {
 			"Your config, " + edge.Nouns + ", run history, logs and secrets stay unless you add --purge. Asks first; " +
 			"without a terminal it needs --yes. An app installed with Homebrew is removed with brew.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, _ []string) error {
 			root, installer, err := engine.InstalledApp()
 			if err != nil {
 				return err
@@ -40,7 +39,7 @@ func newUninstallCmd() *cobra.Command {
 					return errors.New("nothing removed")
 				}
 			}
-			if err := claudecode.UninstallStatusLine(a.LLMEnv()); err != nil {
+			if err := a.UninstallStatusLine(); err != nil {
 				fmt.Fprintln(cmd.ErrOrStderr(), "warning: putting back your Claude Code status line:", err)
 			}
 			c := a.UninstallCommand(cmd.Context(), installer, purge)

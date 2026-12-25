@@ -47,7 +47,7 @@ func newStatusCmd() *cobra.Command {
 			"what was asked about is error; attention (a notification waiting, gaps to catch up) doesn't make it fail. " + formerCheck + " is status --check.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			v := engine.StatusQuery{Detail: runstatus.Detail(detail), Check: check || cmd.CalledAs() == formerCheck, Own: local}
 			if v.Check && !cmd.Flags().Changed("detail") {
 				v.Detail = runstatus.DetailAll
@@ -98,7 +98,7 @@ func newStatusCmd() *cobra.Command {
 	return mcpTool(served(cmd, true, "detail", "hide", "show"))
 }
 
-func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
+func watchStatus(ctx context.Context, a *engine.Client, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	shown := views.StatusesAt(v.Detail, h)

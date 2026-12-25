@@ -60,7 +60,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 		t.Fatalf("runs %q, want %q", got, want)
 	}
 	var gaps []string
-	for _, g := range ok(a.Gaps("sheet", time.Now()))(t) {
+	for _, g := range ok(asked(a).Gaps("sheet", time.Now()))(t) {
 		gaps = append(gaps, g.At.Local().Format("15:04"))
 	}
 	if want := []string{"09:20", "10:20", "11:20", "12:20"}; !slices.Equal(gaps, want) {
@@ -218,7 +218,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 		if !slices.Equal(red, []string{"automation:backup", "plugin:cal"}) {
 			t.Fatalf("told red: %q", red)
 		}
-		if listed := ok(a.Notifications())(t).Notifications; len(listed) != 0 {
+		if listed := ok(asked(a).Notifications())(t).Notifications; len(listed) != 0 {
 			t.Fatalf("what was told before is listed as %+v", listed)
 		}
 		if exists(a.Layout.formerState()) {

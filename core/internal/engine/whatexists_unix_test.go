@@ -103,7 +103,7 @@ func TestAThingAddedByHandOrByCommandEndsUpTheSame(t *testing.T) {
 	from := filepath.Join(t.TempDir(), "standup.prompt")
 	writeFile(t, from, standup)
 	byCommand, byHand := testApp(t), testApp(t)
-	if _, err := byCommand.Add(context.Background(), Hooks, "standup", from, false); err != nil {
+	if _, err := ownOf(byCommand).Add(context.Background(), Hooks, "standup", from, false); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, automations.PromptPath(byHand.Layout.Automations(), "standup"), standup)
@@ -174,7 +174,7 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 			}
 		}
 		return nil
-	}, nil, nil)
+	}, nil)
 	if err := g.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestAFolderThatCantBeReadKeepsWhatItHeldAndStopsNoCommand(t *testing.T) {
 
 	from := filepath.Join(t.TempDir(), "standup.prompt")
 	writeFile(t, from, standup)
-	if _, err := a.Add(t.Context(), Hooks, "standup", from, false); err != nil {
+	if _, err := ownOf(a).Add(t.Context(), Hooks, "standup", from, false); err != nil {
 		t.Fatalf("a prompt can't be added: %v", err)
 	}
 	bridge := a.graph.externalApp("bridge")
@@ -231,7 +231,7 @@ func TestACreateThatsRefusedPausesNothing(t *testing.T) {
 	}
 	away()
 	writeFile(t, Apps.file(a.Layout, "standup"), "start: ./start\n")
-	if _, err := a.Add(t.Context(), Hooks, "standup", from, false); err == nil {
+	if _, err := ownOf(a).Add(t.Context(), Hooks, "standup", from, false); err == nil {
 		t.Fatal("a name that's taken was given")
 	}
 	if err := os.RemoveAll(filepath.Dir(Apps.file(a.Layout, "standup"))); err != nil {
@@ -243,7 +243,7 @@ func TestACreateThatsRefusedPausesNothing(t *testing.T) {
 		t.Fatal("a create that was refused paused what's kept")
 	}
 	away()
-	if _, err := a.Add(t.Context(), Hooks, "standup", from, false); err != nil || kept.enabled() {
+	if _, err := ownOf(a).Add(t.Context(), Hooks, "standup", from, false); err != nil || kept.enabled() {
 		t.Fatalf("one created over what's kept: enabled %v, %v", kept.enabled(), err)
 	}
 }
@@ -296,7 +296,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 			shown++
 		}
 		return nil
-	}, nil, nil)
+	}, nil)
 	for _, c := range []struct {
 		what   string
 		change func()
@@ -345,7 +345,7 @@ func TestWhatWaitedForAFilePutBackIsStillShown(t *testing.T) {
 			shown++
 		}
 		return nil
-	}, nil, nil)
+	}, nil)
 	two := automations.PromptPath(dir, "two")
 	was, err := os.Stat(two)
 	if err != nil {
@@ -406,7 +406,7 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		heard = append(heard, changed...)
 		return nil
-	}, nil, nil)
+	}, nil)
 	if err := g.loop.apply(&ranEnded{Entry: run}); err != nil || !slices.Contains(heard, answers) {
 		t.Fatalf("its end told %q: %v", heard, err)
 	}

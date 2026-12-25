@@ -140,12 +140,12 @@ type hookAsked struct {
 	Shown bool
 }
 
-func (a *App) HookView(name string) (HookFacts, error) {
-	return answered[HookFacts](a, &hookAsked{Name: name})
+func (c *Client) HookView(name string) (HookFacts, error) {
+	return answered[HookFacts](c, &hookAsked{Name: name})
 }
 
-func (a *App) ShownHook(name string) (HookFacts, error) {
-	return answered[HookFacts](a, &hookAsked{Name: name, Shown: true})
+func (c *Client) ShownHook(name string) (HookFacts, error) {
+	return answered[HookFacts](c, &hookAsked{Name: name, Shown: true})
 }
 
 func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -171,8 +171,8 @@ func (g *graph) readAndAssessed(name string) (readiness, error) {
 
 type hooksListed struct{}
 
-func (a *App) ListHooks() (Listed[HookFacts], error) {
-	return answered[Listed[HookFacts]](a, &hooksListed{})
+func (c *Client) ListHooks() (Listed[HookFacts], error) {
+	return answered[Listed[HookFacts]](c, &hooksListed{})
 }
 
 func (*hooksListed) answer(_ context.Context, g *graph) (any, error) {
@@ -352,9 +352,9 @@ func ErrFromAFile() error {
 	return said.Errorf("a program is added from its file's path (`%s`)", said.Cmd(Hooks.Name(), "create", "<name>", "--from", "<path>"))
 }
 
-func (a *App) CreatePrompt(ctx context.Context, name, file, source string, replace bool) (Defined, error) {
+func (c *Client) CreatePrompt(ctx context.Context, name, file, source string, replace bool) (Defined, error) {
 	if replace {
-		if v, err := a.HookView(name); err == nil && v.Program != nil {
+		if v, err := c.HookView(name); err == nil && v.Program != nil {
 			return Defined{}, said.Errorf("%s is a program: it's changed from its file's path (`%s`)", name, said.Cmd(Hooks.Name(), "update", name, "--from", "<path>"))
 		}
 	}
@@ -365,11 +365,7 @@ func (a *App) CreatePrompt(ctx context.Context, name, file, source string, repla
 	if parsed.Prompt == nil {
 		return Defined{}, ErrFromAFile()
 	}
-	return a.define(ctx, Hooks, name, name+prompts.Ext, source, replace)
-}
-
-func (a *App) Add(ctx context.Context, s Store, name, from string, replace bool) (Defined, error) {
-	return a.define(ctx, s, name, from, "", replace)
+	return requested[Defined](ctx, c, &defineAct{Store: Hooks.Name(), Name: name, From: name + prompts.Ext, Text: source, Replace: replace}, io.Discard)
 }
 
 func (a *App) writeHook(ctx context.Context, parsed automations.Definition, staged string, replace bool) (warning said.Text, err error) {

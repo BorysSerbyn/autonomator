@@ -25,7 +25,7 @@ func newPluginsCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "List the installed plugins (MCP servers)",
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			facts, err := a.PluginViews()
 			if err != nil {
 				return err
@@ -81,7 +81,7 @@ func newPluginsAddCmd() *cobra.Command {
 			"  " + product.Command + " plugins add files --command npx --arg -y --arg @modelcontextprotocol/server-filesystem --arg ~/notes\n" +
 			"  " + product.Command + " plugins add notion-work --account-of notion",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, args []string) error {
 			var err error
 			name := args[0]
 			if accountOf != "" {
@@ -174,7 +174,7 @@ func newPluginsRemoveCmd() *cobra.Command {
 		Long: "Removes mcpServers.<name> from config, deletes its folder if it was installed with --dir, and " +
 			"forgets its stored credentials. An account is removed with its own credentials; the plugin it's an account of, and its, stay.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			name := args[0]
 			removed, err := a.RemovePlugin(cmd.Context(), name)
 			if err != nil {
@@ -210,7 +210,7 @@ func newPluginsCheckCmd() *cobra.Command {
 			"doesn't start, isn't signed in, or has broken tools.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
 			checked, err := a.CheckPlugins(cmd.Context(), args...)
 			if err != nil {
 				return err

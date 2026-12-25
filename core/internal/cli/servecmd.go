@@ -39,14 +39,18 @@ func newServeCmd() *cobra.Command {
 			"pausing, logs) as the CLI would with --json, and sends status, notifications and pings as they come. " +
 			"--read-only runs only status and the list and show commands, without a run's tool calls, log or files.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
 			exe, err := os.Executable()
+			if err != nil {
+				return err
+			}
+			config, err := configPath(cmd)
 			if err != nil {
 				return err
 			}
 			ignoreBrokenPipes()
 			k := keyOf(readOnly, os.Getenv("SSH_ORIGINAL_COMMAND"))
-			return serveSession(cmd.Context(), cmd.Root(), exe, cmd.InOrStdin(), cmd.OutOrStdout(), a, k)
+			return serveSession(cmd.Context(), cmd.Root(), exe, config, cmd.InOrStdin(), cmd.OutOrStdout(), a, k)
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
@@ -63,8 +67,7 @@ func keyOf(readOnly bool, asked string) sessionKey {
 	}
 }
 
-func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Reader, out io.Writer, a *engine.App, k sessionKey) error {
-	l := a.Layout
+func serveSession(ctx context.Context, root *cobra.Command, exe, config string, in io.Reader, out io.Writer, a *engine.Client, k sessionKey) error {
 	readOnly := k.readOnly
 	commands := servedKeys(root, readOnly)
 	tools, err := serveTools(root, append(slices.Clone(commands), publishedLists...))
@@ -100,7 +103,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 					extra = append(extra, "--"+f)
 				}
 			}
-			cmd, err := t.command(ctx, exe, l.Config(), args, extra...)
+			cmd, err := t.command(ctx, exe, config, args, extra...)
 			if err != nil {
 				return remote.Ran{}, err
 			}
@@ -117,7 +120,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe string, in io.Re
 	return srv.Serve(ctx)
 }
 
-func followStatus(ctx context.Context, a *engine.App) func() *runstatus.Status {
+func followStatus(ctx context.Context, a *engine.Client) func() *runstatus.Status {
 	var latest atomic.Pointer[runstatus.Status]
 	first := make(chan struct{})
 	var once sync.Once
@@ -134,7 +137,7 @@ func followStatus(ctx context.Context, a *engine.App) func() *runstatus.Status {
 	return latest.Load
 }
 
-func followJudgements(ctx context.Context, a *engine.App) func() uint64 {
+func followJudgements(ctx context.Context, a *engine.Client) func() uint64 {
 	var n atomic.Uint64
 	go a.WatchJudgements(ctx, func() { n.Add(1) })
 	return n.Load
