@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -195,6 +196,10 @@ func (n *automation) unchecked() error {
 		return fmt.Errorf("what %s runs with isn't read yet", n.name)
 	}
 	return nil
+}
+
+func (n *automation) unreadToCatchUp(def *automationDefinition) error {
+	return cmp.Or(n.g.unread(actionDependencies(def.Definition)), n.unchecked())
 }
 
 func (a *App) promptProblems(d automations.Definition, c LLMConfig) []problem.Problem {

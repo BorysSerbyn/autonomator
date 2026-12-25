@@ -110,14 +110,18 @@ func (g *graph) lookup(ds Dependencies) []edge {
 func (ds Dependencies) nodes() []statustree.Node { return below(ds) }
 
 func (g *graph) unready(n statustree.Node) error {
+	of, _ := n.(needing)
+	if of == nil {
+		return nil
+	}
+	return g.unread(of.needs())
+}
+
+func (g *graph) unread(needed Dependencies) error {
 	seen := map[string]bool{}
-	var in func(n statustree.Node) error
-	in = func(n statustree.Node) error {
-		of, ok := n.(needing)
-		if !ok {
-			return nil
-		}
-		for _, d := range of.needs() {
+	var in func(needed Dependencies) error
+	in = func(needed Dependencies) error {
+		for _, d := range needed {
 			if seen[d.to.Key()] {
 				continue
 			}
@@ -126,13 +130,15 @@ func (g *graph) unready(n statustree.Node) error {
 			if !ok || !statustree.Ready(n) {
 				return fmt.Errorf("the %s %s isn't read yet", d.to.called(), d.to.Name())
 			}
-			if err := in(n); err != nil {
-				return err
+			if of, needs := n.(needing); needs {
+				if err := in(of.needs()); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
 	}
-	return in(n)
+	return in(needed)
 }
 
 func copied[T any](p *T) *T {

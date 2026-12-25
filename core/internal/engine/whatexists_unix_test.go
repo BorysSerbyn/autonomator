@@ -54,6 +54,9 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	if n.assess().runs() {
 		t.Error("it's given to the clock before the app it needs is read")
 	}
+	if err := g.mayCatchUp(n.runnable()); err == nil || !strings.Contains(err.Error(), "catching up already") {
+		t.Errorf("asked to catch up while it does: %v", err)
+	}
 	if due := n.nextToCatchUp(); len(due) != 0 || n.gaps.CatchingUp() == nil {
 		t.Errorf("its catch-up doesn't wait for the app it needs to be read: %+v", due)
 	}
@@ -63,6 +66,36 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	}
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().runs() {
 		t.Fatalf("once it's read, it runs: %v, and its review: %v", n.assess().runs(), err)
+	}
+}
+
+func TestAStreamNotReadYetHoldsNeitherARunByHandNorACatchUp(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "mail", "executable: ./watch\nmode: live\n", "true\n")
+	addApp(t, a, "bridge", "true\n", "true\n", true)
+	const does = "executable: ./act\nwrites: false\neach-run: stands-alone\non: {stream: mail}\n"
+	addOnEvents(t, a, "on-mail", "routine.yaml", does, "true\n")
+	addOnEvents(t, a, "needs-more", "routine.yaml", does+"needs: [bridge]\n", "true\n")
+	a.graph.savedAtStop()
+
+	g, ctx := a.loadSaved(), t.Context()
+	if err := errors.Join(g.makeWhatShouldExist(ctx), g.run(ctx, g.dataFolder().looker), g.makeWhatShouldExist(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	for name, unread := range map[string]string{"on-mail": "", "needs-more": "the app bridge isn't read yet"} {
+		n := g.automation(name)
+		if err := g.run(ctx, n.takers()...); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.unready(n); err == nil {
+			t.Fatalf("%s: everything is read, so this tests nothing", name)
+		}
+		run := (&automationRun{g: g, n: n, def: n.runnable(), dryRun: true, log: os.Stderr}).run(ctx)
+		for asked, err := range map[string]error{"a run by hand": run, "a catch-up": g.mayCatchUp(n.runnable())} {
+			if unread == "" && err != nil && strings.Contains(err.Error(), "read yet") || unread != "" && (err == nil || err.Error() != unread) {
+				t.Errorf("%s: %s: %v, not %q", name, asked, err, unread)
+			}
+		}
 	}
 }
 

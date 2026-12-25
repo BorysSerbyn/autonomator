@@ -127,7 +127,7 @@ func (r *automationRun) run(ctx context.Context) error {
 			return r.refused(err)
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
-		if err := r.g.unready(r.n); err != nil {
+		if err := r.g.unread(actionDependencies(r.def.Definition)); err != nil {
 			return r.refused(err)
 		}
 		c, err := claimFor(needsOf(r.g.lookup(actionDependencies(r.def.Definition))), r.n.name, !r.dryRun)

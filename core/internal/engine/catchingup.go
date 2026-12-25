@@ -9,10 +9,13 @@ import (
 )
 
 func (n *automation) nextToCatchUp() []dispatch.Due {
-	if n.gaps.CatchingUp() == nil || n.g.unready(n) != nil {
+	if n.gaps.CatchingUp() == nil {
 		return nil
 	}
 	if def := n.runnable(); def != nil {
+		if n.unreadToCatchUp(def) != nil {
+			return nil
+		}
 		for _, gap := range n.gaps.Taken() {
 			occ, err := recall(n.g.app, def.Definition, gap)
 			if err == nil {
