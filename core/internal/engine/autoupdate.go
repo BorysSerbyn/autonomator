@@ -222,7 +222,7 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
 	out.Progress = progressOf(*attempt, now)
 	f := update.Facts{
 		Now: now, Enabled: out.Automatic, Current: product.Version, Latest: r.Latest, Downloadable: r.Downloadable, Blocked: out.AutomaticBlocked,
-		Installing: out.Progress.State == update.StateInstalling || n.starting(now, attempt) != nil, Busy: running(g.runs(), now), When: words.Soon,
+		Installing: out.Progress.State == update.StateInstalling || n.starting(now, attempt) != nil, Busy: g.whatRuns(now), When: words.Soon,
 	}
 	f.Failed, _, f.FailedAt = attempt.Failed(now)
 	plan := update.Decide(f)
@@ -230,10 +230,10 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
 	return out, plan
 }
 
-func running(f *RunFacts, now time.Time) string {
-	for name, r := range f.Hooks {
-		if runningNow(r.LastRun, now) {
-			return name + " is running"
+func (g *graph) whatRuns(now time.Time) string {
+	for _, n := range installed[*automation](g) {
+		if runningNow(n.hook.LastRun(), now) {
+			return n.name + " is running"
 		}
 	}
 	return ""

@@ -126,9 +126,9 @@ func ranByHand(g *graph, h *Hook) error {
 }
 
 func ranNamed(a *App, name string) error {
-	h, err := a.graph.hookNamed(name)
-	if err != nil {
-		return err
+	h := a.graph.hook(name)
+	if h == nil {
+		return errors.New("no hook is named " + name)
 	}
 	return ranByHand(a.graph, h)
 }
@@ -156,8 +156,10 @@ func started(a *App, stream string) streams.Log {
 }
 
 func lastRunOf(a *App, name string) *runstatus.Run {
-	f, _ := asked(a).RunFacts()
-	return f.Ran(name).LastRun
+	if n := a.graph.automation(name); n != nil {
+		return n.hook.LastRun()
+	}
+	return nil
 }
 
 func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {

@@ -573,33 +573,6 @@ func (n *automation) Says(t *statustree.Tree) said.Text {
 	return said.Text{}
 }
 
-type runsAsked struct{}
-
-func (*runsAsked) answer(_ context.Context, g *graph) (any, error) { return g.runs(), nil }
-
-type RunFacts struct {
-	Hooks map[string]runstatus.Ran
-}
-
-func (f *RunFacts) Ran(name string) runstatus.Ran {
-	if f == nil {
-		return runstatus.Ran{}
-	}
-	return f.Hooks[name]
-}
-
-func (g *graph) runs() *RunFacts {
-	f := &RunFacts{Hooks: map[string]runstatus.Ran{}}
-	for _, x := range installed[*automation](g) {
-		f.Hooks[x.name] = x.runs()
-	}
-	return f
-}
-
-func (c *Client) RunFacts() (*RunFacts, error) {
-	return answered[*RunFacts](c, &runsAsked{})
-}
-
 func (g *graph) automation(name string) *automation {
 	n, _ := g.keptIn(Hooks, name).(*automation)
 	return n

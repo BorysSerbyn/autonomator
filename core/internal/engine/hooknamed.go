@@ -1,14 +1,5 @@
 package engine
 
-import "fmt"
-
-func (g *graph) hookNamed(name string) (*Hook, error) {
-	if h := g.hook(name); h != nil {
-		return h, nil
-	}
-	return nil, fmt.Errorf("nothing named %q is installed", name)
-}
-
 func (g *graph) hook(name string) *Hook {
 	if h := g.ownHook(name); h != nil {
 		return h

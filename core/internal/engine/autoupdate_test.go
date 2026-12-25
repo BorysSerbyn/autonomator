@@ -165,15 +165,20 @@ func readUpdateNow(t *testing.T, a *App) {
 func TestRunning(t *testing.T) {
 	now := time.Now()
 	old := now.Add(-time.Hour)
-	s := &RunFacts{Hooks: map[string]runstatus.Ran{
-		"a": {LastRun: &runstatus.Run{StartedAt: old, Deadline: &old, Outcome: runstatus.OutcomeRunning}},
-		"b": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeQueued}},
-	}}
-	if busy := running(s, now); busy != "" {
+	a := testApp(t)
+	for name, run := range map[string]runstatus.Run{
+		"stuck":  {StartedAt: old, Deadline: &old, Outcome: runstatus.OutcomeRunning},
+		"queued": {StartedAt: now, Outcome: runstatus.OutcomeQueued},
+		"going":  {StartedAt: now, Outcome: runstatus.OutcomeSuccess},
+	} {
+		writeUntrusted(t, a, name, "")
+		recordRan(t, a, name, run)
+	}
+	if busy := a.graph.whatRuns(now); busy != "" {
 		t.Fatalf("stuck or queued: %q", busy)
 	}
-	s.Hooks = map[string]runstatus.Ran{"h": {LastRun: &runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning}}}
-	if busy := running(s, now); busy != "h is running" {
-		t.Fatalf("a hook running: %q", busy)
+	recordRan(t, a, "going", runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning})
+	if busy := a.graph.whatRuns(now); busy != "going is running" {
+		t.Fatalf("one running: %q", busy)
 	}
 }

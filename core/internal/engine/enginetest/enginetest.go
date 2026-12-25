@@ -156,11 +156,11 @@ func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, g
 }
 
 func LastRun(a *engine.CommandsOwn, name string) *runstatus.Run {
-	f, err := a.RunFacts()
+	h, err := a.HookView(name)
 	if err != nil {
 		return nil
 	}
-	return f.Ran(name).LastRun
+	return h.LastRun
 }
 
 func SaveNotification(t testing.TB, a *engine.CommandsOwn, n notifications.Notification, at time.Time) notifications.Notification {
