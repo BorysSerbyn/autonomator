@@ -95,7 +95,9 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	}
 	fake.set("full-disk-access", permissions.Granted)
 	within(t, "the stream started", time.Now(), func() bool { return streamPID(a, "mail") != 0 })
-	if report, err := a.PermissionReport(true); err != nil || report.Permissions[permissions.Index("full-disk-access")].State != permissions.Granted {
+	if report, err := a.PermissionReport(true); err != nil || !slices.ContainsFunc(report.Permissions, func(p PermissionFacts) bool {
+		return p.Permission == "full-disk-access" && p.State == permissions.Granted
+	}) {
 		t.Fatalf("recorded %+v %v", report, err)
 	}
 	pid := streamPID(a, "mail")

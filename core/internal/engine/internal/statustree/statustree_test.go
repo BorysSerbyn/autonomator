@@ -72,10 +72,10 @@ func TestWhatPassesUp(t *testing.T) {
 	if got := whats(statustree.Reaching(off)); !slices.Equal(got, []string{"off failed", "shared is slow"}) {
 		t.Fatalf("a head shows all of its branch: %q", got)
 	}
-	if got := statustree.PassedUp(off); len(got) != 0 {
+	if got := statustree.NewTree(time.Time{}).PassedUp(off); len(got) != 0 {
 		t.Fatalf("a paused node passed up %q", whats(got))
 	}
-	if got := statustree.PassedUp(on); len(got) != 3 || got[1].On != shared {
+	if got := statustree.NewTree(time.Time{}).PassedUp(on); len(got) != 3 || got[1].On != shared {
 		t.Fatalf("passed up: %+v", got)
 	}
 	if got := statustree.Unmet([]statustree.Node{on}); len(got) != 1 || got[0].On != unmet {

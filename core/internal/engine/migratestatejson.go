@@ -35,7 +35,7 @@ func noStateFile(a *App, s secrets.Store) error {
 		return !waits
 	})
 	left := []error{forgotten, leftAsIs(l.writeFormerState(states))}
-	for _, former := range []string{l.Notifications(), l.StreamState(), l.Trust(), l.Unmet()} {
+	for _, former := range []string{l.formerNotifications(), l.formerStreamState(), l.formerTrust(), l.formerUnmet()} {
 		left = append(left, leftAsIs(removeIfThere(former+".lock")))
 	}
 	return errors.Join(left...)

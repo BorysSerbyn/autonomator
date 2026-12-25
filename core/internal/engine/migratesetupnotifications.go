@@ -5,7 +5,7 @@ import (
 )
 
 func setupNotifications(a *App, _ secrets.Store) error {
-	return leftAsIs(editJSON(a.Layout.Notifications(), []string{`"show-setup"`}, func(v any) bool {
+	return leftAsIs(editJSON(a.Layout.formerNotifications(), []string{`"show-setup"`}, func(v any) bool {
 		list := items(field(v, "notifications"))
 		kept := []any{}
 		for _, n := range list {

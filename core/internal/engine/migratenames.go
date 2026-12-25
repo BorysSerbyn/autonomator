@@ -27,7 +27,7 @@ func originKeys(a *App, _ secrets.Store) error {
 		}
 		return changed
 	}
-	return errors.Join(append(errs, editJSON(a.Layout.RunStatus(), []string{`"trigger"`}, everywhere))...)
+	return errors.Join(append(errs, editJSON(a.Layout.formerRunStatus(), []string{`"trigger"`}, everywhere))...)
 }
 
 func installKinds(a *App, _ secrets.Store) error {

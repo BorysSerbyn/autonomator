@@ -12,7 +12,7 @@ import (
 )
 
 func remoteStreamCopies(a *App, _ secrets.Store) error {
-	dir := filepath.Dir(a.Layout.RemoteNotifications("x"))
+	dir := filepath.Dir(a.Layout.formerRemoteNotifications("x"))
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil

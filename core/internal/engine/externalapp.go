@@ -171,16 +171,6 @@ func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool
 
 func (a *App) heldBy(name string) []string { return a.graph.externalApp(name).holders() }
 
-func (a *App) ExternalAppRunning(name string) bool {
-	e := a.graph.externalApp(name)
-	def, p := e.trustedDefinition()
-	if p != nil {
-		return false
-	}
-	running, err := e.checks.Recent(def.Definition)
-	return err == nil && running
-}
-
 func appInstallFix(name string) said.Text {
 	if t := shippedApp(name); t != nil {
 		return said.T(said.Cmd("templates", "install", t.ID))

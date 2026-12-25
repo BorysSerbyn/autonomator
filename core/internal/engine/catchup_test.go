@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -116,7 +115,7 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	if len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps after: %+v", gaps)
 	}
-	rec, _ := history.Get(a.Layout.History(), gaps[0].Run)
+	rec, _ := a.RunEntry(gaps[0].Run)
 	if rec.Origin != occurrence.CatchUp || len(rec.Events) != 1 || rec.Events[0].Data["title"] != "m2" {
 		t.Fatalf("its catch-up record: %+v", rec)
 	}
