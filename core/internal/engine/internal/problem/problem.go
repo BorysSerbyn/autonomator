@@ -39,6 +39,7 @@ type Problem struct {
 	Blocks      bool
 	Quiet       bool
 	Opens       runstatus.Target
+	From        string
 }
 
 func (p Problem) Target() runstatus.Target {
@@ -49,7 +50,7 @@ func (p Problem) Target() runstatus.Target {
 }
 
 func (p Problem) Reason() runstatus.Reason {
-	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup, Quiet: p.Quiet}
+	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup, Quiet: p.Quiet, From: p.From}
 }
 
 func Reasons(ps []Problem) []runstatus.Reason {

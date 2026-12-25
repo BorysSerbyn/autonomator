@@ -224,6 +224,10 @@
           "type": "string",
           "description": "Node is the key of the node in the status tree it's a problem of."
         },
+        "from": {
+          "type": "string",
+          "description": "From is the key of the node whose problem caused this one, when it's\nanother's: what's wrong is told there, once for all it caused."
+        },
         "actions": {
           "items": {
             "$ref": "#/$defs/Action"

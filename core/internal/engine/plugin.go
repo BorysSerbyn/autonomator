@@ -110,6 +110,18 @@ func (p *Plugin) signedIn() bool {
 	return r != nil && r.found && r.state.SignedIn
 }
 
+func (g *graph) signedOut(ctx context.Context, plugin string) string {
+	p := known(g, &Plugin{name: plugin})
+	if p == nil {
+		return ""
+	}
+	_ = g.run(ctx, p.checker)
+	if !p.needsSignIn() {
+		return ""
+	}
+	return origin(p).Key()
+}
+
 func (p *Plugin) needsSignIn() bool {
 	r := p.reading()
 	return r != nil && r.signIn

@@ -2386,6 +2386,11 @@ components:
         startedAt:
           format: date-time
           type: string
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped the run (a
+            sign-in, the backend), when it wasn't one of its own.
+          type: string
         unpriced:
           description: Unpriced is the model a prompt's run used that has no price, so its cost isn't known.
           type: string
@@ -3187,6 +3192,11 @@ components:
           type: string
         fix:
           type: string
+        from:
+          description: |-
+            From is the key of the node whose problem caused this one, when it's
+            another's: what's wrong is told there, once for all it caused.
+          type: string
         gaps:
           description: |-
             Gaps is true, with show-run, when it's about its gaps: show its window
@@ -3393,6 +3403,11 @@ components:
           type: string
         startedAt:
           format: date-time
+          type: string
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped the run (a
+            sign-in, the backend), when it wasn't one of its own.
           type: string
       required:
         - startedAt
@@ -3604,6 +3619,11 @@ components:
           type: string
         startedAt:
           format: date-time
+          type: string
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped the run (a
+            sign-in, the backend), when it wasn't one of its own.
           type: string
         toolCalls:
           type: integer
@@ -3927,6 +3947,11 @@ components:
             $ref: '#/components/schemas/Action'
           type: array
         fix:
+          type: string
+        from:
+          description: |-
+            From is the key of the node whose problem caused this one, when it's
+            another's: what's wrong is told there, once for all it caused.
           type: string
         gaps:
           description: |-

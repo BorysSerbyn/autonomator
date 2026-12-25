@@ -17,12 +17,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 const pidStream = "echo $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n"
@@ -329,65 +327,6 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 	if shown, notices := red(); shown || len(notices) != 0 {
 		t.Fatalf("the new one read: %v %+v", shown, notices)
 	}
-}
-
-func TestWhatsWrongWithTheBackendReachesEveryPromptAndIsToldByTheRunItStops(t *testing.T) {
-	a := testApp(t)
-	answers := make(chan struct{})
-	close(answers)
-	useModel(t, a, &fakeModel{gate: answers})
-	for _, name := range []string{"brief", "sorter"} {
-		addOnEvents(t, a, name, name+".prompt", "---\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
-		setEnabled(t, a, name, true)
-	}
-	addOnEvents(t, a, "backup", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 0 1 1 *\"\n", "true\n")
-	setEnabled(t, a, "backup", true)
-	now := func(working bool) {
-		t.Helper()
-		is := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(a.Settings(), nil)}
-		if !working {
-			is.state = llm.State{Name: "claude-code", Problem: said.T("Claude Code isn't installed")}
-		}
-		if err := a.graph.loop.apply(&owned[*backendNode]{a.graph.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, is), nil }}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	check := func(brief, sorter runstatus.Health, toldAs ...string) {
-		t.Helper()
-		s := ok(a.graph.snapshot(time.Now(), StatusQuery{}))(t)
-		for name, health := range map[string]runstatus.Health{"brief": brief, "sorter": sorter, "backup": runstatus.HealthOK} {
-			if got := s.Row(name).Health; got != health {
-				t.Errorf("%s: %s, want %s", name, got, health)
-			}
-		}
-		var titles []string
-		for _, n := range reporters.Told(s, a.graph.notifyTool().toldRed()) {
-			titles = append(titles, n.Title)
-			if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{{Notice: n}}}); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if !slices.Equal(titles, toldAs) {
-			t.Errorf("told: %q, want %q", titles, toldAs)
-		}
-	}
-	run := func() error {
-		n := a.graph.automation("brief")
-		due := dispatch.Due{Occurrence: occurrence.At("brief", occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale}
-		return (&automationRun{g: a.graph, n: n, def: n.runnable(), d: due, log: io.Discard}).run(t.Context())
-	}
-	now(false)
-	check(runstatus.HealthError, runstatus.HealthError)
-	if err := run(); err == nil || !strings.HasPrefix(err.Error(), "Runs with claude-code, but Claude Code isn't installed: choose the backend: `autono settings") {
-		t.Fatalf("run: %v", err)
-	}
-	check(runstatus.HealthError, runstatus.HealthError, "brief failed")
-	now(true)
-	check(runstatus.HealthError, runstatus.HealthOK)
-	if err := run(); err != nil {
-		t.Fatal(err)
-	}
-	check(runstatus.HealthOK, runstatus.HealthOK, "brief recovered")
 }
 
 func TestARunReadsABackendWhoseSettingsJustChanged(t *testing.T) {

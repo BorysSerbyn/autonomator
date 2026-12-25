@@ -48,6 +48,37 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 	}
 }
 
+func TestAProblemIsToldOnceWhereItComesFrom(t *testing.T) {
+	signedOut := runstatus.Node{Key: "sign-in:cal", Name: "cal", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
+		Problems: []runstatus.Reason{{Text: "cal isn't signed in", Health: runstatus.HealthError, Setup: true, Node: "sign-in:cal"}}}
+	stopped := func(names ...string) []runstatus.Node {
+		nodes := []runstatus.Node{signedOut}
+		for _, name := range names {
+			n := failing(name)
+			n.Problems[0].From = signedOut.Key
+			nodes = append(nodes, n)
+		}
+		return nodes
+	}
+	for _, c := range []struct {
+		name          string
+		heard         *runstatus.Snapshot
+		toldRed, want []string
+	}{
+		{"it stops nothing yet", tree(stopped()...), nil, nil},
+		{"it stops two", tree(stopped("agenda", "digest")...), nil, []string{"cal isn't signed in"}},
+		{"what failed by itself, stopped since", tree(stopped("agenda")...), []string{"automation:agenda", signedOut.Key}, nil},
+	} {
+		var told []string
+		for _, n := range Told(c.heard, c.toldRed) {
+			told = append(told, n.Title)
+		}
+		if !slices.Equal(told, c.want) {
+			t.Errorf("%s: told %q, want %q", c.name, told, c.want)
+		}
+	}
+}
+
 func TestEachChangeInAVerdictIsLogged(t *testing.T) {
 	fine := runstatus.Node{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
 	var logged []string
