@@ -162,7 +162,7 @@ So the server is on loopback TCP, and the token reaches each client through a he
 
 **`mcp serve`, a relay.**
 - For stdio clients (Claude Desktop, anything configured by hand). It reads `mcp.json` and pipes JSON-RPC messages between `sdk.StdioTransport` and `sdk.StreamableClientTransport` at the `Connection` level.
-- It doesn't use `withApp`, the tree's tools, an `sdk.Server`, plugins or secrets: that's what keeps it to a few MB. It keeps only the client's `initialize`, the IDs of requests in flight, and whether the daemon is reachable.
+- It doesn't use `withClient`, the tree's tools, an `sdk.Server`, plugins or secrets: that's what keeps it to a few MB. It keeps only the client's `initialize`, the IDs of requests in flight, and whether the daemon is reachable.
 - **The daemon restarts:** the relay connects again with backoff and replays the stored `initialize` and `initialized`. It answers requests that were in flight with an error saying the app restarted, and sends the client `notifications/tools/list_changed`, so it lists the new version's tools.
 - **The daemon is down,** at start or later: the relay answers on its own. `initialize` gets instructions saying the daemon isn't running and how to start it (`autono login-items start`), then the server's own, since the client keeps them for the session; `tools/list` is empty, and each call says the same. It keeps trying, and announces the tools once the daemon answers.
 
