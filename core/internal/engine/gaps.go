@@ -193,23 +193,6 @@ func (a *App) dismissedOf(name string) map[string]bool {
 	return dismissed
 }
 
-type gapsCameDue struct {
-	Name string
-	At   []time.Time
-}
-
-func (c *gapsCameDue) apply(g *graph) (effect, error) {
-	n, err := g.automationNamed(c.Name)
-	if err != nil {
-		return effect{}, err
-	}
-	var errs []error
-	for _, at := range c.At {
-		errs = append(errs, n.gaps.Opened(gaps.Missed(at, occurrence.StoredClock)))
-	}
-	return changed(), errors.Join(errs...)
-}
-
 type dismissedGaps struct {
 	Name        string
 	Occurrences []string

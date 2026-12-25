@@ -21,8 +21,8 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	t.Helper()
 	hour := time.Now().Truncate(time.Hour)
 	on := occurrence.Listening{Schedule: "0 * * * *", Since: hour.Add(-time.Duration(n)*time.Hour - time.Minute)}
-	turnOn(t, a, name, string(on.Schedule), on.Since)
-	turnOn(t, a, name, string(on.Schedule), hour.Add(time.Second))
+	ticked(t, a, name, on.Since)
+	ticked(t, a, name, hour.Add(time.Second))
 	recordRun(a, occurrence.At(name, occurrence.OnEvent, hour), runstatus.Run{StartedAt: hour, FinishedAt: &hour, Outcome: runstatus.OutcomeSuccess})
 	var occ []string
 	for o := range on.Replay("x", hour.Add(-time.Nanosecond)) {
@@ -92,7 +92,6 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turnOn(t, a, "notes", "", time.Now().Add(-2*time.Hour))
 	for _, id := range []string{"m1", "m2", "m3"} {
 		ev := occurrence.Observed{ID: id, Type: "meeting.started", Stream: "cal", At: time.Now().Add(-time.Hour), Data: map[string]any{"title": id}}
 		outcome := runstatus.OutcomeFailed
@@ -134,7 +133,7 @@ func TestBackfill(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9,17 * * *\"\nautonomator.each-run: stands-alone\n")
 	now := time.Now()
-	turnOn(t, a, "sheet", "0 9,17 * * *", now)
+	ticked(t, a, "sheet", now)
 	d := now.AddDate(0, 0, -3)
 	day := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.Local)
 	days, err := ParseBackfill(day.Format("2006-01-02"), day.AddDate(0, 0, 1).Format("2006-01-02"), []string{day.Add(-3 * time.Hour).Format("2006-01-02T15:04")}, now)

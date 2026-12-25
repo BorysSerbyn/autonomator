@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -21,7 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-const HeartbeatTTL = 2 * clock.TickInterval
+const HeartbeatTTL = 2 * occurrence.TickEvery
 
 func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	defer keepShipped()()
@@ -83,18 +82,17 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	heartbeat := time.NewTicker(clock.TickInterval)
+	heartbeat := time.NewTicker(occurrence.TickEvery)
 	defer heartbeat.Stop()
-	var planned *pass
-	beat := true
+	poked, beat := true, true
 	for {
 		if err := a.Layout.migratedByNewer(); err != nil {
 			logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
 			shutdown(d.pl)
 			return err
 		}
-		planned = d.tick(ctx, planned, beat)
-		beat = false
+		d.pass(ctx, poked, beat)
+		poked, beat = false, false
 		asked.started()
 		select {
 		case <-ctx.Done():
@@ -104,6 +102,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		case <-heartbeat.C:
 			beat = true
 		case <-d.pl.wake.c:
+			poked = true
 		}
 	}
 }
@@ -142,7 +141,7 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 		if err := d.judging.ticked(time.Now()); err != nil {
 			logf("run status: %v", err)
 		}
-		if !sysenv.Wait(ctx, clock.TickInterval) {
+		if !sysenv.Wait(ctx, occurrence.TickEvery) {
 			return
 		}
 	}
@@ -215,19 +214,16 @@ func (a *App) recordInterrupted() {
 	}
 }
 
-func (d *daemon) tick(ctx context.Context, p *pass, beat bool) *pass {
-	if p == nil || !beat {
-		p = d.live.plan(time.Now())
-		d.pl.sync(ctx, p.app, p)
+func (d *daemon) pass(ctx context.Context, poked, beat bool) {
+	if poked {
+		d.pl.sync(ctx)
 	}
-	p.app, p.now = d.live.app, time.Now()
-	d.pl.tick(ctx, p)
+	d.pl.catchUp(ctx)
 	if beat {
-		if err := d.judging.ticked(p.now); err != nil {
+		if err := d.judging.ticked(time.Now()); err != nil {
 			logf("run status: %v", err)
 		}
 	}
-	return p
 }
 
 func shutdown(pl *pipeline) {
@@ -242,38 +238,12 @@ func shutdown(pl *pipeline) {
 	logf("daemon stopped")
 }
 
-type pass struct {
-	app       *App
-	given     map[string]bool
-	clocked   []clock.Hook
-	listening map[string][]*automation
-	now       time.Time
-}
-
-func (g *graph) plan(now time.Time) *pass {
-	p := &pass{app: g.app, given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
+func (g *graph) streamsHeard() map[string]bool {
+	heard := map[string]bool{}
 	for _, rd := range g.assessed() {
-		p.add(rd)
-	}
-	return p
-}
-
-func (p *pass) add(rd readiness) {
-	h, standing := rd.node.hook, rd.standing()
-	switch standing {
-	case leftOut:
-		return
-	case stalled:
-		p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: rd.Config.Trigger, On: true, Blocked: true})
-		return
-	}
-	p.given[h.Name] = true
-	c := clock.Hook{Name: h.Name, Trigger: rd.Config.Trigger, On: standing == active, Keep: rd.Config.gapWindow(), Parallel: !rd.Config.Queued}
-	if t := h.Trigger(); t.Stream != "" && t.Stream != theClock {
-		c.Hears = t.Stream
-		if standing == active {
-			p.listening[t.Stream] = append(p.listening[t.Stream], rd.node)
+		if t := rd.node.hook.Trigger(); t.Stream != "" && t.Stream != theClock && rd.standing() == active {
+			heard[t.Stream] = true
 		}
 	}
-	p.clocked = append(p.clocked, c)
+	return heard
 }

@@ -142,27 +142,21 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Fatalf("%s never became %s", name, want)
 }
 
-func daemonPass(t testing.TB, a *App) *pass {
-	t.Helper()
-	return loaded(a).plan(time.Now())
-}
-
-type job struct {
-	Name                           string
-	Schedule                       string
-	Enabled, Parallel, StandsAlone bool
-}
-
-func jobsOf(t testing.TB, a *App) []job {
-	p := daemonPass(t, a)
-	var out []job
-	for _, h := range p.clocked {
-		if h.Blocked {
-			continue
-		}
-		out = append(out, job{Name: h.Name, Schedule: string(h.Trigger.Schedule), Enabled: h.On, Parallel: h.Parallel})
+func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
+	var since time.Time
+	return func(now time.Time) {
+		t.Helper()
+		loaded(p.a)
+		tick := occurrence.Tick{Since: since, At: now}
+		since = now
+		p.heard(context.Background(), theClock, []occurrence.Observed{{Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}}, now)
 	}
-	return out
+}
+
+func synced(t testing.TB, p *pipeline) {
+	t.Helper()
+	loaded(p.a)
+	p.sync(context.Background())
 }
 
 func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Snapshot {

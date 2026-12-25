@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -257,7 +256,7 @@ type automation struct {
 	paused     atomic.Pointer[pause]
 	hook       *Hook
 	gaps       gaps.Log
-	marks      atomic.Pointer[clock.Marks]
+	clockPlace atomic.Pointer[occurrence.Place]
 	ping       atomic.Pointer[pingKept]
 	heardPings atomic.Bool
 	here       atomic.Bool
@@ -336,12 +335,14 @@ func (n *automation) trigger() Trigger {
 
 func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
 
+const startGrace = 2 * time.Minute
+
 func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	def := n.runnable()
 	if def == nil || busy(n.runs()) {
 		return time.Time{}, false
 	}
-	return n.g.clock().overdue(n.name, def.Config.Schedule, now)
+	return n.place().Overdue(n.name, def.Config.Schedule, now, startGrace)
 }
 
 func (n *automation) ownProblems() []problem.Problem {
@@ -398,17 +399,14 @@ type savedAutomation struct {
 	Paused     *pause            `json:"paused,omitempty"`
 	Settings   map[string]string `json:"settings,omitempty"`
 	Memories   memory.List       `json:"memories,omitempty"`
-	Clock      *clock.Marks      `json:"clock,omitempty"`
+	Clock      *occurrence.Place `json:"clock,omitempty"`
 	Waiting    []string          `json:"waiting,omitempty"`
 	HeardPings bool              `json:"heardPings,omitempty"`
 	Here       bool              `json:"here,omitempty"`
 }
 
 func (n *automation) saved() any {
-	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load()}
-	if m := n.marked(); m != (clock.Marks{}) {
-		v.Clock = &m
-	}
+	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Clock: n.place().Kept(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load()}
 	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Clock == nil && len(v.Waiting) == 0 && !v.HeardPings && !v.Here {
 		return nil
 	}
@@ -421,7 +419,7 @@ func (n *automation) restore(states atomicfile.States, key string) error {
 	n.paused.Store(v.Paused)
 	n.settings.Store(&v.Settings)
 	n.memories.Store(&v.Memories)
-	n.marks.Store(v.Clock)
+	n.clockPlace.Store(v.Clock)
 	n.waiting.held.Store(&v.Waiting)
 	n.heardPings.Store(v.HeardPings)
 	n.here.Store(v.Here)
@@ -621,34 +619,14 @@ func (g *graph) automationNamed(name string) (*automation, error) {
 	return x, nil
 }
 
-func (g *graph) marks(h *Hook) clock.Marks {
-	if x := g.automation(h.Name); x != nil && x.hook == h {
-		return x.marked()
+func (n *automation) place() occurrence.Place {
+	if p := n.clockPlace.Load(); p != nil {
+		return *p
 	}
-	return clock.Marks{}
+	return occurrence.Place{}
 }
 
-func (n *automation) marked() clock.Marks {
-	if m := n.marks.Load(); m != nil {
-		return *m
-	}
-	return clock.Marks{}
-}
-
-func (n *automation) listenedUpTo(at time.Time) bool {
-	m := n.marked()
-	if m.Listening == nil {
-		return false
-	}
-	m.Listening = &occurrence.Listening{Schedule: m.Listening.Schedule, Since: at}
-	return n.mark(m)
-}
-
-func (n *automation) mark(m clock.Marks) (moved bool) {
-	moved = m != n.marked()
-	n.marks.Store(&m)
-	return moved
-}
+func (n *automation) moveTo(p occurrence.Place) { n.clockPlace.Store(&p) }
 
 func (n *automation) standsAlone() (RunConfig, bool) {
 	def := n.runnable()

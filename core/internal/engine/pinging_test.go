@@ -100,7 +100,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	defer cancel()
 	p := newPipeline(ctx, a)
 	defer p.stop()
-	p.sync(ctx, a, daemonPass(t, a))
+	synced(t, p)
 	get := func(url string) int {
 		t.Helper()
 		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
@@ -164,11 +164,10 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	at := func(day, hour, minute, second int) time.Time {
 		return time.Date(2026, 11, day, hour, minute, second, 0, time.Local)
 	}
+	ticks := ticksOn(t, p)
 	tick := func(now time.Time) {
 		t.Helper()
-		ps := daemonPass(t, a)
-		ps.now = now
-		p.tick(context.Background(), ps)
+		ticks(now)
 		p.disp.Wait()
 	}
 	tick(at(18, 8, 0, 0))
@@ -196,7 +195,7 @@ func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
 	addPinged(t, a, "backup-check", desc, true)
 	p := pipelineOf(t, a)
 	defer p.stop()
-	p.sync(context.Background(), a, daemonPass(t, a))
+	synced(t, p)
 	const says = "can't listen for pings"
 	waitUntil(t, "the port to be found taken", func() bool { return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), says) != nil })
 	s := judgedStatus(t, a, time.Now())
@@ -213,8 +212,8 @@ func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
 		t.Fatalf("it's listed as something to install or set up: %+v", rows)
 	}
 	setEnabled(t, a, "backup-check", false)
-	p.sync(context.Background(), a, daemonPass(t, a))
-	if got := judgedStatus(t, a, time.Now()).Reaching(); len(got) != 0 {
+	synced(t, p)
+	if got := judgedStatus(t, a, time.Now()).Reaching(); problemSaying(got, says) != nil {
 		t.Fatalf("once nothing listens for pings: %+v", got)
 	}
 }

@@ -1,3 +1,2 @@
 automation.promptProblems: whether its folder is there, and whether its backend can run its model (which can read a key), is looked at as it's judged
-automation.lateStart: whether it's late follows from the clock's last tick, which only the clock keeps
 shipped: what comes with the app can't change while it runs, and is read once
