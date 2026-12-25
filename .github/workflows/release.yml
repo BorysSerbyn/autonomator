@@ -1,12 +1,21 @@
 name: Release
-# A pushed release tag (scripts/release.sh) builds every platform's artifact,
-# signs the macOS app (and notarizes it, with a Developer ID), publishes them as the tag's GitHub
-# release with SHA256SUMS, and updates the Homebrew tap. Run by hand, it only
-# builds the artifacts (ad-hoc signed, nothing published): a dry run.
+# A pushed release tag builds the Linux and Windows artifacts, takes the macOS app
+# from the tag's draft release, where whoever releases put it (make publish-macos,
+# which then pushes the tag), publishes them as the tag's GitHub release with
+# SHA256SUMS, and updates the Homebrew tap. Without that app nothing is published.
+# With the repository variable MACOS_ON_GITHUB set to true, the macOS app is built,
+# signed (and notarized, with a Developer ID) here instead. Run by hand, it only
+# builds the artifacts and publishes nothing, a dry run; the macOS app's (ad-hoc
+# signed) only when asked.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
+    inputs:
+      macos:
+        description: Build the macOS app too, on GitHub's runner
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -15,7 +24,25 @@ env:
   PUBLISH: ${{ github.event_name == 'push' }}
 
 jobs:
+  macos-provided:
+    if: github.event_name == 'push' && vars.MACOS_ON_GITHUB != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: The macOS app on the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern '*-macos.zip' --dir build/dist ||
+            { echo "::error::$GITHUB_REF_NAME has no draft release with its macOS app: run make publish-macos on a Mac, then rerun this workflow"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/dist/*
+          if-no-files-found: error
+
   macos:
+    if: inputs.macos || vars.MACOS_ON_GITHUB == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -180,8 +207,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   publish:
-    needs: [macos, linux, windows, windows-install-test]
-    if: github.event_name == 'push'
+    needs: [macos-provided, macos, linux, windows, windows-install-test]
+    if: github.event_name == 'push' && !cancelled() && !failure()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -191,12 +218,23 @@ jobs:
           path: dist
           pattern: "{macos,linux-*,windows-amd64}"
           merge-multiple: true
+      - name: The macOS app is this tag's, signed as the previous release was
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_NEW_SIGNER: ${{ vars.ALLOW_NEW_SIGNER }}
+        run: |
+          gh release download "$(gh release view --json tagName --jq .tagName)" --pattern '*-macos.zip' --dir previous
+          scripts/check-macos-zip.sh dist/*-macos.zip "${GITHUB_REF_NAME#v}" "$(git rev-parse HEAD)" previous/*-macos.zip
       # install.sh and install.ps1 too: the one-line installs download the latest release's.
       - run: cp install.sh install.ps1 dist/ && cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "$GITHUB_REF_NAME" --yes
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
       # The tap is a private repository of its own (HOMEBREW_TAP_REPO, e.g.
       # owner/homebrew-tap), written with a token that can push to it.
       - name: Homebrew tap

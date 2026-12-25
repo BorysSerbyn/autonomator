@@ -26,7 +26,9 @@ if [[ -z ${GH_TOKEN:-} ]]; then
   done
   [[ -n ${GH_TOKEN:-} ]] || die "no gh account can push to $repo: gh auth login with one that can, or set GH_TOKEN"
 fi
-! gh release view "$tag" -R "$repo" >/dev/null 2>&1 || die "$repo already has a $tag release"
+draft=$(gh release view "$tag" -R "$repo" --json isDraft --jq .isDraft 2>/dev/null || true)
+[[ $draft != false ]] || die "$repo already has a $tag release"
+drop_draft() { [[ $draft != true ]] || gh release delete "$tag" -R "$repo" --yes; }
 
 identity=${SIGN_IDENTITY:-}
 if [[ -n ${SIGN_P12:-} ]]; then
@@ -52,45 +54,42 @@ rm -rf "$out"
 export TIMINGS="$PWD/build/release/$tag.timings.tsv"
 mkdir -p "$(dirname "$TIMINGS")" && : > "$TIMINGS"
 timed() { "$scripts/timed.sh" "$@"; }
-for arch in amd64 arm64; do
-  timed "package: linux $arch" "make package-linux LINUX_ARCH=$arch SOURCE_DIR= DIST='$out'"
-done
-if [[ -d relay ]]; then
-  for arch in amd64 arm64; do
-    timed "package: relay linux $arch" "make package-relay LINUX_ARCH=$arch DIST='$out'"
-  done
-fi
 timed "package: macos" "make package SOURCE_DIR= SIGN_IDENTITY='$identity' DIST='$out'"
 installer_ps1="$(dirname "$installer")/install.ps1"
-if [[ -f $installer_ps1 ]]; then
-  timed "package: windows amd64" "make package-windows SOURCE_DIR= INSTALL_PS1='$installer_ps1' DIST='$out'"
+if [[ -z ${MACOS_ONLY:-} ]]; then
+  for arch in amd64 arm64; do
+    timed "package: linux $arch" "make package-linux LINUX_ARCH=$arch SOURCE_DIR= DIST='$out'"
+    [[ ! -d relay ]] || timed "package: relay linux $arch" "make package-relay LINUX_ARCH=$arch DIST='$out'"
+  done
+  if [[ -f $installer_ps1 ]]; then
+    timed "package: windows amd64" "make package-windows SOURCE_DIR= INSTALL_PS1='$installer_ps1' DIST='$out'"
+  fi
 fi
 
 zip=$(find "$out" -name "*-$version-macos.zip")
 [[ -n $zip ]] || die "no $version macOS artifact in $out (is the build's version $version?)"
-designated() { codesign -dr - "$1" 2>&1 | sed -n 's/^designated => //p'; }
 previous=$(gh release view -R "$repo" --json tagName --jq .tagName 2>/dev/null || true)
 if [[ -n $previous ]]; then
   prev="$out/../$previous-previous"
   rm -rf "$prev" && mkdir -p "$prev"
-  if gh release download "$previous" -R "$repo" --pattern '*-macos.zip' --dir "$prev" >/dev/null 2>&1; then
-    mkdir "$prev/app" && ditto -x -k "$(find "$prev" -maxdepth 1 -name '*-macos.zip' | head -n 1)" "$prev/app"
-    was=$(designated "$(find "$prev/app" -maxdepth 2 -name '*.app' | head -n 1)")
-    mkdir "$prev/new" && ditto -x -k "$zip" "$prev/new"
-    now=$(designated "$(find "$prev/new" -maxdepth 2 -name '*.app' | head -n 1)")
-    if [[ $was != "$now" ]]; then
-      [[ -n ${ALLOW_NEW_SIGNER:-} ]] ||
-        die "this release is signed differently from $previous, so macOS would drop every permission granted to the app (was: $was; now: $now). Sign it as $previous was, or set ALLOW_NEW_SIGNER=1 if the change is meant"
-      echo "publish: signer changed from $previous's (ALLOW_NEW_SIGNER): $was → $now"
-    else
-      echo "publish: signed as $previous was"
-    fi
-  else
-    echo "publish: warning: can't download $previous's macOS app to compare its signer"
-  fi
+  gh release download "$previous" -R "$repo" --pattern '*-macos.zip' --dir "$prev" ||
+    die "can't download $previous's macOS app to compare its signer"
+  "$scripts/check-macos-zip.sh" "$zip" "$version" "$(git rev-parse HEAD)" "$prev"/*-macos.zip
   rm -rf "$prev"
 fi
 timed "test: install (macos artifact)" "INSTALL_SH='$installer' '$scripts/test-install.sh' '$zip'"
+if [[ -n ${MACOS_ONLY:-} ]]; then
+  "$scripts/timed.sh" --summary "$TIMINGS"
+  if [[ -n ${DRY_RUN:-} ]]; then
+    echo "publish: dry run: $zip built and tested; nothing pushed or uploaded"
+    exit 0
+  fi
+  drop_draft
+  gh release create "$tag" "$zip" -R "$repo" --draft --title "$tag" --notes "The macOS app, for the Release workflow to publish"
+  git push origin "$tag"
+  echo "publish: $tag's macOS app is on its draft release; the Release workflow builds the rest and publishes it (if the tag was already pushed, rerun that workflow)"
+  exit 0
+fi
 cp "$installer" "$out/install.sh"
 if [[ -f $installer_ps1 ]]; then cp "$installer_ps1" "$out/install.ps1"; fi
 (cd "$out" && shasum -a 256 -- * > SHA256SUMS && cat SHA256SUMS)
@@ -104,5 +103,6 @@ if [[ -n ${DRY_RUN:-} ]]; then
   exit 0
 fi
 git push origin "$tag"
+drop_draft
 gh release create "$tag" "$out"/* -R "$repo" --verify-tag --title "$tag" --notes-file "$notes" --generate-notes
 echo "publish: $tag released on $repo"

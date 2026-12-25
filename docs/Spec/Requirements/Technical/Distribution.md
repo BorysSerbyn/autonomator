@@ -2,7 +2,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Functional/Distribution|Functiona
 
 ## Repository
 - **Public, and so are its releases**, under the PolyForm Shield License 1.0.0. Every release artifact carries `LICENSE.md`
-- **`make ci`** runs every check on my machine, macOS or Linux, before a push; GitHub runs them for macOS and Linux, and only builds for Windows until a release, which is install-tested there. Each step is timed
+- **`make ci`** runs every check on my machine, macOS or Linux, before a push; GitHub runs them for Linux on every push, for macOS only when I start them, and only builds for Windows until a release, which is install-tested there. Each step is timed
 - **`make perf` and `make perf-reads`** compare the daemon's cost, and how long its reads take, between two builds. They're run by hand, in a container
 - **What differs by the OS building** is in `scripts/host/` alone
 
@@ -27,7 +27,7 @@ macOS ties permissions and secrets to these, so changing one loses them.
 - **It has a Windows version** only if it has an `install.ps1`
 
 ## Releases
-- **Built from a tag** by the release workflow, or on my Mac with `make publish`. Nothing is published unless every step passed, the install test included
+- **Built from a tag** by the release workflow, except the macOS app, which whoever releases builds, signs and tests on their Mac; or all of it on my Mac with `make publish`. Nothing is published unless every step passed, the install test included
 - **The macOS app keeps the previous release's signer**, or the release is refused: macOS drops every permission when it changes
 - **What a release holds**, with a `SHA256SUMS` of it all, `install.sh` and `install.ps1`:
 

@@ -15,4 +15,4 @@ else
   new="v0.1.0"
 fi
 git tag -a "$new" -m "Release $new"
-echo "$new (publish it with: make publish, which pushes the tag once it has built and tested the release)"
+echo "$new (publish it from a Mac: make publish-macos where a Release workflow publishes the rest, or make publish for all of it; both push the tag once they've built and tested)"
