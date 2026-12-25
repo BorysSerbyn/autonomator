@@ -13,17 +13,8 @@ import (
 )
 
 func TestARunningCheckThatDoesntAnswerKeepsTheLastAnswer(t *testing.T) {
-	dir := t.TempDir()
-	answer := filepath.Join(dir, "answer")
-	script := filepath.Join(dir, "running")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nexit \"$(cat '"+answer+"')\"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	sum, err := programs.Checksum(script)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d := Definition{File: installation.NewFile("cal", filepath.Join(dir, "app.yaml"), "", ""), Running: script, Checksums: map[string]string{script: sum}}
+	answer := filepath.Join(t.TempDir(), "answer")
+	d := appRunningBy(t, "exit \"$(cat '"+answer+"')\"")
 	check := func(code string, running, failed bool) {
 		t.Helper()
 		if err := os.WriteFile(answer, []byte(code), 0o600); err != nil {
@@ -44,4 +35,27 @@ func TestARunningCheckThatDoesntAnswerKeepsTheLastAnswer(t *testing.T) {
 	runningKept = 0
 	t.Cleanup(func() { runningKept = kept })
 	check("3", false, true)
+}
+
+func TestAskingWhetherAnAppIsRunningWritesNothing(t *testing.T) {
+	d := appRunningBy(t, "exit 0")
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "nowhere"))
+	var checks RunningChecks
+	if running, err := checks.Check(context.Background(), d); !running || err != nil {
+		t.Fatalf("running %v, error %v", running, err)
+	}
+}
+
+func appRunningBy(t *testing.T, script string) Definition {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "running")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sum, err := programs.Checksum(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Definition{File: installation.NewFile("cal", filepath.Join(dir, "app.yaml"), "", ""), Running: path, Checksums: map[string]string{path: sum}}
 }

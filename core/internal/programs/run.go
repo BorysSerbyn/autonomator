@@ -52,6 +52,7 @@ type Invocation struct {
 	Log        io.Writer
 	Stdin      string
 	Stdout     io.Writer
+	Reports    bool
 	StopGrace  time.Duration
 }
 
@@ -97,12 +98,16 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 	} else if sum != inv.Checksum {
 		return nil, ErrChanged
 	}
-	tmp, err := os.MkdirTemp("", "program-run-")
-	if err != nil {
-		return nil, err
+	env, resultPath, notifyPath := inv.Env, "", ""
+	if inv.Reports {
+		tmp, err := os.MkdirTemp("", "program-run-")
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = os.RemoveAll(tmp) }()
+		resultPath, notifyPath = filepath.Join(tmp, "result"), filepath.Join(tmp, "notify")
+		env = append(slices.Clone(env), ResultEnv+"="+resultPath, NotifyEnv+"="+notifyPath)
 	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-	resultPath, notifyPath := filepath.Join(tmp, "result"), filepath.Join(tmp, "notify")
 
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -117,7 +122,7 @@ func Exec(ctx context.Context, inv Invocation) (*Execution, error) {
 	name, args := command(inv.Executable, inv.Args)
 	cmd := exec.Command(name, args...)
 	cmd.Dir = inv.Dir
-	cmd.Env = append(slices.Clone(inv.Env), ResultEnv+"="+resultPath, NotifyEnv+"="+notifyPath)
+	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = w, w
 	var outR, outW *os.File
 	stdoutDone := make(chan struct{})
