@@ -132,7 +132,7 @@ func (n *backendNode) Verdict() statustree.Verdict {
 		u = &read.Value
 	}
 	if u != nil && u.CantRead && b != nil && b.statusLineMissing {
-		out = append(out, setupProblem(said.T("the plan's usage can't be read: "+u.ReadError), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error))
+		out = append(out, setupProblem(said.T("the plan's usage can't be read: "+u.ReadError), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Attention))
 	}
 	if u != nil && u.Over {
 		out = append(out, problem.Problem{What: said.T("scheduled runs don't start: " + u.Reason), Fix: said.T(u.Fix), Severity: problem.Attention})

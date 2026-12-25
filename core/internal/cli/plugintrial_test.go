@@ -111,7 +111,6 @@ func TestRoutineToolsChecked(t *testing.T) {
 }
 
 func TestAPluginsToolsAreItsStateAndAnAutomationJudgesItsAllowlistByThem(t *testing.T) {
-	enginetest.UsePlanUsage(t)
 	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
 	stop := enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))

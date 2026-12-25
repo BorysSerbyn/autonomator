@@ -99,8 +99,18 @@ func blocking(n statustree.Node) *problem.Problem {
 	return p
 }
 
+func origin(stops Dependency) Dependency {
+	for _, n := range needsBelow(stops) {
+		if n.to.outcome() == stops.outcome() && blocking(n.to) != nil {
+			return origin(n.to)
+		}
+	}
+	return stops
+}
+
 type unmetError struct {
 	problem.Problem
+	from    Dependency
 	outcome runstatus.Outcome
 }
 

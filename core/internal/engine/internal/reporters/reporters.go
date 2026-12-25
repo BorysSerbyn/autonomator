@@ -22,16 +22,26 @@ func (n Notice) FiledAs(id string) Notice {
 
 func Told(heard *runstatus.Snapshot, toldRed []string) []Notice {
 	var out []Notice
+	reaching := heard.Reaching()
 	for _, n := range heard.Nodes {
 		if heard.Held[n.Key] {
 			continue
 		}
-		loud := slices.DeleteFunc(slices.Clone(n.Problems), func(p runstatus.Reason) bool { return p.Quiet })
-		why := red(loud, heard)
+		var why *runstatus.Reason
+		well := n.Status.Health != runstatus.HealthNone
+		for _, p := range n.Problems {
+			if p.Health != runstatus.HealthError || p.Quiet {
+				continue
+			}
+			well = false
+			if why == nil && p.From == "" && (causes(reaching, n) || !p.Setup && slices.Contains(reaching, p)) {
+				why = &p
+			}
+		}
 		switch told := slices.Contains(toldRed, n.Key); {
 		case why != nil && !told:
 			out = append(out, turnedRed(n, why, heard))
-		case told && len(loud) == 0 && n.Status.Health != runstatus.HealthNone:
+		case told && well:
 			out = append(out, recovered(n, heard))
 		}
 	}
@@ -69,14 +79,8 @@ func texts(n runstatus.Node) []string {
 	return out
 }
 
-func red(loud []runstatus.Reason, heard *runstatus.Snapshot) *runstatus.Reason {
-	reaching := heard.Reaching()
-	for _, p := range loud {
-		if p.Health == runstatus.HealthError && !p.Setup && slices.Contains(reaching, p) {
-			return &p
-		}
-	}
-	return nil
+func causes(reaching []runstatus.Reason, n runstatus.Node) bool {
+	return slices.ContainsFunc(reaching, func(p runstatus.Reason) bool { return p.From == n.Key })
 }
 
 func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Snapshot) Notice {
@@ -89,7 +93,7 @@ func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Snapsho
 
 func recovered(n runstatus.Node, heard *runstatus.Snapshot) Notice {
 	target := n.Target
-	if e := heard.Row(n.Name); e.LastRun != nil {
+	if e := heard.Row(n.Target.Hook); e.LastRun != nil {
 		target = runstatus.Target{Hook: e.Name, Section: e.Section, Run: e.LastRun.ID}.Aimed("")
 	}
 	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.Name + " recovered", Target: target}, About: n.Key}

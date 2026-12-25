@@ -20,7 +20,7 @@ func claimFor(ns []need, by string, holds bool) (*appsClaimed, error) {
 	c := newClaim(by)
 	for _, n := range ns {
 		if p := blocking(n.to); p != nil {
-			return nil, unmetError{*p, cmp.Or(n.to.outcome(), runstatus.OutcomeFailed)}
+			return nil, unmetError{*p, origin(n.to), cmp.Or(n.to.outcome(), runstatus.OutcomeFailed)}
 		}
 		if holds || !n.off {
 			n.to.claim(c, n.off)

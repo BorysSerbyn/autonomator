@@ -511,7 +511,7 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 		out = append(out, problem.Problem{What: said.F("%s didn't start at %s: the daemon may be stuck", n.name, at.Local().Format("15:04")), Severity: problem.Error})
 	}
 	if what, run := runTrouble(e.Name, e.LastRun, time.Now()); !what.IsZero() {
-		p := problem.Problem{What: what, Severity: problem.Error}
+		p := problem.Problem{What: what, Severity: problem.Error, From: e.LastRun.StoppedBy}
 		if run != "" {
 			p.Fix = said.T(said.Cmd("runs", "show", run))
 		}

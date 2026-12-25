@@ -245,6 +245,10 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 	case err == nil && r.res != nil:
 		run.Reason = words.Clip(r.res.Note, words.LineCap)
 	}
+	var reauth *mcp.NeedsReauthError
+	if errors.As(err, &reauth) {
+		run.StoppedBy = r.g.signedOut(ctx, reauth.Server)
+	}
 	r.finish(run)
 	if r.res == nil {
 		r.res = &RunResult{}
@@ -366,7 +370,7 @@ func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 	var unmet unmetError
 	switch {
 	case errors.As(runErr, &unmet):
-		run.Outcome = unmet.outcome
+		run.Outcome, run.StoppedBy = unmet.outcome, unmet.from.Key()
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
 		run.Outcome = runstatus.OutcomeNeedsReauth
 	}

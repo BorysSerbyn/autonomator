@@ -332,6 +332,7 @@ type Reason struct {
 	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
 	Quiet  bool   `json:"quiet,omitempty" desc:"Quiet is true for a problem that's only shown: no notification tells of it."`
 	Node   string `json:"node,omitempty" desc:"Node is the key of the node in the status tree it's a problem of."`
+	From   string `json:"from,omitempty" desc:"From is the key of the node whose problem caused this one, when it's\nanother's: what's wrong is told there, once for all it caused."`
 }
 
 type Shown struct {
@@ -397,6 +398,7 @@ type Run struct {
 	Outcome      Outcome    `json:"outcome" jsonschema:"enum=success,enum=failed,enum=skipped,enum=missed,enum=needs-reauth,enum=running,enum=queued,enum=stopped" desc:"Outcome and Reason are the run's result. While it's queued, Reason says\nwhat it waits for; while it runs, that its file was edited or deleted\nsince it started."`
 	Reason       string     `json:"reason,omitempty"`
 	ReasonSays   said.Text  `json:"reasonSays,omitzero" desc:"ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."`
+	StoppedBy    string     `json:"stoppedBy,omitempty" desc:"StoppedBy is the key of the node whose problem stopped the run (a\nsign-in, the backend), when it wasn't one of its own."`
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
 }
 
