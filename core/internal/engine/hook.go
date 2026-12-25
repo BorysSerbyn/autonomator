@@ -81,8 +81,10 @@ func (h *Hook) reachedBy(stream string, evs []occurrence.Observed) (occurrence.A
 	var reaching []occurrence.Observed
 	for _, ev := range evs {
 		if tick, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
-			due, came := occurrence.Schedule(t.Event).Within(h.Name, tick)
-			return due.Act(occurrence.OnEvent), came
+			if due, came := occurrence.Schedule(t.Event).Within(h.Name, tick); came {
+				return due.Act(occurrence.OnEvent), true
+			}
+			continue
 		}
 		if ev.Reaches(h.Name) && t.hears(stream, ev.Type) {
 			reaching = append(reaching, ev)
