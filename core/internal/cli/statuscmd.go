@@ -101,8 +101,9 @@ func newStatusCmd() *cobra.Command {
 func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	shown := views.StatusesAt(v.Detail, h)
 	return a.WatchStatus(ctx, v, func(s *runstatus.Status) {
-		b, err := json.Marshal(views.StatusAt(s, v.Detail, h))
+		b, err := json.Marshal(shown(s))
 		if err == nil {
 			_, err = w.Write(append(b, '\n'))
 		}

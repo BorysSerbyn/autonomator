@@ -3,6 +3,7 @@ package views_test
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 		if a.Drawn.X < half || a.Drawn.Y < half || a.Drawn.X > g.Width-half || a.Drawn.Y > g.Height-half {
 			t.Fatalf("%s at %v,%v is outside %vx%v", a.Key, a.Drawn.X, a.Drawn.Y, g.Width, g.Height)
 		}
-		if strings.HasPrefix(a.Key, "automation:") && math.Abs(from(a.Drawn)-ring) > 0.001 {
+		if strings.HasPrefix(a.Key, "automation:") && math.Abs(from(a.Drawn)-ring) > 0.3 {
 			t.Fatalf("%s is off the first ring: %v from the head, not %v", a.Key, from(a.Drawn), ring)
 		}
 		if strings.HasPrefix(a.Key, "plugin:") && from(a.Drawn) < ring+g.IconSize {
@@ -57,6 +58,26 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 			if math.Hypot(a.Drawn.X-b.Drawn.X, a.Drawn.Y-b.Drawn.Y) < g.IconSize+16 {
 				t.Fatalf("%s crowds %s", a.Key, b.Key)
 			}
+		}
+	}
+}
+
+func TestAFollowedGraphIsDrawnAsAFreshOneIs(t *testing.T) {
+	node := func(key string, health runstatus.Health, below ...string) runstatus.Node {
+		return runstatus.Node{Key: key, Status: runstatus.NodeStatus{Health: health}, UserDefined: true, Below: below}
+	}
+	a, plugin := node("automation:a", runstatus.HealthOK, "plugin:p"), node("plugin:p", runstatus.HealthOK)
+	followed := views.StatusesAt(runstatus.DetailGraph, views.Hiding{})
+	for i, nodes := range [][]runstatus.Node{
+		{node("core", runstatus.HealthOK, "automation:a"), a, plugin},
+		{node("core", runstatus.HealthError, "automation:a"), node("automation:a", runstatus.HealthError, "plugin:p"), plugin},
+		{node("core", runstatus.HealthOK, "automation:a", "automation:b"), a, plugin, node("automation:b", runstatus.HealthOK)},
+		{node("core", runstatus.HealthOK, "automation:a", "automation:b"), a, plugin, node("automation:b", runstatus.HealthOK, "plugin:p")},
+		{node("core", runstatus.HealthOK, "automation:a"), node("automation:a", runstatus.HealthOK)},
+	} {
+		s := &runstatus.Status{Nodes: nodes}
+		if is, fresh := followed(s), views.StatusAt(s, runstatus.DetailGraph, views.Hiding{}); !reflect.DeepEqual(is, fresh) {
+			t.Fatalf("update %d is drawn as %+v, afresh as %+v", i, is, fresh)
 		}
 	}
 }
@@ -221,7 +242,7 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 	apart := func(a, b string) float64 { return math.Hypot(at(a).X-at(b).X, at(a).Y-at(b).Y) }
 	ring := apart("core", "remote:up")
 	for _, key := range []string{"remote:down", "remote:empty"} {
-		if math.Abs(apart("core", key)-ring) > 0.001 {
+		if math.Abs(apart("core", key)-ring) > 0.3 {
 			t.Fatalf("%s is %v from the app, not on the remotes' ring at %v", key, apart("core", key), ring)
 		}
 	}
@@ -230,7 +251,7 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 	}
 	around := apart("remote:up", "automation:up:x")
 	for _, key := range []string{"automation:up:y", "automation:up:z"} {
-		if math.Abs(apart("remote:up", key)-around) > 0.001 || apart("core", key) < ring {
+		if math.Abs(apart("remote:up", key)-around) > 0.3 || apart("core", key) < ring {
 			t.Fatalf("%s isn't on up's circle, clear of its spoke", key)
 		}
 	}

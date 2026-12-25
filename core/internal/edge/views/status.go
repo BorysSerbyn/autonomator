@@ -25,6 +25,15 @@ func Entry(e *runstatus.Entry) {
 }
 
 func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus.Status {
+	return StatusesAt(detail, h)(s)
+}
+
+func StatusesAt(detail runstatus.Detail, h Hiding) func(*runstatus.Status) *runstatus.Status {
+	var last lastLayout
+	return func(s *runstatus.Status) *runstatus.Status { return statusAt(s, detail, h, &last) }
+}
+
+func statusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding, last *lastLayout) *runstatus.Status {
 	if s == nil {
 		return nil
 	}
@@ -42,7 +51,7 @@ func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus
 	}
 	switch detail {
 	case runstatus.DetailGraph:
-		draw(&worded, h)
+		draw(&worded, h, last)
 	case runstatus.DetailLoops:
 		drawLoops(&worded, h)
 	}

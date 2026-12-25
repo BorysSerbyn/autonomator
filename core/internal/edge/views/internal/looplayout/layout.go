@@ -350,7 +350,7 @@ func (p *placedLoop) draw(r loopRow, at map[string]Place) {
 		row := i / p.columns
 		inRow := min(p.columns, len(p.Things)-row*p.columns)
 		x, y := p.x+(float64(i%p.columns)-float64(inRow-1)/2)*p.pitch, r.things-p.deep()+float64(row)*framePitch
-		at[n.Key] = Place{Point: point(x, y), Name: said([]string{p.nameOf(n)}, x, y+thingRadius+nameDrop/2)}
+		at[n.Key] = Place{Point: InTenths(x, y), Name: said([]string{p.nameOf(n)}, x, y+thingRadius+nameDrop/2)}
 		p.drawn.Things = append(p.drawn.Things, n.Key)
 	}
 	if p.framed() {
