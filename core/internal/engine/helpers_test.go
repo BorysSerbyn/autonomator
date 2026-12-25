@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -32,11 +33,17 @@ func testApp(t testing.TB) *App {
 func withGraph(a *App) *App {
 	g := a.loadSaved()
 	_ = g.reload()
+	backendWorks(g)
 	g.loop.onEachChange(g.holdingAfter, nil)
 	for _, n := range all[statustree.Node](g) {
 		g.holdingAfter([]string{n.Key()}, true)
 	}
 	return a
+}
+
+func backendWorks(g *graph) {
+	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
+	_ = g.loop.apply(&owned[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }})
 }
 
 type inProcess struct{ daemon *daemon }
@@ -83,7 +90,7 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 		if name, ok := strings.CutPrefix(key, automationKey); ok && g.automation(name) != nil {
 			do(makePing(g.automation(name))(g.app))
 			if g.automation(name).unchecked() != nil {
-				_ = g.run(context.Background(), g.automation(name).checker, g.backend().checker)
+				_ = g.run(context.Background(), g.automation(name).checker)
 			}
 		}
 	}

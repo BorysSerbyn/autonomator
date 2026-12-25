@@ -38,7 +38,7 @@ func newStatusCmd() *cobra.Command {
 			"problems below it that reach it, and in --json what tends it (each check and fix in force, what it does and what wakes it, whether or not one fails) and whether it judges itself; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
 			"the route of each edge down from it), the drawing's size and a legend of the groups in it; loops, all's nodes drawn by how each is checked and kept instead: " +
 			"what tends it, what closes its loop, and the lines between them. --hide and --show " +
-			"pick the groups drawn. graph hides the internal ones at first (what's there without anything I installed), and loops all but those: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
+			"pick the groups drawn. graph hides two at first: the internal ones (what's there without anything I installed) and the shared ones (what so many rely on that their lines swamp the drawing, such as the backend). loops shows only those two: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
 			"lists its group, with the word --hide and --show take for it. --local leaves out its " +
 			"remotes, as serve does: only this core's own tree. Past validUntil the " +
 			"daemon isn't responding; with graph or loops there's no validUntil. --watch prints it " +

@@ -111,7 +111,8 @@ func TestRoutineToolsChecked(t *testing.T) {
 }
 
 func TestAPluginsToolsAreItsStateAndAnAutomationJudgesItsAllowlistByThem(t *testing.T) {
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
+	enginetest.UsePlanUsage(t)
+	cfg := enginetest.Fixture(t, nil, nil).Layout.Config()
 	stop := enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "plugins", "add", "fx", "--dir", pluginFolder(t, "good"))
 	mustCLI(t, cfg, "routines", "create", "r", "--source", "---\nautonomator.outcome: {done: It did it., nothingToDo: []}\nautonomator.servers: [fx]\ntools: [read_thing]\n---\nGo. {{> memories}}\n")

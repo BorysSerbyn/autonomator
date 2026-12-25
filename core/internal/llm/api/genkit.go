@@ -295,20 +295,19 @@ func (b *backend) Ready() (said.Text, string) {
 type able struct {
 	llm.AbleToRunAll
 	url, model string
-	problem    *llm.Problem
 }
 
 func (b *backend) Able() llm.Able {
 	g, p, _ := b.server()
-	return able{url: g.URL, model: g.Model, problem: p}
+	if p != nil {
+		return llm.AbleToRunAll{}
+	}
+	return able{url: g.URL, model: g.Model}
 }
 
 func (a able) ModelProblem(model string) *llm.Problem {
 	if model == "" {
 		return nil
-	}
-	if a.problem != nil {
-		return a.problem
 	}
 	if _, err := Model(a.url, model, a.model); err != nil {
 		return &llm.Problem{Text: said.T(err.Error()), Fix: said.T(said.Cmd("settings", "set", ModelSetting, "<model>"))}

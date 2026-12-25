@@ -2515,7 +2515,7 @@ components:
         title:
           description: |-
             Title names it: a node's kind ("Routine", "Sign-in"), a legend's
-            group ("Automation", "External"), an element's ("Sensor"), or a view of
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
             the graph.
           type: string
         wake:
@@ -2757,7 +2757,7 @@ components:
         title:
           description: |-
             Title names it: a node's kind ("Routine", "Sign-in"), a legend's
-            group ("Automation", "External"), an element's ("Sensor"), or a view of
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
             the graph.
           type: string
       required:
@@ -2801,7 +2801,7 @@ components:
         title:
           description: |-
             Title names it: a node's kind ("Routine", "Sign-in"), a legend's
-            group ("Automation", "External"), an element's ("Sensor"), or a view of
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
             the graph.
           type: string
       required:
@@ -2871,7 +2871,7 @@ components:
         title:
           description: |-
             Title names it: a node's kind ("Routine", "Sign-in"), a legend's
-            group ("Automation", "External"), an element's ("Sensor"), or a view of
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
             the graph.
           type: string
         word:

@@ -339,14 +339,9 @@ type offers struct{ node }
 
 func (n *offers) Offers() any { return "what " + n.key + " can do" }
 
-type consults struct {
-	node
-	of statustree.Node
-}
+type combines struct{ leaf }
 
-func (n *consults) Consults() []statustree.Node { return []statustree.Node{n.of} }
-
-func (n *consults) Combined(offered []any) []problem.Problem {
+func (n *combines) Combined(offered []any) []problem.Problem {
 	var out []problem.Problem
 	for _, o := range offered {
 		out = append(out, wrong("judged from "+o.(string), problem.Attention))
@@ -363,7 +358,7 @@ func (n *beingRead) Ready() bool { return n.read }
 
 func TestWhatIsntReadYetOffersNothingAndHoldsWhatIsJudgedFromIt(t *testing.T) {
 	backend := &beingRead{&offers{node{key: "backend"}}, false}
-	brief, other := &consults{node{key: "brief"}, backend}, &leaf{key: "other"}
+	brief, other := &combines{leaf{key: "brief", below: []statustree.Node{backend}}}, &leaf{key: "other"}
 	top := &leaf{key: "", below: []statustree.Node{brief, other}}
 	for _, read := range []bool{false, true} {
 		backend.read = read
@@ -371,17 +366,5 @@ func TestWhatIsntReadYetOffersNothingAndHoldsWhatIsJudgedFromIt(t *testing.T) {
 		if judged, held := len(tree.PassedUp(brief)) > 0, tree.Snapshot(top, false).Held; judged != read || held[brief.Key()] == read || held[other.Key()] {
 			t.Errorf("read %v: judged %v, held %v", read, judged, held)
 		}
-	}
-}
-
-func TestWhatIsConsultedOffersButPassesNothingUp(t *testing.T) {
-	backend := &offers{node{key: "backend", problems: []problem.Problem{wrong("backend is broken", problem.Error)}}}
-	brief := &consults{node{key: "brief"}, backend}
-	tree := statustree.NewTree(time.Time{})
-	if got := whats(tree.PassedUp(brief)); !slices.Equal(got, []string{"judged from what backend can do"}) {
-		t.Fatalf("passed up: %q", got)
-	}
-	if d := tree.Describe(brief); len(d.Below) != 0 || d.Status.Health != runstatus.HealthAttention {
-		t.Fatalf("described: %+v", d)
 	}
 }

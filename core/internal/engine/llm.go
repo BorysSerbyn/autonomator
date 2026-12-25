@@ -20,7 +20,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -227,7 +226,7 @@ func (n *automation) folderProblem() *problem.Problem {
 }
 
 func (n *automation) unchecked() error {
-	if def := n.runnable(); def != nil && def.Prompt != nil && (n.unread() || n.g.backend().reading.Load() == nil) {
+	if def := n.runnable(); def != nil && def.Prompt != nil && n.unread() {
 		return fmt.Errorf("what %s runs with isn't read yet", n.name)
 	}
 	return nil
@@ -235,13 +234,6 @@ func (n *automation) unchecked() error {
 
 func (n *automation) unreadToCatchUp(def *automationDefinition) error {
 	return cmp.Or(n.g.unread(actionDependencies(def.Definition)), n.unchecked())
-}
-
-func (n *automation) Consults() []statustree.Node {
-	if n.promptOf() == nil {
-		return nil
-	}
-	return []statustree.Node{n.g.backend()}
 }
 
 func cantRunOn(d automations.Definition, c RunConfig, offered []any) []problem.Problem {

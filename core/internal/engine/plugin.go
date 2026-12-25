@@ -179,6 +179,7 @@ func promptDependencies(r prompts.Prompt) Dependencies {
 	for _, s := range r.Servers {
 		ds.Add(&Plugin{name: s}, false)
 	}
+	ds.Add(&backendNode{}, false)
 	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 
