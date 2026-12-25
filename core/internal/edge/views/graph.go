@@ -6,10 +6,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/nulab/autog"
-	"github.com/nulab/autog/graph"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/autog/graph"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )

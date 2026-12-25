@@ -46,7 +46,13 @@ linters:
         - (net.Listener).Close
         - (*net/http.Server).Close
         - (*github.com/modelcontextprotocol/go-sdk/mcp.ClientSession).Close
+  exclusions:
+    paths:
+      - internal/edge/views/internal/autog
 formatters:
   enable:
     - gofmt
     - goimports
+  exclusions:
+    paths:
+      - internal/edge/views/internal/autog
