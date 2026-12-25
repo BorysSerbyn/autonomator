@@ -26,6 +26,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -182,7 +183,7 @@ func (n *automation) folder() string {
 
 func (n *automation) hasAFolder() bool { return n.folder() != "" }
 
-func (n *automation) folderUnread() bool {
+func (n *automation) unread() bool {
 	read := n.folderIs.Load()
 	return n.hasAFolder() && (read == nil || read.path != n.folder())
 }
@@ -191,32 +192,25 @@ const noFolder = "doesn't exist"
 
 var folderAnswersWithin = 5 * time.Second
 
-var isFolder = func(path string, is chan<- bool) {
-	info, err := os.Stat(path)
-	is <- err == nil && info.IsDir()
-}
+var isFolder = sysenv.IsFolder
 
-func checkFolder(n *automation) changing[*automation] {
-	return func(context.Context, *App, dispatch.Due) (ownChange[*automation], error) {
-		read := folderRead{path: n.folder()}
-		if read.path == "" {
-			return nil, nil
-		}
-		there := make(chan bool, 1)
-		go isFolder(read.path, there)
-		select {
-		case is := <-there:
-			if !is {
-				read.wrong = noFolder
-			}
-		case <-time.After(folderAnswersWithin):
-			read.wrong = "didn't answer within " + folderAnswersWithin.String()
-			if !n.folderUnread() {
-				return nil, errors.New("its folder " + read.path + " " + read.wrong)
-			}
-		}
-		return func(n *automation) (bool, error) { return holds(&n.folderIs, read), nil }, nil
+func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Due) (ownChange[*automation], error) {
+	read := folderRead{path: n.folder()}
+	if read.path == "" {
+		return nil, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, folderAnswersWithin)
+	defer cancel()
+	switch is, unanswered := isFolder(ctx, read.path); {
+	case unanswered != nil:
+		read.wrong = "didn't answer within " + folderAnswersWithin.String()
+		if !n.unread() {
+			return nil, errors.New("its folder " + read.path + " " + read.wrong)
+		}
+	case !is:
+		read.wrong = noFolder
+	}
+	return func(n *automation) (bool, error) { return holds(&n.folderIs, read), nil }, nil
 }
 
 func (n *automation) folderProblem() *problem.Problem {
@@ -233,7 +227,7 @@ func (n *automation) folderProblem() *problem.Problem {
 }
 
 func (n *automation) unchecked() error {
-	if def := n.runnable(); def != nil && def.Prompt != nil && (n.folderUnread() || n.g.backend().reading.Load() == nil) {
+	if def := n.runnable(); def != nil && def.Prompt != nil && (n.unread() || n.g.backend().reading.Load() == nil) {
 		return fmt.Errorf("what %s runs with isn't read yet", n.name)
 	}
 	return nil

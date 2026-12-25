@@ -150,24 +150,13 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 
 type wake struct {
 	Trigger
-	by     runstatus.Waker
-	reads  In
-	while  func() bool
-	sooner func() Trigger
+	by    runstatus.Waker
+	reads In
+	while func() bool
 }
 
 func (w wake) onlyWhile(on func() bool) wake {
 	w.while = on
-	return w
-}
-
-func (w wake) atOnce(n statustree.Node, unread func() bool) wake {
-	w.sooner = func() Trigger {
-		if unread() {
-			return changeTo(n).Trigger
-		}
-		return w.Trigger
-	}
 	return w
 }
 
@@ -189,9 +178,6 @@ var anAnswer = wake{Trigger: Trigger{Stream: stateChanges, Event: answers}, read
 func (w wake) now() Trigger {
 	if w.while != nil && !w.while() {
 		return Trigger{}
-	}
-	if w.sooner != nil {
-		return w.sooner()
 	}
 	return w.Trigger
 }

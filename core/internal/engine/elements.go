@@ -211,6 +211,8 @@ type takesWhatsItsOwn interface {
 	takers() []*Hook
 }
 
+type readsBeforeItShows interface{ unread() bool }
+
 func (g *graph) onceSettled(moved bool) bool { return moved && g.exists.Match() && !g.takingIn() }
 
 func (g *graph) onceTakenIn(moved bool) bool { return moved && !g.takingIn() }
@@ -220,7 +222,7 @@ func (g *graph) takingIn() bool {
 		if again, ok := n.(interface{ toReadAgain() bool }); ok && again.toReadAgain() {
 			return false
 		}
-		if checked, ok := n.(interface{ folderUnread() bool }); ok && checked.folderUnread() {
+		if reads, ok := n.(readsBeforeItShows); ok && reads.unread() {
 			return true
 		}
 		taker, ok := n.(takesWhatsItsOwn)
