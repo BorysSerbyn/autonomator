@@ -24,6 +24,11 @@ type shown struct {
 	dropped               int
 }
 
+type watchersUsage struct {
+	cpuSeconds float64
+	readBytes  int64
+}
+
 type follower struct {
 	process *exec.Cmd
 	input   io.Closer
@@ -104,16 +109,22 @@ func (f *frontend) shows(thing string) int {
 
 func thingKey(starts string) []byte { return []byte(`"key":"` + starts) }
 
-func (f *frontend) now() (shown, int64, error) {
+func (f *frontend) now() (shown, watchersUsage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	var read int64
+	var used watchersUsage
 	for _, watcher := range f.watchers {
-		bytes, err := procField(watcher.process.Process.Pid, "io", "rchar:")
+		pid := watcher.process.Process.Pid
+		cpu, err := cpuSeconds(pid)
 		if err != nil {
-			return f.shown, 0, err
+			return f.shown, used, err
 		}
-		read += bytes
+		bytes, err := procField(pid, "io", "rchar:")
+		if err != nil {
+			return f.shown, used, err
+		}
+		used.cpuSeconds += cpu
+		used.readBytes += bytes
 	}
-	return f.shown, read, nil
+	return f.shown, used, nil
 }

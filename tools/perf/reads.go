@@ -20,17 +20,22 @@ type reading struct {
 const (
 	readSettling = 30 * time.Second
 	readAtRest   = 10 * time.Second
+	readDropped  = 10 * time.Second
 	atRest       = "at rest"
+	manyThings   = "with the files dropped"
 )
 
 var (
-	statusInFull    = read{"status in full", []string{"status", "--detail", "graph", "--json"}}
+	statusInFull    = read{"status in full", []string{"status", "--detail", "all", "--json"}}
+	statusGraph     = read{"graph", []string{"status", "--detail", "graph", "--json"}}
+	statusLoops     = read{"control loops", []string{"status", "--detail", "loops", "--json"}}
 	statusPlain     = read{"status", []string{"status", "--json"}}
 	automationsList = read{"automations list", []string{"automations", "list", "--json"}}
+	readsInTurn     = []read{statusInFull, statusGraph, statusLoops, automationsList}
 )
 
 func measureReads(daemons []*daemon) ([]figure, error) {
-	fmt.Printf("Settling for %s, then each read from each daemon in turn: at rest for %s, then under the load, then as files are dropped\n", readSettling, readAtRest)
+	fmt.Printf("Settling for %s, then each read for a share of the time, from each daemon in turn: at rest for %s, then under the load, then as files are dropped, and with them there for %s\n", readSettling, readAtRest, readDropped)
 	m := newMeasurement(daemons)
 	if err := m.settle(readSettling); err != nil {
 		return nil, err
@@ -47,9 +52,14 @@ func measureReads(daemons []*daemon) ([]figure, error) {
 	if err := m.changeFiles(steps); err != nil {
 		return nil, err
 	}
+	m.reading = m.readInTurn
+	if err := m.part(manyThings, readDropped, nil); err != nil {
+		return nil, err
+	}
+	m.end()
 	var figures []figure
-	for _, during := range []string{atRest, underLoad, withTheAppOpen} {
-		for _, r := range []read{statusInFull, automationsList} {
+	for _, during := range []string{atRest, underLoad, withTheAppOpen, manyThings} {
+		for _, r := range readsInTurn {
 			figures = append(figures, figure{r.name + ", " + during, "ms, median", margin{0.25, 2}, func(d *daemon) float64 {
 				return median(d.readTimes(r, during))
 			}})
@@ -61,8 +71,10 @@ func measureReads(daemons []*daemon) ([]figure, error) {
 }
 
 func (m *measurement) readInTurn(over time.Time) error {
-	for round := 0; time.Now().Before(over); round++ {
-		for _, r := range []read{statusInFull, automationsList, automationsList, automationsList} {
+	share := time.Until(over) / time.Duration(len(readsInTurn))
+	for _, r := range readsInTurn {
+		shared := time.Now().Add(share)
+		for round := 0; round == 0 || time.Now().Before(shared); round++ {
 			for turn := range m.daemons {
 				if err := m.read(m.daemons[(turn+round)%len(m.daemons)], r); err != nil {
 					return err

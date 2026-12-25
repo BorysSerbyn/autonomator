@@ -33,6 +33,7 @@ func measureCost(daemons []*daemon) ([]figure, error) {
 	if err := m.changeFiles(steps); err != nil {
 		return nil, err
 	}
+	m.end()
 	cpu := func(name string, m margin, first, last string) figure {
 		return figure{name, "CPU seconds", m, func(d *daemon) float64 { return d.window(first, last).cpuSeconds() }}
 	}
@@ -53,6 +54,7 @@ func measureCost(daemons []*daemon) ([]figure, error) {
 		cpu("things added cpu", margin{0.25, 0.2}, addingThings, addingThings),
 		cpu("load cpu", margin{0.2, 1}, underLoad, underLoad),
 		cpu("load cpu, app open", margin{0.2, 1}, withTheAppOpen, draining),
+		{"load cpu, the open app's commands", "CPU seconds", margin{0.2, 1}, func(d *daemon) float64 { return d.window(withTheAppOpen, draining).watchersCPUSeconds() }},
 		peak("load memory", underLoad, draining),
 		disk("load disk written", margin{0.25, 0.2}, underLoad, underLoad),
 		{"load disk kept", "MB more", margin{0.25, 0.2}, func(d *daemon) float64 { return float64(d.window(underLoad, draining).keptBytes) / megabyte }},
