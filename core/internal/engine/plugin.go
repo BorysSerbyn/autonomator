@@ -102,7 +102,11 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownCh
 }
 
 func (p *Plugin) signedIn() bool {
-	r := p.g.signIn(p.name).state.Load()
+	s := p.g.signIn(p.name)
+	if s == nil {
+		return false
+	}
+	r := s.state.Load()
 	return r != nil && r.found && r.state.SignedIn
 }
 
