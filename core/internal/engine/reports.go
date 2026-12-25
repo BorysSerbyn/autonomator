@@ -3,7 +3,6 @@ package engine
 import (
 	"archive/zip"
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -58,12 +57,17 @@ func (o *CommandsOwn) LogsPath(name, out string, now time.Time) (string, error) 
 	if out != "" {
 		return out, nil
 	}
+	dir, err := o.reportsFolder(now)
+	return filepath.Join(dir, strings.ReplaceAll(name, ":", "-")+"-logs-"+now.Format("2006-01-02T150405")+".zip"), err
+}
+
+func (o *CommandsOwn) reportsFolder(now time.Time) (string, error) {
 	dir := o.Layout.Reports()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
 	pruneReports(dir, now)
-	return filepath.Join(dir, strings.ReplaceAll(name, ":", "-")+"-logs-"+now.Format("2006-01-02T150405")+".zip"), nil
+	return dir, nil
 }
 
 func (o *CommandsOwn) BugReport(ctx context.Context, name string, opts LogOptions, title, description string, includeLogs bool, now time.Time) (*ReportOutput, error) {
@@ -71,18 +75,19 @@ func (o *CommandsOwn) BugReport(ctx context.Context, name string, opts LogOption
 	if repo == "" {
 		return nil, said.Errorf("%s takes no bug reports (its build names nowhere to send them): export the logs with `%s` and send them to whoever maintains it", product.Name, said.Cmd(Hooks.Name(), "logs", name))
 	}
-	e, err := o.exported(ctx, &exportAsked{Name: name, LogOptions: opts, Now: now, Zipped: includeLogs})
+	var e *exported
+	var err error
+	if x := (&exportAct{Name: name, LogOptions: opts, Now: now}); includeLogs {
+		e, err = o.exportedInto(ctx, x, "")
+	} else {
+		e, err = o.exported(ctx, x)
+	}
 	if err != nil {
 		return nil, err
 	}
-	res := &ReportOutput{Repo: repo, Title: strings.TrimSpace(title)}
+	res := &ReportOutput{Repo: repo, Title: strings.TrimSpace(title), Logs: e.Logs}
 	if res.Title == "" {
 		res.Title = name + ": "
-	}
-	if includeLogs {
-		if res.Logs, err = o.save(e, name, "", now); err != nil {
-			return nil, err
-		}
 	}
 	description = scrub(strings.TrimSpace(description))
 	for runs := len(e.Runs); ; runs-- {
@@ -147,65 +152,89 @@ func oneLine(s string, width int) string {
 	return s
 }
 
-type exportAsked struct {
+type exportAct struct {
 	Name string
 	LogOptions
-	Now    time.Time
-	Zipped bool
+	Now  time.Time
+	Into string
 }
 
 type exported struct {
 	Kind, Backend, Problem string
 	Runs                   []history.Summary
-	Zip                    []byte
-	Logs                   LogsOutput
+	Logs                   *LogsOutput
 }
 
-func (o *CommandsOwn) exported(ctx context.Context, q *exportAsked) (*exported, error) {
-	return requested[*exported](ctx, o.Client, q, io.Discard)
+func (o *CommandsOwn) exported(ctx context.Context, x *exportAct) (*exported, error) {
+	return requested[*exported](ctx, o.Client, x, io.Discard)
 }
 
 func (o *CommandsOwn) ExportLogs(ctx context.Context, name string, opts LogOptions, out string, now time.Time) (*LogsOutput, error) {
-	e, err := o.exported(ctx, &exportAsked{Name: name, LogOptions: opts, Now: now, Zipped: true})
+	e, err := o.exportedInto(ctx, &exportAct{Name: name, LogOptions: opts, Now: now}, out)
 	if err != nil {
 		return nil, err
 	}
-	return o.save(e, name, out, now)
+	return e.Logs, nil
 }
 
-func (o *CommandsOwn) save(e *exported, name, out string, now time.Time) (*LogsOutput, error) {
-	path, err := o.LogsPath(name, out, now)
+func (o *CommandsOwn) exportedInto(ctx context.Context, x *exportAct, out string) (*exported, error) {
+	if err := o.stagingAllowed(); err != nil {
+		return nil, err
+	}
+	dir, err := o.reportsFolder(x.Now)
 	if err != nil {
 		return nil, err
 	}
-	e.Logs.Path = path
-	return &e.Logs, os.WriteFile(path, e.Zip, 0o600)
+	staged, err := os.CreateTemp(dir, "export-*.zip")
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		_ = staged.Close()
+		_ = os.Remove(staged.Name())
+	}()
+	if x.Into, err = filepath.Abs(staged.Name()); err != nil {
+		return nil, err
+	}
+	e, err := o.exported(ctx, x)
+	if err != nil {
+		return nil, err
+	}
+	if e.Logs.Path, err = o.LogsPath(x.Name, out, x.Now); err != nil {
+		return nil, err
+	}
+	saved, err := os.OpenFile(e.Logs.Path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	_, err = io.Copy(saved, staged)
+	return e, errors.Join(err, saved.Close())
 }
 
-func (q *exportAsked) answer(_ context.Context, g *graph) (any, error) {
-	c := &collected{exportAsked: q}
-	f := history.Filter{Hook: q.Name, Limit: max(q.Runs, 0)}
+func (a *App) export(x *exportAct) (*exported, error) {
+	c := &collected{exportAct: x}
+	f := history.Filter{Hook: x.Name, Limit: max(x.Runs, 0)}
 	var err error
-	if q.Since != "" {
-		if f.Since, err = ParseSince(q.Since, q.Now); err != nil {
+	if x.Since != "" {
+		if f.Since, err = ParseSince(x.Since, x.Now); err != nil {
 			return nil, err
 		}
 	}
-	if c.Runs, err = history.List(g.app.Layout.History(), f); err != nil {
+	if c.Runs, err = history.List(a.Layout.History(), f); err != nil {
 		return nil, err
 	}
-	c.read(g)
+	c.read(a.graph)
 	if c.source == "" && len(c.Runs) == 0 {
 		return nil, errors.New(c.Problem)
 	}
-	if q.Zipped {
-		err = c.zip(g.app)
+	if x.Into != "" {
+		err = c.zip(a)
 	}
 	return &c.exported, err
 }
 
 type collected struct {
-	*exportAsked
+	*exportAct
 	exported
 	source, sourceName string
 }
@@ -230,55 +259,47 @@ func (c *collected) read(g *graph) {
 }
 
 func (c *collected) zip(a *App) error {
-	files, err := c.files(a)
-	if err != nil {
-		return err
-	}
-	c.Logs = LogsOutput{Name: c.Name, Runs: []string{}}
+	c.Logs = &LogsOutput{Name: c.Name, Runs: []string{}}
 	for _, r := range c.Runs {
 		c.Logs.Runs = append(c.Logs.Runs, r.ID)
 	}
-	var out bytes.Buffer
-	zw := zip.NewWriter(&out)
-	for _, file := range files {
-		w, err := zw.CreateHeader(&zip.FileHeader{Name: file.name, Method: zip.Deflate, Modified: c.Now})
-		if err == nil {
-			_, err = w.Write([]byte(file.text))
-		}
-		if err != nil {
-			return err
-		}
-		c.Logs.Files = append(c.Logs.Files, LogFile{Name: file.name, Bytes: len(file.text)})
+	f, err := os.OpenFile(c.Into, os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
 	}
-	err = zw.Close()
-	c.Zip = out.Bytes()
-	return err
+	zw := zip.NewWriter(f)
+	return errors.Join(c.files(a, func(name, text string) error {
+		if text == "" {
+			return nil
+		}
+		text = scrub(text)
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: c.Now})
+		if err == nil {
+			_, err = io.WriteString(w, text)
+		}
+		c.Logs.Files = append(c.Logs.Files, LogFile{Name: name, Bytes: len(text)})
+		return err
+	}), zw.Close(), f.Close())
 }
 
-type namedText struct{ name, text string }
-
-func (c *collected) files(a *App) ([]namedText, error) {
-	var files []namedText
-	add := func(name, text string) {
-		if text != "" {
-			files = append(files, namedText{name, scrub(text)})
-		}
-	}
-	add("about.txt", c.text())
-	if c.source != "" {
-		add(c.Noun+"/"+c.sourceName, c.source)
+func (c *collected) files(a *App, add func(name, text string) error) error {
+	if err := errors.Join(add("about.txt", c.text()), add(c.Noun+"/"+c.sourceName, c.source)); err != nil {
+		return err
 	}
 	for _, r := range c.Runs {
 		e, err := a.runEntry(r.ID)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		base := "runs/" + strings.TrimPrefix(e.ID, e.Hook+"/")
 		var b strings.Builder
 		e.WriteText(&b)
-		add(base+".txt", b.String())
+		record := ""
 		if j, err := json.MarshalIndent(e, "", "  "); err == nil {
-			add(base+".json", string(j)+"\n")
+			record = string(j) + "\n"
+		}
+		if err := errors.Join(add(base+".txt", b.String()), add(base+".json", record)); err != nil {
+			return err
 		}
 	}
 	since := c.logsFrom()
@@ -288,15 +309,14 @@ func (c *collected) files(a *App) ([]namedText, error) {
 	} else {
 		daemonLog = c.logLines(daemonLog, since)
 	}
-	add("logs/daemon.log", daemonLog)
-	frontendLog, err := os.ReadFile(a.Layout.FrontendLog())
-	switch {
+	frontendLog := ""
+	switch read, err := os.ReadFile(a.Layout.FrontendLog()); {
 	case err == nil:
-		add("logs/frontend.log", c.logLines(string(frontendLog), since))
+		frontendLog = c.logLines(string(read), since)
 	case !errors.Is(err, fs.ErrNotExist):
-		add("logs/frontend.log", fmt.Sprintf("(can't be read: %v)\n", err))
+		frontendLog = fmt.Sprintf("(can't be read: %v)\n", err)
 	}
-	return files, nil
+	return errors.Join(add("logs/daemon.log", daemonLog), add("logs/frontend.log", frontendLog))
 }
 
 func (c *collected) text() string {
@@ -418,11 +438,10 @@ func pruneReports(dir string, now time.Time) {
 }
 
 func (o *CommandsOwn) RunReport(e *history.Entry, now time.Time) (string, error) {
-	dir := o.Layout.Reports()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	dir, err := o.reportsFolder(now)
+	if err != nil {
 		return "", err
 	}
-	pruneReports(dir, now)
 	path := filepath.Join(dir, strings.NewReplacer("/", "_", ":", "_").Replace(e.ID)+".txt")
 	f, err := os.Create(path)
 	if err != nil {

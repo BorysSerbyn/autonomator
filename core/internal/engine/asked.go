@@ -213,6 +213,10 @@ func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 	return nil, d.live.run(ctx, checks...)
 }
 
+func (x *exportAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.export(x)
+}
+
 type catchUpAct struct {
 	Name     string
 	Backfill []time.Time

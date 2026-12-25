@@ -88,7 +88,7 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 			watching = true
 			s.answering.Go(func() { s.follow(ctx, conn, req) })
 		}
-		if conn.Send(remote.Message{Type: "response", Response: res}) != nil {
+		if remote.Respond(conn, res) != nil {
 			return
 		}
 	}
