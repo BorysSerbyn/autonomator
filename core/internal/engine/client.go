@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -69,4 +70,12 @@ func asApplied[M Mutation](c *Client, m M) (M, error) {
 	return out, nil
 }
 
-func (c *Client) tellChanged(outside question) { _, _ = answered[any](c, outside) }
+type checkAct struct{ Things []string }
+
+func (c *Client) asksToCheck(things ...statustree.Node) {
+	x := &checkAct{}
+	for _, n := range things {
+		x.Things = append(x.Things, n.Key())
+	}
+	_, _ = answered[any](c, x)
+}

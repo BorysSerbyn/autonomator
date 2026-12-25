@@ -135,14 +135,8 @@ func (a *App) mcpCheck() (check func(context.Context) (string, error), readFor s
 }
 
 func (o *CommandsOwn) ConnectMCP(ctx context.Context) (llm.MCPRegistration, []registry.Connected, error) {
-	defer o.tellChanged(&mcpRegistered{})
+	defer o.asksToCheck(&mcpEndpoint{})
 	return o.Layout.connectMCP(ctx)
-}
-
-type mcpRegistered struct{}
-
-func (*mcpRegistered) answer(ctx context.Context, g *graph) (any, error) {
-	return nil, g.run(ctx, g.mcpEndpoint().checker)
 }
 
 func (l Layout) connectMCP(ctx context.Context) (want llm.MCPRegistration, connected []registry.Connected, err error) {

@@ -128,22 +128,27 @@ func (o *CommandsOwn) SignIns() (*signin.Set, error) {
 	if err != nil {
 		return nil, err
 	}
-	c, err := o.configured()
-	return &signin.Set{List: list, Plugins: o.pluginsOf(c), Changed: func() { o.tellChanged(&secretsChanged{}) }}, err
-}
-
-func (g *graph) checkSignIns(ctx context.Context, also ...*Hook) {
-	for _, s := range all[*SignIn](g) {
-		also = append(also, s.checker)
+	readsSecrets := []statustree.Node{&backendNode{}}
+	for _, x := range list {
+		readsSecrets = append(readsSecrets, &SignIn{name: x.Name})
 	}
-	_ = g.run(ctx, also...)
+	c, err := o.configured()
+	return &signin.Set{List: list, Plugins: o.pluginsOf(c), Changed: func() { o.asksToCheck(readsSecrets...) }}, err
 }
 
-type secretsChanged struct{}
+func (g *graph) checkNewSignIns(ctx context.Context) error {
+	var checks []*Hook
+	for _, x := range g.app.signIns().List {
+		if s := g.signIn(x.Name); s != nil && !s.isRead(x) {
+			checks = append(checks, s.checker)
+		}
+	}
+	return g.run(ctx, checks...)
+}
 
-func (*secretsChanged) answer(ctx context.Context, g *graph) (any, error) {
-	g.checkSignIns(ctx, g.backend().checker)
-	return nil, nil
+func (s *SignIn) isRead(x signin.SignIn) bool {
+	r := s.state.Load()
+	return r != nil && same(r.signIn, x)
 }
 
 type signInsAsked struct{}

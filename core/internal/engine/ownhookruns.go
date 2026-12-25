@@ -21,6 +21,21 @@ func byHandNow(hooks []*Hook) []dispatch.Due {
 	return dues
 }
 
+func (g *graph) run(ctx context.Context, hooks ...*Hook) error {
+	g.loop.mu.Lock()
+	running := g.loop.running
+	g.loop.mu.Unlock()
+	dues := byHandNow(hooks)
+	if running != nil {
+		return running(ctx, dues)
+	}
+	var errs []error
+	for i, h := range hooks {
+		errs = append(errs, g.runOwn(ctx, h, dues[i]))
+	}
+	return errors.Join(errs...)
+}
+
 func (g *graph) runOwn(ctx context.Context, h *Hook, d dispatch.Due) error {
 	if h.task != nil {
 		return g.actuate(ctx, h, d)

@@ -261,7 +261,6 @@ func (c *Client) InstallTemplate(ctx context.Context, plan TemplatePlan, values 
 }
 
 func (a *App) installTemplateNamed(ctx context.Context, x templateInstallAct, log io.Writer) (TemplateInstalled, error) {
-	defer a.graph.checkSignIns(ctx)
 	plan, err := a.planTemplate(x.ID, x.As)
 	if err != nil {
 		return TemplateInstalled{}, err

@@ -316,9 +316,9 @@ func (o *CommandsOwn) Update(ctx context.Context, r UpdateRequest) (UpdateOutput
 		if r.Detach {
 			unlock()
 		} else {
+			defer o.asksToCheck(&appUpdate{})
 			defer unlock()
 			progress = update.NewReporter(o.Layout.UpdateProgress(), "Checking for the latest release")
-			defer o.tellChanged(&updateEnded{})
 			if detached {
 				progress.Detached(automatic)
 			}

@@ -195,7 +195,10 @@ func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
 			also = append(also, n.checker)
 		}
 	}
-	d.live.checkSignIns(ctx, append(also, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)...)
+	for _, s := range all[*SignIn](d.live) {
+		also = append(also, s.checker)
+	}
+	_ = d.live.run(ctx, append(also, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)...)
 	_ = d.live.takeAll(ctx)
 }
 

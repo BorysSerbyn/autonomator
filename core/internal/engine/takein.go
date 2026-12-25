@@ -99,21 +99,6 @@ func (g *graph) makeWhatShouldExist(ctx context.Context) error {
 	return g.run(ctx, g.theApp().maker)
 }
 
-func (g *graph) run(ctx context.Context, hooks ...*Hook) error {
-	g.loop.mu.Lock()
-	running := g.loop.running
-	g.loop.mu.Unlock()
-	dues := byHandNow(hooks)
-	if running != nil {
-		return running(ctx, dues)
-	}
-	var errs []error
-	for i, h := range hooks {
-		errs = append(errs, g.runOwn(ctx, h, dues[i]))
-	}
-	return errors.Join(errs...)
-}
-
 type fileWritten struct {
 	unless func(g *graph) error
 	write  func() error
@@ -141,6 +126,7 @@ func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
 		return err
 	}
 	unsettled := a.graph.settle(ctx)
+	_ = a.graph.checkNewSignIns(ctx)
 	if err := c.taken(a.graph); err != nil {
 		return fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))
 	}

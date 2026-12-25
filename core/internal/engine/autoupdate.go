@@ -157,12 +157,6 @@ func (n *appUpdate) Verdict() statustree.Verdict {
 	return statustree.Verdict{}
 }
 
-type updateEnded struct{}
-
-func (*updateEnded) answer(ctx context.Context, g *graph) (any, error) {
-	return nil, g.run(ctx, g.appUpdate().checker)
-}
-
 func readUpdate(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appUpdate], error) {
 	attempt, err := a.Layout.updateAttempt()
 	if err != nil {

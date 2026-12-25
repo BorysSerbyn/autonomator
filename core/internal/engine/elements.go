@@ -26,6 +26,7 @@ type thing interface {
 type keepsElements interface {
 	tendedBy(e element)
 	checkedBy(h *Hook)
+	check() *Hook
 	holds(s *heldStream)
 	streamsHeld() []*heldStream
 }
@@ -70,6 +71,8 @@ func (es *elements) joined(g *graph) { es.g = g }
 func (es *elements) tendedBy(e element) { es.own = append(es.own, e) }
 
 func (es *elements) checkedBy(h *Hook) { es.checker = h }
+
+func (es *elements) check() *Hook { return es.checker }
 
 func (es *elements) holds(s *heldStream) { es.streams = append(es.streams, s) }
 

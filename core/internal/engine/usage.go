@@ -73,7 +73,7 @@ func (o *CommandsOwn) SetStatusLine(command string) (StatusLineOutput, error) {
 	if err != nil {
 		return StatusLineOutput{}, err
 	}
-	o.tellChanged(&statusLineChanged{})
+	o.asksToCheck(&backendNode{})
 	out := StatusLineOutput{}
 	out.Installed, _ = statusline.Installed(format)
 	out.Wraps, _ = statusline.Original(format, o.Layout.StatusLine())
@@ -82,12 +82,6 @@ func (o *CommandsOwn) SetStatusLine(command string) (StatusLineOutput, error) {
 
 func (o *CommandsOwn) UninstallStatusLine() error {
 	return claudecode.UninstallStatusLine(o.Layout.agentCLIs())
-}
-
-type statusLineChanged struct{}
-
-func (*statusLineChanged) answer(ctx context.Context, g *graph) (any, error) {
-	return nil, g.run(ctx, g.backend().checker)
 }
 
 func (n *backendNode) spentOn(backend string, since time.Time) []usage.Run {

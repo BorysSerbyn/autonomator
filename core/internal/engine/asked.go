@@ -100,7 +100,6 @@ type act interface {
 }
 
 func (x *defineAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	defer d.live.checkSignIns(ctx)
 	return d.live.app.defineHere(ctx, *x)
 }
 
@@ -109,7 +108,6 @@ func (x *deleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error
 }
 
 func (x *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	defer d.live.checkSignIns(ctx)
 	return d.live.app.changeSettingHere(ctx, x)
 }
 
@@ -127,7 +125,6 @@ type PluginAdded struct {
 }
 
 func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
-	defer d.live.checkSignIns(ctx)
 	set := d.live.app.Plugins
 	if x.AccountOf != "" {
 		return PluginAdded{}, set.AddAccount(x.Name, x.AccountOf)
@@ -179,7 +176,6 @@ func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) 
 }
 
 func (x *templatesOverrideAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
-	defer d.live.checkSignIns(ctx)
 	return d.live.app.overrideFromTemplates(ctx, x.Names, log)
 }
 
@@ -205,6 +201,16 @@ func (x *stopAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) 
 
 func (c *Client) Stop(ctx context.Context, name string) (Stopped, error) {
 	return requested[Stopped](ctx, c, &stopAct{name}, io.Discard)
+}
+
+func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	var checks []*Hook
+	for _, key := range x.Things {
+		if n, made := d.live.exists.At(key).(keepsElements); made && n.check() != nil {
+			checks = append(checks, n.check())
+		}
+	}
+	return nil, d.live.run(ctx, checks...)
 }
 
 type catchUpAct struct {
