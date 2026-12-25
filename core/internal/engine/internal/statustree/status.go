@@ -177,7 +177,11 @@ func (t *Tree) StatusOf(n Node) runstatus.NodeStatus { return t.work(n).NodeStat
 
 func (t *Tree) Offered(n Node) []any {
 	var out []any
-	for _, b := range t.below(n) {
+	asked := t.below(n)
+	if c, consults := n.(Consulter); consults {
+		asked = slices.Concat(asked, c.Consults())
+	}
+	for _, b := range asked {
 		if o, ok := b.(Offerer); ok {
 			if offer := o.Offers(); offer != nil {
 				out = append(out, offer)
