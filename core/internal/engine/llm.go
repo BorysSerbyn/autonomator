@@ -197,6 +197,11 @@ const noFolder = "doesn't exist"
 
 var folderAnswersWithin = 5 * time.Second
 
+var isFolder = func(path string, is chan<- bool) {
+	info, err := os.Stat(path)
+	is <- err == nil && info.IsDir()
+}
+
 func checkFolder(n *automation) changing[*automation] {
 	return func(context.Context, *App, dispatch.Due) (ownChange[*automation], error) {
 		read := folderRead{path: n.folder()}
@@ -204,10 +209,7 @@ func checkFolder(n *automation) changing[*automation] {
 			return nil, nil
 		}
 		there := make(chan bool, 1)
-		go func() {
-			info, err := os.Stat(read.path)
-			there <- err == nil && info.IsDir()
-		}()
+		go isFolder(read.path, there)
 		select {
 		case is := <-there:
 			if !is {

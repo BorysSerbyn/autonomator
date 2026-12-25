@@ -274,9 +274,9 @@ func TestAFolderThatDoesntAnswerIsSaidOnlyWhenNothingIsKnownOfIt(t *testing.T) {
 	if n.unchecked() != nil || n.folderProblem() != nil {
 		t.Fatalf("read once taken in: %v, %+v", n.unchecked(), n.folderProblem())
 	}
-	was := folderAnswersWithin
-	folderAnswersWithin = 0
-	t.Cleanup(func() { folderAnswersWithin = was })
+	within, is, answer := folderAnswersWithin, isFolder, make(chan struct{})
+	folderAnswersWithin, isFolder = time.Millisecond, func(string, chan<- bool) { <-answer }
+	t.Cleanup(func() { close(answer); folderAnswersWithin, isFolder = within, is })
 	if err := a.graph.run(t.Context(), n.checker); err == nil || n.folderProblem() != nil {
 		t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.folderProblem())
 	}
