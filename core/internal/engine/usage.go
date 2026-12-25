@@ -36,7 +36,7 @@ func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time
 	return b.Usage().Measure(ctx, usage.Inputs{Now: now, PlanPath: a.Layout.PlanUsage(), MaxAge: PlanUsageMaxAge, LimitPercent: asked.percent, Budgets: asked.budgets,
 		Fetch: b.PlanUsage,
 		Runs: func(since time.Time) ([]usage.Run, error) {
-			return answered[[]usage.Run](a, &spendAsked{Backend: b.Name(), Since: since})
+			return a.graph.backend().spentOn(b.Name(), since), nil
 		}})
 }
 
@@ -86,19 +86,14 @@ func (*statusLineChanged) answer(ctx context.Context, g *graph) (any, error) {
 	return nil, g.run(ctx, g.backend().checker)
 }
 
-type spendAsked struct {
-	Backend string
-	Since   time.Time
-}
-
-func (q *spendAsked) answer(_ context.Context, g *graph) (any, error) {
+func (n *backendNode) spentOn(backend string, since time.Time) []usage.Run {
 	runs := []usage.Run{}
-	for _, s := range g.backend().spending() {
-		if s.Backend == q.Backend && !s.StartedAt.Before(q.Since) {
+	for _, s := range n.spending() {
+		if s.Backend == backend && !s.StartedAt.Before(since) {
 			runs = append(runs, s.Run)
 		}
 	}
-	return runs, nil
+	return runs
 }
 
 var measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Report, error) {

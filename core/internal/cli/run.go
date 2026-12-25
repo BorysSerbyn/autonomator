@@ -59,7 +59,7 @@ func newRunCmd() *cobra.Command {
 	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
 	keepFromMCP(cmd, "extra")
 	jsonFlag(cmd.Flags(), RunOutput{})
-	return mcpTool(served(forwarded(lasting(cmd)), false))
+	return mcpTool(served(forwarded(cmd), false))
 }
 
 func newStartCmd() *cobra.Command {
@@ -90,7 +90,7 @@ func newStartCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
 	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
 	jsonFlag(cmd.Flags(), StartOutput{})
-	return served(forwarded(lasting(cmd)), false)
+	return served(forwarded(cmd), false)
 }
 
 func newFireCmd() *cobra.Command {
@@ -148,7 +148,7 @@ func newFireCmd() *cobra.Command {
 	hideFromTools(cmd, "detach")
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})
 	jsonFlag(cmd.Flags(), RunOutput{})
-	return mcpTool(served(forwarded(lasting(cmd)), false))
+	return mcpTool(served(forwarded(cmd), false))
 }
 
 type StartOutput struct {

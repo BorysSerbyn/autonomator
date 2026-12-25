@@ -246,6 +246,18 @@ func takePlugin(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error)
 
 type pluginsAsked struct{ Names []string }
 
+func (g *graph) readPlugins(ctx context.Context, names []string) (since time.Time) {
+	since = time.Now()
+	var checks []*Hook
+	for _, name := range names {
+		if p, ok := made(g, &Plugin{name: name}); ok {
+			checks = append(checks, p.checker)
+		}
+	}
+	_ = g.run(ctx, checks...)
+	return since
+}
+
 func (a *App) PluginViews(names ...string) ([]PluginFacts, error) {
 	return answered[[]PluginFacts](a, &pluginsAsked{names})
 }

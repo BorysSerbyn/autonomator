@@ -36,8 +36,6 @@ type ToolsChecked struct {
 	Unread []string   `json:"unread,omitempty"`
 }
 
-var toolsByDaemon func(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error)
-
 func (a *App) checkTools(ctx context.Context, d automations.Definition) (warning said.Text, err error) {
 	r, name := *d.Prompt, d.Name()
 	for _, s := range r.Servers {
@@ -48,10 +46,8 @@ func (a *App) checkTools(ctx context.Context, d automations.Definition) (warning
 	if len(r.Tools) == 0 {
 		return warning, nil
 	}
-	c, err := toolsByDaemon(ctx, a, r.Servers, r.Tools)
+	c := a.graph.toolsRead(ctx, r.Servers, r.Tools)
 	switch {
-	case err != nil:
-		return said.F("%s's tools weren't checked (%s); `%s` checks them once that's fixed", name, err, said.Cmd(Hooks.Name(), "check", name)), nil
 	case c.Wrong != "":
 		return warning, fmt.Errorf("%s: %s", name, c.Wrong)
 	case len(c.Unread) > 0:
@@ -155,10 +151,8 @@ type reached struct {
 
 func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	var toolsErr error
-	c, err := toolsByDaemon(ctx, a, d.Prompt.Servers, d.Prompt.Tools)
+	c := a.graph.toolsRead(ctx, d.Prompt.Servers, d.Prompt.Tools)
 	switch {
-	case err != nil:
-		toolsErr = err
 	case c.Wrong != "":
 		toolsErr = errors.New(c.Wrong)
 	case len(c.Unread) > 0:
@@ -299,6 +293,11 @@ func promptApproval(r prompts.Prompt, c *LLMConfig) trust.Approval {
 }
 
 type offeredTools = map[string][]*sdk.Tool
+
+func (g *graph) toolsRead(ctx context.Context, servers, tools []string) ToolsChecked {
+	g.readPlugins(ctx, servers)
+	return matchTools(servers, tools, g.offeredBy(servers))
+}
 
 func (g *graph) offeredBy(servers []string) offeredTools {
 	var offers []any

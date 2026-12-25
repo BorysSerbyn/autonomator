@@ -67,6 +67,17 @@ func (e Env) Settings() (settings.Values, error) {
 	return e.ReadSettings()
 }
 
+type ServesModels interface {
+	Served(ctx context.Context) Served
+}
+
+type Served struct {
+	Models               []string
+	Listed               bool
+	NeedsKey, KeyRefused bool
+	Problem              string
+}
+
 type Problem struct{ Text, Fix said.Text }
 
 func (p Problem) Err() error {

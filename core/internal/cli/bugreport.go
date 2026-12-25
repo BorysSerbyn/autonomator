@@ -37,7 +37,7 @@ func newLogsCmd() *cobra.Command {
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
 			res, err := remoteLogs(cmd, a, args, out)
 			if res == nil && err == nil {
-				res, err = a.ExportLogs(args[0], o, out, time.Now())
+				res, err = a.ExportLogs(cmd.Context(), args[0], o, out, time.Now())
 			}
 			if err != nil {
 				return err
@@ -86,7 +86,7 @@ func newReportCmd() *cobra.Command {
 		Example: "  " + product.Command + " " + edge.Tree + " report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
 		Args:    cobra.ExactArgs(1),
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := a.BugReport(args[0], o, title, description, includeLogs, time.Now())
+			res, err := a.BugReport(cmd.Context(), args[0], o, title, description, includeLogs, time.Now())
 			if err != nil {
 				return err
 			}
