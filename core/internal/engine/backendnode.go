@@ -127,12 +127,7 @@ func (n *backendNode) joined(g *graph) {
 	n.spent.Store(spent)
 }
 
-func (n *backendNode) spends() *archive.Archive[spend] {
-	if spent := n.spent.Load(); spent != nil {
-		return spent
-	}
-	return archive.InMemory(weekOfSpend)
-}
+func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
 
 func (n *backendNode) spend(s spend) effect {
 	if _, err := n.spends().Append(s); n.unspent.saved("what a run cost", err) {

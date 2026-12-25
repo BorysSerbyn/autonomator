@@ -167,12 +167,7 @@ func (s *Stream) needs() Dependencies {
 	return nil
 }
 
-func (s *Stream) edges() []edge {
-	if s.g == nil {
-		return nil
-	}
-	return s.g.lookup(s.needs())
-}
+func (s *Stream) edges() []edge { return s.g.lookup(s.needs()) }
 
 func (s *Stream) Below() []statustree.Node { return below(s.edges()) }
 func (s *Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
@@ -242,11 +237,11 @@ func (a *App) StreamView(name string) (StreamFacts, error) {
 }
 
 func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
-	x, err := g.app.find(Streams, q.Name)
+	o, x, err := g.installationIn(Streams, q.Name)
 	if err != nil {
 		return StreamFacts{}, err
 	}
-	v := g.at(Streams, q.Name).(*Stream).view(g.app, g.dependents())
+	v := o.(*Stream).view(g.app, g.dependents())
 	v.Source = x.Source()
 	return v, nil
 }

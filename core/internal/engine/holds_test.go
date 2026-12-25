@@ -211,9 +211,9 @@ func TestOverlappingHoldsReopenOnceTheLastIsDone(t *testing.T) {
 	_, releaseSync := holder(t, a, "sync")
 	startDaemon(t, a, "backup")
 	first := byDaemon(a, "backup", false)
-	eventually(t, "backup never held photos", func() bool { return len(a.heldBy("photos")) == 1 })
+	eventually(t, "backup never held photos", func() bool { return len(a.graph.externalApp("photos").holders()) == 1 })
 	second := byDaemon(a, "sync", false)
-	eventually(t, "the holds didn't overlap", func() bool { return slices.Equal(a.heldBy("photos"), []string{"backup", "sync"}) })
+	eventually(t, "the holds didn't overlap", func() bool { return slices.Equal(a.graph.externalApp("photos").holders(), []string{"backup", "sync"}) })
 
 	releaseBackup()
 	finished(t, first)

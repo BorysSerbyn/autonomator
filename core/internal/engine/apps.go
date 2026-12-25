@@ -14,11 +14,11 @@ func (a *App) AppView(name string) (AppFacts, error) {
 }
 
 func (q *appAsked) answer(_ context.Context, g *graph) (any, error) {
-	x, err := g.app.find(Apps, q.Name)
+	o, x, err := g.installationIn(Apps, q.Name)
 	if err != nil {
 		return AppFacts{}, err
 	}
-	v := g.externalApp(q.Name).view(g.app, g.dependents())
+	v := o.(*ExternalApp).view(g.dependents())
 	v.Source = x.Source()
 	return v, nil
 }
@@ -31,7 +31,7 @@ func (a *App) ListExternalApps() (Listed[AppFacts], error) {
 
 func (*appsListed) answer(_ context.Context, g *graph) (any, error) {
 	users := g.dependents()
-	return listedIn(g, func(e *ExternalApp, _ Installation) AppFacts { return e.view(g.app, users) })
+	return listedIn(g, func(e *ExternalApp, _ Installation) AppFacts { return e.view(users) })
 }
 
 func (s *appStore) inUse(name string, users []DependentFacts) error {

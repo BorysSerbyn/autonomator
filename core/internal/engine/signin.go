@@ -144,6 +144,9 @@ func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := []SignInFacts{}
 	for _, x := range set.List {
 		s := g.signIn(x.Name)
+		if s == nil {
+			continue
+		}
 		if r := s.state.Load(); r != nil && x.Listed(r.state) {
 			out = append(out, s.view(users))
 		}

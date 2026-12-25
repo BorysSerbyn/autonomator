@@ -51,19 +51,9 @@ func (*notifyTool) needs() Dependencies { return permissionsNeeded([]string{noti
 
 func (n *notifyTool) Implies() []statustree.Node { return n.needs().nodes() }
 
-func (n *notifyTool) edges() []edge {
-	if n.g == nil {
-		return nil
-	}
-	return n.g.lookup(n.needs())
-}
+func (n *notifyTool) edges() []edge { return n.g.lookup(n.needs()) }
 
-func (n *notifyTool) notices() *archive.Archive[reporters.Notice] {
-	if sent := n.sent.Load(); sent != nil {
-		return sent
-	}
-	return archive.InMemory(sentKept)
-}
+func (n *notifyTool) notices() *archive.Archive[reporters.Notice] { return n.sent.Load() }
 
 func (n *notifyTool) toldRed() []string {
 	var keys []string
