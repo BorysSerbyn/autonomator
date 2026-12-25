@@ -413,7 +413,7 @@ func (a *App) openProgram(parsed *streamDefinition) func() (streams.Lines, error
 		return func(ctx context.Context, cursor string, w io.Writer) error {
 			env := append(programs.Environment(home, a.Layout.Config(), vars), streams.CursorEnv+"="+cursor, streams.NameEnv+"="+parsed.Name())
 			_, err := programs.Exec(ctx, programs.Invocation{Executable: parsed.Executable, Checksum: parsed.Checksum, Args: parsed.Args, Dir: dir, Env: env,
-				Stdout: w, Log: logWriter{"stream " + parsed.Name()}, StopGrace: parsed.StopGrace})
+				Stdout: w, Log: logWriter{"stream " + parsed.Name()}, StopGrace: parsed.StopGrace, Reports: true})
 			return notTrusted(err, parsed)
 		}, nil
 	}

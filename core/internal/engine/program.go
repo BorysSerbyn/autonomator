@@ -51,7 +51,7 @@ func runProgram(ctx context.Context, a *App, rc runContext) (*RunResult, error) 
 	args = append(args, programs.SplitArgs(rc.extra)...)
 	inv := programs.Invocation{
 		Executable: p.Executable, Checksum: p.Checksum, Args: args, Dir: folder,
-		Env: programs.Environment(home, a.Layout.Config(), vars), Log: rc.log, StopGrace: p.StopGrace,
+		Env: programs.Environment(home, a.Layout.Config(), vars), Log: rc.log, StopGrace: p.StopGrace, Reports: true,
 	}
 	if len(rc.events) > 0 {
 		f, err := eventFile(rc.events[len(rc.events)-1])

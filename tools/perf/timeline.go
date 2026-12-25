@@ -13,7 +13,7 @@ var columns = []struct {
 }{
 	{"cpu", "CPU used since the row above, % of a core", func(row window) float64 { return row.cpuSeconds() / row.took().Seconds() * 100 }},
 	{"mem", "memory, MB", func(row window) float64 { return float64(row.last().rssBytes) / megabyte }},
-	{"disk", "written since the row above, less what the app's watchers read of it, KB. What the serve session and a read are sent counts too", func(row window) float64 { return row.toDisk() * megabyte / kilobyte }},
+	{"disk", "written to disk since the row above, in whole pages, KB", func(row window) float64 { return row.toDisk() * megabyte / kilobyte }},
 	{"upd", "updates the open app's status --watch got since the row above", window.updates},
 	{"got", "the size of those updates, KB", func(row window) float64 { return row.updatesSize() * megabyte / kilobyte }},
 	{"new", fmt.Sprintf("how many of the %d files dropped the open app shows", filesDropped), func(row window) float64 { return float64(row.last().dropped) }},
