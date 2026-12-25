@@ -310,6 +310,7 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 		} else {
 			defer unlock()
 			progress = update.NewReporter(a.Layout.UpdateProgress(), "Checking for the latest release")
+			defer a.tellChanged(&updateEnded{})
 			if detached {
 				progress.Detached(automatic)
 			}
@@ -318,7 +319,6 @@ func (a *App) Update(ctx context.Context, r UpdateRequest) (UpdateOutput, error)
 	latest := ""
 	failed := func(err error) (UpdateOutput, error) {
 		progress.Finish("", err)
-		_ = a.Changed()
 		return UpdateOutput{}, err
 	}
 	plan, read, err := a.planUpdate(ctx)

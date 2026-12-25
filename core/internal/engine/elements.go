@@ -25,6 +25,7 @@ type thing interface {
 
 type keepsElements interface {
 	tendedBy(e element)
+	checkedBy(h *Hook)
 	holds(s *heldStream)
 	streamsHeld() []*heldStream
 }
@@ -61,11 +62,14 @@ type elements struct {
 	g       *graph
 	own     []element
 	streams []*heldStream
+	checker *Hook
 }
 
 func (es *elements) joined(g *graph) { es.g = g }
 
 func (es *elements) tendedBy(e element) { es.own = append(es.own, e) }
+
+func (es *elements) checkedBy(h *Hook) { es.checker = h }
 
 func (es *elements) holds(s *heldStream) { es.streams = append(es.streams, s) }
 
@@ -188,6 +192,10 @@ func (g *graph) submitting[T thing](of T, d deed, act changing[T]) Action {
 
 func (g *graph) sensor[T thing](of T, d deed, hears wake, read changing[T]) *Hook {
 	return tending(of, d, runstatus.Sensor, hears, newHook(d.name, hears, sensing, g.submitting(of, d, read)), said.Text{})
+}
+
+func (g *graph) check[T thing](of T, d deed, regularly wake, read changing[T]) {
+	of.checkedBy(g.sensor(of, d, regularly, read))
 }
 
 func (g *graph) controller[T thing](of T, d deed, hears wake, decide changing[T]) *Hook {

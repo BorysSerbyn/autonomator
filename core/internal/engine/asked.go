@@ -99,6 +99,7 @@ type act interface {
 }
 
 func (x *defineAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	defer d.live.checkSignIns(ctx)
 	return d.live.app.defineHere(ctx, *x)
 }
 
@@ -107,6 +108,7 @@ func (x *deleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error
 }
 
 func (x *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	defer d.live.checkSignIns(ctx)
 	return d.live.app.changeSettingHere(ctx, x)
 }
 
@@ -124,6 +126,7 @@ type PluginAdded struct {
 }
 
 func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	defer d.live.checkSignIns(ctx)
 	set := d.live.app.Plugins
 	if x.AccountOf != "" {
 		return PluginAdded{}, set.AddAccount(x.Name, x.AccountOf)
@@ -171,10 +174,12 @@ func (a *App) RemovePlugin(ctx context.Context, name string) (PluginRemoved, err
 }
 
 func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	defer d.live.checkSignIns(ctx)
 	return d.live.app.installTemplateNamed(ctx, *x, log)
 }
 
 func (x *templatesOverrideAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	defer d.live.checkSignIns(ctx)
 	return d.live.app.overrideFromTemplates(ctx, x.Names, log)
 }
 

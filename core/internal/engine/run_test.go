@@ -61,14 +61,14 @@ func TestTurningRedNotifiesOnce(t *testing.T) {
 	}
 	run(failingBackend{}, false)
 	redNotifications(t, a, 1)
-	_ = enginetest.Load(t, a.Layout.Config()).Changed()
+	enginetest.FilesChanged(t, enginetest.Load(t, a.Layout.Config()))
 	redNotifications(t, a, 1)
 	run(&enginetest.Backend{}, false)
 	n = redNotifications(t, a, 2)[1]
 	if last := enginetest.LastRun(a, "r"); n.Source != notifications.SourceSystem || n.Title != "r recovered" || n.Hook != "r" || n.Run != last.ID || n.Action != "show-run" {
 		t.Fatalf("recovery: %+v", n)
 	}
-	_ = a.Changed()
+	enginetest.FilesChanged(t, a)
 	redNotifications(t, a, 2)
 	run(failingBackend{}, false)
 	redNotifications(t, a, 3)
@@ -91,9 +91,7 @@ func TestPausingARedRoutineIsNoRecovery(t *testing.T) {
 	if _, err := a.SetEnabled(r.Store(), r.Name(), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Changed(); err != nil {
-		t.Fatal(err)
-	}
+	enginetest.FilesChanged(t, a)
 	if n := redNotifications(t, a, 1)[0]; n.Title != "r failed" {
 		t.Fatalf("%+v", n)
 	}

@@ -133,8 +133,6 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case req.Command == askJudgements:
 	case d.refused != nil:
 		err = d.refused
-	case req.Command == askChanged:
-		err = d.changed(ctx)
 	case req.Command == askDaemon:
 		var x any
 		if x, err = requestOf(req.Args); err == nil {

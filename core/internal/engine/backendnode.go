@@ -23,7 +23,6 @@ type backendNode struct {
 	usage   atomic.Pointer[stamped[usage.Report]]
 	spent   atomic.Pointer[archive.Archive[spend]]
 	unspent unsaved
-	checker *Hook
 	counter *Hook
 }
 

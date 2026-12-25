@@ -67,10 +67,17 @@ func (a *App) SetStatusLine(command string) (StatusLineOutput, error) {
 	if err != nil {
 		return StatusLineOutput{}, err
 	}
+	a.tellChanged(&statusLineChanged{})
 	out := StatusLineOutput{}
 	out.Installed, _ = statusline.Installed(format)
 	out.Wraps, _ = statusline.Original(format, a.Layout.StatusLine())
 	return out, nil
+}
+
+type statusLineChanged struct{}
+
+func (*statusLineChanged) answer(ctx context.Context, g *graph) (any, error) {
+	return nil, g.run(ctx, g.backend().checker)
 }
 
 type spendAsked struct {

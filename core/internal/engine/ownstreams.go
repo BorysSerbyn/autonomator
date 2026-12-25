@@ -100,7 +100,7 @@ func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
 func (g *graph) readingHooks() []*Hook {
 	var out []*Hook
 	for _, h := range g.ownHooks() {
-		if h.flow.In.Outside && h.inForce() || h == g.dataFolder().looker {
+		if h.flow.In.Outside && h.inForce() && h.Trigger().Stream != stateChanges || h == g.dataFolder().looker {
 			out = append(out, h)
 		}
 	}

@@ -30,8 +30,7 @@ func newSetupCmd() *cobra.Command {
 		Long: "In a terminal, asks for the model backend, then goes through each setup problem and asks before fixing " +
 			"it. With --json it changes nothing: it lists the setup problems, each with its fix and the commands that " +
 			"take it, for an LLM or a frontend guiding me. Run it again any time.",
-		Annotations: map[string]string{annReadOnlyWith: "json"},
-		Args:        cobra.NoArgs,
+		Args: cobra.NoArgs,
 		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
 			if wantsJSON(cmd) {
 				ps, err := a.Setup()

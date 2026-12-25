@@ -74,7 +74,6 @@ func newTrustCmd(g group) *cobra.Command {
 	cmd.Flags().BoolVar(&resume, "resume", false, "also turn it on, if it's off (turns it on in one step)")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	cmd.MarkFlagsMutuallyExclusive("check", "resume")
-	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), views.HookView{})
 	return cmd
 }

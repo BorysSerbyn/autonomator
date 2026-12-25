@@ -260,7 +260,6 @@ type automation struct {
 	clockPlace atomic.Pointer[occurrence.Place]
 	ping       atomic.Pointer[pingKept]
 	prompt     atomic.Pointer[promptChecked]
-	checker    *Hook
 	heardPings atomic.Bool
 	here       atomic.Bool
 	waiting    waitingNotices

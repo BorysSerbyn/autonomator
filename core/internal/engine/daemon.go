@@ -72,7 +72,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		logf("can't serve MCP: %v", err)
 	}
 	a.recordInterrupted()
-	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
+	d.readLocally(ctx, live.loginShell().checker, live.permissionSystem().checker)
 	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
 	d.checkPrompts(ctx)
 	asked.daemon = d
@@ -173,11 +173,6 @@ func (d *daemon) current() bool {
 	return err == nil
 }
 
-func (d *daemon) changed(ctx context.Context) error {
-	d.readLocally(ctx)
-	return d.shown(ctx)
-}
-
 func (d *daemon) readNow(ctx context.Context) error {
 	defer d.sync(ctx)
 	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
@@ -210,11 +205,7 @@ func (d *daemon) readEverything(ctx context.Context) {
 }
 
 func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
-	hooks := append([]*Hook{d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().reader}, also...)
-	for _, s := range all[*SignIn](d.live) {
-		hooks = append(hooks, s.checker)
-	}
-	_ = d.pl.runNowAndWait(ctx, hooks...)
+	d.live.checkSignIns(ctx, append(also, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)...)
 	_ = d.live.takeAll(ctx)
 }
 

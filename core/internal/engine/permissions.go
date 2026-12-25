@@ -95,8 +95,7 @@ func (*permissionSystem) Implies() []statustree.Node {
 type permissionSystem struct {
 	leafOfTheApp
 	elements
-	checker *Hook
-	found   atomic.Pointer[permissionsFound]
+	found atomic.Pointer[permissionsFound]
 }
 
 type permissionsFound struct {

@@ -25,7 +25,7 @@ func (n *automation) tend(g *graph) {
 	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), every(time.Hour), n.prune)
 	g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), every(time.Second).onlyWhile(n.onPings), readPing(n))
 	checks := does("check what automation " + n.name + " runs with").shortly("check what it runs with")
-	n.checker = g.sensor(n, checks, every(time.Minute).onlyWhile(n.runsAPrompt), checkWhatItRunsWith(n))
+	g.check(n, checks, every(time.Minute).onlyWhile(n.runsAPrompt), checkWhatItRunsWith(n))
 	g.sensor(n, does(checks.name+" as it changes").shortly(checks.short+" as it changes"), changeTo(n).onlyWhile(n.runsAPrompt), checkWhatItRunsWith(n))
 	g.sensor(n, does(checks.name+" as the backend changes").shortly(checks.short+" as the backend changes"), changeTo(&backendNode{}).onlyWhile(n.runsAPrompt), checkWhatItRunsWith(n))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), changeTo(n).onlyWhile(n.onPings), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n))
@@ -49,26 +49,26 @@ func (n *appUpdate) tend(g *graph) {
 	g.stream(n, watchingTheUpdate, always(watching(g.app.Layout.UpdateProgress())))
 	g.sensor(n, does("read the latest release"), every(time.Hour), readRelease)
 	g.sensor(n, does("read the update"), onStream(watchingTheUpdate), readUpdate)
-	n.reader = g.sensor(n, does("read the update again"), every(updateReadEvery), readUpdate)
+	g.check(n, does("read the update again"), every(updateReadEvery), readUpdate)
 	g.controller(n, does("decide when to update"), changeTo(n), decideUpdate)
 	g.actuator(n, does("install updates"), changeTo(n), said.Text{}, pace{}, n.install)
 }
 
 func (n *backendNode) tend(g *graph) {
-	n.checker = g.sensor(n, does("check the backend"), every(time.Minute), readBackend)
+	g.check(n, does("check the backend"), every(time.Minute), readBackend)
 	g.sensor(n, does("check the backend as the settings change"), changeTo(&configFile{}), readBackend)
 	n.counter = g.sensor(n, does("check plan usage"), every(occurrence.TickEvery), readUsage)
 	g.controller(n, does("prune the week's spend"), every(time.Hour), pruneSpend)
 }
 
 func (n *loginShell) tend(g *graph) {
-	n.reader = g.sensor(n, does("read the login shell's PATH"), every(time.Hour), readLoginPath)
+	g.check(n, does("read the login shell's PATH"), every(time.Hour), readLoginPath)
 	n.keeper = g.actuator(n, does("use the login shell's PATH"), changeTo(n), said.Text{}, pace{retryAfter: loginPathAgain}, n.use)
 }
 
 func (n *mcpEndpoint) tend(g *graph) {
 	n.server = g.actuator(n, does("serve MCP"), changeTo(n), said.T("fix what it says: it's tried again every minute"), pace{retryAfter: serveMCPAgain}, n.serve)
-	g.sensor(n, does("check the MCP connection"), every(occurrence.TickEvery), readMCPEndpoint)
+	g.check(n, does("check the MCP connection"), every(occurrence.TickEvery), readMCPEndpoint)
 	g.actuator(n, does("connect the MCP server"), changeTo(n), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect)
 }
 
@@ -84,7 +84,7 @@ func (n *clockStream) tend(g *graph) {
 
 func (n *permissionSystem) tend(g *graph) {
 	g.stream(n, followingRequests, g.onceJudged(g.followRequests))
-	n.checker = g.sensor(n, does("check permissions"), every(time.Minute), checkPermissions)
+	g.check(n, does("check permissions"), every(time.Minute), checkPermissions)
 	g.sensor(n, does("check a permission asked for"), onStream(followingRequests), checkPermissions)
 }
 
@@ -94,20 +94,20 @@ func (n *Permission) tend(g *graph) {
 }
 
 func (n *SignIn) tend(g *graph) {
-	n.checker = g.sensor(n, does("check the sign-in "+n.name).shortly("check it"), every(time.Minute), n.read)
+	g.check(n, does("check the sign-in "+n.name).shortly("check it"), every(time.Minute), n.read)
 }
 
 const takeInIts = "take in what's mine"
 
 func (n *Plugin) tend(g *graph) {
 	g.taker(n, does("take in the plugin "+n.name).shortly(takeInIts), &configFile{}, takePlugin)
-	n.checker = g.sensor(n, does("check the plugin "+n.name).shortly("check it"), every(time.Minute), n.tryReaching)
+	g.check(n, does("check the plugin "+n.name).shortly("check it"), every(time.Minute), n.tryReaching)
 	g.sensor(n, does("check the plugin "+n.name+" as its sign-in changes").shortly("check it as its sign-in changes"), changeTo(&SignIn{name: n.name}), n.tryReaching)
 }
 
 func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
-	n.checker = g.sensor(n, does("check the app "+n.name).shortly("check it"), every(appsEvery), n.read)
+	g.check(n, does("check the app "+n.name).shortly("check it"), every(appsEvery), n.read)
 	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open"), changeTo(n), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine)
 }
 
@@ -119,7 +119,7 @@ func (n *remoteNode) tend(g *graph) {
 
 func (n *dataFolder) tend(g *graph) {
 	g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
-	n.checker = g.sensor(n, does("check the data folder"), every(5*time.Minute), readDataFolder)
+	g.check(n, does("check the data folder"), every(5*time.Minute), readDataFolder)
 	n.looker = g.controller(n, does("look at which files are there").shownWhen(g.onceSettled), myFiles, lookAtFiles)
 	g.controller(n, does("prune the history of what's gone"), every(time.Hour), pruneGoneHistory)
 	g.actuator(n, does("delete the state files of what's gone"), changeTo(&appNode{}), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles)
