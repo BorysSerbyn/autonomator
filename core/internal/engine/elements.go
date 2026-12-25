@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -142,20 +141,7 @@ type owned[T thing] struct {
 }
 
 func (c *owned[T]) apply(*graph) (effect, error) {
-	answered := answerOf(c.of)
-	did, err := c.change.on(c.of)
-	did.answered = len(did.nodes) > 0 && !slices.Equal(answered, answerOf(c.of))
-	return did, err
-}
-
-func answerOf(n statustree.Node) (keys []string) {
-	if i, ok := n.(existing.Implying); ok {
-		for _, x := range i.Implies() {
-			keys = append(keys, x.Key())
-		}
-		slices.Sort(keys)
-	}
-	return keys
+	return c.change.on(c.of)
 }
 
 func (change ownChange[T]) on(of T) (effect, error) {

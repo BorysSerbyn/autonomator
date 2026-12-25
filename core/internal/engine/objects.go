@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
@@ -19,15 +18,6 @@ type savedThing interface {
 type needing interface {
 	statustree.Node
 	needs() Dependencies
-}
-
-func holdsNothingAnymore(n statustree.Node) bool {
-	is, ok := n.(interface {
-		existing.Implying
-		statustree.Reading
-		present() bool
-	})
-	return ok && is.Ready() && !is.present() && !existing.AnswersWithItself(is)
 }
 
 type edge struct {
