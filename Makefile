@@ -78,7 +78,7 @@ ifeq ($(origin GOTOOLCHAIN)$(shell go env GOTOOLCHAIN 2>/dev/null),undefinedloca
 export GOTOOLCHAIN := auto
 endif
 
-.PHONY: contracts coupling loopwrites perf perf-reads help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release ci version clean
+.PHONY: contracts coupling loopwrites perf perf-reads help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release release-in-vm publish-macos ci version clean
 
 help: ## Show targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -104,6 +104,13 @@ package-linux: ## Release artifact for Linux (build/dist), for LINUX_ARCH=amd64|
 	TEMPLATES="$(TEMPLATES)" scripts/package.sh linux "$(BUILD)/linux-$(LINUX_ARCH)/$(CLI)" "$(DIST)" $(LINUX_ARCH) \
 	  "$(BUILD)/linux-$(LINUX_ARCH)/install.env" "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-tray" "$(BUILD)/linux-$(LINUX_ARCH)/tray" \
 	  "$(BUILD)/linux-$(LINUX_ARCH)/autonomator-windows"
+
+release-in-vm: ## Release HEAD from Linux (PART=major|minor|patch): my macOS VM checks it and builds its macOS app, then publish-macos. See scripts/release-in-vm.sh
+	@scripts/release-in-vm.sh $(PART)
+
+publish-macos: ## Have the Release workflow publish the release tagged at HEAD, with its macOS app built elsewhere (MACOS_ZIP): see scripts/publish.sh
+	@[ -f "$(MACOS_ZIP)" ] || { echo "publish-macos: set MACOS_ZIP to the release's macOS app"; exit 1; }
+	MACOS_ZIP="$(MACOS_ZIP)" scripts/publish.sh
 
 package-relay: ## The relay's release artifact (build/dist), for LINUX_ARCH=amd64|arm64: autono-relay and its examples
 	cd relay && CGO_ENABLED=0 GOOS=linux GOARCH=$(LINUX_ARCH) go build -trimpath -ldflags '-s -w -X main.version=$(VERSION)' \

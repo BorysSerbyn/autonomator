@@ -27,7 +27,7 @@ macOS ties permissions and secrets to these, so changing one loses them.
 - **It has a Windows version** only if it has an `install.ps1`
 
 ## Releases
-- **Built from a tag** by the release workflow, except the macOS app, which whoever releases builds, signs and tests on their Mac; or all of it on my Mac with `make publish`. Nothing is published unless every step passed, the install test included
+- **Built from a tag** by the release workflow, except the macOS app, which is built and signed in my macOS VM; or all of it on a Mac with `make publish`. Nothing is published unless every step passed, the install test included. The VM is an Intel one, so there it's an Intel build of the same commit that's install-tested
 - **The macOS app keeps the previous release's signer**, or the release is refused: macOS drops every permission when it changes
 - **What a release holds**, with a `SHA256SUMS` of it all, `install.sh` and `install.ps1`:
 
