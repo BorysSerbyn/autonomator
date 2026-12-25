@@ -223,7 +223,7 @@ ci-package-linux:
 perf: ## Whether the daemon got more expensive to run (CPU, memory and disk: starting, idle, under load and as files change): CANDIDATE (this checkout) against BASE (where it left origin/main), in a container; what each used over time goes to build/perf
 	@BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh cost
 
-perf-reads: ## Whether reads got slower to answer (the status in full, the automations list: at rest, under load and as files are dropped in): CANDIDATE against BASE, in a container
+perf-reads: ## Whether reads got slower to answer (the status in full, the graph, the control loops, the automations list: at rest, under load, as files are dropped in and with them there): CANDIDATE against BASE, in a container
 	@BASE="$(BASE)" CANDIDATE="$(CANDIDATE)" scripts/perf.sh reads
 
 clean: ## Remove build output
