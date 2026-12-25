@@ -41,7 +41,7 @@ func newNotificationsListCmd() *cobra.Command {
 			"those it sent this core since it was added, as it changed them (acknowledged, say), kept as this core keeps its own.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			if filter.Waiting && filter.Acknowledged {
 				return errors.New("--waiting and --acknowledged exclude each other")
 			}
@@ -51,11 +51,11 @@ func newNotificationsListCmd() *cobra.Command {
 			if limit < 0 {
 				return errors.New("--limit can't be negative")
 			}
-			sources, err := scope.sources(a)
+			sources, err := scope.sources(client)
 			if err != nil {
 				return err
 			}
-			list, err := a.ListNotifications(sources, filter, limit)
+			list, err := client.ListNotifications(sources, filter, limit)
 			if err != nil {
 				return err
 			}
@@ -98,8 +98,8 @@ func newNotificationsDeliveredCmd() *cobra.Command {
 		Use:   "delivered <id>...",
 		Short: "Mark notifications delivered (frontends call this after showing them)",
 		Args:  cobra.MinimumNArgs(1),
-		RunE: withApp(func(_ *cobra.Command, a *engine.Client, args []string) error {
-			return a.MarkDelivered(args, time.Now())
+		RunE: withClient(func(_ *cobra.Command, client *engine.Client, args []string) error {
+			return client.MarkDelivered(args, time.Now())
 		}),
 	}
 }
@@ -116,8 +116,8 @@ func newNotificationsOpenCmd() *cobra.Command {
 			"(acknowledged), as `notifications ack` would: opening it is seeing it. Only a click calls this, never " +
 			"dismissing one.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
-			out, err := remoteOr(cmd, a, args, func() (engine.ClickOutput, error) { return a.Click(args[0]) })
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			out, err := remoteOr(cmd, client, args, func() (engine.ClickOutput, error) { return client.Click(args[0]) })
 			if err != nil {
 				return err
 			}
@@ -155,8 +155,8 @@ func newNotificationsAckCmd() *cobra.Command {
 			}
 			return nil
 		},
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
-			done, failed := acknowledge(cmd, a, args, all)
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			done, failed := acknowledge(cmd, client, args, all)
 			if failed != nil && len(done) == 0 {
 				return failed
 			}
@@ -179,13 +179,13 @@ func newNotificationsAckCmd() *cobra.Command {
 	return served(cmd, false)
 }
 
-func acknowledge(cmd *cobra.Command, a *engine.Client, ids []string, all bool) ([]notifications.Notification, error) {
+func acknowledge(cmd *cobra.Command, client *engine.Client, ids []string, all bool) ([]notifications.Notification, error) {
 	if all {
-		remotes, err := a.RemoteNames()
+		remotes, err := client.RemoteNames()
 		if err != nil {
 			return nil, err
 		}
-		waiting, err := a.ListNotifications(remotes, notifications.Filter{Waiting: true}, 0)
+		waiting, err := client.ListNotifications(remotes, notifications.Filter{Waiting: true}, 0)
 		if err != nil {
 			return nil, err
 		}
@@ -205,20 +205,20 @@ func acknowledge(cmd *cobra.Command, a *engine.Client, ids []string, all bool) (
 	done := []notifications.Notification{}
 	if len(mine) > 0 || all {
 		var err error
-		if done, err = a.Acknowledge(mine, all); err != nil {
+		if done, err = client.Acknowledge(mine, all); err != nil {
 			return nil, err
 		}
 	}
 	var failed []error
 	for _, r := range slices.Sorted(maps.Keys(theirs)) {
-		acked, err := acknowledgeOn(cmd, a, r, theirs[r])
+		acked, err := acknowledgeOn(cmd, client, r, theirs[r])
 		done = append(done, acked...)
 		failed = append(failed, err)
 	}
 	return done, errors.Join(failed...)
 }
 
-func acknowledgeOn(cmd *cobra.Command, a *engine.Client, r string, ids []string) ([]notifications.Notification, error) {
+func acknowledgeOn(cmd *cobra.Command, client *engine.Client, r string, ids []string) ([]notifications.Notification, error) {
 	reqs := make([]map[string]any, len(ids))
 	for i, id := range ids {
 		req, err := requestArgs(cmd, r, "notifications ack", []string{id})
@@ -228,7 +228,7 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.Client, r string, ids []string)
 		delete(req, "all")
 		reqs[i] = req
 	}
-	answers, err := a.OnRemoteEach(cmd.Context(), r, "notifications ack", reqs)
+	answers, err := client.OnRemoteEach(cmd.Context(), r, "notifications ack", reqs)
 	failed := []error{err}
 	var done []notifications.Notification
 	for i, res := range answers {
@@ -237,7 +237,7 @@ func acknowledgeOn(cmd *cobra.Command, a *engine.Client, r string, ids []string)
 			continue
 		}
 		var out AckOutput
-		if err := decodeAnswer(cmd, a, res, r, &out); err != nil {
+		if err := decodeAnswer(cmd, client, res, r, &out); err != nil {
 			failed = append(failed, err)
 			continue
 		}

@@ -51,8 +51,8 @@ func newTemplatesListCmd() *cobra.Command {
 			"parameters are among the " + edge.EventNoun + "'s while it isn't installed, and it isn't listed on its own; an app it needs is " +
 			"listed on its own too); `templates install <stream>` still installs a stream alone.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
-			facts, err := a.Templates(cmd.Context(), all)
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			facts, err := client.Templates(cmd.Context(), all)
 			if err != nil {
 				return err
 			}
@@ -134,13 +134,13 @@ func newTemplatesInstallCmd() *cobra.Command {
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
-				return withApp(pickTemplates)(cmd, args)
+				return withClient(pickTemplates)(cmd, args)
 			}
 			return install(cmd, args)
 		},
 	}
-	install = withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
-		plan, err := a.PlanTemplate(cmd.Context(), args[0], as)
+	install = withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+		plan, err := client.PlanTemplate(cmd.Context(), args[0], as)
 		if err != nil {
 			return err
 		}
@@ -148,7 +148,7 @@ func newTemplatesInstallCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
-		return installTemplate(cmd, a, plan, values)
+		return installTemplate(cmd, client, plan, values)
 	})
 	cmd.Flags().StringVar(&as, "as", "", edge.Noun+" name (default: the template's name)")
 	cmd.Flags().StringArrayVar(&sets, "set", nil, "a parameter value, param=value (repeatable)")
@@ -213,12 +213,12 @@ func paramValues(params []prompts.Param, sets []string, in io.Reader, prompt io.
 	return values, nil
 }
 
-func installTemplate(cmd *cobra.Command, a *engine.Client, plan engine.TemplatePlan, values map[string]string) error {
+func installTemplate(cmd *cobra.Command, client *engine.Client, plan engine.TemplatePlan, values map[string]string) error {
 	t := plan.Template
 	if t.Build != nil && !wantsJSON(cmd) {
 		fmt.Fprintf(cmd.ErrOrStderr(), "Building %s (%s)…\n", t.ID, strings.Join(t.Build.Command, " "))
 	}
-	added, warning, err := a.InstallTemplate(cmd.Context(), plan, values, cmd.ErrOrStderr())
+	added, warning, err := client.InstallTemplate(cmd.Context(), plan, values, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
@@ -244,14 +244,14 @@ func warnTemplates(cmd *cobra.Command) {
 	}
 }
 
-func pickTemplates(cmd *cobra.Command, a *engine.Client, _ []string) error {
+func pickTemplates(cmd *cobra.Command, client *engine.Client, _ []string) error {
 	if !isTerminal(os.Stdin) {
 		return errors.New("name the template to install: `" + product.Command + " templates list` lists them")
 	}
 	p := newPrompt(cmd)
 	self := func(args ...string) { runSelf(cmd, args...) }
 	w := p.out
-	facts, err := a.Templates(cmd.Context(), false)
+	facts, err := client.Templates(cmd.Context(), false)
 	if err != nil {
 		return err
 	}

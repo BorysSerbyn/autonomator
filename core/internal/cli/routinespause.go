@@ -20,15 +20,15 @@ func newPauseCmd(g group, resume bool) *cobra.Command {
 		Use:   use,
 		Short: short,
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
-			out, err := remoteOr(cmd, a, args, func() (Change, error) {
-				if err := g.check(a, args[0]); err != nil {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			out, err := remoteOr(cmd, client, args, func() (Change, error) {
+				if err := g.check(client, args[0]); err != nil {
 					return Change{}, err
 				}
-				if err := resumable(a, args[0], ifTrusted); err != nil {
+				if err := resumable(client, args[0], ifTrusted); err != nil {
 					return Change{}, err
 				}
-				path, err := a.SetEnabled(engine.Hooks, args[0], resume)
+				path, err := client.SetEnabled(engine.Hooks, args[0], resume)
 				return Change{Name: args[0], Path: path, Enabled: &resume}, err
 			})
 			if err != nil {
@@ -44,11 +44,11 @@ func newPauseCmd(g group, resume bool) *cobra.Command {
 	return served(forwarded(cmd), false)
 }
 
-func resumable(a *engine.Client, name string, mustBeTrusted bool) error {
+func resumable(client *engine.Client, name string, mustBeTrusted bool) error {
 	if !mustBeTrusted {
 		return nil
 	}
-	why, err := a.Untrusted(engine.Hooks, name)
+	why, err := client.Untrusted(engine.Hooks, name)
 	if err != nil || why.IsZero() {
 		return err
 	}

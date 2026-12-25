@@ -31,9 +31,9 @@ func newSetupCmd() *cobra.Command {
 			"it. With --json it changes nothing: it lists the setup problems, each with its fix and the commands that " +
 			"take it, for an LLM or a frontend guiding me. Run it again any time.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			if wantsJSON(cmd) {
-				ps, err := a.Setup()
+				ps, err := client.Setup()
 				if err != nil {
 					return err
 				}
@@ -42,7 +42,7 @@ func newSetupCmd() *cobra.Command {
 			if !isTerminal(os.Stdin) {
 				return errors.New("setup asks questions: run it in a terminal, or see what's left with --json")
 			}
-			return setupInteractive(cmd, a, backendOnly)
+			return setupInteractive(cmd, client, backendOnly)
 		}),
 	}
 	jsonFlag(cmd.Flags(), views.SetupOutput{}).Usage = "list the setup problems and the commands that fix each, changing nothing"
@@ -50,25 +50,25 @@ func newSetupCmd() *cobra.Command {
 	return cmd
 }
 
-func setupInteractive(cmd *cobra.Command, a *engine.Client, backendOnly bool) error {
+func setupInteractive(cmd *cobra.Command, client *engine.Client, backendOnly bool) error {
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
 	self := func(args ...string) { runSelf(cmd, args...) }
-	if _, err := a.Setup(); err != nil {
+	if _, err := client.Setup(); err != nil {
 		return err
 	}
 	fmt.Fprintln(w, "Model backend")
-	if err := setupBackend(cmd, a, p, self); err != nil || backendOnly {
+	if err := setupBackend(cmd, client, p, self); err != nil || backendOnly {
 		return err
 	}
-	ps, err := a.Setup()
+	ps, err := client.Setup()
 	if err != nil {
 		return err
 	}
 	for _, sp := range views.Setup(ps).Problems {
 		fixProblem(cmd, p, self, sp)
 	}
-	if ps, err = a.Setup(); err != nil {
+	if ps, err = client.Setup(); err != nil {
 		return err
 	}
 	if len(ps) == 0 {
@@ -102,9 +102,9 @@ func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.Se
 	}
 }
 
-func setupBackend(cmd *cobra.Command, a *engine.Client, p *prompt, self func(...string)) error {
+func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string)) error {
 	w := cmd.OutOrStdout()
-	b, err := a.BackendState(cmd.Context())
+	b, err := client.BackendState(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -134,19 +134,19 @@ func setupBackend(cmd *cobra.Command, a *engine.Client, p *prompt, self func(...
 			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(def.Enum))
 			continue
 		}
-		if _, err := a.SetSetting("llm.backend", choice); err != nil {
+		if _, err := client.SetSetting("llm.backend", choice); err != nil {
 			return err
 		}
 		break
 	}
-	if b, err = a.BackendState(cmd.Context()); err != nil {
+	if b, err = client.BackendState(cmd.Context()); err != nil {
 		return err
 	}
 	if b.Name == api.APIBackend {
-		if err := setupAPI(cmd.Context(), a, p, self); err != nil {
+		if err := setupAPI(cmd.Context(), client, p, self); err != nil {
 			return err
 		}
-		if b, err = a.BackendState(cmd.Context()); err != nil {
+		if b, err = client.BackendState(cmd.Context()); err != nil {
 			return err
 		}
 	}
@@ -158,9 +158,9 @@ func setupBackend(cmd *cobra.Command, a *engine.Client, p *prompt, self func(...
 	return nil
 }
 
-func setupAPI(ctx context.Context, a *engine.Client, p *prompt, self func(...string)) error {
+func setupAPI(ctx context.Context, client *engine.Client, p *prompt, self func(...string)) error {
 	w := p.out
-	set, err := a.GetSetting(api.URLSetting)
+	set, err := client.GetSetting(api.URLSetting)
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func setupAPI(ctx context.Context, a *engine.Client, p *prompt, self func(...str
 			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, settings.OllamaURL)
 			continue
 		}
-		if _, err := a.SetSetting(api.URLSetting, answer); err != nil {
+		if _, err := client.SetSetting(api.URLSetting, answer); err != nil {
 			return err
 		}
 		url = answer
@@ -183,7 +183,7 @@ func setupAPI(ctx context.Context, a *engine.Client, p *prompt, self func(...str
 	if api.Protocol(url) == api.AnthropicProtocol {
 		return nil
 	}
-	served, err := a.ModelsServed(ctx)
+	served, err := client.ModelsServed(ctx)
 	if err != nil {
 		return err
 	}
@@ -193,11 +193,11 @@ func setupAPI(ctx context.Context, a *engine.Client, p *prompt, self func(...str
 	}
 	if served.NeedsKey && p.Confirm(fmt.Sprintf(q, url), true) {
 		self("auth", "login", api.APIBackend)
-		if served, err = a.ModelsServed(ctx); err != nil {
+		if served, err = client.ModelsServed(ctx); err != nil {
 			return err
 		}
 	}
-	set, err = a.GetSetting(api.ModelSetting)
+	set, err = client.GetSetting(api.ModelSetting)
 	if err != nil {
 		return err
 	}
@@ -224,7 +224,7 @@ func setupAPI(ctx context.Context, a *engine.Client, p *prompt, self func(...str
 		model = p.Ask(byName)
 	}
 	if model != "" {
-		if _, err := a.SetSetting(api.ModelSetting, model); err != nil {
+		if _, err := client.SetSetting(api.ModelSetting, model); err != nil {
 			return err
 		}
 	}

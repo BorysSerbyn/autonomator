@@ -39,7 +39,7 @@ func newServeCmd() *cobra.Command {
 			"pausing, logs) as the CLI would with --json, and sends status, notifications and pings as they come. " +
 			"--read-only runs only status and the list and show commands, without a run's tool calls, log or files.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			exe, err := os.Executable()
 			if err != nil {
 				return err
@@ -50,7 +50,7 @@ func newServeCmd() *cobra.Command {
 			}
 			ignoreBrokenPipes()
 			k := keyOf(readOnly, os.Getenv("SSH_ORIGINAL_COMMAND"))
-			return serveSession(cmd.Context(), cmd.Root(), exe, config, cmd.InOrStdin(), cmd.OutOrStdout(), a, k)
+			return serveSession(cmd.Context(), cmd.Root(), exe, config, cmd.InOrStdin(), cmd.OutOrStdout(), client, k)
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
@@ -67,7 +67,7 @@ func keyOf(readOnly bool, asked string) sessionKey {
 	}
 }
 
-func serveSession(ctx context.Context, root *cobra.Command, exe, config string, in io.Reader, out io.Writer, a *engine.Client, k sessionKey) error {
+func serveSession(ctx context.Context, root *cobra.Command, exe, config string, in io.Reader, out io.Writer, client *engine.Client, k sessionKey) error {
 	readOnly := k.readOnly
 	commands := servedKeys(root, readOnly)
 	tools, err := serveTools(root, append(slices.Clone(commands), publishedLists...))
@@ -80,9 +80,9 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 			files = append(files, c.Key)
 		}
 	}
-	status := followStatus(ctx, a)
+	status := followStatus(ctx, client)
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, Status: status, Judgements: followJudgements(ctx, a), Notifications: a.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
+		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, Status: status, Judgements: followJudgements(ctx, client), Notifications: client.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
 		Commands: commands, FileCommands: files,
 		Poll: time.Second, Ping: 15 * time.Second, Lists: publishedLists,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
@@ -120,12 +120,12 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 	return srv.Serve(ctx)
 }
 
-func followStatus(ctx context.Context, a *engine.Client) func() *runstatus.Status {
+func followStatus(ctx context.Context, client *engine.Client) func() *runstatus.Status {
 	var latest atomic.Pointer[runstatus.Status]
 	first := make(chan struct{})
 	var once sync.Once
 	go func() {
-		_ = a.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *runstatus.Status) {
+		_ = client.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *runstatus.Status) {
 			latest.Store(views.StatusAt(s, runstatus.DetailAll, views.Hiding{}))
 			once.Do(func() { close(first) })
 		})
@@ -137,9 +137,9 @@ func followStatus(ctx context.Context, a *engine.Client) func() *runstatus.Statu
 	return latest.Load
 }
 
-func followJudgements(ctx context.Context, a *engine.Client) func() uint64 {
+func followJudgements(ctx context.Context, client *engine.Client) func() uint64 {
 	var n atomic.Uint64
-	go a.WatchJudgements(ctx, func() { n.Add(1) })
+	go client.WatchJudgements(ctx, func() { n.Add(1) })
 	return n.Load
 }
 

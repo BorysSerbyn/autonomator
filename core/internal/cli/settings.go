@@ -44,7 +44,7 @@ func newSettingsCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "List every setting with its value, default and description",
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			if scope == automations.Scheduled || scope == automations.OnEvents {
 				scope = engine.AutomationSettings
 			}
@@ -54,9 +54,9 @@ func newSettingsCmd() *cobra.Command {
 			if hook != "" && cmd.Flags().Changed("scope") {
 				return errors.New("--" + edge.ClockNoun + " already picks one " + edge.Noun + "'s settings: leave out --scope")
 			}
-			ask, of := a.ListSettings, scope
+			ask, of := client.ListSettings, scope
 			if hook != "" {
-				ask, of = a.ListSettingsOf, hook
+				ask, of = client.ListSettingsOf, hook
 			}
 			found, err := ask(of)
 			warnBroken(cmd, found.Broken)
@@ -96,8 +96,8 @@ func newSettingsCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "Print one setting's value",
 		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
-			return printSetting(cmd)(a.GetSetting(args[0]))
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			return printSetting(cmd)(client.GetSetting(args[0]))
 		}),
 	}
 	set := &cobra.Command{
@@ -105,16 +105,16 @@ func newSettingsCmd() *cobra.Command {
 		Short:   "Change a setting (validated against its type and limits)",
 		Example: "  " + product.Command + " settings set llm.backend claude-code\n  " + product.Command + " settings set " + automations.Key("standup", "timeout") + " 30m",
 		Args:    cobra.ExactArgs(2),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
-			return printSetting(cmd)(a.ChangeSetting(args[0], args[1], false))
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			return printSetting(cmd)(client.ChangeSetting(args[0], args[1], false))
 		}),
 	}
 	reset := &cobra.Command{
 		Use:   "reset <key>",
 		Short: "Remove an override so the default applies",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
-			return printSetting(cmd)(a.ChangeSetting(args[0], "", true))
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			return printSetting(cmd)(client.ChangeSetting(args[0], "", true))
 		}),
 	}
 	jsonFlag(cmd.PersistentFlags(), settings.State{})

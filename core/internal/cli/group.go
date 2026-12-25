@@ -23,19 +23,19 @@ func (g group) in(name, section string) error {
 	return nil
 }
 
-func (g group) check(a *engine.Client, name string) error {
+func (g group) check(client *engine.Client, name string) error {
 	if g.section == "" {
 		return nil
 	}
-	f, err := a.HookView(name)
+	f, err := client.HookView(name)
 	if err != nil {
 		return err
 	}
 	return g.in(name, f.Section)
 }
 
-func (g group) shown(a *engine.Client, name string) (engine.HookFacts, error) {
-	f, err := a.ShownHook(name)
+func (g group) shown(client *engine.Client, name string) (engine.HookFacts, error) {
+	f, err := client.ShownHook(name)
 	if err != nil {
 		return f, err
 	}

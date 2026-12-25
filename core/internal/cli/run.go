@@ -40,15 +40,15 @@ func newRunCmd() *cobra.Command {
 			"  " + product.Command + " run standup --extra 'Only the #eng channel today'\n" +
 			"  " + product.Command + " run backup --extra '--verbose --only photos'",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			var out RunOutput
-			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &out); ok {
+			if _, ok, err := remoteAnswer(cmd, client, args, commandKey(cmd), nil, &out); ok {
 				if err != nil {
 					return err
 				}
 				return showRun(cmd, out)
 			}
-			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra}, cmd.ErrOrStderr())
+			res, err := client.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -72,9 +72,9 @@ func newStartCmd() *cobra.Command {
 			"status shows the run (running, queued, or already ended), or it ended, or 30 seconds passed; a dry run, " +
 			"which run status doesn't show, returns at once. Follow it in run status and the run history; `stop` stops it.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
-			out, err := remoteOr(cmd, a, args, func() (StartOutput, error) {
-				_, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra, Detach: true}, io.Discard)
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			out, err := remoteOr(cmd, client, args, func() (StartOutput, error) {
+				_, err := client.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra, Detach: true}, io.Discard)
 				return StartOutput{Hook: args[0], DryRun: dryRun}, err
 			})
 			if err != nil {
@@ -108,7 +108,7 @@ func newFireCmd() *cobra.Command {
 			"  echo '{\"id\":\"1\",\"type\":\"meeting.started\",\"data\":{\"link\":\"https://meet.google.com/abc\"}}' | " +
 			product.Command + " " + edge.Tree + " fire open-meet --event -",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			raw, err := eventSource(cmd, event, eventJSON)
 			if err != nil {
 				return err
@@ -121,13 +121,13 @@ func newFireCmd() *cobra.Command {
 				return err
 			}
 			var out RunOutput
-			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), map[string]any{toolName("event-json"): string(raw)}, &out); ok {
+			if _, ok, err := remoteAnswer(cmd, client, args, commandKey(cmd), map[string]any{toolName("event-json"): string(raw)}, &out); ok {
 				if err != nil {
 					return err
 				}
 				return showRun(cmd, out)
 			}
-			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Event: &ev, Extra: extra, Detach: detach}, cmd.ErrOrStderr())
+			res, err := client.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Event: &ev, Extra: extra, Detach: detach}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}

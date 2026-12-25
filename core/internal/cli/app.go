@@ -30,10 +30,14 @@ func commandsOwn(l engine.Layout) *engine.CommandsOwn {
 	return engine.NewCommandsOwn(l, secretStore(l.Config()))
 }
 
-type command[A any] = func(cmd *cobra.Command, a A, args []string) error
+type command[A any] = func(cmd *cobra.Command, with A, args []string) error
 
-func withApp(run command[*engine.Client]) func(*cobra.Command, []string) error {
+func withClient(run command[*engine.Client]) func(*cobra.Command, []string) error {
 	return given(engine.NewClient, run)
+}
+
+func withLayout(run command[engine.Layout]) func(*cobra.Command, []string) error {
+	return given(func(l engine.Layout) engine.Layout { return l }, run)
 }
 
 func withCommandsOwn(run command[*engine.CommandsOwn]) func(*cobra.Command, []string) error {

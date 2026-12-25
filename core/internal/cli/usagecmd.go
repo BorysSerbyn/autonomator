@@ -26,8 +26,8 @@ func newUsageCmd() *cobra.Command {
 			"started by hand still run. On codex, or api on an OpenAI-compatible API, the app has no usage to read, so there's no limit (kind none).",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, _ []string) error {
-			r, err := a.Usage(cmd.Context())
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			r, err := client.Usage(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -121,15 +121,15 @@ func newStatusLineCmd() *cobra.Command {
 		}
 		c := &cobra.Command{
 			Use: use, Short: short, Args: cobra.NoArgs,
-			RunE: withCommandsOwn(func(cmd *cobra.Command, a *engine.CommandsOwn, _ []string) error {
+			RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, _ []string) error {
 				command := ""
 				if install {
 					var err error
-					if command, err = statusLineCommand(a.Layout); err != nil {
+					if command, err = statusLineCommand(own.Layout); err != nil {
 						return err
 					}
 				}
-				out, err := a.SetStatusLine(command)
+				out, err := own.SetStatusLine(command)
 				if err != nil {
 					return err
 				}

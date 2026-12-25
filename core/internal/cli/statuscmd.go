@@ -47,7 +47,7 @@ func newStatusCmd() *cobra.Command {
 			"what was asked about is error; attention (a notification waiting, gaps to catch up) doesn't make it fail. " + formerCheck + " is status --check.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.Client, args []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			v := engine.StatusQuery{Detail: runstatus.Detail(detail), Check: check || cmd.CalledAs() == formerCheck, Own: local}
 			if v.Check && !cmd.Flags().Changed("detail") {
 				v.Detail = runstatus.DetailAll
@@ -65,9 +65,9 @@ func newStatusCmd() *cobra.Command {
 				return errors.New("--check and --watch don't go together")
 			}
 			if watch {
-				return watchStatus(cmd.Context(), a, v, hiding, cmd.OutOrStdout())
+				return watchStatus(cmd.Context(), client, v, hiding, cmd.OutOrStdout())
 			}
-			s, err := a.Status(cmd.Context(), v)
+			s, err := client.Status(cmd.Context(), v)
 			if err != nil {
 				return err
 			}
@@ -98,11 +98,11 @@ func newStatusCmd() *cobra.Command {
 	return mcpTool(served(cmd, true, "detail", "hide", "show"))
 }
 
-func watchStatus(ctx context.Context, a *engine.Client, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
+func watchStatus(ctx context.Context, client *engine.Client, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	shown := views.StatusesAt(v.Detail, h)
-	return a.WatchStatus(ctx, v, func(s *runstatus.Status) {
+	return client.WatchStatus(ctx, v, func(s *runstatus.Status) {
 		b, err := json.Marshal(shown(s))
 		if err == nil {
 			_, err = w.Write(append(b, '\n'))
