@@ -259,7 +259,7 @@ type automation struct {
 	gaps       gaps.Log
 	clockPlace atomic.Pointer[occurrence.Place]
 	ping       atomic.Pointer[pingKept]
-	prompt     atomic.Pointer[promptChecked]
+	folderIs   atomic.Pointer[folderRead]
 	heardPings atomic.Bool
 	here       atomic.Bool
 	waiting    waitingNotices
@@ -468,7 +468,7 @@ func (n *automation) Combined(offered []any) []problem.Problem {
 		return nil
 	}
 	_, out := n.allowlist(offeredIn(offered))
-	return append(triggerProblems(def.Definition, offered), out...)
+	return slices.Concat(cantRunOn(def.Definition, def.Config, offered), triggerProblems(def.Definition, offered), out)
 }
 
 func (n *automation) filed(err error) effect {

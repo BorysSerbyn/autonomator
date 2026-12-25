@@ -54,11 +54,6 @@ func (d deed) shownWhen(shows func(moved bool) bool) deed {
 	return d
 }
 
-func (d deed) also(when string) deed {
-	d.name, d.short = d.name+" "+when, d.short+" "+when
-	return d
-}
-
 func (d deed) drawn(kind runstatus.ElementKind, hears wake) runstatus.Element {
 	return runstatus.Element{Kind: kind, Name: d.name, Short: d.short, WokenBy: hears.by}
 }
@@ -222,7 +217,7 @@ func (g *graph) takingIn() bool {
 		if again, ok := n.(interface{ toReadAgain() bool }); ok && again.toReadAgain() {
 			return false
 		}
-		if checked, ok := n.(interface{ unchecked() error }); ok && checked.unchecked() != nil {
+		if checked, ok := n.(interface{ folderUnread() bool }); ok && checked.folderUnread() {
 			return true
 		}
 		taker, ok := n.(takesWhatsItsOwn)

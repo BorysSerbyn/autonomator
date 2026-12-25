@@ -266,14 +266,40 @@ func TestANewSecretIsAskedForAndTakenAtOnce(t *testing.T) {
 	}
 }
 
-func TestAFirstCheckThatDoesntAnswerIsSaid(t *testing.T) {
-	was := firstCheckWithin
-	firstCheckWithin = time.Millisecond
-	t.Cleanup(func() { firstCheckWithin = was })
-	never := make(chan struct{})
-	t.Cleanup(func() { close(never) })
-	read := firstAnswer(func() promptChecked { <-never; return promptChecked{} })()
-	if len(read.problems) != 1 || !strings.Contains(read.problems[0].What.String(), "didn't answer") {
-		t.Fatalf("%+v", read)
+func TestAFolderThatDoesntAnswerIsSaidOnlyWhenNothingIsKnownOfIt(t *testing.T) {
+	a := testApp(t)
+	folder := t.TempDir()
+	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	n := a.graph.automation("sorter")
+	if n.unchecked() != nil || n.folderProblem() != nil {
+		t.Fatalf("read once taken in: %v, %+v", n.unchecked(), n.folderProblem())
+	}
+	within, is, answer := folderAnswersWithin, isFolder, make(chan struct{})
+	folderAnswersWithin, isFolder = time.Millisecond, func(string, chan<- bool) { <-answer }
+	t.Cleanup(func() { close(answer); folderAnswersWithin, isFolder = within, is })
+	if err := a.graph.run(t.Context(), n.checker); err == nil || n.folderProblem() != nil {
+		t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.folderProblem())
+	}
+	n.folderIs.Store(nil)
+	if err := a.graph.run(t.Context(), n.checker); err != nil || n.folderProblem() == nil || !strings.Contains(n.folderProblem().What.String(), "didn't answer") {
+		t.Fatalf("never read, and it doesn't say so: %v, %+v", err, n.folderProblem())
+	}
+}
+
+func TestOnlyAPromptWithAFolderIsChecked(t *testing.T) {
+	a := testApp(t)
+	const prompt = "autonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n"
+	addOnEvents(t, a, "bare", "bare.prompt", "---\n"+prompt, "")
+	addOnEvents(t, a, "housed", "housed.prompt", "---\nautonomator.folder: "+t.TempDir()+"\n"+prompt, "")
+	checks := func(name string) (found []string) {
+		for _, e := range a.graph.automation(name).Elements() {
+			if strings.Contains(e.Name, "check") {
+				found = append(found, e.Name)
+			}
+		}
+		return found
+	}
+	if bare, housed := checks("bare"), checks("housed"); len(bare) != 0 || len(housed) != 1 {
+		t.Fatalf("checks: %q without a folder, %q with one", bare, housed)
 	}
 }

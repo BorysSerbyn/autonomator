@@ -74,8 +74,8 @@ func TestJudgingAPromptOnTheAPIReadsNoSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	withGraph(b)
-	if err := b.graph.run(t.Context(), b.graph.automation("sorter").checker); err != nil || len(store.gets) == 0 {
-		t.Fatalf("its check read no key: %v", err)
+	if err := b.graph.run(t.Context(), b.graph.backend().checker); err != nil || len(store.gets) == 0 {
+		t.Fatalf("the backend's check read no key: %v", err)
 	}
 	store.gets = map[string]int{}
 	if _, err := b.graph.snapshot(time.Now(), StatusQuery{}); err != nil || len(store.gets) > 0 {
