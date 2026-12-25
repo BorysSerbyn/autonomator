@@ -10,7 +10,7 @@ import (
 	"github.com/nulab/autog/graph"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
-	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/looplayout"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/tenths"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -328,8 +328,8 @@ func framed(at map[string]runstatus.Point, routes map[[2]string][]runstatus.Poin
 			reach(p, 0)
 		}
 	}
-	moved := func(p runstatus.Point) runstatus.Point { return looplayout.InTenths(p.X-low.X, p.Y-low.Y) }
-	d := drawing{at: map[string]runstatus.Point{}, routes: map[[2]string][]runstatus.Point{}, width: math.Ceil((high.X-low.X)*10) / 10, height: math.Ceil((high.Y-low.Y)*10) / 10}
+	moved := func(p runstatus.Point) runstatus.Point { return tenths.Point(p.X-low.X, p.Y-low.Y) }
+	d := drawing{at: map[string]runstatus.Point{}, routes: map[[2]string][]runstatus.Point{}, width: tenths.Of(high.X - low.X), height: tenths.Of(high.Y - low.Y)}
 	for k, p := range at {
 		d.at[k] = moved(p)
 	}

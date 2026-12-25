@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/tenths"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -175,7 +176,7 @@ func Draw(loops []*Loop, outside string) Drawing {
 	for _, row := range rows {
 		y = d.row(row, y, width, outside) + rowGap
 	}
-	d.Width, d.Height = tenth(width+2*drawingMargin), tenth(y-rowGap+drawingMargin)
+	d.Width, d.Height = tenths.Of(width+2*drawingMargin), tenths.Of(y-rowGap+drawingMargin)
 	return d
 }
 
@@ -339,8 +340,8 @@ func (d *Drawing) row(loops []*placedLoop, y, width float64, outside string) (bo
 	for _, p := range loops {
 		d.Each = append(d.Each, p.drawn)
 	}
-	d.Outside = append(d.Outside, runstatus.Outside{Y: tenth(r.ground), Width: tenth(width + 2*drawingMargin), Depth: outsideDepth,
-		Words: said([]string{outside}, wordsGap+textWidth(outside, textSize)/2, r.ground+outsideDepth/2), Hatch: tenth(2*wordsGap + textWidth(outside, textSize))})
+	d.Outside = append(d.Outside, runstatus.Outside{Y: tenths.Of(r.ground), Width: tenths.Of(width + 2*drawingMargin), Depth: outsideDepth,
+		Words: said([]string{outside}, wordsGap+textWidth(outside, textSize)/2, r.ground+outsideDepth/2), Hatch: tenths.Of(2*wordsGap + textWidth(outside, textSize))})
 	return r.ground + outsideDepth
 }
 
@@ -350,12 +351,12 @@ func (p *placedLoop) draw(r loopRow, at map[string]Place) {
 		row := i / p.columns
 		inRow := min(p.columns, len(p.Things)-row*p.columns)
 		x, y := p.x+(float64(i%p.columns)-float64(inRow-1)/2)*p.pitch, r.things-p.deep()+float64(row)*framePitch
-		at[n.Key] = Place{Point: InTenths(x, y), Name: said([]string{p.nameOf(n)}, x, y+thingRadius+nameDrop/2)}
+		at[n.Key] = Place{Point: tenths.Point(x, y), Name: said([]string{p.nameOf(n)}, x, y+thingRadius+nameDrop/2)}
 		p.drawn.Things = append(p.drawn.Things, n.Key)
 	}
 	if p.framed() {
-		p.drawn.Frame = &runstatus.Frame{X: tenth(p.x - p.half), Y: tenth(r.things - p.edge()), Width: tenth(2 * p.half),
-			Height: tenth(p.edge() + thingRadius + nameDrop), Radius: frameRadius}
+		p.drawn.Frame = &runstatus.Frame{X: tenths.Of(p.x - p.half), Y: tenths.Of(r.things - p.edge()), Width: tenths.Of(2 * p.half),
+			Height: tenths.Of(p.edge() + thingRadius + nameDrop), Radius: frameRadius}
 	}
 	for i := range p.Sensors {
 		p.drawSensor(p.Sensors[i], p.x-p.sensing+(float64(i)+0.5)*columnWidth, r)
@@ -378,7 +379,7 @@ func (p *placedLoop) draw(r loopRow, at map[string]Place) {
 		x := max(closing+float64(len(p.Actuators))*columnWidth+youWidth/2, p.x+thingRadius+sideRoom-markRadius, p.x+p.name/2+wordsGap)
 		p.line(true, p.leg(x, r.ground-markSize-2*arrowGap, r))
 		you := *p.You
-		you.X, you.Y = tenth(x), tenth(r.ground-markRadius)
+		you.X, you.Y = tenths.Of(x), tenths.Of(r.ground-markRadius)
 		p.drawn.You = &you
 	case p.WhyOpen != "":
 		p.drawEnd(p.x+p.closing-columnWidth/2, r)
@@ -408,7 +409,7 @@ func (p *placedLoop) legTo(t *Element, r loopRow) {
 func (p *placedLoop) mark(t *Element, x, y, firstWord float64) {
 	p.at[t] = runstatus.Point{X: x, Y: y}
 	m := t.Drawn
-	m.X, m.Y = tenth(x), tenth(y)
+	m.X, m.Y = tenths.Of(x), tenths.Of(y)
 	m.Name, m.Wake = t.words(x, firstWord)
 	p.drawn.Elements = append(p.drawn.Elements, m)
 }
@@ -453,7 +454,7 @@ func (p *placedLoop) drawEnd(x float64, r loopRow) {
 	y := r.marks - wordsGap
 	p.line(false, p.leg(x, y-endSize/2, r))
 	why, firstWord := wrapped(p.WhyOpen, textSize, wordsRoom/boldWidth), y+endSize/2+wordsGap+lineHeight/2
-	p.drawn.End = &runstatus.End{X: tenth(x), Y: tenth(y), Size: endSize, Words: said(why, x, firstWord)}
+	p.drawn.End = &runstatus.End{X: tenths.Of(x), Y: tenths.Of(y), Size: endSize, Words: said(why, x, firstWord)}
 	p.drawn.Lines = append(p.drawn.Lines, runstatus.Line{Dotted: true, Points: upright(x, firstWord+float64(len(why))*lineHeight, r.ground)})
 }
 
