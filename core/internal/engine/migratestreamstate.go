@@ -12,7 +12,7 @@ import (
 )
 
 func streamStateInState(a *App, _ secrets.Store) error {
-	path := a.Layout.StreamState()
+	path := a.Layout.formerStreamState()
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil

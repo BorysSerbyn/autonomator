@@ -32,7 +32,7 @@ func latest(t *testing.T, a *engine.App, name string) *history.Entry {
 	if err != nil || len(runs) == 0 {
 		t.Fatalf("no runs of %s: %v", name, err)
 	}
-	e, err := history.Get(a.Layout.History(), runs[0].ID)
+	e, err := a.RunEntry(runs[0].ID)
 	if err != nil {
 		t.Fatal(err)
 	}

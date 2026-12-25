@@ -135,7 +135,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	trustedProgram(t, a, "viewer", "needs: [photos]\n", "true\n")
 	startDaemon(t, a, "backup")
 	held := byDaemon(a, "backup", false)
-	eventually(t, "backup never held photos closed", func() bool { return starts(p.stops) == 1 && !a.ExternalAppRunning("photos") })
+	eventually(t, "backup never held photos closed", func() bool { return starts(p.stops) == 1 && !appRunning(a, "photos") })
 
 	needing := byDaemon(a, "viewer", false)
 	eventually(t, "viewer isn't waiting for photos", func() bool {
@@ -156,7 +156,7 @@ func TestAHoldKeepsAnAppClosedForItsRun(t *testing.T) {
 	release()
 	finished(t, held)
 	finished(t, needing)
-	if starts(p.starts) != 1 || !a.ExternalAppRunning("photos") {
+	if starts(p.starts) != 1 || !appRunning(a, "photos") {
 		t.Fatalf("photos wasn't reopened once: %d starts", starts(p.starts))
 	}
 
@@ -217,7 +217,7 @@ func TestOverlappingHoldsReopenOnceTheLastIsDone(t *testing.T) {
 
 	releaseBackup()
 	finished(t, first)
-	if starts(p.starts) != 0 || a.ExternalAppRunning("photos") {
+	if starts(p.starts) != 0 || appRunning(a, "photos") {
 		t.Fatal("photos was reopened while sync still held it")
 	}
 	releaseSync()
@@ -412,4 +412,14 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if got := judged(); got != nil {
 		t.Fatalf("held closed, the stream's failure is the hold's: %q", got)
 	}
+}
+
+func appRunning(a *App, name string) bool {
+	e := a.graph.externalApp(name)
+	def, p := e.trustedDefinition()
+	if p != nil {
+		return false
+	}
+	running, err := e.checks.Recent(def.Definition)
+	return err == nil && running
 }

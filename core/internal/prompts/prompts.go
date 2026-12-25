@@ -170,27 +170,6 @@ func Load(dir string) (*Set, error) {
 	return set, nil
 }
 
-func (s *Set) Find(name string) (Definition, error) {
-	for _, r := range s.Prompts {
-		if r.Name() == name {
-			return r, nil
-		}
-	}
-	for _, b := range s.Broken {
-		if b.Name == name {
-			return Definition{}, b
-		}
-	}
-	names := make([]string, 0, len(s.Prompts))
-	for _, r := range s.Prompts {
-		names = append(names, r.Name())
-	}
-	if len(names) == 0 {
-		return Definition{}, said.Errorf("no %s %q: there are none installed", said.NounOf(""), name)
-	}
-	return Definition{}, said.Errorf("no %s %q (have: %s)", said.NounOf(""), name, strings.Join(names, ", "))
-}
-
 func loadPartial(path, name string) (string, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {

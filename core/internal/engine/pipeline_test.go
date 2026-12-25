@@ -492,7 +492,7 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	if err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m1" || gaps[0].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
-	rec, err := history.Get(a.Layout.History(), gaps[0].Run)
+	rec, err := a.RunEntry(gaps[0].Run)
 	if err != nil || len(rec.Events) != 1 || rec.Events[0].ID != "m1" {
 		t.Fatalf("its event isn't kept: %+v %v", rec, err)
 	}
