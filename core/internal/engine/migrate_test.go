@@ -33,7 +33,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
-	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func (a *App) asIfEarlier(t *testing.T) *App {
@@ -651,7 +650,7 @@ func TestHistoryReadAgainForWhatItLeftAddsNothingTwice(t *testing.T) {
 	if left := a.Layout.LeftAsIs(); len(left) == 0 || !strings.Contains(left[0], "not a run") && !strings.Contains(left[0], "can't be read") {
 		t.Fatalf("left %q", left)
 	}
-	if runs := ok(answered[[]usage.Run](a, &spendAsked{Backend: "api", Since: started.Add(-time.Minute)}))(t); len(runs) != 1 || runs[0].CostUSD != 2 {
+	if runs := a.graph.backend().spentOn("api", started.Add(-time.Minute)); len(runs) != 1 || runs[0].CostUSD != 2 {
 		t.Fatalf("spend: %+v", runs)
 	}
 	if gaps := ok(a.Gaps("sheet", time.Now()))(t); len(gaps) != 0 {

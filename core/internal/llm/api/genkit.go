@@ -248,6 +248,20 @@ func (b *backend) server() (g Genkit, p *llm.Problem, signIn string) {
 	return g, nil, ""
 }
 
+func (b *backend) Served(ctx context.Context) (s llm.Served) {
+	g, err := Load(b.env)
+	if err == nil {
+		s.Models, s.Listed, err = g.Server().Models(ctx)
+	}
+	if err != nil {
+		s.Problem = err.Error()
+	}
+	if needs := (*NeedsKeyError)(nil); errors.As(err, &needs) {
+		s.NeedsKey, s.KeyRefused = true, needs.Refused
+	}
+	return s
+}
+
 func (*backend) Name() string { return APIBackend }
 
 func (b *backend) New() (llm.Runner, error) {

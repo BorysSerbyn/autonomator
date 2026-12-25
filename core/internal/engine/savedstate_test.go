@@ -19,14 +19,12 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 	if err := os.Rename(x.Path(), aside); err != nil {
 		t.Fatal(err)
 	}
-	a.Reread()
 	told(t, a)
 	a.LoadInstallations()
 	restarted(a)
 	if err := os.Rename(aside, x.Path()); err != nil {
 		t.Fatal(err)
 	}
-	a.Reread()
 	told(t, a)
 	a.LoadInstallations()
 	if why, err := a.Untrusted(x.Store(), x.Name()); !why.IsZero() || err != nil {

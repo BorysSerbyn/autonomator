@@ -50,7 +50,7 @@ func newServeCmd() *cobra.Command {
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
-	return lasting(cmd)
+	return cmd
 }
 
 type sessionKey struct{ readOnly, keyReadOnly bool }

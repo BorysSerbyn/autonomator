@@ -160,11 +160,11 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 
 func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string)) error {
 	w := p.out
-	vals, err := a.ReadSettings()
+	set, err := a.GetSetting(api.URLSetting)
 	if err != nil {
 		return err
 	}
-	url := vals.String(api.URLSetting)
+	url := set.ValueText
 	for {
 		answer := p.Ask("  The model API's URL, Anthropic's or any OpenAI-compatible one [Enter keeps " + url + api.Note(url) + "]:")
 		if answer == "" {
@@ -183,40 +183,41 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	if api.Protocol(url) == api.AnthropicProtocol {
 		return nil
 	}
-	models := func() ([]string, bool, error) {
-		g, err := api.Load(a.LLMEnv())
-		if err != nil {
-			return nil, false, err
-		}
-		return g.Server().Models(ctx)
+	served, err := a.ModelsServed(ctx)
+	if err != nil {
+		return err
 	}
-	ids, listed, err := models()
-	var needsKey *api.NeedsKeyError
 	q := "  The server at %s needs an API key. Enter it now?"
-	if errors.As(err, &needsKey) && needsKey.Refused {
+	if served.KeyRefused {
 		q = "  The server at %s refuses its API key. Enter another now?"
 	}
-	if needsKey != nil && p.Confirm(fmt.Sprintf(q, needsKey.BaseURL), true) {
+	if served.NeedsKey && p.Confirm(fmt.Sprintf(q, url), true) {
 		self("auth", "login", api.APIBackend)
-		ids, listed, err = models()
+		if served, err = a.ModelsServed(ctx); err != nil {
+			return err
+		}
+	}
+	set, err = a.GetSetting(api.ModelSetting)
+	if err != nil {
+		return err
 	}
 	keep := ""
-	if now := vals.String(api.ModelSetting); now != "" {
+	if now := set.ValueText; now != "" {
 		keep = " [Enter keeps " + now + "]"
 	}
 	byName := "  Which model should " + edge.Nouns + " run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
 	var model string
 	switch {
-	case err != nil:
-		fmt.Fprintln(w, "  "+words.Capitalize(err.Error())+".")
+	case served.Problem != "":
+		fmt.Fprintln(w, "  "+words.Capitalize(served.Problem)+".")
 		model = p.Ask(byName)
-	case listed && len(ids) > 0:
+	case served.Listed && len(served.Models) > 0:
 		fmt.Fprintln(w, "  Which model should "+edge.Nouns+" run on? The server has:")
-		for i, id := range ids {
+		for i, id := range served.Models {
 			fmt.Fprintf(w, "    %d. %s\n", i+1, id)
 		}
-		model = p.Pick("  Number or name"+keep+":", ids)
-	case listed:
+		model = p.Pick("  Number or name"+keep+":", served.Models)
+	case served.Listed:
 		fmt.Fprintln(w, "  The server has no models yet (on Ollama, pull one in a terminal: `ollama pull qwen3:8b`).")
 		model = p.Ask(byName)
 	default:
@@ -237,7 +238,6 @@ func runSelf(a *engine.App, in io.Reader, out, errOut io.Writer, args ...string)
 		c.Stdin, c.Stdout, c.Stderr = in, out, errOut
 		err = c.Run()
 	}
-	a.Reread()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
 		fmt.Fprintln(errOut, "  ", err)

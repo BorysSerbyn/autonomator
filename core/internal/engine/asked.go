@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -271,18 +272,6 @@ func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 
 func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](a, &setupAct{}) }
 
-func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time) {
-	since = time.Now()
-	var hooks []*Hook
-	for _, name := range names {
-		if p, ok := made(d.live, &Plugin{name: name}); ok {
-			hooks = append(hooks, p.checker)
-		}
-	}
-	_ = d.pl.runNowAndWait(ctx, hooks...)
-	return since
-}
-
 type pluginsCheckAct struct{ Names []string }
 
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
@@ -292,7 +281,7 @@ func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 			names = append(names, p.Name)
 		}
 	}
-	since := d.readPlugins(ctx, names)
+	since := d.live.readPlugins(ctx, names)
 	for _, name := range names {
 		if p, ok := made(d.live, &Plugin{name: name}); ok {
 			out = append(out, p.checked(a, since))
@@ -316,7 +305,7 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	}
 	slices.Sort(servers)
 	if servers = slices.Compact(servers); len(servers) > 0 {
-		d.readPlugins(ctx, servers)
+		d.live.readPlugins(ctx, servers)
 	}
 	a, now := d.live.app, time.Now()
 	out := []HookFacts{}
@@ -337,17 +326,6 @@ func (a *App) CheckedHookViews(ctx context.Context, names ...string) ([]HookFact
 	return requested[[]HookFacts](ctx, a, &hooksCheckAct{Names: names}, io.Discard)
 }
 
-type toolsAct struct{ Servers, Tools []string }
-
-func (x *toolsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	d.readPlugins(ctx, x.Servers)
-	return matchTools(x.Servers, x.Tools, d.live.offeredBy(x.Servers)), nil
-}
-
-func askTools(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error) {
-	return requested[ToolsChecked](ctx, a, &toolsAct{servers, tools}, io.Discard)
-}
-
 type backendAct struct{}
 
 func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
@@ -360,6 +338,24 @@ func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 
 func (a *App) BackendState(ctx context.Context) (BackendState, error) {
 	return requested[BackendState](ctx, a, &backendAct{}, io.Discard)
+}
+
+type servedAct struct{}
+
+func (*servedAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	b, err := d.live.app.Backend()
+	if err != nil {
+		return nil, err
+	}
+	s, ok := b.(llm.ServesModels)
+	if !ok {
+		return nil, errors.New("the " + b.Name() + " backend doesn't say which models it has")
+	}
+	return s.Served(ctx), nil
+}
+
+func (a *App) ModelsServed(ctx context.Context) (llm.Served, error) {
+	return requested[llm.Served](ctx, a, &servedAct{}, io.Discard)
 }
 
 type reachAct struct{ Name string }

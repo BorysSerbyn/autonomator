@@ -24,7 +24,6 @@ const (
 	annNotForTools = "autono/not-for-tools"
 	annMCPValues   = "autono/mcp-values"
 	annNotForMCP   = "autono/not-for-mcp"
-	annLasting     = "autono/lasting"
 	annServed      = "autono/served"
 	annServedRO    = "autono/served-read-only"
 	annServedArgs  = "autono/served-args"
@@ -69,5 +68,3 @@ func served(c *cobra.Command, readOnlyToo bool, only ...string) *cobra.Command {
 	}
 	return annotate(c, annServed, "true")
 }
-
-func lasting(c *cobra.Command) *cobra.Command { return annotate(c, annLasting, "true") }

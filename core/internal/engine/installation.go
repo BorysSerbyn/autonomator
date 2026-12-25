@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -104,8 +103,6 @@ var (
 	stores        []Store
 	promptStore   Store
 )
-
-func (a *App) Reread() { secrets.ReadAgain(a.Plugins.Secrets) }
 
 type Listed[T any] struct {
 	Rows   []T                   `json:"rows"`
