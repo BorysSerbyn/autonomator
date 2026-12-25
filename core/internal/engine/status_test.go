@@ -24,6 +24,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -213,7 +214,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 
 func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	was := measureUsage
-	measureUsage = func(context.Context, *App) (usage.Report, error) {
+	measureUsage = func(context.Context, *App, usageAsked) (usage.Report, error) {
 		return usage.Report{Over: true, Reason: "the plan's 5-hour usage is at 95%"}, nil
 	}
 	t.Cleanup(func() { measureUsage = was })
@@ -473,5 +474,38 @@ func TestOneJudgementGivesTheWholeStatusInEveryDetail(t *testing.T) {
 	if minimum := ok(j.view(StatusQuery{Detail: runstatus.DetailMinimum}, nil))(t); len(minimum.Nodes) != 1 ||
 		minimum.Nodes[0].Status != all.Nodes[0].Status || !minimum.UpdatedAt.Equal(all.UpdatedAt) {
 		t.Fatalf("the judged status's head alone: %+v", minimum)
+	}
+}
+
+func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
+	was, measured := measureUsage, 0
+	measureUsage = func(context.Context, *App, usageAsked) (usage.Report, error) { measured++; return usage.Report{}, nil }
+	t.Cleanup(func() { measureUsage = was })
+	a := testApp(t)
+	read := func() int {
+		t.Helper()
+		before := measured
+		told(t, a)
+		change, err := readUsage(t.Context(), a, dispatch.Due{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if change != nil {
+			if _, err := change(a.graph.backend()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return measured - before
+	}
+	if first, again := read(), read(); first != 1 || again != 0 {
+		t.Fatalf("measured %d times, then %d with nothing changed", first, again)
+	}
+	for key, value := range map[string]string{"llm.backend": "claude-code", "llm.usage-limit": "50", "llm.budget.window": "2h", "llm.budget.window-usd": "1", "llm.budget.weekly-usd": "3"} {
+		if err := (settings.Store{Path: a.Layout.Config()}).Set(key, value); err != nil {
+			t.Fatal(err)
+		}
+		if n := read(); n != 1 {
+			t.Errorf("%s changed, and it's measured %d times", key, n)
+		}
 	}
 }
