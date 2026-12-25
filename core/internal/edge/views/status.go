@@ -25,31 +25,38 @@ func Entry(e *runstatus.Entry) {
 }
 
 func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus.Status {
-	if s == nil {
-		return nil
-	}
-	worded := *s
-	worded.Nodes = slices.Clone(s.Nodes)
-	for i := range worded.Nodes {
-		n := &worded.Nodes[i]
-		n.Summary, n.Says = nodeSummary(*n), said.Text{}
-		if detail == runstatus.DetailMinimum || detail == runstatus.DetailTree {
-			n.Problems, n.ProblemsBelow, n.UserDefined = nil, nil, false
+	return StatusesAt(detail, h)(s)
+}
+
+func StatusesAt(detail runstatus.Detail, h Hiding) func(*runstatus.Status) *runstatus.Status {
+	var last lastLayout
+	return func(s *runstatus.Status) *runstatus.Status {
+		if s == nil {
+			return nil
 		}
-		if detail == runstatus.DetailMinimum {
-			n.Below = nil
-		}
-	}
-	switch detail {
-	case runstatus.DetailGraph:
-		draw(&worded, h)
-	case runstatus.DetailLoops:
-		drawLoops(&worded, h)
-	}
-	if detail != runstatus.DetailAll {
+		worded := *s
+		worded.Nodes = slices.Clone(s.Nodes)
 		for i := range worded.Nodes {
-			worded.Nodes[i].TendedBy, worded.Nodes[i].JudgesItself = nil, false
+			n := &worded.Nodes[i]
+			n.Summary, n.Says = nodeSummary(*n), said.Text{}
+			if detail == runstatus.DetailMinimum || detail == runstatus.DetailTree {
+				n.Problems, n.ProblemsBelow, n.UserDefined = nil, nil, false
+			}
+			if detail == runstatus.DetailMinimum {
+				n.Below = nil
+			}
 		}
+		switch detail {
+		case runstatus.DetailGraph:
+			draw(&worded, h, &last)
+		case runstatus.DetailLoops:
+			drawLoops(&worded, h)
+		}
+		if detail != runstatus.DetailAll {
+			for i := range worded.Nodes {
+				worded.Nodes[i].TendedBy, worded.Nodes[i].JudgesItself = nil, false
+			}
+		}
+		return &worded
 	}
-	return &worded
 }

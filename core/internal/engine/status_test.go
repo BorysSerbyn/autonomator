@@ -411,6 +411,15 @@ func gatheringGraph() *graph {
 	return g
 }
 
+func viewed(t *testing.T, j *judging, v StatusQuery) *runstatus.Status {
+	t.Helper()
+	var s runstatus.Status
+	if err := json.Unmarshal(ok(json.Marshal(ok(j.judgedNow(v))(t)))(t), &s); err != nil {
+		t.Fatal(err)
+	}
+	return &s
+}
+
 func TestOnlyATickMovesValidUntil(t *testing.T) {
 	a := testApp(t)
 	j := newJudging(loaded(a), nil)
@@ -419,7 +428,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 		if err := j.judgeValid(time.Time{}); err != nil {
 			t.Fatal(err)
 		}
-		return ok(j.view(StatusQuery{Detail: runstatus.DetailAll}, nil))(t)
+		return viewed(t, j, StatusQuery{Detail: runstatus.DetailAll})
 	}
 	first := judged()
 	if was, again := ok(json.Marshal(first))(t), ok(json.Marshal(judged()))(t); !bytes.Equal(again, was) {
@@ -464,14 +473,14 @@ func TestOneJudgementGivesTheWholeStatusInEveryDetail(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh := ok(g.snapshot(time.Now(), StatusQuery{Detail: runstatus.DetailAll}))(t)
-	all := ok(j.view(StatusQuery{Detail: runstatus.DetailAll}, nil))(t)
+	all := viewed(t, j, StatusQuery{Detail: runstatus.DetailAll})
 	if len(all.Nodes) == 0 || len(all.Nodes) != len(fresh.Nodes) || all.ValidUntil == nil {
 		t.Fatalf("the judged status in all detail: %d nodes, valid until %v; asked afresh, %d nodes", len(all.Nodes), all.ValidUntil, len(fresh.Nodes))
 	}
-	if tree := ok(j.view(StatusQuery{}, nil))(t); len(tree.Nodes) != len(all.Nodes) {
+	if tree := viewed(t, j, StatusQuery{}); len(tree.Nodes) != len(all.Nodes) {
 		t.Fatalf("the judged status's tree, the default: %+v", tree)
 	}
-	if minimum := ok(j.view(StatusQuery{Detail: runstatus.DetailMinimum}, nil))(t); len(minimum.Nodes) != 1 ||
+	if minimum := viewed(t, j, StatusQuery{Detail: runstatus.DetailMinimum}); len(minimum.Nodes) != 1 ||
 		minimum.Nodes[0].Status != all.Nodes[0].Status || !minimum.UpdatedAt.Equal(all.UpdatedAt) {
 		t.Fatalf("the judged status's head alone: %+v", minimum)
 	}

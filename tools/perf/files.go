@@ -56,7 +56,6 @@ func (m *measurement) changeFiles(steps []step) error {
 			return err
 		}
 	}
-	m.end()
 	return nil
 }
 

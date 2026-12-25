@@ -17,14 +17,14 @@ type hub struct {
 	reach, spread float64
 }
 
-func hubsOf(nodes []runstatus.Node, below map[string][]string) ([]hub, map[string]bool) {
+func hubsOf(keys []string, below map[string][]string) ([]hub, map[string]bool) {
 	var hubs []hub
 	apart := map[string]bool{}
-	for _, n := range nodes[1:] {
-		if _, drawn := below[n.Key]; drawn && isOfKind(n.Key, remotePrefix) {
-			hubs = append(hubs, newHub(n.Key, below[n.Key]))
-			apart[n.Key] = true
-			for _, k := range below[n.Key] {
+	for _, key := range keys[1:] {
+		if isOfKind(key, remotePrefix) {
+			hubs = append(hubs, newHub(key, below[key]))
+			apart[key] = true
+			for _, k := range below[key] {
 				apart[k] = true
 			}
 		}

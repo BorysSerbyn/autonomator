@@ -3,12 +3,9 @@ package looplayout
 import (
 	"math"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/tenths"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
-
-func tenth(v float64) float64 { return math.Round(v*10) / 10 }
-
-func point(x, y float64) runstatus.Point { return runstatus.Point{X: tenth(x), Y: tenth(y)} }
 
 func between(a, b runstatus.Point, share float64) runstatus.Point {
 	return runstatus.Point{X: a.X + share*(b.X-a.X), Y: a.Y + share*(b.Y-a.Y)}
@@ -17,11 +14,11 @@ func between(a, b runstatus.Point, share float64) runstatus.Point {
 func distance(a, b runstatus.Point) float64 { return math.Hypot(b.X-a.X, b.Y-a.Y) }
 
 func straightTo(p runstatus.Point) runstatus.LinePoint {
-	return runstatus.LinePoint{Point: point(p.X, p.Y)}
+	return runstatus.LinePoint{Point: tenths.Point(p.X, p.Y)}
 }
 
 func curvedTo(p, leaving, arriving runstatus.Point) runstatus.LinePoint {
-	return runstatus.LinePoint{Point: point(p.X, p.Y), Bend: []runstatus.Point{point(leaving.X, leaving.Y), point(arriving.X, arriving.Y)}}
+	return runstatus.LinePoint{Point: tenths.Point(p.X, p.Y), Bend: []runstatus.Point{tenths.Point(leaving.X, leaving.Y), tenths.Point(arriving.X, arriving.Y)}}
 }
 
 func upright(x, from, to float64) []runstatus.LinePoint {
