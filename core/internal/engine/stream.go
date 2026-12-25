@@ -436,5 +436,5 @@ func (a *App) openProgram(parsed *streamDefinition) func() (streams.Lines, error
 }
 
 func (s *Stream) needsRunning(app string) bool {
-	return slices.ContainsFunc(s.edges(), func(e edge) bool { return !e.off && e.to.Key() == appKey+app })
+	return slices.ContainsFunc(s.needs(), func(e edge) bool { return !e.off && e.to.Key() == appKey+app })
 }

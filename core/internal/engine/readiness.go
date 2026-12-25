@@ -219,7 +219,7 @@ func (n *automation) wrongIn(def *automationDefinition) *problem.Problem {
 }
 
 func (n *automation) checks(def *automationDefinition) []problem.Problem {
-	out := fileProblems(n.g.app, def.Definition, def.Config)
+	out := n.fileProblems(def.Definition, def.Config)
 	if kept := n.ping.Load(); kept != nil && kept.unkept != nil && onPings(def.On) {
 		out = append(out, *kept.unkept)
 	}
@@ -475,7 +475,7 @@ func (n *automation) Combined(offered []any) []problem.Problem {
 		return nil
 	}
 	_, out := n.allowlist(offeredIn(offered))
-	return append(n.triggerProblems(def.Definition, offered), out...)
+	return append(triggerProblems(def.Definition, offered), out...)
 }
 
 func (n *automation) filed(err error) effect {

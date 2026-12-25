@@ -171,7 +171,8 @@ func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	return r
 }
 
-func promptProblems(a *App, d automations.Definition, c LLMConfig) []problem.Problem {
+func (n *automation) promptProblems(d automations.Definition, c LLMConfig) []problem.Problem {
+	a := n.g.app
 	if p := a.NoModel(); p != nil {
 		return []problem.Problem{*p}
 	}
