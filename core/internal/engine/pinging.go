@@ -13,7 +13,7 @@ import (
 func (g *graph) pingListeners() []*automation {
 	var out []*automation
 	for _, n := range installed[*automation](g) {
-		if n.pingID() != "" && n.assess().listens() {
+		if n.pingID() != "" && n.assess().standing() == active {
 			out = append(out, n)
 		}
 	}
