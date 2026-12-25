@@ -16,7 +16,7 @@ func Isolate() (dir string, err error) {
 	}
 	for name, sub := range map[string]string{
 		"HOME": "", "USERPROFILE": "", "APPDATA": "AppData/Roaming", "LOCALAPPDATA": "AppData/Local",
-		"XDG_CONFIG_HOME": ".config", "XDG_DATA_HOME": ".local/share", "XDG_STATE_HOME": ".local/state",
+		"XDG_CONFIG_HOME": ".config", "XDG_DATA_HOME": ".local/share", "XDG_STATE_HOME": ".local/state", "XDG_RUNTIME_DIR": ".run",
 		"CLAUDE_CONFIG_DIR": ".claude", "CODEX_HOME": ".codex",
 	} {
 		path := filepath.Join(dir, filepath.FromSlash(sub))
@@ -24,6 +24,11 @@ func Isolate() (dir string, err error) {
 			return dir, err
 		}
 		if err := os.Setenv(name, path); err != nil {
+			return dir, err
+		}
+	}
+	for _, name := range []string{"DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "WAYLAND_DISPLAY"} {
+		if err := os.Unsetenv(name); err != nil {
 			return dir, err
 		}
 	}

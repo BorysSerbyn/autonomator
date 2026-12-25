@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -81,15 +79,20 @@ func (g *graph) snapshots(now time.Time, qs ...StatusQuery) (out []*runstatus.Sn
 	return out, err
 }
 
-func changes(each func(*runstatus.Status) error) func(*runstatus.Status) error {
-	var last []byte
-	return func(s *runstatus.Status) error {
-		b, err := json.Marshal(s)
-		if err != nil || bytes.Equal(b, last) {
-			return err
+func changes(each func(*runstatus.Status)) func(*runstatus.Status) {
+	var last *runstatus.Status
+	until := func(s *runstatus.Status) time.Time {
+		if s.ValidUntil == nil {
+			return time.Time{}
 		}
-		last = b
-		return each(s)
+		return *s.ValidUntil
+	}
+	return func(s *runstatus.Status) {
+		if last != nil && s.UpdatedAt.Equal(last.UpdatedAt) && until(s).Equal(until(last)) {
+			return
+		}
+		last = s
+		each(s)
 	}
 }
 

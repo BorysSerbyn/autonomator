@@ -4,6 +4,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/tenths"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -104,12 +105,12 @@ func (t *Element) words(x, firstY float64) (name, wake *runstatus.Words) {
 	if len(by) > 0 {
 		y := firstY + float64(len(does))*lineHeight
 		wakes := said(by, x+wakeIconRoom/2, y)
-		wakes.Icon = &runstatus.Icon{Name: t.Icon, X: tenth(x - textWidth(by[0], textSize)/2 - 2), Y: tenth(y), Size: wakeIconSize}
+		wakes.Icon = &runstatus.Icon{Name: t.Icon, X: tenths.Of(x - textWidth(by[0], textSize)/2 - 2), Y: tenths.Of(y), Size: wakeIconSize}
 		wake = &wakes
 	}
 	return &says, wake
 }
 
 func said(lines []string, x, y float64) runstatus.Words {
-	return runstatus.Words{Lines: lines, X: tenth(x), Y: tenth(y)}
+	return runstatus.Words{Lines: lines, X: tenths.Of(x), Y: tenths.Of(y)}
 }

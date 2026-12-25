@@ -173,9 +173,9 @@ func (d *daemon) addStream(s executable) error {
 }
 
 func (d *daemon) addPrompt(i int) error {
-	name, plugin := routine(i), plugins[i%len(plugins)]
+	name, needs := routine(i), slices.Compact([]string{plugins[i%len(plugins)], plugins[i/len(plugins)%len(plugins)]})
 	prompt := fmt.Sprintf("---\nautonomator.schedule: \"%d %d * * *\"\nautonomator.servers: [%s]\nautonomator.outcome: {done: It is done., nothingToDo: []}\n---\nLook at my %s and tell me what changed.\n",
-		i%60, farFromNow, plugin, plugin)
+		i%60, farFromNow, strings.Join(needs, ", "), strings.Join(needs, " and "))
 	return d.addFrom("automations", "create", name, d.path("src", name+".prompt"), prompt, "--resume")
 }
 
