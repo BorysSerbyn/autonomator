@@ -11,7 +11,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -123,13 +122,11 @@ func streamRuns(a *App, listening map[string][]*automation) []streams.Run {
 	var want []streams.Run
 	for _, o := range installed[*Stream](a.graph) {
 		def := o.definition.Load()
-		if def == nil || len(listening[o.name]) == 0 || o.appHeldClosed() != "" || problem.Blocking(statustree.VerdictOf(o).Problems) != nil || len(statustree.Unmet(o.Below())) > 0 || a.graph.unready(o) != nil {
+		if def == nil || !o.reviewOf(def).Trusted || len(listening[o.name]) == 0 || o.appHeldClosed() != "" || a.graph.unready(o) != nil || len(statustree.Unmet([]statustree.Node{o})) > 0 {
 			continue
 		}
-		if o.reviewOf(def).Trusted {
-			b, _ := json.Marshal(def.Approval)
-			want = append(want, streams.Run{Stream: def.Stream(a.openProgram(def)), Key: string(b) + def.Mode})
-		}
+		b, _ := json.Marshal(def.Approval)
+		want = append(want, streams.Run{Stream: def.Stream(a.openProgram(def)), Key: string(b) + def.Mode})
 	}
 	return want
 }

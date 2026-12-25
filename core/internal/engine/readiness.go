@@ -56,20 +56,25 @@ func (rd readiness) runs() bool {
 	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.unready == nil
 }
 
-func (rd readiness) listens() bool {
-	on, ok := rd.given()
-	return on && ok
-}
+type standing int
 
-func (rd readiness) given() (on, ok bool) {
-	if rd.node.gone() {
-		return false, false
+const (
+	leftOut standing = iota
+	stalled
+	inactive
+	active
+)
+
+func (rd readiness) standing() standing {
+	switch n := rd.node; {
+	case n.gone() || rd.broken():
+		return leftOut
+	case n.enabled() && rd.runs():
+		return active
+	case n.enabled() && rd.Config.Schedule != "" && (len(rd.blocked) > 0 || rd.unready != nil):
+		return stalled
 	}
-	return rd.node.enabled() && rd.runs(), !rd.broken() && !rd.stalled()
-}
-
-func (rd readiness) stalled() bool {
-	return rd.Config.Schedule != "" && rd.node.enabled() && (len(rd.blocked) > 0 || rd.unready != nil)
+	return inactive
 }
 
 func (g *graph) assess(name string) (readiness, error) {
@@ -97,8 +102,8 @@ func (n *automation) assessIn(t *statustree.Tree) readiness {
 	if def != nil {
 		rd.Config = def.Config
 	}
-	own := append(n.problemsOf(def), t.Combined(n)...)
-	below := n.belowOf(def)
+	own := append(n.ownProblems(), t.Combined(n)...)
+	below := n.Below()
 	rd.found = append(slices.Clone(own), t.Reaching(below...)...)
 	for i := range rd.found {
 		if rd.found[i].On == nil {
@@ -230,23 +235,18 @@ func (n *automation) Implies() []statustree.Node {
 	return holdsItself(n, len(n.going()) > 0, n.needs())
 }
 
-func (n *automation) needs() Dependencies { return n.needsOf(n.shown()) }
-
-func (n *automation) needsOf(def *automationDefinition) Dependencies {
+func (n *automation) needs() Dependencies {
+	def := n.shown()
 	if def == nil {
 		return nil
 	}
 	return dependenciesOf(n.g.app, def.Definition)
 }
 
-func (n *automation) edges() []edge { return n.edgesOf(n.shown()) }
+func (n *automation) edges() []edge { return n.g.lookup(n.needs()) }
 
-func (n *automation) edgesOf(def *automationDefinition) []edge { return n.g.lookup(n.needsOf(def)) }
-
-func (n *automation) Below() []statustree.Node { return n.belowOf(n.shown()) }
-
-func (n *automation) belowOf(def *automationDefinition) []statustree.Node {
-	out := below(n.edgesOf(def))
+func (n *automation) Below() []statustree.Node {
+	out, def := below(n.edges()), n.shown()
 	if def == nil || def.On == nil || !n.g.app.hearsBuiltIn(def.On.Stream) {
 		return out
 	}
@@ -350,12 +350,11 @@ func (n *automation) lateStart(now time.Time) (time.Time, bool) {
 	return n.g.clock().overdue(n.name, def.Config.Schedule, now)
 }
 
-func (n *automation) ownProblems() []problem.Problem { return n.problemsOf(n.shown()) }
-
-func (n *automation) problemsOf(def *automationDefinition) []problem.Problem {
+func (n *automation) ownProblems() []problem.Problem {
 	if n.gone() {
 		return nil
 	}
+	def := n.shown()
 	if p := n.wrongIn(def); p != nil {
 		p.On = n
 		return []problem.Problem{*p}
@@ -559,7 +558,7 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	if d := rd.def; d != nil && d.On != nil {
 		e.Stream = d.On.Stream
 	}
-	if _, given := rd.given(); given && n.enabled() {
+	if n.enabled() && rd.standing() >= inactive {
 		e.NextRunAt = rd.Config.Next(n.name, now)
 	}
 	if e.LastRun != nil {

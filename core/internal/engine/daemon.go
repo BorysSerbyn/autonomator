@@ -259,19 +259,19 @@ func (g *graph) plan(now time.Time) *pass {
 }
 
 func (p *pass) add(rd readiness) {
-	on, ok := rd.given()
-	h := rd.node.hook
-	if !ok {
-		if !rd.node.gone() && !rd.broken() && rd.stalled() {
-			p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: rd.Config.Trigger, On: true, Blocked: true})
-		}
+	h, standing := rd.node.hook, rd.standing()
+	switch standing {
+	case leftOut:
+		return
+	case stalled:
+		p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: rd.Config.Trigger, On: true, Blocked: true})
 		return
 	}
 	p.given[h.Name] = true
-	c := clock.Hook{Name: h.Name, Trigger: rd.Config.Trigger, On: on, Keep: rd.Config.gapWindow(), Parallel: !rd.Config.Queued}
+	c := clock.Hook{Name: h.Name, Trigger: rd.Config.Trigger, On: standing == active, Keep: rd.Config.gapWindow(), Parallel: !rd.Config.Queued}
 	if t := h.Trigger(); t.Stream != "" && t.Stream != theClock {
 		c.Hears = t.Stream
-		if rd.listens() {
+		if standing == active {
 			p.listening[t.Stream] = append(p.listening[t.Stream], rd.node)
 		}
 	}
