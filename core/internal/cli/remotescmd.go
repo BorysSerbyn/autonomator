@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
@@ -107,7 +108,8 @@ func newRemotesCmd() *cobra.Command {
 			if wantsJSON(cmd) {
 				err = writeJSON(cmd.OutOrStdout(), out)
 			} else {
-				printRemotes(cmd.OutOrStdout(), out.Remotes)
+				followed, _ := a.Remotes()
+				printChecked(cmd.OutOrStdout(), out.Remotes, remoteViews(followed))
 			}
 			if err != nil {
 				return err
@@ -131,6 +133,23 @@ func remoteViews(rows []runstatus.Remote) []runstatus.Remote {
 		views.Remote(&rows[i])
 	}
 	return rows
+}
+
+func printChecked(w io.Writer, checked, followed []runstatus.Remote) {
+	if len(checked) == 0 {
+		printRemotes(w, checked)
+	}
+	for _, r := range checked {
+		printRemotes(w, []runstatus.Remote{r})
+		i := slices.IndexFunc(followed, func(f runstatus.Remote) bool { return f.Name == r.Name })
+		if i < 0 {
+			continue
+		}
+		fmt.Fprintf(w, "  the daemon's connection: %s\n", followed[i].StateText)
+		if p := followed[i].Problem; p != "" && p != r.Problem {
+			fmt.Fprintf(w, "    %s\n", p)
+		}
+	}
 }
 
 func printRemotes(w io.Writer, rows []runstatus.Remote) {
