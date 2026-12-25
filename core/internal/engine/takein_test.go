@@ -31,7 +31,6 @@ func swapExecutable(t *testing.T, a *App, name, body string) {
 }
 
 func TestARunKeepsTheVersionItStartedWithAndOneWaitingRunsTheEdit(t *testing.T) {
-	FastPolls(t)
 	for name, trusted := range map[string]bool{"trusted": true, "not trusted": false} {
 		t.Run(name, func(t *testing.T) {
 			a := testApp(t)

@@ -19,18 +19,18 @@ import (
 )
 
 type pipeline struct {
-	a         *App
-	ctx       context.Context
-	disp      *dispatch.Dispatcher
-	runner    *streams.Runner
-	wake      *waker
-	mu        sync.Mutex
-	inCatchUp map[string]bool
-	woken     map[*Hook]bool
+	a      *App
+	ctx    context.Context
+	disp   *dispatch.Dispatcher
+	runner *streams.Runner
+	ticked func(at time.Time)
+	syncs  coalesced
+	mu     sync.Mutex
+	woken  map[*Hook]bool
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, ctx: ctx, wake: newWaker(), inCatchUp: map[string]bool{}}
+	p := &pipeline{a: a, ctx: ctx, ticked: func(time.Time) {}}
 	p.runner = &streams.Runner{Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
 		Log: logf, Heard: p.heard, State: a.graph.streamRead, StreamLog: a.graph.streamLog, Change: func(stream string, r streams.Read) []occurrence.Observed {
 			c := &streamReading{Name: stream, Read: r}
@@ -39,7 +39,7 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 			}
 			return c.fresh
 		}}
-	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued, Freed: p.freed}
+	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued, Freed: p.startsWhatsLeft}
 	return p
 }
 
@@ -58,8 +58,13 @@ func (p *pipeline) sync(ctx context.Context) {
 			p.drop(name, name+" is no longer installed")
 		}
 	}
-	own, stopped := g.ownStreams()
-	p.runner.Sync(ctx, append(streamRuns(p.a, g.streamsHeard()), own...))
+	var stopped []Mutation
+	_ = p.syncs.sinceAsked(func() error {
+		var own []streams.Run
+		own, stopped = g.ownStreams()
+		p.runner.Sync(ctx, append(streamRuns(p.a, g.streamsHeard()), own...))
+		return nil
+	})
 	if err := g.loop.apply(stopped...); err != nil {
 		logf("streams: %v", err)
 	}
@@ -107,12 +112,15 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 			dues = append(dues, n.heard(stream, ev, now, p.disp.Busy(n.name))...)
 		}
 		p.disp.SubmitAll(ctx, dues)
+		if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
+			p.ticked(t.At)
+		}
 	}
 }
 
-func (p *pipeline) freed(name string) {
-	if n := p.a.graph.automation(name); n != nil && p.ctx.Err() == nil {
-		p.disp.SubmitAll(p.ctx, n.leftDue(time.Now()))
+func (p *pipeline) startsWhatsLeft(name string) {
+	if n := p.a.graph.automation(name); n != nil && p.ctx.Err() == nil && !p.disp.Busy(name) {
+		p.disp.SubmitAll(p.ctx, n.leftToDo(time.Now()))
 	}
 }
 
@@ -153,7 +161,6 @@ func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ct
 }
 
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
-	defer p.settled(d)
 	name, g := d.Hook(), p.a.graph
 	h := p.hook(name)
 	switch {
@@ -175,14 +182,7 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 	return g.letThrough(ctx, p.takeTurn, n, d)
 }
 
-func (p *pipeline) settled(d dispatch.Due) {
-	if d.Run == nil && d.Occurrence.CatchesUp() {
-		p.caughtUpOne(d.Hook())
-	}
-}
-
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
-	defer p.settled(d)
 	if ask := askedBy(d); ask != nil {
 		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, d.Hook()))
 		return
@@ -210,7 +210,6 @@ func (p *pipeline) queued(d dispatch.Due) {
 func (p *pipeline) drop(name, why string) int {
 	dropped := p.disp.Drop(name)
 	for _, d := range dropped {
-		p.settled(d)
 		_ = notRun(p.a.graph.app, d, errors.New(why))
 	}
 	return len(dropped)

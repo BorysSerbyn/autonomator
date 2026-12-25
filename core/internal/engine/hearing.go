@@ -29,6 +29,22 @@ func (n *automation) heard(stream string, ev occurrence.Observed, now time.Time,
 }
 
 func (n *automation) comesDue(t occurrence.Tick, busy bool) []dispatch.Due {
+	dues := n.timesDue(t, busy)
+	if busy {
+		return dues
+	}
+	return append(dues, n.nextToCatchUp()...)
+}
+
+func (n *automation) leftToDo(now time.Time) []dispatch.Due {
+	var dues []dispatch.Due
+	if !n.place().Behind.IsZero() {
+		dues = n.timesDue(occurrence.Tick{Since: now, At: now}, false)
+	}
+	return append(dues, n.nextToCatchUp()...)
+}
+
+func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
 	l := occurrence.Listener{Name: n.name, Busy: busy, Standing: sync.OnceValue(n.standsWithTheClock), Resumes: sync.OnceValue(n.resumes)}
 	def := n.runnable()
 	if def != nil {
@@ -55,13 +71,6 @@ func (n *automation) comesDue(t occurrence.Tick, busy bool) []dispatch.Due {
 		}
 	}
 	return dues
-}
-
-func (n *automation) leftDue(now time.Time) []dispatch.Due {
-	if n.place().Behind.IsZero() {
-		return nil
-	}
-	return n.comesDue(occurrence.Tick{Since: now, At: now}, false)
 }
 
 func (n *automation) standsWithTheClock() occurrence.Standing {

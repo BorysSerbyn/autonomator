@@ -208,7 +208,11 @@ type catchUpAct struct {
 }
 
 func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.app.requestCatchUp(x.Name, x.Backfill)
+	if err := d.live.app.requestCatchUp(x.Name, x.Backfill); err != nil {
+		return nil, err
+	}
+	d.pl.startsWhatsLeft(x.Name)
+	return nil, nil
 }
 
 func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {

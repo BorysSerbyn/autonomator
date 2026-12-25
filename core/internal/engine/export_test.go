@@ -17,12 +17,6 @@ func FakeSleep(t interface{ Cleanup(func()) }) {
 	t.Cleanup(func() { slept = orig })
 }
 
-func FastPolls(t interface{ Cleanup(func()) }) {
-	was := turnPoll
-	turnPoll = time.Millisecond
-	t.Cleanup(func() { turnPoll = was })
-}
-
 func ServeMCPAgainSoon(t interface{ Cleanup(func()) }) {
 	was := serveMCPAgain
 	serveMCPAgain = 20 * time.Millisecond

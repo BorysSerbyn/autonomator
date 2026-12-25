@@ -5,14 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 )
-
-var turnPoll = 500 * time.Millisecond
 
 func (p *pipeline) takeTurn(ctx context.Context, c *appsClaimed, waiting func(reason string)) (release func(), err error) {
 	told := ""
 	for {
+		changed := p.a.graph.loop.changes()
 		release, err := p.claim(ctx, c)
 		var busy appBusy
 		if !errors.As(err, &busy) {
@@ -25,7 +23,7 @@ func (p *pipeline) takeTurn(ctx context.Context, c *appsClaimed, waiting func(re
 		select {
 		case <-ctx.Done():
 			return nil, context.Cause(ctx)
-		case <-time.After(turnPoll):
+		case <-changed:
 		}
 	}
 }

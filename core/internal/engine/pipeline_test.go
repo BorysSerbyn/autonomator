@@ -226,7 +226,6 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 }
 
 func TestWaitingForItsTurnAtShutdownIsMissed(t *testing.T) {
-	FastPolls(t)
 	a := testApp(t)
 	photosApp(t, a)
 	trustedProgram(t, a, "standup", "needs: [photos]\n", "true\n")

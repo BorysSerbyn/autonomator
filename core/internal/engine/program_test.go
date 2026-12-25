@@ -40,7 +40,6 @@ func latest(t *testing.T, a *engine.App, name string) *history.Entry {
 }
 
 func TestProgramStopKillsTheGroup(t *testing.T) {
-	engine.FastPolls(t)
 	a := enginetest.Fixture(t, nil, nil)
 	enginetest.Daemon(t, a.Layout.Config())
 	pidFile := filepath.Join(t.TempDir(), "child.pid")

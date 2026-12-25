@@ -25,7 +25,11 @@ const standup = "---\nautonomator.schedule: \"0 9 * * *\"\nautonomator.outcome: 
 func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "bridge", "true\n", "true\n", true)
-	trustedProgram(t, a, "backup", "needs: [bridge]\nschedule: \"0 9 * * *\"\n", "true\n")
+	trustedProgram(t, a, "backup", "needs: [bridge]\nschedule: \"0 9 * * *\"\neach-run: stands-alone\n", "true\n")
+	missedAt(t, a, "backup", time.Now().Add(-time.Hour))
+	if err := a.change(&catchUpRequested{Name: "backup", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
 	a.graph.savedAtStop()
 
 	g, ctx := a.loadSaved(), t.Context()
@@ -50,7 +54,13 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	if n.assess().runs() {
 		t.Error("it's given to the clock before the app it needs is read")
 	}
+	if due := n.nextToCatchUp(); len(due) != 0 || n.gaps.CatchingUp() == nil {
+		t.Errorf("its catch-up doesn't wait for the app it needs to be read: %+v", due)
+	}
 	must(g.settle(ctx))
+	if due := n.nextToCatchUp(); len(due) != 1 {
+		t.Errorf("once the app is read, its catch-up goes on with %+v", due)
+	}
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().runs() {
 		t.Fatalf("once it's read, it runs: %v, and its review: %v", n.assess().runs(), err)
 	}

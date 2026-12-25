@@ -70,10 +70,21 @@ func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) e
 			break
 		}
 	}
-	if len(keys) == 0 && !judge || l.afterChange == nil {
+	if len(keys) == 0 && !judge {
+		return nil, err
+	}
+	close(l.changed)
+	l.changed = make(chan struct{})
+	if l.afterChange == nil {
 		return nil, err
 	}
 	return func() func(context.Context) error { return l.afterChange(keys, judge) }, err
+}
+
+func (l *loop) changes() <-chan struct{} {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.changed
 }
 
 func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), acting func(ctx context.Context, x any, log io.Writer) (any, error), running func(ctx context.Context, dues []dispatch.Due) error) {

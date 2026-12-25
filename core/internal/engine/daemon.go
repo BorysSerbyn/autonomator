@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -48,7 +49,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		return nil
 	}
 	live := a.loadSaved()
-	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
+	d := &daemon{live: live, judging: newJudging(live, asked.ready), outdated: make(chan error, 1)}
 	live.gathering.Store(true)
 	live.judged = d.judging
 	server := newMCPServer(ctx, serve)
@@ -58,12 +59,12 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		logf("loading what's installed: %v", err)
 	}
 	d.pl = newPipeline(ctx, a)
+	d.pl.ticked = d.ticked
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
-			if err := d.judging.judge(); err != nil {
+			if err := d.shown(ctx); err != nil {
 				logf("run status: %v", err)
 			}
-			d.pl.wake.poke()
 		}
 		return d.pl.heardChanges(ctx, changed)
 	}, d.act, d.pl.runAndWait)
@@ -82,28 +83,21 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	heartbeat := time.NewTicker(occurrence.TickEvery)
-	defer heartbeat.Stop()
-	poked, beat := true, true
-	for {
-		if err := a.Layout.migratedByNewer(); err != nil {
-			logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
-			shutdown(d.pl)
-			return err
-		}
-		d.pass(ctx, poked, beat)
-		poked, beat = false, false
-		asked.started()
-		select {
-		case <-ctx.Done():
-			shutdown(d.pl)
-			live.savedAtStop()
-			return nil
-		case <-heartbeat.C:
-			beat = true
-		case <-d.pl.wake.c:
-			poked = true
-		}
+	d.begun.Store(true)
+	d.sync(ctx)
+	if err := d.judging.ticked(time.Now()); err != nil {
+		logf("run status: %v", err)
+	}
+	asked.started()
+	select {
+	case <-ctx.Done():
+		shutdown(d.pl)
+		live.savedAtStop()
+		return nil
+	case err := <-d.outdated:
+		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
+		shutdown(d.pl)
+		return err
 	}
 }
 
@@ -124,10 +118,12 @@ func (a *App) holding(g *graph, parts func(g *graph) []statustree.Node) *graph {
 }
 
 type daemon struct {
-	live    *graph
-	judging *judging
-	pl      *pipeline
-	refused error
+	live     *graph
+	judging  *judging
+	pl       *pipeline
+	begun    atomic.Bool
+	outdated chan error
+	refused  error
 }
 
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
@@ -137,24 +133,52 @@ func refusing(a *App, why error, ready <-chan struct{}) *daemon {
 }
 
 func (d *daemon) keepRefusing(ctx context.Context) {
-	for {
-		if err := d.judging.ticked(time.Now()); err != nil {
+	_ = sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+		if err := d.judging.ticked(at); err != nil {
 			logf("run status: %v", err)
 		}
-		if !sysenv.Wait(ctx, occurrence.TickEvery) {
-			return
+		return nil
+	})
+}
+
+func (d *daemon) shown(ctx context.Context) error {
+	defer d.sync(ctx)
+	return d.judging.judge()
+}
+
+func (d *daemon) sync(ctx context.Context) {
+	if d.begun.Load() && d.current() {
+		d.pl.sync(ctx)
+	}
+}
+
+func (d *daemon) ticked(at time.Time) {
+	if !d.current() {
+		return
+	}
+	if err := d.judging.ticked(at); err != nil {
+		logf("run status: %v", err)
+	}
+}
+
+func (d *daemon) current() bool {
+	err := d.live.app.Layout.migratedByNewer()
+	if err != nil {
+		select {
+		case d.outdated <- err:
+		default:
 		}
 	}
+	return err == nil
 }
 
 func (d *daemon) changed(ctx context.Context) error {
 	d.readLocally(ctx)
-	d.pl.wake.poke()
-	return d.judging.judge()
+	return d.shown(ctx)
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
-	defer d.pl.wake.poke()
+	defer d.sync(ctx)
 	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
 }
 
@@ -210,18 +234,6 @@ func (a *App) recordInterrupted() {
 			}
 			filed.Run = run
 			fileRun(a, *filed)
-		}
-	}
-}
-
-func (d *daemon) pass(ctx context.Context, poked, beat bool) {
-	if poked {
-		d.pl.sync(ctx)
-	}
-	d.pl.catchUp(ctx)
-	if beat {
-		if err := d.judging.ticked(time.Now()); err != nil {
-			logf("run status: %v", err)
 		}
 	}
 }
