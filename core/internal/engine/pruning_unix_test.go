@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -30,7 +29,7 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 	if len(ran()) != 1 {
 		t.Fatalf("before: %+v", ran())
 	}
-	change := ok(n.prune(t.Context(), a, dispatch.Due{}))(t)
+	change := ok(n.prune(t.Context(), a, nil))(t)
 	if err := a.change(&changeOf[*automation]{n, change, deed{}}); err != nil || len(ran()) != 0 {
 		t.Fatalf("kept past its days: %v %+v", err, ran())
 	}

@@ -136,7 +136,7 @@ func (p *Permission) toTakeIn() (string, bool) {
 	return is.at.String(), true
 }
 
-func takeAnswer(_ context.Context, a *App, _ dispatch.Due) (ownChange[*Permission], error) {
+func takeAnswer(_ context.Context, a *App, _ tryAgain) (ownChange[*Permission], error) {
 	is := a.graph.permissionSystem().found.Load()
 	return func(p *Permission) (bool, error) {
 		p.state.Store(&permissionState{is.statuses[p.id], is.at})

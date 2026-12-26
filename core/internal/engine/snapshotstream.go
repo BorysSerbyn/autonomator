@@ -5,19 +5,18 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type compares[A any] interface{ same(as A) bool }
 
 type snapshotsOf[A compares[A]] string
 
-func (s snapshotsOf[A]) changes() fromSnapshot { return fromSnapshot{Stream: string(s)} }
+func (s snapshotsOf[A]) changes() fromSnapshot { return fromSnapshot{stream: string(s)} }
 
 type snapshotStream[A compares[A]] struct {
 	name   snapshotsOf[A]
 	latest atomic.Pointer[A]
-	says   func(stream string, ev occurrence.Observed)
+	says   func(is snapshotTaken)
 }
 
 type newSnapshot[A any] struct{ was, is A }
@@ -38,7 +37,7 @@ func (s *snapshotStream[A]) puts(is A) {
 	}
 	s.latest.Store(&is)
 	if now := time.Now(); s.says != nil {
-		s.says(string(s.name), occurrence.Observed{ID: now.Format(time.RFC3339Nano), At: now, Stream: string(s.name), Data: map[string]any{theSnapshot: newSnapshot[A]{was, is}}})
+		s.says(snapshotTaken{ID: now.Format(time.RFC3339Nano), At: now, Stream: string(s.name), Data: map[string]any{theSnapshot: newSnapshot[A]{was, is}}})
 	}
 }
 

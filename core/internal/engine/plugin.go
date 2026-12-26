@@ -161,7 +161,7 @@ func (p *Plugin) dueChecks() []Hook {
 	return nil
 }
 
-func (p *Plugin) heedsSignIn(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {
+func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin], error) {
 	signedIn := p.signedIn()
 	return func(p *Plugin) (bool, error) {
 		r := p.reach.Load()

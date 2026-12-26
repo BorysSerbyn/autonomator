@@ -115,6 +115,10 @@ func sensedNow[T thing](a *App, of T, read changing[T]) error {
 	return errors.Join(err, a.graph.loop.apply(&changeOf[T]{of, change, deed{}}))
 }
 
+func decidedNow[T thing](a *App, of T, decide deciding[T]) error {
+	return sensedNow(a, of, decide.once())
+}
+
 func pipelineOf(t testing.TB, a *App) *pipeline {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := newPipeline(ctx, a)

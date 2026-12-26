@@ -29,7 +29,7 @@ type Hook interface {
 	Name() string
 	Act(ctx context.Context, d dispatch.Due) error
 	inForce() bool
-	comesDue(from triggerKind, stream string, evs []occurrence.Observed, busy func(hook string) bool) []dispatch.Due
+	comesDue(p push, busy func(hook string) bool) []dispatch.Due
 }
 
 type flow[In input, Out output] struct {
@@ -46,17 +46,17 @@ type flow[In input, Out output] struct {
 }
 
 func (f *flow[In, Out]) inForce() bool {
-	return slices.ContainsFunc(f.triggers(), func(t In) bool { return Trigger(t).inForce() })
+	return slices.ContainsFunc(f.triggers(), func(t In) bool { return t.inForce() })
 }
 
-func (f *flow[In, Out]) comesDue(from triggerKind, stream string, evs []occurrence.Observed, busy func(hook string) bool) []dispatch.Due {
-	if kind := *new(In); kind.from() != from {
+func (f *flow[In, Out]) comesDue(p push, busy func(hook string) bool) []dispatch.Due {
+	if kind := *new(In); !kind.takes(p) {
 		return nil
 	}
 	on := f.triggers()
 	var reaching []occurrence.Observed
-	for _, ev := range evs {
-		if slices.ContainsFunc(on, func(t In) bool { return Trigger(t).hears(f.hook, stream, ev) && Trigger(t).fires() }) {
+	for _, ev := range p.events() {
+		if slices.ContainsFunc(on, func(t In) bool { return t.hears(f.hook, ev) && t.fires() }) {
 			reaching = append(reaching, ev)
 		}
 	}

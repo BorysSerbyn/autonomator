@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -33,8 +32,6 @@ func (*probe) tend(*graph) {}
 func sees(n *probe, what string) *changeOf[*probe] {
 	return &changeOf[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, deed{}}
 }
-
-var anyChange = fromStateChange{Stream: stateChanges}
 
 func probed(g *graph) *probe { return needed(g.app, &probe{}) }
 
@@ -87,7 +84,7 @@ func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(func() bool { return changing }))
 	triggers := func(stream, event string) bool {
-		return slices.ContainsFunc(p.triggered(theOutside, stream, []occurrence.Observed{{ID: "1", Type: event, Stream: stream, At: time.Now()}}), func(d dispatch.Due) bool { return d.Hook() == h.Name() })
+		return slices.ContainsFunc(p.triggered(happened{{ID: "1", Type: event, Stream: stream, At: time.Now()}}), func(d dispatch.Due) bool { return d.Hook() == h.Name() })
 	}
 	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
 		t.Fatal("it isn't triggered by just the triggers in force")

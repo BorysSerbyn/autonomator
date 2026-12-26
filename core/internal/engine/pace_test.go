@@ -53,7 +53,7 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 						return task{}
 					}
 					return task{request: now.Load().request, do: func(context.Context) error { runs.Add(1); return now.Load().fails }}
-				}, anyChange)
+				}, changeTo(a.graph.mcpEndpoint()))
 				ctx, cancel := context.WithCancel(context.Background())
 				d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error { return h.Act(ctx, due) }}
 				for i, s := range c.steps {

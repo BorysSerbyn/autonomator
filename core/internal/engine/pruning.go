@@ -6,13 +6,12 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
-func pruneNotices(_ context.Context, a *App, _ dispatch.Due) (ownChange[*notifyTool], error) {
+func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
 	aged, err := a.graph.agedNotices(a.notificationRetention(), time.Now())
 	if len(aged) == 0 {
 		return nil, err
@@ -20,7 +19,7 @@ func pruneNotices(_ context.Context, a *App, _ dispatch.Due) (ownChange[*notifyT
 	return func(n *notifyTool) (bool, error) { return true, n.notices().Drop(aged...) }, err
 }
 
-func (n *automation) prune(_ context.Context, a *App, _ dispatch.Due) (ownChange[*automation], error) {
+func (n *automation) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*automation], error) {
 	now := time.Now()
 	var from time.Time
 	if def := n.runnable(); def != nil && def.Config.gapWindow() != 0 {
@@ -45,7 +44,7 @@ func (n *automation) dropRuns(ids []string) error {
 	return n.automator.runs.Drop(ids...)
 }
 
-func pruneGoneHistory(_ context.Context, a *App, _ dispatch.Due) (ownChange[*dataFolder], error) {
+func pruneGoneHistory(_ context.Context, a *App, _ tryAgain) (ownChange[*dataFolder], error) {
 	gone := map[string][]string{}
 	hooks, err := history.Hooks(a.Layout.History())
 	for _, hook := range hooks {
@@ -78,8 +77,8 @@ func (a *App) agedRuns(hook string, now, catchUpFrom time.Time) ([]string, error
 	return ids, errors.Join(opened, read)
 }
 
-func pruneLog[T thing](of T, log func(T) *stateAndLog) changing[T] {
-	return func(context.Context, *App, dispatch.Due) (ownChange[T], error) {
+func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
+	return func(context.Context, *App, tryAgain) (ownChange[T], error) {
 		if log(of).log() == (streams.Log{}) {
 			return nil, nil
 		}
@@ -91,7 +90,7 @@ func pruneLog[T thing](of T, log func(T) *stateAndLog) changing[T] {
 	}
 }
 
-func pruneSpend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendNode], error) {
+func pruneSpend(_ context.Context, a *App, _ tryAgain) (ownChange[*backendNode], error) {
 	spent, err := a.graph.backend().spends().Listed()
 	var old []string
 	for _, s := range spent {

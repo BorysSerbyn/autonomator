@@ -115,7 +115,7 @@ func (p *pipeline) firstTriggers() []dispatch.Due {
 		for _, event := range h.standing() {
 			by := triggeredBy{h, event}
 			if p.first[by] = true; !was[by] {
-				dues = append(dues, h.comesDue(aStateChange, stateChanges, []occurrence.Observed{stateChange(event, now)}, p.disp.Busy)...)
+				dues = append(dues, h.comesDue(stateChanged{[]string{event}, now}, p.disp.Busy)...)
 			}
 		}
 	}
@@ -136,7 +136,7 @@ func streamRuns(a *App, heard map[string]bool) []streams.Run {
 }
 
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed) {
-	p.disp.SubmitAll(ctx, p.triggered(theOutside, stream, evs))
+	p.disp.SubmitAll(ctx, p.triggered(happened(evs)))
 	for _, ev := range evs {
 		if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
 			p.ticked(t.At)
@@ -144,8 +144,8 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 	}
 }
 
-func (p *pipeline) pushed(stream string, ev occurrence.Observed) {
-	p.disp.SubmitAll(p.ctx, p.triggered(aSnapshot, stream, []occurrence.Observed{ev}))
+func (p *pipeline) pushed(is snapshotTaken) {
+	p.disp.SubmitAll(p.ctx, p.triggered(is))
 }
 
 func (p *pipeline) startsWhatsLeft(name string) {
@@ -154,28 +154,19 @@ func (p *pipeline) startsWhatsLeft(name string) {
 	}
 }
 
-func (p *pipeline) triggered(by triggerKind, stream string, evs []occurrence.Observed) []dispatch.Due {
+func (p *pipeline) triggered(is push) []dispatch.Due {
 	var dues []dispatch.Due
 	for h := range p.a.graph.hooks {
-		dues = append(dues, h.comesDue(by, stream, evs, p.disp.Busy)...)
+		dues = append(dues, h.comesDue(is, p.disp.Busy)...)
 	}
 	return dues
-}
-
-func stateChange(event string, now time.Time) occurrence.Observed {
-	return occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + event, Type: event, At: now, Stream: stateChanges}
 }
 
 func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ctx context.Context) error) {
 	if len(keys) == 0 {
 		return nil
 	}
-	now := time.Now()
-	evs := make([]occurrence.Observed, len(keys))
-	for i, key := range keys {
-		evs[i] = stateChange(key, now)
-	}
-	dues := p.triggered(aStateChange, stateChanges, evs)
+	dues := p.triggered(stateChanged{keys, time.Now()})
 	if slices.Contains(keys, (&appNode{}).Key()) {
 		dues = append(dues, p.firstTriggers()...)
 	}

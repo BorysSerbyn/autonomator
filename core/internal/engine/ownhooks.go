@@ -19,7 +19,7 @@ type appHook interface {
 	Hook
 	failure() *problem.Problem
 	drawn() runstatus.Element
-	standing() (events []string)
+	standing() (parts []string)
 }
 
 type tending struct {

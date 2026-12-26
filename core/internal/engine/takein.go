@@ -9,7 +9,6 @@ import (
 	"os"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -21,14 +20,14 @@ func (f *FromFile) toTakeIn() (string, bool) {
 
 var templateOf func(o needsTrust, x Installation) (*installs.Record, error)
 
-func takeOwnFile(o definedByFile) changing[definedByFile] {
-	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[definedByFile], error) {
+func takeOwnFile(o definedByFile) deciding[definedByFile] {
+	return func(_ context.Context, a *App, later tryAgain) (ownChange[definedByFile], error) {
 		f := o.fromFile()
 		was := f.taken.Load()
 		there, _ := f.toTakeIn()
 		x, why, again := a.graph.readOwnFile(f.store, f.name)
 		if again {
-			d.Again(readAgain)
+			later(readAgain)
 		}
 		from, err := installedFrom(o, x, why)
 		return func(o definedByFile) (bool, error) {
