@@ -335,7 +335,7 @@ func (s *Shell) draw(p *page, whole bool) {
 	if whole {
 		s.drawn, content = p, p.Content()
 	}
-	s.body.Objects = []fyne.CanvasObject{content}
+	s.body.Objects = []fyne.CanvasObject{container.NewHScroll(content)}
 	s.body.Refresh()
 	s.drawBar()
 }

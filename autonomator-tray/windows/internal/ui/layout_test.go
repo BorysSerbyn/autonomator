@@ -53,7 +53,7 @@ func TestAWaitingNotificationShowsEveryLineUpToItsCap(t *testing.T) {
 	}
 }
 
-func TestNothingTheCoreSaysWidensAPage(t *testing.T) {
+func TestWhatTheCoreSaysFitsThePage(t *testing.T) {
 	long := "donjon: can't read the latest release: " + strings.Repeat("the network is unreachable from there, ", 12)
 	st := remoteStatus()
 	st.Nodes[1].Summary = long
