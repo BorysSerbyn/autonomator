@@ -44,7 +44,7 @@ func TakenIn(n Node) bool {
 
 func Checked(n Node) bool {
 	of, is := n.(interface{ DueACheck() bool })
-	return TakenIn(n) && !(is && of.DueACheck())
+	return TakenIn(n) && (!is || !of.DueACheck())
 }
 
 func VerdictOf(n Node) Verdict {
