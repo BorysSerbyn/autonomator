@@ -12,8 +12,8 @@ type triggerKind int
 
 const (
 	theOutside triggerKind = iota
-	theState
-	aSignal
+	aStateChange
+	aSnapshot
 )
 
 type Trigger struct {
@@ -25,19 +25,19 @@ type Trigger struct {
 }
 
 type (
-	fromOutside Trigger
-	fromState   Trigger
-	fromSignal  Trigger
+	fromOutside     Trigger
+	fromStateChange Trigger
+	fromSnapshot    Trigger
 )
 
 type input interface {
-	fromOutside | fromState | fromSignal
+	fromOutside | fromStateChange | fromSnapshot
 	from() triggerKind
 }
 
-func (fromOutside) from() triggerKind { return theOutside }
-func (fromState) from() triggerKind   { return theState }
-func (fromSignal) from() triggerKind  { return aSignal }
+func (fromOutside) from() triggerKind     { return theOutside }
+func (fromStateChange) from() triggerKind { return aStateChange }
+func (fromSnapshot) from() triggerKind    { return aSnapshot }
 
 const (
 	theClock     = "the clock"
@@ -50,8 +50,8 @@ func every(d time.Duration) fromOutside {
 	return fromOutside{Stream: theClock, Event: "@every " + d.String()}
 }
 
-func changeTo(n statustree.Node) fromState {
-	return fromState{Stream: stateChanges, Event: n.Key(), of: n.Key()}
+func changeTo(n statustree.Node) fromStateChange {
+	return fromStateChange{Stream: stateChanges, Event: n.Key(), of: n.Key()}
 }
 
 func (t fromOutside) onlyWhile(on func() bool) fromOutside {
@@ -59,7 +59,7 @@ func (t fromOutside) onlyWhile(on func() bool) fromOutside {
 	return t
 }
 
-func (t fromState) onlyWhile(on func() bool) fromState {
+func (t fromStateChange) onlyWhile(on func() bool) fromStateChange {
 	t.while = on
 	return t
 }

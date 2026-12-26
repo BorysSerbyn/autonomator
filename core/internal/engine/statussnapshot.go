@@ -7,15 +7,15 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-const theStatus = signalOf[statusAnswer]("watch the status")
+const theStatus = snapshotsOf[statusSnapshot]("watch the status")
 
-type statusAnswer struct {
+type statusSnapshot struct {
 	snap        *runstatus.Snapshot
 	nodes, rest []byte
 }
 
-func (a statusAnswer) next(s *runstatus.Snapshot) statusAnswer {
-	is := statusAnswer{snap: s}
+func (a statusSnapshot) next(s *runstatus.Snapshot) statusSnapshot {
+	is := statusSnapshot{snap: s}
 	is.nodes, _ = json.Marshal(s.Nodes)
 	is.rest, _ = json.Marshal([]any{s.Held, s.Rows})
 	if a.snap != nil && bytes.Equal(is.nodes, a.nodes) {
@@ -24,6 +24,6 @@ func (a statusAnswer) next(s *runstatus.Snapshot) statusAnswer {
 	return is
 }
 
-func (a statusAnswer) same(as statusAnswer) bool {
+func (a statusSnapshot) same(as statusSnapshot) bool {
 	return as.snap != nil && bytes.Equal(a.nodes, as.nodes) && bytes.Equal(a.rest, as.rest)
 }

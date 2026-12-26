@@ -34,7 +34,7 @@ func sees(n *probe, what string) *changeOf[*probe] {
 	return &changeOf[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, deed{}}
 }
 
-var anyChange = fromState{Stream: stateChanges}
+var anyChange = fromStateChange{Stream: stateChanges}
 
 func probed(g *graph) *probe { return needed(g.app, &probe{}) }
 

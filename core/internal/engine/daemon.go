@@ -59,7 +59,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	}
 	d.pl = newPipeline(ctx, a)
 	d.pl.ticked = d.ticked
-	d.judging.status.says = d.pl.answered
+	d.judging.status.says = d.pl.pushed
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
 			if err := d.shown(ctx); err != nil {

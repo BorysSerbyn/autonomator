@@ -35,8 +35,8 @@ const (
 )
 
 var (
-	anAnswer = fromState{Stream: stateChanges, Event: answers}
-	aNewHour = fromState{Stream: stateChanges, Event: theHour, of: (&clockStream{}).Key()}
+	anAnswer = fromStateChange{Stream: stateChanges, Event: answers}
+	aNewHour = fromStateChange{Stream: stateChanges, Event: theHour, of: (&clockStream{}).Key()}
 )
 
 type Notification struct{ reporters.Notice }

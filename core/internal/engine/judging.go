@@ -16,8 +16,8 @@ type judging struct {
 	mu      sync.Mutex
 	live    *graph
 	ready   <-chan struct{}
-	status  signal[statusAnswer]
-	own     statusAnswer
+	status  snapshotStream[statusSnapshot]
+	own     statusSnapshot
 	until   time.Time
 	changed chan struct{}
 }
@@ -27,7 +27,7 @@ type encodedStatus struct {
 	Nodes json.RawMessage `json:"nodes"`
 }
 
-func (j *judging) encoded(is statusAnswer, d runstatus.Detail) *encodedStatus {
+func (j *judging) encoded(is statusSnapshot, d runstatus.Detail) *encodedStatus {
 	s := &encodedStatus{Status: is.snap.Status, Nodes: is.nodes}
 	if !d.Drawn() {
 		s.ValidUntil = new(j.validUntil(time.Now()))
@@ -36,7 +36,7 @@ func (j *judging) encoded(is statusAnswer, d runstatus.Detail) *encodedStatus {
 }
 
 func newJudging(live *graph, ready <-chan struct{}) *judging {
-	return &judging{live: live, ready: ready, status: signal[statusAnswer]{name: theStatus}, changed: make(chan struct{})}
+	return &judging{live: live, ready: ready, status: snapshotStream[statusSnapshot]{name: theStatus}, changed: make(chan struct{})}
 }
 
 func (j *judging) judge() error {
@@ -53,7 +53,7 @@ func (j *judging) judgeValid(until time.Time) error {
 	if err != nil {
 		return err
 	}
-	j.status.puts(j.status.answer().next(ss[0]))
+	j.status.puts(j.status.last().next(ss[0]))
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !until.IsZero() {
@@ -81,14 +81,14 @@ func (j *judging) judgedNow(v StatusQuery) (*encodedStatus, error) {
 			return nil, err
 		}
 	}
-	snap, err := j.snapshotFor(v, statusAnswer{})
+	snap, err := j.snapshotFor(v, statusSnapshot{})
 	if err != nil {
 		return nil, err
 	}
 	return j.encoded(snap, v.Detail), nil
 }
 
-func (j *judging) snapshotFor(v StatusQuery, was statusAnswer) (statusAnswer, error) {
+func (j *judging) snapshotFor(v StatusQuery, was statusSnapshot) (statusSnapshot, error) {
 	now := time.Now()
 	part := &runstatus.Snapshot{}
 	if v.Head == "" {
@@ -100,7 +100,7 @@ func (j *judging) snapshotFor(v StatusQuery, was statusAnswer) (statusAnswer, er
 	} else {
 		snap, err := j.live.snapshot(now, v)
 		if err != nil {
-			return statusAnswer{}, err
+			return statusSnapshot{}, err
 		}
 		part.Status = snap.Status
 	}
@@ -110,9 +110,9 @@ func (j *judging) snapshotFor(v StatusQuery, was statusAnswer) (statusAnswer, er
 	return was.next(part), nil
 }
 
-func (j *judging) kept(own bool) statusAnswer {
+func (j *judging) kept(own bool) statusSnapshot {
 	if !own {
-		return j.status.answer()
+		return j.status.last()
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -131,7 +131,7 @@ func (j *judging) changes() <-chan struct{} {
 }
 
 func (j *judging) each(ctx context.Context, v StatusQuery, each func(*encodedStatus) error) error {
-	var sent statusAnswer
+	var sent statusSnapshot
 	return j.whenJudged(ctx, func() error {
 		is, err := j.snapshotFor(v, sent)
 		if err != nil {

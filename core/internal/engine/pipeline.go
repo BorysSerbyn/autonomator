@@ -115,7 +115,7 @@ func (p *pipeline) firstTriggers() []dispatch.Due {
 		for _, event := range h.standing() {
 			by := triggeredBy{h, event}
 			if p.first[by] = true; !was[by] {
-				dues = append(dues, h.comesDue(theState, stateChanges, []occurrence.Observed{stateChange(event, now)}, p.disp.Busy)...)
+				dues = append(dues, h.comesDue(aStateChange, stateChanges, []occurrence.Observed{stateChange(event, now)}, p.disp.Busy)...)
 			}
 		}
 	}
@@ -144,8 +144,8 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 	}
 }
 
-func (p *pipeline) answered(signal string, ev occurrence.Observed) {
-	p.disp.SubmitAll(p.ctx, p.triggered(aSignal, signal, []occurrence.Observed{ev}))
+func (p *pipeline) pushed(stream string, ev occurrence.Observed) {
+	p.disp.SubmitAll(p.ctx, p.triggered(aSnapshot, stream, []occurrence.Observed{ev}))
 }
 
 func (p *pipeline) startsWhatsLeft(name string) {
@@ -175,7 +175,7 @@ func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ct
 	for i, key := range keys {
 		evs[i] = stateChange(key, now)
 	}
-	dues := p.triggered(theState, stateChanges, evs)
+	dues := p.triggered(aStateChange, stateChanges, evs)
 	if slices.Contains(keys, (&appNode{}).Key()) {
 		dues = append(dues, p.firstTriggers()...)
 	}

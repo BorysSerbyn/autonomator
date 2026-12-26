@@ -30,7 +30,7 @@ func judgingOnChange(t *testing.T, a *App) {
 		for len(answers) > 0 {
 			ev := <-answers
 			for _, h := range g.appHooks() {
-				for _, d := range h.comesDue(aSignal, ev.Stream, []occurrence.Observed{ev}, func(string) bool { return false }) {
+				for _, d := range h.comesDue(aSnapshot, ev.Stream, []occurrence.Observed{ev}, func(string) bool { return false }) {
 					_ = h.Act(context.Background(), d)
 				}
 			}

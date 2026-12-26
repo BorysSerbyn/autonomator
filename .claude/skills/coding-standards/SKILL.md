@@ -99,17 +99,18 @@ A fact that neither an actuator nor a verdict answers is an open loop, and it go
 |---|---|---|
 | Sensor | the outside | state |
 | Automator | the outside | the outside |
-| Controller | state | state |
-| Actuator | state | the outside |
-| Reporter | a signal | the outside |
+| Controller | a state change | state |
+| Actuator | a state change | the outside |
+| Reporter | a snapshot | the outside |
 
 - **State** is the app's own, all three sorts of it (rule 4). **The outside** is everything else: the clock, other programs and their files, the state files, the watch on my files, what the app has announced, and what it writes only for people (its log, reports and session folders).
-- **A signal** is a stream that carries one answer and remembers the latest. What it remembers is worked out from state: one thing alone puts answers on it, and if it's lost, it's worked out again. It says something only when the answer is different, and whoever it triggers gets the answer with it. The status is one.
+- **A state change stream** only says that something changed: who it triggers has to act on how things are now, so it looks for itself.
+- **A snapshot stream** says what something is: each event carries a snapshot, worked out from state. It remembers the last one and sends the next only if it's different; one thing alone puts snapshots on it, and if the last is lost, it's worked out again. The status is one.
 - **The clock is outside**, so only sensors and automators hear it. What else depends on time passing is triggered by what a sensor writes down: the clean-ups run when the hour changes, a fact on the clock.
 - **Reading is looser.** Any hook may read the state, a sensor to know what to check. A controller never reads the outside, or it would be a sensor. An actuator reads the outside it keeps, to see what differs.
 - **An automator is permissive outside:** a prompt or a program does as it pleases there. It's never given the graph, so it can't change the state; the record of its run is the app's bookkeeping.
 
-**The reporter stands outside the loop.** A signal triggers it, and it tells, in notices and log lines, what shouldn't wait until I look: something turning red, and its recovery. It never writes the state or changes the outside, and nothing it does changes what `status` shows. The reporters belong to the app's node, where a failed one shows.
+**The reporter stands outside the loop.** A snapshot triggers it, and it tells, in notices and log lines, what shouldn't wait until I look: something turning red, and its recovery. It never writes the state or changes the outside, and nothing it does changes what `status` shows. The reporters belong to the app's node, where a failed one shows.
 
 - **Telling of something done isn't a reporter's.** The mutation that records it files the notice as it applies.
 - **Nothing records its own deeds in the state.** What looks like a record of a deed is either a decision made before the act, which is a controller's, or the result in the world, which a sensor reads. A request to act is a change to the state, which triggers the actuator that acts on it; it is never a hook handed an action.
@@ -122,7 +123,7 @@ A fact that neither an actuator nor a verdict answers is an open loop, and it go
 - **To an actuator the event only says something changed.** It reads the state as it stands and makes the outside match, so a missed or merged event loses nothing, and since it never writes the state, what it does can't trigger it again. It declares its `pace`: how long after a failure it's tried again, or that it isn't, and how often at most it acts if that needs a bound. The waiting is done for it, anything that triggers it is a new try. A request is acted on once, worked or not: its hook's last run says what it was last asked.
 - **A loop is bounded.** A change that changes nothing triggers nothing, and an automation runs at most its rate.
 
-What's checked by a tool: the compiler holds that an element's change is its own thing's kind, and what each type of hook can be triggered by and put out; `make loopwrites` holds that every hook is a line of the table, that nothing but the loop writes a node, that an action changes nothing itself, that an element's change reaches no other thing, that only the app's controller makes or drops a node (`writers.txt` names what else may, and why), and that a judgement reads only its own node (`judgements.txt` names what else one reads, and why); a test runs every sensor and controller and fails one that changed another thing. Review holds what an action reads, and that one thing alone puts answers on a signal.
+What's checked by a tool: the compiler holds that an element's change is its own thing's kind, and what each type of hook can be triggered by and put out; `make loopwrites` holds that every hook is a line of the table, that nothing but the loop writes a node, that an action changes nothing itself, that an element's change reaches no other thing, that only the app's controller makes or drops a node (`writers.txt` names what else may, and why), and that a judgement reads only its own node (`judgements.txt` names what else one reads, and why); a test runs every sensor and controller and fails one that changed another thing. Review holds what an action reads, and that one thing alone puts snapshots on a stream.
 
 **10. A remote is reached only through its protocol.** As a command reaches its own daemon: what it publishes, followed through its session (the remote's own stream `follow <remote>`, heard by its sensor `reach <remote>`); a question, answered by the remote, shown and not kept; a state change, sent for the remote to apply. No copy of a remote's state is kept, and a remote's definitions change only on that machine. The protocol serves only what a frontend or the relay sends.
 

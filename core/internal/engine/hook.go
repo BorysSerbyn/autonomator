@@ -20,9 +20,9 @@ import (
 type (
 	Sensor     = flow[fromOutside, toState]
 	Automator  = flow[fromOutside, toOutside]
-	Controller = flow[fromState, toState]
-	Actuator   = flow[fromState, toOutside]
-	Reporter   = flow[fromSignal, toOutside]
+	Controller = flow[fromStateChange, toState]
+	Actuator   = flow[fromStateChange, toOutside]
+	Reporter   = flow[fromSnapshot, toOutside]
 )
 
 type Hook interface {

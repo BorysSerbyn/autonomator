@@ -373,7 +373,7 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 	}
 	told(t, a)
 	triggered := func() (names []string) {
-		for _, d := range p.triggered(theState, stateChanges, []occurrence.Observed{{ID: "1", Type: g.dataFolder().Key(), Stream: stateChanges, At: time.Now()}}) {
+		for _, d := range p.triggered(aStateChange, stateChanges, []occurrence.Observed{{ID: "1", Type: g.dataFolder().Key(), Stream: stateChanges, At: time.Now()}}) {
 			names = append(names, d.Hook())
 		}
 		return names

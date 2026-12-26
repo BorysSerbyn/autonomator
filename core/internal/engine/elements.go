@@ -63,8 +63,8 @@ func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside
 	of.tendedBy().checker = g.sensor(of, d, read, first, more...)
 }
 
-func (g *graph) controller[T thing](of T, d deed, decide changing[T], first fromState, more ...fromState) *Controller {
-	c := own(g, of, d, append([]fromState{first}, more...), decide.of(of, d))
+func (g *graph) controller[T thing](of T, d deed, decide changing[T], first fromStateChange, more ...fromStateChange) *Controller {
+	c := own(g, of, d, append([]fromStateChange{first}, more...), decide.of(of, d))
 	c.kind = runstatus.Controller
 	return c
 }
@@ -76,8 +76,8 @@ type task struct {
 	do      func(ctx context.Context) error
 }
 
-func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromState, more ...fromState) *Actuator {
-	h := own(g, of, d, append([]fromState{first}, more...), func(_ context.Context, a *App, _ dispatch.Due) (toOutside, error) {
+func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromStateChange, more ...fromStateChange) *Actuator {
+	h := own(g, of, d, append([]fromStateChange{first}, more...), func(_ context.Context, a *App, _ dispatch.Due) (toOutside, error) {
 		t := act(a)
 		if t.do == nil {
 			return toOutside{request: t.request}, nil
