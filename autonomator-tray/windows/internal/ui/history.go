@@ -17,6 +17,7 @@ import (
 type runHistory struct {
 	cli    cli.CLI
 	async  Async
+	after  After
 	name   string
 	now    func() time.Time
 	redraw func()
@@ -27,13 +28,14 @@ type runHistory struct {
 	entries      map[string]contract.RunRecord
 	runErrors    map[string]string
 	openRuns     map[string]bool
+	slowRuns     map[string]bool
 	openedLatest bool
 	openCalls    map[string]bool
 }
 
 func newRunHistory(c cli.CLI, async Async, name string, now func() time.Time, redraw func(), failed func(string)) *runHistory {
-	return &runHistory{cli: c, async: async, name: name, now: now, redraw: redraw, failed: failed,
-		entries: map[string]contract.RunRecord{}, runErrors: map[string]string{}, openRuns: map[string]bool{}, openCalls: map[string]bool{}}
+	return &runHistory{cli: c, async: async, after: Later, name: name, now: now, redraw: redraw, failed: failed,
+		entries: map[string]contract.RunRecord{}, runErrors: map[string]string{}, openRuns: map[string]bool{}, slowRuns: map[string]bool{}, openCalls: map[string]bool{}}
 }
 
 func (h *runHistory) load() {
@@ -61,19 +63,20 @@ func (h *runHistory) toggle(id string) {
 		h.redraw()
 		return
 	}
-	open := func() {
-		h.openRuns[id] = true
-		h.redraw()
-	}
+	h.openRuns[id] = true
+	h.redraw()
 	if _, ok := h.entries[id]; ok {
-		open()
 		return
 	}
-	patiently(h.async, open, func() func() {
+	patiently(h.async, h.after, func() {
+		h.slowRuns[id] = true
+		h.redraw()
+	}, func() func() {
 		read := h.read(id)
 		return func() {
+			delete(h.slowRuns, id)
 			read()
-			open()
+			h.redraw()
 		}
 	})
 }
@@ -129,8 +132,11 @@ func (h *runHistory) view() fyne.CanvasObject {
 	}
 	for _, run := range h.runs {
 		objects = append(objects, divider(), h.row(run))
-		if h.openRuns[run.ID] {
-			objects = append(objects, padded(0, 14, 34, rowInset, h.detail(run.ID)))
+		if !h.openRuns[run.ID] {
+			continue
+		}
+		if detail := h.detail(run.ID); detail != nil {
+			objects = append(objects, padded(0, 14, 34, rowInset, detail))
 		}
 	}
 	return card(false, objects...)
@@ -169,12 +175,15 @@ func (h *runHistory) row(run contract.RunSummary) fyne.CanvasObject {
 }
 
 func (h *runHistory) detail(id string) fyne.CanvasObject {
+	if h.slowRuns[id] {
+		return spinner()
+	}
 	if msg, ok := h.runErrors[id]; ok {
 		return errorRow(msg)
 	}
 	e, ok := h.entries[id]
 	if !ok {
-		return spinner()
+		return nil
 	}
 	box := container.NewVBox()
 	if len(e.Events) > 0 {

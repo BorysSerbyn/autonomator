@@ -22,13 +22,12 @@ const (
 )
 
 type resolve struct {
-	cli        cli.CLI
-	win        fyne.Window
-	async      Async
-	name       string
-	actions    func() []contract.Action
-	resolved   func()
-	whenLoaded bool
+	cli      cli.CLI
+	win      fyne.Window
+	async    Async
+	name     string
+	actions  func() []contract.Action
+	resolved func()
 }
 
 func newResolve(c cli.CLI, win fyne.Window, async Async, name string, actions func() []contract.Action, resolved func()) *resolve {
@@ -39,20 +38,9 @@ func (r *resolve) can(action string) bool { return cli.Can(r.actions(), action) 
 
 func (r *resolve) offered() bool { return r.can("catch-up") || r.can("dismiss") }
 
-func (r *resolve) request(loaded bool) {
-	if !loaded {
-		r.whenLoaded = true
-		return
-	}
+func (r *resolve) start() {
 	if r.offered() {
 		r.open()
-	}
-}
-
-func (r *resolve) loaded() {
-	if r.whenLoaded {
-		r.whenLoaded = false
-		r.request(true)
 	}
 }
 

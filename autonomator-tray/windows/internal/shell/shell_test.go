@@ -36,7 +36,7 @@ func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'paths --json') cat '%s/words' || exit 1 ;; 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; *' list '*) echo '[]' ;; *) echo '{}' ;; esac\n", log, dir)
+	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'paths --json') cat '%s/words' || exit 1 ;; 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; 'automations show '*) echo '{\"name\":\"standup\",\"actions\":[{\"name\":\"turn-on\",\"label\":\"Turn On…\",\"review\":true}]}' ;; *' list '*) echo '[]' ;; *) echo '{}' ;; esac\n", log, dir)
 	if err := os.WriteFile(filepath.Join(dir, "words"), []byte(appWords), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -540,6 +540,64 @@ func TestAPageLeftBeforeItIsWholeNeverShows(t *testing.T) {
 	slowly.answer(len(slowly.answers))
 	if got := body(); strings.Contains(got, "Setup") || !strings.Contains(got, "What runs.") {
 		t.Fatalf("back where it was, which showed %q, it shows %q", before, got)
+	}
+}
+
+func TestNoPageWaitsForRowsThatNeverCome(t *testing.T) {
+	s, _, _ := newShell(t)
+	slowly := &slow{}
+	s.after = slowly.after
+	s.Update(nil)
+	s.UpdateRows(nil)
+	s.Show(tray.Window{Kind: tray.AutomationsWindow})
+	slowly.wait()
+	if got := labels(s.body); !slices.Contains(got, "What runs.") || !slices.Contains(got, "Not responding") {
+		t.Errorf("it shows %q", got)
+	}
+}
+
+func TestThePageBeforeTakesNoMoreClicks(t *testing.T) {
+	s, slowly, _ := slowShell(t)
+	s.UpdateRows([]contract.HookView{{Name: "standup"}})
+	c := s.win.Canvas()
+	at := func(o fyne.CanvasObject) fyne.Position {
+		return fyne.CurrentApp().Driver().AbsolutePositionForObject(o).AddXY(o.Size().Width/2, o.Size().Height/2)
+	}
+	var row fyne.Position
+	for _, o := range test.LaidOutObjects(s.body) {
+		if l, ok := o.(*widget.Label); ok && l.Text == "standup" {
+			row = at(o)
+		}
+	}
+	graph := at(buttons(s.bar)[""])
+	graph.X = c.Size().Width - 20
+	s.Select(tray.SettingsWindow)
+	test.TapCanvas(c, row)
+	test.TapCanvas(c, graph)
+	if len(s.State().Path()) > 0 {
+		t.Fatalf("a click on the page before went to %v", s.State().Path())
+	}
+	slowly.answer(len(slowly.answers))
+	s.Back()
+	slowly.answer(len(slowly.answers))
+	test.TapCanvas(c, row)
+	if len(s.State().Path()) != 1 {
+		t.Fatal("the click wasn't on the row")
+	}
+}
+
+func TestAReviewOpensOverItsPage(t *testing.T) {
+	s, slowly, body := slowShell(t)
+	before := body()
+	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup", Review: true})
+	for body() == before {
+		if s.win.Canvas().Overlays().Top() != nil {
+			t.Fatal("it opened before its page")
+		}
+		slowly.answer(1)
+	}
+	if s.win.Canvas().Overlays().Top() == nil {
+		t.Fatal("it didn't open")
 	}
 }
 

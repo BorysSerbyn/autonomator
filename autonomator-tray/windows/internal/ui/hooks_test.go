@@ -285,6 +285,31 @@ func TestARoutinesRuns(t *testing.T) {
 	mustShow(t, r.Content(), "Posted the standup")
 }
 
+func TestWhatsClosedWhileItsReadStaysClosed(t *testing.T) {
+	r, _, _ := newRoutineFor(t, "standup", standupReplies)
+	r.ShowTab(RunsTab)
+	reads, patience := &held{}, &clock{}
+	h := r.history
+	h.async, h.after = reads.async, patience.after
+	delete(h.entries, "standup/2026-11-21T092001")
+	run := func() { test.Tap(rowOf(t, r.Content(), "Today at")) }
+	run()
+	run()
+	if spinning(r.Content()) {
+		t.Fatal("a run says that it's read at once")
+	}
+	patience.pass()
+	if !spinning(r.Content()) {
+		t.Fatal("a slow run doesn't say that it's read")
+	}
+	run()
+	reads.drain()
+	patience.pass()
+	mustNotShow(t, r.Content(), "Posted in #team at 09:21")
+	run()
+	mustShow(t, r.Content(), "Posted in #team at 09:21")
+}
+
 var backupReplies = map[string]string{
 	"automations show --json -- backup":            "@routine-backup.json",
 	"routines trust backup --check --json":         "@trust-backup.json",

@@ -31,6 +31,7 @@ type Hook struct {
 	cli        cli.CLI
 	win        fyne.Window
 	async      Async
+	after      After
 	name       string
 	now        func() time.Time
 	confirm    func(title, message, action string, yes func())
@@ -49,14 +50,13 @@ type Hook struct {
 	history  *runHistory
 	memories *memoryList
 
-	review       *contract.HookView
-	trustError   string
-	readingTrust bool
-	accessOpen   bool
-	triggerOpen  bool
+	review      *contract.HookView
+	trustError  string
+	slowTrust   bool
+	accessOpen  bool
+	triggerOpen bool
 
 	turnOn              *turnOn
-	reviewWhenLoaded    bool
 	resolve             *resolve
 	granter             *granter
 	watchingPermissions bool
@@ -76,7 +76,7 @@ type Hook struct {
 }
 
 func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openStream func(string)) *Hook {
-	r := &Hook{cli: c, win: win, async: async, name: name, now: time.Now, deleted: deleted, openStream: openStream,
+	r := &Hook{cli: c, win: win, async: async, after: Later, name: name, now: time.Now, deleted: deleted, openStream: openStream,
 		tab: OverviewTab, errors: map[string]string{}}
 	r.history = newRunHistory(c, async, name, func() time.Time { return r.now() }, r.refresh,
 		func(msg string) { r.actionError = msg; r.refresh() })
@@ -191,11 +191,7 @@ func (r *Hook) read(local, then func()) {
 				if cli.Can(d.Actions, "memories") && !r.memories.loaded {
 					r.memories.load()
 				}
-				if r.reviewWhenLoaded {
-					r.reviewWhenLoaded = false
-					r.turnOn.startReview()
-				}
-				r.resolve.loaded()
+				r.readOpenedTrust()
 			}
 			r.refresh()
 			if then != nil {
@@ -316,20 +312,28 @@ func (r *Hook) apply(key string, change func() error) {
 }
 
 func (r *Hook) toggleAccess() {
-	if r.accessOpen || r.review != nil || !r.can("turn-on") {
-		r.accessOpen = !r.accessOpen
-		r.refresh()
+	r.accessOpen = !r.accessOpen
+	r.refresh()
+	r.readOpenedTrust()
+}
+
+func (r *Hook) trustUnread() bool {
+	return r.can("turn-on") && r.review == nil && r.trustError == ""
+}
+
+func (r *Hook) readOpenedTrust() {
+	if !r.accessOpen || !r.trustUnread() {
 		return
 	}
-	open := func(reading bool) {
-		r.accessOpen, r.readingTrust = true, reading
+	patiently(r.async, r.after, func() {
+		r.slowTrust = true
 		r.refresh()
-	}
-	patiently(r.async, func() { open(true) }, func() func() {
+	}, func() func() {
 		read := r.readTrust()
 		return func() {
+			r.slowTrust = false
 			read()
-			open(false)
+			r.refresh()
 		}
 	})
 }
@@ -388,15 +392,9 @@ func signInRow(signingIn bool, problem string, start func()) fyne.CanvasObject {
 	return box
 }
 
-func (r *Hook) Resolve() { r.resolve.request(r.detail != nil) }
+func (r *Hook) Resolve() { r.resolve.start() }
 
-func (r *Hook) Review() {
-	if r.detail == nil {
-		r.reviewWhenLoaded = true
-		return
-	}
-	r.turnOn.startReview()
-}
+func (r *Hook) Review() { r.turnOn.startReview() }
 
 func (r *Hook) watchPermissions() {
 	if r.watchingPermissions || !blocked(r.detail.Dependencies) {
@@ -603,10 +601,13 @@ func (r *Hook) access() []fyne.CanvasObject {
 	if !r.accessOpen {
 		return objects
 	}
-	objects = append(objects, divider())
-	if r.readingTrust {
-		return append(objects, padded(8, 16, 0, 0, spinner()))
+	if r.slowTrust {
+		return append(objects, divider(), padded(8, 16, 0, 0, spinner()))
 	}
+	if r.trustUnread() {
+		return objects
+	}
+	objects = append(objects, divider())
 	review := *d
 	if r.review != nil {
 		review = *r.review

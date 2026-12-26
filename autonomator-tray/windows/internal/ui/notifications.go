@@ -19,6 +19,7 @@ import (
 type Notifications struct {
 	cli     cli.CLI
 	async   Async
+	after   After
 	now     func() time.Time
 	show    func(contract.ClickOutput)
 	openURL func(string) error
@@ -43,7 +44,7 @@ type listing struct {
 const notificationsPage = 50
 
 func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *Notifications {
-	n := &Notifications{cli: c, async: async, now: time.Now, show: show, openURL: openURL,
+	n := &Notifications{cli: c, async: async, after: Later, now: time.Now, show: show, openURL: openURL,
 		wanted: listing{count: notificationsPage}, acknowledging: map[string]bool{}}
 	n.scroll = container.NewVScroll(container.NewVBox())
 	return n
@@ -97,7 +98,8 @@ func (n *Notifications) choose(filter string) {
 		filter = ""
 	}
 	n.wanted = listing{filter: filter, count: notificationsPage}
-	patiently(n.async, func() {
+	n.refresh()
+	patiently(n.async, n.after, func() {
 		if n.shown != n.wanted {
 			n.shown, n.loaded, n.loadError, n.list = n.wanted, false, "", nil
 			n.refresh()
@@ -203,7 +205,7 @@ func (n *Notifications) pills() fyne.CanvasObject {
 	row := container.NewHBox()
 	for _, f := range n.words.Filters {
 		filter := f.Filter
-		row.Add(newPill(f.Title, n.shown.filter == filter, func() { n.choose(filter) }))
+		row.Add(newPill(f.Title, n.wanted.filter == filter, func() { n.choose(filter) }))
 	}
 	return padded(4, 4, 0, 0, row)
 }

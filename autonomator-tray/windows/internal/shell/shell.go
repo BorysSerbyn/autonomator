@@ -1,7 +1,6 @@
 package shell
 
 import (
-	"context"
 	"fmt"
 	"image/color"
 	"reflect"
@@ -47,7 +46,8 @@ type leaver interface{ Left() }
 
 type page struct {
 	View
-	turn *ui.Turn
+	at     nav.Destination
+	reveal *ui.Reveal
 }
 
 const SidebarWidth = 210
@@ -69,13 +69,12 @@ type Shell struct {
 	before  *nav.State
 	pages   map[nav.Destination]*page
 	drawn   *page
-	turn    *ui.Turn
 	status  *contract.RunStatus
 	rows    []contract.HookView
 	words   []contract.Section
 	updates *contract.UpdateStatus
 
-	statusHeard, rowsHeard []func()
+	unheard []func()
 
 	setupBadge string
 	setupAsked int
@@ -93,7 +92,7 @@ type Shell struct {
 func New(c cli.CLI, win fyne.Window, async ui.Async, after ui.After, follow ui.Follow, appName string) *Shell {
 	s := &Shell{
 		cli: c, win: win, async: async, after: after, follow: follow, appName: appName,
-		state: nav.New(tray.AutomationsWindow), pages: map[nav.Destination]*page{}, turn: &ui.Turn{},
+		state: nav.New(tray.AutomationsWindow), pages: map[nav.Destination]*page{},
 		sidebar: container.NewVBox(), bar: container.NewHBox(), body: container.NewStack(),
 	}
 	width := canvas.NewRectangle(sidebarShade())
@@ -202,10 +201,10 @@ func (s *Shell) Update(st *contract.RunStatus) {
 	}
 	for _, p := range s.pages {
 		if f, ok := p.View.(statusFollower); ok {
-			f.Update(st)
+			p.reveal.Hold(func() { f.Update(st) })
 		}
 	}
-	s.statusHeard = heard(s.statusHeard)
+	s.hear()
 	s.drawSidebar()
 	s.readWords(s.cli, s.async)
 }
@@ -250,17 +249,22 @@ func (s *Shell) UpdateRows(rows []contract.HookView) {
 	s.rows = rows
 	for _, p := range s.pages {
 		if f, ok := p.View.(rowsFollower); ok {
-			f.UpdateRows(rows)
+			p.reveal.Hold(func() { f.UpdateRows(rows) })
 		}
 	}
-	s.rowsHeard = heard(s.rowsHeard)
+	s.hear()
 }
 
-func heard(waited []func()) []func() {
-	for _, met := range waited {
-		met()
+func (s *Shell) heard() bool { return s.status != nil && s.rows != nil }
+
+func (s *Shell) hear() {
+	if !s.heard() {
+		return
 	}
-	return nil
+	for _, come := range s.unheard {
+		come()
+	}
+	s.unheard = nil
 }
 
 func (s *Shell) UpdateStatus(u *contract.UpdateStatus) {
@@ -315,22 +319,14 @@ func (s *Shell) move(next nav.State, w tray.Window) {
 		s.drawBar()
 		return
 	}
-	s.turn.Abandon()
-	s.turn = ui.NewTurn(s.after, func(whole bool) { s.draw(shown, whole) })
-	shown.turn = s.turn
-	s.await(shown)
-	shown.load(w)
+	s.body.Add(newShield())
 	s.drawBar()
-	shown.turn.Begin()
-}
-
-func (s *Shell) await(p *page) {
-	if _, ok := p.View.(statusFollower); ok && s.status == nil {
-		s.statusHeard = append(s.statusHeard, p.turn.Need())
-	}
-	if _, ok := p.View.(rowsFollower); ok && s.rows == nil {
-		s.rowsHeard = append(s.rowsHeard, p.turn.Need())
-	}
+	shown.reveal.Visit(func() {
+		if _, ok := shown.View.(rowsFollower); ok && !s.heard() {
+			s.unheard = append(s.unheard, shown.reveal.Expect())
+		}
+		shown.load(w)
+	})
 }
 
 func (s *Shell) draw(p *page, whole bool) {
@@ -345,6 +341,7 @@ func (s *Shell) draw(p *page, whole bool) {
 }
 
 func leave(p *page) {
+	p.reveal.Leave()
 	if l, ok := p.View.(leaver); ok {
 		l.Left()
 	}
@@ -352,14 +349,14 @@ func leave(p *page) {
 
 func (p *page) load(w tray.Window) {
 	p.Load()
-	if r, ok := p.View.(reviewer); ok && w.Review {
-		r.Review()
-	}
 	if r, ok := p.View.(runShower); ok && w.Run != "" {
 		r.ShowRun(w.Run)
 	}
+	if r, ok := p.View.(reviewer); ok && w.Review {
+		p.reveal.Then(r.Review)
+	}
 	if r, ok := p.View.(resolver); ok && w.Gaps {
-		r.Resolve()
+		p.reveal.Then(r.Resolve)
 	}
 }
 
@@ -373,13 +370,9 @@ func (s *Shell) deleted(d nav.Destination) {
 }
 
 func (s *Shell) makePage(d nav.Destination) *page {
-	p := &page{turn: &ui.Turn{}}
-	p.View = s.makeView(d,
-		func(work func() func()) { p.turn.Async(s.async)(work) },
-		func(work func() func()) { p.turn.Aside(s.async)(work) },
-		func(ctx context.Context, on func(*contract.RunStatus), args ...string) {
-			p.turn.Follow(s.follow)(ctx, on, args...)
-		})
+	p := &page{at: d}
+	p.reveal = ui.NewReveal(s.after, func(whole bool) { s.draw(p, whole) })
+	p.View = s.makeView(d, p.reveal.Async(s.async), p.reveal.Aside(s.async), p.reveal.Follow(s.follow))
 	if f, ok := p.View.(wordsFollower); ok {
 		f.UpdateWords(s.words)
 	}
@@ -433,19 +426,28 @@ func (s *Shell) drawBar() {
 		forward.Disable()
 	}
 	s.bar.Objects = []fyne.CanvasObject{back, forward}
-	if s.drawn == nil {
-		s.bar.Refresh()
-		return
-	}
-	if _, ok := s.drawn.View.(*ui.Hooks); ok {
-		graph := widget.NewButtonWithIcon("", ui.GraphIcon, func() { s.Push(tray.Window{Kind: tray.GraphWindow}) })
-		graph.Importance = widget.LowImportance
-		s.bar.Objects = append(s.bar.Objects, layout.NewSpacer(), graph)
-	}
-	if v, ok := s.drawn.View.(barred); ok {
-		s.bar.Objects = append(s.bar.Objects, layout.NewSpacer(), v.Bar())
+	if own := s.pageBar(); own != nil {
+		if s.drawn.at != s.state.Shown() {
+			own = container.NewStack(own, newShield())
+		}
+		s.bar.Objects = append(s.bar.Objects, layout.NewSpacer(), own)
 	}
 	s.bar.Refresh()
+}
+
+func (s *Shell) pageBar() fyne.CanvasObject {
+	if s.drawn == nil {
+		return nil
+	}
+	if s.drawn.at == (nav.Destination{Kind: tray.AutomationsWindow}) {
+		graph := widget.NewButtonWithIcon("", ui.GraphIcon, func() { s.Push(tray.Window{Kind: tray.GraphWindow}) })
+		graph.Importance = widget.LowImportance
+		return graph
+	}
+	if v, ok := s.drawn.View.(barred); ok {
+		return v.Bar()
+	}
+	return nil
 }
 
 func (s *Shell) drawSidebar() {

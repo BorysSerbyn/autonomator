@@ -70,12 +70,9 @@ func TestResolveDismissesAll(t *testing.T) {
 		"routines dismiss timesheet --all --json": `{"routine":"timesheet","dismissed":[],"gaps":0}`}))
 	r := NewHook(f.CLI, window(t), now, "timesheet", func() {}, func(string) {})
 	r.UpdateRows(timesheetRows(3, nil))
-	r.Resolve()
 	r.Load()
+	r.Resolve()
 	d := shownDialog(r.win)
-	if d == nil {
-		t.Fatal("no dialog once it was read")
-	}
 	test.Tap(button(t, d, "Catch Up…"))
 	mustShow(t, shownDialog(r.win), "7 more stay missed after these")
 	test.Tap(button(t, shownDialog(r.win), "Cancel"))
