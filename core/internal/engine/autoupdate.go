@@ -187,9 +187,9 @@ func fileUpdateNotice(_ context.Context, a *App, _ dispatch.Due) (ownChange[*not
 }
 
 func updateNotice(p update.Progress) Notification {
-	body := "What's new is in Updates."
+	body := ""
 	if p.Automatic {
-		body = "Installed automatically. " + body
+		body = "Installed automatically."
 	}
 	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: product.Name + " updated to " + product.Version,
 		Body: body, Target: runstatus.Target{Action: "show-updates"}}}}

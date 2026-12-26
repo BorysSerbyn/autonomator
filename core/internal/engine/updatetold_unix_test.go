@@ -54,7 +54,7 @@ func TestAnUpdateIsToldOnceWhenItHasFinished(t *testing.T) {
 	}
 	done := installing
 	done.FinishedAt = &finished
-	want := []string{product.Name + " updated to 2.1.0: Installed automatically. What's new is in Updates."}
+	want := []string{product.Name + " updated to 2.1.0: Installed automatically."}
 	if titles := told(done); !slices.Equal(titles, want) {
 		t.Fatalf("finished: told %q", titles)
 	}
