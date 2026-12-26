@@ -52,21 +52,10 @@ func takeConfig(_ context.Context, a *App, d dispatch.Due) (ownChange[*configFil
 	}, nil
 }
 
-var followsFromTheConfig []func(is *configRead) []statustree.Node
-
-func (n *configFile) Implies() []statustree.Node {
-	var out []statustree.Node
-	for _, follows := range followsFromTheConfig {
-		out = append(out, follows(n.read())...)
-	}
-	return out
-}
-
 type configRead struct {
 	values    settings.Values
 	wrong     error
 	misplaced []string
-	remotes   map[string]*config.RemoteCore
 	former    []config.FormerSection
 	problem   *problem.Problem
 }
@@ -103,14 +92,8 @@ func readConfig(path string) (is *configRead, again bool) {
 	raw, err := os.ReadFile(path)
 	read := func(string) ([]byte, error) { return raw, err }
 	now := &configRead{}
-	cfg, unread := config.Load(path, read)
-	if unread == nil {
-		now.remotes = map[string]*config.RemoteCore{}
-		for name, r := range cfg.Remotes {
-			now.remotes[name] = &r
-		}
-		now.former = cfg.Former
-	}
+	former, unread := config.Former(path, read)
+	now.former = former
 	saved, wrong := (settings.Store{Path: path, Read: read}).Saved()
 	values, bad := settings.ValuesOf(settings.Registry, saved)
 	if bad != nil {

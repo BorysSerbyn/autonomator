@@ -283,6 +283,11 @@ func writeFile(t testing.TB, path, src string) {
 	}
 }
 
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	return string(ok(os.ReadFile(path))(t))
+}
+
 func addedOn(a *App, name string, write func() error) error {
 	added := !a.graph.has(automationKey + name)
 	if err := write(); err != nil {

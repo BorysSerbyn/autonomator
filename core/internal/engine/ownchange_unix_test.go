@@ -17,11 +17,11 @@ import (
 	"unsafe"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -31,7 +31,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	t.Cleanup(func() { product.Version = was })
 	product.Version = "2.1.0"
 	a := testApp(t)
-	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: "autono"}); err != nil {
+	if err := remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}); err != nil {
 		t.Fatal(err)
 	}
 	addPlugin(t, a, "cal", "command: \"false\"\n")

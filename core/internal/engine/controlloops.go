@@ -114,7 +114,7 @@ func (n *ExternalApp) tend(g *graph) {
 func (n *remoteNode) tend(g *graph) {
 	g.stream(n, n.following(), n.follow)
 	g.sensor(n, does("reach "+n.name).shortly("reach it"), onStream(n.following()), n.hear)
-	g.taker(n, does("take in the remote "+n.name).shortly(takeInIts), &configFile{}, takeRemote)
+	g.takesInItsFile(n)
 }
 
 func (n *dataFolder) tend(g *graph) {

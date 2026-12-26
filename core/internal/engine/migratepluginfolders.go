@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -25,106 +23,53 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
-const (
-	formerServers  = "mcpServers"
-	formerAccounts = "accounts"
-)
-
-var formerPluginsLine = regexp.MustCompile(`(?m)^[ \t{]*["']?(?:` + formerServers + `|` + formerAccounts + `)["']?[ \t]*:`)
-
 func pluginsInFolders(a *App, _ secrets.Store) error {
-	raw, err := os.ReadFile(a.Layout.Config())
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return leftAsIs(fmt.Errorf("the plugins in the config file: %w", err))
-	}
-	var has struct {
-		Servers  *yaml.Node `yaml:"mcpServers"`
-		Accounts *yaml.Node `yaml:"accounts"`
-	}
-	if err := yaml.Unmarshal(raw, &has); err != nil && !formerPluginsLine.Match(raw) || err == nil && has.Servers == nil && has.Accounts == nil {
-		return nil
-	}
-	g, err := a.state()
-	if err != nil {
-		return leftAsIs(fmt.Errorf("the plugins in the config file: %w", err))
-	}
-	var left []error
-	err = yamlfile.Edit(a.Layout.Config(), func(root *yaml.Node) error {
-		if err := yamlfile.WithoutAliases(root); err != nil {
-			return err
+	moved := map[string]bool{}
+	servers := a.Layout.outOfTheConfig("mcpServers", "plugin", func(name, entry *yaml.Node) error {
+		to, err := formerServer(entry, filepath.Join(a.Layout.Plugins(), name.Value))
+		if err == nil {
+			err = a.pluginAsAFolder(name.Value, to)
 		}
-		servers, errs := a.Layout.moveOutPlugins(root, formerServers)
-		accounts, more := a.Layout.moveOutPlugins(root, formerAccounts)
-		left = append(errs, more...)
-		if err := g.trustsWhatRan(append(servers, accounts...)); err != nil {
-			return err
-		}
-		return g.save()
+		moved[name.Value] = err == nil
+		return err
 	})
-	if err != nil {
-		left = append(left, leftAsIs(fmt.Errorf("the plugins in the config file: %w", err)))
-	}
-	return errors.Join(append(left, g.settle(context.Background()))...)
-}
-
-func (l Layout) moveOutPlugins(root *yaml.Node, section string) (moved []string, left []error) {
-	entries := yamlfile.Get(root, section)
-	switch {
-	case entries == nil:
-		return nil, nil
-	case entries.Kind == yaml.ScalarNode && entries.Tag == "!!null":
-		yamlfile.Delete(root, section)
-		return nil, nil
-	case entries.Kind != yaml.MappingNode:
-		return nil, []error{leftAsIs(fmt.Errorf("the config file's %s isn't a list of plugins by name", section))}
-	}
-	for i := 0; i+1 < len(entries.Content); i += 2 {
-		name := entries.Content[i].Value
-		if err := l.moveOutPlugin(section, entries.Content[i], entries.Content[i+1]); err != nil {
-			left = append(left, leftAsIs(fmt.Errorf("the config file's %s.%s: %w", section, name, err)))
-			continue
+	accounts := a.Layout.outOfTheConfig("accounts", "account", func(name, entry *yaml.Node) error {
+		of, to, err := formerAccount(entry)
+		if err == nil {
+			err = a.pluginAsAFolder(name.Value, to)
 		}
-		moved = append(moved, name)
-	}
-	for _, name := range moved {
-		yamlfile.Delete(entries, name)
-	}
-	if len(entries.Content) == 0 {
-		yamlfile.Delete(root, section)
-	}
-	return moved, left
+		if err == nil && moved[of] && a.graph.ranServer(name.Value) {
+			err = a.graph.trustsPlugin(of)
+		}
+		return err
+	})
+	return errors.Join(servers, accounts)
 }
 
-func (l Layout) moveOutPlugin(section string, key, entry *yaml.Node) error {
-	folder := filepath.Join(l.Plugins(), key.Value)
-	convert := formerServer
-	if section == formerAccounts {
-		convert = formerAccount
-	}
-	to, err := convert(entry, folder)
+func (a *App) pluginAsAFolder(name string, to *yaml.Node) error {
+	g, err := a.state()
 	if err != nil {
 		return err
 	}
-	to.HeadComment = strings.TrimSpace(key.HeadComment + "\n" + to.HeadComment)
-	return l.keepAsFolder(key.Value, to)
+	if err := a.Layout.keepAsFolder(name, to); err != nil || !g.ranServer(name) {
+		return err
+	}
+	return g.trustsPlugin(name)
 }
 
-func formerAccount(entry *yaml.Node, _ string) (*yaml.Node, error) {
+func formerAccount(entry *yaml.Node) (of string, to *yaml.Node, err error) {
 	var was struct {
 		Of string `yaml:"of"`
 	}
 	if err := yamlfile.DecodeStrict(entry, &was); err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	if was.Of == "" {
-		return nil, errors.New("of: names the plugin it's an account of")
+		return "", nil, errors.New("of: names the plugin it's an account of")
 	}
-	to := &yaml.Node{Kind: yaml.MappingNode}
+	to = &yaml.Node{Kind: yaml.MappingNode, HeadComment: entry.HeadComment}
 	yamlfile.Set(to, "accountOf", &yaml.Node{Kind: yaml.ScalarNode, Value: was.Of})
-	return to, nil
+	return was.Of, to, nil
 }
 
 func formerServer(entry *yaml.Node, folder string) (*yaml.Node, error) {
@@ -222,43 +167,27 @@ func keepBeside(path string, was []byte) error {
 	}
 }
 
-func (g *graph) trustsWhatRan(moved []string) error {
-	ran := map[string]bool{}
-	for _, n := range all[*automation](g) {
-		if rec := n.trusted.Load(); rec != nil && rec.Surface != nil {
-			for _, server := range rec.Surface.Servers {
-				ran[server] = true
+func (g *graph) ranServer(name string) bool {
+	return slices.ContainsFunc(all[*automation](g), func(n *automation) bool {
+		rec := n.trusted.Load()
+		return rec != nil && rec.Surface != nil && slices.Contains(rec.Surface.Servers, name)
+	})
+}
+
+func (g *graph) trustsPlugin(name string) error {
+	x, err := Plugins.read(g.app.Layout, name)
+	if err != nil {
+		return nil
+	}
+	err = g.edit(Plugins.key(name), func(saved json.RawMessage) (json.RawMessage, error) {
+		var v savedPlugin
+		if len(saved) > 0 {
+			if err := json.Unmarshal(saved, &v); err != nil {
+				return nil, err
 			}
 		}
-	}
-	trusts := func(name string) (accountOf string, err error) {
-		x, err := Plugins.read(g.app.Layout, name)
-		if err != nil {
-			return "", nil
-		}
-		is := x.(*pluginDefinition)
-		return is.AccountOf, g.edit(Plugins.key(name), func(saved json.RawMessage) (json.RawMessage, error) {
-			var v savedPlugin
-			if len(saved) > 0 {
-				if err := json.Unmarshal(saved, &v); err != nil {
-					return nil, err
-				}
-			}
-			v.Trust = &trust.Record{Approval: is.Approval, TrustedAt: time.Now()}
-			return json.Marshal(v)
-		})
-	}
-	for _, name := range moved {
-		if !ran[name] {
-			continue
-		}
-		of, err := trusts(name)
-		if err == nil && slices.Contains(moved, of) {
-			_, err = trusts(of)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return nil
+		v.Trust = &trust.Record{Approval: x.(*pluginDefinition).Approval, TrustedAt: time.Now()}
+		return json.Marshal(v)
+	})
+	return errors.Join(err, g.save())
 }

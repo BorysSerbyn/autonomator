@@ -19,12 +19,13 @@ func init() {
 		fileStores = append(fileStores, s)
 		stateFolders = append(stateFolders, stateFolder{s.key(""), s.Name()})
 	}
+	Remotes = &remoteStore{place{name: "remotes", noun: "remote", dir: Layout.Remotes}}
+	fileStores = append(fileStores, Remotes)
 	promptStore = Hooks.(templates.Form)
 	templateForms = []templates.Form{promptStore, Streams.(templates.Form), Apps.(templates.Form)}
-	requests = []any{&notesAsked{}, &followedAsked{}, &configuredAsked{}, &signInsToStore{}, &settingsAsked{}, &settingAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &runsPageAsked{}, &runEntryAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &updateAsked{},
+	requests = []any{&notesAsked{}, &followedAsked{}, &remotesListed{}, &configuredAsked{}, &signInsToStore{}, &settingsAsked{}, &settingAsked{}, &memoriesAsked{}, &templatesListed{}, &templatePlanned{}, &templateUpdatesAsked{}, &runsPageAsked{}, &runEntryAsked{}, &hookAsked{}, &hooksListed{}, &streamAsked{}, &streamsListed{}, &appAsked{}, &appsListed{}, &pluginsAsked{}, &signInsAsked{}, &permissionsAsked{}, &reviewAsked{}, &untrustedAsked{}, &dependentsAsked{}, &catchUpPlanned{}, &gapsAsked{}, &updateAsked{},
 		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesCompacted{}, &turnedOn{}, &remoteSet{}, &remoteRemoved{},
 		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &pluginAddAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
-	followsFromTheConfig = []func(*configRead) []statustree.Node{remotesIn}
 	templateOf = shippedAs
 	theAppsParts = (*graph).parts
 	theAppsOwnTools = ownTools{notifyMe}

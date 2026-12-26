@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -28,6 +29,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -842,5 +844,54 @@ func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *tes
 	}
 	if _, ok := made(a.graph, &Plugin{name: formerNotifyServer}); ok || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("the notify plugin is still held, or something was left: %q", a.Layout.LeftAsIs())
+	}
+}
+
+func TestTheConfigsRemotesBecomeFiles(t *testing.T) {
+	a := testApp(t)
+	at := func(name string) string { return remote.Path(a.Layout.Remotes(), name) }
+	writeFile(t, a.Layout.Config(), `settings:
+  history.retention-days: 7
+remotes:
+  # in the cupboard
+  nas: &nas
+    destination: me@nas
+    command: ~/bin/autono
+  pi: *nas
+  Bad:
+    destination: h
+  same:
+    destination: same
+  other:
+    destination: other
+`)
+	writeFile(t, at("same"), "destination: same\n")
+	writeFile(t, at("other"), "destination: another\n")
+	for _, former := range []string{"nas.json", "nas.notifications.json"} {
+		writeFile(t, filepath.Join(a.Layout.Remotes(), former), `{"name":"nas","count":1}`)
+	}
+	a = a.asIfEarlier(t)
+	if got := mustRead(t, at("nas")); got != "# in the cupboard\ndestination: me@nas\ncommand: ~/bin/autono\n" {
+		t.Errorf("nas: %q", got)
+	}
+	want := map[string]remote.Address{"nas": {Destination: "me@nas", Command: "~/bin/autono"}, "pi": {Destination: "me@nas", Command: "~/bin/autono"},
+		"same": {Destination: "same", Command: "autono"}, "other": {Destination: "another", Command: "autono"}}
+	got := map[string]remote.Address{}
+	for _, r := range ok(asked(a).Remotes())(t) {
+		got[r.Name] = addressOf(r)
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("%+v", got)
+	}
+	if config := mustRead(t, a.Layout.Config()); config != "settings:\n    history.retention-days: 7\nremotes:\n    Bad:\n        destination: h\n    other:\n        destination: other\n" {
+		t.Errorf("%s", config)
+	}
+	if left := a.Layout.LeftAsIs(); len(left) != 2 || !strings.Contains(left[0], "Bad") || !strings.Contains(left[1], "remotes/other.yaml is already there") || a.Settings().Int("history.retention-days") != 7 {
+		t.Errorf("left %q, the settings %d", left, a.Settings().Int("history.retention-days"))
+	}
+	writeFile(t, a.Layout.Config(), "settings:\n    history.retention-days: 7\nremotes:\n    other:\n        destination: another\n")
+	restarted(a)
+	if left, config := a.Layout.LeftAsIs(), mustRead(t, a.Layout.Config()); len(left) != 0 || strings.Contains(config, "remotes") {
+		t.Errorf("mended: left %q, %s", left, config)
 	}
 }

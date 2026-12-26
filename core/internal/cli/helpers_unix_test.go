@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -34,7 +33,7 @@ func osAnswers(t *testing.T, found map[string]permissions.Status) {
 func followSilently(t *testing.T) {
 	t.Helper()
 	asked := engine.RemoteTransport
-	swap(t, &engine.RemoteTransport, func(r config.RemoteCore, readOnly bool) serve.Transport {
+	swap(t, &engine.RemoteTransport, func(r remote.Address, readOnly bool) serve.Transport {
 		if readOnly {
 			return silentRemote{}
 		}

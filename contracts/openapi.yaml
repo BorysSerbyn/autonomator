@@ -2184,7 +2184,9 @@ components:
         name:
           type: string
         problem:
-          description: Problem is what its session last said went wrong, as it said it.
+          description: |-
+            Problem is what its session last said went wrong, as it said it, or why
+            its file doesn't load.
           type: string
         since:
           description: Since is when it got to State.
@@ -3162,7 +3164,7 @@ components:
         userDefined:
           description: |-
             UserDefined is true for a node a file of mine defines (an automation,
-            or a stream or app I installed), false for any other: a stream the app
+            a remote, or a stream or app I installed), false for any other: a stream the app
             has built in has it false.
           type: boolean
       required:
@@ -3339,7 +3341,9 @@ components:
         name:
           type: string
         problem:
-          description: Problem is what its session last said went wrong, as it said it.
+          description: |-
+            Problem is what its session last said went wrong, as it said it, or why
+            its file doesn't load.
           type: string
         since:
           description: Since is when it got to State.

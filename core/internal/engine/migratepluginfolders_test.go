@@ -58,7 +58,7 @@ accounts:
 `)
 	a = asIfBefore(t, a, pluginsInFolders)
 
-	source := func(name string) string { return string(ok(os.ReadFile(Plugins.file(a.Layout, name)))(t)) }
+	source := func(name string) string { return mustRead(t, Plugins.file(a.Layout, name)) }
 	for name, wants := range map[string][]string{
 		"cal":       {"# what I plan with", "command: ./server", "# its key", "{cal-key}", "description: The calendar"},
 		"notes":     {"description: My notes\ncommand: ./server\n"},
@@ -75,19 +75,19 @@ accounts:
 			t.Errorf("%s isn't a plugin", name)
 		}
 	}
-	if kept := string(ok(os.ReadFile(Plugins.file(a.Layout, "cal") + ".former"))(t)); !strings.Contains(kept, "./other") {
+	if kept := mustRead(t, Plugins.file(a.Layout, "cal")+".former"); !strings.Contains(kept, "./other") {
 		t.Errorf("the plugin.yaml cal had: %q", kept)
 	}
 	if exists(Plugins.file(a.Layout, "notes") + ".former") {
 		t.Error("notes said the same, and was replaced")
 	}
-	config := string(ok(os.ReadFile(a.Layout.Config()))(t))
+	config := mustRead(t, a.Layout.Config())
 	for text, stays := range map[string]bool{"# mine": true, "llm.usage-limit: 40": true, "comand": true, "chat-work": false, "cal:": false, "notes: {of: chat}": true} {
 		if strings.Contains(config, text) != stays {
 			t.Errorf("%q in the config file: %v, want %v:\n%s", text, !stays, stays, config)
 		}
 	}
-	if left := a.Layout.LeftAsIs(); len(left) != 2 || !strings.Contains(strings.Join(left, " "), "mcpServers.bad") || !strings.Contains(strings.Join(left, " "), "accounts.notes") {
+	if left := a.Layout.LeftAsIs(); len(left) != 2 || !strings.Contains(strings.Join(left, " "), "plugin bad") || !strings.Contains(strings.Join(left, " "), "account notes") {
 		t.Errorf("what's left: %q", left)
 	}
 	var trusted []string
@@ -103,7 +103,7 @@ accounts:
 
 	before := source("cal")
 	a = asIfBefore(t, a, pluginsInFolders)
-	if source("cal") != before || string(ok(os.ReadFile(a.Layout.Config()))(t)) != config {
-		t.Errorf("converting again changed something:\n%s\n%s", config, ok(os.ReadFile(a.Layout.Config()))(t))
+	if source("cal") != before || mustRead(t, a.Layout.Config()) != config {
+		t.Errorf("converting again changed something:\n%s\n%s", config, mustRead(t, a.Layout.Config()))
 	}
 }
