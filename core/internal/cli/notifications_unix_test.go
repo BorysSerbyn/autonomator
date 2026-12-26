@@ -22,7 +22,6 @@ func TestRemoteNotifications(t *testing.T) {
 	now := time.Now()
 	look := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "look", Body: "now", Acknowledge: true, Hook: "backup", Run: "r1"}, now.Add(-3*time.Minute))
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
-	released := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "new version", Target: runstatus.Target{Action: "show-updates"}}, now.Add(-2*time.Minute))
 	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true, Target: runstatus.Target{Hook: "open-meet"}}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
 	f := ok(there.Notifications())(t)
@@ -36,13 +35,13 @@ func TestRemoteNotifications(t *testing.T) {
 	q := func(id string) string { return "homelab:" + id }
 
 	list := cliJSON[[]notifications.ListedNotification](t, cfg, "notifications", "list")
-	if got := strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " "); got != q(look)+" "+q(ask)+" "+q(app)+" "+mine+" "+q(released) {
+	if got := strings.Join(names(list, func(n notifications.ListedNotification) string { return n.ID }), " "); got != q(look)+" "+q(ask)+" "+q(app)+" "+mine {
 		t.Fatalf("one order across all: %s", got)
 	}
 	if l := list[0]; l.Remote != "homelab" || l.Hook != "homelab:backup" || l.Run != "homelab:r1" || !l.Waiting {
 		t.Fatalf("%+v", l)
 	}
-	mustCLI(t, cfg, "notifications", "delivered", q(look), q("pruned"), mine, q(ask), q(released))
+	mustCLI(t, cfg, "notifications", "delivered", q(look), q("pruned"), mine, q(ask))
 	if got := ids("--pending"); got != q(app) {
 		t.Fatalf("delivered here, one no longer kept among them: %s", got)
 	}
@@ -53,10 +52,8 @@ func TestRemoteNotifications(t *testing.T) {
 	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(look)); c.Action != "show-run" || c.Run != "homelab:r1" || !c.Acknowledged {
 		t.Fatalf("%+v", c)
 	}
-	for id, action := range map[string]string{q(app): "show-remotes", q(released): "show-updates"} {
-		if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", id); c.Notification != id || c.Action != action || c.Remote != "homelab" {
-			t.Errorf("want %s: %+v", action, c)
-		}
+	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(app)); c.Notification != q(app) || c.Action != "show-remotes" || c.Remote != "homelab" {
+		t.Errorf("a notice about their app opens %+v", c)
 	}
 	if theirs, _ := there.Notifications(); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())

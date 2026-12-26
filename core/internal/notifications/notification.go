@@ -78,15 +78,7 @@ func (n Notification) Readable() Notification {
 }
 
 func (n *Notification) Qualify(remote string) {
-	n.ID, n.Target = runstatus.Qualified(remote, n.ID), OpenedFrom(remote, n.Target)
-}
-
-func OpenedFrom(remote string, t runstatus.Target) runstatus.Target {
-	from := t.OnRemote(remote)
-	if t.Action == "show-updates" {
-		from.Action = t.Action
-	}
-	return from
+	n.ID, n.Target = runstatus.Qualified(remote, n.ID), n.Target.OnRemote(remote)
 }
 
 const systemBodyCap = 240

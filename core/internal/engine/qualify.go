@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -17,5 +16,5 @@ func (v *LogsOutput) Qualify(o Origin) {
 }
 
 func (v *ClickOutput) Qualify(remote string) {
-	v.Notification, v.Target = runstatus.Qualified(remote, v.Notification), notifications.OpenedFrom(remote, v.Target)
+	v.Notification, v.Target = runstatus.Qualified(remote, v.Notification), v.Target.OnRemote(remote)
 }
