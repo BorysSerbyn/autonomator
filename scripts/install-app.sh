@@ -77,10 +77,8 @@ install_app() {
 
 version_at() { sed -n 's/^VERSION=//p' "$1/${here#"$root"/}/install.env" 2>/dev/null || true; }
 
-watched() { [ -t 1 ]; }
-
 record_update() {
-  system && ! watched && [ -n "$2" ] || return 0
+  system && [ -n "$2" ] || return 0
   "$1/$core_rel" update installed "$2" || echo "The update couldn't be recorded, so the app won't say it was updated." >&2
 }
 

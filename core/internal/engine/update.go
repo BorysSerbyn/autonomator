@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -378,8 +377,7 @@ func (o *CommandsOwn) RecordUpdate(over string) error {
 		return nil
 	}
 	tag := "v" + product.Version
-	step := strings.TrimSuffix(DescribeUpdate(UpdateOutput{Current: over, Latest: tag, Updated: true}), ".")
-	return atomicfile.WriteJSON(o.Layout.UpdateProgress(), update.Installed(tag, step, time.Now()))
+	return update.RecordInstalled(o.Layout.UpdateProgress(), tag, strings.TrimSuffix(DescribeUpdate(UpdateOutput{Current: over, Latest: tag, Updated: true}), "."))
 }
 
 func (o *CommandsOwn) UninstallCommand(ctx context.Context, installer string, purge bool) *exec.Cmd {

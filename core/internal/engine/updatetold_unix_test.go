@@ -83,9 +83,10 @@ func TestAnInstallTheUpdaterDidntMakeIsTold(t *testing.T) {
 	product.Version = "2.1.0"
 	a := testApp(t)
 	writePrompt(t, a, "notes", "autonomator.schedule: \"0 9 * * *\"\n")
+	own := ownOf(a)
 	installed := func(over string) update.Progress {
 		t.Helper()
-		if err := ownOf(a).RecordUpdate(over); err != nil {
+		if err := own.RecordUpdate(over); err != nil {
 			t.Fatal(err)
 		}
 		p, _, err := update.ReadProgress(a.Layout.UpdateProgress())

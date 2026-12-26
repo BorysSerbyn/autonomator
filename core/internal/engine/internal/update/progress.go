@@ -26,8 +26,11 @@ type Progress struct {
 	Automatic  bool       `json:"automatic,omitempty"`
 }
 
-func Installed(tag, step string, at time.Time) Progress {
-	return Progress{Tag: tag, Step: step, StartedAt: at, UpdatedAt: at, FinishedAt: &at, Detached: true}
+func (p Progress) record(path string) error { return atomicfile.WriteJSON(path, p) }
+
+func RecordInstalled(path, tag, step string) error {
+	now := time.Now()
+	return Progress{Tag: tag, Step: step, StartedAt: now, UpdatedAt: now, FinishedAt: &now, Detached: true}.record(path)
 }
 
 func ReadProgress(path string) (p Progress, ok bool, err error) {
@@ -177,5 +180,5 @@ func (r *Reporter) save() {
 	}
 	r.p.UpdatedAt = r.now()
 	r.written = r.p.UpdatedAt
-	_ = atomicfile.WriteJSON(r.path, r.p)
+	_ = r.p.record(r.path)
 }
