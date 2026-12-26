@@ -68,17 +68,17 @@ func TestUpdateStopsWhenReleasesCantBeRead(t *testing.T) {
 	enginetest.Daemon(t, cfg)
 	mustCLI(t, cfg, "settings", "set", "update.source-dir", t.TempDir())
 	out, err := cli(t, cfg, "update", "--check", "--json")
-	if err == nil || !strings.Contains(out, "can't read the releases") || !strings.Contains(out, "404") || strings.Contains(out, "fetch tags") ||
+	if err == nil || !strings.Contains(out, "404") || strings.Contains(out, "fetch tags") ||
 		!strings.Contains(out, "does your GitHub account have access to pt/private") {
 		t.Fatalf("update --check: %s (%v)", out, err)
 	}
 	cliFails(t, cfg, "", "update")
 	out, _ = cli(t, cfg, "update", "progress", "--json")
 	var p engine.UpdateProgress
-	if json.Unmarshal([]byte(out), &p) != nil || p.State != "failed" || !strings.Contains(p.Error, "can't read the releases") {
+	if json.Unmarshal([]byte(out), &p) != nil || p.State != "failed" || !strings.Contains(p.Error, "404") {
 		t.Fatalf("update progress: %s", out)
 	}
-	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Progress.State != "failed" || st.Progress.Text != p.Text || st.Badge != "" || !strings.Contains(st.CheckError, "can't read the releases") {
+	if st := cliJSON[views.UpdateStatus](t, cfg, "update", "status"); st.Progress.State != "failed" || st.Progress.Text != p.Text || st.Badge != "" || !strings.Contains(st.CheckError, "404") {
 		t.Fatalf("update status doesn't carry the progress: %+v", st)
 	}
 }

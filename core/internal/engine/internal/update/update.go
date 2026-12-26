@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -85,6 +86,18 @@ func notFound(err error) bool {
 	return errors.As(err, &se) && se.code == http.StatusNotFound
 }
 
+func unreached(err error) error {
+	chain := strings.Split(err.Error(), ": ")
+	why := chain[len(chain)-1]
+	if waited, ok := errors.AsType[net.Error](err); ok && waited.Timeout() {
+		why = "no answer in time"
+	}
+	if lookup, ok := errors.AsType[*net.DNSError](err); ok {
+		why = "looking up " + lookup.Name + ": " + why
+	}
+	return fmt.Errorf("can't reach GitHub (%s)", why)
+}
+
 func (s Source) get(ctx context.Context, url, accept string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -99,10 +112,7 @@ func (s Source) get(ctx context.Context, url, accept string) (*http.Response, er
 	}
 	resp, err := s.client().Do(req)
 	if err != nil {
-		if s.public() {
-			return nil, fmt.Errorf("can't reach GitHub: %w", err)
-		}
-		return nil, err
+		return nil, unreached(err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
@@ -130,12 +140,12 @@ func (s Source) Latest(ctx context.Context) (Release, error) {
 	}
 	resp, err := s.get(ctx, strings.TrimSuffix(s.API, "/")+"/repos/"+s.Repo+"/releases?per_page=50", "application/vnd.github+json")
 	if err != nil {
-		return Release{}, fmt.Errorf("list releases: %w", err)
+		return Release{}, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var all []Release
 	if err := json.NewDecoder(resp.Body).Decode(&all); err != nil {
-		return Release{}, fmt.Errorf("list releases: %w", err)
+		return Release{}, fmt.Errorf("GitHub's list of releases: %w", err)
 	}
 	var latest Release
 	for _, r := range all {
@@ -169,7 +179,7 @@ func (s Source) latestPublic(ctx context.Context) (Release, error) {
 		}
 		resp, err := noFollow.Do(req)
 		if err != nil {
-			return Release{}, fmt.Errorf("can't reach GitHub: %w", err)
+			return Release{}, unreached(err)
 		}
 		_ = resp.Body.Close()
 		switch {
