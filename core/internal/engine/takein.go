@@ -85,7 +85,7 @@ func (g *graph) takeAll(ctx context.Context) error {
 				takers = append(takers, n.takers()...)
 			}
 		}
-		if len(takers) == 0 {
+		if len(takers) == 0 && (g.exists.Match() || ctx.Err() != nil) {
 			return ctx.Err()
 		}
 		_ = g.run(ctx, takers...)
