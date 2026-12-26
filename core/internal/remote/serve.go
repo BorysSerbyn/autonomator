@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -42,6 +43,8 @@ type Server struct {
 	Run           func(ctx context.Context, command string, args map[string]any, extra []string) (Ran, error)
 	Lists         []string
 	conn          *serve.Conn
+	started       os.FileInfo
+	answering     *sync.Mutex
 }
 
 type watched struct {
@@ -54,6 +57,8 @@ type watched struct {
 func (s *Server) Serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	s.started, _ = os.Stat(s.Executable)
+	s.answering = &sync.Mutex{}
 	s.conn = serve.NewConn(s.In, s.Out, serve.MaxRequest)
 	w := &watched{judged: math.MaxUint64}
 	err := s.conn.Send(Message{Type: "hello", Hello: &serve.Hello{
@@ -109,7 +114,10 @@ func (s *Server) answerAll(ctx context.Context, requests <-chan serve.Request) e
 	for {
 		select {
 		case req := <-requests:
-			if err := s.respond(s.answer(ctx, req)); err != nil {
+			s.answering.Lock()
+			err := s.respond(s.answer(ctx, req))
+			s.answering.Unlock()
+			if err != nil {
 				return err
 			}
 		case <-ctx.Done():
@@ -197,12 +205,20 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 		case <-ping.C:
 			msgs = []Message{{Type: "ping"}}
 		case <-poll.C:
+			if s.replaced() && s.answering.TryLock() {
+				return nil
+			}
 			msgs = s.changes(ctx, w)
 		}
 		if err := s.sendAll(msgs); err != nil {
 			return err
 		}
 	}
+}
+
+func (s *Server) replaced() bool {
+	installed, err := os.Stat(s.Executable)
+	return err == nil && !os.SameFile(s.started, installed)
 }
 
 func (s *Server) sendAll(msgs []Message) error {

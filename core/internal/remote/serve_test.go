@@ -323,6 +323,46 @@ func TestDisconnectStopsTheCommand(t *testing.T) {
 		t.Fatal("the command went on after the session ended")
 	}
 }
+
+func TestASessionEndsOnceItsProgramIsReplacedAndNothingIsBeingAnswered(t *testing.T) {
+	dir := t.TempDir()
+	program := filepath.Join(dir, "autono")
+	put := func(version string) {
+		t.Helper()
+		if err := errors.Join(os.WriteFile(program+".new", []byte(version), 0o700), os.Rename(program+".new", program)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("1")
+	asked, answer := make(chan struct{}), make(chan struct{})
+	c := startSession(t, &Server{Executable: program, Commands: served, Run: func(context.Context, string, map[string]any, []string) (Ran, error) {
+		close(asked)
+		<-answer
+		return Ran{Stdout: []byte(`"done"`)}, nil
+	}})
+	c.next(t, "hello")
+	if err := c.conn.Send(serve.Request{ID: 1, Command: "run"}); err != nil {
+		t.Fatal(err)
+	}
+	<-asked
+	put("2")
+	time.Sleep(50 * time.Millisecond)
+	close(answer)
+	if res := c.next(t, "response").Response; string(res.Output) != `"done"` {
+		t.Fatalf("what it was asked before: %+v", res)
+	}
+	for deadline := time.After(5 * time.Second); ; {
+		select {
+		case _, open := <-c.messages:
+			if !open {
+				return
+			}
+		case <-deadline:
+			t.Fatal("it goes on: whoever follows this core goes on reading it through the version before")
+		}
+	}
+}
+
 func TestWhatWasKeptBeforeTheDaemonAnsweredIsReplayedNotSentAsNew(t *testing.T) {
 	var answering atomic.Bool
 	kept := notifications.Standing{Notification: notifications.Notification{ID: "old", At: time.Now().Add(-time.Hour), Source: notifications.SourceSystem, Title: "standup failed"}}
