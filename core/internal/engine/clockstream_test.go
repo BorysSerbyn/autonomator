@@ -17,7 +17,9 @@ func TestWhatIsPastItsKeepingGoesWhenTheDayChanges(t *testing.T) {
 	if _, err := n.automator.file(history.Entry{Run: runstatus.Run{StartedAt: long, FinishedAt: &long, Outcome: runstatus.OutcomeSuccess}}); err != nil {
 		t.Fatal(err)
 	}
-	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error { return p.heardChanges(t.Context(), changed) }, p.runAndWait)
+	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+		return p.heardChanges(t.Context(), changed)
+	}, p.runAndWait)
 	left := func() int {
 		t.Helper()
 		if err := a.graph.run(t.Context(), a.graph.hook("read what day it is")); err != nil {

@@ -9,14 +9,14 @@ import (
 )
 
 const (
-	textSize     = 11.0
-	lineHeight   = 13.5
-	nameSize     = 12.0
-	boldWidth    = 1.06
+	textSize        = 11.0
+	lineHeight      = 13.5
+	nameSize        = 12.0
+	boldWidth       = 1.06
 	triggerIconSize = 10.0
 	triggerIconRoom = 12.0
-	wordsRoom    = columnWidth - 10
-	narrowerStep = 4.0
+	wordsRoom       = columnWidth - 10
+	narrowerStep    = 4.0
 )
 
 func textWidth(text string, size float64) float64 {

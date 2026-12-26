@@ -19,11 +19,11 @@ type Loop struct {
 type Thing struct{ Key, Name string }
 
 type Element struct {
-	Drawn      runstatus.Drawn
-	Does, When string
-	Icon       string
-	ByItself   bool
-	TriggeredFrom  []*Loop
+	Drawn         runstatus.Drawn
+	Does, When    string
+	Icon          string
+	ByItself      bool
+	TriggeredFrom []*Loop
 }
 
 type Drawing struct {
@@ -267,7 +267,7 @@ func inRows(groups [][]*Loop, placed map[*Loop]*placedLoop) (best [][]*placedLoo
 
 type loopArrow struct {
 	from, to *placedLoop
-	triggers    *Element
+	triggers *Element
 	lift     float64
 }
 
