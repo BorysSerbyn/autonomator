@@ -89,9 +89,6 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 		}
 		if name, ok := strings.CutPrefix(key, automationKey); ok && g.automation(name) != nil {
 			do(makePing(g.automation(name))(g.app))
-			if g.automation(name).unread() {
-				_ = g.run(context.Background(), g.automation(name).checker)
-			}
 		}
 	}
 	if slices.Contains(changed, g.theApp().Key()) {

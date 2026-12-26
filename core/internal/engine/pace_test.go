@@ -28,10 +28,10 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 		pace  pace
 		steps []step
 	}{
-		"a failure is tried again after its wait, or at the next wake": {pace{retryAfter: 5 * time.Minute}, []step{
+		"a failure is tried again after its wait, or at the next trigger": {pace{retryAfter: 5 * time.Minute}, []step{
 			{fails: broke, runs: 1, failed: true}, {after: time.Minute, fails: broke, runs: 2, failed: true}, {after: 4 * time.Minute, fails: broke, runs: 3, failed: true},
 			{after: 6 * time.Minute, runs: 5}, {after: time.Hour, runs: 6}}},
-		"with no wait of its own, a failure is over until the next wake": {pace{}, []step{
+		"with no wait of its own, a failure is over until the next trigger": {pace{}, []step{
 			{fails: broke, runs: 1, failed: true}, {after: time.Hour, runs: 2}}},
 		"with nothing left to do, a failure is over": {pace{}, []step{
 			{fails: broke, runs: 1, failed: true}, {idle: true, runs: 1}}},
@@ -40,7 +40,7 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 			{request: "second", runs: 2}, {request: "second", after: time.Hour, runs: 2}}},
 		"it acts no oftener than it says": {pace{atMostEvery: time.Second}, []step{
 			{runs: 1}, {after: 100 * time.Millisecond, runs: 1}, {after: 100 * time.Millisecond, runs: 1}, {after: time.Second, runs: 2}, {after: time.Minute, runs: 4}}},
-		"a wake with nothing to do delays nothing": {pace{atMostEvery: time.Second}, []step{
+		"a trigger with nothing to do delays nothing": {pace{atMostEvery: time.Second}, []step{
 			{runs: 1}, {after: time.Minute, idle: true, runs: 1}, {after: 100 * time.Millisecond, runs: 2}}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -76,7 +76,7 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 	}
 }
 
-func TestAStateFileIsWrittenAtOnceAfterAWakeThatChangedNothing(t *testing.T) {
+func TestAStateFileIsWrittenAtOnceAfterATriggerThatChangedNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := testApp(t)
 		writeUntrusted(t, a, "standup", "")
@@ -101,7 +101,7 @@ func TestAStateFileIsWrittenAtOnceAfterAWakeThatChangedNothing(t *testing.T) {
 		for _, at := range []struct {
 			what string
 			want bool
-		}{{"just after a wake that changed nothing", true}, {"just after it was written", false}} {
+		}{{"just after a trigger that changed nothing", true}, {"just after it was written", false}} {
 			if err := os.Remove(file); err != nil {
 				t.Fatal(err)
 			}

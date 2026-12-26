@@ -365,28 +365,28 @@ func TestWhatWaitedForAFilePutBackIsStillShown(t *testing.T) {
 	}
 }
 
-func TestAChangedFileWakesOnlyItsOwnThing(t *testing.T) {
+func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 	a := testApp(t)
 	g, p := a.graph, newPipeline(t.Context(), a)
 	for _, name := range []string{"one", "two", "three"} {
 		writeFile(t, automations.PromptPath(a.Layout.Automations(), name), standup)
 	}
 	told(t, a)
-	woken := func() (names []string) {
+	triggered := func() (names []string) {
 		for _, d := range p.ownDues(theState, stateChanges, []occurrence.Observed{{ID: "1", Type: g.dataFolder().Key(), Stream: stateChanges, At: time.Now()}}) {
 			names = append(names, d.Hook())
 		}
 		return names
 	}
-	if names := woken(); len(names) != 0 {
-		t.Fatalf("woken with nothing to take in: %q", names)
+	if names := triggered(); len(names) != 0 {
+		t.Fatalf("triggered with nothing to take in: %q", names)
 	}
 	writeFile(t, automations.PromptPath(a.Layout.Automations(), "two"), standup+"More.\n")
 	if err := g.run(t.Context(), g.dataFolder().looker); err != nil {
 		t.Fatal(err)
 	}
-	if names := woken(); !slices.Equal(names, []string{"take in the file of automation two"}) {
-		t.Fatalf("woken: %q", names)
+	if names := triggered(); !slices.Equal(names, []string{"take in the file of automation two"}) {
+		t.Fatalf("triggered: %q", names)
 	}
 }
 

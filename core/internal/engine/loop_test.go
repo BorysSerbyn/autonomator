@@ -116,12 +116,12 @@ func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	}
 }
 
-func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
+func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
-	var woken [][]string
+	var named [][]string
 	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		woken = append(woken, changed)
+		named = append(named, changed)
 		return nil
 	}, nil)
 	for range 2 {
@@ -129,26 +129,26 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !reflect.DeepEqual(woken, [][]string{{"probe"}}) {
-		t.Fatalf("woken: %q", woken)
+	if !reflect.DeepEqual(named, [][]string{{"probe"}}) {
+		t.Fatalf("named: %q", named)
 	}
 }
 
 func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	a := testApp(t)
 	g := loaded(a)
-	var woken [][]string
+	var named [][]string
 	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		woken = append(woken, changed)
+		named = append(named, changed)
 		return nil
 	}, nil)
 	held := func() []string {
 		t.Helper()
-		woken = nil
+		named = nil
 		if err := g.settle(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		return slices.Concat(woken...)
+		return slices.Concat(named...)
 	}
 	if got := held(); len(got) != 0 {
 		t.Fatalf("taking in what was there already named %q", got)
