@@ -41,7 +41,7 @@ func (n *automation) dropRuns(ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	n.moveTo(n.place().PastItsRuns())
+	n.moveTo(n.place().PastItsRuns(n.resumes))
 	return n.automator.runs.Drop(ids...)
 }
 
