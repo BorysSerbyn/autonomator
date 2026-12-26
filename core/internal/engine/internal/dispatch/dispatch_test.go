@@ -392,3 +392,24 @@ func TestARunThatAsksToBeTriedAgainRunsAgainUnlessADueComesFirst(t *testing.T) {
 		t.Fatalf("ran again after it stopped: %v", got)
 	}
 }
+
+func TestClosingTakesWhatIsSubmittedDuringARunAndNothingAfterTheLast(t *testing.T) {
+	r := newRecorder()
+	last := r.gate("last")
+	r.d.Submit(context.Background(), due("h", "last", true))
+	waitFor(t, func() bool { return r.d.Busy("h") })
+	closed := make(chan struct{})
+	go func() { r.d.Close(); close(closed) }()
+	waitFor(t, func() bool { r.d.mu.Lock(); defer r.d.mu.Unlock(); return r.d.closing })
+	if err := r.d.Awaiting(context.Background(), []Due{due("of the run", "during", true)})(context.Background()); err != nil {
+		t.Fatalf("submitted while a run is going: %v", err)
+	}
+	close(last)
+	<-closed
+	if err := r.d.Awaiting(context.Background(), []Due{due("h", "after", true)})(context.Background()); !errors.Is(err, ErrDropped) {
+		t.Fatalf("submitted once it had closed: %v", err)
+	}
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"during", "last"}) {
+		t.Fatalf("ran %v", ran)
+	}
+}

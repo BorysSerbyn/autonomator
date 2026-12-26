@@ -16,7 +16,7 @@ type Heard struct {
 	RefusedWithoutAgent bool   `json:"refusedWithoutAgent,omitempty"`
 }
 
-var published = []string{"status", "rows", "replay", "notification"}
+var published = []string{"status", "rows", "replay", "notification", "replaced"}
 
 func Follow(ctx context.Context, w io.Writer, t serve.Transport, otherApps bool) error {
 	ctx, cancel := context.WithCancel(ctx)

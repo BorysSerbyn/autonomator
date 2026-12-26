@@ -372,6 +372,14 @@ func (o *CommandsOwn) Update(ctx context.Context, r UpdateRequest) (UpdateOutput
 	return res, nil
 }
 
+func (o *CommandsOwn) RecordUpdate(over string) error {
+	if over == product.Version || Development() || filelock.Held(o.Layout.UpdateLock()) {
+		return nil
+	}
+	tag := "v" + product.Version
+	return update.RecordInstalled(o.Layout.UpdateProgress(), tag, strings.TrimSuffix(DescribeUpdate(UpdateOutput{Current: over, Latest: tag, Updated: true}), "."))
+}
+
 func (o *CommandsOwn) UninstallCommand(ctx context.Context, installer string, purge bool) *exec.Cmd {
 	args := []string{"uninstall", "--config", o.Layout.Config()}
 	if purge {

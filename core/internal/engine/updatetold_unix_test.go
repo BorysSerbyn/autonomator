@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 )
 
@@ -73,5 +74,44 @@ func TestAnUpdateIsToldOnceWhenItHasFinished(t *testing.T) {
 	waitUntil(t, "the daemon it started tells of it", func() bool {
 		ns := notificationsOf(t, a)
 		return len(ns) == 2 && ns[1].Title == product.Name+" updated to 2.2.0" && ns[1].Action == "show-updates"
+	})
+}
+
+func TestAnInstallTheUpdaterDidntMakeIsTold(t *testing.T) {
+	version := product.Version
+	t.Cleanup(func() { product.Version = version })
+	product.Version = "2.1.0"
+	a := testApp(t)
+	writePrompt(t, a, "notes", "autonomator.schedule: \"0 9 * * *\"\n")
+	own := ownOf(a)
+	installed := func(over string) update.Progress {
+		t.Helper()
+		if err := own.RecordUpdate(over); err != nil {
+			t.Fatal(err)
+		}
+		p, _, err := update.ReadProgress(a.Layout.UpdateProgress())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := installed("2.1.0"); p.Tag != "" {
+		t.Fatalf("the same version again: recorded %+v", p)
+	}
+	unlock, err := filelock.Lock(a.Layout.UpdateLock(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := installed("2.0.0"); p.Tag != "" {
+		t.Fatalf("while the updater, which records its own, is installing: recorded %+v", p)
+	}
+	unlock()
+	if p := installed("2.0.0"); p.Tag != "v2.1.0" {
+		t.Fatalf("recorded %+v", p)
+	}
+	startDaemon(t, a, "notes")
+	waitUntil(t, "the daemon it started tells of it", func() bool {
+		ns := notificationsOf(t, a)
+		return len(ns) == 1 && ns[0].Title == product.Name+" updated to 2.1.0" && ns[0].Action == "show-updates"
 	})
 }

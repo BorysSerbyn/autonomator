@@ -152,6 +152,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **What it allows** is what I can do to a remote ([[Spec/Requirements/Functional/Functional Requirements#Remotes|Remotes]]), and nothing else
 - **`--read-only`** allows only looking, and leaves out tool calls, inputs, output, files and what a run said
 - **It sends without being asked**: its status, its lists and its notifications, whenever they change
+- **A session ends once its program is replaced**, saying so: whoever holds it reconnects, to the new version
 
 ## Remotes
 - **In `config.yaml`**: `remotes.<name>`, with the `destination` given to `ssh` and the `command` to run there

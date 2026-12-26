@@ -85,6 +85,7 @@ type Dispatcher struct {
 	targets map[string]*target
 	queue   []*Due
 	working bool
+	closing bool
 	runs    sync.WaitGroup
 }
 
@@ -141,7 +142,7 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	d.mu.Lock()
 	for _, due := range order {
 		t := d.target(due.Hook())
-		if due.OnlyIdle && t.busy {
+		if due.OnlyIdle && t.busy || d.closed() {
 			due.ended(ErrDropped)
 			continue
 		}
@@ -374,3 +375,22 @@ func (d *Dispatcher) Stop(ctx context.Context, name string, cause error) bool {
 }
 
 func (d *Dispatcher) Wait() { d.runs.Wait() }
+
+func (d *Dispatcher) Close() {
+	d.mu.Lock()
+	d.closing = true
+	d.mu.Unlock()
+	d.Wait()
+}
+
+func (d *Dispatcher) closed() bool {
+	if !d.closing {
+		return false
+	}
+	for _, t := range d.targets {
+		if t.busy {
+			return false
+		}
+	}
+	return true
+}

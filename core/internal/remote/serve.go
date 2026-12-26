@@ -37,6 +37,7 @@ type Server struct {
 	Commands      []string
 	FileCommands  []string
 	Executable    string
+	Running       os.FileInfo
 	OS            string
 	Poll, Ping    time.Duration
 	Run           func(ctx context.Context, command string, args map[string]any, extra []string) (Ran, error)
@@ -106,11 +107,17 @@ func (s *Server) read(ctx context.Context, requests chan<- serve.Request) error 
 }
 
 func (s *Server) answerAll(ctx context.Context, requests <-chan serve.Request) error {
+	poll := time.NewTicker(s.Poll)
+	defer poll.Stop()
 	for {
 		select {
 		case req := <-requests:
 			if err := Respond(s.conn, s.answer(ctx, req)); err != nil {
 				return err
+			}
+		case <-poll.C:
+			if s.replaced() {
+				return s.conn.Send(Message{Type: "replaced"})
 			}
 		case <-ctx.Done():
 			return nil
@@ -203,6 +210,11 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 			return err
 		}
 	}
+}
+
+func (s *Server) replaced() bool {
+	installed, err := os.Stat(s.Executable)
+	return err == nil && s.Running != nil && !os.SameFile(s.Running, installed)
 }
 
 func (s *Server) sendAll(msgs []Message) error {

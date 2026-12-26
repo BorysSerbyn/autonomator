@@ -58,7 +58,7 @@ func (r Response) Err() error {
 }
 
 type Message[S, N any] struct {
-	Type         string                     `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=rows,enum=replay,enum=notification,enum=ping,enum=log"`
+	Type         string                     `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=rows,enum=replay,enum=notification,enum=ping,enum=log,enum=replaced" desc:"Type says what it carries. The last one is replaced when the core's program\nwas replaced by another version: the next session goes on from this one, so\nwhat its replay has that's newer than all this one sent is new."`
 	Hello        *Hello                     `json:"hello,omitempty"`
 	Response     *Response                  `json:"response,omitempty"`
 	Status       *S                         `json:"status,omitempty"`

@@ -221,5 +221,5 @@ func (p *pipeline) ask(def *automationDefinition, occ occurrence.Actual, ask *ru
 
 func (p *pipeline) stop() {
 	p.runner.Stop()
-	p.disp.Wait()
+	p.disp.Close()
 }
