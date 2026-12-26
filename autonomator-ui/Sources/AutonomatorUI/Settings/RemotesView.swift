@@ -14,8 +14,8 @@ final class RemotesModel: ObservableObject {
 
     init(cli: CLI) { self.cli = cli }
 
-    func load() {
-        Task { if let list = await perform({ $0.remotesList() }) { remotes = list } }
+    func read() async {
+        if let list = await perform({ $0.remotesList() }) { remotes = list }
     }
 
     func check() {
@@ -35,7 +35,7 @@ final class RemotesModel: ObservableObject {
             self.name = ""
             self.destination = ""
             self.command = ""
-            load()
+            await read()
         }
     }
 
@@ -44,7 +44,7 @@ final class RemotesModel: ObservableObject {
             let removed = await perform { cli -> Result<Void, CLI.Failure> in
                 cli.remotesRemove(name).map { .failure($0) } ?? .success(())
             }
-            if removed != nil { load() }
+            if removed != nil { await read() }
         }
     }
 
@@ -65,10 +65,8 @@ final class RemotesModel: ObservableObject {
 }
 
 struct RemotesCard: View {
-    @StateObject private var model: RemotesModel
+    @ObservedObject var model: RemotesModel
     @State private var removing: String?
-
-    init(cli: CLI) { _model = StateObject(wrappedValue: RemotesModel(cli: cli)) }
 
     var body: some View {
         SettingsCard {
@@ -84,7 +82,6 @@ struct RemotesCard: View {
             Divider().padding(.leading, SettingsMetrics.rowInset)
             addForm
         }
-        .task { model.load() }
         .alert(
             "Remove \(removing ?? "")?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })

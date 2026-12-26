@@ -612,7 +612,7 @@ private func notificationWords() throws -> Components.Schemas.Section {
     await model.choose(.system)
     #expect(model.filter == .system && model.notes.count == 2)
     await model.choose(.run)
-    #expect(model.notes.isEmpty && model.loaded)
+    #expect(model.filter == .run && model.notes.isEmpty && model.loaded)
     #expect(model.title(.run) == "From runs" && model.words(.run).title == "None from runs")
     #expect(model.words(nil).title == "No notifications" && model.words(.waiting).text == "Nothing waits.")
     await model.choose(.run)

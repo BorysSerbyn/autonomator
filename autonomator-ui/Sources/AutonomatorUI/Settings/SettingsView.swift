@@ -16,11 +16,14 @@ final class SettingsModel: ObservableObject {
     @Published var usageError: String?
     @Published var expanded: Set<String> = []
     let cli: CLI
-    private var generation = 0
+    let remotes: RemotesModel
+    private let newest = Newest<(Result<[SettingState], CLI.Failure>, Result<LoginItems, CLI.Failure>)>()
+    private let newestUsage = Newest<Result<Components.Schemas.UsageReport, CLI.Failure>>()
     private var openedDefaults = false
 
     init(cli: CLI, openGroups: Set<String>? = nil) {
         self.cli = cli
+        remotes = RemotesModel(cli: cli)
         if let openGroups {
             expanded = openGroups
             openedDefaults = true
@@ -28,40 +31,44 @@ final class SettingsModel: ObservableObject {
     }
 
     func load() {
-        generation += 1
-        let mine = generation
-        Task {
-            async let list = cli.background { $0.settingsList(scope: "app") }
-            async let login = cli.background { $0.loginItemsStatus() }
-            let (settings, items) = await (list, login)
-            guard mine == generation else { return }
-            switch settings {
-            case .success(let list):
-                self.settings = list
-                loadError = nil
-                openDefaults()
-            case .failure(let failure):
-                loadError = "Couldn't read the settings: \(failure.message)"
-            }
-            loginItems = try? items.get()
-        }
+        Task { await readSettings() }
         loadUsage()
     }
 
-    private var usageGeneration = 0
+    func read() async {
+        async let own: Void = readSettings()
+        async let connected: Void = remotes.read()
+        _ = await (own, connected)
+    }
 
-    func loadUsage() {
-        usageGeneration += 1
-        let mine = usageGeneration
-        Task {
-            let result = await cli.background { $0.usage() }
-            guard mine == usageGeneration else { return }
+    private func readSettings() async {
+        let (settings, items) = await newest.read { [cli] in
+            async let list = cli.background { $0.settingsList(scope: "app") }
+            async let login = cli.background { $0.loginItemsStatus() }
+            return await (list, login)
+        }
+        switch settings {
+        case .success(let list):
+            self.settings = list
+            loadError = nil
+            openDefaults()
+        case .failure(let failure):
+            loadError = "Couldn't read the settings: \(failure.message)"
+        }
+        loginItems = try? items.get()
+    }
+
+    func loadUsage() { Task { await readUsage()() } }
+
+    func readUsage() async -> @MainActor () -> Void {
+        let result = await newestUsage.read { [cli] in await cli.background { $0.usage() } }
+        return {
             switch result {
             case .success(let report):
-                usage = report
-                usageError = nil
+                self.usage = report
+                self.usageError = nil
             case .failure(let failure):
-                usageError = failure.message
+                self.usageError = failure.message
             }
         }
     }
@@ -135,7 +142,7 @@ struct SettingsView: View {
                                     if !Task.isCancelled { model.loadUsage() }
                                 }
                             }
-                        RemotesCard(cli: model.cli)
+                        RemotesCard(model: model.remotes)
                         ForEach(KeyTree.build(model.settings) { $0.key }) { group in
                             SettingsGroupView(group: group, model: model)
                         }

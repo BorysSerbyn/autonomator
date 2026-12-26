@@ -21,6 +21,14 @@ public final class Following: @unchecked Sendable {
         Following(cli: cli, arguments: ["status", "--watch"] + arguments) { onStatus($0.flatMap(RunStatus.read)) }
     }
 
+    public static func statuses(cli: CLI, arguments: [String]) -> AsyncStream<RunStatus?> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { statuses in
+            let following = status(cli: cli, arguments: arguments) { statuses.yield($0) }
+            statuses.onTermination = { _ in following.stop() }
+            following.start()
+        }
+    }
+
     public static func rows(cli: CLI, onRows: @escaping @Sendable ([HookView]?) -> Void) -> Following {
         Following(cli: cli, arguments: ["automations", "list", "--watch"]) { line in
             guard let line else { return onRows(nil) }

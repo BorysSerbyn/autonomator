@@ -8,9 +8,6 @@ struct SetupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if !model.loaded && model.loadError == nil {
-                    Loading()
-                }
                 if let error = model.loadError {
                     Banner(
                         title: "Couldn't read setup", message: error, systemImage: "xmark.octagon.fill", tint: .red)
@@ -27,7 +24,7 @@ struct SetupView: View {
         .frame(minWidth: 560, idealWidth: 640, minHeight: 420, idealHeight: 680)
     }
 
-    private var done: Bool { model.loaded && model.loadError == nil && model.problems.isEmpty }
+    private var done: Bool { model.loadError == nil && model.problems.isEmpty }
 
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -37,7 +34,7 @@ struct SetupView: View {
                 .frame(width: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Setup").font(.title2.weight(.semibold))
-                if model.loaded {
+                if model.loadError == nil {
                     Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
                 }
             }

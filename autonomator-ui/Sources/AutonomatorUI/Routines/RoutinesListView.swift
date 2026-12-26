@@ -5,14 +5,13 @@ import SwiftUI
 @MainActor
 final class RoutinesModel: ObservableObject {
     @Published var routines: [HookView]?
-    @Published var streams: [StreamView] = []
+    @Published var streams: [StreamView]?
     @Published var status: RunStatus?
     @Published var streamsError: String?
-    @Published var loaded = false
     @Published private(set) var turnOns: [String: TurnOn<HookView>] = [:]
     var review: (Destination) -> Void = { _ in }
     let cli: CLI
-    private var generation = 0
+    private let newest = Newest<Result<[StreamView], CLI.Failure>>()
     private var turnOnChanges: [String: AnyCancellable] = [:]
 
     init(cli: CLI, status: RunStatus?, rows: [HookView]?) {
@@ -28,29 +27,24 @@ final class RoutinesModel: ObservableObject {
             guard let self, let view = self.routines?.first(where: { $0.name == name }) else { return }
             self.review(view.destination)
         }
-        made.turnedOn = { [weak self] in await self?.read() }
+        made.turnedOn = { [weak self] in await self?.readStreams()() }
         turnOnChanges[name] = made.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOns[name] = made
     }
 
-    func load() {
-        guard status != nil else { return }
-        Task { await read() }
-    }
+    func load() { Task { await readStreams()() } }
 
-    private func read() async {
-        generation += 1
-        let mine = generation
-        let streams = await cli.background { $0.streamsList() }
-        guard mine == generation else { return }
-        switch streams {
-        case .success(let list):
-            self.streams = list
-            streamsError = nil
-        case .failure(let failure):
-            streamsError = failure.message
+    func readStreams() async -> @MainActor () -> Void {
+        let result = await newest.read { [cli] in await cli.background { $0.streamsList() } }
+        return {
+            switch result {
+            case .success(let list):
+                self.streams = list
+                self.streamsError = nil
+            case .failure(let failure):
+                self.streamsError = failure.message
+            }
         }
-        loaded = true
     }
 
     private func listed(_ list: [HookView]) {
@@ -61,7 +55,7 @@ final class RoutinesModel: ObservableObject {
     }
 
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
-        let changed = self.status?.nodes != status?.nodes
+        let changed = self.status != nil && self.status?.nodes != status?.nodes
         self.status = status
         if let rows, rows != routines { listed(rows) }
         if changed { load() }
@@ -91,11 +85,8 @@ struct RoutinesListView: View {
                         title: "Couldn't turn on \(turnOn.name): \(turnOn.error ?? "")", message: nil,
                         systemImage: "xmark.octagon.fill", tint: .red)
                 }
-                if !model.loaded || model.routines == nil {
-                    Loading()
-                }
                 routines
-                if !model.streams.isEmpty || model.streamsError != nil {
+                if model.streams?.isEmpty != true || model.streamsError != nil {
                     Text(streamWords?.title ?? "").font(.headline).padding(.top, 6)
                     streams
                 }
@@ -143,18 +134,20 @@ struct RoutinesListView: View {
             Banner(
                 title: streamWords?.errorTitle ?? "", message: error,
                 systemImage: "xmark.octagon.fill", tint: .red)
-        } else {
-            let sections = RemoteSection.grouped(model.streams, in: model.status)
-            if model.loaded && sections[0].rows.isEmpty {
+        } else if let streams = model.streams {
+            let sections = RemoteSection.grouped(streams, in: model.status)
+            if sections[0].rows.isEmpty {
                 SettingsCard {
                     Text(streamWords?.empty ?? "").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
                 }
-            } else if !sections[0].rows.isEmpty {
+            } else {
                 RowsCard(rows: sections[0].rows, dividerInset: SettingsMetrics.rowInset, row: streamRow)
             }
             RemoteSectionsView(
                 sections: Array(sections.dropFirst()), status: model.status, dividerInset: SettingsMetrics.rowInset,
                 row: streamRow)
+        } else {
+            Loading()
         }
     }
 

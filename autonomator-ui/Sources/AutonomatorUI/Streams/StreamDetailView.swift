@@ -38,7 +38,7 @@ final class StreamModel: ObservableObject {
         Task { await read() }
     }
 
-    private func read() async {
+    func read() async {
         switch await cli.background({ [name] in $0.streamsShow(name) }) {
         case .success(let detail):
             granter.saw(detail.rows.permissions)

@@ -11,14 +11,11 @@ struct TemplateUpdatesView: View {
                 header
                 if let error = model.error {
                     Banner(
-                        title: model.loaded && model.updates.isEmpty
-                            ? "Couldn't read the template updates" : "Couldn't finish",
+                        title: model.updates.isEmpty ? "Couldn't read the template updates" : "Couldn't finish",
                         message: error, systemImage: "xmark.octagon.fill", tint: .red)
                 }
                 if model.phase == .done {
                     TemplateUpdatesDone(overridden: model.overridden, close: close)
-                } else if !model.loaded {
-                    ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(24)
                 } else if model.updates.isEmpty {
                     if model.error == nil {
                         Text("Nothing to update.").foregroundStyle(.secondary)

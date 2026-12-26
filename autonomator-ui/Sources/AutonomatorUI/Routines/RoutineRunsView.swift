@@ -35,8 +35,6 @@ struct RoutineRunsView: View {
                     )
                     .id(id)
                 }
-            } else {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(16)
             }
         }
     }

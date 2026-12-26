@@ -7,15 +7,17 @@ final class GraphModel: ObservableObject {
     private struct Shown {
         var groups: GraphGroups
         var status: RunStatus?
-        var read = false
         var viewport: GraphViewport?
     }
 
-    @Published var side = GraphSide.graph
+    @Published private(set) var side = GraphSide.graph
+    @Published private(set) var reading = false
+    private var asked = GraphSide.graph
     @Published private(set) var views: [Components.Schemas.RunStatusGraphView] = []
     @Published private var sides = Dictionary(
         uniqueKeysWithValues: GraphSide.allCases.map { ($0, Shown(groups: GraphGroups(of: $0))) })
     private let cli: CLI
+    private var following: Task<Void, Never>?
 
     init(cli: CLI) {
         self.cli = cli
@@ -27,35 +29,60 @@ final class GraphModel: ObservableObject {
     }
 
     var status: RunStatus? { shown.status }
-    var read: Bool { shown.read }
-    var drawing: GraphDrawing? { status?.graph }
+    var drawing: GraphDrawing? { reading ? nil : status?.graph }
     var nodes: [StatusNode] { status?.nodes.filter { $0.drawn != nil } ?? [] }
-
-    var groups: GraphGroups {
-        get { shown.groups }
-        set { shown.groups = newValue }
-    }
 
     var viewport: GraphViewport? {
         get { shown.viewport }
         set { shown.viewport = newValue }
     }
 
-    func follow() async {
-        let asked = groups
-        let stream = Following.status(cli: cli, arguments: asked.arguments) { [weak self] status in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.followed(status, asked: asked) }
+    func turn(to side: GraphSide) async {
+        asked = side
+        let turned = { @MainActor in
+            guard side == self.asked else { return }
+            (self.side, self.reading) = (side, false)
+        }
+        let late = {
+            turned()
+            if side == self.asked { self.reading = true }
+        }
+        await patiently(late: late) {
+            await self.follow(side)
+            return turned
+        }
+    }
+
+    func toggle(_ group: GraphLegendGroup) {
+        shown.groups.toggle(group)
+        asked = side
+        Task { await follow(side) }
+    }
+
+    func read() async { await follow(side) }
+
+    private func follow(_ side: GraphSide) async {
+        guard let asked = sides[side]?.groups else { return }
+        following?.cancel()
+        await withCheckedContinuation { answered in
+            following = Task { [weak self, cli] in
+                var unanswered: CheckedContinuation<Void, Never>? = answered
+                for await status in Following.statuses(cli: cli, arguments: asked.arguments) {
+                    self?.followed(status, asked: asked)
+                    unanswered?.resume()
+                    unanswered = nil
+                }
+                unanswered?.resume()
             }
         }
-        stream.start()
-        while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) }
-        stream.stop()
     }
+
+    func left() { following?.cancel() }
+
+    deinit { following?.cancel() }
 
     private func followed(_ status: RunStatus?, asked: GraphGroups) {
         guard sides[asked.side]?.groups == asked else { return }
-        sides[asked.side]?.read = true
         sides[asked.side]?.status = status
         if let drawing = status?.graph { views = drawing.views }
     }
@@ -86,7 +113,7 @@ struct GraphSwitch: View {
 
     var body: some View {
         if !model.views.isEmpty {
-            Picker("View", selection: $model.side) {
+            Picker("View", selection: side) {
                 ForEach(model.views, id: \.detail) { view in
                     if let side = GraphSide(rawValue: view.detail.rawValue) { Text(view.title).tag(side) }
                 }
@@ -95,6 +122,10 @@ struct GraphSwitch: View {
             .labelsHidden()
             .fixedSize()
         }
+    }
+
+    private var side: Binding<GraphSide> {
+        Binding(get: { model.side }, set: { side in Task { await model.turn(to: side) } })
     }
 }
 
@@ -119,7 +150,6 @@ struct GraphView: View {
         .clipped()
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 520, minHeight: 320)
-        .task(id: model.groups) { await model.follow() }
         .onChange(of: model.side) {
             hovered = nil
             hoveredGroup = nil
@@ -165,16 +195,16 @@ struct GraphView: View {
     }
 
     @ViewBuilder private func surface(in size: CGSize) -> some View {
-        if let drawing = model.drawing {
+        if model.reading {
+            ProgressView()
+        } else if let drawing = model.drawing {
             if let viewport = model.shown(in: size) { drawn(drawing, viewport) }
-        } else if model.read {
+        } else {
             ContentUnavailableView {
                 Label("Not Responding", systemImage: "exclamationmark.triangle")
             } description: {
                 Text("The graph shows once the app's status can be read.")
             }
-        } else {
-            ProgressView()
         }
     }
 
@@ -329,7 +359,7 @@ struct GraphView: View {
             ForEach(drawing.legend, id: \.word) { group in
                 Button {
                     hoveredGroup = nil
-                    model.groups.toggle(group)
+                    model.toggle(group)
                 } label: {
                     legendEntry(group)
                 }

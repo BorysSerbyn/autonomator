@@ -15,7 +15,6 @@ final class SetupViewModel: ObservableObject {
     let cli: CLI
     @Published var problems: [SetupProblem] = []
     @Published var settings: [SettingState] = []
-    @Published var loaded = false
     @Published var loadError: String?
     @Published var errors: [String: String] = [:]
     @Published var working: Set<String> = []
@@ -24,7 +23,9 @@ final class SetupViewModel: ObservableObject {
 
     let open: (Target) -> Void
     let changed: () -> Void
-    private var generation = 0
+    private let newest = Newest<
+        (setup: Result<Components.Schemas.SetupOutput, CLI.Failure>, settings: [SettingState]?)
+    >()
 
     init(cli: CLI, open: @escaping (Target) -> Void = { _ in }, changed: @escaping () -> Void = {}) {
         self.cli = cli
@@ -38,27 +39,23 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
-    func load() {
-        generation += 1
-        let mine = generation
-        Task {
-            let result = await cli.background { $0.setup() }
-            guard mine == generation else { return }
-            switch result {
-            case .success(let output):
-                problems = output.problems
-                loadError = nil
-                if output.problems.contains(where: { $0.actions.contains { $0.setting != nil } }) { loadSettings() }
-            case .failure(let failure):
-                loadError = failure.message
-            }
-            loaded = true
-        }
-    }
+    func load() { Task { await read() } }
 
-    private func loadSettings() {
-        Task {
-            if case .success(let list) = await cli.background({ $0.settingsList(scope: "app") }) { settings = list }
+    func read() async {
+        let result = await newest.read { [cli] in
+            let setup = await cli.background { $0.setup() }
+            guard case .success(let output) = setup,
+                output.problems.contains(where: { $0.actions.contains { $0.setting != nil } })
+            else { return (setup, nil) }
+            return (setup, try? await cli.background { $0.settingsList(scope: "app") }.get())
+        }
+        if let list = result.settings { settings = list }
+        switch result.setup {
+        case .success(let output):
+            problems = output.problems
+            loadError = nil
+        case .failure(let failure):
+            loadError = failure.message
         }
     }
 
