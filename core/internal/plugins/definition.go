@@ -12,6 +12,7 @@ type Definition struct {
 	AccountOf   string
 	Spec        mcp.ServerSpec
 	Permissions []string
+	Folder      string
 	Files       map[string]string
 }
 
@@ -20,6 +21,7 @@ type Plugin struct {
 	AccountOf   string
 	Spec        mcp.ServerSpec
 	Permissions []string
+	Folder      string
 	Files       map[string]string
 	Stopped     said.Text
 }
@@ -27,13 +29,13 @@ type Plugin struct {
 func (d Definition) Plugin(accountOf *Definition) (Plugin, error) {
 	switch of := accountOf; {
 	case d.AccountOf == "":
-		return Plugin{Name: d.Name(), Spec: d.Spec, Permissions: d.Permissions, Files: d.Files}, nil
+		return Plugin{Name: d.Name(), Spec: d.Spec, Permissions: d.Permissions, Folder: d.Folder, Files: d.Files}, nil
 	case of == nil:
 		return Plugin{}, said.Errorf("is an account of %s, which isn't a plugin here", d.AccountOf)
 	case of.AccountOf != "":
 		return Plugin{}, said.Errorf("is an account of %s, which is itself an account of %s: make it an account of %s", d.AccountOf, of.AccountOf, of.AccountOf)
 	default:
-		return Plugin{Name: d.Name(), AccountOf: d.AccountOf, Spec: AccountSpec(d.Name(), of.Spec), Permissions: of.Permissions, Files: of.Files}, nil
+		return Plugin{Name: d.Name(), AccountOf: d.AccountOf, Spec: AccountSpec(d.Name(), of.Spec), Permissions: of.Permissions, Folder: of.Folder, Files: of.Files}, nil
 	}
 }
 

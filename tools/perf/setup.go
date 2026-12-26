@@ -26,6 +26,12 @@ var (
 
 type executable struct{ name, script, yaml string }
 
+const (
+	bigPlugin       = "files"
+	itsDependencies = 200
+	filesInEach     = 100
+)
+
 var quiet = "while :; do sleep 3600; done"
 
 var streams = []executable{
@@ -144,8 +150,31 @@ func (d *daemon) writePlugins(names []string) error {
 			return err
 		}
 	}
+	if slices.Contains(names, bigPlugin) {
+		if err := writeDependencies(filepath.Join(dir, bigPlugin, "node_modules")); err != nil {
+			return err
+		}
+	}
 	if !slices.Contains(names, addedLater) {
 		return os.RemoveAll(filepath.Join(dir, addedLater))
+	}
+	return nil
+}
+
+func writeDependencies(dir string) error {
+	if _, err := os.Stat(dir); err == nil {
+		return nil
+	}
+	for i := range itsDependencies {
+		in := filepath.Join(dir, fmt.Sprintf("dependency-%d", i+1))
+		if err := os.MkdirAll(in, 0o755); err != nil {
+			return err
+		}
+		for j := range filesInEach {
+			if err := os.WriteFile(filepath.Join(in, fmt.Sprintf("%d.js", j+1)), nil, 0o644); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }

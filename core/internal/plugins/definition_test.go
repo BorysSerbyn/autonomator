@@ -35,12 +35,25 @@ func TestAPluginRunsOnlyTheFilesItWasReadWith(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(folder, "src"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	server := filepath.Join(folder, "src", "server.py")
-	for path, text := range map[string]string{filepath.Join(folder, File): "command: python3\nargs: [src/server.py, --cache, cache]\n", server: "print()\n"} {
+	server, real, notes := filepath.Join(folder, "server.py"), filepath.Join(folder, "src", "real.py"), filepath.Join(folder, "notes.db")
+	write := func(path, text string) {
+		t.Helper()
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
+	link := func(to string) {
+		t.Helper()
+		_ = os.Remove(server)
+		if err := os.Symlink(to, server); err != nil {
+			t.Skip(err)
+		}
+	}
+	write(filepath.Join(folder, File), "command: python3\nargs: [server.py, --cache, cache, --db, notes.db]\n")
+	write(real, "print()\n")
+	write(filepath.Join(folder, "src", "other.py"), "print('other')\n")
+	write(notes, "")
+	link("src/real.py")
 	d, err := ReadIn(dir, "notes")
 	if err != nil {
 		t.Fatal(err)
@@ -50,13 +63,33 @@ func TestAPluginRunsOnlyTheFilesItWasReadWith(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	set := &Set{Listed: listed([]Plugin{p}), Secrets: secrets.NewMemory()}
-	if _, err := set.resolved("notes"); err != nil {
-		t.Fatal(err)
+	onDisk := func() string {
+		t.Helper()
+		there, err := OnDisk(dir, "notes")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return there
 	}
-	if err := os.WriteFile(server, []byte("print('other')\n"), 0o600); err != nil {
-		t.Fatal(err)
+	was := onDisk()
+	runs := func(what string, does bool) {
+		t.Helper()
+		_, err := set.resolved("notes")
+		if does != (err == nil) || !does && !strings.Contains(err.Error(), "isn't what you trusted") {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if does != (onDisk() == was) {
+			t.Fatalf("%s: looks changed: %v, want %v", what, does, !does)
+		}
 	}
-	if _, err := set.resolved("notes"); err == nil || !strings.Contains(err.Error(), "isn't the one you trusted") {
-		t.Fatalf("ran a changed file: %v", err)
-	}
+	write(notes, "a note")
+	runs("its data changed", true)
+	link("src/other.py")
+	runs("its script leads to another file", false)
+	link("/bin/sh")
+	runs("its script leads out of the folder", false)
+	link("src/real.py")
+	runs("its script is back", true)
+	write(real, "print('changed')\n")
+	runs("its script changed", false)
 }

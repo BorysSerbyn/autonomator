@@ -48,6 +48,7 @@ type fileStore interface {
 	folder(l Layout) string
 	names(l Layout) ([]string, error)
 	onDisk(l Layout) func(name string) (string, error)
+	watched(l Layout) []string
 	file(l Layout, name string) string
 	read(l Layout, name string) (Definition, error)
 	remove(l Layout, name string) error
@@ -87,8 +88,12 @@ func (p place) folder(l Layout) string     { return p.dir(l) }
 func (p place) names(l Layout) ([]string, error) { return programs.Folders(p.dir(l)) }
 
 func (p place) onDisk(l Layout) func(name string) (string, error) {
-	return func(name string) (string, error) { return programs.FolderOnDisk(filepath.Join(p.dir(l), name)) }
+	return func(name string) (string, error) {
+		return programs.FolderOnDisk(filepath.Join(p.dir(l), name), programs.PathsIn)
+	}
 }
+
+func (p place) watched(l Layout) []string { return []string{p.dir(l)} }
 
 func (p place) file(l Layout, name string) string {
 	return filepath.Join(p.dir(l), name, p.DescriptionFiles()[0])

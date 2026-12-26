@@ -50,7 +50,7 @@ func (g *graph) onceJudged(lines func(judgements) streams.Lines) source {
 	}
 }
 
-func watching(paths ...string) streams.Lines {
+func watching(paths func() []string) streams.Lines {
 	return func(ctx context.Context, _ string, w io.Writer) error { return watch.Print(ctx, w, paths, watch.Every) }
 }
 
@@ -59,11 +59,13 @@ const watchingMyFiles = "watch the installations"
 var myFiles = wake{Trigger: Trigger{Stream: watchingMyFiles}, by: runstatus.Waker{Stream: watchingMyFiles}, reads: In{State: true}}
 
 func watchMyFiles(l Layout) streams.Lines {
-	paths := []string{l.Config()}
-	for _, s := range fileStores {
-		paths = append(paths, s.folder(l))
-	}
-	return watching(paths...)
+	return watching(func() []string {
+		paths := []string{l.Config()}
+		for _, s := range fileStores {
+			paths = append(paths, s.watched(l)...)
+		}
+		return paths
+	})
 }
 
 type appStream struct {

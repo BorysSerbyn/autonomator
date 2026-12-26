@@ -114,7 +114,7 @@ func OnDisk(dir string) func(name string) (string, error) {
 		return there, errors.Join(err, unread)
 	})
 	return func(name string) (string, error) {
-		folder, err := programs.FolderOnDisk(filepath.Join(Programs(dir), name))
+		folder, err := programs.FolderOnDisk(filepath.Join(Programs(dir), name), programs.PathsIn)
 		prompt, unread := programs.OnDisk(PromptPath(dir, name))
 		if err = errors.Join(err, unread); prompt == "" {
 			return folder, err

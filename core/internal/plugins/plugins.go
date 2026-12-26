@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -18,7 +18,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -50,12 +49,10 @@ func (s *Set) mayRun(name string) (mcp.ServerSpec, error) {
 	case !p.Stopped.IsZero():
 		return p.Spec, &said.Error{Text: p.Stopped}
 	}
-	for path, sum := range p.Files {
-		if is, err := programs.Checksum(path); err != nil {
-			return p.Spec, fmt.Errorf("%s: its %s can't be read: %w", name, filepath.Base(path), err)
-		} else if is != sum {
-			return p.Spec, said.Errorf("%s: its %s isn't the one you trusted: review it with `%s`", name, filepath.Base(path), said.Cmd("plugins", "trust", name))
-		}
+	if is, err := codeOf(p.Spec, p.Folder, p.Folder); err != nil {
+		return p.Spec, fmt.Errorf("%s: %w", name, err)
+	} else if !maps.Equal(is, p.Files) {
+		return p.Spec, said.Errorf("%s: what it runs in its folder isn't what you trusted: review it with `%s`", name, said.Cmd("plugins", "trust", name))
 	}
 	return p.Spec, nil
 }

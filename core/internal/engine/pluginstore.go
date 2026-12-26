@@ -67,7 +67,15 @@ func (s *pluginStore) read(l Layout, name string) (Definition, error) {
 }
 
 func (s *pluginStore) onDisk(l Layout) func(name string) (string, error) {
-	return func(name string) (string, error) { return programs.TreeOnDisk(filepath.Join(s.dir(l), name)) }
+	return func(name string) (string, error) { return plugins.OnDisk(s.dir(l), name) }
+}
+
+func (s *pluginStore) watched(l Layout) (files []string) {
+	names, _ := s.names(l)
+	for _, name := range names {
+		files = append(files, plugins.FilesIn(filepath.Join(s.dir(l), name))...)
+	}
+	return files
 }
 
 func (s *pluginStore) parse(name, from string, raw []byte) (Installation, error) {

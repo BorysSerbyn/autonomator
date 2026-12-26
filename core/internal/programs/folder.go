@@ -110,7 +110,7 @@ func OnDisk(files ...string) (string, error) {
 	return there.String(), errors.Join(errs...)
 }
 
-func FolderOnDisk(dir string) (string, error) {
+func FolderOnDisk(dir string, of func(dir string) ([]string, error)) (string, error) {
 	info, err := os.Lstat(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir():
@@ -118,27 +118,17 @@ func FolderOnDisk(dir string) (string, error) {
 	case err != nil:
 		return "", err
 	}
-	files, err := Files(dir)
-	for i, f := range files {
-		files[i] = filepath.Join(dir, f)
-	}
+	files, err := of(dir)
 	there, unread := OnDisk(files...)
 	return dir + "\n" + there, errors.Join(err, unread)
 }
 
-func TreeOnDisk(dir string) (string, error) {
-	if info, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
-		return "", nil
+func PathsIn(dir string) ([]string, error) {
+	files, err := Files(dir)
+	for i, f := range files {
+		files[i] = filepath.Join(dir, f)
 	}
-	var files []string
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() {
-			files = append(files, path)
-		}
-		return err
-	})
-	there, unread := OnDisk(files...)
-	return dir + "\n" + there, errors.Join(err, unread)
+	return files, err
 }
 
 func Unread(what, path string, err error) error {

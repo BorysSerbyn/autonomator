@@ -45,7 +45,7 @@ func (n *notifyTool) tend(g *graph) {
 }
 
 func (n *appUpdate) tend(g *graph) {
-	g.stream(n, watchingTheUpdate, always(watching(g.app.Layout.UpdateProgress())))
+	g.stream(n, watchingTheUpdate, always(watching(func() []string { return []string{g.app.Layout.UpdateProgress()} })))
 	g.sensor(n, does("read the latest release"), every(time.Hour), readRelease)
 	g.sensor(n, does("read the update"), onStream(watchingTheUpdate), readUpdate)
 	g.check(n, does("read the update again"), every(updateReadEvery), readUpdate)
