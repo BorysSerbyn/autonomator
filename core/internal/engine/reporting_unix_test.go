@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,25 @@ func TestChangesThatCameBeforeAReporterReadAreAllTold(t *testing.T) {
 	}
 	if want := []string{"one failed", "two failed", "one recovered"}; !slices.Equal(told, want) {
 		t.Fatalf("told %q, want %q", told, want)
+	}
+}
+
+func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
+	for _, telling := range []string{"true", "false"} {
+		a := testApp(t)
+		writeFile(t, a.Layout.Config(), "settings:\n  "+failureNotificationsSetting+": "+telling+"\n")
+		a.LoadInstallations()
+		for _, name := range []string{"log status changes", "notify of status changes"} {
+			h, _ := a.graph.hook(name).(keepsRuns)
+			a.graph.record(h, taskOutcome(time.Now(), time.Now(), errors.New("no")))
+		}
+		var shown []string
+		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
+			shown = append(shown, r.Node+": "+r.Text)
+		}
+		if want := []string{"core: can't log status changes: no", "core: can't notify of status changes: no"}; !slices.Equal(shown, want) {
+			t.Errorf("failure notifications %s: shown %q, want %q", telling, shown, want)
+		}
 	}
 }
 

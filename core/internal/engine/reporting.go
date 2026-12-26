@@ -11,50 +11,59 @@ import (
 
 const watchingTheStatus = "watch the status"
 
-type telling func(c reporters.Change) []Notification
+type reporting[T any] func(c reporters.Change) []T
 
-type Reporter struct {
+type Reporter[T any] struct {
 	keptRuns
-	g    *graph
-	tell telling
+	g      *graph
+	report reporting[T]
+	tell   func(...T) error
 }
 
-func (g *graph) reporter(of thing, name string, tell telling) {
-	of.owned().owns(&Reporter{newRuns(name), g, tell})
+func (g *graph) reporter[T any](of thing, name string, report reporting[T], tell func(...T) error) {
+	of.owned().owns(&Reporter[T]{newRuns(name), g, report, tell})
 }
 
 var theStatus = []Trigger{{Stream: watchingTheStatus}}
 
-func (*Reporter) Triggers() []Trigger { return theStatus }
+func (*Reporter[T]) Triggers() []Trigger { return theStatus }
 
-func (*Reporter) inALoop() *runstatus.Element { return nil }
+func (*Reporter[T]) inALoop() *runstatus.Element { return nil }
 
-func (r *Reporter) Act(context.Context, dispatch.Due) (err error) {
+func (r *Reporter[T]) Act(context.Context, dispatch.Due) (err error) {
 	started, told := time.Now(), false
 	for _, c := range r.g.judged.untold(r.hook) {
-		var ms []Mutation
-		for _, n := range r.tell(c) {
-			ms, told = append(ms, n), true
-		}
-		if err = r.g.loop.apply(ms...); err != nil {
+		news := r.report(c)
+		told = told || len(news) > 0
+		if err = r.tell(news...); err != nil {
 			break
 		}
 	}
 	return r.g.ended(r, started, told, err)
 }
 
-func logStatusChanges(c reporters.Change) (lines []Notification) {
-	for _, line := range reporters.Logged(c.Was, c.Is) {
-		lines = append(lines, logged(line))
+func linesOf(c reporters.Change) []string { return reporters.Logged(c.Was, c.Is) }
+
+func logLines(lines ...string) error {
+	for _, line := range lines {
+		logf("%s", line)
 	}
-	return lines
+	return nil
 }
 
-func (n *notifyTool) tellStatusChanges(c reporters.Change) (notices []Notification) {
-	for _, notice := range reporters.Told(c.Is, n.told()) {
-		if !notice.Red || n.g.app.failureNotifications() {
-			notices = append(notices, Notification{Notice: notice})
+func (g *graph) noticesOf(c reporters.Change) (notices []Notification) {
+	for _, notice := range reporters.Told(c.Is, g.notifyTool().told()) {
+		if !notice.Red || g.app.failureNotifications() {
+			notices = append(notices, Notification{notice})
 		}
 	}
 	return notices
+}
+
+func (g *graph) notify(notices ...Notification) error {
+	ms := make([]Mutation, len(notices))
+	for i, n := range notices {
+		ms[i] = n
+	}
+	return g.loop.apply(ms...)
 }

@@ -8,7 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -31,14 +30,7 @@ func (e effect) and(o effect) effect {
 
 const answers = "what should exist"
 
-type Notification struct {
-	reporters.Notice
-	Log bool
-}
-
-func logged(line string) Notification {
-	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Title: line}}, Log: true}
-}
+type Notification struct{ reporters.Notice }
 
 func holds[V any](field *atomic.Pointer[V], v V) (moved bool) {
 	was := field.Swap(&v)

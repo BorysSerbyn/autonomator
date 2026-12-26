@@ -162,13 +162,7 @@ func (c *Client) notification(id string) (notifications.Standing, error) {
 	return f.Notifications[0], nil
 }
 
-func (n Notification) apply(g *graph) (effect, error) {
-	if n.Log {
-		logf("%s", n.Title)
-		return effect{}, nil
-	}
-	return n.notified().apply(g)
-}
+func (n Notification) apply(g *graph) (effect, error) { return n.notified().apply(g) }
 
 func (n Notification) notified() *notified {
 	n.Notification = notifications.New(n.Notification, time.Now())

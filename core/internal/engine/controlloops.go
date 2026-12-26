@@ -29,7 +29,8 @@ func (n *automation) tend(g *graph) {
 
 func (n *appNode) tend(g *graph) {
 	n.maker = g.controller(n, does("make what should exist").shownWhen(g.onceSettled), makeWhatShouldExist, anAnswer)
-	g.reporter(n, "log status changes", logStatusChanges)
+	g.reporter(n, "log status changes", linesOf, logLines)
+	g.reporter(n, "notify of status changes", g.noticesOf, g.notify)
 }
 
 func (n *configFile) tend(g *graph) {
@@ -37,7 +38,6 @@ func (n *configFile) tend(g *graph) {
 }
 
 func (n *notifyTool) tend(g *graph) {
-	g.reporter(n, "notify of status changes", n.tellStatusChanges)
 	g.controller(n, does("prune the notifications"), pruneNotices, every(time.Hour))
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
 	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&appNode{}))

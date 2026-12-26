@@ -12,7 +12,7 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-var actionKinds = []string{"changing", "acting", "telling"}
+var actionKinds = []string{"changing", "acting", "reporting"}
 
 const automationsAction = "carryOut"
 
