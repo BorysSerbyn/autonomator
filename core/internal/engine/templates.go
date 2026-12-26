@@ -313,7 +313,7 @@ func (a *App) installTemplate(ctx context.Context, plan TemplatePlan, values map
 func (a *App) uninstall(added []Added) {
 	for _, x := range added {
 		if o := a.graph.installedOwner(x.Name); o != nil {
-			_, _ = a.deleteHere(context.Background(), deleteAct{Store: o.installed().store.Name(), Name: x.Name})
+			_, _ = a.deleteHere(context.Background(), deleteAct{Store: o.fromFile().store.Name(), Name: x.Name})
 		}
 	}
 }

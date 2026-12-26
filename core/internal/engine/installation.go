@@ -5,6 +5,7 @@ import (
 	"context"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,13 +19,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type Installation interface {
+type Definition interface {
 	Name() string
 	Path() string
-	Description() string
 	Source() string
-	Store() Store
 	Section() string
+}
+
+type Installation interface {
+	Definition
+	Description() string
+	Store() Store
 	approved() (trust.Approval, error)
 	secrets() []programs.Secret
 	executables() map[string]string
@@ -35,24 +40,29 @@ type Installation interface {
 	define(ctx context.Context, a *App, staged string, replace bool) (Defined, error)
 }
 
-type Store interface {
-	templates.Form
+type fileStore interface {
 	Name() string
 	key(name string) string
 	section() string
-	secretPrefix() string
+	sharesNames() bool
 	folder(l Layout) string
 	names(l Layout) ([]string, error)
-	read(l Layout, name string) (Installation, error)
 	onDisk(l Layout) func(name string) (string, error)
 	file(l Layout, name string) string
-	parse(name, from string, raw []byte) (Installation, error)
+	read(l Layout, name string) (Definition, error)
 	remove(l Layout, name string) error
-	node(name string) UserDefined
+	node(name string) definedByFile
+	installFix(name string) said.Text
+}
+
+type Store interface {
+	templates.Form
+	fileStore
+	secretPrefix() string
+	parse(name, from string, raw []byte) (Installation, error)
 	deleted(a *App, o UserDefined) said.Text
 	installed(a *App, id string, x Installation) said.Text
 	missing(a *App, name string, have []string) error
-	installFix(name string) said.Text
 	inUse(name string, by []DependentFacts) error
 }
 
@@ -61,6 +71,7 @@ type place struct {
 	descFiles  []string
 	dir        func(Layout) string
 	required   bool
+	shared     bool
 }
 
 func (p place) Name() string               { return p.name }
@@ -68,6 +79,7 @@ func (p place) Noun() string               { return p.noun }
 func (p place) Required() bool             { return p.required }
 func (p place) DescriptionFiles() []string { return p.descFiles }
 func (p place) key(name string) string     { return p.noun + ":" + name }
+func (p place) sharesNames() bool          { return p.shared }
 func (p place) section() string            { return p.name }
 func (p place) secretPrefix() string       { return p.noun }
 func (p place) folder(l Layout) string     { return p.dir(l) }
@@ -101,8 +113,16 @@ func (p place) installed(_ *App, id string, x Installation) said.Text {
 var (
 	Streams, Apps Store
 	stores        []Store
+	fileStores    []fileStore
 	promptStore   Store
 )
+
+func namesakes(s fileStore) []fileStore {
+	if !s.sharesNames() {
+		return []fileStore{s}
+	}
+	return slices.DeleteFunc(slices.Clone(fileStores), func(other fileStore) bool { return !other.sharesNames() })
+}
 
 type Listed[T any] struct {
 	Rows   []T                   `json:"rows"`
@@ -126,12 +146,12 @@ func notLoaded(o UserDefined) []installation.Broken {
 	if b == nil {
 		return nil
 	}
-	b.Why = o.installed().notLoading(false).What
+	b.Why = o.fromFile().notLoading(false).What
 	return []installation.Broken{*b}
 }
 
-func brokenOf(o UserDefined) *installation.Broken {
-	if u := o.installed().unloaded.Load(); u != nil {
+func brokenOf(o definedByFile) *installation.Broken {
+	if u := o.fromFile().unloaded.Load(); u != nil {
 		return &installation.Broken{Name: o.Name(), Path: u.path, Why: u.why}
 	}
 	return nil

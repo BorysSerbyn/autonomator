@@ -110,10 +110,10 @@ func (a *App) installedHash(name string) (string, error) {
 	if x := o.defined(); x != nil {
 		return contentsOf(x), nil
 	}
-	if u := o.installed().unloaded.Load(); u != nil {
+	if u := o.fromFile().unloaded.Load(); u != nil {
 		return u.contents, nil
 	}
-	return "", o.installed().notLoading(false).Err()
+	return "", o.fromFile().notLoading(false).Err()
 }
 
 var shippedOnce = struct {

@@ -52,7 +52,7 @@ func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
 		config = was.config
 	}
 	is, errs := filesOnDisk{config: config, things: map[string]string{}}, []error{err}
-	for _, s := range stores {
+	for _, s := range fileStores {
 		names, err := s.names(l)
 		if err != nil {
 			names, errs = keyedIn(s, maps.Keys(was.things)), append(errs, fmt.Errorf("%s: %w", s.Name(), err))
@@ -72,7 +72,7 @@ func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
 	return is, errors.Join(errs...)
 }
 
-func keyedIn(s Store, keys iter.Seq[string]) (names []string) {
+func keyedIn(s fileStore, keys iter.Seq[string]) (names []string) {
 	for key := range keys {
 		if name, ok := strings.CutPrefix(key, s.key("")); ok {
 			names = append(names, name)
@@ -88,10 +88,10 @@ func (n *dataFolder) onDisk() filesOnDisk {
 	return filesOnDisk{}
 }
 
-func (n *dataFolder) versionOf(s Store, name string) (version string, looked bool) {
+func (n *dataFolder) versionOf(s fileStore, name string) (version string, looked bool) {
 	is := n.onDisk().things
 	if version = is[s.key(name)]; version != "" {
-		for _, other := range n.storesHaving(name) {
+		for _, other := range n.storesHaving(s, name) {
 			if other != s {
 				version += "\n" + other.Name() + " " + is[other.key(name)]
 			}
@@ -100,15 +100,15 @@ func (n *dataFolder) versionOf(s Store, name string) (version string, looked boo
 	return version, is != nil
 }
 
-func (n *dataFolder) storesHaving(name string) []Store {
+func (n *dataFolder) storesHaving(like fileStore, name string) []fileStore {
 	is := n.onDisk().things
-	return slices.DeleteFunc(slices.Clone(stores), func(s Store) bool { return is[s.key(name)] == "" })
+	return slices.DeleteFunc(namesakes(like), func(s fileStore) bool { return is[s.key(name)] == "" })
 }
 
 func (n *dataFolder) Implies() []statustree.Node { return thingsNamed(maps.Keys(n.onDisk().things)) }
 
 func thingsNamed(keys iter.Seq[string]) (named []statustree.Node) {
-	for _, s := range stores {
+	for _, s := range fileStores {
 		for _, name := range keyedIn(s, keys) {
 			named = append(named, s.node(name))
 		}

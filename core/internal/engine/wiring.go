@@ -9,10 +9,11 @@ import (
 )
 
 func init() {
-	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: []string{streams.File}, dir: Layout.Streams, required: true}}
-	Apps = &appStore{place{name: "apps", noun: "app", descFiles: []string{apps.File}, dir: Layout.Apps}}
+	Streams = &streamStore{place{name: "streams", noun: "stream", descFiles: []string{streams.File}, dir: Layout.Streams, required: true, shared: true}}
+	Apps = &appStore{place{name: "apps", noun: "app", descFiles: []string{apps.File}, dir: Layout.Apps, shared: true}}
 	stores = []Store{Hooks, Streams, Apps}
 	for _, s := range stores {
+		fileStores = append(fileStores, s)
 		stateFolders = append(stateFolders, stateFolder{s.key(""), s.Name()})
 	}
 	promptStore = Hooks

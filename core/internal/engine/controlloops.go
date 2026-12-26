@@ -124,9 +124,15 @@ func (n *dataFolder) tend(g *graph) {
 	g.actuator(n, does("delete the state files of what's gone"), changeTo(&appNode{}), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles)
 }
 
+func (g *graph) takesInItsFile(o definedByFile) {
+	g.taker(o, does("take in the file of "+calledByKey(o)).shortly(takeInIts), &dataFolder{}, takeOwnFile(o))
+}
+
+func calledByKey(o definedByFile) string { return strings.Replace(o.Key(), ":", " ", 1) }
+
 func (g *graph) tendInstalled(o UserDefined) {
-	called := strings.Replace(o.Key(), ":", " ", 1)
-	g.taker(o, does("take in the file of "+called).shortly(takeInIts), &dataFolder{}, takeOwnFile(o))
+	g.takesInItsFile(o)
+	called := calledByKey(o)
 	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), changeTo(o), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o))
 	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), said.Text{}, pace{}, deleteSecretsOnceGone(o))
 	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), forgetOnceGone(o))
