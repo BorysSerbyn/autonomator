@@ -69,10 +69,8 @@ func newest(events []occurrence.Observed, notKept int) ([]occurrence.Observed, i
 	return events, notKept
 }
 
-func (e *Entry) Qualify(of func(*string)) {
-	of(&e.ID)
-	of(&e.Hook)
-	e.Folder = ""
+func (e *Entry) Qualify(remote string) {
+	e.ID, e.Hook, e.Folder = runstatus.Qualified(remote, e.ID), runstatus.Qualified(remote, e.Hook), ""
 }
 
 func (e *Entry) Public() *Entry {

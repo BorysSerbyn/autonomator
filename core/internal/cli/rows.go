@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
-	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -42,7 +41,7 @@ func (o origin) actions(name string, actions views.Actions) views.Actions {
 			continue
 		}
 		a.Command = slices.Clone(a.Command)
-		a.Command[at] = remote.Join(o.Name, name)
+		a.Command[at] = runstatus.Qualified(o.Name, name)
 		kept = append(kept, a)
 	}
 	return kept

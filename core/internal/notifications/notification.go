@@ -78,7 +78,7 @@ func (n Notification) Readable() Notification {
 }
 
 func (n *Notification) Qualify(remote string) {
-	n.ID, n.Target = runstatus.Qualified(remote, n.ID), n.Target.OnRemote(remote)
+	n.ID, n.Target = runstatus.Qualified(remote, n.ID), n.OnRemote(remote)
 }
 
 const systemBodyCap = 240
