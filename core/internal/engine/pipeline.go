@@ -136,7 +136,7 @@ func streamRuns(a *App, heard map[string]bool) []streams.Run {
 }
 
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed) {
-	p.disp.SubmitAll(ctx, p.triggered(happened(evs)))
+	p.disp.SubmitAll(ctx, p.triggered(happened{stream, evs}))
 	for _, ev := range evs {
 		if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
 			p.ticked(t.At)

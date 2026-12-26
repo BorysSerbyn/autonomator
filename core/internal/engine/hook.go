@@ -54,9 +54,10 @@ func (f *flow[In, Out]) comesDue(p push, busy func(hook string) bool) []dispatch
 		return nil
 	}
 	on := f.triggers()
+	stream, evs := p.events()
 	var reaching []occurrence.Observed
-	for _, ev := range p.events() {
-		if slices.ContainsFunc(on, func(t In) bool { return t.hears(f.hook, ev) && t.fires() }) {
+	for _, ev := range evs {
+		if slices.ContainsFunc(on, func(t In) bool { return t.hears(f.hook, stream, ev) && t.fires() }) {
 			reaching = append(reaching, ev)
 		}
 	}

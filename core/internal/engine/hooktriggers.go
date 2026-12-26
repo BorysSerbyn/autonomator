@@ -12,7 +12,7 @@ import (
 type input interface {
 	fromOutside | fromStateChange | fromSnapshot
 	takes(p push) bool
-	hears(hook string, ev occurrence.Observed) bool
+	hears(hook, stream string, ev occurrence.Observed) bool
 	inForce() bool
 	fires() bool
 	shownAs(by *runstatus.Waker)
@@ -43,9 +43,14 @@ func (g gate) fires() bool   { return g.inForce() }
 
 func (t fromStateChange) fires() bool { return t.inForce() && (t.brings == nil || t.brings()) }
 
-type push interface{ events() []occurrence.Observed }
+type push interface {
+	events() (stream string, evs []occurrence.Observed)
+}
 
-type happened []occurrence.Observed
+type happened struct {
+	on  string
+	evs []occurrence.Observed
+}
 
 type stateChanged struct {
 	parts []string
@@ -54,18 +59,18 @@ type stateChanged struct {
 
 type snapshotTaken occurrence.Observed
 
-func (h happened) events() []occurrence.Observed { return h }
+func (h happened) events() (string, []occurrence.Observed) { return h.on, h.evs }
 
-func (s stateChanged) events() []occurrence.Observed {
+func (s stateChanged) events() (string, []occurrence.Observed) {
 	evs := make([]occurrence.Observed, len(s.parts))
 	for i, part := range s.parts {
 		evs[i] = occurrence.Observed{ID: s.at.Format(time.RFC3339Nano) + " " + part, Type: part, At: s.at, Stream: stateChanges}
 	}
-	return evs
+	return stateChanges, evs
 }
 
-func (s snapshotTaken) events() []occurrence.Observed {
-	return []occurrence.Observed{occurrence.Observed(s)}
+func (s snapshotTaken) events() (string, []occurrence.Observed) {
+	return s.Stream, []occurrence.Observed{occurrence.Observed(s)}
 }
 
 func (fromOutside) takes(p push) bool     { _, is := p.(happened); return is }
@@ -97,8 +102,8 @@ func (t fromStateChange) onlyWhile(on func() bool) fromStateChange {
 	return t
 }
 
-func (t fromOutside) hears(hook string, ev occurrence.Observed) bool {
-	if t.Stream != ev.Stream {
+func (t fromOutside) hears(hook, stream string, ev occurrence.Observed) bool {
+	if t.Stream != stream {
 		return false
 	}
 	if tick, ticked := occurrence.TickOf(ev); ticked && t.Stream == theClock && t.Event != "" {
@@ -108,9 +113,9 @@ func (t fromOutside) hears(hook string, ev occurrence.Observed) bool {
 	return ev.Reaches(hook) && (automations.On{Stream: t.Stream, Type: t.Event}).Matches(ev.Type)
 }
 
-func (t fromStateChange) hears(_ string, ev occurrence.Observed) bool { return t.part == ev.Type }
+func (t fromStateChange) hears(_, _ string, ev occurrence.Observed) bool { return t.part == ev.Type }
 
-func (t fromSnapshot) hears(_ string, ev occurrence.Observed) bool { return t.stream == ev.Stream }
+func (t fromSnapshot) hears(_, stream string, _ occurrence.Observed) bool { return t.stream == stream }
 
 func (t fromOutside) shownAs(by *runstatus.Waker) {
 	if t.Stream == theClock {
