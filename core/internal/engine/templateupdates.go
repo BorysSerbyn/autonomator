@@ -484,7 +484,7 @@ func (a *App) trustNow(name string) error {
 	if err != nil {
 		return err
 	}
-	return a.trustWith(map[string]trust.Approval{name: reviewOf(o).Approval})
+	return a.trustWith(map[string]trust.Approval{o.Key(): reviewOf(o).Approval})
 }
 
 func shippedAs(o UserDefined, x Installation) (*installs.Record, error) {

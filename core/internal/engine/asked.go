@@ -111,66 +111,6 @@ func (x *settingChanged) act(ctx context.Context, d *daemon, _ io.Writer) (any, 
 	return d.live.app.changeSettingHere(ctx, x)
 }
 
-type pluginAddAct struct {
-	Name, AccountOf string
-	Spec            mcp.ServerSpec
-	Perms           []string
-	Staged          string
-	Replace         bool
-}
-
-type PluginAdded struct {
-	Server config.Server `json:"server"`
-	Trial  plugins.Trial `json:"trial"`
-}
-
-func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
-	set := d.live.app.Plugins
-	if x.AccountOf != "" {
-		return PluginAdded{}, set.AddAccount(x.Name, x.AccountOf)
-	}
-	server, trial, err := set.Add(ctx, x.Name, x.Spec, x.Perms, x.Staged, x.Replace, func() {
-		fmt.Fprintf(log, "Trying %s: starting it, MCP handshake, listing its tools…\n", x.Name)
-	})
-	return PluginAdded{server, trial}, err
-}
-
-func (o *CommandsOwn) AddPlugin(ctx context.Context, name string, spec mcp.ServerSpec, perms []string, dir string, replace bool, log io.Writer) (PluginAdded, error) {
-	x := pluginAddAct{Name: name, Spec: spec, Perms: perms, Replace: replace}
-	if dir != "" {
-		if err := o.stagingAllowed(); err != nil {
-			return PluginAdded{}, err
-		}
-		var err error
-		if x.Staged, err = o.Layout.plugins(o.secrets).Stage(name, dir); err != nil {
-			return PluginAdded{}, err
-		}
-		defer func() { _ = os.RemoveAll(x.Staged) }()
-	}
-	return requested[PluginAdded](ctx, o.Client, &x, log)
-}
-
-func (c *Client) AddAccount(ctx context.Context, name, of string) error {
-	_, err := requested[PluginAdded](ctx, c, &pluginAddAct{Name: name, AccountOf: of}, io.Discard)
-	return err
-}
-
-type pluginRemoveAct struct{ Name string }
-
-type PluginRemoved struct {
-	AccountOf string `json:"accountOf,omitempty"`
-}
-
-func (x *pluginRemoveAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	a := d.live.app
-	of, err := a.Plugins.Remove(x.Name, a.Forgetting())
-	return PluginRemoved{of}, err
-}
-
-func (c *Client) RemovePlugin(ctx context.Context, name string) (PluginRemoved, error) {
-	return requested[PluginRemoved](ctx, c, &pluginRemoveAct{name}, io.Discard)
-}
-
 func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
 	return d.live.app.installTemplateNamed(ctx, *x, log)
 }
@@ -286,13 +226,13 @@ type pluginsCheckAct struct{ Names []string }
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	a, out, names := d.live.app, []PluginChecked{}, x.Names
 	if len(names) == 0 {
-		for _, p := range d.live.config().read().plugins {
-			names = append(names, p.Name)
+		for _, p := range installed[*Plugin](d.live) {
+			names = append(names, p.name)
 		}
 	}
 	since := d.live.readPlugins(ctx, names)
 	for _, name := range names {
-		if p, ok := made(d.live, &Plugin{name: name}); ok {
+		if p := d.live.pluginNamed(name); p != nil {
 			out = append(out, p.checked(a, since))
 		}
 	}

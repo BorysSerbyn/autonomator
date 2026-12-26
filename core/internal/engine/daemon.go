@@ -112,8 +112,7 @@ func (a *App) hold(g *graph) *graph { return a.holding(g, theAppsParts) }
 
 func (a *App) holding(g *graph, parts func(g *graph) []statustree.Node) *graph {
 	g.app, a.graph = a, g
-	a.Plugins.Listed = func() []plugins.Plugin { return g.config().read().plugins }
-	a.Plugins.Writes = a.writesConfig
+	a.Plugins.Listed = g.pluginsListed
 	return g.withTheApp(parts)
 }
 

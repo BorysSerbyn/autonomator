@@ -288,7 +288,7 @@ func (g *graph) toolsRead(ctx context.Context, servers, tools []string) ToolsChe
 func (g *graph) offeredBy(servers []string) offeredTools {
 	var offers []any
 	for _, s := range servers {
-		if p, ok := made(g, &Plugin{name: s}); ok {
+		if p := g.pluginNamed(s); p != nil {
 			offers = append(offers, p.Offers())
 		}
 	}

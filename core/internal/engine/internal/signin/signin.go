@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -87,13 +86,7 @@ func (s *Set) changed() {
 	}
 }
 
-func (s *Set) Forget(x SignIn, all bool) error {
-	defer s.changed()
-	if x.OAuth {
-		if err := s.Plugins.Client.Tokens.Forget(x.Name); err != nil {
-			return err
-		}
-	}
+func (s *Set) KeysOf(x SignIn, all bool) (keys []string) {
 	shared := map[string]bool{}
 	for _, other := range s.List {
 		if other.Name == x.Name {
@@ -102,12 +95,23 @@ func (s *Set) Forget(x SignIn, all bool) error {
 		for _, sec := range other.Secrets {
 			shared[sec.Key] = true
 		}
+		shared[plugins.TokensKey(other.Name)] = other.OAuth
+	}
+	if x.OAuth {
+		keys = append(keys, plugins.TokensKey(x.Name))
 	}
 	for _, sec := range x.Secrets {
-		if (sec.Kept && !all) || shared[sec.Key] {
-			continue
+		if (all || !sec.Kept) && !shared[sec.Key] {
+			keys = append(keys, sec.Key)
 		}
-		if err := s.Plugins.Secrets.Delete(sec.Key); err != nil {
+	}
+	return keys
+}
+
+func (s *Set) Forget(x SignIn) error {
+	defer s.changed()
+	for _, key := range s.KeysOf(x, false) {
+		if err := s.Plugins.Secrets.Delete(key); err != nil {
 			return err
 		}
 	}
@@ -137,6 +141,11 @@ func (s *Set) Login(ctx context.Context, name string, ui UI) error {
 	}
 	if len(x.Secrets) == 0 && !x.OAuth {
 		return fmt.Errorf("%s needs no sign-in", x.Name)
+	}
+	if _, plugin := s.Plugins.Find(x.Name); plugin {
+		if err := s.Plugins.MayRun(x.Name); err != nil {
+			return err
+		}
 	}
 	defer s.changed()
 	if x.Pairing != "" {
@@ -174,16 +183,16 @@ func (s *Set) Login(ctx context.Context, name string, ui UI) error {
 func OfPlugins(ps *plugins.Set) []SignIn {
 	var out []SignIn
 	for _, p := range ps.Listed() {
-		x := ofPlugin(p)
-		x.AccountOf = p.AccountOf
-		out = append(out, x)
+		if p.Spec.Command != "" || p.Spec.URL != "" {
+			out = append(out, OfPlugin(p))
+		}
 	}
 	return out
 }
 
-func ofPlugin(p plugins.Plugin) SignIn {
-	x := SignIn{Name: p.Name, Kind: "local", OAuth: config.OAuth(p.Spec), Pairing: p.Spec.Pairing}
-	if config.Remote(p.Spec) {
+func OfPlugin(p plugins.Plugin) SignIn {
+	x := SignIn{Name: p.Name, Kind: "local", OAuth: plugins.OAuth(p.Spec), Pairing: p.Spec.Pairing, AccountOf: p.AccountOf}
+	if plugins.Remote(p.Spec) {
 		x.Kind = "remote"
 	}
 	if oc := p.Spec.OAuthClient; oc != nil && x.OAuth {
@@ -192,8 +201,8 @@ func ofPlugin(p plugins.Plugin) SignIn {
 			x.Secrets = append(x.Secrets, Secret{Key: oc.ClientSecretKey, Label: "the app's Client Secret", Kept: true})
 		}
 	}
-	for _, k := range config.SecretKeys(p.Spec) {
-		x.Secrets = append(x.Secrets, Secret{Key: k, Label: config.AccountKeyLabel(p.Name, k)})
+	for _, k := range plugins.SecretKeys(p.Spec) {
+		x.Secrets = append(x.Secrets, Secret{Key: k, Label: plugins.AccountKeyLabel(p.Name, k)})
 	}
 	return x
 }

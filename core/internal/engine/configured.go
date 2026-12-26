@@ -22,7 +22,7 @@ type configuredAsked struct{}
 
 func (*configuredAsked) answer(_ context.Context, g *graph) (any, error) {
 	c := g.config().read()
-	return configured{Settings: c.values, Remotes: c.remotes, Plugins: c.plugins, SecretsApart: !g.app.Layout.AtUsualPath()}, nil
+	return configured{Settings: c.values, Remotes: c.remotes, Plugins: g.pluginsListed(), SecretsApart: !g.app.Layout.AtUsualPath()}, nil
 }
 
 func (c *Client) configured() (configured, error) {

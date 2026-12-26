@@ -131,7 +131,7 @@ func logout(own *engine.CommandsOwn, name string) error {
 	if !ok {
 		return fmt.Errorf("unknown server %q", name)
 	}
-	return signIns.Forget(s, false)
+	return signIns.Forget(s)
 }
 
 func newAuthStatusCmd() *cobra.Command {

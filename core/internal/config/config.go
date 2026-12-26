@@ -4,25 +4,24 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
 )
 
 type Config struct {
-	MCPServers map[string]Server
-	Accounts   map[string]string
-	Remotes    map[string]RemoteCore
+	Remotes map[string]RemoteCore
+	Former  []FormerSection
 }
 
 type RemoteCore struct {
@@ -30,20 +29,17 @@ type RemoteCore struct {
 	Command     string `yaml:"command,omitempty"`
 }
 
-type Account struct {
-	Of string `yaml:"of"`
-}
-
 type file struct {
-	MCPServers map[string]Server     `yaml:"mcpServers"`
-	Accounts   map[string]Account    `yaml:"accounts"`
-	Remotes    map[string]RemoteCore `yaml:"remotes"`
-	Settings   yaml.Node             `yaml:"settings"`
+	Remotes  map[string]RemoteCore `yaml:"remotes"`
+	Settings yaml.Node             `yaml:"settings"`
+	Former   map[string]yaml.Node  `yaml:",inline"`
 }
 
-type Server struct {
-	mcp.ServerSpec `yaml:",inline"`
-	Permissions    []string `yaml:"permissions,omitempty"`
+type FormerSection struct{ Key, Now string }
+
+var formerSections = []FormerSection{
+	{Key: "mcpServers", Now: "plugins/<name>/plugin.yaml"},
+	{Key: "accounts", Now: "plugins/<name>/plugin.yaml, with accountOf"},
 }
 
 func DefaultPath() (string, error) {
@@ -55,10 +51,10 @@ func DefaultPath() (string, error) {
 }
 
 func Load(path string, read func(path string) ([]byte, error)) (Config, error) {
-	cfg := Config{MCPServers: map[string]Server{}, Accounts: map[string]string{}, Remotes: map[string]RemoteCore{}}
+	cfg := Config{Remotes: map[string]RemoteCore{}}
 	raw, err := read(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return cfg, cfg.Validate()
+		return cfg, nil
 	}
 	if err != nil {
 		return cfg, err
@@ -68,22 +64,14 @@ func Load(path string, read func(path string) ([]byte, error)) (Config, error) {
 		return cfg, fmt.Errorf("config %s: %w", path, err)
 	}
 	var errs []error
-	for name, s := range f.MCPServers {
-		var err error
-		s.Permissions, err = permissions.Check(fmt.Sprintf("config mcpServers.%s", name), s.Permissions)
-		errs = append(errs, err)
-		cfg.MCPServers[name] = s
-	}
-	for name, acct := range f.Accounts {
-		switch {
-		case !names.Valid(name):
-			errs = append(errs, fmt.Errorf("config accounts.%s: names are lowercase letters, digits and dashes", name))
-		case acct.Of == "":
-			errs = append(errs, fmt.Errorf("config accounts.%s: of: names the plugin it's an account of", name))
-		case hasKey(f.MCPServers, name):
-			errs = append(errs, fmt.Errorf("config accounts.%s clashes with mcpServers.%s; use another name", name, name))
+	for _, former := range formerSections {
+		if _, there := f.Former[former.Key]; there {
+			cfg.Former = append(cfg.Former, former)
+			delete(f.Former, former.Key)
 		}
-		cfg.Accounts[name] = acct.Of
+	}
+	for _, key := range slices.Sorted(maps.Keys(f.Former)) {
+		errs = append(errs, fmt.Errorf("config %s: there's no section %q", path, key))
 	}
 	for name, r := range f.Remotes {
 		if r.Command == "" {
@@ -95,47 +83,10 @@ func Load(path string, read func(path string) ([]byte, error)) (Config, error) {
 		}
 		cfg.Remotes[name] = r
 	}
-	return cfg, errors.Join(append(errs, cfg.Validate())...)
+	return cfg, errors.Join(errs...)
 }
 
-func (c Config) Validate() error {
-	var errs []error
-	for name, s := range c.MCPServers {
-		errs = append(errs, ValidateServer(name, s.ServerSpec))
-	}
-	return errors.Join(errs...)
-}
-
-func hasKey[V any](m map[string]V, k string) bool {
-	_, ok := m[k]
-	return ok
-}
-
-const (
-	serversKey  = "mcpServers"
-	accountsKey = "accounts"
-	remotesKey  = "remotes"
-)
-
-func SetAccount(path, name, of string) error {
-	return yamlfile.EditSection(path, accountsKey, func(section *yaml.Node) error {
-		var val yaml.Node
-		if err := val.Encode(Account{Of: of}); err != nil {
-			return err
-		}
-		yamlfile.Set(section, name, &val)
-		return nil
-	})
-}
-
-func RemoveAccount(path, name string) (bool, error) {
-	removed := false
-	err := yamlfile.EditSection(path, accountsKey, func(section *yaml.Node) error {
-		removed = yamlfile.Delete(section, name)
-		return nil
-	})
-	return removed, err
-}
+const remotesKey = "remotes"
 
 func ValidateRemote(name string, r RemoteCore) error {
 	switch {
@@ -170,33 +121,6 @@ func SetRemote(path, name string, r RemoteCore) error {
 func RemoveRemote(path, name string) (bool, error) {
 	removed := false
 	err := yamlfile.EditSection(path, remotesKey, func(section *yaml.Node) error {
-		removed = yamlfile.Delete(section, name)
-		return nil
-	})
-	return removed, err
-}
-
-func SetServer(path, name string, s Server) error {
-	if err := ValidateServer(name, s.ServerSpec); err != nil {
-		return err
-	}
-	var err error
-	if s.Permissions, err = permissions.Check("permissions", s.Permissions); err != nil {
-		return err
-	}
-	return yamlfile.EditSection(path, serversKey, func(section *yaml.Node) error {
-		var val yaml.Node
-		if err := val.Encode(s); err != nil {
-			return err
-		}
-		yamlfile.Set(section, name, &val)
-		return nil
-	})
-}
-
-func RemoveServer(path, name string) (bool, error) {
-	removed := false
-	err := yamlfile.EditSection(path, serversKey, func(section *yaml.Node) error {
 		removed = yamlfile.Delete(section, name)
 		return nil
 	})

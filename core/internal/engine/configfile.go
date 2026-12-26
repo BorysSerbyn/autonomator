@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -68,7 +67,7 @@ type configRead struct {
 	wrong     error
 	misplaced []string
 	remotes   map[string]*config.RemoteCore
-	plugins   []plugins.Plugin
+	former    []config.FormerSection
 	problem   *problem.Problem
 }
 
@@ -86,6 +85,10 @@ func (n *configFile) Verdict() statustree.Verdict {
 	}
 	for _, key := range n.read().misplaced {
 		out = append(out, misplacedSetting(key))
+	}
+	for _, former := range n.read().former {
+		out = append(out, problem.Problem{What: said.T("the config file has " + former.Key + ", which isn't read from there anymore: each is a file of its own now, " + former.Now),
+			Fix: said.T("move it there, or take it out of the file"), Severity: problem.Error, Quiet: true})
 	}
 	return statustree.Verdict{Problems: out}
 }
@@ -106,10 +109,7 @@ func readConfig(path string) (is *configRead, again bool) {
 		for name, r := range cfg.Remotes {
 			now.remotes[name] = &r
 		}
-		now.plugins, unread = plugins.ListOf(cfg)
-	}
-	if unread != nil {
-		now.remotes, now.plugins = nil, nil
+		now.former = cfg.Former
 	}
 	saved, wrong := (settings.Store{Path: path, Read: read}).Saved()
 	values, bad := settings.ValuesOf(settings.Registry, saved)

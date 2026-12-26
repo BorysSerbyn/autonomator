@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -92,36 +93,52 @@ type trusted struct {
 
 func (c *trusted) apply(g *graph) (effect, error) {
 	owners := map[string]UserDefined{}
-	for name := range c.Approvals {
-		o, err := g.owner(name)
-		if err != nil {
-			return effect{}, err
+	for key := range c.Approvals {
+		o, _ := g.exists.At(key).(UserDefined)
+		if o == nil || !hasFile(o) {
+			return effect{}, fmt.Errorf("%s isn't installed", strings.Replace(key, ":", " ", 1))
 		}
 		if err := g.unready(o); err != nil {
 			return effect{}, err
 		}
-		owners[name] = o
+		owners[key] = o
 	}
 	did := changed()
-	for name, ap := range c.Approvals {
-		owners[name].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
-		did.nodes = append(did.nodes, owners[name])
+	for key, ap := range c.Approvals {
+		owners[key].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
+		did.nodes = append(did.nodes, owners[key])
 	}
 	return did, nil
 }
 
 func untrustedIn(ns []need) []problem.Problem {
 	var out []problem.Problem
-	for _, n := range ns {
-		o, ok := n.to.(UserDefined)
-		if !ok || slices.ContainsFunc(out, func(p problem.Problem) bool { return p.On == n.to }) {
-			continue
-		}
+	for _, o := range trustedWith(ns) {
 		if reviewOf(o).Why.IsZero() {
 			continue
 		}
-		if p := blocking(n.to); p != nil {
+		if p := blocking(o); p != nil {
 			out = append(out, *p)
+		}
+	}
+	return out
+}
+
+func trustedWith(ns []need) []UserDefined {
+	var out []UserDefined
+	add := func(o UserDefined) {
+		if !slices.Contains(out, o) {
+			out = append(out, o)
+		}
+	}
+	for _, n := range ns {
+		if o, ok := n.to.(UserDefined); ok {
+			add(o)
+		}
+		if p, ok := n.to.(*Plugin); ok {
+			if of := p.accountOf(); of != nil {
+				add(of)
+			}
 		}
 	}
 	return out

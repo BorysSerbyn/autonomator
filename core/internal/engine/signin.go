@@ -20,16 +20,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (a *App) Forgetting() func(name string, all bool) error {
-	signIns := a.signIns()
-	return func(name string, all bool) error {
-		if x, ok := signIns.Find(name); ok {
-			return signIns.Forget(x, all)
-		}
-		return nil
-	}
-}
-
 func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars map[string]string) error {
 	for _, sec := range secrets {
 		v, stored, err := signin.Stored(a.Plugins.Secrets, secretOf(s, name, sec))

@@ -12,9 +12,10 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
@@ -25,20 +26,81 @@ import (
 )
 
 type Plugin struct {
-	elements
-	name       string
-	definition atomic.Pointer[plugins.Plugin]
-	reach      atomic.Pointer[pluginReach]
-	taken      atomic.Bool
+	installedWith[pluginDefinition, *pluginDefinition]
+	reach atomic.Pointer[pluginReach]
 	met
 }
 
-func (p *Plugin) Name() string     { return p.name }
+func newPlugin(name string) *Plugin {
+	p := &Plugin{}
+	p.store, p.name = Plugins, name
+	return p
+}
+
 func (p *Plugin) Named() said.Text { return said.T("its plugin " + p.name) }
-func (p *Plugin) present() bool    { return p.definition.Load() != nil }
+
+func (g *graph) pluginNamed(name string) *Plugin { return known(g, newPlugin(name)) }
+
+func (p *Plugin) definedAs() *plugins.Definition {
+	if p != nil {
+		if def := p.definition.Load(); def != nil {
+			return &def.Definition
+		}
+	}
+	return nil
+}
+
+func (p *Plugin) accountOf() *Plugin {
+	if def := p.definition.Load(); def != nil && def.AccountOf != "" {
+		return p.g.pluginNamed(def.AccountOf)
+	}
+	return nil
+}
+
+func (p *Plugin) runs() plugins.Plugin {
+	def := p.definedAs()
+	if def == nil {
+		return plugins.Plugin{Name: p.name}
+	}
+	of := p.accountOf()
+	it, err := def.Plugin(of.definedAs())
+	if err != nil {
+		it = plugins.Plugin{Name: p.name, AccountOf: def.AccountOf, Stopped: said.TextOf(err)}
+	} else if of != nil {
+		it.Stopped = of.stopped()
+	}
+	if own := p.stopped(); !own.IsZero() {
+		it.Stopped = own
+	}
+	return it
+}
+
+func (p *Plugin) unusable() *problem.Problem {
+	def := p.definition.Load()
+	if wrong := p.notLoading(def != nil); wrong != nil {
+		return wrong
+	}
+	return p.reviewOf(def).Problem
+}
+
+func (p *Plugin) stopped() said.Text {
+	if wrong := p.unusable(); wrong != nil {
+		return said.TextOf(blocks(p, *wrong).Err())
+	}
+	return said.Text{}
+}
+
+func (g *graph) pluginsListed() []plugins.Plugin {
+	var out []plugins.Plugin
+	for _, p := range installed[*Plugin](g) {
+		out = append(out, p.runs())
+	}
+	return out
+}
 
 type pluginReach struct {
-	of          *plugins.Plugin
+	of          *pluginDefinition
+	ran         plugins.Plugin
 	builtAt     string
 	unreachable string
 	signIn      bool
@@ -64,23 +126,24 @@ func (p *Plugin) reading() *pluginReach {
 
 func reachKept(o *Plugin) bool {
 	r := o.reading()
-	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(*r.of)
+	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && same(r.ran, o.runs())
 }
 
 func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
-	if def == nil || !byHand(d) && reachKept(p) {
+	if def == nil || p.unusable() != nil || !byHand(d) && reachKept(p) {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)
 	defer cancel()
+	ran := p.runs()
 	var list *sdk.ListToolsResult
 	session, err := a.Plugins.Connect(ctx, p.name)
 	if err == nil {
 		list, err = session.ListTools(ctx, nil)
 		_ = session.Close()
 	}
-	r := pluginReach{of: def, builtAt: builtAt(*def), at: time.Now()}
+	r := pluginReach{of: def, ran: ran, builtAt: builtAt(ran), at: time.Now()}
 	read := func(p *Plugin) (bool, error) { return holds(&p.reach, r), nil }
 	var reauth *mcp.NeedsReauthError
 	switch {
@@ -92,7 +155,7 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownCh
 		return read, errors.New(r.couldnt)
 	case err == nil:
 		r.listed, r.offered = true, list.Tools
-		r.tools, r.broken, r.warnings = plugins.Judge(list.Tools, a.Plugins.Managed(def.Spec))
+		r.tools, r.broken, r.warnings = plugins.Judge(list.Tools, ran.HasItsOwnCode())
 	case errors.As(err, &reauth):
 		r.signIn = true
 	default:
@@ -111,7 +174,7 @@ func (p *Plugin) signedIn() bool {
 }
 
 func (g *graph) signInRefused(plugin string) (stoppedBy string) {
-	p := known(g, &Plugin{name: plugin})
+	p := g.pluginNamed(plugin)
 	if p == nil || !p.present() {
 		return ""
 	}
@@ -127,8 +190,11 @@ func (g *graph) signInRefused(plugin string) (stoppedBy string) {
 type refusedSignIn struct{ of *Plugin }
 
 func (c *refusedSignIn) apply(*graph) (effect, error) {
-	def := c.of.definition.Load()
-	if holds(&c.of.reach, pluginReach{of: def, builtAt: builtAt(*def), at: time.Now(), signIn: true}) {
+	def, ran := c.of.definition.Load(), c.of.runs()
+	if def == nil {
+		return effect{}, nil
+	}
+	if holds(&c.of.reach, pluginReach{of: def, ran: ran, builtAt: builtAt(ran), at: time.Now(), signIn: true}) {
 		return changed(c.of), nil
 	}
 	return effect{}, nil
@@ -149,23 +215,20 @@ func builtAt(found plugins.Plugin) string {
 }
 
 func (p *Plugin) needs() Dependencies {
-	var ds Dependencies
-	if def := p.definition.Load(); def != nil {
-		ds = permissionsNeeded(def.Permissions)
-	}
+	ds := permissionsNeeded(p.runs().Permissions)
 	ds.Add(&SignIn{name: p.name}, false)
 	return ds
 }
 
-func (p *Plugin) Implies() []statustree.Node { return p.needs().nodes() }
+func (p *Plugin) Implies() []statustree.Node { return holdsItself(p, false, p.needs()) }
 
 func (p *Plugin) edges() []edge { return p.g.lookup(p.needs()) }
 
 func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
 
 func (p *Plugin) Verdict() statustree.Verdict {
-	if !p.present() {
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("no installed plugin or server provides " + p.name), Severity: problem.Error, Blocks: true}}}
+	if wrong := p.unusable(); wrong != nil {
+		return statustree.Verdict{Problems: []problem.Problem{blocks(p, *wrong)}}
 	}
 	r := p.reading()
 	switch {
@@ -201,35 +264,69 @@ func (p *Plugin) describe(a *App, r *DependencyFacts) {
 func promptDependencies(r prompts.Prompt) Dependencies {
 	var ds Dependencies
 	for _, s := range r.Servers {
-		ds.Add(&Plugin{name: s}, false)
+		ds.Add(newPlugin(s), false)
 	}
 	ds.Add(&backendNode{}, false)
 	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 
-func PluginViewOf(p plugins.Plugin) PluginFacts {
-	v := PluginFacts{Name: p.Name, Description: p.Spec.Description}
-	switch {
-	case config.Remote(p.Spec):
-		v.Kind, v.Endpoint = "remote", p.Spec.URL
-	case p.Spec.Command != "":
-		v.Kind, v.Endpoint = "local", p.Spec.Command
-	}
-	return v
-}
-
 func (p *Plugin) view(a *App, users dependents) PluginFacts {
-	var found plugins.Plugin
-	if def := p.definition.Load(); def != nil {
-		found = *def
+	it := p.runs()
+	v := PluginFacts{Name: p.name, AccountOf: it.AccountOf, Dependents: users.on(p), Problems: problem.Reasons(statustree.Reaching(p))}
+	switch {
+	case it.Spec.URL != "":
+		v.Kind, v.Endpoint = "remote", it.Spec.URL
+	case it.Spec.Command != "":
+		v.Kind, v.Endpoint, v.Args, v.Files = "local", it.Spec.Command, it.Spec.Args, it.Files
 	}
-	v := PluginViewOf(found)
-	v.Name, v.AccountOf, v.Dependents, v.Problems = p.name, found.AccountOf, users.on(p), problem.Reasons(statustree.Reaching(p))
+	v.Secrets = plugins.SecretKeys(it.Spec)
+	if def := p.definition.Load(); def != nil {
+		rv := p.reviewOf(def)
+		v.FileFacts, v.Trusted, v.Changes = fileFacts(def.File), rv.Problem == nil, rv.Changes
+	}
 	if r := p.reading(); r != nil {
 		v.Tools, v.Warnings = r.tools, r.warnings
 	}
 	v.Dependencies = a.dependencyRows(needsBelow(p))
 	return v
+}
+
+type savedPlugin struct{ savedInstallation }
+
+func (p *Plugin) saved() any {
+	if v := p.kept(); !v.empty() {
+		return savedPlugin{v}
+	}
+	return nil
+}
+
+func (p *Plugin) restore(states atomicfile.States, key string) error {
+	v, err := atomicfile.Load[savedPlugin](states, key)
+	p.keep(v.savedInstallation)
+	return err
+}
+
+func (*Plugin) dropLogs() error { return nil }
+
+func (p *Plugin) ownSecrets() []string {
+	set := p.g.app.signIns()
+	if x, ok := set.Find(p.name); ok && p.present() {
+		return set.KeysOf(x, x.AccountOf != "")
+	}
+	rec := p.trusted.Load()
+	if rec == nil || rec.Plugin == nil {
+		return nil
+	}
+	x := signin.SignIn{Name: p.name, OAuth: true}
+	for _, key := range rec.Plugin.Secrets {
+		x.Secrets = append(x.Secrets, signin.Secret{Key: key})
+	}
+	if of := p.g.pluginNamed(rec.Plugin.AccountOf).definedAs(); of != nil {
+		for _, key := range plugins.StoredKeys(plugins.AccountSpec(p.name, of.Spec)) {
+			x.Secrets = append(x.Secrets, signin.Secret{Key: key})
+		}
+	}
+	return set.KeysOf(x, true)
 }
 
 func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
@@ -250,36 +347,13 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	return c
 }
 
-func (p *Plugin) Ready() bool { return p.taken.Load() }
-
-func (p *Plugin) configured() *plugins.Plugin {
-	is := p.g.config().read().plugins
-	if i := slices.IndexFunc(is, func(d plugins.Plugin) bool { return d.Name == p.name }); i >= 0 {
-		return &is[i]
-	}
-	return nil
-}
-
-func (p *Plugin) untaken() (string, bool) {
-	c := p.g.config()
-	return c.version(), c.Ready() && (!p.Ready() || !same(p.definition.Load(), p.configured()))
-}
-
-func takePlugin(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {
-	return func(p *Plugin) (bool, error) {
-		p.definition.Store(p.configured())
-		p.taken.Store(true)
-		return true, nil
-	}, nil
-}
-
 type pluginsAsked struct{ Names []string }
 
 func (g *graph) readPlugins(ctx context.Context, names []string) (since time.Time) {
 	since = time.Now()
 	var checks []*Hook
 	for _, name := range names {
-		if p, ok := made(g, &Plugin{name: name}); ok {
+		if p := g.pluginNamed(name); p != nil {
 			checks = append(checks, p.checker)
 		}
 	}
@@ -300,12 +374,4 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 	}
 	return out, nil
-}
-
-func pluginsIn(is *configRead) []statustree.Node {
-	out := make([]statustree.Node, len(is.plugins))
-	for i, p := range is.plugins {
-		out[i] = &Plugin{name: p.Name}
-	}
-	return out
 }

@@ -38,8 +38,8 @@ func (b Broken) Error() string { return fmt.Sprintf("%s: %s", b.Path, b.Why) }
 func (b Broken) Unwrap() error { return &said.Error{Text: b.Why} }
 
 type Keys struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
+	Name        string `yaml:"name,omitempty"`
+	Description string `yaml:"description,omitempty"`
 }
 
 func Describe(what any, name, path, source string, into any, keys *Keys) (File, error) {
