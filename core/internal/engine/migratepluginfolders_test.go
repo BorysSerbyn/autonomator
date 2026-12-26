@@ -29,6 +29,7 @@ func TestThePluginsOfTheConfigFileBecomeFolders(t *testing.T) {
 	}
 	folder("notes", "description: My notes\ncommand: ./server\n")
 	folder("cal", "description: The calendar\ncommand: ./other\n")
+	folder("keys", "command: ./server\n")
 	folder("dropped", "command: ./server\n")
 	writeFile(t, a.Layout.Config(), `# mine
 settings:
@@ -48,6 +49,12 @@ mcpServers:
     env: *env
   bad:
     comand: /bin/true
+  # not a permission
+  keys:
+    command: `+filepath.Join(dir, "keys", "server")+`
+    dir: `+filepath.Join(dir, "keys")+`
+    env: {KEY: "{k}"}
+    permissions: [keyboard]
   chat:
     url: https://chat.example/mcp
     scopes: [search]
@@ -82,12 +89,12 @@ accounts:
 		t.Error("notes said the same, and was replaced")
 	}
 	config := mustRead(t, a.Layout.Config())
-	for text, stays := range map[string]bool{"# mine": true, "llm.usage-limit: 40": true, "comand": true, "chat-work": false, "cal:": false, "notes: {of: chat}": true} {
+	for text, stays := range map[string]bool{"# mine": true, "llm.usage-limit: 40": true, "comand": true, "# not a permission": true, "keys/server": true, "chat-work": false, "cal:": false, "notes: {of: chat}": true} {
 		if strings.Contains(config, text) != stays {
 			t.Errorf("%q in the config file: %v, want %v:\n%s", text, !stays, stays, config)
 		}
 	}
-	if left := a.Layout.LeftAsIs(); len(left) != 2 || !strings.Contains(strings.Join(left, " "), "plugin bad") || !strings.Contains(strings.Join(left, " "), "account notes") {
+	if left := a.Layout.LeftAsIs(); len(left) != 3 || !strings.Contains(strings.Join(left, " "), "plugin bad") || !strings.Contains(strings.Join(left, " "), "plugin keys") || !strings.Contains(strings.Join(left, " "), "account notes") {
 		t.Errorf("what's left: %q", left)
 	}
 	var trusted []string

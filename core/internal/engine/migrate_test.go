@@ -858,6 +858,7 @@ remotes:
     destination: me@nas
     command: ~/bin/autono
   pi: *nas
+  # mistyped
   Bad:
     destination: h
   same:
@@ -883,7 +884,7 @@ remotes:
 	if !maps.Equal(got, want) {
 		t.Errorf("%+v", got)
 	}
-	if config := mustRead(t, a.Layout.Config()); config != "settings:\n    history.retention-days: 7\nremotes:\n    Bad:\n        destination: h\n    other:\n        destination: other\n" {
+	if config := mustRead(t, a.Layout.Config()); config != "settings:\n    history.retention-days: 7\nremotes:\n    # mistyped\n    Bad:\n        destination: h\n    other:\n        destination: other\n" {
 		t.Errorf("%s", config)
 	}
 	if left := a.Layout.LeftAsIs(); len(left) != 2 || !strings.Contains(left[0], "Bad") || !strings.Contains(left[1], "remotes/other.yaml is already there") || a.Settings().Int("history.retention-days") != 7 {

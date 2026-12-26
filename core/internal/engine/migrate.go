@@ -267,7 +267,7 @@ func (l Layout) outOfTheConfig(section, each string, asAFile func(name, entry *y
 			return errors.New("they aren't a mapping of names")
 		}
 		for i := 0; i+1 < len(entries); i += 2 {
-			name, entry := entries[i], entries[i+1]
+			name, entry := entries[i], yamlfile.Copy(entries[i+1])
 			entry.HeadComment = name.HeadComment
 			if err := asAFile(name, entry); err != nil {
 				left = errors.Join(left, leftAsIs(fmt.Errorf("the config's %s %s: %w", each, name.Value, err)))

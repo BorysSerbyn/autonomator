@@ -74,7 +74,7 @@ func WithoutAliases(root *yaml.Node) error {
 
 func inPlace(n *yaml.Node) {
 	if n.Kind == yaml.AliasNode {
-		*n = *copied(n.Alias)
+		*n = *Copy(n.Alias)
 	}
 	n.Anchor = ""
 	for _, c := range n.Content {
@@ -82,11 +82,11 @@ func inPlace(n *yaml.Node) {
 	}
 }
 
-func copied(n *yaml.Node) *yaml.Node {
+func Copy(n *yaml.Node) *yaml.Node {
 	c := *n
 	c.Content = make([]*yaml.Node, len(n.Content))
 	for i := range n.Content {
-		c.Content[i] = copied(n.Content[i])
+		c.Content[i] = Copy(n.Content[i])
 	}
 	return &c
 }
