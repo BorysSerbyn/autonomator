@@ -10,24 +10,13 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 )
 
-func Stage(dir string, d Definition) (string, error) {
-	return stage(dir, d.Name(), func(staged string) error {
-		return os.WriteFile(filepath.Join(staged, File), []byte(d.Source()), 0o600)
-	})
+func Stage(dir, name string) (string, error) {
+	return stage(dir, name, func(string) error { return nil })
 }
 
 func StageFolder(dir, name, src string) (string, error) {
-	src, err := filepath.Abs(src)
+	src, err := filepath.EvalSymlinks(src)
 	if err != nil {
-		return "", err
-	}
-	if src, err = filepath.EvalSymlinks(src); err != nil {
-		return "", err
-	}
-	if _, err := os.Stat(filepath.Join(src, File)); err != nil {
-		return "", fmt.Errorf("a plugin folder needs a %s: %w", File, err)
-	}
-	if _, err := readAt(name, src); err != nil {
 		return "", err
 	}
 	return stage(dir, name, func(staged string) error {
@@ -53,7 +42,9 @@ func stage(dir, name string, fill func(staged string) error) (string, error) {
 	return staged, nil
 }
 
-func Staged(name, staged string) (Definition, error) { return readAt(name, staged) }
+func Staged(d Definition, staged string) (Definition, error) {
+	return at(d.Name(), filepath.Join(staged, File), d.Source(), staged)
+}
 
 func Write(dir string, d Definition, staged string) error {
 	return programs.Place(staged, dir, d.Name(), File, []byte(d.Source()))

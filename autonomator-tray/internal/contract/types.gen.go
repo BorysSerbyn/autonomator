@@ -717,6 +717,7 @@ type RunStatusReason struct {
 
 type RunStatusRemote struct {
 	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
 	Destination string    `json:"destination,omitempty"`
 	Command     string    `json:"command,omitempty"`
 	App         string    `json:"app,omitempty"`

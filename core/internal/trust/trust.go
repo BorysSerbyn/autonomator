@@ -122,7 +122,7 @@ func (d ExternalApp) changes(was part) []string {
 
 type Plugin struct {
 	Description string            `json:"description"`
-	AccountOf   string            `json:"accountOf,omitempty"`
+	ItsPlugin   string            `json:"itsPlugin,omitempty"`
 	Files       map[string]string `json:"files,omitempty"`
 	Secrets     []string          `json:"secrets,omitempty"`
 }
@@ -144,6 +144,9 @@ func (p Plugin) changes(was part) []string {
 		}
 	}
 	out = append(out, secretChanges(p.Secrets, old.Secrets)...)
+	if len(out) == 0 && p.ItsPlugin != old.ItsPlugin {
+		out = append(out, "is an account of a plugin that changed")
+	}
 	if len(out) == 0 && p.Description != old.Description {
 		out = append(out, describedAnew)
 	}

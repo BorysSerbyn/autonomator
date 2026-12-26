@@ -2176,6 +2176,9 @@ components:
           type: string
         command:
           type: string
+        description:
+          description: Description is what its file says it is.
+          type: string
         destination:
           description: |-
             Destination and Command are how it's reached: the ssh destination, and
@@ -3164,7 +3167,7 @@ components:
         userDefined:
           description: |-
             UserDefined is true for a node a file of mine defines (an automation,
-            a remote, or a stream or app I installed), false for any other: a stream the app
+            a plugin, a remote, or a stream or app I installed), false for any other: a stream the app
             has built in has it false.
           type: boolean
       required:
@@ -3332,6 +3335,9 @@ components:
           description: App is its app's name when it's another app built on the same engine.
           type: string
         command:
+          type: string
+        description:
+          description: Description is what its file says it is.
           type: string
         destination:
           description: |-

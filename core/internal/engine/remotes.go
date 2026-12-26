@@ -89,19 +89,25 @@ func (c *Client) remoteAt(name string) (remote.Address, error) {
 	if err != nil {
 		return remote.Address{}, err
 	}
-	i := slices.IndexFunc(remotes, func(r runstatus.Remote) bool { return r.Name == name })
-	if i < 0 {
-		return remote.Address{}, fmt.Errorf("no remote %q", name)
+	if remotes, err = named(remotes, name); err != nil {
+		return remote.Address{}, err
 	}
-	at := addressOf(remotes[i])
-	if at == (remote.Address{}) {
-		return at, fmt.Errorf("%s: %s", name, remotes[i].Problem)
-	}
-	return at, nil
+	return addressOf(remotes[0])
 }
 
-func addressOf(r runstatus.Remote) remote.Address {
-	return remote.Address{Destination: r.Destination, Command: r.Command}
+func named(remotes []runstatus.Remote, name string) ([]runstatus.Remote, error) {
+	i := slices.IndexFunc(remotes, func(r runstatus.Remote) bool { return r.Name == name })
+	if i < 0 {
+		return nil, Remotes.missing(nil, name, nil)
+	}
+	return remotes[i : i+1], nil
+}
+
+func addressOf(r runstatus.Remote) (remote.Address, error) {
+	if r.Destination == "" {
+		return remote.Address{}, fmt.Errorf("%s: %s", r.Name, r.Problem)
+	}
+	return remote.Address{Destination: r.Destination, Command: r.Command}, nil
 }
 
 func (c *Client) RemoteCommand(name string) (string, error) {
@@ -183,8 +189,6 @@ func authorizedKeys(executable, command string) string {
 	return `restrict,command="` + strings.ReplaceAll(serve.ShellWord(executable)+" serve", `"`, `\"`) + `"`
 }
 
-func (c *Client) RemoveRemote(name string) error { return c.asks(&remoteRemoved{Name: name}) }
-
 type remoteSet struct {
 	Name    string
 	At      remote.Address
@@ -194,20 +198,6 @@ type remoteSet struct {
 func (a *App) setRemoteHere(ctx context.Context, c *remoteSet) error {
 	_ = a.graph.settle(ctx)
 	return a.writesItsFile(ctx, Remotes, c.Name, c.Replace, func() error { return remote.Write(a.Layout.Remotes(), c.Name, c.At) })
-}
-
-type remoteRemoved struct {
-	Name string
-}
-
-func (a *App) removeRemoteHere(ctx context.Context, c *remoteRemoved) error {
-	_, err := a.removesItsFile(ctx, Remotes, c.Name, func(g *graph) error {
-		if g.fromFileAt(Remotes, c.Name) == nil {
-			return fmt.Errorf("no remote %q", c.Name)
-		}
-		return nil
-	})
-	return err
 }
 
 type checkedRemote struct {
@@ -225,17 +215,18 @@ func (c *Client) CheckRemotes(ctx context.Context, name string) (RemotesCheck, e
 	if err != nil {
 		return out, err
 	}
-	for _, r := range remotes {
-		if name != "" && r.Name != name {
-			continue
+	if name != "" {
+		if remotes, err = named(remotes, name); err != nil {
+			return out, err
 		}
-		if at := addressOf(r); at != (remote.Address{}) {
+	}
+	for _, r := range remotes {
+		if at, err := addressOf(r); err == nil {
+			is := r.Description
 			r = checkRemote(ctx, r.Name, at, otherApps).Remote
+			r.Description = is
 		}
 		out.Remotes = append(out.Remotes, r)
-	}
-	if name != "" && len(out.Remotes) == 0 {
-		return out, fmt.Errorf("no remote %q", name)
 	}
 	return out, nil
 }
@@ -285,7 +276,7 @@ type followedRead struct {
 func (c *followedRead) apply(g *graph) (effect, error) {
 	n := g.remoteNode(c.Followed.Name)
 	if n == nil {
-		return effect{}, errors.New("no remote " + c.Followed.Name)
+		return effect{}, Remotes.missing(g.app, c.Followed.Name, nil)
 	}
 	n.change(func(st *remoteState) {
 		st.followed, st.notes = c.Followed, notifications.File{Notifications: c.Notes}
@@ -295,8 +286,4 @@ func (c *followedRead) apply(g *graph) (effect, error) {
 
 func (x *remoteSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return nil, d.live.app.setRemoteHere(ctx, x)
-}
-
-func (x *remoteRemoved) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.app.removeRemoteHere(ctx, x)
 }

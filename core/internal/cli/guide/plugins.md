@@ -22,10 +22,11 @@ A plugin is an MCP server. Each is a folder of its own, `plugins/<name>/` in the
 
 ## Trust
 - A plugin put in `plugins/` by hand isn't trusted, and nothing of it runs (its check included) until it is: `%{command} plugins trust <name>` shows what it runs or connects to and asks (`--check` only shows it). Trusting an automation that uses it trusts it too
-- The trust is in its `plugin.yaml` and the files of its folder that its `command` and `args` name: a change to one takes it away. Other files the server loads aren't covered
+- The trust is in its `plugin.yaml` and the code of its folder it names: its `command`, and each script in its `args` (a file with a script's extension, such as `.py` or `.js`, or with none). A change to one takes the trust away, and so does a link that leads elsewhere
+- Nothing else in the folder is covered: neither the modules a script loads, nor data its `args` name (`notes.db`, `config.json`), so the server can write there. One that rewrites its own script needs trusting again each time
 
 ## A second account
-`%{command} plugins add <name> --account-of <plugin>` adds another account of a plugin (one that signs in): a `plugin.yaml` that says only `accountOf: <plugin>`, so the same server under `<name>`, with credentials of its own (`%{command} auth login <name>`: its own tokens, secrets and, for a pre-registered OAuth app, its own client ID and secret). It's a plugin like any other: an automation lists it in `autonomator.servers`, beside the first one, and names a tool both offer with its server (`guide automations`). `plugins remove <name>` forgets only its credentials. An account of an account isn't taken
+`%{command} plugins add <name> --account-of <plugin>` adds another account of a plugin (one that signs in): a `plugin.yaml` that says only `accountOf: <plugin>`, so the same server under `<name>`, with credentials of its own (`%{command} auth login <name>`: its own tokens, secrets and, for a pre-registered OAuth app, its own client ID and secret). It's a plugin like any other: an automation lists it in `autonomator.servers`, beside the first one, and names a tool both offer with its server (`guide automations`). `plugins remove <name>` forgets only its credentials. An account of an account isn't taken. It runs what its plugin says, so it's trusted for that too: a change to the plugin takes the trust away from both
 
 ## Permissions
 What the OS must allow a server before its tools can work, declared by the plugin, never by an automation: `permissions` in its `plugin.yaml`.

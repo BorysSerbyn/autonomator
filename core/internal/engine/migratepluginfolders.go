@@ -132,7 +132,7 @@ func (l Layout) keepAsFolder(name string, to *yaml.Node) error {
 		if placed, err := plugins.Placed(l.Plugins(), is, filepath.Dir(path)); err == nil && notLoading == nil && saysTheSame(there, placed) {
 			return nil
 		}
-		if is.AccountOf != "" {
+		if folders, _ := Plugins.names(l); is.AccountOf != "" || !slices.Contains(folders, name) {
 			return said.Errorf("%s is another plugin's: rename one of the two", path)
 		}
 		if err := keepBeside(path, was); err != nil {

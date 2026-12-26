@@ -119,7 +119,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
 		t.Fatalf("removed and added again between passes: %s", got)
 	}
-	if err := asked(here).RemoveRemote("homelab"); err != nil {
+	if _, err := asked(here).Delete(Remotes, "homelab"); err != nil {
 		t.Fatal(err)
 	}
 	pass()
@@ -287,7 +287,7 @@ func TestARemoteThatDoesntLoadIsItsOwnProblem(t *testing.T) {
 	if now := state("homelab"); now.State != runstatus.RemoteConnected || !now.Since.Equal(since) {
 		t.Fatalf("a comment reconnected it: %+v", now)
 	}
-	if err := asked(here).RemoveRemote("nas"); err != nil || exists(nas) || state("nas").Name != "" {
+	if _, err := asked(here).Delete(Remotes, "nas"); err != nil || exists(nas) || state("nas").Name != "" {
 		t.Fatalf("%v, its file %v, %+v", err, exists(nas), state("nas"))
 	}
 }

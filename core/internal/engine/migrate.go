@@ -267,7 +267,7 @@ func (l Layout) outOfTheConfig(section, each string, asAFile func(name, entry *y
 			return errors.New("they aren't a mapping of names")
 		}
 		for i := 0; i+1 < len(entries); i += 2 {
-			name, entry := entries[i], entries[i+1]
+			name, entry := entries[i], yamlfile.Copy(entries[i+1])
 			entry.HeadComment = name.HeadComment
 			if err := asAFile(name, entry); err != nil {
 				left = errors.Join(left, leftAsIs(fmt.Errorf("the config's %s %s: %w", each, name.Value, err)))
@@ -354,7 +354,7 @@ func (a *App) formerRecords() (map[string]installs.Record, error) {
 		return nil, err
 	}
 	if a.graph != nil {
-		for _, o := range all[UserDefined](a.graph) {
+		for _, o := range all[needsTrust](a.graph) {
 			if rec := o.installed().template.Load(); rec != nil {
 				f.Installs[o.Name()] = *rec
 			}
@@ -639,7 +639,7 @@ func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMes
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	raw := g.things[key]
-	o, kept := g.exists.At(key).(UserDefined)
+	o, kept := g.exists.At(key).(needsTrust)
 	if kept {
 		var err error
 		if raw, err = json.Marshal(o.saved()); err != nil {

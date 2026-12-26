@@ -153,7 +153,6 @@ type wake struct {
 	by    runstatus.Waker
 	reads In
 	while func() bool
-	whose func() string
 }
 
 func (w wake) onlyWhile(on func() bool) wake {
@@ -174,31 +173,13 @@ func changeTo(n statustree.Node) wake {
 	return wake{Trigger: Trigger{Stream: stateChanges, Event: n.Key()}, by: runstatus.Waker{Thing: n.Key()}, reads: In{State: true}}
 }
 
-func changeToIts(key func() string) wake {
-	return wake{Trigger: Trigger{Stream: stateChanges}, reads: In{State: true}, whose: key}
-}
-
 var anAnswer = wake{Trigger: Trigger{Stream: stateChanges, Event: answers}, reads: In{State: true}}
 
 func (w wake) now() Trigger {
 	if w.while != nil && !w.while() {
 		return Trigger{}
 	}
-	if w.whose != nil {
-		key := w.whose()
-		if key == "" {
-			return Trigger{}
-		}
-		return Trigger{Stream: w.Stream, Event: key}
-	}
 	return w.Trigger
-}
-
-func (w wake) wokenBy() runstatus.Waker {
-	if w.whose != nil {
-		return runstatus.Waker{Thing: w.whose()}
-	}
-	return w.by
 }
 
 func (w wake) readBy(name string, f Flow) {

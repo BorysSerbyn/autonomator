@@ -83,11 +83,11 @@ func (s *streamStore) parse(name, from string, raw []byte) (Installation, error)
 	return &streamDefinition{Definition: d}, err
 }
 
-func (x *streamDefinition) define(ctx context.Context, a *App, staged string, replace bool) (Defined, error) {
+func (x *streamDefinition) define(ctx context.Context, a *App, staged string, replace bool, _ io.Writer) (Defined, error) {
 	if err := a.secretNameFree(Streams, x.Name(), x.Secrets); err != nil {
 		return Defined{}, err
 	}
-	if err := a.written(ctx, x, staged, replace); err != nil {
+	if _, err := a.written(ctx, x, staged, replace); err != nil {
 		return Defined{}, err
 	}
 	done := Defined{Path: Streams.file(a.Layout, x.Name()), Undeclared: streamUndeclared(x.Definition)}

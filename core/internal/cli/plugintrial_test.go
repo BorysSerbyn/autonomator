@@ -44,9 +44,9 @@ func pluginFolder(t *testing.T, mode string) string {
 	t.Helper()
 	exe := ok(os.Executable())(t)
 	dir := t.TempDir()
-	manifest := fmt.Sprintf("description: a %s fixture\ncommand: %s\nargs: [README.md]\nenv:\n  %s: %s\n", mode, exe, pluginEnv, mode)
+	manifest := fmt.Sprintf("description: a %s fixture\ncommand: %s\nargs: [server.py]\nenv:\n  %s: %s\n", mode, exe, pluginEnv, mode)
 	must(t, os.WriteFile(filepath.Join(dir, plugins.File), []byte(manifest), 0o600))
-	_ = os.WriteFile(filepath.Join(dir, "README.md"), []byte("fixture"), 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "server.py"), []byte("fixture"), 0o600)
 	return dir
 }
 
@@ -157,7 +157,7 @@ func TestAPluginPutInByHandRunsOnlyOnceTrusted(t *testing.T) {
 	started := func() bool { _, err := os.Stat(mark); return err == nil }
 
 	pluginsCheckSays(t, cfg, "isn't trusted")
-	cliSays(t, cfg, "README.md", "plugins", "trust", "fx", "--check")
+	cliSays(t, cfg, "server.py", "plugins", "trust", "fx", "--check")
 	if started() {
 		t.Fatal("started before it was trusted")
 	}
@@ -167,8 +167,10 @@ func TestAPluginPutInByHandRunsOnlyOnceTrusted(t *testing.T) {
 		t.Fatal("not started once trusted")
 	}
 	cliFails(t, cfg, "comand", "plugins", "check", "bad")
+	cliFails(t, cfg, "comand", "mcp", "tools", "bad")
+	cliFails(t, cfg, `no automation "fx"`, "automations", "show", "fx")
 
-	must(t, os.WriteFile(filepath.Join(folder, "README.md"), []byte("another"), 0o600))
+	must(t, os.WriteFile(filepath.Join(folder, "server.py"), []byte("another"), 0o600))
 	must(t, os.Remove(mark))
 	pluginsCheckSays(t, cfg, "isn't trusted")
 	if started() {

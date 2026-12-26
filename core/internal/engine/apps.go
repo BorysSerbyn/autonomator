@@ -34,7 +34,12 @@ func (*appsListed) answer(_ context.Context, g *graph) (any, error) {
 	return listedIn(g, func(e *ExternalApp, _ Installation) AppFacts { return e.view(users) })
 }
 
-func (s *appStore) inUse(name string, users []DependentFacts) error {
+func (s *appStore) inUse(g *graph, name string) error {
+	n, there := g.at(s, name).(Dependency)
+	if !there {
+		return nil
+	}
+	users := g.dependents().on(n)
 	if by := namesOf(users, false); len(by) > 0 {
 		return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(by, ", "))
 	}

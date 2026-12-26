@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -23,13 +24,13 @@ type definedByFile interface {
 	take(x Definition, why *unloaded) bool
 }
 
-type UserDefined interface {
+type needsTrust interface {
 	definedByFile
 	savedThing
 	installed() *Installed
+	kind() Store
 	defined() Installation
 	dropLogs() error
-	trustedAlong() []UserDefined
 }
 
 type FromFile struct {
@@ -61,7 +62,7 @@ func (*FromFile) DefinedByAFile()       {}
 
 func (f *FromFile) notLoading(defined bool) *problem.Problem {
 	if u := f.unloaded.Load(); u != nil {
-		return &problem.Problem{What: said.T("doesn't load: ", u.why), Severity: problem.Error}
+		return &problem.Problem{What: said.T("doesn't load: ", u.why), Fix: said.T("fix " + u.path + ", or delete it"), Severity: problem.Error}
 	}
 	if !defined {
 		return &problem.Problem{What: said.T("isn't installed"), Fix: f.store.installFix(f.name), Severity: problem.Error}
@@ -93,6 +94,8 @@ func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) bool {
 	return true
 }
 
+func calledByKey(key string) string { return strings.Replace(key, ":", " ", 1) }
+
 func hasFile(o definedByFile) bool { return o.says() != nil || o.fromFile().unloaded.Load() != nil }
 
 type Installed struct {
@@ -110,6 +113,8 @@ type installedWith[D any, P interface {
 }
 
 func (in *Installed) installed() *Installed { return in }
+
+func (in *installedWith[D, P]) kind() Store { return in.store.(Store) }
 
 func (in *installedWith[D, P]) defined() Installation {
 	if d := in.definition.Load(); d != nil {
@@ -129,8 +134,6 @@ type savedInstallation struct {
 	Template *installs.Record `json:"template,omitempty"`
 	FileGone *time.Time       `json:"fileGone,omitempty"`
 }
-
-func (*Installed) trustedAlong() []UserDefined { return nil }
 
 func (v savedInstallation) empty() bool { return v.Trust == nil && v.Template == nil }
 
@@ -183,12 +186,12 @@ func (g *graph) fromFileAt(s fileStore, name string) definedByFile {
 	return nil
 }
 
-func (g *graph) at(s Store, name string) UserDefined {
-	o, _ := g.fromFileAt(s, name).(UserDefined)
+func (g *graph) at(s Store, name string) needsTrust {
+	o, _ := g.fromFileAt(s, name).(needsTrust)
 	return o
 }
 
-func (g *graph) installedOwner(name string) UserDefined {
+func (g *graph) installedOwner(name string) needsTrust {
 	for _, s := range stores {
 		if o := g.at(s, name); o != nil && s.sharesNames() {
 			return o
@@ -197,14 +200,14 @@ func (g *graph) installedOwner(name string) UserDefined {
 	return nil
 }
 
-func (g *graph) owner(name string) (UserDefined, error) {
+func (g *graph) owner(name string) (needsTrust, error) {
 	if o := g.installedOwner(name); o != nil {
 		return o, nil
 	}
 	return nil, fmt.Errorf("nothing named %q is installed", name)
 }
 
-func (g *graph) installation(name string) (UserDefined, Installation, error) {
+func (g *graph) installation(name string) (needsTrust, Installation, error) {
 	o, err := g.owner(name)
 	if err != nil {
 		return nil, nil, err
@@ -216,7 +219,7 @@ func (g *graph) installation(name string) (UserDefined, Installation, error) {
 	return o, x, nil
 }
 
-func (g *graph) installationIn(s Store, name string) (UserDefined, Installation, error) {
+func (g *graph) installationIn(s Store, name string) (needsTrust, Installation, error) {
 	if o := g.at(s, name); o != nil {
 		if x := o.defined(); x != nil {
 			return o, x, nil
@@ -225,11 +228,15 @@ func (g *graph) installationIn(s Store, name string) (UserDefined, Installation,
 			return nil, nil, *b
 		}
 	}
+	return nil, nil, g.missing(s, name)
+}
+
+func (g *graph) missing(s fileStore, name string) error {
 	var have []string
-	for _, o := range installed[UserDefined](g) {
-		if o.fromFile().store == fileStore(s) && o.defined() != nil {
+	for _, o := range installed[definedByFile](g) {
+		if o.fromFile().store == s && o.says() != nil {
 			have = append(have, o.Name())
 		}
 	}
-	return nil, nil, s.missing(g.app, name, have)
+	return s.missing(g.app, name, have)
 }

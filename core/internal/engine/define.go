@@ -21,6 +21,10 @@ type defineAct struct {
 }
 
 func (o *CommandsOwn) Add(ctx context.Context, s Store, name, from string, replace bool) (Defined, error) {
+	return o.addFrom(ctx, s, name, from, replace, io.Discard)
+}
+
+func (o *CommandsOwn) addFrom(ctx context.Context, s Store, name, from string, replace bool, log io.Writer) (Defined, error) {
 	if err := o.stagingAllowed(); err != nil {
 		return Defined{}, err
 	}
@@ -29,7 +33,7 @@ func (o *CommandsOwn) Add(ctx context.Context, s Store, name, from string, repla
 	if err := x.readFrom(o.Layout, s); err != nil {
 		return Defined{}, err
 	}
-	return requested[Defined](ctx, o.Client, &x, io.Discard)
+	return requested[Defined](ctx, o.Client, &x, log)
 }
 
 func (a *App) define(ctx context.Context, s Store, name, from string, replace bool) (Defined, error) {
@@ -38,7 +42,7 @@ func (a *App) define(ctx context.Context, s Store, name, from string, replace bo
 	if err := x.readFrom(a.Layout, s); err != nil {
 		return Defined{}, err
 	}
-	return a.defineHere(ctx, x)
+	return a.defineHere(ctx, x, io.Discard)
 }
 
 func (x *defineAct) unstage() { _ = os.RemoveAll(x.Staged) }
@@ -61,7 +65,7 @@ func (x *defineAct) readFrom(l Layout, s Store) error {
 	return err
 }
 
-func (a *App) defineHere(ctx context.Context, x defineAct) (Defined, error) {
+func (a *App) defineHere(ctx context.Context, x defineAct, log io.Writer) (Defined, error) {
 	s := storeNamed(x.Store)
 	if s == nil {
 		return Defined{}, said.Errorf("no %s", said.NounOf(x.Store))
@@ -73,7 +77,7 @@ func (a *App) defineHere(ctx context.Context, x defineAct) (Defined, error) {
 	if err != nil {
 		return Defined{}, err
 	}
-	d, err := parsed.define(ctx, a, x.Staged, x.Replace)
+	d, err := parsed.define(ctx, a, x.Staged, x.Replace, log)
 	if err != nil {
 		return d, err
 	}
@@ -90,17 +94,16 @@ func stagedFor(dir, name, path string) bool {
 	return err == nil && filepath.IsLocal(rel) && strings.HasPrefix(filepath.Base(path), "."+name+"-")
 }
 
-func (a *App) written(ctx context.Context, x Installation, staged string, replace bool) error {
+func (a *App) written(ctx context.Context, x Installation, staged string, replace bool) (placed Installation, err error) {
 	s, l, name := x.Store(), a.Layout, x.Name()
 	_ = a.graph.settle(ctx)
-	placed, err := x.placed(l, staged)
-	if err != nil {
-		return err
+	if placed, err = x.placed(l, staged); err != nil {
+		return nil, err
 	}
 	if replace && a.graph.at(s, name) == nil {
-		return said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
+		return nil, said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
 	}
-	return a.writesItsFile(ctx, s, name, replace, func() error { return placed.write(l, staged) })
+	return placed, a.writesItsFile(ctx, s, name, replace, func() error { return placed.write(l, staged) })
 }
 
 func (a *App) writesItsFile(ctx context.Context, s fileStore, name string, replace bool, write func() error) error {

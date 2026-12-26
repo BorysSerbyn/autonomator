@@ -50,42 +50,12 @@ func (p *Plugin) definedAs() *plugins.Definition {
 	return nil
 }
 
-func (p *Plugin) accountOf() *Plugin {
-	if def := p.definition.Load(); def != nil && def.AccountOf != "" {
-		return p.g.pluginNamed(def.AccountOf)
-	}
-	return nil
-}
-
-func (p *Plugin) trustedAlong() []UserDefined {
-	if of := p.accountOf(); of != nil {
-		return []UserDefined{of}
-	}
-	return nil
-}
-
-func (p *Plugin) accountsPlugin() string {
-	if def := p.definition.Load(); def != nil && def.AccountOf != "" {
-		return Plugins.key(def.AccountOf)
-	}
-	return ""
-}
-
 func (p *Plugin) runs() plugins.Plugin {
-	def := p.definedAs()
-	if def == nil {
-		return plugins.Plugin{Name: p.name}
+	it := plugins.Plugin{Name: p.name}
+	if def := p.definedAs(); def != nil {
+		it = def.Plugin()
 	}
-	of := p.accountOf()
-	it, err := def.Plugin(of.definedAs())
-	if err != nil {
-		it = plugins.Plugin{Name: p.name, AccountOf: def.AccountOf, Stopped: said.TextOf(err)}
-	} else if of != nil {
-		it.Stopped = of.stopped()
-	}
-	if own := p.stopped(); !own.IsZero() {
-		it.Stopped = own
-	}
+	it.Stopped = p.stopped()
 	return it
 }
 
@@ -334,11 +304,6 @@ func (p *Plugin) ownSecrets() []string {
 	x := signin.SignIn{Name: p.name, OAuth: true}
 	for _, key := range rec.Plugin.Secrets {
 		x.Secrets = append(x.Secrets, signin.Secret{Key: key})
-	}
-	if of := p.g.pluginNamed(rec.Plugin.AccountOf).definedAs(); of != nil {
-		for _, key := range plugins.StoredKeys(plugins.AccountSpec(p.name, of.Spec)) {
-			x.Secrets = append(x.Secrets, signin.Secret{Key: key})
-		}
 	}
 	return set.KeysOf(x, true)
 }

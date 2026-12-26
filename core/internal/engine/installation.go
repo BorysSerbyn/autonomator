@@ -3,12 +3,14 @@ package engine
 import (
 	"cmp"
 	"context"
+	"io"
 	"io/fs"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
@@ -37,7 +39,7 @@ type Installation interface {
 	placed(l Layout, staged string) (Installation, error)
 	stage(l Layout) (string, error)
 	write(l Layout, staged string) error
-	define(ctx context.Context, a *App, staged string, replace bool) (Defined, error)
+	define(ctx context.Context, a *App, staged string, replace bool, log io.Writer) (Defined, error)
 }
 
 type fileStore interface {
@@ -48,11 +50,15 @@ type fileStore interface {
 	folder(l Layout) string
 	names(l Layout) ([]string, error)
 	onDisk(l Layout) func(name string) (string, error)
+	watched(l Layout) []string
 	file(l Layout, name string) string
 	read(l Layout, name string) (Definition, error)
 	remove(l Layout, name string) error
 	node(name string) definedByFile
 	installFix(name string) said.Text
+	inUse(g *graph, name string) error
+	missing(a *App, name string, have []string) error
+	deleted(a *App, o definedByFile) said.Text
 }
 
 type Store interface {
@@ -60,10 +66,7 @@ type Store interface {
 	Noun() string
 	secretPrefix() string
 	parse(name, from string, raw []byte) (Installation, error)
-	deleted(a *App, o UserDefined) said.Text
 	installed(a *App, id string, x Installation) said.Text
-	missing(a *App, name string, have []string) error
-	inUse(name string, by []DependentFacts) error
 }
 
 type place struct {
@@ -87,14 +90,18 @@ func (p place) folder(l Layout) string     { return p.dir(l) }
 func (p place) names(l Layout) ([]string, error) { return programs.Folders(p.dir(l)) }
 
 func (p place) onDisk(l Layout) func(name string) (string, error) {
-	return func(name string) (string, error) { return programs.FolderOnDisk(filepath.Join(p.dir(l), name)) }
+	return func(name string) (string, error) {
+		return programs.FolderOnDisk(filepath.Join(p.dir(l), name), programs.PathsIn)
+	}
 }
+
+func (p place) watched(l Layout) []string { return []string{p.dir(l)} }
 
 func (p place) file(l Layout, name string) string {
 	return filepath.Join(p.dir(l), name, p.DescriptionFiles()[0])
 }
 
-func (place) inUse(string, []DependentFacts) error { return nil }
+func (place) inUse(*graph, string) error { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {
 	return said.Errorf("no %s %q", said.NounOf(p.name), name)
 }
@@ -102,7 +109,7 @@ func (p place) installFix(name string) said.Text {
 	return said.T(said.CmdFrom(p.name, p.noun, "add", name))
 }
 
-func (p place) deleted(_ *App, o UserDefined) said.Text {
+func (p place) deleted(_ *App, o definedByFile) said.Text {
 	return said.T("Deleted the ", said.NounOf(p.name), " "+o.Name()+".")
 }
 
@@ -130,7 +137,7 @@ type Listed[T any] struct {
 	Broken []installation.Broken `json:"broken,omitempty"`
 }
 
-func listedIn[N UserDefined, T any](g *graph, row func(N, Installation) T) (any, error) {
+func listedIn[N needsTrust, T any](g *graph, row func(N, Installation) T) (any, error) {
 	out := Listed[T]{Rows: []T{}}
 	for _, n := range installed[N](g) {
 		if x := n.defined(); x != nil {
@@ -142,7 +149,7 @@ func listedIn[N UserDefined, T any](g *graph, row func(N, Installation) T) (any,
 	return out, nil
 }
 
-func notLoaded(o UserDefined) []installation.Broken {
+func notLoaded(o needsTrust) []installation.Broken {
 	b := brokenOf(o)
 	if b == nil {
 		return nil
@@ -164,16 +171,26 @@ func (a *App) find(s Store, name string) (Installation, error) {
 }
 
 type Defined struct {
-	Path       string    `json:"path"`
-	Warning    said.Text `json:"warning"`
-	Text       said.Text `json:"text"`
-	Enabled    bool      `json:"enabled"`
-	Untrusted  said.Text `json:"untrusted"`
-	Unheard    []Unheard `json:"unheard,omitempty"`
-	Undeclared bool      `json:"undeclared,omitempty"`
+	Path       string         `json:"path"`
+	Warning    said.Text      `json:"warning"`
+	Text       said.Text      `json:"text"`
+	Enabled    bool           `json:"enabled"`
+	Untrusted  said.Text      `json:"untrusted"`
+	Unheard    []Unheard      `json:"unheard,omitempty"`
+	Undeclared bool           `json:"undeclared,omitempty"`
+	Trial      *plugins.Trial `json:"trial,omitempty"`
 }
 
 type Unheard struct{ Hook, Why string }
+
+func fileStoreNamed(name string) fileStore {
+	for _, s := range fileStores {
+		if s.Name() == name {
+			return s
+		}
+	}
+	return nil
+}
 
 func storeNamed(name string) Store {
 	for _, s := range stores {

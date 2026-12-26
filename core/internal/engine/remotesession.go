@@ -19,10 +19,11 @@ import (
 func (n *remoteNode) following() string { return "follow " + n.name }
 
 func (n *remoteNode) follow() (lines streams.Lines, key string, needed bool) {
-	at, otherApps := n.at(), n.g.app.Settings().Bool(OtherAppsSetting)
+	at, loads := n.at()
+	otherApps := n.g.app.Settings().Bool(OtherAppsSetting)
 	return func(ctx context.Context, _ string, w io.Writer) error {
 		return remote.Follow(ctx, w, RemoteTransport(at, true), otherApps)
-	}, strings.Join([]string{at.Destination, at.Command, strconv.FormatBool(otherApps)}, "\x00"), at != remote.Address{}
+	}, strings.Join([]string{at.Destination, at.Command, strconv.FormatBool(otherApps)}, "\x00"), loads
 }
 
 func (n *remoteNode) hear(_ context.Context, a *App, d dispatch.Due) (ownChange[*remoteNode], error) {
