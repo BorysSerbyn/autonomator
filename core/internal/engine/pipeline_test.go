@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -113,7 +114,7 @@ func listen(t *testing.T, a *App) *pipeline {
 }
 
 func hear(p *pipeline, stream string, evs ...occurrence.Observed) {
-	p.heard(context.Background(), stream, evs, time.Now())
+	p.heard(context.Background(), stream, evs)
 	p.disp.Wait()
 }
 
@@ -178,7 +179,7 @@ func TestABurstPausesItOnce(t *testing.T) {
 	for i := range burst {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
-	q.heard(context.Background(), "cal", burst, time.Now())
+	q.heard(context.Background(), "cal", burst)
 	if err := os.MkdirAll(b.Layout.ProgramData("open-meet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +211,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	}
 	p := listen(t, a)
 	streamCtx, stopStream := context.WithCancel(context.Background())
-	p.heard(streamCtx, "inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}}, time.Now())
+	p.heard(streamCtx, "inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
 	c, err := a.RunConfig(x)
 	if err != nil {
@@ -339,10 +340,10 @@ func TestBatching(t *testing.T) {
 		return occurrence.Observed{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}
 	}
 	ctx := context.Background()
-	p.heard(ctx, "inbox", []occurrence.Observed{ev("1")}, time.Now())
+	p.heard(ctx, "inbox", []occurrence.Observed{ev("1")})
 	<-m.started
-	p.heard(ctx, "inbox", []occurrence.Observed{ev("2")}, time.Now())
-	p.heard(ctx, "inbox", []occurrence.Observed{ev("3"), ev("4")}, time.Now())
+	p.heard(ctx, "inbox", []occurrence.Observed{ev("2")})
+	p.heard(ctx, "inbox", []occurrence.Observed{ev("3"), ev("4")})
 	close(m.gate)
 	p.disp.Wait()
 	m.mu.Lock()
@@ -468,9 +469,9 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			defer stop()
 			p := newPipeline(ctx, a)
 			loaded(a)
-			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
+			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
-			p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
+			p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())})
 			x := Installation(&streamDefinition{Definition: w})
 			switch how {
 			case "shutdown":
@@ -613,15 +614,31 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 	}, onStream(watchingMyFiles))
 	p := pipelineOf(t, a)
 	changed := func(file string) {
-		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: file, At: time.Now()}}, time.Now())
+		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: file, At: time.Now()}})
 	}
 	changed("a")
 	<-busy
-	changed("b")
-	changed("c")
+	want := []string{"a"}
+	for i := range 2 * occurrence.MaxBatch {
+		want = append(want, strconv.Itoa(i))
+		changed(strconv.Itoa(i))
+	}
 	close(free)
 	p.disp.Wait()
-	if !slices.Equal(heard, []string{"a", "b", "c"}) {
-		t.Fatalf("heard %q", heard)
+	if !slices.Equal(heard, want) {
+		t.Fatalf("heard %d of %d: %q", len(heard), len(want), heard)
+	}
+}
+
+func TestATimeComesDueOnceTheClockHasGoneBackToBeforeIt(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "hourly", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\nstaleness: 200h\n", "true\n")
+	setEnabled(t, a, "hourly", true)
+	tick, due := ticksOf(t, a), time.Now().Truncate(time.Hour).Add(-time.Hour)
+	for _, at := range []time.Duration{30 * time.Minute, -15 * time.Second, time.Millisecond} {
+		tick(due.Add(at))
+	}
+	if runs := timesOf(t, a, "hourly"); len(runs) != 1 {
+		t.Fatalf("ran %q", runs)
 	}
 }

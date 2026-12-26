@@ -8,18 +8,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 )
 
-func (g *graph) reporter[A answer[A]](of thing, d deed, tells func(was, is A) news, first signalOf[A], more ...signalOf[A]) {
-	var on []fromSignal
-	for _, s := range append([]signalOf[A]{first}, more...) {
-		on = append(on, s.changes())
-	}
-	own(g, of, d, on, func(_ context.Context, _ *App, due dispatch.Due) (toOutside, error) {
-		return toOutside{tells: func(yield func(news) bool) {
+func (g *graph) reporter[A answer[A]](of thing, d deed, tells func(was, is A) news, on signalOf[A]) {
+	own(g, of, d, []fromSignal{on.changes()}, func(_ context.Context, _ *App, due dispatch.Due) (toOutside, error) {
+		return toOutside{do: func(_ context.Context, tell func(news) error) (told bool, err error) {
 			for _, a := range answersIn[A](due) {
-				if !yield(tells(a.was, a.is)) {
-					return
+				if n := tells(a.was, a.is); len(n.lines)+len(n.notices) > 0 {
+					if told, err = true, tell(n); err != nil {
+						break
+					}
 				}
 			}
+			return told, err
 		}}, nil
 	})
 }

@@ -17,6 +17,7 @@ type clockStream struct {
 	leafOfTheApp
 	tending
 	woke atomic.Pointer[time.Time]
+	hour atomic.Pointer[string]
 }
 
 func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
@@ -35,26 +36,7 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-type theHour struct {
-	leafOfTheApp
-	tending
-	is atomic.Pointer[string]
+func readHour(context.Context, *App, dispatch.Due) (ownChange[*clockStream], error) {
+	hour := time.Now().UTC().Format("2006-01-02T15")
+	return func(n *clockStream) (bool, error) { return holds(&n.hour, hour), nil }, nil
 }
-
-func (*theHour) Name() string                { return "the hour" }
-func (n *theHour) Key() string               { return n.Name() }
-func (*theHour) Verdict() statustree.Verdict { return statustree.JudgesNothing }
-
-func (n *theHour) joined(g *graph) {
-	n.tending.joined(g)
-	n.is.Store(new(hourNow()))
-}
-
-func hourNow() string { return time.Now().UTC().Format("2006-01-02T15") }
-
-func readHour(context.Context, *App, dispatch.Due) (ownChange[*theHour], error) {
-	hour := hourNow()
-	return func(n *theHour) (bool, error) { return holds(&n.is, hour), nil }, nil
-}
-
-func aNewHour() fromState { return changeTo(&theHour{}) }

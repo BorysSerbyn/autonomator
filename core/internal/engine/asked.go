@@ -145,7 +145,7 @@ func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 			checks = append(checks, n.check())
 		}
 	}
-	return nil, errors.Join(d.live.run(ctx, checks...), d.live.checkUnread(ctx))
+	return nil, errors.Join(d.live.run(ctx, checks...), d.live.checkWhatsDue(ctx))
 }
 
 func (x *exportAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {

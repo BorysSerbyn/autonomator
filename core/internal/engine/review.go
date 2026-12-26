@@ -49,7 +49,7 @@ func (g *graph) review(s Store, name string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := g.unready(o); err != nil {
+	if err := g.needsTakenIn(o); err != nil {
 		return nil, err
 	}
 	t, err := x.turnOn(g.app)

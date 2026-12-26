@@ -4,34 +4,50 @@ import (
 	"context"
 	"slices"
 	"sync/atomic"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (f *flow[In, Out]) drawn() (is runstatus.Element, anElement bool) {
-	is = runstatus.Element{Kind: f.kind, Name: f.does.name, Short: f.does.short}
-	for _, t := range f.Triggers() {
-		switch by := &is.WokenBy; {
-		case !t.inForce() || t.Event == answers:
-		case t.from == theState:
-			by.Thing = t.Event
-		case t.Stream == theClock:
-			by.Schedule = t.Event
+func (f *flow[In, Out]) drawn() runstatus.Element {
+	is := runstatus.Element{Kind: f.kind, Name: f.does.name, Short: f.does.short}
+	for _, t := range f.triggers() {
+		switch on, by := Trigger(t), &is.WokenBy; {
+		case !on.inForce():
+		case on.Stream == stateChanges:
+			by.Thing = on.of
+		case on.Stream == theClock:
+			by.Schedule = on.Event
 		default:
-			by.Stream = t.Stream
+			by.Stream = on.Stream
 		}
 	}
-	return is, f.kind != ""
+	return is
+}
+
+func (f *flow[In, Out]) standing() (events []string) {
+	for _, t := range f.triggers() {
+		if on := Trigger(t); on.of != "" && on.of == on.Event && on.inForce() {
+			events = append(events, on.Event)
+		}
+	}
+	return events
 }
 
 func own[In input, Out output](g *graph, of thing, d deed, on []In, action func(ctx context.Context, a *App, d dispatch.Due) (Out, error)) *flow[In, Out] {
-	f := &flow[In, Out]{keptRuns: runsInMemory(d.name), g: g, does: d, triggers: func() []In { return on }, action: action,
+	f := &flow[In, Out]{keptRuns: runsInMemory(d.name), g: g, does: d, triggers: func() []In { return on }, action: action, recorded: true,
 		fails: problem.Problem{Severity: problem.Attention, Quiet: true, PassesPause: true}}
+	f.due = func(evs []occurrence.Observed, _ bool) []dispatch.Due {
+		due := dispatch.Due{Occurrence: occurrence.Of(f.hook, occurrence.OnEvent, evs...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, OnlyIdle: evs[0].Stream == theClock}
+		if evs[0].Stream == stateChanges {
+			due.Keeps = 1
+		}
+		return []dispatch.Due{due}
+	}
 	of.tendedBy().hooks = append(of.tendedBy().hooks, f)
 	return f
 }
@@ -55,28 +71,20 @@ func (g *graph) controller[T thing](of T, d deed, decide changing[T], first from
 
 type acting func(a *App) task
 
-type pace struct {
-	atMostEvery time.Duration
-	retryAfter  time.Duration
+type task struct {
+	request string
+	do      func(ctx context.Context) error
 }
 
 func (g *graph) actuator(of thing, d deed, fix said.Text, p pace, act acting, first fromState, more ...fromState) *Actuator {
-	var h *Actuator
-	h = own(g, of, d, append([]fromState{first}, more...), func(_ context.Context, a *App, due dispatch.Due) (toOutside, error) {
-		last := h.LastRun()
-		if last != nil && !byHand(due) {
-			if left := p.atMostEvery - time.Since(*last.FinishedAt); left > 0 {
-				due.Again(left)
-				return toOutside{}, errNotNow
-			}
-		}
+	h := own(g, of, d, append([]fromState{first}, more...), func(_ context.Context, a *App, _ dispatch.Due) (toOutside, error) {
 		t := act(a)
-		if t.request != "" && last != nil && t.request == last.Occurrence {
-			return toOutside{}, errNotNow
+		if t.do == nil {
+			return toOutside{request: t.request}, nil
 		}
-		return toOutside{task: t}, nil
+		return toOutside{t.request, func(ctx context.Context, _ func(news) error) (bool, error) { return true, t.do(ctx) }}, nil
 	})
-	h.kind, h.retryAfter, h.fails = runstatus.Actuator, p.retryAfter, problem.Problem{Severity: problem.Error, PassesPause: true, Fix: fix}
+	h.kind, h.pace, h.fails = runstatus.Actuator, p, problem.Problem{Severity: problem.Error, PassesPause: true, Fix: fix}
 	return h
 }
 
@@ -88,7 +96,7 @@ func (decide changing[T]) of(of T, d deed) func(ctx context.Context, a *App, due
 		if change == nil {
 			return toState{}, err
 		}
-		return toState{&changeOf[T]{of, change, d.shows}}, err
+		return toState{&changeOf[T]{of, change, d}}, err
 	}
 }
 
@@ -97,13 +105,16 @@ type ownChange[T thing] func(of T) (moved bool, err error)
 type changeOf[T thing] struct {
 	of     T
 	change ownChange[T]
-	shows  func(moved bool) bool
+	does   deed
 }
 
 func (c *changeOf[T]) apply(*graph) (effect, error) {
 	did, err := c.change.on(c.of)
-	if c.shows != nil {
-		did.shown = c.shows(did.shown)
+	if len(did.nodes) > 0 && c.does.says != "" {
+		did.events = []string{c.does.says}
+	}
+	if c.does.shows != nil {
+		did.shown = c.does.shows(did.shown)
 	}
 	return did, err
 }
@@ -118,7 +129,7 @@ func (change ownChange[T]) on(of T) (effect, error) {
 
 type takesWhatsItsOwn interface {
 	thing
-	untaken() (what string, there bool)
+	toTakeIn() (what string, there bool)
 }
 
 func (g *graph) onceSettled(moved bool) bool { return moved && g.exists.Match() && !g.takingIn() }
@@ -134,7 +145,7 @@ func (g *graph) takingIn() bool {
 		if !ok {
 			return false
 		}
-		_, there := taker.untaken()
+		_, there := taker.toTakeIn()
 		return there
 	})
 }
@@ -151,9 +162,7 @@ type fileTaken struct {
 	again   bool
 }
 
-func (f *ownFile) Ready() bool { return f.takenIn() }
-
-func (f *ownFile) takenIn() bool { return f.taken.Load() != nil }
+func (f *ownFile) TakenIn() bool { return f.taken.Load() != nil }
 
 func (f *ownFile) differsFrom(there string) bool {
 	was := f.taken.Load()
@@ -179,7 +188,7 @@ func (f *ownFile) took(was *fileTaken, version string, again bool) (first bool) 
 func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take changing[T]) {
 	var taker *Controller
 	waiting := func() bool {
-		_, there := of.untaken()
+		_, there := of.toTakeIn()
 		return there
 	}
 	hears := changeTo(from)

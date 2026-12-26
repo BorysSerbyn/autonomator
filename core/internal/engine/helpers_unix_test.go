@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -31,8 +30,8 @@ func judgingOnChange(t *testing.T, a *App) {
 		for len(answers) > 0 {
 			ev := <-answers
 			for _, h := range g.appHooks() {
-				if occ, reached := reachedBy(h, aSignal, ev.Stream, []occurrence.Observed{ev}); reached {
-					_ = h.Act(context.Background(), dispatch.Due{Occurrence: occ})
+				for _, d := range h.comesDue(aSignal, ev.Stream, []occurrence.Observed{ev}, func(string) bool { return false }) {
+					_ = h.Act(context.Background(), d)
 				}
 			}
 		}

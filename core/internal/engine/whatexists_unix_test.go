@@ -87,7 +87,7 @@ func TestAStreamNotReadYetHoldsNeitherARunByHandNorACatchUp(t *testing.T) {
 		if err := g.run(ctx, n.taker); err != nil {
 			t.Fatal(err)
 		}
-		if err := g.unready(n); err == nil {
+		if err := g.needsTakenIn(n); err == nil {
 			t.Fatalf("%s: everything is read, so this tests nothing", name)
 		}
 		run := (&automationRun{g: g, n: n, def: n.runnable(), dryRun: true, log: os.Stderr}).run(ctx)
@@ -126,7 +126,7 @@ func TestACommandSaysSoWhenWhatItWroteCantBeTakenIn(t *testing.T) {
 			writeFile(t, automations.PromptPath(a.Layout.Automations(), "standup"), "---\ntools: [\n---\nGo.\n")
 			return nil
 		},
-		taken: func(g *graph) error { return g.takenIn(Hooks, "standup") },
+		taken: func(g *graph) error { return g.tookIn(Hooks, "standup") },
 	})
 	if err == nil || !strings.Contains(err.Error(), "its file is written, but") || !strings.Contains(err.Error(), "doesn't load") {
 		t.Fatalf("it says %v", err)
@@ -179,7 +179,7 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 	if err := g.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.unready(g.automation("sorter")); err != nil || judged == 0 {
+	if err := g.needsTakenIn(g.automation("sorter")); err != nil || judged == 0 {
 		t.Fatalf("judged %d times: %v", judged, err)
 	}
 }
@@ -265,7 +265,7 @@ func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
 	if err := a.writesFile(t.Context(), &fileWritten{
 		write: unseen(path, "It went.", "It done."),
 		of:    func(g *graph) hasAFile { return g.automation("standup") },
-		taken: func(g *graph) error { return g.takenIn(Hooks, "standup") },
+		taken: func(g *graph) error { return g.tookIn(Hooks, "standup") },
 	}); err != nil || !strings.Contains(a.graph.automation("standup").defined().Source(), "It done.") {
 		t.Fatalf("done, with the old definition held: %v", err)
 	}
@@ -317,7 +317,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 		}
 		var takers []Hook
 		for _, n := range all[*automation](g) {
-			if _, there := n.untaken(); there && n.name != "torn" {
+			if _, there := n.toTakeIn(); there && n.name != "torn" {
 				takers = append(takers, n.taker)
 			}
 		}
@@ -373,7 +373,7 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 	}
 	told(t, a)
 	triggered := func() (names []string) {
-		for _, d := range p.ownDues(theState, stateChanges, []occurrence.Observed{{ID: "1", Type: g.dataFolder().Key(), Stream: stateChanges, At: time.Now()}}) {
+		for _, d := range p.triggered(theState, stateChanges, []occurrence.Observed{{ID: "1", Type: g.dataFolder().Key(), Stream: stateChanges, At: time.Now()}}) {
 			names = append(names, d.Hook())
 		}
 		return names

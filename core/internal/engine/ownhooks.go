@@ -18,7 +18,8 @@ type thing interface {
 type appHook interface {
 	Hook
 	failure() *problem.Problem
-	drawn() (is runstatus.Element, anElement bool)
+	drawn() runstatus.Element
+	standing() (events []string)
 }
 
 type tending struct {
@@ -39,7 +40,7 @@ func (t *tending) check() Hook { return t.checker }
 func (t *tending) Elements() []runstatus.Element {
 	es := []runstatus.Element{}
 	for _, h := range t.hooks {
-		if e, anElement := h.drawn(); anElement && inForce(h.Triggers()) {
+		if e := h.drawn(); e.Kind != "" && h.inForce() {
 			es = append(es, e)
 		}
 	}
@@ -49,7 +50,7 @@ func (t *tending) Elements() []runstatus.Element {
 func (t *tending) TendingProblems() []problem.Problem {
 	var out []problem.Problem
 	for _, h := range t.hooks {
-		if p := h.failure(); p != nil && inForce(h.Triggers()) {
+		if p := h.failure(); p != nil && h.inForce() {
 			out = append(out, *p)
 		}
 	}

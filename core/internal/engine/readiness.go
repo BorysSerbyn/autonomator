@@ -38,7 +38,7 @@ type readiness struct {
 	found     []problem.Problem
 	untrusted []problem.Problem
 	blocked   []problem.Problem
-	unready   error
+	lacks     error
 }
 
 func (rd readiness) Problems() []problem.Problem { return problem.Errors(rd.found) }
@@ -53,7 +53,7 @@ func (rd readiness) Err() error {
 func (rd readiness) broken() bool { return rd.wrong != nil }
 
 func (rd readiness) runs() bool {
-	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.unready == nil
+	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.lacks == nil
 }
 
 func (rd readiness) standing() occurrence.Standing {
@@ -62,7 +62,7 @@ func (rd readiness) standing() occurrence.Standing {
 		return occurrence.Off
 	case rd.runs():
 		return occurrence.Ready
-	case rd.Config.Schedule != "" && (len(rd.blocked) > 0 || rd.unready != nil):
+	case rd.Config.Schedule != "" && (len(rd.blocked) > 0 || rd.lacks != nil):
 		return occurrence.Held
 	}
 	return occurrence.Off
@@ -100,7 +100,7 @@ func (n *automation) assess() readiness { return n.assessIn(statustree.NewTree(t
 
 func (n *automation) assessIn(t *statustree.Tree) readiness {
 	def := n.shown()
-	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t, unready: n.g.unready(n)}
+	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t, lacks: n.g.needsTakenIn(n)}
 	if def != nil {
 		rd.Config = def.Config
 	}
@@ -262,8 +262,10 @@ var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, 
 }}
 
 func (n *automation) automates(runs *archive.Archive[history.Entry]) *Automator {
-	return &Automator{keptRuns: keptRuns{n.name, runs}, g: n.g, triggers: n.triggers,
-		action: func(context.Context, *App, dispatch.Due) (toOutside, error) { return toOutside{work: n}, nil }}
+	return &Automator{keptRuns: keptRuns{n.name, runs}, g: n.g, triggers: n.triggers, due: n.comesDue,
+		action: func(_ context.Context, _ *App, d dispatch.Due) (toOutside, error) {
+			return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, d) }}, nil
+		}}
 }
 
 func (n *automation) triggers() []fromOutside {
@@ -349,7 +351,8 @@ func (n *automation) runnable() *automationDefinition {
 }
 
 func (n *automation) hears(stream, eventType string) bool {
-	return slices.ContainsFunc(n.automator.Triggers(), func(t Trigger) bool { return t.fires() && t.hears(theOutside, stream, eventType) })
+	def := n.runnable()
+	return def != nil && def.On != nil && def.On.Stream == stream && def.On.Matches(eventType)
 }
 
 const startGrace = 2 * time.Minute

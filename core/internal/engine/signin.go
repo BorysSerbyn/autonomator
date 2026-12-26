@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -61,7 +60,6 @@ type signInReading struct {
 	signIn signin.SignIn
 	found  bool
 	state  signin.State
-	since  time.Time
 }
 
 func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) (ownChange[*SignIn], error) {
@@ -71,7 +69,7 @@ func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) (ownChange[*Sig
 	if found {
 		st = set.State(x)
 	}
-	was, since := s.state.Load(), time.Now()
+	was := s.state.Load()
 	if st.Problem != "" {
 		if was != nil {
 			st.SignedIn, st.Stored = was.state.SignedIn, was.state.Stored
@@ -79,11 +77,8 @@ func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) (ownChange[*Sig
 			st.SignedIn = true
 		}
 	}
-	if was != nil && was.state.SignedIn == st.SignedIn {
-		since = was.since
-	}
 	read := func(s *SignIn) (bool, error) {
-		return holds(&s.state, signInReading{signIn: x, found: found, state: st, since: since}), nil
+		return holds(&s.state, signInReading{signIn: x, found: found, state: st}), nil
 	}
 	if st.Problem != "" {
 		return read, errors.New(st.Problem)
@@ -119,14 +114,13 @@ func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 	return g.app.signIns().List, nil
 }
 
-func (g *graph) checkUnread(ctx context.Context) error {
+func (g *graph) checkWhatsDue(ctx context.Context) error {
 	var checks []Hook
 	for _, n := range all[thing](g) {
-		if !statustree.Ready(n) && n.check() != nil {
+		if of, says := n.(interface{ dueChecks() []Hook }); says {
+			checks = append(checks, of.dueChecks()...)
+		} else if !statustree.Checked(n) && n.check() != nil {
 			checks = append(checks, n.check())
-		}
-		if of, has := n.(interface{ toCheck() []Hook }); has {
-			checks = append(checks, of.toCheck()...)
 		}
 	}
 	for _, x := range g.app.signIns().List {

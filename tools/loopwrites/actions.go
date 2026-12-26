@@ -14,6 +14,8 @@ var handedOver = []string{ownChange, "task", "news", "toState", "toOutside"}
 
 const givenToARun = "runContext"
 
+const automationsNode, makesItsHook = "automation", "automates"
+
 var (
 	changeMemory = map[string][]string{"loop": {"apply", "applied"}, "App": {"change"}}
 	askTheDaemon = []string{"requested", "answered"}
@@ -40,7 +42,7 @@ func actionWrites(p *packages.Package) []string {
 		}
 		files = append(files, f)
 		for _, d := range f.Decls {
-			if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Body != nil && !keepsItsOwnRecord(fn) {
 				a.decls[p.TypesInfo.Defs[fn.Name].(*types.Func)] = fn
 			}
 		}
@@ -58,6 +60,9 @@ func actionWrites(p *packages.Package) []string {
 				in, _ := d.(*ast.FuncDecl)
 				switch n := n.(type) {
 				case *ast.FuncDecl:
+					if keepsItsOwnRecord(n) {
+						return false
+					}
 					if a.isAction(p.TypesInfo.TypeOf(n.Name)) && n.Body != nil {
 						a.start(n.Body, in)
 					}
@@ -71,6 +76,10 @@ func actionWrites(p *packages.Package) []string {
 		}
 	}
 	return a.found
+}
+
+func keepsItsOwnRecord(fn *ast.FuncDecl) bool {
+	return funcName(fn) == automationsNode+"."+makesItsHook
 }
 
 func (a *actions) start(body ast.Node, in *ast.FuncDecl) {
@@ -108,6 +117,8 @@ func (a *actions) walk(n ast.Node, name string) {
 	asking := map[*ast.Ident]bool{}
 	ast.Inspect(n, func(n ast.Node) bool {
 		switch n := n.(type) {
+		case *ast.FuncLit:
+			return !a.isAction(a.p.TypesInfo.TypeOf(n))
 		case *ast.CallExpr:
 			asking[calledIdent(n.Fun)] = slices.ContainsFunc(n.Args, a.asks)
 		case *ast.Ident:

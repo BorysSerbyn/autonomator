@@ -88,6 +88,7 @@ type pluginReach struct {
 	builtAt     string
 	unreachable string
 	signIn      bool
+	outdated    bool
 	listed      bool
 	offered     []*sdk.Tool
 	tools       []mcp.Tool
@@ -148,16 +149,30 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownCh
 	return read, nil
 }
 
-func (p *Plugin) unread() bool {
-	r, s := p.reading(), p.g.signIn(p.name)
-	if r == nil || !r.signIn || s == nil {
-		return false
-	}
-	is := s.state.Load()
-	return is != nil && is.found && is.state.SignedIn && is.since.After(r.at)
+func (p *Plugin) DueACheck() bool {
+	r := p.reading()
+	return r != nil && r.outdated
 }
 
-func (p *Plugin) Ready() bool { return p.takenIn() && !p.unread() }
+func (p *Plugin) dueChecks() []Hook {
+	if p.needsSignIn() && p.signedIn() {
+		return []Hook{p.checker}
+	}
+	return nil
+}
+
+func (p *Plugin) heedsSignIn(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {
+	signedIn := p.signedIn()
+	return func(p *Plugin) (bool, error) {
+		r := p.reach.Load()
+		if r == nil || !r.signIn {
+			return false, nil
+		}
+		is := *r
+		is.outdated = signedIn
+		return holds(&p.reach, is), nil
+	}, nil
+}
 
 func (p *Plugin) signedIn() bool {
 	s := p.g.signIn(p.name)
@@ -212,7 +227,7 @@ func (p *Plugin) Verdict() statustree.Verdict {
 	}
 	r := p.reading()
 	switch {
-	case r == nil:
+	case r == nil, r.outdated:
 	case r.signIn:
 		return statustree.Verdict{Problems: []problem.Problem{blockingSetup(said.T("the plugin "+p.name+" isn't signed in"), SignInFix(p.name))}}
 	case r.unreachable != "":

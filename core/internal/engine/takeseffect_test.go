@@ -264,8 +264,8 @@ func TestAFolderThatDoesntAnswerIsSaidOnlyWhenNothingIsKnownOfIt(t *testing.T) {
 	folder := t.TempDir()
 	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	n := a.graph.automation("sorter")
-	if err := a.graph.checkUnread(t.Context()); err != nil || n.unread() || n.folderProblem() != nil {
-		t.Fatalf("read once it's asked for: unread %t, %+v", n.unread(), n.folderProblem())
+	if err := a.graph.checkWhatsDue(t.Context()); err != nil || n.folderUnchecked() || n.folderProblem() != nil {
+		t.Fatalf("read once it's asked for: unread %t, %+v", n.folderUnchecked(), n.folderProblem())
 	}
 	within, is := folderAnswersWithin, isFolder
 	folderAnswersWithin, isFolder = time.Millisecond, func(ctx context.Context, _ string) (bool, error) { <-ctx.Done(); return false, ctx.Err() }
@@ -362,7 +362,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	if err := a.TrustNow("brief"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.graph.backend().unread() || saysOf(t, a, "automation:brief") != "Not checked yet" {
+	if !a.graph.backend().DueACheck() || saysOf(t, a, "automation:brief") != "Not checked yet" {
 		t.Fatalf("checked before anything checked them: brief says %q", saysOf(t, a, "automation:brief"))
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
@@ -387,14 +387,14 @@ func TestABackendWhoseSettingsJustChangedHoldsNothingBack(t *testing.T) {
 	choosesByHand(t, a, "none")
 	_ = sensedNow(a, a.graph.backend(), readBackend)
 	choosesByHand(t, a, "claude-code")
-	if !a.graph.backend().unread() {
+	if !a.graph.backend().DueACheck() {
 		t.Fatal("read before anything read it")
 	}
 	hearing{t, a}.ran("brief")
 	if err := a.writesConfig(func() error { return settings.Store{Path: a.Layout.Config()}.Set("llm.backend", "none") }); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.graph.unready(a.graph.automation("brief")); err != nil {
+	if err := a.graph.needsTakenIn(a.graph.automation("brief")); err != nil {
 		t.Fatalf("once a command changed the backend: %v", err)
 	}
 }

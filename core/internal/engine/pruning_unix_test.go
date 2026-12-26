@@ -31,7 +31,7 @@ func TestATimeWhoseRunGoesBeforeTheFirstTickDoesntComeDueAgain(t *testing.T) {
 		t.Fatalf("before: %+v", ran())
 	}
 	change := ok(n.prune(t.Context(), a, dispatch.Due{}))(t)
-	if err := a.change(&changeOf[*automation]{n, change, nil}); err != nil || len(ran()) != 0 {
+	if err := a.change(&changeOf[*automation]{n, change, deed{}}); err != nil || len(ran()) != 0 {
 		t.Fatalf("kept past its days: %v %+v", err, ran())
 	}
 	p := pipelineOf(t, a)

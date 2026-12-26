@@ -181,7 +181,7 @@ func (n *automation) folder() string {
 
 func (n *automation) hasAFolder() bool { return n.folder() != "" }
 
-func (n *automation) unread() bool {
+func (n *automation) folderUnchecked() bool {
 	read := n.folderIs.Load()
 	return n.hasAFolder() && (read == nil || read.path != n.folder())
 }
@@ -202,7 +202,7 @@ func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Due) (o
 	switch is, unanswered := isFolder(ctx, read.path); {
 	case unanswered != nil:
 		read.wrong = "didn't answer within " + folderAnswersWithin.String()
-		if !n.unread() {
+		if !n.folderUnchecked() {
 			return nil, errors.New("its folder " + read.path + " " + read.wrong)
 		}
 	case !is:
@@ -224,10 +224,10 @@ func (n *automation) folderProblem() *problem.Problem {
 	return p
 }
 
-func (n *automation) StillToCheck() bool { return len(n.toCheck()) > 0 }
+func (n *automation) DueACheck() bool { return len(n.dueChecks()) > 0 }
 
-func (n *automation) toCheck() (checks []Hook) {
-	if n.unread() {
+func (n *automation) dueChecks() (checks []Hook) {
+	if n.folderUnchecked() {
 		checks = append(checks, n.checker)
 	}
 	if n.awaitsPing() {

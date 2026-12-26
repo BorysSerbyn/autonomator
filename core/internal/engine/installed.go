@@ -16,7 +16,6 @@ import (
 type definedByFile interface {
 	takesWhatsItsOwn
 	statustree.UserDefined
-	statustree.Reading
 	hasAFile
 	present() bool
 	fromFile() *FromFile

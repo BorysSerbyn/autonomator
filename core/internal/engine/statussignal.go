@@ -21,9 +21,6 @@ func (a statusAnswer) next(s *runstatus.Snapshot) statusAnswer {
 	if a.snap != nil && bytes.Equal(is.nodes, a.nodes) {
 		s.UpdatedAt = a.snap.UpdatedAt
 	}
-	if is.same(a) {
-		return a
-	}
 	return is
 }
 

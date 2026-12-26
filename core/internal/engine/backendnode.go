@@ -77,12 +77,10 @@ func chosenIn(vals settings.Values, keys []string) []any {
 	return chosen
 }
 
-func (n *backendNode) unread() bool {
+func (n *backendNode) DueACheck() bool {
 	r := n.reading.Load()
 	return r == nil || !same(r.readFor, chosenIn(n.g.app.Settings(), r.settings))
 }
-
-func (n *backendNode) Ready() bool { return !n.unread() }
 
 type BackendState struct {
 	llm.State
@@ -113,7 +111,7 @@ func (n *backendNode) Verdict() statustree.Verdict {
 	var out []problem.Problem
 	b := n.reading.Load()
 	switch {
-	case b == nil:
+	case n.DueACheck():
 	case b.err != nil:
 		out = append(out, blockingSetup(said.TextOf(b.err), said.Text{}))
 	case !b.state.Problem.IsZero():

@@ -112,7 +112,7 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	return found, nil
 }
 
-var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "Hook", "flow", "ownWork", "automation"})
+var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "Hook", "flow"})
 
 func namesGone(p *types.Package) (gone []string) {
 	for _, name := range namesRead {
@@ -129,6 +129,11 @@ func namesGone(p *types.Package) (gone []string) {
 				}
 			}
 		}
+	}
+	if t := p.Scope().Lookup(automationsNode); t == nil {
+		gone = append(gone, automationsNode)
+	} else if m, _, _ := types.LookupFieldOrMethod(types.NewPointer(t.Type()), true, p, makesItsHook); m == nil {
+		gone = append(gone, automationsNode+"."+makesItsHook)
 	}
 	return gone
 }
@@ -174,25 +179,18 @@ func makesWhatExists(p *packages.Package) (found []string) {
 	return found
 }
 
-var onlyOne = map[string]struct{ is, why string }{
-	"Hook":    {"flow", "every hook is a flow, which says what triggers it and what it puts out"},
-	"ownWork": {"automation", "only an automation's run keeps its own record"},
-}
-
 func runsBesideTheFlow(p *packages.Package) (found []string) {
-	for name, only := range onlyOne {
-		held := p.Types.Scope().Lookup(name)
-		if held == nil {
+	hook := p.Types.Scope().Lookup("Hook")
+	if hook == nil {
+		return nil
+	}
+	for _, is := range p.TypesInfo.Defs {
+		t, ok := is.(*types.TypeName)
+		if !ok || t.IsAlias() || t.Name() == "flow" || types.IsInterface(t.Type()) {
 			continue
 		}
-		for _, is := range p.TypesInfo.Defs {
-			t, ok := is.(*types.TypeName)
-			if !ok || t.IsAlias() || t.Name() == only.is || types.IsInterface(t.Type()) {
-				continue
-			}
-			if types.Implements(types.NewPointer(t.Type()), held.Type().Underlying().(*types.Interface)) {
-				found = append(found, fmt.Sprintf("%s: %s is a %s of its own: %s", p.Fset.Position(t.Pos()), t.Name(), name, only.why))
-			}
+		if types.Implements(types.NewPointer(t.Type()), hook.Type().Underlying().(*types.Interface)) {
+			found = append(found, fmt.Sprintf("%s: %s is a Hook of its own: every hook is a flow, which says what triggers it and what it puts out", p.Fset.Position(t.Pos()), t.Name()))
 		}
 	}
 	return found

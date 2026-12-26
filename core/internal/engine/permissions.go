@@ -128,7 +128,7 @@ func (p *Permission) learns(is *permissionsFound) bool {
 	return answered || p.status() != is.statuses[p.id]
 }
 
-func (p *Permission) untaken() (string, bool) {
+func (p *Permission) toTakeIn() (string, bool) {
 	is := p.g.permissionSystem().found.Load()
 	if is == nil || !p.learns(is) {
 		return "", false

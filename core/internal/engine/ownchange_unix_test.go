@@ -70,7 +70,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name(), n.Key(), key, before[key], is)
 					}
 				}
-				for _, key := range slices.DeleteFunc(changed, func(key string) bool { return key == answers }) {
+				for _, key := range slices.DeleteFunc(changed, func(key string) bool { return key == answers || key == theHour }) {
 					if moved++; key != n.Key() {
 						t.Errorf("%s of %s said that %s changed", h.Name(), n.Key(), key)
 					}

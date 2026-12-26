@@ -12,7 +12,7 @@ import (
 
 func (n *Stream) tend(g *graph) {
 	g.tendInstalled(n)
-	g.controller(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }), aNewHour())
+	g.controller(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }), aNewHour)
 }
 
 func (n *appStream) tend(g *graph) {
@@ -23,7 +23,7 @@ func (n *appStream) tend(g *graph) {
 
 func (n *automation) tend(g *graph) {
 	g.tendInstalled(n)
-	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), n.prune, aNewHour())
+	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), n.prune, aNewHour)
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(n.onPings))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder").shownWhen(g.onceTakenIn), n.checkFolder, every(time.Minute).onlyWhile(n.hasAFolder))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(n.onPings))
@@ -40,7 +40,7 @@ func (n *configFile) tend(g *graph) {
 }
 
 func (n *notifyTool) tend(g *graph) {
-	g.controller(n, does("prune the notifications"), pruneNotices, aNewHour())
+	g.controller(n, does("prune the notifications"), pruneNotices, aNewHour)
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
 	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&appNode{}))
 }
@@ -56,7 +56,7 @@ func (n *appUpdate) tend(g *graph) {
 func (n *backendNode) tend(g *graph) {
 	g.check(n, does("check the backend"), readBackend, every(time.Minute))
 	n.counter = g.sensor(n, does("check plan usage"), readUsage, every(occurrence.TickEvery))
-	g.controller(n, does("prune the week's spend"), pruneSpend, aNewHour())
+	g.controller(n, does("prune the week's spend"), pruneSpend, aNewHour)
 }
 
 func (n *loginShell) tend(g *graph) {
@@ -77,11 +77,9 @@ func (n *pingAddresses) tend(g *graph) {
 func (n *clockStream) tend(g *graph) {
 	g.stream(n, theClock, always(ticks))
 	g.stream(n, watchingForWakes, always(wakes))
-	g.sensor(n, does("read the wakes").shownWhen(func(bool) bool { return false }), readWakes, onStream(watchingForWakes))
-}
-
-func (n *theHour) tend(g *graph) {
-	g.sensor(n, does("read what hour it is"), readHour, every(time.Minute))
+	unseen := func(bool) bool { return false }
+	g.sensor(n, does("read the wakes").shownWhen(unseen), readWakes, onStream(watchingForWakes))
+	g.sensor(n, does("read the hour").saying(theHour).shownWhen(unseen), readHour, every(time.Minute))
 }
 
 func (n *permissionSystem) tend(g *graph) {
@@ -103,6 +101,7 @@ const takeInIts = "take in what's mine"
 func (n *Plugin) tend(g *graph) {
 	g.tendInstalled(n)
 	g.check(n, does("check the plugin "+n.name).shortly("check it"), n.tryReaching, every(time.Minute))
+	g.controller(n, does("heed a new sign-in to the plugin "+n.name).shortly("heed a new sign-in"), n.heedsSignIn, changeTo(&SignIn{name: n.name}))
 }
 
 func (n *ExternalApp) tend(g *graph) {
@@ -121,7 +120,7 @@ func (n *dataFolder) tend(g *graph) {
 	g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
 	g.check(n, does("check the data folder"), readDataFolder, every(5*time.Minute))
 	n.looker = g.sensor(n, does("look at which files are there").shownWhen(g.onceSettled), lookAtFiles, onStream(watchingMyFiles))
-	g.controller(n, does("prune the history of what's gone"), pruneGoneHistory, aNewHour())
+	g.controller(n, does("prune the history of what's gone"), pruneGoneHistory, aNewHour)
 	g.actuator(n, does("delete the state files of what's gone"), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles, changeTo(&appNode{}))
 }
 
@@ -133,7 +132,7 @@ func (g *graph) tendInstalled(o needsTrust) {
 	g.takesInItsFile(o)
 	called := calledByKey(o.Key())
 	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o), changeTo(o))
-	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), said.Text{}, pace{}, deleteSecretsOnceGone(o), aNewHour().onlyWhile(o.installed().fileMissing))
+	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), said.Text{}, pace{}, deleteSecretsOnceGone(o), aNewHour.onlyWhile(o.installed().fileMissing))
 	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), forgetOnceGone(o), every(time.Hour).onlyWhile(o.installed().fileMissing))
 }
 

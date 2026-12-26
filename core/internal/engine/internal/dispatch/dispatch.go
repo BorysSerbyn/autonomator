@@ -21,7 +21,7 @@ type Due struct {
 	Staleness  time.Duration
 	Parallel   bool
 	Batch      bool
-	Newest     bool
+	Keeps      int
 	OnlyIdle   bool
 	QueuedAt   *time.Time
 	Run        any
@@ -39,8 +39,8 @@ func (d Due) Again(after time.Duration) {
 }
 
 func (d *Due) hold(occ occurrence.Actual) {
-	if d.Newest {
-		occ = occ.Newest()
+	if d.Keeps > 0 {
+		occ = occ.Newest(d.Keeps)
 	}
 	d.Occurrence = occ
 }

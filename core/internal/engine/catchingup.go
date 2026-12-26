@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
@@ -13,7 +14,7 @@ func (n *automation) nextToCatchUp() []dispatch.Due {
 		return nil
 	}
 	if def := n.runnable(); def != nil {
-		if n.g.untaken(actionDependencies(def.Definition)) != nil {
+		if n.g.needsAre(actionDependencies(def.Definition), statustree.TakenIn) != nil {
 			return nil
 		}
 		for _, gap := range n.gaps.Taken() {

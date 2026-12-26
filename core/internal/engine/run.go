@@ -133,7 +133,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
 		needed := actionDependencies(r.def.Definition)
 		r.checksWhatStops(ctx, needed)
-		if err := r.g.unread(needed); err != nil {
+		if err := r.g.needsAre(needed, statustree.Checked); err != nil {
 			return r.refused(err)
 		}
 		if p := r.n.folderProblem(); p != nil {
@@ -190,13 +190,13 @@ func (r *automationRun) run(ctx context.Context) error {
 
 func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies) {
 	var checks, takers []Hook
-	if r.n.unread() || r.n.folderProblem() != nil {
+	if r.n.folderUnchecked() || r.n.folderProblem() != nil {
 		checks = append(checks, r.n.checker)
 	}
 	for _, n := range needsOf(r.g.lookup(needed)) {
 		of, tended := n.to.(thing)
 		stops := blocking(n.to) != nil
-		if !tended || !stops && statustree.Ready(n.to) {
+		if !tended || !stops && statustree.Checked(n.to) {
 			continue
 		}
 		if h := of.check(); h != nil {
