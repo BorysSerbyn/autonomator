@@ -86,7 +86,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."
         },
         "x": {
           "type": "number",
@@ -322,7 +322,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."
         }
       },
       "additionalProperties": false,
@@ -361,7 +361,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."
         },
         "detail": {
           "type": "string",
@@ -440,7 +440,7 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."
+          "description": "Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."
         },
         "word": {
           "type": "string",
@@ -841,6 +841,10 @@
         "node": {
           "type": "string",
           "description": "Node is the key of the node in the status tree it's a problem of."
+        },
+        "stoppedBy": {
+          "type": "string",
+          "description": "StoppedBy is the key of the node whose problem stopped what this one is\nof, when that's why: it's told there, once for everything it stopped."
         }
       },
       "additionalProperties": false,

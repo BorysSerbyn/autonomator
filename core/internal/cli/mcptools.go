@@ -20,8 +20,8 @@ func newMCPCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "List the tools a server exposes",
 		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			session, err := a.ConnectPlugin(cmd.Context(), args[0])
+		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, args []string) error {
+			session, err := own.ConnectPlugin(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}
@@ -61,11 +61,11 @@ func newMCPCmd() *cobra.Command {
 					return fmt.Errorf("json-args: %w", err)
 				}
 			}
-			a, err := loadApp(cmd)
+			l, err := layoutOf(cmd)
 			if err != nil {
 				return err
 			}
-			session, err := a.ConnectPlugin(cmd.Context(), args[0])
+			session, err := commandsOwn(l).ConnectPlugin(cmd.Context(), args[0])
 			if err != nil {
 				return err
 			}

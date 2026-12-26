@@ -17,10 +17,7 @@ func loadAccounts(t *testing.T, yaml string, store secrets.Store) *App {
 	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := Load(path, store)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := NewApp(LayoutOf(path), store)
 	return withGraph(a)
 }
 

@@ -74,10 +74,7 @@ func permApp(t *testing.T, config string) *App {
 	if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := Load(path, secrets.NewMemory())
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := NewApp(LayoutOf(path), secrets.NewMemory())
 	return withGraph(a)
 }
 
@@ -97,17 +94,17 @@ func TestRequestPermission(t *testing.T) {
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\n", "true\n")
 	startDaemon(t, a, "backup")
 	ctx := context.Background()
-	if _, err := a.RequestPermission(ctx, "keyboard"); err == nil {
+	if _, err := NewClient(a.Layout).RequestPermission(ctx, "keyboard"); err == nil {
 		t.Fatal("an unknown permission")
 	}
-	out, err := a.RequestPermission(ctx, "input-monitoring")
+	out, err := NewClient(a.Layout).RequestPermission(ctx, "input-monitoring")
 	if err != nil || !out.Asked || out.State != permissions.Granted || out.SettingsURL != "x-test:input-monitoring" {
 		t.Fatalf("asked: %+v %v", out, err)
 	}
 	if !slices.Equal(fake.asked, []string{"input-monitoring"}) {
 		t.Fatalf("the OS was asked for %v", fake.asked)
 	}
-	out, err = a.RequestPermission(ctx, "full-disk-access")
+	out, err = NewClient(a.Layout).RequestPermission(ctx, "full-disk-access")
 	if err != nil || out.Asked || out.Why.String() != "no way to ask" {
 		t.Fatalf("one the OS can't be asked for: %+v %v", out, err)
 	}
@@ -116,7 +113,7 @@ func TestRequestPermission(t *testing.T) {
 	fake.mu.Unlock()
 	fake.set("accessibility", permissions.Missing)
 	for range 2 {
-		if out, err := a.RequestPermission(ctx, "accessibility"); err != nil || !out.Asked || out.State != permissions.Missing {
+		if out, err := NewClient(a.Layout).RequestPermission(ctx, "accessibility"); err != nil || !out.Asked || out.State != permissions.Missing {
 			t.Fatalf("a prompt dismissed: %+v %v", out, err)
 		}
 	}
@@ -142,13 +139,13 @@ func TestAPermissionAddedLaterAsksForNoTrust(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{})
 	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n")
 	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
-	if why, _ := a.Untrusted(x.Store(), x.Name()); !why.IsZero() {
+	if why, _ := asked(a).Untrusted(x.Store(), x.Name()); !why.IsZero() {
 		t.Fatalf("not trusted: %s", why)
 	}
 	_ = os.WriteFile(a.Layout.Config(), []byte("mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars, contacts]\n"), 0o600)
 	b := a.reloaded(t)
 	x, _ = b.InstalledAutomation("agenda")
-	if why, _ := b.Untrusted(x.Store(), x.Name()); !why.IsZero() {
+	if why, _ := asked(b).Untrusted(x.Store(), x.Name()); !why.IsZero() {
 		t.Fatalf("a permission added after asks for trust again: %q", why)
 	}
 }
@@ -163,7 +160,7 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	permissionsRead(a)
 	running := func() bool {
 		t.Helper()
-		runs := streamRuns(a, daemonPass(t, a).listening)
+		runs := streamRuns(a, loaded(a).streamsHeard())
 		return slices.ContainsFunc(runs, func(r streams.Run) bool { return r.Stream.Name == "keys" })
 	}
 	if running() {
@@ -213,13 +210,13 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"on-key failed", failing}) {
 		t.Fatalf("given back: %q", reasons)
 	}
-	if err := a.DismissStreamError("keys"); err != nil {
+	if err := asked(a).DismissStreamError("keys"); err != nil {
 		t.Fatal(err)
 	}
 	if _, reasons = reasonTexts(t, a); !slices.Equal(reasons, []string{"on-key failed"}) {
 		t.Fatalf("its error dismissed: %q", reasons)
 	}
-	if err := a.DismissStreamError("keys"); err == nil {
+	if err := asked(a).DismissStreamError("keys"); err == nil {
 		t.Fatal("dismissed nothing without saying so")
 	}
 }

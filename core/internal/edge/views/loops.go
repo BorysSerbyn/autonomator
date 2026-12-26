@@ -188,7 +188,7 @@ func thingText(key string, theSame bool) string {
 }
 
 func inDrawnOrder(nodes []runstatus.Node, groups map[string]legendGroup) []runstatus.Node {
-	order := []legendGroup{{}, internalGroup, automationGroup, externalGroup, remoteGroup}
+	order := []legendGroup{{}, internalGroup, sharedGroup, automationGroup, remoteGroup}
 	return slices.SortedStableFunc(slices.Values(nodes), func(a, b runstatus.Node) int {
 		return cmp.Compare(slices.Index(order, groups[a.Key]), slices.Index(order, groups[b.Key]))
 	})

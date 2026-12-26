@@ -40,9 +40,9 @@ func (g *graph) listeningSince(raw json.RawMessage) error {
 		if r := n.hook.LastRun(); r != nil && (r.FinishedAt == nil || !r.FinishedAt.Before(since)) {
 			since = occurrence.Earlier(since, *cmp.Or(r.For, &r.StartedAt))
 		}
-		m := n.marked()
-		m.Listening = &occurrence.Listening{Schedule: def.Config.Schedule, Since: since}
-		n.mark(m)
+		p := n.place()
+		p.Listening = &occurrence.Listening{Schedule: def.Config.Schedule, Since: since}
+		n.moveTo(p)
 	}
 	return nil
 }

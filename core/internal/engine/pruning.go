@@ -41,9 +41,7 @@ func (n *automation) dropRuns(ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	if at, ticked := n.g.clock().ticked().UpTo(n.name); ticked {
-		n.listenedUpTo(at)
-	}
+	n.moveTo(n.place().PastItsRuns())
 	return n.hook.runs.Drop(ids...)
 }
 

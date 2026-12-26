@@ -15,7 +15,7 @@ func TestAnAutomationIsForgottenTheSameWayHoweverItGoes(t *testing.T) {
 	for how, goes := range map[string]func(t *testing.T, a *App, store *lockedSecrets){
 		"deleted": func(t *testing.T, a *App, store *lockedSecrets) {
 			store.locked = false
-			ok(a.Delete(Hooks, "backup"))(t)
+			ok(asked(a).Delete(Hooks, "backup"))(t)
 		},
 		"its file taken away long ago": func(t *testing.T, a *App, store *lockedSecrets) {
 			if err := os.RemoveAll(filepath.Dir(automations.Path(a.Layout.Automations(), "backup"))); err != nil {

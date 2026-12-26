@@ -35,7 +35,7 @@ func updatingDaemon(t *testing.T) (*App, *atomic.Int32) {
 	autoBlocked = func() string { return "" }
 	readLatestRelease = func(context.Context, *App) (*releaseRead, error) { return nil, nil }
 	started := new(atomic.Int32)
-	updateCommand = func(*App, []string) (*exec.Cmd, error) {
+	updateCommand = func(Layout, []string) (*exec.Cmd, error) {
 		started.Add(1)
 		return exec.Command(os.Args[0], "-test.run=^$"), nil
 	}
@@ -63,7 +63,7 @@ func TestTheDaemonStartsAnUpdateOnceHoweverSoonItWakesAgain(t *testing.T) {
 
 func TestAnUpdateThatCantStartIsShownAndNotTold(t *testing.T) {
 	a, _ := updatingDaemon(t)
-	updateCommand = func(*App, []string) (*exec.Cmd, error) { return nil, errors.New("no executable") }
+	updateCommand = func(Layout, []string) (*exec.Cmd, error) { return nil, errors.New("no executable") }
 	if err := a.change(&releaseRead{update.Reading{At: time.Now(), Latest: "v2.0.0", Downloadable: true}}); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestAnUpdateThatCantStartIsShownAndNotTold(t *testing.T) {
 	if rs := about(); len(rs) != 1 || rs[0].Health != runstatus.HealthAttention || rs[0].Text != "the update to v2.0.0 failed: no executable" {
 		t.Fatalf("shown: %+v", rs)
 	}
-	if told := ok(a.Notifications())(t).Notifications; slices.ContainsFunc(told, func(n notifications.Standing) bool {
+	if told := ok(asked(a).Notifications())(t).Notifications; slices.ContainsFunc(told, func(n notifications.Standing) bool {
 		return strings.Contains(n.Title, "update") || strings.Contains(n.Title, "installed app")
 	}) {
 		t.Fatalf("told: %+v", told)
@@ -102,7 +102,7 @@ func TestTheDaemonStartsNoUpdateBesideOneStartedByHand(t *testing.T) {
 	product.PublicReleases, product.ReleaseAPI = false, releases.URL
 	FindReleaseToken = func(context.Context, string, string) (string, []string) { return "", nil }
 
-	if _, err := a.Update(context.Background(), UpdateRequest{Log: io.Discard}); err == nil {
+	if _, err := ownOf(a).Update(context.Background(), UpdateRequest{Log: io.Discard}); err == nil {
 		t.Fatal("a test build installed an update")
 	}
 	time.Sleep(500 * time.Millisecond)

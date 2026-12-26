@@ -43,7 +43,7 @@ func readZip(t *testing.T, path string) map[string]string {
 	return out
 }
 
-func saveRun(t *testing.T, a *engine.App, name string, started time.Time, outcome runstatus.Outcome, reason string) string {
+func saveRun(t *testing.T, a *engine.CommandsOwn, name string, started time.Time, outcome runstatus.Outcome, reason string) string {
 	t.Helper()
 	done := started.Add(30 * time.Second)
 	return enginetest.SaveRun(t, a, history.Entry{Run: runstatus.Run{Hook: name, Origin: occurrence.Manual, StartedAt: started, FinishedAt: &done, Outcome: outcome, Reason: reason}})

@@ -59,7 +59,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	enginetest.AddProgram(t, a, "backup", "executable: ./prog\nwrites: false\nschedule: \"0 9 * * *\"\n", "true\n", true)
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
 	enginetest.AddHook(t, a, "meet", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\n", "true\n", true)
-	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "internal")
+	s := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph", "--show", "internal", "--show", "shared")
 	g := s.Graph
 	if g == nil || s.ValidUntil != nil || len(s.Nodes) < 4 {
 		t.Fatalf("status --detail graph: %+v", s)
@@ -92,7 +92,7 @@ func TestStatusDrawsTheTreeAsAGraph(t *testing.T) {
 	for _, k := range g.Legend {
 		words = append(words, k.Word)
 	}
-	if strings.Join(words, " ") != "automation internal external" || stream.Group != "external" || drawn["stream:app-events"].Drawn.Group != "internal" ||
+	if strings.Join(words, " ") != "automation internal shared" || stream.Group != "automation" || drawn["stream:app-events"].Drawn.Group != "internal" ||
 		drawn["stream:app-events"].Drawn.Icon != "wave" {
 		t.Fatalf("the legend's groups are %v, cal's is %q and app-events' %+v", words, stream.Group, drawn["stream:app-events"].Drawn)
 	}
@@ -168,8 +168,8 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 			t.Errorf("%s has arrows to %q, want %q", from, to, want)
 		}
 	}
-	s = cliJSON[runstatus.Status](t, cfg, "status", "--detail", "loops", "--show", "external", "--hide", "internal")
-	if each := s.Graph.Loops.Each; len(each) != 1 || !slices.Equal(each[0].Things, []string{"stream:cal"}) {
+	s = cliJSON[runstatus.Status](t, cfg, "status", "--detail", "loops", "--show", "automation", "--hide", "internal", "--hide", "shared")
+	if each := s.Graph.Loops.Each; len(each) != 2 || !slices.Equal(slices.Concat(each[0].Things, each[1].Things), []string{"automation:meet", "stream:cal"}) {
 		t.Errorf("only what I installed: %+v", each)
 	}
 	cliFails(t, cfg, "--detail graph or loops", "status", "--hide", "internal")
@@ -191,10 +191,10 @@ func TestTheGraphHidesWhatIsntInstalledUnlessAsked(t *testing.T) {
 			t.Fatalf("%s is drawn, though the legend says its group is hidden", n.Key)
 		}
 	}
-	if internal, external := legend["internal"], legend["external"]; internal.Title != "Internal" || internal.Shown || external.Title != "External" || !external.Shown {
+	if internal, shared, mine := legend["internal"], legend["shared"], legend["automation"]; internal.Title != "Internal" || internal.Shown || shared.Title != "Shared" || shared.Shown || !mine.Shown {
 		t.Fatalf("the legend: %+v", s.Graph.Legend)
 	}
-	cliFails(t, cfg, "isn't a group", "status", "--detail", "graph", "--hide", "kindless")
-	cliFails(t, cfg, "both hidden and shown", "status", "--detail", "graph", "--hide", "external", "--show", "external")
-	cliFails(t, cfg, "--detail graph", "status", "--hide", "external")
+	cliFails(t, cfg, "isn't a group", "status", "--detail", "graph", "--hide", "external")
+	cliFails(t, cfg, "both hidden and shown", "status", "--detail", "graph", "--hide", "shared", "--show", "shared")
+	cliFails(t, cfg, "--detail graph", "status", "--hide", "shared")
 }

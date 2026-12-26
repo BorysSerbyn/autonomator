@@ -2,11 +2,10 @@ package engine
 
 import (
 	"context"
-	"fmt"
-	"io"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 func (l *loop) submit(flow *Flow, c Changes) error {
@@ -54,46 +53,44 @@ func (l *loop) applyThenRun(ctx context.Context, ms ...Mutation) error {
 func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) error), err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	var keys []string
+	var nodes []statustree.Node
 	judge := false
 	for _, m := range ms {
 		var did effect
 		did, err = m.apply(l.g)
-		did.answered = did.answered || slices.ContainsFunc(did.nodes, holdsNothingAnymore)
-		for _, key := range did.keys() {
-			if !slices.Contains(keys, key) {
-				keys = append(keys, key)
-			}
-		}
-		judge = judge || did.shown
+		nodes, judge = append(nodes, did.nodes...), judge || did.shown
 		if err != nil {
 			break
 		}
 	}
-	if len(keys) == 0 && !judge || l.afterChange == nil {
+	var keys []string
+	for _, n := range nodes {
+		if !slices.Contains(keys, n.Key()) {
+			keys = append(keys, n.Key())
+		}
+	}
+	if slices.ContainsFunc(nodes, l.g.exists.AnswersAnew) {
+		keys = append(keys, answers)
+	}
+	if len(keys) == 0 && !judge {
+		return nil, err
+	}
+	close(l.changed)
+	l.changed = make(chan struct{})
+	if l.afterChange == nil {
 		return nil, err
 	}
 	return func() func(context.Context) error { return l.afterChange(keys, judge) }, err
 }
 
-func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), acting func(ctx context.Context, x any, log io.Writer) (any, error), running func(ctx context.Context, dues []dispatch.Due) error) {
+func (l *loop) changes() <-chan struct{} {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.afterChange, l.acting, l.running = after, acting, running
+	return l.changed
 }
 
-func (l *loop) answer(ctx context.Context, x any, log io.Writer) (any, error) {
-	switch x := x.(type) {
-	case Mutation:
-		return x, l.applyThenRun(ctx, x)
-	case question:
-		return x.answer(ctx, l.g)
-	}
+func (l *loop) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), running func(ctx context.Context, dues []dispatch.Due) error) {
 	l.mu.Lock()
-	acting := l.acting
-	l.mu.Unlock()
-	if acting == nil {
-		return nil, fmt.Errorf("only the daemon does %s", kindOf(x))
-	}
-	return acting(ctx, x, log)
+	defer l.mu.Unlock()
+	l.afterChange, l.running = after, running
 }

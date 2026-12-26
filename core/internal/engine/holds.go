@@ -30,12 +30,12 @@ func (e appBusy) Error() string {
 
 func (c *appsClaimed) refused(g *graph) error {
 	for _, name := range c.Use {
-		if by := g.externalApp(name).holders(); len(by) > 0 {
-			return appBusy{App: name, HeldBy: by}
+		if e := g.externalApp(name); e != nil && len(e.holders()) > 0 {
+			return appBusy{App: name, HeldBy: e.holders()}
 		}
 	}
 	for _, name := range c.Hold {
-		if g.externalApp(name).used() {
+		if e := g.externalApp(name); e != nil && e.used() {
 			return appBusy{App: name}
 		}
 	}
@@ -69,8 +69,8 @@ type appsReleased struct {
 
 func (c *appsReleased) apply(g *graph) (effect, error) {
 	did := changed()
-	for _, name := range c.Apps {
-		e := g.externalApp(name)
+	apps, _ := g.externalApps(c.Apps)
+	for _, e := range apps {
 		did.nodes = append(did.nodes, e)
 		e.claims.Store(new(slices.DeleteFunc(e.claimsNow(), func(cl appClaim) bool { return cl.ID == c.ID })))
 		if closed := e.closed.Load(); closed != nil && !closed.WasRunning && len(e.holders()) == 0 {

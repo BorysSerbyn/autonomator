@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -47,7 +47,7 @@ func clockInState(a *App, _ secrets.Store) error {
 		}
 		return &t
 	}
-	marks := map[string]clock.Marks{}
+	marks := map[string]occurrence.Place{}
 	for hook := range old.Routines {
 		m := marks[hook]
 		m.Expected, m.Heard = at(hook, "expected"), at(hook, "heard")
@@ -82,7 +82,7 @@ func clockInState(a *App, _ secrets.Store) error {
 	if err != nil {
 		return leftAsIs(err)
 	}
-	if states[formerClockKey], err = json.Marshal(clock.State{Ticked: old.Ticked, Back: old.Back}); err != nil {
+	if states[formerClockKey], err = json.Marshal(struct{ Ticked, Back *time.Time }{old.Ticked, old.Back}); err != nil {
 		return err
 	}
 	if err := a.Layout.writeFormerState(states); err != nil {

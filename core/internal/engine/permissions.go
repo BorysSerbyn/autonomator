@@ -75,6 +75,8 @@ func (p *Permission) fix() said.Text {
 	return said.T(said.Cmd("permissions", "request", p.id))
 }
 
+func (p *Permission) check() *Hook { return p.g.permissionSystem().check() }
+
 func (*Permission) called() string             { return "permission" }
 func (*Permission) outcome() runstatus.Outcome { return "" }
 
@@ -95,8 +97,7 @@ func (*permissionSystem) Implies() []statustree.Node {
 type permissionSystem struct {
 	leafOfTheApp
 	elements
-	checker *Hook
-	found   atomic.Pointer[permissionsFound]
+	found atomic.Pointer[permissionsFound]
 }
 
 type permissionsFound struct {
@@ -298,8 +299,8 @@ type PermissionReportFacts struct {
 
 type permissionsAsked struct{ All bool }
 
-func (a *App) PermissionReport(all bool) (PermissionReportFacts, error) {
-	return answered[PermissionReportFacts](a, &permissionsAsked{all})
+func (c *Client) PermissionReport(all bool) (PermissionReportFacts, error) {
+	return answered[PermissionReportFacts](c, &permissionsAsked{all})
 }
 
 func (q *permissionsAsked) answer(_ context.Context, g *graph) (any, error) {

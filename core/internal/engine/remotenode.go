@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -33,7 +32,6 @@ type remoteNode struct {
 	elements
 	name       string
 	definition atomic.Pointer[config.RemoteCore]
-	writing    sync.Mutex
 	state      atomic.Pointer[remoteState]
 }
 
@@ -72,8 +70,6 @@ func (g *graph) remoteNode(name string) *remoteNode {
 }
 
 func (n *remoteNode) change(write func(*remoteState)) {
-	n.writing.Lock()
-	defer n.writing.Unlock()
 	st := *n.state.Load()
 	st.notes.Notifications = slices.Clone(st.notes.Notifications)
 	write(&st)

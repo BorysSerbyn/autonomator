@@ -30,7 +30,7 @@ func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		woken = append(woken, changed)
 		return nil
-	}, nil, nil)
+	}, nil)
 	ran := func() {
 		now := time.Now()
 		if err := a.graph.loop.apply(&ranRun{Name: "p", Entry: history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}}); err != nil {
@@ -45,7 +45,7 @@ func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 	ran()
 	const says = "the run history of p can't be saved"
 	s := judgedStatus(t, a, time.Now())
-	if notices := reporters.Told(s, nil); problemSaying(s.Row("p").Problems, says) == nil || len(notices) != 1 || !strings.HasPrefix(notices[0].Title, says) {
+	if notices := reporters.Told(s, reporters.Memory{}); problemSaying(s.Row("p").Problems, says) == nil || len(notices) != 1 || !strings.HasPrefix(notices[0].Title, says) {
 		t.Fatalf("its row says %+v, and I'm told %+v", s.Row("p").Problems, notices)
 	}
 	if err := os.Chmod(folder, 0o700); err != nil {

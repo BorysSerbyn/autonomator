@@ -85,7 +85,7 @@ func (g *graph) takeAll(ctx context.Context) error {
 				takers = append(takers, n.takers()...)
 			}
 		}
-		if len(takers) == 0 {
+		if len(takers) == 0 && (g.exists.Match() || ctx.Err() != nil) {
 			return ctx.Err()
 		}
 		_ = g.run(ctx, takers...)
@@ -93,25 +93,7 @@ func (g *graph) takeAll(ctx context.Context) error {
 }
 
 func (g *graph) makeWhatShouldExist(ctx context.Context) error {
-	if g.exists.Match() {
-		return nil
-	}
 	return g.run(ctx, g.theApp().maker)
-}
-
-func (g *graph) run(ctx context.Context, hooks ...*Hook) error {
-	g.loop.mu.Lock()
-	running := g.loop.running
-	g.loop.mu.Unlock()
-	dues := byHandNow(hooks)
-	if running != nil {
-		return running(ctx, dues)
-	}
-	var errs []error
-	for i, h := range hooks {
-		errs = append(errs, g.runOwn(ctx, h, dues[i]))
-	}
-	return errors.Join(errs...)
 }
 
 type fileWritten struct {
@@ -137,13 +119,11 @@ func (c *fileWritten) apply(g *graph) (effect, error) {
 }
 
 func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
-	if a.graph == nil {
-		return errors.New("only the daemon writes your files")
-	}
 	if err := a.graph.loop.apply(c); err != nil {
 		return err
 	}
 	unsettled := a.graph.settle(ctx)
+	_ = a.graph.checkUnread(ctx)
 	if err := c.taken(a.graph); err != nil {
 		return fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))
 	}

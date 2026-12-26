@@ -175,16 +175,26 @@ func (t *Tree) problemsOf(nodes, showingAll []Node) []problem.Problem {
 
 func (t *Tree) StatusOf(n Node) runstatus.NodeStatus { return t.work(n).NodeStatus }
 
+func (t *Tree) offerers(n Node) []Node {
+	return slices.DeleteFunc(slices.Clone(t.below(n)), func(b Node) bool { _, offers := b.(Offerer); return !offers })
+}
+
 func (t *Tree) Offered(n Node) []any {
 	var out []any
-	for _, b := range t.below(n) {
-		if o, ok := b.(Offerer); ok {
-			if offer := o.Offers(); offer != nil {
-				out = append(out, offer)
-			}
+	for _, b := range t.offerers(n) {
+		if !Ready(b) {
+			continue
+		}
+		if offer := b.(Offerer).Offers(); offer != nil {
+			out = append(out, offer)
 		}
 	}
 	return out
+}
+
+func (t *Tree) unread(n Node) bool {
+	_, combines := n.(Combiner)
+	return !Ready(n) || combines && slices.ContainsFunc(t.offerers(n), func(b Node) bool { return !Ready(b) })
 }
 
 func (t *Tree) Combined(n Node) []problem.Problem {
@@ -268,7 +278,7 @@ func (t *Tree) Snapshot(head Node, gathering bool) *runstatus.Snapshot {
 	s := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}}
 	t.walk([]Node{head}, func(n Node) bool {
 		s.Nodes = append(s.Nodes, t.Describe(n))
-		if gathering || !t.verdict(n).Idling {
+		if gathering || !t.verdict(n).Idling || t.unread(n) {
 			s.Held[n.Key()] = true
 		}
 		s.Rows = append(s.Rows, t.shows(n)...)

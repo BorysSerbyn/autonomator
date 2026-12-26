@@ -1,27 +1,25 @@
 package engine
 
 import (
-	"context"
-	"errors"
-	"fmt"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
-	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
-	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 func (a *App) LLMEnv() llm.Env {
-	return llm.Env{
-		ReadSettings: a.ReadSettings, Secrets: a.secretsInUse(),
-		CLIVersions: a.Layout.CLIVersions(), LoginPath: a.Layout.LoginPath(), StatusLine: a.Layout.StatusLine(),
-		SaveLoginPath: func(path string) error { return saveLoginPath(path) },
-	}
+	e := a.Layout.agentCLIs()
+	e.ReadSettings, e.Secrets = func() (settings.Values, error) { return a.Settings(), nil }, a.Plugins.Secrets
+	return e
+}
+
+func (l Layout) agentCLIs() llm.Env {
+	return llm.Env{CLIVersions: l.CLIVersions(), LoginPath: l.LoginPath(), StatusLine: l.StatusLine(),
+		SaveLoginPath: func(path string) error { return saveLoginPath(path) }}
 }
 
 func (a *App) Backend() (llm.Backend, error) { return registry.Select(a.LLMEnv()) }
@@ -55,31 +53,12 @@ func AdoptLoginPath(configPath string, resolve bool) error {
 	return sysenv.UseSavedLoginShellPath(LayoutOf(configPath).LoginPath(), resolve)
 }
 
-func (a *App) ConnectMCP(ctx context.Context) (want llm.MCPRegistration, connected []registry.Connected, err error) {
-	if want, err = a.mcpRegistration(); err != nil {
-		return want, nil, err
-	}
-	connected, err = registry.ConnectMCP(ctx, a.LLMEnv(), want)
-	return want, connected, err
-}
-
-func (a *App) mcpRegistration() (llm.MCPRegistration, error) {
-	e, err := mcp.ReadEndpoint(a.Layout.MCPEndpoint())
-	if errors.Is(err, mcp.ErrNeverServed) {
-		return llm.MCPRegistration{}, fmt.Errorf("%w, so there's nothing to connect to yet: start it with `%s login-items start`", err, product.Command)
-	}
-	if err != nil {
-		return llm.MCPRegistration{}, err
-	}
-	return llm.AppMCPServer(e.URL, a.Layout.Config())
-}
-
 func (a *App) statusLineMissing() (bool, error) {
 	b, err := a.Backend()
 	if err != nil || b.Usage().Kind() != usage.KindPlan {
 		return false, err
 	}
-	format, err := claudecode.StatusLine(a.LLMEnv())
+	format, err := claudecode.StatusLine(a.Layout.agentCLIs())
 	if err != nil {
 		return false, nil
 	}

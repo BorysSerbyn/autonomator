@@ -2386,6 +2386,11 @@ components:
         startedAt:
           format: date-time
           type: string
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped the run (a
+            sign-in, the backend), when it wasn't one of its own.
+          type: string
         unpriced:
           description: Unpriced is the model a prompt's run used that has no price, so its cost isn't known.
           type: string
@@ -2515,7 +2520,7 @@ components:
         title:
           description: |-
             Title names it: a node's kind ("Routine", "Sign-in"), a legend's
-            group ("Automation", "External"), an element's ("Sensor"), or a view of
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
             the graph.
           type: string
         wake:
@@ -2757,7 +2762,7 @@ components:
         title:
           description: |-
             Title names it: a node's kind ("Routine", "Sign-in"), a legend's
-            group ("Automation", "External"), an element's ("Sensor"), or a view of
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
             the graph.
           type: string
       required:
@@ -2801,7 +2806,7 @@ components:
         title:
           description: |-
             Title names it: a node's kind ("Routine", "Sign-in"), a legend's
-            group ("Automation", "External"), an element's ("Sensor"), or a view of
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
             the graph.
           type: string
       required:
@@ -2871,7 +2876,7 @@ components:
         title:
           description: |-
             Title names it: a node's kind ("Routine", "Sign-in"), a legend's
-            group ("Automation", "External"), an element's ("Sensor"), or a view of
+            group ("Automation", "Shared"), an element's ("Sensor"), or a view of
             the graph.
           type: string
         word:
@@ -3230,6 +3235,11 @@ components:
             Setup is true for a one-time step only I can take (trust it, sign in,
             allow a permission), which setup lists.
           type: boolean
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped what this one is
+            of, when that's why: it's told there, once for everything it stopped.
+          type: string
         stream:
           description: Stream is the stream it's about.
           type: string
@@ -3393,6 +3403,11 @@ components:
           type: string
         startedAt:
           format: date-time
+          type: string
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped the run (a
+            sign-in, the backend), when it wasn't one of its own.
           type: string
       required:
         - startedAt
@@ -3604,6 +3619,11 @@ components:
           type: string
         startedAt:
           format: date-time
+          type: string
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped the run (a
+            sign-in, the backend), when it wasn't one of its own.
           type: string
         toolCalls:
           type: integer
@@ -3971,6 +3991,11 @@ components:
             Setup is true for a one-time step only I can take (trust it, sign in,
             allow a permission), which setup lists.
           type: boolean
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped what this one is
+            of, when that's why: it's told there, once for everything it stopped.
+          type: string
         stream:
           description: Stream is the stream it's about.
           type: string

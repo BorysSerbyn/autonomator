@@ -39,8 +39,8 @@ func newAppsListCmd() *cobra.Command {
 		Short:       "List apps: whether each is running, and trust",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			all, err := a.ListExternalApps()
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			all, err := client.ListExternalApps()
 			if err != nil {
 				return err
 			}
@@ -74,8 +74,8 @@ func newAppsShowCmd() *cobra.Command {
 		Short:       "Show an app: its app.yaml, whether it's running, and trust",
 		Annotations: readOnly(),
 		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			f, err := a.AppView(args[0])
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			f, err := client.AppView(args[0])
 			if err != nil {
 				return err
 			}
@@ -107,12 +107,12 @@ func newAppsAddCmd(update bool) *cobra.Command {
 			" apps trust <app>`). Only you add an app, from a terminal.",
 		Example: "  " + product.Command + " apps add photos --from ./photos/app.yaml",
 		Args:    cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, args []string) error {
 			name := args[0]
 			if from == "" || from == "-" {
 				return errors.New("an app is added from its description file's path (--from <path>/" + apps.File + "), in a terminal")
 			}
-			d, err := a.Add(cmd.Context(), engine.Apps, name, from, update)
+			d, err := own.Add(cmd.Context(), engine.Apps, name, from, update)
 			if err != nil {
 				return err
 			}
@@ -122,7 +122,7 @@ func newAppsAddCmd(update bool) *cobra.Command {
 					name, d.Path, product.Command, name))
 			}
 			text := fmt.Sprintf("Updated the app %s (%s).", name, d.Path)
-			if v, err := a.AppView(name); err == nil {
+			if v, err := own.AppView(name); err == nil {
 				for _, p := range v.Problems {
 					text += " " + words.Capitalize(p.Text) + "."
 				}
@@ -140,8 +140,8 @@ func newAppsDeleteCmd() *cobra.Command {
 		Use:   "delete <app>",
 		Short: "Delete an app: its copy and trust",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			d, err := a.Delete(engine.Apps, args[0])
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			d, err := client.Delete(engine.Apps, args[0])
 			if err != nil {
 				return err
 			}
@@ -160,19 +160,19 @@ func newAppsTrustCmd() *cobra.Command {
 		Long: "Shows its running, start and stop scripts (their checksums) and what changed since you last " +
 			"trusted it, then asks. Another script or a changed app.yaml takes the trust away.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			name := args[0]
-			r, err := a.ReviewTrust(engine.Apps, name)
+			r, err := client.ReviewTrust(engine.Apps, name)
 			if err != nil {
 				return err
 			}
 			view := func() (any, error) {
-				v, err := a.AppView(name)
+				v, err := client.AppView(name)
 				return views.App(v), err
 			}
-			return trustFlow(cmd, a, engine.Apps, name, r, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
+			return trustFlow(cmd, client, engine.Apps, name, r, trusting{yes: yes, check: check, what: "'s scripts to run", view: view,
 				describe: func() error {
-					v, err := a.AppView(name)
+					v, err := client.AppView(name)
 					if err == nil && !wantsJSON(cmd) {
 						describeExternalApp(cmd, views.App(v))
 					}
@@ -183,7 +183,6 @@ func newAppsTrustCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")
 	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
-	cmd.Annotations = map[string]string{annReadOnlyWith: "check"}
 	jsonFlag(cmd.Flags(), views.AppView{})
 	return cmd
 }
@@ -195,8 +194,8 @@ func newAppsOpenCmd() *cobra.Command {
 		Long: "The daemon keeps the apps that " + edge.Nouns + " and streams that are on need open (apps.keep-open), and a " +
 			"run opens the apps it needs first; this opens one now. Its start script runs only once it's trusted.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			if err := a.OpenExternalApp(cmd.Context(), args[0]); err != nil {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			if err := client.OpenExternalApp(cmd.Context(), args[0]); err != nil {
 				return err
 			}
 			return emit(cmd, ExternalAppOpenOutput{App: args[0]}, args[0]+" is running.")

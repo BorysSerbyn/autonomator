@@ -252,8 +252,8 @@ func paramsAreOf(t templates.Template, n configurable, x Installation) bool {
 
 type templateUpdatesAsked struct{ All bool }
 
-func (a *App) TemplateUpdates(ctx context.Context, all bool) ([]TemplateUpdate, error) {
-	return requested[[]TemplateUpdate](ctx, a, &templateUpdatesAsked{all}, io.Discard)
+func (c *Client) TemplateUpdates(ctx context.Context, all bool) ([]TemplateUpdate, error) {
+	return requested[[]TemplateUpdate](ctx, c, &templateUpdatesAsked{all}, io.Discard)
 }
 
 func (q *templateUpdatesAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -334,8 +334,8 @@ func (a *App) blocked(name string, t templates.Template, rec installs.Record, ba
 
 type templatesSkipAct struct{ Names []string }
 
-func (a *App) SkipTemplateUpdates(names []string) error {
-	_, err := requested[any](context.Background(), a, &templatesSkipAct{names}, io.Discard)
+func (c *Client) SkipTemplateUpdates(names []string) error {
+	_, err := requested[any](context.Background(), c, &templatesSkipAct{names}, io.Discard)
 	return err
 }
 
@@ -375,8 +375,8 @@ func findShipped(list []templates.Template, id string) (templates.Template, erro
 
 type templatesOverrideAct struct{ Names []string }
 
-func (a *App) OverrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
-	return requested[[]Overridden](ctx, a, &templatesOverrideAct{names}, log)
+func (c *Client) OverrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
+	return requested[[]Overridden](ctx, c, &templatesOverrideAct{names}, log)
 }
 
 func (a *App) overrideFromTemplates(ctx context.Context, names []string, log io.Writer) ([]Overridden, error) {
@@ -466,7 +466,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 	defer func() { _ = os.RemoveAll(tmp) }()
 	desc, err := t.Stage(ctx, rec.Values, tmp, log)
 	if err == nil {
-		_, err = a.define(ctx, formStore(t), name, desc, "", true)
+		_, err = a.define(ctx, formStore(t), name, desc, true)
 	}
 	return err
 }

@@ -29,7 +29,7 @@ type landing struct {
 	field string
 }
 
-type ownChanges struct {
+type engineCode struct {
 	interim   []string
 	p         *ssa.Package
 	node      *types.Interface
@@ -38,26 +38,31 @@ type ownChanges struct {
 	summaries map[*ssa.Function][]landing
 	results   map[*ssa.Function]origins
 	tracing   map[ssa.Value]bool
+	functions []*ssa.Function
 }
 
-func ownChangeWrites(all []*packages.Package, engine *packages.Package, interim []string) (found []string) {
+func programOf(all []*packages.Package, engine *packages.Package, interim []string) *engineCode {
 	prog, pkgs := ssautil.Packages(all, 0)
 	prog.Build()
-	c := &ownChanges{interim: interim, node: nodeInterface(engine.Types), summaries: map[*ssa.Function][]landing{}, results: map[*ssa.Function]origins{}, tracing: map[ssa.Value]bool{}}
+	c := &engineCode{interim: interim, node: nodeInterface(engine.Types), summaries: map[*ssa.Function][]landing{}, results: map[*ssa.Function]origins{}, tracing: map[ssa.Value]bool{}}
 	for i, p := range all {
 		if p == engine {
 			c.p = pkgs[i]
 		}
 	}
 	c.held = heldByNodes(engine.Types, c.node)
-	functions := slices.SortedFunc(maps.Keys(ssautil.AllFunctions(prog)), func(a, b *ssa.Function) int { return int(a.Pos()) - int(b.Pos()) })
-	for _, f := range functions {
+	c.functions = slices.SortedFunc(maps.Keys(ssautil.AllFunctions(prog)), func(a, b *ssa.Function) int { return int(a.Pos()) - int(b.Pos()) })
+	for _, f := range c.functions {
 		if f.Signature.Recv() != nil && f.Synthetic == "" {
 			c.impls = append(c.impls, f)
 		}
 	}
-	for _, f := range functions {
-		if f.Pkg != c.p && (f.Origin() == nil || f.Origin().Pkg != c.p) || strings.HasSuffix(prog.Fset.Position(f.Pos()).Filename, "_test.go") {
+	return c
+}
+
+func (c *engineCode) writesBeyondItsThing() (found []string) {
+	for _, f := range c.functions {
+		if f.Pkg != c.p && (f.Origin() == nil || f.Origin().Pkg != c.p) || strings.HasSuffix(f.Prog.Fset.Position(f.Pos()).Filename, "_test.go") {
 			continue
 		}
 		for _, b := range f.Blocks {
@@ -67,7 +72,7 @@ func ownChangeWrites(all []*packages.Package, engine *packages.Package, interim 
 					continue
 				}
 				if namedOf(made.Type()) == ownChange {
-					found = append(found, c.beyondItsThing(prog.Fset, made)...)
+					found = append(found, c.beyondItsThing(f.Prog.Fset, made)...)
 				}
 			}
 		}
@@ -75,7 +80,7 @@ func ownChangeWrites(all []*packages.Package, engine *packages.Package, interim 
 	return found
 }
 
-func (c *ownChanges) beyondItsThing(fset *token.FileSet, made *ssa.ChangeType) []string {
+func (c *engineCode) beyondItsThing(fset *token.FileSet, made *ssa.ChangeType) []string {
 	change := functionOf(made.X)
 	if change == nil {
 		if _, isNil := made.X.(*ssa.Const); isNil {
@@ -118,7 +123,7 @@ func functionOf(v ssa.Value) *ssa.Function {
 	return nil
 }
 
-func (c *ownChanges) writes(f *ssa.Function) []landing {
+func (c *engineCode) writes(f *ssa.Function) []landing {
 	if done, ok := c.summaries[f]; ok {
 		return done
 	}
@@ -152,7 +157,7 @@ func writerName(f *ssa.Function) string {
 	return f.Name()
 }
 
-func (c *ownChanges) nested(made *ssa.MakeClosure) []landing {
+func (c *engineCode) nested(made *ssa.MakeClosure) []landing {
 	inner := made.Fn.(*ssa.Function)
 	var out []landing
 	for _, w := range c.writes(inner) {
@@ -168,7 +173,7 @@ func (c *ownChanges) nested(made *ssa.MakeClosure) []landing {
 	return out
 }
 
-func (c *ownChanges) landed(out []landing, target ssa.Value, at token.Pos) []landing {
+func (c *engineCode) landed(out []landing, target ssa.Value, at token.Pos) []landing {
 	field, held := c.fieldAt(target)
 	if !held || cellOf(target) != nil {
 		return out
@@ -179,7 +184,7 @@ func (c *ownChanges) landed(out []landing, target ssa.Value, at token.Pos) []lan
 	return out
 }
 
-func (c *ownChanges) fieldAt(v ssa.Value) (field string, held bool) {
+func (c *engineCode) fieldAt(v ssa.Value) (field string, held bool) {
 	for {
 		switch x := v.(type) {
 		case *ssa.FieldAddr:
@@ -210,7 +215,7 @@ func pointee(t types.Type) types.Type {
 	return t
 }
 
-func (c *ownChanges) called(call *ssa.CallCommon, at token.Pos) []landing {
+func (c *engineCode) called(call *ssa.CallCommon, at token.Pos) []landing {
 	if b, ok := call.Value.(*ssa.Builtin); ok {
 		if b.Name() == "delete" || b.Name() == "clear" || b.Name() == "copy" {
 			return c.landed(nil, call.Args[0], at)
@@ -256,7 +261,7 @@ func argsOf(call *ssa.CallCommon) []ssa.Value {
 	return call.Args
 }
 
-func (c *ownChanges) mapped(on origins, call *ssa.CallCommon) origins {
+func (c *engineCode) mapped(on origins, call *ssa.CallCommon) origins {
 	out, args := origins{}, argsOf(call)
 	for o := range on {
 		switch {
@@ -275,7 +280,7 @@ func (c *ownChanges) mapped(on origins, call *ssa.CallCommon) origins {
 	return out
 }
 
-func (c *ownChanges) callees(call *ssa.CallCommon) []*ssa.Function {
+func (c *engineCode) callees(call *ssa.CallCommon) []*ssa.Function {
 	if f := call.StaticCallee(); f != nil {
 		if len(f.Blocks) == 0 && f.Origin() != nil {
 			f = f.Origin()
@@ -298,7 +303,7 @@ func (c *ownChanges) callees(call *ssa.CallCommon) []*ssa.Function {
 	return out
 }
 
-func (c *ownChanges) from(v ssa.Value) origins {
+func (c *engineCode) from(v ssa.Value) origins {
 	out := origins{}
 	if v == nil || c.tracing[v] {
 		return out
@@ -380,7 +385,7 @@ func (c *ownChanges) from(v ssa.Value) origins {
 	return out
 }
 
-func (c *ownChanges) returned(call *ssa.CallCommon) origins {
+func (c *engineCode) returned(call *ssa.CallCommon) origins {
 	out := origins{}
 	fs := c.callees(call)
 	for _, f := range fs {
@@ -398,7 +403,7 @@ func (c *ownChanges) returned(call *ssa.CallCommon) origins {
 	return out
 }
 
-func (c *ownChanges) resultOf(f *ssa.Function) origins {
+func (c *engineCode) resultOf(f *ssa.Function) origins {
 	if done, ok := c.results[f]; ok {
 		return done
 	}
@@ -418,7 +423,7 @@ func (c *ownChanges) resultOf(f *ssa.Function) origins {
 	return out
 }
 
-func (c *ownChanges) anotherThing(t types.Type) bool {
+func (c *engineCode) anotherThing(t types.Type) bool {
 	if p, ok := types.Unalias(t).(*types.Pointer); ok {
 		if n, ok := types.Unalias(p.Elem()).(*types.Named); ok && n.Obj().Pkg() == c.p.Pkg && slices.Contains(machinery, n.Obj().Name()) {
 			return true

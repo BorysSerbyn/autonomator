@@ -36,12 +36,12 @@ func newAuthLoginCmd() *cobra.Command {
 			"(or read from stdin), or with --browser entered on a local page that stores them straight in the " +
 			"system's secret store (for frontends without a terminal).",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, args []string) error {
 			ui, err := newTerminalUI(newPrompt(cmd), browser, noBrowser)
 			if err != nil {
 				return err
 			}
-			signIns, err := a.SignIns()
+			signIns, err := own.SignIns()
 			if err != nil {
 				return err
 			}
@@ -116,14 +116,14 @@ func newAuthLogoutCmd() *cobra.Command {
 		Use:   "logout <server|api|claude-code|" + edge.Noun + "|stream>",
 		Short: "Forget a server's stored credentials",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(_ *cobra.Command, a *engine.App, args []string) error {
-			return logout(a, args[0])
+		RunE: withCommandsOwn(func(_ *cobra.Command, own *engine.CommandsOwn, args []string) error {
+			return logout(own, args[0])
 		}),
 	}
 }
 
-func logout(a *engine.App, name string) error {
-	signIns, err := a.SignIns()
+func logout(own *engine.CommandsOwn, name string) error {
+	signIns, err := own.SignIns()
 	if err != nil {
 		return err
 	}
@@ -139,8 +139,8 @@ func newAuthStatusCmd() *cobra.Command {
 		Use:         "status",
 		Annotations: readOnly(),
 		Short:       "Show which servers have credentials stored",
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			facts, err := a.SignInViews()
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			facts, err := client.SignInViews()
 			if err != nil {
 				return err
 			}

@@ -113,7 +113,7 @@ func notificationSources(a *App, _ secrets.Store) error {
 }
 
 func unmetByName(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.Unmet(), []string{"engine."}, func(v any) bool {
+	return editJSON(a.Layout.formerUnmet(), []string{"engine."}, func(v any) bool {
 		m, ok := v.(map[string]any)
 		changed := false
 		for _, list := range m {
@@ -174,6 +174,6 @@ func notificationTargets(a *App, _ secrets.Store) error {
 }
 
 func notificationFiles(a *App) []string {
-	paths, _ := filepath.Glob(a.Layout.RemoteNotifications("*"))
-	return append(paths, a.Layout.Notifications())
+	paths, _ := filepath.Glob(a.Layout.formerRemoteNotifications("*"))
+	return append(paths, a.Layout.formerNotifications())
 }

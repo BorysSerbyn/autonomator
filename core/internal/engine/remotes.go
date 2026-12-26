@@ -25,8 +25,6 @@ var RemoteTransport = func(r config.RemoteCore, readOnly bool) serve.Transport {
 
 const OtherAppsSetting = "remotes.other-apps"
 
-func (c configured) otherApps() bool { return c.Settings.Bool(OtherAppsSetting) }
-
 func otherApp(h serve.Hello) string {
 	if h.BundleID == product.BundleID() {
 		return ""
@@ -53,10 +51,10 @@ func (*followedAsked) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func (a *App) Followed() ([]Followed, error) { return answered[[]Followed](a, &followedAsked{}) }
+func (c *Client) Followed() ([]Followed, error) { return answered[[]Followed](c, &followedAsked{}) }
 
-func (a *App) FollowedOne(name string) Followed {
-	all, _ := a.Followed()
+func (c *Client) FollowedOne(name string) Followed {
+	all, _ := c.Followed()
 	for _, f := range all {
 		if f.Name == name {
 			return f
@@ -65,8 +63,8 @@ func (a *App) FollowedOne(name string) Followed {
 	return Followed{Remote: runstatus.Remote{Name: name, State: runstatus.RemoteUnknown}}
 }
 
-func (a *App) Remotes() ([]runstatus.Remote, error) {
-	followed, err := a.Followed()
+func (c *Client) Remotes() ([]runstatus.Remote, error) {
+	followed, err := c.Followed()
 	out := make([]runstatus.Remote, len(followed))
 	for i, f := range followed {
 		out[i] = f.Remote
@@ -74,54 +72,54 @@ func (a *App) Remotes() ([]runstatus.Remote, error) {
 	return out, err
 }
 
-func (a *App) RemoteCommand(name string) (string, error) {
-	c, err := a.configured()
+func (c *Client) RemoteCommand(name string) (string, error) {
+	cfg, err := c.configured()
 	if err != nil {
 		return "", err
 	}
-	r, err := c.remote(name)
+	r, err := cfg.remote(name)
 	return r.Command, err
 }
 
-func (a *App) OnRemote(ctx context.Context, name, command string, args map[string]any) (serve.Response, error) {
-	c, r, err := a.configuredRemote(name)
+func (c *Client) OnRemote(ctx context.Context, name, command string, args map[string]any) (serve.Response, error) {
+	cfg, r, err := c.configuredRemote(name)
 	if err != nil {
 		return serve.Response{}, err
 	}
-	res, err := remote.Once(ctx, RemoteTransport(r, false), c.otherApps(), command, args)
+	res, err := remote.Once(ctx, RemoteTransport(r, false), cfg.otherApps(), command, args)
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", name, err)
 	}
 	return res, nil
 }
 
-func (a *App) OnRemoteEach(ctx context.Context, name, command string, args []map[string]any) ([]serve.Response, error) {
-	c, r, err := a.configuredRemote(name)
+func (c *Client) OnRemoteEach(ctx context.Context, name, command string, args []map[string]any) ([]serve.Response, error) {
+	cfg, r, err := c.configuredRemote(name)
 	if err != nil {
 		return nil, err
 	}
-	res, err := remote.Each(ctx, RemoteTransport(r, false), c.otherApps(), command, args)
+	res, err := remote.Each(ctx, RemoteTransport(r, false), cfg.otherApps(), command, args)
 	if err != nil {
 		return res, fmt.Errorf("%s: %w", name, err)
 	}
 	return res, nil
 }
 
-func (a *App) configuredRemote(name string) (configured, config.RemoteCore, error) {
-	c, err := a.configured()
+func (c *Client) configuredRemote(name string) (configured, config.RemoteCore, error) {
+	cfg, err := c.configured()
 	if err != nil {
-		return c, config.RemoteCore{}, err
+		return cfg, config.RemoteCore{}, err
 	}
-	r, err := c.remote(name)
-	return c, r, err
+	r, err := cfg.remote(name)
+	return cfg, r, err
 }
 
-func (a *App) AddRemote(ctx context.Context, name, destination, command string, replace bool) (RemoteAdded, error) {
-	c, err := a.configured()
+func (c *Client) AddRemote(ctx context.Context, name, destination, command string, replace bool) (RemoteAdded, error) {
+	cfg, err := c.configured()
 	if err != nil {
 		return RemoteAdded{}, err
 	}
-	if _, ok := c.Remotes[name]; ok && !replace {
+	if _, ok := cfg.Remotes[name]; ok && !replace {
 		return RemoteAdded{}, fmt.Errorf("%s is already a remote: --replace replaces it, or remove it first", name)
 	}
 	if command == "" {
@@ -131,7 +129,7 @@ func (a *App) AddRemote(ctx context.Context, name, destination, command string, 
 	if err := config.ValidateRemote(name, r); err != nil {
 		return RemoteAdded{}, err
 	}
-	checked := c.checkRemote(ctx, name, r)
+	checked := cfg.checkRemote(ctx, name, r)
 	if checked.State != runstatus.RemoteConnected {
 		why := checked.Problem
 		if !strings.ContainsAny(command, `/\`) && checked.State == runstatus.RemoteUnreachable {
@@ -139,7 +137,7 @@ func (a *App) AddRemote(ctx context.Context, name, destination, command string, 
 		}
 		return RemoteAdded{}, fmt.Errorf("%s: %s", name, why)
 	}
-	if err := a.asks(&remoteSet{Name: name, Remote: r}); err != nil {
+	if err := c.asks(&remoteSet{Name: name, Remote: r}); err != nil {
 		return RemoteAdded{}, err
 	}
 	return RemoteAdded{Remote: checked.Remote, AuthorizedKeys: authorizedKeys(checked.executable, command)}, nil
@@ -152,7 +150,7 @@ func authorizedKeys(executable, command string) string {
 	return `restrict,command="` + strings.ReplaceAll(serve.ShellWord(executable)+" serve", `"`, `\"`) + `"`
 }
 
-func (a *App) RemoveRemote(name string) error { return a.asks(&remoteRemoved{Name: name}) }
+func (c *Client) RemoveRemote(name string) error { return c.asks(&remoteRemoved{Name: name}) }
 
 type remoteSet struct {
 	Name   string
@@ -182,25 +180,27 @@ type checkedRemote struct {
 	executable string
 }
 
-func (a *App) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
+func (c *Client) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
 	out := RemotesCheck{Remotes: []runstatus.Remote{}}
-	c, err := a.configured()
+	cfg, err := c.configured()
 	if err != nil {
 		return out, err
 	}
 	names := []string{name}
 	if name == "" {
-		names = slices.Sorted(maps.Keys(c.Remotes))
-	} else if _, err := c.remote(name); err != nil {
+		names = slices.Sorted(maps.Keys(cfg.Remotes))
+	} else if _, err := cfg.remote(name); err != nil {
 		return out, err
 	}
 	for _, n := range names {
-		out.Remotes = append(out.Remotes, c.checkRemote(ctx, n, *c.Remotes[n]).Remote)
+		out.Remotes = append(out.Remotes, cfg.checkRemote(ctx, n, *cfg.Remotes[n]).Remote)
 	}
 	return out, nil
 }
 
 const remoteStatusWait = 30 * time.Second
+
+func (c configured) otherApps() bool { return c.Settings.Bool(OtherAppsSetting) }
 
 func (c configured) checkRemote(ctx context.Context, name string, r config.RemoteCore) checkedRemote {
 	info := runstatus.Remote{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteConnected}
@@ -253,9 +253,9 @@ func (c *followedRead) apply(g *graph) (effect, error) {
 	return changed(n), nil
 }
 
-func (a *App) RemoteNames() ([]string, error) {
-	c, err := a.configured()
-	return slices.Sorted(maps.Keys(c.Remotes)), err
+func (c *Client) RemoteNames() ([]string, error) {
+	cfg, err := c.configured()
+	return slices.Sorted(maps.Keys(cfg.Remotes)), err
 }
 
 func (x *remoteSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {

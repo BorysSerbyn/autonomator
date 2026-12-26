@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"io"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -25,8 +26,8 @@ type (
 	reviewAct   struct{ Store, Name string }
 )
 
-func (a *App) ReviewTrust(s Store, name string) (*TrustReview, error) {
-	r, err := requested[TrustReview](context.Background(), a, &reviewAct{s.Name(), name}, io.Discard)
+func (c *Client) ReviewTrust(s Store, name string) (*TrustReview, error) {
+	r, err := requested[TrustReview](context.Background(), c, &reviewAct{s.Name(), name}, io.Discard)
 	return &r, err
 }
 
@@ -83,14 +84,14 @@ func (g *graph) review(s Store, name string) (any, error) {
 	return r, nil
 }
 
-func (a *App) ReviewView(name string, r *TrustReview) (HookFacts, error) {
-	v, err := a.HookView(name)
+func (c *Client) ReviewView(name string, r *TrustReview) (HookFacts, error) {
+	v, err := c.HookView(name)
 	v.Changes = r.Changes
 	return v, err
 }
 
-func (a *App) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (said.Text, error) {
-	if err := a.trustWith(r.Approvals); err != nil {
+func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (said.Text, error) {
+	if err := c.asks(&trusted{Approvals: r.Approvals, At: time.Now()}); err != nil {
 		return said.Text{}, err
 	}
 	var done []said.Text
@@ -101,12 +102,12 @@ func (a *App) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (sai
 		done = append(done, said.T("Trusted its "+also))
 	}
 	if resume {
-		if _, err := a.SetEnabled(s, name, true); err != nil {
+		if _, err := c.SetEnabled(s, name, true); err != nil {
 			return said.Text{}, err
 		}
 		done = append(done, r.TurnOn.Resumed)
 	}
-	after, err := answered[TrustReview](a, &reviewAsked{s.Name(), name})
+	after, err := answered[TrustReview](c, &reviewAsked{s.Name(), name})
 	if err != nil {
 		return said.Text{}, err
 	}

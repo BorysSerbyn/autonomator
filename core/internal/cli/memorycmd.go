@@ -39,8 +39,8 @@ func newMemoryListCmd() *cobra.Command {
 		Short:       "List memories (all, or one " + edge.Noun + "'s with --" + edge.ClockNoun + ")",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			all, err := a.ListMemories(hook)
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			all, err := client.ListMemories(hook)
 			if err != nil {
 				return err
 			}
@@ -71,8 +71,8 @@ func newMemoryAddCmd() *cobra.Command {
 		Short:   "Give an LLM " + edge.Noun + " something to remember",
 		Example: "  " + product.Command + " memory add \"The team's thread is in #eng-updates\" --" + edge.ClockNoun + " standup",
 		Args:    cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			m, err := a.AddMemory(hook, args[0])
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			m, err := client.AddMemory(hook, args[0])
 			if err != nil {
 				return err
 			}
@@ -89,8 +89,8 @@ func newMemoryRmCmd() *cobra.Command {
 		Use:   "rm <id>",
 		Short: "Forget a memory",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			m, err := a.RemoveMemory(args[0])
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			m, err := client.RemoveMemory(args[0])
 			if err != nil {
 				return err
 			}
@@ -105,8 +105,8 @@ func newMemoryEditCmd() *cobra.Command {
 		Use:   "edit <id> <text>",
 		Short: "Change a memory's text",
 		Args:  cobra.ExactArgs(2),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			m, err := a.EditMemory(args[0], args[1])
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			m, err := client.EditMemory(args[0], args[1])
 			if err != nil {
 				return err
 			}
@@ -126,8 +126,8 @@ func newMemoryCompactCmd() *cobra.Command {
 		Long: "Asks the model (llm.backend) to merge duplicates and drop memories later ones replaced, without " +
 			"adding anything, shows what would change, and asks before saving (--yes without a terminal).",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			out, err := a.CompactMemories(cmd.Context(), hook)
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			out, err := client.CompactMemories(cmd.Context(), hook)
 			if err != nil {
 				return err
 			}
@@ -148,7 +148,7 @@ func newMemoryCompactCmd() *cobra.Command {
 					return errors.New("not saved")
 				}
 			}
-			if err := a.SaveCompacted(hook, out.Before, out.After); err != nil {
+			if err := client.SaveCompacted(hook, out.Before, out.After); err != nil {
 				return err
 			}
 			out.Applied = true

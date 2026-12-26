@@ -18,7 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func addNotification(t *testing.T, a *engine.App, n notifications.Notification, at time.Time) string {
+func addNotification(t *testing.T, a *engine.CommandsOwn, n notifications.Notification, at time.Time) string {
 	t.Helper()
 	return enginetest.SaveNotification(t, a, n, at).ID
 }

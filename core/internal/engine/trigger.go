@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -109,27 +108,26 @@ func recall(a *App, d automations.Definition, g runstatus.Gap) (occurrence.Actua
 type streamOffer struct {
 	name   string
 	events streams.Events
+	known  bool
 }
 
 func (s *Stream) Offers() any {
 	if def := s.definition.Load(); def != nil {
-		return streamOffer{s.name, def.Events}
+		return streamOffer{s.name, def.Events, true}
 	}
-	return nil
+	return streamOffer{name: s.name}
 }
 
-func (n *automation) triggerProblems(d automations.Definition, offered []any) []problem.Problem {
+func triggerProblems(d automations.Definition, offered []any) []problem.Problem {
 	on := d.On
 	if on == nil || on.Type == "" {
 		return nil
 	}
-	declared, known := streams.Events(nil), false
-	if b, ok := builtIn(on.Stream); ok && !slices.ContainsFunc(n.edges(), func(e edge) bool { return e.to.Key() == streamKey+on.Stream }) {
-		declared, known = b.Events, true
-	}
+	b, known := builtIn(on.Stream)
+	declared := b.Events
 	for _, o := range offered {
 		if s, ok := o.(streamOffer); ok && s.name == on.Stream {
-			declared, known = s.events, true
+			declared, known = s.events, s.known
 		}
 	}
 	if !known || declared.Prints(on.Type) {

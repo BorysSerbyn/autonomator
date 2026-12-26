@@ -68,8 +68,8 @@ func (t TemplateFacts) Installable() bool { return t.RunsHere && t.SupportsBacke
 
 type templatesListed struct{ All bool }
 
-func (a *App) Templates(ctx context.Context, all bool) ([]TemplateFacts, error) {
-	return requested[[]TemplateFacts](ctx, a, &templatesListed{all}, io.Discard)
+func (c *Client) Templates(ctx context.Context, all bool) ([]TemplateFacts, error) {
+	return requested[[]TemplateFacts](ctx, c, &templatesListed{all}, io.Discard)
 }
 
 func (q *templatesListed) answer(_ context.Context, g *graph) (any, error) {
@@ -153,8 +153,8 @@ type TemplatePlan struct {
 
 type templatePlanned struct{ ID, As string }
 
-func (a *App) PlanTemplate(ctx context.Context, id, as string) (TemplatePlan, error) {
-	return requested[TemplatePlan](ctx, a, &templatePlanned{id, as}, io.Discard)
+func (c *Client) PlanTemplate(ctx context.Context, id, as string) (TemplatePlan, error) {
+	return requested[TemplatePlan](ctx, c, &templatePlanned{id, as}, io.Discard)
 }
 
 func (q *templatePlanned) answer(_ context.Context, g *graph) (any, error) {
@@ -250,8 +250,8 @@ type templateInstallAct struct {
 	Values map[string]string
 }
 
-func (a *App) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) ([]Added, string, error) {
-	done, err := requested[TemplateInstalled](ctx, a, &templateInstallAct{ID: plan.Template.ID, As: plan.Name, Values: values}, log)
+func (c *Client) InstallTemplate(ctx context.Context, plan TemplatePlan, values map[string]string, log io.Writer) ([]Added, string, error) {
+	done, err := requested[TemplateInstalled](ctx, c, &templateInstallAct{ID: plan.Template.ID, As: plan.Name, Values: values}, log)
 	var added []Added
 	for _, x := range done.Added {
 		x.Added.Text = x.Text
@@ -313,7 +313,7 @@ func (a *App) installTemplate(ctx context.Context, plan TemplatePlan, values map
 func (a *App) uninstall(added []Added) {
 	for _, x := range added {
 		if o := a.graph.installedOwner(x.Name); o != nil {
-			_, _ = a.Delete(o.installed().store, x.Name)
+			_, _ = a.deleteHere(context.Background(), deleteAct{Store: o.installed().store.Name(), Name: x.Name})
 		}
 	}
 }
@@ -358,7 +358,7 @@ func (a *App) installFolder(ctx context.Context, t templates.Template, name stri
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.define(ctx, formStore(t), name, desc, "", false); err != nil {
+	if _, err := a.define(ctx, formStore(t), name, desc, false); err != nil {
 		return nil, err
 	}
 	return a.find(formStore(t), name)

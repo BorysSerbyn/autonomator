@@ -19,30 +19,25 @@ func TestAnAutomationMissingFromOneLoadKeepsItsTrustAndRuns(t *testing.T) {
 	if err := os.Rename(x.Path(), aside); err != nil {
 		t.Fatal(err)
 	}
-	a.Reread()
 	told(t, a)
 	a.LoadInstallations()
-	if err := a.change(&clockTicked{At: time.Now()}); err != nil {
-		t.Fatal(err)
-	}
 	restarted(a)
 	if err := os.Rename(aside, x.Path()); err != nil {
 		t.Fatal(err)
 	}
-	a.Reread()
 	told(t, a)
 	a.LoadInstallations()
-	if why, err := a.Untrusted(x.Store(), x.Name()); !why.IsZero() || err != nil {
+	if why, err := asked(a).Untrusted(x.Store(), x.Name()); !why.IsZero() || err != nil {
 		t.Fatalf("its trust was lost: %v %v", why, err)
 	}
 	if run := lastRunOf(a, "standup"); run == nil || !run.StartedAt.Equal(at) {
 		t.Fatalf("its runs were lost: %+v", run)
 	}
-	if _, err := a.Delete(Hooks, "standup"); err != nil {
+	if _, err := asked(a).Delete(Hooks, "standup"); err != nil {
 		t.Fatal(err)
 	}
 	x = writeUntrusted(t, a, "standup", "autonomator.schedule: \"0 9 * * *\"\n")
-	if why, _ := a.Untrusted(x.Store(), x.Name()); why.IsZero() {
+	if why, _ := asked(a).Untrusted(x.Store(), x.Name()); why.IsZero() {
 		t.Fatal("a deleted automation's trust came back with one of its name")
 	}
 }
@@ -95,9 +90,7 @@ func TestAStateFileThatCantBeReadIsSetAsideNotWrittenOver(t *testing.T) {
 			writeFile(t, file, damaged)
 			restarted(a)
 			a.LoadInstallations()
-			if err := a.change(&clockTicked{At: time.Now()}); err != nil {
-				t.Fatal(err)
-			}
+			ticked(t, a, "standup", time.Now())
 			kept, _ := filepath.Glob(filepath.Join(a.Layout.Data(), "*.unreadable-*.json"))
 			if len(kept) != 1 || string(ok(os.ReadFile(kept[0]))(t)) != damaged {
 				t.Fatalf("the damaged file wasn't kept as it was: %v", kept)

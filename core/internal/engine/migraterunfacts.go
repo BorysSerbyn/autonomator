@@ -11,10 +11,10 @@ import (
 )
 
 func runFactsApart(a *App, _ secrets.Store) error {
-	if _, err := os.Stat(a.Layout.RunFacts()); err == nil {
+	if _, err := os.Stat(a.Layout.formerRunFacts()); err == nil {
 		return nil
 	}
-	raw, err := os.ReadFile(a.Layout.RunStatus())
+	raw, err := os.ReadFile(a.Layout.formerRunStatus())
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -46,7 +46,7 @@ func runFactsApart(a *App, _ secrets.Store) error {
 	if len(old.Remotes) > 0 {
 		facts["remotes"] = old.Remotes
 	}
-	return atomicfile.WriteJSON(a.Layout.RunFacts(), facts)
+	return atomicfile.WriteJSON(a.Layout.formerRunFacts(), facts)
 }
 
 func noRedFile(a *App, _ secrets.Store) error {

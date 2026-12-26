@@ -32,8 +32,8 @@ type pingKept struct {
 }
 
 func readPing(n *automation) changing[*automation] {
-	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[*automation], error) {
-		if !n.onPings() || n.pingID() != "" && !byHand(d) {
+	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[*automation], error) {
+		if !n.onPings() || n.pingID() != "" {
 			return nil, nil
 		}
 		var read pingKept
@@ -47,6 +47,21 @@ func readPing(n *automation) changing[*automation] {
 		}
 		return func(n *automation) (bool, error) { return holds(&n.ping, read), nil }, nil
 	}
+}
+
+func readNewPing(n *automation) changing[*automation] {
+	return func(ctx context.Context, a *App, d dispatch.Due) (ownChange[*automation], error) {
+		if !n.awaitsPing() {
+			return nil, nil
+		}
+		d.Again(pingReadAgain)
+		return readPing(n)(ctx, a, d)
+	}
+}
+
+func (n *automation) awaitsPing() bool {
+	kept := n.ping.Load()
+	return n.onPings() && (kept == nil || kept.id == "" && kept.unkept == nil)
 }
 
 func (n *automation) onPings() bool {
@@ -70,14 +85,22 @@ func (*pingAddresses) Name() string                { return "ping addresses" }
 func (n *pingAddresses) Key() string               { return n.Name() }
 func (*pingAddresses) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
-const pingIDRetry = 5 * time.Minute
+const (
+	pingReadAgain = 2 * time.Second
+	pingIDRetry   = 5 * time.Minute
+)
 
 func makePing(n *automation) func(a *App) task {
 	return func(a *App) task {
-		if kept := n.ping.Load(); !n.onPings() || kept == nil || kept.id != "" || kept.unkept != nil {
+		if n.ping.Load() == nil || !n.awaitsPing() {
 			return task{}
 		}
-		return task{do: func(context.Context) error { return a.Plugins.Secrets.Set(pingKey(n.name), pings.NewID()) }}
+		return task{do: func(context.Context) error {
+			if _, stored, err := secrets.Lookup(a.Plugins.Secrets, pingKey(n.name)); stored || err != nil {
+				return err
+			}
+			return a.Plugins.Secrets.Set(pingKey(n.name), pings.NewID())
+		}}
 	}
 }
 

@@ -100,7 +100,7 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	}
 }
 
-func follow(t *testing.T, here *engine.App, f *notifications.File) {
+func follow(t *testing.T, here *engine.CommandsOwn, f *notifications.File) {
 	t.Helper()
 	enginetest.Follow(t, here.Layout.Config(), engine.Followed{Remote: runstatus.Remote{Name: "homelab", State: runstatus.RemoteConnected}}, f.Notifications...)
 }

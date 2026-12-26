@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -21,7 +21,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-const HeartbeatTTL = 2 * clock.TickInterval
+const HeartbeatTTL = 2 * occurrence.TickEvery
 
 func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	defer keepShipped()()
@@ -49,7 +49,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		return nil
 	}
 	live := a.loadSaved()
-	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
+	d := &daemon{live: live, judging: newJudging(live, asked.ready), outdated: make(chan error, 1)}
 	live.gathering.Store(true)
 	live.judged = d.judging
 	server := newMCPServer(ctx, serve)
@@ -59,20 +59,20 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		logf("loading what's installed: %v", err)
 	}
 	d.pl = newPipeline(ctx, a)
+	d.pl.ticked = d.ticked
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
-			if err := d.judging.judge(); err != nil {
+			if err := d.shown(ctx); err != nil {
 				logf("run status: %v", err)
 			}
-			d.pl.wake.poke()
 		}
 		return d.pl.heardChanges(ctx, changed)
-	}, d.act, d.pl.runAndWait)
+	}, d.pl.runAndWait)
 	if err := d.pl.runNowAndWait(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
 	a.recordInterrupted()
-	d.readLocally(ctx, live.loginShell().reader, live.permissionSystem().checker)
+	d.readLocally(ctx, live.loginShell().checker, live.permissionSystem().checker)
 	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
@@ -83,28 +83,21 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	heartbeat := time.NewTicker(clock.TickInterval)
-	defer heartbeat.Stop()
-	var planned *pass
-	beat := true
-	for {
-		if err := a.Layout.migratedByNewer(); err != nil {
-			logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
-			shutdown(d.pl)
-			return err
-		}
-		planned = d.tick(ctx, planned, beat)
-		beat = false
-		asked.started()
-		select {
-		case <-ctx.Done():
-			shutdown(d.pl)
-			live.savedAtStop()
-			return nil
-		case <-heartbeat.C:
-			beat = true
-		case <-d.pl.wake.c:
-		}
+	d.begun.Store(true)
+	d.sync(ctx)
+	if err := d.judging.ticked(time.Now()); err != nil {
+		logf("run status: %v", err)
+	}
+	asked.started()
+	select {
+	case <-ctx.Done():
+		shutdown(d.pl)
+		live.savedAtStop()
+		return nil
+	case err := <-d.outdated:
+		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
+		shutdown(d.pl)
+		return err
 	}
 }
 
@@ -125,10 +118,12 @@ func (a *App) holding(g *graph, parts func(g *graph) []statustree.Node) *graph {
 }
 
 type daemon struct {
-	live    *graph
-	judging *judging
-	pl      *pipeline
-	refused error
+	live     *graph
+	judging  *judging
+	pl       *pipeline
+	begun    atomic.Bool
+	outdated chan error
+	refused  error
 }
 
 func refusing(a *App, why error, ready <-chan struct{}) *daemon {
@@ -138,24 +133,47 @@ func refusing(a *App, why error, ready <-chan struct{}) *daemon {
 }
 
 func (d *daemon) keepRefusing(ctx context.Context) {
-	for {
-		if err := d.judging.ticked(time.Now()); err != nil {
+	_ = sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+		if err := d.judging.ticked(at); err != nil {
 			logf("run status: %v", err)
 		}
-		if !sysenv.Wait(ctx, clock.TickInterval) {
-			return
-		}
-	}
+		return nil
+	})
 }
 
-func (d *daemon) changed(ctx context.Context) error {
-	d.readLocally(ctx)
-	d.pl.wake.poke()
+func (d *daemon) shown(ctx context.Context) error {
+	defer d.sync(ctx)
 	return d.judging.judge()
 }
 
+func (d *daemon) sync(ctx context.Context) {
+	if d.begun.Load() && d.current() {
+		d.pl.sync(ctx)
+	}
+}
+
+func (d *daemon) ticked(at time.Time) {
+	if !d.current() {
+		return
+	}
+	if err := d.judging.ticked(at); err != nil {
+		logf("run status: %v", err)
+	}
+}
+
+func (d *daemon) current() bool {
+	err := d.live.app.Layout.migratedByNewer()
+	if err != nil {
+		select {
+		case d.outdated <- err:
+		default:
+		}
+	}
+	return err == nil
+}
+
 func (d *daemon) readNow(ctx context.Context) error {
-	defer d.pl.wake.poke()
+	defer d.sync(ctx)
 	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
 }
 
@@ -172,11 +190,15 @@ func (d *daemon) readEverything(ctx context.Context) {
 }
 
 func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
-	hooks := append([]*Hook{d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().reader}, also...)
-	for _, s := range all[*SignIn](d.live) {
-		hooks = append(hooks, s.checker)
+	for _, n := range all[*automation](d.live) {
+		if n.hasAFolder() {
+			also = append(also, n.checker)
+		}
 	}
-	_ = d.pl.runNowAndWait(ctx, hooks...)
+	for _, s := range all[*SignIn](d.live) {
+		also = append(also, s.checker)
+	}
+	_ = d.live.run(ctx, append(also, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)...)
 	_ = d.live.takeAll(ctx)
 }
 
@@ -215,21 +237,6 @@ func (a *App) recordInterrupted() {
 	}
 }
 
-func (d *daemon) tick(ctx context.Context, p *pass, beat bool) *pass {
-	if p == nil || !beat {
-		p = d.live.plan(time.Now())
-		d.pl.sync(ctx, p.app, p)
-	}
-	p.app, p.now = d.live.app, time.Now()
-	d.pl.tick(ctx, p)
-	if beat {
-		if err := d.judging.ticked(p.now); err != nil {
-			logf("run status: %v", err)
-		}
-	}
-	return p
-}
-
 func shutdown(pl *pipeline) {
 	done := make(chan struct{})
 	go func() { pl.stop(); close(done) }()
@@ -242,38 +249,12 @@ func shutdown(pl *pipeline) {
 	logf("daemon stopped")
 }
 
-type pass struct {
-	app       *App
-	given     map[string]bool
-	clocked   []clock.Hook
-	listening map[string][]*automation
-	now       time.Time
-}
-
-func (g *graph) plan(now time.Time) *pass {
-	p := &pass{app: g.app, given: map[string]bool{}, listening: map[string][]*automation{}, now: now}
+func (g *graph) streamsHeard() map[string]bool {
+	heard := map[string]bool{}
 	for _, rd := range g.assessed() {
-		p.add(rd)
-	}
-	return p
-}
-
-func (p *pass) add(rd readiness) {
-	on, ok := rd.given()
-	h := rd.node.hook
-	if !ok {
-		if !rd.node.gone() && !rd.broken() && rd.stalled() {
-			p.clocked = append(p.clocked, clock.Hook{Name: h.Name, Trigger: rd.Config.Trigger, On: true, Blocked: true})
-		}
-		return
-	}
-	p.given[h.Name] = true
-	c := clock.Hook{Name: h.Name, Trigger: rd.Config.Trigger, On: on, Keep: rd.Config.gapWindow(), Parallel: !rd.Config.Queued}
-	if t := h.Trigger(); t.Stream != "" && t.Stream != theClock {
-		c.Hears = t.Stream
-		if rd.listens() {
-			p.listening[t.Stream] = append(p.listening[t.Stream], rd.node)
+		if t := rd.node.hook.Trigger(); t.Stream != "" && t.Stream != theClock && rd.standing() == occurrence.Ready {
+			heard[t.Stream] = true
 		}
 	}
-	p.clocked = append(p.clocked, c)
+	return heard
 }

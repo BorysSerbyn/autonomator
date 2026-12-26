@@ -51,18 +51,12 @@ func (*notifyTool) needs() Dependencies { return permissionsNeeded([]string{noti
 
 func (n *notifyTool) Implies() []statustree.Node { return n.needs().nodes() }
 
-func (n *notifyTool) edges() []edge {
-	if n.g == nil {
-		return nil
-	}
-	return n.g.lookup(n.needs())
-}
+func (n *notifyTool) edges() []edge { return n.g.lookup(n.needs()) }
 
-func (n *notifyTool) notices() *archive.Archive[reporters.Notice] {
-	if sent := n.sent.Load(); sent != nil {
-		return sent
-	}
-	return archive.InMemory(sentKept)
+func (n *notifyTool) notices() *archive.Archive[reporters.Notice] { return n.sent.Load() }
+
+func (n *notifyTool) told() reporters.Memory {
+	return reporters.Memory{Notices: n.notices().Kept(), Since: time.Now().Add(-sentKept.Within)}
 }
 
 func (n *notifyTool) toldRed() []string {
@@ -152,14 +146,14 @@ func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
 	return g.standing(announced(sent.Kept())), nil
 }
 
-func (a *App) notesOf(remote string, all bool) (*notifications.File, error) {
-	return answered[*notifications.File](a, &notesAsked{Remote: remote, All: all})
+func (c *Client) notesOf(remote string, all bool) (*notifications.File, error) {
+	return answered[*notifications.File](c, &notesAsked{Remote: remote, All: all})
 }
 
-func (a *App) Notifications() (*notifications.File, error) { return a.notesOf("", false) }
+func (c *Client) Notifications() (*notifications.File, error) { return c.notesOf("", false) }
 
-func (a *App) notification(id string) (notifications.Standing, error) {
-	f, err := answered[*notifications.File](a, &notesAsked{ID: id})
+func (c *Client) notification(id string) (notifications.Standing, error) {
+	f, err := answered[*notifications.File](c, &notesAsked{ID: id})
 	if err != nil {
 		return notifications.Standing{}, err
 	}
