@@ -68,7 +68,7 @@ Another app is a repository of its own that requires the core at a version and g
 # What it is
 
 ## Decision: a blank canvas
-The app ships with no routines, templates or integrations, and the engine knows no service. An integration is an MCP server I add, written in any language: a plugin is a section of the config file, and none is defined in code. The one tool the app gives a prompt itself is `notify_me`, which is a part of the app and not a plugin.
+The app ships with no routines, templates or integrations, and the engine knows no service. An integration is an MCP server I add, written in any language: a plugin is a folder I add, and none is defined in code. The one tool the app gives a prompt itself is `notify_me`, which is a part of the app and not a plugin.
 
 ### Rejected
 - **Presets for particular services**: upkeep for services I may not use
@@ -76,11 +76,12 @@ The app ships with no routines, templates or integrations, and the engine knows 
 - **A plugin protocol of my own**: heavier than MCP, and its plugins would work nowhere else
 
 ## Decision: what I write is a file
-A prompt is one Dotprompt file; a program, a stream or an app is a folder with a description file. The folder is the list. I can edit, compare and share them, and a routine changes without an app update. A routine has one schedule, in its file: the same work on two schedules is two routines, each with its own health and history.
+A prompt is one Dotprompt file; a program, a stream, an app or a plugin is a folder with a description file; a remote is one file, since it has nothing else to hold. The folder is the list, so the config file holds only the app's settings, and a mistake in one file is that thing's alone. I can edit, compare and share them, and a routine changes without an app update. A routine has one schedule, in its file: the same work on two schedules is two routines, each with its own health and history.
 
 ### Rejected
 - **Routines in Go code**: every change would be a release
 - **A manifest listing them**: a second file to keep in step
+- **Plugins and remotes as sections of the config file**: a mistake in one entry left the app with none of them, and a folder put in `plugins/` did nothing
 
 ## Decision: an automation is a trigger and an action
 The trigger is a stream and an event; the action is a prompt or a program, neither the default. A routine is an automation on the clock, which is a stream like any other, and a hook is one on any other stream's events. So there's one kind of thing, and "routine" and "hook" are only words for people.
@@ -121,7 +122,7 @@ What a routine writes is left to the model. A mistake that keeps coming back is 
 - **Routines writing their own memories**: rules would pile up that I never chose
 
 ## Decision: trust is the gate
-Claude may add an automation as I may, because nothing runs for real until I've reviewed what it can reach. One yes covers a thing and all it depends on, so what I turned on can run. A program runs from the app's own copy, held to its checksum, so rebuilding or swapping mine changes nothing until I say so.
+Claude may add an automation as I may, because nothing runs for real until I've reviewed what it can reach. One yes covers a thing and all it depends on, so what I turned on can run. A program runs from the app's own copy, held to its checksum, so rebuilding or swapping mine changes nothing until I say so. A plugin is trusted too, since a local one's command runs here: adding one by command trusts it, as adding it already runs it, and a folder put there by hand waits for my yes. A remote needs none: what it names runs on the other machine, over my own SSH setup.
 
 ### Rejected
 - **Trusting what ran before trust existed**: it may be something I never reviewed
@@ -165,7 +166,7 @@ Everything the app knows of is a node: each automation, stream, plugin, sign-in,
 
 A dependency is the thing itself: a stream's permission is the permission's node. What runs code says what it needs, and a prompt needs what its plugins need, so a missing permission shows before the first run.
 
-Only the app decides what exists; everything else reports what it holds. Each thing says what should exist because of it: the data folder the things my files name, the config file its plugins and remotes, any thing what it needs, and itself while it still holds something of its own. The app starts from its fixed parts, asks each thing in turn, and makes and drops nodes to match. What should exist is worked out each time and never stored: the app keeps only what each thing last answered, to notice a new answer and to log what it changed. It knows no source by name, so a new way for things to arrive is one more thing that answers. Existing isn't being relied on: what's below a thing is still only what it needs.
+Only the app decides what exists; everything else reports what it holds. Each thing says what should exist because of it: the data folder the things my files name, any thing what it needs, and itself while it still holds something of its own. The app starts from its fixed parts, asks each thing in turn, and makes and drops nodes to match. What should exist is worked out each time and never stored: the app keeps only what each thing last answered, to notice a new answer and to log what it changed. It knows no source by name, so a new way for things to arrive is one more thing that answers. Existing isn't being relied on: what's below a thing is still only what it needs.
 
 ### Rejected
 - **A status tree beside a dependency graph**: two structures with the same edges, one step from drifting apart
@@ -187,7 +188,7 @@ A **node** is a thing in the graph, something that can break. A **hook**, inside
 **State** is how things are now, and each sort has one home, so nothing is told twice and nothing in memory grows without a bound. What's bounded has its source of truth in memory; what grows without a bound has it in storage:
 - **A fact** (trust, a pause, a sign-in that works) is bounded, so it's in memory, on the node it describes; the copy on disk is only for a restart, and holds only what a start couldn't rebuild from a log or learn again by itself
 - **A log** (runs, gaps, notifications, what a stream gave) grows with every event, so it's on disk and the disk is the truth: what the log can answer is asked of the log, and only what's asked for is read
-- **A file** is what I wrote, so it stays as I wrote it: its thing takes it in and puts what it says on its own node, whole, and nothing else reads it. The data folder only passes on which files are there and when each last changed
+- **A file** is what I wrote, so it stays as I wrote it: its thing takes it in and puts what it says on its own node, whole, and nothing else reads it. The data folder only passes on which files are there and when each last changed; which files a thing is made of is its kind's to say, and a plugin's are its `plugin.yaml` and the code that names
 
 ### Rejected
 - **Everything in memory**: what I wanted first; a log grows forever

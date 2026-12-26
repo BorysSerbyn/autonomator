@@ -56,9 +56,10 @@ Each left out keeps the default.
 - **Pausing one** stops it, and it and the hooks on it are red until it's resumed. Its last error stays until it prints an event or I dismiss it
 
 ## Trust
-- **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, and its folder; a program or a stream with its exact files, checked each time it starts; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
+- **Nothing runs for real that I haven't trusted**: a prompt with its servers, its tools, the built-in ones included, and its folder; a program or a stream with its exact files, checked each time it starts; a plugin with its file and the code that names; a hook with what it acts on too. A change to any of these takes the trust away until I review it again. A change to a prompt's words, schedule, model or other settings doesn't
 - **Dry runs**: a prompt's needs no trust; a program's does, since it runs the program
-- **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams and apps it depends on, each shown with what it runs. It warns when a hook that can write acts on outside data
+- **One review, one yes**: it says what the thing can do, with its write tools apart from its read tools, and covers the streams and apps it depends on, and its plugins not yet trusted, each shown with what it runs. It warns when a hook that can write acts on outside data
+- **A plugin I add by command is trusted as it's added**, since adding it runs it. One I put there by hand waits for my yes, and until then nothing of it runs, its check included. A change to a plugin takes the trust from its accounts too
 - **Permissions are shown in the review but aren't part of trust**: the OS grants those
 
 ## Templates
@@ -69,6 +70,7 @@ Each left out keeps the default.
 
 ## Plugins
 - **A plugin is an MCP server I add**: remote, a local command, or a folder of mine. It's tried first, and nothing is added if it doesn't work. Removing it forgets its credentials
+- **Each is a folder of its own**: one I put there is picked up, an edit is taken in, and one I take out is removed. A mistake in one is that plugin's alone
 - **Accounts**: a second account of a plugin has its own name and credentials
 - **Sign-ins** are done once and refreshed unattended. One that can't be refreshed, or that the server turns down, shows as signed out, names its server, and is fixed from the CLI or the UI
 
@@ -125,6 +127,7 @@ Each left out keeps the default.
 
 ## Remotes
 - **Adding one**: a name and an SSH destination, as my own `ssh` takes it. It's checked before it's saved: reachable, the same app (or, unless I turn that off, another app on the same engine), and a compatible version. A host key SSH doesn't know, or that changed, is never accepted for me
+- **Each is a file of its own**: one I put there is followed, with no review, since what it names runs on the other machine. A new address reconnects it, and one I take out is removed. A mistake in one is that remote's alone, and I'm told
 - **Any macOS or Linux core can be one**, desktop or server. A Windows core can't, though a Windows desktop can add them. A core never shows its own remotes' things
 - **Shown with mine**: its automations and streams are in the same pages, in a section under its name, and in the menu and the status, named `<remote>:<name>`. While it can't be reached, they show as last seen
 - **From here I can** see its automations and their runs, run, dry-run, stop, pause, resume and fire them, catch up, backfill and dismiss their gaps, export their logs, and acknowledge its notifications. The remote does each one, and a run goes on if my connection drops
