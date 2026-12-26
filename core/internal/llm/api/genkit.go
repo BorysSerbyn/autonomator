@@ -300,7 +300,7 @@ type able struct {
 func (b *backend) Able() llm.Able {
 	g, p, _ := b.server()
 	if p != nil {
-		return llm.AbleToRunAll{}
+		return llm.NotKnown{}
 	}
 	return able{url: g.URL, model: g.Model}
 }
