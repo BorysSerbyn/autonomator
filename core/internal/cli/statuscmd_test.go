@@ -156,7 +156,7 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 	if _, drawn := loops["stream:cal"]; drawn {
 		t.Error("what I installed is drawn before it's asked for")
 	}
-	for from, want := range map[string][]string{"permissions": {"core", "permission:notifications"}, "today": {"backend", "data folder", "ping addresses", "tool:notify_me"}, "core": {"data folder", "tool:notify_me"}} {
+	for from, want := range map[string][]string{"permissions": {"core", "permission:notifications"}, "the hour": {"backend", "data folder", "ping addresses", "tool:notify_me"}, "core": {"data folder", "tool:notify_me"}} {
 		var to []string
 		for _, line := range loops[from].Lines {
 			if line.To != "" {

@@ -35,26 +35,26 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-type today struct {
+type theHour struct {
 	leafOfTheApp
 	tending
-	date atomic.Pointer[string]
+	is atomic.Pointer[string]
 }
 
-func (*today) Name() string                { return "today" }
-func (n *today) Key() string               { return n.Name() }
-func (*today) Verdict() statustree.Verdict { return statustree.JudgesNothing }
+func (*theHour) Name() string                { return "the hour" }
+func (n *theHour) Key() string               { return n.Name() }
+func (*theHour) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
-func (n *today) joined(g *graph) {
+func (n *theHour) joined(g *graph) {
 	n.tending.joined(g)
-	n.date.Store(new(dateNow()))
+	n.is.Store(new(hourNow()))
 }
 
-func dateNow() string { return time.Now().Format(time.DateOnly) }
+func hourNow() string { return time.Now().UTC().Format("2006-01-02T15") }
 
-func readDate(context.Context, *App, dispatch.Due) (ownChange[*today], error) {
-	date := dateNow()
-	return func(n *today) (bool, error) { return holds(&n.date, date), nil }, nil
+func readHour(context.Context, *App, dispatch.Due) (ownChange[*theHour], error) {
+	hour := hourNow()
+	return func(n *theHour) (bool, error) { return holds(&n.is, hour), nil }, nil
 }
 
-func aNewDay() fromState { return changeTo(&today{}) }
+func aNewHour() fromState { return changeTo(&theHour{}) }

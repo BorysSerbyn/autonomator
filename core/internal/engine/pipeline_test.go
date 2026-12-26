@@ -262,6 +262,7 @@ type fakeModel struct {
 	mu            sync.Mutex
 	jobs          []llm.Job
 	wrong         string
+	calls         string
 }
 
 func (*fakeModel) Name() string { return "fake" }
@@ -279,6 +280,11 @@ func (f *fakeModel) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		case <-f.gate:
 		case <-ctx.Done():
 			return nil, ctx.Err()
+		}
+	}
+	for _, tool := range j.Tools {
+		if f.calls != "" && strings.HasSuffix(tool.Name, f.calls) {
+			_, _ = tool.Call(ctx, nil)
 		}
 	}
 	for _, tool := range j.Tools {

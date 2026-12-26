@@ -22,7 +22,7 @@ func (g *graph) stream(of thing, name string, from source) {
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
 	of.tendedBy().streams = append(of.tendedBy().streams, s)
 	if logs {
-		g.controller(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }), aNewDay())
+		g.controller(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }), aNewHour())
 	}
 }
 

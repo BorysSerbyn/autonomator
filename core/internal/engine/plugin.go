@@ -169,11 +169,11 @@ func (p *Plugin) signedIn() bool {
 }
 
 func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string) {
-	p := g.pluginNamed(plugin)
-	if p == nil || !p.present() {
+	p, s := g.pluginNamed(plugin), g.signIn(plugin)
+	if p == nil || !p.present() || s == nil {
 		return ""
 	}
-	_ = g.run(ctx, p.checker)
+	_ = g.run(ctx, s.checker)
 	if stops, _ := whatStops(needsOf([]edge{{to: p}})); stops != nil {
 		return stops.Key()
 	}
