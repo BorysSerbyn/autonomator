@@ -1,9 +1,15 @@
 #!/bin/sh
-event=$(cat)
-case "$event" in
-*'"type":"up"'*) echo "Every endpoint is back up" >"$PA_RESULT" ;;
-*'"type":"down"'*)
-  down=$(printf '%s\n' "$event" | sed 's/.*"down":\["\(.*\)"\].*/\1/; s/","/, /g; s/\\u0026/\&/g; s/\\\(["\\]\)/\1/g')
-  printf 'Down: %s\n' "$down" >"$PA_RESULT" && exit 1 ;;
-*) echo "An event it doesn't know" >"$PA_RESULT" && exit 1 ;;
-esac
+answers() {
+  status=$(curl -q -fsSg -m 5 --retry 2 --retry-delay 10 --retry-max-time 30 --retry-connrefused -o /dev/null -w '%{http_code}' --url "$1")
+  case "$status" in 2??) ;; *) return 1 ;; esac
+}
+if [ $# -eq 0 ]; then
+  echo "It has no endpoints to ask: put them in its args" >"$PA_RESULT"
+  exit 1
+fi
+down=$(for url; do answers "$url" || echo "$url" & done; wait)
+if [ -n "$down" ]; then
+  echo "Down: $(echo "$down" | paste -sd ' ' -)" >"$PA_RESULT"
+  exit 1
+fi
+echo "Every endpoint answers" >"$PA_RESULT"
