@@ -145,7 +145,7 @@ func (p Plugin) changes(was part) []string {
 	}
 	out = append(out, secretChanges(p.Secrets, old.Secrets)...)
 	if len(out) == 0 && p.ItsPlugin != old.ItsPlugin {
-		out = append(out, "the plugin it's an account of changed")
+		out = append(out, "is an account of a plugin that changed")
 	}
 	if len(out) == 0 && p.Description != old.Description {
 		out = append(out, describedAnew)

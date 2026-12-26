@@ -12,9 +12,9 @@ import (
 
 func TestThePluginsOfTheConfigFileBecomeFolders(t *testing.T) {
 	a := testApp(t)
-	for name, source := range map[string]string{"cal": "command: /bin/true\n", "chat": chatServer, "chat-work": "accountOf: chat\n"} {
-		addPlugin(t, a, name, source)
-	}
+	addPlugin(t, a, "cal", "command: /bin/true\n")
+	addPlugin(t, a, "chat", chatServer)
+	addPlugin(t, a, "chat-work", "accountOf: chat\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal, chat-work, My_Server]\n")
 	a.graph.savedAtStop()
 	dir := a.Layout.Plugins()

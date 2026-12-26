@@ -79,7 +79,7 @@ func TestAnAccountSaysSoOnceItsPluginRunsSomethingElse(t *testing.T) {
 	}
 	says("")
 	writeFile(t, Plugins.file(a.Layout, "chat"), strings.Replace(chatServer, "chat.example", "other.example", 1))
-	says("chat-work isn't trusted (changed since you trusted it (the plugin it's an account of changed))")
+	says("chat-work isn't trusted (changed since you trusted it (is an account of a plugin that changed))")
 	writeFile(t, Plugins.file(a.Layout, "chat"), chatServer)
 	says("")
 	if err := os.RemoveAll(filepath.Dir(Plugins.file(a.Layout, "chat"))); err != nil {

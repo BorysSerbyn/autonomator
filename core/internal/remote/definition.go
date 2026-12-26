@@ -29,6 +29,11 @@ type Address struct {
 	Command     string `yaml:"command"`
 }
 
+type fileKeys struct {
+	installation.Keys `yaml:",inline"`
+	Address           `yaml:",inline"`
+}
+
 const ext = ".yaml"
 
 func Dir(dataDir string) string { return filepath.Join(dataDir, "remotes") }
@@ -57,10 +62,7 @@ func ReadIn(dir, name string) (Definition, error) {
 }
 
 func Parse(name, path, source string) (Definition, error) {
-	var f struct {
-		installation.Keys `yaml:",inline"`
-		Address           `yaml:",inline"`
-	}
+	var f fileKeys
 	file, err := installation.Describe("a remote", name, path, source, &f, &f.Keys)
 	if err != nil {
 		return Definition{}, err
