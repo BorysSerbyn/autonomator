@@ -76,7 +76,7 @@ A hook can listen to `pings`, another stream built into the app (`on: {stream: p
 
 A dead man's switch is the two together, red when a job's ping doesn't come: the repository's `examples/dead-man-switch` is a program hook on `pings` expecting a ping each night, exiting 0 on `ping` and 1 on `failed` or `missed`. Copy it for each job, set its `expect` to the job's schedule, add it, and give the job its URL: its turning red, and well again, are the app's notifications.
 
-A health check asks instead of waiting to be told: the repository's `examples/health-check` is a poll stream that requests each endpoint in its `args` every minute, and a program hook on it, red when an endpoint fails two polls in a row and green once all of them answer. Copy the folder, set the URLs in its `stream.yaml`, and add both: `%{command} streams add endpoints --from health-check/stream.yaml`, `%{command} automations create health-check --from health-check/automation.yaml`. Use it for a service that should always be up, and the dead man's switch for a job that should have run. It runs on the machine it checks from, so it can't report that machine, or the daemon, being down.
+Use it for a job that should have run. Whether a service is up is a routine's to ask, not a hook's: `%{command} guide programs`, A health check.
 
 ## Hooks
 A hook's file is a routine's (`%{command} guide automations`, `%{command} guide programs`) with `on` (`autonomator.on` in a prompt) instead of `schedule`, and optionally `expect`: a program hook's is `automation.yaml` too; an LLM hook has no `autonomator.parameters`, and may batch (`autonomator.batch: true`). Its settings (`automations.<name>.<key>`, set in the file as `<key>` or `autonomator.<key>`):

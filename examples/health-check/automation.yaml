@@ -1,6 +1,9 @@
-description: Whether my services are up. It listens to the stream beside it, added as `endpoints`; red while an endpoint is down, green once all are back.
+description: Whether my services are up. It asks each health endpoint in args, and is red while one doesn't answer after two retries.
 executable: ./health-check
+args:
+  - http://127.0.0.1:8080/healthz
+  - http://127.0.0.1:8081/healthz
 writes: false
-on:
-  stream: endpoints
+schedule: "*/5 * * * *"
+staleness: 4m
 each-run: supersedes-previous
