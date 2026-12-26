@@ -243,7 +243,7 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	if slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "cal can't be reached") }) {
 		t.Fatalf("a paused automation passed its plugin's problem up: %+v", s.Reaching())
 	}
-	for _, n := range reporters.Told(s, nil) {
+	for _, n := range reporters.Told(s, reporters.Memory{}) {
 		if n.Red {
 			t.Fatalf("told %q, which the status doesn't show", n.Title)
 		}
@@ -281,7 +281,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, n := range reporters.Told(s, toldRed) {
+		for _, n := range reporters.Told(s, remembering(toldRed...)) {
 			told = append(told, n.Title)
 			if n.Red {
 				toldRed = append(toldRed, n.About)
@@ -361,7 +361,7 @@ func TestAStuckRunIsToldOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, n := range reporters.Told(s, told) {
+		for _, n := range reporters.Told(s, remembering(told...)) {
 			told = append(told, n.About)
 		}
 	}

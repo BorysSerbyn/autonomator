@@ -75,6 +75,8 @@ func (p *Permission) fix() said.Text {
 	return said.T(said.Cmd("permissions", "request", p.id))
 }
 
+func (p *Permission) check() *Hook { return p.g.permissionSystem().check() }
+
 func (*Permission) called() string             { return "permission" }
 func (*Permission) outcome() runstatus.Outcome { return "" }
 

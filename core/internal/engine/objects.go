@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -129,6 +131,29 @@ func (g *graph) unread(needed Dependencies) error {
 		return nil
 	}
 	return in(needed)
+}
+
+func (g *graph) checkWhatStops(ctx context.Context, needed Dependencies) {
+	var checks, takers []*Hook
+	for _, n := range needsOf(g.lookup(needed)) {
+		of, tended := n.to.(interface {
+			check() *Hook
+			takers() []*Hook
+		})
+		stops := blocking(n.to) != nil
+		if !tended || !stops && statustree.Ready(n.to) {
+			continue
+		}
+		if h := of.check(); h != nil {
+			checks = append(checks, h)
+		}
+		if stops {
+			takers = append(takers, of.takers()...)
+		}
+	}
+	if len(checks) > 0 {
+		_ = errors.Join(g.run(ctx, checks...), g.run(ctx, takers...))
+	}
 }
 
 func copied[T any](p *T) *T {

@@ -126,13 +126,12 @@ func (r *automationRun) run(ctx context.Context) error {
 			return r.refused(err)
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
-		if r.def.Config.UsesModel {
-			_ = r.g.backend().readIfNew(ctx)
-		}
-		if err := r.g.unread(actionDependencies(r.def.Definition)); err != nil {
+		needed := actionDependencies(r.def.Definition)
+		r.g.checkWhatStops(ctx, needed)
+		if err := r.g.unread(needed); err != nil {
 			return r.refused(err)
 		}
-		c, err := claimFor(needsOf(r.g.lookup(actionDependencies(r.def.Definition))), r.n.name, !r.dryRun)
+		c, err := claimFor(needsOf(r.g.lookup(needed)), r.n.name, !r.dryRun)
 		if err != nil {
 			return r.ended(ctx, called, err)
 		}
@@ -246,7 +245,7 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 	}
 	var reauth *mcp.NeedsReauthError
 	if errors.As(err, &reauth) {
-		run.StoppedBy = r.g.signedOut(ctx, reauth.Server)
+		run.StoppedBy = r.g.signInRefused(reauth.Server)
 	}
 	r.finish(run)
 	if r.res == nil {
@@ -369,7 +368,7 @@ func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 	var unmet unmetError
 	switch {
 	case errors.As(runErr, &unmet):
-		run.Outcome, run.StoppedBy = unmet.outcome, unmet.from.Key()
+		run.Outcome, run.StoppedBy = cmp.Or(unmet.stoppedBy.outcome(), runstatus.OutcomeFailed), unmet.stoppedBy.Key()
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
 		run.Outcome = runstatus.OutcomeNeedsReauth
 	}

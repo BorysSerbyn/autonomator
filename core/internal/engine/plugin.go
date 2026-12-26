@@ -110,16 +110,28 @@ func (p *Plugin) signedIn() bool {
 	return r != nil && r.found && r.state.SignedIn
 }
 
-func (g *graph) signedOut(ctx context.Context, plugin string) string {
+func (g *graph) signInRefused(plugin string) (stoppedBy string) {
 	p := known(g, &Plugin{name: plugin})
-	if p == nil {
+	if p == nil || !p.present() {
 		return ""
 	}
-	_ = g.run(ctx, p.checker)
-	if !p.needsSignIn() {
-		return ""
+	if err := g.loop.apply(&refusedSignIn{p}); err != nil {
+		logf("%s: %v", p.name, err)
 	}
-	return origin(p).Key()
+	if stops, _ := whatStops(needsOf([]edge{{to: p}})); stops != nil {
+		return stops.Key()
+	}
+	return ""
+}
+
+type refusedSignIn struct{ of *Plugin }
+
+func (c *refusedSignIn) apply(*graph) (effect, error) {
+	def := c.of.definition.Load()
+	if holds(&c.of.reach, pluginReach{of: def, builtAt: builtAt(*def), at: time.Now(), signIn: true}) {
+		return changed(c.of), nil
+	}
+	return effect{}, nil
 }
 
 func (p *Plugin) needsSignIn() bool {
@@ -159,7 +171,7 @@ func (p *Plugin) Verdict() statustree.Verdict {
 	switch {
 	case r == nil:
 	case r.signIn:
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " isn't signed in"), Fix: SignInFix(p.name), Severity: problem.Error, Setup: true, Blocks: true}}}
+		return statustree.Verdict{Problems: []problem.Problem{blockingSetup(said.T("the plugin "+p.name+" isn't signed in"), SignInFix(p.name))}}
 	case r.unreachable != "":
 		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}}
 	case len(r.broken) > 0:

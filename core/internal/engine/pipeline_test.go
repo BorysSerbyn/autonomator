@@ -261,6 +261,7 @@ type fakeModel struct {
 	gate, started chan struct{}
 	mu            sync.Mutex
 	jobs          []llm.Job
+	wrong         string
 }
 
 func (*fakeModel) Name() string { return "fake" }
@@ -294,7 +295,12 @@ type modelBackend struct {
 }
 
 func (b *modelBackend) New() (llm.Runner, error) { return b.m, nil }
-func (*modelBackend) Ready() (said.Text, string) { return said.Text{}, "" }
+func (b *modelBackend) Ready() (said.Text, string) {
+	if f, ok := b.m.(*fakeModel); ok && f.wrong != "" {
+		return said.T(f.wrong), ""
+	}
+	return said.Text{}, ""
+}
 func (*modelBackend) PlanUsage(context.Context) ([]usage.Limit, error) {
 	return nil, usage.Unreadable("no plan in tests")
 }

@@ -176,4 +176,11 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	}
 }
 
+func remembering(red ...string) (m reporters.Memory) {
+	for _, key := range red {
+		m.Notices = append(m.Notices, reporters.Notice{About: key, Red: true})
+	}
+	return m
+}
+
 func toldRed(g *graph) []string { return g.notifyTool().toldRed() }

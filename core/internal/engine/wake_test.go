@@ -5,7 +5,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 const pidStream = "echo $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n"
@@ -306,7 +305,7 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 	red := func() (shown bool, notices []reporters.Notice) {
 		t.Helper()
 		s := ok(a.graph.snapshot(time.Now(), StatusQuery{}))(t)
-		return problemSaying(s.Reaching(), "no model backend") != nil, reporters.Told(s, a.graph.notifyTool().toldRed())
+		return problemSaying(s.Reaching(), "no model backend") != nil, reporters.Told(s, a.graph.notifyTool().told())
 	}
 	read := func() {
 		t.Helper()
@@ -329,7 +328,7 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 	}
 }
 
-func TestARunReadsABackendWhoseSettingsJustChanged(t *testing.T) {
+func TestABackendWhoseSettingsJustChangedHoldsNothingBack(t *testing.T) {
 	a := testApp(t)
 	answers := make(chan struct{})
 	close(answers)
@@ -341,9 +340,11 @@ func TestARunReadsABackendWhoseSettingsJustChanged(t *testing.T) {
 	if !a.graph.backend().unread() {
 		t.Fatal("read before anything read it")
 	}
-	n := a.graph.automation("brief")
-	due := dispatch.Due{Occurrence: occurrence.At("brief", occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale}
-	if err := (&automationRun{g: a.graph, n: n, def: n.runnable(), d: due, log: io.Discard}).run(t.Context()); err != nil {
+	hearing{t, a}.ran("brief")
+	if err := a.writesConfig(func() error { return settings.Store{Path: a.Layout.Config()}.Set("llm.backend", "none") }); err != nil {
 		t.Fatal(err)
+	}
+	if err := a.graph.unready(a.graph.automation("brief")); err != nil {
+		t.Fatalf("once a command changed the backend: %v", err)
 	}
 }

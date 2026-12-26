@@ -134,7 +134,7 @@ func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 		t.Helper()
 		_ = ranByHand(a.graph, keep)
 		var got []string
-		for _, notice := range reporters.Told(judgedStatus(t, a, time.Now()), toldRed(a.graph)) {
+		for _, notice := range reporters.Told(judgedStatus(t, a, time.Now()), a.graph.notifyTool().told()) {
 			got = append(got, notice.Title)
 			if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{{Notice: notice}}}); err != nil {
 				t.Fatal(err)
@@ -205,7 +205,7 @@ func TestAnUpgradeTellsNothingOfStateFilesThatCouldntBeWritten(t *testing.T) {
 		if failing := problemSaying(s.Reaching(), "can't keep the state file") != nil; failing != blocked {
 			t.Fatalf("blocked %t: %+v", blocked, s.Reaching())
 		}
-		if told := reporters.Told(s, toldRed(a.graph)); len(told) != 0 {
+		if told := reporters.Told(s, a.graph.notifyTool().told()); len(told) != 0 {
 			t.Fatalf("blocked %t: told %+v", blocked, told)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -20,28 +21,61 @@ func (n Notice) FiledAs(id string) Notice {
 	return n
 }
 
-func Told(heard *runstatus.Snapshot, toldRed []string) []Notice {
-	var out []Notice
+type Memory struct {
+	Notices []Notice
+	Since   time.Time
+}
+
+func (m Memory) Red(key string) bool {
+	return slices.ContainsFunc(m.Notices, func(n Notice) bool { return n.Red && n.About == key })
+}
+
+func (m Memory) stopWasTold(run *runstatus.Run) bool {
+	ended := run.StartedAt
+	if run.FinishedAt != nil {
+		ended = *run.FinishedAt
+	}
+	return ended.Before(m.Since) || slices.ContainsFunc(m.Notices, func(n Notice) bool {
+		return n.About == run.StoppedBy && (n.Red || n.At.After(ended))
+	})
+}
+
+func Told(heard *runstatus.Snapshot, told Memory) []Notice {
+	red, toTell := map[string]*runstatus.Reason{}, map[string]*runstatus.Reason{}
+	for _, n := range heard.Nodes {
+		for _, p := range n.Problems {
+			if p.Health == runstatus.HealthError && !p.Quiet && red[n.Key] == nil {
+				red[n.Key] = &p
+			}
+		}
+	}
 	reaching := heard.Reaching()
 	for _, n := range heard.Nodes {
-		if heard.Held[n.Key] {
-			continue
-		}
-		var why *runstatus.Reason
-		well := n.Status.Health != runstatus.HealthNone
 		for _, p := range n.Problems {
-			if p.Health != runstatus.HealthError || p.Quiet {
+			if p.Health != runstatus.HealthError || p.Quiet || p.Setup || !slices.Contains(reaching, p) {
 				continue
 			}
-			well = false
-			if why == nil && p.From == "" && (causes(reaching, n) || !p.Setup && slices.Contains(reaching, p)) {
-				why = &p
+			at, why := n.Key, &p
+			if p.StoppedBy != "" {
+				if run := heard.Row(n.Target.Hook).LastRun; run == nil || heard.Held[p.StoppedBy] || told.stopWasTold(run) {
+					continue
+				}
+				if stops := red[p.StoppedBy]; stops != nil {
+					at, why = p.StoppedBy, stops
+				}
+			}
+			if toTell[at] == nil {
+				toTell[at] = why
 			}
 		}
-		switch told := slices.Contains(toldRed, n.Key); {
-		case why != nil && !told:
+	}
+	var out []Notice
+	for _, n := range heard.Nodes {
+		switch why := toTell[n.Key]; {
+		case heard.Held[n.Key]:
+		case why != nil && !told.Red(n.Key):
 			out = append(out, turnedRed(n, why, heard))
-		case told && well:
+		case told.Red(n.Key) && red[n.Key] == nil && n.Status.Health != runstatus.HealthNone:
 			out = append(out, recovered(n, heard))
 		}
 	}
@@ -79,16 +113,12 @@ func texts(n runstatus.Node) []string {
 	return out
 }
 
-func causes(reaching []runstatus.Reason, n runstatus.Node) bool {
-	return slices.ContainsFunc(reaching, func(p runstatus.Reason) bool { return p.From == n.Key })
-}
-
 func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Snapshot) Notice {
 	body := why.Fix
-	if e := heard.Row(n.Name); n.Target.Run != "" && !n.Target.Gaps && e.LastRun != nil && e.LastRun.Reason != "" {
+	if e := heard.Row(why.Hook); why.Run != "" && !why.Gaps && e.LastRun != nil && e.LastRun.Reason != "" {
 		body = e.LastRun.Reason
 	}
-	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: n.Target}, About: n.Key, Red: true}
+	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: why.Target}, About: n.Key, Red: true}
 }
 
 func recovered(n runstatus.Node, heard *runstatus.Snapshot) Notice {

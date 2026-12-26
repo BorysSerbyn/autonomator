@@ -136,8 +136,13 @@ func (o *CommandsOwn) SignIns() (*signin.Set, error) {
 	return &signin.Set{List: list, Plugins: o.pluginsOf(c), Changed: func() { o.asksToCheck(readsSecrets...) }}, err
 }
 
-func (g *graph) checkNewSignIns(ctx context.Context) error {
+func (g *graph) checkUnread(ctx context.Context) error {
 	var checks []*Hook
+	for _, n := range all[thing](g) {
+		if !statustree.Ready(n) && n.check() != nil {
+			checks = append(checks, n.check())
+		}
+	}
 	for _, x := range g.app.signIns().List {
 		if s := g.signIn(x.Name); s != nil && !s.isRead(x) {
 			checks = append(checks, s.checker)
