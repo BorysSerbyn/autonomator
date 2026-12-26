@@ -63,10 +63,16 @@ func TestAStopIsToldOnlyOnceWhatStoppedItIsKnownAndWhileItsNews(t *testing.T) {
 		ended := now.Add(-ago)
 		heard.Rows = []runstatus.Entry{{Shown: runstatus.Shown{Section: "routines"}, Name: "agenda", Ran: runstatus.Ran{LastRun: &runstatus.Run{FinishedAt: &ended, StoppedBy: "backend"}}}}
 	}
-	told := func() int { return len(Told(heard, Memory{Since: now.Add(-time.Hour)})) }
+	told := func(notices ...Notice) int {
+		return len(Told(heard, Memory{Notices: notices, Since: now.Add(-time.Hour)}))
+	}
+	recovered := func(ago time.Duration) Notice { return Notice{About: "backend", Heard: now.Add(-ago)} }
 	stopped(time.Minute)
 	if n := told(); n != 1 {
 		t.Fatalf("told %d", n)
+	}
+	if before, after := told(recovered(2*time.Minute)), told(recovered(0)); before != 1 || after != 0 {
+		t.Fatalf("told %d after a recovery from before it, and %d after one that followed it", before, after)
 	}
 	holding(heard, "backend")
 	if n := told(); n != 0 {

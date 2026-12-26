@@ -12,8 +12,9 @@ import (
 
 type Notice struct {
 	notifications.Notification
-	About string `json:"about,omitempty"`
-	Red   bool   `json:"red,omitempty"`
+	About string    `json:"about,omitempty"`
+	Red   bool      `json:"red,omitempty"`
+	Heard time.Time `json:"heard,omitzero"`
 }
 
 func (n Notice) FiledAs(id string) Notice {
@@ -36,7 +37,7 @@ func (m Memory) stopWasTold(run *runstatus.Run) bool {
 		ended = *run.FinishedAt
 	}
 	return ended.Before(m.Since) || slices.ContainsFunc(m.Notices, func(n Notice) bool {
-		return n.About == run.StoppedBy && (n.Red || n.At.After(ended))
+		return n.About == run.StoppedBy && (n.Red || n.Heard.After(ended))
 	})
 }
 
@@ -118,7 +119,7 @@ func turnedRed(n runstatus.Node, why *runstatus.Reason, heard *runstatus.Snapsho
 	if e := heard.Row(why.Hook); why.Run != "" && !why.Gaps && e.LastRun != nil && e.LastRun.Reason != "" {
 		body = e.LastRun.Reason
 	}
-	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: why.Target}, About: n.Key, Red: true}
+	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: why.Text, Body: notifications.SystemBody(body), Target: why.Target}, About: n.Key, Red: true, Heard: heard.UpdatedAt}
 }
 
 func recovered(n runstatus.Node, heard *runstatus.Snapshot) Notice {
@@ -126,7 +127,7 @@ func recovered(n runstatus.Node, heard *runstatus.Snapshot) Notice {
 	if e := heard.Row(n.Target.Hook); e.LastRun != nil {
 		target = runstatus.Target{Hook: e.Name, Section: e.Section, Run: e.LastRun.ID}.Aimed("")
 	}
-	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.Name + " recovered", Target: target}, About: n.Key}
+	return Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: n.Name + " recovered", Target: target}, About: n.Key, Heard: heard.UpdatedAt}
 }
 
 func changeLine(old, is runstatus.Node, known bool) string {

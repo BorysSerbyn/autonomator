@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -127,7 +128,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
 		needed := actionDependencies(r.def.Definition)
-		r.g.checkWhatStops(ctx, needed)
+		r.checksWhatStops(ctx, needed)
 		if err := r.g.unread(needed); err != nil {
 			return r.refused(err)
 		}
@@ -180,6 +181,29 @@ func (r *automationRun) run(ctx context.Context) error {
 		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.def.Config.Timeout), r.def.Key("timeout"), err)
 	}
 	return r.ended(ctx, started, err)
+}
+
+func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies) {
+	var checks, takers []*Hook
+	for _, n := range needsOf(r.g.lookup(needed)) {
+		of, tended := n.to.(interface {
+			check() *Hook
+			takers() []*Hook
+		})
+		stops := blocking(n.to) != nil
+		if !tended || !stops && statustree.Ready(n.to) {
+			continue
+		}
+		if h := of.check(); h != nil {
+			checks = append(checks, h)
+		}
+		if stops {
+			takers = append(takers, of.takers()...)
+		}
+	}
+	if len(checks) > 0 {
+		_ = errors.Join(r.g.run(ctx, checks...), r.g.run(ctx, takers...))
+	}
 }
 
 func (r *automationRun) noTurn(ctx context.Context, called time.Time, err error) error {
