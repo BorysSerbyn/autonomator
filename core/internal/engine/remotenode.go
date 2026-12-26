@@ -38,6 +38,7 @@ type remoteNode struct {
 type remoteState struct {
 	followed            Followed
 	refusedWithoutAgent bool
+	replaced            bool
 	notes               notifications.File
 }
 

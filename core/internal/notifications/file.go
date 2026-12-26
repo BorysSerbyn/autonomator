@@ -87,6 +87,21 @@ func (f *File) Replayed(all []Standing, keep time.Duration, now time.Time) {
 	f.Prune(keep, now)
 }
 
+func (f *File) WentOn(all []Standing, keep time.Duration, now time.Time) {
+	var newest time.Time
+	for _, n := range f.Notifications {
+		if n.At.After(newest) {
+			newest = n.At
+		}
+	}
+	f.Replayed(all, keep, now)
+	for i, n := range f.Notifications {
+		if n.At.After(newest) {
+			f.Notifications[i].DeliveredAt = nil
+		}
+	}
+}
+
 func (f *File) Heard(n Standing, keep time.Duration, now time.Time) {
 	n.DeliveredAt = nil
 	if i := f.index(n.ID); i >= 0 {

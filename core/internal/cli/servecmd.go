@@ -24,6 +24,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 var servedOS = prompts.Platform
@@ -68,6 +69,10 @@ func keyOf(readOnly bool, asked string) sessionKey {
 }
 
 func serveSession(ctx context.Context, root *cobra.Command, exe, config string, in io.Reader, out io.Writer, client *engine.Client, k sessionKey) error {
+	running, err := sysenv.RunningProgram()
+	if err != nil {
+		return err
+	}
 	readOnly := k.readOnly
 	commands := servedKeys(root, readOnly)
 	tools, err := serveTools(root, append(slices.Clone(commands), publishedLists...))
@@ -82,7 +87,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 	}
 	status := followStatus(ctx, client)
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], exe), OS: servedOS(), In: in, Out: out, Status: status, Judgements: followJudgements(ctx, client), Notifications: client.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
+		Executable: invokedAs(os.Args[0], exe), Running: running, OS: servedOS(), In: in, Out: out, Status: status, Judgements: followJudgements(ctx, client), Notifications: client.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
 		Commands: commands, FileCommands: files,
 		Poll: time.Second, Ping: 15 * time.Second, Lists: publishedLists,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {

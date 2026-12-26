@@ -73,7 +73,12 @@ func (c remoteHeard) on(n *remoteNode) {
 		f := &st.followed
 		switch heard.Type {
 		case "replay":
-			st.notes.Replayed(heard.Replay, keep, at)
+			if st.replaced {
+				st.notes.WentOn(heard.Replay, keep, at)
+			} else {
+				st.notes.Replayed(heard.Replay, keep, at)
+			}
+			st.replaced = false
 		case "notification":
 			if heard.Notification != nil {
 				st.notes.Heard(*heard.Notification, keep, at)
@@ -86,8 +91,11 @@ func (c remoteHeard) on(n *remoteNode) {
 			if heard.Status != nil {
 				f.Status = heard.Status
 			}
+		case "replaced":
+			st.replaced = true
 		default:
 			state := runstatus.RemoteState(heard.Type)
+			st.replaced = st.replaced && state == runstatus.RemoteConnected
 			if f.State != state {
 				f.Since = at
 				logf("remote %s: %s %s", f.Name, state, heard.Problem)

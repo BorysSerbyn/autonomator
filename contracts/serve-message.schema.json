@@ -1193,8 +1193,10 @@
         "replay",
         "notification",
         "ping",
-        "log"
-      ]
+        "log",
+        "replaced"
+      ],
+      "description": "Type says what it carries. The last one is replaced when the core's program\nwas replaced by another version: the next session goes on from this one, so\nwhat its replay has that's newer than all this one sent is new."
     },
     "hello": {
       "$ref": "#/$defs/Hello"

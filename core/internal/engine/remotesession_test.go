@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -23,6 +25,7 @@ import (
 
 type pipeRemote struct {
 	core     *App
+	program  string
 	status   atomic.Pointer[runstatus.Status]
 	judged   atomic.Uint64
 	mu       sync.Mutex
@@ -42,7 +45,8 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	fromClient, toServer := io.Pipe()
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"automations show", "notifications ack", "run"}
-	s := &remote.Server{In: fromClient, Out: toClient, Status: p.status.Load, Judgements: p.judged.Load, Notifications: asked(p.core).Notifications, Commands: commands,
+	running, _ := os.Stat(p.program)
+	s := &remote.Server{Executable: p.program, Running: running, In: fromClient, Out: toClient, Status: p.status.Load, Judgements: p.judged.Load, Notifications: asked(p.core).Notifications, Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run, Lists: []string{"automations list", "streams list"}}
 	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
 	return pipeConn{fromServer, toServer}, nil
@@ -72,6 +76,13 @@ func (p *pipeRemote) setRows(command, rows string) {
 	p.judged.Add(1)
 }
 
+func (p *pipeRemote) replace(t *testing.T) {
+	t.Helper()
+	if err := errors.Join(os.WriteFile(p.program+".new", nil, 0o700), os.Rename(p.program+".new", p.program)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (p *pipeRemote) drop() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -82,8 +93,9 @@ func (p *pipeRemote) drop() {
 
 func useRemote(t *testing.T, there *App) *pipeRemote {
 	t.Helper()
-	p := &pipeRemote{core: there,
+	p := &pipeRemote{core: there, program: filepath.Join(t.TempDir(), "autono"),
 		rows: map[string]string{"automations list": `[{"name":"nightly"}]`, "streams list": `[]`}}
+	p.replace(t)
 	setSetup(p)
 	was := RemoteTransport
 	RemoteTransport = func(r config.RemoteCore, _ bool) serve.Transport {

@@ -147,6 +147,22 @@ func TestARemotesCopy(t *testing.T) {
 	}
 }
 
+func TestAReplayThatGoesOnFromTheSessionBeforeShowsOnlyWhatsNewer(t *testing.T) {
+	f := &File{}
+	at := func(id string, after time.Duration) Standing {
+		n := Standing{Notification: New(says(id), t0.Add(after))}
+		n.ID = id
+		return n
+	}
+	f.Replayed([]Standing{at("old", 0)}, DefaultRetention, t0)
+	f.Heard(at("heard", time.Minute), DefaultRetention, t0)
+	f.MarkDelivered([]string{"heard"}, t0)
+	f.WentOn([]Standing{at("old renamed", 0), at("heard renamed", time.Minute), at("new", time.Hour)}, DefaultRetention, t0.Add(time.Hour))
+	if got := ids(f.List(Filter{Pending: true}, 0)); got != "new" || len(f.Notifications) != 3 {
+		t.Fatalf("a new version that named them again pops up what was already heard: %q of %+v", got, f.Notifications)
+	}
+}
+
 func TestReadable(t *testing.T) {
 	for _, c := range []struct {
 		n    Notification

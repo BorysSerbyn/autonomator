@@ -334,8 +334,12 @@ func TestASessionEndsOnceItsProgramIsReplacedAndNothingIsBeingAnswered(t *testin
 		}
 	}
 	put("1")
+	running, err := os.Stat(program)
+	if err != nil {
+		t.Fatal(err)
+	}
 	asked, answer := make(chan struct{}), make(chan struct{})
-	c := startSession(t, &Server{Executable: program, Commands: served, Run: func(context.Context, string, map[string]any, []string) (Ran, error) {
+	c := startSession(t, &Server{Executable: program, Running: running, Commands: served, Run: func(context.Context, string, map[string]any, []string) (Ran, error) {
 		close(asked)
 		<-answer
 		return Ran{Stdout: []byte(`"done"`)}, nil
@@ -351,15 +355,12 @@ func TestASessionEndsOnceItsProgramIsReplacedAndNothingIsBeingAnswered(t *testin
 	if res := c.next(t, "response").Response; string(res.Output) != `"done"` {
 		t.Fatalf("what it was asked before: %+v", res)
 	}
-	for deadline := time.After(5 * time.Second); ; {
-		select {
-		case _, open := <-c.messages:
-			if !open {
-				return
-			}
-		case <-deadline:
-			t.Fatal("it goes on: whoever follows this core goes on reading it through the version before")
-		}
+	c.next(t, "replaced")
+	select {
+	case <-c.ended:
+		c.ended <- nil
+	case <-time.After(5 * time.Second):
+		t.Fatal("it goes on: whoever follows this core goes on reading it through the version before")
 	}
 }
 

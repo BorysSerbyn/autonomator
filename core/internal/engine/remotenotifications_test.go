@@ -222,3 +222,28 @@ func TestARemoteIsFollowed(t *testing.T) {
 		t.Fatalf("%+v", s.Reaching())
 	}
 }
+
+func TestWhatARemoteTellsAsItsNewVersionStartsPopsUp(t *testing.T) {
+	here, there := testApp(t), testApp(t)
+	p := useRemote(t, there)
+	notify(t, there, "before", false, time.Now().Add(-time.Minute))
+	setRemote(t, here, "me@homelab")
+	following(t, here)
+	waitUntil(t, "what it had", mirrors(t, here, there))
+	sessions := func() int {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return len(p.sessions)
+	}
+	was := sessions()
+	p.replace(t)
+	time.Sleep(300 * time.Millisecond)
+	if sessions() != was {
+		t.Fatal("already reconnected: this test needs the gap between the two sessions")
+	}
+	updated := notify(t, there, "updated", false, time.Now())
+	waitUntil(t, "the next session's replay", mirrors(t, here, there))
+	if got := listed(t, here, true); got != q(updated) {
+		t.Fatalf("pending: %q, want only what it told between its two versions, %q", got, q(updated))
+	}
+}
