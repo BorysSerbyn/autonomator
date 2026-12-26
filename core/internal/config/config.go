@@ -4,10 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"strings"
-	"unicode"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
@@ -22,12 +22,7 @@ import (
 type Config struct {
 	MCPServers map[string]Server
 	Accounts   map[string]string
-	Remotes    map[string]RemoteCore
-}
-
-type RemoteCore struct {
-	Destination string `yaml:"destination"`
-	Command     string `yaml:"command,omitempty"`
+	Former     []FormerSection
 }
 
 type Account struct {
@@ -35,10 +30,16 @@ type Account struct {
 }
 
 type file struct {
-	MCPServers map[string]Server     `yaml:"mcpServers"`
-	Accounts   map[string]Account    `yaml:"accounts"`
-	Remotes    map[string]RemoteCore `yaml:"remotes"`
-	Settings   yaml.Node             `yaml:"settings"`
+	MCPServers map[string]Server    `yaml:"mcpServers"`
+	Accounts   map[string]Account   `yaml:"accounts"`
+	Settings   yaml.Node            `yaml:"settings"`
+	Former     map[string]yaml.Node `yaml:",inline"`
+}
+
+type FormerSection struct{ Key, Now string }
+
+var formerSections = []FormerSection{
+	{Key: "remotes", Now: "remotes/<name>.yaml"},
 }
 
 type Server struct {
@@ -55,7 +56,7 @@ func DefaultPath() (string, error) {
 }
 
 func Load(path string, read func(path string) ([]byte, error)) (Config, error) {
-	cfg := Config{MCPServers: map[string]Server{}, Accounts: map[string]string{}, Remotes: map[string]RemoteCore{}}
+	cfg := Config{MCPServers: map[string]Server{}, Accounts: map[string]string{}}
 	raw, err := read(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return cfg, cfg.Validate()
@@ -85,15 +86,14 @@ func Load(path string, read func(path string) ([]byte, error)) (Config, error) {
 		}
 		cfg.Accounts[name] = acct.Of
 	}
-	for name, r := range f.Remotes {
-		if r.Command == "" {
-			r.Command = product.Command
+	for _, former := range formerSections {
+		if _, there := f.Former[former.Key]; there {
+			cfg.Former = append(cfg.Former, former)
+			delete(f.Former, former.Key)
 		}
-		if err := ValidateRemote(name, r); err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		cfg.Remotes[name] = r
+	}
+	for _, key := range slices.Sorted(maps.Keys(f.Former)) {
+		errs = append(errs, fmt.Errorf("config %s: there's no section %q", path, key))
 	}
 	return cfg, errors.Join(append(errs, cfg.Validate())...)
 }
@@ -114,7 +114,6 @@ func hasKey[V any](m map[string]V, k string) bool {
 const (
 	serversKey  = "mcpServers"
 	accountsKey = "accounts"
-	remotesKey  = "remotes"
 )
 
 func SetAccount(path, name, of string) error {
@@ -131,45 +130,6 @@ func SetAccount(path, name, of string) error {
 func RemoveAccount(path, name string) (bool, error) {
 	removed := false
 	err := yamlfile.EditSection(path, accountsKey, func(section *yaml.Node) error {
-		removed = yamlfile.Delete(section, name)
-		return nil
-	})
-	return removed, err
-}
-
-func ValidateRemote(name string, r RemoteCore) error {
-	switch {
-	case !names.Valid(name):
-		return fmt.Errorf("config remotes.%s: names are lowercase letters, digits and dashes", name)
-	case r.Destination == "" || strings.HasPrefix(r.Destination, "-") ||
-		strings.IndexFunc(r.Destination, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }) >= 0:
-		return fmt.Errorf("config remotes.%s: destination is what ssh connects to (user@host, or a host from your SSH config)", name)
-	case strings.TrimSpace(r.Command) == "":
-		return fmt.Errorf("config remotes.%s: command is the app's command there", name)
-	}
-	return nil
-}
-
-func SetRemote(path, name string, r RemoteCore) error {
-	if err := ValidateRemote(name, r); err != nil {
-		return err
-	}
-	if r.Command == product.Command {
-		r.Command = ""
-	}
-	return yamlfile.EditSection(path, remotesKey, func(section *yaml.Node) error {
-		var val yaml.Node
-		if err := val.Encode(r); err != nil {
-			return err
-		}
-		yamlfile.Set(section, name, &val)
-		return nil
-	})
-}
-
-func RemoveRemote(path, name string) (bool, error) {
-	removed := false
-	err := yamlfile.EditSection(path, remotesKey, func(section *yaml.Node) error {
 		removed = yamlfile.Delete(section, name)
 		return nil
 	})

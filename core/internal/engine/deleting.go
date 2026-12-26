@@ -30,23 +30,33 @@ func (a *App) deleteHere(ctx context.Context, x deleteAct) (Deleted, error) {
 	if err != nil {
 		return Deleted{}, fmt.Errorf("%s isn't deleted, as its secrets can't be: %w", x.Name, err)
 	}
-	s, l := o.installed().store, a.Layout
+	s, l := storeNamed(x.Store), a.Layout
 	done := Deleted{Path: s.file(l, x.Name), Text: s.deleted(a, o)}
-	if err := a.graph.loop.apply(&fileWritten{
-		unless: func(g *graph) error { _, err := g.deletable(s, x.Name); return err },
-		write:  func() error { return s.remove(l, x.Name) },
-	}); err != nil {
+	removed, err := a.removesItsFile(ctx, s, x.Name, func(g *graph) error { _, err := g.deletable(s, x.Name); return err })
+	if !removed {
 		return Deleted{}, errors.Join(err, putBack())
 	}
-	unsettled := a.graph.settle(ctx)
-	if a.graph.at(s, x.Name) != nil {
-		return done, fmt.Errorf("deleted %s, but it couldn't be taken in: %w", done.Path, cmp.Or(unsettled, errors.New("it's still there")))
+	if err != nil {
+		return done, err
 	}
 	if err := a.change(&forgotten{o}); err != nil {
 		return done, fmt.Errorf("deleted %s, but not all it kept: %w", done.Path, err)
 	}
 	_ = a.graph.makeWhatShouldExist(ctx)
 	return done, nil
+}
+
+func (a *App) removesItsFile(ctx context.Context, s fileStore, name string, unless func(g *graph) error) (removed bool, err error) {
+	l := a.Layout
+	path := s.file(l, name)
+	if err := a.graph.loop.apply(&fileWritten{unless: unless, write: func() error { return s.remove(l, name) }}); err != nil {
+		return false, err
+	}
+	unsettled := a.graph.settle(ctx)
+	if a.graph.fromFileAt(s, name) != nil {
+		return true, fmt.Errorf("deleted %s, but it couldn't be taken in: %w", path, cmp.Or(unsettled, errors.New("it's still there")))
+	}
+	return true, nil
 }
 
 type forgotten struct{ of UserDefined }

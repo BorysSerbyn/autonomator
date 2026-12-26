@@ -91,4 +91,4 @@ func (o *CommandsOwn) FindStream(name string) (streams.Definition, error) {
 	return o.app().FindStream(name)
 }
 
-func (o *CommandsOwn) NameTaken(name string) said.Text { return o.app().graph.nameTaken(name) }
+func (o *CommandsOwn) NameTaken(name string) said.Text { return o.app().graph.nameTaken(Hooks, name) }

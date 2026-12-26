@@ -2,9 +2,7 @@ package engine
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
@@ -13,7 +11,6 @@ import (
 
 type configured struct {
 	Settings     settings.Values
-	Remotes      map[string]*config.RemoteCore
 	Plugins      []plugins.Plugin
 	SecretsApart bool
 }
@@ -22,19 +19,11 @@ type configuredAsked struct{}
 
 func (*configuredAsked) answer(_ context.Context, g *graph) (any, error) {
 	c := g.config().read()
-	return configured{Settings: c.values, Remotes: c.remotes, Plugins: c.plugins, SecretsApart: !g.app.Layout.AtUsualPath()}, nil
+	return configured{Settings: c.values, Plugins: c.plugins, SecretsApart: !g.app.Layout.AtUsualPath()}, nil
 }
 
 func (c *Client) configured() (configured, error) {
 	return answered[configured](c, &configuredAsked{})
-}
-
-func (c configured) remote(name string) (config.RemoteCore, error) {
-	r, ok := c.Remotes[name]
-	if !ok {
-		return config.RemoteCore{}, fmt.Errorf("no remote %q", name)
-	}
-	return *r, nil
 }
 
 func (o *CommandsOwn) pluginsOf(c configured) *plugins.Set {

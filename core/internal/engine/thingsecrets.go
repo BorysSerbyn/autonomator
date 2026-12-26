@@ -58,7 +58,7 @@ func secretKeysOf(o UserDefined) (keys []string) {
 		declared = append(declared, rec.Secrets()...)
 	}
 	for _, sec := range declared {
-		if key := SecretKey(o.installed().store.secretPrefix(), o.Name(), sec); !slices.Contains(keys, key) {
+		if key := SecretKey(storeNamed(o.fromFile().store.Name()).secretPrefix(), o.Name(), sec); !slices.Contains(keys, key) {
 			keys = append(keys, key)
 		}
 	}

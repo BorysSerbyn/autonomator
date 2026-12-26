@@ -30,12 +30,14 @@ type review struct {
 	Problem  *problem.Problem
 }
 
-func reviewOf(o UserDefined) review { return o.installed().reviewOf(o.defined()) }
+func reviewOf(o UserDefined) review {
+	if x := o.defined(); x != nil {
+		return o.installed().reviewOf(x)
+	}
+	return review{Problem: o.fromFile().notLoading(false)}
+}
 
 func (in *Installed) reviewOf(x Installation) review {
-	if x == nil {
-		return review{Problem: in.notLoading(false)}
-	}
 	ap, err := x.approved()
 	r := review{Approval: ap}
 	switch rec := in.trusted.Load(); {

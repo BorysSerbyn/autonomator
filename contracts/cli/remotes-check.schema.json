@@ -39,7 +39,7 @@
         },
         "problem": {
           "type": "string",
-          "description": "Problem is what its session last said went wrong, as it said it."
+          "description": "Problem is what its session last said went wrong, as it said it, or why\nits file doesn't load."
         },
         "stateText": {
           "type": "string",

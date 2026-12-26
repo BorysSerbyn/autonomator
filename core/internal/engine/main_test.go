@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/codex"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/testhome"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 	}
 	watch.Every = 100 * time.Millisecond
 	ssh := RemoteTransport
-	RemoteTransport = func(r config.RemoteCore, readOnly bool) serve.Transport {
+	RemoteTransport = func(r remote.Address, readOnly bool) serve.Transport {
 		if readOnly {
 			return silent{}
 		}

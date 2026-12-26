@@ -99,6 +99,9 @@ const settings = "settings:\n  update.auto: false\n  mcp.connect: false\n" +
 	"  llm.backend: api\n  llm.api.url: http://127.0.0.1:9/v1\n  llm.api.model: unused\n"
 
 func (d *daemon) configure(remoteNames, pluginNames []string) error {
+	if err := d.writeRemotes(remoteNames); err != nil {
+		return err
+	}
 	var c strings.Builder
 	c.WriteString(settings + "remotes:\n")
 	for _, remote := range remoteNames {
@@ -109,6 +112,22 @@ func (d *daemon) configure(remoteNames, pluginNames []string) error {
 		fmt.Fprintf(&c, "  %s:\n    command: %s\n    args: [--config, %s, mcp, serve, --read-only]\n", plugin, d.binary, d.config())
 	}
 	return os.WriteFile(d.config(), []byte(c.String()), 0o644)
+}
+
+func (d *daemon) writeRemotes(names []string) error {
+	dir := d.path("cfg", "remotes")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name+".yaml"), []byte("destination: "+name+"\n"), 0o644); err != nil {
+			return err
+		}
+	}
+	if !slices.Contains(names, addedLater) {
+		return os.RemoveAll(filepath.Join(dir, addedLater+".yaml"))
+	}
+	return nil
 }
 
 func (d *daemon) addRemote(name string) error {

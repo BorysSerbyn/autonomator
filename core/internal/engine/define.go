@@ -91,18 +91,22 @@ func stagedFor(dir, name, path string) bool {
 }
 
 func (a *App) written(ctx context.Context, x Installation, staged string, replace bool) error {
-	g, s, l, name := a.graph, x.Store(), a.Layout, x.Name()
-	_ = g.settle(ctx)
+	s, l, name := x.Store(), a.Layout, x.Name()
+	_ = a.graph.settle(ctx)
 	placed, err := x.placed(l, staged)
 	if err != nil {
 		return err
 	}
-	if replace && g.at(s, name) == nil {
+	if replace && a.graph.at(s, name) == nil {
 		return said.Errorf("no %s %q to update; add it instead", said.NounOf(s.Name()), name)
 	}
+	return a.writesItsFile(ctx, s, name, replace, func() error { return placed.write(l, staged) })
+}
+
+func (a *App) writesItsFile(ctx context.Context, s fileStore, name string, replace bool, write func() error) error {
 	return a.writesFile(ctx, &fileWritten{
 		unless: func(g *graph) error { return g.asItWas(s, name, replace) },
-		write:  func() error { return placed.write(l, staged) },
+		write:  write,
 		of: func(g *graph) hasAFile {
 			if o := g.keptIn(s, name); o != nil {
 				return o
@@ -113,12 +117,12 @@ func (a *App) written(ctx context.Context, x Installation, staged string, replac
 	})
 }
 
-func (g *graph) asItWas(s Store, name string, replacing bool) error {
-	if why := g.nameTaken(name); !replacing && !why.IsZero() {
+func (g *graph) asItWas(s fileStore, name string, replacing bool) error {
+	if why := g.nameTaken(s, name); !replacing && !why.IsZero() {
 		return &said.Error{Text: why}
 	}
 	path := s.file(g.app.Layout, name)
-	for _, other := range stores {
+	for _, other := range namesakes(s) {
 		there, err := other.onDisk(g.app.Layout)(name)
 		if err != nil && other == s {
 			return err
@@ -130,22 +134,22 @@ func (g *graph) asItWas(s Store, name string, replacing bool) error {
 	return nil
 }
 
-func (g *graph) nameTaken(name string) said.Text {
-	having := g.dataFolder().storesHaving(name)
+func (g *graph) nameTaken(s fileStore, name string) said.Text {
+	having := g.dataFolder().storesHaving(s, name)
 	if len(having) == 0 {
 		return said.Text{}
 	}
 	section := having[0].section()
-	if o := g.installedOwner(name); o != nil && o.defined() != nil {
-		section = o.defined().Section()
+	if o := g.fromFileAt(having[0], name); o != nil && o.says() != nil {
+		section = o.says().Section()
 	}
 	return said.F("a %s named %q already exists", said.NounOf(section), name)
 }
 
-func (g *graph) takenIn(s Store, name string) error {
-	o := g.at(s, name)
-	if o != nil && o.defined() == nil {
-		return o.installed().notLoading(false).Err()
+func (g *graph) takenIn(s fileStore, name string) error {
+	o := g.fromFileAt(s, name)
+	if o != nil && o.says() == nil {
+		return o.fromFile().notLoading(false).Err()
 	}
 	if o != nil {
 		if _, there := o.untaken(); !there {

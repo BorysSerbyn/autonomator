@@ -67,8 +67,8 @@ type configRead struct {
 	values    settings.Values
 	wrong     error
 	misplaced []string
-	remotes   map[string]*config.RemoteCore
 	plugins   []plugins.Plugin
+	former    []config.FormerSection
 	problem   *problem.Problem
 }
 
@@ -87,6 +87,10 @@ func (n *configFile) Verdict() statustree.Verdict {
 	for _, key := range n.read().misplaced {
 		out = append(out, misplacedSetting(key))
 	}
+	for _, former := range n.read().former {
+		out = append(out, problem.Problem{What: said.T("the config file has " + former.Key + ", which isn't read from there anymore: each is a file of its own now, " + former.Now),
+			Fix: said.T("move it there, or take it out of the file"), Severity: problem.Error, Quiet: true})
+	}
 	return statustree.Verdict{Problems: out}
 }
 
@@ -101,15 +105,12 @@ func readConfig(path string) (is *configRead, again bool) {
 	read := func(string) ([]byte, error) { return raw, err }
 	now := &configRead{}
 	cfg, unread := config.Load(path, read)
+	now.former = cfg.Former
 	if unread == nil {
-		now.remotes = map[string]*config.RemoteCore{}
-		for name, r := range cfg.Remotes {
-			now.remotes[name] = &r
-		}
 		now.plugins, unread = plugins.ListOf(cfg)
 	}
 	if unread != nil {
-		now.remotes, now.plugins = nil, nil
+		now.plugins = nil
 	}
 	saved, wrong := (settings.Store{Path: path, Read: read}).Saved()
 	values, bad := settings.ValuesOf(settings.Registry, saved)

@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -62,7 +62,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if out, err := cli(t, cfg, "notifications", "ack", waits, q("nope")); err == nil || !strings.Contains(out, "Acknowledged 1: waits") || !strings.Contains(out, q("nope")) {
 		t.Fatalf("a part failing hid what was acknowledged: %v %s", err, out)
 	}
-	must(t, config.SetRemote(cfg, "nas", config.RemoteCore{Destination: "me@nas", Command: product.Command}))
+	must(t, remote.Write(engine.LayoutOf(cfg).Remotes(), "nas", remote.Address{Destination: "me@nas", Command: product.Command}))
 	enginetest.FilesChanged(t, here)
 	if out, err := cli(t, cfg, "notifications", "ack", q("nope"), "nas:nope"); err == nil || !strings.Contains(out, q("nope")) || !strings.Contains(out, "nas:nope") {
 		t.Fatalf("one remote failing hid another's failure: %v %s", err, out)

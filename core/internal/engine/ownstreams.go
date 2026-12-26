@@ -60,7 +60,7 @@ var myFiles = wake{Trigger: Trigger{Stream: watchingMyFiles}, by: runstatus.Wake
 
 func watchMyFiles(l Layout) streams.Lines {
 	paths := []string{l.Config()}
-	for _, s := range stores {
+	for _, s := range fileStores {
 		paths = append(paths, s.folder(l))
 	}
 	return watching(paths...)
