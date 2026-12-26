@@ -86,6 +86,22 @@ func TestAPingAddressIsMadeWithinSeconds(t *testing.T) {
 	})
 }
 
+func TestAPingAddressMadeButNotReadYetIsKept(t *testing.T) {
+	a := testApp(t)
+	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), true)
+	n, was := a.graph.automation(x.Name()), pingURLOf(t, a, x)
+	n.ping.Store(&pingKept{})
+	if err := a.graph.run(t.Context(), n.ownHook("make the ping address of automation "+n.name)); err != nil {
+		t.Fatal(err)
+	}
+	if err := sensedNow(a, n, readPing(n)); err != nil {
+		t.Fatal(err)
+	}
+	if is := pingURLOf(t, a, x); was == "" || is != was {
+		t.Fatalf("its URL was %q, and is %q", was, is)
+	}
+}
+
 func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	a := testApp(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
