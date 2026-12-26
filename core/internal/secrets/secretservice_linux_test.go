@@ -27,10 +27,14 @@ func fakeSecretTool(t *testing.T) (items map[string]string, locked map[string]bo
 			}
 			return []byte(v), nil
 		case "search":
-			if _, ok := items[args[2]+"/"+args[4]]; ok {
-				return []byte("[/1]\nlabel = x\nattribute.account = " + args[4] + "\n"), nil
+			v, ok := items[args[2]+"/"+args[4]]
+			switch {
+			case !ok:
+				return nil, nil
+			case locked[args[4]]:
+				return []byte("[/1]\nlabel = x\ncreated = 2026-12-26 01:34:27\n"), nil
 			}
-			return nil, nil
+			return []byte("[/1]\nlabel = x\nsecret = " + v + "\ncreated = 2026-12-26 01:34:27\n"), nil
 		case "clear":
 			k := args[2] + "/" + args[4]
 			if _, ok := items[k]; !ok || locked[args[4]] {
@@ -92,5 +96,24 @@ func TestSecretServiceLockedKeyring(t *testing.T) {
 	}
 	if err := s.Delete("missing"); err != nil {
 		t.Fatalf("deleting a missing key while locked: %v", err)
+	}
+}
+
+func TestASecretStoredWhileItsReadIsntSaidToBeLocked(t *testing.T) {
+	fakeSecretTool(t)
+	s := SecretService{Service: "test.autono"}
+	tool, stored := secretTool, false
+	secretTool = func(stdin string, args ...string) ([]byte, error) {
+		out, err := tool(stdin, args...)
+		if args[0] == "lookup" && !stored {
+			stored = true
+			if err := s.Set("k", "v"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return out, err
+	}
+	if v, err := s.Get("k"); err != nil || v != "v" {
+		t.Fatalf("Get = %q, %v", v, err)
 	}
 }
