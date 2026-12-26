@@ -3,9 +3,10 @@ import Combine
 import SwiftUI
 
 @MainActor
-final class StreamModel: ObservableObject {
+final class StreamModel: ObservableObject, RowsFollower {
     let name: String
     let cli: CLI
+    let reveal = Reveal()
     @Published var detail: StreamView?
     @Published var loadError: String?
     @Published var rows: [HookView]?
@@ -34,11 +35,9 @@ final class StreamModel: ObservableObject {
 
     private var blocked: Bool { !(detail?.rows ?? []).blocking.isEmpty }
 
-    func load() {
-        Task { await read() }
-    }
+    func load() { reveal.need(read) }
 
-    func read() async {
+    private func read() async {
         switch await cli.background({ [name] in $0.streamsShow(name) }) {
         case .success(let detail):
             granter.saw(detail.rows.permissions)
@@ -54,7 +53,7 @@ final class StreamModel: ObservableObject {
         }
     }
 
-    func update(_ rows: [HookView]?) {
+    func update(_ status: RunStatus?, _ rows: [HookView]?) {
         let listening = { [name] (rows: [HookView]?) in rows?.filter { $0.stream == name } }
         let changed = listening(self.rows) != listening(rows)
         self.rows = rows

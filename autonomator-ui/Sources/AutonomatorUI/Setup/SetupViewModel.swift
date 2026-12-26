@@ -11,8 +11,9 @@ extension SetupProblem {
 }
 
 @MainActor
-final class SetupViewModel: ObservableObject {
+final class SetupViewModel: ObservableObject, Page {
     let cli: CLI
+    let reveal = Reveal()
     @Published var problems: [SetupProblem] = []
     @Published var settings: [SettingState] = []
     @Published var loadError: String?
@@ -23,9 +24,7 @@ final class SetupViewModel: ObservableObject {
 
     let open: (Target) -> Void
     let changed: () -> Void
-    private let newest = Newest<
-        (setup: Result<Components.Schemas.SetupOutput, CLI.Failure>, settings: [SettingState]?)
-    >()
+    private var generation = 0
 
     init(cli: CLI, open: @escaping (Target) -> Void = { _ in }, changed: @escaping () -> Void = {}) {
         self.cli = cli
@@ -39,23 +38,26 @@ final class SetupViewModel: ObservableObject {
         }
     }
 
-    func load() { Task { await read() } }
-
-    func read() async {
-        let result = await newest.read { [cli] in
-            let setup = await cli.background { $0.setup() }
-            guard case .success(let output) = setup,
-                output.problems.contains(where: { $0.actions.contains { $0.setting != nil } })
-            else { return (setup, nil) }
-            return (setup, try? await cli.background { $0.settingsList(scope: "app") }.get())
+    func load() {
+        generation += 1
+        let mine = generation
+        reveal.need { [self] in
+            let result = await cli.background { $0.setup() }
+            guard mine == generation else { return }
+            switch result {
+            case .success(let output):
+                problems = output.problems
+                loadError = nil
+                if output.problems.contains(where: { $0.actions.contains { $0.setting != nil } }) { loadSettings() }
+            case .failure(let failure):
+                loadError = failure.message
+            }
         }
-        if let list = result.settings { settings = list }
-        switch result.setup {
-        case .success(let output):
-            problems = output.problems
-            loadError = nil
-        case .failure(let failure):
-            loadError = failure.message
+    }
+
+    private func loadSettings() {
+        reveal.need { [self] in
+            if case .success(let list) = await cli.background({ $0.settingsList(scope: "app") }) { settings = list }
         }
     }
 

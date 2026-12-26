@@ -71,7 +71,7 @@ final class Updates: NSObject {
 }
 
 @MainActor
-final class ManageUpdatesModel: ObservableObject {
+final class ManageUpdatesModel: ObservableObject, Page {
     enum Notes: Equatable {
         case loading
         case loaded(Components.Schemas.NotesOutput)
@@ -87,6 +87,7 @@ final class ManageUpdatesModel: ObservableObject {
     }
 
     private let cli: CLI?
+    let reveal = Reveal()
     var changed: () -> Void = {}
 
     @Published var status: Components.Schemas.UpdateStatus?
@@ -99,7 +100,7 @@ final class ManageUpdatesModel: ObservableObject {
     @Published var sawInstalling = false
     @Published var savingAutomatic = false
     @Published var automaticError: String?
-    private var refreshing: Task<Void, Never>?
+    private var generation = 0
 
     init(cli: CLI?) { self.cli = cli }
 
@@ -107,36 +108,39 @@ final class ManageUpdatesModel: ObservableObject {
 
     var menuNote: String? { status?.note }
 
-    func refresh() { Task { await readStatus() } }
-
-    func readStatus() async {
-        let reading = refreshing ?? Task { await refreshStatus() }
-        refreshing = reading
-        await reading.value
-    }
-
-    private func refreshStatus() async {
-        defer { refreshing = nil }
+    func refresh() {
         guard let cli else { return }
-        switch await cli.background({ $0.updateStatus() }) {
-        case .success(let answer):
-            status = answer
-            statusError = nil
-            if answer.progress.state == .installing { sawInstalling = true }
-        case .failure(let failure): statusError = failure.message
+        generation += 1
+        let mine = generation
+        reveal.need { [self] in
+            let result = await cli.background { $0.updateStatus() }
+            guard mine == generation else { return }
+            switch result {
+            case .success(let answer):
+                status = answer
+                statusError = nil
+                if answer.progress.state == .installing { sawInstalling = true }
+            case .failure(let failure): statusError = failure.message
+            }
+            changed()
         }
-        changed()
     }
 
-    func readInstalledNotes() async -> @MainActor () -> Void {
-        guard let cli else { return {} }
-        if case .loaded = installedNotes { return {} }
+    func load() {
+        refresh()
+        loadInstalledNotes()
+    }
+
+    private func loadInstalledNotes() {
+        guard let cli else { return }
+        if case .loaded = installedNotes { return }
         installedNotes = .loading
-        let result = await cli.background { $0.updateNotes() }
-        return {
+        reveal.aside {
+            await cli.background { $0.updateNotes() }
+        } then: { [self] result in
             switch result {
-            case .success(let notes): self.installedNotes = .loaded(notes)
-            case .failure(let failure): self.installedNotes = .failed(failure.message)
+            case .success(let notes): installedNotes = .loaded(notes)
+            case .failure(let failure): installedNotes = .failed(failure.message)
             }
         }
     }

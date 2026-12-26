@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 @MainActor
-final class RoutinesModel: ObservableObject {
+final class RoutinesModel: ObservableObject, RowsFollower {
     @Published var routines: [HookView]?
     @Published var streams: [StreamView]?
     @Published var status: RunStatus?
@@ -11,7 +11,8 @@ final class RoutinesModel: ObservableObject {
     @Published private(set) var turnOns: [String: TurnOn<HookView>] = [:]
     var review: (Destination) -> Void = { _ in }
     let cli: CLI
-    private let newest = Newest<Result<[StreamView], CLI.Failure>>()
+    let reveal = Reveal()
+    private var generation = 0
     private var turnOnChanges: [String: AnyCancellable] = [:]
 
     init(cli: CLI, status: RunStatus?, rows: [HookView]?) {
@@ -27,23 +28,32 @@ final class RoutinesModel: ObservableObject {
             guard let self, let view = self.routines?.first(where: { $0.name == name }) else { return }
             self.review(view.destination)
         }
-        made.turnedOn = { [weak self] in await self?.readStreams()() }
+        made.turnedOn = { [weak self] in await self?.read() }
         turnOnChanges[name] = made.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOns[name] = made
     }
 
-    func load() { Task { await readStreams()() } }
+    func load() {
+        if status != nil { reveal.aside(ask, then: answered) }
+    }
 
-    func readStreams() async -> @MainActor () -> Void {
-        let result = await newest.read { [cli] in await cli.background { $0.streamsList() } }
-        return {
-            switch result {
-            case .success(let list):
-                self.streams = list
-                self.streamsError = nil
-            case .failure(let failure):
-                self.streamsError = failure.message
-            }
+    private func read() async { answered(await ask()) }
+
+    private typealias Answer = (asked: Int, streams: Result<[StreamView], CLI.Failure>)
+
+    private func ask() async -> Answer {
+        generation += 1
+        return (generation, await cli.background { $0.streamsList() })
+    }
+
+    private func answered(_ answer: Answer) {
+        guard answer.asked == generation else { return }
+        switch answer.streams {
+        case .success(let list):
+            streams = list
+            streamsError = nil
+        case .failure(let failure):
+            streamsError = failure.message
         }
     }
 
@@ -55,7 +65,7 @@ final class RoutinesModel: ObservableObject {
     }
 
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
-        let changed = self.status != nil && self.status?.nodes != status?.nodes
+        let changed = self.status?.nodes != status?.nodes
         self.status = status
         if let rows, rows != routines { listed(rows) }
         if changed { load() }
@@ -117,6 +127,8 @@ struct RoutinesListView: View {
                 RowsCard(rows: sections[0].rows, row: row)
             }
             RemoteSectionsView(sections: Array(sections.dropFirst()), status: model.status, row: row)
+        } else {
+            Loading()
         }
     }
 

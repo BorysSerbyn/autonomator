@@ -11,11 +11,15 @@ final class RemotesModel: ObservableObject {
     @Published var destination = ""
     @Published var command = ""
     let cli: CLI
+    private let reveal: Reveal
 
-    init(cli: CLI) { self.cli = cli }
+    init(cli: CLI, reveal: Reveal) {
+        self.cli = cli
+        self.reveal = reveal
+    }
 
-    func read() async {
-        if let list = await perform({ $0.remotesList() }) { remotes = list }
+    func load() {
+        reveal.need { [self] in if let list = await perform({ $0.remotesList() }) { remotes = list } }
     }
 
     func check() {
@@ -35,7 +39,7 @@ final class RemotesModel: ObservableObject {
             self.name = ""
             self.destination = ""
             self.command = ""
-            await read()
+            load()
         }
     }
 
@@ -44,7 +48,7 @@ final class RemotesModel: ObservableObject {
             let removed = await perform { cli -> Result<Void, CLI.Failure> in
                 cli.remotesRemove(name).map { .failure($0) } ?? .success(())
             }
-            if removed != nil { await read() }
+            if removed != nil { load() }
         }
     }
 

@@ -207,7 +207,7 @@ struct RoutineOverview: View {
                     if let origin = last.origin, !origin.isEmpty { Tag(text: origin) }
                     Spacer(minLength: 0)
                     if let id = last.id {
-                        Button("Show Run") { Task { await model.showRun(id) } }
+                        Button("Show Run") { model.showRun(id) }
                             .buttonStyle(.link)
                             .font(.subheadline)
                     }
@@ -245,9 +245,9 @@ struct RoutineAccess: View {
             Spacer(minLength: 8)
             TrustTag(trusted: detail.trusted)
         }
-        if model.accessOpen {
+        if model.accessOpen, model.slowAccess || !model.accessUnread {
             Divider().padding(.leading, SettingsMetrics.rowInset)
-            if model.readingAccess {
+            if model.slowAccess {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(16)
             } else {
                 TrustReviewView(

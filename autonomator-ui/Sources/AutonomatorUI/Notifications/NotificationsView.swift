@@ -18,7 +18,7 @@ struct NotificationsView: View {
                         title: model.words?.errorTitle ?? "", message: error, systemImage: "xmark.octagon.fill",
                         tint: .red)
                 } else if model.loaded && model.notes.isEmpty {
-                    NotificationsEmpty(filter: model.filter, words: model.words(model.filter))
+                    NotificationsEmpty(filter: model.shownFilter, words: model.words(model.shownFilter))
                 } else if !model.notes.isEmpty {
                     list
                 } else {

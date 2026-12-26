@@ -32,6 +32,7 @@ public final class TemplateUpdates: ObservableObject {
     }
 
     let cli: CLI
+    public let reveal = Reveal()
     @Published public private(set) var updates: [TemplateUpdate] = []
     @Published public private(set) var ticked: Set<String> = []
     @Published public private(set) var phase = Phase.choosing
