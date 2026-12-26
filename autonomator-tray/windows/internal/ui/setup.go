@@ -7,6 +7,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
@@ -139,18 +140,18 @@ func (s *Setup) header() fyne.CanvasObject {
 func (s *Setup) problemView(p contract.SetupProblem) fyne.CanvasObject {
 	id := p.Text
 	busy := s.working[id]
-	box := lines(newCopyArea(heading(p.Text, false), copyItem{"Copy Problem", p.Text}))
+	words := lines(newCopyArea(heading(p.Text, false), copyItem{"Copy Problem", p.Text}))
 	if p.Fix != "" {
-		box.Add(secondary(p.Fix))
+		words.Add(secondary(p.Fix))
 	}
-	buttons := container.NewHBox()
+	fixes, buttons := container.NewVBox(), container.NewHBox()
 	for _, a := range p.Actions {
 		switch {
 		case a.Setting != "":
 			for _, st := range s.settings {
 				if st.Key == a.Setting {
 					key := st.Key
-					box.Add(card(true, settingRow(s.win, st, key, "", busy,
+					fixes.Add(card(true, settingRow(s.win, st, key, "", busy,
 						func(v string) { s.setting(id, key, v, false) }, func() { s.setting(id, key, "", true) })))
 				}
 			}
@@ -164,7 +165,7 @@ func (s *Setup) problemView(p contract.SetupProblem) fyne.CanvasObject {
 			}
 			buttons.Add(b)
 			if note := s.granter.notes[permission]; note != "" {
-				box.Add(secondary(note))
+				words.Add(secondary(note))
 			}
 		default:
 			b := widget.NewButton(a.Label, func() { s.run(id, func() error { return s.cli.Take(nil, a) }) })
@@ -178,10 +179,11 @@ func (s *Setup) problemView(p contract.SetupProblem) fyne.CanvasObject {
 		buttons.Add(spinner())
 	}
 	if len(buttons.Objects) > 0 {
-		box.Add(buttons)
+		fixes.Add(buttons)
 	}
 	if err := s.errors[id]; err != "" {
-		box.Add(errorRow(err))
+		fixes.Add(errorRow(err))
 	}
-	return box
+	inset := theme.InnerPadding()
+	return container.NewVBox(words, padded(0, inset, inset, inset, fixes))
 }
