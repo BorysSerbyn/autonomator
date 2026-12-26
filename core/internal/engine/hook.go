@@ -54,9 +54,12 @@ func (f *flow[In, Out]) comesDue(from triggerKind, stream string, evs []occurren
 		return nil
 	}
 	on := f.triggers()
-	reaching := slices.DeleteFunc(slices.Clone(evs), func(ev occurrence.Observed) bool {
-		return !slices.ContainsFunc(on, func(t In) bool { return Trigger(t).hears(f.hook, stream, ev) && Trigger(t).fires() })
-	})
+	var reaching []occurrence.Observed
+	for _, ev := range evs {
+		if slices.ContainsFunc(on, func(t In) bool { return Trigger(t).hears(f.hook, stream, ev) && Trigger(t).fires() }) {
+			reaching = append(reaching, ev)
+		}
+	}
 	if len(reaching) == 0 {
 		return nil
 	}

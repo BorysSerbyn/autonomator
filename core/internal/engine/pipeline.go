@@ -79,21 +79,25 @@ func (g *graph) appHooks() []appHook {
 	return out
 }
 
-func (g *graph) hooks() []Hook {
-	var out []Hook
-	for _, n := range all[thing](g) {
-		for _, h := range n.tendedBy().hooks {
-			out = append(out, h)
+func (g *graph) hooks(yield func(Hook) bool) {
+	for _, n := range g.exists.All() {
+		if x, is := n.(*automation); is && !yield(x.automator) {
+			return
+		}
+		of, tended := n.(thing)
+		if !tended {
+			continue
+		}
+		for _, h := range of.tendedBy().hooks {
+			if !yield(h) {
+				return
+			}
 		}
 	}
-	for _, n := range all[*automation](g) {
-		out = append(out, n.automator)
-	}
-	return out
 }
 
 func (g *graph) hook(name string) Hook {
-	for _, h := range g.hooks() {
+	for h := range g.hooks {
 		if h.Name() == name {
 			return h
 		}
@@ -152,7 +156,7 @@ func (p *pipeline) startsWhatsLeft(name string) {
 
 func (p *pipeline) triggered(by triggerKind, stream string, evs []occurrence.Observed) []dispatch.Due {
 	var dues []dispatch.Due
-	for _, h := range p.a.graph.hooks() {
+	for h := range p.a.graph.hooks {
 		dues = append(dues, h.comesDue(by, stream, evs, p.disp.Busy)...)
 	}
 	return dues
