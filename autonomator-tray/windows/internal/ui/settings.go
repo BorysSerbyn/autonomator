@@ -44,6 +44,8 @@ func NewSettings(c cli.CLI, win fyne.Window, async, aside Async, appName string)
 	return s
 }
 
+func (s *Settings) Update(st *contract.RunStatus) { s.remotes.update(st) }
+
 func (s *Settings) Content() fyne.CanvasObject { return s.scroll }
 
 func (s *Settings) Load() {

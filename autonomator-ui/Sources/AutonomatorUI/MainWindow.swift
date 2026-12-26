@@ -174,7 +174,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             model.granted = { [weak self] in bringToFront(self?.window) }
             return model
         case .settings:
-            return SettingsModel(cli: cli, openGroups: settingsOpenGroups)
+            return SettingsModel(cli: cli, status: status, openGroups: settingsOpenGroups)
         case .updates:
             return updates.model
         case .templateUpdates:
@@ -224,6 +224,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             page.reveal.hold { page.update(status, rows) }
         }
         if let notifications = pages[.notifications] { load(notifications) }
+        if let settings = pages[.settings] as? SettingsModel { settings.remotes.status = status }
         guard heard else { return }
         for come in unheard { come() }
         unheard = []

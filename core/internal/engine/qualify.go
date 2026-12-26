@@ -1,5 +1,10 @@
 package engine
 
+import (
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+)
+
 type Origin interface {
 	Of(name *string)
 }
@@ -11,8 +16,6 @@ func (v *LogsOutput) Qualify(o Origin) {
 	}
 }
 
-func (v *ClickOutput) Qualify(o Origin) {
-	for _, s := range []*string{&v.Notification, &v.Hook, &v.Run, &v.Stream} {
-		o.Of(s)
-	}
+func (v *ClickOutput) Qualify(remote string) {
+	v.Notification, v.Target = runstatus.Qualified(remote, v.Notification), notifications.OpenedFrom(remote, v.Target)
 }

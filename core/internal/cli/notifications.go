@@ -111,7 +111,8 @@ func newNotificationsOpenCmd() *cobra.Command {
 		Long: "Clicking one of the app's notifications opens what it's about: its link, when it has one, with the " +
 			"system's default handler (open-url); else one about an " + edge.Noun + " shows its window, on the run it's " +
 			"about if any (show-run; on its gaps, gaps, for a catch-up's end), one about a stream shows the stream's (show-stream), one about an update shows the app's updates (show-updates: Updates in the app's window), any other " +
-			"about the app itself shows the app (show-app). " +
+			"about the app itself shows the app (show-app). One from a remote about its app shows the remote among the remotes " +
+			"(show-remotes), except one about an update, since what's new is in Updates here too. " +
 			"The frontend shows it; this opens nothing. One waiting for me to acknowledge it is acknowledged " +
 			"(acknowledged), as `notifications ack` would: opening it is seeing it. Only a click calls this, never " +
 			"dismissing one.",

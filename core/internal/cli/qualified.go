@@ -242,6 +242,8 @@ func qualify(o origin, v any) {
 		v.Qualify(o)
 	case interface{ Qualify(func(*string)) }:
 		v.Qualify(o.of)
+	case interface{ Qualify(remote string) }:
+		v.Qualify(o.Name)
 	}
 }
 

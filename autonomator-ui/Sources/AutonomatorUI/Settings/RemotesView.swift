@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class RemotesModel: ObservableObject {
     @Published var remotes: [Remote] = []
+    @Published var status: RunStatus?
     @Published var error: String?
     @Published var added: RemoteAdded?
     @Published var working = false
@@ -13,8 +14,9 @@ final class RemotesModel: ObservableObject {
     let cli: CLI
     private let reveal: Reveal
 
-    init(cli: CLI, reveal: Reveal) {
+    init(cli: CLI, status: RunStatus?, reveal: Reveal) {
         self.cli = cli
+        self.status = status
         self.reveal = reveal
     }
 
@@ -101,7 +103,7 @@ struct RemotesCard: View {
                 Text(remote.name).font(.body.weight(.semibold))
                 Text(remote.destination ?? "").font(.subheadline).foregroundStyle(.secondary)
                 if let state = remote.stateText { Text(state).font(.subheadline).foregroundStyle(.secondary) }
-                if let problem = remote.problem, !problem.isEmpty { RowError(message: problem) }
+                ProblemLines(problems: model.status?.problems(ofRemote: remote.name) ?? [])
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Remove…") { removing = remote.name }

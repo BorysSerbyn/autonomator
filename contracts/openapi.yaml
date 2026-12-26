@@ -286,8 +286,10 @@ components:
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
-            acknowledge them), show-remotes (Remote, among the remotes) or show-app
-            (the app). Frontends map it one to one.
+            acknowledge them), show-remotes (Remote, among the remotes, with
+            its problems) or show-app (the app). show-updates, show-setup and show-app are
+            this app's own pages: a problem or a thing on a remote gives show-remotes
+            instead. Frontends map it one to one.
           enum:
             - open-url
             - show-run
@@ -1094,8 +1096,10 @@ components:
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
-            acknowledge them), show-remotes (Remote, among the remotes) or show-app
-            (the app). Frontends map it one to one.
+            acknowledge them), show-remotes (Remote, among the remotes, with
+            its problems) or show-app (the app). show-updates, show-setup and show-app are
+            this app's own pages: a problem or a thing on a remote gives show-remotes
+            instead. Frontends map it one to one.
           enum:
             - open-url
             - show-run
@@ -1377,8 +1381,10 @@ components:
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
-            acknowledge them), show-remotes (Remote, among the remotes) or show-app
-            (the app). Frontends map it one to one.
+            acknowledge them), show-remotes (Remote, among the remotes, with
+            its problems) or show-app (the app). show-updates, show-setup and show-app are
+            this app's own pages: a problem or a thing on a remote gives show-remotes
+            instead. Frontends map it one to one.
           enum:
             - open-url
             - show-run
@@ -3249,8 +3255,10 @@ components:
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
-            acknowledge them), show-remotes (Remote, among the remotes) or show-app
-            (the app). Frontends map it one to one.
+            acknowledge them), show-remotes (Remote, among the remotes, with
+            its problems) or show-app (the app). show-updates, show-setup and show-app are
+            this app's own pages: a problem or a thing on a remote gives show-remotes
+            instead. Frontends map it one to one.
           enum:
             - open-url
             - show-run
@@ -3500,8 +3508,10 @@ components:
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
-            acknowledge them), show-remotes (Remote, among the remotes) or show-app
-            (the app). Frontends map it one to one.
+            acknowledge them), show-remotes (Remote, among the remotes, with
+            its problems) or show-app (the app). show-updates, show-setup and show-app are
+            this app's own pages: a problem or a thing on a remote gives show-remotes
+            instead. Frontends map it one to one.
           enum:
             - open-url
             - show-run
@@ -4002,8 +4012,10 @@ components:
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
-            acknowledge them), show-remotes (Remote, among the remotes) or show-app
-            (the app). Frontends map it one to one.
+            acknowledge them), show-remotes (Remote, among the remotes, with
+            its problems) or show-app (the app). show-updates, show-setup and show-app are
+            this app's own pages: a problem or a thing on a remote gives show-remotes
+            instead. Frontends map it one to one.
           enum:
             - open-url
             - show-run
@@ -4171,8 +4183,10 @@ components:
             window, on Run if there's one, on its gaps with Gaps), show-stream
             (Stream's window), show-updates (the app's updates), show-setup
             (setup), show-notifications (the notifications waiting for me to
-            acknowledge them), show-remotes (Remote, among the remotes) or show-app
-            (the app). Frontends map it one to one.
+            acknowledge them), show-remotes (Remote, among the remotes, with
+            its problems) or show-app (the app). show-updates, show-setup and show-app are
+            this app's own pages: a problem or a thing on a remote gives show-remotes
+            instead. Frontends map it one to one.
           enum:
             - open-url
             - show-run

@@ -87,6 +87,12 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 		"remotes check --json":             `{"remotes":[]}`,
 	})
 	s.remotes.confirm = func(_, _, _ string, yes func()) { yes() }
+	st := remoteStatus()
+	st.Nodes[1].ProblemsBelow = []contract.RunStatusReason{{Text: "homelab: gmail needs signing in", Fix: "on homelab: autono auth login gmail", Health: "error"}}
+	s.Update(st)
+	mustShow(t, s.Content(), "homelab: gmail needs signing in", "on homelab: autono auth login gmail")
+	s.Update(remoteStatus())
+	mustNotShow(t, s.Content(), "gmail")
 	c := s.Content()
 	mustShow(t, c, "Remotes", "homelab", "me@homelab", "connected · Autonomator 6.0.0 · since Today at 11:00")
 	s.remotes.name, s.remotes.destination, s.remotes.command = "nas", "me@nas", "/opt/autono"

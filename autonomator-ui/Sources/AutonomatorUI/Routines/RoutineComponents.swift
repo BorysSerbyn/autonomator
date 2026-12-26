@@ -93,12 +93,18 @@ struct ProblemsRow: View {
 
     var body: some View {
         if !problems.isEmpty {
-            InfoRow(label: "Problems") {
-                ForEach(problems, id: \.text) { problem in
-                    VStack(alignment: .leading, spacing: 2) { ProblemLine(problem: problem) }
-                        .withCopyButton(problem.text)
-                }
-            }
+            InfoRow(label: "Problems") { ProblemLines(problems: problems) }
+        }
+    }
+}
+
+struct ProblemLines: View {
+    let problems: [RunStatusReason]
+
+    var body: some View {
+        ForEach(problems, id: \.text) { problem in
+            VStack(alignment: .leading, spacing: 2) { ProblemLine(problem: problem) }
+                .withCopyButton(problem.text)
         }
     }
 }

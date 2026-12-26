@@ -703,9 +703,13 @@ private func row(_ name: String, _ extra: String = "") throws -> HookView {
                     {"action":"show-run","remote":"nas","routine":"nas:backup","text":"nas: backup can't be scheduled","health":"error"}]},
                   {"key":"remote:homelab","name":"homelab","status":{"health":"error","idling":true},
                    "summary":"can't reach homelab (since 09:28): timed out","target":{"action":"show-remotes","remote":"homelab"}},
-                  {"key":"remote:nas","name":"nas","status":{"health":"error","idling":true},"target":{"action":"show-remotes","remote":"nas"}}]}
+                  {"key":"remote:nas","name":"nas","status":{"health":"error","idling":true},"target":{"action":"show-remotes","remote":"nas"},
+                   "problems":[{"action":"show-remotes","remote":"nas","text":"nas: no daemon","health":"error"}],
+                   "problemsBelow":[{"action":"show-run","remote":"nas","routine":"nas:backup","text":"nas: backup can't be scheduled","health":"error"}]}]}
         """
     let status = try RunStatus.decode(Data(json.utf8))
+    #expect(status.problems(ofRemote: "nas").map(\.text) == ["nas: no daemon", "nas: backup can't be scheduled"])
+    #expect(status.problems(ofRemote: "homelab").isEmpty)
     #expect(
         status.reaching.map(\.target) == [
             .show(.automation("standup"), run: "standup/r1"), .show(.settings),

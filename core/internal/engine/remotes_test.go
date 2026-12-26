@@ -125,7 +125,9 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 		return nil
 	}
 	broke := runstatus.Reason{Text: "gmail can't be reached", Health: runstatus.HealthError, Node: "plugin:gmail"}
+	broke.Action = "show-setup"
 	trust := runstatus.Reason{Text: "digest isn't trusted", Health: runstatus.HealthError, Node: "automation:digest"}
+	unread := runstatus.Reason{Text: "can't read the latest release", Health: runstatus.HealthAttention, Target: runstatus.Target{Action: "show-updates"}}
 	slow := runstatus.Reason{Text: "digest is slow", Health: runstatus.HealthAttention, Node: "automation:digest"}
 	heard(remote.Heard{Message: remote.Message{Type: "connected"}})
 	heard(remote.Heard{Message: remote.Message{Type: "rows", Rows: map[string]json.RawMessage{"automations": json.RawMessage(`[{"name":"brief","enabled":true},{"name":"digest"}]`)}}})
@@ -134,10 +136,12 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 			Below: []string{"automation:brief", "automation:digest", "backend"}},
 		{Key: "automation:brief", Name: "brief", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Below: []string{"plugin:gmail"},
 			Target: runstatus.Target{Action: "show-run", Hook: "brief"}},
-		{Key: "plugin:gmail", Name: "gmail", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Problems: []runstatus.Reason{broke}},
+		{Key: "plugin:gmail", Name: "gmail", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Problems: []runstatus.Reason{broke},
+			Target: runstatus.Target{Action: "show-app"}},
 		{Key: "automation:digest", Name: "digest", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}, Problems: []runstatus.Reason{trust, slow},
 			Target: runstatus.Target{Action: "show-run", Hook: "digest"}},
-		{Key: "backend", Name: "backend", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}},
+		{Key: "backend", Name: "backend", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}, Problems: []runstatus.Reason{unread},
+			Target: runstatus.Target{Action: "show-updates"}},
 	}}}})
 	r := node(s, "remote:homelab")
 	if r == nil || len(r.Problems) != 0 || !slices.Equal(r.Below, []string{"automation:homelab:brief", "automation:homelab:digest", "homelab:backend"}) || r.Status.Health != runstatus.HealthError {
@@ -156,6 +160,12 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 	}
 	if n := node(s, "homelab:backend"); n == nil || n.Status.Health != runstatus.HealthOK {
 		t.Fatalf("a node of theirs with no kind: %+v", n)
+	}
+	inHomelab := runstatus.Target{Action: "show-remotes", Remote: "homelab"}
+	for _, key := range []string{"plugin:homelab:gmail", "homelab:backend"} {
+		if n := node(s, key); n.Target != inHomelab || len(n.Problems) != 1 || n.Problems[0].Target != inHomelab {
+			t.Errorf("%s opens a page about this app, not the remote: %+v", key, n)
+		}
 	}
 	s = heard(remote.Heard{Message: remote.Message{Type: "status", Status: daemonDown()}})
 	if r := node(s, "remote:homelab"); s.Head().Status.Health != runstatus.HealthError || r.Status.Health != runstatus.HealthError || len(r.Below) != 0 ||

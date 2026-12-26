@@ -65,9 +65,9 @@ func rowsCard[T any](rows []T, empty string, row func(T) fyne.CanvasObject, gap 
 }
 
 func remoteHeader(s *contract.RunStatus, remote string) fyne.CanvasObject {
-	header := container.NewVBox(heading(remote, false))
-	if summary := cli.NodeSummary(s, "remote:"+remote); summary != "" {
-		header.Add(quiet(summary))
+	header := lines(heading(remote, false))
+	if summary, _ := cli.Remote(s, remote); summary != "" {
+		header.Add(secondary(summary))
 	}
 	return padded(8, 0, 0, 0, header)
 }

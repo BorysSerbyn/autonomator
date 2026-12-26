@@ -21,9 +21,9 @@ final class SettingsModel: ObservableObject, Page {
     private var generation = 0
     private var openedDefaults = false
 
-    init(cli: CLI, openGroups: Set<String>? = nil) {
+    init(cli: CLI, status: RunStatus?, openGroups: Set<String>? = nil) {
         self.cli = cli
-        remotes = RemotesModel(cli: cli, reveal: reveal)
+        remotes = RemotesModel(cli: cli, status: status, reveal: reveal)
         if let openGroups {
             expanded = openGroups
             openedDefaults = true

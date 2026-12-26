@@ -1,6 +1,10 @@
 package remote
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+)
 
 func Split(name string) (remoteName, local string) {
 	if r, n, ok := strings.Cut(name, ":"); ok {
@@ -9,9 +13,4 @@ func Split(name string) (remoteName, local string) {
 	return "", name
 }
 
-func Join(remoteName, name string) string {
-	if name == "" {
-		return ""
-	}
-	return remoteName + ":" + name
-}
+func Join(remoteName, name string) string { return runstatus.Qualified(remoteName, name) }

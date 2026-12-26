@@ -24,6 +24,8 @@ func (v *HookView) Qualify(o Origin) {
 	}
 	v.Path, v.Folder, v.PingURL = "", "", ""
 	v.Remote, v.RemoteState = o.From()
+	v.Target = v.Target.OnRemote(v.Remote)
+	qualifyProblems(o, &v.Problems)
 	v.Actions = o.Actions(local, v.Actions)
 	for i := range v.Dependencies {
 		v.Dependencies[i].Qualify(o)
