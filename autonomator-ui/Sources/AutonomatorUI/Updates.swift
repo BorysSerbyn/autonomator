@@ -68,14 +68,10 @@ final class Updates: NSObject {
     }
 
     @objc func show() { open() }
-
-    func opened() {
-        model.load()
-    }
 }
 
 @MainActor
-final class ManageUpdatesModel: ObservableObject {
+final class ManageUpdatesModel: ObservableObject, Page {
     enum Notes: Equatable {
         case loading
         case loaded(Components.Schemas.NotesOutput)
@@ -91,6 +87,7 @@ final class ManageUpdatesModel: ObservableObject {
     }
 
     private let cli: CLI?
+    let reveal = Reveal()
     var changed: () -> Void = {}
 
     @Published var status: Components.Schemas.UpdateStatus?
@@ -103,7 +100,7 @@ final class ManageUpdatesModel: ObservableObject {
     @Published var sawInstalling = false
     @Published var savingAutomatic = false
     @Published var automaticError: String?
-    private var refreshing = false
+    private var generation = 0
 
     init(cli: CLI?) { self.cli = cli }
 
@@ -112,11 +109,12 @@ final class ManageUpdatesModel: ObservableObject {
     var menuNote: String? { status?.note }
 
     func refresh() {
-        guard let cli, !refreshing else { return }
-        refreshing = true
-        Task {
+        guard let cli else { return }
+        generation += 1
+        let mine = generation
+        reveal.need { [self] in
             let result = await cli.background { $0.updateStatus() }
-            refreshing = false
+            guard mine == generation else { return }
             switch result {
             case .success(let answer):
                 status = answer
@@ -137,8 +135,10 @@ final class ManageUpdatesModel: ObservableObject {
         guard let cli else { return }
         if case .loaded = installedNotes { return }
         installedNotes = .loading
-        Task {
-            switch await cli.background({ $0.updateNotes() }) {
+        reveal.aside {
+            await cli.background { $0.updateNotes() }
+        } then: { [self] result in
+            switch result {
             case .success(let notes): installedNotes = .loaded(notes)
             case .failure(let failure): installedNotes = .failed(failure.message)
             }

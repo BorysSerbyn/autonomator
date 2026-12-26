@@ -19,10 +19,10 @@ var AppName = ""
 const ProgressEvery = 2 * time.Second
 
 type Updates struct {
-	cli   cli.CLI
-	async Async
-	now   func() time.Time
-	after func(time.Duration, func())
+	cli          cli.CLI
+	async, aside Async
+	now          func() time.Time
+	after        After
 
 	status        *contract.UpdateStatus
 	statusError   string
@@ -43,11 +43,9 @@ type Updates struct {
 	scroll *container.Scroll
 }
 
-func NewUpdates(c cli.CLI, async Async) *Updates {
-	u := &Updates{cli: c, async: async, now: time.Now,
-		after: func(d time.Duration, f func()) { time.AfterFunc(d, func() { fyne.Do(f) }) }}
+func NewUpdates(c cli.CLI, async, aside Async) *Updates {
+	u := &Updates{cli: c, async: async, aside: aside, now: time.Now, after: Later}
 	u.scroll = container.NewVScroll(container.NewVBox())
-	u.refresh()
 	return u
 }
 
@@ -56,7 +54,7 @@ func (u *Updates) Content() fyne.CanvasObject { return u.scroll }
 func (u *Updates) Load() {
 	u.loadStatus()
 	if u.notes == nil {
-		u.async(func() func() {
+		u.aside(func() func() {
 			n, err := u.cli.UpdateNotes("")
 			return func() {
 				if err != nil {

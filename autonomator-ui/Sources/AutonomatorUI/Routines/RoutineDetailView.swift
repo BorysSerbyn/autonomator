@@ -13,6 +13,7 @@ struct RoutineDetailView: View {
             content
                 .onChange(of: model.shownRun) { scrollToShownRun(scroller) }
                 .onChange(of: model.runs?.count) { scrollToShownRun(scroller) }
+                .task { scrollToShownRun(scroller) }
         }
     }
 
@@ -244,13 +245,17 @@ struct RoutineAccess: View {
             Spacer(minLength: 8)
             TrustTag(trusted: detail.trusted)
         }
-        if model.accessOpen {
+        if model.accessOpen, model.slowAccess || !model.accessUnread {
             Divider().padding(.leading, SettingsMetrics.rowInset)
-            TrustReviewView(
-                routine: model.turnOn.review ?? detail, reviewed: model.turnOn.review != nil,
-                error: model.turnOn.loadError,
-                signIn: model.can("sign-in")
-                    ? SignInAction(working: model.signingIn, error: model.signInError, start: model.signIn) : nil)
+            if model.slowAccess {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(16)
+            } else {
+                TrustReviewView(
+                    routine: model.turnOn.review ?? detail, reviewed: model.turnOn.review != nil,
+                    error: model.turnOn.loadError,
+                    signIn: model.can("sign-in")
+                        ? SignInAction(working: model.signingIn, error: model.signInError, start: model.signIn) : nil)
+            }
         }
     }
 }

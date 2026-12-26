@@ -11,7 +11,7 @@ import (
 func newSettingsFor(t *testing.T, replies map[string]string) (*Settings, *fakeCLI) {
 	t.Helper()
 	f := newFakeCLI(t, replies)
-	s := NewSettings(f.CLI, window(t), now, "Acme Autonomator")
+	s := NewSettings(f.CLI, window(t), now, now, "Acme Autonomator")
 	s.now = func() time.Time { return time.Date(2026, 11, 21, 12, 0, 0, 0, time.Local) }
 	s.Load()
 	return s, f

@@ -31,6 +31,7 @@ type Hook struct {
 	cli        cli.CLI
 	win        fyne.Window
 	async      Async
+	after      After
 	name       string
 	now        func() time.Time
 	confirm    func(title, message, action string, yes func())
@@ -51,11 +52,11 @@ type Hook struct {
 
 	review      *contract.HookView
 	trustError  string
+	slowTrust   bool
 	accessOpen  bool
 	triggerOpen bool
 
 	turnOn              *turnOn
-	reviewWhenLoaded    bool
 	resolve             *resolve
 	granter             *granter
 	watchingPermissions bool
@@ -75,7 +76,7 @@ type Hook struct {
 }
 
 func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(), openStream func(string)) *Hook {
-	r := &Hook{cli: c, win: win, async: async, name: name, now: time.Now, deleted: deleted, openStream: openStream,
+	r := &Hook{cli: c, win: win, async: async, after: Later, name: name, now: time.Now, deleted: deleted, openStream: openStream,
 		tab: OverviewTab, errors: map[string]string{}}
 	r.history = newRunHistory(c, async, name, func() time.Time { return r.now() }, r.refresh,
 		func(msg string) { r.actionError = msg; r.refresh() })
@@ -88,7 +89,6 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	r.resolve = newResolve(c, win, async, name, r.actions, r.Load)
 	r.fire = newFire(c, win, async, name, r.actions, func() string { return r.fireNote() }, r.extra, func() time.Time { return r.now() }, func() { r.history.load() })
 	r.scroll = container.NewVScroll(container.NewVBox())
-	r.refresh()
 	return r
 }
 
@@ -191,11 +191,7 @@ func (r *Hook) read(local, then func()) {
 				if cli.Can(d.Actions, "memories") && !r.memories.loaded {
 					r.memories.load()
 				}
-				if r.reviewWhenLoaded {
-					r.reviewWhenLoaded = false
-					r.turnOn.startReview()
-				}
-				r.resolve.loaded()
+				r.readOpenedTrust()
 			}
 			r.refresh()
 			if then != nil {
@@ -317,25 +313,51 @@ func (r *Hook) apply(key string, change func() error) {
 
 func (r *Hook) toggleAccess() {
 	r.accessOpen = !r.accessOpen
-	if r.accessOpen && r.review == nil && r.can("turn-on") {
-		r.loadTrust()
-	}
 	r.refresh()
+	r.readOpenedTrust()
+}
+
+func (r *Hook) trustUnread() bool {
+	return r.can("turn-on") && r.review == nil && r.trustError == ""
+}
+
+func (r *Hook) readOpenedTrust() {
+	if !r.accessOpen || !r.trustUnread() {
+		return
+	}
+	patiently(r.async, r.after, func() {
+		r.slowTrust = true
+		r.refresh()
+	}, func() func() {
+		read := r.readTrust()
+		return func() {
+			r.slowTrust = false
+			read()
+			r.refresh()
+		}
+	})
 }
 
 func (r *Hook) loadTrust() {
 	r.async(func() func() {
-		var review contract.HookView
-		err := r.cli.Act(&review, r.actions(), "review")
+		read := r.readTrust()
 		return func() {
-			if err != nil {
-				r.trustError = err.Error()
-			} else {
-				r.review, r.trustError = &review, ""
-			}
+			read()
 			r.refresh()
 		}
 	})
+}
+
+func (r *Hook) readTrust() func() {
+	var review contract.HookView
+	err := r.cli.Act(&review, r.actions(), "review")
+	return func() {
+		if err != nil {
+			r.trustError = err.Error()
+		} else {
+			r.review, r.trustError = &review, ""
+		}
+	}
 }
 
 func (r *Hook) signIn() {
@@ -370,22 +392,16 @@ func signInRow(signingIn bool, problem string, start func()) fyne.CanvasObject {
 	return box
 }
 
-func (r *Hook) Resolve() { r.resolve.request(r.detail != nil) }
+func (r *Hook) Resolve() { r.resolve.start() }
 
-func (r *Hook) Review() {
-	if r.detail == nil {
-		r.reviewWhenLoaded = true
-		return
-	}
-	r.turnOn.startReview()
-}
+func (r *Hook) Review() { r.turnOn.startReview() }
 
 func (r *Hook) watchPermissions() {
 	if r.watchingPermissions || !blocked(r.detail.Dependencies) {
 		return
 	}
 	r.watchingPermissions = true
-	pollPermissions(r.async, func() bool {
+	pollPermissions(func() bool {
 		r.watchingPermissions = r.detail != nil && blocked(r.detail.Dependencies)
 		return r.watchingPermissions
 	}, r.loadDetail)
@@ -583,6 +599,12 @@ func (r *Hook) access() []fyne.CanvasObject {
 	objects := []fyne.CanvasObject{newDisclosure(r.accessOpen, false, r.toggleAccess,
 		container.NewBorder(nil, nil, nil, state, heading(d.AccessTitle, false)))}
 	if !r.accessOpen {
+		return objects
+	}
+	if r.slowTrust {
+		return append(objects, divider(), padded(8, 16, 0, 0, spinner()))
+	}
+	if r.trustUnread() {
 		return objects
 	}
 	objects = append(objects, divider())

@@ -11,11 +11,15 @@ final class RemotesModel: ObservableObject {
     @Published var destination = ""
     @Published var command = ""
     let cli: CLI
+    private let reveal: Reveal
 
-    init(cli: CLI) { self.cli = cli }
+    init(cli: CLI, reveal: Reveal) {
+        self.cli = cli
+        self.reveal = reveal
+    }
 
     func load() {
-        Task { if let list = await perform({ $0.remotesList() }) { remotes = list } }
+        reveal.need { [self] in if let list = await perform({ $0.remotesList() }) { remotes = list } }
     }
 
     func check() {
@@ -65,10 +69,8 @@ final class RemotesModel: ObservableObject {
 }
 
 struct RemotesCard: View {
-    @StateObject private var model: RemotesModel
+    @ObservedObject var model: RemotesModel
     @State private var removing: String?
-
-    init(cli: CLI) { _model = StateObject(wrappedValue: RemotesModel(cli: cli)) }
 
     var body: some View {
         SettingsCard {
@@ -84,7 +86,6 @@ struct RemotesCard: View {
             Divider().padding(.leading, SettingsMetrics.rowInset)
             addForm
         }
-        .task { model.load() }
         .alert(
             "Remove \(removing ?? "")?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })

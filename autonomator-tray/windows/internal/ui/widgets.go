@@ -253,6 +253,8 @@ func spinner() fyne.CanvasObject {
 	return container.NewCenter(a)
 }
 
+func Reading() fyne.CanvasObject { return spinner() }
+
 func fixedWidth(w float32, o fyne.CanvasObject) fyne.CanvasObject {
 	return container.New(&widthLayout{width: w}, o)
 }

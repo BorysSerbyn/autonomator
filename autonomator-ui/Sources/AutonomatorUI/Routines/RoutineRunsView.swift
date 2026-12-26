@@ -29,14 +29,12 @@ struct RoutineRunsView: View {
                 ForEach(runs.compactMap { run in run.id.map { (id: $0, run: run) } }, id: \.id) { id, run in
                     Divider().padding(.leading, SettingsMetrics.rowInset)
                     RunRow(
-                        run: run, open: model.openRuns.contains(id), entry: model.runEntries[id],
-                        error: model.runErrors[id], toggle: { model.toggleRun(id) },
+                        run: run, open: model.openRuns.contains(id), slow: model.slowRuns.contains(id),
+                        entry: model.runEntries[id], error: model.runErrors[id], toggle: { model.toggleRun(id) },
                         openReport: { model.openReport(id) }
                     )
                     .id(id)
                 }
-            } else {
-                ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(16)
             }
         }
     }
@@ -45,6 +43,7 @@ struct RoutineRunsView: View {
 struct RunRow: View {
     let run: RunSummary
     let open: Bool
+    let slow: Bool
     let entry: RunEntry?
     let error: String?
     let toggle: () -> Void
@@ -80,7 +79,7 @@ struct RunRow: View {
             .foregroundStyle(.secondary)
         }
         .copyMenu(CopyItem(title: "Copy Reason", text: run.reason))
-        if open {
+        if open, slow || entry != nil || error != nil {
             RunDetail(entry: entry, error: error, openReport: openReport)
                 .padding(.leading, 34)
                 .padding(.trailing, SettingsMetrics.rowInset)

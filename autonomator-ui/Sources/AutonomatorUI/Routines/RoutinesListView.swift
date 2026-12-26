@@ -3,15 +3,15 @@ import Combine
 import SwiftUI
 
 @MainActor
-final class RoutinesModel: ObservableObject {
+final class RoutinesModel: ObservableObject, RowsFollower {
     @Published var routines: [HookView]?
-    @Published var streams: [StreamView] = []
+    @Published var streams: [StreamView]?
     @Published var status: RunStatus?
     @Published var streamsError: String?
-    @Published var loaded = false
     @Published private(set) var turnOns: [String: TurnOn<HookView>] = [:]
     var review: (Destination) -> Void = { _ in }
     let cli: CLI
+    let reveal = Reveal()
     private var generation = 0
     private var turnOnChanges: [String: AnyCancellable] = [:]
 
@@ -34,23 +34,27 @@ final class RoutinesModel: ObservableObject {
     }
 
     func load() {
-        guard status != nil else { return }
-        Task { await read() }
+        if status != nil { reveal.aside(ask, then: answered) }
     }
 
-    private func read() async {
+    private func read() async { answered(await ask()) }
+
+    private typealias Answer = (asked: Int, streams: Result<[StreamView], CLI.Failure>)
+
+    private func ask() async -> Answer {
         generation += 1
-        let mine = generation
-        let streams = await cli.background { $0.streamsList() }
-        guard mine == generation else { return }
-        switch streams {
+        return (generation, await cli.background { $0.streamsList() })
+    }
+
+    private func answered(_ answer: Answer) {
+        guard answer.asked == generation else { return }
+        switch answer.streams {
         case .success(let list):
-            self.streams = list
+            streams = list
             streamsError = nil
         case .failure(let failure):
             streamsError = failure.message
         }
-        loaded = true
     }
 
     private func listed(_ list: [HookView]) {
@@ -91,11 +95,8 @@ struct RoutinesListView: View {
                         title: "Couldn't turn on \(turnOn.name): \(turnOn.error ?? "")", message: nil,
                         systemImage: "xmark.octagon.fill", tint: .red)
                 }
-                if !model.loaded || model.routines == nil {
-                    Loading()
-                }
                 routines
-                if !model.streams.isEmpty || model.streamsError != nil {
+                if model.streams?.isEmpty != true || model.streamsError != nil {
                     Text(streamWords?.title ?? "").font(.headline).padding(.top, 6)
                     streams
                 }
@@ -126,6 +127,8 @@ struct RoutinesListView: View {
                 RowsCard(rows: sections[0].rows, row: row)
             }
             RemoteSectionsView(sections: Array(sections.dropFirst()), status: model.status, row: row)
+        } else {
+            Loading()
         }
     }
 
@@ -143,18 +146,20 @@ struct RoutinesListView: View {
             Banner(
                 title: streamWords?.errorTitle ?? "", message: error,
                 systemImage: "xmark.octagon.fill", tint: .red)
-        } else {
-            let sections = RemoteSection.grouped(model.streams, in: model.status)
-            if model.loaded && sections[0].rows.isEmpty {
+        } else if let streams = model.streams {
+            let sections = RemoteSection.grouped(streams, in: model.status)
+            if sections[0].rows.isEmpty {
                 SettingsCard {
                     Text(streamWords?.empty ?? "").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(24)
                 }
-            } else if !sections[0].rows.isEmpty {
+            } else {
                 RowsCard(rows: sections[0].rows, dividerInset: SettingsMetrics.rowInset, row: streamRow)
             }
             RemoteSectionsView(
                 sections: Array(sections.dropFirst()), status: model.status, dividerInset: SettingsMetrics.rowInset,
                 row: streamRow)
+        } else {
+            Loading()
         }
     }
 

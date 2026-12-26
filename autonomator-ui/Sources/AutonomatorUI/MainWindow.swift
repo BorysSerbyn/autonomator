@@ -2,6 +2,12 @@ import AppKit
 import AutonomatorUICore
 import SwiftUI
 
+enum Drawn: Equatable {
+    case nothing
+    case reading
+    case page(Destination)
+}
+
 @MainActor
 final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     private let cli: CLI
@@ -11,22 +17,16 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     private var mouseMonitor: Any?
 
     @Published private(set) var nav = NavigationState()
+    @Published private(set) var drawn = Drawn.nothing
+    private var pages: [Destination: any Page] = [:]
     @Published private(set) var status: RunStatus?
     @Published private(set) var setupBadge: String?
     private var readingSetupBadge: Task<Void, Never>?
     private var rows: [HookView]?
     @Published private(set) var words: [Components.Schemas.Section] = []
-    private var readingWords = false
-
-    private var automationsModel: RoutinesModel?
-    private var notificationsModel: NotificationsModel?
-    private var setupModel: SetupViewModel?
-    private var settingsModel: SettingsModel?
-    private var templateUpdatesModel: TemplateUpdates?
-    private var graphModel: GraphModel?
+    private var readingWords: Task<Void, Never>?
+    private var unheard: [@MainActor () -> Void] = []
     private var settingsOpenGroups: Set<String>?
-    private var routineModels: [Destination: RoutineModel] = [:]
-    private var streamModels: [String: StreamModel] = [:]
 
     init(cli: CLI, updates: Updates, changed: @escaping () -> Void) {
         self.cli = cli
@@ -37,21 +37,20 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     }
 
     private func readWords() {
-        guard words.isEmpty, !readingWords else { return }
-        readingWords = true
-        Task {
+        guard words.isEmpty, readingWords == nil else { return }
+        readingWords = Task {
             if case .success(let paths) = await cli.background({ $0.paths() }) {
                 words = paths.sections
-                notificationsModel?.words = words.named(.notifications)
+                (pages[.notifications] as? NotificationsModel)?.words = words.named(.notifications)
             }
-            readingWords = false
+            readingWords = nil
         }
     }
 
     func show(_ destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false) {
         let opening = window == nil
         makeWindow()
-        go(to: destination, run: run, review: review, gaps: gaps) {
+        go(run: run, review: review, gaps: gaps) {
             if opening { $0 = NavigationState(showing: destination) } else { $0.show(destination) }
         }
         bringToFront(window)
@@ -72,7 +71,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     }
 
     func push(_ destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false) {
-        go(to: destination, run: run, review: review, gaps: gaps) { $0.push(destination) }
+        go(run: run, review: review, gaps: gaps) { $0.push(destination) }
     }
 
     func open(_ target: Target, pushing: Bool = false) {
@@ -89,7 +88,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     func select(_ section: SidebarSection) {
         guard section != nav.section || !nav.path.isEmpty else { return }
-        go(to: section.root) { $0.select(section) }
+        go { $0.select(section) }
     }
 
     func back() {
@@ -105,99 +104,93 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     }
 
     private func go(
-        to destination: Destination, run: String? = nil, review: Bool = false, gaps: Bool = false,
-        _ change: (inout NavigationState) -> Void
+        run: String? = nil, review: Bool = false, gaps: Bool = false, _ change: (inout NavigationState) -> Void
     ) {
         var next = nav
         change(&next)
-        apply(next, except: destination)
-        load(destination, run: run, review: review, gaps: gaps)
+        apply(next, run: run, review: review, gaps: gaps)
     }
 
-    private func apply(_ next: NavigationState, except: Destination? = nil) {
-        for destination in next.open {
-            let made = makeModel(destination)
-            if destination != except && (made || destination == next.shown) {
-                load(destination, run: nil, review: false)
-            }
+    private func apply(_ next: NavigationState, run: String? = nil, review: Bool = false, gaps: Bool = false) {
+        for destination in next.open where pages[destination] == nil {
+            let page = makePage(destination)
+            pages[destination] = page
+            if destination != next.shown { load(page) }
         }
-        let open = Set(next.open)
-        if !open.contains(.automations) { automationsModel = nil }
-        if !open.contains(.notifications) { notificationsModel = nil }
-        if !open.contains(.setup) { setupModel = nil }
-        if !open.contains(.templateUpdates) { templateUpdatesModel = nil }
-        if !open.contains(.graph) { graphModel = nil }
-        if !open.contains(.settings), let model = settingsModel {
-            settingsOpenGroups = model.expanded
-            settingsModel = nil
-        }
-        routineModels = routineModels.filter { open.contains($0.key) }
-        streamModels = streamModels.filter { open.contains(.stream($0.key)) }
+        let turned = drawn == .nothing || next.shown != nav.shown
         nav = next
         window?.subtitle = nav.shown.isRoot ? "" : nav.shown.title
+        leavePages(but: nav.shown)
+        guard let shown = pages[nav.shown] else { return }
+        let arrive = { [self] in
+            load(shown)
+            guard let automation = shown as? RoutineModel else { return }
+            if let run { automation.showRun(run) }
+            if review { shown.reveal.then(automation.review) }
+            if gaps { shown.reveal.then(automation.resolveGaps) }
+        }
+        guard turned else { return arrive() }
+        shown.reveal.visit(
+            draw: { [weak self] whole in
+                guard let self else { return }
+                drawn = whole ? .page(nav.shown) : .reading
+                keepPages(nav.open)
+            }, load: arrive)
     }
 
-    private func makeModel(_ destination: Destination) -> Bool {
+    private func load(_ page: any Page) {
+        if page is RowsFollower, !heard { unheard.append(page.reveal.expect()) }
+        if let readingWords { page.reveal.need { await readingWords.value } }
+        page.reveal.need { await page.load() }
+    }
+
+    private var heard: Bool { status != nil && rows != nil }
+
+    private func leavePages(but shown: Destination? = nil) {
+        for (destination, page) in pages where destination != shown {
+            page.reveal.leave()
+            page.left()
+        }
+    }
+
+    private func keepPages(_ open: [Destination]) {
+        if !open.contains(.settings), let settings = pages[.settings] as? SettingsModel {
+            settingsOpenGroups = settings.expanded
+        }
+        pages = pages.filter { open.contains($0.key) }
+    }
+
+    private func makePage(_ destination: Destination) -> any Page {
         switch destination {
         case .automations:
-            guard automationsModel == nil else { return false }
             let model = RoutinesModel(cli: cli, status: status, rows: rows)
             model.review = { [weak self] in self?.push($0, review: true) }
-            automationsModel = model
+            return model
         case .notifications:
-            guard notificationsModel == nil else { return false }
-            notificationsModel = NotificationsModel(cli: cli, words: words.named(.notifications))
+            return NotificationsModel(cli: cli, words: words.named(.notifications))
         case .setup:
-            guard setupModel == nil else { return false }
             let model = SetupViewModel(
                 cli: cli, open: { [weak self] in self?.open($0, pushing: true) }, changed: changed)
             model.granted = { [weak self] in bringToFront(self?.window) }
-            setupModel = model
+            return model
         case .settings:
-            guard settingsModel == nil else { return false }
-            settingsModel = SettingsModel(cli: cli, openGroups: settingsOpenGroups)
+            return SettingsModel(cli: cli, openGroups: settingsOpenGroups)
         case .updates:
-            return false
+            return updates.model
         case .templateUpdates:
-            guard templateUpdatesModel == nil else { return false }
-            templateUpdatesModel = TemplateUpdates(cli: cli)
+            return TemplateUpdates(cli: cli)
         case .graph:
-            guard graphModel == nil else { return false }
-            graphModel = GraphModel(cli: cli)
+            return GraphModel(cli: cli)
         case .automation(let name):
-            guard routineModels[destination] == nil else { return false }
             let model = RoutineModel(name: name, cli: cli, rows: rows)
             model.onDeleted = { [weak self] in self?.deleted(destination) }
             frontOnGrant(model.turnOn.granter)
-            routineModels[destination] = model
+            return model
         case .stream(let name):
-            guard streamModels[name] == nil else { return false }
             let model = StreamModel(name: name, cli: cli, rows: rows)
-            model.onDeleted = { [weak self] in self?.deleted(.stream(name)) }
+            model.onDeleted = { [weak self] in self?.deleted(destination) }
             frontOnGrant(model.turnOn.granter)
-            streamModels[name] = model
-        }
-        return true
-    }
-
-    private func load(_ destination: Destination, run: String?, review: Bool, gaps: Bool = false) {
-        switch destination {
-        case .automations: automationsModel?.load()
-        case .notifications:
-            if let model = notificationsModel { Task { await model.load() } }
-        case .setup: setupModel?.load()
-        case .settings: settingsModel?.load()
-        case .updates: updates.opened()
-        case .templateUpdates:
-            if let model = templateUpdatesModel { Task { await model.load() } }
-        case .graph: break
-        case .automation:
-            guard let model = routineModels[destination] else { return }
-            if review { model.reviewWhenLoaded = true }
-            if gaps { model.resolveWhenLoaded = true }
-            model.load()
-            if let run { model.showRun(run) }
-        case .stream(let name): streamModels[name]?.load()
+            return model
         }
     }
 
@@ -205,7 +198,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         var next = nav
         next.removed(destination)
         apply(next)
-        automationsModel?.load()
+        if let list = pages[.automations] { load(list) }
     }
 
     private func frontOnGrant(_ granters: PermissionGranter...) {
@@ -227,10 +220,13 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         self.status = status
         if changed && window != nil { readSetupBadge() }
         self.rows = rows
-        automationsModel?.update(status, rows)
-        for model in routineModels.values { model.update(rows) }
-        for model in streamModels.values { model.update(rows) }
-        if let model = notificationsModel { Task { await model.load() } }
+        for case let page as any RowsFollower in pages.values {
+            page.reveal.hold { page.update(status, rows) }
+        }
+        if let notifications = pages[.notifications] { load(notifications) }
+        guard heard else { return }
+        for come in unheard { come() }
+        unheard = []
     }
 
     private func makeWindow() {
@@ -270,17 +266,11 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             self.window = nil
             if let monitor = self.mouseMonitor { NSEvent.removeMonitor(monitor) }
             self.mouseMonitor = nil
-            self.settingsOpenGroups = self.settingsModel?.expanded ?? self.settingsOpenGroups
-            self.automationsModel = nil
-            self.notificationsModel = nil
-            self.setupModel = nil
-            self.settingsModel = nil
-            if let model = self.templateUpdatesModel { self.leftUndecided(model) }
-            self.templateUpdatesModel = nil
-            self.graphModel = nil
-            self.routineModels = [:]
-            self.streamModels = [:]
+            if let model = self.pages[.templateUpdates] as? TemplateUpdates { self.leftUndecided(model) }
+            self.leavePages()
+            self.keepPages([])
             self.nav = NavigationState()
+            self.drawn = .nothing
         }
     }
 
@@ -291,39 +281,41 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
     }
 
+    var settled: Bool { drawn == .page(nav.shown) }
+
     @ViewBuilder func content(for destination: Destination) -> some View {
-        switch destination {
-        case .automations:
-            if let model = automationsModel { list(model) }
-        case .notifications:
-            if let model = notificationsModel {
-                NotificationsView(model: model) { [weak self] click in self?.open(click.target, pushing: true) }
-            }
-        case .setup:
-            if let model = setupModel { SetupView(model: model) }
-        case .settings:
-            if let model = settingsModel { SettingsView(model: model) }
-        case .updates:
-            ManageUpdatesView(model: updates.model)
-        case .templateUpdates:
-            if let model = templateUpdatesModel {
-                TemplateUpdatesView(model: model, close: { [weak self] in self?.closeTemplateUpdates() })
-            }
-        case .graph:
-            if let model = graphModel { GraphView(model: model) { [weak self] in self?.open($0, pushing: true) } }
-        case .automation:
-            if let model = routineModels[destination] {
-                RoutineDetailView(model: model, openStream: { [weak self] in self?.push(.stream($0)) })
-            }
-        case .stream(let name):
-            if let model = streamModels[name] {
-                StreamDetailView(model: model, openHook: { [weak self] in self?.push(.automation($0)) })
-            }
+        switch pages[destination] {
+        case let model as RoutinesModel:
+            list(model)
+        case let model as NotificationsModel:
+            NotificationsView(model: model) { [weak self] click in self?.open(click.target, pushing: true) }
+        case let model as SetupViewModel:
+            SetupView(model: model)
+        case let model as SettingsModel:
+            SettingsView(model: model)
+        case let model as ManageUpdatesModel:
+            ManageUpdatesView(model: model)
+        case let model as TemplateUpdates:
+            TemplateUpdatesView(model: model, close: { [weak self] in self?.closeTemplateUpdates() })
+        case let model as GraphModel:
+            GraphView(model: model) { [weak self] in self?.open($0, pushing: true) }
+        case let model as RoutineModel:
+            RoutineDetailView(model: model, openStream: { [weak self] in self?.push(.stream($0)) })
+        case let model as StreamModel:
+            StreamDetailView(model: model, openHook: { [weak self] in self?.push(.automation($0)) })
+        default:
+            EmptyView()
         }
     }
 
-    @ViewBuilder var graphSwitch: some View {
-        if nav.shown == .graph, let model = graphModel { GraphSwitch(model: model) }
+    @ViewBuilder var pageBar: some View {
+        if drawn == .page(.automations) {
+            Button { self.push(.graph) } label: { barIcon("point.3.connected.trianglepath.dotted") }
+                .buttonStyle(.borderless)
+                .help("Show the graph")
+                .accessibilityLabel(Destination.graph.title)
+        }
+        if drawn == .page(.graph), let model = pages[.graph] as? GraphModel { GraphSwitch(model: model) }
     }
 
     private func list(_ model: RoutinesModel) -> some View {
@@ -344,12 +336,19 @@ struct MainView: View {
             VStack(spacing: 0) {
                 bar
                 Divider()
-                main.content(for: main.nav.shown)
-                    .id(main.nav.shown)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                page.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
+    }
+
+    @ViewBuilder private var page: some View {
+        switch main.drawn {
+        case .nothing: Color.clear
+        case .reading: ProgressView()
+        case .page(let destination):
+            main.content(for: destination).id(destination).allowsHitTesting(main.settled)
+        }
     }
 
     private var sidebar: some View {
@@ -380,13 +379,7 @@ struct MainView: View {
             arrow("chevron.left", to: main.nav.backTitle, verb: "Back", key: "[", action: main.back)
             arrow("chevron.right", to: main.nav.forwardTitle, verb: "Forward", key: "]", action: main.forward)
             Spacer()
-            if main.nav.shown == .automations {
-                Button { main.push(.graph) } label: { barIcon("point.3.connected.trianglepath.dotted") }
-                    .buttonStyle(.borderless)
-                    .help("Show the graph")
-                    .accessibilityLabel(Destination.graph.title)
-            }
-            main.graphSwitch
+            HStack(spacing: 4) { main.pageBar }.allowsHitTesting(main.settled)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -402,13 +395,13 @@ struct MainView: View {
         .help(title.map { "\(verb) to \($0) (⌘\(key.character))" } ?? verb)
         .accessibilityLabel(verb)
     }
+}
 
-    private func barIcon(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 14, weight: .semibold))
-            .frame(width: 28, height: 24)
-            .contentShape(Rectangle())
-    }
+private func barIcon(_ symbol: String) -> some View {
+    Image(systemName: symbol)
+        .font(.system(size: 14, weight: .semibold))
+        .frame(width: 28, height: 24)
+        .contentShape(Rectangle())
 }
 
 extension SidebarSection {

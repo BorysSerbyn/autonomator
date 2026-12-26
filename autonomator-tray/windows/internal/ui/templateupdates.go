@@ -22,7 +22,6 @@ type TemplateUpdates struct {
 	done  func()
 
 	updates       []contract.TemplateUpdate
-	loaded        bool
 	loadError     string
 	ticked        map[string]bool
 	working       string
@@ -36,7 +35,6 @@ type TemplateUpdates struct {
 func NewTemplateUpdates(c cli.CLI, async Async, done func()) *TemplateUpdates {
 	u := &TemplateUpdates{cli: c, async: async, done: done, ticked: map[string]bool{}}
 	u.scroll = container.NewVScroll(container.NewVBox())
-	u.refresh()
 	return u
 }
 
@@ -56,7 +54,6 @@ func (u *TemplateUpdates) Load() {
 					}
 				}
 			}
-			u.loaded = true
 			u.refresh()
 		}
 	})
@@ -168,8 +165,6 @@ func (u *TemplateUpdates) render() fyne.CanvasObject {
 		box.Add(u.overridden())
 	case u.loadError != "":
 		box.Add(banner("Couldn't read the template updates", u.loadError))
-	case !u.loaded:
-		box.Add(spinner())
 	case len(u.updates) == 0:
 		box.Add(card(false, padded(20, 20, rowInset, rowInset,
 			container.NewCenter(secondary("Everything you installed from a template is up to date with it.")))))

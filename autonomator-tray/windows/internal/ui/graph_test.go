@@ -23,6 +23,7 @@ import (
 )
 
 type shownGraph struct {
+	*Graph
 	t       *testing.T
 	w       fyne.Window
 	opened  []tray.Window
@@ -53,6 +54,7 @@ func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 		on(s.drawing)
 	}
 	g := NewGraph(follow, func(w tray.Window) { s.opened = append(s.opened, w) })
+	s.Graph = g
 	s.w = test.NewWindow(container.NewBorder(g.Bar(), nil, nil, nil, g.Content()))
 	t.Cleanup(s.w.Close)
 	s.w.Resize(size)
@@ -296,6 +298,26 @@ func (s *shownGraph) turn(title string) {
 		}
 	}
 	s.t.Fatalf("no button %q", title)
+}
+
+func TestTheGraphStaysUntilItsOtherSideIsRead(t *testing.T) {
+	s := showGraph(t, fyne.NewSize(900, 700))
+	patience := &clock{}
+	s.reveal.after = patience.after
+	s.follow = func(_ context.Context, on func(*contract.RunStatus), _ ...string) { s.tell = on }
+	s.turn("Control loops")
+	if spinning(s.Content()) || s.side.detail != "graph" {
+		t.Fatal("the graph is gone before its other side is read")
+	}
+	patience.pass()
+	s.tell(s.loops)
+	if !spinning(s.Content()) {
+		t.Fatal("it said that it's read for a moment only")
+	}
+	patience.pass()
+	if spinning(s.Content()) || s.side.detail != "loops" {
+		t.Fatal("the other side never came")
+	}
 }
 
 func TestTheLoopsAndTheGraphEachKeepTheirOwnGroups(t *testing.T) {

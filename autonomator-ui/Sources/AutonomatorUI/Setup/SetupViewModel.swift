@@ -11,11 +11,11 @@ extension SetupProblem {
 }
 
 @MainActor
-final class SetupViewModel: ObservableObject {
+final class SetupViewModel: ObservableObject, Page {
     let cli: CLI
+    let reveal = Reveal()
     @Published var problems: [SetupProblem] = []
     @Published var settings: [SettingState] = []
-    @Published var loaded = false
     @Published var loadError: String?
     @Published var errors: [String: String] = [:]
     @Published var working: Set<String> = []
@@ -41,7 +41,7 @@ final class SetupViewModel: ObservableObject {
     func load() {
         generation += 1
         let mine = generation
-        Task {
+        reveal.need { [self] in
             let result = await cli.background { $0.setup() }
             guard mine == generation else { return }
             switch result {
@@ -52,12 +52,11 @@ final class SetupViewModel: ObservableObject {
             case .failure(let failure):
                 loadError = failure.message
             }
-            loaded = true
         }
     }
 
     private func loadSettings() {
-        Task {
+        reveal.need { [self] in
             if case .success(let list) = await cli.background({ $0.settingsList(scope: "app") }) { settings = list }
         }
     }

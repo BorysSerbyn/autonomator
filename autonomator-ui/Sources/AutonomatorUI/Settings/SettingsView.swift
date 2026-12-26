@@ -6,7 +6,7 @@ typealias SettingState = Components.Schemas.SettingState
 typealias LoginItems = Components.Schemas.LoginItemsOutput
 
 @MainActor
-final class SettingsModel: ObservableObject {
+final class SettingsModel: ObservableObject, Page {
     @Published var settings: [SettingState] = []
     @Published var errors: [String: String] = [:]
     @Published var loadError: String?
@@ -16,11 +16,14 @@ final class SettingsModel: ObservableObject {
     @Published var usageError: String?
     @Published var expanded: Set<String> = []
     let cli: CLI
+    let reveal = Reveal()
+    let remotes: RemotesModel
     private var generation = 0
     private var openedDefaults = false
 
     init(cli: CLI, openGroups: Set<String>? = nil) {
         self.cli = cli
+        remotes = RemotesModel(cli: cli, reveal: reveal)
         if let openGroups {
             expanded = openGroups
             openedDefaults = true
@@ -28,9 +31,14 @@ final class SettingsModel: ObservableObject {
     }
 
     func load() {
+        remotes.load()
+        reload()
+    }
+
+    private func reload() {
         generation += 1
         let mine = generation
-        Task {
+        reveal.need { [self] in
             async let list = cli.background { $0.settingsList(scope: "app") }
             async let login = cli.background { $0.loginItemsStatus() }
             let (settings, items) = await (list, login)
@@ -53,8 +61,9 @@ final class SettingsModel: ObservableObject {
     func loadUsage() {
         usageGeneration += 1
         let mine = usageGeneration
-        Task {
-            let result = await cli.background { $0.usage() }
+        reveal.aside { [cli] in
+            await cli.background { $0.usage() }
+        } then: { [self] result in
             guard mine == usageGeneration else { return }
             switch result {
             case .success(let report):
@@ -96,7 +105,7 @@ final class SettingsModel: ObservableObject {
             } else {
                 errors[key] = nil
             }
-            load()
+            reload()
         }
     }
 
@@ -135,7 +144,7 @@ struct SettingsView: View {
                                     if !Task.isCancelled { model.loadUsage() }
                                 }
                             }
-                        RemotesCard(cli: model.cli)
+                        RemotesCard(model: model.remotes)
                         ForEach(KeyTree.build(model.settings) { $0.key }) { group in
                             SettingsGroupView(group: group, model: model)
                         }

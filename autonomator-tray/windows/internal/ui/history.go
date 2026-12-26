@@ -17,24 +17,25 @@ import (
 type runHistory struct {
 	cli    cli.CLI
 	async  Async
+	after  After
 	name   string
 	now    func() time.Time
 	redraw func()
 	failed func(string)
 
 	runs         []contract.RunSummary
-	loaded       bool
 	err          string
 	entries      map[string]contract.RunRecord
 	runErrors    map[string]string
 	openRuns     map[string]bool
+	slowRuns     map[string]bool
 	openedLatest bool
 	openCalls    map[string]bool
 }
 
 func newRunHistory(c cli.CLI, async Async, name string, now func() time.Time, redraw func(), failed func(string)) *runHistory {
-	return &runHistory{cli: c, async: async, name: name, now: now, redraw: redraw, failed: failed,
-		entries: map[string]contract.RunRecord{}, runErrors: map[string]string{}, openRuns: map[string]bool{}, openCalls: map[string]bool{}}
+	return &runHistory{cli: c, async: async, after: Later, name: name, now: now, redraw: redraw, failed: failed,
+		entries: map[string]contract.RunRecord{}, runErrors: map[string]string{}, openRuns: map[string]bool{}, slowRuns: map[string]bool{}, openCalls: map[string]bool{}}
 }
 
 func (h *runHistory) load() {
@@ -51,7 +52,6 @@ func (h *runHistory) load() {
 					h.open(list[0].ID)
 				}
 			}
-			h.loaded = true
 			h.redraw()
 		}
 	})
@@ -63,8 +63,22 @@ func (h *runHistory) toggle(id string) {
 		h.redraw()
 		return
 	}
-	h.open(id)
+	h.openRuns[id] = true
 	h.redraw()
+	if _, ok := h.entries[id]; ok {
+		return
+	}
+	patiently(h.async, h.after, func() {
+		h.slowRuns[id] = true
+		h.redraw()
+	}, func() func() {
+		read := h.read(id)
+		return func() {
+			delete(h.slowRuns, id)
+			read()
+			h.redraw()
+		}
+	})
 }
 
 func (h *runHistory) open(id string) {
@@ -73,17 +87,24 @@ func (h *runHistory) open(id string) {
 		return
 	}
 	h.async(func() func() {
-		e, err := h.cli.RunsShow(id, cli.RunsShowFlags{})
+		read := h.read(id)
 		return func() {
-			if err != nil {
-				h.runErrors[id] = err.Error()
-			} else {
-				h.entries[id] = e
-				delete(h.runErrors, id)
-			}
+			read()
 			h.redraw()
 		}
 	})
+}
+
+func (h *runHistory) read(id string) func() {
+	e, err := h.cli.RunsShow(id, cli.RunsShowFlags{})
+	return func() {
+		if err != nil {
+			h.runErrors[id] = err.Error()
+			return
+		}
+		h.entries[id] = e
+		delete(h.runErrors, id)
+	}
 }
 
 func (h *runHistory) openReport(id string) {
@@ -106,15 +127,16 @@ func (h *runHistory) view() fyne.CanvasObject {
 	switch {
 	case h.err != "":
 		objects = append(objects, padded(0, 10, rowInset, rowInset, errorRow(h.err)))
-	case !h.loaded:
-		objects = append(objects, padded(8, 16, 0, 0, spinner()))
 	case len(h.runs) == 0:
 		objects = append(objects, divider(), padded(20, 20, 0, 0, container.NewCenter(quiet("It hasn't run yet."))))
 	}
 	for _, run := range h.runs {
 		objects = append(objects, divider(), h.row(run))
-		if h.openRuns[run.ID] {
-			objects = append(objects, padded(0, 14, 34, rowInset, h.detail(run.ID)))
+		if !h.openRuns[run.ID] {
+			continue
+		}
+		if detail := h.detail(run.ID); detail != nil {
+			objects = append(objects, padded(0, 14, 34, rowInset, detail))
 		}
 	}
 	return card(false, objects...)
@@ -153,12 +175,15 @@ func (h *runHistory) row(run contract.RunSummary) fyne.CanvasObject {
 }
 
 func (h *runHistory) detail(id string) fyne.CanvasObject {
+	if h.slowRuns[id] {
+		return spinner()
+	}
 	if msg, ok := h.runErrors[id]; ok {
 		return errorRow(msg)
 	}
 	e, ok := h.entries[id]
 	if !ok {
-		return spinner()
+		return nil
 	}
 	box := container.NewVBox()
 	if len(e.Events) > 0 {

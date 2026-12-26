@@ -19,6 +19,7 @@ type Hooks struct {
 	cli        cli.CLI
 	win        fyne.Window
 	async      Async
+	aside      Async
 	openHook   func(name string)
 	review     func(name string)
 	openStream func(name string)
@@ -37,11 +38,10 @@ type Hooks struct {
 	scroll *container.Scroll
 }
 
-func NewHooks(c cli.CLI, win fyne.Window, async Async, status *contract.RunStatus, openHook, review, openStream func(string)) *Hooks {
-	r := &Hooks{cli: c, win: win, async: async, status: status, openHook: openHook, review: review, openStream: openStream,
+func NewHooks(c cli.CLI, win fyne.Window, async, aside Async, status *contract.RunStatus, openHook, review, openStream func(string)) *Hooks {
+	r := &Hooks{cli: c, win: win, async: async, aside: aside, status: status, openHook: openHook, review: review, openStream: openStream,
 		now: time.Now, turning: map[string]*turnOn{}}
 	r.scroll = container.NewVScroll(container.NewVBox())
-	r.refresh()
 	return r
 }
 
@@ -56,7 +56,7 @@ func (r *Hooks) Load() {
 func (r *Hooks) reload(then func()) {
 	r.generation++
 	mine := r.generation
-	r.async(func() func() {
+	r.aside(func() func() {
 		streams, serr := r.cli.StreamsList(cli.StreamsListFlags{})
 		return func() {
 			if mine != r.generation {
@@ -125,6 +125,8 @@ func (r *Hooks) render() fyne.CanvasObject {
 		for _, o := range grouped(r.streams, func(w contract.StreamView) string { return w.Remote }, r.status, r.streamWords.Empty, r.streamRow, divider) {
 			box.Add(o)
 		}
+	default:
+		box.Add(spinner())
 	}
 	if r.words.Footer != "" {
 		box.Add(rich(r.words.Footer))

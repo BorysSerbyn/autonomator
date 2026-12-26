@@ -32,8 +32,8 @@ public final class TemplateUpdates: ObservableObject {
     }
 
     let cli: CLI
+    public let reveal = Reveal()
     @Published public private(set) var updates: [TemplateUpdate] = []
-    @Published public private(set) var loaded = false
     @Published public private(set) var ticked: Set<String> = []
     @Published public private(set) var phase = Phase.choosing
     @Published public private(set) var overridden: [Components.Schemas.Overridden] = []
@@ -55,7 +55,6 @@ public final class TemplateUpdates: ObservableObject {
         case .failure(let failure):
             error = failure.message
         }
-        loaded = true
     }
 
     public var selectable: [TemplateUpdate] { updates.filter { $0.blockedReason == nil } }

@@ -5,7 +5,7 @@ import SwiftUI
 typealias FireOutput = Components.Schemas.RunOutput
 
 @MainActor
-final class RoutineModel: ObservableObject {
+final class RoutineModel: ObservableObject, RowsFollower {
     enum Tab: String, CaseIterable, Identifiable {
         case overview = "Overview"
         case runs = "Runs"
@@ -16,6 +16,7 @@ final class RoutineModel: ObservableObject {
 
     let name: String
     let cli: CLI
+    let reveal = Reveal()
     @Published var tab: Tab = .overview
     @Published var detail: HookView?
     @Published var loadError: String?
@@ -28,10 +29,12 @@ final class RoutineModel: ObservableObject {
     @Published var runEntries: [String: RunEntry] = [:]
     @Published var runErrors: [String: String] = [:]
     @Published var openRuns: Set<String> = []
+    @Published var slowRuns: Set<String> = []
     @Published var shownRun: String?
     @Published var memories: [Memory]?
     @Published var memoryError: String?
     @Published var accessOpen = false
+    @Published var slowAccess = false
     let turnOn: TurnOn<HookView>
     let bugReport: BugReport
     @Published var signingIn = false
@@ -46,9 +49,7 @@ final class RoutineModel: ObservableObject {
     @Published var fireResult: FireOutput?
     @Published var fireError: String?
     var onDeleted: () -> Void = {}
-    var reviewWhenLoaded = false
     let resolve: Resolve
-    var resolveWhenLoaded = false
     private var openedLatestRun = false
 
     init(name: String, cli: CLI, rows: [HookView]?) {
@@ -87,7 +88,7 @@ final class RoutineModel: ObservableObject {
         loadRuns()
     }
 
-    func update(_ rows: [HookView]?) {
+    func update(_ status: RunStatus?, _ rows: [HookView]?) {
         let row = rows?.named(name)
         let changed = row != self.row
         self.row = row
@@ -101,7 +102,7 @@ final class RoutineModel: ObservableObject {
     private var blocked: Bool { !(detail?.dependencies ?? []).blocking.isEmpty }
 
     private func loadDetail(withSettings: Bool = false) {
-        Task { await readDetail(withSettings: withSettings) }
+        reveal.need { await self.readDetail(withSettings: withSettings) }
     }
 
     private func readDetail(withSettings: Bool = false) async {
@@ -118,21 +119,14 @@ final class RoutineModel: ObservableObject {
                     read: { [weak self] in await self?.readDetail() })
             }
             if detail.can("memories"), memories == nil, memoryError == nil { loadMemories() }
-            if reviewWhenLoaded {
-                reviewWhenLoaded = false
-                if detail.can("turn-on") { turnOn.open() }
-            }
-            if resolveWhenLoaded {
-                resolveWhenLoaded = false
-                if resolvable { resolve.start() }
-            }
+            readOpenedAccess()
         case .failure(let failure):
             loadError = failure.message
         }
     }
 
     private func loadSettings() {
-        Task {
+        reveal.need { [self] in
             switch await cli.background({ [name] in $0.settingsList(routine: name) }) {
             case .success(let list):
                 settings = list
@@ -148,13 +142,13 @@ final class RoutineModel: ObservableObject {
             schedule = nil
             return
         }
-        Task {
+        reveal.need { [self] in
             schedule = try? await cli.background({ $0.scheduleDescribe(cron) }).get()
         }
     }
 
     func loadRuns() {
-        Task {
+        reveal.need { [self] in
             switch await cli.background({ [name] in $0.runs(name, limit: 50).map(\.runs) }) {
             case .success(let list):
                 runs = list
@@ -184,13 +178,20 @@ final class RoutineModel: ObservableObject {
     private func openRun(_ id: String) {
         openRuns.insert(id)
         guard runEntries[id] == nil else { return }
-        Task {
-            switch await cli.background({ $0.runsShow(id) }) {
-            case .success(let entry):
-                runEntries[id] = entry
-                runErrors[id] = nil
-            case .failure(let failure):
-                runErrors[id] = failure.message
+        reveal.need { [self] in
+            await patiently {
+                await self.cli.background { $0.runsShow(id) }
+            } late: {
+                self.slowRuns.insert(id)
+            } then: { [self] result in
+                slowRuns.remove(id)
+                switch result {
+                case .success(let entry):
+                    runEntries[id] = entry
+                    runErrors[id] = nil
+                case .failure(let failure):
+                    runErrors[id] = failure.message
+                }
             }
         }
     }
@@ -281,7 +282,7 @@ final class RoutineModel: ObservableObject {
     }
 
     func loadMemories() {
-        Task {
+        reveal.need { [self] in
             switch await cli.background({ [name] in $0.memoryList(routine: name) }) {
             case .success(let list): memories = list
             case .failure(let failure): memoryError = failure.message
@@ -310,7 +311,25 @@ final class RoutineModel: ObservableObject {
 
     func toggleAccess() {
         withAnimation(.easeInOut(duration: 0.18)) { accessOpen.toggle() }
-        if accessOpen, turnOn.review == nil, can("turn-on") { Task { await turnOn.load() } }
+        readOpenedAccess()
+    }
+
+    var accessUnread: Bool { can("turn-on") && turnOn.review == nil && turnOn.loadError == nil }
+
+    private func readOpenedAccess() {
+        guard accessOpen, accessUnread else { return }
+        Task {
+            await patiently(
+                read: turnOn.load, late: { self.slowAccess = true }, then: { self.slowAccess = false })
+        }
+    }
+
+    func review() {
+        if can("turn-on") { turnOn.open() }
+    }
+
+    func resolveGaps() {
+        if resolvable { resolve.start() }
     }
 
     func signIn() {

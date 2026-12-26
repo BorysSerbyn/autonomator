@@ -18,7 +18,7 @@ func TestManageUpdates(t *testing.T) {
 		"update notes --json -- v3.0.0":            `{"tag": "v3.0.0", "notes": "- automatic updates", "url": "https://github.com/acme/app/releases/tag/v3.0.0"}`,
 		"settings set --json -- update.auto false": `{"key": "update.auto", "value": false}`,
 	})
-	u := NewUpdates(f.CLI, now)
+	u := NewUpdates(f.CLI, now, now)
 	var next []func()
 	u.after = func(d time.Duration, fn func()) {
 		if d != ProgressEvery {

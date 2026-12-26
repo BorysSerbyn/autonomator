@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -36,6 +37,20 @@ func (h *held) drain() {
 		h.next()
 	}
 }
+
+type clock struct{ due []func() }
+
+func (c *clock) after(_ time.Duration, do func()) { c.due = append(c.due, do) }
+
+func (c *clock) pass() {
+	due := c.due
+	c.due = nil
+	for _, do := range due {
+		do()
+	}
+}
+
+func spinning(content fyne.CanvasObject) bool { return len(all[*widget.Activity](content)) > 0 }
 
 type fakeCLI struct {
 	cli.CLI

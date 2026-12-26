@@ -116,6 +116,39 @@ func TestTheNotificationsFilters(t *testing.T) {
 	mustShow(t, failing.Content(), "Couldn't read notifications", "the notifications file is locked")
 }
 
+func TestAChosenFilterIsMarkedAtOnceAndItsListComesWhole(t *testing.T) {
+	system := "notifications list --limit 51 --source system --json"
+	f := newFakeCLI(t, map[string]string{list: "@notifications.json", system: `[{"id":"n4","at":"2026-11-20T08:00:00Z","source":"system","title":"Updated to 5.1.0"}]`})
+	n := NewNotifications(f.CLI, now, nil)
+	n.UpdateWords(appWords(t))
+	n.Load()
+	reads, patience := &held{}, &clock{}
+	n.async, n.after = reads.async, patience.after
+	choose := func() {
+		test.Tap(pillNamed(t, n, "System"))
+		mustShow(t, n.Content(), "Door open")
+	}
+	choose()
+	if !pillNamed(t, n, "System").chosen {
+		t.Fatal("the click isn't marked")
+	}
+	reads.drain()
+	mustNotShow(t, n.Content(), "Door open")
+	mustShow(t, n.Content(), "Updated to 5.1.0")
+
+	test.Tap(pillNamed(t, n, "System"))
+	reads.drain()
+	choose()
+	patience.pass()
+	mustNotShow(t, n.Content(), "Door open")
+	reads.drain()
+	if !spinning(n.Content()) {
+		t.Fatal("it said that it's read for a moment only")
+	}
+	patience.pass()
+	mustShow(t, n.Content(), "Updated to 5.1.0")
+}
+
 func TestClickingANotification(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
 		list:                              "@notifications.json",
