@@ -469,13 +469,15 @@ func (s *Shell) drawSidebar() {
 			b := widget.NewButtonWithIcon(nav.Title(section), icon(section), func() { s.Select(section) })
 			b.Alignment = widget.ButtonAlignLeading
 			b.Importance = widget.LowImportance
+			badgeColor := theme.ColorNamePlaceHolder
 			if section == s.state.Section() {
 				b.Importance = widget.HighImportance
+				badgeColor = theme.ColorNameForegroundOnPrimary
 			}
 			badge := badges[section]
 			row := fyne.CanvasObject(b)
 			if badge != "" {
-				t := canvas.NewText(badge+"  ", theme.Color(theme.ColorNamePlaceHolder))
+				t := canvas.NewText(badge+"  ", theme.Color(badgeColor))
 				t.TextSize = theme.CaptionTextSize()
 				t.TextStyle = fyne.TextStyle{Bold: true}
 				row = container.NewStack(b, container.NewHBox(layout.NewSpacer(), container.NewCenter(t)))
