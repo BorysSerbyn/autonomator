@@ -48,19 +48,19 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 				a := testApp(t)
 				var now atomic.Pointer[step]
 				var runs atomic.Int32
-				h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), anyChange, said.Text{}, c.pace, func(*App) task {
+				h := a.graph.actuator(a.graph.mcpEndpoint(), does("try"), said.Text{}, c.pace, func(*App) task {
 					if now.Load().idle {
 						return task{}
 					}
 					return task{request: now.Load().request, do: func(context.Context) error { runs.Add(1); return now.Load().fails }}
-				})
+				}, anyChange)
 				ctx, cancel := context.WithCancel(context.Background())
-				d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error { return a.graph.runOwn(ctx, h, due) }}
+				d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error { return h.Act(ctx, due) }}
 				for i, s := range c.steps {
 					time.Sleep(s.after)
 					synctest.Wait()
 					now.Store(&s)
-					d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+					d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
 					synctest.Wait()
 					if runs := int(runs.Load()); runs != s.runs {
 						t.Errorf("step %d: %d runs, not %d", i, runs, s.runs)
@@ -83,14 +83,14 @@ func TestAStateFileIsWrittenAtOnceAfterAWakeThatChangedNothing(t *testing.T) {
 		if err := a.TrustNow("standup"); err != nil {
 			t.Fatal(err)
 		}
-		h := a.graph.hook("keep the state file of automation standup")
+		h := a.graph.hook("keep the state file of automation standup").(*Actuator)
 		file := a.Layout.StateOf(automationKey + "standup")
 		ctx, cancel := context.WithCancel(context.Background())
-		d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error { return a.graph.runOwn(ctx, h, due) }}
+		d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error { return h.Act(ctx, due) }}
 		defer d.Wait()
 		defer cancel()
 		saved := func() bool {
-			d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+			d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
 			synctest.Wait()
 			_, err := os.Stat(file)
 			return err == nil

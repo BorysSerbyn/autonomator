@@ -72,7 +72,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	for _, f := range filed {
 		ids = append(ids, f.ID)
 	}
-	if err := a.change(&owned[*automation]{a.graph.automation("sheet"), func(n *automation) (bool, error) { return true, n.dropRuns(ids) }}); err != nil {
+	if err := a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(n *automation) (bool, error) { return true, n.dropRuns(ids) }, nil}); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
@@ -127,7 +127,7 @@ func TestWhatIWasToldIsRedIsKeptByItsNotification(t *testing.T) {
 	tell := func(red bool) {
 		t.Helper()
 		n := reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "sheet"}, About: "automation:sheet", Red: red}
-		if err := a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{{Notice: n}}}); err != nil {
+		if err := a.graph.loop.apply(Notification{Notice: n}); err != nil {
 			t.Fatal(err)
 		}
 		for _, n := range a.graph.notifyTool().notices().Kept() {

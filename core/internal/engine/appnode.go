@@ -12,10 +12,10 @@ import (
 )
 
 type appNode struct {
-	elements
+	tending
 	parts  func() []statustree.Node
 	exists *existing.List
-	maker  *Hook
+	maker  *Controller[*appNode]
 }
 
 var theAppsParts func(g *graph) []statustree.Node
@@ -37,9 +37,9 @@ func (*appNode) Verdict() statustree.Verdict  { return statustree.JudgesNothing 
 func (n *appNode) Implies() []statustree.Node { return n.parts() }
 
 func (n *appNode) Elements() []runstatus.Element {
-	es := n.elements.Elements()
+	es := n.tending.Elements()
 	for i := range es {
-		if es[i].Name != n.maker.Name {
+		if es[i].Name != n.maker.Name() {
 			continue
 		}
 		for _, x := range n.exists.All() {

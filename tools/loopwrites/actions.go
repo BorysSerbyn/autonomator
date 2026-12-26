@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"go/ast"
-	"go/constant"
 	"go/types"
 	"slices"
 	"strings"
@@ -11,14 +10,14 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-var runsAHook = []string{"Hook", "Reporter"}
+var handedOver = []string{ownChange, "task", "news"}
 
-var loopWrites = []string{"submit", "take", "apply", "applied"}
+const givenToARun = "runContext"
 
-type action struct {
-	expr ast.Expr
-	name string
-}
+var (
+	changeMemory = map[string][]string{"loop": {"apply", "applied"}, "App": {"change"}}
+	askTheDaemon = []string{"requested", "answered"}
+)
 
 type actions struct {
 	p        *packages.Package
@@ -54,146 +53,92 @@ func actionWrites(p *packages.Package) []string {
 		}
 	}
 	for _, f := range files {
-		ast.Inspect(f, func(n ast.Node) bool {
-			for _, act := range a.actionsMadeAt(n) {
-				a.seen = map[ast.Node]bool{}
-				a.walk(act.expr, act.name)
-			}
-			return true
-		})
+		for _, d := range f.Decls {
+			ast.Inspect(d, func(n ast.Node) bool {
+				in, _ := d.(*ast.FuncDecl)
+				switch n := n.(type) {
+				case *ast.FuncDecl:
+					if a.isAction(p.TypesInfo.TypeOf(n.Name)) && n.Body != nil {
+						a.start(n.Body, in)
+					}
+				case *ast.FuncLit:
+					if a.isAction(p.TypesInfo.TypeOf(n)) {
+						a.start(n.Body, in)
+					}
+				}
+				return true
+			})
+		}
 	}
 	return a.found
 }
 
-func (a *actions) actionsMadeAt(n ast.Node) []action {
-	var out []action
-	switch n := n.(type) {
-	case *ast.CallExpr:
-		sig, ok := a.p.TypesInfo.TypeOf(n.Fun).(*types.Signature)
-		if !ok || sig.Results().Len() != 1 || !a.runsAHook(sig.Results().At(0).Type()) {
-			return nil
-		}
-		name := a.p.Fset.Position(n.Pos()).String()
-		if said := a.saidIn(n.Args); said != "" {
-			name = said
-		}
-		for _, arg := range n.Args {
-			if a.isFunc(arg) {
-				out = append(out, action{arg, name})
-			}
-		}
-	case *ast.CompositeLit:
-		if t := a.p.TypesInfo.TypeOf(n); t == nil || !a.runsAHook(types.NewPointer(t)) {
-			return nil
-		}
-		for _, el := range n.Elts {
-			if kv, ok := el.(*ast.KeyValueExpr); ok && a.isFunc(kv.Value) {
-				out = append(out, action{kv.Value, a.p.Fset.Position(n.Pos()).String()})
-			}
-		}
+func (a *actions) start(body ast.Node, in *ast.FuncDecl) {
+	name := "a variable"
+	if in != nil {
+		name = funcName(in)
 	}
-	return out
+	a.seen = map[ast.Node]bool{}
+	a.walk(body, name)
 }
 
-func (a *actions) saidIn(args []ast.Expr) (said string) {
-	for _, arg := range args {
-		if a.isFunc(arg) {
-			continue
-		}
-		ast.Inspect(arg, func(n ast.Node) bool {
-			e, ok := n.(ast.Expr)
-			if tv := a.p.TypesInfo.Types[e]; ok && said == "" && tv.Value != nil && tv.Value.Kind() == constant.String {
-				said = constant.StringVal(tv.Value)
-			}
-			return said == ""
-		})
-	}
-	return said
-}
-
-func (a *actions) isFunc(e ast.Expr) bool {
-	t := a.p.TypesInfo.TypeOf(e)
-	if t == nil {
-		return false
-	}
-	_, ok := t.Underlying().(*types.Signature)
-	return ok
-}
-
-func (a *actions) runsAHook(t types.Type) bool {
-	p, ok := t.(*types.Pointer)
+func (a *actions) isAction(t types.Type) bool {
+	sig, ok := t.(*types.Signature)
 	if !ok {
 		return false
 	}
-	named, ok := p.Elem().(*types.Named)
-	return ok && named.Obj().Pkg() == a.p.Types && slices.Contains(runsAHook, named.Obj().Name())
+	for v := range sig.Results().Variables() {
+		if slices.Contains(handedOver, a.typeName(v.Type())) {
+			return true
+		}
+	}
+	for v := range sig.Params().Variables() {
+		if a.typeName(v.Type()) == givenToARun {
+			return true
+		}
+	}
+	return false
 }
 
 func (a *actions) walk(n ast.Node, name string) {
-	if n == nil || a.seen[n] {
+	if a.seen[n] {
 		return
 	}
 	a.seen[n] = true
-	if e, ok := n.(ast.Expr); ok {
-		if call, made := e.(*ast.CallExpr); made {
-			for _, arg := range call.Args {
-				if a.isFunc(arg) {
-					a.walk(arg, name)
-				}
-			}
-		}
-		if _, lit := e.(*ast.FuncLit); !lit {
-			for _, fn := range a.funcsOf(calledIdent(e)) {
-				a.walk(fn.Body, name)
-			}
-			return
-		}
-	}
+	asking := map[*ast.Ident]bool{}
 	ast.Inspect(n, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		id := calledIdent(call.Fun)
-		if v, ok := a.p.TypesInfo.Uses[id].(*types.Var); ok {
-			for _, held := range a.held[v] {
-				a.walk(held, name)
-			}
-		}
-		f, _ := a.p.TypesInfo.Uses[id].(*types.Func)
-		if f == nil {
-			return true
-		}
-		if entry, writes := a.toTheLoop(f.Origin(), call); entry {
-			if writes {
-				a.found = append(a.found, fmt.Sprintf("%s: the action of %s changes memory around its submit: it calls %s", a.p.Fset.Position(call.Pos()), name, f.Name()))
-			}
-			return true
-		}
-		for _, fn := range a.funcsOf(id) {
-			if fn.Name.Name != "apply" {
-				a.walk(fn.Body, name)
+		switch n := n.(type) {
+		case *ast.CallExpr:
+			asking[calledIdent(n.Fun)] = slices.ContainsFunc(n.Args, a.asks)
+		case *ast.Ident:
+			switch used := a.p.TypesInfo.Uses[n].(type) {
+			case *types.Var:
+				for _, held := range a.held[used] {
+					a.walk(held, name)
+				}
+			case *types.Func:
+				switch {
+				case a.asksTheDaemon(used.Origin()) && asking[n]:
+				case a.asksTheDaemon(used.Origin()) || a.changesMemory(used.Origin()):
+					a.found = append(a.found, fmt.Sprintf("%s: an action of %s changes memory itself, by %s", a.p.Fset.Position(n.Pos()), name, used.Name()))
+				case used.Name() != "apply":
+					for _, fn := range a.funcsOf(n) {
+						a.walk(fn.Body, name)
+					}
+				}
 			}
 		}
 		return true
 	})
 }
 
-func (a *actions) toTheLoop(f *types.Func, call *ast.CallExpr) (entry, writes bool) {
+func (a *actions) changesMemory(f *types.Func) bool {
 	recv := recvType(f)
-	switch {
-	case recv != nil && a.typeName(recv) == "App" && f.Name() == "change":
-		return true, true
-	case recv != nil && a.typeName(recv) == "loop" && f.Name() == "answer":
-		return true, !a.asks(call.Args[1])
-	case recv != nil && a.typeName(recv) == "loop":
-		return slices.Contains(loopWrites, f.Name()), true
-	case recv == nil && f.Pkg() == a.p.Types && f.Name() == "requested":
-		return true, !a.asks(call.Args[2])
-	case recv == nil && f.Pkg() == a.p.Types && f.Name() == "answered":
-		return true, !a.asks(call.Args[1])
-	}
-	return false, false
+	return recv != nil && slices.Contains(changeMemory[a.typeName(recv)], f.Name())
+}
+
+func (a *actions) asksTheDaemon(f *types.Func) bool {
+	return recvType(f) == nil && f.Pkg() == a.p.Types && slices.Contains(askTheDaemon, f.Name())
 }
 
 func (a *actions) typeName(t types.Type) string {

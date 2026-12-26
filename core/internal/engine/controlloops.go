@@ -12,7 +12,7 @@ import (
 
 func (n *Stream) tend(g *graph) {
 	g.tendInstalled(n)
-	g.controller(n, does("prune the log of stream "+n.name).shortly("prune its log"), every(time.Hour), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
+	g.controller(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }), every(time.Hour))
 }
 
 func (n *appStream) tend(g *graph) {
@@ -21,16 +21,16 @@ func (n *appStream) tend(g *graph) {
 
 func (n *automation) tend(g *graph) {
 	g.tendInstalled(n)
-	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), every(time.Hour), n.prune)
-	g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), every(time.Minute).onlyWhile(n.onPings), readPing(n))
-	g.sensor(n, does("read the new ping address of automation "+n.name).shortly("read its new ping address"), changeTo(n).onlyWhile(n.awaitsPing), readNewPing(n))
-	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder").shownWhen(g.onceTakenIn), every(time.Minute).onlyWhile(n.hasAFolder), n.checkFolder)
-	g.sensor(n, does("check the folder automation "+n.name+" now runs in").shortly("check its new folder").shownWhen(g.onceTakenIn), changeTo(n).onlyWhile(n.unread), n.checkFolder)
-	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), changeTo(n).onlyWhile(n.onPings), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n))
+	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), n.prune, every(time.Hour))
+	g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(n.onPings), changeTo(n).onlyWhile(n.awaitsPing))
+	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder").shownWhen(g.onceTakenIn), n.checkFolder, every(time.Minute).onlyWhile(n.hasAFolder), changeTo(n).onlyWhile(n.unread))
+	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(n.onPings))
 }
 
 func (n *appNode) tend(g *graph) {
-	n.maker = g.controller(n, does("make what should exist").shownWhen(g.onceSettled), anAnswer, makeWhatShouldExist)
+	n.maker = g.controller(n, does("make what should exist").shownWhen(g.onceSettled), makeWhatShouldExist, anAnswer)
+	g.reporter(n, "log status changes", toLog)
+	g.reporter(n, "notify of status changes", g.toNotify)
 }
 
 func (n *configFile) tend(g *graph) {
@@ -38,36 +38,34 @@ func (n *configFile) tend(g *graph) {
 }
 
 func (n *notifyTool) tend(g *graph) {
-	g.controller(n, does("prune the notifications"), every(time.Hour), pruneNotices)
-	g.controller(n, does("say the app was updated"), changeTo(&appUpdate{}), fileUpdateNotice)
-	g.controller(n, does("forget what was last told of what's gone"), changeTo(&appNode{}), forgetToldOfGone)
+	g.controller(n, does("prune the notifications"), pruneNotices, every(time.Hour))
+	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
+	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&appNode{}))
 }
 
 func (n *appUpdate) tend(g *graph) {
 	g.stream(n, watchingTheUpdate, always(watching(func() []string { return []string{g.app.Layout.UpdateProgress()} })))
-	g.sensor(n, does("read the latest release"), every(time.Hour), readRelease)
-	g.sensor(n, does("read the update"), onStream(watchingTheUpdate), readUpdate)
-	g.check(n, does("read the update again"), every(updateReadEvery), readUpdate)
-	g.controller(n, does("decide when to update"), changeTo(n), decideUpdate)
-	g.actuator(n, does("install updates"), changeTo(n), said.Text{}, pace{}, n.install)
+	g.sensor(n, does("read the latest release"), readRelease, every(time.Hour))
+	g.check(n, does("read the update"), readUpdate, every(updateReadEvery), onStream(watchingTheUpdate))
+	g.controller(n, does("decide when to update"), decideUpdate, changeTo(n))
+	g.actuator(n, does("install updates"), said.Text{}, pace{}, n.install, changeTo(n))
 }
 
 func (n *backendNode) tend(g *graph) {
-	g.check(n, does("check the backend"), every(time.Minute), readBackend)
-	g.sensor(n, does("check the backend as the settings change"), changeTo(&configFile{}), readBackend)
-	n.counter = g.sensor(n, does("check plan usage"), every(occurrence.TickEvery), readUsage)
-	g.controller(n, does("prune the week's spend"), every(time.Hour), pruneSpend)
+	g.check(n, does("check the backend"), readBackend, every(time.Minute), changeTo(&configFile{}))
+	n.counter = g.sensor(n, does("check plan usage"), readUsage, every(occurrence.TickEvery))
+	g.controller(n, does("prune the week's spend"), pruneSpend, every(time.Hour))
 }
 
 func (n *loginShell) tend(g *graph) {
-	g.check(n, does("read the login shell's PATH"), every(time.Hour), readLoginPath)
-	n.keeper = g.actuator(n, does("use the login shell's PATH"), changeTo(n), said.Text{}, pace{retryAfter: loginPathAgain}, n.use)
+	g.check(n, does("read the login shell's PATH"), readLoginPath, every(time.Hour))
+	n.keeper = g.actuator(n, does("use the login shell's PATH"), said.Text{}, pace{retryAfter: loginPathAgain}, n.use, changeTo(n))
 }
 
 func (n *mcpEndpoint) tend(g *graph) {
-	n.server = g.actuator(n, does("serve MCP"), changeTo(n), said.T("fix what it says: it's tried again every minute"), pace{retryAfter: serveMCPAgain}, n.serve)
-	g.check(n, does("check the MCP connection"), every(occurrence.TickEvery), readMCPEndpoint)
-	g.actuator(n, does("connect the MCP server"), changeTo(n), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect)
+	n.server = g.actuator(n, does("serve MCP"), said.T("fix what it says: it's tried again every minute"), pace{retryAfter: serveMCPAgain}, n.serve, changeTo(n))
+	g.check(n, does("check the MCP connection"), readMCPEndpoint, every(occurrence.TickEvery))
+	g.actuator(n, does("connect the MCP server"), said.T(said.Cmd("mcp", "connect")), pace{retryAfter: mcpEndpointEvery}, n.connect, changeTo(n))
 }
 
 func (n *pingAddresses) tend(g *graph) {
@@ -77,50 +75,48 @@ func (n *pingAddresses) tend(g *graph) {
 func (n *clockStream) tend(g *graph) {
 	g.stream(n, theClock, always(ticks))
 	g.stream(n, watchingForWakes, always(wakes))
-	g.sensor(n, does("read the wakes").shownWhen(func(bool) bool { return false }), onStream(watchingForWakes), readWakes)
+	g.sensor(n, does("read the wakes").shownWhen(func(bool) bool { return false }), readWakes, onStream(watchingForWakes))
 }
 
 func (n *permissionSystem) tend(g *graph) {
 	g.stream(n, followingRequests, g.onceJudged(g.followRequests))
-	g.check(n, does("check permissions"), every(time.Minute), checkPermissions)
-	g.sensor(n, does("check a permission asked for"), onStream(followingRequests), checkPermissions)
+	g.check(n, does("check permissions"), checkPermissions, every(time.Minute), onStream(followingRequests))
 }
 
 func (n *Permission) tend(g *graph) {
 	g.taker(n, does("take the answer about the "+n.id+" permission").shortly("take its answer"), &permissionSystem{}, takeAnswer)
-	g.actuator(n, does("ask for the "+n.id+" permission").shortly("ask for it"), changeTo(n), said.Text{}, pace{}, n.ask)
+	g.actuator(n, does("ask for the "+n.id+" permission").shortly("ask for it"), said.Text{}, pace{}, n.ask, changeTo(n))
 }
 
 func (n *SignIn) tend(g *graph) {
-	g.check(n, does("check the sign-in "+n.name).shortly("check it"), every(time.Minute), n.read)
+	g.check(n, does("check the sign-in "+n.name).shortly("check it"), n.read, every(time.Minute))
 }
 
 const takeInIts = "take in what's mine"
 
 func (n *Plugin) tend(g *graph) {
 	g.tendInstalled(n)
-	g.check(n, does("check the plugin "+n.name).shortly("check it"), every(time.Minute), n.tryReaching)
-	g.sensor(n, does("check the plugin "+n.name+" as its sign-in changes").shortly("check it as its sign-in changes"), changeTo(&SignIn{name: n.name}), n.tryReaching)
+	g.check(n, does("check the plugin "+n.name).shortly("check it"), n.tryReaching, every(time.Minute), changeTo(&SignIn{name: n.name}))
 }
 
 func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
-	g.check(n, does("check the app "+n.name).shortly("check it"), every(appsEvery), n.read)
-	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open"), changeTo(n), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine)
+	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery))
+	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open"), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine, changeTo(n))
 }
 
 func (n *remoteNode) tend(g *graph) {
 	g.stream(n, n.following(), n.follow)
-	g.sensor(n, does("reach "+n.name).shortly("reach it"), onStream(n.following()), n.hear)
+	g.sensor(n, does("reach "+n.name).shortly("reach it"), n.hear, onStream(n.following()))
 	g.takesInItsFile(n)
 }
 
 func (n *dataFolder) tend(g *graph) {
 	g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
-	g.check(n, does("check the data folder"), every(5*time.Minute), readDataFolder)
-	n.looker = g.controller(n, does("look at which files are there").shownWhen(g.onceSettled), myFiles, lookAtFiles)
-	g.controller(n, does("prune the history of what's gone"), every(time.Hour), pruneGoneHistory)
-	g.actuator(n, does("delete the state files of what's gone"), changeTo(&appNode{}), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles)
+	g.check(n, does("check the data folder"), readDataFolder, every(5*time.Minute))
+	n.looker = g.controller(n, does("look at which files are there").shownWhen(g.onceSettled), lookAtFiles, myFiles)
+	g.controller(n, does("prune the history of what's gone"), pruneGoneHistory, every(time.Hour))
+	g.actuator(n, does("delete the state files of what's gone"), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles, changeTo(&appNode{}))
 }
 
 func (g *graph) takesInItsFile(o definedByFile) {
@@ -130,9 +126,9 @@ func (g *graph) takesInItsFile(o definedByFile) {
 func (g *graph) tendInstalled(o needsTrust) {
 	g.takesInItsFile(o)
 	called := calledByKey(o.Key())
-	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), changeTo(o), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o))
-	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), said.Text{}, pace{}, deleteSecretsOnceGone(o))
-	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), forgetOnceGone(o))
+	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o), changeTo(o))
+	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), said.Text{}, pace{}, deleteSecretsOnceGone(o), every(time.Hour).onlyWhile(o.installed().fileMissing))
+	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), forgetOnceGone(o), every(time.Hour).onlyWhile(o.installed().fileMissing))
 }
 
 func readDataFolder(_ context.Context, a *App, _ dispatch.Due) (ownChange[*dataFolder], error) {

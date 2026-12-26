@@ -2,87 +2,56 @@ package engine
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
-const (
-	watchingTheStatus        = "watch the status"
-	notifyingOfStatusChanges = "notify of status changes"
-)
+const watchingTheStatus = "watch the status"
 
-var theStatus = wake{Trigger: Trigger{Stream: watchingTheStatus}, reads: In{Status: true}}
+type news struct {
+	notices []reporters.Notice
+	lines   []string
+}
+
+type reporting func(c reporters.Change) news
 
 type Reporter struct {
-	leafOfTheApp
-	hook *Hook
+	appHookRuns
+	report reporting
 }
 
-const reporterKey = "reporter:"
-
-func (r *Reporter) Key() string       { return reporterKey + r.Name() }
-func (r *Reporter) Name() string      { return r.hook.Name }
-func (r *Reporter) ownHooks() []*Hook { return []*Hook{r.hook} }
-
-func (r *Reporter) ownHook(name string) *Hook {
-	if name != r.hook.Name {
-		return nil
-	}
-	return r.hook
-}
-func (r *Reporter) Verdict() statustree.Verdict {
-	if p := r.hook.failure(); p != nil {
-		p.Severity, p.Quiet = problem.Attention, true
-		return statustree.Verdict{Problems: []problem.Problem{*p}}
-	}
-	return statustree.Verdict{}
+func (g *graph) reporter(of thing, name string, report reporting) {
+	of.tendedBy().add(&Reporter{g.runsOfHook(name), report})
 }
 
-type statusNotifier struct {
-	*Reporter
-	g *graph
-}
+var theStatus = []Trigger{{Stream: watchingTheStatus}}
 
-func (*statusNotifier) Key() string { return reporterKey + notifyingOfStatusChanges }
+func (*Reporter) Triggers() []Trigger { return theStatus }
 
-func (r *statusNotifier) Below() []statustree.Node {
-	if !r.g.app.failureNotifications() {
-		return nil
-	}
-	return []statustree.Node{r.g.notifyTool()}
-}
-
-func (g *graph) reporters() []statustree.Node {
-	return []statustree.Node{
-		g.reporter("log status changes", func(c reporters.Change) []Notification {
-			var out []Notification
-			for _, line := range reporters.Logged(c.Was, c.Is) {
-				out = append(out, logged(line))
-			}
-			return out
-		}),
-		&statusNotifier{g: g, Reporter: g.reporter(notifyingOfStatusChanges, func(c reporters.Change) []Notification {
-			var out []Notification
-			for _, n := range reporters.Told(c.Is, g.notifyTool().told()) {
-				if !n.Red || g.app.failureNotifications() {
-					out = append(out, Notification{Notice: n})
-				}
-			}
-			return out
-		})},
-	}
-}
-
-func (g *graph) reporter(name string, report func(reporters.Change) []Notification) *Reporter {
-	return &Reporter{hook: newHook(name, theStatus, reporting, func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
-		for _, c := range g.judged.untold(name) {
-			if err := submit(Changes{Notifications: report(c)}); err != nil {
-				return err
-			}
+func (r *Reporter) Act(context.Context, dispatch.Due) (err error) {
+	started, told := time.Now(), false
+	for _, c := range r.g.judged.untold(r.hook) {
+		n := r.report(c)
+		told = told || len(n.lines)+len(n.notices) > 0
+		for _, line := range n.lines {
+			logf("%s", line)
 		}
-		return nil
-	})}
+		ms := make([]Mutation, len(n.notices))
+		for i, notice := range n.notices {
+			ms[i] = Notification{notice}
+		}
+		if err = r.g.loop.apply(ms...); err != nil {
+			break
+		}
+	}
+	return r.ended(started, told, err)
+}
+
+func toLog(c reporters.Change) news { return news{lines: reporters.Logged(c.Was, c.Is)} }
+
+func (g *graph) toNotify(c reporters.Change) news {
+	return news{notices: slices.DeleteFunc(reporters.Told(c.Is, g.notifyTool().told()), func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
 }

@@ -330,7 +330,7 @@ type pluginsAsked struct{ Names []string }
 
 func (g *graph) readPlugins(ctx context.Context, names []string) (since time.Time) {
 	since = time.Now()
-	var checks []*Hook
+	var checks []Hook
 	for _, name := range names {
 		if p := g.pluginNamed(name); p != nil {
 			checks = append(checks, p.checker)

@@ -33,7 +33,6 @@ var (
 
 var nodeKinds = map[string]runstatus.GraphKind{
 	automationPrefix: {Title: edge.Title, Icon: edge.IconClock},
-	"reporter":       {Title: "Reporter", Icon: edge.IconGear},
 	"stream":         {Title: "Stream", Icon: edge.IconWave},
 	"tool":           {Title: "Tool", Icon: edge.IconWrench},
 	"sign-in":        {Title: "Sign-in", Icon: edge.IconKey},

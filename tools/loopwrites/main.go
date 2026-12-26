@@ -33,14 +33,13 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("loopwrites: nothing but the loop writes a node, an action only through its submit, an element only its own thing, and only the app what exists; and a judgement reads only its own node")
+	fmt.Println("loopwrites: nothing but the loop writes a node, an action hands its change over, an element's is only of its own thing, and only the app what exists; and a judgement reads only its own node")
 }
 
-const advice = `Only the loop writes (coding-standards, rule 7): an action builds a Mutation and submits it, and the
-loop applies it. Write the change as a Mutation's apply, or as a changing func, and submit it. A writer
-that can't move yet is named in the interim writers file, with the phase that moves it; take its line
-out when it does. An action changes memory only through the submit it's handed, which holds it to its
-kind's Flow: return or submit the Mutation instead of calling change, or the loop, around it. An element's
+const advice = `Only the loop writes (coding-standards, rule 7): write a change as a Mutation's apply, or as a changing
+func, and hand it over. A writer that can't move yet is named in the interim writers file, with the phase
+that moves it; take its line out when it does. An action changes nothing itself: an element's returns its
+change, a reporter's what it tells, and an automation's run uses what its run context gives it. An element's
 change writes only the thing it's handed: when something else should change too, that thing is woken by
 this one and changes itself. What exists follows from what each thing holds (Implies), and the app's element
 makes it: change what the thing holds.
@@ -81,6 +80,9 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	}
 	for _, l := range pkgs {
 		p := l.engine
+		for _, name := range namesGone(p.Types) {
+			add(fmt.Sprintf("%s: nothing is called that any more: say in tools/loopwrites what took its place, or it checks nothing", name))
+		}
 		graph := programOf(l.all, p, interim)
 		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p)) {
 			add(w)
@@ -105,6 +107,27 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	}
 	slices.Sort(found)
 	return found, nil
+}
+
+var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement})
+
+func namesGone(p *types.Package) (gone []string) {
+	for _, name := range namesRead {
+		if p.Scope().Lookup(name) == nil {
+			gone = append(gone, name)
+		}
+	}
+	for on, methods := range changeMemory {
+		t := p.Scope().Lookup(on)
+		for _, name := range methods {
+			if t != nil {
+				if m, _, _ := types.LookupFieldOrMethod(types.NewPointer(t.Type()), true, p, name); m == nil {
+					gone = append(gone, on+"."+name)
+				}
+			}
+		}
+	}
+	return gone
 }
 
 func readExceptions(path string) ([]string, error) {

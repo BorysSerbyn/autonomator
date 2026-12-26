@@ -6,10 +6,8 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func judgingOnChange(t *testing.T, a *App) {
@@ -27,9 +25,9 @@ func judgingOnChange(t *testing.T, a *App) {
 			t.Error(err)
 			return ran
 		}
-		for _, h := range g.ownHooks() {
-			if *h.flow == reporting {
-				_ = g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.OnEvent, time.Now())})
+		for _, h := range g.appHooks() {
+			if h.Triggers()[0].Stream == watchingTheStatus {
+				_ = h.Act(context.Background(), dispatch.Due{})
 			}
 		}
 		return ran

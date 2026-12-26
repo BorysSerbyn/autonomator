@@ -99,8 +99,8 @@ func TestTheAppsBoxIsWokenByTheAnswersOfTheThingsItAsks(t *testing.T) {
 func TestWhatWakesAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.T) {
 	config := runstatus.Node{Key: "stream:mine", Name: "mine", UserDefined: true, JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune", everyMinute)}}
 	backend := runstatus.Node{Key: "backend", JudgesItself: true, TendedBy: []runstatus.Element{
-		tends(runstatus.Sensor, "check", everyMinute), tends(runstatus.Sensor, "check as it changes", runstatus.Waker{Thing: "stream:mine"}),
-		tends(runstatus.Controller, "decide", runstatus.Waker{Thing: "backend"}), tends(runstatus.Sensor, "hear", runstatus.Waker{Stream: "follow it"})}}
+		tends(runstatus.Sensor, "count", everyMinute), tends(runstatus.Sensor, "check", runstatus.Waker{Schedule: "@every 1m0s", Thing: "stream:mine"}),
+		tends(runstatus.Controller, "decide", runstatus.Waker{Thing: "backend"}), tends(runstatus.Sensor, "hear", runstatus.Waker{Stream: "follow it", Schedule: "@every 1m0s"})}}
 	said := func(s *runstatus.Status) map[string]string {
 		wakes := map[string]string{}
 		for _, m := range loopOf(s, "backend").Elements {
@@ -112,7 +112,7 @@ func TestWhatWakesAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.T) 
 		return wakes
 	}
 	s := loopsDrawn(t, everything, config, backend)
-	if got := fmt.Sprint(said(s)); got != "map[check:clock every 1 min check as it changes:nothing decide:nothing hear:wave follow it]" {
+	if got := fmt.Sprint(said(s)); got != "map[check:clock every 1 min count:clock every 1 min decide:nothing hear:clock every 1 min, or follow it]" {
 		t.Errorf("with both drawn, it says %s", got)
 	}
 	arrows := arrowsFrom(s, "stream:mine")
@@ -120,12 +120,12 @@ func TestWhatWakesAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.T) 
 		t.Fatalf("the arrows are %+v", arrows)
 	}
 	woken := loopOf(s, "backend").Elements[0]
-	if end := arrows[0].Points[len(arrows[0].Points)-1]; woken.Label != "Sensor · check as it changes" || woken.Summary != "Woken when the stream mine changes" ||
+	if end := arrows[0].Points[len(arrows[0].Points)-1]; woken.Label != "Sensor · check" || woken.Summary != "Woken every 1 min, and when the stream mine changes" ||
 		math.Abs(math.Hypot(end.X-woken.X, end.Y-woken.Y)-s.Graph.Loops.ElementSize/2) > 4 {
 		t.Errorf("the arrow ends at %+v, and what it wakes is %+v", end, woken)
 	}
 	s = loopsDrawn(t, views.Hiding{}, config, backend)
-	if loopOf(s, "stream:mine") != nil || s.Nodes[1].Drawn != nil || said(s)["check as it changes"] != "arrow the stream mine changes" {
+	if loopOf(s, "stream:mine") != nil || s.Nodes[1].Drawn != nil || said(s)["check"] != "clock every 1 min, or the stream mine changes" {
 		t.Errorf("with the waker hidden, it says %v", said(s))
 	}
 }
@@ -147,7 +147,7 @@ func TestThingsTendedAlikeShareAFrameAndEachThingDrawnHasAKeyOfItsOwn(t *testing
 		tends(runstatus.Sensor, "read its ping address", everyMinute))
 	for _, name := range []string{"calendar", "gmail"} {
 		add("sign-in:"+name, false, tends(runstatus.Sensor, "check it", everyMinute))
-		add("plugin:"+name, false, tends(runstatus.Sensor, "check it", everyMinute), tends(runstatus.Sensor, "check it as its sign-in changes", runstatus.Waker{Thing: "sign-in:" + name}))
+		add("plugin:"+name, false, tends(runstatus.Sensor, "check it", runstatus.Waker{Schedule: "@every 1m0s", Thing: "sign-in:" + name}))
 		add("remote:"+name, false, tends(runstatus.Sensor, "reach it", runstatus.Waker{Stream: "follow " + name}))
 	}
 	add("remote:the-computer-with-the-longest-name", false, tends(runstatus.Sensor, "reach it", runstatus.Waker{Stream: "follow it"}))

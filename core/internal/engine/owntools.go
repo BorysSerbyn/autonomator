@@ -14,7 +14,7 @@ type ownTool struct {
 	input             map[string]any
 	annotations       *sdk.ToolAnnotations
 	node              func() Dependency
-	call              func(ctx context.Context, args map[string]any, submit func(Changes) error) (reply string, err error)
+	call              func(ctx context.Context, args map[string]any, tell func(Notification) error) (reply string, err error)
 }
 
 type ownTools []ownTool
@@ -23,13 +23,13 @@ var theAppsOwnTools ownTools
 
 func (ts ownTools) offered() []llm.Tool { return ts.forRun(nil) }
 
-func (ts ownTools) forRun(submit func(Changes) error) []llm.Tool {
+func (ts ownTools) forRun(tell func(Notification) error) []llm.Tool {
 	out := make([]llm.Tool, 0, len(ts))
 	for _, t := range ts {
 		lt := llm.Tool{Name: t.name, Description: t.description, InputSchema: t.input, Annotations: t.annotations}
-		if submit != nil {
+		if tell != nil {
 			lt.Call = func(ctx context.Context, args map[string]any) (*sdk.CallToolResult, error) {
-				reply, err := t.call(ctx, args, submit)
+				reply, err := t.call(ctx, args, tell)
 				if err != nil {
 					reply = err.Error()
 				}

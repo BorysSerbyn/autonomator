@@ -8,6 +8,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
@@ -38,10 +39,10 @@ func noticeIn(raw []byte) (notice, error) {
 	return n, notifications.Valid(n.Title, n.Body, n.URL, n.Acknowledge)
 }
 
-func (n notice) told() Changes {
-	return Changes{Notifications: []Notification{{Notification: notifications.Notification{
+func (n notice) told() Notification {
+	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{
 		Source: notifications.SourceRun, Title: words.Clip(n.Title, words.LineCap), Body: words.Clip(n.Body, words.BodyCap), Urgent: n.Urgent, Acknowledge: n.Acknowledge,
-		Target: runstatus.Target{URL: n.URL}}}}}
+		Target: runstatus.Target{URL: n.URL}}}}
 }
 
 var noticeSchema = func() map[string]any {
@@ -64,11 +65,11 @@ var notifyMe = ownTool{
 	input:       noticeSchema,
 	annotations: &sdk.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), OpenWorldHint: new(false)},
 	node:        func() Dependency { return &notifyTool{} },
-	call: func(_ context.Context, args map[string]any, submit func(Changes) error) (string, error) {
+	call: func(_ context.Context, args map[string]any, tell func(Notification) error) (string, error) {
 		raw, _ := json.Marshal(args)
 		n, err := noticeIn(raw)
 		if err == nil {
-			err = submit(n.told())
+			err = tell(n.told())
 		}
 		switch {
 		case err != nil:

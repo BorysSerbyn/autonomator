@@ -34,7 +34,7 @@ type needsTrust interface {
 }
 
 type FromFile struct {
-	elements
+	tending
 	ownFile
 	store    fileStore
 	name     string

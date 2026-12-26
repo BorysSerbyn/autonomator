@@ -43,7 +43,7 @@ func withGraph(a *App) *App {
 
 func backendWorks(g *graph) {
 	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
-	_ = g.loop.apply(&owned[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }})
+	_ = g.loop.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, nil})
 }
 
 type inProcess struct{ daemon *daemon }
@@ -115,7 +115,7 @@ func sensedNow[T thing](a *App, of T, read changing[T]) error {
 	if change == nil {
 		return err
 	}
-	return errors.Join(err, a.graph.loop.apply(&owned[T]{of, change}))
+	return errors.Join(err, a.graph.loop.apply(&changeOf[T]{of, change, nil}))
 }
 
 func pipelineOf(t testing.TB, a *App) *pipeline {
@@ -128,8 +128,8 @@ func pipelineOf(t testing.TB, a *App) *pipeline {
 	return p
 }
 
-func ranByHand(g *graph, h *Hook) error {
-	return g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.Manual, time.Now())})
+func ranByHand(h Hook) error {
+	return h.Act(context.Background(), dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.Manual, time.Now())})
 }
 
 func ranNamed(a *App, name string) error {
@@ -137,7 +137,7 @@ func ranNamed(a *App, name string) error {
 	if h == nil {
 		return errors.New("no hook is named " + name)
 	}
-	return ranByHand(a.graph, h)
+	return ranByHand(h)
 }
 
 func ok[T any](v T, err error) func(testing.TB) T {

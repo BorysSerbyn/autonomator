@@ -193,7 +193,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 		p.disp.Wait()
 		return asked.Load() - before
 	}
-	if err := p.runNowAndWait(context.Background(), cal.checker); err != nil || !cal.needsSignIn() {
+	if err := a.graph.run(context.Background(), cal.checker); err != nil || !cal.needsSignIn() {
 		t.Fatalf("%v, needs a sign-in: %t", err, cal.needsSignIn())
 	}
 	for range 3 {
@@ -219,8 +219,8 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	a := testApp(t)
 	live := gatheringGraph()
 	judgedOn(t, a, live, time.Now())
-	_ = ranByHand(live, live.backend().checker)
-	_ = ranByHand(live, live.backend().counter)
+	_ = ranByHand(live.backend().checker)
+	_ = ranByHand(live.backend().counter)
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
@@ -395,12 +395,10 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 	}
 }
 
-func gather[T ownsHooks](g *graph) {
+func gather[T thing](g *graph) {
 	for _, n := range all[T](g) {
-		for _, h := range n.ownHooks() {
-			if h.flow.In.Outside {
-				_ = ranByHand(g, h)
-			}
+		for _, h := range n.tendedBy().sensors {
+			_ = ranByHand(h)
 		}
 	}
 }

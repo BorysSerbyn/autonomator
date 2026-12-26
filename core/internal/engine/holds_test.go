@@ -363,10 +363,10 @@ func TestAClosedRecordFromBeforeIsKept(t *testing.T) {
 func keepAppOpen(a *App, name string) {
 	e := a.graph.externalApp(name)
 	read := func() {
-		_ = ranByHand(a.graph, e.checker)
+		_ = ranByHand(e.checker)
 	}
 	read()
-	_ = a.graph.runOwn(context.Background(), e.keeper, dispatch.Due{})
+	_ = e.keeper.Act(context.Background(), dispatch.Due{})
 	read()
 }
 

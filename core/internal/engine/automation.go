@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -268,19 +267,10 @@ type runContext struct {
 	id       string
 	note     func(backend, sessionID string) error
 	produced func(*RunResult) error
-	submit   func(Changes) error
+	tell     func(Notification) error
 }
 
-type givesItsRun interface {
-	context(submit func(Changes) error) runContext
-}
-
-func carryOut(ctx context.Context, a *App, d dispatch.Due, submit func(Changes) error) error {
-	r, ok := d.Run.(givesItsRun)
-	if !ok {
-		return fmt.Errorf("%s runs only when the daemon lets it through", d.Hook())
-	}
-	rc := r.context(submit)
+func carryOut(ctx context.Context, a *App, rc runContext) error {
 	evs, err := eventsOf(rc.def.Definition, rc.occ)
 	if err != nil {
 		return err

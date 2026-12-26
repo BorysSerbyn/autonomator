@@ -14,7 +14,7 @@ import (
 
 type clockStream struct {
 	leafOfTheApp
-	elements
+	tending
 	woke atomic.Pointer[time.Time]
 }
 

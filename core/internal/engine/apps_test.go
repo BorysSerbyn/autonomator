@@ -116,7 +116,7 @@ func TestTheDaemonKeepsAppsOpen(t *testing.T) {
 	if n := starts(log); n != 1 {
 		t.Fatalf("started %d times", n)
 	}
-	triedByTheDispatcher(t, a, a.graph.externalApp("bridge-app").keeper, func() bool { return starts(log) >= 3 })
+	triedByTheDispatcher(t, a.graph.externalApp("bridge-app").keeper, func() bool { return starts(log) >= 3 })
 	var saying int
 	for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
 		if strings.Contains(r.Text, "can't keep bridge-app open") {
@@ -291,15 +291,15 @@ func touch(t *testing.T, path string) {
 	}
 }
 
-func triedByTheDispatcher(t *testing.T, a *App, h *Hook, until func() bool) {
+func triedByTheDispatcher(t *testing.T, h Hook, until func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &dispatch.Dispatcher{Ctx: ctx, Missed: func(dispatch.Due, time.Duration) {}, Run: func(ctx context.Context, due dispatch.Due) error {
-		err := a.graph.runOwn(ctx, h, due)
+		err := h.Act(ctx, due)
 		return err
 	}}
-	d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
-	eventually(t, h.Name+" wasn't tried again", until)
+	d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+	eventually(t, h.Name()+" wasn't tried again", until)
 	cancel()
 	d.Wait()
 }
@@ -318,7 +318,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := a.graph.externalApp("cal-app")
-	if err := a.graph.runOwn(context.Background(), e.keeper, dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := e.keeper.Act(context.Background(), dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	if v := ok(asked(a).AppView("cal-app"))(t); v.Running || v.RunningError == "" {
@@ -454,7 +454,7 @@ func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
-	if err := a.graph.loop.applyThenRun(context.Background(), &owned[*ExternalApp]{a.graph.externalApp("bridge-app"), found(new(false))}); err != nil {
+	if err := a.graph.loop.applyThenRun(context.Background(), &changeOf[*ExternalApp]{a.graph.externalApp("bridge-app"), found(new(false)), nil}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {

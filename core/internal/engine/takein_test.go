@@ -78,7 +78,7 @@ func TestAnExecutableSwappedUnseenIsntRun(t *testing.T) {
 	swapExecutable(t, a, "backup", "touch '"+ran+"'\n")
 	n := a.graph.automation("backup")
 	r := &automationRun{g: a.graph, n: n, def: n.runnable(), log: os.Stderr}
-	if _, err := runProgram(context.Background(), a, r.context(nil)); err == nil || !strings.Contains(err.Error(), "isn't the one you trusted") || exists(ran) {
+	if _, err := runProgram(context.Background(), a, r.context()); err == nil || !strings.Contains(err.Error(), "isn't the one you trusted") || exists(ran) {
 		t.Fatalf("ran %v: %v", exists(ran), err)
 	}
 
@@ -87,7 +87,7 @@ func TestAnExecutableSwappedUnseenIsntRun(t *testing.T) {
 	trustedProgram(t, a, "sync", "", itself)
 	n = a.graph.automation("sync")
 	r = &automationRun{g: a.graph, n: n, def: n.runnable(), log: os.Stderr}
-	if _, err := runProgram(context.Background(), a, r.context(nil)); err == nil || !strings.Contains(err.Error(), "isn't the one you trusted") || exists(ran) {
+	if _, err := runProgram(context.Background(), a, r.context()); err == nil || !strings.Contains(err.Error(), "isn't the one you trusted") || exists(ran) {
 		t.Fatalf("run again after sleep, it ran %v: %v", exists(ran), err)
 	}
 }
@@ -269,17 +269,17 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
 	looker := a.graph.dataFolder().looker
-	first, act := true, looker.act
-	looker.act = func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
-		err := act(ctx, d, submit)
-		if first {
+	first := true
+	p := pipelineOf(t, a)
+	p.disp.Run = func(ctx context.Context, d dispatch.Due) error {
+		err := p.run(ctx, d)
+		if first && d.Hook() == looker.Name() {
 			first = false
 			close(busy)
 			<-free
 		}
 		return err
 	}
-	p := pipelineOf(t, a)
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
 	}, p.runAndWait)

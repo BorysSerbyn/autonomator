@@ -35,7 +35,7 @@ func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars ma
 }
 
 type SignIn struct {
-	elements
+	tending
 	name  string
 	state atomic.Pointer[signInReading]
 	met
@@ -114,7 +114,7 @@ func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func (g *graph) checkUnread(ctx context.Context) error {
-	var checks []*Hook
+	var checks []Hook
 	for _, n := range all[thing](g) {
 		if !statustree.Ready(n) && n.check() != nil {
 			checks = append(checks, n.check())

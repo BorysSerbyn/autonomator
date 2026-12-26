@@ -22,9 +22,9 @@ type ServeMCP func(ctx context.Context) (wait func(), err error)
 
 type mcpEndpoint struct {
 	leafOfTheApp
-	elements
+	tending
 	missing atomic.Pointer[stamped[string]]
-	server  *Hook
+	server  *Actuator
 }
 
 func (g *graph) mcpEndpoint() *mcpEndpoint { return known(g, &mcpEndpoint{}) }

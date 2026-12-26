@@ -141,10 +141,10 @@ func copied[T any](p *T) *T {
 
 type rightBelowTheApp interface {
 	statustree.Node
-	belowTheApp()
+	belowTheApp() bool
 }
 
 type leafOfTheApp struct{}
 
 func (leafOfTheApp) Below() []statustree.Node { return nil }
-func (leafOfTheApp) belowTheApp()             {}
+func (leafOfTheApp) belowTheApp() bool        { return true }

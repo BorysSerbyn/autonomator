@@ -4,6 +4,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,12 +29,8 @@ func TestChangesThatCameBeforeAReporterReadAreAllTold(t *testing.T) {
 	g, judged := a.graph, newJudging(a.graph, nil)
 	g.judged = judged
 	tell := func() {
-		for _, h := range g.ownHooks() {
-			if h.Name == notifyingOfStatusChanges {
-				if err := g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.OnEvent, time.Now())}); err != nil {
-					t.Fatal(err)
-				}
-			}
+		if err := ranNamed(a, "notify of status changes"); err != nil {
+			t.Fatal(err)
 		}
 	}
 	ended := func(name string, outcome runstatus.Outcome) {
@@ -59,6 +56,25 @@ func TestChangesThatCameBeforeAReporterReadAreAllTold(t *testing.T) {
 	}
 }
 
+func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
+	for _, telling := range []string{"true", "false"} {
+		a := testApp(t)
+		writeFile(t, a.Layout.Config(), "settings:\n  "+failureNotificationsSetting+": "+telling+"\n")
+		a.LoadInstallations()
+		for _, name := range []string{"log status changes", "notify of status changes"} {
+			h, _ := a.graph.hook(name).(*Reporter)
+			h.record(taskOutcome(time.Now(), time.Now(), errors.New("no")))
+		}
+		var shown []string
+		for _, r := range judgedStatus(t, a, time.Now()).Reaching() {
+			shown = append(shown, r.Node+": "+r.Text)
+		}
+		if want := []string{"core: can't log status changes: no", "core: can't notify of status changes: no"}; !slices.Equal(shown, want) {
+			t.Errorf("failure notifications %s: shown %q, want %q", telling, shown, want)
+		}
+	}
+}
+
 type hearing struct {
 	t *testing.T
 	a *App
@@ -75,7 +91,7 @@ func (w hearing) says(health map[string]runstatus.Health, want ...string) {
 	var titles []string
 	for _, n := range reporters.Told(s, w.a.graph.notifyTool().told()) {
 		titles = append(titles, n.Title)
-		if err := w.a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{{Notice: n}}}); err != nil {
+		if err := w.a.graph.loop.apply(Notification{Notice: n}); err != nil {
 			w.t.Fatal(err)
 		}
 	}
@@ -93,7 +109,7 @@ func (w hearing) runs(name string) error {
 func (w hearing) checks(things ...statustree.Node) {
 	w.t.Helper()
 	for _, n := range things {
-		if err := w.a.graph.run(w.t.Context(), n.(keepsElements).check()); err != nil {
+		if err := w.a.graph.run(w.t.Context(), n.(thing).check()); err != nil {
 			w.t.Fatal(err)
 		}
 	}

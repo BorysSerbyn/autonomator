@@ -90,7 +90,7 @@ func notifyFrom(rc runContext, lines []string) (notified, problems []string) {
 		case rc.dryRun:
 			notified = append(notified, "would notify: "+n.Title)
 		default:
-			err := rc.submit(n.told())
+			err := rc.tell(n.told())
 			if errors.Is(err, notifications.ErrRunLimit) {
 				dropped++
 				continue

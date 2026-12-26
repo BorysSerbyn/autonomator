@@ -43,7 +43,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	must(g.run(ctx, g.dataFolder().looker))
 	must(g.makeWhatShouldExist(ctx))
 	n := g.automation("backup")
-	must(g.run(ctx, n.takers()...))
+	must(g.run(ctx, n.taker))
 	_, trusts := g.review(Hooks, "backup")
 	runs := (&automationRun{g: g, n: n, def: n.runnable(), log: os.Stderr}).run(ctx)
 	for asked, err := range map[string]error{"trusted": trusts, "run": runs} {
@@ -84,7 +84,7 @@ func TestAStreamNotReadYetHoldsNeitherARunByHandNorACatchUp(t *testing.T) {
 	}
 	for name, unread := range map[string]string{"on-mail": "", "needs-more": "the app bridge isn't read yet"} {
 		n := g.automation(name)
-		if err := g.run(ctx, n.takers()...); err != nil {
+		if err := g.run(ctx, n.taker); err != nil {
 			t.Fatal(err)
 		}
 		if err := g.unready(n); err == nil {
@@ -315,10 +315,10 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 		if shown = 0; g.run(t.Context(), g.dataFolder().looker) != nil || g.makeWhatShouldExist(t.Context()) != nil || shown != 0 {
 			t.Errorf("%s: shown %d times before it's taken in", c.what, shown)
 		}
-		var takers []*Hook
+		var takers []Hook
 		for _, n := range all[*automation](g) {
 			if _, there := n.untaken(); there && n.name != "torn" {
-				takers = append(takers, n.takers()...)
+				takers = append(takers, n.taker)
 			}
 		}
 		if err := g.run(t.Context(), takers...); err != nil {
@@ -355,7 +355,7 @@ func TestWhatWaitedForAFilePutBackIsStillShown(t *testing.T) {
 	for _, name := range []string{"one", "two"} {
 		writeFile(t, automations.PromptPath(dir, name), standup+"More.\n")
 	}
-	err = g.run(t.Context(), append([]*Hook{g.dataFolder().looker}, g.automation("one").takers()...)...)
+	err = g.run(t.Context(), g.dataFolder().looker, g.automation("one").taker)
 	if err != nil || shown != 0 {
 		t.Fatalf("shown %d times with one still waiting: %v", shown, err)
 	}

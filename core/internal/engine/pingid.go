@@ -31,32 +31,21 @@ type pingKept struct {
 	unkept *problem.Problem
 }
 
-func readPing(n *automation) changing[*automation] {
-	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[*automation], error) {
-		if !n.onPings() || n.pingID() != "" {
-			return nil, nil
-		}
-		var read pingKept
-		id, err := a.Plugins.Secrets.Get(pingKey(n.name))
-		switch {
-		case errors.Is(err, secrets.ErrNotFound):
-		case err != nil:
-			read.unkept = &problem.Problem{What: said.T(n.name+": its ping URL can't be kept: ", said.TextOf(err)), Severity: problem.Error}
-		default:
-			read.id = id
-		}
-		return func(n *automation) (bool, error) { return holds(&n.ping, read), nil }, nil
+func (n *automation) readPing(_ context.Context, a *App, d dispatch.Due) (ownChange[*automation], error) {
+	if !n.onPings() || n.pingID() != "" {
+		return nil, nil
 	}
-}
-
-func readNewPing(n *automation) changing[*automation] {
-	return func(ctx context.Context, a *App, d dispatch.Due) (ownChange[*automation], error) {
-		if !n.awaitsPing() {
-			return nil, nil
-		}
+	var read pingKept
+	id, err := a.Plugins.Secrets.Get(pingKey(n.name))
+	switch {
+	case errors.Is(err, secrets.ErrNotFound):
 		d.Again(pingReadAgain)
-		return readPing(n)(ctx, a, d)
+	case err != nil:
+		read.unkept = &problem.Problem{What: said.T(n.name+": its ping URL can't be kept: ", said.TextOf(err)), Severity: problem.Error}
+	default:
+		read.id = id
 	}
+	return func(n *automation) (bool, error) { return holds(&n.ping, read), nil }, nil
 }
 
 func (n *automation) awaitsPing() bool {
@@ -78,7 +67,7 @@ func (n *automation) ownSecrets() []string {
 
 type pingAddresses struct {
 	leafOfTheApp
-	elements
+	tending
 }
 
 func (*pingAddresses) Name() string                { return "ping addresses" }
@@ -90,7 +79,7 @@ const (
 	pingIDRetry   = 5 * time.Minute
 )
 
-func makePing(n *automation) func(a *App) task {
+func makePing(n *automation) acting {
 	return func(a *App) task {
 		if n.ping.Load() == nil || !n.awaitsPing() {
 			return task{}

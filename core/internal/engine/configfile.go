@@ -22,7 +22,7 @@ import (
 
 type configFile struct {
 	leafOfTheApp
-	elements
+	tending
 	ownFile
 	content atomic.Pointer[configRead]
 }

@@ -41,7 +41,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	addStream(t, a, "mail", "executable: ./watch\nmode: live\n", "true\n")
 	addApp(t, a, "bridge", "true\n", "true\n", true)
 	g := loaded(a)
-	_ = ranByHand(g, g.permissionSystem().checker)
+	_ = ranByHand(g.permissionSystem().checker)
 	started, finished := time.Now().Add(-time.Minute), time.Now()
 	writeFile(t, promptPath(a.Layout, "added", "Go.\n"), "Go.\n")
 	writeFile(t, Plugins.file(a.Layout, "cal"), "command: \"true\"\n")
@@ -57,22 +57,22 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	moved := 0
 	for range 2 {
 		for _, n := range all[thing](g) {
-			for _, h := range n.ownHooks() {
-				e := elementNamed(n, h.Name)
+			for _, h := range n.tendedBy().hooks {
+				e := elementNamed(n, h.Name())
 				if e == nil || e.Kind == runstatus.Actuator {
 					continue
 				}
 				changed = nil
 				before := heldByEach(g)
-				_ = ranByHand(g, h)
+				_ = ranByHand(h)
 				for key, is := range heldByEach(g) {
 					if key != n.Key() && is != before[key] {
-						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name, n.Key(), key, before[key], is)
+						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name(), n.Key(), key, before[key], is)
 					}
 				}
 				for _, key := range slices.DeleteFunc(changed, func(key string) bool { return key == answers }) {
 					if moved++; key != n.Key() {
-						t.Errorf("%s of %s said that %s changed", h.Name, n.Key(), key)
+						t.Errorf("%s of %s said that %s changed", h.Name(), n.Key(), key)
 					}
 				}
 			}
@@ -109,10 +109,9 @@ func (h holding) write(v reflect.Value) {
 		return
 	}
 	switch v.Interface().(type) {
-	case *graph, *App, *Hook, element, []element, reflect.Type:
-		if hook, ok := v.Interface().(*Hook); !ok || hook == nil || hook.theAppsOwn() {
-			return
-		}
+	case *automationHook:
+	case *graph, *App, tending, Hook, reflect.Type:
+		return
 	case time.Time:
 		fmt.Fprint(h.into, v.Interface())
 		return

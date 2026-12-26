@@ -8,30 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
-func (l *loop) submit(flow *Flow, c Changes) error {
-	if err := flow.allows(c); err != nil {
-		return err
-	}
-	return l.take(c)
-}
-
-func (l *loop) take(c Changes) error {
-	ms := c.Mutations
-	var lines []string
-	for _, n := range c.Notifications {
-		if n.Log {
-			lines = append(lines, n.Title)
-			continue
-		}
-		ms = append(ms, n)
-	}
-	err := l.apply(ms...)
-	for _, line := range lines {
-		logf("%s", line)
-	}
-	return err
-}
-
 func (l *loop) apply(ms ...Mutation) error {
 	after, err := l.applied(ms)
 	if after != nil {

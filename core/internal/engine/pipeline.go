@@ -26,7 +26,12 @@ type pipeline struct {
 	ticked func(at time.Time)
 	syncs  coalesced
 	mu     sync.Mutex
-	woken  map[*Hook]bool
+	woken  map[wokenBy]bool
+}
+
+type wokenBy struct {
+	hook  Hook
+	event string
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
@@ -43,10 +48,6 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 	return p
 }
 
-func (p *pipeline) runNowAndWait(ctx context.Context, hooks ...*Hook) error {
-	return p.runAndWait(ctx, byHandNow(hooks))
-}
-
 func (p *pipeline) runAndWait(ctx context.Context, dues []dispatch.Due) error {
 	return p.disp.Awaiting(ctx, dues)(ctx)
 }
@@ -54,7 +55,7 @@ func (p *pipeline) runAndWait(ctx context.Context, dues []dispatch.Due) error {
 func (p *pipeline) sync(ctx context.Context) {
 	g := p.a.graph
 	for _, name := range p.disp.Waiting() {
-		if n := g.automation(name); p.hook(name) == nil || n != nil && !hasFile(n) {
+		if n := g.automation(name); p.a.graph.hook(name) == nil || n != nil && !hasFile(n) {
 			p.drop(name, name+" is no longer installed")
 		}
 	}
@@ -70,19 +71,43 @@ func (p *pipeline) sync(ctx context.Context) {
 	}
 }
 
-func (p *pipeline) hook(name string) *Hook { return p.a.graph.hook(name) }
+func (g *graph) appHooks() []appHook {
+	var out []appHook
+	for _, n := range all[thing](g) {
+		out = append(out, n.tendedBy().hooks...)
+	}
+	return out
+}
+
+func (g *graph) hook(name string) Hook {
+	for _, n := range all[thing](g) {
+		for _, h := range n.tendedBy().hooks {
+			if h.Name() == name {
+				return h
+			}
+		}
+	}
+	if x := g.automation(name); x != nil {
+		return x.hook
+	}
+	return nil
+}
 
 func (p *pipeline) firstWakes() []dispatch.Due {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	was, now := p.woken, time.Now()
-	p.woken = map[*Hook]bool{}
+	p.woken = map[wokenBy]bool{}
 	var dues []dispatch.Due
-	for _, h := range p.a.graph.ownHooks() {
-		if t := h.Trigger(); t.Stream == stateChanges {
-			if p.woken[h] = true; !was[h] && h.hasToRun() {
-				ev := occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + h.Name, Type: t.Event, At: now, Stream: stateChanges}
-				dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name, occurrence.OnEvent, ev), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: true})
+	for _, h := range p.a.graph.appHooks() {
+		for _, t := range h.Triggers() {
+			if t.Stream != stateChanges || !t.inForce() {
+				continue
+			}
+			hears := wokenBy{h, t.Event}
+			if p.woken[hears] = true; !was[hears] && t.wakes() {
+				ev := occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + h.Name(), Type: t.Event, At: now, Stream: stateChanges}
+				dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name(), occurrence.OnEvent, ev), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: true})
 			}
 		}
 	}
@@ -126,8 +151,8 @@ func (p *pipeline) startsWhatsLeft(name string) {
 
 func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.Due {
 	var dues []dispatch.Due
-	for _, h := range p.a.graph.ownHooks() {
-		if occ, reached := h.reachedBy(stream, evs); reached && h.hasToRun() {
+	for _, h := range p.a.graph.appHooks() {
+		if occ, reached := reachedBy(h, stream, evs); reached {
 			dues = append(dues, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: onlySaysItMoved(stream), OnlyIdle: stream == theClock})
 		}
 	}
@@ -161,25 +186,12 @@ func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ct
 }
 
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
-	name, g := d.Hook(), p.a.graph
-	h := p.hook(name)
-	switch {
-	case h == nil:
-		logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
-		return notRun(g.app, d, fmt.Errorf("%s isn't installed", name))
-	case h.theAppsOwn():
-		return g.runOwn(ctx, h, d)
+	name := d.Hook()
+	if h := p.a.graph.hook(name); h != nil {
+		return h.Act(ctx, d)
 	}
-	n, err := g.automationNamed(name)
-	if err != nil {
-		return notRun(g.app, d, err)
-	}
-	if d.Run == nil && !d.Occurrence.CatchesUp() && !n.assess().mayComeDue() {
-		logf("%s: not run %s: it's no longer given to the clock or a stream", name, d.Occurrence.ForText())
-		_ = notRun(g.app, d, fmt.Errorf("%s was no longer due to run once its turn came", name))
-		return nil
-	}
-	return g.letThrough(ctx, p.takeTurn, n, d)
+	logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
+	return notRun(p.a, d, fmt.Errorf("%s isn't installed", name))
 }
 
 func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
