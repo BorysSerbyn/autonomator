@@ -177,7 +177,7 @@ Only the app decides what exists; everything else reports what it holds. Each th
 - **Finding out at the first run**: green until a hook fires, days later, and then a failure that names the wrong thing
 
 ## Decision: a node, a hook and an installation are three things
-A **node** is a thing in the graph, something that can break. A **hook**, inside the app, is only what runs: an action and the triggers that wake it. Everything the app does in reaction to something is a hook, a hook is never a node, and a node owns hooks. An **installation** is only how a thing got here: its file, and whether I trust it. The app's own hooks, its sensors, controllers, actuators and reporters, belong to the things they check, keep in line or tell about, and a stream that only one thing reads belongs to that thing: neither is a node, and what goes wrong with one is a problem of its thing. An automation is an installed node whose file gives one hook; a stream doesn't know whether it was installed. Binding any two of these together made every built-in thing pretend to have a file.
+A **node** is a thing in the graph, something that can break. A **hook**, inside the app, is only what runs: an action and the triggers that wake it. Everything the app does in reaction to something is a hook; a node owns hooks, and is never one. An **installation** is only how a thing got here: its file, and whether I trust it. The app's own hooks, its sensors, controllers, actuators and reporters, belong to the things they check, keep in line or tell about, and a stream that only one thing reads belongs to that thing: neither is a node, and what goes wrong with one is a problem of its thing. An automation is an installed node whose file gives one hook; a stream doesn't know whether it was installed. Binding any two of these together made every built-in thing pretend to have a file.
 
 ### Rejected
 - **A hook that is a node**: a node can be broken and depended on; a hook is how something runs
@@ -208,7 +208,7 @@ What I install is where the app has a wanted state and a current one. My file is
 - **An automation's settings in the config file, its memories in files of their own, each found by what triggers it**: one thing's state spread over places that are the app's, and left behind when its trigger changed
 
 ## Decision: only the loop writes
-Whatever runs submits what should change, and **the loop** applies the changes one at a time, as a database commits. Writing one of my files is a change like any other. So there's one place where state changes, and one place that says it did, which is what wakes everything else.
+Whatever runs hands over what should change, and **the loop** applies the changes one at a time, as a database commits. Writing one of my files is a change like any other. So there's one place where state changes, and one place that says it did, which is what wakes everything else.
 
 A command does what I'd do by hand. What I could change by editing a file, a command changes by having the daemon write that file and nothing else; the app then takes it in exactly as it takes in my own edit, and the command answers once the thing is ready. So what a file says has one way in, and a thing behaves the same however it arrived. What no file says (trust, a pause, an acknowledgement, a memory, a setting of one automation) a command changes on the thing.
 
