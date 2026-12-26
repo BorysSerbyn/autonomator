@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -32,7 +31,7 @@ func serveForeignHello() {
 func useTransport(t *testing.T, env []string, args ...string) {
 	t.Helper()
 	exe := ok(os.Executable())(t)
-	swap(t, &engine.RemoteTransport, func(config.RemoteCore, bool) serve.Transport {
+	swap(t, &engine.RemoteTransport, func(remote.Address, bool) serve.Transport {
 		return serve.Command{Path: exe, Args: args, Env: env}
 	})
 }

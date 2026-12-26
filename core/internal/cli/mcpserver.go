@@ -54,7 +54,7 @@ var mcpInstructions = product.Command + " runs " + edge.Tree + ": " + edge.Clock
 	"plugins_list and mcp_tools show the servers and tools an " + edge.Noun + " can name. Give tools absolute paths.\n\n" +
 	"An " + edge.Noun + " added or changed starts paused and untrusted. Dry-run it first (run, or " + edge.Tree + "_fire with a sample event " +
 	"for an " + edge.Noun + " on events, with dry_run: true), unless the user asks for a real run. " +
-	"Trusting it (`" + product.Command + " " + edge.Tree + " trust <name> --resume --yes`), adding a stream or an app, and giving a run --extra " +
+	"Trusting it (`" + product.Command + " " + edge.Tree + " trust <name> --resume --yes`), adding a plugin, a stream or an app, and giving a run --extra " +
 	"are done only when the user asks.\n\n" +
 	"These tools are the commands used most. Everything else is the " + product.Command + " CLI, run in a shell: `" + product.Command + " help` and `" +
 	product.Command + " <command> --help` list its commands and flags, and --json (json: true here) gives any answer as JSON. " +

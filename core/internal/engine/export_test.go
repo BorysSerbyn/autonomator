@@ -64,11 +64,15 @@ func (o *CommandsOwn) app() *App {
 func (a *App) TrustNow(name string) error { return ownOf(a).TrustNow(name) }
 
 func (o *CommandsOwn) TrustNow(name string) error {
-	r, err := answered[TrustReview](o.Client, &reviewAsked{o.Layout.storeHaving(name).Name(), name})
+	return o.trustOne(o.Layout.storeHaving(name), name)
+}
+
+func (o *CommandsOwn) trustOne(s Store, name string) error {
+	r, err := answered[TrustReview](o.Client, &reviewAsked{s.Name(), name})
 	if err != nil {
 		return err
 	}
-	return o.TrustAs(map[string]trust.Approval{name: r.Approval})
+	return o.TrustAs(map[string]trust.Approval{s.key(name): r.Approval})
 }
 
 func (o *CommandsOwn) TrustAs(approvals map[string]trust.Approval) error {
@@ -91,4 +95,4 @@ func (o *CommandsOwn) FindStream(name string) (streams.Definition, error) {
 	return o.app().FindStream(name)
 }
 
-func (o *CommandsOwn) NameTaken(name string) said.Text { return o.app().graph.nameTaken(name) }
+func (o *CommandsOwn) NameTaken(name string) said.Text { return o.app().graph.nameTaken(Hooks, name) }

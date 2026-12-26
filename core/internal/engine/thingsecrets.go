@@ -44,7 +44,11 @@ func takeOutSecrets(store secrets.Store, keys []string) (putBack func() error, e
 
 type keepsSecrets interface{ ownSecrets() []string }
 
-func secretKeysOf(o UserDefined) (keys []string) {
+func secretKeysOf(of definedByFile) (keys []string) {
+	o, trusted := of.(needsTrust)
+	if !trusted {
+		return nil
+	}
 	if own, ok := o.(keepsSecrets); ok {
 		keys = own.ownSecrets()
 	}
@@ -58,7 +62,7 @@ func secretKeysOf(o UserDefined) (keys []string) {
 		declared = append(declared, rec.Secrets()...)
 	}
 	for _, sec := range declared {
-		if key := SecretKey(o.installed().store.secretPrefix(), o.Name(), sec); !slices.Contains(keys, key) {
+		if key := SecretKey(o.kind().secretPrefix(), o.Name(), sec); !slices.Contains(keys, key) {
 			keys = append(keys, key)
 		}
 	}

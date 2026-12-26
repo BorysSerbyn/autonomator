@@ -11,11 +11,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-func (a *App) longGone(o UserDefined) bool {
+func (a *App) longGone(o needsTrust) bool {
 	return o.installed().goneBefore(time.Now().AddDate(0, 0, -a.Settings().Int("history.retention-days"))) && o.saved() != nil
 }
 
-func deleteSecretsOnceGone(o UserDefined) func(a *App) task {
+func deleteSecretsOnceGone(o needsTrust) func(a *App) task {
 	return func(a *App) task {
 		if !a.longGone(o) {
 			return task{}
@@ -24,8 +24,8 @@ func deleteSecretsOnceGone(o UserDefined) func(a *App) task {
 	}
 }
 
-func forgetOnceGone(o UserDefined) changing[UserDefined] {
-	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[UserDefined], error) {
+func forgetOnceGone(o needsTrust) changing[needsTrust] {
+	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[needsTrust], error) {
 		if !a.longGone(o) || slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
 			_, stored, err := secrets.Lookup(a.Plugins.Secrets, key)
 			return stored || err != nil
@@ -36,7 +36,7 @@ func forgetOnceGone(o UserDefined) changing[UserDefined] {
 	}
 }
 
-func holdNothing(o UserDefined) (bool, error) {
+func holdNothing(o needsTrust) (bool, error) {
 	if hasFile(o) {
 		return false, nil
 	}

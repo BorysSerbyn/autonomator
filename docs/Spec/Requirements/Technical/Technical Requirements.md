@@ -12,11 +12,12 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 
 | Path | What | Mine to edit |
 |---|---|---|
-| `config.yaml` | Plugins, accounts, remotes and the app's settings | yes |
+| `config.yaml` | The app's settings | yes |
 | `automations/prompts/<name>.prompt` | A prompt; `_<name>.prompt` beside them are partials | yes |
 | `automations/programs/<name>/` | A program: `automation.yaml` and the app's copy of its executable | yes |
 | `streams/<name>/`, `apps/<name>/` | A stream's `stream.yaml` or an app's `app.yaml`, and the app's copies of what they run | yes |
-| `plugins/<name>/` | Plugins added from a folder | |
+| `plugins/<name>/` | A plugin: its `plugin.yaml`, and its code when that's in the folder | yes |
+| `remotes/<name>.yaml` | A remote | yes |
 | `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
 | `history/<name>/`, `gaps/<name>/`, `notifications/` | Runs, gaps and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
@@ -90,11 +91,12 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **macOS grants them to the app**, not to the program that asks, so the core is signed as the app. Full disk access and automation can't be read there, and are shown as not checked
 
 ## Plugins
-- **In `config.yaml`**: `mcpServers.<name>`, a local `command` or a remote `url`, with what it needs to sign in; and `accounts.<name>.of`, another account of one
+- **In `plugins/<name>/plugin.yaml`**: a local `command` or a remote `url`, with what it needs to sign in; or only `accountOf`, another account of one. The folder's name is the plugin's
 - **Secrets are only named there**, as `{secret-key}`; the values are in the secrets store
-- **A tool that doesn't declare `readOnlyHint` is a write**. A plugin added from a folder must annotate every tool; for another server it's a warning
+- **A tool that doesn't declare `readOnlyHint` is a write**. A plugin that runs a file of its own folder must annotate every tool; for another server it's a warning
 - **The trial before one is added** wants tools with valid schemas. There, and in a run, one that doesn't answer within 90 seconds has failed
-- **A plugin folder** has a `plugin.yaml`, and neither its command nor a link in it may point outside it
+- **A command given relative to the folder** stays inside it, and `plugins add --dir` refuses a folder with a link that points outside it
+- **Trust covers** its `plugin.yaml`, its command when that's in the folder, and each script its `args` name there (a file with a script's extension, or none); for an account, its plugin's too. A change to one, or a link that leads elsewhere, takes the trust away. The modules a script loads and the data it writes aren't covered
 
 ## Templates
 - **A template is a prompt file, or a folder with `template.yaml`** and one description file, which decides what it installs. The folders above it are its tags, and `projects/<project>/` makes it that project's
@@ -155,7 +157,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **A session ends once its program is replaced**, saying so: whoever holds it reconnects, to the new version
 
 ## Remotes
-- **In `config.yaml`**: `remotes.<name>`, with the `destination` given to `ssh` and the `command` to run there
+- **In `remotes/<name>.yaml`**: the `destination` given to `ssh`, and optionally the `command` to run there and a `description`. The file's name is the remote's. A destination with a character a shell would act on is refused
 - **Through my own `ssh`**, with my config and keys, and never asking for a password
 - **Watching is always read-only**; only an action asks for more
 

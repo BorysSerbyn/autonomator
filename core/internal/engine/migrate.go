@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
+	"go.yaml.in/yaml/v3"
 )
 
 type migration func(a *App, s secrets.Store) error
@@ -86,6 +89,8 @@ var migrations = []migration{
 	noStateFile,
 	whichHeardPings,
 	redsOnTheirThings,
+	remotesAsFiles,
+	pluginsInFolders,
 }
 
 func retired(*App, secrets.Store) error { return nil }
@@ -230,6 +235,60 @@ func (a *App) state() (*graph, error) {
 	return a.graph, nil
 }
 
+var errNoneMoved = errors.New("none of them moved")
+
+func (l Layout) outOfTheConfig(section, each string, asAFile func(name, entry *yaml.Node) error) error {
+	raw, err := os.ReadFile(l.Config())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	of := func(err error) error { return leftAsIs(fmt.Errorf("the config's %s: %w", section, err)) }
+	var sections map[string]yaml.Node
+	switch {
+	case err != nil:
+		return of(err)
+	case !regexp.MustCompile(`(?m)^["']?` + section + `["']?[ \t]*:`).Match(raw):
+		return nil
+	}
+	if err := yaml.Unmarshal(raw, &sections); err != nil {
+		return of(err)
+	}
+	if _, there := sections[section]; !there {
+		return nil
+	}
+	var left error
+	err = yamlfile.Edit(l.Config(), func(root *yaml.Node) error {
+		if err := yamlfile.WithoutAliases(root); err != nil {
+			return err
+		}
+		named := yamlfile.Get(root, section)
+		entries := slices.Clone(named.Content)
+		if named.Kind != yaml.MappingNode && named.Tag != "!!null" {
+			return errors.New("they aren't a mapping of names")
+		}
+		for i := 0; i+1 < len(entries); i += 2 {
+			name, entry := entries[i], yamlfile.Copy(entries[i+1])
+			entry.HeadComment = name.HeadComment
+			if err := asAFile(name, entry); err != nil {
+				left = errors.Join(left, leftAsIs(fmt.Errorf("the config's %s %s: %w", each, name.Value, err)))
+				continue
+			}
+			yamlfile.Delete(named, name.Value)
+		}
+		switch len(named.Content) {
+		case 0:
+			yamlfile.Delete(root, section)
+		case len(entries):
+			return errNoneMoved
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, errNoneMoved) {
+		left = errors.Join(left, of(err))
+	}
+	return left
+}
+
 func (l Layout) MigrationLeft() string { return l.in("migration-left.json") }
 
 func (l Layout) writeLeft(left map[int][]string) error {
@@ -295,7 +354,7 @@ func (a *App) formerRecords() (map[string]installs.Record, error) {
 		return nil, err
 	}
 	if a.graph != nil {
-		for _, o := range all[UserDefined](a.graph) {
+		for _, o := range all[needsTrust](a.graph) {
 			if rec := o.installed().template.Load(); rec != nil {
 				f.Installs[o.Name()] = *rec
 			}
@@ -580,7 +639,7 @@ func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMes
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	raw := g.things[key]
-	o, kept := g.exists.At(key).(UserDefined)
+	o, kept := g.exists.At(key).(needsTrust)
 	if kept {
 		var err error
 		if raw, err = json.Marshal(o.saved()); err != nil {
@@ -612,7 +671,7 @@ func (l Layout) isAThing(key string) bool {
 
 func (l Layout) storeHaving(name string) Store {
 	for _, s := range stores {
-		if names, _ := s.names(l); slices.Contains(names, name) {
+		if names, _ := s.names(l); s.sharesNames() && slices.Contains(names, name) {
 			return s
 		}
 	}

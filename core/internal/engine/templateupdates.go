@@ -110,10 +110,10 @@ func (a *App) installedHash(name string) (string, error) {
 	if x := o.defined(); x != nil {
 		return contentsOf(x), nil
 	}
-	if u := o.installed().unloaded.Load(); u != nil {
+	if u := o.fromFile().unloaded.Load(); u != nil {
 		return u.contents, nil
 	}
-	return "", o.installed().notLoading(false).Err()
+	return "", o.fromFile().notLoading(false).Err()
 }
 
 var shippedOnce = struct {
@@ -156,7 +156,7 @@ func shipped() ([]templates.Template, error) {
 
 func (a *App) installRecords(list []templates.Template) map[string]installs.Record {
 	recs := map[string]installs.Record{}
-	for _, o := range all[UserDefined](a.graph) {
+	for _, o := range all[needsTrust](a.graph) {
 		if !hasFile(o) {
 			continue
 		}
@@ -172,7 +172,7 @@ func (a *App) installRecords(list []templates.Template) map[string]installs.Reco
 	return recs
 }
 
-func match(o UserDefined, x Installation, list []templates.Template) (installs.Record, bool) {
+func match(o needsTrust, x Installation, list []templates.Template) (installs.Record, bool) {
 	same := slices.DeleteFunc(slices.Clone(list), func(t templates.Template) bool { return t.Name != o.Name() || formStore(t) != x.Store() })
 	if len(same) == 0 {
 		return installs.Record{}, false
@@ -295,7 +295,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 		u.Blocked = a.blocked(name, t, rec, backend.Name())
 		for _, id := range t.With {
 			w, ok := byID[id]
-			if !ok || !formStore(w).Required() {
+			if !ok || !w.Form.Required() {
 				continue
 			}
 			if rec, ok := recs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && a.graph.at(formStore(w), w.Name) != nil {
@@ -455,7 +455,7 @@ func (a *App) replaceFrom(ctx context.Context, name string, t templates.Template
 		}
 		x, err := promptOf(t, name, src)
 		if err == nil {
-			err = a.written(ctx, x, "", true)
+			_, err = a.written(ctx, x, "", true)
 		}
 		return err
 	}
@@ -484,10 +484,10 @@ func (a *App) trustNow(name string) error {
 	if err != nil {
 		return err
 	}
-	return a.trustWith(map[string]trust.Approval{name: reviewOf(o).Approval})
+	return a.trustWith(map[string]trust.Approval{o.Key(): reviewOf(o).Approval})
 }
 
-func shippedAs(o UserDefined, x Installation) (*installs.Record, error) {
+func shippedAs(o needsTrust, x Installation) (*installs.Record, error) {
 	if product.TemplatesDir == "" {
 		return nil, nil
 	}

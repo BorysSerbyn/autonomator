@@ -40,7 +40,7 @@ func TestWhatChangesOnceItSaysItsWatchingIsSaid(t *testing.T) {
 		}
 		heard = append(heard, ev.Data.Paths...)
 		stop()
-	}), []string{dir, filepath.Join(dir, "missing")}, 10*time.Millisecond)
+	}), func() []string { return []string{dir, filepath.Join(dir, "missing")} }, 10*time.Millisecond)
 	must(t, err)
 	slices.Sort(heard)
 	if !slices.Equal(heard, want) {

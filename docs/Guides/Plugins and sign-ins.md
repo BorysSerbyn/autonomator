@@ -8,6 +8,7 @@ autono auth status                 # which are signed in
 autono auth login <server>         # sign in
 autono auth logout <server>        # forget its credentials
 autono plugins check [<server>]    # have the daemon list its tools now: what routines would get
+autono plugins trust <server>      # review one you put in by hand, or changed: nothing of it runs before
 autono mcp tools <server>          # its tools (--json marks the read-only ones)
 autono mcp call <server> <tool> '<json args>'   # call one tool by hand (writes run for real)
 ```

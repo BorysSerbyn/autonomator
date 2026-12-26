@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strings"
@@ -41,13 +42,16 @@ func newPluginsCmd() *cobra.Command {
 				if r.AccountOf != "" {
 					desc = "(an account of " + r.AccountOf + ") " + desc
 				}
+				if !r.Trusted {
+					desc = "(not trusted) " + desc
+				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\n", r.Name, r.Kind, desc)
 			}
 			return tw.Flush()
 		}),
 	}
 	jsonFlag(list.Flags(), []views.PluginView{})
-	cmd.AddCommand(mcpTool(list), newPluginsAddCmd(), newPluginsRemoveCmd(), newPluginsCheckCmd())
+	cmd.AddCommand(mcpTool(list), newPluginsAddCmd(), newPluginsRemoveCmd(), newPluginsCheckCmd(), newPluginsTrustCmd())
 	return cmd
 }
 
@@ -60,15 +64,15 @@ type PluginChange struct {
 func newPluginsAddCmd() *cobra.Command {
 	var spec mcp.ServerSpec
 	var env, headers, perms []string
-	var dir, accountOf string
+	var dir, accountOf, description string
 	var replace bool
 	cmd := &cobra.Command{
 		Use:   "add <name>",
 		Short: "Add an MCP server " + edge.Nouns + " can use, after trying it (this starts the server)",
 		Long: "Adds a remote (--url) or local (--command) MCP server under <name>, or installs a plugin folder " +
 			"(--dir: an MCP server with a plugin.yaml giving its command, args, env and description; the folder is " +
-			"copied into the app). First it tries the server: starts it, does the MCP handshake and checks its " +
-			"tools; if that fails nothing is added. This runs the server's code. A plugin folder's tools must all " +
+			"copied into the app). Each is a folder of the app's, plugins/<name>/plugin.yaml; adding one here trusts it as it is. First it tries the server: starts it, does the MCP handshake and checks its " +
+			"tools; if that fails nothing is added. This runs the server's code. A plugin that runs a file of its own folder must " +
 			"declare annotations (readOnlyHint). A server that needs credentials is tried as far as it can be; " +
 			"sign in with `auth login <name>`, then `plugins check <name>`. Secrets are referenced as {key} in " +
 			"--header/--env values (or the manifest's env), never given here. " + edge.Titles + " use it by listing <name> " +
@@ -84,28 +88,50 @@ func newPluginsAddCmd() *cobra.Command {
 		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, args []string) error {
 			var err error
 			name := args[0]
-			if accountOf != "" {
-				if countSet(cmd, "url", "command", "arg", "env", "auth", "transport", "header", "scope", "dir", "description", "permission", "replace") > 0 {
-					return errors.New("--account-of takes everything from the plugin it's an account of; don't combine it with other flags")
+			var added engine.Defined
+			switch {
+			case accountOf != "":
+				if countSet(cmd, "url", "command", "arg", "env", "auth", "transport", "header", "scope", "dir", "description", "permission") > 0 {
+					return errors.New("--account-of takes everything from the plugin it's an account of; don't combine it with other flags than --replace")
 				}
-				if err := own.AddAccount(cmd.Context(), name, accountOf); err != nil {
+				source, err := plugins.AccountSource(accountOf)
+				if err != nil {
 					return err
 				}
-				out := PluginChange{PluginView: views.PluginView{Name: name, AccountOf: accountOf, Dependents: []views.DependentRow{}}, SignIn: views.Say(engine.SignInFix(name))}
+				if _, err = own.AddPlugin(cmd.Context(), name, source, replace, cmd.ErrOrStderr()); err != nil {
+					return err
+				}
+				out := PluginChange{SignIn: views.Say(engine.SignInFix(name))}
+				if out.PluginView, err = pluginNamed(own.Client, name); err != nil {
+					return err
+				}
 				return emit(cmd, out, fmt.Sprintf("Added %s, an account of %s.\nSign in with its own credentials: %s\nThen: "+product.Command+" plugins check %s", name, accountOf, out.SignIn, name))
+			case dir != "":
+				if countSet(cmd, "url", "command", "arg", "env", "auth", "transport", "header", "scope", "description", "permission") > 0 {
+					return errors.New("--dir takes everything from the folder's " + plugins.File + "; don't combine it with other flags than --replace")
+				}
+				added, err = own.AddPluginFolder(cmd.Context(), name, dir, replace, cmd.ErrOrStderr())
+			default:
+				if spec.Env, err = keyValues("--env", env); err != nil {
+					return err
+				}
+				if spec.Headers, err = keyValues("--header", headers); err != nil {
+					return err
+				}
+				var source string
+				if source, err = plugins.Source(description, spec, perms); err != nil {
+					return err
+				}
+				added, err = own.AddPlugin(cmd.Context(), name, source, replace, cmd.ErrOrStderr())
 			}
-			if spec.Env, err = keyValues("--env", env); err != nil {
-				return err
-			}
-			if spec.Headers, err = keyValues("--header", headers); err != nil {
-				return err
-			}
-			added, err := own.AddPlugin(cmd.Context(), name, spec, perms, dir, replace, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
-			server, trial := added.Server, added.Trial
-			out := PluginChange{PluginView: views.Plugin(engine.PluginViewOf(plugins.Plugin{Name: name, Spec: server.ServerSpec, Permissions: server.Permissions})), Trial: &trial}
+			trial := added.Trial
+			out := PluginChange{Trial: trial}
+			if out.PluginView, err = pluginNamed(own.Client, name); err != nil {
+				return err
+			}
 			if trial.NeedsSignIn {
 				out.SignIn = views.Say(engine.SignInFix(name))
 			}
@@ -142,7 +168,7 @@ func newPluginsAddCmd() *cobra.Command {
 	f.StringArrayVar(&headers, "header", nil, "Name=value sent to a remote server; values may reference {secret} (repeatable)")
 	f.StringArrayVar(&spec.Scopes, "scope", nil, "an OAuth scope to request (repeatable)")
 	f.StringVar(&dir, "dir", "", "install a plugin folder (an MCP server with a plugin.yaml); it's copied into the app")
-	f.StringVar(&spec.Description, "description", "", "what the server is for (shown by plugins list)")
+	f.StringVar(&description, "description", "", "what the server is for (shown by plugins list)")
 	f.StringArrayVar(&perms, "permission", nil, "what the OS must allow the server, e.g. input-monitoring (repeatable; `"+product.Command+" guide plugins` lists them)")
 	_ = f.SetAnnotation("env", annRedact, []string{"true"})
 	_ = f.SetAnnotation("header", annRedact, []string{"true"})
@@ -150,6 +176,14 @@ func newPluginsAddCmd() *cobra.Command {
 	f.StringVar(&accountOf, "account-of", "", "add <name> as another account of this plugin, signed in with its own credentials")
 	jsonFlag(f, PluginChange{})
 	return cmd
+}
+
+func pluginNamed(client *engine.Client, name string) (views.PluginView, error) {
+	facts, err := client.PluginViews(name)
+	if err != nil || len(facts) == 0 {
+		return views.PluginView{}, cmp.Or(err, fmt.Errorf("no plugin %q", name))
+	}
+	return views.Plugin(facts[0]), nil
 }
 
 func keyValues(flag string, kvs []string) (map[string]string, error) {
@@ -170,23 +204,60 @@ func keyValues(flag string, kvs []string) (map[string]string, error) {
 func newPluginsRemoveCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "remove <name>",
-		Short: "Remove an MCP server added in config, and forget its credentials",
-		Long: "Removes mcpServers.<name> from config, deletes its folder if it was installed with --dir, and " +
-			"forgets its stored credentials. An account is removed with its own credentials; the plugin it's an account of, and its, stay.",
+		Short: "Remove a plugin (an MCP server), and forget its credentials",
+		Long: "Deletes its folder, plugins/<name>, and forgets its stored credentials. " +
+			"An account is removed with its own credentials; the plugin it's an account of, and its, stay.",
 		Args: cobra.ExactArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			name := args[0]
-			removed, err := client.RemovePlugin(cmd.Context(), name)
+			was, unseen := pluginNamed(client, args[0])
+			done, err := client.Delete(engine.Plugins, args[0])
 			if err != nil {
 				return err
 			}
-			if of := removed.AccountOf; of != "" {
-				return emit(cmd, PluginChange{PluginView: views.PluginView{Name: name, AccountOf: of, Dependents: []views.DependentRow{}}}, fmt.Sprintf("Removed %s, an account of %s, and its credentials.", name, of))
+			if unseen != nil {
+				return unseen
 			}
-			return emit(cmd, PluginChange{PluginView: views.Plugin(engine.PluginViewOf(plugins.Plugin{Name: name}))}, fmt.Sprintf("Removed %s.", name))
+			return emit(cmd, PluginChange{PluginView: was}, views.Say(done.Text))
 		}),
 	}
 	jsonFlag(cmd.Flags(), PluginChange{})
+	return cmd
+}
+
+func newPluginsTrustCmd() *cobra.Command {
+	var yes, check bool
+	cmd := &cobra.Command{
+		Use:   "trust <name>",
+		Short: "Review what a plugin runs or connects to, and trust it to",
+		Long: "Shows the command it runs or the address it's at, the files of its folder that run (their checksums), the secrets it's " +
+			"given, and what changed since you last trusted it, then asks. A plugin whose folder was put there, or edited, by hand " +
+			"isn't trusted, and nothing of it runs until it is, its check included; another " + plugins.File + ", or another version of a file it runs, " +
+			"takes the trust away. `plugins add` trusts what it adds.",
+		Args: cobra.ExactArgs(1),
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			name := args[0]
+			r, err := client.ReviewTrust(engine.Plugins, name)
+			if err != nil {
+				return err
+			}
+			return trustFlow(cmd, client, engine.Plugins, name, r, trusting{yes: yes, check: check, what: " to run", view: func() (any, error) { return pluginNamed(client, name) }, describe: func() error {
+				if wantsJSON(cmd) {
+					return nil
+				}
+				v, err := pluginNamed(client, name)
+				if err != nil {
+					return err
+				}
+				describePlugin(cmd.OutOrStdout(), v)
+				describePermissions(cmd.OutOrStdout(), v.Dependencies)
+				return nil
+			}})
+		}),
+	}
+	cmd.Flags().BoolVar(&yes, "yes", false, "don't ask (after reviewing it)")
+	cmd.Flags().BoolVar(&check, "check", false, "only show what it runs and what changed; trust nothing")
+	cmd.MarkFlagsMutuallyExclusive("check", "yes")
+	jsonFlag(cmd.Flags(), views.PluginView{})
 	return cmd
 }
 
@@ -206,7 +277,7 @@ func newPluginsCheckCmd() *cobra.Command {
 		Short: "Try plugins: the daemon reads each one's tools now and checks them, reporting what " + edge.Nouns + " would get",
 		Long: "Asks the daemon to read each plugin's (or one's) tools now, the way it does every few minutes, " +
 			"opening the apps a plugin needs, and reports them with what's wrong with them. " +
-			"Plugins installed from a folder must declare annotations on every tool. Fails if any plugin " +
+			"Plugins that run a file of their own folder must declare annotations on every tool. Fails if any plugin " +
 			"doesn't start, isn't signed in, or has broken tools.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),

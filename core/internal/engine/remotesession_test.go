@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -98,7 +97,7 @@ func useRemote(t *testing.T, there *App) *pipeRemote {
 	p.replace(t)
 	setSetup(p)
 	was := RemoteTransport
-	RemoteTransport = func(r config.RemoteCore, _ bool) serve.Transport {
+	RemoteTransport = func(r remote.Address, _ bool) serve.Transport {
 		if r.Destination != "me@homelab" {
 			return refused{}
 		}
@@ -186,7 +185,7 @@ func followed(a *App) Followed {
 
 func setRemote(t *testing.T, a *App, destination string) {
 	t.Helper()
-	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: destination, Command: "autono"}); err != nil {
+	if err := remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: destination, Command: "autono"}); err != nil {
 		t.Fatal(err)
 	}
 	told(t, a)

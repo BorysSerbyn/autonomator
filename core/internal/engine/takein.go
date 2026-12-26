@@ -14,41 +14,51 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (in *Installed) untaken() (string, bool) {
-	there, looked := in.g.dataFolder().versionOf(in.store, in.name)
-	return there, looked && in.differsFrom(there)
+func (f *FromFile) untaken() (string, bool) {
+	there, looked := f.g.dataFolder().versionOf(f.store, f.name)
+	return there, looked && f.differsFrom(there)
 }
 
-var templateOf func(o UserDefined, x Installation) (*installs.Record, error)
+var templateOf func(o needsTrust, x Installation) (*installs.Record, error)
 
-func takeOwnFile(o UserDefined) changing[UserDefined] {
-	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[UserDefined], error) {
-		in := o.installed()
-		was := in.taken.Load()
-		there, _ := in.untaken()
-		x, why, again := a.graph.readOwnFile(in.store, in.name)
+func takeOwnFile(o definedByFile) changing[definedByFile] {
+	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[definedByFile], error) {
+		f := o.fromFile()
+		was := f.taken.Load()
+		there, _ := f.untaken()
+		x, why, again := a.graph.readOwnFile(f.store, f.name)
 		if again {
 			d.Again(readAgain)
 		}
-		from, err := in.template.Load(), error(nil)
-		if x != nil && from == nil {
-			from, err = templateOf(o, x)
-		}
-		return func(o UserDefined) (bool, error) {
-			in, moved := o.installed(), o.take(x, why)
-			moved = from != nil && in.template.CompareAndSwap(nil, from) || moved
-			return in.took(was, there, again) || moved, nil
+		from, err := installedFrom(o, x, why)
+		return func(o definedByFile) (bool, error) {
+			moved := o.take(x, why)
+			if in, installed := o.(needsTrust); installed && from != nil {
+				moved = in.installed().template.CompareAndSwap(nil, from) || moved
+			}
+			return o.fromFile().took(was, there, again) || moved, nil
 		}, err
 	}
 }
 
-func (g *graph) readOwnFile(s Store, name string) (x Installation, why *unloaded, again bool) {
-	l, having := g.app.Layout, g.dataFolder().storesHaving(name)
+func installedFrom(o definedByFile, x Definition, why *unloaded) (*installs.Record, error) {
+	in, installed := o.(needsTrust)
+	if installed && why != nil {
+		why.contents, _ = contentsAt(why.path)
+	}
+	if !installed || x == nil || in.installed().template.Load() != nil {
+		return nil, nil
+	}
+	return templateOf(in, x.(Installation))
+}
+
+func (g *graph) readOwnFile(s fileStore, name string) (x Definition, why *unloaded, again bool) {
+	l, having := g.app.Layout, g.dataFolder().storesHaving(s, name)
 	if !slices.Contains(having, s) {
 		return nil, nil, false
 	}
 	path := s.file(l, name)
-	if i := slices.IndexFunc(having, func(other Store) bool { return other != s }); i >= 0 {
+	if i := slices.IndexFunc(having, func(other fileStore) bool { return other != s }); i >= 0 {
 		taken := having[i].section()
 		if x, err := having[i].read(l, name); err == nil {
 			taken = x.Section()
@@ -60,8 +70,7 @@ func (g *graph) readOwnFile(s Store, name string) (x Installation, why *unloaded
 		return x, nil, false
 	}
 	source, unread := os.ReadFile(path)
-	contents, _ := contentsAt(path)
-	return nil, &unloaded{path: path, why: said.TextOf(err), source: string(source), contents: contents}, unread != nil && !errors.Is(unread, fs.ErrNotExist)
+	return nil, &unloaded{path: path, why: said.TextOf(err), source: string(source)}, unread != nil && !errors.Is(unread, fs.ErrNotExist)
 }
 
 func (g *graph) settle(ctx context.Context) error {

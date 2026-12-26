@@ -283,6 +283,11 @@ func writeFile(t testing.TB, path, src string) {
 	}
 }
 
+func mustRead(t *testing.T, path string) string {
+	t.Helper()
+	return string(ok(os.ReadFile(path))(t))
+}
+
 func addedOn(a *App, name string, write func() error) error {
 	added := !a.graph.has(automationKey + name)
 	if err := write(); err != nil {
@@ -386,4 +391,14 @@ func waiting(s *runstatus.Snapshot) int {
 		}
 	}
 	return n
+}
+
+func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
+	t.Helper()
+	writeFile(t, Plugins.file(a.Layout, name), source)
+	told(t, a)
+	if err := ownOf(a).trustOne(Plugins, name); err != nil {
+		t.Fatal(err)
+	}
+	return a.graph.pluginNamed(name)
 }

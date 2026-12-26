@@ -5,6 +5,10 @@
     "name": {
       "type": "string"
     },
+    "description": {
+      "type": "string",
+      "description": "Description is what its file says it is."
+    },
     "destination": {
       "type": "string",
       "description": "Destination and Command are how it's reached: the ssh destination, and\nits core's command there."
@@ -37,7 +41,7 @@
     },
     "problem": {
       "type": "string",
-      "description": "Problem is what its session last said went wrong, as it said it."
+      "description": "Problem is what its session last said went wrong, as it said it, or why\nits file doesn't load."
     },
     "stateText": {
       "type": "string",

@@ -60,7 +60,7 @@ func Place(staged, store, name, file string, text []byte) error {
 }
 
 func Remove(store, name string) error {
-	if !names.Valid(name) {
+	if !names.OfAFolder(name) {
 		return fmt.Errorf("%q isn't a name", name)
 	}
 	return os.RemoveAll(filepath.Join(store, name))
@@ -110,7 +110,7 @@ func OnDisk(files ...string) (string, error) {
 	return there.String(), errors.Join(errs...)
 }
 
-func FolderOnDisk(dir string) (string, error) {
+func FolderOnDisk(dir string, of func(dir string) ([]string, error)) (string, error) {
 	info, err := os.Lstat(dir)
 	switch {
 	case errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir():
@@ -118,12 +118,17 @@ func FolderOnDisk(dir string) (string, error) {
 	case err != nil:
 		return "", err
 	}
+	files, err := of(dir)
+	there, unread := OnDisk(files...)
+	return dir + "\n" + there, errors.Join(err, unread)
+}
+
+func PathsIn(dir string) ([]string, error) {
 	files, err := Files(dir)
 	for i, f := range files {
 		files[i] = filepath.Join(dir, f)
 	}
-	there, unread := OnDisk(files...)
-	return dir + "\n" + there, errors.Join(err, unread)
+	return files, err
 }
 
 func Unread(what, path string, err error) error {

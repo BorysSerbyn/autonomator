@@ -57,3 +57,27 @@ func TestDelete(t *testing.T) {
 		t.Fatal("delete")
 	}
 }
+
+func TestAnEditThatWouldBreakTheFileLeavesIt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	was := "remotes:\n  nas: &nas\n    destination: me@nas\n  pi: *nas\nsettings:\n  a: 1\n"
+	_ = os.WriteFile(path, []byte(was), 0o600)
+	takeOut := func(s *yaml.Node) error { Delete(s, "nas"); return nil }
+	if err := EditSection(path, "remotes", takeOut); err == nil {
+		t.Fatal("wrote an alias of what it took out")
+	}
+	if b, _ := os.ReadFile(path); string(b) != was {
+		t.Fatalf("changed: %s", b)
+	}
+	if err := Edit(path, func(root *yaml.Node) error {
+		if err := WithoutAliases(root); err != nil {
+			return err
+		}
+		return takeOut(Get(root, "remotes"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(path); string(b) != "remotes:\n    pi:\n        destination: me@nas\nsettings:\n    a: 1\n" {
+		t.Fatalf("%s", b)
+	}
+}

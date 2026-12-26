@@ -26,7 +26,7 @@ func TestNoTwoHooksHaveOneName(t *testing.T) {
 		writeFile(t, s.file(a.Layout, "bridge"), "")
 	}
 	g := loaded(a)
-	if n := len(installed[UserDefined](g)); n != len(stores) {
+	if n := len(installed[needsTrust](g)); n != len(stores) {
 		t.Fatalf("%d things called bridge", n)
 	}
 	seen := map[string]bool{}

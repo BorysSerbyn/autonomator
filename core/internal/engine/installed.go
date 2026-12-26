@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -12,34 +13,39 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type UserDefined interface {
-	savedThing
+type definedByFile interface {
 	takesWhatsItsOwn
+	statustree.UserDefined
 	statustree.Reading
-	present() bool
-	installed() *Installed
-	defined() Installation
-	take(x Installation, why *unloaded) bool
 	hasAFile
+	present() bool
+	fromFile() *FromFile
+	says() Definition
+	take(x Definition, why *unloaded) bool
+}
+
+type needsTrust interface {
+	definedByFile
+	savedThing
+	installed() *Installed
+	kind() Store
+	defined() Installation
 	dropLogs() error
 }
 
-type Installed struct {
+type FromFile struct {
 	elements
 	ownFile
-	store    Store
+	store    fileStore
 	name     string
 	unloaded atomic.Pointer[unloaded]
-	trusted  atomic.Pointer[trust.Record]
-	template atomic.Pointer[installs.Record]
-	fileGone atomic.Pointer[time.Time]
 }
 
-type installedWith[D any, P interface {
+type fromFileWith[D any, P interface {
 	*D
-	Installation
+	Definition
 }] struct {
-	Installed
+	FromFile
 	definition atomic.Pointer[D]
 }
 
@@ -50,19 +56,65 @@ type unloaded struct {
 	contents string
 }
 
-func (in *Installed) Name() string          { return in.name }
-func (in *Installed) installed() *Installed { return in }
-func (*Installed) DefinedByAFile()          {}
+func (f *FromFile) Name() string        { return f.name }
+func (f *FromFile) fromFile() *FromFile { return f }
+func (*FromFile) DefinedByAFile()       {}
 
-func (in *Installed) notLoading(defined bool) *problem.Problem {
-	if u := in.unloaded.Load(); u != nil {
-		return &problem.Problem{What: said.T("doesn't load: ", u.why), Severity: problem.Error}
+func (f *FromFile) notLoading(defined bool) *problem.Problem {
+	if u := f.unloaded.Load(); u != nil {
+		return &problem.Problem{What: said.T("doesn't load: ", u.why), Fix: said.T("fix " + u.path + ", or delete it"), Severity: problem.Error}
 	}
 	if !defined {
-		return &problem.Problem{What: said.T("isn't installed"), Fix: in.store.installFix(in.name), Severity: problem.Error}
+		return &problem.Problem{What: said.T("isn't installed"), Fix: f.store.installFix(f.name), Severity: problem.Error}
 	}
 	return nil
 }
+
+func (f *fromFileWith[D, P]) says() Definition {
+	if d := f.definition.Load(); d != nil {
+		return P(d)
+	}
+	return nil
+}
+
+func (f *fromFileWith[D, P]) present() bool { return f.says() != nil || f.unloaded.Load() != nil }
+
+func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) bool {
+	d, _ := x.(P)
+	if same(f.definition.Load(), (*D)(d)) && same(f.unloaded.Load(), why) {
+		return false
+	}
+	if d == nil {
+		f.unloaded.Store(why)
+		f.definition.Store(nil)
+	} else {
+		f.definition.Store(d)
+		f.unloaded.Store(nil)
+	}
+	return true
+}
+
+func calledByKey(key string) string { return strings.Replace(key, ":", " ", 1) }
+
+func hasFile(o definedByFile) bool { return o.says() != nil || o.fromFile().unloaded.Load() != nil }
+
+type Installed struct {
+	trusted  atomic.Pointer[trust.Record]
+	template atomic.Pointer[installs.Record]
+	fileGone atomic.Pointer[time.Time]
+}
+
+type installedWith[D any, P interface {
+	*D
+	Installation
+}] struct {
+	fromFileWith[D, P]
+	Installed
+}
+
+func (in *Installed) installed() *Installed { return in }
+
+func (in *installedWith[D, P]) kind() Store { return in.store.(Store) }
 
 func (in *installedWith[D, P]) defined() Installation {
 	if d := in.definition.Load(); d != nil {
@@ -71,28 +123,11 @@ func (in *installedWith[D, P]) defined() Installation {
 	return nil
 }
 
-func (in *installedWith[D, P]) present() bool {
-	return in.defined() != nil || in.unloaded.Load() != nil
-}
-
-func (in *installedWith[D, P]) take(x Installation, why *unloaded) bool {
+func (in *installedWith[D, P]) take(x Definition, why *unloaded) bool {
 	d, _ := x.(P)
 	moved := in.fileThere(d != nil || why != nil)
-	was := in.definition.Load()
-	if same(was, (*D)(d)) && same(in.unloaded.Load(), why) {
-		return moved
-	}
-	if d == nil {
-		in.unloaded.Store(why)
-		in.definition.Store(nil)
-	} else {
-		in.definition.Store(d)
-		in.unloaded.Store(nil)
-	}
-	return true
+	return in.fromFileWith.take(x, why) || moved
 }
-
-func hasFile(o UserDefined) bool { return o.defined() != nil || o.installed().unloaded.Load() != nil }
 
 type savedInstallation struct {
 	Trust    *trust.Record    `json:"trust,omitempty"`
@@ -139,47 +174,52 @@ func holdsItself(o savedThing, going bool, needs Dependencies) []statustree.Node
 	return out
 }
 
-func (g *graph) keptIn(s Store, name string) UserDefined {
-	o, _ := g.exists.At(s.key(name)).(UserDefined)
+func (g *graph) keptIn(s fileStore, name string) definedByFile {
+	o, _ := g.exists.At(s.key(name)).(definedByFile)
 	return o
 }
 
-func (g *graph) at(s Store, name string) UserDefined {
+func (g *graph) fromFileAt(s fileStore, name string) definedByFile {
 	if o := g.keptIn(s, name); o != nil && hasFile(o) {
 		return o
 	}
 	return nil
 }
 
-func (g *graph) installedOwner(name string) UserDefined {
+func (g *graph) at(s Store, name string) needsTrust {
+	o, _ := g.fromFileAt(s, name).(needsTrust)
+	return o
+}
+
+func (g *graph) installedOwner(name string) needsTrust {
 	for _, s := range stores {
-		if o := g.at(s, name); o != nil {
+		if o := g.at(s, name); o != nil && s.sharesNames() {
 			return o
 		}
 	}
 	return nil
 }
 
-func (g *graph) owner(name string) (UserDefined, error) {
+func (g *graph) owner(name string) (needsTrust, error) {
 	if o := g.installedOwner(name); o != nil {
 		return o, nil
 	}
 	return nil, fmt.Errorf("nothing named %q is installed", name)
 }
 
-func (g *graph) installation(name string) (UserDefined, Installation, error) {
+func (g *graph) installation(name string) (needsTrust, Installation, error) {
 	o, err := g.owner(name)
 	if err != nil {
 		return nil, nil, err
 	}
 	x := o.defined()
 	if x == nil {
-		return nil, nil, o.installed().notLoading(false).Err()
+		return nil, nil, o.fromFile().notLoading(false).Err()
 	}
 	return o, x, nil
 }
 
-func (g *graph) installationIn(s Store, name string) (UserDefined, Installation, error) {
+func (g *graph) installationIn(s Store, name string) (needsTrust, Installation, error) {
 	if o := g.at(s, name); o != nil {
 		if x := o.defined(); x != nil {
 			return o, x, nil
@@ -188,11 +228,15 @@ func (g *graph) installationIn(s Store, name string) (UserDefined, Installation,
 			return nil, nil, *b
 		}
 	}
+	return nil, nil, g.missing(s, name)
+}
+
+func (g *graph) missing(s fileStore, name string) error {
 	var have []string
-	for _, o := range installed[UserDefined](g) {
-		if o.installed().store == s && o.defined() != nil {
+	for _, o := range installed[definedByFile](g) {
+		if o.fromFile().store == s && o.says() != nil {
 			have = append(have, o.Name())
 		}
 	}
-	return nil, nil, s.missing(g.app, name, have)
+	return s.missing(g.app, name, have)
 }

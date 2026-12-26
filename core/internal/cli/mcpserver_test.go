@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/cli/internal/browser"
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
@@ -30,6 +29,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/testhome"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
@@ -46,7 +46,7 @@ func TestMain(m *testing.M) {
 	useLoginPath = false
 	watch.Every = 100 * time.Millisecond
 	ssh := engine.RemoteTransport
-	engine.RemoteTransport = func(r config.RemoteCore, readOnly bool) serve.Transport {
+	engine.RemoteTransport = func(r remote.Address, readOnly bool) serve.Transport {
 		if readOnly {
 			return silentRemote{}
 		}

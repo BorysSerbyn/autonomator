@@ -38,16 +38,27 @@ func (b Broken) Error() string { return fmt.Sprintf("%s: %s", b.Path, b.Why) }
 func (b Broken) Unwrap() error { return &said.Error{Text: b.Why} }
 
 type Keys struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
+	Name        string `yaml:"name,omitempty"`
+	Description string `yaml:"description,omitempty"`
 }
 
 func Describe(what any, name, path, source string, into any, keys *Keys) (File, error) {
+	if err := Nameable(what, name); err != nil {
+		return File{}, err
+	}
+	return Read(name, path, source, into, keys)
+}
+
+func Nameable(what any, name string) error {
+	if !names.Valid(name) {
+		return said.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
+	}
+	return nil
+}
+
+func Read(name, path, source string, into any, keys *Keys) (File, error) {
 	file := filepath.Base(path)
-	switch {
-	case !names.Valid(name):
-		return File{}, said.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
-	case strings.TrimSpace(source) == "":
+	if strings.TrimSpace(source) == "" {
 		return File{}, errors.New("the description file is empty")
 	}
 	if err := yamlfile.DecodeStrict([]byte(source), into); err != nil {

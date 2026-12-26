@@ -9,7 +9,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -112,8 +111,7 @@ func (a *App) hold(g *graph) *graph { return a.holding(g, theAppsParts) }
 
 func (a *App) holding(g *graph, parts func(g *graph) []statustree.Node) *graph {
 	g.app, a.graph = a, g
-	a.Plugins.Listed = func() []plugins.Plugin { return g.config().read().plugins }
-	a.Plugins.Writes = a.writesConfig
+	a.Plugins.Listed = g.pluginsListed
 	return g.withTheApp(parts)
 }
 

@@ -437,6 +437,10 @@ type PluginView struct {
 	Endpoint     string            `json:"endpoint,omitempty"`
 	Description  string            `json:"description,omitempty"`
 	AccountOf    string            `json:"accountOf,omitempty"`
+	Path         string            `json:"path,omitempty"`
+	Trusted      bool              `json:"trusted"`
+	Changes      []string          `json:"changes,omitempty"`
+	Reach        []Fact            `json:"reach,omitempty"`
 	Problems     []RunStatusReason `json:"problems,omitempty"`
 	Tools        []Tool            `json:"tools,omitempty"`
 	Warnings     []string          `json:"warnings,omitempty"`
@@ -713,6 +717,7 @@ type RunStatusReason struct {
 
 type RunStatusRemote struct {
 	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
 	Destination string    `json:"destination,omitempty"`
 	Command     string    `json:"command,omitempty"`
 	App         string    `json:"app,omitempty"`

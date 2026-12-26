@@ -17,8 +17,8 @@ type file struct {
 	mod  time.Time
 }
 
-func Print(ctx context.Context, w io.Writer, paths []string, every time.Duration) error {
-	events, was := streams.NewEmitter(w), snapshot(paths)
+func Print(ctx context.Context, w io.Writer, paths func() []string, every time.Duration) error {
+	events, was := streams.NewEmitter(w), snapshot(paths())
 	if err := events.Emit("watching", nil); err != nil {
 		return err
 	}
@@ -30,7 +30,7 @@ func Print(ctx context.Context, w io.Writer, paths []string, every time.Duration
 			return nil
 		case <-t.C:
 		}
-		now := snapshot(paths)
+		now := snapshot(paths())
 		var differ []string
 		for path, f := range now {
 			if old, ok := was[path]; !ok || old != f {

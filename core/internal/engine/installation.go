@@ -3,11 +3,14 @@ package engine
 import (
 	"cmp"
 	"context"
+	"io"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
@@ -18,13 +21,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-type Installation interface {
+type Definition interface {
 	Name() string
 	Path() string
-	Description() string
 	Source() string
-	Store() Store
 	Section() string
+}
+
+type Installation interface {
+	Definition
+	Description() string
+	Store() Store
 	approved() (trust.Approval, error)
 	secrets() []programs.Secret
 	executables() map[string]string
@@ -32,28 +39,34 @@ type Installation interface {
 	placed(l Layout, staged string) (Installation, error)
 	stage(l Layout) (string, error)
 	write(l Layout, staged string) error
-	define(ctx context.Context, a *App, staged string, replace bool) (Defined, error)
+	define(ctx context.Context, a *App, staged string, replace bool, log io.Writer) (Defined, error)
 }
 
-type Store interface {
-	templates.Form
+type fileStore interface {
 	Name() string
 	key(name string) string
 	section() string
-	secretPrefix() string
+	sharesNames() bool
 	folder(l Layout) string
 	names(l Layout) ([]string, error)
-	read(l Layout, name string) (Installation, error)
 	onDisk(l Layout) func(name string) (string, error)
+	watched(l Layout) []string
 	file(l Layout, name string) string
-	parse(name, from string, raw []byte) (Installation, error)
+	read(l Layout, name string) (Definition, error)
 	remove(l Layout, name string) error
-	node(name string) UserDefined
-	deleted(a *App, o UserDefined) said.Text
-	installed(a *App, id string, x Installation) said.Text
-	missing(a *App, name string, have []string) error
+	node(name string) definedByFile
 	installFix(name string) said.Text
-	inUse(name string, by []DependentFacts) error
+	inUse(g *graph, name string) error
+	missing(a *App, name string, have []string) error
+	deleted(a *App, o definedByFile) said.Text
+}
+
+type Store interface {
+	fileStore
+	Noun() string
+	secretPrefix() string
+	parse(name, from string, raw []byte) (Installation, error)
+	installed(a *App, id string, x Installation) said.Text
 }
 
 type place struct {
@@ -61,6 +74,7 @@ type place struct {
 	descFiles  []string
 	dir        func(Layout) string
 	required   bool
+	shared     bool
 }
 
 func (p place) Name() string               { return p.name }
@@ -68,6 +82,7 @@ func (p place) Noun() string               { return p.noun }
 func (p place) Required() bool             { return p.required }
 func (p place) DescriptionFiles() []string { return p.descFiles }
 func (p place) key(name string) string     { return p.noun + ":" + name }
+func (p place) sharesNames() bool          { return p.shared }
 func (p place) section() string            { return p.name }
 func (p place) secretPrefix() string       { return p.noun }
 func (p place) folder(l Layout) string     { return p.dir(l) }
@@ -75,14 +90,18 @@ func (p place) folder(l Layout) string     { return p.dir(l) }
 func (p place) names(l Layout) ([]string, error) { return programs.Folders(p.dir(l)) }
 
 func (p place) onDisk(l Layout) func(name string) (string, error) {
-	return func(name string) (string, error) { return programs.FolderOnDisk(filepath.Join(p.dir(l), name)) }
+	return func(name string) (string, error) {
+		return programs.FolderOnDisk(filepath.Join(p.dir(l), name), programs.PathsIn)
+	}
 }
+
+func (p place) watched(l Layout) []string { return []string{p.dir(l)} }
 
 func (p place) file(l Layout, name string) string {
 	return filepath.Join(p.dir(l), name, p.DescriptionFiles()[0])
 }
 
-func (place) inUse(string, []DependentFacts) error { return nil }
+func (place) inUse(*graph, string) error { return nil }
 func (p place) missing(_ *App, name string, _ []string) error {
 	return said.Errorf("no %s %q", said.NounOf(p.name), name)
 }
@@ -90,7 +109,7 @@ func (p place) installFix(name string) said.Text {
 	return said.T(said.CmdFrom(p.name, p.noun, "add", name))
 }
 
-func (p place) deleted(_ *App, o UserDefined) said.Text {
+func (p place) deleted(_ *App, o definedByFile) said.Text {
 	return said.T("Deleted the ", said.NounOf(p.name), " "+o.Name()+".")
 }
 
@@ -99,17 +118,26 @@ func (p place) installed(_ *App, id string, x Installation) said.Text {
 }
 
 var (
-	Streams, Apps Store
-	stores        []Store
-	promptStore   Store
+	Streams, Apps, Plugins Store
+	stores                 []Store
+	Remotes                fileStore
+	fileStores             []fileStore
+	promptStore            templates.Form
 )
+
+func namesakes(s fileStore) []fileStore {
+	if !s.sharesNames() {
+		return []fileStore{s}
+	}
+	return slices.DeleteFunc(slices.Clone(fileStores), func(other fileStore) bool { return !other.sharesNames() })
+}
 
 type Listed[T any] struct {
 	Rows   []T                   `json:"rows"`
 	Broken []installation.Broken `json:"broken,omitempty"`
 }
 
-func listedIn[N UserDefined, T any](g *graph, row func(N, Installation) T) (any, error) {
+func listedIn[N needsTrust, T any](g *graph, row func(N, Installation) T) (any, error) {
 	out := Listed[T]{Rows: []T{}}
 	for _, n := range installed[N](g) {
 		if x := n.defined(); x != nil {
@@ -121,17 +149,17 @@ func listedIn[N UserDefined, T any](g *graph, row func(N, Installation) T) (any,
 	return out, nil
 }
 
-func notLoaded(o UserDefined) []installation.Broken {
+func notLoaded(o needsTrust) []installation.Broken {
 	b := brokenOf(o)
 	if b == nil {
 		return nil
 	}
-	b.Why = o.installed().notLoading(false).What
+	b.Why = o.fromFile().notLoading(false).What
 	return []installation.Broken{*b}
 }
 
-func brokenOf(o UserDefined) *installation.Broken {
-	if u := o.installed().unloaded.Load(); u != nil {
+func brokenOf(o definedByFile) *installation.Broken {
+	if u := o.fromFile().unloaded.Load(); u != nil {
 		return &installation.Broken{Name: o.Name(), Path: u.path, Why: u.why}
 	}
 	return nil
@@ -143,16 +171,26 @@ func (a *App) find(s Store, name string) (Installation, error) {
 }
 
 type Defined struct {
-	Path       string    `json:"path"`
-	Warning    said.Text `json:"warning"`
-	Text       said.Text `json:"text"`
-	Enabled    bool      `json:"enabled"`
-	Untrusted  said.Text `json:"untrusted"`
-	Unheard    []Unheard `json:"unheard,omitempty"`
-	Undeclared bool      `json:"undeclared,omitempty"`
+	Path       string         `json:"path"`
+	Warning    said.Text      `json:"warning"`
+	Text       said.Text      `json:"text"`
+	Enabled    bool           `json:"enabled"`
+	Untrusted  said.Text      `json:"untrusted"`
+	Unheard    []Unheard      `json:"unheard,omitempty"`
+	Undeclared bool           `json:"undeclared,omitempty"`
+	Trial      *plugins.Trial `json:"trial,omitempty"`
 }
 
 type Unheard struct{ Hook, Why string }
+
+func fileStoreNamed(name string) fileStore {
+	for _, s := range fileStores {
+		if s.Name() == name {
+			return s
+		}
+	}
+	return nil
+}
 
 func storeNamed(name string) Store {
 	for _, s := range stores {

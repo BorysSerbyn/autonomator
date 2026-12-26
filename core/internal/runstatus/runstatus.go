@@ -233,7 +233,7 @@ type Node struct {
 	Below         []string   `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
 	TendedBy      []Element  `json:"tendedBy,omitempty" desc:"TendedBy are the control loop elements in force that check it or keep it\nas I asked, with detail all: what one couldn't do is one of its problems."`
 	JudgesItself  bool       `json:"judgesItself,omitempty" desc:"JudgesItself is true for a node that has a verdict of its own, whatever\nit says now, with detail all: a gap in it is told here, for me to close.\nFalse for one that never judges, so it's never wrong by itself."`
-	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\nor a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
+	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\na plugin, a remote, or a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
 	Target        Target     `json:"target" desc:"Target is what choosing it shows."`
 	Drawn         *Drawn     `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph or loops; absent\nwhile its group is hidden, for what else than automations is below a\nremote, and with loops for a thing no loop is about."`
 }
@@ -271,13 +271,14 @@ const (
 
 type Remote struct {
 	Name        string      `json:"name"`
+	Description string      `json:"description,omitempty" desc:"Description is what its file says it is."`
 	Destination string      `json:"destination,omitempty" desc:"Destination and Command are how it's reached: the ssh destination, and\nits core's command there."`
 	Command     string      `json:"command,omitempty"`
 	App         string      `json:"app,omitempty" desc:"App is its app's name when it's another app built on the same engine."`
 	Version     string      `json:"version,omitempty" desc:"Version is its core's, as it last said."`
 	State       RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the daemon has tried it."`
 	Since       time.Time   `json:"since,omitzero" desc:"Since is when it got to State."`
-	Problem     string      `json:"problem,omitempty" desc:"Problem is what its session last said went wrong, as it said it."`
+	Problem     string      `json:"problem,omitempty" desc:"Problem is what its session last said went wrong, as it said it, or why\nits file doesn't load."`
 	StateText   string      `json:"stateText,omitempty" desc:"StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
 }
 

@@ -58,7 +58,7 @@ func TestADesktopKeepsTheSecretsOfEachConfigFileApart(t *testing.T) {
 		t.Error("two config files share their secrets")
 	}
 	o := NewCommandsOwn(LayoutOf(def), SecretStore(def))
-	if got := o.pluginsOf(configured{SecretsApart: true}).Secrets; got != secrets.Default(product.KeychainService()+" "+def) {
+	if got := o.secretsOf(configured{SecretsApart: true}); got != secrets.Default(product.KeychainService()+" "+def) {
 		t.Errorf("a command whose environment has another usual path than the daemon's keeps secrets in %+v", got)
 	}
 }

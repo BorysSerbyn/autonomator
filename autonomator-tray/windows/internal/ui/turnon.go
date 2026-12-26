@@ -343,6 +343,12 @@ func trustedTooRows(row contract.DependencyRow) []fyne.CanvasObject {
 		rows = append(rows, scriptRow("Stop", a.Stop)...)
 		rows = append(rows, changedRows(a.Changes)...)
 	}
+	if p := row.Plugin; p != nil {
+		for _, fact := range p.Reach {
+			rows = append(rows, infoRow(fact.Label, mono(fact.Text)))
+		}
+		rows = append(rows, changedRows(p.Changes)...)
+	}
 	return rows
 }
 

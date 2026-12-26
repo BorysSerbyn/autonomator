@@ -1,4 +1,4 @@
-package config
+package plugins
 
 import (
 	"fmt"
@@ -90,6 +90,17 @@ func AccountSpec(account string, s mcp.ServerSpec) mcp.ServerSpec {
 		s.OAuthClient = &c
 	}
 	return s
+}
+
+func StoredKeys(s mcp.ServerSpec) []string {
+	keys := SecretKeys(s)
+	if oc := s.OAuthClient; oc != nil && OAuth(s) {
+		keys = append(keys, oc.ClientIDKey)
+		if oc.ClientSecretKey != "" {
+			keys = append(keys, oc.ClientSecretKey)
+		}
+	}
+	return keys
 }
 
 func SignsIn(s mcp.ServerSpec) bool { return OAuth(s) || len(SecretKeys(s)) > 0 }

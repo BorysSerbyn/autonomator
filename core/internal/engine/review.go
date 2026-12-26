@@ -62,7 +62,7 @@ func (g *graph) review(s Store, name string) (any, error) {
 	}
 	r := TrustReview{Trusted: rv.Trusted, Changes: rv.Changes, TurnOn: t, Approval: rv.Approval, Approvals: map[string]trust.Approval{}}
 	if !rv.Trusted {
-		r.Approvals[x.Name()] = rv.Approval
+		r.Approvals[o.Key()] = rv.Approval
 	}
 	for _, p := range statustree.Unmet(o.Below()) {
 		if p.Fix.IsZero() {
@@ -71,13 +71,9 @@ func (g *graph) review(s Store, name string) (any, error) {
 			r.Unmet = append(r.Unmet, said.T(p.What, " (fix: ", p.Fix, ")"))
 		}
 	}
-	for _, n := range needsBelow(o) {
-		y, ok := n.to.(UserDefined)
-		if _, seen := r.Approvals[n.to.Name()]; seen || !ok {
-			continue
-		}
+	for _, y := range trustedWith(needsBelow(o)) {
 		if rv := reviewOf(y); !rv.Why.IsZero() {
-			r.Approvals[n.to.Name()], r.Also = rv.Approval, append(r.Also, n.to.called()+" "+n.to.Name())
+			r.Approvals[y.Key()], r.Also = rv.Approval, append(r.Also, calledByKey(y.Key()))
 		}
 	}
 	r.Trusted = r.Trusted && len(r.Also) == 0
@@ -95,7 +91,7 @@ func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (
 		return said.Text{}, err
 	}
 	var done []said.Text
-	if _, self := r.Approvals[name]; self {
+	if _, self := r.Approvals[s.key(name)]; self {
 		done = append(done, said.T("Trusted "+name))
 	}
 	for _, also := range r.Also {

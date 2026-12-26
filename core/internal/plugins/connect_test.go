@@ -5,13 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -41,7 +42,7 @@ func testServer(t *testing.T, sse bool, wantKey, wantValue string) string {
 
 func connectAndPing(t *testing.T, spec mcp.ServerSpec, store secrets.Store) error {
 	t.Helper()
-	if err := config.ValidateServer("t", spec); err != nil {
+	if err := ValidateServer("t", spec); err != nil {
 		t.Fatal(err)
 	}
 	set := &Set{Listed: listed([]Plugin{{Name: "t", Spec: spec}}), Secrets: store, Client: &mcp.Client{Name: "test", Tokens: tokens{store}}}
@@ -109,21 +110,33 @@ func TestConnectStdioMissingSecretNeedsReauth(t *testing.T) {
 }
 
 func TestAnAccountIsItsPluginUnderItsOwnNameAndSecrets(t *testing.T) {
-	cfg := config.Config{
-		MCPServers: map[string]config.Server{
-			"remote": {ServerSpec: mcp.ServerSpec{URL: "https://example.com/mcp", Auth: mcp.AuthHeaders, Headers: map[string]string{"Authorization": "Bearer {key}"}}, Permissions: []string{"camera"}},
-		},
-		Accounts: map[string]string{"remote-work": "remote", "loose": "nothing"},
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"remote":      "url: https://example.com/mcp\nauth: headers\nheaders: {Authorization: 'Bearer {key}'}\npermissions: [camera]\n",
+		"remote-work": "accountOf: remote\n", "another": "accountOf: remote-work\n", "nobodys": "accountOf: gone\n", "round": "accountOf: about\n", "about": "accountOf: round\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(dir, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name, File), []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	list, err := ListOf(cfg)
-	if err == nil || !strings.Contains(err.Error(), `no plugin "nothing"`) {
-		t.Fatalf("an account of no plugin: %v", err)
+	read := func(name string) Plugin {
+		d, err := ReadIn(dir, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.Plugin()
 	}
-	set := &Set{Listed: listed(list)}
-	p, ok := set.Find("remote-work")
-	if !ok || p.AccountOf != "remote" || p.Spec.URL != "https://example.com/mcp" || p.Spec.Headers["Authorization"] != "Bearer {account/remote-work/key}" ||
+	if p := read("remote-work"); !p.Stopped.IsZero() || p.AccountOf != "remote" || p.Spec.URL != "https://example.com/mcp" || p.Spec.Headers["Authorization"] != "Bearer {account/remote-work/key}" ||
 		!reflect.DeepEqual(p.Permissions, []string{"camera"}) {
 		t.Fatalf("an account of a server: %+v", p)
+	}
+	for name, why := range map[string]string{"another": "make it an account of remote", "nobodys": "gone, which isn't a plugin here", "round": "make it an account of round"} {
+		if p := read(name); !strings.Contains(p.Stopped.String(), why) {
+			t.Errorf("%s: %q, want %q", name, p.Stopped, why)
+		}
 	}
 }
 

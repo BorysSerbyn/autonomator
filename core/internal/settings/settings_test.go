@@ -46,7 +46,7 @@ func read(t *testing.T, s Store) Values {
 
 func TestStorePreservesRestOfConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	orig := "# my servers\nmcpServers:\n  extra:\n    command: /bin/extra # keep me\n"
+	orig := "# my machines\nremotes:\n  extra:\n    destination: me@extra # keep me\n"
 	if err := os.WriteFile(path, []byte(orig), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestStorePreservesRestOfConfig(t *testing.T) {
 		t.Fatalf("Get = %+v, %v", st, err)
 	}
 	raw, _ := os.ReadFile(path)
-	for _, want := range []string{"# my servers", "# keep me", "command: /bin/extra", "llm.usage-limit: 40"} {
+	for _, want := range []string{"# my machines", "# keep me", "destination: me@extra", "llm.usage-limit: 40"} {
 		if !strings.Contains(string(raw), want) {
 			t.Fatalf("config lost %q:\n%s", want, raw)
 		}

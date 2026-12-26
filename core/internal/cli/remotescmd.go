@@ -18,14 +18,24 @@ import (
 )
 
 func newRemotesCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "remotes", Short: "Other cores, reached over SSH, whose " + edge.Nouns + " show here"}
+	cmd := &cobra.Command{
+		Use:   "remotes",
+		Short: "Other cores, reached over SSH, whose " + edge.Nouns + " show here",
+		Long: "Other cores, reached over SSH, whose " + edge.Nouns + " show here. Each is a file of its own, remotes/<name>.yaml in the data " +
+			"folder (`" + product.Command + " paths`):\n\n" +
+			"  destination: me@homelab.local   # what ssh connects to: user@host, or a host from your SSH config\n" +
+			"  command: ~/.local/bin/" + product.Command + "   # the app's command there (" + product.Command + ", unless set)\n" +
+			"  description: The server in the cupboard\n\n" +
+			"Only destination is needed. A file put there is a remote added, an edit is taken in, and a file deleted is a remote removed; " +
+			"`remotes add` also tries it first.",
+	}
 
 	var command string
 	var replace bool
 	add := &cobra.Command{
 		Use:   "add <name> <destination>",
 		Short: "Add a remote: another core ssh can reach at destination (user@host, or a host from your SSH config)",
-		Long: "Connects once before saving: it must answer as an app built on the same engine as " + product.Name + " (only " + product.Name + " itself when " +
+		Long: "Connects once before writing its file, remotes/<name>.yaml (`" + product.Command + " remotes --help` says what goes in one): it must answer as an app built on the same engine as " + product.Name + " (only " + product.Name + " itself when " +
 			"remotes.other-apps is off), on a compatible version; another app needs --command <its command>. ssh runs as you, " +
 			"with your SSH config, agent and known hosts, and never accepts a host key it doesn't know: connect with `ssh " +
 			"<destination>` once yourself first. Prints the authorized_keys options that limit a key to these sessions.",
@@ -61,10 +71,11 @@ func newRemotesCmd() *cobra.Command {
 		Short: "Remove a remote",
 		Args:  cobra.ExactArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			if err := client.RemoveRemote(args[0]); err != nil {
+			done, err := client.Delete(engine.Remotes, args[0])
+			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Removed %s.\n", args[0])
+			fmt.Fprintln(cmd.OutOrStdout(), views.Say(done.Text))
 			return nil
 		}),
 	}
@@ -144,6 +155,9 @@ func printRemotes(w io.Writer, rows []runstatus.Remote) {
 			fmt.Fprintf(w, " (%s)", strings.TrimSpace(r.App+" "+r.Version))
 		}
 		fmt.Fprintln(w)
+		if r.Description != "" {
+			fmt.Fprintf(w, "  %s\n", r.Description)
+		}
 		if r.Problem != "" {
 			fmt.Fprintf(w, "  %s\n", r.Problem)
 		}

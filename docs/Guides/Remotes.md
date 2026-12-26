@@ -26,6 +26,8 @@ autono remotes add homelab me@homelab.local --command ~/.local/bin/autono
 
 Another app needs `--command` with its own command, which isn't `autono`.
 
+Each remote is a file, `remotes/<name>.yaml` in the data folder (`autono paths` shows where), with its `destination` and, when given, its `command`. One you put there yourself is followed without the first check, an edit is taken in, and deleting it removes the remote; `autono remotes --help` says what goes in one.
+
 ```sh
 autono remotes list                 # each remote, its state and version
 autono remotes check [homelab]      # connect now and say how it answered
