@@ -22,6 +22,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -31,7 +32,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	t.Cleanup(func() { product.Version = was })
 	product.Version = "2.1.0"
 	a := testApp(t)
-	if err := errors.Join(config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: "autono"}),
+	if err := errors.Join(remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}),
 		config.SetServer(a.Layout.Config(), "cal", config.Server{Command: "false"})); err != nil {
 		t.Fatal(err)
 	}

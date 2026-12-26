@@ -8,38 +8,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func (n *remoteNode) configured() *config.RemoteCore { return n.g.config().read().remotes[n.name] }
-
-func (n *remoteNode) untaken() (string, bool) {
-	c := n.g.config()
-	return c.version(), c.Ready() && !same(n.definition.Load(), n.configured())
-}
-
-func takeRemote(context.Context, *App, dispatch.Due) (ownChange[*remoteNode], error) {
-	return func(n *remoteNode) (bool, error) {
-		n.change(func(st *remoteState) { *st = *n.unheard() })
-		n.definition.Store(n.configured())
-		return true, nil
-	}, nil
-}
-
 func (n *remoteNode) following() string { return "follow " + n.name }
 
 func (n *remoteNode) follow() (lines streams.Lines, key string, needed bool) {
-	def, otherApps := n.def(), n.g.app.Settings().Bool(OtherAppsSetting)
+	at, otherApps := n.at(), n.g.app.Settings().Bool(OtherAppsSetting)
 	return func(ctx context.Context, _ string, w io.Writer) error {
-		return remote.Follow(ctx, w, RemoteTransport(def, true), otherApps)
-	}, strings.Join([]string{def.Destination, def.Command, strconv.FormatBool(otherApps)}, "\x00"), true
+		return remote.Follow(ctx, w, RemoteTransport(at, true), otherApps)
+	}, strings.Join([]string{at.Destination, at.Command, strconv.FormatBool(otherApps)}, "\x00"), at != remote.Address{}
 }
 
 func (n *remoteNode) hear(_ context.Context, a *App, d dispatch.Due) (ownChange[*remoteNode], error) {
@@ -107,12 +90,4 @@ func (c remoteHeard) on(n *remoteNode) {
 			}
 		}
 	})
-}
-
-func remotesIn(is *configRead) []statustree.Node {
-	var out []statustree.Node
-	for name := range is.remotes {
-		out = append(out, newRemoteNode(name))
-	}
-	return out
 }

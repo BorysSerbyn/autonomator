@@ -3,14 +3,14 @@
 package engine
 
 import (
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
-
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -111,7 +111,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if n, _ := ok(asked(there).Notifications())(t).Get(second.ID); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")
 	}
-	if _, err := config.RemoveRemote(here.Layout.Config(), "homelab"); err != nil {
+	if err := remote.Delete(here.Layout.Remotes(), "homelab"); err != nil {
 		t.Fatal(err)
 	}
 	setRemote(t, here, "me@homelab")
@@ -245,5 +245,49 @@ func TestWhatARemoteTellsAsItsNewVersionStartsPopsUp(t *testing.T) {
 	waitUntil(t, "the next session's replay", mirrors(t, here, there))
 	if got := listed(t, here, true); got != q(updated) {
 		t.Fatalf("pending: %q, want only what it told between its two versions, %q", got, q(updated))
+	}
+}
+
+func TestARemoteThatDoesntLoadIsItsOwnProblem(t *testing.T) {
+	here, there := testApp(t), testApp(t)
+	useRemote(t, there)
+	setRemote(t, here, "me@homelab")
+	nas := remote.Path(here.Layout.Remotes(), "nas")
+	writeFile(t, filepath.Join(here.Layout.Remotes(), "pi.json"), `{"name":"pi","state":"connected"}`)
+	writeFile(t, nas, "destination: me@nas\nport: 22\n")
+	pass := following(t, here)
+	state := func(name string) runstatus.Remote {
+		all := ok(asked(here).Remotes())(t)
+		if i := slices.IndexFunc(all, func(r runstatus.Remote) bool { return r.Name == name }); i >= 0 {
+			return all[i]
+		}
+		return runstatus.Remote{}
+	}
+	waitUntil(t, "the good one connected", func() bool { return state("homelab").State == runstatus.RemoteConnected })
+	about := func(name string) (own []runstatus.Reason) {
+		s, _ := statusRemote(t, here)
+		for _, r := range s.Reaching() {
+			if r.Node == remoteKey+name {
+				own = append(own, r)
+			}
+		}
+		return own
+	}
+	if own := about("nas"); len(own) != 1 || !strings.HasPrefix(own[0].Text, "the remote nas doesn't load: nas.yaml: ") || len(about("homelab")) != 0 || !state("pi").Since.IsZero() || state("pi").Name != "" {
+		t.Fatalf("%+v, all %+v", own, ok(asked(here).Remotes())(t))
+	}
+	if _, err := asked(here).OnRemote(t.Context(), "nas", "status", nil); err == nil || !strings.Contains(err.Error(), "doesn't load") {
+		t.Fatalf("asked one that doesn't load: %v", err)
+	}
+	since := state("homelab").Since
+	writeFile(t, remote.Path(here.Layout.Remotes(), "homelab"), "# the one upstairs\ndestination: me@homelab\n")
+	writeFile(t, nas, "destination: me@nas\n")
+	pass()
+	waitUntil(t, "the mended one tried", func() bool { return state("nas").State == runstatus.RemoteUnreachable })
+	if now := state("homelab"); now.State != runstatus.RemoteConnected || !now.Since.Equal(since) {
+		t.Fatalf("a comment reconnected it: %+v", now)
+	}
+	if err := asked(here).RemoveRemote("nas"); err != nil || exists(nas) || state("nas").Name != "" {
+		t.Fatalf("%v, its file %v, %+v", err, exists(nas), state("nas"))
 	}
 }

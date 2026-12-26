@@ -6,6 +6,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -40,6 +41,8 @@ func (l Layout) StreamData(stream string) string { return l.in("stream-data", st
 func (l Layout) ProgramData(name string) string { return l.in("program-data", name) }
 
 func (l Layout) Apps() string { return apps.Dir(l.Data()) }
+
+func (l Layout) Remotes() string { return remote.Dir(l.Data()) }
 
 func (l Layout) StreamLog(stream string) string { return l.in("seen", stream) }
 

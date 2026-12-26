@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -39,7 +38,7 @@ func hearOn(g *graph, n *remoteNode, evs ...occurrence.Observed) {
 func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {
 	a := testApp(t)
 	for _, name := range []string{"homelab", "nas", "pi"} {
-		if err := config.SetRemote(a.Layout.Config(), name, config.RemoteCore{Destination: "me@" + name, Command: "autono"}); err != nil {
+		if err := remote.Write(a.Layout.Remotes(), name, remote.Address{Destination: "me@" + name, Command: "autono"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -68,7 +67,7 @@ func TestARemoteThatCantBeReachedSaysWhyAndWhatToDo(t *testing.T) {
 
 func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 	a := testApp(t)
-	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: "autono"}); err != nil {
+	if err := remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -106,7 +105,7 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 
 func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 	a := testApp(t)
-	if err := config.SetRemote(a.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: "autono"}); err != nil {
+	if err := remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()

@@ -13,7 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-var storeNouns = map[string]string{edge.Tree: edge.Noun, edge.ClockNouns: edge.ClockNoun, edge.EventNouns: edge.EventNoun, "streams": "stream", "apps": "app"}
+var storeNouns = map[string]string{edge.Tree: edge.Noun, edge.ClockNouns: edge.ClockNoun, edge.EventNouns: edge.EventNoun, "streams": "stream", "apps": "app", "remotes": "remote"}
 
 func Noun(section string) string {
 	if n, ok := storeNouns[section]; ok {

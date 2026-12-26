@@ -113,6 +113,7 @@ func (p place) installed(_ *App, id string, x Installation) said.Text {
 var (
 	Streams, Apps Store
 	stores        []Store
+	Remotes       fileStore
 	fileStores    []fileStore
 	promptStore   Store
 )

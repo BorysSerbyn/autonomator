@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -41,7 +41,7 @@ func remoteCore(t *testing.T) (here, there *engine.CommandsOwn, slow string) {
 	for _, args := range [][]string{{"streams", "add", "cal", "--from", stream}, {"hooks", "add", "open-meet", "--from", program}} {
 		mustCLI(t, thereCfg, args...)
 	}
-	must(t, config.SetRemote(here.Layout.Config(), "homelab", config.RemoteCore{Destination: "me@homelab", Command: product.Command}))
+	must(t, remote.Write(here.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: product.Command}))
 	useTransport(t, []string{cliEnv + "=1"}, "--config", thereCfg, "serve")
 	return here, there, slow
 }
@@ -63,7 +63,7 @@ func keepRows(t *testing.T, here, there *engine.CommandsOwn, state runstatus.Rem
 func TestRemoteLists(t *testing.T) {
 	here, there, _ := remoteCore(t)
 	cfg := here.Layout.Config()
-	swap(t, &engine.RemoteTransport, func(config.RemoteCore, bool) serve.Transport { return silentRemote{} })
+	swap(t, &engine.RemoteTransport, func(remote.Address, bool) serve.Transport { return silentRemote{} })
 	enginetest.Daemon(t, cfg)
 	routineName := func(r views.HookView) string { return r.Name }
 	keepRows(t, here, there, runstatus.RemoteUnreachable)

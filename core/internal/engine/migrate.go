@@ -86,6 +86,7 @@ var migrations = []migration{
 	noStateFile,
 	whichHeardPings,
 	redsOnTheirThings,
+	remotesAsFiles,
 }
 
 func retired(*App, secrets.Store) error { return nil }
