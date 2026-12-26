@@ -879,7 +879,7 @@ remotes:
 		"same": {Destination: "same", Command: "autono"}, "other": {Destination: "another", Command: "autono"}}
 	got := map[string]remote.Address{}
 	for _, r := range ok(asked(a).Remotes())(t) {
-		got[r.Name] = addressOf(r)
+		got[r.Name] = ok(addressOf(r))(t)
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("%+v", got)

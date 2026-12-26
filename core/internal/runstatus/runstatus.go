@@ -271,6 +271,7 @@ const (
 
 type Remote struct {
 	Name        string      `json:"name"`
+	Description string      `json:"description,omitempty" desc:"Description is what its file says it is."`
 	Destination string      `json:"destination,omitempty" desc:"Destination and Command are how it's reached: the ssh destination, and\nits core's command there."`
 	Command     string      `json:"command,omitempty"`
 	App         string      `json:"app,omitempty" desc:"App is its app's name when it's another app built on the same engine."`

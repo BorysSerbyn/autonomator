@@ -93,15 +93,14 @@ func (c *Client) remoteAt(name string) (remote.Address, error) {
 	if i < 0 {
 		return remote.Address{}, fmt.Errorf("no remote %q", name)
 	}
-	at := addressOf(remotes[i])
-	if at == (remote.Address{}) {
-		return at, fmt.Errorf("%s: %s", name, remotes[i].Problem)
-	}
-	return at, nil
+	return addressOf(remotes[i])
 }
 
-func addressOf(r runstatus.Remote) remote.Address {
-	return remote.Address{Destination: r.Destination, Command: r.Command}
+func addressOf(r runstatus.Remote) (remote.Address, error) {
+	if r.Destination == "" {
+		return remote.Address{}, fmt.Errorf("%s: %s", r.Name, r.Problem)
+	}
+	return remote.Address{Destination: r.Destination, Command: r.Command}, nil
 }
 
 func (c *Client) RemoteCommand(name string) (string, error) {
@@ -229,8 +228,10 @@ func (c *Client) CheckRemotes(ctx context.Context, name string) (RemotesCheck, e
 		if name != "" && r.Name != name {
 			continue
 		}
-		if at := addressOf(r); at != (remote.Address{}) {
+		if at, err := addressOf(r); err == nil {
+			is := r.Description
 			r = checkRemote(ctx, r.Name, at, otherApps).Remote
+			r.Description = is
 		}
 		out.Remotes = append(out.Remotes, r)
 	}

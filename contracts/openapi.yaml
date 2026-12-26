@@ -2176,6 +2176,9 @@ components:
           type: string
         command:
           type: string
+        description:
+          description: Description is what its file says it is.
+          type: string
         destination:
           description: |-
             Destination and Command are how it's reached: the ssh destination, and
@@ -3332,6 +3335,9 @@ components:
           description: App is its app's name when it's another app built on the same engine.
           type: string
         command:
+          type: string
+        description:
+          description: Description is what its file says it is.
           type: string
         destination:
           description: |-

@@ -77,17 +77,17 @@ func (n *remoteNode) unheard() *remoteState {
 	return &remoteState{followed: Followed{Remote: runstatus.Remote{Name: n.name, State: runstatus.RemoteUnknown}}}
 }
 
-func (n *remoteNode) at() remote.Address {
+func (n *remoteNode) at() (at remote.Address, loads bool) {
 	if def := n.definition.Load(); def != nil {
-		return def.Address
+		return def.Address, true
 	}
-	return remote.Address{}
+	return at, false
 }
 
 func (n *remoteNode) take(x Definition, why *unloaded) bool {
-	was := n.at()
+	was, _ := n.at()
 	moved := n.fromFileWith.take(x, why)
-	if n.at() != was {
+	if at, _ := n.at(); at != was {
 		n.change(func(st *remoteState) { *st = *n.unheard() })
 	}
 	return moved
@@ -150,8 +150,11 @@ const remoteKey = "remote:"
 func (n *remoteNode) Key() string { return remoteKey + n.name }
 
 func (n *remoteNode) remote() runstatus.Remote {
-	r, at := n.state.Load().followed.Remote, n.at()
-	r.Destination, r.Command = at.Destination, at.Command
+	r := n.state.Load().followed.Remote
+	r.Description, r.Destination, r.Command = "", "", ""
+	if def := n.definition.Load(); def != nil {
+		r.Description, r.Destination, r.Command = def.Description(), def.Destination, def.Address.Command
+	}
 	if why := n.unloaded.Load(); why != nil {
 		r.Problem = "doesn't load: " + why.why.String()
 	}

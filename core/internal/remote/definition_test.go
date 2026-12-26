@@ -16,7 +16,7 @@ func TestARemotesFile(t *testing.T) {
 	if raw, _ := os.ReadFile(Path(dir, "nas")); string(raw) != "destination: me@nas\n" {
 		t.Errorf("%q", raw)
 	}
-	if err := os.WriteFile(Path(dir, "nas"), []byte("# in the cupboard\ndestination: me@nas\n"), 0o600); err != nil {
+	if err := os.WriteFile(Path(dir, "nas"), []byte("# in the cupboard\nname: nas\ndescription: My files\ndestination: me@nas\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	moved := Address{"me@fe80::1%eth0", "~/bin/autono"}
@@ -26,7 +26,7 @@ func TestARemotesFile(t *testing.T) {
 	if raw, _ := os.ReadFile(Path(dir, "nas")); !strings.HasPrefix(string(raw), "# in the cupboard\n") {
 		t.Errorf("comment lost: %q", raw)
 	}
-	if d, err := ReadIn(dir, "nas"); err != nil || d.Address != moved {
+	if d, err := ReadIn(dir, "nas"); err != nil || d.Address != moved || d.Description() != "My files" {
 		t.Errorf("%+v %v", d, err)
 	}
 	if err := os.WriteFile(Path(dir, "nas"), []byte("destination: me@nas\nport: 22\n"), 0o600); err != nil {

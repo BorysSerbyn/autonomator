@@ -57,15 +57,18 @@ func ReadIn(dir, name string) (Definition, error) {
 }
 
 func Parse(name, path, source string) (Definition, error) {
-	var a Address
-	file, err := installation.Describe("a remote", name, path, source, &a, &installation.Keys{})
+	var f struct {
+		installation.Keys `yaml:",inline"`
+		Address           `yaml:",inline"`
+	}
+	file, err := installation.Describe("a remote", name, path, source, &f, &f.Keys)
 	if err != nil {
 		return Definition{}, err
 	}
-	if a.Command == "" {
-		a.Command = product.Command
+	if f.Command == "" {
+		f.Command = product.Command
 	}
-	return Definition{file, a}, Validate(name, a)
+	return Definition{file, f.Address}, Validate(name, f.Address)
 }
 
 const shellRuns = "'`\";&<>|(){}"
