@@ -69,8 +69,8 @@ type catchUpPlanned struct {
 	Now      time.Time
 }
 
-func (a *App) PlanCatchUp(name string, b Backfill, check bool, now time.Time) (CatchUpPlan, error) {
-	return answered[CatchUpPlan](a, &catchUpPlanned{name, b, check, now})
+func (c *Client) PlanCatchUp(name string, b Backfill, check bool, now time.Time) (CatchUpPlan, error) {
+	return answered[CatchUpPlan](c, &catchUpPlanned{name, b, check, now})
 }
 
 func (q *catchUpPlanned) answer(ctx context.Context, g *graph) (any, error) {
@@ -149,6 +149,9 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 		return errCatchingUp(name)
 	}
 	if err := n.mayRun(def, false); err != nil {
+		return err
+	}
+	if err := n.unreadToCatchUp(def); err != nil {
 		return err
 	}
 	var stream []problem.Problem

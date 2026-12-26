@@ -17,6 +17,9 @@ func (g *graph) stream(of thing, name string, from source) {
 	b, logs := builtIn(name)
 	if !logs {
 		b = builtInStream{streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage}, name}
+		if name == theClock {
+			b.doing = "tell the time"
+		}
 	}
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
 	of.holds(s)
@@ -97,7 +100,7 @@ func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
 func (g *graph) readingHooks() []*Hook {
 	var out []*Hook
 	for _, h := range g.ownHooks() {
-		if h.flow.In.Outside && h.inForce() || h == g.dataFolder().looker {
+		if h.flow.In.Outside && h.inForce() && h.Trigger().Stream != stateChanges || h == g.dataFolder().looker {
 			out = append(out, h)
 		}
 	}

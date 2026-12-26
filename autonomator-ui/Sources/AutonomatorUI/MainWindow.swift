@@ -434,6 +434,7 @@ func iconSymbol(_ icon: String) -> String {
     case "hand": "hand.tap"
     case "person": "person.fill"
     case "arrow": "arrow.right"
+    case "graph": "point.3.connected.trianglepath.dotted"
     default: "circle"
     }
 }

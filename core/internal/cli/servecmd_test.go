@@ -93,6 +93,7 @@ func (c *serveClient) rows(t *testing.T) map[string]json.RawMessage {
 }
 
 func TestServeGoesOnSayingWhatEachNodeSaysOfItself(t *testing.T) {
+	enginetest.UsePlanUsage(t)
 	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
 	enginetest.Daemon(t, a.Layout.Config())
 	c := startServe(t, a.Layout.Config(), true)

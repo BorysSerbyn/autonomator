@@ -1,10 +1,10 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"slices"
@@ -30,11 +30,10 @@ func newSetupCmd() *cobra.Command {
 		Long: "In a terminal, asks for the model backend, then goes through each setup problem and asks before fixing " +
 			"it. With --json it changes nothing: it lists the setup problems, each with its fix and the commands that " +
 			"take it, for an LLM or a frontend guiding me. Run it again any time.",
-		Annotations: map[string]string{annReadOnlyWith: "json"},
-		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		Args: cobra.NoArgs,
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			if wantsJSON(cmd) {
-				ps, err := a.Setup()
+				ps, err := client.Setup()
 				if err != nil {
 					return err
 				}
@@ -43,7 +42,7 @@ func newSetupCmd() *cobra.Command {
 			if !isTerminal(os.Stdin) {
 				return errors.New("setup asks questions: run it in a terminal, or see what's left with --json")
 			}
-			return setupInteractive(cmd, a, backendOnly)
+			return setupInteractive(cmd, client, backendOnly)
 		}),
 	}
 	jsonFlag(cmd.Flags(), views.SetupOutput{}).Usage = "list the setup problems and the commands that fix each, changing nothing"
@@ -51,25 +50,25 @@ func newSetupCmd() *cobra.Command {
 	return cmd
 }
 
-func setupInteractive(cmd *cobra.Command, a *engine.App, backendOnly bool) error {
+func setupInteractive(cmd *cobra.Command, client *engine.Client, backendOnly bool) error {
 	w := cmd.OutOrStdout()
 	p := newPrompt(cmd)
-	self := func(args ...string) { runSelf(a, cmd.InOrStdin(), w, cmd.ErrOrStderr(), args...) }
-	if _, err := a.Setup(); err != nil {
+	self := func(args ...string) { runSelf(cmd, args...) }
+	if _, err := client.Setup(); err != nil {
 		return err
 	}
 	fmt.Fprintln(w, "Model backend")
-	if err := setupBackend(cmd, a, p, self); err != nil || backendOnly {
+	if err := setupBackend(cmd, client, p, self); err != nil || backendOnly {
 		return err
 	}
-	ps, err := a.Setup()
+	ps, err := client.Setup()
 	if err != nil {
 		return err
 	}
 	for _, sp := range views.Setup(ps).Problems {
 		fixProblem(cmd, p, self, sp)
 	}
-	if ps, err = a.Setup(); err != nil {
+	if ps, err = client.Setup(); err != nil {
 		return err
 	}
 	if len(ps) == 0 {
@@ -103,9 +102,9 @@ func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.Se
 	}
 }
 
-func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...string)) error {
+func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string)) error {
 	w := cmd.OutOrStdout()
-	b, err := a.BackendState(cmd.Context())
+	b, err := client.BackendState(cmd.Context())
 	if err != nil {
 		return err
 	}
@@ -135,19 +134,19 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 			fmt.Fprintf(w, "  %q isn't one of them: a number from 1 to %d, or a name\n", choice, len(def.Enum))
 			continue
 		}
-		if _, err := a.SetSetting("llm.backend", choice); err != nil {
+		if _, err := client.SetSetting("llm.backend", choice); err != nil {
 			return err
 		}
 		break
 	}
-	if b, err = a.BackendState(cmd.Context()); err != nil {
+	if b, err = client.BackendState(cmd.Context()); err != nil {
 		return err
 	}
 	if b.Name == api.APIBackend {
-		if err := setupAPI(cmd.Context(), a, p, self); err != nil {
+		if err := setupAPI(cmd.Context(), client, p, self); err != nil {
 			return err
 		}
-		if b, err = a.BackendState(cmd.Context()); err != nil {
+		if b, err = client.BackendState(cmd.Context()); err != nil {
 			return err
 		}
 	}
@@ -159,13 +158,13 @@ func setupBackend(cmd *cobra.Command, a *engine.App, p *prompt, self func(...str
 	return nil
 }
 
-func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string)) error {
+func setupAPI(ctx context.Context, client *engine.Client, p *prompt, self func(...string)) error {
 	w := p.out
-	vals, err := a.ReadSettings()
+	set, err := client.GetSetting(api.URLSetting)
 	if err != nil {
 		return err
 	}
-	url := vals.String(api.URLSetting)
+	url := set.ValueText
 	for {
 		answer := p.Ask("  The model API's URL, Anthropic's or any OpenAI-compatible one [Enter keeps " + url + api.Note(url) + "]:")
 		if answer == "" {
@@ -175,7 +174,7 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, settings.OllamaURL)
 			continue
 		}
-		if _, err := a.SetSetting(api.URLSetting, answer); err != nil {
+		if _, err := client.SetSetting(api.URLSetting, answer); err != nil {
 			return err
 		}
 		url = answer
@@ -184,63 +183,64 @@ func setupAPI(ctx context.Context, a *engine.App, p *prompt, self func(...string
 	if api.Protocol(url) == api.AnthropicProtocol {
 		return nil
 	}
-	models := func() ([]string, bool, error) {
-		g, err := api.Load(a.LLMEnv())
-		if err != nil {
-			return nil, false, err
-		}
-		return g.Server().Models(ctx)
+	served, err := client.ModelsServed(ctx)
+	if err != nil {
+		return err
 	}
-	ids, listed, err := models()
-	var needsKey *api.NeedsKeyError
 	q := "  The server at %s needs an API key. Enter it now?"
-	if errors.As(err, &needsKey) && needsKey.Refused {
+	if served.KeyRefused {
 		q = "  The server at %s refuses its API key. Enter another now?"
 	}
-	if needsKey != nil && p.Confirm(fmt.Sprintf(q, needsKey.BaseURL), true) {
+	if served.NeedsKey && p.Confirm(fmt.Sprintf(q, url), true) {
 		self("auth", "login", api.APIBackend)
-		ids, listed, err = models()
+		if served, err = client.ModelsServed(ctx); err != nil {
+			return err
+		}
+	}
+	set, err = client.GetSetting(api.ModelSetting)
+	if err != nil {
+		return err
 	}
 	keep := ""
-	if now := vals.String(api.ModelSetting); now != "" {
+	if now := set.ValueText; now != "" {
 		keep = " [Enter keeps " + now + "]"
 	}
 	byName := "  Which model should " + edge.Nouns + " run on? Its name on the server (e.g. qwen3:8b)" + keep + ":"
 	var model string
 	switch {
-	case err != nil:
-		fmt.Fprintln(w, "  "+words.Capitalize(err.Error())+".")
+	case served.Problem != "":
+		fmt.Fprintln(w, "  "+words.Capitalize(served.Problem)+".")
 		model = p.Ask(byName)
-	case listed && len(ids) > 0:
+	case served.Listed && len(served.Models) > 0:
 		fmt.Fprintln(w, "  Which model should "+edge.Nouns+" run on? The server has:")
-		for i, id := range ids {
+		for i, id := range served.Models {
 			fmt.Fprintf(w, "    %d. %s\n", i+1, id)
 		}
-		model = p.Pick("  Number or name"+keep+":", ids)
-	case listed:
+		model = p.Pick("  Number or name"+keep+":", served.Models)
+	case served.Listed:
 		fmt.Fprintln(w, "  The server has no models yet (on Ollama, pull one in a terminal: `ollama pull qwen3:8b`).")
 		model = p.Ask(byName)
 	default:
 		model = p.Ask(byName)
 	}
 	if model != "" {
-		if _, err := a.SetSetting(api.ModelSetting, model); err != nil {
+		if _, err := client.SetSetting(api.ModelSetting, model); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func runSelf(a *engine.App, in io.Reader, out, errOut io.Writer, args ...string) {
+func runSelf(cmd *cobra.Command, args ...string) {
 	exe, err := os.Executable()
-	if err == nil {
-		c := exec.Command(exe, append([]string{"--config", a.Layout.Config()}, args...)...)
-		c.Stdin, c.Stdout, c.Stderr = in, out, errOut
+	config, noConfig := configPath(cmd)
+	if err = cmp.Or(err, noConfig); err == nil {
+		c := exec.Command(exe, append([]string{"--config", config}, args...)...)
+		c.Stdin, c.Stdout, c.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 		err = c.Run()
 	}
-	a.Reread()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
-		fmt.Fprintln(errOut, "  ", err)
+		fmt.Fprintln(cmd.ErrOrStderr(), "  ", err)
 	}
 }

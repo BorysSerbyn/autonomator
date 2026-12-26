@@ -25,7 +25,7 @@ import (
 
 func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automationDefinition {
 	t.Helper()
-	if _, err := a.Add(context.Background(), Hooks, name, from, false); err != nil {
+	if _, err := ownOf(a).Add(context.Background(), Hooks, name, from, false); err != nil {
 		t.Fatal(err)
 	}
 	x := ok(a.InstalledAutomation(name))(t)
@@ -34,7 +34,7 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 			t.Fatal(err)
 		}
 	}
-	if _, err := a.SetEnabled(x.Store(), x.Name(), true); err != nil {
+	if _, err := asked(a).SetEnabled(x.Store(), x.Name(), true); err != nil {
 		t.Fatal(err)
 	}
 	told(t, a)
@@ -48,7 +48,7 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 
 func pingURLOf(t *testing.T, a *App, x *automationDefinition) string {
 	t.Helper()
-	return ok(a.ShownHook(x.Name()))(t).PingURL
+	return ok(asked(a).ShownHook(x.Name()))(t).PingURL
 }
 
 func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
@@ -75,6 +75,33 @@ func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
 	}
 }
 
+func TestAPingAddressIsMadeWithinSeconds(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\n", "true\n")
+	startDaemon(t, a, "backup")
+	ok(NewCommandsOwn(a.Layout, a.Plugins.Secrets).Add(t.Context(), Hooks, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), false))(t)
+	waitUntil(t, "its address", func() bool {
+		v, err := NewClient(a.Layout).ShownHook("backup-check")
+		return err == nil && v.PingURL != ""
+	})
+}
+
+func TestAPingAddressMadeButNotReadYetIsKept(t *testing.T) {
+	a := testApp(t)
+	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), true)
+	n, was := a.graph.automation(x.Name()), pingURLOf(t, a, x)
+	n.ping.Store(&pingKept{})
+	if err := a.graph.run(t.Context(), n.ownHook("make the ping address of automation "+n.name)); err != nil {
+		t.Fatal(err)
+	}
+	if err := sensedNow(a, n, readPing(n)); err != nil {
+		t.Fatal(err)
+	}
+	if is := pingURLOf(t, a, x); was == "" || is != was {
+		t.Fatalf("its URL was %q, and is %q", was, is)
+	}
+}
+
 func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	a := testApp(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -83,7 +110,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	}
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	if _, err := a.SetSetting(settings.PingsPort, strconv.Itoa(port)); err != nil {
+	if _, err := asked(a).SetSetting(settings.PingsPort, strconv.Itoa(port)); err != nil {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
@@ -100,7 +127,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	defer cancel()
 	p := newPipeline(ctx, a)
 	defer p.stop()
-	p.sync(ctx, a, daemonPass(t, a))
+	synced(t, p)
 	get := func(url string) int {
 		t.Helper()
 		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
@@ -141,10 +168,10 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	}
 	was := pingURLOf(t, a, other)
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: cal}\n")
-	if _, err := a.Add(context.Background(), Hooks, other.Name(), desc, true); err != nil {
+	if _, err := ownOf(a).Add(context.Background(), Hooks, other.Name(), desc, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Delete(Hooks, other.Name()); err != nil {
+	if _, err := asked(a).Delete(Hooks, other.Name()); err != nil {
 		t.Fatal(err)
 	}
 	writeFile(t, desc, "executable: ./act\nwrites: false\non: {stream: pings}\n")
@@ -164,11 +191,10 @@ func TestAWindowWithAnEventHeardIsNotMissed(t *testing.T) {
 	at := func(day, hour, minute, second int) time.Time {
 		return time.Date(2026, 11, day, hour, minute, second, 0, time.Local)
 	}
+	ticks := ticksOn(t, p)
 	tick := func(now time.Time) {
 		t.Helper()
-		ps := daemonPass(t, a)
-		ps.now = now
-		p.tick(context.Background(), ps)
+		ticks(now)
 		p.disp.Wait()
 	}
 	tick(at(18, 8, 0, 0))
@@ -186,7 +212,7 @@ func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
 	a := testApp(t)
 	taken := ok(net.Listen("tcp", "127.0.0.1:0"))(t)
 	defer taken.Close()
-	if _, err := a.SetSetting(settings.PingsPort, strconv.Itoa(taken.Addr().(*net.TCPAddr).Port)); err != nil {
+	if _, err := asked(a).SetSetting(settings.PingsPort, strconv.Itoa(taken.Addr().(*net.TCPAddr).Port)); err != nil {
 		t.Fatal(err)
 	}
 	src := t.TempDir()
@@ -196,14 +222,14 @@ func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
 	addPinged(t, a, "backup-check", desc, true)
 	p := pipelineOf(t, a)
 	defer p.stop()
-	p.sync(context.Background(), a, daemonPass(t, a))
+	synced(t, p)
 	const says = "can't listen for pings"
 	waitUntil(t, "the port to be found taken", func() bool { return problemSaying(judgedStatus(t, a, time.Now()).Reaching(), says) != nil })
 	s := judgedStatus(t, a, time.Now())
 	if row := s.Row("backup-check"); row.Health != runstatus.HealthError || problemSaying(row.Problems, says) == nil {
 		t.Fatalf("the automation: %+v", row)
 	}
-	if notices := reporters.Told(s, nil); len(notices) != 0 {
+	if notices := reporters.Told(s, reporters.Memory{}); len(notices) != 0 {
 		t.Fatalf("I'm told of it: %+v", notices)
 	}
 	if why := problemSaying(s.Reaching(), says); why.Node != "ping addresses" {
@@ -213,8 +239,8 @@ func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
 		t.Fatalf("it's listed as something to install or set up: %+v", rows)
 	}
 	setEnabled(t, a, "backup-check", false)
-	p.sync(context.Background(), a, daemonPass(t, a))
-	if got := judgedStatus(t, a, time.Now()).Reaching(); len(got) != 0 {
+	synced(t, p)
+	if got := judgedStatus(t, a, time.Now()).Reaching(); problemSaying(got, says) != nil {
 		t.Fatalf("once nothing listens for pings: %+v", got)
 	}
 }

@@ -248,6 +248,20 @@ func (b *backend) server() (g Genkit, p *llm.Problem, signIn string) {
 	return g, nil, ""
 }
 
+func (b *backend) Served(ctx context.Context) (s llm.Served) {
+	g, err := Load(b.env)
+	if err == nil {
+		s.Models, s.Listed, err = g.Server().Models(ctx)
+	}
+	if err != nil {
+		s.Problem = err.Error()
+	}
+	if needs := (*NeedsKeyError)(nil); errors.As(err, &needs) {
+		s.NeedsKey, s.KeyRefused = true, needs.Refused
+	}
+	return s
+}
+
 func (*backend) Name() string { return APIBackend }
 
 func (b *backend) New() (llm.Runner, error) {
@@ -278,15 +292,24 @@ func (b *backend) Ready() (said.Text, string) {
 	return said.Text{}, ""
 }
 
-func (b *backend) ModelProblem(model string) *llm.Problem {
+type able struct {
+	llm.AbleToRunAll
+	url, model string
+}
+
+func (b *backend) Able() llm.Able {
+	g, p, _ := b.server()
+	if p != nil {
+		return llm.NotKnown{}
+	}
+	return able{url: g.URL, model: g.Model}
+}
+
+func (a able) ModelProblem(model string) *llm.Problem {
 	if model == "" {
 		return nil
 	}
-	g, p, _ := b.server()
-	if p != nil {
-		return p
-	}
-	if _, err := Model(g.URL, model, g.Model); err != nil {
+	if _, err := Model(a.url, model, a.model); err != nil {
 		return &llm.Problem{Text: said.T(err.Error()), Fix: said.T(said.Cmd("settings", "set", ModelSetting, "<model>"))}
 	}
 	return nil

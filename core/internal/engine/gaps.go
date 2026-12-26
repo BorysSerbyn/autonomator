@@ -15,8 +15,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-func (a *App) Gaps(name string, now time.Time) ([]runstatus.Gap, error) {
-	return answered[[]runstatus.Gap](a, &gapsAsked{Name: name, Now: now})
+func (c *Client) Gaps(name string, now time.Time) ([]runstatus.Gap, error) {
+	return answered[[]runstatus.Gap](c, &gapsAsked{Name: name, Now: now})
 }
 
 type gapsAsked struct {
@@ -86,8 +86,8 @@ func errSupersedes(name string) error {
 	return fmt.Errorf("%s has no gaps: each of its runs replaces the last (each-run %s)", name, settings.EachRunSupersedes)
 }
 
-func (a *App) Dismiss(name, key string, all bool, now time.Time) ([]runstatus.Gap, error) {
-	listed, err := answered[[]runstatus.Gap](a, &gapsAsked{Name: name, Now: now, StandAlone: true})
+func (c *Client) Dismiss(name, key string, all bool, now time.Time) ([]runstatus.Gap, error) {
+	listed, err := answered[[]runstatus.Gap](c, &gapsAsked{Name: name, Now: now, StandAlone: true})
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +108,7 @@ func (a *App) Dismiss(name, key string, all bool, now time.Time) ([]runstatus.Ga
 	for _, g := range chosen {
 		occ = append(occ, g.Occurrence)
 	}
-	if err := a.change(&dismissedGaps{Name: name, Occurrences: occ, At: now}); err != nil {
+	if err := c.asks(&dismissedGaps{Name: name, Occurrences: occ, At: now}); err != nil {
 		return nil, err
 	}
 	if chosen == nil {
@@ -145,8 +145,8 @@ func gapList(listed []runstatus.Gap) string {
 	return "its gaps: " + strings.Join(occ, ", ")
 }
 
-func (a *App) RunsPage(f history.Filter, before string) (history.RunsPage, error) {
-	return answered[history.RunsPage](a, &runsPageAsked{Filter: f, Before: before})
+func (c *Client) RunsPage(f history.Filter, before string) (history.RunsPage, error) {
+	return answered[history.RunsPage](c, &runsPageAsked{Filter: f, Before: before})
 }
 
 type runsPageAsked struct {
@@ -166,8 +166,8 @@ func (q *runsPageAsked) answer(_ context.Context, g *graph) (any, error) {
 	return page, err
 }
 
-func (a *App) RunEntry(id string) (*history.Entry, error) {
-	return answered[*history.Entry](a, &runEntryAsked{id})
+func (c *Client) RunEntry(id string) (*history.Entry, error) {
+	return answered[*history.Entry](c, &runEntryAsked{id})
 }
 
 type runEntryAsked struct{ ID string }
@@ -191,23 +191,6 @@ func (a *App) dismissedOf(name string) map[string]bool {
 		}
 	}
 	return dismissed
-}
-
-type gapsCameDue struct {
-	Name string
-	At   []time.Time
-}
-
-func (c *gapsCameDue) apply(g *graph) (effect, error) {
-	n, err := g.automationNamed(c.Name)
-	if err != nil {
-		return effect{}, err
-	}
-	var errs []error
-	for _, at := range c.At {
-		errs = append(errs, n.gaps.Opened(gaps.Missed(at, occurrence.StoredClock)))
-	}
-	return changed(), errors.Join(errs...)
 }
 
 type dismissedGaps struct {

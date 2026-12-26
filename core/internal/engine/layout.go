@@ -41,14 +41,7 @@ func (l Layout) ProgramData(name string) string { return l.in("program-data", na
 
 func (l Layout) Apps() string { return apps.Dir(l.Data()) }
 
-func (l Layout) StreamState() string { return l.in("stream-state.json") }
-
 func (l Layout) StreamLog(stream string) string { return l.in("seen", stream) }
-
-func (l Layout) RunStatus() string { return l.in("run-status.json") }
-func (l Layout) RunFacts() string  { return l.in("run-facts.json") }
-
-func (l Layout) Statuses() string { return l.in("statuses.json") }
 
 func (l Layout) State() string { return l.in("state") }
 
@@ -73,8 +66,6 @@ func (l Layout) called(path string) string {
 	return filepath.ToSlash(rel)
 }
 
-func (l Layout) Notifications() string { return l.in("notifications.json") }
-
 func (l Layout) History() string { return l.in("history") }
 func (l Layout) Spent() string   { return l.in("spent") }
 
@@ -87,8 +78,6 @@ func (l Layout) MCPChanges() string { return l.in("mcp-changes.jsonl") }
 func (l Layout) MCPEndpoint() string { return l.in("mcp.json") }
 
 func (l Layout) secretsFile() string { return l.in("secrets.json") }
-
-func (l Layout) Trust() string { return l.in("trust.json") }
 
 func (l Layout) Plugins() string { return l.in("plugins") }
 
@@ -104,12 +93,6 @@ func (l Layout) LoginPath() string { return l.in("login-path") }
 
 func (l Layout) Reports() string { return l.in("reports") }
 
-func (l Layout) RemoteCache(name string) string { return l.in("remotes", name+".json") }
-
-func (l Layout) RemoteNotifications(name string) string {
-	return l.in("remotes", name+".notifications.json")
-}
-
 func (l Layout) FrontendLog() string { return l.in("frontend.log") }
 
 func (l Layout) UpdateLog() string { return l.in("update.log") }
@@ -121,7 +104,5 @@ func (l Layout) Locks() string { return l.in("locks") }
 func (l Layout) ReleaseNotes() string { return l.in("release-notes") }
 
 func (l Layout) UpdateLock() string { return filepath.Join(l.Locks(), "update.lock") }
-
-func (l Layout) Unmet() string { return l.in("unmet.json") }
 
 func (l Layout) DaemonLock() string { return l.in("daemon.lock") }

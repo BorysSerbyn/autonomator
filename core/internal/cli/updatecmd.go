@@ -20,8 +20,8 @@ func newUpdateProgressCmd() *cobra.Command {
 		Short:       "Show what the update installing is doing, or how the latest one ended",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			p, err := a.UpdateProgress(time.Now())
+		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, _ []string) error {
+			p, err := own.UpdateProgress(time.Now())
 			if err != nil {
 				return err
 			}
@@ -42,11 +42,11 @@ func describeProgress(p engine.UpdateProgress) string {
 
 var askable = func() bool { return isTerminal(os.Stdin) }
 
-func askFirst(cmd *cobra.Command, a *engine.App) (install bool, err error) {
+func askFirst(cmd *cobra.Command, own *engine.CommandsOwn) (install bool, err error) {
 	if !askable() {
 		return false, errors.New("--ask needs a terminal to ask in")
 	}
-	res, err := a.Update(cmd.Context(), engine.UpdateRequest{Check: true})
+	res, err := own.Update(cmd.Context(), engine.UpdateRequest{Check: true})
 	if err != nil {
 		return false, err
 	}
@@ -65,9 +65,8 @@ func askFirst(cmd *cobra.Command, a *engine.App) (install bool, err error) {
 func newUpdateCmd() *cobra.Command {
 	var check, background, ask bool
 	cmd := &cobra.Command{
-		Use:         "update",
-		Annotations: map[string]string{annReadOnlyWith: "check"},
-		Short:       "Install the latest release; --check only reports",
+		Use:   "update",
+		Short: "Install the latest release; --check only reports",
 		Long: "Asks GitHub for the latest release, and if it's newer than this build, downloads its artifact " +
 			"for this platform, verifies it (its checksum; on macOS its notarized Developer ID signature) and " +
 			"installs it in place of this app, restarting what's running. When the releases can be read but none " +
@@ -76,19 +75,19 @@ func newUpdateCmd() *cobra.Command {
 			"release is left alone. " + releasesHelp() + " An app installed by a Homebrew " +
 			"formula is updated with brew. `update progress` says what an update installing is doing.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, _ []string) error {
 			if ask && !check {
-				if install, err := askFirst(cmd, a); err != nil || !install {
+				if install, err := askFirst(cmd, own); err != nil || !install {
 					return err
 				}
 			}
-			res, err := a.Update(cmd.Context(), engine.UpdateRequest{Check: check, Detach: background, Log: cmd.ErrOrStderr()})
+			res, err := own.Update(cmd.Context(), engine.UpdateRequest{Check: check, Detach: background, Log: cmd.ErrOrStderr()})
 			if err != nil {
 				return err
 			}
 			if res.Started {
 				return emit(cmd, res, fmt.Sprintf("Installing %s in the background; the app restarts when it's done (`%s update progress` follows it; log: %s).",
-					res.Latest, product.Command, a.Layout.UpdateLog()))
+					res.Latest, product.Command, own.Layout.UpdateLog()))
 			}
 			return emit(cmd, res, engine.DescribeUpdate(res))
 		}),
@@ -119,8 +118,8 @@ func newUpdateStatusCmd() *cobra.Command {
 			"--check` does, and the daemon does every hour.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			facts, err := a.UpdateStatus()
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			facts, err := client.UpdateStatus()
 			if err != nil {
 				return err
 			}
@@ -178,12 +177,12 @@ func newUpdateNotesCmd() *cobra.Command {
 			"this version's, or the release named (v1.2.0). A development build has none.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, args []string) error {
 			tag := ""
 			if len(args) == 1 {
 				tag = args[0]
 			}
-			n, err := a.ReleaseNotes(cmd.Context(), tag)
+			n, err := own.ReleaseNotes(cmd.Context(), tag)
 			if err != nil {
 				return err
 			}

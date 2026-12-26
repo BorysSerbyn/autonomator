@@ -14,7 +14,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
-	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -30,6 +29,10 @@ type Installation interface {
 	secrets() []programs.Secret
 	executables() map[string]string
 	turnOn(a *App) (TurnOn, error)
+	placed(l Layout, staged string) (Installation, error)
+	stage(l Layout) (string, error)
+	write(l Layout, staged string) error
+	define(ctx context.Context, a *App, staged string, replace bool) (Defined, error)
 }
 
 type Store interface {
@@ -41,15 +44,11 @@ type Store interface {
 	folder(l Layout) string
 	names(l Layout) ([]string, error)
 	read(l Layout, name string) (Installation, error)
-	placed(l Layout, x Installation, staged string) (Installation, error)
 	onDisk(l Layout) func(name string) (string, error)
 	file(l Layout, name string) string
 	parse(name, from string, raw []byte) (Installation, error)
-	stage(l Layout, x Installation) (string, error)
-	write(l Layout, x Installation, staged string) error
 	remove(l Layout, name string) error
 	node(name string) UserDefined
-	define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error)
 	deleted(a *App, o UserDefined) said.Text
 	installed(a *App, id string, x Installation) said.Text
 	missing(a *App, name string, have []string) error
@@ -105,8 +104,6 @@ var (
 	promptStore   Store
 )
 
-func (a *App) Reread() { secrets.ReadAgain(a.Plugins.Secrets) }
-
 type Listed[T any] struct {
 	Rows   []T                   `json:"rows"`
 	Broken []installation.Broken `json:"broken,omitempty"`
@@ -141,21 +138,8 @@ func brokenOf(o UserDefined) *installation.Broken {
 }
 
 func (a *App) find(s Store, name string) (Installation, error) {
-	if o := a.graph.at(s, name); o != nil {
-		if x := o.defined(); x != nil {
-			return x, nil
-		}
-		if b := brokenOf(o); b != nil {
-			return nil, *b
-		}
-	}
-	var have []string
-	for _, o := range installed[UserDefined](a.graph) {
-		if o.installed().store == s && o.defined() != nil {
-			have = append(have, o.Name())
-		}
-	}
-	return nil, s.missing(a, name, have)
+	_, x, err := a.graph.installationIn(s, name)
+	return x, err
 }
 
 type Defined struct {

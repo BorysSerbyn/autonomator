@@ -17,11 +17,11 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 4 {
-		fmt.Fprintln(os.Stderr, "usage: loopwrites <module dir> <package pattern> <interim writers file>")
+	if len(os.Args) != 5 {
+		fmt.Fprintln(os.Stderr, "usage: loopwrites <module dir> <package pattern> <interim writers file> <judgements file>")
 		os.Exit(2)
 	}
-	found, err := check(os.Args[1], os.Args[2], os.Args[3])
+	found, err := check(os.Args[1], os.Args[2], os.Args[3], os.Args[4])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "loopwrites:", err)
 		os.Exit(2)
@@ -33,7 +33,7 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("loopwrites: nothing but the loop writes a node, an action only through its submit, an element only its own thing, and only the app what exists")
+	fmt.Println("loopwrites: nothing but the loop writes a node, an action only through its submit, an element only its own thing, and only the app what exists; and a judgement reads only its own node")
 }
 
 const advice = `Only the loop writes (coding-standards, rule 7): an action builds a Mutation and submits it, and the
@@ -43,7 +43,11 @@ out when it does. An action changes memory only through the submit it's handed, 
 kind's Flow: return or submit the Mutation instead of calling change, or the loop, around it. An element's
 change writes only the thing it's handed: when something else should change too, that thing is woken by
 this one and changes itself. What exists follows from what each thing holds (Implies), and the app's element
-makes it: change what the thing holds.`
+makes it: change what the thing holds.
+
+A node judges only what it owns (rule 6): a judgement that needs something from outside reads it off its own
+node, where a sensor put it, and one that needs something of a node below gets it as an offer (Combined). What
+can't be so yet is named in the judgements file, with why.`
 
 type loaded struct {
 	all    []*packages.Package
@@ -54,8 +58,12 @@ var machinery = []string{"graph", "App", "loop"}
 
 var systems = []string{"linux", "darwin", "windows"}
 
-func check(dir, pattern, writersPath string) ([]string, error) {
-	interim, err := readWriters(writersPath)
+func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
+	interim, err := readExceptions(writersPath)
+	if err != nil {
+		return nil, err
+	}
+	excused, err := readExceptions(judgementsPath)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +71,7 @@ func check(dir, pattern, writersPath string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
+	seen, excuses := map[string]bool{}, map[string]bool{}
 	var found []string
 	add := func(line string) {
 		if !seen[line] {
@@ -73,7 +81,8 @@ func check(dir, pattern, writersPath string) ([]string, error) {
 	}
 	for _, l := range pkgs {
 		p := l.engine
-		for _, w := range slices.Concat(ownChangeWrites(l.all, p, interim), makesWhatExists(p)) {
+		graph := programOf(l.all, p, interim)
+		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p)) {
 			add(w)
 		}
 		c := callsAndWrites(p)
@@ -89,11 +98,16 @@ func check(dir, pattern, writersPath string) ([]string, error) {
 			}
 		}
 	}
+	for _, name := range excused {
+		if !excuses[name] {
+			add(fmt.Sprintf("%s: %s excuses no read now: take it out", judgementsPath, name))
+		}
+	}
 	slices.Sort(found)
 	return found, nil
 }
 
-func readWriters(path string) ([]string, error) {
+func readExceptions(path string) ([]string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -105,7 +119,7 @@ func readWriters(path string) ([]string, error) {
 		}
 		name, why, ok := strings.Cut(line, ":")
 		if !ok || strings.TrimSpace(why) == "" {
-			return nil, fmt.Errorf("%s:%d: write a writer as `function or file: why it isn't the loop's`", path, n+1)
+			return nil, fmt.Errorf("%s:%d: write an exception as `function or file: why`", path, n+1)
 		}
 		names = append(names, strings.TrimSpace(name))
 	}

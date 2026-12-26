@@ -1,13 +1,10 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"strconv"
 	"sync/atomic"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 var claimsMade atomic.Uint64
@@ -17,11 +14,11 @@ func newClaim(by string) *appsClaimed {
 }
 
 func claimFor(ns []need, by string, holds bool) (*appsClaimed, error) {
+	if stops, p := whatStops(ns); p != nil {
+		return nil, unmetError{*p, stops}
+	}
 	c := newClaim(by)
 	for _, n := range ns {
-		if p := blocking(n.to); p != nil {
-			return nil, unmetError{*p, cmp.Or(n.to.outcome(), runstatus.OutcomeFailed)}
-		}
 		if holds || !n.off {
 			n.to.claim(c, n.off)
 		}

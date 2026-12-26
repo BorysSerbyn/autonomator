@@ -2,8 +2,10 @@ package prompts
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -25,11 +27,11 @@ func TestLoadFixtureFolder(t *testing.T) {
 	if got := strings.Join(names, ","); got != "bad-cron,no-schedule,standup" {
 		t.Fatalf("routines = %s", got)
 	}
-	s, _ := set.Find("standup")
+	s, _ := find(set, "standup")
 	if s.Values["schedule"] != "15 9 * * 1-5" || s.Values["staleness"] != "15m" || len(s.Servers) != 3 || len(s.Tools) != 2 {
 		t.Fatalf("standup parsed wrong: %+v", s)
 	}
-	if n, _ := set.Find("no-schedule"); n.Values["schedule"] != nil {
+	if n, _ := find(set, "no-schedule"); n.Values["schedule"] != nil {
 		t.Fatal("no-schedule should be manual-only")
 	}
 
@@ -46,11 +48,8 @@ func TestLoadFixtureFolder(t *testing.T) {
 	if got := strings.Join(broken, ","); got != want {
 		t.Fatalf("errors = %s, want %s", got, want)
 	}
-	if _, err := set.Find("typo"); err == nil || !strings.Contains(err.Error(), "schedul") {
-		t.Fatalf("Find(broken) should return its error, got %v", err)
-	}
-	if _, err := set.Find("nope"); err == nil || !strings.Contains(err.Error(), "standup") {
-		t.Fatalf("Find(unknown) should list routines, got %v", err)
+	if _, err := find(set, "typo"); err == nil || !strings.Contains(err.Error(), "schedul") {
+		t.Fatalf("a broken prompt should say why, got %v", err)
 	}
 }
 
@@ -79,7 +78,7 @@ func TestRoutineFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := set.Find("full")
+	r, err := find(set, "full")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +86,7 @@ func TestRoutineFields(t *testing.T) {
 		t.Fatalf("parsed: %+v", r)
 	}
 	for _, bad := range []string{"permissions"} {
-		if _, err := set.Find(bad); err == nil {
+		if _, err := find(set, bad); err == nil {
 			t.Errorf("%s accepted", bad)
 		}
 	}
@@ -107,21 +106,21 @@ func TestParameters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := set.Find("ok")
+	r, err := find(set, "ok")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(r.Params) != 2 || r.Params[0].Setting("routines.ok.").Default != "72h" {
 		t.Fatalf("parameters: %+v", r.Params)
 	}
-	if r, err := set.Find("clionly"); err != nil || !r.Supports("claude-code") || r.Supports("api") {
+	if r, err := find(set, "clionly"); err != nil || !r.Supports("claude-code") || r.Supports("api") {
 		t.Errorf("backends: %+v %v", r.Backends, err)
 	}
 	if !r.Supports("api") {
 		t.Error("a routine without backends doesn't support api")
 	}
 	for _, bad := range []string{"badtype", "reserved", "badbackend"} {
-		if _, err := set.Find(bad); err == nil {
+		if _, err := find(set, bad); err == nil {
 			t.Errorf("%s accepted", bad)
 		}
 	}
@@ -190,4 +189,17 @@ Go.`)
 			t.Errorf("%q: err %v, want %q", bad, err, want)
 		}
 	}
+}
+
+func find(s *Set, name string) (Definition, error) {
+	for _, b := range s.Broken {
+		if b.Name == name {
+			return Definition{}, b
+		}
+	}
+	i := slices.IndexFunc(s.Prompts, func(r Definition) bool { return r.Name() == name })
+	if i < 0 {
+		return Definition{}, fmt.Errorf("no prompt %q", name)
+	}
+	return s.Prompts[i], nil
 }

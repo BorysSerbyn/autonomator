@@ -13,7 +13,7 @@ import (
 
 var (
 	everyMinute = runstatus.Waker{Schedule: "@every 1m0s"}
-	everything  = views.Hiding{Show: []string{"automation", "external", "remote"}}
+	everything  = views.Hiding{Show: []string{"automation", "remote"}}
 )
 
 func tends(kind runstatus.ElementKind, does string, by runstatus.Waker) runstatus.Element {
@@ -91,7 +91,7 @@ func TestTheAppsBoxIsWokenByTheAnswersOfTheThingsItAsks(t *testing.T) {
 			t.Errorf("the arrows of %s go to %+v", key, to)
 		}
 	}
-	if s := drawn(views.Hiding{Hide: []string{"internal"}, Show: []string{"external"}}); loopOf(s, "core") != nil || loopOf(s, "stream:mine") == nil {
+	if s := drawn(views.Hiding{Hide: []string{"internal"}, Show: []string{"automation"}}); loopOf(s, "core") != nil || loopOf(s, "stream:mine") == nil {
 		t.Errorf("with internal hidden, drawn are %+v", s.Graph.Loops.Each)
 	}
 }
@@ -192,7 +192,7 @@ func TestThingsTendedAlikeShareAFrameAndEachThingDrawnHasAKeyOfItsOwn(t *testing
 	}
 }
 
-func TestTheLoopsOpenOnInternalAndTheirLegendHasOnlyWhatIsInALoop(t *testing.T) {
+func TestTheLoopsOpenOnTheAppsOwnAndTheirLegendHasOnlyWhatIsInALoop(t *testing.T) {
 	nodes := []runstatus.Node{
 		{Key: "backend", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check the backend", everyMinute)}},
 		{Key: "automation:a", UserDefined: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune its history", everyMinute)}},
@@ -206,11 +206,11 @@ func TestTheLoopsOpenOnInternalAndTheirLegendHasOnlyWhatIsInALoop(t *testing.T) 
 		return strings.Join(words, ", ")
 	}
 	s := loopsDrawn(t, views.Hiding{}, nodes...)
-	if got := legend(s); got != "automation false, internal true" || len(s.Graph.Loops.Each) != 1 || s.Graph.Nothing != "" || s.Nodes[1].Drawn.Group != "internal" {
+	if got := legend(s); got != "automation false, shared true" || len(s.Graph.Loops.Each) != 1 || s.Graph.Nothing != "" || s.Nodes[1].Drawn.Group != "shared" {
 		t.Errorf("at first the legend is %s, and drawn are %+v", got, s.Graph.Loops.Each)
 	}
-	s = loopsDrawn(t, views.Hiding{Hide: []string{"internal"}}, nodes...)
-	if got := legend(s); got != "automation false, internal false" || len(s.Graph.Loops.Each) != 0 || s.Graph.Nothing != "Every group is hidden." {
+	s = loopsDrawn(t, views.Hiding{Hide: []string{"shared"}}, nodes...)
+	if got := legend(s); got != "automation false, shared false" || len(s.Graph.Loops.Each) != 0 || s.Graph.Nothing != "Every group is hidden." {
 		t.Errorf("with every group hidden the legend is %s, drawn are %+v, and it says %q", got, s.Graph.Loops.Each, s.Graph.Nothing)
 	}
 	if s = loopsDrawn(t, views.Hiding{}); s.Graph.Nothing != "Nothing here is in a control loop." {

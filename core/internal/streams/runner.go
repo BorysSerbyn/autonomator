@@ -31,6 +31,7 @@ type Runner struct {
 
 	mu      sync.Mutex
 	running map[string]*running
+	stopped bool
 	runs    sync.WaitGroup
 }
 
@@ -53,6 +54,9 @@ func (r *Runner) ready() {
 func (r *Runner) Sync(ctx context.Context, want []Run) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.stopped {
+		return
+	}
 	r.ready()
 	keep := map[string]bool{}
 	for _, wanted := range want {
@@ -86,6 +90,7 @@ func (r *Runner) Sync(ctx context.Context, want []Run) {
 
 func (r *Runner) Stop() {
 	r.mu.Lock()
+	r.stopped = true
 	for name, run := range r.running {
 		run.cancel()
 		delete(r.running, name)

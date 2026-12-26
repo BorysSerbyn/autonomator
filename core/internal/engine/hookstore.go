@@ -32,8 +32,8 @@ func (s *hookStore) read(l Layout, name string) (Installation, error) {
 	return withPartials(l, d, err)
 }
 
-func (s *hookStore) placed(l Layout, x Installation, staged string) (Installation, error) {
-	d, err := automations.Placed(l.Automations(), x.(*automationDefinition).Definition, staged)
+func (x *automationDefinition) placed(l Layout, staged string) (Installation, error) {
+	d, err := automations.Placed(l.Automations(), x.Definition, staged)
 	return withPartials(l, d, err)
 }
 
@@ -56,14 +56,14 @@ func (s *hookStore) onDisk(l Layout) func(name string) (string, error) {
 	return automations.OnDisk(l.Automations())
 }
 
-func (s *hookStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
-	d := x.(*automationDefinition).Definition
+func (x *automationDefinition) define(ctx context.Context, a *App, staged string, replace bool) (Defined, error) {
+	d := x.Definition
 	warning, err := a.writeHook(ctx, d, staged, replace)
 	done := Defined{Warning: warning}
 	if err != nil {
 		return done, err
 	}
-	done.Path = s.file(a.Layout, d.Name())
+	done.Path = Hooks.file(a.Layout, d.Name())
 	if !replace {
 		done.Text = a.addedText(d, done.Path)
 	}
@@ -78,12 +78,12 @@ func (s *hookStore) parse(name, from string, raw []byte) (Installation, error) {
 	return &automationDefinition{Definition: d}, err
 }
 
-func (s *hookStore) stage(l Layout, x Installation) (string, error) {
-	return automations.Stage(l.Automations(), x.(*automationDefinition).Definition)
+func (x *automationDefinition) stage(l Layout) (string, error) {
+	return automations.Stage(l.Automations(), x.Definition)
 }
 
-func (s *hookStore) write(l Layout, x Installation, staged string) error {
-	return automations.Write(l.Automations(), x.(*automationDefinition).Definition, staged)
+func (x *automationDefinition) write(l Layout, staged string) error {
+	return automations.Write(l.Automations(), x.Definition, staged)
 }
 
 func (s *hookStore) remove(l Layout, name string) error {

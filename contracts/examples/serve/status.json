@@ -148,7 +148,7 @@
         "y": 16,
         "label": "Stream · cal",
         "summary": "All good",
-        "group": "external",
+        "group": "automation",
         "opens": {
           "action": "show-stream",
           "stream": "cal"
@@ -235,7 +235,7 @@
         "y": 256,
         "label": "Permission · notifications",
         "summary": "All good",
-        "group": "external",
+        "group": "automation",
         "opens": {
           "action": "show-setup"
         }
@@ -266,9 +266,9 @@
         "shown": true
       },
       {
-        "icon": "plug",
-        "title": "External",
-        "word": "external",
+        "icon": "graph",
+        "title": "Shared",
+        "word": "shared",
         "shown": true
       }
     ]

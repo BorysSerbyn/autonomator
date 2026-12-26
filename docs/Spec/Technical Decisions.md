@@ -90,7 +90,7 @@ The trigger is a stream and an event; the action is a prompt or a program, neith
 - **Programs as an add-on to prompts**: whether a model does the work is a detail of a routine, not a lesser category
 
 ## Decision: a stream is what produces events
-A stream produces events and does nothing else: it isn't the file that describes it. One I install is a program with a description file, polled or live; the ones built into the app are its own code: the clock, the app's own events, and pings from my jobs. A hook hears either sort the same way, so a new source of events is always a stream.
+A stream produces events and does nothing else: it isn't the file that describes it. One I install is a program with a description file, polled or live; the ones built into the app are its own code: the clock, the app's own events, and pings from my jobs. The clock is dumb: it ticks, and that's all. Whatever hears a tick works out for itself what came due. A hook hears either sort the same way, so a new source of events is always a stream.
 
 A hook can say when it expects its events, so that silence becomes an event too.
 
@@ -165,7 +165,7 @@ Everything the app knows of is a node: each automation, stream, plugin, sign-in,
 
 A dependency is the thing itself: a stream's permission is the permission's node. What runs code says what it needs, and a prompt needs what its plugins need, so a missing permission shows before the first run.
 
-Only the app decides what exists; everything else reports what it holds. Each thing says what should exist because of it: the data folder the things my files name, the config file its plugins and remotes, any thing what it needs, and itself while it still holds something of its own. The app starts from its fixed parts, asks each thing in turn, and makes and drops nodes to match. What should exist is worked out each time and never stored, and the app knows no source by name, so a new way for things to arrive is one more thing that answers. Existing isn't being relied on: what's below a thing is still only what it needs.
+Only the app decides what exists; everything else reports what it holds. Each thing says what should exist because of it: the data folder the things my files name, the config file its plugins and remotes, any thing what it needs, and itself while it still holds something of its own. The app starts from its fixed parts, asks each thing in turn, and makes and drops nodes to match. What should exist is worked out each time and never stored: the app keeps only what each thing last answered, to notice a new answer and to log what it changed. It knows no source by name, so a new way for things to arrive is one more thing that answers. Existing isn't being relied on: what's below a thing is still only what it needs.
 
 ### Rejected
 - **A status tree beside a dependency graph**: two structures with the same edges, one step from drifting apart
@@ -242,6 +242,8 @@ A node judges only itself: its **verdict** is its own problems. Its **status** i
 - **Each node working out its own status**: the same walk written into every kind of thing
 - **`status` as the frontends' whole picture**: it became a second copy of what other commands own
 - **A parallel verdict shown to readers**: two colours for one node, and a reader who has to choose
+- **A second relation, for what's relied on without its problems coming up**: everything below acts the same, the model backend below each prompt included; how crowded a drawing gets is the edge's to deal with
+- **A setup object that reads the graph and makes its own problems**: a second judge of the same facts; a setup problem is the problem of the thing that isn't set up
 
 ## Decision: what the colours mean
 Red means something can't do its job, so it's shown before a run fails and not after, and I can fix it first. Yellow means something wants me and nothing is broken, so red never hides behind something to read. What each covers is in [[Spec/Requirements/Functional/Functional Requirements#Status|Status]].

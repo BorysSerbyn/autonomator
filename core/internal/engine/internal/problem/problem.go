@@ -37,6 +37,7 @@ type Problem struct {
 	Blocks      bool
 	Quiet       bool
 	Opens       runstatus.Target
+	StoppedBy   string
 }
 
 func (p Problem) Target() runstatus.Target {
@@ -47,7 +48,7 @@ func (p Problem) Target() runstatus.Target {
 }
 
 func (p Problem) Reason() runstatus.Reason {
-	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup, Quiet: p.Quiet}
+	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup, Quiet: p.Quiet, StoppedBy: p.StoppedBy}
 }
 
 func Reasons(ps []Problem) []runstatus.Reason {
@@ -68,10 +69,13 @@ func Blocking(ps []Problem) *Problem {
 }
 
 func (p Problem) Err() error {
-	if p.Fix.IsZero() {
+	switch {
+	case p.Fix.IsZero():
 		return &said.Error{Text: p.What}
+	case p.Fix.IsCommand():
+		return said.Errorf("%s: `%s`", p.What, p.Fix)
 	}
-	return said.Errorf("%s: `%s`", p.What, p.Fix)
+	return said.Errorf("%s: %s", p.What, p.Fix)
 }
 
 func Errors(ps []Problem) []Problem {

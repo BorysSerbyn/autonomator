@@ -20,7 +20,7 @@ const (
 func moveStreamPaths(a *App, _ secrets.Store) error {
 	l := a.Layout
 	var errs []error
-	for from, to := range map[string]string{l.in("watchers"): l.Streams(), l.in("watcher-data"): l.in("stream-data"), l.in("watcher-state.json"): l.StreamState()} {
+	for from, to := range map[string]string{l.in("watchers"): l.Streams(), l.in("watcher-data"): l.in("stream-data"), l.in("watcher-state.json"): l.formerStreamState()} {
 		errs = append(errs, leftAsIs(move(from, to)))
 	}
 	return errors.Join(errs...)
@@ -74,7 +74,7 @@ func renameStreamFiles(a *App, _ secrets.Store) error {
 }
 
 func renameStreamTrust(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.Trust(), []string{formerStream}, func(v any) bool {
+	return editJSON(a.Layout.formerTrust(), []string{formerStream}, func(v any) bool {
 		changed := false
 		for _, rec := range items(field(v, "routines")) {
 			changed = renamed(rec, formerStream, "stream") || changed
@@ -95,13 +95,13 @@ func renameStreamInstalls(a *App, _ secrets.Store) error {
 }
 
 func renameStreamState(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.StreamState(), []string{formerStream}, func(v any) bool {
+	return editJSON(a.Layout.formerStreamState(), []string{formerStream}, func(v any) bool {
 		return renamed(v, formerStream+"s", "streams")
 	})
 }
 
 func renameNotificationStreams(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.Notifications(), []string{formerStream}, func(v any) bool {
+	return editJSON(a.Layout.formerNotifications(), []string{formerStream}, func(v any) bool {
 		changed := false
 		for _, n := range items(field(v, "notifications")) {
 			changed = renamed(n, formerStream, "stream") || changed

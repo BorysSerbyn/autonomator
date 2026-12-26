@@ -73,6 +73,26 @@ func (h *Hook) action() Action { return h.act }
 
 func (h *Hook) hears(stream, eventType string) bool { return h.Trigger().hears(stream, eventType) }
 
+func (h *Hook) reachedBy(stream string, evs []occurrence.Observed) (occurrence.Actual, bool) {
+	t := h.Trigger()
+	if t.Stream != stream {
+		return occurrence.Actual{}, false
+	}
+	var reaching []occurrence.Observed
+	for _, ev := range evs {
+		if tick, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
+			if due, came := occurrence.Schedule(t.Event).Within(h.Name, tick); came {
+				return due.Act(occurrence.OnEvent), true
+			}
+			continue
+		}
+		if ev.Reaches(h.Name) && t.hears(stream, ev.Type) {
+			reaching = append(reaching, ev)
+		}
+	}
+	return occurrence.Of(h.Name, occurrence.OnEvent, reaching...), len(reaching) > 0
+}
+
 type Trigger struct {
 	Stream string
 	Event  string
@@ -83,15 +103,8 @@ const (
 	stateChanges = "state changes"
 )
 
-func (t Trigger) schedule() occurrence.Schedule {
-	if t.Stream == theClock {
-		return occurrence.Schedule(t.Event)
-	}
-	return ""
-}
-
 func (t Trigger) hears(stream, eventType string) bool {
-	return t.Stream != theClock && t.Stream == stream && (automations.On{Stream: stream, Type: t.Event}).Matches(eventType)
+	return t.Stream == stream && (automations.On{Stream: stream, Type: t.Event}).Matches(eventType)
 }
 
 func (h *Hook) LastRun() *runstatus.Run {

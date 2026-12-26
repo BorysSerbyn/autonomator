@@ -69,7 +69,7 @@ func TestAHookOnTheAppEventsTemplateHearsTheBuiltInStreamAfterAnUpgrade(t *testi
 
 	state := map[string]any{"version": 1, "streams": map[string]any{"app-events": map[string]any{"cursor": cursor.Format(time.RFC3339Nano), "seen": map[string]any{seen: time.Now()},
 		"error": "unknown command \"events\"", "errorAt": time.Now()}}}
-	must(t, os.WriteFile(a.Layout.StreamState(), ok(json.Marshal(state))(t), 0o600))
+	must(t, os.WriteFile(filepath.Join(a.Layout.Data(), "stream-state.json"), ok(json.Marshal(state))(t), 0o600))
 	must(t, os.Remove(a.Layout.Migrated()))
 	enginetest.Daemon(t, cfg)
 

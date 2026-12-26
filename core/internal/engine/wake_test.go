@@ -14,9 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 const pidStream = "echo $$ > pid.tmp && mv pid.tmp pid\nexec sleep 60\n"
@@ -34,10 +37,7 @@ func streamPID(a *App, name string) int {
 }
 
 func statusHook(a *App, hook string) *runstatus.Entry {
-	asker, err := Load(a.Layout.Config(), a.Plugins.Secrets)
-	if err != nil {
-		return nil
-	}
+	asker := NewClient(a.Layout)
 	v, err := asker.HookView(hook)
 	if err != nil {
 		return nil
@@ -71,7 +71,7 @@ func within(t *testing.T, what string, since time.Time, cond func() bool) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("%s: not within 1.5s of the change (the next pass is %s away)", what, clock.TickInterval)
+	t.Fatalf("%s: not within 1.5s of the change (the next pass is %s away)", what, occurrence.TickEvery)
 }
 
 func TestChangesTakeEffectAtOnce(t *testing.T) {
@@ -89,13 +89,15 @@ func TestChangesTakeEffectAtOnce(t *testing.T) {
 	if streamPID(a, "mail") != 0 {
 		t.Fatal("a stream runs without the permission it needs")
 	}
-	out, err := a.RequestPermission(context.Background(), "full-disk-access")
+	out, err := NewClient(a.Layout).RequestPermission(context.Background(), "full-disk-access")
 	if err != nil || out.Asked {
 		t.Fatalf("%+v %v", out, err)
 	}
 	fake.set("full-disk-access", permissions.Granted)
 	within(t, "the stream started", time.Now(), func() bool { return streamPID(a, "mail") != 0 })
-	if report, err := a.PermissionReport(true); err != nil || report.Permissions[permissions.Index("full-disk-access")].State != permissions.Granted {
+	if report, err := asked(a).PermissionReport(true); err != nil || !slices.ContainsFunc(report.Permissions, func(p PermissionFacts) bool {
+		return p.Permission == "full-disk-access" && p.State == permissions.Granted
+	}) {
 		t.Fatalf("recorded %+v %v", report, err)
 	}
 	pid := streamPID(a, "mail")
@@ -116,7 +118,7 @@ func TestDoctorSeesASignInMadeAfterTheDaemonStarted(t *testing.T) {
 	if err := a.Plugins.Secrets.Set(SecretKey(x.Store().secretPrefix(), "backup", "token"), "t"); err != nil {
 		t.Fatal(err)
 	}
-	s, err := a.Status(context.Background(), StatusQuery{Check: true, Detail: runstatus.DetailAll})
+	s, err := NewClient(a.Layout).Status(context.Background(), StatusQuery{Check: true, Detail: runstatus.DetailAll})
 	if err != nil || published(s, "automation:backup").Status.Health == runstatus.HealthError || slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") }) {
 		t.Fatalf("status --check didn't check the sign-in again first: %+v %v", s, err)
 	}
@@ -143,7 +145,7 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 	setEnabled(t, a, "open-meet", true)
 	startDaemon(t, a, "open-meet")
 	failing := func() bool {
-		s, err := a.Status(context.Background(), StatusQuery{Detail: runstatus.DetailAll})
+		s, err := NewClient(a.Layout).Status(context.Background(), StatusQuery{Detail: runstatus.DetailAll})
 		return err == nil && slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasPrefix(r.Text, "the stream cal is failing") })
 	}
 	if failing() {
@@ -154,7 +156,195 @@ func TestAStreamThatFailsIsRedBeforeTheNextPass(t *testing.T) {
 	}
 	failed := time.Now()
 	waitUntil(t, "the stream's failure", failing)
-	if took := time.Since(failed); took > clock.TickInterval/3 {
+	if took := time.Since(failed); took > occurrence.TickEvery/3 {
 		t.Fatalf("shown %s after it failed, as late as a pass", took)
+	}
+}
+
+func TestWhatAPromptRunsWithShows(t *testing.T) {
+	a := testApp(t)
+	useModel(t, a, &fakeModel{})
+	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nmodel: openai/some-model\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	startDaemon(t, a, "sorter")
+	asker := NewCommandsOwn(a.Layout, a.Plugins.Secrets)
+	says := func(text string) bool {
+		h := statusHook(a, "sorter")
+		return h != nil && slices.ContainsFunc(h.Problems, func(r runstatus.Reason) bool { return strings.Contains(r.Text, text) })
+	}
+	set := func(key, value string) time.Time {
+		t.Helper()
+		if _, err := asker.SetSetting(key, value); err != nil {
+			t.Fatal(err)
+		}
+		return time.Now()
+	}
+	const gone = "doesn't exist"
+	folder := t.TempDir()
+	kept, moved := filepath.Join(folder, "kept"), filepath.Join(folder, "moved")
+	if err := os.Mkdir(kept, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	set("automations.sorter.folder", moved)
+	if !says(gone) {
+		t.Error("a folder that isn't there doesn't show once the setting is made")
+	}
+	set("automations.sorter.folder", kept)
+	if says(gone) {
+		t.Error("a folder that's there still shows as gone once the setting is made")
+	}
+	if err := os.Rename(kept, moved); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asker.Status(context.Background(), StatusQuery{Check: true}); err != nil || !says(gone) {
+		t.Errorf("a folder deleted outside the app doesn't show once it's checked: %v", err)
+	}
+	set("automations.sorter.folder", moved)
+	const noKey = "no API key is stored"
+	set("llm.api.url", "https://api.anthropic.com")
+	within(t, "the backend's missing key shows", set("llm.backend", "api"), func() bool { return says(noKey) })
+	signIn(t, asker, api.APIBackend)
+	within(t, "the sign-in shows", time.Now(), func() bool { return !says(noKey) })
+	const notServed = "isn't one"
+	within(t, "a model the backend doesn't serve shows", time.Now(), func() bool { return says(notServed) })
+	within(t, "the model it runs instead shows", set("llm.api.model", "claude-some"), func() bool { return !says(notServed) })
+}
+
+type pastes struct{}
+
+func (pastes) Secret(context.Context, string, string) (string, error) { return "k", nil }
+func (pastes) SignIn(context.Context, string, string) (string, error) { return "", nil }
+func (pastes) Say(string, ...any)                                     {}
+
+func signIn(t *testing.T, o *CommandsOwn, name string) {
+	t.Helper()
+	set, err := o.SignIns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := set.Login(context.Background(), name, pastes{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestANewSecretIsAskedForAndTakenAtOnce(t *testing.T) {
+	a := testApp(t)
+	const program = "executable: ./act\nwrites: false\n"
+	addOnEvents(t, a, "backup", "program.yaml", program, "true\n")
+	startDaemon(t, a, "backup")
+	asker := NewCommandsOwn(a.Layout, a.Plugins.Secrets)
+	signedOut := func() bool {
+		h := statusHook(a, "backup")
+		return h != nil && slices.ContainsFunc(h.Problems, func(r runstatus.Reason) bool { return strings.Contains(r.Text, "isn't signed in") })
+	}
+	needs := func(secrets string) {
+		t.Helper()
+		src := t.TempDir()
+		writeExe(t, src, "act", "true\n")
+		writeFile(t, filepath.Join(src, "program.yaml"), program+"secrets: ["+secrets+"]\n")
+		if _, err := asker.Add(context.Background(), Hooks, "backup", filepath.Join(src, "program.yaml"), true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	needs("{name: token}")
+	if !signedOut() {
+		t.Error("the secret it came to need isn't asked for once the command is done")
+	}
+	signIn(t, asker, "backup")
+	if signedOut() {
+		t.Error("the sign-in doesn't show once the command is done")
+	}
+	needs("{name: token}, {name: other}")
+	if !signedOut() {
+		t.Error("the second secret isn't asked for once the command is done")
+	}
+}
+
+func TestAFolderThatDoesntAnswerIsSaidOnlyWhenNothingIsKnownOfIt(t *testing.T) {
+	a := testApp(t)
+	folder := t.TempDir()
+	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	n := a.graph.automation("sorter")
+	if n.unchecked() != nil || n.folderProblem() != nil {
+		t.Fatalf("read once taken in: %v, %+v", n.unchecked(), n.folderProblem())
+	}
+	within, is := folderAnswersWithin, isFolder
+	folderAnswersWithin, isFolder = time.Millisecond, func(ctx context.Context, _ string) (bool, error) { <-ctx.Done(); return false, ctx.Err() }
+	t.Cleanup(func() { folderAnswersWithin, isFolder = within, is })
+	if err := a.graph.run(t.Context(), n.checker); err == nil || n.folderProblem() != nil {
+		t.Fatalf("a folder that was there is said gone once it's slow: %v, %+v", err, n.folderProblem())
+	}
+	n.folderIs.Store(nil)
+	if err := a.graph.run(t.Context(), n.checker); err != nil || n.folderProblem() == nil || !strings.Contains(n.folderProblem().What.String(), "didn't answer") {
+		t.Fatalf("never read, and it doesn't say so: %v, %+v", err, n.folderProblem())
+	}
+}
+
+func TestOnlyAPromptWithAFolderIsChecked(t *testing.T) {
+	a := testApp(t)
+	const prompt = "autonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n"
+	addOnEvents(t, a, "bare", "bare.prompt", "---\n"+prompt, "")
+	addOnEvents(t, a, "housed", "housed.prompt", "---\nautonomator.folder: "+t.TempDir()+"\n"+prompt, "")
+	checks := func(name string) (found []string) {
+		for _, e := range a.graph.automation(name).Elements() {
+			if strings.Contains(e.Name, "check") {
+				found = append(found, e.Name)
+			}
+		}
+		return found
+	}
+	if bare, housed := checks("bare"), checks("housed"); len(bare) != 0 || len(housed) != 1 {
+		t.Fatalf("checks: %q without a folder, %q with one", bare, housed)
+	}
+}
+
+func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
+	a := testApp(t)
+	useModel(t, a, &fakeModel{})
+	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	setEnabled(t, a, "sorter", true)
+	red := func() (shown bool, notices []reporters.Notice) {
+		t.Helper()
+		s := ok(a.graph.snapshot(time.Now(), StatusQuery{}))(t)
+		return problemSaying(s.Reaching(), "no model backend") != nil, reporters.Told(s, a.graph.notifyTool().told())
+	}
+	read := func() {
+		t.Helper()
+		if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choosesByHand(t, a, "none")
+	read()
+	if shown, notices := red(); !shown || len(notices) != 1 {
+		t.Fatalf("with no backend: %v %+v", shown, notices)
+	}
+	choosesByHand(t, a, "claude-code")
+	if shown, notices := red(); shown || len(notices) != 0 {
+		t.Fatalf("the new one not read yet: %v %+v", shown, notices)
+	}
+	read()
+	if shown, notices := red(); shown || len(notices) != 0 {
+		t.Fatalf("the new one read: %v %+v", shown, notices)
+	}
+}
+
+func TestABackendWhoseSettingsJustChangedHoldsNothingBack(t *testing.T) {
+	a := testApp(t)
+	answers := make(chan struct{})
+	close(answers)
+	useModel(t, a, &fakeModel{gate: answers})
+	addOnEvents(t, a, "brief", "brief.prompt", "---\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	choosesByHand(t, a, "none")
+	_ = sensedNow(a, a.graph.backend(), readBackend)
+	choosesByHand(t, a, "claude-code")
+	if !a.graph.backend().unread() {
+		t.Fatal("read before anything read it")
+	}
+	hearing{t, a}.ran("brief")
+	if err := a.writesConfig(func() error { return settings.Store{Path: a.Layout.Config()}.Set("llm.backend", "none") }); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.graph.unready(a.graph.automation("brief")); err != nil {
+		t.Fatalf("once a command changed the backend: %v", err)
 	}
 }

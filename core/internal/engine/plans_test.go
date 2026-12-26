@@ -28,13 +28,13 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	}
 
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.staleness: 2h\nautonomator.each-run: stands-alone\n")
-	sheet := job{Name: "sheet", Schedule: "0 * * * *", Enabled: true, StandsAlone: true}
-	paused := sheet
-	paused.Enabled = false
-	turnOn(t, a, "sheet", "0 * * * *", at(17, 6).Add(-time.Minute))
-	tick(t, a, sheet, at(17, 15).Add(30*time.Second))
-	tick(t, a, paused, at(17, 18).Add(30*time.Second))
-	tick(t, a, sheet, now)
+	ticked(t, a, "sheet", at(17, 6).Add(-time.Minute))
+	ticked(t, a, "sheet", at(17, 15).Add(30*time.Second))
+	setEnabled(t, a, "sheet", false)
+	ticked(t, a, "sheet", at(17, 18).Add(30*time.Second))
+	setEnabled(t, a, "sheet", true)
+	ticked(t, a, "sheet", at(17, 18).Add(time.Minute))
+	ticked(t, a, "sheet", now)
 	record(occurrence.At("sheet", occurrence.OnEvent, at(17, 7)), runstatus.OutcomeFailed)
 	record(occurrence.At("sheet", occurrence.OnEvent, at(17, 8)), runstatus.OutcomeSuccess)
 	record(occurrence.At("sheet", occurrence.OnEvent, at(17, 9)), runstatus.OutcomeStopped)
@@ -45,18 +45,17 @@ func planFixture(t *testing.T) (a *App, now time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Dismiss(x.Name(), occurrence.Key(at(17, 21)), false, now); err != nil {
+	if _, err := asked(a).Dismiss(x.Name(), occurrence.Key(at(17, 21)), false, now); err != nil {
 		t.Fatal(err)
 	}
 
 	writePrompt(t, a, "daily", "autonomator.schedule: \"0 9 * * 1-5\"\nautonomator.staleness: 1h\nautonomator.each-run: stands-alone\n")
-	turnOn(t, a, "daily", "0 9 * * 1-5", at(1, 0))
-	turnOn(t, a, "daily", "0 9 * * 1-5", now)
+	ticked(t, a, "daily", at(1, 0))
+	ticked(t, a, "daily", now)
 	record(occurrence.At("daily", occurrence.OnEvent, at(16, 9)), runstatus.OutcomeSuccess)
 
 	addStream(t, a, "cal", "executable: ./watch\nmode: poll\ninterval: 5m\n", "true\n")
 	addOnEvents(t, a, "on-cal", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: cal}\neach-run: stands-alone\n", "true\n")
-	turnOn(t, a, "on-cal", "", at(17, 0))
 	for i, o := range []runstatus.Outcome{runstatus.OutcomeMissed, runstatus.OutcomeFailed, runstatus.OutcomeSuccess, runstatus.OutcomeMissed} {
 		ev := occurrence.Observed{ID: fmt.Sprintf("e%d", i), Type: "meeting", Stream: "cal", At: at(17, 10+i)}
 		record(occurrence.Of("on-cal", occurrence.OnEvent, ev), o)
@@ -70,11 +69,11 @@ func planText(t *testing.T, a *App, name string, now time.Time) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gaps, err := a.Gaps(x.Name(), now)
+	gaps, err := asked(a).Gaps(x.Name(), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := a.PlanCatchUp(x.Name(), Backfill{}, false, now)
+	plan, err := asked(a).PlanCatchUp(x.Name(), Backfill{}, false, now)
 	if err != nil {
 		t.Fatal(err)
 	}

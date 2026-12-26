@@ -8,9 +8,8 @@ import (
 )
 
 const (
-	annReadOnly     = "autono/read-only"
-	annReadOnlyWith = "autono/read-only-with"
-	annTool         = "autono/mcp-tool"
+	annReadOnly = "autono/read-only"
+	annTool     = "autono/mcp-tool"
 )
 
 func readOnly() map[string]string { return map[string]string{annReadOnly: "true"} }
@@ -21,20 +20,10 @@ func isTool(c *cobra.Command) bool { return c.Annotations[annTool] != "" }
 
 func isReadOnly(c *cobra.Command) bool { return c.Annotations[annReadOnly] == "true" }
 
-func ranReadOnly(c *cobra.Command) bool {
-	if isReadOnly(c) {
-		return true
-	}
-	flag := c.Annotations[annReadOnlyWith]
-	on, _ := c.Flags().GetBool(flag)
-	return flag != "" && on
-}
-
 const (
 	annNotForTools = "autono/not-for-tools"
 	annMCPValues   = "autono/mcp-values"
 	annNotForMCP   = "autono/not-for-mcp"
-	annLasting     = "autono/lasting"
 	annServed      = "autono/served"
 	annServedRO    = "autono/served-read-only"
 	annServedArgs  = "autono/served-args"
@@ -79,5 +68,3 @@ func served(c *cobra.Command, readOnlyToo bool, only ...string) *cobra.Command {
 	}
 	return annotate(c, annServed, "true")
 }
-
-func lasting(c *cobra.Command) *cobra.Command { return annotate(c, annLasting, "true") }

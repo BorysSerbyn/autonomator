@@ -72,7 +72,7 @@ jobs:
         with:
           working-directory: relay
           skip-cache: true
-      - name: Nothing but the loop writes a node, and an action only through its submit
+      - name: Nothing but the loop writes a node, and a judgement reads only its own
         run: make loopwrites
       - name: Coupling between the engine's concepts (reports, never fails)
         run: make coupling || true

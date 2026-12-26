@@ -46,9 +46,8 @@ func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars ma
 
 type SignIn struct {
 	elements
-	name    string
-	state   atomic.Pointer[signInReading]
-	checker *Hook
+	name  string
+	state atomic.Pointer[signInReading]
 	met
 }
 
@@ -124,19 +123,43 @@ func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 	return g.app.signIns().List, nil
 }
 
-func (a *App) SignIns() (*signin.Set, error) {
-	list, err := answered[[]signin.SignIn](a, &signInsToStore{})
+func (o *CommandsOwn) SignIns() (*signin.Set, error) {
+	list, err := answered[[]signin.SignIn](o.Client, &signInsToStore{})
 	if err != nil {
 		return nil, err
 	}
-	c, err := a.configured()
-	return &signin.Set{List: list, Plugins: a.pluginsOf(c)}, err
+	readsSecrets := []statustree.Node{&backendNode{}}
+	for _, x := range list {
+		readsSecrets = append(readsSecrets, &SignIn{name: x.Name})
+	}
+	c, err := o.configured()
+	return &signin.Set{List: list, Plugins: o.pluginsOf(c), Changed: func() { o.asksToCheck(readsSecrets...) }}, err
+}
+
+func (g *graph) checkUnread(ctx context.Context) error {
+	var checks []*Hook
+	for _, n := range all[thing](g) {
+		if !statustree.Ready(n) && n.check() != nil {
+			checks = append(checks, n.check())
+		}
+	}
+	for _, x := range g.app.signIns().List {
+		if s := g.signIn(x.Name); s != nil && !s.isRead(x) {
+			checks = append(checks, s.checker)
+		}
+	}
+	return g.run(ctx, checks...)
+}
+
+func (s *SignIn) isRead(x signin.SignIn) bool {
+	r := s.state.Load()
+	return r != nil && same(r.signIn, x)
 }
 
 type signInsAsked struct{}
 
-func (a *App) SignInViews() ([]SignInFacts, error) {
-	return answered[[]SignInFacts](a, &signInsAsked{})
+func (c *Client) SignInViews() ([]SignInFacts, error) {
+	return answered[[]SignInFacts](c, &signInsAsked{})
 }
 
 func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -144,6 +167,9 @@ func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := []SignInFacts{}
 	for _, x := range set.List {
 		s := g.signIn(x.Name)
+		if s == nil {
+			continue
+		}
 		if r := s.state.Load(); r != nil && x.Listed(r.state) {
 			out = append(out, s.view(users))
 		}

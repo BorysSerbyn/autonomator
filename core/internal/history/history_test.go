@@ -57,12 +57,12 @@ func TestSaveListGet(t *testing.T) {
 		t.Fatalf("limit: %+v", got)
 	}
 
-	e, err := Get(dir, "standup/2026-11-19T092022Z")
+	e, err := get(dir, "standup/2026-11-19T092022Z")
 	if err != nil || e.Result.Text != "couldn't post" || e.Inputs["today"] != "Thursday 2026-11-19" {
 		t.Fatalf("get: %+v %v", e, err)
 	}
 	for _, bad := range []string{"standup/2020-01-01T000000", "standup", "../x/y", "standup/../../etc", `a\b/2026-11-19T092022`, "*/2026-11-19T092022"} {
-		if _, err := Get(dir, bad); err == nil {
+		if _, err := get(dir, bad); err == nil {
 			t.Errorf("%q was read", bad)
 		}
 	}
@@ -115,7 +115,7 @@ func TestABatchKeepsItsNewestEvents(t *testing.T) {
 	if err := save(dir, Entry{Run: runstatus.Run{Hook: "triage", StartedAt: t0, Outcome: runstatus.OutcomeSuccess}, Events: evs}); err != nil {
 		t.Fatal(err)
 	}
-	e, err := Get(dir, RunID("triage", t0))
+	e, err := get(dir, RunID("triage", t0))
 	if err != nil || len(e.Events)+e.EventsNotKept != 40 || e.EventsNotKept == 0 || e.Events[len(e.Events)-1].ID != "39" {
 		t.Fatalf("%v: kept %d, not kept %d", err, len(e.Events), e.EventsNotKept)
 	}
@@ -123,7 +123,7 @@ func TestABatchKeepsItsNewestEvents(t *testing.T) {
 	if err := save(dir, Entry{Run: runstatus.Run{Hook: "triage", StartedAt: t0.Add(time.Second), Outcome: runstatus.OutcomeSuccess}, Events: append(evs, huge)}); err != nil {
 		t.Fatal(err)
 	}
-	if e, err := Get(dir, RunID("triage", t0.Add(time.Second))); err != nil || len(e.Events) != 1 || e.Events[0].ID != "big" || e.EventsNotKept != 40 {
+	if e, err := get(dir, RunID("triage", t0.Add(time.Second))); err != nil || len(e.Events) != 1 || e.Events[0].ID != "big" || e.EventsNotKept != 40 {
 		t.Fatalf("its newest event, past the cap alone: %v %+v", err, e.EventsNotKept)
 	}
 }
@@ -219,7 +219,7 @@ func TestRunsStartedTogetherKeepTheirRecords(t *testing.T) {
 	if all, _ := List(dir, Filter{}); len(all) != 4 || all[0].ID != ids[2] || all[2].ID != ids[0] || all[0].Outcome != runstatus.OutcomeSuccess {
 		t.Fatalf("not each its own record, newest first: %+v", all)
 	}
-	if _, err := Get(dir, "quick/2026-11-19T092022"); err != nil {
+	if _, err := get(dir, "quick/2026-11-19T092022"); err != nil {
 		t.Fatalf("an older ID: %v", err)
 	}
 }
@@ -248,8 +248,20 @@ func TestARunIDThatLeadsOutOfItsRoutinesFolderIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{"standup/20261207T055448-", "standup/20261207T055448-x/y", "standup/20261207T055448-/../../../state", "standup/20261207T055448-0123456789abcdef/../../../state"} {
-		if e, err := Get(dir, bad); err == nil {
+		if e, err := get(dir, bad); err == nil {
 			t.Errorf("%q was read: %+v", bad, e)
 		}
 	}
+}
+
+func get(dir, id string) (*Entry, error) {
+	hook, _, err := Split(id)
+	if err != nil {
+		return nil, err
+	}
+	runs, err := Runs(dir, hook, archive.Keep[Entry]{})
+	if err != nil {
+		return nil, err
+	}
+	return Read(runs, id)
 }

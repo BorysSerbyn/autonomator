@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -107,7 +108,7 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 func listen(t *testing.T, a *App) *pipeline {
 	t.Helper()
 	p := pipelineOf(t, a)
-	p.hold(daemonPass(t, a))
+	loaded(a)
 	return p
 }
 
@@ -149,7 +150,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if got := gotEvents(a, "open-meet"); len(got) != 1 {
 		t.Fatalf("it ran again: %v", got)
 	}
-	f, err := a.Notifications()
+	f, err := asked(a).Notifications()
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].Hook != "open-meet" {
 		t.Fatalf("notifications %+v %v", f, err)
 	}
@@ -157,10 +158,10 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if e := s.Row("open-meet"); e.Enabled || e.Health != runstatus.HealthError || !slices.ContainsFunc(reasons, func(r string) bool { return strings.HasPrefix(r, "open-meet was paused: ") }) || problemSaying(e.Problems, "open-meet was paused: ") == nil {
 		t.Fatalf("paused past its rate, it isn't red: %+v %v", e, reasons)
 	}
-	if _, err := a.SetEnabled(Hooks, "open-meet", true); err != nil {
+	if _, err := asked(a).SetEnabled(Hooks, "open-meet", true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.SetEnabled(Hooks, "open-meet", false); err != nil {
+	if _, err := asked(a).SetEnabled(Hooks, "open-meet", false); err != nil {
 		t.Fatal(err)
 	}
 	if s, reasons := reasonTexts(t, a); s.Row("open-meet").Health != runstatus.HealthNone || slices.ContainsFunc(reasons, func(r string) bool { return strings.Contains(r, "paused") }) {
@@ -226,7 +227,6 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 }
 
 func TestWaitingForItsTurnAtShutdownIsMissed(t *testing.T) {
-	FastPolls(t)
 	a := testApp(t)
 	photosApp(t, a)
 	trustedProgram(t, a, "standup", "needs: [photos]\n", "true\n")
@@ -261,6 +261,7 @@ type fakeModel struct {
 	gate, started chan struct{}
 	mu            sync.Mutex
 	jobs          []llm.Job
+	wrong         string
 }
 
 func (*fakeModel) Name() string { return "fake" }
@@ -294,7 +295,12 @@ type modelBackend struct {
 }
 
 func (b *modelBackend) New() (llm.Runner, error) { return b.m, nil }
-func (*modelBackend) Ready() (said.Text, string) { return said.Text{}, "" }
+func (b *modelBackend) Ready() (said.Text, string) {
+	if f, ok := b.m.(*fakeModel); ok && f.wrong != "" {
+		return said.T(f.wrong), ""
+	}
+	return said.Text{}, ""
+}
 func (*modelBackend) PlanUsage(context.Context) ([]usage.Limit, error) {
 	return nil, usage.Unreadable("no plan in tests")
 }
@@ -303,7 +309,15 @@ func useModel(t *testing.T, a *App, m llm.Runner) {
 	t.Cleanup(registry.ReplaceForTests(claudecode.Name, func(e llm.Env) llm.Backend {
 		return &modelBackend{Backend: claudecode.New(e), m: m}
 	}))
-	if err := (settings.Store{Path: a.Layout.Config()}).Set("llm.backend", "claude-code"); err != nil {
+	choosesByHand(t, a, "claude-code")
+	if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func choosesByHand(t *testing.T, a *App, backend string) {
+	t.Helper()
+	if err := errors.Join((settings.Store{Path: a.Layout.Config()}).Set("llm.backend", backend), a.graph.settle(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -315,9 +329,6 @@ func TestBatching(t *testing.T) {
 	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo. {{> memories}}\n", "")
 	p := listen(t, a)
-	if len(p.listening["inbox"]) != 1 {
-		t.Fatalf("listening: %+v", p.listening)
-	}
 	ev := func(id string) occurrence.Observed {
 		return occurrence.Observed{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}
 	}
@@ -352,22 +363,38 @@ func TestMissedScheduledRunRecordedOnce(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "standup", "autonomator.schedule: \"20 9 * * *\"\n")
 	p := pipelineOf(t, a)
-	tick := func(now time.Time) {
-		t.Helper()
-		ps := loaded(a).plan(now)
-		p.hold(ps)
-		p.tick(context.Background(), ps)
-	}
+	tick := ticksOn(t, p)
 	morning := time.Date(2026, 11, 18, 9, 0, 0, 0, time.Local)
 	tick(morning)
 	tick(morning.Add(3 * time.Hour))
 	a = a.reloaded(t)
-	p = pipelineOf(t, a)
+	tick = ticksOn(t, pipelineOf(t, a))
 	tick(morning.Add(3*time.Hour + time.Minute))
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !runs[0].StartedAt.Equal(morning.Add(20*time.Minute)) {
 		t.Fatalf("runs %+v", runs)
 	}
+}
+
+func TestATimeThatComesWhileItRunsStartsAsTheRunEnds(t *testing.T) {
+	a := testApp(t)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 * * * *\"\nstaleness: 2h\n", "echo ran >> ran\n"+untilExists("go"))
+	setEnabled(t, a, "sheet", true)
+	ran := func() int {
+		b, _ := os.ReadFile(filepath.Join(a.Layout.ProgramData("sheet"), "ran"))
+		return strings.Count(string(b), "ran")
+	}
+	hour := time.Now().Truncate(time.Hour)
+	tick := ticksOn(t, pipelineOf(t, a))
+	tick(hour.Add(-70 * time.Minute))
+	tick(hour.Add(-59 * time.Minute))
+	waitUntil(t, "the first run", func() bool { return ran() == 1 })
+	tick(hour.Add(time.Second))
+	if ran() != 1 {
+		t.Fatal("it ran twice at once")
+	}
+	writeFile(t, filepath.Join(a.Layout.ProgramData("sheet"), "go"), "")
+	waitUntil(t, "the one that came due meanwhile", func() bool { return ran() == 2 })
 }
 
 func TestEventsReachRoutines(t *testing.T) {
@@ -392,7 +419,8 @@ echo '{"cursor":"c1"}'
 		t.Helper()
 		ctx, cancel := context.WithCancel(context.Background())
 		p := pipelineOf(t, a)
-		p.sync(ctx, a, daemonPass(t, a))
+		loaded(a)
+		p.sync(ctx)
 		waitUntil(t, "the poll's events", func() bool { return len(gotEvents(a, "open-meet")) == want })
 		cancel()
 		p.stop()
@@ -433,7 +461,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
 			p := newPipeline(ctx, a)
-			p.hold(daemonPass(t, a))
+			loaded(a)
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())}, time.Now())
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())}, time.Now())
@@ -445,7 +473,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				x, _ = a.InstalledAutomation("open-meet")
 				fallthrough
 			default:
-				if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
+				if _, err := asked(a).SetEnabled(x.Store(), x.Name(), false); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.WriteFile(filepath.Join(a.Layout.ProgramData("open-meet"), "go"), nil, 0o600); err != nil {
@@ -488,11 +516,11 @@ func TestStaleEventIsAGapOnce(t *testing.T) {
 	old := occurrence.Observed{ID: "m0", Type: "meeting.started", Stream: "cal", At: now.Add(-30 * time.Hour)}
 	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, old), runstatus.Run{StartedAt: old.At, Outcome: runstatus.OutcomeSuccess})
 	hear(listen(t, a), "cal", event("m1", "meeting.started", now.Add(-time.Hour)), old)
-	gaps, err := a.Gaps(x.Name(), time.Now())
+	gaps, err := asked(a).Gaps(x.Name(), time.Now())
 	if err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m1" || gaps[0].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
-	rec, err := history.Get(a.Layout.History(), gaps[0].Run)
+	rec, err := asked(a).RunEntry(gaps[0].Run)
 	if err != nil || len(rec.Events) != 1 || rec.Events[0].ID != "m1" {
 		t.Fatalf("its event isn't kept: %+v %v", rec, err)
 	}
@@ -514,11 +542,11 @@ func TestGapsOnEventsFromWhenItStandsAlone(t *testing.T) {
 	}
 	now := time.Now()
 	failed("m1", now.Add(-3*time.Hour))
-	if _, err := a.SetSetting(x.Key("each-run"), "stands-alone"); err != nil {
+	if _, err := asked(a).SetSetting(x.Key("each-run"), "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
 	failed("m2", now.Add(-time.Hour))
-	if gaps, err := a.Gaps(x.Name(), now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
+	if gaps, err := asked(a).Gaps(x.Name(), now); err != nil || len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps: %+v %v", gaps, err)
 	}
 }
@@ -533,9 +561,7 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.change(&gapsCameDue{Name: "sheet", At: []time.Time{at(9), at(10), at(11), at(12)}}); err != nil {
-		t.Fatal(err)
-	}
+	missedAt(t, a, "sheet", at(9), at(10), at(11), at(12))
 	recordRun(a, occurrence.At("sheet", occurrence.OnEvent, at(10)), runstatus.Run{StartedAt: at(10).Add(time.Minute), Outcome: runstatus.OutcomeFailed})
 	for id, origin := range map[string]string{"m1": occurrence.Manual, "m2": occurrence.OnEvent} {
 		ev := occurrence.Observed{ID: id, Type: "meeting", Stream: "cal", At: at(10)}
@@ -545,7 +571,7 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	gapsNow := func() string {
 		var out []string
 		for _, x := range []*automationDefinition{sheet, notes} {
-			gaps, err := a.Gaps(x.Name(), now)
+			gaps, err := asked(a).Gaps(x.Name(), now)
 			if err != nil {
 				t.Fatal(err)
 			}

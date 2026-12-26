@@ -399,7 +399,7 @@
         "y": 314.28421910130544,
         "label": "Stream · cal",
         "summary": "All good",
-        "group": "external",
+        "group": "automation",
         "opens": {
           "action": "show-stream",
           "stream": "cal"
@@ -758,12 +758,12 @@
       "drawn": {
         "key": "backend",
         "icon": "circle",
-        "title": "Internal",
+        "title": "LLM",
         "x": 443.9709673743224,
         "y": 527.0755539831732,
-        "label": "Internal · backend",
+        "label": "LLM · backend",
         "summary": "the plan's usage can't be read: no Claude plan in tests",
-        "group": "internal"
+        "group": "shared"
       }
     },
     {
@@ -942,9 +942,9 @@
         "shown": true
       },
       {
-        "icon": "plug",
-        "title": "External",
-        "word": "external",
+        "icon": "graph",
+        "title": "Shared",
+        "word": "shared",
         "shown": true
       },
       {

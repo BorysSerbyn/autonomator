@@ -187,7 +187,11 @@ func (*backend) Info() llm.Info {
 	return llm.Info{Experimental: true, ModelProviders: []string{llm.OpenAIProvider}, DefaultModel: "Codex's default", Builtins: Protocols.Newest().Builtins()}
 }
 func (*backend) AgentModel(model string) (string, error) { return Model(model) }
-func (*backend) CheckBuiltins(names []string) error      { return CheckCodexBuiltins(names) }
+func (*backend) Able() llm.Able                          { return able{} }
+
+type able struct{ llm.AbleToRunAll }
+
+func (able) CheckBuiltins(names []string) error { return CheckCodexBuiltins(names) }
 
 func (b *backend) Ready() (said.Text, string) {
 	path, protocol, err := b.find()

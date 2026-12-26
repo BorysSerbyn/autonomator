@@ -129,8 +129,10 @@ func readConfig(path string) (is *configRead, again bool) {
 }
 
 func (n *configFile) read() *configRead {
-	if c := n.content.Load(); c != nil {
-		return c
+	if n != nil {
+		if c := n.content.Load(); c != nil {
+			return c
+		}
 	}
 	c := &configRead{}
 	c.values, _ = settings.ValuesOf(settings.Registry, nil)

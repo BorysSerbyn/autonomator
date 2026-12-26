@@ -1,19 +1,21 @@
 package engine
 
 import (
+	"context"
+	"io"
 	"sync/atomic"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 type clockStream struct {
 	leafOfTheApp
 	elements
-	state atomic.Pointer[clock.State]
-	woke  atomic.Pointer[time.Time]
+	woke atomic.Pointer[time.Time]
 }
 
 func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
@@ -22,20 +24,12 @@ func (*clockStream) Name() string                { return theClock }
 func (n *clockStream) Key() string               { return streamKey + n.Name() }
 func (*clockStream) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
-func (n *clockStream) ticked() clock.State {
-	if st := n.state.Load(); st != nil {
-		return *st
-	}
-	return clock.State{}
-}
-
-const schedulerGrace = 2 * time.Minute
-
-func (n *clockStream) overdue(name string, s occurrence.Schedule, now time.Time) (time.Time, bool) {
-	ticked := n.ticked().Ticked
-	if ticked == nil || s == "" {
-		return time.Time{}, false
-	}
-	next, err := s.Next(name, *ticked)
-	return next.At(), err == nil && now.Sub(next.At()) > schedulerGrace
+func ticks(ctx context.Context, _ string, w io.Writer) error {
+	events := streams.NewEmitter(w)
+	var since time.Time
+	return sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+		t := occurrence.Tick{Since: since, At: at}
+		since = at
+		return events.Emit(occurrence.Ticked, t.Data())
+	})
 }

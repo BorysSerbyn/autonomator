@@ -32,7 +32,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 		t.Fatal("a declared type, or a missing stream, refused")
 	}
 	a.LoadInstallations()
-	evs := ok(a.StreamView(w.Name()))(t).Events
+	evs := ok(asked(a).StreamView(w.Name()))(t).Events
 	if len(evs) != 2 || evs[0].Type != "key.home" || !slices.Equal(evs[0].Hooks, []string{"on-any"}) ||
 		evs[1].Label != "End key pressed" || !slices.Equal(evs[1].Hooks, []string{"on-any", "on-end"}) {
 		t.Fatalf("%+v", evs)
@@ -60,7 +60,7 @@ func TestARoutinePicksFromItsStreamsEvents(t *testing.T) {
 	}) {
 		t.Fatalf("problems %+v", rd.Problems())
 	}
-	review := ok(a.StreamView("nav-keys"))(t)
+	review := ok(asked(a).StreamView("nav-keys"))(t)
 	if review.Trusted || !slices.Contains(review.Changes, "no longer declares key.end events (End key pressed)") ||
 		!slices.Contains(review.Changes, `calls key.home "Home pressed", not "Home key pressed"`) {
 		t.Fatalf("changes %v", review.Changes)

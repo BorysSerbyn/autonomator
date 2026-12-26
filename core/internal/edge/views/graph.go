@@ -43,6 +43,8 @@ var nodeKinds = map[string]runstatus.GraphKind{
 	remotePrefix:     {Title: "Remote", Icon: edge.IconServer},
 }
 
+var manyRelyOn = map[string]runstatus.GraphKind{"backend": {Title: "LLM", Icon: edge.IconCircle}}
+
 const (
 	headKey          = "core"
 	automationPrefix = "automation"
@@ -50,6 +52,9 @@ const (
 )
 
 func kindOf(key string) runstatus.GraphKind {
+	if k, many := manyRelyOn[key]; many {
+		return k
+	}
 	prefix, _, ok := strings.Cut(key, ":")
 	if k, known := nodeKinds[prefix]; ok && known {
 		return k
@@ -72,16 +77,19 @@ func drawnKind(n runstatus.Node) runstatus.GraphKind {
 func groupsBelowHead(nodes []runstatus.Node) map[string]legendGroup {
 	groups, internal := map[string]legendGroup{}, leftWithoutWhatsInstalled(nodes)
 	for _, n := range nodes[1:] {
+		_, many := manyRelyOn[n.Key]
 		switch {
 		case insideRemote(n):
 		case isOfKind(n.Key, automationPrefix):
 			groups[n.Key] = automationGroup
+		case many:
+			groups[n.Key] = sharedGroup
 		case isOfKind(n.Key, remotePrefix):
 			groups[n.Key] = remoteGroup
 		case internal[n.Key]:
 			groups[n.Key] = internalGroup
 		default:
-			groups[n.Key] = externalGroup
+			groups[n.Key] = automationGroup
 		}
 	}
 	return groups

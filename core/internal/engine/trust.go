@@ -69,8 +69,8 @@ func (r review) untrusted() (said.Text, error) {
 
 type untrustedAsked struct{ Store, Name string }
 
-func (a *App) Untrusted(s Store, name string) (said.Text, error) {
-	return answered[said.Text](a, &untrustedAsked{s.Name(), name})
+func (c *Client) Untrusted(s Store, name string) (said.Text, error) {
+	return answered[said.Text](c, &untrustedAsked{s.Name(), name})
 }
 
 func (q *untrustedAsked) answer(_ context.Context, g *graph) (any, error) {

@@ -78,4 +78,4 @@ func (c *dismissedStreamError) apply(g *graph) (effect, error) {
 	return changed(of), read.log().Worked(time.Now())
 }
 
-func (a *App) DismissStreamError(name string) error { return a.change(&dismissedStreamError{name}) }
+func (c *Client) DismissStreamError(name string) error { return c.asks(&dismissedStreamError{name}) }

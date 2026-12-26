@@ -194,8 +194,8 @@ func TestPluginAccounts(t *testing.T) {
 	if rows := cliJSON[[]views.PluginView](t, cfg, "plugins", "list"); len(rows) < 2 || !strings.Contains(rows[0].AccountOf+rows[1].AccountOf, "acme") {
 		t.Fatalf("plugins list: %+v", rows)
 	}
-	if out, _ := cli(t, cfg, "auth", "status"); !strings.Contains(out, "(an account of acme)") {
-		t.Fatalf("auth status:\n%s", out)
+	if out, err := cli(t, cfg, "auth", "status"); !strings.Contains(out, "(an account of acme)") {
+		t.Fatalf("auth status: %v\n%s", err, out)
 	}
 	cliFails(t, cfg, "acme-two", "plugins", "remove", "acme")
 	cliSays(t, cfg, "an account of acme", "plugins", "remove", "acme-two")

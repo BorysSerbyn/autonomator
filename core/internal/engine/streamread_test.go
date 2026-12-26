@@ -47,7 +47,7 @@ func TestAStreamThatFailsShowsOnWhatHoldsItAndIsntTold(t *testing.T) {
 		if got := s.Reaching(); len(got) != 1 || got[0].Node != on || got[0].Health != runstatus.HealthError || !strings.HasSuffix(got[0].Text, ": no space left") {
 			t.Errorf("%s failing: %+v", stream, got)
 		}
-		if told := reporters.Told(s, nil); len(told) != 0 {
+		if told := reporters.Told(s, reporters.Memory{}); len(told) != 0 {
 			t.Errorf("%s failing is told: %+v", stream, told)
 		}
 	}

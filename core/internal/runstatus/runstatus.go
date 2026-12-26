@@ -176,7 +176,7 @@ type LegendGroup struct {
 
 type GraphKind struct {
 	Icon  string `json:"icon" jsonschema:"enum=home,enum=clock,enum=bolt,enum=wave,enum=gear,enum=key,enum=plug,enum=lock,enum=window,enum=server,enum=wrench,enum=circle,enum=eye,enum=sliders,enum=hand,enum=person,enum=arrow,enum=graph,enum=loop" desc:"Icon names the symbol it's drawn as; each frontend maps it, one to\none, to a symbol of its own."`
-	Title string `json:"title" desc:"Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"External\"), an element's (\"Sensor\"), or a view of\nthe graph."`
+	Title string `json:"title" desc:"Title names it: a node's kind (\"Routine\", \"Sign-in\"), a legend's\ngroup (\"Automation\", \"Shared\"), an element's (\"Sensor\"), or a view of\nthe graph."`
 }
 
 type Drawn struct {
@@ -326,12 +326,13 @@ func (t Target) Aimed(otherwise string) Target {
 
 type Reason struct {
 	Target
-	Text   string `json:"text" desc:"Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."`
-	Fix    string `json:"fix,omitempty"`
-	Health Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."`
-	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
-	Quiet  bool   `json:"quiet,omitempty" desc:"Quiet is true for a problem that's only shown: no notification tells of it."`
-	Node   string `json:"node,omitempty" desc:"Node is the key of the node in the status tree it's a problem of."`
+	Text      string `json:"text" desc:"Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."`
+	Fix       string `json:"fix,omitempty"`
+	Health    Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."`
+	Setup     bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
+	Quiet     bool   `json:"quiet,omitempty" desc:"Quiet is true for a problem that's only shown: no notification tells of it."`
+	Node      string `json:"node,omitempty" desc:"Node is the key of the node in the status tree it's a problem of."`
+	StoppedBy string `json:"stoppedBy,omitempty" desc:"StoppedBy is the key of the node whose problem stopped what this one is\nof, when that's why: it's told there, once for everything it stopped."`
 }
 
 type Shown struct {
@@ -397,6 +398,7 @@ type Run struct {
 	Outcome      Outcome    `json:"outcome" jsonschema:"enum=success,enum=failed,enum=skipped,enum=missed,enum=needs-reauth,enum=running,enum=queued,enum=stopped" desc:"Outcome and Reason are the run's result. While it's queued, Reason says\nwhat it waits for; while it runs, that its file was edited or deleted\nsince it started."`
 	Reason       string     `json:"reason,omitempty"`
 	ReasonSays   said.Text  `json:"reasonSays,omitzero" desc:"ReasonSays is Reason as a value (its kind and what it's about), when the\ncore gave it one; frontends read Reason."`
+	StoppedBy    string     `json:"stoppedBy,omitempty" desc:"StoppedBy is the key of the node whose problem stopped the run (a\nsign-in, the backend), when it wasn't one of its own."`
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
 }
 

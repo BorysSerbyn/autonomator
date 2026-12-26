@@ -218,21 +218,21 @@ func TestPressingAGroupInTheLegendHidesOrShowsIt(t *testing.T) {
 	graph := *hidden.Graph
 	graph.Legend = slices.Clone(graph.Legend)
 	for i := range graph.Legend {
-		graph.Legend[i].Shown = graph.Legend[i].Word != "external"
+		graph.Legend[i].Shown = graph.Legend[i].Word != "shared"
 	}
 	hidden.Graph = &graph
 	s.tell(&hidden)
 	for _, o := range s.shown() {
-		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "External" && txt.Color != theme.Color(theme.ColorNameDisabled) {
+		if txt, ok := o.CanvasObject.(*canvas.Text); ok && txt.Text == "Shared" && txt.Color != theme.Color(theme.ColorNameDisabled) {
 			t.Fatal("a hidden group isn't greyed in the legend")
 		}
 	}
-	for _, group := range []string{"External", "Internal", "Internal"} {
+	for _, group := range []string{"Shared", "Internal", "Internal"} {
 		test.TapCanvas(s.w.Canvas(), s.text(group))
 	}
-	want := []string{"--detail graph", "--detail graph --show external", "--detail graph --show external --hide internal", "--detail graph --show external --show internal"}
+	want := []string{"--detail graph", "--detail graph --show shared", "--detail graph --hide internal --show shared", "--detail graph --show internal --show shared"}
 	if !slices.Equal(s.asked, want) {
-		t.Fatalf("pressing External, Internal and Internal again asks for %q", s.asked)
+		t.Fatalf("pressing Shared, Internal and Internal again asks for %q", s.asked)
 	}
 }
 
@@ -322,12 +322,12 @@ func TestTheGraphStaysUntilItsOtherSideIsRead(t *testing.T) {
 
 func TestTheLoopsAndTheGraphEachKeepTheirOwnGroups(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(1400, 1000))
-	test.TapCanvas(s.w.Canvas(), s.text("External"))
+	test.TapCanvas(s.w.Canvas(), s.text("Shared"))
 	s.turn("Control loops")
 	test.TapCanvas(s.w.Canvas(), s.text("Internal"))
 	s.turn("Relies on")
 	s.turn("Control loops")
-	want := []string{"--detail graph", "--detail graph --hide external", "--detail loops", "--detail loops --hide internal", "--detail graph --hide external", "--detail loops --hide internal"}
+	want := []string{"--detail graph", "--detail graph --hide shared", "--detail loops", "--detail loops --hide internal", "--detail graph --hide shared", "--detail loops --hide internal"}
 	if !slices.Equal(s.asked, want) {
 		t.Fatalf("it asked for %q", s.asked)
 	}

@@ -24,10 +24,14 @@ func programView(a *App, s Store, name string, p programs.Program) *ProgramFacts
 	if info.Args == nil {
 		info.Args = []string{}
 	}
-	read := a.graph.signIn(name).state.Load()
+	stored := map[string]bool{}
+	if is := a.graph.signIn(name); is != nil {
+		if read := is.state.Load(); read != nil {
+			stored = read.state.Stored
+		}
+	}
 	for _, sec := range p.Secrets {
-		stored := read != nil && read.state.Stored[secretOf(s, name, sec).Key]
-		info.Secrets = append(info.Secrets, ProgramSecretFacts{Name: sec.Name, Env: sec.Env, Stored: stored})
+		info.Secrets = append(info.Secrets, ProgramSecretFacts{Name: sec.Name, Env: sec.Env, Stored: stored[secretOf(s, name, sec).Key]})
 	}
 	return info
 }

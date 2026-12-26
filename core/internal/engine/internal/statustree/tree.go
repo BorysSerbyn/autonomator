@@ -142,6 +142,4 @@ func Reaching(heads ...Node) []problem.Problem {
 	return NewTree(time.Time{}).Reaching(heads...)
 }
 
-func PassedUp(n Node) []problem.Problem { return NewTree(time.Time{}).PassedUp(n) }
-
 func Unmet(ns []Node) []problem.Problem { return NewTree(time.Time{}).Unmet(ns) }

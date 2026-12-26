@@ -7,11 +7,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 )
 
-func (a *App) ListNotifications(sources []string, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
+func (c *Client) ListNotifications(sources []string, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
 	all := &notifications.File{}
 	from := map[string]string{}
 	for _, r := range sources {
-		list, err := a.notificationsOf(r, !filter.Pending && !filter.Waiting)
+		list, err := c.notificationsOf(r, !filter.Pending && !filter.Waiting)
 		if err != nil {
 			return nil, err
 		}
@@ -29,8 +29,8 @@ func (a *App) ListNotifications(sources []string, filter notifications.Filter, l
 	return list, nil
 }
 
-func (a *App) notificationsOf(r string, all bool) ([]notifications.Standing, error) {
-	f, err := a.notesOf(r, all)
+func (c *Client) notificationsOf(r string, all bool) ([]notifications.Standing, error) {
+	f, err := c.notesOf(r, all)
 	if err != nil {
 		return nil, err
 	}
@@ -42,14 +42,14 @@ func (a *App) notificationsOf(r string, all bool) ([]notifications.Standing, err
 	return f.Notifications, nil
 }
 
-func (a *App) MarkDelivered(ids []string, now time.Time) error {
+func (c *Client) MarkDelivered(ids []string, now time.Time) error {
 	byRemote := map[string][]string{}
 	for _, id := range ids {
 		r, n := remote.Split(id)
 		byRemote[r] = append(byRemote[r], n)
 	}
 	for r, ids := range byRemote {
-		if err := a.change(&delivered{Remote: r, IDs: ids, At: now}); err != nil {
+		if err := c.asks(&delivered{Remote: r, IDs: ids, At: now}); err != nil {
 			return err
 		}
 	}

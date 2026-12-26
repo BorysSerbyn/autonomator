@@ -25,7 +25,7 @@ func TestANotificationWrittenByAnOlderVersionStillLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted(a)
-	list, err := a.ListNotifications([]string{""}, notifications.Filter{}, 0)
+	list, err := asked(a).ListNotifications([]string{""}, notifications.Filter{}, 0)
 	if err != nil || len(list) != 4 {
 		t.Fatalf("%+v %v", list, err)
 	}
@@ -49,7 +49,7 @@ func TestANotificationWrittenByAnOlderVersionStillLists(t *testing.T) {
 		}
 	}
 	noHook := list[slices.IndexFunc(list, func(n notifications.ListedNotification) bool { return n.Title == "no hook" })]
-	if c, err := a.Click(noHook.ID); err != nil || c.Action != "show-app" {
+	if c, err := asked(a).Click(noHook.ID); err != nil || c.Action != "show-app" {
 		t.Errorf("a click on a run with no routine: %+v %v", c, err)
 	}
 }

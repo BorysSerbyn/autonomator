@@ -25,7 +25,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
+func remoteCore(t *testing.T) (here, there *engine.CommandsOwn, slow string) {
 	t.Helper()
 	there = enginetest.Fixture(t, nil, nil)
 	here = enginetest.Fixture(t, nil, nil)
@@ -46,7 +46,7 @@ func remoteCore(t *testing.T) (here, there *engine.App, slow string) {
 	return here, there, slow
 }
 
-func keepRows(t *testing.T, here, there *engine.App, state runstatus.RemoteState, edit ...func(*engine.Followed)) {
+func keepRows(t *testing.T, here, there *engine.CommandsOwn, state runstatus.RemoteState, edit ...func(*engine.Followed)) {
 	t.Helper()
 	thereCfg := there.Layout.Config()
 	rows := map[string]json.RawMessage{
@@ -132,7 +132,7 @@ func TestRowActions(t *testing.T) {
 	enginetest.Daemon(t, cfg)
 	enginetest.AddProgram(t, here, "raw", "executable: ./prog\nwrites: false\nsecrets:\n  - name: raw-token\n", "true\n", false)
 	enginetest.AddProgram(t, there, "raw", "executable: ./prog\nwrites: false\n", "true\n", false)
-	for _, a := range []*engine.App{here, there} {
+	for _, a := range []*engine.CommandsOwn{here, there} {
 		if _, err := a.SetEnabled(engine.Hooks, "raw", true); err != nil {
 			t.Fatal(err)
 		}
