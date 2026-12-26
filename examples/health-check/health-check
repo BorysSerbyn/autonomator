@@ -1,10 +1,15 @@
 #!/bin/sh
-down=''
-for url; do
-  curl -q -fsSg -m 5 --retry 2 --retry-delay 10 --retry-all-errors -o /dev/null --url "$url" || down="$down${down:+, }$url"
-done
+answers() {
+  status=$(curl -q -fsSg -m 5 --retry 2 --retry-delay 10 --retry-max-time 30 --retry-connrefused -o /dev/null -w '%{http_code}' --url "$1")
+  case "$status" in 2??) ;; *) return 1 ;; esac
+}
+if [ $# -eq 0 ]; then
+  echo "It has no endpoints to ask: put them in its args" >"$PA_RESULT"
+  exit 1
+fi
+down=$(for url; do answers "$url" || echo "$url" & done; wait)
 if [ -n "$down" ]; then
-  echo "Down: $down" >"$PA_RESULT"
+  echo "Down: $(echo "$down" | paste -sd ' ' -)" >"$PA_RESULT"
   exit 1
 fi
 echo "Every endpoint answers" >"$PA_RESULT"
