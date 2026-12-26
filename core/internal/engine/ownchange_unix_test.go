@@ -109,7 +109,7 @@ func (h holding) write(v reflect.Value) {
 		return
 	}
 	switch v.Interface().(type) {
-	case *automationHook:
+	case *Automator:
 	case *graph, *App, tending, Hook, reflect.Type:
 		return
 	case time.Time:

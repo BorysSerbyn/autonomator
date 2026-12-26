@@ -264,8 +264,8 @@ func TestAFolderThatDoesntAnswerIsSaidOnlyWhenNothingIsKnownOfIt(t *testing.T) {
 	folder := t.TempDir()
 	addOnEvents(t, a, "sorter", "sorter.prompt", "---\nautonomator.folder: "+folder+"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	n := a.graph.automation("sorter")
-	if n.unchecked() != nil || n.folderProblem() != nil {
-		t.Fatalf("read once taken in: %v, %+v", n.unchecked(), n.folderProblem())
+	if n.unread() || n.folderProblem() != nil {
+		t.Fatalf("read once taken in: unread %t, %+v", n.unread(), n.folderProblem())
 	}
 	within, is := folderAnswersWithin, isFolder
 	folderAnswersWithin, isFolder = time.Millisecond, func(ctx context.Context, _ string) (bool, error) { <-ctx.Done(); return false, ctx.Err() }

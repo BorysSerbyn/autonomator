@@ -18,21 +18,16 @@ type thing interface {
 type appHook interface {
 	Hook
 	failure() *problem.Problem
-}
-
-type loopElement interface {
-	appHook
-	drawn() runstatus.Element
+	drawn() (is runstatus.Element, anElement bool)
 }
 
 type tending struct {
-	g        *graph
-	hooks    []appHook
-	elements []loopElement
-	sensors  []Hook
-	checker  Hook
-	taker    Hook
-	streams  []*heldStream
+	g       *graph
+	hooks   []appHook
+	sensors []Hook
+	checker Hook
+	taker   Hook
+	streams []*heldStream
 }
 
 func (t *tending) joined(g *graph) { t.g = g }
@@ -41,18 +36,11 @@ func (t *tending) tendedBy() *tending { return t }
 
 func (t *tending) check() Hook { return t.checker }
 
-func (t *tending) add(h appHook) { t.hooks = append(t.hooks, h) }
-
-func (t *tending) addElement(e loopElement) {
-	t.add(e)
-	t.elements = append(t.elements, e)
-}
-
 func (t *tending) Elements() []runstatus.Element {
-	es := make([]runstatus.Element, 0, len(t.elements))
-	for _, e := range t.elements {
-		if inForce(e.Triggers()) {
-			es = append(es, e.drawn())
+	es := []runstatus.Element{}
+	for _, h := range t.hooks {
+		if e, anElement := h.drawn(); anElement && inForce(h.Triggers()) {
+			es = append(es, e)
 		}
 	}
 	return es

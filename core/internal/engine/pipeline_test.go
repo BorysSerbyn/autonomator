@@ -591,11 +591,11 @@ func TestGapsFollowedLiveAreTheGapsReadAgain(t *testing.T) {
 	}
 }
 
-func TestABusyControllerStillHearsOfEachFileThatChanged(t *testing.T) {
+func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
 	var heard []string
-	a.graph.controller(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, d dispatch.Due) (ownChange[*dataFolder], error) {
+	a.graph.sensor(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, d dispatch.Due) (ownChange[*dataFolder], error) {
 		for _, ev := range d.Occurrence.Observed() {
 			heard = append(heard, ev.ID)
 		}
@@ -604,7 +604,7 @@ func TestABusyControllerStillHearsOfEachFileThatChanged(t *testing.T) {
 			<-free
 		}
 		return nil, nil
-	}, myFiles)
+	}, onStream(watchingMyFiles))
 	p := pipelineOf(t, a)
 	changed := func(file string) {
 		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: file, At: time.Now()}}, time.Now())

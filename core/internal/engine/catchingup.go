@@ -13,7 +13,7 @@ func (n *automation) nextToCatchUp() []dispatch.Due {
 		return nil
 	}
 	if def := n.runnable(); def != nil {
-		if n.unreadToCatchUp(def) != nil {
+		if n.g.untaken(actionDependencies(def.Definition)) != nil {
 			return nil
 		}
 		for _, gap := range n.gaps.Taken() {

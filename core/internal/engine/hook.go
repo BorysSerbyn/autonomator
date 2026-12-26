@@ -2,18 +2,27 @@ package engine
 
 import (
 	"context"
-	"slices"
+	"errors"
+	"iter"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
+)
+
+type (
+	Sensor     = flow[fromOutside, toState]
+	Automator  = flow[fromOutside, toOutside]
+	Controller = flow[fromState, toState]
+	Actuator   = flow[fromState, toOutside]
+	Reporter   = flow[fromSignal, toOutside]
 )
 
 type Hook interface {
@@ -22,73 +31,130 @@ type Hook interface {
 	Act(ctx context.Context, d dispatch.Due) error
 }
 
-type Trigger struct {
-	Stream string
-	Event  string
-	while  func() bool
-	brings func() bool
+type flow[In input, Out output] struct {
+	keptRuns
+	g          *graph
+	kind       runstatus.ElementKind
+	does       deed
+	fails      problem.Problem
+	retryAfter time.Duration
+	triggers   func() []In
+	action     func(ctx context.Context, a *App, d dispatch.Due) (Out, error)
 }
 
-const (
-	theClock     = "the clock"
-	stateChanges = "state changes"
-)
-
-func (t Trigger) inForce() bool { return t.while == nil || t.while() }
-
-func (t Trigger) wakes() bool { return t.inForce() && (t.brings == nil || t.brings()) }
-
-func (t Trigger) hears(stream, eventType string) bool {
-	return t.Stream == stream && (automations.On{Stream: stream, Type: t.Event}).Matches(eventType)
+func (f *flow[In, Out]) Triggers() []Trigger {
+	var out []Trigger
+	for _, t := range f.triggers() {
+		out = append(out, t.trigger())
+	}
+	return out
 }
 
-func inForce(triggers []Trigger) bool { return slices.ContainsFunc(triggers, Trigger.inForce) }
+var errNotNow = errors.New("not now")
 
-func reachedBy(h Hook, stream string, evs []occurrence.Observed) (occurrence.Actual, bool) {
-	var reaching []occurrence.Observed
-	for _, t := range h.Triggers() {
-		if t.Stream != stream {
-			continue
+func (f *flow[In, Out]) Act(ctx context.Context, d dispatch.Due) error {
+	started := time.Now()
+	out, err := f.action(ctx, f.g.app, d)
+	if errors.Is(err, errNotNow) {
+		return nil
+	}
+	did, failed := out.putOut(ctx, f.g, d)
+	if err = errors.Join(err, failed); err != nil && f.retryAfter > 0 {
+		d.Again(f.retryAfter)
+	}
+	if !did.recorded && (did.something || err != nil || f.failed()) {
+		run := taskOutcome(started, time.Now(), err)
+		run.Occurrence = did.asked
+		f.record(run)
+	}
+	return err
+}
+
+type deed struct {
+	name, short string
+	shows       func(moved bool) bool
+}
+
+func does(what string) deed { return deed{name: what, short: what} }
+
+func (d deed) shortly(what string) deed {
+	d.short = what
+	return d
+}
+
+func (d deed) shownWhen(shows func(moved bool) bool) deed {
+	d.shows = shows
+	return d
+}
+
+type output interface {
+	toState | toOutside
+	putOut(ctx context.Context, g *graph, d dispatch.Due) (done, error)
+}
+
+type done struct {
+	something bool
+	asked     string
+	recorded  bool
+}
+
+type toState struct{ change Mutation }
+
+func (s toState) putOut(_ context.Context, g *graph, _ dispatch.Due) (done, error) {
+	if s.change == nil {
+		return done{}, nil
+	}
+	return done{something: true}, g.loop.apply(s.change)
+}
+
+type toOutside struct {
+	task
+	tells iter.Seq[news]
+	work  ownWork
+}
+
+type ownWork interface {
+	carriesOut(ctx context.Context, d dispatch.Due) error
+}
+
+type news struct {
+	notices []reporters.Notice
+	lines   []string
+}
+
+type task struct {
+	request string
+	do      func(ctx context.Context) error
+}
+
+func (o toOutside) putOut(ctx context.Context, g *graph, d dispatch.Due) (done, error) {
+	switch {
+	case o.work != nil:
+		return done{recorded: true}, o.work.carriesOut(ctx, d)
+	case o.tells != nil:
+		return g.tell(o.tells)
+	case o.do != nil:
+		return done{something: true, asked: o.request}, o.do(ctx)
+	}
+	return done{asked: o.request}, nil
+}
+
+func (g *graph) tell(all iter.Seq[news]) (did done, err error) {
+	for n := range all {
+		did.something = did.something || len(n.lines)+len(n.notices) > 0
+		for _, line := range n.lines {
+			logf("%s", line)
 		}
-		for _, ev := range evs {
-			if tick, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
-				if due, came := occurrence.Schedule(t.Event).Within(h.Name(), tick); came && t.wakes() {
-					return due.Act(occurrence.OnEvent), true
-				}
-				continue
-			}
-			if ev.Reaches(h.Name()) && t.hears(stream, ev.Type) && t.wakes() {
-				reaching = append(reaching, ev)
-			}
+		ms := make([]Mutation, len(n.notices))
+		for i, notice := range n.notices {
+			ms[i] = Notification{notice}
+		}
+		if err := g.loop.apply(ms...); err != nil {
+			return did, err
 		}
 	}
-	return occurrence.Of(h.Name(), occurrence.OnEvent, reaching...), len(reaching) > 0
+	return did, nil
 }
-
-type wake interface{ trigger() Trigger }
-
-type (
-	outsideWake Trigger
-	stateWake   Trigger
-)
-
-func (w outsideWake) trigger() Trigger { return Trigger(w) }
-func (w stateWake) trigger() Trigger   { return Trigger(w) }
-
-func (w stateWake) onlyWhile(on func() bool) stateWake {
-	w.while = on
-	return w
-}
-
-func onStream(stream string) outsideWake { return outsideWake{Stream: stream} }
-
-func every(d time.Duration) stateWake {
-	return stateWake{Stream: theClock, Event: "@every " + d.String()}
-}
-
-func changeTo(n statustree.Node) stateWake { return stateWake{Stream: stateChanges, Event: n.Key()} }
-
-var anAnswer = stateWake{Stream: stateChanges, Event: answers}
 
 type keptRuns struct {
 	hook string

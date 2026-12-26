@@ -148,7 +148,7 @@ func (n *automation) fresh(def *automationDefinition, occ occurrence.Actual) (oc
 }
 
 func (n *automation) counted(now time.Time) (attempts, started int) {
-	for _, e := range n.hook.runs.Kept() {
+	for _, e := range n.automator.runs.Kept() {
 		if e.Counted && now.Sub(e.StartedAt) < rateWindow {
 			attempts++
 			if e.Outcome.Started() {
@@ -161,7 +161,7 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 
 func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (history.Entry, effect) {
 	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
-	filed, err := n.hook.file(e)
+	filed, err := n.automator.file(e)
 	if filed.FinishedAt != nil {
 		err = errors.Join(err, n.gapRan(filed.Run))
 	}

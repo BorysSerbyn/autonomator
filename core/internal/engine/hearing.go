@@ -13,11 +13,14 @@ import (
 )
 
 func (n *automation) heard(stream string, ev occurrence.Observed, now time.Time, busy func(name string) bool) []dispatch.Due {
+	if !n.hears(stream, ev.Type) {
+		return nil
+	}
 	if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
 		return n.comesDue(t, busy(n.name))
 	}
 	def := n.runnable()
-	if def == nil || !n.hears(stream, ev.Type) || !ev.Reaches(n.name) || n.standing() != occurrence.Ready {
+	if def == nil || !ev.Reaches(n.name) || n.standing() != occurrence.Ready {
 		return nil
 	}
 	if def.Config.Expect.Set() {
@@ -78,7 +81,7 @@ func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
 
 func (n *automation) resumes() time.Time {
 	since := n.place().Listening.Since
-	last, ok, err := n.hook.runs.NewestSince(since, func(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil })
+	last, ok, err := n.automator.runs.NewestSince(since, func(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil })
 	if err != nil {
 		logf("%s: its runs since %s can't all be read, for the times it missed: %v", n.name, since.Format(time.RFC3339), err)
 	}

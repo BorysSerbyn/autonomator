@@ -42,7 +42,7 @@ func (n *automation) dropRuns(ids []string) error {
 		return nil
 	}
 	n.moveTo(n.place().PastItsRuns())
-	return n.hook.runs.Drop(ids...)
+	return n.automator.runs.Drop(ids...)
 }
 
 func pruneGoneHistory(_ context.Context, a *App, _ dispatch.Due) (ownChange[*dataFolder], error) {

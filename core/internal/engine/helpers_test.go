@@ -89,7 +89,7 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 		}
 		if name, ok := strings.CutPrefix(key, automationKey); ok && g.automation(name) != nil {
 			do(makePing(g.automation(name))(g.app))
-			if g.automation(name).unchecked() != nil {
+			if g.automation(name).unread() {
 				_ = g.run(context.Background(), g.automation(name).checker)
 			}
 		}
@@ -164,7 +164,7 @@ func started(a *App, stream string) streams.Log {
 
 func lastRunOf(a *App, name string) *runstatus.Run {
 	if n := a.graph.automation(name); n != nil {
-		return n.hook.LastRun()
+		return n.automator.LastRun()
 	}
 	return nil
 }

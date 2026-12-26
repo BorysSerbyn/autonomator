@@ -373,7 +373,7 @@ func TestAChangedFileWakesOnlyItsOwnThing(t *testing.T) {
 	}
 	told(t, a)
 	woken := func() (names []string) {
-		for _, d := range p.ownDues(stateChanges, []occurrence.Observed{{ID: "1", Type: g.dataFolder().Key(), Stream: stateChanges, At: time.Now()}}) {
+		for _, d := range p.ownDues(theState, stateChanges, []occurrence.Observed{{ID: "1", Type: g.dataFolder().Key(), Stream: stateChanges, At: time.Now()}}) {
 			names = append(names, d.Hook())
 		}
 		return names

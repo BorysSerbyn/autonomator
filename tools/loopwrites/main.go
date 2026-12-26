@@ -44,6 +44,8 @@ change writes only the thing it's handed: when something else should change too,
 this one and changes itself. What exists follows from what each thing holds (Implies), and the app's element
 makes it: change what the thing holds.
 
+Every hook is a flow: a new type is one more line in the table that heads hook.go, never a type with an Act.
+
 A node judges only what it owns (rule 6): a judgement that needs something from outside reads it off its own
 node, where a sensor put it, and one that needs something of a node below gets it as an offer (Combined). What
 can't be so yet is named in the judgements file, with why.`
@@ -84,7 +86,7 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 			add(fmt.Sprintf("%s: nothing is called that any more: say in tools/loopwrites what took its place, or it checks nothing", name))
 		}
 		graph := programOf(l.all, p, interim)
-		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p)) {
+		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p), runsBesideTheFlow(p)) {
 			add(w)
 		}
 		c := callsAndWrites(p)
@@ -109,7 +111,7 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	return found, nil
 }
 
-var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement})
+var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "Hook", "flow", "ownWork", "automation"})
 
 func namesGone(p *types.Package) (gone []string) {
 	for _, name := range namesRead {
@@ -166,6 +168,30 @@ func makesWhatExists(p *packages.Package) (found []string) {
 				}
 				return true
 			})
+		}
+	}
+	return found
+}
+
+var onlyOne = map[string]struct{ is, why string }{
+	"Hook":    {"flow", "every hook is a flow, which says what triggers it and what it puts out"},
+	"ownWork": {"automation", "only an automation's run keeps its own record"},
+}
+
+func runsBesideTheFlow(p *packages.Package) (found []string) {
+	for name, only := range onlyOne {
+		held := p.Types.Scope().Lookup(name)
+		if held == nil {
+			continue
+		}
+		for _, is := range p.TypesInfo.Defs {
+			t, ok := is.(*types.TypeName)
+			if !ok || t.IsAlias() || t.Name() == only.is || types.IsInterface(t.Type()) {
+				continue
+			}
+			if types.Implements(types.NewPointer(t.Type()), held.Type().Underlying().(*types.Interface)) {
+				found = append(found, fmt.Sprintf("%s: %s is a %s of its own: %s", p.Fset.Position(t.Pos()), t.Name(), name, only.why))
+			}
 		}
 	}
 	return found

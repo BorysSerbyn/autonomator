@@ -47,6 +47,13 @@ func Ready(n Node) bool {
 	return !reads || r.Ready()
 }
 
+type Rereading interface{ StillToCheck() bool }
+
+func toCheck(n Node) bool {
+	r, reads := n.(Rereading)
+	return !Ready(n) || reads && r.StillToCheck()
+}
+
 func VerdictOf(n Node) Verdict {
 	if !Ready(n) {
 		return Verdict{}

@@ -148,6 +148,17 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownCh
 	return read, nil
 }
 
+func (p *Plugin) unread() bool {
+	r, s := p.reading(), p.g.signIn(p.name)
+	if r == nil || !r.signIn || s == nil {
+		return false
+	}
+	is := s.state.Load()
+	return is != nil && is.found && is.state.SignedIn && is.since.After(r.at)
+}
+
+func (p *Plugin) Ready() bool { return p.takenIn() && !p.unread() }
+
 func (p *Plugin) signedIn() bool {
 	s := p.g.signIn(p.name)
 	if s == nil {
@@ -157,31 +168,16 @@ func (p *Plugin) signedIn() bool {
 	return r != nil && r.found && r.state.SignedIn
 }
 
-func (g *graph) signInRefused(plugin string) (stoppedBy string) {
+func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string) {
 	p := g.pluginNamed(plugin)
 	if p == nil || !p.present() {
 		return ""
 	}
-	if err := g.loop.apply(&refusedSignIn{p}); err != nil {
-		logf("%s: %v", p.name, err)
-	}
+	_ = g.run(ctx, p.checker)
 	if stops, _ := whatStops(needsOf([]edge{{to: p}})); stops != nil {
 		return stops.Key()
 	}
 	return ""
-}
-
-type refusedSignIn struct{ of *Plugin }
-
-func (c *refusedSignIn) apply(*graph) (effect, error) {
-	def, ran := c.of.definition.Load(), c.of.runs()
-	if def == nil {
-		return effect{}, nil
-	}
-	if holds(&c.of.reach, pluginReach{of: def, ran: ran, builtAt: builtAt(ran), at: time.Now(), signIn: true}) {
-		return changed(c.of), nil
-	}
-	return effect{}, nil
 }
 
 func (p *Plugin) needsSignIn() bool {

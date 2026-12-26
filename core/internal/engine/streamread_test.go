@@ -36,7 +36,7 @@ func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 func TestAStreamThatFailsShowsOnWhatHoldsItAndIsntTold(t *testing.T) {
 	for stream, on := range map[string]string{
 		watchingMyFiles: "data folder", watchingTheUpdate: "installed app", followingRequests: "permissions", watchingForWakes: "stream:the clock",
-		watchingTheStatus: "stream:" + watchingTheStatus, appevents.Stream.Name: "stream:app-events",
+		appevents.Stream.Name: "stream:app-events",
 	} {
 		a := testApp(t)
 		failed := &streamReading{Name: stream, Read: streams.Read{At: time.Now(), Failed: said.T("no space left")}}
@@ -55,7 +55,7 @@ func TestAStreamThatFailsShowsOnWhatHoldsItAndIsntTold(t *testing.T) {
 
 func TestAnEditToAFileOfMineLeavesWhatTheAppsOwnStreamsAreFailingOf(t *testing.T) {
 	a := testApp(t)
-	failed := &streamReading{Name: watchingTheStatus, Read: streams.Read{At: time.Now(), Failed: said.T("it stopped")}}
+	failed := &streamReading{Name: watchingForWakes, Read: streams.Read{At: time.Now(), Failed: said.T("it stopped")}}
 	if err := a.graph.loop.apply(failed); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestAnEditToAFileOfMineLeavesWhatTheAppsOwnStreamsAreFailingOf(t *testing.T
 	if err := a.graph.settle(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.graph.streamLog(watchingTheStatus).Failing(); got == nil || got.Error != "it stopped" {
+	if got := a.graph.streamLog(watchingForWakes).Failing(); got == nil || got.Error != "it stopped" {
 		t.Fatalf("after the edit it fails of %+v", got)
 	}
 }

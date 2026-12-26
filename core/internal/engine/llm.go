@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -225,15 +224,16 @@ func (n *automation) folderProblem() *problem.Problem {
 	return p
 }
 
-func (n *automation) unchecked() error {
-	if def := n.runnable(); def != nil && def.Prompt != nil && n.unread() {
-		return fmt.Errorf("what %s runs with isn't read yet", n.name)
-	}
-	return nil
-}
+func (n *automation) StillToCheck() bool { return len(n.toCheck()) > 0 }
 
-func (n *automation) unreadToCatchUp(def *automationDefinition) error {
-	return cmp.Or(n.g.unread(actionDependencies(def.Definition)), n.unchecked())
+func (n *automation) toCheck() (checks []Hook) {
+	if n.unread() {
+		checks = append(checks, n.checker)
+	}
+	if n.awaitsPing() {
+		checks = append(checks, n.pinger)
+	}
+	return checks
 }
 
 func cantRunOn(d automations.Definition, c RunConfig, offered []any) []problem.Problem {

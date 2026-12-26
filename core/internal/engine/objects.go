@@ -104,10 +104,19 @@ func (g *graph) unready(n statustree.Node) error {
 	if of == nil {
 		return nil
 	}
-	return g.unread(of.needs())
+	return g.untaken(of.needs())
 }
 
-func (g *graph) unread(needed Dependencies) error {
+func (g *graph) untaken(needed Dependencies) error {
+	return g.lacking(needed, func(n statustree.Node) bool {
+		f, its := n.(interface{ takenIn() bool })
+		return !its || f.takenIn()
+	})
+}
+
+func (g *graph) unread(needed Dependencies) error { return g.lacking(needed, statustree.Ready) }
+
+func (g *graph) lacking(needed Dependencies, there func(statustree.Node) bool) error {
 	seen := map[string]bool{}
 	var in func(needed Dependencies) error
 	in = func(needed Dependencies) error {
@@ -117,7 +126,7 @@ func (g *graph) unread(needed Dependencies) error {
 			}
 			seen[d.to.Key()] = true
 			n, ok := made(g, d.to)
-			if !ok || !statustree.Ready(n) {
+			if !ok || !there(n) {
 				return fmt.Errorf("the %s %s isn't read yet", d.to.called(), d.to.Name())
 			}
 			if of, needs := n.(needing); needs {

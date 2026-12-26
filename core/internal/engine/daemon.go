@@ -59,6 +59,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	}
 	d.pl = newPipeline(ctx, a)
 	d.pl.ticked = d.ticked
+	d.judging.status.says = d.pl.answered
 	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
 		if judge {
 			if err := d.shown(ctx); err != nil {
@@ -176,7 +177,7 @@ func (d *daemon) readNow(ctx context.Context) error {
 }
 
 func (d *daemon) readEverything(ctx context.Context) {
-	if err := errors.Join(d.pl.disp.Awaiting(ctx, d.pl.firstWakes())(ctx), d.readNow(ctx)); ctx.Err() != nil {
+	if err := errors.Join(d.pl.disp.Awaiting(ctx, d.pl.firstTriggers())(ctx), d.readNow(ctx)); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)
@@ -212,7 +213,7 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 
 func (a *App) recordInterrupted() {
 	for _, n := range all[*automation](a.graph) {
-		for _, e := range n.hook.runs.Kept() {
+		for _, e := range n.automator.runs.Kept() {
 			run, now := e.Run, time.Now()
 			if run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
 				continue
@@ -250,7 +251,7 @@ func shutdown(pl *pipeline) {
 func (g *graph) streamsHeard() map[string]bool {
 	heard := map[string]bool{}
 	for _, rd := range g.assessed() {
-		for _, t := range rd.node.hook.Triggers() {
+		for _, t := range rd.node.automator.Triggers() {
 			if t.Stream != theClock && rd.standing() == occurrence.Ready {
 				heard[t.Stream] = true
 			}

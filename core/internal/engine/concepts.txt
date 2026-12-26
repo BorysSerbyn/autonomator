@@ -12,7 +12,6 @@ taking files in: takein.go
 facts: facts.go views.go
 dependencies: dependency.go objects.go
 the app's own hooks: ownhooks.go
-running the app's own hooks: ownhookruns.go
 the app's own streams: ownstreams.go pinging.go
 control loop elements: elements.go
 control loops: controlloops.go
@@ -26,7 +25,9 @@ the saved state: savedstate.go
 the state files: statefile.go
 what can't be saved: unsaved.go
 dependents: dependents.go
-hooks: hook.go
+hooks: hook.go hooktriggers.go ownhookruns.go
+signals: signal.go
+the status: statussignal.go
 automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go
 the app's node: appnode.go
 status tree: status.go

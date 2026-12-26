@@ -10,7 +10,7 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-var handedOver = []string{ownChange, "task", "news"}
+var handedOver = []string{ownChange, "task", "news", "toState", "toOutside"}
 
 const givenToARun = "runContext"
 

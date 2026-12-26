@@ -21,18 +21,14 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestChangesThatCameBeforeAReporterReadAreAllTold(t *testing.T) {
+func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	a := testApp(t)
 	for _, name := range []string{"one", "two"} {
 		trustedProgram(t, a, name, "", "true\n")
 	}
-	g, judged := a.graph, newJudging(a.graph, nil)
-	g.judged = judged
-	tell := func() {
-		if err := ranNamed(a, "notify of status changes"); err != nil {
-			t.Fatal(err)
-		}
-	}
+	p, judged := pipelineOf(t, a), newJudging(a.graph, nil)
+	a.graph.judged = judged
+	judged.status.says = p.answered
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
@@ -41,12 +37,10 @@ func TestChangesThatCameBeforeAReporterReadAreAllTold(t *testing.T) {
 		}
 	}
 	ended("one", runstatus.OutcomeSuccess)
-	tell()
 	ended("one", runstatus.OutcomeFailed)
 	ended("two", runstatus.OutcomeFailed)
 	ended("one", runstatus.OutcomeSuccess)
-	tell()
-	tell()
+	p.disp.Wait()
 	var told []string
 	for _, n := range notificationsOf(t, a) {
 		told = append(told, n.Title)
@@ -118,7 +112,7 @@ func (w hearing) checks(things ...statustree.Node) {
 func (w hearing) stopped(name, by string, outcome runstatus.Outcome) {
 	w.t.Helper()
 	err := w.runs(name)
-	if run := w.a.graph.automation(name).hook.LastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
+	if run := w.a.graph.automation(name).automator.LastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
 		w.t.Fatalf("%s: %v, recorded as %+v", name, err, run)
 	}
 }

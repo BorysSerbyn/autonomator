@@ -194,7 +194,7 @@ func (t *Tree) Offered(n Node) []any {
 
 func (t *Tree) unread(n Node) bool {
 	_, combines := n.(Combiner)
-	return !Ready(n) || combines && slices.ContainsFunc(t.offerers(n), func(b Node) bool { return !Ready(b) })
+	return toCheck(n) || combines && slices.ContainsFunc(t.offerers(n), func(b Node) bool { return !Ready(b) })
 }
 
 func (t *Tree) Combined(n Node) []problem.Problem {
@@ -294,6 +294,9 @@ func (t *Tree) Describe(n Node) runstatus.Node {
 		UserDefined: userDefined, Target: problem.TargetOf(n), JudgesItself: !v.nothing, ProblemsBelow: reasons(t.problemsOf(t.work(n).up[1:], nil))}
 	if sayer, ok := n.(Sayer); ok {
 		node.Says = sayer.Says(t)
+	}
+	if toCheck(n) {
+		node.Says = said.T("Not checked yet")
 	}
 	if tended, ok := n.(Tended); ok {
 		node.TendedBy = tended.Elements()

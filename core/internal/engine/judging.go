@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -9,9 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type judging struct {
@@ -19,29 +16,10 @@ type judging struct {
 	mu      sync.Mutex
 	live    *graph
 	ready   <-chan struct{}
-	latest  keptSnapshot
-	own     keptSnapshot
-	judged  reporters.Judged
+	status  signal[statusAnswer]
+	own     statusAnswer
+	until   time.Time
 	changed chan struct{}
-}
-
-type keptSnapshot struct {
-	snap        *runstatus.Snapshot
-	nodes, rest []byte
-	until       time.Time
-}
-
-func (j keptSnapshot) next(s *runstatus.Snapshot, until time.Time) keptSnapshot {
-	kept := keptSnapshot{snap: s, until: until}
-	kept.nodes, _ = json.Marshal(s.Nodes)
-	kept.rest, _ = json.Marshal([]any{s.Held, s.Rows})
-	if j.snap != nil && bytes.Equal(kept.nodes, j.nodes) {
-		s.UpdatedAt = j.snap.UpdatedAt
-		if bytes.Equal(kept.rest, j.rest) {
-			kept.snap = j.snap
-		}
-	}
-	return kept
 }
 
 type encodedStatus struct {
@@ -49,16 +27,16 @@ type encodedStatus struct {
 	Nodes json.RawMessage `json:"nodes"`
 }
 
-func (j keptSnapshot) encoded(d runstatus.Detail) *encodedStatus {
-	s := &encodedStatus{Status: j.snap.Status, Nodes: j.nodes}
+func (j *judging) encoded(is statusAnswer, d runstatus.Detail) *encodedStatus {
+	s := &encodedStatus{Status: is.snap.Status, Nodes: is.nodes}
 	if !d.Drawn() {
-		s.ValidUntil = &j.until
+		s.ValidUntil = new(j.validUntil(time.Now()))
 	}
 	return s
 }
 
 func newJudging(live *graph, ready <-chan struct{}) *judging {
-	return &judging{live: live, ready: ready, changed: make(chan struct{})}
+	return &judging{live: live, ready: ready, status: signal[statusAnswer]{name: theStatus}, changed: make(chan struct{})}
 }
 
 func (j *judging) judge() error {
@@ -75,28 +53,26 @@ func (j *judging) judgeValid(until time.Time) error {
 	if err != nil {
 		return err
 	}
+	j.status.puts(j.status.answer().next(ss[0]))
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if until.IsZero() {
-		until = j.validUntil(now)
+	if !until.IsZero() {
+		j.until = until
+	} else if j.until.IsZero() {
+		j.until = now.Add(HeartbeatTTL)
 	}
-	j.latest, j.own = j.latest.next(ss[0], until), j.own.next(ss[1], until)
-	j.judged.Add(j.latest.snap)
+	j.own = j.own.next(ss[1])
 	j.announce()
 	return nil
 }
 
-func (j *judging) untold(reporter string) []reporters.Change {
+func (j *judging) validUntil(now time.Time) time.Time {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.judged.Untold(reporter)
-}
-
-func (j *judging) validUntil(now time.Time) time.Time {
-	if j.latest.snap != nil {
-		return j.latest.until
+	if j.until.IsZero() {
+		return now.Add(HeartbeatTTL)
 	}
-	return now.Add(HeartbeatTTL)
+	return j.until
 }
 
 func (j *judging) judgedNow(v StatusQuery) (*encodedStatus, error) {
@@ -105,14 +81,14 @@ func (j *judging) judgedNow(v StatusQuery) (*encodedStatus, error) {
 			return nil, err
 		}
 	}
-	snap, err := j.snapshotFor(v, keptSnapshot{})
+	snap, err := j.snapshotFor(v, statusAnswer{})
 	if err != nil {
 		return nil, err
 	}
-	return snap.encoded(v.Detail), nil
+	return j.encoded(snap, v.Detail), nil
 }
 
-func (j *judging) snapshotFor(v StatusQuery, was keptSnapshot) (keptSnapshot, error) {
+func (j *judging) snapshotFor(v StatusQuery, was statusAnswer) (statusAnswer, error) {
 	now := time.Now()
 	part := &runstatus.Snapshot{}
 	if v.Head == "" {
@@ -124,25 +100,23 @@ func (j *judging) snapshotFor(v StatusQuery, was keptSnapshot) (keptSnapshot, er
 	} else {
 		snap, err := j.live.snapshot(now, v)
 		if err != nil {
-			return keptSnapshot{}, err
+			return statusAnswer{}, err
 		}
 		part.Status = snap.Status
 	}
 	if v.Detail == runstatus.DetailMinimum {
 		part.Nodes = part.Nodes[:1]
 	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return was.next(part, j.validUntil(now)), nil
+	return was.next(part), nil
 }
 
-func (j *judging) kept(own bool) keptSnapshot {
+func (j *judging) kept(own bool) statusAnswer {
+	if !own {
+		return j.status.answer()
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if own {
-		return j.own
-	}
-	return j.latest
+	return j.own
 }
 
 func (j *judging) announce() {
@@ -157,14 +131,14 @@ func (j *judging) changes() <-chan struct{} {
 }
 
 func (j *judging) each(ctx context.Context, v StatusQuery, each func(*encodedStatus) error) error {
-	var sent keptSnapshot
+	var sent statusAnswer
 	return j.whenJudged(ctx, func() error {
 		is, err := j.snapshotFor(v, sent)
 		if err != nil {
 			return nil
 		}
 		sent = is
-		return each(is.encoded(v.Detail))
+		return each(j.encoded(is, v.Detail))
 	})
 }
 
@@ -185,19 +159,6 @@ func (j *judging) whenJudged(ctx context.Context, do func() error) error {
 		case <-changed:
 		}
 	}
-}
-
-func (j *judging) statusLines(ctx context.Context, _ string, w io.Writer) error {
-	events := streams.NewEmitter(w)
-	var was *runstatus.Snapshot
-	return j.whenJudged(ctx, func() error {
-		is := j.kept(false).snap
-		if is == was {
-			return nil
-		}
-		was = is
-		return events.Emit("status", nil)
-	})
 }
 
 func (j *judging) appEventLines(ctx context.Context, cursor string, w io.Writer) error {

@@ -11,6 +11,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
+const deletingRetry = time.Hour
+
 func (a *App) longGone(o needsTrust) bool {
 	return o.installed().goneBefore(time.Now().AddDate(0, 0, -a.Settings().Int("history.retention-days"))) && o.saved() != nil
 }

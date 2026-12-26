@@ -34,7 +34,7 @@ func sees(n *probe, what string) *changeOf[*probe] {
 	return &changeOf[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, nil}
 }
 
-var anyChange = stateWake{Stream: stateChanges}
+var anyChange = fromState{Stream: stateChanges}
 
 func probed(g *graph) *probe { return needed(g.app, &probe{}) }
 
@@ -81,19 +81,19 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	ran(string(runstatus.OutcomeSuccess))
 }
 
-func TestAHookIsWokenByEachOfItsTriggersWhileItsInForce(t *testing.T) {
+func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
 	n, p, changing := probed(g), newPipeline(t.Context(), g.app), false
 	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) { return nil, nil },
-		onStream("mail"), onStream("calls"), changeTo(n).onlyWhile(func() bool { return changing }))
-	wakes := func(stream, event string) bool {
-		return slices.ContainsFunc(p.ownDues(stream, []occurrence.Observed{{ID: "1", Type: event, Stream: stream, At: time.Now()}}), func(d dispatch.Due) bool { return d.Hook() == h.Name() })
+		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(func() bool { return changing }))
+	triggers := func(stream, event string) bool {
+		return slices.ContainsFunc(p.ownDues(theOutside, stream, []occurrence.Observed{{ID: "1", Type: event, Stream: stream, At: time.Now()}}), func(d dispatch.Due) bool { return d.Hook() == h.Name() })
 	}
-	if !wakes("mail", "") || !wakes("calls", "") || wakes("elsewhere", "") || wakes(stateChanges, n.Key()) {
-		t.Fatal("it isn't woken by just the triggers in force")
+	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
+		t.Fatal("it isn't triggered by just the triggers in force")
 	}
-	if changing = true; !wakes(stateChanges, n.Key()) || !wakes("mail", "") {
-		t.Fatal("it isn't woken by a trigger that came into force, beside the others")
+	if changing = true; !triggers("news", "") || !triggers("mail", "") {
+		t.Fatal("it isn't triggered by one that came into force, beside the others")
 	}
 }
 

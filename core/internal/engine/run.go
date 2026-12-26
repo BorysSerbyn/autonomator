@@ -73,8 +73,8 @@ type automationRun struct {
 	res      *RunResult
 }
 
-func (h *automationHook) Act(ctx context.Context, d dispatch.Due) error {
-	n, g, ask := h.of, h.of.g, askedBy(d)
+func (n *automation) carriesOut(ctx context.Context, d dispatch.Due) error {
+	g, ask := n.g, askedBy(d)
 	if ask == nil && !d.Occurrence.CatchesUp() && !n.assess().mayComeDue() {
 		logf("%s: not run %s: it's no longer given to the clock or a stream", n.name, d.Occurrence.ForText())
 		_ = notRun(g.app, d, fmt.Errorf("%s was no longer due to run once its turn came", n.name))
@@ -136,6 +136,9 @@ func (r *automationRun) run(ctx context.Context) error {
 		if err := r.g.unread(needed); err != nil {
 			return r.refused(err)
 		}
+		if p := r.n.folderProblem(); p != nil {
+			return r.refused(p.Err())
+		}
 		c, err := claimFor(needsOf(r.g.lookup(needed)), r.n.name, !r.dryRun)
 		if err != nil {
 			return r.ended(ctx, called, err)
@@ -187,6 +190,9 @@ func (r *automationRun) run(ctx context.Context) error {
 
 func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies) {
 	var checks, takers []Hook
+	if r.n.unread() || r.n.folderProblem() != nil {
+		checks = append(checks, r.n.checker)
+	}
 	for _, n := range needsOf(r.g.lookup(needed)) {
 		of, tended := n.to.(thing)
 		stops := blocking(n.to) != nil
@@ -268,7 +274,7 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 	}
 	var reauth *mcp.NeedsReauthError
 	if errors.As(err, &reauth) {
-		run.StoppedBy = r.g.signInRefused(reauth.Server)
+		run.StoppedBy = r.g.refusedBy(ctx, reauth.Server)
 	}
 	r.finish(run)
 	if r.res == nil {
@@ -329,7 +335,7 @@ func (c *runChanged) apply(g *graph) (effect, error) {
 		return effect{}, errForgotten(c.Hook)
 	}
 	_, stamp, _ := strings.Cut(c.ID, "/")
-	e, err := n.hook.runs.Get(stamp)
+	e, err := n.automator.runs.Get(stamp)
 	if errors.Is(err, archive.ErrNone) {
 		return effect{}, nil
 	}
@@ -340,7 +346,7 @@ func (c *runChanged) apply(g *graph) (effect, error) {
 	if res := c.Produced; res != nil {
 		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
 	}
-	_, err = n.hook.file(e)
+	_, err = n.automator.file(e)
 	return n.filed(err), nil
 }
 
@@ -426,7 +432,7 @@ func (c *ranEnded) apply(g *graph) (effect, error) {
 		return did, errForgotten(c.Entry.Hook)
 	}
 	var err error
-	c.Entry, err = n.hook.file(c.Entry)
+	c.Entry, err = n.automator.file(c.Entry)
 	n.finished(c.Entry.ID)
 	if !hasFile(n) {
 		did = did.and(changed(n))
@@ -448,7 +454,7 @@ func (c *ranRun) apply(g *graph) (effect, error) {
 		return effect{}, fmt.Errorf("nothing named %q is installed", c.Name)
 	}
 	var err error
-	c.Entry, err = n.hook.file(c.Entry)
+	c.Entry, err = n.automator.file(c.Entry)
 	did := n.filed(err)
 	if c.with != nil {
 		n.started(c.Entry.ID, c.with)
