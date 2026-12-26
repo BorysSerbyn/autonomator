@@ -42,7 +42,7 @@ macOS ties permissions and secrets to these, so changing one loses them.
 - **Homebrew**: a cask and a formula in a private tap, written by the release workflow
 
 ## Installing
-- **One installer in each artifact** does every install, update and uninstall, whoever starts it: `install-app.sh`, or `install-app.ps1` on Windows
+- **One installer in each artifact** does every install, update and uninstall, whoever starts it, and records an update it makes, so the app says it was updated: `install-app.sh`, or `install-app.ps1` on Windows
 - **`install.sh` and `install.ps1`** find the latest release, verify it and run its installer. They can be piped from the web, and install a given version (`--version`) or a local artifact (`--from`)
 - **Where it goes**: `~/Applications/Autonomator.app`, `~/.local/lib/autonomator`, or `%LOCALAPPDATA%\Programs\autonomator`, with `autono` linked into `~/.local/bin`, or on my `PATH` on Windows. No root or admin rights
 - **A failed copy changes nothing**: the new app is copied beside the old one, then swapped

@@ -17,7 +17,7 @@ Back to [[Home]]. See also [[Spec/Requirements/Technical/Distribution|Technical:
 - **Homebrew**: a private tap, for invited people
 
 ## Updates
-- **Automatic, unless I turn them off**: the daemon looks every hour and installs a newer release as soon as nothing is running. Nothing else holds it back. A notification says so afterwards, and opens what's new
+- **Automatic, unless I turn them off**: the daemon looks every hour and installs a newer release as soon as nothing is running. Nothing else holds it back. A notification says so afterwards, and opens what's new. An update installed from outside, by running a release's installer, is told the same way
 - **Only published releases** with a download for this machine: never a pre-release or an unreleased commit. A development build, a build from the checkout and a Homebrew formula are never updated by themselves
 - **A failed one says so**, and the version I had keeps working. The same release is tried again a day later, a newer one as soon as it's found, and the status is yellow until one succeeds
 - **When releases can't be read**, it says why and changes nothing
