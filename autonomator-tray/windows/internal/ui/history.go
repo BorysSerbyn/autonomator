@@ -256,8 +256,8 @@ func events(list []contract.Event, now time.Time) fyne.CanvasObject {
 			about = append(about, "from "+e.Stream)
 		}
 		about = append(about, e.ID)
-		head := container.NewHBox(widget.NewLabelWithStyle(e.Type, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true}),
-			quiet(strings.Join(about, " · ")))
+		head := container.NewBorder(nil, nil, widget.NewLabelWithStyle(e.Type, fyne.TextAlignLeading, fyne.TextStyle{Monospace: true}), nil,
+			secondary(strings.Join(about, " · ")))
 		row := container.NewVBox(head)
 		if data := cli.DataText(e); data != "" {
 			d := mono(data)

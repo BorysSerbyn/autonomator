@@ -130,7 +130,7 @@ func (g *granter) rows(rows []contract.DependencyRow) []fyne.CanvasObject {
 			}
 		}
 		row := container.NewVBox(container.NewBorder(nil, nil, container.NewCenter(icon), action,
-			container.NewVBox(name, padded(-10, 0, 0, 0, quiet(about)))))
+			container.NewVBox(name, padded(-10, 0, 0, 0, secondary(about)))))
 		if note := g.notes[p.Permission]; note != "" && p.Blocks {
 			row.Add(text(note))
 		}
