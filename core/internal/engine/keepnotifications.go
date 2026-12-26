@@ -55,6 +55,10 @@ func (n *notifyTool) edges() []edge { return n.g.lookup(n.needs()) }
 
 func (n *notifyTool) notices() *archive.Archive[reporters.Notice] { return n.sent.Load() }
 
+func (n *notifyTool) told() reporters.Memory {
+	return reporters.Memory{Notices: n.notices().Kept(), Since: time.Now().Add(-sentKept.Within)}
+}
+
 func (n *notifyTool) toldRed() []string {
 	var keys []string
 	for _, s := range n.notices().Kept() {

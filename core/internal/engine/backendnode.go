@@ -31,9 +31,14 @@ type backendNode struct {
 
 func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
 
-func (*backendNode) Name() string                    { return "backend" }
-func (*backendNode) called() string                  { return "LLM" }
-func (*backendNode) describe(*App, *DependencyFacts) {}
+func (*backendNode) Name() string   { return "backend" }
+func (*backendNode) called() string { return "LLM" }
+
+func (n *backendNode) describe(_ *App, r *DependencyFacts) {
+	if is := n.reading.Load(); is != nil && is.state.Name != "" {
+		r.Called, r.Name = n.Name(), is.state.Name
+	}
+}
 
 func (n *backendNode) outcome() runstatus.Outcome {
 	if r := n.reading.Load(); r != nil && r.state.SignIn != "" {
@@ -78,13 +83,6 @@ func (n *backendNode) unread() bool {
 }
 
 func (n *backendNode) Ready() bool { return !n.unread() }
-
-func (n *backendNode) readIfNew(ctx context.Context) error {
-	if !n.unread() {
-		return nil
-	}
-	return n.g.run(ctx, n.checker)
-}
 
 type BackendState struct {
 	llm.State

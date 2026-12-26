@@ -123,7 +123,7 @@ func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
 		return err
 	}
 	unsettled := a.graph.settle(ctx)
-	_ = errors.Join(a.graph.checkNewSignIns(ctx), a.graph.backend().readIfNew(ctx))
+	_ = a.graph.checkUnread(ctx)
 	if err := c.taken(a.graph); err != nil {
 		return fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))
 	}

@@ -46,10 +46,10 @@ func (l *List) All() []statustree.Node { return l.is.Load().ordered }
 
 func (l *List) Match() bool {
 	should, allMade := l.shouldExist(func(statustree.Node) bool { return false })
-	return allMade && len(should) == len(l.All())
+	return allMade && len(should) == len(l.All()) && !slices.ContainsFunc(l.All(), l.AnswersAnew)
 }
 
-func (l *List) MakeMatch(made func(statustree.Node)) (did Change, moved bool) {
+func (l *List) MakeMatch(made func(statustree.Node)) (changed string, moved bool) {
 	should, _ := l.shouldExist(func(n statustree.Node) bool {
 		made(n)
 		moved = true
@@ -62,24 +62,22 @@ func (l *List) MakeMatch(made func(statustree.Node)) (did Change, moved bool) {
 		is.answers[key] = answerOf(should[key])
 	}
 	l.is.Store(is)
-	return Change{Added: is.beside(was), Dropped: was.beside(is)}, moved
+	return saying(is.without(was), was.without(is)), moved
 }
 
-type Answered struct{ Key, By string }
+type answered struct{ key, by string }
 
-type Change struct{ Added, Dropped []Answered }
+const mostSaid = 5
 
-const named = 5
-
-func (c Change) String() string {
+func saying(added, dropped []answered) string {
 	var parts []string
 	for _, went := range []struct {
 		how  string
-		what []Answered
-	}{{"added", c.Added}, {"dropped", c.Dropped}} {
+		what []answered
+	}{{"added", added}, {"dropped", dropped}} {
 		var each []string
-		for _, a := range went.what[:min(named, len(went.what))] {
-			each = append(each, a.Key+" ("+a.By+")")
+		for _, a := range went.what[:min(mostSaid, len(went.what))] {
+			each = append(each, a.key+" ("+a.by+")")
 		}
 		if more := len(went.what) - len(each); more > 0 {
 			each = append(each, strconv.Itoa(more)+" more")
@@ -91,10 +89,10 @@ func (c Change) String() string {
 	return strings.Join(parts, "; ")
 }
 
-func (h *held) beside(other *held) (only []Answered) {
+func (h *held) without(other *held) (only []answered) {
 	for _, n := range h.ordered {
 		if key := n.Key(); other.byKey[key] == nil {
-			only = append(only, Answered{key, h.answeredBy(key)})
+			only = append(only, answered{key, h.answeredBy(key)})
 		}
 	}
 	return only
@@ -124,7 +122,7 @@ func answerOf(n statustree.Node) (keys []string) {
 	return keys
 }
 
-func AnswersWithItself(n Implying) bool {
+func answersWithItself(n Implying) bool {
 	return slices.ContainsFunc(n.Implies(), func(x statustree.Node) bool { return x == statustree.Node(n) })
 }
 
@@ -149,7 +147,7 @@ func (l *List) shouldExist(made func(statustree.Node) bool) (should map[string]s
 		return should, false
 	}
 	for _, n := range l.All() {
-		if i, ok := n.(Implying); ok && should[n.Key()] == nil && AnswersWithItself(i) && !follow(n) {
+		if i, ok := n.(Implying); ok && should[n.Key()] == nil && answersWithItself(i) && !follow(n) {
 			return should, false
 		}
 	}

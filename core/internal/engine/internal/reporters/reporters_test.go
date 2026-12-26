@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -35,7 +36,11 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 	heard.Nodes = append(heard.Nodes, onlyPausedNeedIt)
 	toldOf := func(toldRed ...string) []string {
 		var told []string
-		for _, n := range Told(heard, toldRed) {
+		var kept []Notice
+		for _, key := range toldRed {
+			kept = append(kept, Notice{About: key, Red: true})
+		}
+		for _, n := range Told(heard, Memory{Notices: kept}) {
 			told = append(told, fmt.Sprint(n.Title, " ", n.About, " ", n.Red))
 		}
 		return told
@@ -48,34 +53,35 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 	}
 }
 
-func TestAProblemIsToldOnceWhereItComesFrom(t *testing.T) {
-	signedOut := runstatus.Node{Key: "sign-in:cal", Name: "cal", Status: runstatus.NodeStatus{Health: runstatus.HealthError},
-		Problems: []runstatus.Reason{{Text: "cal isn't signed in", Health: runstatus.HealthError, Setup: true, Node: "sign-in:cal"}}}
-	stopped := func(names ...string) []runstatus.Node {
-		nodes := []runstatus.Node{signedOut}
-		for _, name := range names {
-			n := failing(name)
-			n.Problems[0].From = signedOut.Key
-			nodes = append(nodes, n)
-		}
-		return nodes
+func TestAStopIsToldOnlyOnceWhatStoppedItIsKnownAndWhileItsNews(t *testing.T) {
+	now := time.Now()
+	agenda := failing("agenda")
+	agenda.Target.Hook, agenda.Problems[0].StoppedBy = "agenda", "backend"
+	backend := runstatus.Node{Key: "backend", Name: "backend", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
+	heard := tree(agenda, backend)
+	stopped := func(ago time.Duration) {
+		ended := now.Add(-ago)
+		heard.Rows = []runstatus.Entry{{Shown: runstatus.Shown{Section: "routines"}, Name: "agenda", Ran: runstatus.Ran{LastRun: &runstatus.Run{FinishedAt: &ended, StoppedBy: "backend"}}}}
 	}
-	for _, c := range []struct {
-		name          string
-		heard         *runstatus.Snapshot
-		toldRed, want []string
-	}{
-		{"it stops nothing yet", tree(stopped()...), nil, nil},
-		{"it stops two", tree(stopped("agenda", "digest")...), nil, []string{"cal isn't signed in"}},
-		{"what failed by itself, stopped since", tree(stopped("agenda")...), []string{"automation:agenda", signedOut.Key}, nil},
-	} {
-		var told []string
-		for _, n := range Told(c.heard, c.toldRed) {
-			told = append(told, n.Title)
-		}
-		if !slices.Equal(told, c.want) {
-			t.Errorf("%s: told %q, want %q", c.name, told, c.want)
-		}
+	told := func(notices ...Notice) int {
+		return len(Told(heard, Memory{Notices: notices, Since: now.Add(-time.Hour)}))
+	}
+	recovered := func(ago time.Duration) Notice { return Notice{About: "backend", Heard: now.Add(-ago)} }
+	stopped(time.Minute)
+	if n := told(); n != 1 {
+		t.Fatalf("told %d", n)
+	}
+	if before, after := told(recovered(2*time.Minute)), told(recovered(0)); before != 1 || after != 0 {
+		t.Fatalf("told %d after a recovery from before it, and %d after one that followed it", before, after)
+	}
+	holding(heard, "backend")
+	if n := told(); n != 0 {
+		t.Fatalf("told %d while what stopped it is being read", n)
+	}
+	delete(heard.Held, "backend")
+	stopped(2 * time.Hour)
+	if n := told(); n != 0 {
+		t.Fatalf("told %d of a stop older than what's remembered", n)
 	}
 }
 

@@ -1120,9 +1120,9 @@
           "type": "string",
           "description": "Node is the key of the node in the status tree it's a problem of."
         },
-        "from": {
+        "stoppedBy": {
           "type": "string",
-          "description": "From is the key of the node whose problem caused this one, when it's\nanother's: what's wrong is told there, once for all it caused."
+          "description": "StoppedBy is the key of the node whose problem stopped what this one is\nof, when that's why: it's told there, once for everything it stopped."
         }
       },
       "additionalProperties": false,

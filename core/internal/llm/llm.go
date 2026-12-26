@@ -39,6 +39,12 @@ type Able interface {
 	CheckBuiltins(names []string) error
 }
 
+type NotKnown struct{}
+
+func (NotKnown) ModelProblem(string) *Problem { return nil }
+
+func (NotKnown) CheckBuiltins([]string) error { return nil }
+
 type AbleToRunAll struct{}
 
 func (AbleToRunAll) ModelProblem(string) *Problem { return nil }

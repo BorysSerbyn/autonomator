@@ -213,7 +213,7 @@ func TestAnAutomationIsRedWhileWhatItHearsPingsOnCantListen(t *testing.T) {
 	if row := s.Row("backup-check"); row.Health != runstatus.HealthError || problemSaying(row.Problems, says) == nil {
 		t.Fatalf("the automation: %+v", row)
 	}
-	if notices := reporters.Told(s, nil); len(notices) != 0 {
+	if notices := reporters.Told(s, reporters.Memory{}); len(notices) != 0 {
 		t.Fatalf("I'm told of it: %+v", notices)
 	}
 	if why := problemSaying(s.Reaching(), says); why.Node != "ping addresses" {

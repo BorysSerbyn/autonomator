@@ -1,8 +1,6 @@
 package problem
 
 import (
-	"strings"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -39,7 +37,7 @@ type Problem struct {
 	Blocks      bool
 	Quiet       bool
 	Opens       runstatus.Target
-	From        string
+	StoppedBy   string
 }
 
 func (p Problem) Target() runstatus.Target {
@@ -50,7 +48,7 @@ func (p Problem) Target() runstatus.Target {
 }
 
 func (p Problem) Reason() runstatus.Reason {
-	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup, Quiet: p.Quiet, From: p.From}
+	return runstatus.Reason{Target: p.Target(), Text: p.What.String(), Fix: p.Fix.String(), Health: runstatus.Health(p.Severity), Setup: p.Setup, Quiet: p.Quiet, StoppedBy: p.StoppedBy}
 }
 
 func Reasons(ps []Problem) []runstatus.Reason {
@@ -74,10 +72,10 @@ func (p Problem) Err() error {
 	switch {
 	case p.Fix.IsZero():
 		return &said.Error{Text: p.What}
-	case strings.Contains(p.Fix.String(), "`"):
-		return said.Errorf("%s: %s", p.What, p.Fix)
+	case p.Fix.IsCommand():
+		return said.Errorf("%s: `%s`", p.What, p.Fix)
 	}
-	return said.Errorf("%s: `%s`", p.What, p.Fix)
+	return said.Errorf("%s: %s", p.What, p.Fix)
 }
 
 func Errors(ps []Problem) []Problem {

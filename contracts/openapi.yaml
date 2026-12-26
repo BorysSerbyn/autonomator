@@ -3192,11 +3192,6 @@ components:
           type: string
         fix:
           type: string
-        from:
-          description: |-
-            From is the key of the node whose problem caused this one, when it's
-            another's: what's wrong is told there, once for all it caused.
-          type: string
         gaps:
           description: |-
             Gaps is true, with show-run, when it's about its gaps: show its window
@@ -3240,6 +3235,11 @@ components:
             Setup is true for a one-time step only I can take (trust it, sign in,
             allow a permission), which setup lists.
           type: boolean
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped what this one is
+            of, when that's why: it's told there, once for everything it stopped.
+          type: string
         stream:
           description: Stream is the stream it's about.
           type: string
@@ -3948,11 +3948,6 @@ components:
           type: array
         fix:
           type: string
-        from:
-          description: |-
-            From is the key of the node whose problem caused this one, when it's
-            another's: what's wrong is told there, once for all it caused.
-          type: string
         gaps:
           description: |-
             Gaps is true, with show-run, when it's about its gaps: show its window
@@ -3996,6 +3991,11 @@ components:
             Setup is true for a one-time step only I can take (trust it, sign in,
             allow a permission), which setup lists.
           type: boolean
+        stoppedBy:
+          description: |-
+            StoppedBy is the key of the node whose problem stopped what this one is
+            of, when that's why: it's told there, once for everything it stopped.
+          type: string
         stream:
           description: Stream is the stream it's about.
           type: string

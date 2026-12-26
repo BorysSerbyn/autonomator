@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 func (l *loop) submit(flow *Flow, c Changes) error {
@@ -52,21 +53,24 @@ func (l *loop) applyThenRun(ctx context.Context, ms ...Mutation) error {
 func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) error), err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	var keys []string
+	var nodes []statustree.Node
 	judge := false
 	for _, m := range ms {
 		var did effect
 		did, err = m.apply(l.g)
-		did.answered = l.g.exists != nil && slices.ContainsFunc(did.nodes, l.g.exists.AnswersAnew)
-		for _, key := range did.keys() {
-			if !slices.Contains(keys, key) {
-				keys = append(keys, key)
-			}
-		}
-		judge = judge || did.shown
+		nodes, judge = append(nodes, did.nodes...), judge || did.shown
 		if err != nil {
 			break
 		}
+	}
+	var keys []string
+	for _, n := range nodes {
+		if !slices.Contains(keys, n.Key()) {
+			keys = append(keys, n.Key())
+		}
+	}
+	if slices.ContainsFunc(nodes, l.g.exists.AnswersAnew) {
+		keys = append(keys, answers)
 	}
 	if len(keys) == 0 && !judge {
 		return nil, err

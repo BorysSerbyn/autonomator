@@ -326,13 +326,13 @@ func (t Target) Aimed(otherwise string) Target {
 
 type Reason struct {
 	Target
-	Text   string `json:"text" desc:"Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."`
-	Fix    string `json:"fix,omitempty"`
-	Health Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."`
-	Setup  bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
-	Quiet  bool   `json:"quiet,omitempty" desc:"Quiet is true for a problem that's only shown: no notification tells of it."`
-	Node   string `json:"node,omitempty" desc:"Node is the key of the node in the status tree it's a problem of."`
-	From   string `json:"from,omitempty" desc:"From is the key of the node whose problem caused this one, when it's\nanother's: what's wrong is told there, once for all it caused."`
+	Text      string `json:"text" desc:"Text says what's wrong (\"standup failed\", \"the app mail isn't installed\");\nFix how to fix it, when there's a fix, for frontends to show on demand."`
+	Fix       string `json:"fix,omitempty"`
+	Health    Health `json:"health" jsonschema:"enum=error,enum=attention" desc:"Health is its severity: error, or attention (gaps to catch up,\nnotifications to acknowledge)."`
+	Setup     bool   `json:"setup,omitempty" desc:"Setup is true for a one-time step only I can take (trust it, sign in,\nallow a permission), which setup lists."`
+	Quiet     bool   `json:"quiet,omitempty" desc:"Quiet is true for a problem that's only shown: no notification tells of it."`
+	Node      string `json:"node,omitempty" desc:"Node is the key of the node in the status tree it's a problem of."`
+	StoppedBy string `json:"stoppedBy,omitempty" desc:"StoppedBy is the key of the node whose problem stopped what this one is\nof, when that's why: it's told there, once for everything it stopped."`
 }
 
 type Shown struct {

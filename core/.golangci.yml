@@ -18,6 +18,7 @@ linters:
             - slices
             - strings
             - testing
+            - time
             - github.com/BorysSerbyn/autonomator/core/internal/notifications
             - github.com/BorysSerbyn/autonomator/core/internal/runstatus
         statustree:

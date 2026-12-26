@@ -113,6 +113,8 @@ func Join(sep string, ts ...Text) Text {
 	return t
 }
 
+func (t Text) IsCommand() bool { return len(t.Parts) == 1 && t.Parts[0].Command != nil }
+
 func (t Text) IsZero() bool { return len(t.Parts) == 0 }
 
 var words func(Text) string
