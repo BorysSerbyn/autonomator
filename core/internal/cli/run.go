@@ -28,9 +28,8 @@ func newRunCmd() *cobra.Command {
 	var dryRun bool
 	var extra string
 	cmd := &cobra.Command{
-		Use:         "run <" + edge.ClockNoun + ">",
-		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
-		Short:       "Run an " + edge.Noun + " now (either kind), whatever its schedule, paused or not",
+		Use:   "run <" + edge.ClockNoun + ">",
+		Short: "Run an " + edge.Noun + " now (either kind), whatever its schedule, paused or not",
 		Long: "Runs an " + edge.Noun + " now; `" + edge.Tree + " backfill` runs one as of past days. A program runs its executable; on a dry " +
 			"run, one that writes is passed --dry-run and one that doesn't runs as it is. It's told what the run is for in " +
 			"$PA_TRIGGER and $PA_FOR, and runs only while trusted, dry runs included. An LLM " + edge.Noun + "'s dry run intercepts " +
@@ -41,15 +40,15 @@ func newRunCmd() *cobra.Command {
 			"  " + product.Command + " run standup --extra 'Only the #eng channel today'\n" +
 			"  " + product.Command + " run backup --extra '--verbose --only photos'",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			var out RunOutput
-			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &out); ok {
+			if _, ok, err := remoteAnswer(cmd, client, args, commandKey(cmd), nil, &out); ok {
 				if err != nil {
 					return err
 				}
 				return showRun(cmd, out)
 			}
-			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra}, cmd.ErrOrStderr())
+			res, err := client.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -60,7 +59,7 @@ func newRunCmd() *cobra.Command {
 	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
 	keepFromMCP(cmd, "extra")
 	jsonFlag(cmd.Flags(), RunOutput{})
-	return mcpTool(served(forwarded(lasting(cmd)), false))
+	return mcpTool(served(forwarded(cmd), false))
 }
 
 func newStartCmd() *cobra.Command {
@@ -73,9 +72,9 @@ func newStartCmd() *cobra.Command {
 			"status shows the run (running, queued, or already ended), or it ended, or 30 seconds passed; a dry run, " +
 			"which run status doesn't show, returns at once. Follow it in run status and the run history; `stop` stops it.",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			out, err := remoteOr(cmd, a, args, func() (StartOutput, error) {
-				_, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra, Detach: true}, io.Discard)
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			out, err := remoteOr(cmd, client, args, func() (StartOutput, error) {
+				_, err := client.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Extra: extra, Detach: true}, io.Discard)
 				return StartOutput{Hook: args[0], DryRun: dryRun}, err
 			})
 			if err != nil {
@@ -91,16 +90,15 @@ func newStartCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "intercept every side-effecting tool call (nothing is posted or written); a program that writes gets --dry-run")
 	cmd.Flags().StringVar(&extra, "extra", "", extraUsage)
 	jsonFlag(cmd.Flags(), StartOutput{})
-	return served(forwarded(lasting(cmd)), false)
+	return served(forwarded(cmd), false)
 }
 
 func newFireCmd() *cobra.Command {
 	var event, eventJSON, extra string
 	var dryRun, detach bool
 	cmd := &cobra.Command{
-		Use:         "fire <" + edge.Noun + ">",
-		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
-		Short:       "Run an " + edge.Noun + " on a stream's events now, for a sample event as its stream would print it: the way to try one",
+		Use:   "fire <" + edge.Noun + ">",
+		Short: "Run an " + edge.Noun + " on a stream's events now, for a sample event as its stream would print it: the way to try one",
 		Long: "One on a stream's events has no run now: it runs for an event. fire gives it one, as a line its stream would print (id, type, " +
 			"and optionally at and data), whatever its staleness and rate, and runs it as `run` runs one on a schedule: --dry-run " +
 			"intercepts an LLM " + edge.Noun + "'s writes, and passes --dry-run to a program that writes. A real run needs trust; a " +
@@ -110,7 +108,7 @@ func newFireCmd() *cobra.Command {
 			"  echo '{\"id\":\"1\",\"type\":\"meeting.started\",\"data\":{\"link\":\"https://meet.google.com/abc\"}}' | " +
 			product.Command + " " + edge.Tree + " fire open-meet --event -",
 		Args: cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			raw, err := eventSource(cmd, event, eventJSON)
 			if err != nil {
 				return err
@@ -123,13 +121,13 @@ func newFireCmd() *cobra.Command {
 				return err
 			}
 			var out RunOutput
-			if _, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), map[string]any{toolName("event-json"): string(raw)}, &out); ok {
+			if _, ok, err := remoteAnswer(cmd, client, args, commandKey(cmd), map[string]any{toolName("event-json"): string(raw)}, &out); ok {
 				if err != nil {
 					return err
 				}
 				return showRun(cmd, out)
 			}
-			res, err := a.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Event: &ev, Extra: extra, Detach: detach}, cmd.ErrOrStderr())
+			res, err := client.RunByDaemon(cmd.Context(), engine.RunAsked{Name: args[0], DryRun: dryRun, Event: &ev, Extra: extra, Detach: detach}, cmd.ErrOrStderr())
 			if err != nil {
 				return err
 			}
@@ -150,7 +148,7 @@ func newFireCmd() *cobra.Command {
 	hideFromTools(cmd, "detach")
 	_ = cmd.Flags().SetAnnotation("event-json", annViaStdin, []string{"event"})
 	jsonFlag(cmd.Flags(), RunOutput{})
-	return mcpTool(served(forwarded(lasting(cmd)), false))
+	return mcpTool(served(forwarded(cmd), false))
 }
 
 type StartOutput struct {

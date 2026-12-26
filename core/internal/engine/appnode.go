@@ -55,7 +55,13 @@ func makeWhatShouldExist(_ context.Context, a *App, _ dispatch.Due) (ownChange[*
 	if a.graph.exists.Match() {
 		return nil, nil
 	}
-	return func(n *appNode) (bool, error) { return n.exists.MakeMatch(a.graph.join), nil }, nil
+	return func(n *appNode) (bool, error) {
+		changed, moved := n.exists.MakeMatch(a.graph.join)
+		if changed != "" && !a.graph.gathering.Load() {
+			logf("what should exist changed: %s", changed)
+		}
+		return moved, nil
+	}, nil
 }
 
 func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {

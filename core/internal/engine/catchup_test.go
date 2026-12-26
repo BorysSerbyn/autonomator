@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -22,8 +21,8 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 	t.Helper()
 	hour := time.Now().Truncate(time.Hour)
 	on := occurrence.Listening{Schedule: "0 * * * *", Since: hour.Add(-time.Duration(n)*time.Hour - time.Minute)}
-	turnOn(t, a, name, string(on.Schedule), on.Since)
-	turnOn(t, a, name, string(on.Schedule), hour.Add(time.Second))
+	ticked(t, a, name, on.Since)
+	ticked(t, a, name, hour.Add(time.Second))
 	recordRun(a, occurrence.At(name, occurrence.OnEvent, hour), runstatus.Run{StartedAt: hour, FinishedAt: &hour, Outcome: runstatus.OutcomeSuccess})
 	var occ []string
 	for o := range on.Replay("x", hour.Add(-time.Nanosecond)) {
@@ -36,7 +35,7 @@ func hourlyGaps(t *testing.T, a *App, name string, n int) []string {
 func caughtUpBy(t *testing.T, a *App, name string) (told string) {
 	t.Helper()
 	startDaemon(t, a, name)
-	if err := a.StartCatchUp(context.Background(), name, nil); err != nil {
+	if err := NewClient(a.Layout).StartCatchUp(context.Background(), name, nil); err != nil {
 		t.Fatal(err)
 	}
 	ran, since := -1, time.Now()
@@ -78,7 +77,7 @@ func TestARunOnAnEventTheDaemonDiedBeforeEndingCanBeCaughtUp(t *testing.T) {
 
 func notificationsOf(t *testing.T, a *App) []notifications.Standing {
 	t.Helper()
-	f, err := a.Notifications()
+	f, err := asked(a).Notifications()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,6 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	turnOn(t, a, "notes", "", time.Now().Add(-2*time.Hour))
 	for _, id := range []string{"m1", "m2", "m3"} {
 		ev := occurrence.Observed{ID: id, Type: "meeting.started", Stream: "cal", At: time.Now().Add(-time.Hour), Data: map[string]any{"title": id}}
 		outcome := runstatus.OutcomeFailed
@@ -112,11 +110,11 @@ func TestCatchUpOnEventsReplaysAndStaysGreen(t *testing.T) {
 	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1", "m2"}) {
 		t.Fatalf("replayed %v", got)
 	}
-	gaps, _ := a.Gaps(x.Name(), time.Now())
+	gaps, _ := asked(a).Gaps(x.Name(), time.Now())
 	if len(gaps) != 1 || gaps[0].Occurrence != "cal:m2" {
 		t.Fatalf("gaps after: %+v", gaps)
 	}
-	rec, _ := history.Get(a.Layout.History(), gaps[0].Run)
+	rec, _ := asked(a).RunEntry(gaps[0].Run)
 	if rec.Origin != occurrence.CatchUp || len(rec.Events) != 1 || rec.Events[0].Data["title"] != "m2" {
 		t.Fatalf("its catch-up record: %+v", rec)
 	}
@@ -135,47 +133,47 @@ func TestBackfill(t *testing.T) {
 	a := testApp(t)
 	x := writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9,17 * * *\"\nautonomator.each-run: stands-alone\n")
 	now := time.Now()
-	turnOn(t, a, "sheet", "0 9,17 * * *", now)
+	ticked(t, a, "sheet", now)
 	d := now.AddDate(0, 0, -3)
 	day := time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, time.Local)
 	days, err := ParseBackfill(day.Format("2006-01-02"), day.AddDate(0, 0, 1).Format("2006-01-02"), []string{day.Add(-3 * time.Hour).Format("2006-01-02T15:04")}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	made := ok(a.PlanCatchUp("sheet", days, false, now))(t).Backfill
+	made := ok(asked(a).PlanCatchUp("sheet", days, false, now))(t).Backfill
 	if len(made) != 5 {
 		t.Fatalf("made %v", made)
 	}
 	recordRun(a, occurrence.At("sheet", occurrence.Backfill, day.Add(9*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeSuccess})
 	recordRun(a, occurrence.At("sheet", occurrence.Backfill, day.Add(17*time.Hour)), runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeFailed})
-	plan, err := a.PlanCatchUp("sheet", days, false, now)
+	plan, err := asked(a).PlanCatchUp("sheet", days, false, now)
 	take, left := plan.Take, plan.Left
 	if err != nil || left != 0 || len(take) != 4 || !take[0].At.Equal(day.Add(-3*time.Hour)) || take[1].Outcome != runstatus.OutcomeFailed || take[2].Run != "" || take[2].Outcome != "" || take[2].Origin != occurrence.Backfill ||
 		!take[3].At.Equal(day.AddDate(0, 0, 1).Add(17*time.Hour)) {
 		t.Fatalf("plan: %+v %d %v", take, left, err)
 	}
-	if gaps, _ := a.Gaps(x.Name(), now); len(gaps) != 0 {
+	if gaps, _ := asked(a).Gaps(x.Name(), now); len(gaps) != 0 {
 		t.Fatalf("a dry run made them: %+v", gaps)
 	}
-	if _, err := a.PlanCatchUp("sheet", Backfill{}, true, now); err != nil {
+	if _, err := asked(a).PlanCatchUp("sheet", Backfill{}, true, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.requestCatchUp("sheet", made); err != nil {
 		t.Fatal(err)
 	}
-	if gaps, _ := a.Gaps(x.Name(), now); len(gaps) != 4 {
+	if gaps, _ := asked(a).Gaps(x.Name(), now); len(gaps) != 4 {
 		t.Fatalf("backfilled: %+v", gaps)
 	}
-	if gaps, _ := a.reloaded(t).Gaps(x.Name(), now); len(gaps) != 4 {
+	if gaps, _ := asked(a.reloaded(t)).Gaps(x.Name(), now); len(gaps) != 4 {
 		t.Fatalf("kept: %+v", gaps)
 	}
 	login := writePrompt(t, a, "login", "autonomator.schedule: \"0 9 * * *\"\n")
-	if _, err := a.PlanCatchUp(login.Name(), Backfill{}, true, now); err == nil {
+	if _, err := asked(a).PlanCatchUp(login.Name(), Backfill{}, true, now); err == nil {
 		t.Fatal("caught up one whose runs supersede")
 	}
 	month, _ := ParseBackfill(now.AddDate(0, 0, -30).Format("2006-01-02"), "", nil, now)
 	every := writePrompt(t, a, "every", "autonomator.schedule: \"* * * * *\"\n")
-	if _, err := a.PlanCatchUp(every.Name(), month, false, now); err == nil {
+	if _, err := asked(a).PlanCatchUp(every.Name(), month, false, now); err == nil {
 		t.Fatal("backfilled more than 1000 occurrences")
 	}
 	if _, err := ParseBackfill("", "", []string{now.Add(time.Hour).Format("2006-01-02T15:04")}, now); err == nil {
@@ -192,7 +190,7 @@ func TestCatchUpTakesThe20Oldest(t *testing.T) {
 		t.Fatal(err)
 	}
 	occ := hourlyGaps(t, a, "timesheet", 23)
-	if plan, err := a.PlanCatchUp(x.Name(), Backfill{}, false, time.Now()); err != nil || len(plan.Take) != 20 || plan.Left != 3 || plan.Take[0].Occurrence != occ[0] {
+	if plan, err := asked(a).PlanCatchUp(x.Name(), Backfill{}, false, time.Now()); err != nil || len(plan.Take) != 20 || plan.Left != 3 || plan.Take[0].Occurrence != occ[0] {
 		t.Fatalf("plan: %d %d %v", len(plan.Take), plan.Left, err)
 	}
 	if told := caughtUpBy(t, a, "timesheet"); told != "timesheet: Caught up 14 of 20; 6 failed" {
@@ -221,14 +219,14 @@ func TestTheDaemonCatchesUpUntilStopped(t *testing.T) {
 	hourlyGaps(t, a, "sheet", 3)
 	startDaemon(t, a, "sheet")
 	ctx := context.Background()
-	if err := a.StartCatchUp(ctx, "sheet", nil); err != nil {
+	if err := NewClient(a.Layout).StartCatchUp(ctx, "sheet", nil); err != nil {
 		t.Fatal(err)
 	}
 	waitUntil(t, "it catches up", func() bool { h := statusHook(a, "sheet"); return h != nil && h.CatchingUp != nil })
-	if err := a.StartCatchUp(ctx, "sheet", nil); err == nil {
+	if err := NewClient(a.Layout).StartCatchUp(ctx, "sheet", nil); err == nil {
 		t.Fatal("a second catch-up started while one runs")
 	}
-	stopped, err := a.Stop(ctx, "sheet")
+	stopped, err := NewClient(a.Layout).Stop(ctx, "sheet")
 	if err != nil || stopped.Outcome != runstatus.OutcomeStopped || stopped.Reason != "its catch-up stopped; the gaps it didn't run stay gaps" {
 		t.Fatalf("stopped: %+v %v", stopped, err)
 	}

@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
@@ -25,6 +24,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -57,7 +57,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 
 	for _, name := range []string{"brief", "digest"} {
 		x, _ := a.InstalledAutomation(name)
-		if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
+		if _, err := asked(a).SetEnabled(x.Store(), x.Name(), false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -71,10 +71,7 @@ func TestAProblemLivesOnTheBrokenThingAndPassesUpThroughWhatIsOn(t *testing.T) {
 
 func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 	store := &failingSecrets{Store: secrets.NewMemory()}
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), store)
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := NewApp(LayoutOf(filepath.Join(t.TempDir(), "config.yaml")), store)
 	withGraph(a)
 	addOnEvents(t, a, "backup", "program.yaml", "executable: ./act\nwrites: false\nschedule: \"0 2 * * *\"\nsecrets:\n  - name: token\n", "true\n")
 	setEnabled(t, a, "backup", true)
@@ -181,17 +178,15 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	}
 	signIn("old")
 	p := pipelineOf(t, a)
-	d := &daemon{live: loaded(a), judging: newJudging(a.graph, nil), pl: p}
+	loaded(a)
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		return p.heardChanges(context.Background(), changed)
-	}, d.act, p.runAndWait)
+	}, p.runAndWait)
 	cal := all[*Plugin](a.graph)[0]
 	command := func() int64 {
 		t.Helper()
 		before := asked.Load()
-		if err := d.changed(context.Background()); err != nil {
-			t.Fatal(err)
-		}
+		ownOf(a).asksToCheck(&backendNode{}, &SignIn{name: "cal"})
 		p.disp.Wait()
 		return asked.Load() - before
 	}
@@ -214,13 +209,14 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 
 func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	was := measureUsage
-	measureUsage = func(context.Context, *App) (usage.Report, error) {
+	measureUsage = func(context.Context, *App, usageAsked) (usage.Report, error) {
 		return usage.Report{Over: true, Reason: "the plan's 5-hour usage is at 95%"}, nil
 	}
 	t.Cleanup(func() { measureUsage = was })
 	a := testApp(t)
 	live := gatheringGraph()
 	judgedOn(t, a, live, time.Now())
+	_ = ranByHand(live, live.backend().checker)
 	_ = ranByHand(live, live.backend().counter)
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
@@ -247,7 +243,7 @@ func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
 	if slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "cal can't be reached") }) {
 		t.Fatalf("a paused automation passed its plugin's problem up: %+v", s.Reaching())
 	}
-	for _, n := range reporters.Told(s, nil) {
+	for _, n := range reporters.Told(s, reporters.Memory{}) {
 		if n.Red {
 			t.Fatalf("told %q, which the status doesn't show", n.Title)
 		}
@@ -278,14 +274,14 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	var toldRed, told []string
 	pause := func(paused bool) *runstatus.Snapshot {
 		t.Helper()
-		if _, err := a.SetEnabled(Streams, w.Name(), !paused); err != nil {
+		if _, err := asked(a).SetEnabled(Streams, w.Name(), !paused); err != nil {
 			t.Fatal(err)
 		}
 		s, err := a.graph.snapshot(time.Now(), StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, n := range reporters.Told(s, toldRed) {
+		for _, n := range reporters.Told(s, remembering(toldRed...)) {
 			told = append(told, n.Title)
 			if n.Red {
 				toldRed = append(toldRed, n.About)
@@ -312,7 +308,7 @@ func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	if ok(a.graph.automationNamed("brief"))(t).assess().runs() {
 		t.Fatal("a hook on a paused stream can run")
 	}
-	if v := ok(a.StreamView("cal"))(t); v.Node.Status.Health != runstatus.HealthError {
+	if v := ok(asked(a).StreamView("cal"))(t); v.Node.Status.Health != runstatus.HealthError {
 		t.Fatalf("the paused stream's row: %+v", v)
 	}
 
@@ -342,7 +338,7 @@ func TestAStreamNeverTrustedIsSetupWhilePaused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.SetEnabled(x.Store(), x.Name(), false); err != nil {
+	if _, err := asked(a).SetEnabled(x.Store(), x.Name(), false); err != nil {
 		t.Fatal(err)
 	}
 	s, err := a.graph.snapshot(time.Now(), StatusQuery{})
@@ -365,7 +361,7 @@ func TestAStuckRunIsToldOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, n := range reporters.Told(s, told) {
+		for _, n := range reporters.Told(s, remembering(told...)) {
 			told = append(told, n.About)
 		}
 	}
@@ -437,7 +433,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	if was := j.kept(false).snap; judged() == nil || j.kept(false).snap != was {
 		t.Fatal("judging again with nothing changed is a change to whoever follows the snapshot")
 	}
-	tick := first.ValidUntil.Add(clock.TickInterval)
+	tick := first.ValidUntil.Add(occurrence.TickEvery)
 	if err := j.ticked(tick); err != nil {
 		t.Fatal(err)
 	}
@@ -454,16 +450,13 @@ func TestARoutineWhoseTimePassedWithoutTheClockIsRed(t *testing.T) {
 	didnt := func() bool {
 		return slices.ContainsFunc(judgedStatus(t, a, now).Reaching(), func(r runstatus.Reason) bool { return strings.Contains(r.Text, "backup didn't start at") })
 	}
-	ticked := func(at time.Time) {
-		tick(t, a, job{Name: "backup", Schedule: "0 * * * *", Enabled: true}, at)
+	ticked(t, a, "backup", now.Add(-3*time.Hour))
+	if !didnt() {
+		t.Fatal("not red though the clock stopped past its time")
 	}
-	ticked(now.Add(-time.Minute))
+	ticked(t, a, "backup", now.Add(-time.Minute))
 	if didnt() {
 		t.Fatal("red while the clock keeps ticking")
-	}
-	ticked(now.Add(-3 * time.Hour))
-	if !didnt() {
-		t.Fatal("not red once the clock stopped past its time")
 	}
 }
 
@@ -486,5 +479,38 @@ func TestOneJudgementGivesTheWholeStatusInEveryDetail(t *testing.T) {
 	if minimum := viewed(t, j, StatusQuery{Detail: runstatus.DetailMinimum}); len(minimum.Nodes) != 1 ||
 		minimum.Nodes[0].Status != all.Nodes[0].Status || !minimum.UpdatedAt.Equal(all.UpdatedAt) {
 		t.Fatalf("the judged status's head alone: %+v", minimum)
+	}
+}
+
+func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
+	was, measured := measureUsage, 0
+	measureUsage = func(context.Context, *App, usageAsked) (usage.Report, error) { measured++; return usage.Report{}, nil }
+	t.Cleanup(func() { measureUsage = was })
+	a := testApp(t)
+	read := func() int {
+		t.Helper()
+		before := measured
+		told(t, a)
+		change, err := readUsage(t.Context(), a, dispatch.Due{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if change != nil {
+			if _, err := change(a.graph.backend()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return measured - before
+	}
+	if first, again := read(), read(); first != 1 || again != 0 {
+		t.Fatalf("measured %d times, then %d with nothing changed", first, again)
+	}
+	for key, value := range map[string]string{"llm.backend": "claude-code", "llm.usage-limit": "50", "llm.budget.window": "2h", "llm.budget.window-usd": "1", "llm.budget.weekly-usd": "3"} {
+		if err := (settings.Store{Path: a.Layout.Config()}).Set(key, value); err != nil {
+			t.Fatal(err)
+		}
+		if n := read(); n != 1 {
+			t.Errorf("%s changed, and it's measured %d times", key, n)
+		}
 	}
 }

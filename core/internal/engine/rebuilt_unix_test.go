@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -24,11 +23,10 @@ import (
 
 func ticksOf(t *testing.T, a *App) func(time.Time) {
 	p := pipelineOf(t, a)
+	tick := ticksOn(t, p)
 	return func(now time.Time) {
 		t.Helper()
-		ps := loaded(a).plan(now)
-		p.hold(ps)
-		p.tick(context.Background(), ps)
+		tick(now)
 		p.disp.Wait()
 	}
 }
@@ -62,7 +60,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 		t.Fatalf("runs %q, want %q", got, want)
 	}
 	var gaps []string
-	for _, g := range ok(a.Gaps("sheet", time.Now()))(t) {
+	for _, g := range ok(asked(a).Gaps("sheet", time.Now()))(t) {
 		gaps = append(gaps, g.At.Local().Format("15:04"))
 	}
 	if want := []string{"09:20", "10:20", "11:20", "12:20"}; !slices.Equal(gaps, want) {
@@ -211,7 +209,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 	a = beforeStateFiles(t, a)
 	for range 2 {
 		for name, since := range map[string]time.Time{"backup": ticked, "sheet": due} {
-			if l := a.graph.automation(name).marked().Listening; l == nil || !l.Since.Equal(since) {
+			if l := a.graph.automation(name).place().Listening; l == nil || !l.Since.Equal(since) {
 				t.Fatalf("%s listens from %+v, want %s", name, l, since)
 			}
 		}
@@ -220,7 +218,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 		if !slices.Equal(red, []string{"automation:backup", "plugin:cal"}) {
 			t.Fatalf("told red: %q", red)
 		}
-		if listed := ok(a.Notifications())(t).Notifications; len(listed) != 0 {
+		if listed := ok(asked(a).Notifications())(t).Notifications; len(listed) != 0 {
 			t.Fatalf("what was told before is listed as %+v", listed)
 		}
 		if exists(a.Layout.formerState()) {

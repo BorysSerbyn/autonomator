@@ -22,6 +22,7 @@ type Due struct {
 	Parallel   bool
 	Batch      bool
 	Newest     bool
+	OnlyIdle   bool
 	QueuedAt   *time.Time
 	Run        any
 	submitted  time.Time
@@ -77,6 +78,7 @@ type Dispatcher struct {
 	Run    func(ctx context.Context, d Due) error
 	Missed func(d Due, late time.Duration)
 	Queued func(d Due)
+	Freed  func(hook string)
 	Now    func() time.Time
 
 	mu      sync.Mutex
@@ -139,6 +141,10 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	d.mu.Lock()
 	for _, due := range order {
 		t := d.target(due.Hook())
+		if due.OnlyIdle && t.busy {
+			due.ended(ErrDropped)
+			continue
+		}
 		t.noLater()
 		switch {
 		case due.Batch && t.queued != nil:
@@ -271,8 +277,12 @@ func (d *Dispatcher) finished(ctx context.Context, due *Due, byWorker bool) {
 	case due.again != nil && *due.again > 0:
 		d.later(ctx, t, *due, *due.again)
 	}
+	free := !t.busy
 	d.mu.Unlock()
 	d.announce(queued)
+	if free && d.Freed != nil {
+		d.Freed(due.Hook())
+	}
 }
 
 func (d *Dispatcher) later(ctx context.Context, t *target, due Due, after time.Duration) {

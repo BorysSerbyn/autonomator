@@ -9,11 +9,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (a *App) Acknowledge(ids []string, all bool) ([]notifications.Notification, error) {
+func (c *Client) Acknowledge(ids []string, all bool) ([]notifications.Notification, error) {
 	if len(ids) == 0 && !all {
 		return nil, errors.New("name the notifications to acknowledge, or all of them")
 	}
-	return answered[[]notifications.Notification](a, &acknowledgeAct{IDs: ids, All: all})
+	return answered[[]notifications.Notification](c, &acknowledgeAct{IDs: ids, All: all})
 }
 
 type acknowledgeAct struct {
@@ -31,8 +31,8 @@ type ClickOutput struct {
 	Acknowledged bool `json:"acknowledged,omitempty" desc:"Acknowledged is true when the click acknowledged it: it was waiting\nfor me to acknowledge it, and no longer is."`
 }
 
-func (a *App) Click(id string) (ClickOutput, error) {
-	done, err := a.Acknowledge([]string{id}, false)
+func (c *Client) Click(id string) (ClickOutput, error) {
+	done, err := c.Acknowledge([]string{id}, false)
 	if err != nil {
 		return ClickOutput{Target: runstatus.Target{Action: "show-app"}}, err
 	}
@@ -41,7 +41,7 @@ func (a *App) Click(id string) (ClickOutput, error) {
 		n = done[0]
 	} else {
 		var standing notifications.Standing
-		standing, err = a.notification(id)
+		standing, err = c.notification(id)
 		n = standing.Notification
 	}
 	return ClickOutput{Notification: n.ID, Target: n.Readable().Target, Acknowledged: acked}, err

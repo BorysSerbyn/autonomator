@@ -42,8 +42,8 @@ func newPathsCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "Show where the app keeps its config, " + edge.Tree + ", streams and history",
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			p := pathsOf(a.Layout)
+		RunE: withLayout(func(cmd *cobra.Command, l engine.Layout, _ []string) error {
+			p := pathsOf(l)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), p)
 			}

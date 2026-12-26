@@ -88,7 +88,7 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 			watching = true
 			s.answering.Go(func() { s.follow(ctx, conn, req) })
 		}
-		if conn.Send(remote.Message{Type: "response", Response: res}) != nil {
+		if remote.Respond(conn, res) != nil {
 			return
 		}
 	}
@@ -135,12 +135,10 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case req.Command == askJudgements:
 	case d.refused != nil:
 		err = d.refused
-	case req.Command == askChanged:
-		err = d.changed(ctx)
 	case req.Command == askDaemon:
 		var x any
 		if x, err = requestOf(req.Args); err == nil {
-			out, err = d.live.loop.answer(ctx, x, log)
+			out, err = d.answer(ctx, x, log)
 		}
 	default:
 		err = errors.New("the daemon doesn't answer " + req.Command)
@@ -154,8 +152,13 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	return res
 }
 
-func (d *daemon) act(ctx context.Context, x any, log io.Writer) (any, error) {
-	if x, ok := x.(act); ok {
+func (d *daemon) answer(ctx context.Context, x any, log io.Writer) (any, error) {
+	switch x := x.(type) {
+	case Mutation:
+		return x, d.live.loop.applyThenRun(ctx, x)
+	case question:
+		return x.answer(ctx, d.live)
+	case act:
 		return x.act(ctx, d, log)
 	}
 	return nil, fmt.Errorf("the daemon doesn't answer %s", kindOf(x))

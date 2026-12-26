@@ -29,24 +29,24 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	} {
 		writeFile(t, filepath.Join(rd, name+".prompt"), "---\n"+front+"---\nhi")
 	}
-	a, err := Load(cfg, secrets.NewMemory())
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := NewApp(LayoutOf(cfg), secrets.NewMemory())
 	withGraph(a)
 	for key, value := range map[string]string{"automations.good.timeout": "90m", "automations.good.effort": "high"} {
-		if _, err := a.SetSetting(key, value); err != nil {
+		if _, err := asked(a).SetSetting(key, value); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, n := range installed[*automation](a.graph) {
 		_ = a.TrustNow(n.name)
-		_, _ = a.SetEnabled(Hooks, n.name, true)
+		_, _ = asked(a).SetEnabled(Hooks, n.name, true)
 	}
 	writeUntrusted(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
-	jobs, problems := jobsOf(t, a), statusProblems(t, a)
-	if len(jobs) != 3 || jobs[0].Name != "fresh" || jobs[0].Enabled || jobs[1].Name != "good" || !jobs[1].Enabled {
-		t.Fatalf("jobs = %+v", jobs)
+	standings, problems := map[string]occurrence.Standing{}, statusProblems(t, a)
+	for _, rd := range loaded(a).assessed() {
+		standings[rd.node.name] = rd.standing()
+	}
+	if standings["fresh"] != occurrence.Off || standings["good"] != occurrence.Ready {
+		t.Fatalf("they stand %v", standings)
 	}
 	if problems["typo"] == "" || problems["badcron"] == "" || !strings.Contains(problems["nofolder"], "folder") ||
 		!strings.Contains(problems["fresh"], "autono automations trust fresh") || len(problems) != 4 {
@@ -97,7 +97,7 @@ func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
 	if err := os.Remove(promptPath(a.Layout, "second", "Go.\n")); err != nil {
 		t.Fatal(err)
 	}
-	p.sync(context.Background(), a, daemonPass(t, a))
+	synced(t, p)
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "second"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeStopped || !strings.Contains(runs[0].Reason, "no longer installed") {
 		t.Fatalf("runs %+v", runs)
@@ -161,7 +161,7 @@ func TestACommandAskingWhileTheDaemonStartsWaitsForItsAnswer(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if s := ok(a.Status(ctx, StatusQuery{}))(t); s.ValidUntil == nil {
+	if s := ok(NewClient(a.Layout).Status(ctx, StatusQuery{}))(t); s.ValidUntil == nil {
 		t.Fatalf("asked while the daemon started: %+v", s)
 	}
 }

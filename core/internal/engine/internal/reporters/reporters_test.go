@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -35,7 +36,11 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 	heard.Nodes = append(heard.Nodes, onlyPausedNeedIt)
 	toldOf := func(toldRed ...string) []string {
 		var told []string
-		for _, n := range Told(heard, toldRed) {
+		var kept []Notice
+		for _, key := range toldRed {
+			kept = append(kept, Notice{About: key, Red: true})
+		}
+		for _, n := range Told(heard, Memory{Notices: kept}) {
 			told = append(told, fmt.Sprint(n.Title, " ", n.About, " ", n.Red))
 		}
 		return told
@@ -45,6 +50,38 @@ func TestWhatsToldIsTheDifferenceFromWhatWasTold(t *testing.T) {
 	}
 	if told := toldOf("automation:standup"); len(told) != 0 {
 		t.Fatalf("told again what was told, or a recovery of what wasn't told red: %q", told)
+	}
+}
+
+func TestAStopIsToldOnlyOnceWhatStoppedItIsKnownAndWhileItsNews(t *testing.T) {
+	now := time.Now()
+	agenda := failing("agenda")
+	agenda.Target.Hook, agenda.Problems[0].StoppedBy = "agenda", "backend"
+	backend := runstatus.Node{Key: "backend", Name: "backend", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
+	heard := tree(agenda, backend)
+	stopped := func(ago time.Duration) {
+		ended := now.Add(-ago)
+		heard.Rows = []runstatus.Entry{{Shown: runstatus.Shown{Section: "routines"}, Name: "agenda", Ran: runstatus.Ran{LastRun: &runstatus.Run{FinishedAt: &ended, StoppedBy: "backend"}}}}
+	}
+	told := func(notices ...Notice) int {
+		return len(Told(heard, Memory{Notices: notices, Since: now.Add(-time.Hour)}))
+	}
+	recovered := func(ago time.Duration) Notice { return Notice{About: "backend", Heard: now.Add(-ago)} }
+	stopped(time.Minute)
+	if n := told(); n != 1 {
+		t.Fatalf("told %d", n)
+	}
+	if before, after := told(recovered(2*time.Minute)), told(recovered(0)); before != 1 || after != 0 {
+		t.Fatalf("told %d after a recovery from before it, and %d after one that followed it", before, after)
+	}
+	holding(heard, "backend")
+	if n := told(); n != 0 {
+		t.Fatalf("told %d while what stopped it is being read", n)
+	}
+	delete(heard.Held, "backend")
+	stopped(2 * time.Hour)
+	if n := told(); n != 0 {
+		t.Fatalf("told %d of a stop older than what's remembered", n)
 	}
 }
 

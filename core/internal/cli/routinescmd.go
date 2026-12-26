@@ -53,14 +53,14 @@ func newRunnablesListCmd(g group) *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "List " + edge.Tree + " with what sets each off, its enabled state and last run",
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			called, err := calledOf(kind)
 			if err != nil {
 				return err
 			}
 			listed := func() ([]views.HookView, error) {
-				rows, err := scoped(cmd, a, scope, g.name(), func() ([]views.HookView, error) {
-					all, err := a.ListHooks()
+				rows, err := scoped(cmd, client, scope, g.name(), func() ([]views.HookView, error) {
+					all, err := client.ListHooks()
 					if !watch {
 						warnBroken(cmd, all.Broken)
 					}
@@ -71,7 +71,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 				return rows, err
 			}
 			if watch {
-				return watchRows(cmd.Context(), a, listed, cmd.OutOrStdout())
+				return watchRows(cmd.Context(), client, listed, cmd.OutOrStdout())
 			}
 			rows, err := listed()
 			if err != nil {
@@ -97,7 +97,11 @@ func newRunnablesListCmd(g group) *cobra.Command {
 				table = append(table, []string{rowName(r.Name, r.RemoteState), kindCell(r.Called), fmt.Sprint(r.Enabled), sched, next, lastRunCell(r.LastRun)})
 			}
 			_ = writeTable(out, table)
-			fmt.Fprintf(out, "\nFolder: %s\n", a.Layout.Automations())
+			l, err := layoutOf(cmd)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(out, "\nFolder: %s\n", l.Automations())
 			return nil
 		}),
 	}
@@ -149,9 +153,9 @@ func warnBroken(cmd *cobra.Command, broken []installation.Broken) {
 
 const betweenListings = time.Second
 
-func watchRows[T any](ctx context.Context, a *engine.App, listed func() ([]T, error), w io.Writer) error {
+func watchRows[T any](ctx context.Context, client *engine.Client, listed func() ([]T, error), w io.Writer) error {
 	judged := make(chan struct{}, 1)
-	go a.WatchJudgements(ctx, func() {
+	go client.WatchJudgements(ctx, func() {
 		select {
 		case judged <- struct{}{}:
 		default:

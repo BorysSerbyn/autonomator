@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -134,23 +135,23 @@ func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, 
 	return PluginAdded{server, trial}, err
 }
 
-func (a *App) AddPlugin(ctx context.Context, name string, spec mcp.ServerSpec, perms []string, dir string, replace bool, log io.Writer) (PluginAdded, error) {
+func (o *CommandsOwn) AddPlugin(ctx context.Context, name string, spec mcp.ServerSpec, perms []string, dir string, replace bool, log io.Writer) (PluginAdded, error) {
 	x := pluginAddAct{Name: name, Spec: spec, Perms: perms, Replace: replace}
 	if dir != "" {
-		if err := a.stagingAllowed(); err != nil {
+		if err := o.stagingAllowed(); err != nil {
 			return PluginAdded{}, err
 		}
 		var err error
-		if x.Staged, err = a.Plugins.Stage(name, dir); err != nil {
+		if x.Staged, err = o.Layout.plugins(o.secrets).Stage(name, dir); err != nil {
 			return PluginAdded{}, err
 		}
 		defer func() { _ = os.RemoveAll(x.Staged) }()
 	}
-	return requested[PluginAdded](ctx, a, &x, log)
+	return requested[PluginAdded](ctx, o.Client, &x, log)
 }
 
-func (a *App) AddAccount(ctx context.Context, name, of string) error {
-	_, err := requested[PluginAdded](ctx, a, &pluginAddAct{Name: name, AccountOf: of}, io.Discard)
+func (c *Client) AddAccount(ctx context.Context, name, of string) error {
+	_, err := requested[PluginAdded](ctx, c, &pluginAddAct{Name: name, AccountOf: of}, io.Discard)
 	return err
 }
 
@@ -166,8 +167,8 @@ func (x *pluginRemoveAct) act(_ context.Context, d *daemon, _ io.Writer) (any, e
 	return PluginRemoved{of}, err
 }
 
-func (a *App) RemovePlugin(ctx context.Context, name string) (PluginRemoved, error) {
-	return requested[PluginRemoved](ctx, a, &pluginRemoveAct{name}, io.Discard)
+func (c *Client) RemovePlugin(ctx context.Context, name string) (PluginRemoved, error) {
+	return requested[PluginRemoved](ctx, c, &pluginRemoveAct{name}, io.Discard)
 }
 
 func (x *templateInstallAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
@@ -188,8 +189,8 @@ func (x *runAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error)
 	return d.pl.runAsked(ctx, RunAsked(*x), log)
 }
 
-func (a *App) RunByDaemon(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
-	return requested[*RunResult](ctx, a, (*runAct)(&q), log)
+func (c *Client) RunByDaemon(ctx context.Context, q RunAsked, log io.Writer) (*RunResult, error) {
+	return requested[*RunResult](ctx, c, (*runAct)(&q), log)
 }
 
 type stopAct struct{ Name string }
@@ -198,8 +199,22 @@ func (x *stopAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) 
 	return d.pl.stopAsked(ctx, x.Name)
 }
 
-func (a *App) Stop(ctx context.Context, name string) (Stopped, error) {
-	return requested[Stopped](ctx, a, &stopAct{name}, io.Discard)
+func (c *Client) Stop(ctx context.Context, name string) (Stopped, error) {
+	return requested[Stopped](ctx, c, &stopAct{name}, io.Discard)
+}
+
+func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	var checks []*Hook
+	for _, key := range x.Things {
+		if n, made := d.live.exists.At(key).(keepsElements); made && n.check() != nil {
+			checks = append(checks, n.check())
+		}
+	}
+	return nil, d.live.run(ctx, checks...)
+}
+
+func (x *exportAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
+	return d.live.app.export(x)
 }
 
 type catchUpAct struct {
@@ -208,11 +223,15 @@ type catchUpAct struct {
 }
 
 func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.live.app.requestCatchUp(x.Name, x.Backfill)
+	if err := d.live.app.requestCatchUp(x.Name, x.Backfill); err != nil {
+		return nil, err
+	}
+	d.pl.startsWhatsLeft(x.Name)
+	return nil, nil
 }
 
-func (a *App) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
-	_, err := requested[any](ctx, a, &catchUpAct{name, backfill}, io.Discard)
+func (c *Client) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {
+	_, err := requested[any](ctx, c, &catchUpAct{name, backfill}, io.Discard)
 	return err
 }
 
@@ -222,12 +241,12 @@ func (x *permissionAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	return d.permissionRequest(ctx, x.Name)
 }
 
-func (a *App) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
-	return requested[PermissionRequestFacts](ctx, a, &permissionAct{name}, io.Discard)
+func (c *Client) RequestPermission(ctx context.Context, name string) (PermissionRequestFacts, error) {
+	return requested[PermissionRequestFacts](ctx, c, &permissionAct{name}, io.Discard)
 }
 
-func (a *App) OpenExternalApp(ctx context.Context, name string) error {
-	_, err := requested[any](ctx, a, &appOpenAct{Name: name}, io.Discard)
+func (c *Client) OpenExternalApp(ctx context.Context, name string) error {
+	_, err := requested[any](ctx, c, &appOpenAct{Name: name}, io.Discard)
 	return err
 }
 
@@ -249,8 +268,8 @@ func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return nil, errors.New("the usage isn't read yet")
 }
 
-func (a *App) Usage(ctx context.Context) (usage.Report, error) {
-	return requested[usage.Report](ctx, a, &usageAct{}, io.Discard)
+func (c *Client) Usage(ctx context.Context) (usage.Report, error) {
+	return requested[usage.Report](ctx, c, &usageAct{}, io.Discard)
 }
 
 type setupAct struct{}
@@ -260,19 +279,7 @@ func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return setupOf(d.live)
 }
 
-func (a *App) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](a, &setupAct{}) }
-
-func (d *daemon) readPlugins(ctx context.Context, names []string) (since time.Time) {
-	since = time.Now()
-	var hooks []*Hook
-	for _, name := range names {
-		if p, ok := made(d.live, &Plugin{name: name}); ok {
-			hooks = append(hooks, p.checker)
-		}
-	}
-	_ = d.pl.runNowAndWait(ctx, hooks...)
-	return since
-}
+func (c *Client) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](c, &setupAct{}) }
 
 type pluginsCheckAct struct{ Names []string }
 
@@ -283,7 +290,7 @@ func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 			names = append(names, p.Name)
 		}
 	}
-	since := d.readPlugins(ctx, names)
+	since := d.live.readPlugins(ctx, names)
 	for _, name := range names {
 		if p, ok := made(d.live, &Plugin{name: name}); ok {
 			out = append(out, p.checked(a, since))
@@ -292,8 +299,8 @@ func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 	return out, nil
 }
 
-func (a *App) CheckPlugins(ctx context.Context, names ...string) ([]PluginChecked, error) {
-	return requested[[]PluginChecked](ctx, a, &pluginsCheckAct{names}, io.Discard)
+func (c *Client) CheckPlugins(ctx context.Context, names ...string) ([]PluginChecked, error) {
+	return requested[[]PluginChecked](ctx, c, &pluginsCheckAct{names}, io.Discard)
 }
 
 type hooksCheckAct struct{ Names []string }
@@ -307,7 +314,7 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	}
 	slices.Sort(servers)
 	if servers = slices.Compact(servers); len(servers) > 0 {
-		d.readPlugins(ctx, servers)
+		d.live.readPlugins(ctx, servers)
 	}
 	a, now := d.live.app, time.Now()
 	out := []HookFacts{}
@@ -324,19 +331,8 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	return out, nil
 }
 
-func (a *App) CheckedHookViews(ctx context.Context, names ...string) ([]HookFacts, error) {
-	return requested[[]HookFacts](ctx, a, &hooksCheckAct{Names: names}, io.Discard)
-}
-
-type toolsAct struct{ Servers, Tools []string }
-
-func (x *toolsAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	d.readPlugins(ctx, x.Servers)
-	return matchTools(x.Servers, x.Tools, d.live.offeredBy(x.Servers)), nil
-}
-
-func askTools(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error) {
-	return requested[ToolsChecked](ctx, a, &toolsAct{servers, tools}, io.Discard)
+func (c *Client) CheckedHookViews(ctx context.Context, names ...string) ([]HookFacts, error) {
+	return requested[[]HookFacts](ctx, c, &hooksCheckAct{Names: names}, io.Discard)
 }
 
 type backendAct struct{}
@@ -349,8 +345,26 @@ func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 	return BackendState{State: r.state, Chosen: r.chosen}, r.err
 }
 
-func (a *App) BackendState(ctx context.Context) (BackendState, error) {
-	return requested[BackendState](ctx, a, &backendAct{}, io.Discard)
+func (c *Client) BackendState(ctx context.Context) (BackendState, error) {
+	return requested[BackendState](ctx, c, &backendAct{}, io.Discard)
+}
+
+type servedAct struct{}
+
+func (*servedAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
+	b, err := d.live.app.Backend()
+	if err != nil {
+		return nil, err
+	}
+	s, ok := b.(llm.ServesModels)
+	if !ok {
+		return nil, errors.New("the " + b.Name() + " backend doesn't say which models it has")
+	}
+	return s.Served(ctx), nil
+}
+
+func (c *Client) ModelsServed(ctx context.Context) (llm.Served, error) {
+	return requested[llm.Served](ctx, c, &servedAct{}, io.Discard)
 }
 
 type reachAct struct{ Name string }
@@ -365,16 +379,16 @@ func (x *reachAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 
 type compactAct struct{ Hook string }
 
-func (a *App) CompactMemories(ctx context.Context, hook string) (CompactOutput, error) {
-	return requested[CompactOutput](ctx, a, &compactAct{hook}, io.Discard)
+func (c *Client) CompactMemories(ctx context.Context, hook string) (CompactOutput, error) {
+	return requested[CompactOutput](ctx, c, &compactAct{hook}, io.Discard)
 }
 
 func (x *compactAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return d.live.app.compacted(ctx, x.Hook)
 }
 
-func (a *App) InspectTrust(ctx context.Context, name string, v *HookFacts) error {
-	r, err := requested[reached](ctx, a, &reachAct{name}, io.Discard)
+func (c *Client) InspectTrust(ctx context.Context, name string, v *HookFacts) error {
+	r, err := requested[reached](ctx, c, &reachAct{name}, io.Discard)
 	v.CheckedTools, v.ToolsError, v.Warnings = r.CheckedTools, r.ToolsError, append(v.Warnings, r.Warnings...)
 	return err
 }

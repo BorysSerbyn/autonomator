@@ -39,7 +39,7 @@ func (c *releaseRead) taken(n *appUpdate) (bool, error) {
 }
 
 var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) {
-	_, read, err := a.planUpdate(ctx)
+	_, read, err := planUpdate(ctx, a.sourceDir)
 	return read, err
 }
 
@@ -105,12 +105,12 @@ func (n *appUpdate) install(a *App) task {
 	if n.starting(time.Now(), n.attempt.Load()) == s {
 		t.do = func(context.Context) error {
 			logf("update: installing %s automatically (this is %s)", s.Tag, product.Version)
-			err := a.StartDetachedUpdate(s.Tag, true)
+			err := a.Layout.startUpdate(s.Tag, true)
 			if err == nil {
 				return nil
 			}
 			logf("update: %s couldn't start: %v", s.Tag, err)
-			if tried, unread := a.readAttempt(); unread == nil && s.recordedIn(tried) {
+			if tried, unread := a.Layout.updateAttempt(); unread == nil && s.recordedIn(tried) {
 				return nil
 			}
 			return err
@@ -121,7 +121,7 @@ func (n *appUpdate) install(a *App) task {
 
 type updateAsked struct{}
 
-func (a *App) UpdateStatus() (UpdateFacts, error) { return answered[UpdateFacts](a, &updateAsked{}) }
+func (c *Client) UpdateStatus() (UpdateFacts, error) { return answered[UpdateFacts](c, &updateAsked{}) }
 
 func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 	facts, _ := g.updates(time.Now())
@@ -137,7 +137,6 @@ type appUpdate struct {
 	leafOfTheApp
 	elements
 	start   atomic.Pointer[updateStarting]
-	reader  *Hook
 	release atomic.Pointer[update.Reading]
 	attempt atomic.Pointer[update.Attempt]
 }
@@ -159,7 +158,7 @@ func (n *appUpdate) Verdict() statustree.Verdict {
 }
 
 func readUpdate(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appUpdate], error) {
-	attempt, err := a.readAttempt()
+	attempt, err := a.Layout.updateAttempt()
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +216,7 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
 	out.Progress = progressOf(*attempt, now)
 	f := update.Facts{
 		Now: now, Enabled: out.Automatic, Current: product.Version, Latest: r.Latest, Downloadable: r.Downloadable, Blocked: out.AutomaticBlocked,
-		Installing: out.Progress.State == update.StateInstalling || n.starting(now, attempt) != nil, Busy: running(g.runs(), now), When: words.Soon,
+		Installing: out.Progress.State == update.StateInstalling || n.starting(now, attempt) != nil, Busy: g.whatRuns(now), When: words.Soon,
 	}
 	f.Failed, _, f.FailedAt = attempt.Failed(now)
 	plan := update.Decide(f)
@@ -225,10 +224,10 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
 	return out, plan
 }
 
-func running(f *RunFacts, now time.Time) string {
-	for name, r := range f.Hooks {
-		if runningNow(r.LastRun, now) {
-			return name + " is running"
+func (g *graph) whatRuns(now time.Time) string {
+	for _, n := range installed[*automation](g) {
+		if runningNow(n.hook.LastRun(), now) {
+			return n.name + " is running"
 		}
 	}
 	return ""

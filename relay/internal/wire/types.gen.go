@@ -462,12 +462,13 @@ type RunStatusRan struct {
 
 type RunStatusReason struct {
 	RunStatusTarget
-	Text   string `json:"text"`
-	Fix    string `json:"fix,omitempty"`
-	Health string `json:"health"`
-	Setup  bool   `json:"setup,omitempty"`
-	Quiet  bool   `json:"quiet,omitempty"`
-	Node   string `json:"node,omitempty"`
+	Text      string `json:"text"`
+	Fix       string `json:"fix,omitempty"`
+	Health    string `json:"health"`
+	Setup     bool   `json:"setup,omitempty"`
+	Quiet     bool   `json:"quiet,omitempty"`
+	Node      string `json:"node,omitempty"`
+	StoppedBy string `json:"stoppedBy,omitempty"`
 }
 
 type RunStatusRun struct {
@@ -489,6 +490,7 @@ type RunStatusRun struct {
 	Outcome      string     `json:"outcome"`
 	Reason       string     `json:"reason,omitempty"`
 	ReasonSays   Said       `json:"reasonSays,omitzero"`
+	StoppedBy    string     `json:"stoppedBy,omitempty"`
 	Health       string     `json:"health,omitempty"`
 }
 

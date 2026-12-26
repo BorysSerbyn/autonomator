@@ -25,15 +25,31 @@ type Backend interface {
 	New() (Runner, error)
 	Info() Info
 	AgentModel(model string) (string, error)
-	CheckBuiltins(names []string) error
+	Able() Able
 	Ready() (problem said.Text, signIn string)
-	ModelProblem(model string) *Problem
 	ReachModel(ctx context.Context, model string) *Problem
 	Usage() usage.Meter
 	PlanUsage(ctx context.Context) ([]usage.Limit, error)
 	Keys() []Key
 	MCP() (c MCPConfig, ok bool)
 }
+
+type Able interface {
+	ModelProblem(model string) *Problem
+	CheckBuiltins(names []string) error
+}
+
+type NotKnown struct{}
+
+func (NotKnown) ModelProblem(string) *Problem { return nil }
+
+func (NotKnown) CheckBuiltins([]string) error { return nil }
+
+type AbleToRunAll struct{}
+
+func (AbleToRunAll) ModelProblem(string) *Problem { return nil }
+
+func (AbleToRunAll) CheckBuiltins([]string) error { return nil }
 
 type Info struct {
 	Experimental   bool
@@ -55,6 +71,17 @@ func (e Env) Settings() (settings.Values, error) {
 		return settings.Values{}, errors.New("no settings to read")
 	}
 	return e.ReadSettings()
+}
+
+type ServesModels interface {
+	Served(ctx context.Context) Served
+}
+
+type Served struct {
+	Models               []string
+	Listed               bool
+	NeedsKey, KeyRefused bool
+	Problem              string
 }
 
 type Problem struct{ Text, Fix said.Text }
@@ -165,11 +192,9 @@ type Unsupported struct{}
 
 func (Unsupported) Info() Info { return Info{} }
 
-func (Unsupported) CheckBuiltins([]string) error { return nil }
+func (Unsupported) Able() Able { return AbleToRunAll{} }
 
 func (Unsupported) Ready() (problem said.Text, signIn string) { return said.Text{}, "" }
-
-func (Unsupported) ModelProblem(string) *Problem { return nil }
 
 func (Unsupported) ReachModel(context.Context, string) *Problem { return nil }
 
@@ -182,6 +207,12 @@ func (Unsupported) Keys() []Key { return nil }
 func (Unsupported) MCP() (MCPConfig, bool) { return MCPConfig{}, false }
 
 type none struct{ Unsupported }
+
+type ableToRunNothing struct{ AbleToRunAll }
+
+func (ableToRunNothing) ModelProblem(string) *Problem { return &NoModel }
+
+func (none) Able() Able { return ableToRunNothing{} }
 
 func NewNone(Env) Backend { return none{} }
 

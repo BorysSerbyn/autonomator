@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -29,10 +28,9 @@ func NewRoot() *cobra.Command {
 	}
 	root.PersistentFlags().String("config", "", "config file (default: per-user config dir)")
 	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) { adoptLoginPath(cmd) }
-	root.PersistentPostRun = func(cmd *cobra.Command, _ []string) { refreshStatus(cmd) }
 	root.AddCommand(newAutomationsCmds()...)
 	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStartCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(), newRemotesCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd())
-	root.SetContext(withUsedApp(context.Background()))
+	root.SetContext(context.Background())
 	refuseRemoteNames(root)
 	worded(root)
 	return root
@@ -57,7 +55,7 @@ func Main() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	root := NewRoot()
-	root.SetContext(withUsedApp(ctx))
+	root.SetContext(ctx)
 	return execute(root)
 }
 
@@ -99,24 +97,4 @@ func adoptLoginPath(cmd *cobra.Command) {
 	if err := engine.AdoptLoginPath(path, !interactive); err != nil && interactive {
 		fmt.Fprintln(os.Stderr, "warning: login shell PATH:", err)
 	}
-}
-
-func refreshStatus(cmd *cobra.Command) {
-	if ranReadOnly(cmd) || commandKey(cmd) == "usage statusline" {
-		return
-	}
-	cfg, err := configPath(cmd)
-	if err != nil {
-		return
-	}
-	if _, err := os.Stat(filepath.Dir(cfg)); err != nil {
-		return
-	}
-	a := used(cmd).take()
-	if a == nil {
-		if a, err = loadApp(cmd); err != nil {
-			return
-		}
-	}
-	_ = a.Changed()
 }

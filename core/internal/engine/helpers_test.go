@@ -3,6 +3,8 @@ package engine
 import (
 	"context"
 	"errors"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -23,22 +26,53 @@ import (
 
 func testApp(t testing.TB) *App {
 	t.Helper()
-	a, err := Load(filepath.Join(t.TempDir(), "config.yaml"), secrets.NewMemory())
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := NewApp(LayoutOf(filepath.Join(t.TempDir(), "config.yaml")), secrets.NewMemory())
 	return withGraph(a)
 }
 
 func withGraph(a *App) *App {
 	g := a.loadSaved()
 	_ = g.reload()
-	g.loop.onEachChange(g.holdingAfter, (&daemon{live: g}).act, nil)
+	backendWorks(g)
+	g.loop.onEachChange(g.holdingAfter, nil)
 	for _, n := range all[statustree.Node](g) {
 		g.holdingAfter([]string{n.Key()}, true)
 	}
 	return a
 }
+
+func backendWorks(g *graph) {
+	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
+	_ = g.loop.apply(&owned[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }})
+}
+
+type inProcess struct{ daemon *daemon }
+
+func (p inProcess) Dial() (io.ReadWriteCloser, error) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = l.Close() }()
+	here, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		return nil, err
+	}
+	there, err := l.Accept()
+	if err != nil {
+		return nil, err
+	}
+	s := &daemonSocket{daemon: p.daemon, ready: make(chan struct{})}
+	s.started()
+	go s.serve(context.Background(), there)
+	return here, nil
+}
+
+func asked(a *App) *Client {
+	return &Client{daemon: inProcess{&daemon{live: a.graph}}, running: func() bool { return true }}
+}
+
+func ownOf(a *App) *CommandsOwn { return &CommandsOwn{asked(a), a.Layout, a.Plugins.Secrets} }
 
 func needed[T statustree.Node](a *App, n T) T {
 	app := a.graph.theApp()
@@ -55,6 +89,9 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 		}
 		if name, ok := strings.CutPrefix(key, automationKey); ok && g.automation(name) != nil {
 			do(makePing(g.automation(name))(g.app))
+			if g.automation(name).unchecked() != nil {
+				_ = g.run(context.Background(), g.automation(name).checker)
+			}
 		}
 	}
 	if slices.Contains(changed, g.theApp().Key()) {
@@ -96,9 +133,9 @@ func ranByHand(g *graph, h *Hook) error {
 }
 
 func ranNamed(a *App, name string) error {
-	h, err := a.graph.hookNamed(name)
-	if err != nil {
-		return err
+	h := a.graph.hook(name)
+	if h == nil {
+		return errors.New("no hook is named " + name)
 	}
 	return ranByHand(a.graph, h)
 }
@@ -126,8 +163,10 @@ func started(a *App, stream string) streams.Log {
 }
 
 func lastRunOf(a *App, name string) *runstatus.Run {
-	f, _ := a.RunFacts()
-	return f.Ran(name).LastRun
+	if n := a.graph.automation(name); n != nil {
+		return n.hook.LastRun()
+	}
+	return nil
 }
 
 func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
@@ -142,27 +181,21 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Fatalf("%s never became %s", name, want)
 }
 
-func daemonPass(t testing.TB, a *App) *pass {
-	t.Helper()
-	return loaded(a).plan(time.Now())
-}
-
-type job struct {
-	Name                           string
-	Schedule                       string
-	Enabled, Parallel, StandsAlone bool
-}
-
-func jobsOf(t testing.TB, a *App) []job {
-	p := daemonPass(t, a)
-	var out []job
-	for _, h := range p.clocked {
-		if h.Blocked {
-			continue
-		}
-		out = append(out, job{Name: h.Name, Schedule: string(h.Trigger.Schedule), Enabled: h.On, Parallel: h.Parallel})
+func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
+	var since time.Time
+	return func(now time.Time) {
+		t.Helper()
+		loaded(p.a)
+		tick := occurrence.Tick{Since: since, At: now}
+		since = now
+		p.heard(context.Background(), theClock, []occurrence.Observed{{Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}}, now)
 	}
-	return out
+}
+
+func synced(t testing.TB, p *pipeline) {
+	t.Helper()
+	loaded(p.a)
+	p.sync(context.Background())
 }
 
 func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Snapshot {
@@ -173,10 +206,7 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Snapshot {
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot {
 	t.Helper()
 	if g.app == nil {
-		on, err := Load(a.Layout.Config(), a.Plugins.Secrets)
-		if err != nil {
-			t.Fatal(err)
-		}
+		on := NewApp(a.Layout, a.Plugins.Secrets)
 		on.hold(g).readSaved(on)
 	}
 	_ = g.reload()
@@ -262,7 +292,7 @@ func addedOn(a *App, name string, write func() error) error {
 	if !added {
 		return nil
 	}
-	_, err := a.SetEnabled(Hooks, name, true)
+	_, err := asked(a).SetEnabled(Hooks, name, true)
 	return err
 }
 
@@ -302,10 +332,7 @@ func promptPath(l Layout, name, _ string) string {
 
 func reloaded(t *testing.T, a *App) *App {
 	t.Helper()
-	cur, err := Load(a.Layout.Config(), secrets.NewMemory())
-	if err != nil {
-		t.Fatal(err)
-	}
+	cur := NewApp(a.Layout, secrets.NewMemory())
 	return withGraph(cur)
 }
 
@@ -323,7 +350,7 @@ func told(t testing.TB, a *App) {
 
 func setEnabled(t testing.TB, a *App, hook string, on bool) time.Time {
 	t.Helper()
-	if _, err := a.SetEnabled(Hooks, hook, on); err != nil {
+	if _, err := asked(a).SetEnabled(Hooks, hook, on); err != nil {
 		t.Fatal(err)
 	}
 	return time.Now()
@@ -340,10 +367,7 @@ func problemSaying(ps []runstatus.Reason, text string) *runstatus.Reason {
 
 func (a *App) reloaded(t *testing.T) *App {
 	t.Helper()
-	b, err := Load(a.Layout.Config(), a.Plugins.Secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := NewApp(a.Layout, a.Plugins.Secrets)
 	return withGraph(b)
 }
 

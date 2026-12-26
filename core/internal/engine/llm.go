@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -17,12 +18,14 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/prompts"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
@@ -32,8 +35,6 @@ type ToolsChecked struct {
 	Wrong  string     `json:"wrong,omitempty"`
 	Unread []string   `json:"unread,omitempty"`
 }
-
-var toolsByDaemon func(ctx context.Context, a *App, servers, tools []string) (ToolsChecked, error)
 
 func (a *App) checkTools(ctx context.Context, d automations.Definition) (warning said.Text, err error) {
 	r, name := *d.Prompt, d.Name()
@@ -45,10 +46,8 @@ func (a *App) checkTools(ctx context.Context, d automations.Definition) (warning
 	if len(r.Tools) == 0 {
 		return warning, nil
 	}
-	c, err := toolsByDaemon(ctx, a, r.Servers, r.Tools)
+	c := a.graph.toolsRead(ctx, r.Servers, r.Tools)
 	switch {
-	case err != nil:
-		return said.F("%s's tools weren't checked (%s); `%s` checks them once that's fixed", name, err, said.Cmd(Hooks.Name(), "check", name)), nil
 	case c.Wrong != "":
 		return warning, fmt.Errorf("%s: %s", name, c.Wrong)
 	case len(c.Unread) > 0:
@@ -152,10 +151,8 @@ type reached struct {
 
 func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	var toolsErr error
-	c, err := toolsByDaemon(ctx, a, d.Prompt.Servers, d.Prompt.Tools)
+	c := a.graph.toolsRead(ctx, d.Prompt.Servers, d.Prompt.Tools)
 	switch {
-	case err != nil:
-		toolsErr = err
 	case c.Wrong != "":
 		toolsErr = errors.New(c.Wrong)
 	case len(c.Unread) > 0:
@@ -171,32 +168,90 @@ func reachOf(ctx context.Context, a *App, d *automationDefinition) (r reached) {
 	return r
 }
 
-func promptProblems(a *App, d automations.Definition, c LLMConfig) []problem.Problem {
-	if p := a.NoModel(); p != nil {
-		return []problem.Problem{*p}
+type folderRead struct {
+	path  string
+	wrong string
+}
+
+func (n *automation) folder() string {
+	if def := n.runnable(); def != nil && def.Prompt != nil {
+		return def.Config.LLM.Folder
 	}
-	r := *d.Prompt
+	return ""
+}
+
+func (n *automation) hasAFolder() bool { return n.folder() != "" }
+
+func (n *automation) unread() bool {
+	read := n.folderIs.Load()
+	return n.hasAFolder() && (read == nil || read.path != n.folder())
+}
+
+const noFolder = "doesn't exist"
+
+var folderAnswersWithin = 5 * time.Second
+
+var isFolder = sysenv.IsFolder
+
+func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Due) (ownChange[*automation], error) {
+	read := folderRead{path: n.folder()}
+	if read.path == "" {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, folderAnswersWithin)
+	defer cancel()
+	switch is, unanswered := isFolder(ctx, read.path); {
+	case unanswered != nil:
+		read.wrong = "didn't answer within " + folderAnswersWithin.String()
+		if !n.unread() {
+			return nil, errors.New("its folder " + read.path + " " + read.wrong)
+		}
+	case !is:
+		read.wrong = noFolder
+	}
+	return func(n *automation) (bool, error) { return holds(&n.folderIs, read), nil }, nil
+}
+
+func (n *automation) folderProblem() *problem.Problem {
+	read := n.folderIs.Load()
+	if read == nil || read.wrong == "" || read.path != n.folder() {
+		return nil
+	}
+	p := &problem.Problem{Severity: problem.Error, What: said.T("its folder " + read.path + " " + read.wrong),
+		Fix: said.T("`", said.Cmd("settings", "set", automations.Key(n.name, "folder"), "<folder>"), "`")}
+	if read.wrong == noFolder {
+		p.Fix = said.T("create it, or ", p.Fix)
+	}
+	return p
+}
+
+func (n *automation) unchecked() error {
+	if def := n.runnable(); def != nil && def.Prompt != nil && n.unread() {
+		return fmt.Errorf("what %s runs with isn't read yet", n.name)
+	}
+	return nil
+}
+
+func (n *automation) unreadToCatchUp(def *automationDefinition) error {
+	return cmp.Or(n.g.unread(actionDependencies(def.Definition)), n.unchecked())
+}
+
+func cantRunOn(d automations.Definition, c RunConfig, offered []any) []problem.Problem {
 	var out []problem.Problem
-	if folder := c.Folder; folder != "" {
-		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+	for _, o := range offered {
+		b, ok := o.(backendOffer)
+		if !ok {
+			continue
+		}
+		if err := b.able.CheckBuiltins(c.LLM.BuiltinTools); len(c.LLM.BuiltinTools) > 0 && err != nil {
 			out = append(out, problem.Problem{
 				Severity: problem.Error,
-				What:     said.T("its folder " + folder + " doesn't exist"),
-				Fix:      said.T("create it, or `", said.Cmd("settings", "set", d.Key("folder"), "<folder>"), "`"),
+				What:     said.T(d.Name() + ": on the " + b.name + " backend, " + err.Error()),
+				Fix:      said.T("`", said.Cmd("settings", "set", d.Key("builtinTools"), "<tools>"), "`, or another llm.backend"),
 			})
 		}
-	}
-	if b, err := a.Backend(); err == nil {
-		if len(c.BuiltinTools) > 0 {
-			if err := b.CheckBuiltins(c.BuiltinTools); err != nil {
-				out = append(out, problem.Problem{
-					Severity: problem.Error,
-					What:     said.T("on the " + b.Name() + " backend, " + err.Error()),
-					Fix:      said.T("`", said.Cmd("settings", "set", d.Key("builtinTools"), "<tools>"), "`, or another llm.backend"),
-				})
-			}
-		}
-		if p := problemOf(b.ModelProblem(r.Model)); p != nil {
+		if p := problemOf(b.able.ModelProblem(d.Prompt.Model)); p != nil {
+			p.What = said.T(d.Name()+": ", p.What)
 			out = append(out, *p)
 		}
 	}
@@ -224,6 +279,11 @@ func promptApproval(r prompts.Prompt, c *LLMConfig) trust.Approval {
 }
 
 type offeredTools = map[string][]*sdk.Tool
+
+func (g *graph) toolsRead(ctx context.Context, servers, tools []string) ToolsChecked {
+	g.readPlugins(ctx, servers)
+	return matchTools(servers, tools, g.offeredBy(servers))
+}
 
 func (g *graph) offeredBy(servers []string) offeredTools {
 	var offers []any
@@ -301,7 +361,7 @@ func matchTools(servers, tools []string, offered offeredTools) ToolsChecked {
 
 func (rd *readiness) CheckModel(ctx context.Context, a *App, r prompts.Prompt) {
 	b, err := a.Backend()
-	if rd.broken() || err != nil || b.ModelProblem(r.Model) != nil {
+	if rd.broken() || err != nil || b.Able().ModelProblem(r.Model) != nil {
 		return
 	}
 	if p := problemOf(b.ReachModel(ctx, r.Model)); p != nil {

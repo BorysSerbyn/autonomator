@@ -53,7 +53,11 @@ type streamStore struct{ place }
 
 func (s *streamStore) node(name string) UserDefined { return newStream(name) }
 
-func newStream(name string) *Stream { return &Stream{Installed: Installed{store: Streams, name: name}} }
+func newStream(name string) *Stream {
+	s := &Stream{}
+	s.store, s.name = Streams, name
+	return s
+}
 
 func (x *streamDefinition) executables() map[string]string {
 	return map[string]string{x.Executable: x.Checksum}
@@ -63,8 +67,8 @@ func (s *streamStore) read(l Layout, name string) (Installation, error) {
 	return approvedStream(streams.ReadIn(s.dir(l), name))
 }
 
-func (s *streamStore) placed(l Layout, x Installation, staged string) (Installation, error) {
-	return approvedStream(streams.Placed(s.dir(l), x.(*streamDefinition).Definition, staged))
+func (x *streamDefinition) placed(l Layout, staged string) (Installation, error) {
+	return approvedStream(streams.Placed(Streams.folder(l), x.Definition, staged))
 }
 
 func approvedStream(d streams.Definition, err error) (Installation, error) {
@@ -79,14 +83,14 @@ func (s *streamStore) parse(name, from string, raw []byte) (Installation, error)
 	return &streamDefinition{Definition: d}, err
 }
 
-func (s *streamStore) define(ctx context.Context, a *App, x Installation, staged string, replace bool) (Defined, error) {
-	if err := a.secretNameFree(Streams, x.Name(), x.(*streamDefinition).Secrets); err != nil {
+func (x *streamDefinition) define(ctx context.Context, a *App, staged string, replace bool) (Defined, error) {
+	if err := a.secretNameFree(Streams, x.Name(), x.Secrets); err != nil {
 		return Defined{}, err
 	}
 	if err := a.written(ctx, x, staged, replace); err != nil {
 		return Defined{}, err
 	}
-	done := Defined{Path: s.file(a.Layout, x.Name()), Undeclared: streamUndeclared(x.(*streamDefinition).Definition)}
+	done := Defined{Path: Streams.file(a.Layout, x.Name()), Undeclared: streamUndeclared(x.Definition)}
 	n, _ := a.graph.at(Streams, x.Name()).(*Stream)
 	if !replace || n == nil {
 		return done, nil
@@ -103,12 +107,12 @@ func (s *streamStore) define(ctx context.Context, a *App, x Installation, staged
 	return done, nil
 }
 
-func (s *streamStore) stage(l Layout, x Installation) (string, error) {
-	return streams.Stage(s.dir(l), x.(*streamDefinition).Definition)
+func (x *streamDefinition) stage(l Layout) (string, error) {
+	return streams.Stage(Streams.folder(l), x.Definition)
 }
 
-func (s *streamStore) write(l Layout, x Installation, staged string) error {
-	return streams.Write(s.dir(l), x.(*streamDefinition).Definition, staged)
+func (x *streamDefinition) write(l Layout, staged string) error {
+	return streams.Write(Streams.folder(l), x.Definition, staged)
 }
 
 func (s *streamStore) remove(l Layout, name string) error { return streams.Delete(s.dir(l), name) }
@@ -129,9 +133,8 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 }
 
 type Stream struct {
-	Installed
-	definition atomic.Pointer[streamDefinition]
-	paused     atomic.Pointer[pause]
+	installedWith[streamDefinition, *streamDefinition]
+	paused atomic.Pointer[pause]
 	stateAndLog
 	unmoved atomic.Pointer[json.RawMessage]
 	met
@@ -146,20 +149,6 @@ func (s *Stream) dropLogs() error { return s.log().DropAll() }
 
 func (s *Stream) Implies() []statustree.Node { return holdsItself(s, false, s.needs()) }
 
-func (s *Stream) present() bool { return hasFile(s) }
-
-func (s *Stream) defined() Installation {
-	if def := s.definition.Load(); def != nil {
-		return def
-	}
-	return nil
-}
-
-func (s *Stream) take(x Installation, why *unloaded) bool {
-	def, _ := x.(*streamDefinition)
-	return takeInto(&s.Installed, &s.definition, def, why)
-}
-
 func (s *Stream) needs() Dependencies {
 	if def := s.definition.Load(); def != nil {
 		return programDependencies(s.name, def.Program)
@@ -167,12 +156,7 @@ func (s *Stream) needs() Dependencies {
 	return nil
 }
 
-func (s *Stream) edges() []edge {
-	if s.g == nil {
-		return nil
-	}
-	return s.g.lookup(s.needs())
-}
+func (s *Stream) edges() []edge { return s.g.lookup(s.needs()) }
 
 func (s *Stream) Below() []statustree.Node { return below(s.edges()) }
 func (s *Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
@@ -237,24 +221,24 @@ func (*Stream) outcome() runstatus.Outcome { return "" }
 
 type streamAsked struct{ Name string }
 
-func (a *App) StreamView(name string) (StreamFacts, error) {
-	return answered[StreamFacts](a, &streamAsked{name})
+func (c *Client) StreamView(name string) (StreamFacts, error) {
+	return answered[StreamFacts](c, &streamAsked{name})
 }
 
 func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
-	x, err := g.app.find(Streams, q.Name)
+	o, x, err := g.installationIn(Streams, q.Name)
 	if err != nil {
 		return StreamFacts{}, err
 	}
-	v := g.at(Streams, q.Name).(*Stream).view(g.app, g.dependents())
+	v := o.(*Stream).view(g.app, g.dependents())
 	v.Source = x.Source()
 	return v, nil
 }
 
 type streamsListed struct{}
 
-func (a *App) ListStreams() (Listed[StreamFacts], error) {
-	return answered[Listed[StreamFacts]](a, &streamsListed{})
+func (c *Client) ListStreams() (Listed[StreamFacts], error) {
+	return answered[Listed[StreamFacts]](c, &streamsListed{})
 }
 
 func (*streamsListed) answer(_ context.Context, g *graph) (any, error) {
@@ -429,12 +413,12 @@ func (a *App) openProgram(parsed *streamDefinition) func() (streams.Lines, error
 		return func(ctx context.Context, cursor string, w io.Writer) error {
 			env := append(programs.Environment(home, a.Layout.Config(), vars), streams.CursorEnv+"="+cursor, streams.NameEnv+"="+parsed.Name())
 			_, err := programs.Exec(ctx, programs.Invocation{Executable: parsed.Executable, Checksum: parsed.Checksum, Args: parsed.Args, Dir: dir, Env: env,
-				Stdout: w, Log: logWriter{"stream " + parsed.Name()}, StopGrace: parsed.StopGrace})
+				Stdout: w, Log: logWriter{"stream " + parsed.Name()}, StopGrace: parsed.StopGrace, Reports: true})
 			return notTrusted(err, parsed)
 		}, nil
 	}
 }
 
 func (s *Stream) needsRunning(app string) bool {
-	return slices.ContainsFunc(s.edges(), func(e edge) bool { return !e.off && e.to.Key() == appKey+app })
+	return slices.ContainsFunc(s.needs(), func(e edge) bool { return !e.off && e.to.Key() == appKey+app })
 }

@@ -42,13 +42,9 @@ var AssetName = update.AssetName
 
 func init() { wire.Connect() }
 
-func Load(t testing.TB, cfg string) *engine.App {
+func Load(t testing.TB, cfg string) *engine.CommandsOwn {
 	t.Helper()
-	a, err := engine.Load(cfg, Secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a
+	return engine.NewCommandsOwn(engine.LayoutOf(cfg), Secrets)
 }
 
 func Set(t *testing.T, cfg, key, value string) {
@@ -56,9 +52,7 @@ func Set(t *testing.T, cfg, key, value string) {
 	if err := (settings.Store{Path: cfg}).Set(key, value); err != nil {
 		t.Fatal(err)
 	}
-	if a, err := engine.Load(cfg, Secrets); err == nil {
-		FilesChanged(t, a)
-	}
+	FilesChanged(t, Load(t, cfg))
 }
 
 type Backend struct {
@@ -138,12 +132,12 @@ func (b *testBackend) New() (llm.Runner, error)                       { return b
 func (*testBackend) Ready() (said.Text, string)                       { return said.Text{}, "" }
 func (*testBackend) PlanUsage(context.Context) ([]usage.Limit, error) { return planUsage() }
 
-func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.App {
+func Fixture(t *testing.T, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.CommandsOwn {
 	t.Helper()
 	return FixtureAt(t, filepath.Join(t.TempDir(), "config.yaml"), hooksByConcurrency, gates)
 }
 
-func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.App {
+func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, gates map[string]chan struct{}) *engine.CommandsOwn {
 	t.Helper()
 	Set(t, cfg, "llm.backend", "claude-code")
 	dir := engine.LayoutOf(cfg).Automations()
@@ -161,15 +155,15 @@ func FixtureAt(t *testing.T, cfg string, hooksByConcurrency map[string]string, g
 	return a
 }
 
-func LastRun(a *engine.App, name string) *runstatus.Run {
-	f, err := a.RunFacts()
+func LastRun(a *engine.CommandsOwn, name string) *runstatus.Run {
+	h, err := a.HookView(name)
 	if err != nil {
 		return nil
 	}
-	return f.Ran(name).LastRun
+	return h.LastRun
 }
 
-func SaveNotification(t testing.TB, a *engine.App, n notifications.Notification, at time.Time) notifications.Notification {
+func SaveNotification(t testing.TB, a *engine.CommandsOwn, n notifications.Notification, at time.Time) notifications.Notification {
 	t.Helper()
 	savedWhileStopped(t, a, func() error {
 		told, err := archive.Open(a.Layout.Notices(), archive.Keep[notifications.Notification]{})
@@ -188,7 +182,7 @@ func waitsOn(path, id string) error {
 	return keep(path, "waiting", func(waiting []string) []string { return append(waiting, id) })
 }
 
-func SaveSettings(t testing.TB, a *engine.App, name string, chosen map[string]string) {
+func SaveSettings(t testing.TB, a *engine.CommandsOwn, name string, chosen map[string]string) {
 	t.Helper()
 	savedWhileStopped(t, a, func() error {
 		return keep(a.Layout.StateOf("automation:"+name), "settings", func(map[string]string) map[string]string { return chosen })
@@ -210,7 +204,7 @@ func keep[T any](path, field string, now func(was T) T) error {
 	return atomicfile.WriteJSON(path, entry)
 }
 
-func SaveGap(t testing.TB, a *engine.App, name string, at time.Time) {
+func SaveGap(t testing.TB, a *engine.CommandsOwn, name string, at time.Time) {
 	t.Helper()
 	savedWhileStopped(t, a, func() error {
 		log, err := gaps.Open(a.Layout.Gaps(name))
@@ -221,7 +215,7 @@ func SaveGap(t testing.TB, a *engine.App, name string, at time.Time) {
 	})
 }
 
-func SaveRun(t testing.TB, a *engine.App, e history.Entry) string {
+func SaveRun(t testing.TB, a *engine.CommandsOwn, e history.Entry) string {
 	t.Helper()
 	savedWhileStopped(t, a, func() error {
 		runs, err := history.Runs(a.Layout.History(), e.Hook, archive.Keep[history.Entry]{})
@@ -250,7 +244,7 @@ func Follow(t testing.TB, cfg string, f engine.Followed, notes ...notifications.
 	}
 }
 
-func savedWhileStopped(t testing.TB, a *engine.App, save func() error) {
+func savedWhileStopped(t testing.TB, a *engine.CommandsOwn, save func() error) {
 	t.Helper()
 	cfg := a.Layout.Config()
 	was, ran := running.Load(cfg)
@@ -263,12 +257,12 @@ func savedWhileStopped(t testing.TB, a *engine.App, save func() error) {
 	}
 }
 
-func WaitOutcome(t *testing.T, a *engine.App, name string, want runstatus.Outcome) {
+func WaitOutcome(t *testing.T, a *engine.CommandsOwn, name string, want runstatus.Outcome) {
 	t.Helper()
 	WaitRun(t, a, name, string(want), func(run runstatus.Run) bool { return run.Outcome == want })
 }
 
-func WaitRun(t *testing.T, a *engine.App, name, what string, done func(runstatus.Run) bool) {
+func WaitRun(t *testing.T, a *engine.CommandsOwn, name, what string, done func(runstatus.Run) bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -293,7 +287,7 @@ func WritePrompt(t *testing.T, storeDir, name, src string) string {
 	return path
 }
 
-func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bool) programs.Program {
+func AddProgram(t *testing.T, a *engine.CommandsOwn, name, desc, body string, trusted bool) programs.Program {
 	t.Helper()
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "prog"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
@@ -306,7 +300,7 @@ func AddProgram(t *testing.T, a *engine.App, name, desc, body string, trusted bo
 	return *addFrom(t, a, name, path, trusted).Program
 }
 
-func RunByDaemon(a *engine.App, name string) chan error {
+func RunByDaemon(a *engine.CommandsOwn, name string) chan error {
 	done := make(chan error, 1)
 	go func() {
 		_, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: name}, io.Discard)
@@ -315,7 +309,7 @@ func RunByDaemon(a *engine.App, name string) chan error {
 	return done
 }
 
-func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted bool) streams.Definition {
+func AddStream(t *testing.T, a *engine.CommandsOwn, name, desc, body string, trusted bool) streams.Definition {
 	t.Helper()
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
@@ -335,7 +329,7 @@ func AddStream(t *testing.T, a *engine.App, name, desc, body string, trusted boo
 	return w
 }
 
-func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trusted bool) automations.Definition {
+func AddHook(t *testing.T, a *engine.CommandsOwn, name, file, source, body string, trusted bool) automations.Definition {
 	t.Helper()
 	src := t.TempDir()
 	if body != "" {
@@ -350,7 +344,7 @@ func AddHook(t *testing.T, a *engine.App, name, file, source, body string, trust
 	return addFrom(t, a, name, path, trusted)
 }
 
-func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) automations.Definition {
+func addFrom(t *testing.T, a *engine.CommandsOwn, name, path string, trusted bool) automations.Definition {
 	t.Helper()
 	written(t, a.Layout.Automations(), name, path, automations.Parse, automations.Stage, automations.Write)
 	FilesChanged(t, a)
@@ -364,7 +358,7 @@ func addFrom(t *testing.T, a *engine.App, name, path string, trusted bool) autom
 	return h
 }
 
-func trust(t *testing.T, a *engine.App, s engine.Store, name string) {
+func trust(t *testing.T, a *engine.CommandsOwn, s engine.Store, name string) {
 	t.Helper()
 	r, err := a.ReviewTrust(s, name)
 	if err == nil {
@@ -396,7 +390,7 @@ func written[D any](t *testing.T, dir, name, path string, parse func(name, path,
 	return d
 }
 
-func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
+func UpdateHook(t *testing.T, a *engine.CommandsOwn, name, file, source, body string) {
 	t.Helper()
 	src := t.TempDir()
 	if body != "" {
@@ -412,7 +406,7 @@ func UpdateHook(t *testing.T, a *engine.App, name, file, source, body string) {
 	FilesChanged(t, a)
 }
 
-func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
+func UpdateStream(t *testing.T, a *engine.CommandsOwn, name, desc, body string) {
 	t.Helper()
 	src := t.TempDir()
 	if err := os.WriteFile(filepath.Join(src, "watch"), []byte("#!/bin/sh\n"+body), 0o755); err != nil {
@@ -426,7 +420,7 @@ func UpdateStream(t *testing.T, a *engine.App, name, desc, body string) {
 	FilesChanged(t, a)
 }
 
-func FilesChanged(t testing.TB, a *engine.App) {
+func FilesChanged(t testing.TB, a *engine.CommandsOwn) {
 	t.Helper()
 	if _, err := a.Status(context.Background(), engine.StatusQuery{Check: true}); err != nil {
 		t.Fatal(err)
@@ -449,7 +443,7 @@ var running sync.Map
 func RunDaemon(t testing.TB, cfg string, serve engine.ServeMCP) (stop func()) {
 	t.Helper()
 	StopDaemon(cfg)
-	a, asking := Load(t, cfg), Load(t, cfg)
+	a, asking := engine.NewApp(engine.LayoutOf(cfg), Secrets), Load(t, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	graphed := make(chan struct{})
@@ -491,7 +485,7 @@ func RunDaemon(t testing.TB, cfg string, serve engine.ServeMCP) (stop func()) {
 	return stop
 }
 
-func Notified(t *testing.T, a *engine.App, atLeast int) *notifications.File {
+func Notified(t *testing.T, a *engine.CommandsOwn, atLeast int) *notifications.File {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		f, err := a.Notifications()

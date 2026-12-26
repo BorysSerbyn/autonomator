@@ -89,7 +89,7 @@ func (s *Server) read(ctx context.Context, requests chan<- serve.Request) error 
 		var req serve.Request
 		err := s.conn.Receive(&req)
 		if errors.Is(err, serve.ErrMalformed) {
-			if err := s.respond(serve.Response{ExitCode: 1, Error: err.Error()}); err != nil {
+			if err := Respond(s.conn, &serve.Response{ExitCode: 1, Error: err.Error()}); err != nil {
 				return err
 			}
 			continue
@@ -109,7 +109,7 @@ func (s *Server) answerAll(ctx context.Context, requests <-chan serve.Request) e
 	for {
 		select {
 		case req := <-requests:
-			if err := s.respond(s.answer(ctx, req)); err != nil {
+			if err := Respond(s.conn, s.answer(ctx, req)); err != nil {
 				return err
 			}
 		case <-ctx.Done():
@@ -118,16 +118,16 @@ func (s *Server) answerAll(ctx context.Context, requests <-chan serve.Request) e
 	}
 }
 
-func (s *Server) respond(res serve.Response) error {
-	err := s.conn.Send(Message{Type: "response", Response: &res})
+func Respond(conn *serve.Conn, res *serve.Response) error {
+	err := conn.Send(Message{Type: "response", Response: res})
 	if errors.Is(err, serve.ErrTooBig) {
-		err = s.conn.Send(Message{Type: "response", Response: &serve.Response{ID: res.ID, ExitCode: 1, Error: err.Error()}})
+		err = conn.Send(Message{Type: "response", Response: &serve.Response{ID: res.ID, ExitCode: 1, Error: err.Error()}})
 	}
 	return err
 }
 
-func (s *Server) answer(ctx context.Context, req serve.Request) serve.Response {
-	res := serve.Response{ID: req.ID, ExitCode: 1}
+func (s *Server) answer(ctx context.Context, req serve.Request) *serve.Response {
+	res := &serve.Response{ID: req.ID, ExitCode: 1}
 	if !slices.Contains(s.Commands, req.Command) {
 		res.Error = "serve doesn't run " + req.Command
 		return res

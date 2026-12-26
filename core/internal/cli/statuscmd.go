@@ -38,7 +38,7 @@ func newStatusCmd() *cobra.Command {
 			"problems below it that reach it, and in --json what tends it (each check and fix in force, what it does and what wakes it, whether or not one fails) and whether it judges itself; graph, all's nodes each also drawn (its icon, its place, a label and a summary for pointing at it, " +
 			"the route of each edge down from it), the drawing's size and a legend of the groups in it; loops, all's nodes drawn by how each is checked and kept instead: " +
 			"what tends it, what closes its loop, and the lines between them. --hide and --show " +
-			"pick the groups drawn. graph hides the internal ones at first (what's there without anything I installed), and loops all but those: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
+			"pick the groups drawn. graph hides two at first: the internal ones (what's there without anything I installed) and the shared ones (what so many rely on that their lines swamp the drawing, such as the backend). loops shows only those two: on the graph, what a hidden node leads to hangs from what leads to it (a hidden remote takes its automations with it), and the legend still " +
 			"lists its group, with the word --hide and --show take for it. --local leaves out its " +
 			"remotes, as serve does: only this core's own tree. Past validUntil the " +
 			"daemon isn't responding; with graph or loops there's no validUntil. --watch prints it " +
@@ -47,7 +47,7 @@ func newStatusCmd() *cobra.Command {
 			"what was asked about is error; attention (a notification waiting, gaps to catch up) doesn't make it fail. " + formerCheck + " is status --check.",
 		Annotations: readOnly(),
 		Args:        cobra.MaximumNArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			v := engine.StatusQuery{Detail: runstatus.Detail(detail), Check: check || cmd.CalledAs() == formerCheck, Own: local}
 			if v.Check && !cmd.Flags().Changed("detail") {
 				v.Detail = runstatus.DetailAll
@@ -65,9 +65,9 @@ func newStatusCmd() *cobra.Command {
 				return errors.New("--check and --watch don't go together")
 			}
 			if watch {
-				return watchStatus(cmd.Context(), a, v, hiding, cmd.OutOrStdout())
+				return watchStatus(cmd.Context(), client, v, hiding, cmd.OutOrStdout())
 			}
-			s, err := a.Status(cmd.Context(), v)
+			s, err := client.Status(cmd.Context(), v)
 			if err != nil {
 				return err
 			}
@@ -98,11 +98,11 @@ func newStatusCmd() *cobra.Command {
 	return mcpTool(served(cmd, true, "detail", "hide", "show"))
 }
 
-func watchStatus(ctx context.Context, a *engine.App, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
+func watchStatus(ctx context.Context, client *engine.Client, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	shown := views.StatusesAt(v.Detail, h)
-	return a.WatchStatus(ctx, v, func(s *runstatus.Status) {
+	return client.WatchStatus(ctx, v, func(s *runstatus.Status) {
 		b, err := json.Marshal(shown(s))
 		if err == nil {
 			_, err = w.Write(append(b, '\n'))

@@ -13,14 +13,14 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-func lastHoursGap(t *testing.T, a *engine.App, name string) string {
+func lastHoursGap(t *testing.T, a *engine.CommandsOwn, name string) string {
 	t.Helper()
 	due := time.Now().Truncate(time.Hour).Add(-time.Hour)
 	enginetest.SaveGap(t, a, name, due)
 	return occurrence.Key(due)
 }
 
-func recordGaps(t *testing.T, a *engine.App, name string) {
+func recordGaps(t *testing.T, a *engine.CommandsOwn, name string) {
 	t.Helper()
 	if _, err := a.Gaps(name, time.Now()); err != nil {
 		t.Fatal(err)

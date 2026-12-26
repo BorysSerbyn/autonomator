@@ -32,8 +32,8 @@ func newRemotesCmd() *cobra.Command {
 		Example: "  " + product.Command + " remotes add homelab me@homelab.local\n" +
 			"  " + product.Command + " remotes add nas nas --command ~/.local/bin/" + product.Command,
 		Args: cobra.ExactArgs(2),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			added, err := a.AddRemote(cmd.Context(), args[0], args[1], command, replace)
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			added, err := client.AddRemote(cmd.Context(), args[0], args[1], command, replace)
 			if err != nil {
 				return err
 			}
@@ -60,8 +60,8 @@ func newRemotesCmd() *cobra.Command {
 		Use:   "remove <name>",
 		Short: "Remove a remote",
 		Args:  cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			if err := a.RemoveRemote(args[0]); err != nil {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			if err := client.RemoveRemote(args[0]); err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "Removed %s.\n", args[0])
@@ -74,8 +74,8 @@ func newRemotesCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "List the remotes, each as the daemon last saw it (unknown until it has)",
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			remotes, err := a.Remotes()
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			remotes, err := client.Remotes()
 			if err != nil {
 				return err
 			}
@@ -94,12 +94,12 @@ func newRemotesCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Short:       "Connect to each remote (or the one named) now, and say how it answered",
 		Args:        cobra.MaximumNArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			name := ""
 			if len(args) == 1 {
 				name = args[0]
 			}
-			out, err := a.CheckRemotes(cmd.Context(), name)
+			out, err := client.CheckRemotes(cmd.Context(), name)
 			out.Remotes = remoteViews(out.Remotes)
 			if err != nil {
 				return err

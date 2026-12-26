@@ -58,7 +58,8 @@ func TestTheHealthCheckExampleRunsOnlyWhenTheEndpointsChange(t *testing.T) {
 		a = a.reloaded(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		p := pipelineOf(t, a)
-		p.sync(ctx, a, daemonPass(t, a))
+		loaded(a)
+		p.sync(ctx)
 		waitUntil(t, "the poll", func() bool { return a.graph.streamRead("endpoints").LastPollAt != nil })
 		waitUntil(t, "its run", func() bool {
 			runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "health-check"})

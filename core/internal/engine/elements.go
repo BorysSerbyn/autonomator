@@ -7,7 +7,6 @@ import (
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -25,6 +24,8 @@ type thing interface {
 
 type keepsElements interface {
 	tendedBy(e element)
+	checkedBy(h *Hook)
+	check() *Hook
 	holds(s *heldStream)
 	streamsHeld() []*heldStream
 }
@@ -61,11 +62,16 @@ type elements struct {
 	g       *graph
 	own     []element
 	streams []*heldStream
+	checker *Hook
 }
 
 func (es *elements) joined(g *graph) { es.g = g }
 
 func (es *elements) tendedBy(e element) { es.own = append(es.own, e) }
+
+func (es *elements) checkedBy(h *Hook) { es.checker = h }
+
+func (es *elements) check() *Hook { return es.checker }
 
 func (es *elements) holds(s *heldStream) { es.streams = append(es.streams, s) }
 
@@ -135,20 +141,7 @@ type owned[T thing] struct {
 }
 
 func (c *owned[T]) apply(*graph) (effect, error) {
-	answered := answerOf(c.of)
-	did, err := c.change.on(c.of)
-	did.answered = len(did.nodes) > 0 && !slices.Equal(answered, answerOf(c.of))
-	return did, err
-}
-
-func answerOf(n statustree.Node) (keys []string) {
-	if i, ok := n.(existing.Implying); ok {
-		for _, x := range i.Implies() {
-			keys = append(keys, x.Key())
-		}
-		slices.Sort(keys)
-	}
-	return keys
+	return c.change.on(c.of)
 }
 
 func (change ownChange[T]) on(of T) (effect, error) {
@@ -190,6 +183,10 @@ func (g *graph) sensor[T thing](of T, d deed, hears wake, read changing[T]) *Hoo
 	return tending(of, d, runstatus.Sensor, hears, newHook(d.name, hears, sensing, g.submitting(of, d, read)), said.Text{})
 }
 
+func (g *graph) check[T thing](of T, d deed, regularly wake, read changing[T]) {
+	of.checkedBy(g.sensor(of, d, regularly, read))
+}
+
 func (g *graph) controller[T thing](of T, d deed, hears wake, decide changing[T]) *Hook {
 	return tending(of, d, runstatus.Controller, hears, newHook(d.name, hears, controlling, g.submitting(of, d, decide)), said.Text{})
 }
@@ -200,12 +197,19 @@ type takesWhatsItsOwn interface {
 	takers() []*Hook
 }
 
+type readsBeforeItShows interface{ unread() bool }
+
 func (g *graph) onceSettled(moved bool) bool { return moved && g.exists.Match() && !g.takingIn() }
+
+func (g *graph) onceTakenIn(moved bool) bool { return moved && !g.takingIn() }
 
 func (g *graph) takingIn() bool {
 	return slices.ContainsFunc(g.exists.All(), func(n statustree.Node) bool {
 		if again, ok := n.(interface{ toReadAgain() bool }); ok && again.toReadAgain() {
 			return false
+		}
+		if reads, ok := n.(readsBeforeItShows); ok && reads.unread() {
+			return true
 		}
 		taker, ok := n.(takesWhatsItsOwn)
 		if !ok {

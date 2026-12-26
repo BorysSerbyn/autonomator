@@ -76,7 +76,7 @@ func TestAPromptGetsDelimitedEventsThenItsExtraInstructions(t *testing.T) {
 	}
 }
 
-func problemsOf(t *testing.T, a *engine.App, name string) []runstatus.Reason {
+func problemsOf(t *testing.T, a *engine.CommandsOwn, name string) []runstatus.Reason {
 	t.Helper()
 	v, err := a.HookView(name)
 	if err != nil {

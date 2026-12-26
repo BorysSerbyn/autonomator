@@ -51,18 +51,6 @@ func Split(id string) (hook, filed string, err error) {
 
 var errNoRun = errors.New("no such run")
 
-func Get(dir, id string) (*Entry, error) {
-	hook, _, err := Split(id)
-	if err != nil {
-		return nil, err
-	}
-	runs, err := Runs(dir, hook, archive.Keep[Entry]{})
-	if err != nil {
-		return nil, err
-	}
-	return Read(runs, id)
-}
-
 func Read(runs *archive.Archive[Entry], id string) (*Entry, error) {
 	_, filed, err := Split(id)
 	if err != nil {

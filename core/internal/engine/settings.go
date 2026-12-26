@@ -47,12 +47,12 @@ const (
 
 type settingsAsked struct{ Scope, Of string }
 
-func (a *App) ListSettings(scope string) (SettingsFound, error) {
-	return answered[SettingsFound](a, &settingsAsked{Scope: scope})
+func (c *Client) ListSettings(scope string) (SettingsFound, error) {
+	return answered[SettingsFound](c, &settingsAsked{Scope: scope})
 }
 
-func (a *App) ListSettingsOf(name string) (SettingsFound, error) {
-	return answered[SettingsFound](a, &settingsAsked{Of: name})
+func (c *Client) ListSettingsOf(name string) (SettingsFound, error) {
+	return answered[SettingsFound](c, &settingsAsked{Of: name})
 }
 
 func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -85,8 +85,8 @@ func (q *settingsAsked) answer(_ context.Context, g *graph) (any, error) {
 
 type settingAsked struct{ Key string }
 
-func (a *App) GetSetting(key string) (settings.State, error) {
-	return answered[settings.State](a, &settingAsked{key})
+func (c *Client) GetSetting(key string) (settings.State, error) {
+	return answered[settings.State](c, &settingAsked{key})
 }
 
 func (q *settingAsked) answer(_ context.Context, g *graph) (any, error) {
@@ -114,12 +114,12 @@ type settingChanged struct {
 	Reset      bool
 }
 
-func (a *App) ChangeSetting(key, value string, reset bool) (settings.State, error) {
-	return requested[settings.State](context.Background(), a, &settingChanged{Key: key, Value: value, Reset: reset}, io.Discard)
+func (c *Client) ChangeSetting(key, value string, reset bool) (settings.State, error) {
+	return requested[settings.State](context.Background(), c, &settingChanged{Key: key, Value: value, Reset: reset}, io.Discard)
 }
 
-func (a *App) SetSetting(key, value string) (settings.State, error) {
-	return a.ChangeSetting(key, value, false)
+func (c *Client) SetSetting(key, value string) (settings.State, error) {
+	return c.ChangeSetting(key, value, false)
 }
 
 func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (settings.State, error) {

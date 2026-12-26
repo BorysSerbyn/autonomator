@@ -30,7 +30,6 @@ type Plugin struct {
 	definition atomic.Pointer[plugins.Plugin]
 	reach      atomic.Pointer[pluginReach]
 	taken      atomic.Bool
-	checker    *Hook
 	met
 }
 
@@ -103,8 +102,36 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownCh
 }
 
 func (p *Plugin) signedIn() bool {
-	r := p.g.signIn(p.name).state.Load()
+	s := p.g.signIn(p.name)
+	if s == nil {
+		return false
+	}
+	r := s.state.Load()
 	return r != nil && r.found && r.state.SignedIn
+}
+
+func (g *graph) signInRefused(plugin string) (stoppedBy string) {
+	p := known(g, &Plugin{name: plugin})
+	if p == nil || !p.present() {
+		return ""
+	}
+	if err := g.loop.apply(&refusedSignIn{p}); err != nil {
+		logf("%s: %v", p.name, err)
+	}
+	if stops, _ := whatStops(needsOf([]edge{{to: p}})); stops != nil {
+		return stops.Key()
+	}
+	return ""
+}
+
+type refusedSignIn struct{ of *Plugin }
+
+func (c *refusedSignIn) apply(*graph) (effect, error) {
+	def := c.of.definition.Load()
+	if holds(&c.of.reach, pluginReach{of: def, builtAt: builtAt(*def), at: time.Now(), signIn: true}) {
+		return changed(c.of), nil
+	}
+	return effect{}, nil
 }
 
 func (p *Plugin) needsSignIn() bool {
@@ -132,12 +159,7 @@ func (p *Plugin) needs() Dependencies {
 
 func (p *Plugin) Implies() []statustree.Node { return p.needs().nodes() }
 
-func (p *Plugin) edges() []edge {
-	if p.g == nil {
-		return nil
-	}
-	return p.g.lookup(p.needs())
-}
+func (p *Plugin) edges() []edge { return p.g.lookup(p.needs()) }
 
 func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
 
@@ -149,7 +171,7 @@ func (p *Plugin) Verdict() statustree.Verdict {
 	switch {
 	case r == nil:
 	case r.signIn:
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " isn't signed in"), Fix: SignInFix(p.name), Severity: problem.Error, Setup: true, Blocks: true}}}
+		return statustree.Verdict{Problems: []problem.Problem{blockingSetup(said.T("the plugin "+p.name+" isn't signed in"), SignInFix(p.name))}}
 	case r.unreachable != "":
 		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}}
 	case len(r.broken) > 0:
@@ -181,6 +203,7 @@ func promptDependencies(r prompts.Prompt) Dependencies {
 	for _, s := range r.Servers {
 		ds.Add(&Plugin{name: s}, false)
 	}
+	ds.Add(&backendNode{}, false)
 	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 
@@ -252,8 +275,20 @@ func takePlugin(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error)
 
 type pluginsAsked struct{ Names []string }
 
-func (a *App) PluginViews(names ...string) ([]PluginFacts, error) {
-	return answered[[]PluginFacts](a, &pluginsAsked{names})
+func (g *graph) readPlugins(ctx context.Context, names []string) (since time.Time) {
+	since = time.Now()
+	var checks []*Hook
+	for _, name := range names {
+		if p, ok := made(g, &Plugin{name: name}); ok {
+			checks = append(checks, p.checker)
+		}
+	}
+	_ = g.run(ctx, checks...)
+	return since
+}
+
+func (c *Client) PluginViews(names ...string) ([]PluginFacts, error) {
+	return answered[[]PluginFacts](c, &pluginsAsked{names})
 }
 
 func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {

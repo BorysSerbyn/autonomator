@@ -83,7 +83,7 @@ Left out and run through the CLI instead, among them:
 |---|---|---|
 | Which commands are tools | `mcpTool()` on the command, in `cli/annotations.go` beside `readOnly()`. `tools()` keeps only those. `notATool`, `annNoTool`, `annNotReadOnly` and the former-name tables in `cli/group.go` (`formerTools`, `formerCommands`, `formerExtra`, `formerArgs`, `formerTree`, `formerly`) go | A new command isn't a tool. Claude reaches it through the CLI, whose help lists it |
 | Read-only | `readOnly()` on the command, as now. A marked command without it is changing, so forgetting it asks for approval: it fails safe. It can't be derived, since what a command changes is in its `RunE` | Nothing to do |
-| Dry run as an argument | No more variants. Every flag is already an argument, as `serve` does with `dry_run` (`newTool`). `annReadOnlyWith` stops making tools; `ranReadOnly` keeps using it | Automatically |
+| Dry run as an argument | No more variants. Every flag is already an argument, as `serve` does with `dry_run` (`newTool`). `annReadOnlyWith` and `ranReadOnly` are gone | Automatically |
 | One-line descriptions | The description is `cmd.Short`. A test holds every marked command's `Short` to one line of at most 120 characters. `guide` also takes a tool's name and prints the command's full help, for clients without a shell | The test fails until it's short |
 | Flags that don't apply | As now: hidden flags, `help`, and the `annNotForMCP` and `annNotForTools` (formerly `annNotForAgents`) flag annotations. Shared ones are said once, in the helper that adds them (`--local` and `--remote` in `qualified.go`'s list scope) | Automatically, as an argument |
 | Compact answers | Text by default; `json` is the command's own flag, an argument like the others (below) | Automatically |
@@ -162,7 +162,7 @@ So the server is on loopback TCP, and the token reaches each client through a he
 
 **`mcp serve`, a relay.**
 - For stdio clients (Claude Desktop, anything configured by hand). It reads `mcp.json` and pipes JSON-RPC messages between `sdk.StdioTransport` and `sdk.StreamableClientTransport` at the `Connection` level.
-- It doesn't use `withApp`, the tree's tools, an `sdk.Server`, plugins or secrets: that's what keeps it to a few MB. It keeps only the client's `initialize`, the IDs of requests in flight, and whether the daemon is reachable.
+- It doesn't use `withClient`, the tree's tools, an `sdk.Server`, plugins or secrets: that's what keeps it to a few MB. It keeps only the client's `initialize`, the IDs of requests in flight, and whether the daemon is reachable.
 - **The daemon restarts:** the relay connects again with backoff and replays the stored `initialize` and `initialized`. It answers requests that were in flight with an error saying the app restarted, and sends the client `notifications/tools/list_changed`, so it lists the new version's tools.
 - **The daemon is down,** at start or later: the relay answers on its own. `initialize` gets instructions saying the daemon isn't running and how to start it (`autono login-items start`), then the server's own, since the client keeps them for the session; `tools/list` is empty, and each call says the same. It keeps trying, and announces the tools once the daemon answers.
 

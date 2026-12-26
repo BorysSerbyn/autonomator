@@ -9,21 +9,17 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
-func loadWith(t *testing.T, yaml string) (*App, error) {
+func loadWith(t *testing.T, yaml string) *App {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := Load(path, secrets.NewMemory())
-	if a != nil {
-		withGraph(a)
-	}
-	return a, err
+	return withGraph(NewApp(LayoutOf(path), secrets.NewMemory()))
 }
 
 func TestAConfigFileWithAKeyThisVersionDoesntKnowStillLoads(t *testing.T) {
-	a := ok(loadWith(t, "update:\n  auto: true\nsettings:\n  history.max-runs: 200\n"))(t)
+	a := loadWith(t, "update:\n  auto: true\nsettings:\n  history.max-runs: 200\n")
 	if ps := a.graph.config().Verdict().Problems; len(ps) != 1 || !strings.Contains(ps[0].What.String(), "field update not found") {
 		t.Fatalf("want the unknown key on the config, got %+v", ps)
 	}
@@ -40,7 +36,7 @@ func TestAConfigFileWithAKeyThisVersionDoesntKnowStillLoads(t *testing.T) {
 }
 
 func TestASettingWithABadValueFallsBackAndTheConfigAloneSaysSo(t *testing.T) {
-	a := ok(loadWith(t, "settings:\n  history.max-runs: abc\n  history.retention-days: 5\n"))(t)
+	a := loadWith(t, "settings:\n  history.max-runs: abc\n  history.retention-days: 5\n")
 	vals, err := a.settingsRead()
 	if err == nil || vals.Int("history.max-runs") != 10000 || vals.Int("history.retention-days") != 5 {
 		t.Fatalf("a bad value falls back to its default alone: %v %v %v", vals.Value("history.max-runs"), vals.Value("history.retention-days"), err)

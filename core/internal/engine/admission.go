@@ -20,15 +20,11 @@ const LoopFactor = 3
 
 const awakePoll = 15 * time.Second
 
-func (x *automationDefinition) hears(ev occurrence.Observed) bool {
-	return ev.Reaches(x.Name()) && x.On.Matches(ev.Type)
-}
-
-func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, now time.Time) (dispatch.Due, bool) {
+func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, now time.Time) []dispatch.Due {
 	a, name, c := n.g.app, n.name, def.Config
 	occ := occurrence.Of(name, occurrence.OnEvent, ev)
 	if n.stopped(def, occ) != "" {
-		return dispatch.Due{}, false
+		return nil
 	}
 	if late, stale := occ.Stale(now, c.Staleness); stale {
 		why := fmt.Sprintf("it happened %s ago, past its staleness (%s)", late.Round(time.Second), settings.DurationText(c.Staleness))
@@ -36,9 +32,9 @@ func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, no
 		if c.StandsAlone {
 			recordMissed(a, occ, droppedRun("not run: "+why))
 		}
-		return dispatch.Due{}, false
+		return nil
 	}
-	return dueOf(c, occ), true
+	return []dispatch.Due{dueOf(c, occ)}
 }
 
 func (n *automation) stopped(def *automationDefinition, occ occurrence.Actual) string {

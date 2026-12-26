@@ -34,10 +34,10 @@ func newLogsCmd() *cobra.Command {
 			"read it before sharing it.",
 		Example: "  " + product.Command + " " + edge.Tree + " logs standup\n  " + product.Command + " " + edge.Tree + " logs standup --since 2d --out ~/Desktop/standup.zip",
 		Args:    cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := remoteLogs(cmd, a, args, out)
+		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, args []string) error {
+			res, err := remoteLogs(cmd, own, args, out)
 			if res == nil && err == nil {
-				res, err = a.ExportLogs(args[0], o, out, time.Now())
+				res, err = own.ExportLogs(cmd.Context(), args[0], o, out, time.Now())
 			}
 			if err != nil {
 				return err
@@ -60,13 +60,13 @@ func newLogsCmd() *cobra.Command {
 	return annotate(served(forwarded(cmd), false), annFileOut, "out")
 }
 
-func remoteLogs(cmd *cobra.Command, a *engine.App, args []string, out string) (*engine.LogsOutput, error) {
+func remoteLogs(cmd *cobra.Command, own *engine.CommandsOwn, args []string, out string) (*engine.LogsOutput, error) {
 	var logs engine.LogsOutput
-	res, ok, err := remoteAnswer(cmd, a, args, commandKey(cmd), nil, &logs)
+	res, ok, err := remoteAnswer(cmd, own.Client, args, commandKey(cmd), nil, &logs)
 	if !ok || err != nil {
 		return nil, err
 	}
-	if logs.Path, err = a.LogsPath(args[0], out, time.Now()); err != nil {
+	if logs.Path, err = own.LogsPath(args[0], out, time.Now()); err != nil {
 		return nil, err
 	}
 	return &logs, os.WriteFile(logs.Path, res.File, 0o600)
@@ -83,11 +83,10 @@ func newReportCmd() *cobra.Command {
 			"opens it in the browser: you read it and submit it from your GitHub account. With --include-logs, its " +
 			"logs (as `" + edge.Tree + " logs` exports them) are saved too and shown in the file manager: drag the zip onto " +
 			"the issue (GitHub's page can't be handed a file). Issues on a public repository are public.",
-		Example:     "  " + product.Command + " " + edge.Tree + " report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
-		Annotations: map[string]string{annReadOnlyWith: "dry-run"},
-		Args:        cobra.ExactArgs(1),
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			res, err := a.BugReport(args[0], o, title, description, includeLogs, time.Now())
+		Example: "  " + product.Command + " " + edge.Tree + " report standup --title \"Posts twice\" --description \"It posted the report twice at 9:20.\" --include-logs",
+		Args:    cobra.ExactArgs(1),
+		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, args []string) error {
+			res, err := own.BugReport(cmd.Context(), args[0], o, title, description, includeLogs, time.Now())
 			if err != nil {
 				return err
 			}

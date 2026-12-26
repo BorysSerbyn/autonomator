@@ -12,48 +12,93 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 type backendNode struct {
 	leafOfTheApp
 	elements
+	met
 	reading atomic.Pointer[backendReading]
 	usage   atomic.Pointer[stamped[usage.Report]]
 	spent   atomic.Pointer[archive.Archive[spend]]
 	unspent unsaved
-	checker *Hook
 	counter *Hook
 }
 
 func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
 
-func (*backendNode) Name() string { return "backend" }
+func (*backendNode) Name() string   { return "backend" }
+func (*backendNode) called() string { return "LLM" }
+
+func (n *backendNode) describe(_ *App, r *DependencyFacts) {
+	if is := n.reading.Load(); is != nil && is.state.Name != "" {
+		r.Called, r.Name = n.Name(), is.state.Name
+	}
+}
+
+func (n *backendNode) outcome() runstatus.Outcome {
+	if r := n.reading.Load(); r != nil && r.state.SignIn != "" {
+		return runstatus.OutcomeNeedsReauth
+	}
+	return runstatus.OutcomeFailed
+}
 
 type backendReading struct {
 	state             llm.State
 	settings          []string
+	readFor           []any
+	able              llm.Able
 	chosen            bool
 	err               error
 	statusLineMissing bool
 }
 
 func readBackend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendNode], error) {
-	r := backendReading{}
+	r, asked := backendReading{}, a.Settings()
 	b, err := a.Backend()
 	if err == nil {
-		r.state, r.settings = llm.StateOf(b), b.Info().Settings
+		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
 		r.chosen, err = a.backendChosen()
 	}
-	r.err = err
+	r.err, r.readFor = err, chosenIn(asked, r.settings)
 	r.statusLineMissing, err = a.statusLineMissing()
 	return func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, err
 }
 
+func chosenIn(vals settings.Values, keys []string) []any {
+	chosen := []any{vals.Value("llm.backend")}
+	for _, key := range keys {
+		chosen = append(chosen, vals.Value(key))
+	}
+	return chosen
+}
+
+func (n *backendNode) unread() bool {
+	r := n.reading.Load()
+	return r == nil || !same(r.readFor, chosenIn(n.g.app.Settings(), r.settings))
+}
+
+func (n *backendNode) Ready() bool { return !n.unread() }
+
 type BackendState struct {
 	llm.State
 	Chosen bool
+}
+
+type backendOffer struct {
+	name string
+	able llm.Able
+}
+
+func (n *backendNode) Offers() any {
+	if r := n.reading.Load(); r != nil && r.able != nil {
+		return backendOffer{r.state.Name, r.able}
+	}
+	return nil
 }
 
 func (b *backendReading) choose() said.Text {
@@ -70,13 +115,13 @@ func (n *backendNode) Verdict() statustree.Verdict {
 	switch {
 	case b == nil:
 	case b.err != nil:
-		out = append(out, setupProblem(said.TextOf(b.err), said.Text{}, problem.Error))
+		out = append(out, blockingSetup(said.TextOf(b.err), said.Text{}))
 	case !b.state.Problem.IsZero():
 		fix := b.choose()
 		if b.state.SignIn != "" {
 			fix = said.T("sign in: `", said.Cmd("auth", "login", b.state.SignIn), "`; or ", fix)
 		}
-		out = append(out, setupProblem(b.state.Status(), fix, problem.Error))
+		out = append(out, blockingSetup(b.state.Status(), fix))
 	case !b.chosen:
 		out = append(out, setupProblem(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), b.choose(), problem.Attention))
 	}
@@ -85,12 +130,18 @@ func (n *backendNode) Verdict() statustree.Verdict {
 		u = &read.Value
 	}
 	if u != nil && u.CantRead && b != nil && b.statusLineMissing {
-		out = append(out, setupProblem(said.T("the plan's usage can't be read: "+u.ReadError), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Error))
+		out = append(out, setupProblem(said.T("the plan's usage can't be read: "+u.ReadError), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Attention))
 	}
 	if u != nil && u.Over {
 		out = append(out, problem.Problem{What: said.T("scheduled runs don't start: " + u.Reason), Fix: said.T(u.Fix), Severity: problem.Attention})
 	}
 	return statustree.Verdict{Problems: append(out, n.unspent.problems("what runs cost can't be saved, so the budget forgets it when the daemon stops")...)}
+}
+
+func blockingSetup(what, fix said.Text) problem.Problem {
+	p := setupProblem(what, fix, problem.Error)
+	p.Blocks = true
+	return p
 }
 
 func (n *backendNode) overBudget() string {
@@ -127,12 +178,7 @@ func (n *backendNode) joined(g *graph) {
 	n.spent.Store(spent)
 }
 
-func (n *backendNode) spends() *archive.Archive[spend] {
-	if spent := n.spent.Load(); spent != nil {
-		return spent
-	}
-	return archive.InMemory(weekOfSpend)
-}
+func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
 
 func (n *backendNode) spend(s spend) effect {
 	if _, err := n.spends().Append(s); n.unspent.saved("what a run cost", err) {

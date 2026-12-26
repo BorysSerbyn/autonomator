@@ -6,34 +6,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/clock"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func turnOn(t testing.TB, a *App, name, schedule string, since time.Time) {
+func ticked(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
-	on := job{Name: name, Schedule: schedule, Enabled: true, StandsAlone: true}
-	if a.graph.clock().ticked().Ticked == nil {
-		off := on
-		off.Enabled = false
-		tick(t, a, off, since)
-	}
-	tick(t, a, on, since)
+	loaded(a).automation(name).comesDue(occurrence.Tick{Since: at, At: at}, false)
 }
 
-func tick(t testing.TB, a *App, j job, now time.Time) {
+func missedAt(t testing.TB, a *App, name string, at ...time.Time) {
 	t.Helper()
-	h := clock.Hook{Name: j.Name, Trigger: occurrence.Trigger{Schedule: occurrence.Schedule(j.Schedule)}, On: j.Enabled}
-	if rd, err := a.graph.assess(j.Name); err == nil {
-		h.Trigger.Staleness = rd.Config.Staleness
-	}
-	if j.StandsAlone {
-		h.Keep = 14 * 24 * time.Hour
-	}
-	for _, m := range a.graph.tick([]clock.Hook{h}, now).Missed {
-		recordMissed(a, m.Due.Occurrence, runstatus.Run{StartedAt: m.Due.Occurrence.At(), Outcome: runstatus.OutcomeMissed, Reason: "not run"})
+	for _, at := range at {
+		if err := a.graph.automation(name).gaps.Opened(gaps.Missed(at, occurrence.StoredClock)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -50,8 +39,8 @@ func TestGapsByEachRun(t *testing.T) {
 	hour := time.Now().Truncate(time.Hour)
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
 	for _, name := range []string{"timesheet", "login"} {
-		turnOn(t, a, name, "0 * * * *", due(-4).Add(-time.Minute))
-		tick(t, a, job{Name: name, Schedule: "0 * * * *", Enabled: true, StandsAlone: name == "timesheet"}, time.Now())
+		ticked(t, a, name, due(-4).Add(-time.Minute))
+		ticked(t, a, name, time.Now())
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-3)), runstatus.Run{StartedAt: due(-3), Outcome: runstatus.OutcomeFailed})
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-2)), runstatus.Run{StartedAt: due(-2), Outcome: runstatus.OutcomeStopped})
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, due(-1)), runstatus.Run{StartedAt: due(-1), Outcome: runstatus.OutcomeSuccess})
@@ -70,18 +59,18 @@ func TestGapsByEachRun(t *testing.T) {
 	}
 
 	recordRun(a, occurrence.At("timesheet", occurrence.Backfill, due(-4)), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeSuccess})
-	if gaps, _ := a.Gaps(sheet.Name(), time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(due(-3)) {
+	if gaps, _ := asked(a).Gaps(sheet.Name(), time.Now()); len(gaps) != 2 || !gaps[0].At.Equal(due(-3)) {
 		t.Fatalf("after the run as of it: %+v", gaps)
 	}
 
-	if _, err := a.Dismiss(sheet.Name(), "2001-01-01T09:00", false, time.Now()); err == nil {
+	if _, err := asked(a).Dismiss(sheet.Name(), "2001-01-01T09:00", false, time.Now()); err == nil {
 		t.Fatal("dismissed a gap it doesn't have")
 	}
-	got, err := a.Dismiss(sheet.Name(), occurrence.Key(due(-3)), false, time.Now())
+	got, err := asked(a).Dismiss(sheet.Name(), occurrence.Key(due(-3)), false, time.Now())
 	if err != nil || len(got) != 1 {
 		t.Fatalf("dismiss: %+v %v", got, err)
 	}
-	page, err := a.RunsPage(history.Filter{Hook: "timesheet"}, "")
+	page, err := asked(a).RunsPage(history.Filter{Hook: "timesheet"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,27 +79,27 @@ func TestGapsByEachRun(t *testing.T) {
 			t.Fatalf("dismissed marked wrong: %+v", r)
 		}
 	}
-	if e, err := a.RunEntry(got[0].Run); err != nil || !e.Dismissed || e.Outcome != runstatus.OutcomeFailed {
+	if e, err := asked(a).RunEntry(got[0].Run); err != nil || !e.Dismissed || e.Outcome != runstatus.OutcomeFailed {
 		t.Fatalf("show: %+v %v", e, err)
 	}
 	if e := entryOf(t, a, "timesheet"); e.Gaps != 1 || e.OldestGap.Outcome != runstatus.OutcomeStopped {
 		t.Fatalf("after dismissing: %+v", e)
 	}
-	if _, err := a.Dismiss(login.Name(), "", true, time.Now()); err == nil {
+	if _, err := asked(a).Dismiss(login.Name(), "", true, time.Now()); err == nil {
 		t.Fatal("dismissed gaps of one whose runs supersede")
 	}
 
-	if _, err := a.SetSetting("automations.login.each-run", "stands-alone"); err != nil {
+	if _, err := asked(a).SetSetting("automations.login.each-run", "stands-alone"); err != nil {
 		t.Fatal(err)
 	}
 	recordRun(a, occurrence.At("login", occurrence.OnEvent, due(0)), runstatus.Run{StartedAt: due(0), Outcome: runstatus.OutcomeFailed})
-	if gaps, _ := a.Gaps(login.Name(), time.Now()); len(gaps) != 1 {
+	if gaps, _ := asked(a).Gaps(login.Name(), time.Now()); len(gaps) != 1 {
 		t.Fatalf("overridden, gaps start then: %+v", gaps)
 	}
-	if got, err := a.Dismiss(login.Name(), "", true, time.Now()); err != nil || len(got) != 1 {
+	if got, err := asked(a).Dismiss(login.Name(), "", true, time.Now()); err != nil || len(got) != 1 {
 		t.Fatalf("dismiss all: %+v %v", got, err)
 	}
-	if gaps, _ := a.Gaps(login.Name(), time.Now()); len(gaps) != 0 {
+	if gaps, _ := asked(a).Gaps(login.Name(), time.Now()); len(gaps) != 0 {
 		t.Fatalf("after dismissing all: %+v", gaps)
 	}
 	if runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "login"}); len(runs) != 4 {
@@ -120,18 +109,17 @@ func TestGapsByEachRun(t *testing.T) {
 
 func TestGapsOnceReadFollowWhatHappensWithoutTheDisk(t *testing.T) {
 	a := testApp(t)
-	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
+	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\nautonomator.staleness: 10m\n")
 	hour := time.Now().Truncate(time.Hour)
-	turnOn(t, a, "timesheet", "0 * * * *", hour.Add(-3*time.Hour-time.Minute))
+	ticked(t, a, "timesheet", hour.Add(-3*time.Hour-time.Minute))
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-3*time.Hour)), runstatus.Run{StartedAt: hour.Add(-3 * time.Hour), Outcome: runstatus.OutcomeFailed})
 	if err := os.RemoveAll(a.Layout.History()); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.change(&gapsCameDue{Name: "timesheet", At: []time.Time{hour.Add(-2 * time.Hour), hour.Add(-time.Hour)}}); err != nil {
-		t.Fatal(err)
-	}
+	ticked(t, a, "timesheet", hour.Add(-90*time.Minute))
+	ticked(t, a, "timesheet", hour.Add(-30*time.Minute))
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, hour.Add(-2*time.Hour)), runstatus.Run{StartedAt: hour.Add(-2 * time.Hour), Outcome: runstatus.OutcomeSuccess})
-	gaps, err := a.Gaps(sheet.Name(), time.Now())
+	gaps, err := asked(a).Gaps(sheet.Name(), time.Now())
 	if err != nil || len(gaps) != 2 || gaps[0].Outcome != runstatus.OutcomeFailed || !gaps[1].At.Equal(hour.Add(-time.Hour)) || gaps[1].Outcome != runstatus.OutcomeMissed {
 		t.Fatalf("%+v %v", gaps, err)
 	}
@@ -145,12 +133,12 @@ func TestGapsOpenAsTheClockPassesTheirTimesCloseAsTheyRunAndAreKept(t *testing.T
 	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\nautonomator.staleness: 10m\n")
 	hour := time.Now().Truncate(time.Hour)
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
-	turnOn(t, a, "timesheet", "0 * * * *", time.Now())
-	turnOn(t, a, "timesheet", "0 * * * *", due(4).Add(30*time.Minute))
+	ticked(t, a, "timesheet", time.Now())
+	ticked(t, a, "timesheet", due(4).Add(30*time.Minute))
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(2)), runstatus.Run{StartedAt: due(2), Outcome: runstatus.OutcomeSuccess})
 	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(3)), runstatus.Run{StartedAt: due(3), Outcome: runstatus.OutcomeFailed})
 	var got []string
-	for _, g := range ok(a.reloaded(t).Gaps(sheet.Name(), due(4).Add(30*time.Minute)))(t) {
+	for _, g := range ok(asked(a.reloaded(t)).Gaps(sheet.Name(), due(4).Add(30*time.Minute)))(t) {
 		got = append(got, g.At.Format("15")+"/"+string(g.Outcome))
 	}
 	if want := []string{due(1).Format("15") + "/missed", due(3).Format("15") + "/failed", due(4).Format("15") + "/missed"}; !slices.Equal(got, want) {

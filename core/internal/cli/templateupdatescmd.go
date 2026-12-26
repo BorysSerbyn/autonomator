@@ -37,8 +37,8 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 			"with, the stream overridden with the " + edge.EventNoun + " listening to it. A change I chose not to take (`templates skip`) is listed " +
 			"only with --all. The app offers these in a window after it updates.",
 		Args: cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			ups, err := a.TemplateUpdates(cmd.Context(), all)
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			ups, err := client.TemplateUpdates(cmd.Context(), all)
 			if err != nil {
 				return err
 			}
@@ -81,8 +81,8 @@ func newTemplatesOutdatedCmd() *cobra.Command {
 	return cmd
 }
 
-func restOffered(cmd *cobra.Command, a *engine.App, names []string) ([]string, error) {
-	ups, err := a.TemplateUpdates(cmd.Context(), false)
+func restOffered(cmd *cobra.Command, client *engine.Client, names []string) ([]string, error) {
+	ups, err := client.TemplateUpdates(cmd.Context(), false)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +104,7 @@ func restOffered(cmd *cobra.Command, a *engine.App, names []string) ([]string, e
 	return rest, nil
 }
 
-func pickUpdates(cmd *cobra.Command, a *engine.App, names []string, all bool) ([]string, error) {
+func pickUpdates(cmd *cobra.Command, client *engine.Client, names []string, all bool) ([]string, error) {
 	switch {
 	case all && len(names) > 0:
 		return nil, errors.New("name some, or --all, not both")
@@ -113,7 +113,7 @@ func pickUpdates(cmd *cobra.Command, a *engine.App, names []string, all bool) ([
 	case len(names) > 0:
 		return names, nil
 	}
-	ups, err := a.TemplateUpdates(cmd.Context(), false)
+	ups, err := client.TemplateUpdates(cmd.Context(), false)
 	if err != nil {
 		return nil, err
 	}
@@ -138,8 +138,8 @@ func newTemplatesOverrideCmd() *cobra.Command {
 			"(not those I chose not to take, nor blocked ones). --skip-rest then leaves every other one offered as it is, " +
 			"as `templates skip` does, once all of those named were overridden.",
 		Args: cobra.ArbitraryArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
-			names, err := pickUpdates(cmd, a, args, all)
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			names, err := pickUpdates(cmd, client, args, all)
 			if err != nil {
 				return err
 			}
@@ -148,11 +148,11 @@ func newTemplatesOverrideCmd() *cobra.Command {
 			}
 			var rest []string
 			if skipRest {
-				if rest, err = restOffered(cmd, a, names); err != nil {
+				if rest, err = restOffered(cmd, client, names); err != nil {
 					return err
 				}
 			}
-			done, err := a.OverrideFromTemplates(cmd.Context(), names, cmd.ErrOrStderr())
+			done, err := client.OverrideFromTemplates(cmd.Context(), names, cmd.ErrOrStderr())
 			out := OverrideOutput{Overridden: done}
 			if out.Overridden == nil {
 				out.Overridden = []engine.Overridden{}
@@ -170,7 +170,7 @@ func newTemplatesOverrideCmd() *cobra.Command {
 				}
 			}
 			if err == nil && len(rest) > 0 {
-				if err = a.SkipTemplateUpdates(rest); err == nil {
+				if err = client.SkipTemplateUpdates(rest); err == nil {
 					out.Skipped = rest
 					fmt.Fprintf(&text, "Left as they are: %s.\n", strings.Join(rest, ", "))
 				}
@@ -196,13 +196,13 @@ func newTemplatesSkipCmd() *cobra.Command {
 		Use:   "skip [<name>...]",
 		Short: "Leave what I installed from a template as it is: its template's change isn't offered again, a later one is",
 		Args:  cobra.ArbitraryArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, args []string) error {
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
 			names := args
 			if all {
 				if len(args) > 0 {
 					return errors.New("name some, or --all, not both")
 				}
-				ups, err := a.TemplateUpdates(cmd.Context(), false)
+				ups, err := client.TemplateUpdates(cmd.Context(), false)
 				if err != nil {
 					return err
 				}
@@ -212,7 +212,7 @@ func newTemplatesSkipCmd() *cobra.Command {
 			} else if len(names) == 0 {
 				return errors.New("name what to leave as it is, or --all")
 			}
-			if err := a.SkipTemplateUpdates(names); err != nil {
+			if err := client.SkipTemplateUpdates(names); err != nil {
 				return err
 			}
 			if len(names) == 0 {

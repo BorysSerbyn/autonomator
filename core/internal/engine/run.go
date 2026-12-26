@@ -127,10 +127,12 @@ func (r *automationRun) run(ctx context.Context) error {
 			return r.refused(err)
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
-		if err := r.g.unready(r.n); err != nil {
+		needed := actionDependencies(r.def.Definition)
+		r.checksWhatStops(ctx, needed)
+		if err := r.g.unread(needed); err != nil {
 			return r.refused(err)
 		}
-		c, err := claimFor(needsOf(r.g.lookup(actionDependencies(r.def.Definition))), r.n.name, !r.dryRun)
+		c, err := claimFor(needsOf(r.g.lookup(needed)), r.n.name, !r.dryRun)
 		if err != nil {
 			return r.ended(ctx, called, err)
 		}
@@ -179,6 +181,29 @@ func (r *automationRun) run(ctx context.Context) error {
 		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.def.Config.Timeout), r.def.Key("timeout"), err)
 	}
 	return r.ended(ctx, started, err)
+}
+
+func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies) {
+	var checks, takers []*Hook
+	for _, n := range needsOf(r.g.lookup(needed)) {
+		of, tended := n.to.(interface {
+			check() *Hook
+			takers() []*Hook
+		})
+		stops := blocking(n.to) != nil
+		if !tended || !stops && statustree.Ready(n.to) {
+			continue
+		}
+		if h := of.check(); h != nil {
+			checks = append(checks, h)
+		}
+		if stops {
+			takers = append(takers, of.takers()...)
+		}
+	}
+	if len(checks) > 0 {
+		_ = errors.Join(r.g.run(ctx, checks...), r.g.run(ctx, takers...))
+	}
 }
 
 func (r *automationRun) noTurn(ctx context.Context, called time.Time, err error) error {
@@ -241,6 +266,10 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 		run.Reason = "interrupted before it finished (the daemon stopped, or the run was cancelled)"
 	case err == nil && r.res != nil:
 		run.Reason = words.Clip(r.res.Note, words.LineCap)
+	}
+	var reauth *mcp.NeedsReauthError
+	if errors.As(err, &reauth) {
+		run.StoppedBy = r.g.signInRefused(reauth.Server)
 	}
 	r.finish(run)
 	if r.res == nil {
@@ -363,7 +392,7 @@ func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 	var unmet unmetError
 	switch {
 	case errors.As(runErr, &unmet):
-		run.Outcome = unmet.outcome
+		run.Outcome, run.StoppedBy = cmp.Or(unmet.stoppedBy.outcome(), runstatus.OutcomeFailed), unmet.stoppedBy.Key()
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
 		run.Outcome = runstatus.OutcomeNeedsReauth
 	}
@@ -409,7 +438,7 @@ func (c *ranEnded) apply(g *graph) (effect, error) {
 	c.Entry, err = n.hook.file(c.Entry)
 	n.finished(c.Entry.ID)
 	if !hasFile(n) {
-		did = did.and(effect{nodes: []statustree.Node{n}, shown: true, answered: true})
+		did = did.and(changed(n))
 	}
 	return did.and(n.filed(errors.Join(err, n.gapRan(c.Entry.Run)))), nil
 }

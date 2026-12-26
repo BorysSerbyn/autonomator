@@ -72,10 +72,10 @@ func TestWhatPassesUp(t *testing.T) {
 	if got := whats(statustree.Reaching(off)); !slices.Equal(got, []string{"off failed", "shared is slow"}) {
 		t.Fatalf("a head shows all of its branch: %q", got)
 	}
-	if got := statustree.PassedUp(off); len(got) != 0 {
+	if got := statustree.NewTree(time.Time{}).PassedUp(off); len(got) != 0 {
 		t.Fatalf("a paused node passed up %q", whats(got))
 	}
-	if got := statustree.PassedUp(on); len(got) != 3 || got[1].On != shared {
+	if got := statustree.NewTree(time.Time{}).PassedUp(on); len(got) != 3 || got[1].On != shared {
 		t.Fatalf("passed up: %+v", got)
 	}
 	if got := statustree.Unmet([]statustree.Node{on}); len(got) != 1 || got[0].On != unmet {
@@ -332,5 +332,39 @@ func TestANodeThatNeverJudgesIsToldApartFromOneThatPasses(t *testing.T) {
 	tree := statustree.NewTree(time.Now())
 	if passes, never := tree.Describe(&node{key: "fine"}), tree.Describe(&unjudging{node{key: "silent"}}); !passes.JudgesItself || never.JudgesItself || passes.Status != never.Status {
 		t.Fatalf("one that passes: %+v, one that never judges: %+v", passes, never)
+	}
+}
+
+type offers struct{ node }
+
+func (n *offers) Offers() any { return "what " + n.key + " can do" }
+
+type combines struct{ leaf }
+
+func (n *combines) Combined(offered []any) []problem.Problem {
+	var out []problem.Problem
+	for _, o := range offered {
+		out = append(out, wrong("judged from "+o.(string), problem.Attention))
+	}
+	return out
+}
+
+type beingRead struct {
+	*offers
+	read bool
+}
+
+func (n *beingRead) Ready() bool { return n.read }
+
+func TestWhatIsntReadYetOffersNothingAndHoldsWhatIsJudgedFromIt(t *testing.T) {
+	backend := &beingRead{&offers{node{key: "backend"}}, false}
+	brief, other := &combines{leaf{key: "brief", below: []statustree.Node{backend}}}, &leaf{key: "other"}
+	top := &leaf{key: "", below: []statustree.Node{brief, other}}
+	for _, read := range []bool{false, true} {
+		backend.read = read
+		tree := statustree.NewTree(time.Time{})
+		if judged, held := len(tree.PassedUp(brief)) > 0, tree.Snapshot(top, false).Held; judged != read || held[brief.Key()] == read || held[other.Key()] {
+			t.Errorf("read %v: judged %v, held %v", read, judged, held)
+		}
 	}
 }

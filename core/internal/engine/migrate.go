@@ -406,7 +406,7 @@ func (a *App) rewrite(name, path string, raw, to []byte, edit func(*trust.Approv
 			edit(&ap)
 		}
 		f.Routines[name] = trust.Record{Approval: ap.Normalized(), TrustedAt: time.Now()}
-		return atomicfile.WriteJSON(a.Layout.Trust(), f)
+		return atomicfile.WriteJSON(a.Layout.formerTrust(), f)
 	})
 }
 
@@ -417,7 +417,7 @@ type formerTrustFile struct {
 
 func formerTrust(l Layout) (formerTrustFile, error) {
 	f := formerTrustFile{SchemaVersion: 1, Routines: map[string]trust.Record{}}
-	raw, err := os.ReadFile(l.Trust())
+	raw, err := os.ReadFile(l.formerTrust())
 	if errors.Is(err, fs.ErrNotExist) {
 		return f, nil
 	}

@@ -66,7 +66,7 @@ func (g *graph) reporters() []statustree.Node {
 		}),
 		&statusNotifier{g: g, Reporter: g.reporter(notifyingOfStatusChanges, func(c reporters.Change) []Notification {
 			var out []Notification
-			for _, n := range reporters.Told(c.Is, g.notifyTool().toldRed()) {
+			for _, n := range reporters.Told(c.Is, g.notifyTool().told()) {
 				if !n.Red || g.app.failureNotifications() {
 					out = append(out, Notification{Notice: n})
 				}

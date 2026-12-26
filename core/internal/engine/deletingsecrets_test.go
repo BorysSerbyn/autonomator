@@ -56,18 +56,18 @@ func TestAThingIsntDeletedWhileTheKeychainKeepsItsSecrets(t *testing.T) {
 	x := trustedProgram(t, a, "backup", "secrets: [{name: token}]\n", "true\n")
 	writePrompt(t, a, "standup", "schedule: \"0 9 * * *\"\n")
 	store := keepingSecrets(t, a, "program/backup/token")
-	if _, err := a.Delete(Hooks, "backup"); err == nil || !strings.Contains(err.Error(), "the keychain is locked") {
+	if _, err := asked(a).Delete(Hooks, "backup"); err == nil || !strings.Contains(err.Error(), "the keychain is locked") {
 		t.Fatalf("deleted while the keychain is locked: %v", err)
 	}
 	a = a.reloaded(t)
-	if why, err := a.Untrusted(Hooks, "backup"); err != nil || !why.IsZero() || !exists(x.Path()) {
+	if why, err := asked(a).Untrusted(Hooks, "backup"); err != nil || !why.IsZero() || !exists(x.Path()) {
 		t.Fatalf("it isn't as it was: %v %v", why, err)
 	}
-	if _, err := a.Delete(Hooks, "standup"); err != nil {
+	if _, err := asked(a).Delete(Hooks, "standup"); err != nil {
 		t.Fatalf("one with no secrets: %v", err)
 	}
 	store.locked = false
-	if _, err := a.Delete(Hooks, "backup"); err != nil {
+	if _, err := asked(a).Delete(Hooks, "backup"); err != nil {
 		t.Fatal(err)
 	}
 	if left := stillStored(t, a, "program/backup/token"); len(left) != 0 || exists(x.Path()) {
@@ -106,7 +106,7 @@ func TestARefusedDeleteLeavesEverySecret(t *testing.T) {
 			keys := []string{"program/backup/a", "program/backup/b", pingKey("backup")}
 			keepingSecrets(t, a, keys...).locked = false
 			a.Plugins.Secrets = &secretsWatched{a.Plugins.Secrets, func(key string) error { return refusing(a, key) }}
-			if _, err := a.Delete(Hooks, "backup"); err == nil {
+			if _, err := asked(a).Delete(Hooks, "backup"); err == nil {
 				t.Fatal("deleted")
 			}
 			if left := stillStored(t, a, keys...); len(left) != len(keys) || a.graph.at(Hooks, "backup") == nil {
@@ -143,7 +143,7 @@ func TestAPingAddressGoesWithItsAutomationThoughItLeftPings(t *testing.T) {
 				t.Fatal("it has no address")
 			}
 			a = goes(t, a)
-			ok(a.Delete(Hooks, "backup"))(t)
+			ok(asked(a).Delete(Hooks, "backup"))(t)
 			if left := stillStored(t, a, pingKey("backup")); len(left) != 0 {
 				t.Fatal("its address outlives it")
 			}

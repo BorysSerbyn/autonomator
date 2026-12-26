@@ -5,7 +5,7 @@ import (
 )
 
 func oneRunList(a *App, _ secrets.Store) error {
-	return editJSON(a.Layout.RunStatus(), []string{`"hooks"`}, func(v any) bool {
+	return editJSON(a.Layout.formerRunStatus(), []string{`"hooks"`}, func(v any) bool {
 		m, ok := v.(map[string]any)
 		hooks, has := m["hooks"].([]any)
 		if !ok || !has {

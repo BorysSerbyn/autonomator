@@ -33,11 +33,11 @@ func newMCPConnectCmd() *cobra.Command {
 			"on the claude-code and codex backends, unless mcp.connect is off.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			app, err := loadApp(cmd)
+			l, err := layoutOf(cmd)
 			if err != nil {
 				return err
 			}
-			want, connected, err := app.ConnectMCP(cmd.Context())
+			want, connected, err := commandsOwn(l).ConnectMCP(cmd.Context())
 			if err != nil {
 				return err
 			}

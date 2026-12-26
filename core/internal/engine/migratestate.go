@@ -33,17 +33,17 @@ func oneStateFile(a *App, _ secrets.Store) error {
 		}
 		moved = append(moved, path, path+".lock")
 	}
-	move(a.Layout.RunFacts(), func([]byte) error { return nil })
-	move(a.Layout.Trust(), func(raw []byte) error {
+	move(a.Layout.formerRunFacts(), func([]byte) error { return nil })
+	move(a.Layout.formerTrust(), func(raw []byte) error {
 		return intoOwners(raw, "routines", g, func(o UserDefined, r trust.Record) {
 			o.installed().trusted.CompareAndSwap(nil, &r)
 		})
 	})
-	copies, _ := filepath.Glob(a.Layout.RemoteNotifications("*"))
-	for _, path := range append(copies, a.Layout.Statuses()) {
+	copies, _ := filepath.Glob(a.Layout.formerRemoteNotifications("*"))
+	for _, path := range append(copies, a.Layout.formerStatuses()) {
 		move(path, func([]byte) error { return nil })
 	}
-	move(a.Layout.Notifications(), func(raw []byte) error {
+	move(a.Layout.formerNotifications(), func(raw []byte) error {
 		var f struct {
 			Notifications []formerNotification `json:"notifications"`
 		}

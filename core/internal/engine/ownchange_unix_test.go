@@ -52,7 +52,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	g.loop.onEachChange(func(keys []string, _ bool) func(context.Context) error {
 		changed = append(changed, keys...)
 		return nil
-	}, nil, nil)
+	}, nil)
 	moved := 0
 	for range 2 {
 		for _, n := range all[thing](g) {

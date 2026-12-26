@@ -26,8 +26,8 @@ func newUsageCmd() *cobra.Command {
 			"started by hand still run. On codex, or api on an OpenAI-compatible API, the app has no usage to read, so there's no limit (kind none).",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
-		RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
-			r, err := a.Usage(cmd.Context())
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			r, err := client.Usage(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -104,11 +104,11 @@ func newStatusLineCmd() *cobra.Command {
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			in, _ := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 1<<20))
-			a, err := loadApp(cmd)
+			l, err := layoutOf(cmd)
 			if err != nil {
 				return nil
 			}
-			if mine := a.RecordStatusLine(in, time.Now()); mine != "" {
+			if mine := commandsOwn(l).RecordStatusLine(in, time.Now()); mine != "" {
 				_ = runShell(mine, bytes.NewReader(in), cmd.OutOrStdout(), cmd.ErrOrStderr())
 			}
 			return nil
@@ -121,15 +121,15 @@ func newStatusLineCmd() *cobra.Command {
 		}
 		c := &cobra.Command{
 			Use: use, Short: short, Args: cobra.NoArgs,
-			RunE: withApp(func(cmd *cobra.Command, a *engine.App, _ []string) error {
+			RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, _ []string) error {
 				command := ""
 				if install {
 					var err error
-					if command, err = statusLineCommand(a); err != nil {
+					if command, err = statusLineCommand(own.Layout); err != nil {
 						return err
 					}
 				}
-				out, err := a.SetStatusLine(command)
+				out, err := own.SetStatusLine(command)
 				if err != nil {
 					return err
 				}
@@ -154,14 +154,14 @@ func newStatusLineCmd() *cobra.Command {
 	return cmd
 }
 
-func statusLineCommand(a *engine.App) (string, error) {
+func statusLineCommand(l engine.Layout) (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
 	command := shellQuote(exe)
-	if !a.Layout.AtUsualPath() {
-		command += " --config " + shellQuote(a.Layout.Config())
+	if !l.AtUsualPath() {
+		command += " --config " + shellQuote(l.Config())
 	}
 	return command, nil
 }
