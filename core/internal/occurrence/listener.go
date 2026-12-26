@@ -35,11 +35,17 @@ func (p Place) nowhere() Place {
 	return p
 }
 
-func (p Place) PastItsRuns() Place {
-	if p.Listening == nil || p.UpTo.IsZero() {
-		return p
+func (p Place) resumed(at func() time.Time) Place {
+	if p.UpTo.IsZero() {
+		p.UpTo = at()
 	}
-	p.Listening = &Listening{Schedule: p.Listening.Schedule, Since: p.from()}
+	return p
+}
+
+func (p Place) PastItsRuns(resumes func() time.Time) Place {
+	if p.Listening != nil {
+		p.Listening = &Listening{Schedule: p.Listening.Schedule, Since: p.resumed(resumes).from()}
+	}
 	return p
 }
 
@@ -100,9 +106,8 @@ func (l Listener) scheduled(t Tick, p Place, came *CameDue) Place {
 		if p = p.at(s, t.Since); t.Since.IsZero() {
 			return p.at(s, t.At)
 		}
-	case p.UpTo.IsZero():
-		p.UpTo = l.Resumes()
 	}
+	p = p.resumed(l.Resumes)
 	if p.UpTo.After(t.At) {
 		p.UpTo, p.Behind = t.At, time.Time{}
 	}

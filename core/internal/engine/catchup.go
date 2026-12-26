@@ -151,7 +151,7 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 	if err := n.mayRun(def, false); err != nil {
 		return err
 	}
-	if err := n.unreadToCatchUp(def); err != nil {
+	if err := n.g.needsAre(actionDependencies(def.Definition), statustree.TakenIn); err != nil {
 		return err
 	}
 	var stream []problem.Problem

@@ -15,7 +15,7 @@ type appNode struct {
 	tending
 	parts  func() []statustree.Node
 	exists *existing.List
-	maker  *Controller[*appNode]
+	maker  *Controller
 }
 
 var theAppsParts func(g *graph) []statustree.Node

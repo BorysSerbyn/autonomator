@@ -69,8 +69,9 @@ func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) (ownChange[*Sig
 	if found {
 		st = set.State(x)
 	}
+	was := s.state.Load()
 	if st.Problem != "" {
-		if was := s.state.Load(); was != nil {
+		if was != nil {
 			st.SignedIn, st.Stored = was.state.SignedIn, was.state.Stored
 		} else {
 			st.SignedIn = true
@@ -113,10 +114,12 @@ func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 	return g.app.signIns().List, nil
 }
 
-func (g *graph) checkUnread(ctx context.Context) error {
+func (g *graph) checkWhatsDue(ctx context.Context) error {
 	var checks []Hook
 	for _, n := range all[thing](g) {
-		if !statustree.Ready(n) && n.check() != nil {
+		if of, says := n.(interface{ dueChecks() []Hook }); says {
+			checks = append(checks, of.dueChecks()...)
+		} else if !statustree.Checked(n) && n.check() != nil {
 			checks = append(checks, n.check())
 		}
 	}

@@ -44,7 +44,7 @@ func updatingDaemon(t *testing.T) (*App, *atomic.Int32) {
 	return a, started
 }
 
-func TestTheDaemonStartsAnUpdateOnceHoweverSoonItWakesAgain(t *testing.T) {
+func TestTheDaemonStartsAnUpdateOnceHoweverSoonItsTriggeredAgain(t *testing.T) {
 	a, started := updatingDaemon(t)
 	found := func() {
 		t.Helper()

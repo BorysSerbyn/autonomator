@@ -3,55 +3,28 @@ package engine
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 )
 
-const watchingTheStatus = "watch the status"
-
-type news struct {
-	notices []reporters.Notice
-	lines   []string
+func (g *graph) reporter[A answer[A]](of thing, d deed, tells func(was, is A) news, on signalOf[A]) {
+	own(g, of, d, []fromSignal{on.changes()}, func(_ context.Context, _ *App, due dispatch.Due) (toOutside, error) {
+		return toOutside{do: func(_ context.Context, tell func(news) error) (told bool, err error) {
+			for _, a := range answersIn[A](due) {
+				if n := tells(a.was, a.is); len(n.lines)+len(n.notices) > 0 {
+					if told, err = true, tell(n); err != nil {
+						break
+					}
+				}
+			}
+			return told, err
+		}}, nil
+	})
 }
 
-type reporting func(c reporters.Change) news
+func toLog(was, is statusAnswer) news { return news{lines: reporters.Logged(was.snap, is.snap)} }
 
-type Reporter struct {
-	appHookRuns
-	report reporting
-}
-
-func (g *graph) reporter(of thing, name string, report reporting) {
-	of.tendedBy().add(&Reporter{g.runsOfHook(name), report})
-}
-
-var theStatus = []Trigger{{Stream: watchingTheStatus}}
-
-func (*Reporter) Triggers() []Trigger { return theStatus }
-
-func (r *Reporter) Act(context.Context, dispatch.Due) (err error) {
-	started, told := time.Now(), false
-	for _, c := range r.g.judged.untold(r.hook) {
-		n := r.report(c)
-		told = told || len(n.lines)+len(n.notices) > 0
-		for _, line := range n.lines {
-			logf("%s", line)
-		}
-		ms := make([]Mutation, len(n.notices))
-		for i, notice := range n.notices {
-			ms[i] = Notification{notice}
-		}
-		if err = r.g.loop.apply(ms...); err != nil {
-			break
-		}
-	}
-	return r.ended(started, told, err)
-}
-
-func toLog(c reporters.Change) news { return news{lines: reporters.Logged(c.Was, c.Is)} }
-
-func (g *graph) toNotify(c reporters.Change) news {
-	return news{notices: slices.DeleteFunc(reporters.Told(c.Is, g.notifyTool().told()), func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
+func (g *graph) toNotify(_, is statusAnswer) news {
+	return news{notices: slices.DeleteFunc(reporters.Told(is.snap, g.notifyTool().told()), func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
 }

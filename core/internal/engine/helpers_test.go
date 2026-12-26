@@ -43,7 +43,7 @@ func withGraph(a *App) *App {
 
 func backendWorks(g *graph) {
 	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
-	_ = g.loop.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, nil})
+	_ = g.loop.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, deed{}})
 }
 
 type inProcess struct{ daemon *daemon }
@@ -89,9 +89,6 @@ func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) err
 		}
 		if name, ok := strings.CutPrefix(key, automationKey); ok && g.automation(name) != nil {
 			do(makePing(g.automation(name))(g.app))
-			if g.automation(name).unchecked() != nil {
-				_ = g.run(context.Background(), g.automation(name).checker)
-			}
 		}
 	}
 	if slices.Contains(changed, g.theApp().Key()) {
@@ -115,7 +112,7 @@ func sensedNow[T thing](a *App, of T, read changing[T]) error {
 	if change == nil {
 		return err
 	}
-	return errors.Join(err, a.graph.loop.apply(&changeOf[T]{of, change, nil}))
+	return errors.Join(err, a.graph.loop.apply(&changeOf[T]{of, change, deed{}}))
 }
 
 func pipelineOf(t testing.TB, a *App) *pipeline {
@@ -164,7 +161,7 @@ func started(a *App, stream string) streams.Log {
 
 func lastRunOf(a *App, name string) *runstatus.Run {
 	if n := a.graph.automation(name); n != nil {
-		return n.hook.LastRun()
+		return n.automator.LastRun()
 	}
 	return nil
 }
@@ -188,7 +185,7 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		loaded(p.a)
 		tick := occurrence.Tick{Since: since, At: now}
 		since = now
-		p.heard(context.Background(), theClock, []occurrence.Observed{{Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}}, now)
+		p.heard(context.Background(), theClock, []occurrence.Observed{{Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
 	}
 }
 

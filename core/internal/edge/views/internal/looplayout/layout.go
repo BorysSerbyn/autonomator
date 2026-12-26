@@ -19,11 +19,11 @@ type Loop struct {
 type Thing struct{ Key, Name string }
 
 type Element struct {
-	Drawn      runstatus.Drawn
-	Does, When string
-	Icon       string
-	ByItself   bool
-	WokenFrom  []*Loop
+	Drawn         runstatus.Drawn
+	Does, When    string
+	Icon          string
+	ByItself      bool
+	TriggeredFrom []*Loop
 }
 
 type Drawing struct {
@@ -188,7 +188,7 @@ func joined(loops []*Loop) [][]*Loop {
 	}
 	for _, l := range loops {
 		for _, e := range slices.Concat(l.Sensors, l.Controllers, l.Actuators) {
-			for _, from := range e.WokenFrom {
+			for _, from := range e.TriggeredFrom {
 				arrow(from, l)
 			}
 		}
@@ -267,7 +267,7 @@ func inRows(groups [][]*Loop, placed map[*Loop]*placedLoop) (best [][]*placedLoo
 
 type loopArrow struct {
 	from, to *placedLoop
-	wakes    *Element
+	triggers *Element
 	lift     float64
 }
 
@@ -276,15 +276,15 @@ func arrowsIn(row []*placedLoop) []loopArrow {
 	for i, from := range row {
 		first, lift := len(arrows), 0.0
 		for j, to := range row {
-			point := func(wakes *Element) {
+			point := func(triggers *Element) {
 				over := max(from.edge(), to.edge())
 				for _, between := range row[min(i, j)+1 : max(i, j)] {
 					over = max(over, between.top)
 				}
-				arrows, lift = append(arrows, loopArrow{from: from, to: to, wakes: wakes}), max(lift, over+arrowLift)
+				arrows, lift = append(arrows, loopArrow{from: from, to: to, triggers: triggers}), max(lift, over+arrowLift)
 			}
 			for _, e := range slices.Concat(to.Sensors, to.Controllers, to.Actuators) {
-				if slices.Contains(e.WokenFrom, from.Loop) {
+				if slices.Contains(e.TriggeredFrom, from.Loop) {
 					point(e)
 				}
 			}
@@ -465,7 +465,7 @@ func (a loopArrow) route(r loopRow) []runstatus.LinePoint {
 	if a.from.framed() {
 		from = runstatus.Point{X: a.from.x + a.from.half - frameRadius, Y: r.things - a.from.edge()}
 	}
-	mark := a.to.at[a.wakes]
+	mark := a.to.at[a.triggers]
 	x := mark.X - 2.5*markRadius
 	if a.to.framed() {
 		x = min(x, a.to.x-a.to.half-frameRadius/2)

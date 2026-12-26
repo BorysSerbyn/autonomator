@@ -3,12 +3,14 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,18 +23,14 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestChangesThatCameBeforeAReporterReadAreAllTold(t *testing.T) {
+func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	a := testApp(t)
 	for _, name := range []string{"one", "two"} {
 		trustedProgram(t, a, name, "", "true\n")
 	}
-	g, judged := a.graph, newJudging(a.graph, nil)
-	g.judged = judged
-	tell := func() {
-		if err := ranNamed(a, "notify of status changes"); err != nil {
-			t.Fatal(err)
-		}
-	}
+	p, judged := pipelineOf(t, a), newJudging(a.graph, nil)
+	a.graph.judged = judged
+	judged.status.says = p.answered
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
@@ -41,12 +39,10 @@ func TestChangesThatCameBeforeAReporterReadAreAllTold(t *testing.T) {
 		}
 	}
 	ended("one", runstatus.OutcomeSuccess)
-	tell()
 	ended("one", runstatus.OutcomeFailed)
 	ended("two", runstatus.OutcomeFailed)
 	ended("one", runstatus.OutcomeSuccess)
-	tell()
-	tell()
+	p.disp.Wait()
 	var told []string
 	for _, n := range notificationsOf(t, a) {
 		told = append(told, n.Title)
@@ -118,7 +114,7 @@ func (w hearing) checks(things ...statustree.Node) {
 func (w hearing) stopped(name, by string, outcome runstatus.Outcome) {
 	w.t.Helper()
 	err := w.runs(name)
-	if run := w.a.graph.automation(name).hook.LastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
+	if run := w.a.graph.automation(name).automator.LastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
 		w.t.Fatalf("%s: %v, recorded as %+v", name, err, run)
 	}
 }
@@ -233,15 +229,17 @@ func TestWhatFailedByItselfHasntRecoveredWhenItsNextRunIsStopped(t *testing.T) {
 	w.says(map[string]runstatus.Health{"backup": red}, "backup isn't signed in")
 }
 
-func calServer(t *testing.T) (url string, refuses *atomic.Bool) {
+func calServer(t *testing.T) (url string, refuses *atomic.Pointer[string]) {
 	t.Helper()
-	srv, refuses := sdk.NewServer(&sdk.Implementation{Name: "cal"}, nil), &atomic.Bool{}
-	sdk.AddTool(srv, &sdk.Tool{Name: "ping"}, func(context.Context, *sdk.CallToolRequest, struct{}) (*sdk.CallToolResult, any, error) {
+	srv, refuses := sdk.NewServer(&sdk.Implementation{Name: "cal"}, nil), &atomic.Pointer[string]{}
+	sdk.AddTool(srv, &sdk.Tool{Name: "ping", Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true}}, func(context.Context, *sdk.CallToolRequest, struct{}) (*sdk.CallToolResult, any, error) {
 		return &sdk.CallToolResult{}, nil, nil
 	})
 	answers := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return srv }, nil)
 	h := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if refuses.Load() {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		if what := refuses.Load(); what != nil && strings.Contains(string(body), *what) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -256,7 +254,7 @@ func promptsOnCal(t *testing.T, config string, names ...string) (hearing, *Plugi
 	a := testApp(t)
 	addPlugin(t, a, "cal", config)
 	for _, name := range names {
-		writePrompt(t, a, name, "autonomator.servers: [cal]\nautonomator.schedule: \"0 0 1 1 *\"\n")
+		writePrompt(t, a, name, "autonomator.servers: [cal]\ntools: [ping]\nautonomator.schedule: \"0 0 1 1 *\"\n")
 	}
 	answers := make(chan struct{})
 	close(answers)
@@ -284,15 +282,24 @@ func TestASignInSeveralShareIsToldOnce(t *testing.T) {
 	w.says(map[string]runstatus.Health{"agenda": red, "digest": red}, "cal recovered")
 }
 
-func TestASignInRefusedInTheMiddleOfARunIsItsPlugins(t *testing.T) {
-	url, refuses := calServer(t)
-	w, cal := promptsOnCal(t, "url: "+url+"\nauth: oauth\n", "agenda")
-	if err := w.a.Plugins.Client.Tokens.Save("cal", `{"clientId":"x","tokenUrl":"`+url+`","token":{"access_token":"old","expiry":"2099-01-01T00:00:00Z"}}`); err != nil {
-		t.Fatal(err)
+func TestASignInRefusedInTheMiddleOfARunIsToldAsItsOwn(t *testing.T) {
+	for _, what := range []string{"", "tools/call"} {
+		t.Run("refused "+what, func(t *testing.T) {
+			url, refuses := calServer(t)
+			w, cal := promptsOnCal(t, "url: "+url+"\nauth: oauth\n", "agenda", "digest")
+			answers := make(chan struct{})
+			close(answers)
+			useModel(t, w.a, &fakeModel{gate: answers, calls: "ping"})
+			if err := w.a.Plugins.Client.Tokens.Save("cal", `{"clientId":"x","tokenUrl":"`+url+`","token":{"access_token":"old","expiry":"2099-01-01T00:00:00Z"}}`); err != nil {
+				t.Fatal(err)
+			}
+			w.checks(w.a.graph.signIn("cal"), cal)
+			w.says(nil)
+			refuses.Store(&what)
+			w.stopped("agenda", "sign-in:cal", runstatus.OutcomeNeedsReauth)
+			w.says(map[string]runstatus.Health{"digest": red}, "cal isn't signed in")
+			w.stopped("digest", "sign-in:cal", runstatus.OutcomeNeedsReauth)
+			w.says(nil)
+		})
 	}
-	w.checks(w.a.graph.signIn("cal"), cal)
-	w.says(nil)
-	refuses.Store(true)
-	w.stopped("agenda", "plugin:cal", runstatus.OutcomeNeedsReauth)
-	w.says(nil, "the plugin cal isn't signed in")
 }

@@ -226,7 +226,7 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
 
 func (g *graph) whatRuns(now time.Time) string {
 	for _, n := range installed[*automation](g) {
-		if runningNow(n.hook.LastRun(), now) {
+		if runningNow(n.automator.LastRun(), now) {
 			return n.name + " is running"
 		}
 	}

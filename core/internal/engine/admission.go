@@ -148,7 +148,7 @@ func (n *automation) fresh(def *automationDefinition, occ occurrence.Actual) (oc
 }
 
 func (n *automation) counted(now time.Time) (attempts, started int) {
-	for _, e := range n.hook.runs.Kept() {
+	for _, e := range n.automator.runs.Kept() {
 		if e.Counted && now.Sub(e.StartedAt) < rateWindow {
 			attempts++
 			if e.Outcome.Started() {
@@ -161,7 +161,7 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 
 func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (history.Entry, effect) {
 	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
-	filed, err := n.hook.file(e)
+	filed, err := n.automator.file(e)
 	if filed.FinishedAt != nil {
 		err = errors.Join(err, n.gapRan(filed.Run))
 	}
@@ -171,6 +171,9 @@ func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (his
 func (n *automation) missed(def *automationDefinition, d dispatch.Due, late time.Duration) {
 	g, name, occ := n.g, n.name, d.Occurrence
 	if late <= d.Staleness {
+		if n.stopped(def, occ) != "" {
+			return
+		}
 		c := &rated{Name: name, Occurrence: occ, Rate: def.Config.Rate, Waiting: true, At: time.Now()}
 		if err := g.loop.apply(c); err != nil {
 			logf("%s: %v", name, err)
@@ -219,5 +222,5 @@ func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
 }
 
 func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
-	return dispatch.Due{Occurrence: occ, Staleness: c.Staleness, Parallel: !c.Queued, Batch: c.Batch}
+	return dispatch.Due{Occurrence: occ, Staleness: c.Staleness, Parallel: !c.Queued, Batch: c.Batch, Keeps: occurrence.MaxBatch}
 }

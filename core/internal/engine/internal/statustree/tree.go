@@ -37,18 +37,18 @@ type answer struct {
 	Activity
 }
 
-type Reading interface {
-	Node
-	Ready() bool
+func TakenIn(n Node) bool {
+	of, takes := n.(interface{ TakenIn() bool })
+	return !takes || of.TakenIn()
 }
 
-func Ready(n Node) bool {
-	r, reads := n.(Reading)
-	return !reads || r.Ready()
+func Checked(n Node) bool {
+	of, is := n.(interface{ DueACheck() bool })
+	return TakenIn(n) && (!is || !of.DueACheck())
 }
 
 func VerdictOf(n Node) Verdict {
-	if !Ready(n) {
+	if !TakenIn(n) {
 		return Verdict{}
 	}
 	return n.Verdict()

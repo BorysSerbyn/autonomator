@@ -31,10 +31,10 @@ func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (*probe) tend(*graph) {}
 
 func sees(n *probe, what string) *changeOf[*probe] {
-	return &changeOf[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, nil}
+	return &changeOf[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, deed{}}
 }
 
-var anyChange = stateWake{Stream: stateChanges}
+var anyChange = fromState{Stream: stateChanges}
 
 func probed(g *graph) *probe { return needed(g.app, &probe{}) }
 
@@ -81,19 +81,19 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	ran(string(runstatus.OutcomeSuccess))
 }
 
-func TestAHookIsWokenByEachOfItsTriggersWhileItsInForce(t *testing.T) {
+func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
 	n, p, changing := probed(g), newPipeline(t.Context(), g.app), false
 	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) { return nil, nil },
-		onStream("mail"), onStream("calls"), changeTo(n).onlyWhile(func() bool { return changing }))
-	wakes := func(stream, event string) bool {
-		return slices.ContainsFunc(p.ownDues(stream, []occurrence.Observed{{ID: "1", Type: event, Stream: stream, At: time.Now()}}), func(d dispatch.Due) bool { return d.Hook() == h.Name() })
+		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(func() bool { return changing }))
+	triggers := func(stream, event string) bool {
+		return slices.ContainsFunc(p.triggered(theOutside, stream, []occurrence.Observed{{ID: "1", Type: event, Stream: stream, At: time.Now()}}), func(d dispatch.Due) bool { return d.Hook() == h.Name() })
 	}
-	if !wakes("mail", "") || !wakes("calls", "") || wakes("elsewhere", "") || wakes(stateChanges, n.Key()) {
-		t.Fatal("it isn't woken by just the triggers in force")
+	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
+		t.Fatal("it isn't triggered by just the triggers in force")
 	}
-	if changing = true; !wakes(stateChanges, n.Key()) || !wakes("mail", "") {
-		t.Fatal("it isn't woken by a trigger that came into force, beside the others")
+	if changing = true; !triggers("news", "") || !triggers("mail", "") {
+		t.Fatal("it isn't triggered by one that came into force, beside the others")
 	}
 }
 
@@ -116,12 +116,12 @@ func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	}
 }
 
-func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
+func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
-	var woken [][]string
+	var named [][]string
 	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		woken = append(woken, changed)
+		named = append(named, changed)
 		return nil
 	}, nil)
 	for range 2 {
@@ -129,26 +129,26 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !reflect.DeepEqual(woken, [][]string{{"probe"}}) {
-		t.Fatalf("woken: %q", woken)
+	if !reflect.DeepEqual(named, [][]string{{"probe"}}) {
+		t.Fatalf("named: %q", named)
 	}
 }
 
 func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	a := testApp(t)
 	g := loaded(a)
-	var woken [][]string
+	var named [][]string
 	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		woken = append(woken, changed)
+		named = append(named, changed)
 		return nil
 	}, nil)
 	held := func() []string {
 		t.Helper()
-		woken = nil
+		named = nil
 		if err := g.settle(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		return slices.Concat(woken...)
+		return slices.Concat(named...)
 	}
 	if got := held(); len(got) != 0 {
 		t.Fatalf("taking in what was there already named %q", got)

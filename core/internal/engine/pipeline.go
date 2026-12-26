@@ -26,10 +26,10 @@ type pipeline struct {
 	ticked func(at time.Time)
 	syncs  coalesced
 	mu     sync.Mutex
-	woken  map[wokenBy]bool
+	first  map[triggeredBy]bool
 }
 
-type wokenBy struct {
+type triggeredBy struct {
 	hook  Hook
 	event string
 }
@@ -79,35 +79,43 @@ func (g *graph) appHooks() []appHook {
 	return out
 }
 
-func (g *graph) hook(name string) Hook {
-	for _, n := range all[thing](g) {
-		for _, h := range n.tendedBy().hooks {
-			if h.Name() == name {
-				return h
+func (g *graph) hooks(yield func(Hook) bool) {
+	for _, n := range g.exists.All() {
+		if x, is := n.(*automation); is && !yield(x.automator) {
+			return
+		}
+		of, tended := n.(thing)
+		if !tended {
+			continue
+		}
+		for _, h := range of.tendedBy().hooks {
+			if !yield(h) {
+				return
 			}
 		}
 	}
-	if x := g.automation(name); x != nil {
-		return x.hook
+}
+
+func (g *graph) hook(name string) Hook {
+	for h := range g.hooks {
+		if h.Name() == name {
+			return h
+		}
 	}
 	return nil
 }
 
-func (p *pipeline) firstWakes() []dispatch.Due {
+func (p *pipeline) firstTriggers() []dispatch.Due {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	was, now := p.woken, time.Now()
-	p.woken = map[wokenBy]bool{}
+	was, now := p.first, time.Now()
+	p.first = map[triggeredBy]bool{}
 	var dues []dispatch.Due
 	for _, h := range p.a.graph.appHooks() {
-		for _, t := range h.Triggers() {
-			if t.Stream != stateChanges || !t.inForce() {
-				continue
-			}
-			hears := wokenBy{h, t.Event}
-			if p.woken[hears] = true; !was[hears] && t.wakes() {
-				ev := occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + h.Name(), Type: t.Event, At: now, Stream: stateChanges}
-				dues = append(dues, dispatch.Due{Occurrence: occurrence.Of(h.Name(), occurrence.OnEvent, ev), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: true})
+		for _, event := range h.standing() {
+			by := triggeredBy{h, event}
+			if p.first[by] = true; !was[by] {
+				dues = append(dues, h.comesDue(theState, stateChanges, []occurrence.Observed{stateChange(event, now)}, p.disp.Busy)...)
 			}
 		}
 	}
@@ -118,7 +126,7 @@ func streamRuns(a *App, heard map[string]bool) []streams.Run {
 	var want []streams.Run
 	for _, o := range installed[*Stream](a.graph) {
 		def := o.definition.Load()
-		if def == nil || !o.reviewOf(def).Trusted || !heard[o.name] || o.appHeldClosed() != "" || a.graph.unready(o) != nil || len(statustree.Unmet([]statustree.Node{o})) > 0 {
+		if def == nil || !o.reviewOf(def).Trusted || !heard[o.name] || o.appHeldClosed() != "" || a.graph.needsTakenIn(o) != nil || len(statustree.Unmet([]statustree.Node{o})) > 0 {
 			continue
 		}
 		b, _ := json.Marshal(def.Approval)
@@ -127,20 +135,17 @@ func streamRuns(a *App, heard map[string]bool) []streams.Run {
 	return want
 }
 
-func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time) {
-	if stream != stateChanges {
-		p.disp.SubmitAll(ctx, p.ownDues(stream, evs))
-	}
+func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed) {
+	p.disp.SubmitAll(ctx, p.triggered(theOutside, stream, evs))
 	for _, ev := range evs {
-		var dues []dispatch.Due
-		for _, n := range all[*automation](p.a.graph) {
-			dues = append(dues, n.heard(stream, ev, now, p.disp.Busy)...)
-		}
-		p.disp.SubmitAll(ctx, dues)
 		if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
 			p.ticked(t.At)
 		}
 	}
+}
+
+func (p *pipeline) answered(signal string, ev occurrence.Observed) {
+	p.disp.SubmitAll(p.ctx, p.triggered(aSignal, signal, []occurrence.Observed{ev}))
 }
 
 func (p *pipeline) startsWhatsLeft(name string) {
@@ -149,18 +154,16 @@ func (p *pipeline) startsWhatsLeft(name string) {
 	}
 }
 
-func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.Due {
+func (p *pipeline) triggered(by triggerKind, stream string, evs []occurrence.Observed) []dispatch.Due {
 	var dues []dispatch.Due
-	for _, h := range p.a.graph.appHooks() {
-		if occ, reached := reachedBy(h, stream, evs); reached {
-			dues = append(dues, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: onlySaysItMoved(stream), OnlyIdle: stream == theClock})
-		}
+	for h := range p.a.graph.hooks {
+		dues = append(dues, h.comesDue(by, stream, evs, p.disp.Busy)...)
 	}
 	return dues
 }
 
-func onlySaysItMoved(stream string) bool {
-	return stream == stateChanges || stream == watchingTheStatus
+func stateChange(event string, now time.Time) occurrence.Observed {
+	return occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + event, Type: event, At: now, Stream: stateChanges}
 }
 
 func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ctx context.Context) error) {
@@ -170,11 +173,11 @@ func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ct
 	now := time.Now()
 	evs := make([]occurrence.Observed, len(keys))
 	for i, key := range keys {
-		evs[i] = occurrence.Observed{ID: now.Format(time.RFC3339Nano) + " " + key, Type: key, At: now, Stream: stateChanges}
+		evs[i] = stateChange(key, now)
 	}
-	dues := p.ownDues(stateChanges, evs)
+	dues := p.triggered(theState, stateChanges, evs)
 	if slices.Contains(keys, (&appNode{}).Key()) {
-		dues = append(dues, p.firstWakes()...)
+		dues = append(dues, p.firstTriggers()...)
 	}
 	ended := p.disp.Awaiting(ctx, dues)
 	return func(ctx context.Context) error {

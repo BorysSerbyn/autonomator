@@ -290,7 +290,7 @@ func TestABatchOfTheNewestKeepsOnlyIt(t *testing.T) {
 	ctx := context.Background()
 	tree := func(id string) Due {
 		d := due("reactor", id, true)
-		d.Batch, d.Newest = true, true
+		d.Batch, d.Keeps = true, 1
 		return d
 	}
 	g := r.gate("t1")

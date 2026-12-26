@@ -14,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (f *FromFile) untaken() (string, bool) {
+func (f *FromFile) toTakeIn() (string, bool) {
 	there, looked := f.g.dataFolder().versionOf(f.store, f.name)
 	return there, looked && f.differsFrom(there)
 }
@@ -25,7 +25,7 @@ func takeOwnFile(o definedByFile) changing[definedByFile] {
 	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[definedByFile], error) {
 		f := o.fromFile()
 		was := f.taken.Load()
-		there, _ := f.untaken()
+		there, _ := f.toTakeIn()
 		x, why, again := a.graph.readOwnFile(f.store, f.name)
 		if again {
 			d.Again(readAgain)
@@ -88,7 +88,7 @@ func (g *graph) takeAll(ctx context.Context) error {
 		}
 		var takers []Hook
 		for _, n := range all[takesWhatsItsOwn](g) {
-			what, there := n.untaken()
+			what, there := n.toTakeIn()
 			if what = n.Key() + "\n" + what; there && !taken[what] {
 				taken[what] = true
 				takers = append(takers, n.tendedBy().taker)
@@ -132,7 +132,7 @@ func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
 		return err
 	}
 	unsettled := a.graph.settle(ctx)
-	_ = a.graph.checkUnread(ctx)
+	_ = a.graph.checkWhatsDue(ctx)
 	if err := c.taken(a.graph); err != nil {
 		return fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))
 	}
@@ -143,7 +143,7 @@ func (a *App) writesConfig(w func() error) error { return a.writesTheConfig(cont
 
 func (a *App) writesTheConfig(ctx context.Context, w func() error) error {
 	return a.writesFile(ctx, &fileWritten{write: w, of: func(g *graph) hasAFile { return g.config() }, taken: func(g *graph) error {
-		if _, there := g.config().untaken(); there {
+		if _, there := g.config().toTakeIn(); there {
 			return errors.New("the config couldn't be taken in")
 		}
 		return nil

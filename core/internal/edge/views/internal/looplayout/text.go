@@ -9,14 +9,14 @@ import (
 )
 
 const (
-	textSize     = 11.0
-	lineHeight   = 13.5
-	nameSize     = 12.0
-	boldWidth    = 1.06
-	wakeIconSize = 10.0
-	wakeIconRoom = 12.0
-	wordsRoom    = columnWidth - 10
-	narrowerStep = 4.0
+	textSize        = 11.0
+	lineHeight      = 13.5
+	nameSize        = 12.0
+	boldWidth       = 1.06
+	triggerIconSize = 10.0
+	triggerIconRoom = 12.0
+	wordsRoom       = columnWidth - 10
+	narrowerStep    = 4.0
 )
 
 func textWidth(text string, size float64) float64 {
@@ -86,25 +86,25 @@ func wrapped(text string, size, room float64) []string {
 
 func (l *Loop) nameOf(n Thing) string { return shortened(n.Name, nameSize, longestName/boldWidth) }
 
-func (t *Element) wrapped() (name, wake []string) {
-	return wrapped(t.Does, textSize, wordsRoom), wrapped(t.When, textSize, wordsRoom-wakeIconRoom)
+func (t *Element) wrapped() (name, trigger []string) {
+	return wrapped(t.Does, textSize, wordsRoom), wrapped(t.When, textSize, wordsRoom-triggerIconRoom)
 }
 
 func (t *Element) lines() int {
-	name, wake := t.wrapped()
-	return len(name) + len(wake)
+	name, trigger := t.wrapped()
+	return len(name) + len(trigger)
 }
 
-func (t *Element) words(x, firstY float64) (name, wake *runstatus.Words) {
+func (t *Element) words(x, firstY float64) (name, trigger *runstatus.Words) {
 	does, by := t.wrapped()
 	says := said(does, x, firstY)
 	if len(by) > 0 {
 		y := firstY + float64(len(does))*lineHeight
-		wakes := said(by, x+wakeIconRoom/2, y)
-		wakes.Icon = &runstatus.Icon{Name: t.Icon, X: tenths.Of(x - textWidth(by[0], textSize)/2 - 2), Y: tenths.Of(y), Size: wakeIconSize}
-		wake = &wakes
+		when := said(by, x+triggerIconRoom/2, y)
+		when.Icon = &runstatus.Icon{Name: t.Icon, X: tenths.Of(x - textWidth(by[0], textSize)/2 - 2), Y: tenths.Of(y), Size: triggerIconSize}
+		trigger = &when
 	}
-	return &says, wake
+	return &says, trigger
 }
 
 func said(lines []string, x, y float64) runstatus.Words {

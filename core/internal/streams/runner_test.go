@@ -74,7 +74,7 @@ func testRunner(t *testing.T) (*streams.Runner, *heard) {
 			defer h.mu.Unlock()
 			h.logged = append(h.logged, fmt.Sprintf(format, args...))
 		},
-		Heard: func(_ context.Context, w string, evs []occurrence.Observed, _ time.Time) {
+		Heard: func(_ context.Context, w string, evs []occurrence.Observed) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			for _, ev := range evs {

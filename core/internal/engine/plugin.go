@@ -88,6 +88,7 @@ type pluginReach struct {
 	builtAt     string
 	unreachable string
 	signIn      bool
+	outdated    bool
 	listed      bool
 	offered     []*sdk.Tool
 	tools       []mcp.Tool
@@ -148,6 +149,31 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownCh
 	return read, nil
 }
 
+func (p *Plugin) DueACheck() bool {
+	r := p.reading()
+	return r != nil && r.outdated
+}
+
+func (p *Plugin) dueChecks() []Hook {
+	if p.needsSignIn() && p.signedIn() {
+		return []Hook{p.checker}
+	}
+	return nil
+}
+
+func (p *Plugin) heedsSignIn(context.Context, *App, dispatch.Due) (ownChange[*Plugin], error) {
+	signedIn := p.signedIn()
+	return func(p *Plugin) (bool, error) {
+		r := p.reach.Load()
+		if r == nil || !r.signIn {
+			return false, nil
+		}
+		is := *r
+		is.outdated = signedIn
+		return holds(&p.reach, is), nil
+	}, nil
+}
+
 func (p *Plugin) signedIn() bool {
 	s := p.g.signIn(p.name)
 	if s == nil {
@@ -157,31 +183,16 @@ func (p *Plugin) signedIn() bool {
 	return r != nil && r.found && r.state.SignedIn
 }
 
-func (g *graph) signInRefused(plugin string) (stoppedBy string) {
-	p := g.pluginNamed(plugin)
-	if p == nil || !p.present() {
+func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string) {
+	p, s := g.pluginNamed(plugin), g.signIn(plugin)
+	if p == nil || !p.present() || s == nil {
 		return ""
 	}
-	if err := g.loop.apply(&refusedSignIn{p}); err != nil {
-		logf("%s: %v", p.name, err)
-	}
+	_ = g.run(ctx, s.checker)
 	if stops, _ := whatStops(needsOf([]edge{{to: p}})); stops != nil {
 		return stops.Key()
 	}
 	return ""
-}
-
-type refusedSignIn struct{ of *Plugin }
-
-func (c *refusedSignIn) apply(*graph) (effect, error) {
-	def, ran := c.of.definition.Load(), c.of.runs()
-	if def == nil {
-		return effect{}, nil
-	}
-	if holds(&c.of.reach, pluginReach{of: def, ran: ran, builtAt: builtAt(ran), at: time.Now(), signIn: true}) {
-		return changed(c.of), nil
-	}
-	return effect{}, nil
 }
 
 func (p *Plugin) needsSignIn() bool {
@@ -216,7 +227,7 @@ func (p *Plugin) Verdict() statustree.Verdict {
 	}
 	r := p.reading()
 	switch {
-	case r == nil:
+	case r == nil, r.outdated:
 	case r.signIn:
 		return statustree.Verdict{Problems: []problem.Problem{blockingSetup(said.T("the plugin "+p.name+" isn't signed in"), SignInFix(p.name))}}
 	case r.unreachable != "":

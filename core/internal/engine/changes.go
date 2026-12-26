@@ -16,8 +16,9 @@ type Mutation interface {
 }
 
 type effect struct {
-	nodes []statustree.Node
-	shown bool
+	nodes  []statustree.Node
+	events []string
+	shown  bool
 }
 
 func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, shown: true} }
@@ -25,10 +26,18 @@ func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, show
 func bookkeeping(nodes ...statustree.Node) effect { return effect{nodes: nodes} }
 
 func (e effect) and(o effect) effect {
-	return effect{nodes: append(e.nodes, o.nodes...), shown: e.shown || o.shown}
+	return effect{nodes: append(e.nodes, o.nodes...), events: append(e.events, o.events...), shown: e.shown || o.shown}
 }
 
-const answers = "what should exist"
+const (
+	answers = "what should exist"
+	theHour = "the hour"
+)
+
+var (
+	anAnswer = fromState{Stream: stateChanges, Event: answers}
+	aNewHour = fromState{Stream: stateChanges, Event: theHour, of: (&clockStream{}).Key()}
+)
 
 type Notification struct{ reporters.Notice }
 

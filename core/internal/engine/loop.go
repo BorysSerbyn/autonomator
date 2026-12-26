@@ -30,16 +30,16 @@ func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) e
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var nodes []statustree.Node
+	var keys []string
 	judge := false
 	for _, m := range ms {
 		var did effect
 		did, err = m.apply(l.g)
-		nodes, judge = append(nodes, did.nodes...), judge || did.shown
+		nodes, keys, judge = append(nodes, did.nodes...), append(keys, did.events...), judge || did.shown
 		if err != nil {
 			break
 		}
 	}
-	var keys []string
 	for _, n := range nodes {
 		if !slices.Contains(keys, n.Key()) {
 			keys = append(keys, n.Key())
