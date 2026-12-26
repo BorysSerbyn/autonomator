@@ -87,13 +87,18 @@ func notFound(err error) bool {
 }
 
 func unreached(err error) error {
-	chain := strings.Split(err.Error(), ": ")
-	why := chain[len(chain)-1]
-	if waited, ok := errors.AsType[net.Error](err); ok && waited.Timeout() {
-		why = "no answer in time"
+	if asked, ok := errors.AsType[*url.Error](err); ok {
+		err = asked.Err
 	}
-	if lookup, ok := errors.AsType[*net.DNSError](err); ok {
-		why = "looking up " + lookup.Name + ": " + why
+	why := err.Error()
+	waited, isNet := errors.AsType[net.Error](err)
+	lookup, isLookup := errors.AsType[*net.DNSError](err)
+	switch {
+	case isLookup:
+		chain := strings.Split(lookup.Err, ": ")
+		why = "looking up " + lookup.Name + ": " + chain[len(chain)-1]
+	case isNet && waited.Timeout():
+		why = "no answer in time"
 	}
 	return fmt.Errorf("can't reach GitHub (%s)", why)
 }
