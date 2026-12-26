@@ -155,6 +155,9 @@ app() {
   fi
   mkdir -p "$res/tray" "$bin"
   for e in $exes; do printf '#!/bin/sh\n' > "$bin/$e" && chmod +x "$bin/$e"; done
+  cat >> "$bin/acme" <<'EOF2'
+echo "$*" >> "$FAKE_SYSTEMD/core-calls"
+EOF2
   cp "$repo/scripts/install-app.sh" "$repo/scripts/"*.in "$res/"
   printf 'OS=%s\nNAME="Acme"\nCOMMAND=acme\nFOLDER=acme\nVERSION=9\nBUNDLE_ID=dev.acme\nUI_LABEL=%s\nDAEMON_LABEL=%s\nRETIRED_DAEMON_LABEL=%s\nKEYCHAIN_SERVICE=dev.acme\n' \
     "$os" "$ui" "$daemon" "$retired" > "$res/install.env"
@@ -170,6 +173,13 @@ inst() { HOME="$h" XDG_CONFIG_HOME="" XDG_DATA_HOME="" bash "$installer" "$@" 2>
 kind() { sed -n 's/^INSTALL_KIND=//p' "$dest/share/acme/install.env"; }
 out=$(inst install) || fail "server: the desktop install failed: $out"
 [ "$(kind)" = desktop ] && [ -f "$h/.config/autostart/acme-tray.desktop" ] || fail "server: the desktop install: $(kind): $out"
+[ ! -e "$tmp/state/core-calls" ] || fail "a first install was recorded as an update: $(cat "$tmp/state/core-calls")"
+sed -i.was 's/^VERSION=.*/VERSION=8/' "$dest/share/acme/install.env"
+out=$(inst install) || fail "an update: $out"
+[ "$(cat "$tmp/state/core-calls")" = "update installed 8" ] || fail "an update nobody watched wasn't recorded over the version before: $(cat "$tmp/state/core-calls")"
+rm "$tmp/state/core-calls"
+out=$(inst install --files-only) || fail "--files-only: $out"
+[ ! -e "$tmp/state/core-calls" ] || fail "--files-only touched the app's data"
 out=$(inst install --server) || fail "server: installing a server over a desktop failed: $out"
 [ "$(kind)" = server ] || fail "server: the kind recorded is $(kind)"
 [ ! -e "$dest/bin/autonomator-tray" ] && [ ! -e "$dest/bin/autonomator-windows" ] || fail "server: the tray or the windows app is installed"

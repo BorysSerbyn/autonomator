@@ -97,8 +97,20 @@ func newUpdateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&background, "detach", false, "install in the background and return at once; the result comes as a notification (frontends)")
 	cmd.Flags().BoolVar(&ask, "ask", false, "say what's available and ask in the terminal before installing it (frontends that can't ask themselves)")
 	jsonFlag(cmd.Flags(), engine.UpdateOutput{})
-	cmd.AddCommand(newUpdateProgressCmd(), newUpdateStatusCmd(), newUpdateNotesCmd())
+	cmd.AddCommand(newUpdateProgressCmd(), newUpdateStatusCmd(), newUpdateNotesCmd(), newUpdateInstalledCmd())
 	return cmd
+}
+
+func newUpdateInstalledCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:    "installed <version it replaced>",
+		Short:  "Record that this version was installed in place of another, as an update does (the installer runs it)",
+		Hidden: true,
+		Args:   cobra.ExactArgs(1),
+		RunE: withApp(func(_ *cobra.Command, a *engine.App, args []string) error {
+			return a.RecordUpdate(args[0])
+		}),
+	}
 }
 
 func releasesHelp() string {

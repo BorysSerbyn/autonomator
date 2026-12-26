@@ -46,13 +46,14 @@ die() { echo "install-app.sh: $*" >&2; exit 1; }
 system() { [ -z "$files_only" ]; }
 
 install_app() {
-  local dest link=1
+  local dest link=1 replaced
   if [ -n "$to" ]; then
     dest=$to link=""
   else
     dest="$INSTALL_DIR/$app_name"
   fi
   mkdir -p "$(dirname "$dest")"
+  replaced=$(version_at "$dest")
   if [ "$root" != "$dest" ]; then
     stop_items "$dest"
     rm -rf "$dest.new" "$dest.old"
@@ -68,9 +69,19 @@ install_app() {
     mkdir -p "$BIN_DIR"
     ln -sfn "$dest/$core_rel" "$BIN_DIR/$COMMAND"
   fi
+  record_update "$dest" "$replaced"
   login_items "$dest"
   echo "Installed $NAME $VERSION ($INSTALL_KIND): $dest"
   if [ -n "$link" ]; then echo "CLI: $BIN_DIR/$COMMAND"; fi
+}
+
+version_at() { sed -n 's/^VERSION=//p' "$1/${here#"$root"/}/install.env" 2>/dev/null || true; }
+
+watched() { [ -t 1 ]; }
+
+record_update() {
+  system && ! watched && [ -n "$2" ] || return 0
+  "$1/$core_rel" update installed "$2" || echo "The update couldn't be recorded, so the app won't say it was updated." >&2
 }
 
 record_kind() {
