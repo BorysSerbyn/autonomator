@@ -1790,6 +1790,11 @@ components:
             AccountOf is, for an account (a second sign-in of a plugin under a
             name of its own), the plugin it's an account of.
           type: string
+        changes:
+          description: Changes since it was last trusted.
+          items:
+            type: string
+          type: array
         dependencies:
           description: |-
             Dependencies are what it depends on whatever tools a prompt uses: the
@@ -1819,12 +1824,23 @@ components:
           type: string
         name:
           type: string
+        path:
+          description: Path is its plugin.yaml in the app's folders.
+          type: string
         problems:
           description: |-
             Problems are what's wrong with it and with what it needs, as status
             lists them for it, each with its fix.
           items:
             $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        reach:
+          description: |-
+            Reach is what trusting it lets it do, a line each: the command it runs
+            or the address it's at, the files of its folder that run (by checksum)
+            and the secrets it's given.
+          items:
+            $ref: '#/components/schemas/Fact'
           type: array
         signIn:
           description: SignIn is the command that signs in to it, when it needs credentials.
@@ -1840,6 +1856,11 @@ components:
         trial:
           $ref: '#/components/schemas/PluginTrial'
           description: Trial is what trying it found (adds only).
+        trusted:
+          description: |-
+            Trusted is whether it may run: its plugin.yaml, and the files in its
+            folder that it runs, are what I trusted. Nothing of it runs until then.
+          type: boolean
         warnings:
           description: |-
             Warnings are what's odd about its tools without breaking them, as tools
@@ -1849,6 +1870,7 @@ components:
           type: array
       required:
         - name
+        - trusted
       type: object
     PluginCheck:
       additionalProperties: false
@@ -1859,6 +1881,11 @@ components:
             AccountOf is, for an account (a second sign-in of a plugin under a
             name of its own), the plugin it's an account of.
           type: string
+        changes:
+          description: Changes since it was last trusted.
+          items:
+            type: string
+          type: array
         dependencies:
           description: |-
             Dependencies are what it depends on whatever tools a prompt uses: the
@@ -1895,6 +1922,9 @@ components:
           type: boolean
         ok:
           type: boolean
+        path:
+          description: Path is its plugin.yaml in the app's folders.
+          type: string
         problem:
           description: Problem is why prompts couldn't use it (doesn't start, not signed in, bad tools).
           type: string
@@ -1905,6 +1935,14 @@ components:
           items:
             $ref: '#/components/schemas/RunStatusReason'
           type: array
+        reach:
+          description: |-
+            Reach is what trusting it lets it do, a line each: the command it runs
+            or the address it's at, the files of its folder that run (by checksum)
+            and the secrets it's given.
+          items:
+            $ref: '#/components/schemas/Fact'
+          type: array
         tools:
           description: |-
             Tools are those it offered when the daemon last listed them (every few
@@ -1913,6 +1951,11 @@ components:
           items:
             $ref: '#/components/schemas/Tool'
           type: array
+        trusted:
+          description: |-
+            Trusted is whether it may run: its plugin.yaml, and the files in its
+            folder that it runs, are what I trusted. Nothing of it runs until then.
+          type: boolean
         warnings:
           description: |-
             Warnings are what's odd about its tools without breaking them, as tools
@@ -1922,6 +1965,7 @@ components:
           type: array
       required:
         - name
+        - trusted
         - ok
       type: object
     PluginTrial:
@@ -1951,6 +1995,11 @@ components:
             AccountOf is, for an account (a second sign-in of a plugin under a
             name of its own), the plugin it's an account of.
           type: string
+        changes:
+          description: Changes since it was last trusted.
+          items:
+            type: string
+          type: array
         dependencies:
           description: |-
             Dependencies are what it depends on whatever tools a prompt uses: the
@@ -1980,12 +2029,23 @@ components:
           type: string
         name:
           type: string
+        path:
+          description: Path is its plugin.yaml in the app's folders.
+          type: string
         problems:
           description: |-
             Problems are what's wrong with it and with what it needs, as status
             lists them for it, each with its fix.
           items:
             $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        reach:
+          description: |-
+            Reach is what trusting it lets it do, a line each: the command it runs
+            or the address it's at, the files of its folder that run (by checksum)
+            and the secrets it's given.
+          items:
+            $ref: '#/components/schemas/Fact'
           type: array
         tools:
           description: |-
@@ -1995,6 +2055,11 @@ components:
           items:
             $ref: '#/components/schemas/Tool'
           type: array
+        trusted:
+          description: |-
+            Trusted is whether it may run: its plugin.yaml, and the files in its
+            folder that it runs, are what I trusted. Nothing of it runs until then.
+          type: boolean
         warnings:
           description: |-
             Warnings are what's odd about its tools without breaking them, as tools
@@ -2004,6 +2069,7 @@ components:
           type: array
       required:
         - name
+        - trusted
       type: object
     ProgramExecution:
       additionalProperties: false

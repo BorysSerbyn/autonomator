@@ -3,7 +3,6 @@ package cli
 import (
 	"encoding/json"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -34,9 +33,8 @@ func TestGuide(t *testing.T) {
 	for _, f := range slices.Concat(settings.ScheduleFields, settings.RunFields, settings.PromptFields) {
 		documented["routines"] = append(documented["routines"], "`autonomator."+f.Name+"`")
 	}
-	typ := reflect.TypeFor[plugins.Manifest]()
-	for i := range typ.NumField() {
-		documented["plugins"] = append(documented["plugins"], "- `"+typ.Field(i).Tag.Get("yaml")+"` (")
+	for _, f := range plugins.Fields {
+		documented["plugins"] = append(documented["plugins"], "`"+f.Name+"` (")
 	}
 	for _, p := range permissions.All {
 		documented["plugins"] = append(documented["plugins"], "`"+p.Name+"` (")

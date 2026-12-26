@@ -279,7 +279,7 @@ func guideTable(id string) (GuideTable, error) {
 		return backendsTable()
 	case "builtins":
 		return builtinsTable()
-	case "manifest":
+	case "pluginFields":
 		return fieldsTable(id, plugins.Fields), nil
 	case "programFields":
 		return fieldsTable(id, programs.Fields), nil

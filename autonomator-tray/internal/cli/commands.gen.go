@@ -747,6 +747,25 @@ func (c CLI) PluginsRemove(name string) (contract.PluginChange, error) {
 	return out, c.answer(&out, args, trailing)
 }
 
+type PluginsTrustFlags struct {
+	Check bool
+	Yes   bool
+}
+
+func (c CLI) PluginsTrust(name string, f PluginsTrustFlags) (contract.PluginView, error) {
+	args := []string{"plugins", "trust"}
+	if f.Check {
+		args = append(args, "--check")
+	}
+	if f.Yes {
+		args = append(args, "--yes")
+	}
+	var trailing []string
+	trailing = append(trailing, name)
+	var out contract.PluginView
+	return out, c.answer(&out, args, trailing)
+}
+
 type RemotesAddFlags struct {
 	Command string
 	Replace bool

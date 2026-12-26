@@ -421,6 +421,15 @@ extension CLI {
         return call(Components.Schemas.PluginChange.self, arguments, trailing: trailing)
     }
 
+    public func pluginsTrust(_ name: String, check: Bool = false, yes: Bool = false) -> Result<Components.Schemas.PluginView, Failure> {
+        var arguments: [String] = ["plugins", "trust"]
+        if check { arguments.append("--check") }
+        if yes { arguments.append("--yes") }
+        var trailing: [String] = []
+        trailing.append(name)
+        return call(Components.Schemas.PluginView.self, arguments, trailing: trailing)
+    }
+
     public func remotesAdd(_ name: String, destination: String, command: String? = nil, replace: Bool = false) -> Result<Components.Schemas.RemoteAdded, Failure> {
         var arguments: [String] = ["remotes", "add"]
         if let value = command { arguments += ["--command", value] }

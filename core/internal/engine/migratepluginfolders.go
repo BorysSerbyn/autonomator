@@ -19,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 	"github.com/BorysSerbyn/autonomator/core/internal/yamlfile"
@@ -39,7 +40,11 @@ func pluginsInFolders(a *App, _ secrets.Store) error {
 	if err != nil {
 		return leftAsIs(fmt.Errorf("the plugins in the config file: %w", err))
 	}
-	if !formerPluginsLine.Match(raw) {
+	var has struct {
+		Servers  *yaml.Node `yaml:"mcpServers"`
+		Accounts *yaml.Node `yaml:"accounts"`
+	}
+	if err := yaml.Unmarshal(raw, &has); err != nil && !formerPluginsLine.Match(raw) || err == nil && has.Servers == nil && has.Accounts == nil {
 		return nil
 	}
 	g, err := a.state()
@@ -51,9 +56,8 @@ func pluginsInFolders(a *App, _ secrets.Store) error {
 		if err := yamlfile.WithoutAliases(root); err != nil {
 			return err
 		}
-		clash := named(yamlfile.Get(root, formerServers))
-		servers, errs := a.Layout.moveOutPlugins(root, formerServers, nil)
-		accounts, more := a.Layout.moveOutPlugins(root, formerAccounts, clash)
+		servers, errs := a.Layout.moveOutPlugins(root, formerServers)
+		accounts, more := a.Layout.moveOutPlugins(root, formerAccounts)
 		left = append(errs, more...)
 		if err := g.trustsWhatRan(append(servers, accounts...)); err != nil {
 			return err
@@ -66,16 +70,7 @@ func pluginsInFolders(a *App, _ secrets.Store) error {
 	return errors.Join(append(left, g.settle(context.Background()))...)
 }
 
-func named(section *yaml.Node) (names []string) {
-	if section != nil && section.Kind == yaml.MappingNode {
-		for i := 0; i+1 < len(section.Content); i += 2 {
-			names = append(names, section.Content[i].Value)
-		}
-	}
-	return names
-}
-
-func (l Layout) moveOutPlugins(root *yaml.Node, section string, taken []string) (moved []string, left []error) {
+func (l Layout) moveOutPlugins(root *yaml.Node, section string) (moved []string, left []error) {
 	entries := yamlfile.Get(root, section)
 	switch {
 	case entries == nil:
@@ -86,12 +81,9 @@ func (l Layout) moveOutPlugins(root *yaml.Node, section string, taken []string) 
 	case entries.Kind != yaml.MappingNode:
 		return nil, []error{leftAsIs(fmt.Errorf("the config file's %s isn't a list of plugins by name", section))}
 	}
-	for i, name := range named(entries) {
-		err := errors.New("another plugin has that name")
-		if !slices.Contains(taken, name) {
-			err = l.moveOutPlugin(section, entries.Content[2*i], entries.Content[2*i+1])
-		}
-		if err != nil {
+	for i := 0; i+1 < len(entries.Content); i += 2 {
+		name := entries.Content[i].Value
+		if err := l.moveOutPlugin(section, entries.Content[i], entries.Content[i+1]); err != nil {
 			left = append(left, leftAsIs(fmt.Errorf("the config file's %s.%s: %w", section, name, err)))
 			continue
 		}
@@ -179,9 +171,8 @@ func (l Layout) keepAsFolder(name string, to *yaml.Node) error {
 	if unread != nil && !errors.Is(unread, fs.ErrNotExist) {
 		return unread
 	}
-	there, notLoading := plugins.ReadIn(l.Plugins(), name)
-	if unread == nil && notLoading == nil && yamlfile.Get(to, "description") == nil && there.Description() != "" {
-		yamlfile.Set(to, "description", &yaml.Node{Kind: yaml.ScalarNode, Value: there.Description()})
+	if before, err := plugins.Parse(name, path, string(was)); err == nil && yamlfile.Get(to, "description") == nil && before.Description() != "" {
+		yamlfile.Set(to, "description", &yaml.Node{Kind: yaml.ScalarNode, Value: before.Description()})
 	}
 	source, err := yaml.Marshal(to)
 	if err != nil {
@@ -192,8 +183,12 @@ func (l Layout) keepAsFolder(name string, to *yaml.Node) error {
 		return err
 	}
 	if unread == nil {
+		there, notLoading := plugins.ReadIn(l.Plugins(), name)
 		if placed, err := plugins.Placed(l.Plugins(), is, filepath.Dir(path)); err == nil && notLoading == nil && saysTheSame(there, placed) {
 			return nil
+		}
+		if is.AccountOf != "" {
+			return said.Errorf("%s is another plugin's: rename one of the two", path)
 		}
 		if err := keepBeside(path, was); err != nil {
 			return err
