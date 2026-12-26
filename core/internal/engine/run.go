@@ -59,7 +59,6 @@ const notStartedReason = "not run: the daemon stopped, or the run was cancelled,
 
 type automationRun struct {
 	g        *graph
-	turns    turns
 	n        *automation
 	def      *automationDefinition
 	d        dispatch.Due
@@ -74,13 +73,18 @@ type automationRun struct {
 	res      *RunResult
 }
 
-func (g *graph) letThrough(ctx context.Context, turns turns, n *automation, d dispatch.Due) error {
-	ask := askedBy(d)
+func (h *automationHook) Act(ctx context.Context, d dispatch.Due) error {
+	n, g, ask := h.of, h.of.g, askedBy(d)
+	if ask == nil && !d.Occurrence.CatchesUp() && !n.assess().mayComeDue() {
+		logf("%s: not run %s: it's no longer given to the clock or a stream", n.name, d.Occurrence.ForText())
+		_ = notRun(g.app, d, fmt.Errorf("%s was no longer due to run once its turn came", n.name))
+		return nil
+	}
 	def := n.runnable()
 	if def == nil {
 		return notRun(g.app, d, n.notRunnable())
 	}
-	r := &automationRun{g: g, turns: turns, n: n, def: def, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
+	r := &automationRun{g: g, n: n, def: def, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
 	if ask != nil {
 		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
 	}
@@ -136,7 +140,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		if err != nil {
 			return r.ended(ctx, called, err)
 		}
-		release, err = r.takeTurn(ctx, c, func(reason string) {
+		release, err = r.g.takeTurn(ctx, c, func(reason string) {
 			if r.queuedAt == nil {
 				r.queuedAt = &called
 			}
@@ -174,9 +178,7 @@ func (r *automationRun) run(ctx context.Context) error {
 	r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline})
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	d := r.d
-	d.Run = r
-	err := r.n.hook.action()(runCtx, d, r.submit)
+	err := carryOut(runCtx, r.g.app, r.context())
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.def.Config.Timeout), r.def.Key("timeout"), err)
 	}
@@ -184,12 +186,9 @@ func (r *automationRun) run(ctx context.Context) error {
 }
 
 func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies) {
-	var checks, takers []*Hook
+	var checks, takers []Hook
 	for _, n := range needsOf(r.g.lookup(needed)) {
-		of, tended := n.to.(interface {
-			check() *Hook
-			takers() []*Hook
-		})
+		of, tended := n.to.(thing)
 		stops := blocking(n.to) != nil
 		if !tended || !stops && statustree.Ready(n.to) {
 			continue
@@ -197,8 +196,8 @@ func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies
 		if h := of.check(); h != nil {
 			checks = append(checks, h)
 		}
-		if stops {
-			takers = append(takers, of.takers()...)
+		if h := of.owned().taker; stops && h != nil {
+			takers = append(takers, h)
 		}
 	}
 	if len(checks) > 0 {
@@ -281,49 +280,41 @@ func (r *automationRun) ended(ctx context.Context, started time.Time, err error)
 	return err
 }
 
-func (r *automationRun) context(submit func(Changes) error) runContext {
+func (r *automationRun) context() runContext {
 	id := history.RunID(r.n.name, r.started) + "-dry-run"
 	if !r.dryRun {
 		id = r.entry.ID
 	}
-	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id,
-		submit: submit,
+	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id, tell: r.tell,
 		note: func(backend, sessionID string) error {
-			return submit(Changes{Mutations: []Mutation{&runChanged{Backend: backend, SessionID: sessionID}}})
+			return r.change(&runChanged{Backend: backend, SessionID: sessionID})
 		},
-		produced: func(res *RunResult) error { return submit(Changes{Mutations: []Mutation{&runChanged{Produced: res}}}) }}
+		produced: func(res *RunResult) error { return r.change(&runChanged{Produced: res}) }}
 }
 
-func (r *automationRun) submit(c Changes) error {
+func (r *automationRun) tell(n Notification) error {
 	r.mu.Lock()
-	id := r.entry.ID
+	n.Hook, n.Section, n.Run = r.n.name, r.def.Section(), cmp.Or(n.Run, r.entry.ID)
 	r.mu.Unlock()
-	for _, m := range c.Mutations {
-		rc, ok := m.(*runChanged)
-		if !ok {
-			return fmt.Errorf("%w: it may change only its own run's entry", errBrokeItsFlow)
-		}
-		rc.Hook, rc.ID = r.n.name, id
-		r.changed(rc)
-	}
-	for i := range c.Notifications {
-		t := &c.Notifications[i].Target
-		t.Hook, t.Section, t.Run = r.n.name, r.def.Section(), cmp.Or(t.Run, id)
-	}
 	if r.dryRun {
 		return nil
 	}
-	return r.g.loop.take(c)
+	return r.g.loop.apply(n)
 }
 
-func (r *automationRun) changed(c *runChanged) {
+func (r *automationRun) change(c *runChanged) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	c.Hook, c.ID = r.n.name, r.entry.ID
 	r.entry.Backend, r.entry.SessionID = cmp.Or(c.Backend, r.entry.Backend), cmp.Or(c.SessionID, r.entry.SessionID)
 	if res := c.Produced; res != nil {
 		r.res = res
 		r.entry.Inputs, r.entry.Result, r.entry.Program = res.Inputs, res.Agent, res.Program
 	}
+	r.mu.Unlock()
+	if r.dryRun {
+		return nil
+	}
+	return r.g.loop.apply(c)
 }
 
 type runChanged struct {

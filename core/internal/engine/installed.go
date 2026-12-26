@@ -34,7 +34,7 @@ type needsTrust interface {
 }
 
 type FromFile struct {
-	elements
+	ownHooks
 	ownFile
 	store    fileStore
 	name     string

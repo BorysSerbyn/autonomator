@@ -411,7 +411,7 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 			Partials: prompts.WithMemories(d.Partials, d.Memories.Render()),
 			Effort:   cfg.Effort,
 			Folder:   cfg.WorkFolder, SaveSession: saveSession, SessionID: sessionID, BuiltinTools: cfg.BuiltinTools,
-			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.submit),
+			Contract: r.Outcome, AppTools: theAppsOwnTools.forRun(rc.tell),
 		})
 	}
 	out, err := attempt()

@@ -86,12 +86,12 @@ func (g *graph) takeAll(ctx context.Context) error {
 		if err := g.makeWhatShouldExist(ctx); err != nil {
 			return err
 		}
-		var takers []*Hook
+		var takers []Hook
 		for _, n := range all[takesWhatsItsOwn](g) {
 			what, there := n.untaken()
 			if what = n.Key() + "\n" + what; there && !taken[what] {
 				taken[what] = true
-				takers = append(takers, n.takers()...)
+				takers = append(takers, n.owned().taker)
 			}
 		}
 		if len(takers) == 0 && (g.exists.Match() || ctx.Err() != nil) {

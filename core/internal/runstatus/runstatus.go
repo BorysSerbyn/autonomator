@@ -254,7 +254,7 @@ type Element struct {
 }
 
 type Waker struct {
-	Schedule string   `json:"schedule,omitempty" desc:"Schedule, Stream, Thing or Answers is what wakes it: the clock, on this\nschedule (\"@every 1m0s\"); an event of this stream; a change to the thing\nwith this key, which can be its own; or a new answer from one of these\nthings, by key, to what should exist."`
+	Schedule string   `json:"schedule,omitempty" desc:"Schedule, Stream, Thing and Answers are what wakes it, each that's\nset: the clock, on this schedule (\"@every 1m0s\"); an event of this\nstream; a change to the thing with this key, which can be its own; and a\nnew answer from one of these things, by key, to what should exist."`
 	Stream   string   `json:"stream,omitempty"`
 	Thing    string   `json:"thing,omitempty"`
 	Answers  []string `json:"answers,omitempty"`

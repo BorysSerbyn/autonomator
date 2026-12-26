@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/constant"
@@ -11,14 +12,11 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-var runsAHook = []string{"Hook", "Reporter"}
+var actionKinds = []string{"changing", "acting", "telling"}
 
-var loopWrites = []string{"submit", "take", "apply", "applied"}
+const automationsAction = "carryOut"
 
-type action struct {
-	expr ast.Expr
-	name string
-}
+var loopWrites = []string{"apply", "applied"}
 
 type actions struct {
 	p        *packages.Package
@@ -55,48 +53,40 @@ func actionWrites(p *packages.Package) []string {
 	}
 	for _, f := range files {
 		ast.Inspect(f, func(n ast.Node) bool {
-			for _, act := range a.actionsMadeAt(n) {
-				a.seen = map[ast.Node]bool{}
-				a.walk(act.expr, act.name)
+			if call, ok := n.(*ast.CallExpr); ok {
+				for _, act := range a.actionsHandedOver(call) {
+					a.seen = map[ast.Node]bool{}
+					a.walk(act, a.saidIn(call))
+				}
 			}
 			return true
 		})
 	}
+	for f, fn := range a.decls {
+		if f.Name() == automationsAction {
+			a.seen = map[ast.Node]bool{}
+			a.walk(fn.Body, "an automation")
+		}
+	}
 	return a.found
 }
 
-func (a *actions) actionsMadeAt(n ast.Node) []action {
-	var out []action
-	switch n := n.(type) {
-	case *ast.CallExpr:
-		sig, ok := a.p.TypesInfo.TypeOf(n.Fun).(*types.Signature)
-		if !ok || sig.Results().Len() != 1 || !a.runsAHook(sig.Results().At(0).Type()) {
-			return nil
-		}
-		name := a.p.Fset.Position(n.Pos()).String()
-		if said := a.saidIn(n.Args); said != "" {
-			name = said
-		}
-		for _, arg := range n.Args {
-			if a.isFunc(arg) {
-				out = append(out, action{arg, name})
-			}
-		}
-	case *ast.CompositeLit:
-		if t := a.p.TypesInfo.TypeOf(n); t == nil || !a.runsAHook(types.NewPointer(t)) {
-			return nil
-		}
-		for _, el := range n.Elts {
-			if kv, ok := el.(*ast.KeyValueExpr); ok && a.isFunc(kv.Value) {
-				out = append(out, action{kv.Value, a.p.Fset.Position(n.Pos()).String()})
-			}
+func (a *actions) actionsHandedOver(call *ast.CallExpr) (out []ast.Expr) {
+	sig, ok := a.p.TypesInfo.TypeOf(call.Fun).(*types.Signature)
+	if !ok {
+		return nil
+	}
+	for i, arg := range call.Args {
+		if i < sig.Params().Len() && slices.Contains(actionKinds, a.typeName(sig.Params().At(i).Type())) {
+			out = append(out, arg)
 		}
 	}
 	return out
 }
 
-func (a *actions) saidIn(args []ast.Expr) (said string) {
-	for _, arg := range args {
+func (a *actions) saidIn(call *ast.CallExpr) string {
+	said := ""
+	for _, arg := range call.Args {
 		if a.isFunc(arg) {
 			continue
 		}
@@ -108,7 +98,7 @@ func (a *actions) saidIn(args []ast.Expr) (said string) {
 			return said == ""
 		})
 	}
-	return said
+	return cmp.Or(said, a.p.Fset.Position(call.Pos()).String())
 }
 
 func (a *actions) isFunc(e ast.Expr) bool {
@@ -118,15 +108,6 @@ func (a *actions) isFunc(e ast.Expr) bool {
 	}
 	_, ok := t.Underlying().(*types.Signature)
 	return ok
-}
-
-func (a *actions) runsAHook(t types.Type) bool {
-	p, ok := t.(*types.Pointer)
-	if !ok {
-		return false
-	}
-	named, ok := p.Elem().(*types.Named)
-	return ok && named.Obj().Pkg() == a.p.Types && slices.Contains(runsAHook, named.Obj().Name())
 }
 
 func (a *actions) walk(n ast.Node, name string) {
@@ -141,6 +122,7 @@ func (a *actions) walk(n ast.Node, name string) {
 					a.walk(arg, name)
 				}
 			}
+			e = call.Fun
 		}
 		if _, lit := e.(*ast.FuncLit); !lit {
 			for _, fn := range a.funcsOf(calledIdent(e)) {
@@ -166,7 +148,7 @@ func (a *actions) walk(n ast.Node, name string) {
 		}
 		if entry, writes := a.toTheLoop(f.Origin(), call); entry {
 			if writes {
-				a.found = append(a.found, fmt.Sprintf("%s: the action of %s changes memory around its submit: it calls %s", a.p.Fset.Position(call.Pos()), name, f.Name()))
+				a.found = append(a.found, fmt.Sprintf("%s: the action of %s changes memory itself: it calls %s", a.p.Fset.Position(call.Pos()), name, f.Name()))
 			}
 			return true
 		}

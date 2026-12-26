@@ -14,10 +14,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
@@ -251,13 +251,30 @@ func (n *automation) Below() []statustree.Node {
 	return out
 }
 
+const rateWindow = time.Hour
+
+var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, As: func(e history.Entry) history.Entry {
+	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted}
+	if r := e.Result; r != nil {
+		kept.Result = &llm.Result{Backend: r.Backend, CostUSD: r.CostUSD}
+	}
+	return kept
+}}
+
+type automationHook struct {
+	keptRuns
+	of *automation
+}
+
+func (h *automationHook) Triggers() []Trigger { return []Trigger{h.of.trigger()} }
+
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
 	inFlight   atomic.Pointer[map[string]*automationDefinition]
 	settings   atomic.Pointer[map[string]string]
 	memories   atomic.Pointer[memory.List]
 	paused     atomic.Pointer[pause]
-	hook       *Hook
+	hook       *automationHook
 	gaps       gaps.Log
 	clockPlace atomic.Pointer[occurrence.Place]
 	ping       atomic.Pointer[pingKept]
@@ -283,9 +300,7 @@ func (n *automation) joined(g *graph) {
 	if n.gaps, err = gaps.Open(g.app.Layout.Gaps(n.name)); err != nil {
 		logf("%s: its gaps can't all be read: %v", n.name, err)
 	}
-	n.hook = &Hook{Name: n.name, trigger: n.trigger, runs: runs, act: func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error {
-		return carryOut(ctx, g.app, d, submit)
-	}}
+	n.hook = &automationHook{keptRuns{n.name, runs}, n}
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
@@ -333,7 +348,9 @@ func (n *automation) trigger() Trigger {
 	return Trigger{}
 }
 
-func (n *automation) hears(stream, eventType string) bool { return n.hook.hears(stream, eventType) }
+func (n *automation) hears(stream, eventType string) bool {
+	return n.trigger().hears(stream, eventType)
+}
 
 const startGrace = 2 * time.Minute
 

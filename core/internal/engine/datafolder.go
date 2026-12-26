@@ -22,11 +22,11 @@ const readAgain = time.Minute
 
 type dataFolder struct {
 	leafOfTheApp
-	elements
+	ownHooks
 	refused error
 	reading atomic.Pointer[folderReading]
 	files   atomic.Pointer[filesOnDisk]
-	looker  *Hook
+	looker  *Controller[*dataFolder]
 }
 
 type filesOnDisk struct {

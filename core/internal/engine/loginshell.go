@@ -17,9 +17,9 @@ import (
 
 type loginShell struct {
 	leafOfTheApp
-	elements
+	ownHooks
 	read   atomic.Pointer[loginPathRead]
-	keeper *Hook
+	keeper *Actuator
 }
 
 type loginPathRead struct{ Path, Unread string }

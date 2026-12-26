@@ -71,7 +71,7 @@ func TestANotificationThatCantBeSavedIsShownAndItsToolSaysSoUntilOneIs(t *testin
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	tell := func(title string) {
 		t.Helper()
-		if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{{Notification: notifications.Notification{Source: notifications.SourceRun, Title: title}}}}); err != nil {
+		if err := g.loop.apply(Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceRun, Title: title}}}); err != nil {
 			t.Fatalf("telling %s: %v", title, err)
 		}
 	}

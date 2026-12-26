@@ -7,7 +7,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -22,14 +21,14 @@ func (g *graph) stream(of thing, name string, from source) {
 		}
 	}
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
-	of.holds(s)
+	of.owned().streams = append(of.owned().streams, s)
 	if logs {
-		g.controller(of, does("prune the log of "+name).shortly("prune its log"), every(time.Hour), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))
+		g.controller(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }), every(time.Hour))
 	}
 }
 
 func heldBy(of thing, stream string) *stateAndLog {
-	for _, s := range of.streamsHeld() {
+	for _, s := range of.owned().streams {
 		if s.Name == stream {
 			return &s.stateAndLog
 		}
@@ -56,7 +55,7 @@ func watching(paths func() []string) streams.Lines {
 
 const watchingMyFiles = "watch the installations"
 
-var myFiles = wake{Trigger: Trigger{Stream: watchingMyFiles}, by: runstatus.Waker{Stream: watchingMyFiles}, reads: In{State: true}}
+var myFiles = stateWake{Stream: watchingMyFiles}
 
 func watchMyFiles(l Layout) streams.Lines {
 	return watching(func() []string {
@@ -70,7 +69,7 @@ func watchMyFiles(l Layout) streams.Lines {
 
 type appStream struct {
 	leafOfTheApp
-	elements
+	ownHooks
 	name  string
 	lines func(judgements) streams.Lines
 }
@@ -88,7 +87,7 @@ func announcements() []statustree.Node {
 
 func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
 	for _, n := range installed[thing](g) {
-		for _, s := range n.streamsHeld() {
+		for _, s := range n.owned().streams {
 			if r, needed := s.needed(); needed {
 				runs = append(runs, r)
 			} else if s.log() != (streams.Log{}) {
@@ -99,11 +98,13 @@ func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
 	return runs, stopped
 }
 
-func (g *graph) readingHooks() []*Hook {
-	var out []*Hook
-	for _, h := range g.ownHooks() {
-		if h.flow.In.Outside && h.inForce() && h.Trigger().Stream != stateChanges || h == g.dataFolder().looker {
-			out = append(out, h)
+func (g *graph) readingHooks() []Hook {
+	out := []Hook{g.dataFolder().looker}
+	for _, n := range all[thing](g) {
+		for _, s := range n.owned().sensors {
+			if inForce(s.Triggers()) {
+				out = append(out, s)
+			}
 		}
 	}
 	return out

@@ -139,9 +139,9 @@ func (c *Client) Stop(ctx context.Context, name string) (Stopped, error) {
 }
 
 func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	var checks []*Hook
+	var checks []Hook
 	for _, key := range x.Things {
-		if n, made := d.live.exists.At(key).(keepsElements); made && n.check() != nil {
+		if n, made := d.live.exists.At(key).(thing); made && n.check() != nil {
 			checks = append(checks, n.check())
 		}
 	}
@@ -188,13 +188,13 @@ func (c *Client) OpenExternalApp(ctx context.Context, name string) error {
 type appOpenAct struct{ Name string }
 
 func (x *appOpenAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return nil, d.pl.openApps(ctx, x.Name)
+	return nil, d.live.openApps(ctx, x.Name)
 }
 
 type usageAct struct{}
 
 func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := d.pl.runNowAndWait(ctx, d.live.backend().counter); err != nil {
+	if err := d.live.run(ctx, d.live.backend().counter); err != nil {
 		return nil, err
 	}
 	if r := d.live.backend().usage.Load(); r != nil {
@@ -273,7 +273,7 @@ func (c *Client) CheckedHookViews(ctx context.Context, names ...string) ([]HookF
 type backendAct struct{}
 
 func (*backendAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := d.pl.runNowAndWait(ctx, d.live.backend().checker); err != nil {
+	if err := d.live.run(ctx, d.live.backend().checker); err != nil {
 		return nil, err
 	}
 	r := d.live.backend().reading.Load()

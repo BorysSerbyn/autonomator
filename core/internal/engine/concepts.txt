@@ -14,7 +14,6 @@ dependencies: dependency.go objects.go
 the app's own hooks: ownhooks.go
 running the app's own hooks: ownhookruns.go
 the app's own streams: ownstreams.go pinging.go
-hooks by name: hooknamed.go
 control loop elements: elements.go
 control loops: controlloops.go
 pruning: pruning.go
@@ -22,7 +21,8 @@ what's long gone: longgone.go
 reporters: reporting.go
 the MCP endpoint: mcpendpoint.go
 changes: changes.go
-the loop: loop.go statechanges.go savedstate.go
+the loop: loop.go statechanges.go
+the saved state: savedstate.go
 the state files: statefile.go
 what can't be saved: unsaved.go
 dependents: dependents.go
@@ -35,9 +35,9 @@ streams' readings: streamread.go
 a stream's state and log: heldstream.go
 plugins: plugin.go pluginstore.go
 a remote: remotenode.go remotetree.go
-external apps: externalapp.go holds.go
+external apps: externalapp.go holds.go claiming.go
 program dependencies: programdependencies.go
-daemon: daemon.go daemonsocket.go judging.go coalesced.go pipeline.go claiming.go asked.go permissionrequests.go daemonstop_*.go
+daemon: daemon.go daemonsocket.go judging.go coalesced.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
 runs: run.go runask.go admission.go turn.go
 gaps: gaps.go catchup.go
 what an automation does next: hearing.go catchingup.go

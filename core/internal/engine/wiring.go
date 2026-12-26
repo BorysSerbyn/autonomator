@@ -35,5 +35,5 @@ func init() {
 func (g *graph) parts() []statustree.Node {
 	return slices.Concat(
 		[]statustree.Node{&notifyTool{}, &backendNode{}, &dataFolder{}, &configFile{}, &loginShell{}, &clockStream{}, &mcpEndpoint{}, &appUpdate{}, &pingAddresses{}, &permissionSystem{}},
-		g.reporters(), announcements(), g.savedThings())
+		announcements(), g.savedThings())
 }

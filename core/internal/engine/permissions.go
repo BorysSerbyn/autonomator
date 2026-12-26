@@ -33,7 +33,7 @@ var (
 )
 
 type Permission struct {
-	elements
+	ownHooks
 	id      string
 	state   atomic.Pointer[permissionState]
 	request atomic.Pointer[askedFor]
@@ -75,7 +75,7 @@ func (p *Permission) fix() said.Text {
 	return said.T(said.Cmd("permissions", "request", p.id))
 }
 
-func (p *Permission) check() *Hook { return p.g.permissionSystem().check() }
+func (p *Permission) check() Hook { return p.g.permissionSystem().check() }
 
 func (*Permission) called() string             { return "permission" }
 func (*Permission) outcome() runstatus.Outcome { return "" }
@@ -96,7 +96,7 @@ func (*permissionSystem) Implies() []statustree.Node {
 
 type permissionSystem struct {
 	leafOfTheApp
-	elements
+	ownHooks
 	found atomic.Pointer[permissionsFound]
 }
 

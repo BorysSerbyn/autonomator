@@ -87,11 +87,7 @@ func wrapped(text string, size, room float64) []string {
 func (l *Loop) nameOf(n Thing) string { return shortened(n.Name, nameSize, longestName/boldWidth) }
 
 func (t *Element) wrapped() (name, wake []string) {
-	name = wrapped(t.Does, textSize, wordsRoom)
-	if !t.ByItself && len(t.WokenFrom) == 0 {
-		wake = wrapped(t.When, textSize, wordsRoom-wakeIconRoom)
-	}
-	return name, wake
+	return wrapped(t.Does, textSize, wordsRoom), wrapped(t.When, textSize, wordsRoom-wakeIconRoom)
 }
 
 func (t *Element) lines() int {

@@ -20,7 +20,7 @@ import (
 const failureNotificationsSetting = "runs.failure-notifications"
 
 type notifyTool struct {
-	elements
+	ownHooks
 	met
 	unsaved
 	sent atomic.Pointer[archive.Archive[reporters.Notice]]
@@ -39,7 +39,7 @@ func announced(notices []reporters.Notice) []notifications.Notification {
 var sentKept = archive.Keep[reporters.Notice]{Within: streams.SeenFor, While: func(n reporters.Notice) bool { return n.Acknowledge || n.DeliveredAt == nil || n.Red }}
 
 func (n *notifyTool) joined(g *graph) {
-	n.elements.joined(g)
+	n.ownHooks.joined(g)
 	sent, err := archive.Open(g.app.Layout.Notices(), sentKept)
 	if err != nil {
 		logf("the notifications can't all be read: %v", err)
@@ -79,6 +79,8 @@ func (n *notifyTool) notRedAnymore(keys ...string) error {
 	}
 	return errors.Join(errs...)
 }
+
+func (n *notifyTool) belowTheApp() bool { return n.g.app.failureNotifications() }
 
 func (*notifyTool) Name() string                    { return NotifyTool }
 func (*notifyTool) Key() string                     { return toolKey + NotifyTool }
@@ -160,7 +162,13 @@ func (c *Client) notification(id string) (notifications.Standing, error) {
 	return f.Notifications[0], nil
 }
 
-func (n Notification) apply(g *graph) (effect, error) { return n.notified().apply(g) }
+func (n Notification) apply(g *graph) (effect, error) {
+	if n.Log {
+		logf("%s", n.Title)
+		return effect{}, nil
+	}
+	return n.notified().apply(g)
+}
 
 func (n Notification) notified() *notified {
 	n.Notification = notifications.New(n.Notification, time.Now())

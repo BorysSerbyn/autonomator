@@ -8,17 +8,19 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type probe struct {
 	leafOfTheApp
-	elements
+	ownHooks
 	seen atomic.Pointer[string]
 }
 
@@ -29,48 +31,22 @@ func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (*probe) tend(*graph) {}
 
 func sees(n *probe, what string) *owned[*probe] {
-	return &owned[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }}
+	return &owned[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, nil}
 }
 
-var anyChange = wake{Trigger: Trigger{Stream: stateChanges}, reads: In{State: true}}
+var anyChange = stateWake{Stream: stateChanges}
 
 func probed(g *graph) *probe { return needed(g.app, &probe{}) }
 
-func TestWhatASubmitChangedIsThereOnceItReturns(t *testing.T) {
+func TestWhatTheLoopChangedIsThereOnceItReturns(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	for _, seen := range []string{"one", "two", "three"} {
-		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{sees(n, seen)}}); err != nil {
+		if err := g.loop.apply(sees(n, seen)); err != nil {
 			t.Fatal(err)
 		}
 		if got := n.seen.Load(); got == nil || *got != seen {
-			t.Fatalf("read %v after submitting %s", got, seen)
-		}
-	}
-}
-
-func TestAHookThatBreaksItsKindsFlowFailsAndChangesNothing(t *testing.T) {
-	g := loaded(testApp(t))
-	n := probed(g)
-	told := func(context.Context, dispatch.Due, func(Changes) error) error { return nil }
-	for _, c := range []struct {
-		hook    *Hook
-		changes Changes
-	}{
-		{newHook("tells and writes", theStatus, reporting, told), Changes{Mutations: []Mutation{sees(n, "x")}}},
-		{newHook("senses and tells", anyChange, sensing, told), Changes{Notifications: []Notification{{Notification: notifications.Notification{Title: "hi"}}}}},
-		{newHook("acts and writes", anyChange, actuating, told), Changes{Mutations: []Mutation{sees(n, "x")}}},
-	} {
-		h := c.hook
-		h.act = func(_ context.Context, _ dispatch.Due, submit func(Changes) error) error {
-			return submit(c.changes)
-		}
-		err := g.runOwn(context.Background(), h, dispatch.Due{})
-		if !errors.Is(err, errBrokeItsFlow) || n.seen.Load() != nil || len(g.notifyTool().notices().Kept()) > 0 {
-			t.Errorf("%s: %v", h.Name, err)
-		}
-		if run := h.LastRun(); run == nil || run.Outcome != runstatus.OutcomeFailed {
-			t.Errorf("%s: its run %+v", h.Name, run)
+			t.Fatalf("read %v after %s was applied", got, seen)
 		}
 	}
 }
@@ -80,13 +56,13 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	n := probed(g)
 	var found ownChange[*probe]
 	var failure error
-	h := g.sensor(n, does("try"), onStream("s"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) {
+	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) {
 		return found, failure
-	})
+	}, onStream("s"))
 	ran := func(want string) {
 		t.Helper()
 		before := h.LastRun()
-		_ = g.runOwn(context.Background(), h, dispatch.Due{})
+		_ = h.Act(context.Background(), dispatch.Due{})
 		after := h.LastRun()
 		switch {
 		case want == "" && !reflect.DeepEqual(after, before):
@@ -105,11 +81,27 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	ran(string(runstatus.OutcomeSuccess))
 }
 
+func TestAHookIsWokenByEachOfItsTriggersWhileItsInForce(t *testing.T) {
+	g := loaded(testApp(t))
+	n, p, changing := probed(g), newPipeline(t.Context(), g.app), false
+	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) { return nil, nil },
+		onStream("mail"), onStream("calls"), changeTo(n).onlyWhile(func() bool { return changing }))
+	wakes := func(stream, event string) bool {
+		return slices.ContainsFunc(p.ownDues(stream, []occurrence.Observed{{ID: "1", Type: event, Stream: stream, At: time.Now()}}), func(d dispatch.Due) bool { return d.Hook() == h.Name() })
+	}
+	if !wakes("mail", "") || !wakes("calls", "") || wakes("elsewhere", "") || wakes(stateChanges, n.Key()) {
+		t.Fatal("it isn't woken by just the triggers in force")
+	}
+	if changing = true; !wakes(stateChanges, n.Key()) || !wakes("mail", "") {
+		t.Fatal("it isn't woken by a trigger that came into force, beside the others")
+	}
+}
+
 func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	g := loaded(testApp(t))
 	probed(g)
 	n := Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, About: "probe", Red: true}}
-	if err := g.loop.submit(&reporting, Changes{Notifications: []Notification{n}}); err != nil {
+	if err := g.loop.apply(n); err != nil {
 		t.Fatal(err)
 	}
 	if told := toldRed(g); !slices.Equal(told, []string{"probe"}) {
@@ -133,7 +125,7 @@ func TestAReadingThatChangesNothingWakesNothing(t *testing.T) {
 		return nil
 	}, nil)
 	for range 2 {
-		if err := g.loop.submit(&sensing, Changes{Mutations: []Mutation{sees(n, "same")}}); err != nil {
+		if err := g.loop.apply(sees(n, "same")); err != nil {
 			t.Fatal(err)
 		}
 	}

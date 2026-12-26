@@ -85,8 +85,8 @@ func TestAFollowedGraphIsDrawnAsAFreshOneIs(t *testing.T) {
 func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}, Below: []string{"tool:g", "stream:p"}},
-		{Key: "tool:g", Below: []string{"stream:p", "reporter:r"}, Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
-		{Key: "reporter:r", Below: []string{"app:x", "tool:g"}},
+		{Key: "tool:g", Below: []string{"stream:p", "tool:r"}, Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
+		{Key: "tool:r", Below: []string{"app:x", "tool:g"}},
 		{Key: "stream:p", UserDefined: true},
 		{Key: "app:x", UserDefined: true},
 	}}, runstatus.DetailGraph, views.Hiding{})
@@ -108,7 +108,6 @@ func TestEachNodeKeepsItsKindsTitleAndIconWhateverItsGroup(t *testing.T) {
 		userDefined             bool
 	}{
 		{"automation:a", "automation", "Automation", "clock", true},
-		{"reporter:r", "internal", "Reporter", "gear", false},
 		{"tool:notify_me", "internal", "Tool", "wrench", false},
 		{"stream:app-events", "internal", "Stream", "wave", false},
 		{"stream:cal", "automation", "Stream", "wave", true},
@@ -156,14 +155,13 @@ func TestWhatIInstalledAndWhatOnlyItReliesOnIsAutomation(t *testing.T) {
 		return runstatus.Node{Key: key, UserDefined: true, Below: below}
 	}
 	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
-		{Key: "core", Below: []string{"automation:a", "reporter:r"}},
+		{Key: "core", Below: []string{"automation:a", "tool:notify_me"}},
 		installed("automation:a", "plugin:p", "stream:cal", "tool:notify_me"),
 		{Key: "plugin:p", Below: []string{"sign-in:p", "permission:files"}},
 		{Key: "sign-in:p"},
 		{Key: "permission:files"},
 		installed("stream:cal", "app:mail"),
 		installed("app:mail"),
-		{Key: "reporter:r", Below: []string{"tool:notify_me"}},
 		{Key: "tool:notify_me", Below: []string{"permission:notifications"}},
 		{Key: "permission:notifications"},
 	}}, runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
@@ -171,7 +169,7 @@ func TestWhatIInstalledAndWhatOnlyItReliesOnIsAutomation(t *testing.T) {
 	for _, n := range s.Nodes[1:] {
 		groups[n.Drawn.Group] = append(groups[n.Drawn.Group], n.Key)
 	}
-	if got := fmt.Sprint(groups); got != "map[automation:[automation:a plugin:p sign-in:p permission:files stream:cal app:mail] internal:[reporter:r tool:notify_me permission:notifications]]" {
+	if got := fmt.Sprint(groups); got != "map[automation:[automation:a plugin:p sign-in:p permission:files stream:cal app:mail] internal:[tool:notify_me permission:notifications]]" {
 		t.Fatalf("the groups are %s", got)
 	}
 }

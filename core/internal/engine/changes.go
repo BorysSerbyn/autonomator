@@ -1,9 +1,6 @@
 package engine
 
 import (
-	"context"
-	"errors"
-	"fmt"
 	"reflect"
 	"sync/atomic"
 	"time"
@@ -34,28 +31,6 @@ func (e effect) and(o effect) effect {
 
 const answers = "what should exist"
 
-type Directness int
-
-const (
-	None Directness = iota
-	Indirect
-	Direct
-)
-
-type In struct{ Outside, State, Status bool }
-
-type Out struct{ Outside, State Directness }
-
-type Flow struct {
-	In  In
-	Out Out
-}
-
-type Changes struct {
-	Mutations     []Mutation
-	Notifications []Notification
-}
-
 type Notification struct {
 	reporters.Notice
 	Log bool
@@ -63,22 +38,6 @@ type Notification struct {
 
 func logged(line string) Notification {
 	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Title: line}}, Log: true}
-}
-
-func (c Changes) empty() bool { return len(c.Mutations) == 0 && len(c.Notifications) == 0 }
-
-type Action func(ctx context.Context, d dispatch.Due, submit func(Changes) error) error
-
-var errBrokeItsFlow = errors.New("broke its kind's flow")
-
-func (f *Flow) allows(c Changes) error {
-	switch {
-	case len(c.Mutations) > 0 && (f == nil || f.Out.State != Direct):
-		return fmt.Errorf("%w: it may not change the state", errBrokeItsFlow)
-	case len(c.Notifications) > 0 && f != nil && f.Out.State != Indirect:
-		return fmt.Errorf("%w: it may not tell", errBrokeItsFlow)
-	}
-	return nil
 }
 
 func holds[V any](field *atomic.Pointer[V], v V) (moved bool) {

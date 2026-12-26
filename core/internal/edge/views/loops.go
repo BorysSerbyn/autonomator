@@ -144,34 +144,48 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 	return loops
 }
 
+type wake struct {
+	icon, how, what string
+	drawn           bool
+}
+
 func element(e runstatus.Element, wakers []runstatus.Waker, on string, in *looplayout.Loop, of map[string]*looplayout.Loop) *looplayout.Element {
-	kind, by, byItself := elementKinds[e.Kind], wakers[0], e.WokenBy.Thing == on
-	alike := !slices.ContainsFunc(wakers, func(w runstatus.Waker) bool { return !reflect.DeepEqual(w, by) })
-	drawn := &looplayout.Element{Drawn: runstatus.Drawn{Key: e.Name, GraphKind: kind, Label: kind.Title + " · " + e.Short}, Does: e.Short, ByItself: byItself}
-	how := "Woken when "
-	switch {
-	case byItself:
-		drawn.When = "it changes"
-	case by.Answers != nil:
-		drawn.When, drawn.Icon = "what follows from another thing changes", edge.IconArrow
-	case by.Schedule != "":
-		drawn.When, drawn.Icon, how = words.Uncapitalize(schedule.Text(by.Schedule)), edge.IconClock, "Woken "
-	case by.Stream != "":
-		drawn.When, drawn.Icon, how = "its own stream", edge.IconWave, "Woken by "
-		if alike {
-			drawn.When = by.Stream
-		}
-	default:
-		drawn.When, drawn.Icon = thingText(by.Thing, alike)+" changes", edge.IconArrow
-	}
-	drawn.Drawn.Summary = how + drawn.When
+	kind, by := elementKinds[e.Kind], wakers[0]
+	drawn := &looplayout.Element{Drawn: runstatus.Drawn{Key: e.Name, GraphKind: kind, Label: kind.Title + " · " + e.Short}, Does: e.Short, ByItself: by.Thing == on}
 	for _, w := range wakers {
 		for _, key := range wokenBy(w) {
-			if from := of[key]; !byItself && from != nil && from != in && !slices.Contains(drawn.WokenFrom, from) {
+			if from := of[key]; from != nil && from != in && !slices.Contains(drawn.WokenFrom, from) {
 				drawn.WokenFrom = append(drawn.WokenFrom, from)
 			}
 		}
 	}
+	alike := !slices.ContainsFunc(wakers, func(w runstatus.Waker) bool { return !reflect.DeepEqual(w, by) })
+	var wakes []wake
+	if by.Schedule != "" {
+		wakes = append(wakes, wake{icon: edge.IconClock, what: words.Uncapitalize(schedule.Text(by.Schedule))})
+	}
+	if by.Stream != "" {
+		stream := "its own stream"
+		if alike {
+			stream = by.Stream
+		}
+		wakes = append(wakes, wake{icon: edge.IconWave, how: "by ", what: stream})
+	}
+	switch arrow := len(drawn.WokenFrom) > 0; {
+	case drawn.ByItself:
+		wakes = append(wakes, wake{how: "when ", what: "it changes", drawn: true})
+	case by.Thing != "":
+		wakes = append(wakes, wake{edge.IconArrow, "when ", thingText(by.Thing, alike) + " changes", arrow})
+	case by.Answers != nil:
+		wakes = append(wakes, wake{edge.IconArrow, "when ", "what follows from another thing changes", arrow})
+	}
+	var all, notDrawn []string
+	for _, w := range wakes {
+		if all = append(all, w.how+w.what); !w.drawn {
+			notDrawn, drawn.Icon = append(notDrawn, w.what), cmp.Or(drawn.Icon, w.icon)
+		}
+	}
+	drawn.Drawn.Summary, drawn.When = "Woken "+strings.Join(all, ", and "), strings.Join(notDrawn, ", or ")
 	return drawn
 }
 
@@ -200,14 +214,15 @@ func howTended(n runstatus.Node, g legendGroup) string {
 	}
 	how := []string{g.word, fmt.Sprint(n.JudgesItself)}
 	for _, e := range n.TendedBy {
-		by := e.WokenBy.Schedule
-		switch {
-		case e.WokenBy.Thing == n.Key:
+		by := ""
+		switch e.WokenBy.Thing {
+		case "":
+		case n.Key:
 			by = "itself"
-		case e.WokenBy.Thing != "":
+		default:
 			by = "another"
 		}
-		how = append(how, string(e.Kind), e.Short, by)
+		how = append(how, string(e.Kind), e.Short, e.WokenBy.Schedule, by)
 	}
 	return strings.Join(how, "\n")
 }

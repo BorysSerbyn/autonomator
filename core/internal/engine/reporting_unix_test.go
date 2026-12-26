@@ -28,12 +28,8 @@ func TestChangesThatCameBeforeAReporterReadAreAllTold(t *testing.T) {
 	g, judged := a.graph, newJudging(a.graph, nil)
 	g.judged = judged
 	tell := func() {
-		for _, h := range g.ownHooks() {
-			if h.Name == notifyingOfStatusChanges {
-				if err := g.runOwn(context.Background(), h, dispatch.Due{Occurrence: occurrence.At(h.Name, occurrence.OnEvent, time.Now())}); err != nil {
-					t.Fatal(err)
-				}
-			}
+		if err := ranNamed(a, "notify of status changes"); err != nil {
+			t.Fatal(err)
 		}
 	}
 	ended := func(name string, outcome runstatus.Outcome) {
@@ -75,7 +71,7 @@ func (w hearing) says(health map[string]runstatus.Health, want ...string) {
 	var titles []string
 	for _, n := range reporters.Told(s, w.a.graph.notifyTool().told()) {
 		titles = append(titles, n.Title)
-		if err := w.a.graph.loop.submit(&reporting, Changes{Notifications: []Notification{{Notice: n}}}); err != nil {
+		if err := w.a.graph.loop.apply(Notification{Notice: n}); err != nil {
 			w.t.Fatal(err)
 		}
 	}
@@ -93,7 +89,7 @@ func (w hearing) runs(name string) error {
 func (w hearing) checks(things ...statustree.Node) {
 	w.t.Helper()
 	for _, n := range things {
-		if err := w.a.graph.run(w.t.Context(), n.(keepsElements).check()); err != nil {
+		if err := w.a.graph.run(w.t.Context(), n.(thing).check()); err != nil {
 			w.t.Fatal(err)
 		}
 	}

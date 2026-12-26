@@ -67,12 +67,12 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		}
 		return d.pl.heardChanges(ctx, changed)
 	}, d.pl.runAndWait)
-	if err := d.pl.runNowAndWait(ctx, live.mcpEndpoint().server); err != nil {
+	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
 	a.recordInterrupted()
 	d.readLocally(ctx, live.loginShell().checker, live.permissionSystem().checker)
-	_ = d.pl.runNowAndWait(ctx, live.loginShell().keeper)
+	_ = live.run(ctx, live.loginShell().keeper)
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
@@ -172,7 +172,7 @@ func (d *daemon) current() bool {
 
 func (d *daemon) readNow(ctx context.Context) error {
 	defer d.sync(ctx)
-	return errors.Join(d.pl.runNowAndWait(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
+	return errors.Join(d.live.run(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
 }
 
 func (d *daemon) readEverything(ctx context.Context) {
@@ -187,7 +187,7 @@ func (d *daemon) readEverything(ctx context.Context) {
 	}
 }
 
-func (d *daemon) readLocally(ctx context.Context, also ...*Hook) {
+func (d *daemon) readLocally(ctx context.Context, also ...Hook) {
 	for _, n := range all[*automation](d.live) {
 		if n.hasAFolder() {
 			also = append(also, n.checker)
@@ -250,7 +250,7 @@ func shutdown(pl *pipeline) {
 func (g *graph) streamsHeard() map[string]bool {
 	heard := map[string]bool{}
 	for _, rd := range g.assessed() {
-		if t := rd.node.hook.Trigger(); t.Stream != "" && t.Stream != theClock && rd.standing() == occurrence.Ready {
+		if t := rd.node.trigger(); t.Stream != "" && t.Stream != theClock && rd.standing() == occurrence.Ready {
 			heard[t.Stream] = true
 		}
 	}

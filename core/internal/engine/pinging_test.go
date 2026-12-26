@@ -39,7 +39,7 @@ func addPinged(t *testing.T, a *App, name, from string, trusted bool) *automatio
 	}
 	told(t, a)
 	for range 2 {
-		if err := sensedNow(a, a.graph.automation(name), readPing(a.graph.automation(name))); err != nil {
+		if err := sensedNow(a, a.graph.automation(name), a.graph.automation(name).readPing); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,10 +91,10 @@ func TestAPingAddressMadeButNotReadYetIsKept(t *testing.T) {
 	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), true)
 	n, was := a.graph.automation(x.Name()), pingURLOf(t, a, x)
 	n.ping.Store(&pingKept{})
-	if err := a.graph.run(t.Context(), n.ownHook("make the ping address of automation "+n.name)); err != nil {
+	if err := a.graph.run(t.Context(), a.graph.hook("make the ping address of automation "+n.name)); err != nil {
 		t.Fatal(err)
 	}
-	if err := sensedNow(a, n, readPing(n)); err != nil {
+	if err := sensedNow(a, n, n.readPing); err != nil {
 		t.Fatal(err)
 	}
 	if is := pingURLOf(t, a, x); was == "" || is != was {
@@ -263,9 +263,9 @@ func TestAnAddressThatCantBeMadeIsItsOwnAutomationsProblem(t *testing.T) {
 	a.Plugins.Secrets = noPingFor{a.Plugins.Secrets, "locked"}
 	addPinged(t, a, "fine", desc, true)
 	addPinged(t, a, "locked", desc, true)
-	for _, h := range a.graph.automation("locked").ownHooks() {
-		if strings.HasPrefix(h.Name, "make the ping address") {
-			_ = ranByHand(a.graph, h)
+	for _, h := range a.graph.automation("locked").hooks {
+		if strings.HasPrefix(h.Name(), "make the ping address") {
+			_ = ranByHand(h)
 		}
 	}
 	s := judgedStatus(t, a, time.Now())

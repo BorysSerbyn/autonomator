@@ -14,7 +14,7 @@ import (
 
 type clockStream struct {
 	leafOfTheApp
-	elements
+	ownHooks
 	woke atomic.Pointer[time.Time]
 }
 

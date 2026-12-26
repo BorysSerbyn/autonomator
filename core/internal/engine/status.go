@@ -34,7 +34,9 @@ func (g *graph) tops() (whole, own *topNode) {
 	app := g.theApp()
 	own = &topNode{appNode: app}
 	for _, n := range installed[rightBelowTheApp](g) {
-		own.below = append(own.below, n)
+		if n.belowTheApp() {
+			own.below = append(own.below, n)
+		}
 	}
 	for _, n := range installed[*automation](g) {
 		own.below = append(own.below, n)

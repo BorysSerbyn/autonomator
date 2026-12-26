@@ -33,14 +33,13 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("loopwrites: nothing but the loop writes a node, an action only through its submit, an element only its own thing, and only the app what exists; and a judgement reads only its own node")
+	fmt.Println("loopwrites: nothing but the loop writes a node, an action hands its change over, an element's is only of its own thing, and only the app what exists; and a judgement reads only its own node")
 }
 
-const advice = `Only the loop writes (coding-standards, rule 7): an action builds a Mutation and submits it, and the
-loop applies it. Write the change as a Mutation's apply, or as a changing func, and submit it. A writer
-that can't move yet is named in the interim writers file, with the phase that moves it; take its line
-out when it does. An action changes memory only through the submit it's handed, which holds it to its
-kind's Flow: return or submit the Mutation instead of calling change, or the loop, around it. An element's
+const advice = `Only the loop writes (coding-standards, rule 7): write a change as a Mutation's apply, or as a changing
+func, and hand it over. A writer that can't move yet is named in the interim writers file, with the phase
+that moves it; take its line out when it does. An action changes nothing itself: an element's returns its
+change, a reporter's what it tells, and an automation's run uses what its run context gives it. An element's
 change writes only the thing it's handed: when something else should change too, that thing is woken by
 this one and changes itself. What exists follows from what each thing holds (Implies), and the app's element
 makes it: change what the thing holds.

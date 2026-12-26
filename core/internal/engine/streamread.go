@@ -13,7 +13,7 @@ func (g *graph) streamCalled(name string) (of thing, read *stateAndLog) {
 		return s, &s.stateAndLog
 	}
 	for _, n := range installed[thing](g) {
-		for _, s := range n.streamsHeld() {
+		for _, s := range n.owned().streams {
 			if s.Name == name {
 				return n, &s.stateAndLog
 			}
