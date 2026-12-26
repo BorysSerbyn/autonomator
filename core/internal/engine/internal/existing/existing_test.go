@@ -22,10 +22,10 @@ type other struct{ thing }
 func TestWhatExistsIsWhatFollowsFromTheAppAndFromWhatHoldsItself(t *testing.T) {
 	app, folder, mail := &thing{key: "app"}, &thing{key: "folder"}, &thing{key: "mail"}
 	l := existing.Only(app)
-	matched := func(moved bool, says string, want ...string) {
+	matched := func(asBefore, moved bool, says string, want ...string) {
 		t.Helper()
-		if l.Match() == moved {
-			t.Fatalf("before, that it matches is %t", !moved)
+		if l.Match() != asBefore {
+			t.Fatalf("before, that it matches is %t", !asBefore)
 		}
 		fills := map[string][]statustree.Node{"folder": {mail}, "mail": {&thing{key: "camera"}}}
 		changed, did := l.MakeMatch(func(n statustree.Node) {
@@ -37,23 +37,23 @@ func TestWhatExistsIsWhatFollowsFromTheAppAndFromWhatHoldsItself(t *testing.T) {
 		for _, n := range l.All() {
 			are = append(are, n.Key())
 		}
-		if changed.String() != says {
+		if changed != says {
 			t.Fatalf("it says %q, want %q", changed, says)
 		}
 		if did != moved || !l.Match() || !slices.Equal(are, want) {
 			t.Fatalf("moved %t, and there are %q, want %q", did, are, want)
 		}
 	}
-	matched(false, "", "app")
+	matched(true, false, "", "app")
 	app.implies = []statustree.Node{folder}
-	matched(true, "added camera (mail), folder (app), mail (folder)", "app", "camera", "folder", "mail")
+	matched(false, true, "added camera (mail), folder (app), mail (folder)", "app", "camera", "folder", "mail")
 	folder.implies, mail.implies = nil, append(mail.implies, mail)
-	matched(false, "", "app", "camera", "folder", "mail")
+	matched(false, false, "", "app", "camera", "folder", "mail")
 	mail.implies = nil
-	matched(true, "dropped camera (mail), mail (mail)", "app", "folder")
+	matched(false, true, "dropped camera (mail), mail (mail)", "app", "folder")
 	another := &other{thing{key: "folder"}}
 	app.implies = []statustree.Node{another, folder}
-	matched(true, "", "app", "folder")
+	matched(false, true, "", "app", "folder")
 	if l.At("folder") != statustree.Node(another) {
 		t.Fatal("another kind by the same key replaces it, and the first answer wins")
 	}
@@ -68,7 +68,7 @@ func TestManyThingsAtOnceAreSaidInOneShortLine(t *testing.T) {
 	if !l.AnswersAnew(app) {
 		t.Fatal("its answer changed and that isn't noticed")
 	}
-	if changed, _ := l.MakeMatch(func(statustree.Node) {}); changed.String() != "added a (app), b (app), c (app), d (app), e (app), 2 more" {
+	if changed, _ := l.MakeMatch(func(statustree.Node) {}); changed != "added a (app), b (app), c (app), d (app), e (app), 2 more" {
 		t.Fatalf("it says %q", changed)
 	}
 	if l.AnswersAnew(app) {

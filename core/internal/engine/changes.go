@@ -20,9 +20,8 @@ type Mutation interface {
 }
 
 type effect struct {
-	nodes    []statustree.Node
-	shown    bool
-	answered bool
+	nodes []statustree.Node
+	shown bool
 }
 
 func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, shown: true} }
@@ -30,21 +29,10 @@ func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, show
 func bookkeeping(nodes ...statustree.Node) effect { return effect{nodes: nodes} }
 
 func (e effect) and(o effect) effect {
-	return effect{nodes: append(e.nodes, o.nodes...), shown: e.shown || o.shown, answered: e.answered || o.answered}
+	return effect{nodes: append(e.nodes, o.nodes...), shown: e.shown || o.shown}
 }
 
 const answers = "what should exist"
-
-func (e effect) keys() []string {
-	keys := make([]string, 0, len(e.nodes)+1)
-	for _, n := range e.nodes {
-		keys = append(keys, n.Key())
-	}
-	if e.answered {
-		keys = append(keys, answers)
-	}
-	return keys
-}
 
 type Directness int
 
