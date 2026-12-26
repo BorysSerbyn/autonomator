@@ -209,6 +209,10 @@ func problemsRow(ps []contract.RunStatusReason) []fyne.CanvasObject {
 	if len(ps) == 0 {
 		return nil
 	}
+	return []fyne.CanvasObject{infoRow("Problems", problemLines(ps)...)}
+}
+
+func problemLines(ps []contract.RunStatusReason) []fyne.CanvasObject {
 	var shown []fyne.CanvasObject
 	for _, p := range ps {
 		shown = append(shown, withCopy(container.NewBorder(nil, nil, healthDot(p.Health, false, 8), nil, selectable(p.Text)), p.Text))
@@ -216,7 +220,7 @@ func problemsRow(ps []contract.RunStatusReason) []fyne.CanvasObject {
 			shown = append(shown, secondary(p.Fix))
 		}
 	}
-	return []fyne.CanvasObject{infoRow("Problems", shown...)}
+	return shown
 }
 
 func banner(title, message string) fyne.CanvasObject {
@@ -232,13 +236,15 @@ func banner(title, message string) fyne.CanvasObject {
 	return container.NewStack(bg, padded(4, 4, 12, 6, container.NewBorder(nil, nil, leadingIcon(icon), nil, body)))
 }
 
+const tagWidth = 260
+
 func tag(s string, colour fyne.ThemeColorName) fyne.CanvasObject {
 	if colour == "" {
 		colour = theme.ColorNameForeground
 	}
 	bg := canvas.NewRectangle(tint(colour, 31))
 	bg.CornerRadius = theme.CaptionTextSize()
-	t := canvas.NewText(s, theme.Color(colour))
+	t := canvas.NewText(middleTruncated(s, theme.CaptionTextSize(), tagWidth), theme.Color(colour))
 	if colour == theme.ColorNameForeground {
 		t.Color = theme.Color(theme.ColorNamePlaceHolder)
 	}

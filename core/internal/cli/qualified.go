@@ -215,7 +215,7 @@ func flagValue(f *pflag.Flag) any {
 }
 
 func (o origin) of(s *string) {
-	*s = remote.Join(o.Name, *s)
+	*s = runstatus.Qualified(o.Name, *s)
 }
 
 func (o origin) Of(s *string) { o.of(s) }
@@ -238,10 +238,8 @@ func qualify(o origin, v any) {
 		v.qualify(o)
 	case interface{ Qualify(views.Origin) }:
 		v.Qualify(o)
-	case interface{ Qualify(engine.Origin) }:
-		v.Qualify(o)
-	case interface{ Qualify(func(*string)) }:
-		v.Qualify(o.of)
+	case interface{ Qualify(remote string) }:
+		v.Qualify(o.Name)
 	}
 }
 

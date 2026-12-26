@@ -1,18 +1,14 @@
 package engine
 
-type Origin interface {
-	Of(name *string)
-}
+import "github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
-func (v *LogsOutput) Qualify(o Origin) {
-	o.Of(&v.Name)
-	for i := range v.Runs {
-		o.Of(&v.Runs[i])
+func (v *LogsOutput) Qualify(remote string) {
+	v.Name = runstatus.Qualified(remote, v.Name)
+	for i, run := range v.Runs {
+		v.Runs[i] = runstatus.Qualified(remote, run)
 	}
 }
 
-func (v *ClickOutput) Qualify(o Origin) {
-	for _, s := range []*string{&v.Notification, &v.Hook, &v.Run, &v.Stream} {
-		o.Of(s)
-	}
+func (v *ClickOutput) Qualify(remote string) {
+	v.Notification, v.Target = runstatus.Qualified(remote, v.Notification), v.OnRemote(remote)
 }

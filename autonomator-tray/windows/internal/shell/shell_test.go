@@ -608,3 +608,13 @@ func backTitle(s nav.State) string {
 	s.Back()
 	return s.Shown().Title()
 }
+
+func TestNoPageWidensTheWindow(t *testing.T) {
+	s, w, _ := newShell(t)
+	s.Update(nil)
+	s.UpdateRows([]contract.HookView{{Name: strings.Repeat("standup-", 200)}})
+	s.Show(tray.Window{Kind: tray.AutomationsWindow})
+	if got := w.Content().MinSize().Width; got > 960 {
+		t.Errorf("a long name needs a window %v wide", got)
+	}
+}

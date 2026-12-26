@@ -52,6 +52,9 @@ func TestRemoteNotifications(t *testing.T) {
 	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(look)); c.Action != "show-run" || c.Run != "homelab:r1" || !c.Acknowledged {
 		t.Fatalf("%+v", c)
 	}
+	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(app)); c.Notification != q(app) || c.Action != "show-remotes" || c.Remote != "homelab" {
+		t.Errorf("a notice about their app opens %+v", c)
+	}
 	if theirs, _ := there.Notifications(); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())
 	}

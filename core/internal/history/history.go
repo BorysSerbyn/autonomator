@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/names"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -79,15 +80,12 @@ type RunsPage struct {
 	Next string    `json:"next,omitempty"`
 }
 
-func (p *RunsPage) Qualify(of func(*string)) {
+func (p *RunsPage) Qualify(remote string) {
 	for i := range p.Runs {
-		of(&p.Runs[i].ID)
-		of(&p.Runs[i].Hook)
-		p.Runs[i].Folder = ""
+		r := &p.Runs[i]
+		r.ID, r.Hook, r.Folder = runstatus.Qualified(remote, r.ID), runstatus.Qualified(remote, r.Hook), ""
 	}
-	if p.Next != "" {
-		of(&p.Next)
-	}
+	p.Next = runstatus.Qualified(remote, p.Next)
 }
 
 func List(dir string, f Filter) ([]Summary, error) {

@@ -260,11 +260,7 @@ func (w *Stream) hooks() []fyne.CanvasObject {
 		}
 		var trailing fyne.CanvasObject = container.NewHBox()
 		if e.Summary != "" {
-			s := quiet(e.Summary)
-			if e.Health == "error" {
-				s.Importance = widget.DangerImportance
-			}
-			trailing = s
+			trailing = rowSummary(e.Summary, e.Health)
 		}
 		n := dep.Name
 		row := container.NewBorder(nil, nil, healthDot(e.Health, e.Running, 10), trailing, widget.NewLabel(n))

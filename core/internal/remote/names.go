@@ -8,10 +8,3 @@ func Split(name string) (remoteName, local string) {
 	}
 	return "", name
 }
-
-func Join(remoteName, name string) string {
-	if name == "" {
-		return ""
-	}
-	return remoteName + ":" + name
-}

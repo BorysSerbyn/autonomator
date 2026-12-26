@@ -278,14 +278,14 @@ type Remote struct {
 	Version     string      `json:"version,omitempty" desc:"Version is its core's, as it last said."`
 	State       RemoteState `json:"state" jsonschema:"enum=connected,enum=unreachable,enum=incompatible,enum=unknown" desc:"State is how its session stands: unknown until the daemon has tried it."`
 	Since       time.Time   `json:"since,omitzero" desc:"Since is when it got to State."`
-	Problem     string      `json:"problem,omitempty" desc:"Problem is what its session last said went wrong, as it said it, or why\nits file doesn't load."`
+	Problems    []Reason    `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what's on it, as status lists\nthem for it, each with its fix."`
 	StateText   string      `json:"stateText,omitempty" desc:"StateText says State, its version (after App, if any) and since when, in words\n(\"connected · 6.6.0 · since Today at 09:20\")."`
 }
 
 func (r Remote) Down() bool { return r.State == RemoteUnreachable || r.State == RemoteIncompatible }
 
 type Target struct {
-	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes) or show-app\n(the app). Frontends map it one to one."`
+	Action  string `json:"action" jsonschema:"enum=open-url,enum=show-run,enum=show-stream,enum=show-updates,enum=show-setup,enum=show-notifications,enum=show-remotes,enum=show-app" desc:"Action is what choosing it shows, worked out by the core: open-url\n(open URL with the system's default handler), show-run (Hook's\nwindow, on Run if there's one, on its gaps with Gaps), show-stream\n(Stream's window), show-updates (the app's updates), show-setup\n(setup), show-notifications (the notifications waiting for me to\nacknowledge them), show-remotes (Remote, among the remotes, with\nits problems) or show-app (the app). show-updates, show-setup and show-app are\nthis app's own pages: a problem or a thing on a remote gives show-remotes\ninstead. Frontends map it one to one."`
 	URL     string `json:"url,omitempty" desc:"URL, for open-url: an http or https link."`
 	Hook    string "json:\"routine,omitempty\" desc:\"Hook and Run (a history ID, as `runs show` takes it) are what it's about.\""
 	Section string `json:"section,omitempty" jsonschema:"enum=routines,enum=hooks" desc:"Section is the section Hook is shown in."`

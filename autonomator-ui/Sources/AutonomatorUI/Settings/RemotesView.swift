@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 final class RemotesModel: ObservableObject {
     @Published var remotes: [Remote] = []
+    @Published var unlisted: String?
     @Published var error: String?
     @Published var added: RemoteAdded?
     @Published var working = false
@@ -11,21 +12,26 @@ final class RemotesModel: ObservableObject {
     @Published var destination = ""
     @Published var command = ""
     let cli: CLI
-    private let reveal: Reveal
+    private var listing = 0
 
-    init(cli: CLI, reveal: Reveal) {
-        self.cli = cli
-        self.reveal = reveal
-    }
+    init(cli: CLI) { self.cli = cli }
 
-    func load() {
-        reveal.need { [self] in if let list = await perform({ $0.remotesList() }) { remotes = list } }
+    func load() async {
+        listing += 1
+        let mine = listing
+        let list = await cli.background { $0.remotesList() }
+        guard mine == listing else { return }
+        switch list {
+        case .success(let list): (remotes, unlisted) = (list, nil)
+        case .failure(let failure): (remotes, unlisted) = ([], failure.message)
+        }
     }
 
     func check() {
         Task {
             guard let check = await perform({ $0.remotesCheck() }) else { return }
-            remotes = check.remotes
+            listing += 1
+            (remotes, unlisted) = (check.remotes, nil)
         }
     }
 
@@ -39,7 +45,7 @@ final class RemotesModel: ObservableObject {
             self.name = ""
             self.destination = ""
             self.command = ""
-            load()
+            await load()
         }
     }
 
@@ -48,7 +54,7 @@ final class RemotesModel: ObservableObject {
             let removed = await perform { cli -> Result<Void, CLI.Failure> in
                 cli.remotesRemove(name).map { .failure($0) } ?? .success(())
             }
-            if removed != nil { load() }
+            if removed != nil { await load() }
         }
     }
 
@@ -83,6 +89,9 @@ struct RemotesCard: View {
                 Divider().padding(.leading, SettingsMetrics.rowInset)
                 row(remote)
             }
+            if let unlisted = model.unlisted {
+                RowError(message: unlisted).padding(.horizontal, SettingsMetrics.rowInset)
+            }
             Divider().padding(.leading, SettingsMetrics.rowInset)
             addForm
         }
@@ -101,7 +110,7 @@ struct RemotesCard: View {
                 Text(remote.name).font(.body.weight(.semibold))
                 Text(remote.destination ?? "").font(.subheadline).foregroundStyle(.secondary)
                 if let state = remote.stateText { Text(state).font(.subheadline).foregroundStyle(.secondary) }
-                if let problem = remote.problem, !problem.isEmpty { RowError(message: problem) }
+                ProblemLines(problems: remote.problems ?? [])
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button("Remove…") { removing = remote.name }

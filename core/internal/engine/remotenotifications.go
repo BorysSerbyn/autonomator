@@ -36,7 +36,7 @@ func (c *Client) notificationsOf(r string, all bool) ([]notifications.Standing, 
 	}
 	if r != "" {
 		for i := range f.Notifications {
-			f.Notifications[i].Qualify(func(s *string) { *s = remote.Join(r, *s) })
+			f.Notifications[i].Qualify(r)
 		}
 	}
 	return f.Notifications, nil

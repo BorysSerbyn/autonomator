@@ -131,6 +131,7 @@ Each left out keeps the default.
 - **Any macOS or Linux core can be one**, desktop or server. A Windows core can't, though a Windows desktop can add them. A core never shows its own remotes' things
 - **Shown with mine**: its automations and streams are in the same pages, in a section under its name, and in the menu and the status, named `<remote>:<name>`. While it can't be reached, they show as last seen
 - **From here I can** see its automations and their runs, run, dry-run, stop, pause, resume and fire them, catch up, backfill and dismiss their gaps, export their logs, and acknowledge its notifications. The remote does each one, and a run goes on if my connection drops
+- **What's on a remote opens that remote**, in its own section or among the remotes, never my own Setup, Updates or app page
 - **Only on the remote**: adding, trusting, editing, deleting, sign-ins, settings, templates and plugins. The UI says so, and a remote's problem says its fix is done there
 - **Its runs stay there**: history is asked for when I look, a page at a time
 - **All of it goes through my daemon**: while it's down, nothing is shown of a remote or done on one
@@ -189,7 +190,7 @@ The app can be managed without a terminal, and everything the UI does is in the 
 - **Graph**: the app in the middle, what each thing needs on a ring further out, and each remote a centre of its own with its automations around it, and nothing else of it. Pointing at a thing lights its lines and says how it is; clicking opens it. A legend of four groups hides and shows each: Automation for everything I installed and whatever only my things rely on, Remote, Internal for what the app has without them, and Shared for what so many things rely on that its lines would swamp the drawing, the model backend first. Internal and Shared start hidden, and hiding Remote hides each remote's automations with it. Hiding changes no colour, and what a hidden thing needs stays joined to what needs it. It zooms, moves, fits, and follows the status
 - **Control loops**: the graph page's other view, switched to from the bar with back and forward. Each thing stands above a line marked outside: its sensors come up from the line, its actuators go back down to it, and its controllers sit above it. A thing that judges itself ends at a figure of me, told by the status; a loop that nothing closes is drawn heavy and left open. Things tended alike share a frame, and an arrow from one thing to another says its change wakes the other. Only control loop elements are drawn, never an automation's own run. The legend hides and shows its groups here too, each view keeping its own choice, and this one opens showing only Internal and Shared
 - **Setup**: each thing left that only I can do, with a button that does it
-- **Settings**: start at login, usage, remotes, and every app-wide setting
+- **Settings**: start at login, usage, remotes, each with its problems and their fixes, and every app-wide setting
 - **Updates**: the installed version and a newer one with their notes, automatic updates on or off, what an update is doing, and why one failed or waits
 - **Copying**: any status, reason, error or output can be copied
 

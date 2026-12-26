@@ -77,10 +77,8 @@ func (n Notification) Readable() Notification {
 	return n
 }
 
-func (n *Notification) Qualify(of func(*string)) {
-	for _, name := range []*string{&n.ID, &n.Hook, &n.Run, &n.Stream} {
-		of(name)
-	}
+func (n *Notification) Qualify(remote string) {
+	n.ID, n.Target = runstatus.Qualified(remote, n.ID), n.OnRemote(remote)
 }
 
 const systemBodyCap = 240

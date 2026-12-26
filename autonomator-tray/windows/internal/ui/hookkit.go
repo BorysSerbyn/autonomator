@@ -98,7 +98,7 @@ func listInset() float32 { return rowInset + 20 + 2*theme.Padding() + theme.Icon
 func listRow(health string, running bool, icon fyne.Resource, first fyne.CanvasObject, rest []fyne.CanvasObject, summary, reason string, turnOn *widget.Button, open func()) *linkRow {
 	var trailing []fyne.CanvasObject
 	if summary != "" {
-		trailing = append(trailing, fixedWidth(180, summaryText(summary, health == "error")))
+		trailing = append(trailing, rowSummary(summary, health))
 	}
 	if turnOn != nil {
 		trailing = append(trailing, turnOn)
@@ -109,6 +109,10 @@ func listRow(health string, running bool, icon fyne.Resource, first fyne.CanvasO
 	r := newLinkRow(open, padded(4, 4, 0, 0, besideFirst(lead, first, body)), trailing...)
 	r.copies = []copyItem{{"Copy Status", summary}, {"Copy Reason", reason}}
 	return r
+}
+
+func rowSummary(summary, health string) fyne.CanvasObject {
+	return fixedWidth(180, summaryText(summary, health == "error"))
 }
 
 func listDivider() fyne.CanvasObject {

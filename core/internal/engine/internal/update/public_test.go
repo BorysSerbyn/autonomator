@@ -2,7 +2,10 @@ package update
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -224,8 +227,31 @@ func TestPublicReleasesErrors(t *testing.T) {
 	srv := newFakeReleasePages(t, "v1.0.0", sums)
 	srv.Close()
 	_, err := Source{Web: srv.URL, Repo: "o/r"}.Latest(ctx)
-	if err == nil || !strings.Contains(err.Error(), "can't reach GitHub") {
+	if err == nil || !regexp.MustCompile(`^can't reach GitHub \(dial tcp \S+: connect: connection refused\)$`).MatchString(err.Error()) {
 		t.Fatalf("unreachable: %v", err)
 	}
 	checkNoSignIn(t, err)
+}
+
+type failing struct{ why error }
+
+func (f failing) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.why }
+
+func TestWhyGitHubCantBeReachedIsSaidOnceAndWhole(t *testing.T) {
+	expired := &tls.CertificateVerificationError{Err: x509.CertificateInvalidError{Reason: x509.Expired, Detail: "current time 2030-01-01T00:00:00Z is after 2027-01-01T00:00:00Z"}}
+	for want, why := range map[string]error{
+		"can't reach GitHub (looking up github.com: network is unreachable)": &net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Name: "github.com", Server: "192.0.2.1:53",
+			Err: "dial udp 192.0.2.1:53: connect: network is unreachable"}},
+		"can't reach GitHub (no answer in time)":       context.DeadlineExceeded,
+		"can't reach GitHub (" + expired.Error() + ")": expired,
+		"can't reach GitHub (proxyconnect tcp: dial tcp 127.0.0.1:3128: connect: connection refused)": &net.OpError{Op: "proxyconnect", Net: "tcp",
+			Err: errors.New("dial tcp 127.0.0.1:3128: connect: connection refused")},
+	} {
+		for _, src := range []Source{{Web: "https://github.com"}, {API: "https://api.github.com"}} {
+			src.Repo, src.Client = "o/r", &http.Client{Transport: failing{why}}
+			if _, err := src.Latest(t.Context()); err == nil || err.Error() != want {
+				t.Errorf("%v, want %s", err, want)
+			}
+		}
+	}
 }

@@ -393,9 +393,11 @@ func (r *graphRenderer) placeCard() {
 	if !ok {
 		return
 	}
-	r.card.label.Text, r.card.summary.Text = t.Label, t.Summary
-	l, s := r.card.label.MinSize(), r.card.summary.MinSize()
 	pad := theme.InnerPadding()
+	room := r.v.Size().Width - 2*pad
+	r.card.label.Text = middleTruncated(t.Label, r.card.label.TextSize, room)
+	r.card.summary.Text = middleTruncated(t.Summary, r.card.summary.TextSize, room)
+	l, s := r.card.label.MinSize(), r.card.summary.MinSize()
 	size := fyne.NewSize(max(l.Width, s.Width)+2*pad, l.Height+s.Height+pad)
 	c, beside := r.v.onScreen(t.X, t.Y), float32(t.radius)*r.v.zoom
 	at := c.AddXY(beside+8, -size.Height/2)

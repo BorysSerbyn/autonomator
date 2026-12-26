@@ -84,7 +84,7 @@ func (c remoteHeard) on(n *remoteNode) {
 				f.Since = at
 				logf("remote %s: %s %s", f.Name, state, heard.Problem)
 			}
-			f.State, f.Problem = state, words.Clip(heard.Problem, words.LineCap)
+			f.State, f.Failure = state, words.Clip(heard.Problem, words.LineCap)
 			st.refusedWithoutAgent = heard.RefusedWithoutAgent
 			if heard.Hello != nil {
 				f.Hello, f.App, f.Version = heard.Hello, otherApp(*heard.Hello), heard.Hello.Version

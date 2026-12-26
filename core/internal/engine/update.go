@@ -64,7 +64,7 @@ func findUpdate(ctx context.Context, buildsFrom func() (string, error)) (UpdateP
 	src := ReleaseSource(ctx)
 	rel, err := src.Latest(ctx)
 	if err != nil {
-		return UpdatePlan{}, fmt.Errorf("can't read the releases: %w", err)
+		return UpdatePlan{}, err
 	}
 	if rel.Tag != "" {
 		if name, err := update.AssetName(rel.Version()); err == nil {

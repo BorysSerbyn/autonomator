@@ -83,14 +83,14 @@ autono automations logs homelab:daily-report
 Each is done by the remote, as if you'd typed it there; a run you start keeps going if your laptop sleeps. Adding, trusting, editing and deleting routines, hooks, streams and plugins, sign-ins, settings and templates stay on the remote: do them in its own terminal (`ssh -t homelab`). The app shows them as unavailable on a remote's rows. A routine that isn't trusted there can't be resumed from here.
 
 ## Its status
-A remote's problems are yours: one that's red makes your dot red, and one waiting for an acknowledgement makes it yellow. Its reasons are listed under its name, each opening what it's about.
+A remote's problems are yours: one that's red makes your dot red, and one waiting for an acknowledgement makes it yellow. Its reasons are listed under its name, each opening what it's about. One about the remote's own app (its setup, its updates) opens the remote in Settings, where its problems are listed with their fixes.
 
 **Unreachable is red**: a remote you can't reach (rebooting or down), one on an incompatible version, or one whose daemon isn't running is red within a minute, with a reason saying which and why. `autono doctor` lists each remote's problems with yours (`--local` leaves them out); for one that can't be reached, try `ssh` to it yourself, then `autono remotes check <name>`.
 
 **Windows can't be a remote yet**: a Windows machine is refused as incompatible. A Windows desktop can add remotes.
 
 ## Notifications from a remote
-A remote's notifications (a failed run, an update, and what its routines and hooks send, including those to acknowledge) appear on every desktop connected to it, saying which remote they're from; clicking one opens what it's about on that remote. The Notifications screen lists them with yours, labelled with the remote: all it had when your desktop connected, and each since, kept as yours are.
+A remote's notifications (a failed run, an update, and what its routines and hooks send, including those to acknowledge) appear on every desktop connected to it, saying which remote they're from; clicking one opens what it's about on that remote, and one about the remote's own app, an update included, opens the remote in Settings. The Notifications screen lists them with yours, labelled with the remote: all it had when your desktop connected, and each since, kept as yours are.
 
 Acknowledging one (its button, opening it, or `autono notifications ack homelab:<id>`) acknowledges it on the remote, so it's gone from every desktop connected to it. `notifications ack --all` acknowledges only yours; **Acknowledge All** in the Notifications screen acknowledges every waiting one it lists, each on its own core.
 

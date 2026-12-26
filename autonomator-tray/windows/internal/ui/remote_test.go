@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
 
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
@@ -89,13 +90,23 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 	s.remotes.confirm = func(_, _, _ string, yes func()) { yes() }
 	c := s.Content()
 	mustShow(t, c, "Remotes", "homelab", "me@homelab", "connected · Autonomator 6.0.0 · since Today at 11:00")
+	s.Update(&contract.RunStatus{Nodes: remoteStatus().Nodes[:1]})
+	form := all[*widget.Entry](c)[0]
+	f.answer(t, "remotes list --json", `[{"name":"homelab","destination":"me@homelab","state":"unreachable","stateText":"unreachable · since Today at 12:03",
+		"problems":[{"text":"can't reach homelab (since 12:03): timed out","fix":"run ssh me@homelab yourself","health":"error","action":"show-remotes"}]}]`)
+	s.Update(remoteStatus())
+	c = s.Content()
+	mustShow(t, c, "unreachable · since Today at 12:03", "can't reach homelab (since 12:03): timed out", "run ssh me@homelab yourself")
+	mustNotShow(t, c, "connected · Autonomator 6.0.0 · since Today at 11:00")
+	if all[*widget.Entry](c)[0] != form {
+		t.Error("a remote's change interrupts what's typed below it")
+	}
 	s.remotes.name, s.remotes.destination, s.remotes.command = "nas", "me@nas", "/opt/autono"
 	test.Tap(button(t, c, "Add"))
 	mustShow(t, s.Content(), `restrict,command="/opt/autono serve" ssh-ed25519 KEY`)
 	test.Tap(button(t, s.Content(), "Check"))
 	mustShow(t, s.Content(), "No remotes.")
-	s.remotes.list = []contract.RunStatusRemote{{Name: "homelab"}}
-	s.refresh()
+	s.remotes.show([]contract.RunStatusRemote{{Name: "homelab"}}, "")
 	test.Tap(button(t, s.Content(), "Remove…"))
 	f.mustHaveRun(t, "remotes remove -- homelab")
 }

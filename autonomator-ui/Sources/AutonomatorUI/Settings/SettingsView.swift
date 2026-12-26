@@ -6,7 +6,7 @@ typealias SettingState = Components.Schemas.SettingState
 typealias LoginItems = Components.Schemas.LoginItemsOutput
 
 @MainActor
-final class SettingsModel: ObservableObject, Page {
+final class SettingsModel: ObservableObject, RowsFollower {
     @Published var settings: [SettingState] = []
     @Published var errors: [String: String] = [:]
     @Published var loadError: String?
@@ -18,12 +18,13 @@ final class SettingsModel: ObservableObject, Page {
     let cli: CLI
     let reveal = Reveal()
     let remotes: RemotesModel
+    private var status: RunStatus?
     private var generation = 0
     private var openedDefaults = false
 
     init(cli: CLI, openGroups: Set<String>? = nil) {
         self.cli = cli
-        remotes = RemotesModel(cli: cli, reveal: reveal)
+        remotes = RemotesModel(cli: cli)
         if let openGroups {
             expanded = openGroups
             openedDefaults = true
@@ -31,8 +32,14 @@ final class SettingsModel: ObservableObject, Page {
     }
 
     func load() {
-        remotes.load()
+        reveal.need { [remotes] in await remotes.load() }
         reload()
+    }
+
+    func update(_ status: RunStatus?, _ rows: [HookView]?) {
+        let changed = self.status?.nodes != status?.nodes
+        self.status = status
+        if changed { Task { await remotes.load() } }
     }
 
     private func reload() {
