@@ -357,8 +357,8 @@ func TestASessionEndsOnceItsProgramIsReplacedAndNothingIsBeingAnswered(t *testin
 	}
 	c.next(t, "replaced")
 	select {
-	case <-c.ended:
-		c.ended <- nil
+	case err := <-c.ended:
+		c.ended <- err
 	case <-time.After(5 * time.Second):
 		t.Fatal("it goes on: whoever follows this core goes on reading it through the version before")
 	}
