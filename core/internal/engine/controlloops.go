@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -102,7 +101,6 @@ func (n *Plugin) tend(g *graph) {
 	g.tendInstalled(n)
 	g.check(n, does("check the plugin "+n.name).shortly("check it"), every(time.Minute), n.tryReaching)
 	g.sensor(n, does("check the plugin "+n.name+" as its sign-in changes").shortly("check it as its sign-in changes"), changeTo(&SignIn{name: n.name}), n.tryReaching)
-	g.sensor(n, does("check the plugin "+n.name+" as the plugin it's an account of changes").shortly("check it as its plugin changes"), changeToIts(n.accountsPlugin), n.tryReaching)
 }
 
 func (n *ExternalApp) tend(g *graph) {
@@ -126,14 +124,12 @@ func (n *dataFolder) tend(g *graph) {
 }
 
 func (g *graph) takesInItsFile(o definedByFile) {
-	g.taker(o, does("take in the file of "+calledByKey(o)).shortly(takeInIts), &dataFolder{}, takeOwnFile(o))
+	g.taker(o, does("take in the file of "+calledByKey(o.Key())).shortly(takeInIts), &dataFolder{}, takeOwnFile(o))
 }
-
-func calledByKey(o definedByFile) string { return strings.Replace(o.Key(), ":", " ", 1) }
 
 func (g *graph) tendInstalled(o UserDefined) {
 	g.takesInItsFile(o)
-	called := calledByKey(o)
+	called := calledByKey(o.Key())
 	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), changeTo(o), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o))
 	g.actuator(o, does("delete the secrets of "+called+" once it's long gone").shortly("delete its secrets once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), said.Text{}, pace{}, deleteSecretsOnceGone(o))
 	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), every(time.Hour).onlyWhile(o.installed().fileMissing), forgetOnceGone(o))

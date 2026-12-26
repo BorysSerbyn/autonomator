@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 var scripts = strings.Fields(".awk .bash .bat .bb .cjs .cmd .cts .dart .dll .ex .exe .exs .fish .go .groovy .jar .jl .js .jsx .kts .lua " +
@@ -33,10 +34,45 @@ func Placed(dir string, d Definition, staged string) (Definition, error) {
 
 func at(name, path, source, from string) (Definition, error) {
 	d, err := resolvedAt(name, path, source)
+	if err == nil && d.AccountOf != "" {
+		return d.withItsPlugin(filepath.Dir(filepath.Dir(path))), nil
+	}
 	if err == nil {
 		d.Files, err = codeOf(d.Spec, d.Folder, from)
 	}
 	return d, err
+}
+
+func (d Definition) withItsPlugin(dir string) Definition {
+	of, err := accountable(d.AccountOf, filepath.Join(dir, d.AccountOf))
+	if err != nil {
+		d.Stopped = said.T("it's an account of "+d.AccountOf+", which ", said.TextOf(err))
+		return d
+	}
+	d.PluginSource, d.Spec, d.Permissions, d.Folder, d.Files = of.Source(), AccountSpec(d.Name(), of.Spec), of.Permissions, of.Folder, of.Files
+	return d
+}
+
+func accountable(name, folder string) (Definition, error) {
+	path := filepath.Join(folder, File)
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Definition{}, errors.New("isn't a plugin here")
+	}
+	var d Definition
+	if err == nil {
+		d, err = Parse(name, path, string(raw))
+	}
+	if d.AccountOf != "" {
+		return d, fmt.Errorf("is itself an account of %s: make it an account of %s", d.AccountOf, d.AccountOf)
+	}
+	if err == nil {
+		d, err = at(name, path, string(raw), folder)
+	}
+	if err != nil {
+		return d, fmt.Errorf("doesn't load: %w", err)
+	}
+	return d, nil
 }
 
 func resolvedAt(name, path, source string) (Definition, error) {
@@ -55,15 +91,24 @@ func resolvedAt(name, path, source string) (Definition, error) {
 }
 
 func FilesIn(folder string) []string {
+	files, accountOf := filesIn(folder)
+	if accountOf != "" {
+		its, _ := filesIn(filepath.Join(filepath.Dir(folder), accountOf))
+		files = append(files, its...)
+	}
+	return files
+}
+
+func filesIn(folder string) (files []string, accountOf string) {
 	path := filepath.Join(folder, File)
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return []string{folder}
+		return []string{folder}, ""
 	}
-	files := []string{path}
+	files = []string{path}
 	d, err := resolvedAt(filepath.Base(folder), path, string(raw))
 	if err != nil {
-		return files
+		return files, ""
 	}
 	for _, rel := range codeNamed(d.Spec, d.Folder) {
 		file := filepath.Join(folder, rel)
@@ -72,7 +117,7 @@ func FilesIn(folder string) []string {
 		}
 		files = append(files, file)
 	}
-	return files
+	return files, d.AccountOf
 }
 
 func OnDisk(dir, name string) (string, error) {

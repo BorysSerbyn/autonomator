@@ -20,23 +20,32 @@ type pluginDefinition struct {
 	Approval trust.Approval
 }
 
-func (x *pluginDefinition) Store() Store                      { return Plugins }
-func (x *pluginDefinition) Section() string                   { return Plugins.Name() }
-func (x *pluginDefinition) secrets() []programs.Secret        { return nil }
-func (x *pluginDefinition) executables() map[string]string    { return x.Files }
-func (x *pluginDefinition) turnOn(*App) (TurnOn, error)       { return TurnOn{}, nil }
-func (x *pluginDefinition) approved() (trust.Approval, error) { return x.Approval, nil }
+func (x *pluginDefinition) Store() Store                   { return Plugins }
+func (x *pluginDefinition) Section() string                { return Plugins.Name() }
+func (x *pluginDefinition) secrets() []programs.Secret     { return nil }
+func (x *pluginDefinition) executables() map[string]string { return x.Files }
+func (x *pluginDefinition) turnOn(*App) (TurnOn, error)    { return TurnOn{}, nil }
+
+func (x *pluginDefinition) approved() (trust.Approval, error) {
+	if !x.Stopped.IsZero() {
+		return x.Approval, &said.Error{Text: x.Stopped}
+	}
+	return x.Approval, nil
+}
 
 func approvedPlugin(d plugins.Definition, err error) (Installation, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := &trust.Plugin{Description: programs.ChecksumText(d.Source()), AccountOf: d.AccountOf, Secrets: plugins.StoredKeys(d.Spec)}
+	p := &trust.Plugin{Description: programs.ChecksumText(d.Source()), Secrets: plugins.StoredKeys(d.Spec)}
+	if d.PluginSource != "" {
+		p.ItsPlugin = programs.ChecksumText(d.PluginSource)
+	}
 	for path, sum := range d.Files {
 		if p.Files == nil {
 			p.Files = map[string]string{}
 		}
-		name, _ := filepath.Rel(filepath.Dir(d.Path()), path)
+		name, _ := filepath.Rel(d.Folder, path)
 		p.Files[filepath.ToSlash(name)] = sum
 	}
 	return &pluginDefinition{d, trust.Approval{Plugin: p}}, nil
@@ -148,10 +157,12 @@ func (a *App) addPlugin(ctx context.Context, x pluginAddAct, log io.Writer) (add
 	if err != nil {
 		return added, err
 	}
-	tried, err := staged.Plugin(a.graph.pluginNamed(staged.AccountOf).definedAs())
+	tried := staged.Plugin()
 	switch {
-	case err != nil:
-		return added, fmt.Errorf("%s %w", x.Name, err)
+	case !tried.Stopped.IsZero():
+		return added, &said.Error{Text: tried.Stopped}
+	case tried.AccountOf != "" && !a.graph.pluginNamed(tried.AccountOf).stopped().IsZero():
+		return added, &said.Error{Text: a.graph.pluginNamed(tried.AccountOf).stopped()}
 	case tried.AccountOf == "":
 		fmt.Fprintf(log, "Trying %s: starting it, MCP handshake, listing its tools…\n", x.Name)
 		if added.Trial, err = a.Plugins.Try(ctx, tried, tried.HasItsOwnCode()); err != nil {

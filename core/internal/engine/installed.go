@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -29,7 +30,6 @@ type UserDefined interface {
 	installed() *Installed
 	defined() Installation
 	dropLogs() error
-	trustedAlong() []UserDefined
 }
 
 type FromFile struct {
@@ -93,6 +93,8 @@ func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) bool {
 	return true
 }
 
+func calledByKey(key string) string { return strings.Replace(key, ":", " ", 1) }
+
 func hasFile(o definedByFile) bool { return o.says() != nil || o.fromFile().unloaded.Load() != nil }
 
 type Installed struct {
@@ -129,8 +131,6 @@ type savedInstallation struct {
 	Template *installs.Record `json:"template,omitempty"`
 	FileGone *time.Time       `json:"fileGone,omitempty"`
 }
-
-func (*Installed) trustedAlong() []UserDefined { return nil }
 
 func (v savedInstallation) empty() bool { return v.Trust == nil && v.Template == nil }
 

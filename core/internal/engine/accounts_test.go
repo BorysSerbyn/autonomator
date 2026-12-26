@@ -3,8 +3,12 @@ package engine
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -56,4 +60,30 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 	if stored("oauth/chat") || !stored("chat-client-id") {
 		t.Error("removing a plugin forgets its tokens, and keeps the OAuth app I made for it")
 	}
+}
+
+func TestAnAccountSaysSoOnceItsPluginRunsSomethingElse(t *testing.T) {
+	a := testApp(t)
+	addPlugin(t, a, "chat", chatServer)
+	account := addPlugin(t, a, "chat-work", "accountOf: chat\n")
+	says := func(want string) {
+		t.Helper()
+		told(t, a)
+		var said []string
+		for _, p := range statustree.VerdictOf(account).Problems {
+			said = append(said, p.What.String())
+		}
+		if all := strings.Join(said, "\n"); want == "" && all != "" || !strings.Contains(all, want) || (want == "") != (a.Plugins.MayRun("chat-work") == nil) {
+			t.Fatalf("it says %q, want %q; may it run: %v", all, want, a.Plugins.MayRun("chat-work"))
+		}
+	}
+	says("")
+	writeFile(t, Plugins.file(a.Layout, "chat"), strings.Replace(chatServer, "chat.example", "other.example", 1))
+	says("chat-work isn't trusted (changed since you trusted it (the plugin it's an account of changed))")
+	writeFile(t, Plugins.file(a.Layout, "chat"), chatServer)
+	says("")
+	if err := os.RemoveAll(filepath.Dir(Plugins.file(a.Layout, "chat"))); err != nil {
+		t.Fatal(err)
+	}
+	says("it's an account of chat, which isn't a plugin here")
 }

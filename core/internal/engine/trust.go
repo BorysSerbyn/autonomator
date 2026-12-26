@@ -43,7 +43,7 @@ func (in *Installed) reviewOf(x Installation) review {
 	r := review{Approval: ap}
 	switch rec := in.trusted.Load(); {
 	case err != nil:
-		r.Problem = &problem.Problem{What: said.T("can't be checked: " + err.Error()), Severity: problem.Error}
+		r.Problem = &problem.Problem{What: said.T("can't be checked: ", said.TextOf(err)), Severity: problem.Error}
 		return r
 	case rec == nil:
 		r.Why = said.T("not trusted yet")
@@ -98,7 +98,7 @@ func (c *trusted) apply(g *graph) (effect, error) {
 	for key := range c.Approvals {
 		o, _ := g.exists.At(key).(UserDefined)
 		if o == nil || !hasFile(o) {
-			return effect{}, fmt.Errorf("%s isn't installed", strings.Replace(key, ":", " ", 1))
+			return effect{}, fmt.Errorf("%s isn't installed", calledByKey(key))
 		}
 		if err := g.unready(o); err != nil {
 			return effect{}, err
@@ -129,12 +129,8 @@ func untrustedIn(ns []need) []problem.Problem {
 func trustedWith(ns []need) []UserDefined {
 	var out []UserDefined
 	for _, n := range ns {
-		if o, ok := n.to.(UserDefined); ok {
-			for _, x := range append([]UserDefined{o}, o.trustedAlong()...) {
-				if !slices.Contains(out, x) {
-					out = append(out, x)
-				}
-			}
+		if o, ok := n.to.(UserDefined); ok && !slices.Contains(out, o) {
+			out = append(out, o)
 		}
 	}
 	return out

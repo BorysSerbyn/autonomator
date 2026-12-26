@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -108,25 +110,33 @@ func TestConnectStdioMissingSecretNeedsReauth(t *testing.T) {
 }
 
 func TestAnAccountIsItsPluginUnderItsOwnNameAndSecrets(t *testing.T) {
-	read := func(name, source string) *Definition {
-		d, err := Parse(name, name+"/"+File, source)
+	dir := t.TempDir()
+	for name, source := range map[string]string{
+		"remote":      "url: https://example.com/mcp\nauth: headers\nheaders: {Authorization: 'Bearer {key}'}\npermissions: [camera]\n",
+		"remote-work": "accountOf: remote\n", "another": "accountOf: remote-work\n", "nobodys": "accountOf: gone\n", "round": "accountOf: about\n", "about": "accountOf: round\n",
+	} {
+		if err := os.MkdirAll(filepath.Join(dir, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name, File), []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(name string) Plugin {
+		d, err := ReadIn(dir, name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return &d
+		return d.Plugin()
 	}
-	base := read("remote", "url: https://example.com/mcp\nauth: headers\nheaders: {Authorization: 'Bearer {key}'}\npermissions: [camera]\n")
-	work, another := read("remote-work", "accountOf: remote\n"), read("another", "accountOf: remote-work\n")
-	p, err := work.Plugin(base)
-	if err != nil || p.AccountOf != "remote" || p.Spec.URL != "https://example.com/mcp" || p.Spec.Headers["Authorization"] != "Bearer {account/remote-work/key}" ||
+	if p := read("remote-work"); !p.Stopped.IsZero() || p.AccountOf != "remote" || p.Spec.URL != "https://example.com/mcp" || p.Spec.Headers["Authorization"] != "Bearer {account/remote-work/key}" ||
 		!reflect.DeepEqual(p.Permissions, []string{"camera"}) {
-		t.Fatalf("an account of a server: %+v %v", p, err)
+		t.Fatalf("an account of a server: %+v", p)
 	}
-	if _, err := work.Plugin(nil); err == nil {
-		t.Fatal("an account of nothing")
-	}
-	if _, err := another.Plugin(work); err == nil || !strings.Contains(err.Error(), "make it an account of remote") {
-		t.Fatalf("an account of an account: %v", err)
+	for name, why := range map[string]string{"another": "make it an account of remote", "nobodys": "gone, which isn't a plugin here", "round": "make it an account of round"} {
+		if p := read(name); !strings.Contains(p.Stopped.String(), why) {
+			t.Errorf("%s: %q, want %q", name, p.Stopped, why)
+		}
 	}
 }
 

@@ -58,9 +58,9 @@ func TestAPluginRunsOnlyTheFilesItWasReadWith(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := d.Plugin(nil)
-	if err != nil || p.Spec.Dir != folder || len(p.Files) != 1 || p.Files[server] == "" {
-		t.Fatalf("%+v %v", p, err)
+	p := d.Plugin()
+	if p.Spec.Dir != folder || len(p.Files) != 1 || p.Files[server] == "" {
+		t.Fatalf("%+v", p)
 	}
 	set := &Set{Listed: listed([]Plugin{p}), Secrets: secrets.NewMemory()}
 	onDisk := func() string {
