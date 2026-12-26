@@ -74,6 +74,9 @@ func TestRemoteLists(t *testing.T) {
 	if got := all[2].Target; got.Action != "show-run" || got.Hook != "homelab:backup" || got.Remote != "homelab" {
 		t.Fatalf("a remote's automation opens %+v", got)
 	}
+	if ps := all[0].Problems; len(ps) != 2 || !strings.HasPrefix(ps[0].Text, "homelab: ") || !strings.HasPrefix(ps[0].Fix, "on homelab: ") || ps[0].Hook != "homelab:open-meet" {
+		t.Fatalf("a remote's automation's own problems: %+v", ps)
+	}
 	hooks := slices.DeleteFunc(slices.Clone(all), func(r views.HookView) bool { return r.On == nil })
 	if got := names(cliJSON[[]views.HookView](t, cfg, "routines", "list", "--local"), routineName); strings.Join(got, " ") != "mine" {
 		t.Fatalf("--local: %v", got)
