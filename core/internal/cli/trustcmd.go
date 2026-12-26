@@ -153,6 +153,8 @@ func showTrust(cmd *cobra.Command, out views.HookView) {
 		switch {
 		case row.App != nil && row.TrustedToo:
 			describeExternalApp(cmd, *row.App)
+		case row.Plugin != nil && row.TrustedToo:
+			describePlugin(cmd.OutOrStdout(), *row.Plugin)
 		case row.SignIn != nil && !row.SignIn.SignedIn:
 			signIns = append(signIns, "`"+row.SignIn.Fix+"`")
 		}
@@ -318,4 +320,17 @@ func describeEvents(w io.Writer, out views.HookView) {
 		fmt.Fprintf(w, "Warning: %s.\n", warn)
 	}
 	fmt.Fprintln(w)
+}
+
+func describePlugin(w io.Writer, out views.PluginView) {
+	fmt.Fprintf(w, "Trusting the plugin %s lets it use:\n", out.Name)
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	for _, f := range out.Reach {
+		fmt.Fprintf(tw, "  %s\t%s\n", strings.ToLower(f.Label), strings.ReplaceAll(f.Text, "\n", "\n  \t"))
+	}
+	fmt.Fprintf(tw, "  as\t%s\n", out.Path)
+	_ = tw.Flush()
+	if len(out.Changes) > 0 {
+		fmt.Fprintf(w, "Since you last trusted it, it %s.\n", strings.Join(out.Changes, "; "))
+	}
 }

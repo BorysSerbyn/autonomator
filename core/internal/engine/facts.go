@@ -148,11 +148,16 @@ type StreamEventFacts struct {
 }
 
 type PluginFacts struct {
+	FileFacts
 	Name         string             `json:"name"`
 	Kind         string             `json:"kind,omitempty"`
 	Endpoint     string             `json:"endpoint,omitempty"`
-	Description  string             `json:"description,omitempty"`
+	Args         []string           `json:"args,omitempty"`
+	Files        map[string]string  `json:"files,omitempty"`
+	Secrets      []string           `json:"secrets,omitempty"`
 	AccountOf    string             `json:"accountOf,omitempty"`
+	Trusted      bool               `json:"trusted"`
+	Changes      []string           `json:"changes,omitempty"`
 	Problems     []runstatus.Reason `json:"problems,omitempty"`
 	Tools        []mcp.Tool         `json:"tools,omitempty"`
 	Warnings     []string           `json:"warnings,omitempty"`

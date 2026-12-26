@@ -137,12 +137,13 @@ func reasonTexts(t *testing.T, a *App) (*runstatus.Snapshot, []string) {
 
 func TestAPermissionAddedLaterAsksForNoTrust(t *testing.T) {
 	fakePermissions(t, map[string]permissions.Status{})
-	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars]\n")
+	a := testApp(t)
+	addPlugin(t, a, "cal", "command: /bin/true\npermissions: [calendars]\n")
 	x := writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
 	if why, _ := asked(a).Untrusted(x.Store(), x.Name()); !why.IsZero() {
 		t.Fatalf("not trusted: %s", why)
 	}
-	_ = os.WriteFile(a.Layout.Config(), []byte("mcpServers:\n  cal:\n    command: /bin/true\n    permissions: [calendars, contacts]\n"), 0o600)
+	addPlugin(t, a, "cal", "command: /bin/true\npermissions: [calendars, contacts]\n")
 	b := a.reloaded(t)
 	x, _ = b.InstalledAutomation("agenda")
 	if why, _ := asked(b).Untrusted(x.Store(), x.Name()); !why.IsZero() {

@@ -152,7 +152,7 @@ func TestTrustingAHookWhoseStreamIsntInstalledTrustsTheHookAlone(t *testing.T) {
 	if len(r.Also) != 0 || len(r.Approvals) != 1 {
 		t.Fatalf("the review trusts a stream that isn't there: %v %v", r.Also, r.Approvals)
 	}
-	if err := a.TrustAs(map[string]trust.Approval{"open-meet": r.Approvals["open-meet"], "cal": {}}); err == nil {
+	if err := a.TrustAs(map[string]trust.Approval{"automation:open-meet": r.Approvals["automation:open-meet"], "stream:cal": {}}); err == nil {
 		t.Fatal("trusted a stream that isn't installed")
 	}
 	if why, _ := a.Untrusted(x.Store(), x.Name()); why.IsZero() {

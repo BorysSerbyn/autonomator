@@ -181,7 +181,7 @@ func shippedApp(name string) *templates.Template {
 	if err != nil {
 		return nil
 	}
-	if i := slices.IndexFunc(list, func(t templates.Template) bool { return t.Form == Apps && t.Name == name }); i >= 0 {
+	if i := slices.IndexFunc(list, func(t templates.Template) bool { return formStore(t) == Apps && t.Name == name }); i >= 0 {
 		return &list[i]
 	}
 	return nil

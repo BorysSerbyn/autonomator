@@ -617,12 +617,26 @@ commands:
     jsonOutput: cli/plugins-list.schema.json
   - command: plugins remove
     usage: autono plugins remove <name> [flags]
-    summary: Remove an MCP server added in config, and forget its credentials
+    summary: Remove a plugin (an MCP server), and forget its credentials
     flags:
       - name: --json
         type: bool
         usage: machine-readable output
     jsonOutput: cli/plugins-remove.schema.json
+  - command: plugins trust
+    usage: autono plugins trust <name> [flags]
+    summary: Review what a plugin runs or connects to, and trust it to
+    flags:
+      - name: --check
+        type: bool
+        usage: only show what it runs and what changed; trust nothing
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --yes
+        type: bool
+        usage: don't ask (after reviewing it)
+    jsonOutput: cli/plugins-trust.schema.json
   - command: remotes add
     usage: autono remotes add <name> <destination> [flags]
     summary: 'Add a remote: another core ssh can reach at destination (user@host, or a host from your SSH config)'

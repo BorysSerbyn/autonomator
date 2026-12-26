@@ -99,9 +99,10 @@ func (n *SignIn) tend(g *graph) {
 const takeInIts = "take in what's mine"
 
 func (n *Plugin) tend(g *graph) {
-	g.taker(n, does("take in the plugin "+n.name).shortly(takeInIts), &configFile{}, takePlugin)
+	g.tendInstalled(n)
 	g.check(n, does("check the plugin "+n.name).shortly("check it"), every(time.Minute), n.tryReaching)
 	g.sensor(n, does("check the plugin "+n.name+" as its sign-in changes").shortly("check it as its sign-in changes"), changeTo(&SignIn{name: n.name}), n.tryReaching)
+	g.sensor(n, does("check the plugin "+n.name+" as the plugin it's an account of changes").shortly("check it as its plugin changes"), changeToIts(n.accountsPlugin), n.tryReaching)
 }
 
 func (n *ExternalApp) tend(g *graph) {

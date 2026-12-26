@@ -102,6 +102,9 @@ func (d *daemon) configure(remoteNames, pluginNames []string) error {
 	if err := d.writeRemotes(remoteNames); err != nil {
 		return err
 	}
+	if err := d.writePlugins(pluginNames); err != nil {
+		return err
+	}
 	var c strings.Builder
 	c.WriteString(settings + "remotes:\n")
 	for _, remote := range remoteNames {
@@ -126,6 +129,23 @@ func (d *daemon) writeRemotes(names []string) error {
 	}
 	if !slices.Contains(names, addedLater) {
 		return os.RemoveAll(filepath.Join(dir, addedLater+".yaml"))
+	}
+	return nil
+}
+
+func (d *daemon) writePlugins(names []string) error {
+	dir := d.path("cfg", "plugins")
+	for _, name := range names {
+		if err := os.MkdirAll(filepath.Join(dir, name), 0o755); err != nil {
+			return err
+		}
+		source := fmt.Sprintf("command: %s\nargs: [--config, %s, mcp, serve, --read-only]\n", d.binary, d.config())
+		if err := os.WriteFile(filepath.Join(dir, name, "plugin.yaml"), []byte(source), 0o644); err != nil {
+			return err
+		}
+	}
+	if !slices.Contains(names, addedLater) {
+		return os.RemoveAll(filepath.Join(dir, addedLater))
 	}
 	return nil
 }

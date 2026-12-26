@@ -303,7 +303,7 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 				return Definition{}, fmt.Errorf("%s.backends: %w", Namespace, err)
 			}
 		case k == "permissions":
-			return Definition{}, fmt.Errorf("a prompt has no %s.permissions: it needs what the plugins in %s.servers declare (their plugin.yaml or config entry), shown when it's reviewed", Namespace, Namespace)
+			return Definition{}, fmt.Errorf("a prompt has no %s.permissions: it needs what the plugins in %s.servers declare (in their plugin.yaml), shown when it's reviewed", Namespace, Namespace)
 		case fields[k]:
 			values[k] = v
 		default:

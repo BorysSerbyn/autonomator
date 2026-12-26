@@ -79,6 +79,7 @@ func (Surface) noun() string     { return "a prompt" }
 func (Program) noun() string     { return "a program" }
 func (Stream) noun() string      { return "a stream" }
 func (ExternalApp) noun() string { return "an app" }
+func (Plugin) noun() string      { return "a plugin" }
 
 func (s Surface) changes(old part) []string {
 	was, _ := old.(Surface)
@@ -114,6 +115,36 @@ func (d ExternalApp) changes(was part) []string {
 		out = append(out, "has another stop script")
 	}
 	if len(out) == 0 && d.Description != old.Description {
+		out = append(out, describedAnew)
+	}
+	return out
+}
+
+type Plugin struct {
+	Description string            `json:"description"`
+	AccountOf   string            `json:"accountOf,omitempty"`
+	Files       map[string]string `json:"files,omitempty"`
+	Secrets     []string          `json:"secrets,omitempty"`
+}
+
+func (p Plugin) changes(was part) []string {
+	old, _ := was.(Plugin)
+	var out []string
+	for _, name := range slices.Sorted(maps.Keys(p.Files)) {
+		switch sum, ran := old.Files[name]; {
+		case !ran:
+			out = append(out, "runs "+name+" now")
+		case sum != p.Files[name]:
+			out = append(out, "has another "+name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(old.Files)) {
+		if _, runs := p.Files[name]; !runs {
+			out = append(out, "no longer runs "+name)
+		}
+	}
+	out = append(out, secretChanges(p.Secrets, old.Secrets)...)
+	if len(out) == 0 && p.Description != old.Description {
 		out = append(out, describedAnew)
 	}
 	return out
@@ -169,6 +200,7 @@ type Approval struct {
 	Trigger     *Trigger     `json:"trigger,omitempty"`
 	Stream      *Stream      `json:"stream,omitempty"`
 	ExternalApp *ExternalApp `json:"externalApp,omitempty"`
+	Plugin      *Plugin      `json:"plugin,omitempty"`
 }
 
 func (a Approval) Secrets() []string {
@@ -191,6 +223,8 @@ func (a Approval) action() part {
 		return *a.Stream
 	case a.ExternalApp != nil:
 		return *a.ExternalApp
+	case a.Plugin != nil:
+		return *a.Plugin
 	}
 	return nil
 }
@@ -273,18 +307,24 @@ func (p Program) changesFrom(old Program) []string {
 			out = append(out, "no longer writes")
 		}
 	}
-	for _, s := range p.Secrets {
-		if !slices.Contains(old.Secrets, s) {
+	out = append(out, secretChanges(p.Secrets, old.Secrets)...)
+	if len(out) == 0 && p.Description != old.Description {
+		out = append(out, describedAnew)
+	}
+	return out
+}
+
+func secretChanges(now, was []string) []string {
+	var out []string
+	for _, s := range now {
+		if !slices.Contains(was, s) {
 			out = append(out, "adds secret "+s)
 		}
 	}
-	for _, s := range old.Secrets {
-		if !slices.Contains(p.Secrets, s) {
+	for _, s := range was {
+		if !slices.Contains(now, s) {
 			out = append(out, "drops secret "+s)
 		}
-	}
-	if len(out) == 0 && p.Description != old.Description {
-		out = append(out, describedAnew)
 	}
 	return out
 }

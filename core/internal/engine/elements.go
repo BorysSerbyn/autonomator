@@ -35,6 +35,7 @@ type element struct {
 	hook  *Hook
 	fix   said.Text
 	takes bool
+	hears wake
 }
 
 type deed struct {
@@ -54,8 +55,8 @@ func (d deed) shownWhen(shows func(moved bool) bool) deed {
 	return d
 }
 
-func (d deed) drawn(kind runstatus.ElementKind, hears wake) runstatus.Element {
-	return runstatus.Element{Kind: kind, Name: d.name, Short: d.short, WokenBy: hears.by}
+func (d deed) drawn(kind runstatus.ElementKind) runstatus.Element {
+	return runstatus.Element{Kind: kind, Name: d.name, Short: d.short}
 }
 
 type elements struct {
@@ -108,6 +109,7 @@ func (es *elements) Elements() []runstatus.Element {
 	inForce := make([]runstatus.Element, 0, len(es.own))
 	for _, e := range es.own {
 		if e.hook.inForce() {
+			e.WokenBy = e.hears.wokenBy()
 			inForce = append(inForce, e.Element)
 		}
 	}
@@ -268,7 +270,7 @@ func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take changin
 		return take(ctx, a, d)
 	}))
 	h.needed = waiting
-	of.tendedBy(element{Element: d.drawn(runstatus.Controller, hears), hook: h, takes: true})
+	of.tendedBy(element{Element: d.drawn(runstatus.Controller), hook: h, hears: hears, takes: true})
 }
 
 func (g *graph) actuator(of thing, d deed, hears wake, fix said.Text, p pace, act func(a *App) task) *Hook {
@@ -278,6 +280,6 @@ func (g *graph) actuator(of thing, d deed, hears wake, fix said.Text, p pace, ac
 }
 
 func tending(of thing, d deed, kind runstatus.ElementKind, hears wake, h *Hook, fix said.Text) *Hook {
-	of.tendedBy(element{Element: d.drawn(kind, hears), hook: h, fix: fix})
+	of.tendedBy(element{Element: d.drawn(kind), hook: h, hears: hears, fix: fix})
 	return h
 }

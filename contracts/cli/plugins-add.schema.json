@@ -262,6 +262,22 @@
       ],
       "description": "ExternalAppScript is an app's start or stop script, by its checksum."
     },
+    "Fact": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "label",
+        "text"
+      ]
+    },
     "PermissionView": {
       "properties": {
         "permission": {
@@ -378,6 +394,28 @@
           "type": "string",
           "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
         },
+        "path": {
+          "type": "string",
+          "description": "Path is its plugin.yaml in the app's folders."
+        },
+        "trusted": {
+          "type": "boolean",
+          "description": "Trusted is whether it may run: its plugin.yaml, and the files in its\nfolder that it runs, are what I trusted. Nothing of it runs until then."
+        },
+        "changes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Changes since it was last trusted."
+        },
+        "reach": {
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "type": "array",
+          "description": "Reach is what trusting it lets it do, a line each: the command it runs\nor the address it's at, the files of its folder that run (by checksum)\nand the secrets it's given."
+        },
         "problems": {
           "items": {
             "$ref": "#/$defs/RunStatusReason"
@@ -417,7 +455,8 @@
       "additionalProperties": false,
       "type": "object",
       "required": [
-        "name"
+        "name",
+        "trusted"
       ],
       "description": "PluginView is a plugin (an MCP server): where it runs, what it depends on, and what depends on it."
     },
@@ -898,6 +937,28 @@
       "type": "string",
       "description": "AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."
     },
+    "path": {
+      "type": "string",
+      "description": "Path is its plugin.yaml in the app's folders."
+    },
+    "trusted": {
+      "type": "boolean",
+      "description": "Trusted is whether it may run: its plugin.yaml, and the files in its\nfolder that it runs, are what I trusted. Nothing of it runs until then."
+    },
+    "changes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Changes since it was last trusted."
+    },
+    "reach": {
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "type": "array",
+      "description": "Reach is what trusting it lets it do, a line each: the command it runs\nor the address it's at, the files of its folder that run (by checksum)\nand the secrets it's given."
+    },
     "problems": {
       "items": {
         "$ref": "#/$defs/RunStatusReason"
@@ -945,7 +1006,8 @@
   "additionalProperties": false,
   "type": "object",
   "required": [
-    "name"
+    "name",
+    "trusted"
   ],
   "title": "autono plugins add --json",
   "description": "PluginChange is the output of `plugins add/remove --json`."

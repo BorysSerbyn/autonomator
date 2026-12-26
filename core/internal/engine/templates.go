@@ -21,16 +21,10 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 )
 
-func folderForms() []templates.Form {
-	forms := make([]templates.Form, len(stores))
-	for i, s := range stores {
-		forms[i] = s
-	}
-	return forms
-}
+var templateForms []templates.Form
 
 func listTemplates(dir string) ([]templates.Template, error) {
-	list, _, err := templates.List(dir, promptStore, folderForms()...)
+	list, _, err := templates.List(dir, promptStore, templateForms...)
 	return list, err
 }
 
@@ -39,11 +33,11 @@ func TemplateProblems() []error {
 	if err != nil {
 		return nil
 	}
-	_, skipped, _ := templates.List(dir, promptStore, folderForms()...)
+	_, skipped, _ := templates.List(dir, promptStore, templateForms...)
 	return skipped
 }
 
-func CheckTemplates(dir string) error { return templates.Check(dir, promptStore, folderForms()) }
+func CheckTemplates(dir string) error { return templates.Check(dir, promptStore, templateForms) }
 
 func formStore(t templates.Template) Store { return t.Form.(Store) }
 
@@ -99,9 +93,9 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 	}
 	broughtAlong := map[string]bool{}
 	for _, t := range list {
-		with, _ := t.Brought(list, folderForms(), nil)
+		with, _ := t.Brought(list, templateForms, nil)
 		for _, w := range with {
-			broughtAlong[w.ID] = broughtAlong[w.ID] || formStore(w).Required()
+			broughtAlong[w.ID] = broughtAlong[w.ID] || w.Form.Required()
 		}
 	}
 	rows := []TemplateFacts{}
@@ -110,11 +104,11 @@ func (a *App) templates(all bool) ([]TemplateFacts, error) {
 			continue
 		}
 		row := info(t)
-		with, _ := t.Brought(list, folderForms(), nil)
+		with, _ := t.Brought(list, templateForms, nil)
 		for _, w := range with {
 			wi := info(w)
 			switch {
-			case formStore(w).Required():
+			case w.Form.Required():
 				row.RunsHere = row.RunsHere && (wi.Installed || wi.RunsHere)
 			case !wi.RunsHere:
 				continue
@@ -166,7 +160,7 @@ func (a *App) planTemplate(id, as string) (TemplatePlan, error) {
 	if err != nil {
 		return TemplatePlan{}, err
 	}
-	t, err := templates.Find(dir, id, promptStore, folderForms()...)
+	t, err := templates.Find(dir, id, promptStore, templateForms...)
 	if err != nil {
 		return TemplatePlan{}, err
 	}
@@ -205,7 +199,7 @@ func (a *App) bringing(all []templates.Template, t templates.Template) ([]templa
 		i := slices.IndexFunc(stores, func(s Store) bool { return s.Noun() == kind })
 		return i >= 0 && a.graph.at(stores[i], name) != nil
 	}
-	with, err := t.Brought(all, folderForms(), have)
+	with, err := t.Brought(all, templateForms, have)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w; add it first", t.ID, err)
 	}
@@ -214,7 +208,7 @@ func (a *App) bringing(all []templates.Template, t templates.Template) ([]templa
 		switch {
 		case slices.ContainsFunc(out, func(o templates.Template) bool { return o.ID == w.ID }):
 			continue
-		case !w.RunsHere() && formStore(w).Required():
+		case !w.RunsHere() && w.Form.Required():
 			return nil, fmt.Errorf("%s needs the %s %s, which runs on %s, not %s", t.ID, w.Kind, w.ID, strings.Join(w.Platforms, ", "), prompts.Platform())
 		case !w.RunsHere():
 			continue

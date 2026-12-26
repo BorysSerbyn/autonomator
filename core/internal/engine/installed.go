@@ -29,6 +29,7 @@ type UserDefined interface {
 	installed() *Installed
 	defined() Installation
 	dropLogs() error
+	trustedAlong() []UserDefined
 }
 
 type FromFile struct {
@@ -129,6 +130,8 @@ type savedInstallation struct {
 	FileGone *time.Time       `json:"fileGone,omitempty"`
 }
 
+func (*Installed) trustedAlong() []UserDefined { return nil }
+
 func (v savedInstallation) empty() bool { return v.Trust == nil && v.Template == nil }
 
 func (in *Installed) kept() savedInstallation {
@@ -187,7 +190,7 @@ func (g *graph) at(s Store, name string) UserDefined {
 
 func (g *graph) installedOwner(name string) UserDefined {
 	for _, s := range stores {
-		if o := g.at(s, name); o != nil {
+		if o := g.at(s, name); o != nil && s.sharesNames() {
 			return o
 		}
 	}

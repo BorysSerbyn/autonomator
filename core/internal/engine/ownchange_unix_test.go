@@ -17,7 +17,6 @@ import (
 	"unsafe"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
@@ -32,10 +31,11 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	t.Cleanup(func() { product.Version = was })
 	product.Version = "2.1.0"
 	a := testApp(t)
-	if err := errors.Join(remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}),
-		config.SetServer(a.Layout.Config(), "cal", config.Server{Command: "false"})); err != nil {
+	if err := remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}); err != nil {
 		t.Fatal(err)
 	}
+	addPlugin(t, a, "cal", "command: \"false\"\n")
+	addPlugin(t, a, "cal-work", "accountOf: cal\n")
 	trustedProgram(t, a, "backup", "on: {stream: pings}\n", "true\n")
 	trustedProgram(t, a, "leaves", "", "true\n")
 	addStream(t, a, "mail", "executable: ./watch\nmode: live\n", "true\n")
@@ -44,8 +44,8 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	_ = ranByHand(g, g.permissionSystem().checker)
 	started, finished := time.Now().Add(-time.Minute), time.Now()
 	writeFile(t, promptPath(a.Layout, "added", "Go.\n"), "Go.\n")
-	if err := errors.Join(config.SetServer(a.Layout.Config(), "mail", config.Server{Command: "false"}),
-		os.RemoveAll(filepath.Dir(Hooks.file(a.Layout, "leaves"))),
+	writeFile(t, Plugins.file(a.Layout, "cal"), "command: \"true\"\n")
+	if err := errors.Join(os.RemoveAll(filepath.Dir(Hooks.file(a.Layout, "leaves"))),
 		atomicfile.WriteJSON(a.Layout.UpdateProgress(), update.Progress{Tag: "v2.1.0", StartedAt: started, UpdatedAt: finished, FinishedAt: &finished, Detached: true})); err != nil {
 		t.Fatal(err)
 	}

@@ -117,6 +117,20 @@ struct TrustedTooRows: View {
         if let stream = row.stream {
             StreamReviewRows(stream: stream)
         }
+        if let plugin = row.plugin {
+            PluginReviewRows(plugin: plugin)
+        }
+    }
+}
+
+struct PluginReviewRows: View {
+    let plugin: Components.Schemas.PluginView
+
+    var body: some View {
+        ForEach(Array((plugin.reach ?? []).enumerated()), id: \.offset) { _, fact in
+            InfoRow(label: fact.label) { PathText(path: fact.text) }
+        }
+        ChangedRow(changes: plugin.changes ?? [])
     }
 }
 
@@ -355,6 +369,7 @@ extension DependencyRow {
     var symbol: String {
         if stream != nil { return "antenna.radiowaves.left.and.right" }
         if app != nil { return "app.badge" }
+        if plugin != nil { return "puzzlepiece.extension" }
         return "checkmark.shield"
     }
 }

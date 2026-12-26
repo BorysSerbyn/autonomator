@@ -295,7 +295,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 		u.Blocked = a.blocked(name, t, rec, backend.Name())
 		for _, id := range t.With {
 			w, ok := byID[id]
-			if !ok || !formStore(w).Required() {
+			if !ok || !w.Form.Required() {
 				continue
 			}
 			if rec, ok := recs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && a.graph.at(formStore(w), w.Name) != nil {
@@ -484,7 +484,7 @@ func (a *App) trustNow(name string) error {
 	if err != nil {
 		return err
 	}
-	return a.trustWith(map[string]trust.Approval{name: reviewOf(o).Approval})
+	return a.trustWith(map[string]trust.Approval{o.Key(): reviewOf(o).Approval})
 }
 
 func shippedAs(o UserDefined, x Installation) (*installs.Record, error) {

@@ -3,8 +3,6 @@ package mcp
 import sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 type ServerSpec struct {
-	Description string `yaml:"description,omitempty"`
-
 	Command string            `yaml:"command,omitempty"`
 	Args    []string          `yaml:"args,omitempty"`
 	Dir     string            `yaml:"dir,omitempty"`

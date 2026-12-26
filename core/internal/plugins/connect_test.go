@@ -11,7 +11,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/config"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
@@ -41,7 +40,7 @@ func testServer(t *testing.T, sse bool, wantKey, wantValue string) string {
 
 func connectAndPing(t *testing.T, spec mcp.ServerSpec, store secrets.Store) error {
 	t.Helper()
-	if err := config.ValidateServer("t", spec); err != nil {
+	if err := ValidateServer("t", spec); err != nil {
 		t.Fatal(err)
 	}
 	set := &Set{Listed: listed([]Plugin{{Name: "t", Spec: spec}}), Secrets: store, Client: &mcp.Client{Name: "test", Tokens: tokens{store}}}
@@ -109,21 +108,25 @@ func TestConnectStdioMissingSecretNeedsReauth(t *testing.T) {
 }
 
 func TestAnAccountIsItsPluginUnderItsOwnNameAndSecrets(t *testing.T) {
-	cfg := config.Config{
-		MCPServers: map[string]config.Server{
-			"remote": {ServerSpec: mcp.ServerSpec{URL: "https://example.com/mcp", Auth: mcp.AuthHeaders, Headers: map[string]string{"Authorization": "Bearer {key}"}}, Permissions: []string{"camera"}},
-		},
-		Accounts: map[string]string{"remote-work": "remote", "loose": "nothing"},
+	read := func(name, source string) *Definition {
+		d, err := Parse(name, name+"/"+File, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &d
 	}
-	list, err := ListOf(cfg)
-	if err == nil || !strings.Contains(err.Error(), `no plugin "nothing"`) {
-		t.Fatalf("an account of no plugin: %v", err)
-	}
-	set := &Set{Listed: listed(list)}
-	p, ok := set.Find("remote-work")
-	if !ok || p.AccountOf != "remote" || p.Spec.URL != "https://example.com/mcp" || p.Spec.Headers["Authorization"] != "Bearer {account/remote-work/key}" ||
+	base := read("remote", "url: https://example.com/mcp\nauth: headers\nheaders: {Authorization: 'Bearer {key}'}\npermissions: [camera]\n")
+	work, another := read("remote-work", "accountOf: remote\n"), read("another", "accountOf: remote-work\n")
+	p, err := work.Plugin(base)
+	if err != nil || p.AccountOf != "remote" || p.Spec.URL != "https://example.com/mcp" || p.Spec.Headers["Authorization"] != "Bearer {account/remote-work/key}" ||
 		!reflect.DeepEqual(p.Permissions, []string{"camera"}) {
-		t.Fatalf("an account of a server: %+v", p)
+		t.Fatalf("an account of a server: %+v %v", p, err)
+	}
+	if _, err := work.Plugin(nil); err == nil {
+		t.Fatal("an account of nothing")
+	}
+	if _, err := another.Plugin(work); err == nil || !strings.Contains(err.Error(), "make it an account of remote") {
+		t.Fatalf("an account of an account: %v", err)
 	}
 }
 

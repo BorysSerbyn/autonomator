@@ -126,6 +126,21 @@ func FolderOnDisk(dir string) (string, error) {
 	return dir + "\n" + there, errors.Join(err, unread)
 }
 
+func TreeOnDisk(dir string) (string, error) {
+	if info, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) || err == nil && !info.IsDir() {
+		return "", nil
+	}
+	var files []string
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			files = append(files, path)
+		}
+		return err
+	})
+	there, unread := OnDisk(files...)
+	return dir + "\n" + there, errors.Join(err, unread)
+}
+
 func Unread(what, path string, err error) error {
 	if errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("its %s %s is missing: add it again", what, path)

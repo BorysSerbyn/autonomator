@@ -39,7 +39,7 @@ type ToolsChecked struct {
 func (a *App) checkTools(ctx context.Context, d automations.Definition) (warning said.Text, err error) {
 	r, name := *d.Prompt, d.Name()
 	for _, s := range r.Servers {
-		if _, ok := a.Plugins.Find(s); !ok {
+		if a.graph.at(Plugins, s) == nil {
 			return warning, said.Errorf("%s uses %s, which no installed plugin or server provides (`%s`)", name, s, said.Cmd("plugins", "list"))
 		}
 	}
@@ -288,7 +288,7 @@ func (g *graph) toolsRead(ctx context.Context, servers, tools []string) ToolsChe
 func (g *graph) offeredBy(servers []string) offeredTools {
 	var offers []any
 	for _, s := range servers {
-		if p, ok := made(g, &Plugin{name: s}); ok {
+		if p := g.pluginNamed(s); p != nil {
 			offers = append(offers, p.Offers())
 		}
 	}

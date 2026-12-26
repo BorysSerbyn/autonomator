@@ -14,5 +14,5 @@ type App struct {
 func NewApp(l Layout, store secrets.Store) *App { return &App{Layout: l, Plugins: l.plugins(store)} }
 
 func (l Layout) plugins(store secrets.Store) *plugins.Set {
-	return plugins.New(store, l.Config(), l.Plugins(), l.Locks())
+	return plugins.New(store, l.Locks())
 }

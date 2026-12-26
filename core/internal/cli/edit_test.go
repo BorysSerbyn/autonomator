@@ -13,6 +13,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 )
 
 func cliJSON[T any](t *testing.T, cfg string, args ...string) T {
@@ -128,8 +129,8 @@ func TestPluginsAddRemove(t *testing.T) {
 			t.Fatalf("add: %s %v", out, err)
 		}
 	}
-	if b, _ := os.ReadFile(cfg); !strings.Contains(string(b), "# keep me") || !strings.Contains(string(b), "{shared-token}") {
-		t.Fatalf("config not edited in place:\n%s", b)
+	if b, _ := os.ReadFile(pluginFile(cfg, "one")); !strings.Contains(string(b), "{shared-token}") {
+		t.Fatalf("what's written:\n%s", b)
 	}
 	for _, k := range keys {
 		_ = testSecrets.Set(k, "v")
@@ -142,14 +143,15 @@ func TestPluginsAddRemove(t *testing.T) {
 	}
 }
 
+func pluginFile(cfg, name string) string {
+	return filepath.Join(filepath.Dir(cfg), "plugins", name, plugins.File)
+}
+
 func withNotesServer(t *testing.T, cfg string) {
 	t.Helper()
-	b, _ := os.ReadFile(cfg)
-	if strings.Contains(string(b), "mcpServers:") {
-		t.Fatal("the config already declares servers")
-	}
-	_ = os.MkdirAll(filepath.Dir(cfg), 0o700)
-	must(t, os.WriteFile(cfg, append(b, "\nmcpServers:\n  notes:\n    command: /nonexistent/notes-server\n"...), 0o600))
+	file := pluginFile(cfg, "notes")
+	must(t, os.MkdirAll(filepath.Dir(file), 0o700))
+	must(t, os.WriteFile(file, []byte("command: /nonexistent/notes-server\n"), 0o600))
 }
 
 func TestRoutineCreateAndDelete(t *testing.T) {

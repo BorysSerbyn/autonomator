@@ -16,7 +16,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
@@ -26,13 +25,6 @@ type configFile struct {
 	elements
 	ownFile
 	content atomic.Pointer[configRead]
-}
-
-func (n *configFile) version() string {
-	if v := n.taken.Load(); v != nil {
-		return v.version
-	}
-	return ""
 }
 
 func (n *configFile) untaken() (string, bool) {
@@ -53,21 +45,10 @@ func takeConfig(_ context.Context, a *App, d dispatch.Due) (ownChange[*configFil
 	}, nil
 }
 
-var followsFromTheConfig []func(is *configRead) []statustree.Node
-
-func (n *configFile) Implies() []statustree.Node {
-	var out []statustree.Node
-	for _, follows := range followsFromTheConfig {
-		out = append(out, follows(n.read())...)
-	}
-	return out
-}
-
 type configRead struct {
 	values    settings.Values
 	wrong     error
 	misplaced []string
-	plugins   []plugins.Plugin
 	former    []config.FormerSection
 	problem   *problem.Problem
 }
@@ -104,14 +85,8 @@ func readConfig(path string) (is *configRead, again bool) {
 	raw, err := os.ReadFile(path)
 	read := func(string) ([]byte, error) { return raw, err }
 	now := &configRead{}
-	cfg, unread := config.Load(path, read)
-	now.former = cfg.Former
-	if unread == nil {
-		now.plugins, unread = plugins.ListOf(cfg)
-	}
-	if unread != nil {
-		now.plugins = nil
-	}
+	former, unread := config.Former(path, read)
+	now.former = former
 	saved, wrong := (settings.Store{Path: path, Read: read}).Saved()
 	values, bad := settings.ValuesOf(settings.Registry, saved)
 	if bad != nil {

@@ -103,8 +103,8 @@ func gapsText(n int, oldest time.Time) string {
 	return fmt.Sprintf("%s runs to catch up, the oldest %s", runstatus.GapCount(n), at)
 }
 
-func stoppedFirst(g *graph, _ Store, name string) error {
-	if n, ok := g.installedOwner(name).(interface{ busyWith() string }); ok {
+func stoppedFirst(g *graph, s Store, name string) error {
+	if n, ok := g.at(s, name).(interface{ busyWith() string }); ok {
 		if what := n.busyWith(); what != "" {
 			return said.Errorf("%s: stop it first (`%s`), then delete it", what, said.Cmd("stop", name))
 		}

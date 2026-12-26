@@ -237,7 +237,8 @@ func calServer(t *testing.T) (url string, refuses *atomic.Bool) {
 
 func promptsOnCal(t *testing.T, config string, names ...string) (hearing, *Plugin) {
 	t.Helper()
-	a := permApp(t, "mcpServers:\n  cal:\n"+config)
+	a := testApp(t)
+	addPlugin(t, a, "cal", config)
 	for _, name := range names {
 		writePrompt(t, a, name, "autonomator.servers: [cal]\nautonomator.schedule: \"0 0 1 1 *\"\n")
 	}
@@ -252,7 +253,7 @@ func promptsOnCal(t *testing.T, config string, names ...string) (hearing, *Plugi
 
 func TestASignInSeveralShareIsToldOnce(t *testing.T) {
 	url, _ := calServer(t)
-	w, cal := promptsOnCal(t, "    url: "+url+"\n    auth: headers\n    headers: {Key: \"{cal-key}\"}\n", "agenda", "digest")
+	w, cal := promptsOnCal(t, "url: "+url+"\nauth: headers\nheaders: {Key: \"{cal-key}\"}\n", "agenda", "digest")
 	signIn := w.a.graph.signIn("cal")
 	w.checks(signIn, cal)
 	w.says(map[string]runstatus.Health{"agenda": red, "digest": red})
@@ -269,7 +270,7 @@ func TestASignInSeveralShareIsToldOnce(t *testing.T) {
 
 func TestASignInRefusedInTheMiddleOfARunIsItsPlugins(t *testing.T) {
 	url, refuses := calServer(t)
-	w, cal := promptsOnCal(t, "    url: "+url+"\n    auth: oauth\n", "agenda")
+	w, cal := promptsOnCal(t, "url: "+url+"\nauth: oauth\n", "agenda")
 	if err := w.a.Plugins.Client.Tokens.Save("cal", `{"clientId":"x","tokenUrl":"`+url+`","token":{"access_token":"old","expiry":"2099-01-01T00:00:00Z"}}`); err != nil {
 		t.Fatal(err)
 	}

@@ -20,16 +20,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (a *App) Forgetting() func(name string, all bool) error {
-	signIns := a.signIns()
-	return func(name string, all bool) error {
-		if x, ok := signIns.Find(name); ok {
-			return signIns.Forget(x, all)
-		}
-		return nil
-	}
-}
-
 func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars map[string]string) error {
 	for _, sec := range secrets {
 		v, stored, err := signin.Stored(a.Plugins.Secrets, secretOf(s, name, sec))
@@ -121,19 +111,6 @@ type signInsToStore struct{}
 
 func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 	return g.app.signIns().List, nil
-}
-
-func (o *CommandsOwn) SignIns() (*signin.Set, error) {
-	list, err := answered[[]signin.SignIn](o.Client, &signInsToStore{})
-	if err != nil {
-		return nil, err
-	}
-	readsSecrets := []statustree.Node{&backendNode{}}
-	for _, x := range list {
-		readsSecrets = append(readsSecrets, &SignIn{name: x.Name})
-	}
-	c, err := o.configured()
-	return &signin.Set{List: list, Plugins: o.pluginsOf(c), Changed: func() { o.asksToCheck(readsSecrets...) }}, err
 }
 
 func (g *graph) checkUnread(ctx context.Context) error {

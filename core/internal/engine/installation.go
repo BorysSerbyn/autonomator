@@ -56,8 +56,8 @@ type fileStore interface {
 }
 
 type Store interface {
-	templates.Form
 	fileStore
+	Noun() string
 	secretPrefix() string
 	parse(name, from string, raw []byte) (Installation, error)
 	deleted(a *App, o UserDefined) said.Text
@@ -111,11 +111,11 @@ func (p place) installed(_ *App, id string, x Installation) said.Text {
 }
 
 var (
-	Streams, Apps Store
-	stores        []Store
-	Remotes       fileStore
-	fileStores    []fileStore
-	promptStore   Store
+	Streams, Apps, Plugins Store
+	stores                 []Store
+	Remotes                fileStore
+	fileStores             []fileStore
+	promptStore            templates.Form
 )
 
 func namesakes(s fileStore) []fileStore {

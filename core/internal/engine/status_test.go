@@ -106,7 +106,8 @@ func TestASensorThatCouldntAskIsAttentionUntilItCan(t *testing.T) {
 }
 
 func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
-	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n")
+	a := testApp(t)
+	addPlugin(t, a, "cal", "command: /bin/false\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nschedule: \"0 9 * * *\"\n")
 	setEnabled(t, a, "agenda", true)
 	live := gatheringGraph()
@@ -125,7 +126,8 @@ func TestAServerThatCantBeReachedIsRedOnItsPlugin(t *testing.T) {
 }
 
 func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
-	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n    env: {KEY: \"{cal-key}\"}\n")
+	a := testApp(t)
+	addPlugin(t, a, "cal", "command: /bin/false\nenv: {KEY: \"{cal-key}\"}\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nautonomator.schedule: \"0 9 * * *\"\n")
 	cal := all[*Plugin](loaded(a))[0]
 	asked := func() []string {
@@ -168,7 +170,8 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	a := permApp(t, "mcpServers:\n  cal:\n    url: "+srv.URL+"\n    auth: oauth\n")
+	a := testApp(t)
+	addPlugin(t, a, "cal", "url: "+srv.URL+"\nauth: oauth\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\n")
 	signIn := func(token string) {
 		t.Helper()
@@ -227,7 +230,8 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 }
 
 func TestWhatOnlyAPausedAutomationNeedsIsntToldAsRed(t *testing.T) {
-	a := permApp(t, "mcpServers:\n  cal:\n    command: /bin/false\n")
+	a := testApp(t)
+	addPlugin(t, a, "cal", "command: /bin/false\n")
 	writePrompt(t, a, "agenda", "autonomator.servers: [cal]\nschedule: \"0 9 * * *\"\n")
 	live := gatheringGraph()
 	b := a.reloaded(t)
