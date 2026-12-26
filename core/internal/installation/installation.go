@@ -43,11 +43,22 @@ type Keys struct {
 }
 
 func Describe(what any, name, path, source string, into any, keys *Keys) (File, error) {
+	if err := Nameable(what, name); err != nil {
+		return File{}, err
+	}
+	return Read(name, path, source, into, keys)
+}
+
+func Nameable(what any, name string) error {
+	if !names.Valid(name) {
+		return said.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
+	}
+	return nil
+}
+
+func Read(name, path, source string, into any, keys *Keys) (File, error) {
 	file := filepath.Base(path)
-	switch {
-	case !names.Valid(name):
-		return File{}, said.Errorf("%q can't name %s: lowercase letters, digits and dashes", name, what)
-	case strings.TrimSpace(source) == "":
+	if strings.TrimSpace(source) == "" {
 		return File{}, errors.New("the description file is empty")
 	}
 	if err := yamlfile.DecodeStrict([]byte(source), into); err != nil {

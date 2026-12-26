@@ -60,7 +60,7 @@ func Place(staged, store, name, file string, text []byte) error {
 }
 
 func Remove(store, name string) error {
-	if !names.Valid(name) {
+	if !names.OfAFolder(name) {
 		return fmt.Errorf("%q isn't a name", name)
 	}
 	return os.RemoveAll(filepath.Join(store, name))

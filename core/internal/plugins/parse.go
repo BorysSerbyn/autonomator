@@ -25,7 +25,10 @@ type fileKeys struct {
 
 func Parse(name, path, source string) (Definition, error) {
 	var f fileKeys
-	file, err := installation.Describe("a plugin", name, path, source, &f, &f.Keys)
+	if !names.OfAFolder(name) {
+		return Definition{}, fmt.Errorf("%q can't name a folder", name)
+	}
+	file, err := installation.Read(name, path, source, &f, &f.Keys)
 	if err != nil {
 		return Definition{}, err
 	}
@@ -34,7 +37,7 @@ func Parse(name, path, source string) (Definition, error) {
 		switch {
 		case !reflect.DeepEqual(f, fileKeys{Keys: f.Keys, AccountOf: f.AccountOf}):
 			return Definition{}, fmt.Errorf("%s: accountOf takes everything from the plugin it's an account of: only name and description go beside it", File)
-		case !names.Valid(d.AccountOf) || d.AccountOf == name:
+		case !names.OfAFolder(d.AccountOf) || d.AccountOf == name:
 			return Definition{}, fmt.Errorf("%s: accountOf: the name of another plugin", File)
 		}
 		return d, nil

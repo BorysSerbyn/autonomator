@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/installation"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -115,6 +116,9 @@ func (o *CommandsOwn) AddPluginFolder(ctx context.Context, name, dir string, rep
 }
 
 func (a *App) addPlugin(ctx context.Context, x pluginAddAct, log io.Writer) (added PluginAdded, err error) {
+	if err := installation.Nameable("a plugin", x.Name); err != nil && a.graph.at(Plugins, x.Name) == nil {
+		return added, err
+	}
 	dir := Plugins.folder(a.Layout)
 	_ = a.graph.settle(ctx)
 	if why := a.graph.nameTaken(Plugins, x.Name); !x.Replace && !why.IsZero() {
