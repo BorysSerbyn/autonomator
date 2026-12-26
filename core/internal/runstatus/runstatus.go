@@ -233,7 +233,7 @@ type Node struct {
 	Below         []string   `json:"below,omitempty" desc:"Below are the keys of the nodes directly below it."`
 	TendedBy      []Element  `json:"tendedBy,omitempty" desc:"TendedBy are the control loop elements in force that check it or keep it\nas I asked, with detail all: what one couldn't do is one of its problems."`
 	JudgesItself  bool       `json:"judgesItself,omitempty" desc:"JudgesItself is true for a node that has a verdict of its own, whatever\nit says now, with detail all: a gap in it is told here, for me to close.\nFalse for one that never judges, so it's never wrong by itself."`
-	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\na remote, or a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
+	UserDefined   bool       `json:"userDefined,omitempty" desc:"UserDefined is true for a node a file of mine defines (an automation,\na plugin, a remote, or a stream or app I installed), false for any other: a stream the app\nhas built in has it false."`
 	Target        Target     `json:"target" desc:"Target is what choosing it shows."`
 	Drawn         *Drawn     `json:"drawn,omitempty" desc:"Drawn is where and how it's drawn, with detail graph or loops; absent\nwhile its group is hidden, for what else than automations is below a\nremote, and with loops for a thing no loop is about."`
 }

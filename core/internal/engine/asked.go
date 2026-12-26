@@ -94,8 +94,8 @@ type act interface {
 	act(ctx context.Context, d *daemon, log io.Writer) (any, error)
 }
 
-func (x *defineAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	return d.live.app.defineHere(ctx, *x)
+func (x *defineAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.live.app.defineHere(ctx, *x, log)
 }
 
 func (x *deleteAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
@@ -326,8 +326,4 @@ func (c *Client) InspectTrust(ctx context.Context, name string, v *HookFacts) er
 	r, err := requested[reached](ctx, c, &reachAct{name}, io.Discard)
 	v.CheckedTools, v.ToolsError, v.Warnings = r.CheckedTools, r.ToolsError, append(v.Warnings, r.Warnings...)
 	return err
-}
-
-func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
-	return d.live.app.addPlugin(ctx, *x, log)
 }

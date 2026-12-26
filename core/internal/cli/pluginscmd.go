@@ -1,9 +1,9 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"text/tabwriter"
 
@@ -88,20 +88,23 @@ func newPluginsAddCmd() *cobra.Command {
 		RunE: withCommandsOwn(func(cmd *cobra.Command, own *engine.CommandsOwn, args []string) error {
 			var err error
 			name := args[0]
-			var added engine.PluginAdded
+			var added engine.Defined
 			switch {
 			case accountOf != "":
-				if countSet(cmd, "url", "command", "arg", "env", "auth", "transport", "header", "scope", "dir", "description", "permission", "replace") > 0 {
-					return errors.New("--account-of takes everything from the plugin it's an account of; don't combine it with other flags")
+				if countSet(cmd, "url", "command", "arg", "env", "auth", "transport", "header", "scope", "dir", "description", "permission") > 0 {
+					return errors.New("--account-of takes everything from the plugin it's an account of; don't combine it with other flags than --replace")
 				}
 				source, err := plugins.AccountSource(accountOf)
 				if err != nil {
 					return err
 				}
-				if added, err = own.AddPlugin(cmd.Context(), name, source, false, cmd.ErrOrStderr()); err != nil {
+				if _, err = own.AddPlugin(cmd.Context(), name, source, replace, cmd.ErrOrStderr()); err != nil {
 					return err
 				}
-				out := PluginChange{PluginView: views.Plugin(added.Plugin), SignIn: views.Say(engine.SignInFix(name))}
+				out := PluginChange{SignIn: views.Say(engine.SignInFix(name))}
+				if out.PluginView, err = pluginNamed(own.Client, name); err != nil {
+					return err
+				}
 				return emit(cmd, out, fmt.Sprintf("Added %s, an account of %s.\nSign in with its own credentials: %s\nThen: "+product.Command+" plugins check %s", name, accountOf, out.SignIn, name))
 			case dir != "":
 				if countSet(cmd, "url", "command", "arg", "env", "auth", "transport", "header", "scope", "description", "permission") > 0 {
@@ -109,9 +112,6 @@ func newPluginsAddCmd() *cobra.Command {
 				}
 				added, err = own.AddPluginFolder(cmd.Context(), name, dir, replace, cmd.ErrOrStderr())
 			default:
-				if c := spec.Command; strings.ContainsAny(c, `/\`) && !filepath.IsAbs(c) {
-					return fmt.Errorf("--command %q: use an absolute path (it runs from the daemon, not from here)", c)
-				}
 				if spec.Env, err = keyValues("--env", env); err != nil {
 					return err
 				}
@@ -128,7 +128,10 @@ func newPluginsAddCmd() *cobra.Command {
 				return err
 			}
 			trial := added.Trial
-			out := PluginChange{PluginView: views.Plugin(added.Plugin), Trial: &trial}
+			out := PluginChange{Trial: trial}
+			if out.PluginView, err = pluginNamed(own.Client, name); err != nil {
+				return err
+			}
 			if trial.NeedsSignIn {
 				out.SignIn = views.Say(engine.SignInFix(name))
 			}
@@ -175,6 +178,14 @@ func newPluginsAddCmd() *cobra.Command {
 	return cmd
 }
 
+func pluginNamed(client *engine.Client, name string) (views.PluginView, error) {
+	facts, err := client.PluginViews(name)
+	if err != nil || len(facts) == 0 {
+		return views.PluginView{}, cmp.Or(err, fmt.Errorf("no plugin %q", name))
+	}
+	return views.Plugin(facts[0]), nil
+}
+
 func keyValues(flag string, kvs []string) (map[string]string, error) {
 	if len(kvs) == 0 {
 		return nil, nil
@@ -198,15 +209,15 @@ func newPluginsRemoveCmd() *cobra.Command {
 			"An account is removed with its own credentials; the plugin it's an account of, and its, stay.",
 		Args: cobra.ExactArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			was, err := client.PluginViews(args[0])
-			if err != nil {
-				return err
-			}
+			was, unseen := pluginNamed(client, args[0])
 			done, err := client.Delete(engine.Plugins, args[0])
 			if err != nil {
 				return err
 			}
-			return emit(cmd, PluginChange{PluginView: views.Plugins(was)[0]}, views.Say(done.Text))
+			if unseen != nil {
+				return unseen
+			}
+			return emit(cmd, PluginChange{PluginView: was}, views.Say(done.Text))
 		}),
 	}
 	jsonFlag(cmd.Flags(), PluginChange{})
@@ -229,20 +240,17 @@ func newPluginsTrustCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			view := func() (any, error) {
-				v, err := client.PluginViews(name)
-				if err != nil || len(v) == 0 {
-					return nil, err
+			return trustFlow(cmd, client, engine.Plugins, name, r, trusting{yes: yes, check: check, what: " to run", view: func() (any, error) { return pluginNamed(client, name) }, describe: func() error {
+				if wantsJSON(cmd) {
+					return nil
 				}
-				return views.Plugin(v[0]), nil
-			}
-			return trustFlow(cmd, client, engine.Plugins, name, r, trusting{yes: yes, check: check, what: " to run", view: view, describe: func() error {
-				v, err := view()
-				if out, ok := v.(views.PluginView); ok && !wantsJSON(cmd) {
-					describePlugin(cmd.OutOrStdout(), out)
-					describePermissions(cmd.OutOrStdout(), out.Dependencies)
+				v, err := pluginNamed(client, name)
+				if err != nil {
+					return err
 				}
-				return err
+				describePlugin(cmd.OutOrStdout(), v)
+				describePermissions(cmd.OutOrStdout(), v.Dependencies)
+				return nil
 			}})
 		}),
 	}

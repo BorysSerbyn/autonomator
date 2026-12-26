@@ -19,7 +19,7 @@ func (f *FromFile) untaken() (string, bool) {
 	return there, looked && f.differsFrom(there)
 }
 
-var templateOf func(o UserDefined, x Installation) (*installs.Record, error)
+var templateOf func(o needsTrust, x Installation) (*installs.Record, error)
 
 func takeOwnFile(o definedByFile) changing[definedByFile] {
 	return func(_ context.Context, a *App, d dispatch.Due) (ownChange[definedByFile], error) {
@@ -33,7 +33,7 @@ func takeOwnFile(o definedByFile) changing[definedByFile] {
 		from, err := installedFrom(o, x, why)
 		return func(o definedByFile) (bool, error) {
 			moved := o.take(x, why)
-			if in, installed := o.(UserDefined); installed && from != nil {
+			if in, installed := o.(needsTrust); installed && from != nil {
 				moved = in.installed().template.CompareAndSwap(nil, from) || moved
 			}
 			return o.fromFile().took(was, there, again) || moved, nil
@@ -42,7 +42,7 @@ func takeOwnFile(o definedByFile) changing[definedByFile] {
 }
 
 func installedFrom(o definedByFile, x Definition, why *unloaded) (*installs.Record, error) {
-	in, installed := o.(UserDefined)
+	in, installed := o.(needsTrust)
 	if installed && why != nil {
 		why.contents, _ = contentsAt(why.path)
 	}

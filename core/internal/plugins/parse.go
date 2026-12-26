@@ -26,7 +26,7 @@ type fileKeys struct {
 func Parse(name, path, source string) (Definition, error) {
 	var f fileKeys
 	if !names.OfAFolder(name) {
-		return Definition{}, fmt.Errorf("%q can't name a folder", name)
+		return Definition{}, fmt.Errorf("%q can't name a plugin: it's a folder's name", name)
 	}
 	file, err := installation.Read(name, path, source, &f, &f.Keys)
 	if err != nil {

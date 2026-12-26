@@ -62,8 +62,9 @@ func (s *appStore) parse(name, from string, raw []byte) (Installation, error) {
 	return &appDefinition{Definition: d}, err
 }
 
-func (x *appDefinition) define(ctx context.Context, a *App, staged string, replace bool) (Defined, error) {
-	return Defined{Path: Apps.file(a.Layout, x.Name())}, a.written(ctx, x, staged, replace)
+func (x *appDefinition) define(ctx context.Context, a *App, staged string, replace bool, _ io.Writer) (Defined, error) {
+	_, err := a.written(ctx, x, staged, replace)
+	return Defined{Path: Apps.file(a.Layout, x.Name())}, err
 }
 
 func (x *appDefinition) stage(l Layout) (string, error) {

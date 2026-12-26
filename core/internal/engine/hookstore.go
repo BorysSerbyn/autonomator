@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,7 +57,7 @@ func (s *hookStore) onDisk(l Layout) func(name string) (string, error) {
 	return automations.OnDisk(l.Automations())
 }
 
-func (x *automationDefinition) define(ctx context.Context, a *App, staged string, replace bool) (Defined, error) {
+func (x *automationDefinition) define(ctx context.Context, a *App, staged string, replace bool, _ io.Writer) (Defined, error) {
 	d := x.Definition
 	warning, err := a.writeHook(ctx, d, staged, replace)
 	done := Defined{Warning: warning}
@@ -92,9 +93,9 @@ func (s *hookStore) remove(l Layout, name string) error {
 
 func (s *hookStore) node(name string) definedByFile { return newAutomation(name) }
 
-func (s *hookStore) deleted(a *App, o UserDefined) said.Text {
+func (s *hookStore) deleted(a *App, o definedByFile) said.Text {
 	name, path := o.Name(), s.file(a.Layout, o.Name())
-	d, _ := o.defined().(*automationDefinition)
+	d, _ := o.says().(*automationDefinition)
 	switch {
 	case d != nil && d.Prompt != nil && d.On != nil:
 		return said.T("Deleted the ", said.NounOf(d.Section()), " "+name+" and its settings.")
@@ -154,7 +155,7 @@ func (s *hookStore) Read(t *templates.Template, path, text string) error {
 
 func (s *hookStore) missing(a *App, name string, have []string) error {
 	for _, other := range stores {
-		if other != s && a.graph.at(other, name) != nil {
+		if other != s && other.sharesNames() && a.graph.at(other, name) != nil {
 			return said.Errorf("%s is a %s, not an %s (`%s`)", name, said.NounOf(other.Name()), said.NounOf(""), said.Cmd(other.Name(), "show", name))
 		}
 	}

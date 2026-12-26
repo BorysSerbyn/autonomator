@@ -19,10 +19,10 @@ func TestAddAndRemoveAnAccount(t *testing.T) {
 	a := testApp(t)
 	store := a.Plugins.Secrets
 	addPlugin(t, a, "chat", chatServer)
-	if _, err := a.addPlugin(context.Background(), pluginAddAct{Name: "chat-work", Source: "accountOf: chat\n"}, io.Discard); err != nil {
+	if _, err := a.defineHere(context.Background(), defineAct{Store: Plugins.Name(), Name: "chat-work", Text: "accountOf: chat\n"}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.addPlugin(context.Background(), pluginAddAct{Name: "chat-third", Source: "accountOf: chat-work\n"}, io.Discard); err == nil {
+	if _, err := a.defineHere(context.Background(), defineAct{Store: Plugins.Name(), Name: "chat-third", Text: "accountOf: chat-work\n"}, io.Discard); err == nil {
 		t.Fatal("an account of an account")
 	}
 	acct, _ := a.signIns().Find("chat-work")

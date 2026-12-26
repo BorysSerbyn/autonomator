@@ -71,10 +71,11 @@ func newRemotesCmd() *cobra.Command {
 		Short: "Remove a remote",
 		Args:  cobra.ExactArgs(1),
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
-			if err := client.RemoveRemote(args[0]); err != nil {
+			done, err := client.Delete(engine.Remotes, args[0])
+			if err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Removed %s.\n", args[0])
+			fmt.Fprintln(cmd.OutOrStdout(), views.Say(done.Text))
 			return nil
 		}),
 	}

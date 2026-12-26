@@ -112,8 +112,8 @@ func filesIn(folder string) (files []string, accountOf string) {
 	}
 	for _, rel := range codeNamed(d.Spec, d.Folder) {
 		file := filepath.Join(folder, rel)
-		if real, err := filepath.EvalSymlinks(file); err == nil {
-			file = real
+		if target, err := filepath.EvalSymlinks(file); err == nil {
+			file = target
 		}
 		files = append(files, file)
 	}
@@ -149,7 +149,7 @@ func codeOf(s mcp.ServerSpec, folder, from string) (map[string]string, error) {
 		case err == nil:
 			sums[path] = sum
 		case errors.Is(err, fs.ErrNotExist) && path == s.Command:
-			return nil, fmt.Errorf("%s: there's no %s in the folder", File, rel)
+			return nil, fmt.Errorf("%s: there's no %s in the folder (a command elsewhere is given by its absolute path)", File, rel)
 		case !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrInvalid):
 			return nil, fmt.Errorf("%s: %s can't be read: %w", File, rel, err)
 		}
@@ -162,14 +162,14 @@ func checksum(folder, rel string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	real, err := filepath.EvalSymlinks(filepath.Join(folder, rel))
+	target, err := filepath.EvalSymlinks(filepath.Join(folder, rel))
 	if err != nil {
 		return "", err
 	}
-	if _, inside := within(folder, real); !inside {
-		return programs.ChecksumText(real), nil
+	if _, inside := within(folder, target); !inside {
+		return programs.ChecksumText(target), nil
 	}
-	return programs.Checksum(real)
+	return programs.Checksum(target)
 }
 
 func within(folder, path string) (rel string, inside bool) {

@@ -19,7 +19,7 @@ const (
 	savingRetry = time.Minute
 )
 
-func keepStateFile(o UserDefined) func(a *App) task {
+func keepStateFile(o needsTrust) func(a *App) task {
 	return func(a *App) task {
 		if _, differs, err := a.graph.unsaved(o.Key()); err == nil && !differs {
 			return task{}

@@ -127,7 +127,7 @@ func (g *graph) takesInItsFile(o definedByFile) {
 	g.taker(o, does("take in the file of "+calledByKey(o.Key())).shortly(takeInIts), &dataFolder{}, takeOwnFile(o))
 }
 
-func (g *graph) tendInstalled(o UserDefined) {
+func (g *graph) tendInstalled(o needsTrust) {
 	g.takesInItsFile(o)
 	called := calledByKey(o.Key())
 	g.actuator(o, does("keep the state file of "+called).shortly("keep its state file"), changeTo(o), said.Text{}, pace{atMostEvery: savingEvery, retryAfter: savingRetry}, keepStateFile(o))

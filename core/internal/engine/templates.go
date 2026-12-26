@@ -333,7 +333,7 @@ func (a *App) installPrompt(ctx context.Context, t templates.Template, name stri
 			chosen["params."+p.Name] = v
 		}
 	}
-	if err := a.written(ctx, parsed, "", false); err != nil {
+	if _, err := a.written(ctx, parsed, "", false); err != nil {
 		return nil, err
 	}
 	if err := a.change(&chosenFor{name, chosen}); err != nil {

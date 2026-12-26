@@ -35,7 +35,7 @@ func oneStateFile(a *App, _ secrets.Store) error {
 	}
 	move(a.Layout.formerRunFacts(), func([]byte) error { return nil })
 	move(a.Layout.formerTrust(), func(raw []byte) error {
-		return intoOwners(raw, "routines", g, func(o UserDefined, r trust.Record) {
+		return intoOwners(raw, "routines", g, func(o needsTrust, r trust.Record) {
 			o.installed().trusted.CompareAndSwap(nil, &r)
 		})
 	})
@@ -64,7 +64,7 @@ func oneStateFile(a *App, _ secrets.Store) error {
 	return errors.Join(failed...)
 }
 
-func intoOwners[T any](raw []byte, field string, g *graph, put func(o UserDefined, v T)) error {
+func intoOwners[T any](raw []byte, field string, g *graph, put func(o needsTrust, v T)) error {
 	var file map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &file); err != nil {
 		return err

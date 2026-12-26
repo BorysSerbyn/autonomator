@@ -35,7 +35,7 @@ func TestAPluginRunsOnlyTheFilesItWasReadWith(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(folder, "src"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	server, real, notes := filepath.Join(folder, "server.py"), filepath.Join(folder, "src", "real.py"), filepath.Join(folder, "notes.db")
+	server, script, notes := filepath.Join(folder, "server.py"), filepath.Join(folder, "src", "real.py"), filepath.Join(folder, "notes.db")
 	write := func(path, text string) {
 		t.Helper()
 		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
@@ -50,7 +50,7 @@ func TestAPluginRunsOnlyTheFilesItWasReadWith(t *testing.T) {
 		}
 	}
 	write(filepath.Join(folder, File), "command: python3\nargs: [server.py, --cache, cache, --db, notes.db]\n")
-	write(real, "print()\n")
+	write(script, "print()\n")
 	write(filepath.Join(folder, "src", "other.py"), "print('other')\n")
 	write(notes, "")
 	link("src/real.py")
@@ -90,6 +90,6 @@ func TestAPluginRunsOnlyTheFilesItWasReadWith(t *testing.T) {
 	runs("its script leads out of the folder", false)
 	link("src/real.py")
 	runs("its script is back", true)
-	write(real, "print('changed')\n")
+	write(script, "print('changed')\n")
 	runs("its script changed", false)
 }

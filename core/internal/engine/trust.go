@@ -31,7 +31,7 @@ type review struct {
 	Problem  *problem.Problem
 }
 
-func reviewOf(o UserDefined) review {
+func reviewOf(o needsTrust) review {
 	if x := o.defined(); x != nil {
 		return o.installed().reviewOf(x)
 	}
@@ -94,9 +94,9 @@ type trusted struct {
 }
 
 func (c *trusted) apply(g *graph) (effect, error) {
-	owners := map[string]UserDefined{}
+	owners := map[string]needsTrust{}
 	for key := range c.Approvals {
-		o, _ := g.exists.At(key).(UserDefined)
+		o, _ := g.exists.At(key).(needsTrust)
 		if o == nil || !hasFile(o) {
 			return effect{}, fmt.Errorf("%s isn't installed", calledByKey(key))
 		}
@@ -126,10 +126,10 @@ func untrustedIn(ns []need) []problem.Problem {
 	return out
 }
 
-func trustedWith(ns []need) []UserDefined {
-	var out []UserDefined
+func trustedWith(ns []need) []needsTrust {
+	var out []needsTrust
 	for _, n := range ns {
-		if o, ok := n.to.(UserDefined); ok && !slices.Contains(out, o) {
+		if o, ok := n.to.(needsTrust); ok && !slices.Contains(out, o) {
 			out = append(out, o)
 		}
 	}

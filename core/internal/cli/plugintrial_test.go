@@ -167,6 +167,8 @@ func TestAPluginPutInByHandRunsOnlyOnceTrusted(t *testing.T) {
 		t.Fatal("not started once trusted")
 	}
 	cliFails(t, cfg, "comand", "plugins", "check", "bad")
+	cliFails(t, cfg, "comand", "mcp", "tools", "bad")
+	cliFails(t, cfg, `no automation "fx"`, "automations", "show", "fx")
 
 	must(t, os.WriteFile(filepath.Join(folder, "server.py"), []byte("another"), 0o600))
 	must(t, os.Remove(mark))

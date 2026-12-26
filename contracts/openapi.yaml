@@ -3167,7 +3167,7 @@ components:
         userDefined:
           description: |-
             UserDefined is true for a node a file of mine defines (an automation,
-            a remote, or a stream or app I installed), false for any other: a stream the app
+            a plugin, a remote, or a stream or app I installed), false for any other: a stream the app
             has built in has it false.
           type: boolean
       required:

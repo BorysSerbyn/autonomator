@@ -153,17 +153,17 @@ func (n *remoteNode) remote() runstatus.Remote {
 	r := n.state.Load().followed.Remote
 	r.Description, r.Destination, r.Command = "", "", ""
 	if def := n.definition.Load(); def != nil {
-		r.Description, r.Destination, r.Command = def.Description(), def.Destination, def.Address.Command
+		r.Description, r.Destination, r.Command = def.Description(), def.Destination, def.Command
 	}
-	if why := n.unloaded.Load(); why != nil {
-		r.Problem = "doesn't load: " + why.why.String()
+	if wrong := n.notLoading(true); wrong != nil {
+		r.Problem = wrong.What.String()
 	}
 	return r
 }
 
 func (n *remoteNode) Verdict() statustree.Verdict {
 	if p := n.notLoading(true); p != nil {
-		p.What, p.Fix = said.T("the remote "+n.name+" ", p.What), said.T("fix the file, or `", said.Cmd(Remotes.Name(), "remove", n.name), "`")
+		p.What = said.T("the remote "+n.name+" ", p.What)
 		return statustree.Verdict{Problems: []problem.Problem{*p}}
 	}
 	if r := n.remote(); r.Down() {

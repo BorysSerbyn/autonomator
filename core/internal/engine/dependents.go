@@ -20,7 +20,7 @@ func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []Dependen
 		d := n.to
 		out[i] = DependencyFacts{Name: d.Name(), Called: d.called(), Off: n.off, By: by,
 			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool {
-				return slices.ContainsFunc(trustedWith(ns[i:i+1]), func(o UserDefined) bool { return p.On == problem.Thing(o) })
+				return slices.ContainsFunc(trustedWith(ns[i:i+1]), func(o needsTrust) bool { return p.On == problem.Thing(o) })
 			})}
 		d.describe(a, &out[i])
 	}
@@ -45,14 +45,6 @@ func (g *graph) dependents() dependents {
 }
 
 func (d dependents) on(thing Dependency) []DependentFacts { return d[thing] }
-
-func notInUse(g *graph, s Store, name string) error {
-	by := []DependentFacts{}
-	if n, ok := g.at(s, name).(Dependency); ok {
-		by = g.dependents().on(n)
-	}
-	return s.inUse(name, by)
-}
 
 type dependentsAsked struct{ Name string }
 

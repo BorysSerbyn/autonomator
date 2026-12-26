@@ -772,7 +772,7 @@
         },
         "userDefined": {
           "type": "boolean",
-          "description": "UserDefined is true for a node a file of mine defines (an automation,\na remote, or a stream or app I installed), false for any other: a stream the app\nhas built in has it false."
+          "description": "UserDefined is true for a node a file of mine defines (an automation,\na plugin, a remote, or a stream or app I installed), false for any other: a stream the app\nhas built in has it false."
         },
         "target": {
           "$ref": "#/$defs/RunStatusTarget",

@@ -12,7 +12,7 @@ import (
 )
 
 type configurable interface {
-	UserDefined
+	needsTrust
 	chosen() map[string]string
 	choose(change func(chosen map[string]string)) effect
 	values() (settings.Values, error)

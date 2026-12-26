@@ -156,7 +156,7 @@ func (*signInsAsked) answer(_ context.Context, g *graph) (any, error) {
 
 func (a *App) signIns() *signin.Set {
 	set := a.signInsBeside()
-	for _, o := range installed[UserDefined](a.graph) {
+	for _, o := range installed[needsTrust](a.graph) {
 		x := o.defined()
 		if x == nil || len(x.secrets()) == 0 {
 			continue
