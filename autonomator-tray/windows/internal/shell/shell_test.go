@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -25,6 +26,8 @@ import (
 
 func now(work func() func()) { work()() }
 
+func never(time.Duration, func()) {}
+
 func unfollowed(context.Context, func(*contract.RunStatus), ...string) {}
 
 const appWords = `{"sections":[{"name":"automations","title":"Automations","subtitle":"What runs.","staleTitle":"Not responding"},{"name":"streams","title":"Streams"}]}`
@@ -33,7 +36,7 @@ func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'paths --json') cat '%s/words' || exit 1 ;; 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; *) echo '{}' ;; esac\n", log, dir)
+	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'paths --json') cat '%s/words' || exit 1 ;; 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; *' list '*) echo '[]' ;; *) echo '{}' ;; esac\n", log, dir)
 	if err := os.WriteFile(filepath.Join(dir, "words"), []byte(appWords), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +54,7 @@ func newShell(t *testing.T) (*Shell, fyne.Window, func() []string) {
 	t.Helper()
 	c, ran := fakeCLI(t)
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, unfollowed, "Acme")
+	s := New(c, w, now, never, unfollowed, "Acme")
 	w.SetContent(s.Content())
 	w.Resize(fyne.NewSize(960, 760))
 	return s, w, ran
@@ -137,7 +140,7 @@ func TestBackGoesToTheList(t *testing.T) {
 	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "streams list --json") {
 		t.Fatalf("no Back, or the list unread: %q", ran())
 	}
-	list := s.views[nav.Destination{Kind: tray.AutomationsWindow}]
+	list := s.pages[nav.Destination{Kind: tray.AutomationsWindow}].View
 	test.Tap(back)
 	if s.Shown() != list || s.State().CanGoBack() || w.Title() != "Acme" {
 		t.Fatalf("showing %T", s.Shown())
@@ -154,6 +157,8 @@ func TestBackGoesToTheList(t *testing.T) {
 
 func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	s, w, _ := newShell(t)
+	s.Update(nil)
+	s.UpdateRows([]contract.HookView{})
 	var asked []string
 	var follows []context.Context
 	s.follow = func(ctx context.Context, on func(*contract.RunStatus), args ...string) {
@@ -193,7 +198,7 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	if follows[1].Err() == nil {
 		t.Fatal("the graph follows the status after it's gone")
 	}
-	if _, kept := s.views[nav.Destination{Kind: tray.GraphWindow}]; kept {
+	if _, kept := s.pages[nav.Destination{Kind: tray.GraphWindow}]; kept {
 		t.Fatal("the graph is kept after going back from it")
 	}
 }
@@ -306,7 +311,7 @@ esac
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, unfollowed, "Acme")
+	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, never, unfollowed, "Acme")
 	w.SetContent(s.Content())
 	shown := func(text string) *widget.Button {
 		for _, o := range test.LaidOutObjects(s.Shown().Content()) {
@@ -402,7 +407,7 @@ func TestWordsThatCouldntBeReadComeLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, unfollowed, "Acme")
+	s := New(c, w, now, never, unfollowed, "Acme")
 	w.SetContent(s.Content())
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if err := os.Rename(away, words); err != nil {
@@ -411,6 +416,130 @@ func TestWordsThatCouldntBeReadComeLater(t *testing.T) {
 	s.Update(nil)
 	if got := labels(s.Shown().Content()); !slices.Contains(got, "Automations") || !slices.Contains(got, "Streams") {
 		t.Fatalf("the page still says %q", got)
+	}
+}
+
+type slow struct {
+	answers []func()
+	timers  []func()
+}
+
+func (w *slow) async(work func() func()) { w.answers = append(w.answers, work()) }
+
+func (w *slow) after(_ time.Duration, do func()) { w.timers = append(w.timers, do) }
+
+func (w *slow) answer(n int) {
+	for range n {
+		apply := w.answers[0]
+		w.answers = w.answers[1:]
+		apply()
+	}
+}
+
+func (w *slow) wait() {
+	timers := w.timers
+	w.timers = nil
+	for _, do := range timers {
+		do()
+	}
+}
+
+func slowShell(t *testing.T) (*Shell, *slow, func() string) {
+	t.Helper()
+	s, w, _ := newShell(t)
+	s.Update(nil)
+	s.UpdateRows([]contract.HookView{})
+	s.Show(tray.Window{Kind: tray.AutomationsWindow})
+	slowly := &slow{}
+	s.async, s.after = slowly.async, slowly.after
+	return s, slowly, func() string {
+		var spinning int
+		for _, o := range test.LaidOutObjects(w.Content()) {
+			if _, ok := o.(*widget.Activity); ok {
+				spinning++
+			}
+		}
+		return fmt.Sprintf("%s, %d spinning", strings.Join(labels(s.body), "|"), spinning)
+	}
+}
+
+func TestThePageBeforeStaysUntilTheNextHasAllItsAnswers(t *testing.T) {
+	for _, section := range []tray.WindowKind{tray.SetupWindow, tray.SettingsWindow, tray.UpdatesWindow, tray.NotificationsWindow} {
+		s, slowly, body := slowShell(t)
+		before := body()
+		s.Select(section)
+		if b := buttons(s.sidebar)[nav.Title(section)]; b.Importance != widget.HighImportance {
+			t.Errorf("%s: a click isn't marked in the sidebar at once", section)
+		}
+		for len(slowly.answers) > 0 {
+			if got := body(); got != before {
+				t.Fatalf("%s: with %d answers to come, it shows %q", section, len(slowly.answers), got)
+			}
+			slowly.answer(1)
+		}
+		whole := body()
+		if whole == before {
+			t.Fatalf("%s: it still shows the page before", section)
+		}
+		slowly.wait()
+		if got := body(); got != whole {
+			t.Errorf("%s: it changed once whole, from %q to %q", section, whole, got)
+		}
+	}
+}
+
+func TestASlowPageIsASpinnerUntilItIsWholeAndNeverForAMoment(t *testing.T) {
+	s, slowly, body := slowShell(t)
+	s.Select(tray.SetupWindow)
+	slowly.wait()
+	reading := body()
+	if reading != ", 1 spinning" {
+		t.Fatalf("a slow page shows %q", reading)
+	}
+	slowly.answer(1)
+	if got := body(); got != reading {
+		t.Fatalf("the spinner was gone in a moment, for %q", got)
+	}
+	slowly.wait()
+	if got := body(); !strings.Contains(got, "Everything is set up.") {
+		t.Fatalf("it shows %q", got)
+	}
+}
+
+func TestWhatIsSlowerThanItsPageSaysItsBeingRead(t *testing.T) {
+	s, slowly, body := slowShell(t)
+	s.Select(tray.SettingsWindow)
+	usage := slices.Delete(slices.Clone(slowly.answers), 0, 1)[0]
+	slowly.answers = slices.Delete(slowly.answers, 1, 2)
+	slowly.answer(2)
+	slowly.wait()
+	if got := body(); !strings.Contains(got, "Start at login") || !strings.Contains(got, "Reading usage…") {
+		t.Fatalf("the page waits for the usage: %q", got)
+	}
+	usage()
+	if !strings.Contains(body(), "Reading usage…") {
+		t.Fatal("it said that it's reading the usage for a moment only")
+	}
+	slowly.wait()
+	if got := body(); strings.Contains(got, "Reading usage…") {
+		t.Fatalf("the usage came, and it shows %q", got)
+	}
+}
+
+func TestAPageLeftBeforeItIsWholeNeverShows(t *testing.T) {
+	s, slowly, body := slowShell(t)
+	before := body()
+	s.Select(tray.SetupWindow)
+	setup := slowly.answers
+	slowly.answers = nil
+	s.Select(tray.AutomationsWindow)
+	for _, apply := range setup {
+		apply()
+	}
+	slowly.wait()
+	slowly.answer(len(slowly.answers))
+	if got := body(); strings.Contains(got, "Setup") || !strings.Contains(got, "What runs.") {
+		t.Fatalf("back where it was, which showed %q, it shows %q", before, got)
 	}
 }
 

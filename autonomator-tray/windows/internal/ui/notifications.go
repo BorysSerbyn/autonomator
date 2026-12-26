@@ -23,8 +23,7 @@ type Notifications struct {
 	show    func(contract.ClickOutput)
 	openURL func(string) error
 
-	filter        string
-	shown         int
+	wanted, shown listing
 	list          []contract.ListedNotification
 	loaded        bool
 	loadError     string
@@ -36,52 +35,54 @@ type Notifications struct {
 	scroll *container.Scroll
 }
 
+type listing struct {
+	filter string
+	count  int
+}
+
 const notificationsPage = 50
 
 func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *Notifications {
 	n := &Notifications{cli: c, async: async, now: time.Now, show: show, openURL: openURL,
-		shown: notificationsPage, acknowledging: map[string]bool{}}
+		wanted: listing{count: notificationsPage}, acknowledging: map[string]bool{}}
 	n.scroll = container.NewVScroll(container.NewVBox())
-	n.refresh()
 	return n
 }
 
 func (n *Notifications) Content() fyne.CanvasObject { return n.scroll }
 
-func (n *Notifications) Load() {
-	filter, limit := n.filter, n.shown+1
+func (n *Notifications) Load() { n.async(n.asking()) }
+
+func (n *Notifications) asking() func() func() {
+	asked := n.wanted
+	limit := asked.count + 1
 	flags := cli.NotificationsListFlags{Limit: &limit}
 	for _, f := range n.words.Filters {
-		if f.Filter == filter {
+		if f.Filter == asked.filter {
 			flags.Waiting, flags.Source = f.Waiting, f.Source
 		}
 	}
-	n.async(func() func() {
+	return func() func() {
 		list, err := n.cli.NotificationsList(flags)
 		waiting, werr := n.cli.NotificationsList(cli.NotificationsListFlags{Waiting: true})
 		return func() {
+			changed := false
 			if werr == nil && len(waiting) != n.waiting {
-				n.waiting = len(waiting)
-				n.refresh()
+				n.waiting, changed = len(waiting), true
 			}
-			if filter != n.filter || limit != n.shown+1 {
-				return
+			if asked == n.wanted {
+				problem := errText(err)
+				if err != nil {
+					list = n.list
+				}
+				changed = changed || !n.loaded || asked != n.shown || problem != n.loadError || !reflect.DeepEqual(list, n.list)
+				n.shown, n.loaded, n.loadError, n.list = asked, true, problem, list
 			}
-			changed := !n.loaded
-			switch {
-			case err != nil:
-				changed = changed || n.loadError != err.Error()
-				n.loadError = err.Error()
-			default:
-				changed = changed || n.loadError != "" || !reflect.DeepEqual(list, n.list)
-				n.list, n.loadError = list, ""
-			}
-			n.loaded = true
 			if changed {
 				n.refresh()
 			}
 		}
-	})
+	}
 }
 
 func (n *Notifications) Update(*contract.RunStatus) { n.Load() }
@@ -92,16 +93,20 @@ func (n *Notifications) UpdateWords(sections []contract.Section) {
 }
 
 func (n *Notifications) choose(filter string) {
-	if n.filter == filter {
+	if n.wanted.filter == filter {
 		filter = ""
 	}
-	n.filter, n.shown, n.loaded, n.list = filter, notificationsPage, false, nil
-	n.refresh()
-	n.Load()
+	n.wanted = listing{filter: filter, count: notificationsPage}
+	patiently(n.async, func() {
+		if n.shown != n.wanted {
+			n.shown, n.loaded, n.loadError, n.list = n.wanted, false, "", nil
+			n.refresh()
+		}
+	}, n.asking())
 }
 
 func (n *Notifications) more() {
-	n.shown += notificationsPage
+	n.wanted.count += notificationsPage
 	n.Load()
 }
 
@@ -174,7 +179,7 @@ func (n *Notifications) render() fyne.CanvasObject {
 	case n.loaded && len(n.list) == 0:
 		box.Add(n.empty())
 	case n.loaded:
-		shown := n.list[:min(n.shown, len(n.list))]
+		shown := n.list[:min(n.shown.count, len(n.list))]
 		var rows []fyne.CanvasObject
 		for i, note := range shown {
 			if i > 0 {
@@ -198,7 +203,7 @@ func (n *Notifications) pills() fyne.CanvasObject {
 	row := container.NewHBox()
 	for _, f := range n.words.Filters {
 		filter := f.Filter
-		row.Add(newPill(f.Title, n.filter == filter, func() { n.choose(filter) }))
+		row.Add(newPill(f.Title, n.shown.filter == filter, func() { n.choose(filter) }))
 	}
 	return padded(4, 4, 0, 0, row)
 }
@@ -206,7 +211,7 @@ func (n *Notifications) pills() fyne.CanvasObject {
 func (n *Notifications) empty() fyne.CanvasObject {
 	title, hint := n.words.EmptyTitle, n.words.Empty
 	for _, f := range n.words.Filters {
-		if f.Filter == n.filter {
+		if f.Filter == n.shown.filter {
 			title, hint = f.EmptyTitle, f.Empty
 		}
 	}

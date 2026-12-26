@@ -35,7 +35,6 @@ func NewSetup(c cli.CLI, win fyne.Window, async Async, open func(contract.RunSta
 	s := &Setup{cli: c, win: win, async: async, open: open, errors: map[string]string{}, working: map[string]bool{}}
 	s.granter = newGranter(c, async, func() { s.refresh() }, func() { s.Load() })
 	s.scroll = container.NewVScroll(container.NewVBox())
-	s.refresh()
 	return s
 }
 
@@ -126,7 +125,6 @@ func (s *Setup) header() fyne.CanvasObject {
 	}
 	titles := lines(pageTitle("Setup"))
 	switch {
-	case !s.loaded:
 	case done:
 		titles.Add(secondary("Everything is set up."))
 	case len(s.problems) == 1:

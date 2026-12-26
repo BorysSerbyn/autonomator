@@ -111,7 +111,7 @@ func run(dir string, which tray.Window) error {
 	a.Settings().SetTheme(ui.Theme())
 	w := a.NewWindow(info.Name)
 	follow := ui.Following(c)
-	sh := shell.New(c, w, ui.Background, follow, info.Name)
+	sh := shell.New(c, w, ui.Background, ui.Later, follow, info.Name)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var last *contract.RunStatus

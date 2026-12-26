@@ -159,17 +159,14 @@ func (g *granter) card(rows []contract.DependencyRow) fyne.CanvasObject {
 	return card(false, append(objects, padded(0, 6, 0, 0, container.NewHBox()))...)
 }
 
-func pollPermissions(async Async, waiting func() bool, load func()) {
+func pollPermissions(waiting func() bool, load func()) {
 	if PermissionPollEvery <= 0 {
 		return
 	}
-	async(func() func() {
-		time.Sleep(PermissionPollEvery)
-		return func() {
-			if waiting() {
-				load()
-				pollPermissions(async, waiting, load)
-			}
+	Later(PermissionPollEvery, func() {
+		if waiting() {
+			load()
+			pollPermissions(waiting, load)
 		}
 	})
 }

@@ -15,11 +15,11 @@ import (
 const UsageEvery = 15 * time.Minute
 
 type Settings struct {
-	cli     cli.CLI
-	win     fyne.Window
-	async   Async
-	appName string
-	now     func() time.Time
+	cli          cli.CLI
+	win          fyne.Window
+	async, aside Async
+	appName      string
+	now          func() time.Time
 
 	settings                    []contract.SettingState
 	errors                      map[string]string
@@ -36,12 +36,11 @@ type Settings struct {
 	scroll *container.Scroll
 }
 
-func NewSettings(c cli.CLI, win fyne.Window, async Async, appName string) *Settings {
-	s := &Settings{cli: c, win: win, async: async, appName: appName, now: time.Now,
+func NewSettings(c cli.CLI, win fyne.Window, async, aside Async, appName string) *Settings {
+	s := &Settings{cli: c, win: win, async: async, aside: aside, appName: appName, now: time.Now,
 		errors: map[string]string{}, expanded: map[string]bool{}}
 	s.remotes = newRemotes(c, win, async, s.refresh)
 	s.scroll = container.NewVScroll(container.NewVBox())
-	s.refresh()
 	return s
 }
 
@@ -89,7 +88,7 @@ func (s *Settings) Load() {
 func (s *Settings) LoadUsage() {
 	s.usageGeneration++
 	mine := s.usageGeneration
-	s.async(func() func() {
+	s.aside(func() func() {
 		r, err := s.cli.Usage()
 		return func() {
 			if mine != s.usageGeneration {

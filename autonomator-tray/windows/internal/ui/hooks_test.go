@@ -51,7 +51,7 @@ var listReplies = map[string]string{
 func TestTheListShowsEachAutomationAndStream(t *testing.T) {
 	f := newFakeCLI(t, listReplies)
 	var opened []string
-	r := NewHooks(f.CLI, window(t), now, nil, func(n string) { opened = append(opened, n) },
+	r := NewHooks(f.CLI, window(t), now, now, nil, func(n string) { opened = append(opened, n) },
 		func(n string) { opened = append(opened, "review "+n) }, func(n string) { opened = append(opened, "stream "+n) })
 	r.now = noon
 	r.UpdateWords(appWords(t))
@@ -104,7 +104,7 @@ func TestARowTurnsOnInPlaceUnlessTurningOnAsksForAReview(t *testing.T) {
 				Command: []string{"routines", "trust", "digest", "--yes", "--resume"}})
 			f := newFakeCLI(t, map[string]string{"routines trust digest --yes --resume --json": "{}"})
 			var reviewed []string
-			r := NewHooks(f.CLI, window(t), now, nil, func(string) {}, func(n string) { reviewed = append(reviewed, n) },
+			r := NewHooks(f.CLI, window(t), now, now, nil, func(string) {}, func(n string) { reviewed = append(reviewed, n) },
 				func(string) {})
 			r.Load()
 			r.UpdateRows([]contract.HookView{v})
@@ -138,11 +138,11 @@ func listView(t *testing.T, name string) contract.HookView {
 
 func TestTheListSaysWhatWentWrong(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{"streams list --json": "!the streams folder can't be read"})
-	r := NewHooks(f.CLI, window(t), now, statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
+	r := NewHooks(f.CLI, window(t), now, now, statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
 	r.Load()
 	mustShow(t, r.Content(), "the streams folder can't be read")
 	f2 := newFakeCLI(t, map[string]string{"streams list --json": "[]"})
-	r2 := NewHooks(f2.CLI, window(t), now, statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
+	r2 := NewHooks(f2.CLI, window(t), now, now, statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
 	r2.UpdateWords(appWords(t))
 	r2.Load()
 	r2.UpdateRows([]contract.HookView{})

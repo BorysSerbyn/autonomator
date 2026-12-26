@@ -23,17 +23,18 @@ const noticeWidth = 420
 type graphSide struct {
 	detail string
 	shown  map[string]bool
+	heard  bool
 	view   *graphView
 }
 
 type Graph struct {
-	follow Follow
-	stop   context.CancelFunc
-	heard  bool
-	open   func(contract.RunStatusTarget)
-	sides  map[string]*graphSide
-	side   *graphSide
-	views  []contract.RunStatusGraphView
+	follow  Follow
+	stop    context.CancelFunc
+	open    func(contract.RunStatusTarget)
+	sides   map[string]*graphSide
+	side    *graphSide
+	turning *graphSide
+	views   []contract.RunStatusGraphView
 
 	bar     *fyne.Container
 	drawing *fyne.Container
@@ -57,7 +58,7 @@ func NewGraph(follow Follow, show func(tray.Window)) *Graph {
 		zoom(theme.ZoomInIcon(), func() { g.side.view.zoomBy(zoomStep) }))
 	corner := container.NewVBox(layout.NewSpacer(), right(g.legend), right(overlaid(buttons)))
 	g.content = container.NewStack(g.drawing, container.NewCenter(g.notice), padded(0, 12, 12, 12, container.NewBorder(nil, nil, nil, corner, g.key)))
-	g.turn("graph")
+	g.side = g.sideOf("graph")
 	return g
 }
 
@@ -70,31 +71,40 @@ var graphOpenings = map[string]graphOpening{
 	"loops": {smallest: loopsZoom, below: keyRoom, corner: true},
 }
 
-func (g *Graph) turn(detail string) {
+func (g *Graph) sideOf(detail string) *graphSide {
 	side := g.sides[detail]
 	if side == nil {
 		side = &graphSide{detail: detail, shown: map[string]bool{}, view: newGraphView(graphOpenings[detail], g.open)}
 		g.sides[detail] = side
 	}
-	g.side, g.heard = side, side.view.status != nil
-	g.drawing.Objects = []fyne.CanvasObject{side.view}
-	g.refresh(side.view.status)
+	return side
 }
 
-func (g *Graph) turned(detail string) {
+func (g *Graph) turn(detail string) {
+	side := g.sideOf(detail)
+	side.heard = false
 	g.Left()
-	g.turn(detail)
-	g.Load()
+	t := NewTurn(Later, func(bool) {
+		if g.turning == side {
+			g.side = side
+			g.refresh()
+		}
+	})
+	g.turning = side
+	g.hear(t.Follow(g.follow), side)
+	t.Begin()
 }
 
 func (g *Graph) Load() {
-	if g.stop != nil {
-		return
+	if g.stop == nil {
+		g.hear(g.follow, g.side)
 	}
+}
+
+func (g *Graph) hear(follow Follow, side *graphSide) {
 	ctx, stop := context.WithCancel(context.Background())
 	g.stop = stop
-	side := g.side
-	g.follow(ctx, func(s *contract.RunStatus) { g.followed(side, s) }, side.asked()...)
+	follow(ctx, func(s *contract.RunStatus) { g.followed(side, s) }, side.asked()...)
 }
 
 func (s *graphSide) asked() []string {
@@ -120,6 +130,7 @@ func (g *Graph) toggle(group contract.RunStatusLegendGroup) {
 }
 
 func (g *Graph) Left() {
+	g.turning = nil
 	if g.stop != nil {
 		g.stop()
 		g.stop = nil
@@ -130,14 +141,20 @@ func (g *Graph) followed(side *graphSide, s *contract.RunStatus) {
 	if s != nil && s.Graph == nil {
 		s = nil
 	}
+	side.heard = true
 	side.view.show(s)
 	if side == g.side {
-		g.heard = true
-		g.refresh(s)
+		g.refresh()
 	}
 }
 
-func (g *Graph) refresh(s *contract.RunStatus) {
+func (g *Graph) refresh() {
+	var s *contract.RunStatus
+	g.drawing.Objects = nil
+	if g.side.heard {
+		s = g.side.view.status
+		g.drawing.Objects = []fyne.CanvasObject{g.side.view}
+	}
 	g.legend.Objects, g.key.Objects, g.notice.Objects = nil, nil, nil
 	if s != nil {
 		g.views = s.Graph.Views
@@ -151,7 +168,7 @@ func (g *Graph) refresh(s *contract.RunStatus) {
 		g.legend.Objects = []fyne.CanvasObject{overlaid(padded(4, 4, 4, 8, rows))}
 	}
 	switch {
-	case !g.heard:
+	case !g.side.heard:
 		g.notice.Objects = []fyne.CanvasObject{spinner()}
 	case s == nil:
 		g.notice.Objects = []fyne.CanvasObject{fixedWidth(noticeWidth, banner("Not responding", "The graph shows once the app's status can be read."))}
@@ -159,7 +176,7 @@ func (g *Graph) refresh(s *contract.RunStatus) {
 		g.key.Objects = []fyne.CanvasObject{loopsKey(s.Graph.Loops.Key)}
 	}
 	if len(g.views) > 0 {
-		g.bar.Objects = []fyne.CanvasObject{segments(g.views, g.side.detail, g.turned)}
+		g.bar.Objects = []fyne.CanvasObject{segments(g.views, g.side.detail, g.turn)}
 	}
 	g.bar.Refresh()
 	g.content.Refresh()

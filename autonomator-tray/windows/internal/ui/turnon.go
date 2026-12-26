@@ -191,7 +191,7 @@ func (t *turnOn) poll() {
 		return
 	}
 	t.polling = true
-	pollPermissions(t.async, func() bool {
+	pollPermissions(func() bool {
 		if t.showing && t.waitingForPermission() {
 			return true
 		}

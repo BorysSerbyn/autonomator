@@ -44,7 +44,6 @@ func NewStream(c cli.CLI, win fyne.Window, async Async, name string, deleted fun
 	w.turnOn = newTurnOn(c, async, win, name, w.pending, w.actions, reviewOf(c, w.actions, streamReviewed), w.reload)
 	w.confirm = confirmDialog(win)
 	w.scroll = container.NewVScroll(container.NewVBox())
-	w.refresh()
 	return w
 }
 
@@ -93,19 +92,16 @@ func (w *Stream) Update(s *contract.RunStatus) {
 }
 
 func (w *Stream) UpdateRows(rows []contract.HookView) {
-	first, changed := w.rows == nil, false
-	if w.detail != nil && !first {
+	changed := false
+	if w.detail != nil {
 		for _, d := range w.detail.Dependents {
 			changed = changed || rowChanged(w.rows, rows, d.Name)
 		}
 	}
 	w.rows = rows
-	switch {
-	case changed:
+	if changed {
 		w.Load()
 		w.turnOn.statusChanged()
-	case first:
-		w.refresh()
 	}
 }
 
@@ -114,7 +110,7 @@ func (w *Stream) watchPermissions() {
 		return
 	}
 	w.watchingPermissions = true
-	pollPermissions(w.async, func() bool {
+	pollPermissions(func() bool {
 		w.watchingPermissions = w.detail != nil && blocked(w.detail.Dependencies)
 		return w.watchingPermissions
 	}, w.Load)
@@ -180,9 +176,6 @@ func (w *Stream) render() fyne.CanvasObject {
 	}
 	d := w.detail
 	if d == nil {
-		if w.loadError == "" {
-			box.Add(spinner())
-		}
 		return box
 	}
 	if b := w.granter.banner(d.WontRun, d.Dependencies); b != nil {

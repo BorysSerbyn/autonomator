@@ -49,10 +49,11 @@ type Hook struct {
 	history  *runHistory
 	memories *memoryList
 
-	review      *contract.HookView
-	trustError  string
-	accessOpen  bool
-	triggerOpen bool
+	review       *contract.HookView
+	trustError   string
+	readingTrust bool
+	accessOpen   bool
+	triggerOpen  bool
 
 	turnOn              *turnOn
 	reviewWhenLoaded    bool
@@ -88,7 +89,6 @@ func NewHook(c cli.CLI, win fyne.Window, async Async, name string, deleted func(
 	r.resolve = newResolve(c, win, async, name, r.actions, r.Load)
 	r.fire = newFire(c, win, async, name, r.actions, func() string { return r.fireNote() }, r.extra, func() time.Time { return r.now() }, func() { r.history.load() })
 	r.scroll = container.NewVScroll(container.NewVBox())
-	r.refresh()
 	return r
 }
 
@@ -316,26 +316,44 @@ func (r *Hook) apply(key string, change func() error) {
 }
 
 func (r *Hook) toggleAccess() {
-	r.accessOpen = !r.accessOpen
-	if r.accessOpen && r.review == nil && r.can("turn-on") {
-		r.loadTrust()
+	if r.accessOpen || r.review != nil || !r.can("turn-on") {
+		r.accessOpen = !r.accessOpen
+		r.refresh()
+		return
 	}
-	r.refresh()
+	open := func(reading bool) {
+		r.accessOpen, r.readingTrust = true, reading
+		r.refresh()
+	}
+	patiently(r.async, func() { open(true) }, func() func() {
+		read := r.readTrust()
+		return func() {
+			read()
+			open(false)
+		}
+	})
 }
 
 func (r *Hook) loadTrust() {
 	r.async(func() func() {
-		var review contract.HookView
-		err := r.cli.Act(&review, r.actions(), "review")
+		read := r.readTrust()
 		return func() {
-			if err != nil {
-				r.trustError = err.Error()
-			} else {
-				r.review, r.trustError = &review, ""
-			}
+			read()
 			r.refresh()
 		}
 	})
+}
+
+func (r *Hook) readTrust() func() {
+	var review contract.HookView
+	err := r.cli.Act(&review, r.actions(), "review")
+	return func() {
+		if err != nil {
+			r.trustError = err.Error()
+		} else {
+			r.review, r.trustError = &review, ""
+		}
+	}
 }
 
 func (r *Hook) signIn() {
@@ -385,7 +403,7 @@ func (r *Hook) watchPermissions() {
 		return
 	}
 	r.watchingPermissions = true
-	pollPermissions(r.async, func() bool {
+	pollPermissions(func() bool {
 		r.watchingPermissions = r.detail != nil && blocked(r.detail.Dependencies)
 		return r.watchingPermissions
 	}, r.loadDetail)
@@ -586,6 +604,9 @@ func (r *Hook) access() []fyne.CanvasObject {
 		return objects
 	}
 	objects = append(objects, divider())
+	if r.readingTrust {
+		return append(objects, padded(8, 16, 0, 0, spinner()))
+	}
 	review := *d
 	if r.review != nil {
 		review = *r.review
