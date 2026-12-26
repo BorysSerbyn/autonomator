@@ -67,7 +67,7 @@ func (n *automation) ownSecrets() []string {
 
 type pingAddresses struct {
 	leafOfTheApp
-	ownHooks
+	tending
 }
 
 func (*pingAddresses) Name() string                { return "ping addresses" }

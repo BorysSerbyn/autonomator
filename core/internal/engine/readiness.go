@@ -266,7 +266,17 @@ type automationHook struct {
 	of *automation
 }
 
-func (h *automationHook) Triggers() []Trigger { return []Trigger{h.of.trigger()} }
+func (h *automationHook) Triggers() []Trigger {
+	def := h.of.runnable()
+	switch {
+	case def == nil:
+	case def.On != nil:
+		return []Trigger{{Stream: def.On.Stream, Event: def.On.Type}}
+	case def.Config.Schedule != "":
+		return []Trigger{{Stream: theClock, Event: string(def.Config.Schedule)}}
+	}
+	return nil
+}
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
@@ -336,20 +346,8 @@ func (n *automation) runnable() *automationDefinition {
 	return nil
 }
 
-func (n *automation) trigger() Trigger {
-	def := n.runnable()
-	switch {
-	case def == nil:
-	case def.On != nil:
-		return Trigger{Stream: def.On.Stream, Event: def.On.Type}
-	case def.Config.Schedule != "":
-		return Trigger{Stream: theClock, Event: string(def.Config.Schedule)}
-	}
-	return Trigger{}
-}
-
 func (n *automation) hears(stream, eventType string) bool {
-	return n.trigger().hears(stream, eventType)
+	return slices.ContainsFunc(n.hook.Triggers(), func(t Trigger) bool { return t.hears(stream, eventType) })
 }
 
 const startGrace = 2 * time.Minute

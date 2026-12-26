@@ -71,17 +71,17 @@ func (p *pipeline) sync(ctx context.Context) {
 	}
 }
 
-func (g *graph) ownHooks() []ownHook {
-	var out []ownHook
+func (g *graph) appHooks() []appHook {
+	var out []appHook
 	for _, n := range all[thing](g) {
-		out = append(out, n.owned().hooks...)
+		out = append(out, n.tendedBy().hooks...)
 	}
 	return out
 }
 
 func (g *graph) hook(name string) Hook {
 	for _, n := range all[thing](g) {
-		for _, h := range n.owned().hooks {
+		for _, h := range n.tendedBy().hooks {
 			if h.Name() == name {
 				return h
 			}
@@ -99,7 +99,7 @@ func (p *pipeline) firstWakes() []dispatch.Due {
 	was, now := p.woken, time.Now()
 	p.woken = map[wokenBy]bool{}
 	var dues []dispatch.Due
-	for _, h := range p.a.graph.ownHooks() {
+	for _, h := range p.a.graph.appHooks() {
 		for _, t := range h.Triggers() {
 			if t.Stream != stateChanges || !t.inForce() {
 				continue
@@ -151,7 +151,7 @@ func (p *pipeline) startsWhatsLeft(name string) {
 
 func (p *pipeline) ownDues(stream string, evs []occurrence.Observed) []dispatch.Due {
 	var dues []dispatch.Due
-	for _, h := range p.a.graph.ownHooks() {
+	for _, h := range p.a.graph.appHooks() {
 		if occ, reached := reachedBy(h, stream, evs); reached {
 			dues = append(dues, dispatch.Due{Occurrence: occ, Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Newest: onlySaysItMoved(stream), OnlyIdle: stream == theClock})
 		}

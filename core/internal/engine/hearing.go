@@ -48,7 +48,10 @@ func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
 	l := occurrence.Listener{Name: n.name, Busy: busy, Standing: sync.OnceValue(n.standing), Resumes: sync.OnceValue(n.resumes)}
 	def := n.runnable()
 	if def != nil {
-		l.Trigger, l.Stream = def.Config.Trigger, n.trigger().Stream
+		l.Trigger = def.Config.Trigger
+		if def.On != nil {
+			l.Stream = def.On.Stream
+		}
 		if def.Config.gapWindow() != 0 {
 			l.Keeps = runstatus.MaxGaps
 		}

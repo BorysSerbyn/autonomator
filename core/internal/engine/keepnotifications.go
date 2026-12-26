@@ -20,7 +20,7 @@ import (
 const failureNotificationsSetting = "runs.failure-notifications"
 
 type notifyTool struct {
-	ownHooks
+	tending
 	met
 	unsaved
 	sent atomic.Pointer[archive.Archive[reporters.Notice]]
@@ -39,7 +39,7 @@ func announced(notices []reporters.Notice) []notifications.Notification {
 var sentKept = archive.Keep[reporters.Notice]{Within: streams.SeenFor, While: func(n reporters.Notice) bool { return n.Acknowledge || n.DeliveredAt == nil || n.Red }}
 
 func (n *notifyTool) joined(g *graph) {
-	n.ownHooks.joined(g)
+	n.tending.joined(g)
 	sent, err := archive.Open(g.app.Layout.Notices(), sentKept)
 	if err != nil {
 		logf("the notifications can't all be read: %v", err)

@@ -33,7 +33,7 @@ var (
 )
 
 type Permission struct {
-	ownHooks
+	tending
 	id      string
 	state   atomic.Pointer[permissionState]
 	request atomic.Pointer[askedFor]
@@ -96,7 +96,7 @@ func (*permissionSystem) Implies() []statustree.Node {
 
 type permissionSystem struct {
 	leafOfTheApp
-	ownHooks
+	tending
 	found atomic.Pointer[permissionsFound]
 }
 

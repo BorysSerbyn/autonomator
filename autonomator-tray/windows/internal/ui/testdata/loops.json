@@ -14,7 +14,7 @@
         {
           "action": "show-setup",
           "text": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-          "fix": "choose the backend: `autono settings set llm.backend <backend>`, `autono settings set llm.api.url <value>`, `autono settings set llm.api.model <value>`",
+          "fix": "choose the backend: `autono settings set llm.backend \u003cbackend\u003e`, `autono settings set llm.api.url \u003cvalue\u003e`, `autono settings set llm.api.model \u003cvalue\u003e`",
           "health": "error",
           "setup": true,
           "node": "backend"
@@ -259,8 +259,6 @@
         "login shell",
         "permissions",
         "ping addresses",
-        "reporter:log status changes",
-        "reporter:notify of status changes",
         "stream:app-events",
         "stream:the clock",
         "stream:watch the status",
@@ -290,7 +288,7 @@
         {
           "action": "show-setup",
           "text": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
-          "fix": "choose the backend: `autono settings set llm.backend <backend>`, `autono settings set llm.api.url <value>`, `autono settings set llm.api.model <value>`",
+          "fix": "choose the backend: `autono settings set llm.backend \u003cbackend\u003e`, `autono settings set llm.api.url \u003cvalue\u003e`, `autono settings set llm.api.model \u003cvalue\u003e`",
           "health": "error",
           "setup": true,
           "node": "backend"
@@ -302,19 +300,19 @@
       "drawn": {
         "key": "backend",
         "icon": "circle",
-        "title": "Internal",
-        "x": 829.2,
-        "y": 144,
-        "label": "Internal · backend",
+        "title": "LLM",
+        "x": 342,
+        "y": 239.5,
+        "label": "LLM · backend",
         "summary": "Runs with api, but can't read the model API's key: secret service get \"anthropic-api-key\": exit status 1: secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY (secrets are kept in the Secret Service keyring (GNOME Keyring, KWallet), which must be running and unlocked: a desktop session unlocks it at login; without one, start and unlock it yourself)",
         "name": {
           "lines": [
             "backend"
           ],
-          "x": 829.2,
-          "y": 177
+          "x": 342,
+          "y": 272.5
         },
-        "group": "internal"
+        "group": "shared"
       }
     },
     {
@@ -332,16 +330,16 @@
         "key": "config",
         "icon": "circle",
         "title": "Internal",
-        "x": 431.9,
-        "y": 144,
+        "x": 70,
+        "y": 239.5,
         "label": "Internal · config",
         "summary": "All good",
         "name": {
           "lines": [
             "config"
           ],
-          "x": 431.9,
-          "y": 177
+          "x": 70,
+          "y": 272.5
         },
         "group": "internal"
       }
@@ -361,16 +359,16 @@
         "key": "stream:the clock",
         "icon": "wave",
         "title": "Stream",
-        "x": 1349.3,
-        "y": 547.5,
+        "x": 514,
+        "y": 239.5,
         "label": "Stream · the clock",
         "summary": "All good",
         "name": {
           "lines": [
             "the clock"
           ],
-          "x": 1349.3,
-          "y": 580.5
+          "x": 514,
+          "y": 272.5
         },
         "group": "internal"
       }
@@ -420,16 +418,16 @@
         "key": "automation:backup",
         "icon": "clock",
         "title": "Routine",
-        "x": 1539,
-        "y": 473.5,
+        "x": 703.7,
+        "y": 165.5,
         "label": "Routine · backup",
         "summary": "backup isn't trusted (not trusted yet)",
         "name": {
           "lines": [
             "backup"
           ],
-          "x": 1539,
-          "y": 506.5
+          "x": 703.7,
+          "y": 198.5
         },
         "group": "automation",
         "opens": {
@@ -513,16 +511,16 @@
         "key": "automation:brief",
         "icon": "clock",
         "title": "Routine",
-        "x": 1630.3,
-        "y": 473.5,
+        "x": 795,
+        "y": 165.5,
         "label": "Routine · brief",
         "summary": "brief isn't trusted (not trusted yet)",
         "name": {
           "lines": [
             "brief"
           ],
-          "x": 1630.3,
-          "y": 506.5
+          "x": 795,
+          "y": 198.5
         },
         "group": "automation",
         "opens": {
@@ -579,16 +577,16 @@
         "key": "automation:health-check",
         "icon": "bolt",
         "title": "Hook",
-        "x": 1721.7,
-        "y": 473.5,
+        "x": 886.3,
+        "y": 165.5,
         "label": "Hook · health-check",
         "summary": "health-check isn't trusted (not trusted yet)",
         "name": {
           "lines": [
             "health-check"
           ],
-          "x": 1721.7,
-          "y": 506.5
+          "x": 886.3,
+          "y": 198.5
         },
         "group": "automation",
         "opens": {
@@ -645,16 +643,16 @@
         "key": "automation:open-meet",
         "icon": "bolt",
         "title": "Hook",
-        "x": 1813,
-        "y": 473.5,
+        "x": 977.7,
+        "y": 165.5,
         "label": "Hook · open-meet",
         "summary": "open-meet isn't trusted (not trusted yet)",
         "name": {
           "lines": [
             "open-meet"
           ],
-          "x": 1813,
-          "y": 506.5
+          "x": 977.7,
+          "y": 198.5
         },
         "group": "automation",
         "opens": {
@@ -724,16 +722,16 @@
         "key": "automation:standup",
         "icon": "clock",
         "title": "Routine",
-        "x": 1904.3,
-        "y": 473.5,
+        "x": 1069,
+        "y": 165.5,
         "label": "Routine · standup",
         "summary": "standup isn't trusted (not trusted yet)",
         "name": {
           "lines": [
             "standup"
           ],
-          "x": 1904.3,
-          "y": 506.5
+          "x": 1069,
+          "y": 198.5
         },
         "group": "automation",
         "opens": {
@@ -799,16 +797,16 @@
         "key": "automation:tell",
         "icon": "bolt",
         "title": "Hook",
-        "x": 1676,
-        "y": 547.5,
+        "x": 840.7,
+        "y": 239.5,
         "label": "Hook · tell",
         "summary": "tell isn't trusted (not trusted yet)",
         "name": {
           "lines": [
             "tell"
           ],
-          "x": 1676,
-          "y": 580.5
+          "x": 840.7,
+          "y": 272.5
         },
         "group": "automation",
         "opens": {
@@ -871,16 +869,16 @@
         "key": "automation:timesheet",
         "icon": "clock",
         "title": "Routine",
-        "x": 1767.3,
-        "y": 547.5,
+        "x": 932,
+        "y": 239.5,
         "label": "Routine · timesheet",
         "summary": "timesheet isn't trusted (not trusted yet)",
         "name": {
           "lines": [
             "timesheet"
           ],
-          "x": 1767.3,
-          "y": 580.5
+          "x": 932,
+          "y": 272.5
         },
         "group": "automation",
         "opens": {
@@ -893,8 +891,8 @@
     }
   ],
   "graph": {
-    "width": 1980,
-    "height": 1310.5,
+    "width": 1144.7,
+    "height": 419,
     "iconSize": 44,
     "views": [
       {
@@ -926,12 +924,6 @@
         "title": "Shared",
         "word": "shared",
         "shown": true
-      },
-      {
-        "icon": "server",
-        "title": "Remote",
-        "word": "remote",
-        "shown": true
       }
     ],
     "loops": {
@@ -942,57 +934,15 @@
       "outside": [
         {
           "x": 0,
-          "y": 293.5,
-          "width": 1980,
+          "y": 389,
+          "width": 1144.7,
           "depth": 16,
           "words": {
             "lines": [
               "outside"
             ],
             "x": 25.7,
-            "y": 301.5
-          },
-          "hatch": 51.4
-        },
-        {
-          "x": 0,
-          "y": 737.5,
-          "width": 1980,
-          "depth": 16,
-          "words": {
-            "lines": [
-              "outside"
-            ],
-            "x": 25.7,
-            "y": 745.5
-          },
-          "hatch": 51.4
-        },
-        {
-          "x": 0,
-          "y": 1067,
-          "width": 1980,
-          "depth": 16,
-          "words": {
-            "lines": [
-              "outside"
-            ],
-            "x": 25.7,
-            "y": 1075
-          },
-          "hatch": 51.4
-        },
-        {
-          "x": 0,
-          "y": 1280.5,
-          "width": 1980,
-          "depth": 16,
-          "words": {
-            "lines": [
-              "outside"
-            ],
-            "x": 25.7,
-            "y": 1288.5
+            "y": 397
           },
           "hatch": 51.4
         }
@@ -1003,12 +953,46 @@
             "config"
           ],
           "group": "internal",
+          "elements": [
+            {
+              "key": "take in the config file",
+              "icon": "sliders",
+              "title": "Controller",
+              "x": 70,
+              "y": 180.5,
+              "label": "Controller · take in what's mine",
+              "summary": "Woken when the data folder changes",
+              "name": {
+                "lines": [
+                  "take in",
+                  "what's mine"
+                ],
+                "x": 70,
+                "y": 102.8
+              },
+              "wake": {
+                "lines": [
+                  "the data",
+                  "folder",
+                  "changes"
+                ],
+                "x": 76,
+                "y": 129.8,
+                "icon": {
+                  "name": "arrow",
+                  "x": 45.7,
+                  "y": 129.8,
+                  "size": 10
+                }
+              }
+            }
+          ],
           "you": {
             "key": "you, of config",
             "icon": "person",
             "title": "You, told by the status",
-            "x": 476.9,
-            "y": 282.5,
+            "x": 115,
+            "y": 378,
             "label": "You, told by the status",
             "summary": "What's wrong is in the status, for you to fix"
           },
@@ -1016,20 +1000,64 @@
             {
               "points": [
                 {
-                  "x": 453.9,
-                  "y": 144
+                  "x": 63,
+                  "y": 220
                 },
                 {
-                  "x": 476.9,
-                  "y": 265.5,
+                  "x": 61.5,
+                  "y": 188.2,
                   "bend": [
                     {
-                      "x": 476.9,
-                      "y": 144
+                      "x": 59,
+                      "y": 205
                     },
                     {
-                      "x": 476.9,
-                      "y": 148
+                      "x": 57,
+                      "y": 205
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 78.5,
+                  "y": 188.2
+                },
+                {
+                  "x": 77,
+                  "y": 220,
+                  "bend": [
+                    {
+                      "x": 83,
+                      "y": 205
+                    },
+                    {
+                      "x": 81,
+                      "y": 205
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "points": [
+                {
+                  "x": 92,
+                  "y": 239.5
+                },
+                {
+                  "x": 115,
+                  "y": 361,
+                  "bend": [
+                    {
+                      "x": 115,
+                      "y": 239.5
+                    },
+                    {
+                      "x": 115,
+                      "y": 243.5
                     }
                   ]
                 }
@@ -1039,66 +1067,66 @@
             {
               "points": [
                 {
-                  "x": 447.4,
-                  "y": 128.4
+                  "x": 85.6,
+                  "y": 223.9
                 },
                 {
-                  "x": 453.4,
-                  "y": 113.2
+                  "x": 91.6,
+                  "y": 208.7
                 },
                 {
-                  "x": 475.8,
-                  "y": 98,
+                  "x": 113.9,
+                  "y": 193.5,
                   "bend": [
                     {
-                      "x": 457.4,
-                      "y": 103.1
+                      "x": 95.6,
+                      "y": 198.6
                     },
                     {
-                      "x": 464.9,
-                      "y": 98
+                      "x": 103,
+                      "y": 193.5
                     }
                   ]
                 },
                 {
-                  "x": 527.7,
-                  "y": 98
+                  "x": 140.5,
+                  "y": 193.5
                 },
                 {
-                  "x": 551.7,
-                  "y": 122,
+                  "x": 164.5,
+                  "y": 217.5,
                   "bend": [
                     {
-                      "x": 543.7,
-                      "y": 98
+                      "x": 156.5,
+                      "y": 193.5
                     },
                     {
-                      "x": 551.7,
-                      "y": 106
+                      "x": 164.5,
+                      "y": 201.5
                     }
                   ]
                 },
                 {
-                  "x": 551.7,
-                  "y": 205.3
+                  "x": 164.5,
+                  "y": 300.8
                 },
                 {
-                  "x": 558.4,
-                  "y": 212,
+                  "x": 171.3,
+                  "y": 307.5,
                   "bend": [
                     {
-                      "x": 551.7,
-                      "y": 209.8
+                      "x": 164.5,
+                      "y": 305.3
                     },
                     {
-                      "x": 553.9,
-                      "y": 212
+                      "x": 166.8,
+                      "y": 307.5
                     }
                   ]
                 },
                 {
-                  "x": 565.2,
-                  "y": 212
+                  "x": 178,
+                  "y": 307.5
                 }
               ],
               "to": "backend",
@@ -1110,52 +1138,34 @@
           "things": [
             "backend"
           ],
-          "group": "internal",
+          "group": "shared",
           "elements": [
-            {
-              "key": "check the backend as the settings change",
-              "icon": "eye",
-              "title": "Sensor",
-              "x": 579.2,
-              "y": 212,
-              "label": "Sensor · check the backend as the settings change",
-              "summary": "Woken when the config changes",
-              "name": {
-                "lines": [
-                  "check the",
-                  "backend as the",
-                  "settings change"
-                ],
-                "x": 579.2,
-                "y": 235.8
-              }
-            },
             {
               "key": "check the backend",
               "icon": "eye",
               "title": "Sensor",
-              "x": 679.2,
-              "y": 212,
+              "x": 192,
+              "y": 307.5,
               "label": "Sensor · check the backend",
-              "summary": "Woken every 1 min",
+              "summary": "Woken every 1 min, and when the config changes",
               "name": {
                 "lines": [
                   "check the",
                   "backend"
                 ],
-                "x": 679.2,
-                "y": 235.8
+                "x": 192,
+                "y": 331.3
               },
               "wake": {
                 "lines": [
                   "every 1 min"
                 ],
-                "x": 685.2,
-                "y": 262.8,
+                "x": 198,
+                "y": 358.3,
                 "icon": {
                   "name": "clock",
-                  "x": 646.7,
-                  "y": 262.8,
+                  "x": 159.5,
+                  "y": 358.3,
                   "size": 10
                 }
               }
@@ -1164,8 +1174,8 @@
               "key": "check plan usage",
               "icon": "eye",
               "title": "Sensor",
-              "x": 779.2,
-              "y": 212,
+              "x": 292,
+              "y": 307.5,
               "label": "Sensor · check plan usage",
               "summary": "Woken every 30 s",
               "name": {
@@ -1173,19 +1183,19 @@
                   "check plan",
                   "usage"
                 ],
-                "x": 779.2,
-                "y": 235.8
+                "x": 292,
+                "y": 331.3
               },
               "wake": {
                 "lines": [
                   "every 30 s"
                 ],
-                "x": 785.2,
-                "y": 262.8,
+                "x": 298,
+                "y": 358.3,
                 "icon": {
                   "name": "clock",
-                  "x": 750.3,
-                  "y": 262.8,
+                  "x": 263.2,
+                  "y": 358.3,
                   "size": 10
                 }
               }
@@ -1194,8 +1204,8 @@
               "key": "prune the week's spend",
               "icon": "sliders",
               "title": "Controller",
-              "x": 829.2,
-              "y": 85,
+              "x": 342,
+              "y": 180.5,
               "label": "Controller · prune the week's spend",
               "summary": "Woken every 1 h",
               "name": {
@@ -1203,19 +1213,19 @@
                   "prune the",
                   "week's spend"
                 ],
-                "x": 829.2,
-                "y": 34.3
+                "x": 342,
+                "y": 129.8
               },
               "wake": {
                 "lines": [
                   "every 1 h"
                 ],
-                "x": 835.2,
-                "y": 61.3,
+                "x": 348,
+                "y": 156.8,
                 "icon": {
                   "name": "clock",
-                  "x": 803.2,
-                  "y": 61.3,
+                  "x": 316,
+                  "y": 156.8,
                   "size": 10
                 }
               }
@@ -1225,8 +1235,8 @@
             "key": "you, of backend",
             "icon": "person",
             "title": "You, told by the status",
-            "x": 874.2,
-            "y": 282.5,
+            "x": 387,
+            "y": 378,
             "label": "You, told by the status",
             "summary": "What's wrong is in the status, for you to fix"
           },
@@ -1234,20 +1244,20 @@
             {
               "points": [
                 {
-                  "x": 807.2,
-                  "y": 144
+                  "x": 320,
+                  "y": 239.5
                 },
                 {
-                  "x": 579.2,
-                  "y": 201,
+                  "x": 192,
+                  "y": 296.5,
                   "bend": [
                     {
-                      "x": 579.2,
-                      "y": 144
+                      "x": 192,
+                      "y": 239.5
                     },
                     {
-                      "x": 579.2,
-                      "y": 148
+                      "x": 192,
+                      "y": 243.5
                     }
                   ]
                 }
@@ -1256,12 +1266,12 @@
             {
               "points": [
                 {
-                  "x": 579.2,
-                  "y": 293.5
+                  "x": 192,
+                  "y": 389
                 },
                 {
-                  "x": 579.2,
-                  "y": 275.5
+                  "x": 192,
+                  "y": 371
                 }
               ],
               "arrow": true
@@ -1269,20 +1279,20 @@
             {
               "points": [
                 {
-                  "x": 807.2,
-                  "y": 144
+                  "x": 320,
+                  "y": 239.5
                 },
                 {
-                  "x": 679.2,
-                  "y": 201,
+                  "x": 292,
+                  "y": 296.5,
                   "bend": [
                     {
-                      "x": 679.2,
-                      "y": 144
+                      "x": 292,
+                      "y": 239.5
                     },
                     {
-                      "x": 679.2,
-                      "y": 148
+                      "x": 292,
+                      "y": 243.5
                     }
                   ]
                 }
@@ -1291,12 +1301,12 @@
             {
               "points": [
                 {
-                  "x": 679.2,
-                  "y": 293.5
+                  "x": 292,
+                  "y": 389
                 },
                 {
-                  "x": 679.2,
-                  "y": 275.5
+                  "x": 292,
+                  "y": 371
                 }
               ],
               "arrow": true
@@ -1304,20 +1314,20 @@
             {
               "points": [
                 {
-                  "x": 807.2,
-                  "y": 144
+                  "x": 335,
+                  "y": 220
                 },
                 {
-                  "x": 779.2,
-                  "y": 201,
+                  "x": 333.5,
+                  "y": 188.2,
                   "bend": [
                     {
-                      "x": 779.2,
-                      "y": 144
+                      "x": 331,
+                      "y": 205
                     },
                     {
-                      "x": 779.2,
-                      "y": 148
+                      "x": 329,
+                      "y": 205
                     }
                   ]
                 }
@@ -1326,33 +1336,20 @@
             {
               "points": [
                 {
-                  "x": 779.2,
-                  "y": 293.5
+                  "x": 350.5,
+                  "y": 188.2
                 },
                 {
-                  "x": 779.2,
-                  "y": 275.5
-                }
-              ],
-              "arrow": true
-            },
-            {
-              "points": [
-                {
-                  "x": 822.2,
-                  "y": 124.5
-                },
-                {
-                  "x": 820.7,
-                  "y": 92.7,
+                  "x": 349,
+                  "y": 220,
                   "bend": [
                     {
-                      "x": 818.2,
-                      "y": 109.5
+                      "x": 355,
+                      "y": 205
                     },
                     {
-                      "x": 816.2,
-                      "y": 109.5
+                      "x": 353,
+                      "y": 205
                     }
                   ]
                 }
@@ -1361,42 +1358,20 @@
             {
               "points": [
                 {
-                  "x": 837.7,
-                  "y": 92.7
+                  "x": 364,
+                  "y": 239.5
                 },
                 {
-                  "x": 836.2,
-                  "y": 124.5,
+                  "x": 387,
+                  "y": 361,
                   "bend": [
                     {
-                      "x": 842.2,
-                      "y": 109.5
+                      "x": 387,
+                      "y": 239.5
                     },
                     {
-                      "x": 840.2,
-                      "y": 109.5
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "points": [
-                {
-                  "x": 851.2,
-                  "y": 144
-                },
-                {
-                  "x": 874.2,
-                  "y": 265.5,
-                  "bend": [
-                    {
-                      "x": 874.2,
-                      "y": 144
-                    },
-                    {
-                      "x": 874.2,
-                      "y": 148
+                      "x": 387,
+                      "y": 243.5
                     }
                   ]
                 }
@@ -1416,64 +1391,64 @@
               "key": "read the wakes",
               "icon": "eye",
               "title": "Sensor",
-              "x": 1299.3,
-              "y": 615.5,
+              "x": 464,
+              "y": 307.5,
               "label": "Sensor · read the wakes",
               "summary": "Woken by watch for wakes",
               "name": {
                 "lines": [
                   "read the wakes"
                 ],
-                "x": 1299.3,
-                "y": 639.3
+                "x": 464,
+                "y": 331.3
               },
               "wake": {
                 "lines": [
                   "watch for",
                   "wakes"
                 ],
-                "x": 1305.3,
-                "y": 652.8,
+                "x": 470,
+                "y": 344.8,
                 "icon": {
                   "name": "wave",
-                  "x": 1271.7,
-                  "y": 652.8,
+                  "x": 436.4,
+                  "y": 344.8,
                   "size": 10
                 }
               }
             }
           ],
           "end": {
-            "x": 1399.3,
-            "y": 609.5,
+            "x": 564,
+            "y": 301.5,
             "size": 10,
             "words": {
               "lines": [
                 "no actuator,",
                 "no verdict"
               ],
-              "x": 1399.3,
-              "y": 627.3
+              "x": 564,
+              "y": 319.3
             }
           },
           "lines": [
             {
               "points": [
                 {
-                  "x": 1327.3,
-                  "y": 547.5
+                  "x": 492,
+                  "y": 239.5
                 },
                 {
-                  "x": 1299.3,
-                  "y": 604.5,
+                  "x": 464,
+                  "y": 296.5,
                   "bend": [
                     {
-                      "x": 1299.3,
-                      "y": 547.5
+                      "x": 464,
+                      "y": 239.5
                     },
                     {
-                      "x": 1299.3,
-                      "y": 551.5
+                      "x": 464,
+                      "y": 243.5
                     }
                   ]
                 }
@@ -1483,12 +1458,12 @@
             {
               "points": [
                 {
-                  "x": 1299.3,
-                  "y": 737.5
+                  "x": 464,
+                  "y": 389
                 },
                 {
-                  "x": 1299.3,
-                  "y": 679
+                  "x": 464,
+                  "y": 371
                 }
               ],
               "arrow": true,
@@ -1497,20 +1472,20 @@
             {
               "points": [
                 {
-                  "x": 1371.3,
-                  "y": 547.5
+                  "x": 536,
+                  "y": 239.5
                 },
                 {
-                  "x": 1399.3,
-                  "y": 604.5,
+                  "x": 564,
+                  "y": 296.5,
                   "bend": [
                     {
-                      "x": 1399.3,
-                      "y": 547.5
+                      "x": 564,
+                      "y": 239.5
                     },
                     {
-                      "x": 1399.3,
-                      "y": 551.5
+                      "x": 564,
+                      "y": 243.5
                     }
                   ]
                 }
@@ -1520,12 +1495,12 @@
             {
               "points": [
                 {
-                  "x": 1399.3,
-                  "y": 654.3
+                  "x": 564,
+                  "y": 346.3
                 },
                 {
-                  "x": 1399.3,
-                  "y": 737.5
+                  "x": 564,
+                  "y": 389
                 }
               ],
               "dotted": true
@@ -1544,40 +1519,41 @@
           ],
           "group": "automation",
           "frame": {
-            "x": 1485.3,
-            "y": 443.5,
+            "x": 650,
+            "y": 135.5,
             "width": 472.7,
             "height": 148,
             "radius": 24
           },
           "elements": [
             {
-              "key": "match automation backup to its template",
+              "key": "take in the file of automation backup",
               "icon": "sliders",
               "title": "Controller",
-              "x": 1671.7,
-              "y": 406.5,
-              "label": "Controller · match it to its template",
-              "summary": "Woken when its file is taken in",
+              "x": 836.3,
+              "y": 98.5,
+              "label": "Controller · take in what's mine",
+              "summary": "Woken when the data folder changes",
               "name": {
                 "lines": [
-                  "match it to",
-                  "its template"
+                  "take in",
+                  "what's mine"
                 ],
-                "x": 1671.7,
-                "y": 342.3
+                "x": 836.3,
+                "y": 20.8
               },
               "wake": {
                 "lines": [
-                  "its file is",
-                  "taken in"
+                  "the data",
+                  "folder",
+                  "changes"
                 ],
-                "x": 1677.7,
-                "y": 369.3,
+                "x": 842.3,
+                "y": 47.8,
                 "icon": {
                   "name": "arrow",
-                  "x": 1647.2,
-                  "y": 369.3,
+                  "x": 812,
+                  "y": 47.8,
                   "size": 10
                 }
               }
@@ -1586,27 +1562,27 @@
               "key": "prune the history of automation backup",
               "icon": "sliders",
               "title": "Controller",
-              "x": 1771.7,
-              "y": 406.5,
+              "x": 936.3,
+              "y": 98.5,
               "label": "Controller · prune its history",
               "summary": "Woken every 1 h",
               "name": {
                 "lines": [
                   "prune its history"
                 ],
-                "x": 1771.7,
-                "y": 369.3
+                "x": 936.3,
+                "y": 61.3
               },
               "wake": {
                 "lines": [
                   "every 1 h"
                 ],
-                "x": 1777.7,
-                "y": 382.8,
+                "x": 942.3,
+                "y": 74.8,
                 "icon": {
                   "name": "clock",
-                  "x": 1745.6,
-                  "y": 382.8,
+                  "x": 910.3,
+                  "y": 74.8,
                   "size": 10
                 }
               }
@@ -1615,8 +1591,8 @@
               "key": "keep the state file of automation backup",
               "icon": "hand",
               "title": "Actuator",
-              "x": 1870,
-              "y": 615.5,
+              "x": 1034.7,
+              "y": 307.5,
               "label": "Actuator · keep its state file",
               "summary": "Woken when it changes",
               "name": {
@@ -1624,8 +1600,8 @@
                   "keep its",
                   "state file"
                 ],
-                "x": 1870,
-                "y": 639.3
+                "x": 1034.7,
+                "y": 331.3
               }
             }
           ],
@@ -1633,8 +1609,8 @@
             "key": "you, of automation:backup",
             "icon": "person",
             "title": "You, told by the status",
-            "x": 1943,
-            "y": 726.5,
+            "x": 1107.7,
+            "y": 378,
             "label": "You, told by the status",
             "summary": "What's wrong is in the status, for you to fix"
           },
@@ -1642,20 +1618,20 @@
             {
               "points": [
                 {
-                  "x": 1664.7,
-                  "y": 443.5
+                  "x": 829.3,
+                  "y": 135.5
                 },
                 {
-                  "x": 1663.2,
-                  "y": 414.2,
+                  "x": 827.8,
+                  "y": 106.2,
                   "bend": [
                     {
-                      "x": 1660.7,
-                      "y": 431
+                      "x": 825.3,
+                      "y": 123
                     },
                     {
-                      "x": 1658.7,
-                      "y": 431
+                      "x": 823.3,
+                      "y": 123
                     }
                   ]
                 }
@@ -1664,20 +1640,20 @@
             {
               "points": [
                 {
-                  "x": 1680.2,
-                  "y": 414.2
+                  "x": 844.8,
+                  "y": 106.2
                 },
                 {
-                  "x": 1678.7,
-                  "y": 443.5,
+                  "x": 843.3,
+                  "y": 135.5,
                   "bend": [
                     {
-                      "x": 1684.7,
-                      "y": 431
+                      "x": 849.3,
+                      "y": 123
                     },
                     {
-                      "x": 1682.7,
-                      "y": 431
+                      "x": 847.3,
+                      "y": 123
                     }
                   ]
                 }
@@ -1686,20 +1662,20 @@
             {
               "points": [
                 {
-                  "x": 1764.7,
-                  "y": 443.5
+                  "x": 929.3,
+                  "y": 135.5
                 },
                 {
-                  "x": 1763.2,
-                  "y": 414.2,
+                  "x": 927.8,
+                  "y": 106.2,
                   "bend": [
                     {
-                      "x": 1760.7,
-                      "y": 431
+                      "x": 925.3,
+                      "y": 123
                     },
                     {
-                      "x": 1758.7,
-                      "y": 431
+                      "x": 923.3,
+                      "y": 123
                     }
                   ]
                 }
@@ -1708,20 +1684,20 @@
             {
               "points": [
                 {
-                  "x": 1780.2,
-                  "y": 414.2
+                  "x": 944.8,
+                  "y": 106.2
                 },
                 {
-                  "x": 1778.7,
-                  "y": 443.5,
+                  "x": 943.3,
+                  "y": 135.5,
                   "bend": [
                     {
-                      "x": 1784.7,
-                      "y": 431
+                      "x": 949.3,
+                      "y": 123
                     },
                     {
-                      "x": 1782.7,
-                      "y": 431
+                      "x": 947.3,
+                      "y": 123
                     }
                   ]
                 }
@@ -1730,12 +1706,12 @@
             {
               "points": [
                 {
-                  "x": 1870,
-                  "y": 591.5
+                  "x": 1034.7,
+                  "y": 283.5
                 },
                 {
-                  "x": 1870,
-                  "y": 601.5
+                  "x": 1034.7,
+                  "y": 293.5
                 }
               ],
               "arrow": true
@@ -1743,12 +1719,12 @@
             {
               "points": [
                 {
-                  "x": 1870,
-                  "y": 665.5
+                  "x": 1034.7,
+                  "y": 357.5
                 },
                 {
-                  "x": 1870,
-                  "y": 736
+                  "x": 1034.7,
+                  "y": 387.5
                 }
               ],
               "arrow": true
@@ -1756,12 +1732,12 @@
             {
               "points": [
                 {
-                  "x": 1943,
-                  "y": 591.5
+                  "x": 1107.7,
+                  "y": 283.5
                 },
                 {
-                  "x": 1943,
-                  "y": 709.5
+                  "x": 1107.7,
+                  "y": 361
                 }
               ],
               "arrow": true
@@ -1788,7 +1764,11 @@
         },
         {
           "icon": "arrow",
-          "title": "wakes or tells what it points at, or crosses the outside's line"
+          "title": "wakes what it points at, or crosses the outside's line"
+        },
+        {
+          "icon": "home",
+          "title": "makes every other thing, so no arrow says it"
         }
       ]
     }

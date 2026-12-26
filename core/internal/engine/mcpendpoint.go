@@ -22,7 +22,7 @@ type ServeMCP func(ctx context.Context) (wait func(), err error)
 
 type mcpEndpoint struct {
 	leafOfTheApp
-	ownHooks
+	tending
 	missing atomic.Pointer[stamped[string]]
 	server  *Actuator
 }

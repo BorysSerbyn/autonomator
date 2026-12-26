@@ -29,8 +29,8 @@ func (n *automation) tend(g *graph) {
 
 func (n *appNode) tend(g *graph) {
 	n.maker = g.controller(n, does("make what should exist").shownWhen(g.onceSettled), makeWhatShouldExist, anAnswer)
-	g.reporter(n, "log status changes", linesOf, logLines)
-	g.reporter(n, "notify of status changes", g.noticesOf, g.notify)
+	g.reporter(n, "log status changes", toLog)
+	g.reporter(n, "notify of status changes", g.toNotify)
 }
 
 func (n *configFile) tend(g *graph) {

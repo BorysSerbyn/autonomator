@@ -22,7 +22,7 @@ const readAgain = time.Minute
 
 type dataFolder struct {
 	leafOfTheApp
-	ownHooks
+	tending
 	refused error
 	reading atomic.Pointer[folderReading]
 	files   atomic.Pointer[filesOnDisk]

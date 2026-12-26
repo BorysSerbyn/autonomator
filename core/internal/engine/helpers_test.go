@@ -43,7 +43,7 @@ func withGraph(a *App) *App {
 
 func backendWorks(g *graph) {
 	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
-	_ = g.loop.apply(&owned[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, nil})
+	_ = g.loop.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, nil})
 }
 
 type inProcess struct{ daemon *daemon }
@@ -115,7 +115,7 @@ func sensedNow[T thing](a *App, of T, read changing[T]) error {
 	if change == nil {
 		return err
 	}
-	return errors.Join(err, a.graph.loop.apply(&owned[T]{of, change, nil}))
+	return errors.Join(err, a.graph.loop.apply(&changeOf[T]{of, change, nil}))
 }
 
 func pipelineOf(t testing.TB, a *App) *pipeline {

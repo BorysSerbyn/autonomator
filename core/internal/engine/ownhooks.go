@@ -11,52 +11,61 @@ type thing interface {
 	statustree.Tended
 	joined(g *graph)
 	tend(g *graph)
-	owned() *ownHooks
+	tendedBy() *tending
 	check() Hook
 }
 
-type ownHook interface {
+type appHook interface {
 	Hook
-	LastRun() *runstatus.Run
 	failure() *problem.Problem
-	inALoop() *runstatus.Element
 }
 
-type ownHooks struct {
-	g       *graph
-	hooks   []ownHook
-	sensors []Hook
-	checker Hook
-	taker   Hook
-	streams []*heldStream
+type loopElement interface {
+	appHook
+	drawn() runstatus.Element
 }
 
-func (o *ownHooks) joined(g *graph) { o.g = g }
+type tending struct {
+	g        *graph
+	hooks    []appHook
+	elements []loopElement
+	sensors  []Hook
+	checker  Hook
+	taker    Hook
+	streams  []*heldStream
+}
 
-func (o *ownHooks) owned() *ownHooks { return o }
+func (t *tending) joined(g *graph) { t.g = g }
 
-func (o *ownHooks) check() Hook { return o.checker }
+func (t *tending) tendedBy() *tending { return t }
 
-func (o *ownHooks) owns(h ownHook) { o.hooks = append(o.hooks, h) }
+func (t *tending) check() Hook { return t.checker }
 
-func (o *ownHooks) Elements() []runstatus.Element {
-	es := make([]runstatus.Element, 0, len(o.hooks))
-	for _, h := range o.hooks {
-		if e := h.inALoop(); e != nil {
-			es = append(es, *e)
+func (t *tending) add(h appHook) { t.hooks = append(t.hooks, h) }
+
+func (t *tending) addElement(e loopElement) {
+	t.add(e)
+	t.elements = append(t.elements, e)
+}
+
+func (t *tending) Elements() []runstatus.Element {
+	es := make([]runstatus.Element, 0, len(t.elements))
+	for _, e := range t.elements {
+		if inForce(e.Triggers()) {
+			es = append(es, e.drawn())
 		}
 	}
 	return es
 }
 
-func (o *ownHooks) TendingProblems() []problem.Problem {
+func (t *tending) TendingProblems() []problem.Problem {
 	var out []problem.Problem
-	for _, h := range o.hooks {
-		if p := h.failure(); p != nil {
+	for _, h := range t.hooks {
+		if p := h.failure(); p != nil && inForce(h.Triggers()) {
 			out = append(out, *p)
 		}
 	}
-	for _, s := range o.streams {
+	for _, s := range t.streams {
 		if p := s.failure(); p != nil {
 			out = append(out, *p)
 		}

@@ -12,7 +12,7 @@ import (
 )
 
 type appNode struct {
-	ownHooks
+	tending
 	parts  func() []statustree.Node
 	exists *existing.List
 	maker  *Controller[*appNode]
@@ -37,7 +37,7 @@ func (*appNode) Verdict() statustree.Verdict  { return statustree.JudgesNothing 
 func (n *appNode) Implies() []statustree.Node { return n.parts() }
 
 func (n *appNode) Elements() []runstatus.Element {
-	es := n.ownHooks.Elements()
+	es := n.tending.Elements()
 	for i := range es {
 		if es[i].Name != n.maker.Name() {
 			continue

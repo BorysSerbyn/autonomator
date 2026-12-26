@@ -25,7 +25,7 @@ func judgingOnChange(t *testing.T, a *App) {
 			t.Error(err)
 			return ran
 		}
-		for _, h := range g.ownHooks() {
+		for _, h := range g.appHooks() {
 			if h.Triggers()[0].Stream == watchingTheStatus {
 				_ = h.Act(context.Background(), dispatch.Due{})
 			}

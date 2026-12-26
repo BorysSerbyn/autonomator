@@ -2,68 +2,56 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const watchingTheStatus = "watch the status"
 
-type reporting[T any] func(c reporters.Change) []T
-
-type Reporter[T any] struct {
-	keptRuns
-	g      *graph
-	report reporting[T]
-	tell   func(...T) error
+type news struct {
+	notices []reporters.Notice
+	lines   []string
 }
 
-func (g *graph) reporter[T any](of thing, name string, report reporting[T], tell func(...T) error) {
-	of.owned().owns(&Reporter[T]{newRuns(name), g, report, tell})
+type reporting func(c reporters.Change) news
+
+type Reporter struct {
+	appHookRuns
+	report reporting
+}
+
+func (g *graph) reporter(of thing, name string, report reporting) {
+	of.tendedBy().add(&Reporter{g.runsOfHook(name), report})
 }
 
 var theStatus = []Trigger{{Stream: watchingTheStatus}}
 
-func (*Reporter[T]) Triggers() []Trigger { return theStatus }
+func (*Reporter) Triggers() []Trigger { return theStatus }
 
-func (*Reporter[T]) inALoop() *runstatus.Element { return nil }
-
-func (r *Reporter[T]) Act(context.Context, dispatch.Due) (err error) {
+func (r *Reporter) Act(context.Context, dispatch.Due) (err error) {
 	started, told := time.Now(), false
 	for _, c := range r.g.judged.untold(r.hook) {
-		news := r.report(c)
-		told = told || len(news) > 0
-		if err = r.tell(news...); err != nil {
+		n := r.report(c)
+		told = told || len(n.lines)+len(n.notices) > 0
+		for _, line := range n.lines {
+			logf("%s", line)
+		}
+		ms := make([]Mutation, len(n.notices))
+		for i, notice := range n.notices {
+			ms[i] = Notification{notice}
+		}
+		if err = r.g.loop.apply(ms...); err != nil {
 			break
 		}
 	}
-	return r.g.ended(r, started, told, err)
+	return r.ended(started, told, err)
 }
 
-func linesOf(c reporters.Change) []string { return reporters.Logged(c.Was, c.Is) }
+func toLog(c reporters.Change) news { return news{lines: reporters.Logged(c.Was, c.Is)} }
 
-func logLines(lines ...string) error {
-	for _, line := range lines {
-		logf("%s", line)
-	}
-	return nil
-}
-
-func (g *graph) noticesOf(c reporters.Change) (notices []Notification) {
-	for _, notice := range reporters.Told(c.Is, g.notifyTool().told()) {
-		if !notice.Red || g.app.failureNotifications() {
-			notices = append(notices, Notification{notice})
-		}
-	}
-	return notices
-}
-
-func (g *graph) notify(notices ...Notification) error {
-	ms := make([]Mutation, len(notices))
-	for i, n := range notices {
-		ms[i] = n
-	}
-	return g.loop.apply(ms...)
+func (g *graph) toNotify(c reporters.Change) news {
+	return news{notices: slices.DeleteFunc(reporters.Told(c.Is, g.notifyTool().told()), func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
 }

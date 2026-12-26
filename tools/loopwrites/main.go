@@ -80,6 +80,9 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	}
 	for _, l := range pkgs {
 		p := l.engine
+		for _, name := range namesGone(p.Types) {
+			add(fmt.Sprintf("%s: nothing is called that any more: say in tools/loopwrites what took its place, or it checks nothing", name))
+		}
 		graph := programOf(l.all, p, interim)
 		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p)) {
 			add(w)
@@ -104,6 +107,27 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	}
 	slices.Sort(found)
 	return found, nil
+}
+
+var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement})
+
+func namesGone(p *types.Package) (gone []string) {
+	for _, name := range namesRead {
+		if p.Scope().Lookup(name) == nil {
+			gone = append(gone, name)
+		}
+	}
+	for on, methods := range changeMemory {
+		t := p.Scope().Lookup(on)
+		for _, name := range methods {
+			if t != nil {
+				if m, _, _ := types.LookupFieldOrMethod(types.NewPointer(t.Type()), true, p, name); m == nil {
+					gone = append(gone, on+"."+name)
+				}
+			}
+		}
+	}
+	return gone
 }
 
 func readExceptions(path string) ([]string, error) {

@@ -8,7 +8,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -96,10 +95,6 @@ type keptRuns struct {
 	runs *archive.Archive[history.Entry]
 }
 
-func newRuns(hook string) keptRuns {
-	return keptRuns{hook, archive.InMemory(archive.Keep[history.Entry]{Newest: 3})}
-}
-
 func (k *keptRuns) Name() string { return k.hook }
 
 func (k *keptRuns) LastRun() *runstatus.Run {
@@ -124,13 +119,6 @@ func (k *keptRuns) file(e history.Entry) (history.Entry, error) {
 func (k *keptRuns) failed() bool {
 	run := k.LastRun()
 	return run != nil && run.Outcome == runstatus.OutcomeFailed
-}
-
-func (k *keptRuns) failure() *problem.Problem {
-	if !k.failed() {
-		return nil
-	}
-	return &problem.Problem{What: said.T("can't " + k.hook + ": " + k.LastRun().Reason), Severity: problem.Attention, Quiet: true, PassesPause: true}
 }
 
 func taskOutcome(started, finished time.Time, err error) runstatus.Run {

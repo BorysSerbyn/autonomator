@@ -6,11 +6,13 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 func (g *graph) run(ctx context.Context, hooks ...Hook) error {
@@ -36,28 +38,37 @@ func byHandNow(hooks []Hook) []dispatch.Due {
 	return dues
 }
 
-type keepsRuns interface {
-	Name() string
-	file(e history.Entry) (history.Entry, error)
-	failed() bool
-	failure() *problem.Problem
+type appHookRuns struct {
+	keptRuns
+	g *graph
 }
 
-func (g *graph) ended(h keepsRuns, started time.Time, did bool, err error) error {
-	if did || err != nil || h.failed() {
-		g.record(h, taskOutcome(started, time.Now(), err))
+func (g *graph) runsOfHook(name string) appHookRuns {
+	return appHookRuns{keptRuns{name, archive.InMemory(archive.Keep[history.Entry]{Newest: 3})}, g}
+}
+
+func (r *appHookRuns) failure() *problem.Problem {
+	if !r.failed() {
+		return nil
+	}
+	return &problem.Problem{What: said.T("can't " + r.hook + ": " + r.LastRun().Reason), Severity: problem.Attention, Quiet: true, PassesPause: true}
+}
+
+func (r *appHookRuns) ended(started time.Time, did bool, err error) error {
+	if did || err != nil || r.failed() {
+		r.record(taskOutcome(started, time.Now(), err))
 	}
 	return err
 }
 
-func (g *graph) record(h keepsRuns, run runstatus.Run) {
-	if err := g.loop.apply(&ranOwn{h, run}); err != nil {
-		logf("%s: its run can't be recorded: %v", h.Name(), err)
+func (r *appHookRuns) record(run runstatus.Run) {
+	if err := r.g.loop.apply(&ranOwn{r, run}); err != nil {
+		logf("%s: its run can't be recorded: %v", r.hook, err)
 	}
 }
 
 type ranOwn struct {
-	hook keepsRuns
+	hook *appHookRuns
 	run  runstatus.Run
 }
 

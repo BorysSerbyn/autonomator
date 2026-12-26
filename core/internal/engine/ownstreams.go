@@ -21,14 +21,14 @@ func (g *graph) stream(of thing, name string, from source) {
 		}
 	}
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
-	of.owned().streams = append(of.owned().streams, s)
+	of.tendedBy().streams = append(of.tendedBy().streams, s)
 	if logs {
 		g.controller(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }), every(time.Hour))
 	}
 }
 
 func heldBy(of thing, stream string) *stateAndLog {
-	for _, s := range of.owned().streams {
+	for _, s := range of.tendedBy().streams {
 		if s.Name == stream {
 			return &s.stateAndLog
 		}
@@ -69,7 +69,7 @@ func watchMyFiles(l Layout) streams.Lines {
 
 type appStream struct {
 	leafOfTheApp
-	ownHooks
+	tending
 	name  string
 	lines func(judgements) streams.Lines
 }
@@ -87,7 +87,7 @@ func announcements() []statustree.Node {
 
 func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
 	for _, n := range installed[thing](g) {
-		for _, s := range n.owned().streams {
+		for _, s := range n.tendedBy().streams {
 			if r, needed := s.needed(); needed {
 				runs = append(runs, r)
 			} else if s.log() != (streams.Log{}) {
@@ -101,7 +101,7 @@ func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
 func (g *graph) readingHooks() []Hook {
 	out := []Hook{g.dataFolder().looker}
 	for _, n := range all[thing](g) {
-		for _, s := range n.owned().sensors {
+		for _, s := range n.tendedBy().sensors {
 			if inForce(s.Triggers()) {
 				out = append(out, s)
 			}

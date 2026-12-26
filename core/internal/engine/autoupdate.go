@@ -135,7 +135,7 @@ const (
 
 type appUpdate struct {
 	leafOfTheApp
-	ownHooks
+	tending
 	start   atomic.Pointer[updateStarting]
 	release atomic.Pointer[update.Reading]
 	attempt atomic.Pointer[update.Attempt]

@@ -83,7 +83,7 @@ func TestAStateFileIsWrittenAtOnceAfterAWakeThatChangedNothing(t *testing.T) {
 		if err := a.TrustNow("standup"); err != nil {
 			t.Fatal(err)
 		}
-		h := a.graph.hook("keep the state file of automation standup").(ownHook)
+		h := a.graph.hook("keep the state file of automation standup").(*Actuator)
 		file := a.Layout.StateOf(automationKey + "standup")
 		ctx, cancel := context.WithCancel(context.Background())
 		d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error { return h.Act(ctx, due) }}

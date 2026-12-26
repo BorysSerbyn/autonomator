@@ -20,7 +20,7 @@ import (
 
 type probe struct {
 	leafOfTheApp
-	ownHooks
+	tending
 	seen atomic.Pointer[string]
 }
 
@@ -30,8 +30,8 @@ func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
 
 func (*probe) tend(*graph) {}
 
-func sees(n *probe, what string) *owned[*probe] {
-	return &owned[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, nil}
+func sees(n *probe, what string) *changeOf[*probe] {
+	return &changeOf[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, nil}
 }
 
 var anyChange = stateWake{Stream: stateChanges}

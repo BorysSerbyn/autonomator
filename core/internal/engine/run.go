@@ -196,7 +196,7 @@ func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies
 		if h := of.check(); h != nil {
 			checks = append(checks, h)
 		}
-		if h := of.owned().taker; stops && h != nil {
+		if h := of.tendedBy().taker; stops && h != nil {
 			takers = append(takers, h)
 		}
 	}

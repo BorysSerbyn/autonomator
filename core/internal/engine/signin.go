@@ -35,7 +35,7 @@ func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars ma
 }
 
 type SignIn struct {
-	ownHooks
+	tending
 	name  string
 	state atomic.Pointer[signInReading]
 	met

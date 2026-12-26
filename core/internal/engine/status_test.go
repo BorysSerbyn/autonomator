@@ -397,7 +397,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 
 func gather[T thing](g *graph) {
 	for _, n := range all[T](g) {
-		for _, h := range n.owned().sensors {
+		for _, h := range n.tendedBy().sensors {
 			_ = ranByHand(h)
 		}
 	}

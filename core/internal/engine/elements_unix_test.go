@@ -30,7 +30,7 @@ func TestNoTwoHooksHaveOneName(t *testing.T) {
 		t.Fatalf("%d things called bridge", n)
 	}
 	seen := map[string]bool{}
-	for _, h := range g.ownHooks() {
+	for _, h := range g.appHooks() {
 		if seen[h.Name()] {
 			t.Errorf("two hooks are called %q", h.Name())
 		}

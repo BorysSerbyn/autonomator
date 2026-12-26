@@ -24,14 +24,13 @@
         "automation:meet",
         "MCP endpoint",
         "installed app",
-        "reporter:notify of status changes",
+        "tool:notify_me",
         "backend",
         "config",
         "data folder",
         "login shell",
         "ping addresses",
         "permissions",
-        "reporter:log status changes",
         "stream:the clock",
         "remote:lab"
       ],
@@ -42,8 +41,8 @@
         "key": "core",
         "icon": "home",
         "title": "Autonomator",
-        "x": 310.9084855092858,
-        "y": 450.25189425935474,
+        "x": 308.3,
+        "y": 346.4,
         "label": "Autonomator",
         "summary": "the plan's usage can't be read: no Claude plan in tests",
         "edges": [
@@ -51,12 +50,12 @@
             "to": "automation:backup",
             "points": [
               {
-                "x": 320.3130495459654,
-                "y": 437.3076223493556
+                "x": 318.2,
+                "y": 333.9
               },
               {
-                "x": 391.81554989819784,
-                "y": 338.8928735960591
+                "x": 388,
+                "y": 245.3
               }
             ]
           },
@@ -64,12 +63,12 @@
             "to": "automation:meet",
             "points": [
               {
-                "x": 324.3272145964126,
-                "y": 441.5376696991143
+                "x": 322.3,
+                "y": 338.6
               },
               {
-                "x": 426.34924108660084,
-                "y": 375.28379102298845
+                "x": 420.5,
+                "y": 283.1
               }
             ]
           },
@@ -77,12 +76,12 @@
             "to": "MCP endpoint",
             "points": [
               {
-                "x": 326.5588471210267,
-                "y": 446.9253072062706
+                "x": 324.2,
+                "y": 344.4
               },
               {
-                "x": 445.54788077443175,
-                "y": 421.6334073364643
+                "x": 436.1,
+                "y": 330.4
               }
             ]
           },
@@ -90,25 +89,25 @@
             "to": "installed app",
             "points": [
               {
-                "x": 326.711498958808,
-                "y": 452.75484569999844
+                "x": 323.8,
+                "y": 350.6
               },
               {
-                "x": 446.8611380418913,
-                "y": 471.7846790413676
+                "x": 432.6,
+                "y": 380.1
               }
             ]
           },
           {
-            "to": "reporter:notify of status changes",
+            "to": "tool:notify_me",
             "points": [
               {
-                "x": 315.0495902309261,
-                "y": 434.79708103872963
+                "x": 312.7,
+                "y": 331
               },
               {
-                "x": 346.5342332896449,
-                "y": 317.2947934854205
+                "x": 343.7,
+                "y": 222.6
               }
             ]
           },
@@ -116,12 +115,12 @@
             "to": "backend",
             "points": [
               {
-                "x": 324.7648919698368,
-                "y": 458.25189425935474
+                "x": 321,
+                "y": 356.2
               },
               {
-                "x": 430.11456091377136,
-                "y": 519.0755539831732
+                "x": 410.6,
+                "y": 424.7
               }
             ]
           },
@@ -129,12 +128,12 @@
             "to": "config",
             "points": [
               {
-                "x": 320.9776117660832,
-                "y": 462.68622964266626
+                "x": 316.4,
+                "y": 360.2
               },
               {
-                "x": 397.5327504110347,
-                "y": 557.2239526734635
+                "x": 373.2,
+                "y": 457.7
               }
             ]
           },
@@ -142,12 +141,12 @@
             "to": "data folder",
             "points": [
               {
-                "x": 315.85275741928496,
-                "y": 465.4687985200772
+                "x": 310.5,
+                "y": 362.3
               },
               {
-                "x": 353.4438464487629,
-                "y": 581.1622743705907
+                "x": 326.2,
+                "y": 474
               }
             ]
           },
@@ -155,12 +154,12 @@
             "to": "login shell",
             "points": [
               {
-                "x": 310.07111020939874,
-                "y": 466.22996681542793
+                "x": 304.4,
+                "y": 361.9
               },
               {
-                "x": 303.7045814217158,
-                "y": 587.7105728395628
+                "x": 276.4,
+                "y": 471.2
               }
             ]
           },
@@ -168,12 +167,12 @@
             "to": "ping addresses",
             "points": [
               {
-                "x": 304.400699220073,
-                "y": 464.8686215816364
+                "x": 298.8,
+                "y": 359.3
               },
               {
-                "x": 254.92227686877158,
-                "y": 575.9989776974237
+                "x": 231.5,
+                "y": 449.8
               }
             ]
           },
@@ -181,89 +180,68 @@
             "to": "permissions",
             "points": [
               {
-                "x": 310.9084855092858,
-                "y": 434.25189425935474
+                "x": 308.3,
+                "y": 330.4
               },
               {
-                "x": 310.9084855092858,
-                "y": 296.6045748117176
+                "x": 308.3,
+                "y": 201.6
               },
               {
-                "x": 310.9084855092858,
-                "y": 200.6045748117176
+                "x": 308.3,
+                "y": 105.6
               },
               {
-                "x": 310.9084855092858,
-                "y": 104.60457481171761
+                "x": 311.8,
+                "y": 98.8
               },
               {
-                "x": 315.2094479050241,
-                "y": 98.23084822270499
+                "x": 315.4,
+                "y": 92
               },
               {
-                "x": 319.6661342763715,
-                "y": 91.91157499948025
+                "x": 319.2,
+                "y": 85.3
               },
               {
-                "x": 324.2778444054929,
-                "y": 85.64960854129924
+                "x": 323.2,
+                "y": 78.6
               },
               {
-                "x": 329.04383160154146,
-                "y": 79.4477931234988
+                "x": 327.4,
+                "y": 72
               },
               {
-                "x": 333.9633028208176,
-                "y": 73.30896318792901
+                "x": 331.8,
+                "y": 65.5
               },
               {
-                "x": 339.03541879733046,
-                "y": 67.23594263498006
+                "x": 336.4,
+                "y": 59
               },
               {
-                "x": 344.25929418373585,
-                "y": 61.23154411735328
+                "x": 341.1,
+                "y": 52.6
               },
               {
-                "x": 349.63399770263175,
-                "y": 55.298568335723644
+                "x": 346.1,
+                "y": 46.3
               },
               {
-                "x": 355.15855230818295,
-                "y": 49.43980333644123
+                "x": 351.2,
+                "y": 40.1
               },
               {
-                "x": 360.83193535804804,
-                "y": 43.658023811419184
+                "x": 356.5,
+                "y": 33.9
               },
               {
-                "x": 366.65307879558037,
-                "y": 37.955990400354665
+                "x": 362,
+                "y": 27.8
               },
               {
-                "x": 372.6208693422692,
-                "y": 32.336448995429976
-              },
-              {
-                "x": 378.73414870039016,
-                "y": 26.802130048639242
-              },
-              {
-                "x": 379.22156469436703,
-                "y": 26.386182741566927
-              }
-            ]
-          },
-          {
-            "to": "reporter:log status changes",
-            "points": [
-              {
-                "x": 299.5947770103011,
-                "y": 461.5656027583395
-              },
-              {
-                "x": 213.57713251571067,
-                "y": 547.5832472529299
+                "x": 362.3,
+                "y": 27.5
               }
             ]
           },
@@ -271,12 +249,12 @@
             "to": "stream:the clock",
             "points": [
               {
-                "x": 296.2917581870042,
-                "y": 456.75968054856753
+                "x": 294.6,
+                "y": 354.7
               },
               {
-                "x": 185.1614020712169,
-                "y": 506.2381028998691
+                "x": 198,
+                "y": 412.9
               }
             ]
           },
@@ -284,12 +262,12 @@
             "to": "remote:lab",
             "points": [
               {
-                "x": 297.489756422159,
-                "y": 441.5376696991143
+                "x": 294.4,
+                "y": 338.6
               },
               {
-                "x": 114.95535540921009,
-                "y": 322.9984436615458
+                "x": 112.6,
+                "y": 235.8
               }
             ]
           }
@@ -315,8 +293,8 @@
         "key": "automation:backup",
         "icon": "clock",
         "title": "Routine",
-        "x": 401.2201139348774,
-        "y": 325.94860168605993,
+        "x": 397.9,
+        "y": 232.7,
         "label": "Routine · backup",
         "summary": "All good",
         "group": "automation",
@@ -350,8 +328,8 @@
         "key": "automation:meet",
         "icon": "bolt",
         "title": "Hook",
-        "x": 439.76797017372763,
-        "y": 366.56956646274807,
+        "x": 434.4,
+        "y": 275.2,
         "label": "Hook · meet",
         "summary": "All good",
         "group": "automation",
@@ -366,12 +344,12 @@
             "to": "stream:cal",
             "points": [
               {
-                "x": 453.1866992608544,
-                "y": 357.85534190250763
+                "x": 448.3,
+                "y": 267.3
               },
               {
-                "x": 506.8616156093616,
-                "y": 322.9984436615459
+                "x": 504,
+                "y": 235.8
               }
             ]
           }
@@ -395,8 +373,8 @@
         "key": "stream:cal",
         "icon": "wave",
         "title": "Stream",
-        "x": 520.2803446964883,
-        "y": 314.28421910130544,
+        "x": 518,
+        "y": 228,
         "label": "Stream · cal",
         "summary": "All good",
         "group": "automation",
@@ -421,8 +399,8 @@
         "key": "MCP endpoint",
         "icon": "circle",
         "title": "Internal",
-        "x": 461.19824238617264,
-        "y": 418.30682028338015,
+        "x": 452,
+        "y": 328.4,
         "label": "Internal · MCP endpoint",
         "summary": "All good",
         "group": "internal"
@@ -443,54 +421,14 @@
         "key": "installed app",
         "icon": "circle",
         "title": "Internal",
-        "x": 462.6641514914136,
-        "y": 474.2876304820113,
+        "x": 448.1,
+        "y": 384.2,
         "label": "Internal · installed app",
         "summary": "All good",
         "group": "internal",
         "opens": {
           "action": "show-updates"
         }
-      }
-    },
-    {
-      "key": "reporter:notify of status changes",
-      "name": "notify of status changes",
-      "status": {
-        "health": "ok",
-        "idling": true
-      },
-      "summary": "All good",
-      "below": [
-        "tool:notify_me"
-      ],
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "key": "reporter:notify of status changes",
-        "icon": "gear",
-        "title": "Reporter",
-        "x": 350.67533801128525,
-        "y": 301.8399802647954,
-        "label": "Reporter · notify of status changes",
-        "summary": "All good",
-        "group": "internal",
-        "edges": [
-          {
-            "to": "tool:notify_me",
-            "points": [
-              {
-                "x": 354.81644273292557,
-                "y": 286.3851670441703
-              },
-              {
-                "x": 371.3808616194869,
-                "y": 224.56591416166995
-              }
-            ]
-          }
-        ]
       }
     },
     {
@@ -511,8 +449,8 @@
         "key": "tool:notify_me",
         "icon": "wrench",
         "title": "Tool",
-        "x": 375.5219663411272,
-        "y": 209.11110094104487,
+        "x": 348.1,
+        "y": 207.2,
         "label": "Tool · notify_me",
         "summary": "All good",
         "group": "internal",
@@ -521,12 +459,12 @@
             "to": "permission:notifications",
             "points": [
               {
-                "x": 379.66307106276753,
-                "y": 193.65628772041975
+                "x": 352.5,
+                "y": 191.8
               },
               {
-                "x": 396.22748994932886,
-                "y": 131.83703483791942
+                "x": 370,
+                "y": 130.3
               }
             ]
           }
@@ -551,8 +489,8 @@
         "key": "permission:notifications",
         "icon": "lock",
         "title": "Permission",
-        "x": 400.3685946709692,
-        "y": 116.3822216172943,
+        "x": 374.4,
+        "y": 114.9,
         "label": "Permission · notifications",
         "summary": "All good",
         "group": "internal",
@@ -564,44 +502,44 @@
             "to": "permissions",
             "points": [
               {
-                "x": 399.92816000571304,
-                "y": 100.38828472528297
+                "x": 375.3,
+                "y": 98.9
               },
               {
-                "x": 399.86834688830095,
-                "y": 98.21623220383333
+                "x": 375.4,
+                "y": 97.1
               },
               {
-                "x": 399.4302839906553,
-                "y": 89.11369524976755
+                "x": 375.7,
+                "y": 88.1
               },
               {
-                "x": 398.86666745136694,
-                "y": 79.99989940579275
+                "x": 375.9,
+                "y": 79.1
               },
               {
-                "x": 398.1773172511381,
-                "y": 70.87617426418029
+                "x": 376,
+                "y": 70.2
               },
               {
-                "x": 397.3620659616678,
-                "y": 61.74385139181379
+                "x": 375.9,
+                "y": 61.2
               },
               {
-                "x": 396.42075876451423,
-                "y": 52.60426421813622
+                "x": 375.7,
+                "y": 52.2
               },
               {
-                "x": 395.3532534689986,
-                "y": 43.45874792292926
+                "x": 375.3,
+                "y": 43.1
               },
               {
-                "x": 394.1594205291487,
-                "y": 34.308639323933676
+                "x": 374.8,
+                "y": 34.1
               },
               {
-                "x": 393.7833468076859,
-                "y": 31.82033424888192
+                "x": 374.7,
+                "y": 32
               }
             ]
           }
@@ -628,8 +566,8 @@
         "key": "remote:lab",
         "icon": "server",
         "title": "Remote",
-        "x": 101.5366263220833,
-        "y": 314.2842191013054,
+        "x": 98.7,
+        "y": 228,
         "label": "Remote · lab",
         "summary": "All good",
         "group": "remote",
@@ -642,12 +580,12 @@
             "to": "automation:lab:sync",
             "points": [
               {
-                "x": 87.2805219350694,
-                "y": 321.54806709713813
+                "x": 84.9,
+                "y": 236.1
               },
               {
-                "x": 30.256104387013863,
-                "y": 350.6034590804691
+                "x": 29.8,
+                "y": 268.6
               }
             ]
           },
@@ -655,12 +593,12 @@
             "to": "automation:lab:watch",
             "points": [
               {
-                "x": 102.3740016219704,
-                "y": 298.3061465452322
+                "x": 98.5,
+                "y": 212
               },
               {
-                "x": 105.72350282151882,
-                "y": 234.39385632093948
+                "x": 97.9,
+                "y": 148
               }
             ]
           }
@@ -688,7 +626,7 @@
         "icon": "clock",
         "title": "Routine",
         "x": 16,
-        "y": 357.86730707630187,
+        "y": 276.7,
         "label": "Routine · lab:sync",
         "summary": "All good",
         "group": "automation",
@@ -721,8 +659,8 @@
         "key": "automation:lab:watch",
         "icon": "bolt",
         "title": "Hook",
-        "x": 106.56087812140592,
-        "y": 218.4157837648663,
+        "x": 97.8,
+        "y": 132,
         "label": "Hook · lab:watch",
         "summary": "All good",
         "group": "automation",
@@ -759,8 +697,8 @@
         "key": "backend",
         "icon": "circle",
         "title": "LLM",
-        "x": 443.9709673743224,
-        "y": 527.0755539831732,
+        "x": 423.3,
+        "y": 434.4,
         "label": "LLM · backend",
         "summary": "the plan's usage can't be read: no Claude plan in tests",
         "group": "shared"
@@ -781,8 +719,8 @@
         "key": "config",
         "icon": "circle",
         "title": "Internal",
-        "x": 407.60187666783213,
-        "y": 569.6582880567751,
+        "x": 381.3,
+        "y": 471.5,
         "label": "Internal · config",
         "summary": "All good",
         "group": "internal"
@@ -803,8 +741,8 @@
         "key": "data folder",
         "icon": "circle",
         "title": "Internal",
-        "x": 358.38811835876203,
-        "y": 596.3791786313132,
+        "x": 328.4,
+        "y": 489.8,
         "label": "Internal · data folder",
         "summary": "All good",
         "group": "internal"
@@ -825,8 +763,8 @@
         "key": "login shell",
         "icon": "circle",
         "title": "Internal",
-        "x": 302.8672061218287,
-        "y": 603.6886453956361,
+        "x": 272.5,
+        "y": 486.7,
         "label": "Internal · login shell",
         "summary": "All good",
         "group": "internal"
@@ -847,8 +785,8 @@
         "key": "ping addresses",
         "icon": "circle",
         "title": "Internal",
-        "x": 248.41449057955876,
-        "y": 590.6157050197053,
+        "x": 221.9,
+        "y": 462.6,
         "label": "Internal · ping addresses",
         "summary": "All good",
         "group": "internal"
@@ -869,7 +807,7 @@
         "key": "permissions",
         "icon": "circle",
         "title": "Internal",
-        "x": 391.39231685102425,
+        "x": 373.5,
         "y": 16,
         "label": "Internal · permissions",
         "summary": "All good",
@@ -877,28 +815,6 @@
         "opens": {
           "action": "show-setup"
         }
-      }
-    },
-    {
-      "key": "reporter:log status changes",
-      "name": "log status changes",
-      "status": {
-        "health": "ok",
-        "idling": true
-      },
-      "summary": "All good",
-      "target": {
-        "action": "show-app"
-      },
-      "drawn": {
-        "key": "reporter:log status changes",
-        "icon": "gear",
-        "title": "Reporter",
-        "x": 202.2634240167259,
-        "y": 558.8969557519147,
-        "label": "Reporter · log status changes",
-        "summary": "All good",
-        "group": "internal"
       }
     },
     {
@@ -916,8 +832,8 @@
         "key": "stream:the clock",
         "icon": "wave",
         "title": "Stream",
-        "x": 170.5446747489353,
-        "y": 512.7458891890819,
+        "x": 184.3,
+        "y": 421.1,
         "label": "Stream · the clock",
         "summary": "All good",
         "group": "internal"
@@ -925,9 +841,21 @@
     }
   ],
   "graph": {
-    "width": 536.2803446964883,
-    "height": 619.6886453956361,
+    "width": 534,
+    "height": 505.8,
     "iconSize": 32,
+    "views": [
+      {
+        "icon": "graph",
+        "title": "Relies on",
+        "detail": "graph"
+      },
+      {
+        "icon": "loop",
+        "title": "Control loops",
+        "detail": "loops"
+      }
+    ],
     "legend": [
       {
         "icon": "bolt",
@@ -952,18 +880,6 @@
         "title": "Remote",
         "word": "remote",
         "shown": true
-      }
-    ],
-    "views": [
-      {
-        "icon": "graph",
-        "title": "Relies on",
-        "detail": "graph"
-      },
-      {
-        "icon": "loop",
-        "title": "Control loops",
-        "detail": "loops"
       }
     ]
   }

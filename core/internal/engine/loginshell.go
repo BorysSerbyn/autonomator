@@ -17,7 +17,7 @@ import (
 
 type loginShell struct {
 	leafOfTheApp
-	ownHooks
+	tending
 	read   atomic.Pointer[loginPathRead]
 	keeper *Actuator
 }

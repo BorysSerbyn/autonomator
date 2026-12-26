@@ -91,7 +91,7 @@ func (g *graph) takeAll(ctx context.Context) error {
 			what, there := n.untaken()
 			if what = n.Key() + "\n" + what; there && !taken[what] {
 				taken[what] = true
-				takers = append(takers, n.owned().taker)
+				takers = append(takers, n.tendedBy().taker)
 			}
 		}
 		if len(takers) == 0 && (g.exists.Match() || ctx.Err() != nil) {

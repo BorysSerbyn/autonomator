@@ -57,7 +57,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	moved := 0
 	for range 2 {
 		for _, n := range all[thing](g) {
-			for _, h := range n.owned().hooks {
+			for _, h := range n.tendedBy().hooks {
 				e := elementNamed(n, h.Name())
 				if e == nil || e.Kind == runstatus.Actuator {
 					continue
@@ -110,7 +110,7 @@ func (h holding) write(v reflect.Value) {
 	}
 	switch v.Interface().(type) {
 	case *automationHook:
-	case *graph, *App, ownHooks, Hook, reflect.Type:
+	case *graph, *App, tending, Hook, reflect.Type:
 		return
 	case time.Time:
 		fmt.Fprint(h.into, v.Interface())
