@@ -78,16 +78,6 @@ func permApp(t *testing.T, config string) *App {
 	return withGraph(a)
 }
 
-func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
-	t.Helper()
-	writeFile(t, Plugins.file(a.Layout, name), source)
-	told(t, a)
-	if err := ownOf(a).trustOne(Plugins, name); err != nil {
-		t.Fatal(err)
-	}
-	return a.graph.pluginNamed(name)
-}
-
 func problemsAbout(rd readiness) map[string]problem.Problem {
 	out := map[string]problem.Problem{}
 	for _, p := range rd.Problems() {

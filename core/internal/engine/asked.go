@@ -327,3 +327,7 @@ func (c *Client) InspectTrust(ctx context.Context, name string, v *HookFacts) er
 	v.CheckedTools, v.ToolsError, v.Warnings = r.CheckedTools, r.ToolsError, append(v.Warnings, r.Warnings...)
 	return err
 }
+
+func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
+	return d.live.app.addPlugin(ctx, *x, log)
+}

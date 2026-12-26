@@ -36,7 +36,7 @@ func at(name, path, source, from string) (Definition, error) {
 	if isRelative(s.Command) {
 		s.Command = filepath.Join(folder, s.Command)
 	}
-	real, err := filepath.EvalSymlinks(from)
+	resolvedFolder, err := filepath.EvalSymlinks(from)
 	if err != nil {
 		return Definition{}, err
 	}
@@ -56,7 +56,7 @@ func at(name, path, source, from string) (Definition, error) {
 			}
 			continue
 		}
-		if rel, inside = within(real, file); !inside || !programs.IsFile(file) {
+		if rel, inside = within(resolvedFolder, file); !inside || !programs.IsFile(file) {
 			continue
 		}
 		sum, err := programs.Checksum(file)

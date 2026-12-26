@@ -72,7 +72,7 @@ func (g *graph) review(s Store, name string) (any, error) {
 			r.Unmet = append(r.Unmet, said.T(p.What, " (fix: ", p.Fix, ")"))
 		}
 	}
-	for _, y := range trustedWith(needsBelow(o)) {
+	for _, y := range append(o.trustedAlong(), trustedWith(needsBelow(o))...) {
 		if rv := reviewOf(y); !rv.Why.IsZero() {
 			r.Approvals[y.Key()], r.Also = rv.Approval, append(r.Also, strings.Replace(y.Key(), ":", " ", 1))
 		}

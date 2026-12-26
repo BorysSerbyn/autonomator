@@ -113,19 +113,6 @@ func (*signInsToStore) answer(_ context.Context, g *graph) (any, error) {
 	return g.app.signIns().List, nil
 }
 
-func (o *CommandsOwn) SignIns() (*signin.Set, error) {
-	list, err := answered[[]signin.SignIn](o.Client, &signInsToStore{})
-	if err != nil {
-		return nil, err
-	}
-	readsSecrets := []statustree.Node{&backendNode{}}
-	for _, x := range list {
-		readsSecrets = append(readsSecrets, &SignIn{name: x.Name})
-	}
-	c, err := o.configured()
-	return &signin.Set{List: list, Plugins: o.pluginsOf(c), Changed: func() { o.asksToCheck(readsSecrets...) }}, err
-}
-
 func (g *graph) checkUnread(ctx context.Context) error {
 	var checks []*Hook
 	for _, n := range all[thing](g) {

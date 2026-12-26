@@ -29,6 +29,7 @@ type UserDefined interface {
 	installed() *Installed
 	defined() Installation
 	dropLogs() error
+	trustedAlong() []UserDefined
 }
 
 type FromFile struct {
@@ -128,6 +129,8 @@ type savedInstallation struct {
 	Template *installs.Record `json:"template,omitempty"`
 	FileGone *time.Time       `json:"fileGone,omitempty"`
 }
+
+func (*Installed) trustedAlong() []UserDefined { return nil }
 
 func (v savedInstallation) empty() bool { return v.Trust == nil && v.Template == nil }
 

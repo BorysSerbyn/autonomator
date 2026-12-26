@@ -392,3 +392,13 @@ func waiting(s *runstatus.Snapshot) int {
 	}
 	return n
 }
+
+func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
+	t.Helper()
+	writeFile(t, Plugins.file(a.Layout, name), source)
+	told(t, a)
+	if err := ownOf(a).trustOne(Plugins, name); err != nil {
+		t.Fatal(err)
+	}
+	return a.graph.pluginNamed(name)
+}

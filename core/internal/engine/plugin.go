@@ -57,6 +57,13 @@ func (p *Plugin) accountOf() *Plugin {
 	return nil
 }
 
+func (p *Plugin) trustedAlong() []UserDefined {
+	if of := p.accountOf(); of != nil {
+		return []UserDefined{of}
+	}
+	return nil
+}
+
 func (p *Plugin) accountsPlugin() string {
 	if def := p.definition.Load(); def != nil && def.AccountOf != "" {
 		return Plugins.key(def.AccountOf)

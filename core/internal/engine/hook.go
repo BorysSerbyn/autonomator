@@ -185,9 +185,11 @@ func (w wake) now() Trigger {
 		return Trigger{}
 	}
 	if w.whose != nil {
-		if w.Event = w.whose(); w.Event == "" {
+		key := w.whose()
+		if key == "" {
 			return Trigger{}
 		}
+		return Trigger{Stream: w.Stream, Event: key}
 	}
 	return w.Trigger
 }

@@ -27,13 +27,6 @@ type configFile struct {
 	content atomic.Pointer[configRead]
 }
 
-func (n *configFile) version() string {
-	if v := n.taken.Load(); v != nil {
-		return v.version
-	}
-	return ""
-}
-
 func (n *configFile) untaken() (string, bool) {
 	is := n.g.dataFolder().onDisk()
 	return is.config, is.things != nil && n.differsFrom(is.config)

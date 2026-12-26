@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
@@ -252,19 +251,6 @@ func newPluginsTrustCmd() *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("check", "yes")
 	jsonFlag(cmd.Flags(), views.PluginView{})
 	return cmd
-}
-
-func describePlugin(w io.Writer, out views.PluginView) {
-	fmt.Fprintf(w, "Trusting the plugin %s lets it use:\n", out.Name)
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	for _, f := range out.Reach {
-		fmt.Fprintf(tw, "  %s\t%s\n", strings.ToLower(f.Label), strings.ReplaceAll(f.Text, "\n", "\n  \t"))
-	}
-	fmt.Fprintf(tw, "  as\t%s\n", out.Path)
-	_ = tw.Flush()
-	if len(out.Changes) > 0 {
-		fmt.Fprintf(w, "Since you last trusted it, it %s.\n", strings.Join(out.Changes, "; "))
-	}
 }
 
 func countSet(cmd *cobra.Command, names ...string) int {

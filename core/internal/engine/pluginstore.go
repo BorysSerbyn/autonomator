@@ -114,10 +114,6 @@ func (o *CommandsOwn) AddPluginFolder(ctx context.Context, name, dir string, rep
 	return requested[PluginAdded](ctx, o.Client, &pluginAddAct{Name: name, Staged: staged, Replace: replace}, log)
 }
 
-func (x *pluginAddAct) act(ctx context.Context, d *daemon, log io.Writer) (any, error) {
-	return d.live.app.addPlugin(ctx, *x, log)
-}
-
 func (a *App) addPlugin(ctx context.Context, x pluginAddAct, log io.Writer) (added PluginAdded, err error) {
 	dir := Plugins.folder(a.Layout)
 	_ = a.graph.settle(ctx)

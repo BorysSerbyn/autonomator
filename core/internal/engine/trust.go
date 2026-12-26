@@ -128,18 +128,12 @@ func untrustedIn(ns []need) []problem.Problem {
 
 func trustedWith(ns []need) []UserDefined {
 	var out []UserDefined
-	add := func(o UserDefined) {
-		if !slices.Contains(out, o) {
-			out = append(out, o)
-		}
-	}
 	for _, n := range ns {
 		if o, ok := n.to.(UserDefined); ok {
-			add(o)
-		}
-		if p, ok := n.to.(*Plugin); ok {
-			if of := p.accountOf(); of != nil {
-				add(of)
+			for _, x := range append([]UserDefined{o}, o.trustedAlong()...) {
+				if !slices.Contains(out, x) {
+					out = append(out, x)
+				}
 			}
 		}
 	}

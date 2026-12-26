@@ -45,6 +45,7 @@ trust: trust.go
 permissions: permissions.go
 wakes: wakes.go
 sign-ins: signin.go
+a command's own plugins and sign-ins: ownplugins.go
 a thing's secrets: thingsecrets.go
 apps: apps.go
 setup: setup.go
