@@ -53,9 +53,6 @@ func newRemotesCmd() *cobra.Command {
 			}
 			w := cmd.OutOrStdout()
 			fmt.Fprintf(w, "Added %s (%s %s at %s).\n", added.Name, cmp.Or(added.App, product.Name), added.Version, added.Destination)
-			if added.Problem != "" {
-				fmt.Fprintf(w, "Note: %s.\n", added.Problem)
-			}
 			fmt.Fprintln(w)
 			fmt.Fprintf(w, "To limit the key this machine uses to these sessions, start its line in %s's ~/.ssh/authorized_keys with:\n  %s\n",
 				added.Destination, added.AuthorizedKeys)
@@ -124,7 +121,7 @@ func newRemotesCmd() *cobra.Command {
 				return err
 			}
 			for _, r := range out.Remotes {
-				if r.State != runstatus.RemoteConnected || r.Problem != "" {
+				if r.State != runstatus.RemoteConnected {
 					return reported(errors.New("not every remote answered"))
 				}
 			}
@@ -158,8 +155,11 @@ func printRemotes(w io.Writer, rows []runstatus.Remote) {
 		if r.Description != "" {
 			fmt.Fprintf(w, "  %s\n", r.Description)
 		}
-		if r.Problem != "" {
-			fmt.Fprintf(w, "  %s\n", r.Problem)
+		for _, p := range r.Problems {
+			fmt.Fprintf(w, "  %s\n", p.Text)
+			if p.Fix != "" {
+				fmt.Fprintf(w, "    fix: %s\n", p.Fix)
+			}
 		}
 	}
 }

@@ -57,12 +57,11 @@ func TestNothingTheCoreSaysWidensAPage(t *testing.T) {
 	long := "donjon: can't read the latest release: " + strings.Repeat("the network is unreachable from there, ", 12)
 	st := remoteStatus()
 	st.Nodes[1].Summary = long
-	st.Nodes[1].ProblemsBelow = []contract.RunStatusReason{{Text: long, Fix: long, Health: "attention"}}
 	rows := []contract.HookView{{RunStatusEntry: contract.RunStatusEntry{Name: "homelab:backup", Remote: "homelab", Summary: long, Health: "error"}}}
 	stream := `{"name":"homelab:inbox","remote":"homelab","health":"error","summary":"` + long + `","dependents":[{"name":"homelab:backup"}],"problems":[{"text":"` + long + `","health":"error","action":"show-remotes"}]}`
 	f := newFakeCLI(t, map[string]string{
 		"streams list --json": "[" + stream + "]", "streams show --json -- homelab:inbox": stream,
-		"remotes list --json":              `[{"name":"homelab","destination":"me@homelab","state":"connected"}]`,
+		"remotes list --json":              `[{"name":"homelab","destination":"me@homelab","state":"connected","problems":[{"text":"` + long + `","fix":"` + long + `","health":"attention","action":"show-remotes"}]}]`,
 		"settings list --scope app --json": "[]",
 	})
 	win := window(t)
@@ -71,7 +70,6 @@ func TestNothingTheCoreSaysWidensAPage(t *testing.T) {
 	inbox := NewStream(f.CLI, win, now, "homelab:inbox", func() {}, func(string) {})
 	inbox.UpdateRows(rows)
 	settings := NewSettings(f.CLI, win, now, now, "Acme Autonomator")
-	settings.Update(st)
 	for name, page := range map[string]interface {
 		Load()
 		Content() fyne.CanvasObject

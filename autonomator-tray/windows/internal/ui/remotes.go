@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"reflect"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -18,9 +17,8 @@ type remotes struct {
 	redraw  func()
 	confirm func(title, message, action string, yes func())
 
-	list     []contract.RunStatusRemote
-	status   *contract.RunStatus
-	problems map[string]*fyne.Container
+	listing  int
+	rows     *fyne.Container
 	problem  string
 	checking bool
 
@@ -30,30 +28,35 @@ type remotes struct {
 }
 
 func newRemotes(c cli.CLI, win fyne.Window, async Async, redraw func()) *remotes {
-	return &remotes{cli: c, async: async, redraw: redraw, confirm: confirmDialog(win)}
-}
-
-func (r *remotes) update(s *contract.RunStatus) {
-	was := r.status
-	r.status = s
-	for name, shown := range r.problems {
-		_, before := cli.Remote(was, name)
-		_, now := cli.Remote(s, name)
-		if !reflect.DeepEqual(before, now) {
-			shown.Objects = problemLines(now)
-			shown.Refresh()
-		}
-	}
+	return &remotes{cli: c, async: async, redraw: redraw, confirm: confirmDialog(win), rows: container.NewVBox()}
 }
 
 func (r *remotes) load() {
+	r.listing++
+	mine := r.listing
 	r.async(func() func() {
 		list, err := r.cli.RemotesList()
 		return func() {
-			r.list, r.problem = list, errText(err)
-			r.redraw()
+			if mine == r.listing {
+				r.show(list, errText(err))
+			}
 		}
 	})
+}
+
+func (r *remotes) show(list []contract.RunStatusRemote, unlisted string) {
+	var rows []fyne.CanvasObject
+	if len(list) == 0 && unlisted == "" {
+		rows = append(rows, divider(), padded(0, 0, rowInset-8, rowInset-8, quiet("No remotes.")))
+	}
+	for _, rm := range list {
+		rows = append(rows, divider(), r.row(rm))
+	}
+	if unlisted != "" {
+		rows = append(rows, padded(0, 0, rowInset, rowInset, errorRow(unlisted)))
+	}
+	r.rows.Objects = rows
+	r.rows.Refresh()
 }
 
 func (r *remotes) check() {
@@ -64,7 +67,8 @@ func (r *remotes) check() {
 		return func() {
 			r.checking, r.problem = false, errText(err)
 			if err == nil {
-				r.list = out.Remotes
+				r.listing++
+				r.show(out.Remotes, "")
 			}
 			r.redraw()
 		}
@@ -117,14 +121,7 @@ func (r *remotes) view() fyne.CanvasObject {
 		checkButton.Disable()
 	}
 	checkButton.Importance = widget.LowImportance
-	objects := []fyne.CanvasObject{cardTitle("Remotes", checkButton)}
-	if len(r.list) == 0 {
-		objects = append(objects, divider(), padded(0, 0, rowInset-8, rowInset-8, quiet("No remotes.")))
-	}
-	r.problems = map[string]*fyne.Container{}
-	for _, rm := range r.list {
-		objects = append(objects, divider(), r.row(rm))
-	}
+	objects := []fyne.CanvasObject{cardTitle("Remotes", checkButton), r.rows}
 	if r.problem != "" {
 		objects = append(objects, padded(0, 0, rowInset, rowInset, errorRow(r.problem)))
 	}
@@ -142,10 +139,10 @@ func (r *remotes) row(rm contract.RunStatusRemote) fyne.CanvasObject {
 	if rm.StateText != "" {
 		body.Add(secondary(rm.StateText))
 	}
+	for _, line := range problemLines(rm.Problems) {
+		body.Add(line)
+	}
 	name := rm.Name
-	_, problems := cli.Remote(r.status, name)
-	r.problems[name] = container.NewVBox(problemLines(problems)...)
-	body.Add(r.problems[name])
 	remove := widget.NewButton("Remove…", func() { r.remove(name) })
 	remove.Importance = widget.LowImportance
 	return padded(4, 4, rowInset-8, rowInset-8, container.NewBorder(nil, nil, nil, container.NewCenter(remove), body))

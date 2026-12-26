@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
@@ -66,7 +67,7 @@ type remotesListed struct{}
 func (*remotesListed) answer(_ context.Context, g *graph) (any, error) {
 	out := []runstatus.Remote{}
 	for _, n := range installed[*remoteNode](g) {
-		out = append(out, n.remote())
+		out = append(out, n.listed())
 	}
 	return out, nil
 }
@@ -104,8 +105,11 @@ func named(remotes []runstatus.Remote, name string) ([]runstatus.Remote, error) 
 }
 
 func addressOf(r runstatus.Remote) (remote.Address, error) {
+	if r.Destination == "" && len(r.Problems) > 0 {
+		return remote.Address{}, errors.New(r.Problems[0].Text)
+	}
 	if r.Destination == "" {
-		return remote.Address{}, fmt.Errorf("%s: %s", r.Name, r.Problem)
+		return remote.Address{}, errors.New("the remote " + r.Name + " isn't read yet")
 	}
 	return remote.Address{Destination: r.Destination, Command: r.Command}, nil
 }
@@ -168,9 +172,9 @@ func (c *Client) AddRemote(ctx context.Context, name, destination, command strin
 	if err != nil {
 		return RemoteAdded{}, err
 	}
-	checked := checkRemote(ctx, name, at, otherApps)
+	checked := checkRemote(ctx, runstatus.Remote{Name: name}, at, otherApps)
 	if checked.State != runstatus.RemoteConnected {
-		why := checked.Problem
+		why := checked.failure
 		if !strings.ContainsAny(at.Command, `/\`) && checked.State == runstatus.RemoteUnreachable {
 			why += fmt.Sprintf(". If %s isn't on the PATH an SSH session gets there, give its path: --command ~/.local/bin/%s", at.Command, product.Command)
 		}
@@ -202,7 +206,7 @@ func (a *App) setRemoteHere(ctx context.Context, c *remoteSet) error {
 
 type checkedRemote struct {
 	runstatus.Remote
-	executable string
+	failure, executable string
 }
 
 func (c *Client) CheckRemotes(ctx context.Context, name string) (RemotesCheck, error) {
@@ -222,9 +226,7 @@ func (c *Client) CheckRemotes(ctx context.Context, name string) (RemotesCheck, e
 	}
 	for _, r := range remotes {
 		if at, err := addressOf(r); err == nil {
-			is := r.Description
-			r = checkRemote(ctx, r.Name, at, otherApps).Remote
-			r.Description = is
+			r = checkRemote(ctx, r, at, otherApps).Remote
 		}
 		out.Remotes = append(out.Remotes, r)
 	}
@@ -233,20 +235,32 @@ func (c *Client) CheckRemotes(ctx context.Context, name string) (RemotesCheck, e
 
 const remoteStatusWait = 30 * time.Second
 
-func checkRemote(ctx context.Context, name string, r remote.Address, otherApps bool) checkedRemote {
-	info := runstatus.Remote{Name: name, Destination: r.Destination, Command: r.Command, State: runstatus.RemoteConnected}
-	session, err := remote.Dial(ctx, RemoteTransport(r, false), otherApps)
-	var incompatible *serve.IncompatibleError
-	switch {
-	case errors.As(err, &incompatible):
-		info.State, info.App, info.Version, info.Problem = runstatus.RemoteIncompatible, otherApp(*incompatible.Theirs), incompatible.Theirs.Version, err.Error()
-		return checkedRemote{Remote: info}
-	case err != nil:
-		info.State, info.Problem = runstatus.RemoteUnreachable, err.Error()
-		return checkedRemote{Remote: info}
+func checkRemote(ctx context.Context, was runstatus.Remote, at remote.Address, otherApps bool) checkedRemote {
+	is := checkedRemote{Remote: runstatus.Remote{Name: was.Name, Description: was.Description, Destination: at.Destination, Command: at.Command, Since: was.Since}}
+	theirs, err := is.answers(ctx, at, otherApps)
+	if is.State != was.State {
+		is.Since = time.Now()
+	}
+	if err != nil {
+		is.failure = err.Error()
+		is.Problems = problem.Reasons([]problem.Problem{remoteDown(is.Remote, is.failure, false)})
+	} else {
+		is.Problems = runstatus.OnRemoteAll(is.Name, theirs.Reaching())
+	}
+	return is
+}
+
+func (is *checkedRemote) answers(ctx context.Context, at remote.Address, otherApps bool) (*runstatus.Status, error) {
+	is.State = runstatus.RemoteUnreachable
+	session, err := remote.Dial(ctx, RemoteTransport(at, false), otherApps)
+	if incompatible, ok := errors.AsType[*serve.IncompatibleError](err); ok {
+		is.State, is.App, is.Version = runstatus.RemoteIncompatible, otherApp(*incompatible.Theirs), incompatible.Theirs.Version
+	}
+	if err != nil {
+		return nil, err
 	}
 	defer func() { _ = session.Close() }()
-	info.App, info.Version = otherApp(session.Hello), session.Hello.Version
+	is.App, is.Version, is.executable = otherApp(session.Hello), session.Hello.Version, session.Hello.Executable
 	wait, cancel := context.WithTimeout(ctx, remoteStatusWait)
 	defer cancel()
 	for heard := true; heard; {
@@ -257,11 +271,11 @@ func checkRemote(ctx context.Context, name string, r remote.Address, otherApps b
 			heard = false
 		}
 		if m.Type == "status" {
-			return checkedRemote{Remote: info, executable: session.Hello.Executable}
+			is.State = runstatus.RemoteConnected
+			return m.Status, nil
 		}
 	}
-	info.State, info.Problem = runstatus.RemoteUnreachable, cmp.Or(session.Err(), wait.Err(), errors.New("it closed the session")).Error()
-	return checkedRemote{Remote: info, executable: session.Hello.Executable}
+	return nil, cmp.Or(session.Err(), wait.Err(), errors.New("it closed the session"))
 }
 
 func (a *App) ChangeFollowed(f Followed, notes ...notifications.Standing) error {

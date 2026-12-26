@@ -273,7 +273,7 @@ func TestARemoteThatDoesntLoadIsItsOwnProblem(t *testing.T) {
 		}
 		return own
 	}
-	if own := about("nas"); len(own) != 1 || !strings.HasPrefix(own[0].Text, "the remote nas doesn't load: nas.yaml: ") || len(about("homelab")) != 0 || !state("pi").Since.IsZero() || state("pi").Name != "" {
+	if own := about("nas"); len(own) != 1 || !strings.HasPrefix(own[0].Text, "the remote nas doesn't load: nas.yaml: ") || len(state("nas").Problems) != 1 || state("nas").Problems[0].Text != own[0].Text || len(about("homelab")) != 0 || !state("pi").Since.IsZero() || state("pi").Name != "" {
 		t.Fatalf("%+v, all %+v", own, ok(asked(here).Remotes())(t))
 	}
 	if _, err := asked(here).OnRemote(t.Context(), "nas", "status", nil); err == nil || !strings.Contains(err.Error(), "doesn't load") {

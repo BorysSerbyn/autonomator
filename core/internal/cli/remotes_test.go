@@ -75,8 +75,12 @@ func TestRemotes(t *testing.T) {
 		t.Fatalf("re-added: %+v", r)
 	}
 	enginetest.Daemon(t, there.Layout.Config())
-	if check := cliJSON[engine.RemotesCheck](t, cfg, "remotes", "check"); check.Remotes[0].State != "connected" || check.Remotes[0].Problem != "" || !strings.HasPrefix(check.Remotes[0].StateText, "connected · ") {
+	if check := cliJSON[engine.RemotesCheck](t, cfg, "remotes", "check"); check.Remotes[0].State != "connected" || len(check.Remotes[0].Problems) != 1 || !strings.HasPrefix(check.Remotes[0].Problems[0].Text, "homelab: the plan's usage can't be read") || !strings.HasPrefix(check.Remotes[0].StateText, "connected · ") {
 		t.Fatalf("%+v", check)
+	}
+	useTransport(t, []string{foreignEnv + "=windows"})
+	if out, err := cli(t, cfg, "remotes", "check"); err == nil || !strings.Contains(out, "can't reach homelab (since ") || !strings.Contains(out, "fix: ") {
+		t.Fatalf("one that can't be used: %v\n%s", err, out)
 	}
 	mustCLI(t, cfg, "remotes", "remove", "homelab")
 }

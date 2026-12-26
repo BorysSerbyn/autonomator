@@ -21,9 +21,10 @@ import (
 
 type Followed struct {
 	runstatus.Remote
-	Hello  *serve.Hello               `json:"hello,omitempty"`
-	Status *runstatus.Status          `json:"status,omitempty"`
-	Rows   map[string]json.RawMessage `json:"rows,omitempty"`
+	Failure string                     `json:"failure,omitempty"`
+	Hello   *serve.Hello               `json:"hello,omitempty"`
+	Status  *runstatus.Status          `json:"status,omitempty"`
+	Rows    map[string]json.RawMessage `json:"rows,omitempty"`
 }
 
 func (f Followed) ReadOnly() bool { return f.Hello != nil && f.Hello.ReadOnlyKey }
@@ -119,8 +120,10 @@ func (n *remoteNode) notes() *notifications.File {
 	return &notifications.File{Notifications: slices.Clone(n.state.Load().notes.Notifications)}
 }
 
-func (n *remoteNode) Target() runstatus.Target {
-	return runstatus.Target{Action: "show-remotes", Remote: n.name}
+func (n *remoteNode) Target() runstatus.Target { return amongRemotes(n.name) }
+
+func amongRemotes(name string) runstatus.Target {
+	return runstatus.Target{Action: "show-remotes", Remote: name}
 }
 
 func (n *remoteNode) theirs() *runstatus.Status {
@@ -149,14 +152,17 @@ const remoteKey = "remote:"
 
 func (n *remoteNode) Key() string { return remoteKey + n.name }
 
+func (n *remoteNode) listed() runstatus.Remote {
+	r := n.remote()
+	r.Problems = problem.Reasons(statustree.Reaching(n))
+	return r
+}
+
 func (n *remoteNode) remote() runstatus.Remote {
 	r := n.state.Load().followed.Remote
 	r.Description, r.Destination, r.Command = "", "", ""
 	if def := n.definition.Load(); def != nil {
 		r.Description, r.Destination, r.Command = def.Description(), def.Destination, def.Command
-	}
-	if wrong := n.notLoading(true); wrong != nil {
-		r.Problem = wrong.What.String()
 	}
 	return r
 }
@@ -167,8 +173,8 @@ func (n *remoteNode) Verdict() statustree.Verdict {
 		return statustree.Verdict{Problems: []problem.Problem{*p}}
 	}
 	if r := n.remote(); r.Down() {
-		why := cmp.Or(strings.TrimPrefix(r.Problem, serve.ErrUnreachable.Error()+": "), string(r.State))
-		return statustree.Verdict{Problems: []problem.Problem{{What: remoteDown(r, why, time.Now()), Fix: remoteFix(r, n.state.Load().refusedWithoutAgent), Severity: problem.Error, Quiet: true}}}
+		st := n.state.Load()
+		return statustree.Verdict{Problems: []problem.Problem{remoteDown(r, st.followed.Failure, st.refusedWithoutAgent)}}
 	}
 	var v statustree.Verdict
 	for _, why := range n.theirs().Head().Problems {
@@ -177,8 +183,10 @@ func (n *remoteNode) Verdict() statustree.Verdict {
 	return v
 }
 
-func remoteDown(r runstatus.Remote, why string, now time.Time) said.Text {
-	return said.F("can't reach %s (since %s): %s", r.Name, words.Soon(r.Since, now), why)
+func remoteDown(r runstatus.Remote, failure string, refusedWithoutAgent bool) problem.Problem {
+	why := cmp.Or(strings.TrimPrefix(failure, serve.ErrUnreachable.Error()+": "), string(r.State))
+	return problem.Problem{What: said.F("can't reach %s (since %s): %s", r.Name, words.Soon(r.Since, time.Now()), why),
+		Fix: remoteFix(r, refusedWithoutAgent), Severity: problem.Error, Quiet: true, Opens: amongRemotes(r.Name)}
 }
 
 func remoteFix(r runstatus.Remote, refusedWithoutAgent bool) said.Text {

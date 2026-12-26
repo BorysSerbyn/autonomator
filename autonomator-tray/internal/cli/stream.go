@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"io"
 	"os/exec"
-	"slices"
 	"strings"
 	"time"
 
@@ -84,10 +83,9 @@ func ParseStatus(line []byte) *contract.RunStatus {
 
 func Head(s *contract.RunStatus) contract.RunStatusNode { return s.Nodes[0] }
 
-func Reaching(s *contract.RunStatus) []contract.RunStatusReason { return problemsOf(Head(s)) }
-
-func problemsOf(n contract.RunStatusNode) []contract.RunStatusReason {
-	return slices.Concat(n.Problems, n.ProblemsBelow)
+func Reaching(s *contract.RunStatus) []contract.RunStatusReason {
+	h := Head(s)
+	return append(append([]contract.RunStatusReason{}, h.Problems...), h.ProblemsBelow...)
 }
 
 func Remotes(s *contract.RunStatus) []string {
@@ -102,13 +100,13 @@ func Remotes(s *contract.RunStatus) []string {
 	return out
 }
 
-func Remote(s *contract.RunStatus, name string) (summary string, problems []contract.RunStatusReason) {
+func NodeSummary(s *contract.RunStatus, key string) string {
 	if s != nil {
 		for _, n := range s.Nodes {
-			if n.Key == "remote:"+name {
-				return n.Summary, problemsOf(n)
+			if n.Key == key {
+				return n.Summary
 			}
 		}
 	}
-	return "", nil
+	return ""
 }

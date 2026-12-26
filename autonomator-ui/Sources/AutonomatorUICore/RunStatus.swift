@@ -5,10 +5,6 @@ public typealias StatusNode = Components.Schemas.RunStatusNode
 public typealias RunStatusReason = Components.Schemas.RunStatusReason
 public typealias ClickOutput = Components.Schemas.ClickOutput
 
-extension StatusNode {
-    public var reaching: [RunStatusReason] { (problems ?? []) + (problemsBelow ?? []) }
-}
-
 extension RunStatus {
     public static let supportedSchemaVersion = 5
     public static let missed = RunStatus(nodes: [], schemaVersion: supportedSchemaVersion, updatedAt: .distantPast)
@@ -28,13 +24,9 @@ extension RunStatus {
     public var remotes: [String] {
         (head?.below ?? []).filter { $0.hasPrefix("remote:") }.map { String($0.dropFirst("remote:".count)) }
     }
-    public var reaching: [RunStatusReason] { head?.reaching ?? [] }
+    public var reaching: [RunStatusReason] { (head?.problems ?? []) + (head?.problemsBelow ?? []) }
 
     public func summary(of key: String) -> String? { nodes.first { $0.key == key }?.summary }
-
-    public func problems(ofRemote name: String) -> [RunStatusReason] {
-        nodes.first { $0.key == "remote:\(name)" }?.reaching ?? []
-    }
 
     public enum Light: Equatable, Sendable {
         case green, yellow, red, grey

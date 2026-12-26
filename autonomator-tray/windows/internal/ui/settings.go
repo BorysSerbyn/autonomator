@@ -29,6 +29,7 @@ type Settings struct {
 	usage                       *contract.UsageReport
 	usageError                  string
 	remotes                     *remotes
+	status                      *contract.RunStatus
 	expanded                    map[string]bool
 	openedDefaults              bool
 	generation, usageGeneration int
@@ -44,7 +45,13 @@ func NewSettings(c cli.CLI, win fyne.Window, async, aside Async, appName string)
 	return s
 }
 
-func (s *Settings) Update(st *contract.RunStatus) { s.remotes.update(st) }
+func (s *Settings) Update(st *contract.RunStatus) {
+	changed := s.status != nil && shownChanged(s.status, st, s.now())
+	s.status = st
+	if changed {
+		s.remotes.load()
+	}
+}
 
 func (s *Settings) Content() fyne.CanvasObject { return s.scroll }
 

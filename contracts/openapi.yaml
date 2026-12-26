@@ -2192,11 +2192,13 @@ components:
           type: string
         name:
           type: string
-        problem:
+        problems:
           description: |-
-            Problem is what its session last said went wrong, as it said it, or why
-            its file doesn't load.
-          type: string
+            Problems are what's wrong with it and with what's on it, as status lists
+            them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
         since:
           description: Since is when it got to State.
           format: date-time
@@ -3354,11 +3356,13 @@ components:
           type: string
         name:
           type: string
-        problem:
+        problems:
           description: |-
-            Problem is what its session last said went wrong, as it said it, or why
-            its file doesn't load.
-          type: string
+            Problems are what's wrong with it and with what's on it, as status lists
+            them for it, each with its fix.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
         since:
           description: Since is when it got to State.
           format: date-time
