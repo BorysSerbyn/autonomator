@@ -86,6 +86,7 @@ var migrations = []migration{
 	noStateFile,
 	whichHeardPings,
 	redsOnTheirThings,
+	pluginsInFolders,
 }
 
 func retired(*App, secrets.Store) error { return nil }
@@ -612,7 +613,7 @@ func (l Layout) isAThing(key string) bool {
 
 func (l Layout) storeHaving(name string) Store {
 	for _, s := range stores {
-		if names, _ := s.names(l); slices.Contains(names, name) {
+		if names, _ := s.names(l); s.sharesNames() && slices.Contains(names, name) {
 			return s
 		}
 	}

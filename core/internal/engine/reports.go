@@ -244,7 +244,7 @@ func (c *collected) read(g *graph) {
 	if err != nil {
 		c.Problem = err.Error()
 		if o := g.at(Hooks, c.Name); o != nil {
-			if u := o.installed().unloaded.Load(); u != nil {
+			if u := o.fromFile().unloaded.Load(); u != nil {
 				c.sourceName, c.source = filepath.Base(u.path), u.source
 			}
 		}

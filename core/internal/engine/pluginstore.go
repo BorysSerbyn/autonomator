@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/templates"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -61,9 +59,9 @@ func (x *pluginDefinition) write(l Layout, staged string) error {
 
 type pluginStore struct{ place }
 
-func (s *pluginStore) node(name string) UserDefined { return newPlugin(name) }
+func (s *pluginStore) node(name string) definedByFile { return newPlugin(name) }
 
-func (s *pluginStore) read(l Layout, name string) (Installation, error) {
+func (s *pluginStore) read(l Layout, name string) (Definition, error) {
 	return approvedPlugin(plugins.ReadIn(s.dir(l), name))
 }
 
@@ -78,15 +76,15 @@ func (s *pluginStore) parse(name, from string, raw []byte) (Installation, error)
 
 func (s *pluginStore) remove(l Layout, name string) error { return plugins.Delete(s.dir(l), name) }
 
+func (s *pluginStore) installFix(name string) said.Text {
+	return said.T(said.Cmd(s.name, "add", name))
+}
+
 func (s *pluginStore) deleted(_ *App, o UserDefined) said.Text {
 	if x, ok := o.defined().(*pluginDefinition); ok && x.AccountOf != "" {
 		return said.T("Removed " + o.Name() + ", an account of " + x.AccountOf + ", and its credentials.")
 	}
 	return said.T("Removed " + o.Name() + ".")
-}
-
-func (*pluginStore) Read(*templates.Template, string, string) error {
-	return errors.New("a template can't be a plugin")
 }
 
 type pluginAddAct struct {

@@ -16,7 +16,7 @@ import (
 
 type hookStore struct{ place }
 
-var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations,
+var Hooks Store = &hookStore{place{name: automationsDir, dir: Layout.Automations, shared: true,
 	descFiles: append(slices.Clone(automations.ProgramFiles), "hook.prompt")}}
 
 func (s *hookStore) key(name string) string { return automationKey + name }
@@ -27,7 +27,7 @@ func (s *hookStore) secretPrefix() string { return "program" }
 
 func (s *hookStore) names(l Layout) ([]string, error) { return automations.Names(l.Automations()) }
 
-func (s *hookStore) read(l Layout, name string) (Installation, error) {
+func (s *hookStore) read(l Layout, name string) (Definition, error) {
 	d, err := automations.ReadIn(l.Automations(), name)
 	return withPartials(l, d, err)
 }
@@ -90,7 +90,7 @@ func (s *hookStore) remove(l Layout, name string) error {
 	return automations.Delete(l.Automations(), name)
 }
 
-func (s *hookStore) node(name string) UserDefined { return newAutomation(name) }
+func (s *hookStore) node(name string) definedByFile { return newAutomation(name) }
 
 func (s *hookStore) deleted(a *App, o UserDefined) said.Text {
 	name, path := o.Name(), s.file(a.Layout, o.Name())

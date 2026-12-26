@@ -160,7 +160,7 @@ func (n *automation) shown() *automationDefinition {
 	return going[slices.Max(slices.Collect(maps.Keys(going)))]
 }
 
-func (n *automation) take(x Installation, why *unloaded) bool {
+func (n *automation) take(x Definition, why *unloaded) bool {
 	def, _ := x.(*automationDefinition)
 	if x != nil || why != nil {
 		n.startsPaused()
@@ -175,7 +175,7 @@ func (n *automation) take(x Installation, why *unloaded) bool {
 }
 
 func (n *automation) written() bool {
-	n.Installed.written()
+	n.FromFile.written()
 	if hasFile(n) {
 		return false
 	}
@@ -275,7 +275,7 @@ func newAutomation(name string) *automation {
 }
 
 func (n *automation) joined(g *graph) {
-	n.Installed.joined(g)
+	n.FromFile.joined(g)
 	runs, err := history.Runs(g.app.Layout.History(), n.name, automationRuns)
 	if err != nil {
 		logf("%s: its runs can't all be read: %v", n.name, err)

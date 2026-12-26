@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -281,7 +280,7 @@ func guideTable(id string) (GuideTable, error) {
 	case "builtins":
 		return builtinsTable()
 	case "manifest":
-		return manifestTable()
+		return fieldsTable(id, plugins.Fields), nil
 	case "programFields":
 		return fieldsTable(id, programs.Fields), nil
 	case "triggerFields":
@@ -439,27 +438,6 @@ func permissionsTable() GuideTable {
 		t.Rows = append(t.Rows, []string{p.Name, p.Label, p.Means})
 	}
 	return t
-}
-
-func manifestTable() (GuideTable, error) {
-	t := GuideTable{ID: "manifest", Columns: []string{"Field", "Type", "Meaning"}}
-	typ := reflect.TypeOf(plugins.Manifest{})
-	for i := range typ.NumField() {
-		f := typ.Field(i)
-		name, help := f.Tag.Get("yaml"), edge.Fill(f.Tag.Get("guide"))
-		if name == "" || help == "" {
-			return t, fmt.Errorf("plugin.yaml's %s has no yaml name or guide text", f.Name)
-		}
-		kind := "text"
-		switch f.Type.Kind() {
-		case reflect.Slice:
-			kind = "list of text"
-		case reflect.Map:
-			kind = "map of NAME: value"
-		}
-		t.Rows = append(t.Rows, []string{name, kind, help})
-	}
-	return t, nil
 }
 
 func guideText(g GuideOutput) string {

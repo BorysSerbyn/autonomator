@@ -42,7 +42,7 @@ type appStore struct{ place }
 
 func (x *appDefinition) executables() map[string]string { return x.Checksums }
 
-func (s *appStore) read(l Layout, name string) (Installation, error) {
+func (s *appStore) read(l Layout, name string) (Definition, error) {
 	return approvedApp(apps.ReadIn(s.dir(l), name))
 }
 
@@ -86,7 +86,7 @@ func (s *appStore) Read(t *templates.Template, path, text string) error {
 	return nil
 }
 
-func (s *appStore) node(name string) UserDefined { return newExternalApp(name) }
+func (s *appStore) node(name string) definedByFile { return newExternalApp(name) }
 
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
 
@@ -181,7 +181,7 @@ func shippedApp(name string) *templates.Template {
 	if err != nil {
 		return nil
 	}
-	if i := slices.IndexFunc(list, func(t templates.Template) bool { return t.Form == Apps && t.Name == name }); i >= 0 {
+	if i := slices.IndexFunc(list, func(t templates.Template) bool { return formStore(t) == Apps && t.Name == name }); i >= 0 {
 		return &list[i]
 	}
 	return nil

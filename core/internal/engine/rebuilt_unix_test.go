@@ -108,7 +108,7 @@ func TestWhatCameWhileItWasBlockedIsntMissedOnceItsUnblockedAcrossARestart(t *te
 	tick := ticksOf(t, a)
 	tick(at(9, 0))
 	tick(at(9, 21))
-	writeFile(t, a.Layout.Config(), "mcpServers:\n  cal:\n    command: /bin/true\n")
+	addPlugin(t, a, "cal", "command: /bin/true\n")
 	a = a.reloaded(t)
 	if err := a.TrustNow("sheet"); err != nil {
 		t.Fatal(err)

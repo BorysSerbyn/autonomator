@@ -20,7 +20,7 @@ func loadWith(t *testing.T, yaml string) *App {
 
 func TestAConfigFileWithAKeyThisVersionDoesntKnowStillLoads(t *testing.T) {
 	a := loadWith(t, "update:\n  auto: true\nsettings:\n  history.max-runs: 200\n")
-	if ps := a.graph.config().Verdict().Problems; len(ps) != 1 || !strings.Contains(ps[0].What.String(), "field update not found") {
+	if ps := a.graph.config().Verdict().Problems; len(ps) != 1 || !strings.Contains(ps[0].What.String(), `no section "update"`) {
 		t.Fatalf("want the unknown key on the config, got %+v", ps)
 	}
 	if vals, err := a.settingsRead(); err != nil || vals.Int("history.max-runs") != 200 {

@@ -110,10 +110,10 @@ func (a *App) installedHash(name string) (string, error) {
 	if x := o.defined(); x != nil {
 		return contentsOf(x), nil
 	}
-	if u := o.installed().unloaded.Load(); u != nil {
+	if u := o.fromFile().unloaded.Load(); u != nil {
 		return u.contents, nil
 	}
-	return "", o.installed().notLoading(false).Err()
+	return "", o.fromFile().notLoading(false).Err()
 }
 
 var shippedOnce = struct {
@@ -295,7 +295,7 @@ func (a *App) templateUpdates(all bool) ([]TemplateUpdate, error) {
 		u.Blocked = a.blocked(name, t, rec, backend.Name())
 		for _, id := range t.With {
 			w, ok := byID[id]
-			if !ok || !formStore(w).Required() {
+			if !ok || !w.Form.Required() {
 				continue
 			}
 			if rec, ok := recs[w.Name]; ok && rec.Template == id && w.Hash != rec.Hash && a.graph.at(formStore(w), w.Name) != nil {

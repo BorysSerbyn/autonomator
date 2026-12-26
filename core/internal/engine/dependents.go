@@ -19,7 +19,9 @@ func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []Dependen
 		}
 		d := n.to
 		out[i] = DependencyFacts{Name: d.Name(), Called: d.called(), Off: n.off, By: by,
-			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == d })}
+			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool {
+				return slices.ContainsFunc(trustedWith(ns[i:i+1]), func(o UserDefined) bool { return p.On == problem.Thing(o) })
+			})}
 		d.describe(a, &out[i])
 	}
 	return out
@@ -29,7 +31,7 @@ type dependents map[Dependency][]DependentFacts
 
 func (g *graph) dependents() dependents {
 	out := dependents{}
-	for _, x := range installed[UserDefined](g) {
+	for _, x := range installed[pausable](g) {
 		for _, n := range needsBelow(x) {
 			if row := (DependentFacts{x.Name(), n.off}); !slices.Contains(out[n.to], row) {
 				out[n.to] = append(out[n.to], row)
@@ -46,7 +48,7 @@ func (d dependents) on(thing Dependency) []DependentFacts { return d[thing] }
 
 func notInUse(g *graph, s Store, name string) error {
 	by := []DependentFacts{}
-	if n, ok := g.installedOwner(name).(Dependency); ok {
+	if n, ok := g.at(s, name).(Dependency); ok {
 		by = g.dependents().on(n)
 	}
 	return s.inUse(name, by)

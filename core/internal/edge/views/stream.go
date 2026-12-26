@@ -1,6 +1,10 @@
 package views
 
 import (
+	"maps"
+	"slices"
+	"strings"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -42,6 +46,24 @@ func Plugin(f engine.PluginFacts) PluginView {
 	wordRows(v.Dependencies, v.Name)
 	return v
 }
+
+func pluginReach(f engine.PluginFacts) []Fact {
+	var out []Fact
+	switch f.Kind {
+	case "remote":
+		out = append(out, Fact{"Address", f.Endpoint})
+	case "local":
+		out = append(out, Fact{"Command", strings.Join(append([]string{f.Endpoint}, f.Args...), " ")})
+	}
+	for _, path := range slices.Sorted(maps.Keys(f.Files)) {
+		out = append(out, Fact{"File", path + "\nsha-256 " + f.Files[path]})
+	}
+	if len(f.Secrets) > 0 {
+		out = append(out, Fact{"Secrets", strings.Join(f.Secrets, ", ")})
+	}
+	return out
+}
+
 func Plugins(fs []engine.PluginFacts) []PluginView { return each(fs, Plugin) }
 
 func PluginChecked(f engine.PluginChecked) PluginCheck {

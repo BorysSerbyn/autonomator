@@ -57,6 +57,13 @@ func (p *Plugin) accountOf() *Plugin {
 	return nil
 }
 
+func (p *Plugin) accountsPlugin() string {
+	if def := p.definition.Load(); def != nil && def.AccountOf != "" {
+		return Plugins.key(def.AccountOf)
+	}
+	return ""
+}
+
 func (p *Plugin) runs() plugins.Plugin {
 	def := p.definedAs()
 	if def == nil {
@@ -333,8 +340,8 @@ func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	c := PluginChecked{PluginFacts: p.view(a, dependents{})}
 	r, own := p.reading(), p.Verdict().Problems
 	switch {
-	case !p.present():
-		c.Problem = own[0].What
+	case p.unusable() != nil:
+		c.Problem = p.stopped()
 	case r != nil && !r.couldntAt.Before(since):
 		c.Problem = said.T("its tools couldn't be read: " + r.couldnt)
 	case r == nil || r.at.Before(since):

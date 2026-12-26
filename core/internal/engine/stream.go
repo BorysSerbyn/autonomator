@@ -51,7 +51,7 @@ func streamApproval(d streams.Definition) trust.Approval {
 
 type streamStore struct{ place }
 
-func (s *streamStore) node(name string) UserDefined { return newStream(name) }
+func (s *streamStore) node(name string) definedByFile { return newStream(name) }
 
 func newStream(name string) *Stream {
 	s := &Stream{}
@@ -63,7 +63,7 @@ func (x *streamDefinition) executables() map[string]string {
 	return map[string]string{x.Executable: x.Checksum}
 }
 
-func (s *streamStore) read(l Layout, name string) (Installation, error) {
+func (s *streamStore) read(l Layout, name string) (Definition, error) {
 	return approvedStream(streams.ReadIn(s.dir(l), name))
 }
 
@@ -141,7 +141,7 @@ type Stream struct {
 }
 
 func (s *Stream) joined(g *graph) {
-	s.Installed.joined(g)
+	s.FromFile.joined(g)
 	s.openLog(g.app.Layout, s.name)
 }
 

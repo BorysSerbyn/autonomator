@@ -187,6 +187,10 @@ type PluginView struct {
 	Endpoint     string             `json:"endpoint,omitempty"`
 	Description  string             `json:"description,omitempty"`
 	AccountOf    string             `json:"accountOf,omitempty" desc:"AccountOf is, for an account (a second sign-in of a plugin under a\nname of its own), the plugin it's an account of."`
+	Path         string             `json:"path,omitempty" desc:"Path is its plugin.yaml in the app's folders."`
+	Trusted      bool               `json:"trusted" desc:"Trusted is whether it may run: its plugin.yaml, and the files in its\nfolder that it runs, are what I trusted. Nothing of it runs until then."`
+	Changes      []string           `json:"changes,omitempty" desc:"Changes since it was last trusted."`
+	Reach        []Fact             `json:"reach,omitempty" desc:"Reach is what trusting it lets it do, a line each: the command it runs\nor the address it's at, the files of its folder that run (by checksum)\nand the secrets it's given."`
 	Problems     []runstatus.Reason `json:"problems,omitempty" desc:"Problems are what's wrong with it and with what it needs, as status\nlists them for it, each with its fix."`
 	Tools        []mcp.Tool         `json:"tools,omitempty" desc:"Tools are those it offered when the daemon last listed them (every few\nminutes, while it's reachable and the apps it needs are running),\neach marked read-only or not."`
 	Warnings     []string           `json:"warnings,omitempty" desc:"Warnings are what's odd about its tools without breaking them, as tools\nwith no annotations, which are treated as writes."`

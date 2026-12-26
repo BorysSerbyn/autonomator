@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -362,7 +364,7 @@ func trust(t *testing.T, a *engine.CommandsOwn, s engine.Store, name string) {
 	t.Helper()
 	r, err := a.ReviewTrust(s, name)
 	if err == nil {
-		r.Approvals = map[string]approvals.Approval{name: r.Approval}
+		maps.DeleteFunc(r.Approvals, func(key string, _ approvals.Approval) bool { return !strings.HasSuffix(key, ":"+name) })
 		_, err = a.ApplyTrust(s, name, r, s == engine.Hooks)
 	}
 	if err != nil {

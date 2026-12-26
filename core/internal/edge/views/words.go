@@ -134,6 +134,8 @@ func trustedTooText(called, name, of string) string {
 		return "Its stream, " + name + ", is trusted with it: it's what tells " + of + " something happened."
 	case "app":
 		return "Its app, " + name + ", is trusted with it: its scripts check whether it's running, start it and stop it."
+	case "plugin":
+		return "Its plugin, " + name + ", is trusted with it: it's what gives " + of + " its tools."
 	}
 	return "Its " + called + ", " + name + ", is trusted with it."
 }
