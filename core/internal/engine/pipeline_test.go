@@ -256,7 +256,6 @@ func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
 	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
 	useModel(t, a, m)
 	p := listen(t, a)
-	defer close(m.gate)
 	for _, name := range []string{"first", "second"} {
 		askedToRun(a, name)
 	}
@@ -264,7 +263,9 @@ func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
 	if err := os.Remove(promptPath(a.Layout, "second", "Go.\n")); err != nil {
 		t.Fatal(err)
 	}
-	synced(t, p)
+	loaded(a)
+	close(m.gate)
+	p.disp.Wait()
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "second"})
 	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeStopped || !strings.Contains(runs[0].Reason, "no longer installed") {
 		t.Fatalf("runs %+v", runs)
@@ -468,7 +469,9 @@ echo '{"cursor":"c1"}'
 		ctx, cancel := context.WithCancel(context.Background())
 		p := pipelineOf(t, a)
 		loaded(a)
-		p.sync(ctx)
+		if err := a.graph.runStreams(ctx, p.runner); err != nil {
+			t.Fatal(err)
+		}
 		waitUntil(t, "the poll's events", func() bool { return len(gotEvents(a, "open-meet")) == want })
 		cancel()
 		p.stop()

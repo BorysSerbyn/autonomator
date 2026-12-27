@@ -67,7 +67,7 @@ func (h *heard) Logged() string {
 func testRunner(t *testing.T) (*streams.Runner, *heard) {
 	t.Helper()
 	h := &heard{states: map[string]streams.StreamState{}, logs: map[string]streams.Log{}, dir: t.TempDir()}
-	r := &streams.Runner{State: h.state, StreamLog: h.streamLog, Change: h.change, Awake: func() bool { return true },
+	r := &streams.Runner{Under: t.Context(), Ended: func(string) {}, State: h.state, StreamLog: h.streamLog, Change: h.change, Awake: func() bool { return true },
 		Slept: func(time.Time) bool { return false }, AwakePoll: time.Millisecond, MinBackoff: time.Millisecond,
 		Log: func(format string, args ...any) {
 			h.mu.Lock()
@@ -83,6 +83,12 @@ func testRunner(t *testing.T) (*streams.Runner, *heard) {
 		}}
 	t.Cleanup(r.Stop)
 	return r, h
+}
+
+func startAll(r *streams.Runner, runs []streams.Run) {
+	for _, run := range runs {
+		r.Start(run)
+	}
 }
 
 func printing(lines ...string) streams.Lines {
@@ -124,7 +130,7 @@ func TestRunnerWaitsUntilFullyAwake(t *testing.T) {
 		return awake.Load()
 	}
 	read := make(chan struct{}, 1)
-	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModePoll, Interval: time.Hour, Timeout: time.Second,
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModePoll, Interval: time.Hour, Timeout: time.Second,
 		Open: func() (streams.Lines, error) {
 			select {
 			case read <- struct{}{}:
@@ -147,7 +153,7 @@ func TestAPollIsReadWithItsCursor(t *testing.T) {
 	r, h := testRunner(t)
 	var mu sync.Mutex
 	var given []string
-	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModePoll, Interval: 10 * time.Millisecond, Timeout: time.Second,
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModePoll, Interval: 10 * time.Millisecond, Timeout: time.Second,
 		Open: streams.Reading(func(_ context.Context, cursor string, w io.Writer) error {
 			mu.Lock()
 			given = append(given, cursor)
@@ -168,7 +174,7 @@ func TestAPollThatFailsIsTheStreamsError(t *testing.T) {
 	poll := func(name string, timeout time.Duration, lines streams.Lines) streams.Run {
 		return streams.Run{Stream: streams.Stream{Name: name, Mode: streams.ModePoll, Interval: time.Hour, Timeout: timeout, Open: streams.Reading(lines)}}
 	}
-	r.Sync(context.Background(), []streams.Run{
+	startAll(r, []streams.Run{
 		poll("failed", time.Second, func(context.Context, string, io.Writer) error { return errors.New("exit status 3") }),
 		poll("slow", 20*time.Millisecond, func(ctx context.Context, _ string, _ io.Writer) error { <-ctx.Done(); return ctx.Err() }),
 		poll("junk", time.Second, func(_ context.Context, _ string, w io.Writer) error {
@@ -184,7 +190,7 @@ func TestAPollThatFailsIsTheStreamsError(t *testing.T) {
 func TestRunnerHearsALiveStreamAndRecordsItsEnd(t *testing.T) {
 	r, h := testRunner(t)
 	read := make(chan struct{}, 2)
-	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive,
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive,
 		Open: streams.Reading(func(_ context.Context, _ string, w io.Writer) error {
 			select {
 			case read <- struct{}{}:
@@ -206,7 +212,7 @@ func TestRunnerHearsALiveStreamAndRecordsItsEnd(t *testing.T) {
 
 func TestALiveStreamSkipsWhatIsntAnEventAndKeepsItsCursor(t *testing.T) {
 	r, h := testRunner(t)
-	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "mail", Mode: streams.ModeLive,
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "mail", Mode: streams.ModeLive,
 		Open: streams.Reading(printing(`{"id":"s1","type":"email.received"}`, "junk", `{"cursor":"c1"}`, `{"id":"s2","type":"email.received"}`))}}})
 	waitUntil(t, "its events", func() bool { return len(h.Events()) == 2 })
 	r.Stop()
@@ -217,7 +223,7 @@ func TestALiveStreamSkipsWhatIsntAnEventAndKeepsItsCursor(t *testing.T) {
 
 func TestUndeclaredEventsAreDropped(t *testing.T) {
 	r, h := testRunner(t)
-	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "keys", Mode: streams.ModeLive, Events: streams.Events{{Type: "key.end", Label: "End"}},
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "keys", Mode: streams.ModeLive, Events: streams.Events{{Type: "key.end", Label: "End"}},
 		Open: streams.Reading(printing(`{"id":"1","type":"key.end"}`, `{"id":"2","type":"key.pgup"}`, `{"id":"3","type":"key.pgup"}`))}}})
 	waitUntil(t, "its event", func() bool { return len(h.Events()) == 1 })
 	r.Stop()
@@ -228,7 +234,7 @@ func TestUndeclaredEventsAreDropped(t *testing.T) {
 
 func TestALiveStreamThatCantOpenNeverStarted(t *testing.T) {
 	r, h := testRunner(t)
-	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "keys", Mode: streams.ModeLive,
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "keys", Mode: streams.ModeLive,
 		Open: func() (streams.Lines, error) { return nil, errors.New("its executable isn't the one you trusted") }}}})
 	waitUntil(t, "its error", func() bool { return failing(h, "keys") != "" })
 	r.Stop()
@@ -239,7 +245,7 @@ func TestALiveStreamThatCantOpenNeverStarted(t *testing.T) {
 
 func TestAnEventAndTheCursorPrintedWithItAreReadAsOne(t *testing.T) {
 	r, h := testRunner(t)
-	r.Sync(context.Background(), []streams.Run{{Stream: streams.Stream{Name: "mail", Mode: streams.ModeLive,
+	startAll(r, []streams.Run{{Stream: streams.Stream{Name: "mail", Mode: streams.ModeLive,
 		Open: streams.Reading(printing(`{"id":"s1","type":"email.received"}`, `{"cursor":"c1"}`, `{"id":"s2","type":"email.received"}`, `{"id":"s3","type":"email.received"}`))}}})
 	waitUntil(t, "its events", func() bool { return len(h.Events()) == 3 })
 	r.Stop()

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -36,6 +37,34 @@ func (f *flow[In, Out]) failure() *problem.Problem {
 func (f *flow[In, Out]) record(run runstatus.Run) {
 	if err := f.g.writer.apply(&ranOwn{f, run}); err != nil {
 		logf("%s: its run can't be recorded: %v", f.hook, err)
+	}
+}
+
+type hookHangs struct {
+	hook string
+	does bool
+}
+
+func (c *hookHangs) apply(g *graph) error {
+	for _, n := range all[thing](g) {
+		t := n.tendedBy()
+		if !slices.ContainsFunc(t.hooks, func(h appHook) bool { return h.Name() == c.hook }) {
+			continue
+		}
+		var hang []string
+		for _, h := range t.hooks {
+			if h.Name() == c.hook && c.does || h.Name() != c.hook && t.hangs(h.Name()) {
+				hang = append(hang, h.Name())
+			}
+		}
+		return t.hanging.holds(hang)
+	}
+	return nil
+}
+
+func (g *graph) hangs(hook string, does bool) {
+	if err := g.writer.apply(&hookHangs{hook, does}); err != nil {
+		logf("%s: %v", hook, err)
 	}
 }
 

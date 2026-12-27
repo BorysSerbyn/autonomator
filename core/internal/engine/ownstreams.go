@@ -6,12 +6,13 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/watch"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
-func (g *graph) stream(of thing, name string, from source) {
+func (g *graph) stream(of thing, name string, from source, on ...fromStateChange) {
 	b, logs := builtIn(name)
 	if !logs {
 		b = builtInStream{streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage}, name}
@@ -20,15 +21,22 @@ func (g *graph) stream(of thing, name string, from source) {
 		}
 	}
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
-	short := "keep its subscribers"
+	its, called := "its subscribers", "it"
 	if len(of.tendedBy().streams) > 0 {
-		short = "keep the subscribers of " + name
+		its, called = "the subscribers of "+name, name
 	}
 	of.tendedBy().streams = append(of.tendedBy().streams, s)
-	g.keepsSubscribers(of, name, does("keep the subscribers of "+name+" of "+calledByKey(of.Key())).shortly(short), func(of thing) *subscribedTo { return &heldBy(of, name).subscribedTo })
+	g.keepsSubscribers(of, name, does("keep the subscribers of "+name+" of "+calledByKey(of.Key())).shortly("keep "+its), func(of thing) *subscribedTo { return &heldBy(of, name).subscribedTo })
+	start := g.startsAndStops(of, name, s.needed)
+	differs := func(string) bool { return start(g.app).do != nil }
+	g.starts(of, g.actuator(of, does("start and stop "+name+" of "+calledByKey(of.Key())).shortly("start and stop "+called), said.Text{}, pace{}, start, changeTo(of).bringing(differs), append(on, changeTo(&configFile{}).bringing(differs))...))
 	if logs {
-		g.controller(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }), aNewHour)
+		g.prunes(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }))
 	}
+}
+
+func (g *graph) starts(of thing, starter *Actuator) {
+	of.tendedBy().starters = append(of.tendedBy().starters, starter)
 }
 
 func heldBy(of thing, stream string) *stateAndLog {
@@ -87,19 +95,6 @@ func announcements() []statustree.Node {
 		&appStream{name: string(theStatus)},
 		&appStream{name: whatsAskedFor},
 	}
-}
-
-func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
-	for _, n := range installed[thing](g) {
-		for _, s := range n.tendedBy().streams {
-			if r, needed := s.needed(); needed {
-				runs = append(runs, r)
-			} else if s.log() != (streams.Log{}) {
-				stopped = append(stopped, &streamStopped{s})
-			}
-		}
-	}
-	return runs, stopped
 }
 
 func (g *graph) readingHooks() []Hook {

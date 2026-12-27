@@ -25,8 +25,11 @@ type Way struct {
 	Merges     bool
 	Keeps      int
 	OnlyIdle   bool
+	Unawaited  bool
 	StaleAfter time.Duration
 }
+
+func (w Way) awaited() bool { return w.Turn != Anytime && !w.Unawaited }
 
 type Job struct {
 	Why      occurrence.Actual

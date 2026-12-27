@@ -9,7 +9,7 @@ func (w *writer) apply(ms ...Mutation) error {
 	return err
 }
 
-func (w *writer) applyThenRun(ctx context.Context, ms ...Mutation) error {
+func (w *writer) applyAndAwait(ctx context.Context, ms ...Mutation) error {
 	heeded, err := w.applied(ms)
 	if err != nil || heeded == nil {
 		return err

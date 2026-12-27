@@ -36,9 +36,17 @@ func (s *snapshotStream[A]) puts(is A) {
 		return
 	}
 	s.latest.Store(&is)
-	if now := time.Now(); s.says != nil {
-		s.says(snapshotTaken{ID: now.Format(time.RFC3339Nano), At: now, Stream: string(s.name), Data: map[string]any{theSnapshot: newSnapshot[A]{was, is}}})
+	if s.says != nil {
+		s.says(s.taken(was, time.Now()))
 	}
+}
+
+func (s *snapshotStream[A]) taken(was A, now time.Time) snapshotTaken {
+	is := s.latest.Load()
+	if is == nil {
+		return snapshotTaken{}
+	}
+	return snapshotTaken{ID: now.Format(time.RFC3339Nano), At: now, Stream: string(s.name), Data: map[string]any{theSnapshot: newSnapshot[A]{was, *is}}}
 }
 
 func snapshotsIn[A any](j dispatch.Job) []newSnapshot[A] {

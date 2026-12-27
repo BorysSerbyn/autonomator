@@ -116,6 +116,9 @@ func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
 }
 
 func (n *automation) notRunnable() error {
+	if !hasFile(n) {
+		return fmt.Errorf("%s is no longer installed", n.name)
+	}
 	if p := n.wrongIn(n.definition.Load()); p != nil {
 		return &said.Error{Text: p.What}
 	}

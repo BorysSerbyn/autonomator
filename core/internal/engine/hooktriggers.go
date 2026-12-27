@@ -56,6 +56,11 @@ func (t fromOutside) bringing(brings func(ev occurrence.Observed) bool) fromOuts
 	return t
 }
 
+func (t fromStateChange) bringing(brings func(part string) bool) fromStateChange {
+	t.brings = brings
+	return t
+}
+
 func anyThing(brings func(part string) bool) fromStateChange {
 	return fromStateChange{part: anyPart, brings: brings}
 }

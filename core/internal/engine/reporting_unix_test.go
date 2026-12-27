@@ -29,7 +29,6 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	}
 	p, judged := pipelineOf(t, a), newJudging(a.graph, nil)
 	a.graph.judged = judged
-	judged.status.says = a.graph.pushed
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})

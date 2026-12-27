@@ -13,7 +13,8 @@ import (
 func (n *Stream) tend(g *graph) {
 	g.tendInstalled(n)
 	g.keepsSubscribers(n, n.name, does("keep the subscribers of stream "+n.name).shortly("keep its subscribers"), func(n *Stream) *subscribedTo { return &n.subscribedTo })
-	g.controller(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }), aNewHour)
+	g.starts(n, g.actuator(n, does("start and stop stream "+n.name).shortly("start and stop it"), said.Text{}, pace{}, g.startsAndStops(n, n.name, n.toRun), changeBelow(n, n.whatItRunsOn)))
+	g.prunes(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
 }
 
 func (n *appStream) tend(g *graph) {
@@ -26,7 +27,7 @@ func (n *appStream) tend(g *graph) {
 
 func (n *automation) tend(g *graph) {
 	g.tendInstalled(n)
-	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), n.prune, aNewHour)
+	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune its history"), n.prune)
 	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.keepsItsPlace, onStream(theClock)).triggers = n.movesItsPlace
 	g.actuator(n, does("ask for what automation "+n.name+" catches up on").shortly("ask for what it catches up on"), said.Text{}, pace{}, n.asksToCatchUp, changeTo(n).onlyWhile(n.catchesUp))
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(n.onPings))
@@ -36,6 +37,7 @@ func (n *automation) tend(g *graph) {
 
 func (n *appNode) tend(g *graph) {
 	g.keepsSubscribers(n, stateChanges, does("keep the subscribers of the state change"), func(n *appNode) *subscribedTo { return &n.told })
+	g.actuator(n, does("stop the streams of what's gone"), said.Text{}, pace{}, g.stopStreamsOfWhatsGone, changeTo(n))
 	n.maker = g.controller(n, does("make what should exist"), makeWhatShouldExist, anyThing(g.answersAnew))
 	g.reporter(n, does("log status changes"), toLog, theStatus)
 	g.reporter(n, does("notify of status changes"), g.toNotify, theStatus)
@@ -46,7 +48,7 @@ func (n *configFile) tend(g *graph) {
 }
 
 func (n *notifyTool) tend(g *graph) {
-	g.controller(n, does("prune the notifications"), pruneNotices, aNewHour)
+	g.prunes(n, does("prune the notifications"), pruneNotices)
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
 	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&appNode{}))
 }
@@ -62,7 +64,7 @@ func (n *appUpdate) tend(g *graph) {
 func (n *backendNode) tend(g *graph) {
 	g.check(n, does("check the backend"), readBackend, every(time.Minute))
 	n.counter = g.sensor(n, does("check plan usage"), readUsage, every(occurrence.TickEvery))
-	g.controller(n, does("prune the week's spend"), pruneSpend, aNewHour)
+	g.prunes(n, does("prune the week's spend"), pruneSpend)
 }
 
 func (n *loginShell) tend(g *graph) {
@@ -77,14 +79,14 @@ func (n *mcpEndpoint) tend(g *graph) {
 }
 
 func (n *pingAddresses) tend(g *graph) {
-	g.stream(n, pings.Stream.Name, g.pinging)
+	g.stream(n, pings.Stream.Name, g.pinging, changeBelow(n, n.whatItRunsOn))
 }
 
 func (n *clockStream) tend(g *graph) {
 	g.stream(n, theClock, always(ticks))
 	g.stream(n, watchingForWakes, always(wakes))
 	g.sensor(n, does("read the wakes"), readWakes, onStream(watchingForWakes))
-	g.sensor(n, does("read the hour"), readHour, every(time.Minute))
+	g.sensor(n, does("read the time"), readTime, onStream(theClock))
 }
 
 func (n *permissionSystem) tend(g *graph) {
@@ -123,9 +125,11 @@ func (n *remoteNode) tend(g *graph) {
 
 func (n *dataFolder) tend(g *graph) {
 	g.stream(n, watchingMyFiles, always(watchMyFiles(g.app.Layout)))
+	g.sensor(n, does("read which version converted the data folder").shortly("read which version converted it"), readConvertedBy, every(occurrence.TickEvery))
+	g.actuator(n, does("stop for the newer version that converted the data folder").shortly("stop for the newer version that converted it"), said.Text{}, pace{}, n.stopForTheNewer, changeTo(n).onlyWhile(n.convertedByNewer))
 	g.check(n, does("check the data folder"), readDataFolder, every(5*time.Minute))
 	n.looker = g.sensor(n, does("look at which files are there"), lookAtFiles, onStream(watchingMyFiles))
-	g.controller(n, does("prune the history of what's gone"), pruneGoneHistory, aNewHour)
+	g.prunes(n, does("prune the history of what's gone"), pruneGoneHistory)
 	g.actuator(n, does("delete the state files of what's gone"), said.Text{}, pace{retryAfter: savingRetry}, deleteGoneStateFiles, changeTo(&appNode{}))
 }
 

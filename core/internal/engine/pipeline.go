@@ -2,11 +2,9 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -17,15 +15,13 @@ type pipeline struct {
 	ctx      context.Context
 	disp     *dispatch.Dispatcher
 	runner   *streams.Runner
-	ticked   func(at time.Time)
-	syncs    coalesced
-	welcomed *subscribers
+	welcomed map[*subscribedTo]*subscribers
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, ctx: ctx, disp: a.graph.disp, ticked: func(time.Time) {}}
-	p.runner = &streams.Runner{Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
-		Log: logf, Heard: p.heard, State: a.graph.streamRead, StreamLog: a.graph.streamLog, Change: func(stream string, r streams.Read) []occurrence.Observed {
+	p := &pipeline{a: a, ctx: ctx, disp: a.graph.disp, welcomed: map[*subscribedTo]*subscribers{}}
+	p.runner = &streams.Runner{Under: ctx, Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
+		Log: logf, Heard: p.heard, Ended: p.ended, State: a.graph.streamRead, StreamLog: a.graph.streamLog, Change: func(stream string, r streams.Read) []occurrence.Observed {
 			c := &streamReading{Name: stream, Read: r}
 			if err := a.graph.writer.apply(c); err != nil {
 				logf("stream %s: %v", stream, err)
@@ -36,47 +32,13 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 	return p
 }
 
-func (p *pipeline) sync(ctx context.Context) {
-	g := p.a.graph
-	for _, name := range p.disp.Waiting() {
-		if name == workingOutTheStatus {
-			continue
-		}
-		if n := g.automation(name); p.a.graph.hook(name) == nil || n != nil && !hasFile(n) {
-			g.drop(name, name+" is no longer installed")
-		}
-	}
-	var stopped []Mutation
-	_ = p.syncs.sinceAsked(func() error {
-		var own []streams.Run
-		own, stopped = g.ownStreams()
-		p.runner.Sync(ctx, append(streamRuns(p.a, g.streamsHeard()), own...))
-		return nil
-	})
-	if err := g.writer.apply(stopped...); err != nil {
-		logf("streams: %v", err)
-	}
-}
-
-func streamRuns(a *App, heard map[string]bool) []streams.Run {
-	var want []streams.Run
-	for _, o := range installed[*Stream](a.graph) {
-		def := o.definition.Load()
-		if def == nil || !o.reviewOf(def).Trusted || !heard[o.name] || o.appHeldClosed() != "" || a.graph.needsTakenIn(o) != nil || len(statustree.Unmet([]statustree.Node{o})) > 0 {
-			continue
-		}
-		b, _ := json.Marshal(def.Approval)
-		want = append(want, streams.Run{Stream: def.Stream(a.openProgram(def)), Key: string(b) + def.Mode})
-	}
-	return want
-}
-
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed) {
 	p.a.graph.heard(ctx, stream, evs...)
-	for _, ev := range evs {
-		if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
-			p.ticked(t.At)
-		}
+}
+
+func (p *pipeline) ended(stream string) {
+	if err := p.a.graph.writer.apply(&streamEnded{stream}); err != nil {
+		logf("stream %s: %v", stream, err)
 	}
 }
 
@@ -98,12 +60,10 @@ func (p *pipeline) begin() (settled func(ctx context.Context) error) {
 
 func (p *pipeline) heardChanges(said []change) (heeded func(ctx context.Context) error) {
 	var list triggered
-	state, now := &p.a.graph.theApp().told, time.Now()
-	if is := state.list.Load(); is != p.welcomed {
-		for _, t := range is.without(p.welcomed) {
-			t.hear(stateChanged{[]string{justSubscribed}, now}, &list)
-		}
-		p.welcomed = is
+	state, now := p.a.graph.subscribedTo(stateChanges), time.Now()
+	p.welcomes(state, stateChanged{[]string{justSubscribed}, now}, &list)
+	if latest := p.a.graph.judged; latest != nil {
+		p.welcomes(p.a.graph.subscribedTo(string(theStatus)), latest.lastTaken(now), &list)
 	}
 	shown := false
 	for _, c := range said {
@@ -127,6 +87,17 @@ func (p *pipeline) heardChanges(said []change) (heeded func(ctx context.Context)
 		}
 		return nil
 	}
+}
+
+func (p *pipeline) welcomes(to *subscribedTo, missed push, list *triggered) {
+	is := to.list.Load()
+	if is == p.welcomed[to] {
+		return
+	}
+	for _, t := range is.without(p.welcomed[to]) {
+		t.hear(missed, list)
+	}
+	p.welcomed[to] = is
 }
 
 func (p *pipeline) stop() {

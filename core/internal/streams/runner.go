@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +22,7 @@ const (
 )
 
 type Runner struct {
+	Under                         context.Context
 	Awake                         func() bool
 	Slept                         func(since time.Time) bool
 	Settle, AwakePoll, MinBackoff time.Duration
@@ -28,6 +31,7 @@ type Runner struct {
 	State                         func(stream string) StreamState
 	StreamLog                     func(stream string) Log
 	Change                        func(stream string, r Read) (fresh []occurrence.Observed)
+	Ended                         func(stream string)
 
 	mu      sync.Mutex
 	running map[string]*running
@@ -45,46 +49,55 @@ type running struct {
 	key    string
 }
 
-func (r *Runner) ready() {
-	if r.running == nil {
-		r.running = map[string]*running{}
+func (r *Runner) Running(name string) (key string, runs bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if is := r.running[name]; is != nil {
+		return is.key, true
 	}
+	return "", false
 }
 
-func (r *Runner) Sync(ctx context.Context, want []Run) {
+func (r *Runner) Names() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Sorted(maps.Keys(r.running))
+}
+
+func (r *Runner) Start(run Run) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.stopped {
 		return
 	}
-	r.ready()
-	keep := map[string]bool{}
-	for _, wanted := range want {
-		keep[wanted.Stream.Name+"\x00"+wanted.Key] = true
+	r.cancels(run.Stream.Name)
+	if r.running == nil {
+		r.running = map[string]*running{}
 	}
-	for name, run := range r.running {
-		if !keep[name+"\x00"+run.key] {
-			r.Log("stream %s: stopping", name)
-			run.cancel()
-			delete(r.running, name)
+	ctx, cancel := context.WithCancel(r.Under)
+	r.running[run.Stream.Name] = &running{cancel: cancel, key: run.Key}
+	r.Log("stream %s: starting (%s)", run.Stream.Name, run.Stream.Mode)
+	r.runs.Go(func() {
+		if run.Stream.Mode == ModeLive {
+			r.live(ctx, run)
+		} else {
+			r.poll(ctx, run)
 		}
-	}
-	for _, wanted := range want {
-		if _, ok := r.running[wanted.Stream.Name]; ok {
-			continue
-		}
-		wctx, cancel := context.WithCancel(ctx)
-		r.running[wanted.Stream.Name] = &running{cancel: cancel, key: wanted.Key}
-		r.Log("stream %s: starting (%s)", wanted.Stream.Name, wanted.Stream.Mode)
-		r.runs.Add(1)
-		go func() {
-			defer r.runs.Done()
-			if wanted.Stream.Mode == ModeLive {
-				r.live(wctx, wanted)
-			} else {
-				r.poll(wctx, wanted)
-			}
-		}()
+	})
+}
+
+func (r *Runner) End(name string) {
+	r.mu.Lock()
+	r.cancels(name)
+	r.mu.Unlock()
+	r.Ended(name)
+}
+
+func (r *Runner) cancels(name string) {
+	if is := r.running[name]; is != nil {
+		r.Log("stream %s: stopping", name)
+		is.cancel()
+		delete(r.running, name)
 	}
 }
 

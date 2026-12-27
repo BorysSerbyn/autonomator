@@ -65,6 +65,11 @@ func (g *graph) admits(ctx context.Context, j dispatch.Job) (why occurrence.Actu
 		return j.Why, true
 	}
 	def := n.runnable()
+	if def == nil && !hasFile(n) {
+		n.passesOver(j.Why)
+		_ = notRun(g.app, j, n.notRunnable())
+		return j.Why, false
+	}
 	if def == nil || !n.assess().mayComeDue() {
 		logf("%s: not run %s: it's no longer given to the clock or a stream", n.name, j.Why.ForText())
 		n.passesOver(j.Why)

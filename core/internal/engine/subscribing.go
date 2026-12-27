@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -77,6 +78,17 @@ func (s *subscribedTo) triggersOf(thing string) []trigger {
 		return l.of[thing]
 	}
 	return nil
+}
+
+func (s *subscribedTo) listeners(g *graph) (out []statustree.Node) {
+	if l := s.list.Load(); l != nil {
+		for _, key := range slices.Sorted(maps.Keys(l.of)) {
+			if n := g.exists.At(key); n != nil {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }
 
 func (s *subscribedTo) push(p push, list *triggered, parts ...string) {
@@ -163,7 +175,10 @@ func (g *graph) subscribedTo(stream string) *subscribedTo {
 	case stateChanges:
 		return &g.theApp().told
 	case string(theStatus), whatsAskedFor:
-		return &known(g, &appStream{name: stream}).told
+		if n := known(g, &appStream{name: stream}); n != nil {
+			return &n.told
+		}
+		return &subscribedTo{}
 	}
 	_, read := g.streamCalled(stream)
 	return &read.subscribedTo

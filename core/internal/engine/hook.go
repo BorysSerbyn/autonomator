@@ -35,15 +35,16 @@ type Hook interface {
 
 type flow[In input, Out output] struct {
 	keptRuns
-	g        *graph
-	kind     runstatus.ElementKind
-	does     deed
-	fails    problem.Problem
-	pace     pace
-	triggers func() []In
-	due      func(evs []occurrence.Observed) (why []occurrence.Actual)
-	sealed   *dispatch.Hook
-	recorded bool
+	g         *graph
+	kind      runstatus.ElementKind
+	does      deed
+	fails     problem.Problem
+	pace      pace
+	triggers  func() []In
+	due       func(evs []occurrence.Observed) (why []occurrence.Actual)
+	sealed    *dispatch.Hook
+	recorded  bool
+	unawaited bool
 }
 
 type action[Out output] func(ctx context.Context, a *App, j dispatch.Job) (Out, error)

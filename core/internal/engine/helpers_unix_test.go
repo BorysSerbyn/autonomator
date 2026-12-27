@@ -10,9 +10,7 @@ import (
 func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	t.Helper()
 	g := a.graph
-	judged := newJudging(g, nil)
-	g.judged, judged.status.says = judged, g.pushed
-	g.worksOutTheStatusBy(judged.judge)
+	g.judged = newJudging(g, nil)
 	if err := g.run(t.Context(), g.subscribedTo(string(theStatus)).keeper); err != nil {
 		t.Fatal(err)
 	}

@@ -51,12 +51,16 @@ func (c *streamReading) apply(g *graph) error {
 	return err
 }
 
-type streamStopped struct{ stream *heldStream }
+type streamEnded struct{ name string }
 
-func (c *streamStopped) apply(*graph) error {
-	c.stream.close()
+func (c *streamEnded) apply(g *graph) error {
+	if of, read := g.streamCalled(c.name); of != nil && !isInstalledStream(of) {
+		read.close()
+	}
 	return nil
 }
+
+func isInstalledStream(of thing) bool { _, is := of.(*Stream); return is }
 
 type dismissedStreamError struct{ Name string }
 

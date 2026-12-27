@@ -61,7 +61,7 @@ func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err 
 }
 
 func (g *graph) keptApps(ctx context.Context, c Mutation, names []string) error {
-	if err := g.writer.applyThenRun(ctx, c); err != nil {
+	if err := g.writer.applyAndAwait(ctx, c); err != nil {
 		return err
 	}
 	apps, err := g.externalApps(names)

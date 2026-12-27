@@ -409,7 +409,7 @@ func gatheringGraph() *graph {
 func viewed(t *testing.T, j *judging, v StatusQuery) *runstatus.Status {
 	t.Helper()
 	var s runstatus.Status
-	if err := json.Unmarshal(ok(json.Marshal(ok(j.judgedNow(v))(t)))(t), &s); err != nil {
+	if err := json.Unmarshal(ok(json.Marshal(ok(j.judgedNow(t.Context(), v))(t)))(t), &s); err != nil {
 		t.Fatal(err)
 	}
 	return &s
@@ -420,7 +420,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	j := newJudging(loaded(a), nil)
 	judged := func() *runstatus.Status {
 		t.Helper()
-		if err := j.judgeValid(time.Time{}); err != nil {
+		if err := j.judge(); err != nil {
 			t.Fatal(err)
 		}
 		return viewed(t, j, StatusQuery{Detail: runstatus.DetailAll})
@@ -433,9 +433,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 		t.Fatal("judging again with nothing changed is a change to whoever follows the snapshot")
 	}
 	tick := first.ValidUntil.Add(occurrence.TickEvery)
-	if err := j.ticked(tick); err != nil {
-		t.Fatal(err)
-	}
+	a.graph.clock().ticked.Store(&tick)
 	if s := judged(); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !s.UpdatedAt.Equal(first.UpdatedAt) {
 		t.Fatalf("after a tick: %+v", s)
 	}

@@ -53,7 +53,7 @@ func (d *Dispatcher) waitedEnough(round int) {
 		return
 	}
 	for _, t := range d.targets {
-		if t.busy && t.running.way.Turn != Anytime && !t.late {
+		if t.busy && t.running.way.awaited() && !t.late {
 			t.late = true
 			d.going[t.running.way.Turn]--
 		}
@@ -97,13 +97,13 @@ func (d *Dispatcher) waitsAtMost() time.Duration {
 
 func (t *target) began(d *Dispatcher, j *Job) {
 	t.busy, t.running, t.late = true, j, false
-	if turn := j.way.Turn; turn != Anytime {
-		d.going[turn]++
+	if j.way.awaited() {
+		d.going[j.way.Turn]++
 	}
 }
 
 func (t *target) ended(d *Dispatcher) {
-	if t.busy && t.running.way.Turn != Anytime && !t.late {
+	if t.busy && t.running.way.awaited() && !t.late {
 		d.going[t.running.way.Turn]--
 	}
 	t.busy, t.running, t.late = false, nil, false

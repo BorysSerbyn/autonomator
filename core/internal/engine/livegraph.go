@@ -5,10 +5,12 @@ import (
 	"io"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type graph struct {
@@ -26,6 +28,8 @@ type graph struct {
 	disp       *dispatch.Dispatcher
 	hooksNamed atomic.Pointer[hooksOf]
 	status     *dispatch.Hook
+	runner     atomic.Pointer[streams.Runner]
+	stopsFor   func(newer error)
 }
 
 type mcpServing interface {
@@ -35,6 +39,7 @@ type mcpServing interface {
 
 type judgements interface {
 	changes() <-chan struct{}
+	lastTaken(now time.Time) push
 	appEventLines(ctx context.Context, cursor string, w io.Writer) error
 }
 
@@ -48,8 +53,8 @@ type writer struct {
 }
 
 func newGraph() *graph {
-	g := &graph{things: atomicfile.States{}}
+	g := &graph{things: atomicfile.States{}, stopsFor: func(error) {}}
 	g.writer = &writer{g: g, changed: make(chan struct{})}
-	g.disp = &dispatch.Dispatcher{Hook: g.named, Admits: g.admits, Gone: g.notThere, Full: g.tooMany, Queued: g.queued}
+	g.disp = &dispatch.Dispatcher{Hook: g.named, Admits: g.admits, Gone: g.notThere, Full: g.tooMany, Queued: g.queued, Hangs: g.hangs}
 	return g
 }

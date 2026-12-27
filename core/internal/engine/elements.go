@@ -41,7 +41,7 @@ func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d
 	}
 	of.tendedBy().hooks = append(of.tendedBy().hooks, f)
 	return f.sealing(func(why occurrence.Actual) dispatch.Way {
-		return dispatch.Way{Turn: turn, Merges: true, OnlyIdle: slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
+		return dispatch.Way{Turn: turn, Merges: true, Unawaited: f.unawaited, OnlyIdle: slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
 	}, act)
 }
 

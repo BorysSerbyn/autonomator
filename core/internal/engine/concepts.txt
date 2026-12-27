@@ -34,12 +34,13 @@ the app's node: appnode.go
 status tree: status.go
 streams: stream.go
 streams' readings: streamread.go
+running streams: runningstreams.go
 a stream's state and log: heldstream.go
 plugins: plugin.go pluginstore.go
 a remote: remotenode.go remotetree.go
 external apps: externalapp.go holds.go claiming.go
 program dependencies: programdependencies.go
-daemon: daemon.go daemonsocket.go judging.go coalesced.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
+daemon: daemon.go daemonsocket.go judging.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
 runs: run.go runask.go admission.go turn.go
 gaps: gaps.go catchup.go
 what an automation does next: hearing.go catchingup.go

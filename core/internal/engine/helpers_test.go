@@ -237,7 +237,9 @@ func ticksOf(t *testing.T, a *App) func(time.Time) {
 func synced(t testing.TB, p *pipeline) {
 	t.Helper()
 	loaded(p.a)
-	p.sync(context.Background())
+	if err := p.a.graph.runStreams(context.Background(), p.runner); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Snapshot {

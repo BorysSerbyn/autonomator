@@ -1,9 +1,12 @@
 package engine
 
 import (
+	"slices"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type thing interface {
@@ -22,17 +25,24 @@ type appHook interface {
 }
 
 type tending struct {
-	g       *graph
-	hooks   []appHook
-	sensors []Hook
-	checker Hook
-	taker   Hook
-	streams []*heldStream
+	g        *graph
+	hooks    []appHook
+	sensors  []Hook
+	checker  Hook
+	taker    Hook
+	streams  []*heldStream
+	starters []Hook
+	hanging  shownValue[[]string]
 }
 
 func (t *tending) joined(g *graph) { t.g = g }
 
 func (t *tending) tendedBy() *tending { return t }
+
+func (t *tending) hangs(hook string) bool {
+	is := t.hanging.Load()
+	return is != nil && slices.Contains(*is, hook)
+}
 
 func (t *tending) check() Hook { return t.checker }
 
@@ -51,6 +61,9 @@ func (t *tending) TendingProblems() []problem.Problem {
 	for _, h := range t.hooks {
 		if p := h.failure(); p != nil && h.inForce() {
 			out = append(out, *p)
+		}
+		if t.hangs(h.Name()) {
+			out = append(out, problem.Problem{What: said.T("can't " + h.Name() + ": it started more than a minute ago and hasn't ended"), Fix: restartTheDaemon(), Severity: problem.Attention, Quiet: true, PassesPause: true})
 		}
 	}
 	for _, s := range t.streams {

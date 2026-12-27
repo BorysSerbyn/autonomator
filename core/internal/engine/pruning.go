@@ -6,10 +6,20 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
+
+func (g *graph) prunes[T thing](of T, d deed, prune deciding[T]) {
+	g.controller(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
+		if !statustree.TakenIn(g.config()) || !statustree.TakenIn(of) {
+			return nil, nil
+		}
+		return prune(ctx, a, again)
+	}, aNewHour).unawaited = true
+}
 
 func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
 	aged, err := a.graph.agedNotices(a.notificationRetention(), time.Now())
