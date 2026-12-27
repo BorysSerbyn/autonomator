@@ -55,7 +55,7 @@ func (n *appNode) saysAnew(part string) bool {
 	return !was.Same(saidBy(x)) || !should && holdsItself(x)
 }
 
-func keepWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
+func keepWhatShouldExist(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
 	return func(n *appNode) error {
 		said := map[string]desired.Says{}
 		for _, x := range n.exists.All() {
@@ -63,7 +63,7 @@ func keepWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appN
 		}
 		was := n.desired.Load()
 		is := was.OnceTheySay(said)
-		if changed := is.Since(*was); changed != "" && !a.graph.gathering.Load() {
+		if changed := is.Since(*was); changed != "" && n.begun() {
 			logf("what should exist changed: %s", changed)
 		}
 		return n.desired.holds(is)

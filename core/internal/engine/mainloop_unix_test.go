@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,16 +49,18 @@ func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
 	trustedProgram(t, was, "backup", "needs: [bridge]\n", "true\n")
 
 	a := NewApp(was.Layout, was.Plugins.Secrets)
-	g, held := newGraph(), make(chan struct{})
+	g, asked, held := newGraph(), make(chan struct{}), make(chan struct{})
+	once := sync.OnceFunc(func() { close(asked) })
 	g.disp.Hook = func(name string) *dispatch.Hook {
 		if name == "make "+whatShouldExist {
+			once()
 			<-held
 		}
 		return g.named(name)
 	}
 	built := make(chan struct{})
 	go func() { a.hold(g); close(built) }()
-	waitUntil(t, "the app", func() bool { return g.exists != nil && g.disp.StillBuilds() })
+	<-asked
 	if keys := keysOf(g); !slices.Equal(keys, []string{"core"}) {
 		t.Fatalf("it begins with %q", keys)
 	}

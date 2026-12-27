@@ -106,7 +106,10 @@ func (g Graph) Since(was Graph) string {
 func (g Graph) without(other Graph) (only []string) {
 	for name, is := range g.All() {
 		if _, there := other.things[name]; !there {
-			only = append(only, name+" ("+is.By+")")
+			if is.By != name {
+				name += " (" + is.By + ")"
+			}
+			only = append(only, name)
 		}
 	}
 	return only

@@ -29,7 +29,7 @@ func TestWhatShouldExistIsWhatFollowsFromTheAppAndFromWhatHoldsItself(t *testing
 		{said{"folder": implies("mail")}, "added mail (folder)", []string{"app", "folder", "mail"}},
 		{said{"mail": implies("camera")}, "added camera (mail)", []string{"app", "camera", "folder", "mail"}},
 		{said{"folder": implies(), "mail": implies("camera", "mail")}, "", []string{"app", "camera", "folder", "mail"}},
-		{said{"mail": implies("camera")}, "dropped camera (mail), mail (mail)", []string{"app", "folder"}},
+		{said{"mail": implies("camera")}, "dropped camera (mail), mail", []string{"app", "folder"}},
 	} {
 		is := g.OnceTheySay(step.said)
 		if says := is.Since(g); says != step.says || !slices.Equal(named(is), step.names) {
