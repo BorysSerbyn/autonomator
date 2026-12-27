@@ -37,7 +37,7 @@ func main() {
 	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app what exists; and a judgement reads only its own node")
 }
 
-const advice = `Only the writer writes (coding-standards, rule 7): write a change as a Mutation's apply, or as a changing
+const advice = `Only the writer writes (coding-standards): write a change as a Mutation's apply, or as a changing
 func, and hand it over. A writer that can't move yet is named in the interim writers file, with the phase
 that moves it; take its line out when it does. An action changes nothing itself: an element's returns its
 change, a reporter's what it tells, and an automation's run uses what its run context gives it. An element's
@@ -49,7 +49,7 @@ app's element makes it: change what the thing holds.
 Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
 a type with an Act, nor a flow the table doesn't have.
 
-A node judges only what it owns (rule 6): a judgement that needs something from outside reads it off its own
+A node judges only what it owns (coding-standards): a judgement that needs something from outside reads it off its own
 node, where a sensor put it, and one that needs something of a node below gets it as an offer (Combined). What
 can't be so yet is named in the judgements file, with why.`
 
