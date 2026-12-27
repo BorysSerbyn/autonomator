@@ -1,6 +1,6 @@
 ---
 name: coding-standards
-description: The standards every change to autonomator is held to - simplicity first (complexity is the length of the explanation), tests, decoupling, names, no comments, and the layer boundaries (the UI depends only on the CLI; the edge holds only views and their words; the CLI holds no engine logic; the daemon alone holds state and judges, the app is its graph, only the writer writes, streams push and the dispatcher runs, nodes judge only what they own, the app works by control loops and every loop closes through an actuator or a verdict, every hook the app owns is a controller, a sensor, an actuator or a reporter, and belongs to a node, remotes only through their protocol; what a person adds is a file or a folder of its own and none is defined in code). Use when planning, writing or reviewing a change and before calling one done, and when changing autonomator-ui/, autonomator-tray/ (and its windows/), core/ (core/internal/cli and core/internal/edge especially), core/autonomator, the MCP server, contracts/ or the CLI's output, adding anything UI-visible, or touching OS-specific APIs (macOS, launchd, Keychain, systemd, /Applications, ~/Library).
+description: The standards every change to autonomator is held to - simplicity first (complexity is the length of the explanation), tests, decoupling, names, no comments, and the app's axioms, rules and boundaries (the UI depends only on the CLI; the edge holds only views and their words; the CLI holds no engine logic; the daemon alone holds state and judges, the app is its graph, only the writer writes, streams push and the dispatcher runs, nodes judge only what they own, the app works by control loops and every loop closes through an actuator or a verdict, every hook the app owns is a controller, a sensor, an actuator or a reporter, and belongs to a node, remotes only through their protocol; what a person adds is a file or a folder of its own and none is defined in code). Use when planning, writing or reviewing a change and before calling one done, and when changing autonomator-ui/, autonomator-tray/ (and its windows/), core/ (core/internal/cli and core/internal/edge especially), core/autonomator, the MCP server, contracts/ or the CLI's output, adding anything UI-visible, or touching OS-specific APIs (macOS, launchd, Keychain, systemd, /Applications, ~/Library).
 ---
 
 # Coding standards
@@ -36,62 +36,29 @@ An axiom says what something is: take one away, and it's a different app. Each b
 - **Desired state vs current state**
 - **Cause and effect**
 
-**State** is what the app knows: the **inside**. Everything else is the **outside**.
+**State** is what the app knows, and what I want: the **inside**. Everything else is the **outside**.
 
 **A node** is something that can break.
+
+**The graph** is the nodes, and what each needs.
 
 **An event** is something that happened.
 
 **A stream** is where events come from.
 
-**A trigger** has a stream, and the events that count on it.
+**A trigger** has a stream, and which of its events matter.
 
 **A hook** has an action, and the triggers that set it off.
 
 **The main loop** is the app at work: an event sets off a hook, what the hook does changes something, and that change is an event.
 
-**A control loop** is a loop inside the main loop. It brings the inside and the outside to homeostasis, and keeps them there.
+**A control loop** is a loop inside the main loop. It keeps the inside and the outside in homeostasis.
 
 ## Rules
 
 What must hold for the axioms to stay true.
 
-**1. The daemon alone holds state and judges.** Each piece of state lives in one place. The only reason for a second copy is that one is desired and the other current.
-
-- **What's bounded is in memory**, on the node it describes: trust, a pause, a sign-in that works. Its state file is only for a restart, and leaves out what's already on disk.
-- **What grows without a bound is on disk**, behind an `archive.Archive`: runs, gaps, spend, notifications. What the archive can answer is never kept in memory beside it.
-- **What a person wrote is a file**, and it's the desired state. The current one is the definition on its thing's node, taken in whole by that thing's own controller. Nothing else reads the file. A definition is never edited in place, so a run keeps the one it started with.
-
-**2. Nothing runs or is known beside the graph.** Everything the daemon does is a hook or a stream, and each belongs to one node, so whatever can fail shows in the status. A hook holds no state of its own. No goroutine, ticker or watcher beside them. Only what carries the graph sits outside it: the writer, the dispatcher, the stream runner, the socket and the archive.
-
-- **Only the app decides what exists.** Each thing says what should exist because of it (`Implies`), and the app's one controller for it makes and drops nodes to match. Existing isn't being needed: `Below` is only what a thing needs.
-- **What isn't read yet isn't ready.** It blocks what needs it, and is never a problem.
-
-**3. A node judges only what it owns.** `Verdict()` reads only its node's own state: it can't write, make a slow call or read another node, not even one directly below it. A node that never judges itself says so (`statustree.JudgesNothing`).
-
-- **What takes two nodes to judge, the walk combines.** A node offers what it knows (`Offerer`), and the one above judges from what those directly below it offer (`Combiner`). Status, trust and what may run are walks over the one graph, by `Below`.
-- **A problem has no kind, and is never stored.** A field on it is allowed only if every consumer can handle it without knowing which problem it's looking at.
-
-**4. Only the writer writes.** An action hands over its change, and the writer applies changes one at a time. Once `apply` returns, any read sees the change, so an action holds no copy of the graph.
-
-- **The writer knows nothing of hooks.** It writes, and says the state changed. What changed says so itself, so no change names its thing by hand.
-- **A mutation describes the change, not the result:** "add this", never "the list is now these". A reading is the exception: the newest wins. One that changes nothing is a bug.
-- **Applying a mutation never starts another,** and bulk bytes stay out of the writer: they're written first, and the writer only moves them into place.
-- **A command does what a person would do by hand.** What a file says is changed by writing that file and nothing else, then taken in as a person's edit is. What no file says is changed on the thing.
-- **What can be worked out from state isn't state.** One exception: an automation's settings and memories are applied over its definition (`settle`), so it's everything a run starts with.
-
-**5. Nothing bypasses the main loop.** A stream pushes an event to its triggers. A trigger hands the dispatcher a job, one run of its hook. The dispatcher gives the hook its turn. The hook hands the writer a mutation, one change to the state. The writer writes it, and says the state changed. Each knows only the next.
-
-- **A stream is a list of subscribers and a push.** A controller of the stream's own thing keeps the list matching what the triggers ask for. A new subscriber first gets a "changed", or the latest snapshot. A stream from the outside gives it nothing, and its events wait until the lists are in order, so none is lost. A new source of events is a stream.
-- **A trigger only reads.** It answers whether an event is one its hook wants: which events, at which times, and only while what holds (`onlyWhile`). A hook may have several if it does the same thing whichever fires, and any one of them starts it.
-- **One event is at most one job, and a job is one run.** Whoever fires the events decides how many. One run is enough for all the jobs a controller or an actuator has waiting; for the others every event counts, except a tick while a sensor is busy.
-- **Only the dispatcher runs a hook,** and it alone stops a run or lets one through (trust, pauses, the rate cap, staleness).
-- **After a change, hooks go in order:** controllers until none has anything left, then snapshots, then actuators and reporters. The wait is about a second at most, and nothing may need it to be correct.
-- **`asked` stands for a person.** Every automation's hook has a second trigger, on that stream: running by hand is one event on it, and catching up is one for each gap taken. It's the only stream in the app that an actuator pushes to, or hooks would call each other through made-up events.
-- **A tick is one event,** however long the computer was off. A schedule's trigger says whether one of its times went by, and hands over a job for the newest. The hook notes how far it got, on its turn, and a time that went without a run is a gap or forgotten, by how its runs relate.
-- **It's bounded.** A change that changes nothing triggers nothing, and an automation runs at most its rate.
-
-**6. Every hook is a flow.** Each type has one kind of thing that sets it off and one it puts out, a line of one table in the code (`hook.go`):
+**1. Every hook is a flow.** Each type has one kind of thing that sets it off and one it puts out, a line of one table in the code (`hook.go`):
 
 | Hook | Triggered by | Puts out | What it does |
 |---|---|---|---|
@@ -104,21 +71,57 @@ What must hold for the axioms to stay true.
 - **The state change stream** (`state changes`) says which part of the state changed, and nothing else. There's one, and it's the only stream a controller or an actuator can hear. They aren't handed the event: they act on how things are now, so they look for themselves.
 - **A snapshot stream** says what something is. It remembers its last snapshot, and sends the next only if it's different. One thing alone puts snapshots on it. The status is one.
 - **The clock is outside**, so only sensors and automators hear it. What else depends on time is triggered by what a sensor writes down, such as the hour.
-- **Reading is looser.** Any hook may read the state, a sensor to know what to check. Only a sensor and an actuator read the outside, the actuator to see what differs.
+- **Reading is looser.** Any of the app's own hooks may read the state, a sensor to know what to check. Of those, only a sensor and an actuator read the outside, the actuator to see what differs.
 - **An automator does as it pleases outside,** and is never given the graph, so it can't change the state.
+
+**2. The daemon alone holds state, each piece in one place.** The only reason for a second copy is that one is desired and the other current.
+
+- **What's bounded is in memory**, on the node it describes: trust, a pause, a sign-in that works. Its state file is outside the state: a copy for a restart, which leaves out what's already on disk.
+- **What grows without a bound is on disk**, behind an `archive.Archive`: runs, gaps, spend, notifications. What the archive can answer is never kept in memory beside it.
+- **What a person wrote is a file**, and it's the desired state: the one part of the state I write myself. The current one is the definition on its thing's node, taken in whole by that thing's own controller. Nothing else reads the file. A definition is never edited in place, so a run keeps the one it started with.
+- **A command does what a person would do by hand.** What a file says is changed by writing that file and nothing else, then taken in as a person's edit is. What no file says is changed on the thing.
+- **What can be worked out from state isn't state.** One exception: an automation's settings and memories are applied over its definition (`settle`), so it's everything a run starts with.
+
+**3. Nothing runs beside the graph.** Everything the daemon does is a hook or a stream, and each belongs to one node, so whatever can fail shows in the status. A hook holds no state of its own. No goroutine, ticker or watcher beside them. Only what carries the graph sits outside it: the writer, the dispatcher, the stream runner, the socket and the archive.
+
+- **Only the app decides what exists.** Each thing says what should exist because of it (`Implies`), and the app's one controller for it makes and drops nodes to match. That a thing exists doesn't mean anything needs it: `Below` says what a thing needs.
+- **A thing that hasn't taken in its file isn't ready.** It blocks what needs it, and that's never a problem.
+
+**4. A node judges only what it owns.** `Verdict()` gives a node's problems, and reads only that node's own state: it can't write, make a slow call or read another node, not even one directly below it. A node that never judges itself says so (`statustree.JudgesNothing`).
+
+- **What takes two nodes to judge, the walk combines.** A node offers what it knows (`Offerer`), and the one above judges from what those directly below it offer (`Combiner`). Status, trust and what may run are walks over the one graph, by `Below`.
+- **A problem has no kind, and is never stored.** A field on it is allowed only if every consumer can handle it without knowing which problem it's looking at.
+
+**5. Only the writer writes.** An action hands over its change, a **mutation**, and the writer applies them one at a time. Once `apply` returns, any read sees the change, so an action holds no copy of the graph.
+
+- **The writer knows nothing of hooks.** A value says itself that it changed, so no code has to list what a change touched.
+- **A mutation describes the change, not the result:** "add this", never "the list is now these". A reading is the exception: the newest wins.
+- **Every mutation changes the state.** One that changes nothing is a bug.
+- **Applying a mutation never starts another,** and bulk bytes stay out of the writer: they're written first, and the writer only moves them into place.
+
+**6. Nothing bypasses the main loop.** A stream pushes an event to its triggers. A trigger hands the dispatcher a **job**. The dispatcher gives the hook its turn. The hook hands the writer a mutation. The writer writes it, and says the state changed. Each knows only the next.
+
+- **A stream is a list of subscribers and a push.** A controller of the stream's own thing keeps the list matching what the triggers ask for. A new subscriber first gets a "changed", or the latest snapshot. A stream from the outside gives it nothing, and its events wait until the lists are up to date, so none is lost.
+- **A trigger only reads.** It answers whether an event is one its hook wants: which events, at which times, and only while what holds (`onlyWhile`). A hook may have several if it does the same thing whichever fires.
+- **One event is at most one job, and a job is one run,** except that one run answers all the jobs a controller or an actuator has waiting. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped.
+- **Only the dispatcher runs a hook,** and it alone stops a run or lets one through (trust, pauses, the rate cap, staleness).
+- **After a change, hooks go in order,** so that what's shown and done comes from a finished state: controllers until none has anything left, then snapshots, then actuators and reporters. The later ones wait about a second at most, and have to be correct even if they didn't wait.
+- **`asked` stands for a person.** Every automation's hook has a second trigger, on that stream: running by hand is one event on it, and catching up is one for each gap taken. It's the only stream in the app that an actuator pushes to, or hooks would call each other through made-up events.
+- **A tick is one event,** however long the computer was off. A schedule's trigger says whether one of its times went by, and hands over a job for the newest. The dispatcher notes how far the automation got as it lets the run through. A time that went without a run is a **gap** if every run of the automation counts, and forgotten if only the latest does.
+- **It's bounded.** An automation runs at most its rate.
 
 **7. Every control loop closes,** one of two ways:
 
 - **The app closes it.** An actuator changes the outside until it matches.
-- **I close it.** The node's verdict puts the gap in the status, with what fixes it, and I act on it.
+- **I close it.** The node's verdict puts what differs in the status, with what fixes it, and I act on it.
 
-What closes neither way is an open loop, and it goes, with the sensor that fills it.
+A reading that neither an actuator nor a verdict answers is an open loop, and it goes, with the sensor that reads it.
 
 - **The controller is where desire comes in.** What I want isn't sensed: it's in my settings and my files, and a controller takes it in. A sensor reads only how things are.
-- **A gap that never leaves the app needs no loop,** such as a log over its cap: a controller closes it alone.
+- **What differs only inside the app needs no loop,** such as a log over its cap: a controller puts it right alone.
 - **My automations aren't control loops.** They're my own work: an event, and then an action.
 
-**8. A controller, a sensor or an actuator tends one thing, and changes only that.** So a failure names the thing it's about. What one thing does to another is a trigger: a change to one triggers a hook of the other, which reads it and changes itself. So every relation between things is declared, and drawn in the loop view.
+**8. A controller, a sensor or an actuator tends one thing, and changes only that.** So a failure names the thing it's about. What one thing does to another is a trigger: a change to one triggers a hook of the other, which reads the first and changes its own thing. So every relation between things is declared, and drawn in the loop view.
 
 - **A thing has one check:** the sensor that reads it, on its schedule and whenever it's asked for (`g.check`). A command that changed something outside only names the things to check.
 - **A sensor never reads something only the app writes,** and the app's own write to a file doesn't come back as a change.
@@ -131,23 +134,28 @@ What closes neither way is an open loop, and it goes, with the sensor that fills
 - **A failed hook is a problem of its thing.** A sensor's or a controller's is shown and never told. An actuator's is red, told, and comes with what fixes it.
 - **Telling of something done isn't a reporter's:** the mutation that records it files the notice.
 
-**What holds these rules:** the compiler, that an element changes only its own thing's kind, what each type of hook hears and puts out, and that only the dispatcher runs one; `make loopwrites`, that every hook is a line of the table, only the writer writes a node, an action changes nothing itself, and a judgement reads only its own node (`writers.txt` and `judgements.txt` name the exceptions, and why); a test, that no sensor or controller changed another thing. Review holds what an action reads, and that one thing alone puts snapshots on a stream.
+**What checks these rules:**
+
+- **The compiler:** what each type of hook hears and puts out, that a controller or a sensor changes only its own kind of thing, and that only the dispatcher runs a hook.
+- **`make loopwrites`:** that every hook is a line of the table, only the writer writes a node, an action changes nothing itself, and a judgement reads only its own node. `writers.txt` and `judgements.txt` name the exceptions, and why.
+- **A test:** that no sensor or controller changed another thing.
+- **Review:** what an action reads, and that one thing alone puts snapshots on a stream.
 
 ## Boundaries
 
-What the parts may know of each other. These come from the values, decoupling above all.
+Where things live, and what the parts may know of each other. These come from the values, decoupling above all. The parts are the **core** (the engine, the daemon that runs it, and the CLI), the **frontends** that show it, and the **remotes**, which are other cores.
 
 **10. Frontends depend only on the CLI.** They act only by running `autono` commands and show what they print as is: they read no core files, compute nothing and hard-code no setting keys. Their one judgement is that a missing or expired (`validUntil`) status is red. Need something new? Add a `--json` command or field in Go, then display it.
 
 **11. The core doesn't know who calls it.** The CLI is the API (`contracts/`; run `make contracts` when a `--json` shape changes). No caller-specific branches, wording or colours.
 
-**12. The CLI holds no engine logic, and no state.** It parses arguments, asks the daemon, prints and prompts. A command is given a `Client`, which can only ask; what it may do itself is one list, `CommandsOwn`. An answer anything else would also need lives in the engine: never two copies of a rule, never a callback into the CLI. Two exceptions on purpose: Claude Code's status line, and the api backend's settings.
+**12. The CLI holds no engine logic, and no state.** It parses arguments, asks the daemon, prints and prompts. A command is given a `Client`, which can only ask; what it may do itself is one list, `CommandsOwn`. An answer anything else would also need lives in the engine: never two copies of a rule, never a callback into the CLI. Two things break this on purpose: Claude Code's status line, and the api backend's settings.
 
-**13. A remote is reached only through its protocol.** What it publishes is followed, a question is answered by it and not kept, and a change is sent for it to apply. No copy of its state is kept, and its definitions change only on that machine. The protocol serves only what a frontend or the relay sends.
+**13. The edge is views only.** `core/internal/edge/*` holds what the frontends draw from, the words everything is said in, and the startup wiring. The rest of the core never imports it, and knows no wording.
 
-**14. No cycles between concepts inside a package.** `concepts.txt` gives every non-test file one concept, and `make coupling` reports cycles. A cycle means a boundary is in the wrong place: fix the design, then `concepts.txt`, and never add an entry to silence it.
+**14. A remote is reached only through its protocol.** What it publishes is followed, a question is answered by it, and a change is sent for it to apply. No copy of its state is kept, and its definitions change only on that machine. The protocol serves only what a frontend or the relay sends.
 
-**15. The edge is views only.** `core/internal/edge/*` holds what the frontends draw from, the words everything is said in, and the startup wiring. The rest of the core never imports it, and knows no wording.
+**15. No cycles between concepts inside a package.** `concepts.txt` gives every non-test file one concept, and `make coupling` reports cycles. A cycle means a boundary is in the wrong place: fix the design, then `concepts.txt`, and never add an entry to silence it.
 
 **16. One thing, one view, no parallel shapes.** A dependency is the thing itself, never a wrapper. No kind enums or type checks: each thing has one `View` and answers its own questions, and a built-in stream or program is the same type as an installed one. Model backends sit behind `llm.Backend`, never branched on by name.
 
@@ -155,8 +163,8 @@ What the parts may know of each other. These come from the values, decoupling ab
 
 **18. The core doesn't know which OS it runs on.** OS-specific things live in the Makefile and `scripts/`, or behind a per-OS file with a fallback for the others. `core/` must cross-compile for Linux and Windows.
 
-**19. What a person adds is a file or a folder of its own; none is defined in code.** That's every automation, stream, app, plugin and remote: dropping one in the data folder adds it, and taking it out removes it. An installation is only how a thing got here: its file, and whether it's trusted. The config file holds only preferences. The core names nothing a person adds, and the app's own features never go through one.
+**19. What I add is a file or a folder of its own, and the code defines none of it.** That's any automation, stream, app, plugin or remote I add: dropping one in the data folder adds it, and taking it out removes it. The config file holds only preferences. The core names nothing I add, and the app's own features never go through one.
 
 **20. Only `core/autonomator` and `core/serve` are public.** Keep them small and change them deliberately; `core/serve` imports only the standard library. A package only one other uses goes in that one's `internal/`, and `internal/mcp` knows nothing of plugins, secrets, the engine or the CLI. Nothing app-specific is a literal: names come from `autonomator.App`.
 
-**21. Events and occurrences are one model, `internal/occurrence`,** and all schedule arithmetic lives there. The clock knows nothing of who hears it.
+**21. Events and occurrences live in one package, `internal/occurrence`,** with all schedule arithmetic. An occurrence is one time an automation is due. The clock knows nothing of who hears it.
