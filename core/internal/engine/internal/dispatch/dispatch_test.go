@@ -198,26 +198,6 @@ func TestPendingCapAndDrop(t *testing.T) {
 	}
 }
 
-func TestWaitingListsOnlyWhatHasAJobNotRunYet(t *testing.T) {
-	r := newRecorder()
-	g := r.gate("first")
-	r.d.Take(job("a", "first", inLine))
-	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
-	if w := r.d.Waiting(); len(w) != 0 {
-		t.Fatalf("a run already going is waiting: %v", w)
-	}
-	r.d.Take(job("a", "more", beside))
-	r.d.Take(job("b", "b", inLine))
-	if w := r.d.Waiting(); !slices.Equal(w, []string{"a", "b"}) {
-		t.Fatalf("waiting %v, want [a b]", w)
-	}
-	close(g)
-	r.d.Wait()
-	if w := r.d.Waiting(); len(w) != 0 {
-		t.Fatalf("still waiting once all ran: %v", w)
-	}
-}
-
 func TestWhatsTakenTogetherIsOrderedToo(t *testing.T) {
 	r := newRecorder()
 	var queued []string
@@ -406,7 +386,7 @@ func TestARunThatAsksToBeTriedAgainRunsAgainUnlessAJobComesFirst(t *testing.T) {
 	mu.Lock()
 	pause = time.Hour
 	mu.Unlock()
-	waitFor(t, func() bool { return slices.Equal(d.Waiting(), []string{"h"}) && !d.Busy("h") })
+	waitFor(t, func() bool { d.mu.Lock(); defer d.mu.Unlock(); return d.targets["h"].later != nil })
 	before := len(runs())
 	d.Take(job("h", "changed", beside))
 	waitFor(t, func() bool { return len(runs()) == before+1 })

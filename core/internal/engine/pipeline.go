@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -51,19 +52,15 @@ func (p *pipeline) begin() (settled func(ctx context.Context) error) {
 		return nil
 	}})
 	g.writer.onceWritten(p.heardChanges)
-	var list triggered
-	for _, t := range keeps {
-		t.hear(stateChanged{[]string{justSubscribed}, time.Now()}, &list)
-	}
-	return g.disp.Awaiting(append(list.jobs(), statusChanged())...)
+	return g.disp.Awaiting(append(given(keeps, changed(justSubscribed)), statusChanged())...)
 }
 
 func (p *pipeline) heardChanges(said []change) (heeded func(ctx context.Context) error) {
-	var list triggered
-	state, now := p.a.graph.subscribedTo(stateChanges), time.Now()
-	p.welcomes(state, stateChanged{[]string{justSubscribed}, now}, &list)
-	if latest := p.a.graph.judged; latest != nil {
-		p.welcomes(p.a.graph.subscribedTo(string(theStatus)), snapshotTaken(latest.lastTaken(now)), &list)
+	g := p.a.graph
+	state := g.subscribedTo(string(stateChanges))
+	jobs := given(p.newOn(state), changed(justSubscribed))
+	if latest := g.judged; latest != nil {
+		jobs = append(jobs, given(p.newOn(g.subscribedTo(string(theStatus))), latest.lastTaken(time.Now()))...)
 	}
 	shown := false
 	for _, c := range said {
@@ -71,12 +68,12 @@ func (p *pipeline) heardChanges(said []change) (heeded func(ctx context.Context)
 		if c.to == theStatusOnly {
 			continue
 		}
-		changed := stateChanged{[]string{c.part}, now}
-		if state.push(changed, &list, c.part); c.to == anyone {
-			state.push(changed, &list, anyPart)
+		on := state.hearing(c.part)
+		if c.to == anyone {
+			on = slices.Concat(on, state.hearing(anyPart))
 		}
+		jobs = append(jobs, given(on, changed(c.part))...)
 	}
-	jobs := list.jobs()
 	if shown {
 		jobs = append(jobs, statusChanged())
 	}
@@ -89,15 +86,13 @@ func (p *pipeline) heardChanges(said []change) (heeded func(ctx context.Context)
 	}
 }
 
-func (p *pipeline) welcomes(to *subscribedTo, missed push, list *triggered) {
-	is := to.list.Load()
-	if is == p.welcomed[to] {
-		return
+func (p *pipeline) newOn(to *subscribedTo) (added []trigger) {
+	is, was := to.list.Load(), p.welcomed[to]
+	if is != was {
+		p.welcomed[to] = is
+		added = is.without(was)
 	}
-	for _, t := range is.without(p.welcomed[to]) {
-		t.hear(missed, list)
-	}
-	p.welcomed[to] = is
+	return added
 }
 
 func (p *pipeline) stop() {

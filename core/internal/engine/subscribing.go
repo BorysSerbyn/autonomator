@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
@@ -66,14 +67,11 @@ func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to fun
 }
 
 func (g *graph) subscribedTo(stream string) *subscribedTo {
-	switch stream {
-	case stateChanges:
+	if stream == string(stateChanges) {
 		return &g.theApp().told
-	case string(theStatus), whatsAskedFor:
-		if n := known(g, &appStream{name: stream}); n != nil {
-			return &n.told
-		}
-		return &subscribedTo{}
+	}
+	if n := known(g, &appStream{name: stream}); n != nil && n.lines == nil {
+		return &n.told
 	}
 	_, read := g.streamCalled(stream)
 	return &read.subscribedTo
@@ -86,15 +84,16 @@ func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Obse
 			return 0
 		}
 	}
-	return g.push(to, happened{stream, evs})
+	return g.push(to, evs...)
 }
 
-func (g *graph) push(to *subscribedTo, is push) int {
-	var list triggered
-	to.push(is, &list, anyPart)
-	jobs := list.jobs()
+func (g *graph) push(to *subscribedTo, evs ...occurrence.Observed) int {
+	var jobs []dispatch.Job
+	for _, ev := range evs {
+		jobs = append(jobs, given(to.hearing(anyPart), ev)...)
+	}
 	g.disp.Take(jobs...)
 	return len(jobs)
 }
 
-func (g *graph) pushed(is snapshotTaken) { g.push(g.subscribedTo(string(theStatus)), is) }
+func (g *graph) pushed(is occurrence.Observed) { g.push(g.subscribedTo(string(theStatus)), is) }

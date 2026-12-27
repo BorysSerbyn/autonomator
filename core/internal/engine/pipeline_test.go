@@ -498,8 +498,8 @@ func TestWhatEventRunsRecord(t *testing.T) {
 	submit(e, "gone", occurrence.Observed{ID: "2", Type: "meeting.started", At: time.Now(), Stream: "cal"})
 	submit(e, "gone", old)
 	runs, _ := history.List(a.Layout.History(), history.Filter{})
-	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeMissed || !strings.Contains(runs[0].Reason, "past its staleness") {
-		t.Fatalf("runs %+v", runs)
+	if len(runs) != 0 {
+		t.Fatalf("an event too old as it came, or for a hook that isn't there, is recorded: %+v", runs)
 	}
 }
 

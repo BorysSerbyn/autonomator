@@ -12,52 +12,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
 const LoopFactor = 3
 
 const awakePoll = 15 * time.Second
-
-func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, now time.Time) []occurrence.Actual {
-	a, name, c := n.g.app, n.name, def.Config
-	occ := occurrence.Of(name, occurrence.OnEvent, ev)
-	if n.stopped(occ) != "" {
-		return nil
-	}
-	if late, stale := occ.Stale(now, c.Staleness); stale {
-		why := fmt.Sprintf("it happened %s ago, past its staleness (%s)", late.Round(time.Second), settings.DurationText(c.Staleness))
-		logf("%s: dropped %s event %s: %s", name, ev.Type, ev.ID, why)
-		if c.StandsAlone {
-			recordMissed(a, occ, droppedRun("not run: "+why))
-		}
-		return nil
-	}
-	return []occurrence.Actual{occ}
-}
-
-func (n *automation) stopped(occ occurrence.Actual) string {
-	if occ.Origin() != occurrence.OnEvent {
-		return ""
-	}
-	if !n.enabled() {
-		return "it's paused"
-	}
-	if n.streamPaused() {
-		return "paused"
-	}
-	return ""
-}
-
-func (n *automation) streamPaused() bool {
-	def := n.runnable()
-	if def == nil || def.On == nil {
-		return false
-	}
-	s, _ := n.g.keptIn(Streams, def.On.Stream).(*Stream)
-	return s != nil && !s.enabled()
-}
 
 func (g *graph) admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {
 	n := g.automation(j.Hook())
@@ -219,6 +179,19 @@ func (n *automation) hasTooMany(def *automationDefinition, occ occurrence.Actual
 	logf("%s: %s", n.name, c.Why)
 }
 
+func (g *graph) tooLate(j dispatch.Job) {
+	n := g.automation(j.Hook())
+	if n == nil {
+		return
+	}
+	late, _ := j.Why.Stale(j.At, 0)
+	log, reason := j.Why.MissedText(late)
+	logf("%s: %s", n.name, log)
+	if _, alone := n.standsAlone(); alone || j.Why.IsATime() {
+		recordMissed(g.app, j.Why, runstatus.Run{StartedAt: j.Why.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
+	}
+}
+
 func untilFullyAwake(ctx context.Context, name string) bool {
 	if sysenv.FullyAwake() {
 		return true
@@ -264,8 +237,7 @@ func (n *automation) way(why occurrence.Actual) dispatch.Way {
 	if why.Origin() != occurrence.OnEvent {
 		return dispatch.Way{OneAtATime: c.Queued}
 	}
-	_, stale := why.Stale(time.Now(), c.Staleness)
-	return dispatch.Way{OneAtATime: c.Queued && !stale, Merges: c.Batch, Keeps: occurrence.MaxBatch, StaleAfter: c.Staleness}
+	return dispatch.Way{OneAtATime: c.Queued, Merges: c.Batch, Keeps: occurrence.MaxBatch, StaleAfter: c.Staleness}
 }
 
 type passedOver struct{ occ occurrence.Actual }
@@ -283,4 +255,42 @@ func (n *automation) passesOver(occ occurrence.Actual) {
 	if err := n.g.writer.apply(&passedOver{occ}); err != nil {
 		logf("%s: couldn't note that it passed over %s: %v", n.name, occ.ID(), err)
 	}
+}
+
+func errNotInstalled(name string) error { return fmt.Errorf("%s isn't installed", name) }
+
+func (g *graph) notThere(j dispatch.Job) {
+	if g.automation(j.Hook()) == nil && !j.Why.CatchesUp() && !j.Why.Empty() {
+		logf("%s: not run %s: it's no longer installed", j.Hook(), whatFor(j).ForText())
+		_ = notRun(g.app, j, errNotInstalled(j.Hook()))
+	}
+}
+
+func (g *graph) tooMany(j dispatch.Job) {
+	if ask := askedBy(j); ask != nil {
+		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, j.Hook()))
+	} else if n := g.automation(j.Hook()); n != nil && n.runnable() != nil {
+		n.hasTooMany(n.runnable(), j.Why)
+	}
+}
+
+func (g *graph) queued(j dispatch.Job) {
+	occ, ask := whatFor(j), askedBy(j)
+	if n := g.automation(j.Hook()); n != nil && n.ranAlready(occ) {
+		return
+	}
+	logf("%s: queued behind another run %s", j.Hook(), occ.ForText())
+	ask.begin()
+	if ask.shows(occ) {
+		run := runstatus.Run{StartedAt: *j.QueuedAt, QueuedAt: j.QueuedAt, Outcome: runstatus.OutcomeQueued}
+		writeStatus(g.app, j.Hook(), entryFor(occ, run))
+	}
+}
+
+func (g *graph) drop(name, why string) int {
+	dropped := g.disp.Drop(name)
+	for _, j := range dropped {
+		_ = notRun(g.app, j, errors.New(why))
+	}
+	return len(dropped)
 }

@@ -26,6 +26,7 @@ func (n *appStream) tend(g *graph) {
 }
 
 func (n *automation) tend(g *graph) {
+	n.automates(g)
 	g.tendInstalled(n)
 	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune its history"), n.prune)
 	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.keepsItsPlace, onStream(theClock)).triggers = n.movesItsPlace
@@ -36,7 +37,7 @@ func (n *automation) tend(g *graph) {
 }
 
 func (n *appNode) tend(g *graph) {
-	g.keepsSubscribers(n, stateChanges, does("keep the subscribers of the state change"), func(n *appNode) *subscribedTo { return &n.told })
+	g.keepsSubscribers(n, string(stateChanges), does("keep the subscribers of the state change"), func(n *appNode) *subscribedTo { return &n.told })
 	g.actuator(n, does("stop the streams of what's gone"), said.Text{}, pace{}, g.stopStreamsOfWhatsGone, changeTo(n))
 	n.maker = g.controller(n, does("make what should exist"), makeWhatShouldExist, anyThing(g.answersAnew))
 	g.reporter(n, does("log status changes"), toLog, theStatus)
@@ -148,4 +149,20 @@ func (g *graph) tendInstalled(o needsTrust) {
 func readDataFolder(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataFolder], error) {
 	read := folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
 	return func(n *dataFolder) error { return n.reading.holds(read) }, nil
+}
+
+func (n *automation) automates(g *graph) {
+	h := n.automator
+	h.g, h.triggers, h.due = g, n.triggers, n.comesDue
+	h.sealing(n.way, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
+		return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, j) }}, nil
+	})
+}
+
+func (n *automation) triggers() []fromOutside {
+	on := []fromOutside{onStream(theClock).onlyWhile(n.keepsTime), onStream(whatsAskedFor)}
+	if def := n.runnable(); def != nil && def.On != nil {
+		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
+	}
+	return on
 }

@@ -71,7 +71,7 @@ func (j *judging) judge() error {
 }
 
 func (j *judging) lastTaken(now time.Time) occurrence.Observed {
-	return occurrence.Observed(j.status.taken(statusSnapshot{}, now))
+	return j.status.taken(statusSnapshot{}, now)
 }
 
 func (j *judging) validUntil(now time.Time) time.Time {

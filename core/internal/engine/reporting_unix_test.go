@@ -27,12 +27,13 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	for _, name := range []string{"one", "two"} {
 		trustedProgram(t, a, name, "", "true\n")
 	}
-	p, judged := pipelineOf(t, a), newJudging(a.graph, nil)
+	judged := newJudging(a.graph, nil)
 	a.graph.judged = judged
+	p := pipelineOf(t, a)
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
-		if err := judged.judge(); err != nil {
+		if err := judged.judgeInTurn(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}

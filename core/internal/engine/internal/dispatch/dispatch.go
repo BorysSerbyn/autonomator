@@ -17,6 +17,7 @@ const MaxPending = 50
 var (
 	ErrDropped = errors.New("dropped before it ran")
 	errFull    = errors.New("too many wait already")
+	errLate    = errors.New("it happened too long ago")
 	errGone    = errors.New("its hook isn't there any more")
 )
 
@@ -24,6 +25,7 @@ type Dispatcher struct {
 	Hook   func(name string) *Hook
 	Admits func(ctx context.Context, j Job) (why occurrence.Actual, admitted bool)
 	Gone   func(j Job)
+	Late   func(j Job)
 	Full   func(j Job)
 	Queued func(j Job)
 	Hangs  func(hook string, does bool)
@@ -82,7 +84,7 @@ func (d *Dispatcher) RunsUnder(ctx context.Context) {
 func (d *Dispatcher) runsUnder() context.Context { return cmp.Or(d.ctx, context.Background()) }
 
 func (d *Dispatcher) Take(jobs ...Job) {
-	var gone, full []*Job
+	var gone, late, full []*Job
 	var queued []Job
 	order := make([]*Job, 0, len(jobs))
 	now := time.Now()
@@ -92,6 +94,10 @@ func (d *Dispatcher) Take(jobs ...Job) {
 		if h := d.Hook(j.Hook()); h != nil {
 			j.way = h.way(j.Why)
 			j.keep(j.Why)
+			if same := slices.IndexFunc(order, func(o *Job) bool { return j.Why.Empty() && o.Why.Empty() && o.Hook() == j.Hook() }); same >= 0 {
+				order[same].absorb(j)
+				continue
+			}
 			order = append(order, j)
 		} else {
 			gone = append(gone, j)
@@ -114,6 +120,12 @@ func (d *Dispatcher) Take(jobs ...Job) {
 			j.ended(ErrDropped)
 			continue
 		}
+		if j.way.StaleAfter > 0 {
+			if _, stale := j.Why.Stale(now, j.way.StaleAfter); stale {
+				late = append(late, j)
+				continue
+			}
+		}
 		t.noLater()
 		if d.hasToWait(j.way.Turn) {
 			d.hold(j)
@@ -126,19 +138,19 @@ func (d *Dispatcher) Take(jobs ...Job) {
 		}
 	}
 	d.mu.Unlock()
-	for _, j := range gone {
-		if d.Gone != nil {
-			d.Gone(*j)
-		}
-		j.ended(errGone)
-	}
-	for _, j := range full {
-		if d.Full != nil {
-			d.Full(*j)
-		}
-		j.ended(errFull)
-	}
+	turnAway(gone, d.Gone, errGone)
+	turnAway(late, d.Late, errLate)
+	turnAway(full, d.Full, errFull)
 	d.announce(queued)
+}
+
+func turnAway(jobs []*Job, told func(j Job), why error) {
+	for _, j := range jobs {
+		if told != nil {
+			told(*j)
+		}
+		j.ended(why)
+	}
 }
 
 func (d *Dispatcher) has(t *target, j *Job) *Job {
@@ -335,19 +347,6 @@ func (d *Dispatcher) Busy(name string) bool {
 	defer d.mu.Unlock()
 	t := d.targets[name]
 	return t != nil && t.busy
-}
-
-func (d *Dispatcher) Waiting() []string {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	var out []string
-	for name, t := range d.targets {
-		if len(t.waits()) > 0 || t.later != nil || slices.ContainsFunc(d.held, func(h *Job) bool { return h.Hook() == name }) {
-			out = append(out, name)
-		}
-	}
-	slices.Sort(out)
-	return out
 }
 
 func (d *Dispatcher) Drop(name string) (dropped []Job) {

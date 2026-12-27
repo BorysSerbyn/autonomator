@@ -3,6 +3,7 @@ package engine
 import (
 	"reflect"
 	"sync/atomic"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
@@ -85,3 +86,19 @@ func (g *graph) tellsWhatMoved[V any](of statustree.Node, kept archived, to audi
 		}
 	})
 }
+
+func same(a, b any) bool { return reflect.DeepEqual(a, b) }
+
+type compares[A any] interface{ same(as A) bool }
+
+type stamped[T any] struct {
+	Value T
+	For   string
+	At    time.Time
+}
+
+func (s *stamped[T]) due(now time.Time, period time.Duration, readFor string) bool {
+	return s == nil || s.For != readFor || now.Sub(s.At) >= period
+}
+
+func (s stamped[T]) same(as stamped[T]) bool { return same(s.Value, as.Value) }

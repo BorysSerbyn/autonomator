@@ -8,11 +8,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
+
+func assessed(g *graph) []readiness {
+	var out []readiness
+	t := statustree.NewTree(time.Now())
+	for _, n := range installed[*automation](g) {
+		out = append(out, n.assessIn(t))
+	}
+	return out
+}
 
 func TestWhatTheDaemonSees(t *testing.T) {
 	dir := t.TempDir()
@@ -40,7 +50,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	}
 	writeUntrusted(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
 	standings, problems := map[string]occurrence.Standing{}, statusProblems(t, a)
-	for _, rd := range loaded(a).assessed() {
+	for _, rd := range assessed(loaded(a)) {
 		standings[rd.node.name] = rd.standing()
 	}
 	if standings["fresh"] != occurrence.Off || standings["good"] != occurrence.Ready {

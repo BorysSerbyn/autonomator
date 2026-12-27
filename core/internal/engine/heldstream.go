@@ -2,6 +2,7 @@ package engine
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -27,7 +28,7 @@ func (n *stateAndLog) log() streams.Log {
 	return streams.Log{}
 }
 
-func (n *stateAndLog) openLog(g *graph, of thing, stream string) {
+func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
 	if n.opened.Load() != nil {
 		return
 	}

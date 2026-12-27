@@ -57,8 +57,8 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 		t.Errorf("asked to catch up while it does: %v", err)
 	}
 	gap := n.gaps.Taken()[0]
-	if _, occ, still := n.toCatchUpOn(ctx, dispatch.Job{Why: n.asked(asking(aCatchUp, gap.Occurrence, n.name, gap.At, theGap, gap))}); !still || !occ.At().Equal(gap.At) {
-		t.Errorf("its catch-up doesn't wait for the app it needs to be read, and go on: %+v", occ)
+	if _, taken, still := n.toCatchUpOn(ctx, dispatch.Job{Why: n.asked(asking(aCatchUp, gap.Occurrence, n.name, gap.At, theGap, gap))}); !still || !taken.At.Equal(gap.At) {
+		t.Errorf("its catch-up doesn't wait for the app it needs to be read, and go on: %+v", taken)
 	}
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().runs() {
 		t.Fatalf("once it's read, it runs: %v, and its review: %v", n.assess().runs(), err)
@@ -333,10 +333,9 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 	}
 	told(t, a)
 	triggered := func() (names []string) {
-		var list triggered
-		g.theApp().told.push(stateChanged{[]string{g.dataFolder().Key()}, time.Now()}, &list, g.dataFolder().Key(), anyPart)
-		for _, d := range list.jobs() {
-			names = append(names, d.Hook())
+		told := &g.theApp().told
+		for _, j := range given(slices.Concat(told.hearing(g.dataFolder().Key()), told.hearing(anyPart)), changed(g.dataFolder().Key())) {
+			names = append(names, j.Hook())
 		}
 		return names
 	}

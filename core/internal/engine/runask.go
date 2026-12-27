@@ -4,7 +4,9 @@ import (
 	"context"
 	"io"
 	"sync"
+	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -53,4 +55,20 @@ func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+func (g *graph) asks(ctx context.Context, ask *runAsk) {
+	now, name := time.Now(), ask.occ.Hook()
+	if g.heard(ctx, whatsAskedFor, asking(aRun, now.Format(time.RFC3339Nano), name, now, theAsk, ask)) == 0 {
+		ask.answer(nil, errNotInstalled(name))
+	}
+}
+
+func askedBy(j dispatch.Job) *runAsk { return what[*runAsk](j, theAsk) }
+
+func whatFor(j dispatch.Job) occurrence.Actual {
+	if ask := askedBy(j); ask != nil {
+		return ask.occ
+	}
+	return j.Why
 }

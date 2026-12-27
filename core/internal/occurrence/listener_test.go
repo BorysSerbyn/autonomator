@@ -26,7 +26,7 @@ func listeningTo(t *testing.T, trigger Trigger, resumes time.Time) *listening {
 	return x
 }
 
-func (x *listening) hears(now time.Time) (due []Actual) {
+func (x *listening) hears(now time.Time) (due Actual) {
 	x.t.Helper()
 	x.place, due = x.l.Hears(Tick{Since: x.last, At: now}, x.place)
 	if again, _ := x.l.Hears(Tick{Since: now, At: now}, x.place); again != x.place {
@@ -36,20 +36,18 @@ func (x *listening) hears(now time.Time) (due []Actual) {
 	return due
 }
 
-func (x *listening) files(due []Actual) []Actual {
+func (x *listening) files(occ Actual) Actual {
 	x.t.Helper()
 	x.passed = nil
-	for _, occ := range due {
-		if evs := occ.Observed(); len(evs) > 0 {
-			x.filed, x.place = append(x.filed, evs...), x.place.FiledEvents(evs)
-		} else {
-			x.place, x.passed = x.l.FiledTime(occ.At(), x.place)
-		}
+	if evs := occ.Observed(); len(evs) > 0 {
+		x.filed, x.place = append(x.filed, evs...), x.place.FiledEvents(evs)
+	} else if !occ.Empty() {
+		x.place, x.passed = x.l.FiledTime(occ.At(), x.place)
 	}
-	if _, again := x.l.Hears(Tick{Since: x.last, At: x.last}, x.place); len(due) > 0 && len(again) > 0 {
+	if _, again := x.l.Hears(Tick{Since: x.last, At: x.last}, x.place); !occ.Empty() && !again.Empty() {
 		x.t.Fatalf("at %s, what's filed already comes due again: %v", x.last, again)
 	}
-	return due
+	return occ
 }
 
 func (x *listening) tick(now string) string {
@@ -57,13 +55,11 @@ func (x *listening) tick(now string) string {
 	return x.texts(x.files(x.hears(at(x.t, now))))
 }
 
-func (x *listening) texts(due []Actual) string {
+func (x *listening) texts(occ Actual) string {
 	var out []string
-	for _, occ := range due {
-		if evs := occ.Observed(); len(evs) > 0 {
-			out = append(out, evs[0].Type+" "+evs[0].Data["from"].(string)[11:16]+"-"+evs[0].Data["until"].(string)[11:16]+" from "+evs[0].Stream)
-			continue
-		}
+	if evs := occ.Observed(); len(evs) > 0 {
+		out = append(out, evs[0].Type+" "+evs[0].Data["from"].(string)[11:16]+"-"+evs[0].Data["until"].(string)[11:16]+" from "+evs[0].Stream)
+	} else if !occ.Empty() {
 		out = append(out, occ.At().Format("Mon 15:04"))
 	}
 	for _, at := range x.passed {

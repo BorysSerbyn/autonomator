@@ -3,11 +3,9 @@ package engine
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -28,7 +26,7 @@ func (n *automation) asksToCatchUp(*App) task {
 	}}
 }
 
-func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *automationDefinition, occ occurrence.Actual, still bool) {
+func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *automationDefinition, gap runstatus.Gap, still bool) {
 	def = n.runnable()
 	if def == nil || n.g.needsAre(actionDependencies(def.Definition), statustree.TakenIn) != nil {
 		_ = n.g.settle(ctx)
@@ -37,21 +35,13 @@ func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *auto
 	taken := n.gaps.Taken()
 	i := slices.IndexFunc(taken, func(g runstatus.Gap) bool { return g.Occurrence == what[runstatus.Gap](j, theGap).Occurrence })
 	if ctx.Err() != nil || i < 0 {
-		return def, occ, false
+		return def, gap, false
 	}
 	if def == nil {
 		n.endsCatchUp()
-		return def, occ, false
+		return def, gap, false
 	}
-	occ, err := recall(n.g.app, def.Definition, taken[i])
-	if err != nil {
-		logf("%s: %s failed: %v", n.name, taken[i].Occurrence, err)
-		now := time.Now()
-		run := taskOutcome(now, now, err)
-		run.Hook, run.Origin, run.Occurrence, run.For = n.name, occurrence.CatchUp, taken[i].Occurrence, &taken[i].At
-		fileRun(n.g.app, history.Entry{Run: run})
-	}
-	return def, occ, err == nil
+	return def, taken[i], true
 }
 
 func (n *automation) endsCatchUp() {

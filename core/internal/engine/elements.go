@@ -28,11 +28,11 @@ var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Sensor: dispatch.
 func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d deed, on []In, act action[Out]) *flow[In, Out] {
 	f := &flow[In, Out]{keptRuns: runsInMemory(d.name), g: g, kind: kind, does: d, triggers: func() []In { return on }, recorded: true,
 		fails: problem.Problem{Severity: problem.Attention, Quiet: true, PassesPause: true}}
-	f.due = func(evs []occurrence.Observed) []occurrence.Actual {
-		if evs[0].Stream == stateChanges {
-			evs = nil
+	f.due = func(ev occurrence.Observed) (occurrence.Actual, bool) {
+		if ev.Stream == string(stateChanges) {
+			return occurrence.Of(f.hook, occurrence.OnEvent), true
 		}
-		return []occurrence.Actual{occurrence.Of(f.hook, occurrence.OnEvent, evs...)}
+		return occurrence.Of(f.hook, occurrence.OnEvent, ev), true
 	}
 	g.tellsWhatMoved(of, f.runs, theStatusOnly, f.failure)
 	turn, known := turnOf[kind]
@@ -40,9 +40,10 @@ func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d
 		turn = dispatch.Acting
 	}
 	of.tendedBy().hooks = append(of.tendedBy().hooks, f)
-	return f.sealing(func(why occurrence.Actual) dispatch.Way {
+	f.sealing(func(why occurrence.Actual) dispatch.Way {
 		return dispatch.Way{Turn: turn, Merges: true, Unawaited: f.unawaited, OnlyIdle: slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
 	}, act)
+	return f
 }
 
 func (g *graph) sensor[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {

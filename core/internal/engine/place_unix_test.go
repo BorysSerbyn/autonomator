@@ -96,16 +96,16 @@ const hourly = "schedule: \"0 * * * *\"\nstaleness: 100h\n"
 func TestATimeHandedOverBeforeTheDaemonDiesRunsOnceItsBack(t *testing.T) {
 	c := runsHourly(t, hourly)
 	c.at(hoursAgo(5).Add(-time.Minute))
-	due := c.a.graph.automation("sheet").comesDue([]occurrence.Observed{{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: hoursAgo(5).Add(-time.Minute), At: hoursAgo(3).Add(time.Minute)}.Data()}})
-	if len(due) != 1 {
-		t.Fatalf("handed over %v", due)
+	why, due := c.a.graph.automation("sheet").comesDue(occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: hoursAgo(5).Add(-time.Minute), At: hoursAgo(3).Add(time.Minute)}.Data()})
+	if !due {
+		t.Fatal("handed over nothing")
 	}
 	c.dies()
 	c.goes()
 	c.at(hoursAgo(3).Add(2 * time.Minute))
 	c.p.disp.Wait()
 	c.has(hours(3), hours(5, 4))
-	c.p.disp.Take(dispatch.Job{Why: due[0]})
+	c.p.disp.Take(dispatch.Job{Why: why})
 	c.p.disp.Wait()
 	c.at(hoursAgo(3).Add(3 * time.Minute))
 	c.dies()

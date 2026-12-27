@@ -65,3 +65,7 @@ func (w *writer) whatsSaid() []change {
 	w.said = nil
 	return said
 }
+
+type Mutation interface {
+	apply(g *graph) error
+}

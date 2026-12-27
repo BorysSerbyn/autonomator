@@ -53,3 +53,5 @@ func readTime(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStream
 		return errors.Join(n.ticked.holds(now), n.hour.holds(now.UTC().Format("2006-01-02T15")))
 	}, nil
 }
+
+var aNewHour = changeTo(&clockStream{})

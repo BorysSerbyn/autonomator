@@ -36,25 +36,6 @@ func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.
 	return occ, err
 }
 
-func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
-	if p := unusable(n.g.app, def.Definition); p != nil {
-		return p.Err()
-	}
-	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
-		return nil
-	}
-	why, err := n.reviewOf(def).untrusted()
-	switch {
-	case err != nil:
-		return err
-	case why.IsZero():
-		return nil
-	case dryRun:
-		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", n.name, why)
-	}
-	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", n.name, why)
-}
-
 const notStartedReason = "not run: the daemon stopped, or the run was cancelled, before its turn"
 
 type automationRun struct {
@@ -77,10 +58,20 @@ type automationRun struct {
 func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
 	r := &automationRun{g: n.g, n: n, def: n.runnable(), occ: whatFor(j), ask: askedBy(j), log: logWriter{n.name}, queuedAt: j.QueuedAt}
 	if r.occ.CatchesUp() {
-		var still bool
-		if r.def, r.occ, still = n.toCatchUpOn(ctx, j); !still {
+		def, gap, still := n.toCatchUpOn(ctx, j)
+		if !still {
 			return ctx.Err()
 		}
+		occ, err := recall(n.g.app, def.Definition, gap)
+		if err != nil {
+			logf("%s: %s failed: %v", n.name, gap.Occurrence, err)
+			now := time.Now()
+			run := taskOutcome(now, now, err)
+			run.Hook, run.Origin, run.Occurrence, run.For = n.name, occurrence.CatchUp, gap.Occurrence, &gap.At
+			fileRun(n.g.app, history.Entry{Run: run})
+			return nil
+		}
+		r.def, r.occ = def, occ
 	}
 	if cameByItself(j) {
 		r.admitted, r.entry = true, n.automator.open(r.occ.ID())

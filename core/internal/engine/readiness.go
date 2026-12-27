@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -86,15 +85,6 @@ func (g *graph) assess(name string) (readiness, error) {
 		return readiness{}, err
 	}
 	return n.assess(), nil
-}
-
-func (g *graph) assessed() []readiness {
-	var out []readiness
-	t := statustree.NewTree(time.Now())
-	for _, n := range installed[*automation](g) {
-		out = append(out, n.assessIn(t))
-	}
-	return out
 }
 
 func (n *automation) assess() readiness { return n.assessIn(statustree.NewTree(time.Now())) }
@@ -259,21 +249,6 @@ var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, 
 	return kept
 }}
 
-func (n *automation) automates(runs *archive.Archive[history.Entry]) *Automator {
-	h := &Automator{keptRuns: keptRuns{n.name, runs}, g: n.g, triggers: n.triggers, due: n.comesDue}
-	return h.sealing(n.way, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
-		return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, j) }}, nil
-	})
-}
-
-func (n *automation) triggers() []fromOutside {
-	on := []fromOutside{onStream(theClock).onlyWhile(n.keepsTime), onStream(whatsAskedFor)}
-	if def := n.runnable(); def != nil && def.On != nil {
-		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
-	}
-	return on
-}
-
 func (n *automation) keepsTime() bool {
 	def := n.runnable()
 	return def != nil && (def.Config.Schedule != "" || def.Config.Expect.Set())
@@ -315,7 +290,7 @@ func (n *automation) joined(g *graph) {
 	g.tells(n, runs, theStatusOnly)
 	g.tells(n, n.gaps, theStatusOnly)
 	g.tellsWhatMoved(n, n.gaps, anyone, n.gaps.Taken)
-	n.automator = n.automates(runs)
+	n.automator = &Automator{keptRuns: keptRuns{n.name, runs}}
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
@@ -653,3 +628,31 @@ func (n *automation) staleGaps(now time.Time) ([]string, error) {
 }
 
 func (n *automation) dropLogs() error { return n.gaps.DropAll() }
+
+func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
+	if p := unusable(n.g.app, def.Definition); p != nil {
+		return p.Err()
+	}
+	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
+		return nil
+	}
+	why, err := n.reviewOf(def).untrusted()
+	switch {
+	case err != nil:
+		return err
+	case why.IsZero():
+		return nil
+	case dryRun:
+		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", n.name, why)
+	}
+	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", n.name, why)
+}
+
+func (n *automation) streamPaused() bool {
+	def := n.runnable()
+	if def == nil || def.On == nil {
+		return false
+	}
+	s, _ := n.g.keptIn(Streams, def.On.Stream).(*Stream)
+	return s != nil && !s.enabled()
+}

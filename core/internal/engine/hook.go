@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -29,7 +28,7 @@ type Hook interface {
 	Name() string
 	inForce() bool
 	on() []trigger
-	comesDue(evs []occurrence.Observed) (why []occurrence.Actual)
+	comesDue(ev occurrence.Observed) (why occurrence.Actual, due bool)
 	forTheDispatcher() *dispatch.Hook
 }
 
@@ -41,7 +40,7 @@ type flow[In input, Out output] struct {
 	fails     problem.Problem
 	pace      pace
 	triggers  func() []In
-	due       func(evs []occurrence.Observed) (why []occurrence.Actual)
+	due       func(ev occurrence.Observed) (why occurrence.Actual, due bool)
 	sealed    *dispatch.Hook
 	recorded  bool
 	unawaited bool
@@ -53,25 +52,19 @@ func (f *flow[In, Out]) inForce() bool {
 	return slices.ContainsFunc(f.triggers(), func(t In) bool { return t.inForce() })
 }
 
-func (f *flow[In, Out]) comesDue(evs []occurrence.Observed) []occurrence.Actual { return f.due(evs) }
+func (f *flow[In, Out]) comesDue(ev occurrence.Observed) (occurrence.Actual, bool) { return f.due(ev) }
 
 func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
 
 func (f *flow[In, Out]) on() (all []trigger) {
 	for _, t := range f.triggers() {
-		all = append(all, trigger{t.wants(), f, func(p push) []occurrence.Observed {
-			if !t.takes(p) {
-				return nil
-			}
-			return p.reaching(func(stream string, ev occurrence.Observed) bool { return t.hears(f.hook, stream, ev) && t.fires(ev) })
-		}})
+		all = append(all, trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.hook, ev) }})
 	}
 	return all
 }
 
-func (f *flow[In, Out]) sealing(way func(why occurrence.Actual) dispatch.Way, act action[Out]) *flow[In, Out] {
+func (f *flow[In, Out]) sealing(way func(why occurrence.Actual) dispatch.Way, act action[Out]) {
 	f.sealed = dispatch.NewHook(f.hook, way, func(ctx context.Context, j dispatch.Job) error { return f.acts(ctx, j, act) })
-	return f
 }
 
 func (f *flow[In, Out]) acts(ctx context.Context, j dispatch.Job, act action[Out]) error {
@@ -151,22 +144,6 @@ func (o toOutside) putOut(ctx context.Context, g *graph) (did bool, err error) {
 	return o.do(ctx, g.tell)
 }
 
-type news struct {
-	notices []reporters.Notice
-	lines   []string
-}
-
-func (g *graph) tell(n news) error {
-	for _, line := range n.lines {
-		logf("%s", line)
-	}
-	ms := make([]Mutation, len(n.notices))
-	for i, notice := range n.notices {
-		ms[i] = Notification{notice}
-	}
-	return g.writer.apply(ms...)
-}
-
 type keptRuns struct {
 	hook string
 	runs *archive.Archive[history.Entry]
@@ -215,3 +192,5 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 	}
 	return run
 }
+
+func byHand(j dispatch.Job) bool { return j.Why.Origin() == occurrence.Manual }

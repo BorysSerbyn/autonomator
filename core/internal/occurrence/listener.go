@@ -75,20 +75,22 @@ type Listener struct {
 	Keeps    int
 }
 
-func (l Listener) Hears(t Tick, p Place) (Place, []Actual) {
+func (l Listener) Hears(t Tick, p Place) (is Place, due Actual) {
 	p, missed := l.expecting(t, p)
-	p, due := l.scheduled(t, p)
-	return p, append(missed, due...)
+	if p, due = l.scheduled(t, p); due.Empty() {
+		due = missed
+	}
+	return p, due
 }
 
-func (l Listener) scheduled(t Tick, p Place) (Place, []Actual) {
+func (l Listener) scheduled(t Tick, p Place) (Place, Actual) {
 	s := l.Trigger.Schedule
 	switch {
 	case s == "" || s.Check() != nil:
-		return p.nowhere(), nil
+		return p.nowhere(), Actual{}
 	case p.Listening == nil || p.Listening.Schedule != s:
 		if l.Standing() == Off {
-			return p.nowhere(), nil
+			return p.nowhere(), Actual{}
 		}
 		if p = p.at(s, t.Since); t.Since.IsZero() {
 			p = p.at(s, t.At)
@@ -99,17 +101,17 @@ func (l Listener) scheduled(t Tick, p Place) (Place, []Actual) {
 	}
 	latest, due := s.Latest(l.Name, p.UpTo, t.At)
 	if !due {
-		return p, nil
+		return p, Actual{}
 	}
 	switch l.Standing() {
 	case Off:
-		return p.nowhere(), nil
+		return p.nowhere(), Actual{}
 	case Held:
 		p = p.at(s, t.At)
 		p.UpTo = t.At
-		return p, nil
+		return p, Actual{}
 	}
-	return p, []Actual{latest.Act(OnEvent)}
+	return p, latest.Act(OnEvent)
 }
 
 func (l Listener) FiledTime(at time.Time, p Place) (is Place, passed []time.Time) {
@@ -144,11 +146,11 @@ func (l Listener) passed(since, latest time.Time) []time.Time {
 	return at
 }
 
-func (l Listener) expecting(t Tick, p Place) (Place, []Actual) {
+func (l Listener) expecting(t Tick, p Place) (Place, Actual) {
 	e := l.Trigger.Expect
 	if !e.Set() {
 		p.Expected, p.Heard, p.Back = nil, nil, time.Time{}
-		return p, nil
+		return p, Actual{}
 	}
 	if t.comesBack() {
 		p.Back = t.At
@@ -156,19 +158,19 @@ func (l Listener) expecting(t Tick, p Place) (Place, []Actual) {
 	switch {
 	case l.Standing() != Ready:
 		p.Expected = nil
-		return p, nil
+		return p, Actual{}
 	case p.Expected == nil:
 		p.Expected = &t.At
-		return p, nil
+		return p, Actual{}
 	}
 	opened, closed := e.Closed(l.Name, *p.Expected, p.Back, t.At.Add(-inFlight))
 	if !closed {
-		return p, nil
+		return p, Actual{}
 	}
 	missed := e.MissedEvent(l.Stream, opened, t.At)
 	if p.Heard != nil && !p.Heard.Before(opened) || l.Recorded(missed, opened) {
 		p.Expected = &opened
-		return p, nil
+		return p, Actual{}
 	}
-	return p, []Actual{Of(l.Name, OnEvent, missed)}
+	return p, Of(l.Name, OnEvent, missed)
 }
