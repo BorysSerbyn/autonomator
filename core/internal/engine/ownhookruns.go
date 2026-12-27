@@ -2,9 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
-	"reflect"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -16,26 +13,11 @@ import (
 )
 
 func (g *graph) run(ctx context.Context, hooks ...Hook) error {
-	g.loop.mu.Lock()
-	running := g.loop.running
-	g.loop.mu.Unlock()
-	dues := byHandNow(hooks)
-	if running != nil {
-		return running(ctx, dues)
-	}
-	var errs []error
+	jobs := make([]dispatch.Job, len(hooks))
 	for i, h := range hooks {
-		errs = append(errs, h.Act(ctx, dues[i]))
+		jobs[i] = dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.Manual)}
 	}
-	return errors.Join(errs...)
-}
-
-func byHandNow(hooks []Hook) []dispatch.Due {
-	dues := make([]dispatch.Due, len(hooks))
-	for i, h := range hooks {
-		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
-	}
-	return dues
+	return g.disp.Awaiting(jobs...)(ctx)
 }
 
 func runsInMemory(hook string) keptRuns {
@@ -52,24 +34,19 @@ func (f *flow[In, Out]) failure() *problem.Problem {
 }
 
 func (f *flow[In, Out]) record(run runstatus.Run) {
-	if err := f.g.loop.apply(&ranOwn{f, run}); err != nil {
+	if err := f.g.writer.apply(&ranOwn{f, run}); err != nil {
 		logf("%s: its run can't be recorded: %v", f.hook, err)
 	}
 }
 
 type ranOwn struct {
 	hook interface {
-		failure() *problem.Problem
 		file(e history.Entry) (history.Entry, error)
 	}
 	run runstatus.Run
 }
 
-func (c *ranOwn) apply(*graph) (effect, error) {
-	was := c.hook.failure()
+func (c *ranOwn) apply(*graph) error {
 	_, err := c.hook.file(history.Entry{Run: c.run})
-	if reflect.DeepEqual(was, c.hook.failure()) {
-		return effect{}, err
-	}
-	return changed(), err
+	return err
 }

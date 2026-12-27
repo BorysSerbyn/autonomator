@@ -192,7 +192,7 @@ var folderAnswersWithin = 5 * time.Second
 
 var isFolder = sysenv.IsFolder
 
-func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Due) (ownChange[*automation], error) {
+func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*automation], error) {
 	read := folderRead{path: n.folder()}
 	if read.path == "" {
 		return nil, nil
@@ -208,7 +208,7 @@ func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Due) (o
 	case !is:
 		read.wrong = noFolder
 	}
-	return func(n *automation) (bool, error) { return holds(&n.folderIs, read), nil }, nil
+	return func(n *automation) error { return n.folderIs.holds(read) }, nil
 }
 
 func (n *automation) folderProblem() *problem.Problem {

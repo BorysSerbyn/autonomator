@@ -34,6 +34,7 @@ type Archive[E Entry[E]] struct {
 	keep Keep[E]
 	mu   sync.RWMutex
 	kept []E
+	says []func()
 }
 
 type Filing struct {
@@ -68,6 +69,14 @@ func Open[E Entry[E]](dir string, keep Keep[E]) (*Archive[E], error) {
 
 func InMemory[E Entry[E]](keep Keep[E]) *Archive[E] { return &Archive[E]{keep: keep} }
 
+func (a *Archive[E]) Tells(says func()) { a.says = append(a.says, says) }
+
+func (a *Archive[E]) changed() {
+	for _, says := range a.says {
+		says()
+	}
+}
+
 func (a *Archive[E]) held(e E) E {
 	if a.keep.As != nil {
 		return a.keep.As(e)
@@ -76,6 +85,7 @@ func (a *Archive[E]) held(e E) E {
 }
 
 func (a *Archive[E]) Append(e E) (E, error) {
+	defer a.changed()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	_, at := e.Filed()
@@ -91,6 +101,7 @@ func (a *Archive[E]) Append(e E) (E, error) {
 }
 
 func (a *Archive[E]) Refile(e E) error {
+	defer a.changed()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	id, _ := e.Filed()
@@ -122,6 +133,7 @@ func (a *Archive[E]) has(id string) (bool, error) {
 }
 
 func (a *Archive[E]) Change(e E) error {
+	defer a.changed()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	id, _ := e.Filed()
@@ -166,6 +178,10 @@ func (a *Archive[E]) recent(newer int, at, now time.Time) bool {
 }
 
 func (a *Archive[E]) Drop(ids ...string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	defer a.changed()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var errs []error

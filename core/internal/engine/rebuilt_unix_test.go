@@ -21,16 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func ticksOf(t *testing.T, a *App) func(time.Time) {
-	p := pipelineOf(t, a)
-	tick := ticksOn(t, p)
-	return func(now time.Time) {
-		t.Helper()
-		tick(now)
-		p.disp.Wait()
-	}
-}
-
 func timesOf(t *testing.T, a *App, name string) []string {
 	t.Helper()
 	runs, err := history.List(a.Layout.History(), history.Filter{Hook: name})
@@ -72,7 +62,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	for _, f := range filed {
 		ids = append(ids, f.ID)
 	}
-	if err := a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(n *automation) (bool, error) { return true, n.dropRuns(ids) }, deed{}}); err != nil {
+	if err := a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(n *automation) error { return n.dropRuns(ids) }}); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
@@ -127,7 +117,7 @@ func TestWhatIWasToldIsRedIsKeptByItsNotification(t *testing.T) {
 	tell := func(red bool) {
 		t.Helper()
 		n := reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "sheet"}, About: "automation:sheet", Red: red}
-		if err := a.graph.loop.apply(Notification{Notice: n}); err != nil {
+		if err := a.graph.writer.apply(Notification{Notice: n}); err != nil {
 			t.Fatal(err)
 		}
 		for _, n := range a.graph.notifyTool().notices().Kept() {
@@ -175,7 +165,7 @@ func TestNothingIsSavedWhileNothingHappens(t *testing.T) {
 			{Name: cal, Read: streams.Read{At: now, Polled: true}},
 			{Name: watchingForWakes, Read: streams.Read{At: now, Events: []occurrence.Observed{{ID: fmt.Sprint(i), At: now}}}},
 		} {
-			if err := a.graph.loop.apply(r); err != nil {
+			if err := a.graph.writer.apply(r); err != nil {
 				t.Fatal(err)
 			}
 		}

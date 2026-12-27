@@ -279,7 +279,7 @@ func (is *checkedRemote) answers(ctx context.Context, at remote.Address, otherAp
 }
 
 func (a *App) ChangeFollowed(f Followed, notes ...notifications.Standing) error {
-	return a.graph.loop.apply(&followedRead{Followed: f, Notes: notes})
+	return a.graph.writer.apply(&followedRead{Followed: f, Notes: notes})
 }
 
 type followedRead struct {
@@ -287,15 +287,15 @@ type followedRead struct {
 	Notes    []notifications.Standing
 }
 
-func (c *followedRead) apply(g *graph) (effect, error) {
+func (c *followedRead) apply(g *graph) error {
 	n := g.remoteNode(c.Followed.Name)
 	if n == nil {
-		return effect{}, Remotes.missing(g.app, c.Followed.Name, nil)
+		return Remotes.missing(g.app, c.Followed.Name, nil)
 	}
 	n.change(func(st *remoteState) {
 		st.followed, st.notes = c.Followed, notifications.File{Notifications: c.Notes}
 	})
-	return changed(n), nil
+	return nil
 }
 
 func (x *remoteSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {

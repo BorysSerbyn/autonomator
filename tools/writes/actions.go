@@ -14,10 +14,10 @@ var handedOver = []string{ownChange, "task", "news", "toState", "toOutside"}
 
 const givenToARun = "runContext"
 
-const automationsNode, makesItsHook = "automation", "automates"
+const automationsNode, makesItsHook, sealsAHook = "automation", "automates", "NewHook"
 
 var (
-	changeMemory = map[string][]string{"loop": {"apply", "applied"}, "App": {"change"}}
+	changeMemory = map[string][]string{"writer": {"apply", "applied"}, "App": {"change"}}
 	askTheDaemon = []string{"requested", "answered"}
 )
 
@@ -120,7 +120,11 @@ func (a *actions) walk(n ast.Node, name string) {
 		case *ast.FuncLit:
 			return !a.isAction(a.p.TypesInfo.TypeOf(n))
 		case *ast.CallExpr:
-			asking[calledIdent(n.Fun)] = slices.ContainsFunc(n.Args, a.asks)
+			called := calledIdent(n.Fun)
+			if called != nil && called.Name == sealsAHook {
+				return false
+			}
+			asking[called] = slices.ContainsFunc(n.Args, a.asks)
 		case *ast.Ident:
 			switch used := a.p.TypesInfo.Uses[n].(type) {
 			case *types.Var:

@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -28,13 +27,13 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	for _, name := range []string{"one", "two"} {
 		trustedProgram(t, a, name, "", "true\n")
 	}
-	p, judged := pipelineOf(t, a), newJudging(a.graph, nil)
+	judged := newJudging(a.graph, nil)
 	a.graph.judged = judged
-	judged.status.says = p.pushed
+	p := pipelineOf(t, a)
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
-		if err := judged.judge(); err != nil {
+		if err := judged.judgeInTurn(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -58,7 +57,7 @@ func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
 		writeFile(t, a.Layout.Config(), "settings:\n  "+failureNotificationsSetting+": "+telling+"\n")
 		a.LoadInstallations()
 		for _, name := range []string{"log status changes", "notify of status changes"} {
-			h, _ := a.graph.hook(name).(*Reporter)
+			h, _ := hookNamed(a.graph, name).(*Reporter)
 			h.record(taskOutcome(time.Now(), time.Now(), errors.New("no")))
 		}
 		var shown []string
@@ -87,7 +86,7 @@ func (w hearing) says(health map[string]runstatus.Health, want ...string) {
 	var titles []string
 	for _, n := range reporters.Told(s, w.a.graph.notifyTool().told()) {
 		titles = append(titles, n.Title)
-		if err := w.a.graph.loop.apply(Notification{Notice: n}); err != nil {
+		if err := w.a.graph.writer.apply(Notification{Notice: n}); err != nil {
 			w.t.Fatal(err)
 		}
 	}
@@ -98,8 +97,7 @@ func (w hearing) says(health map[string]runstatus.Health, want ...string) {
 
 func (w hearing) runs(name string) error {
 	n := w.a.graph.automation(name)
-	due := dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale}
-	return (&automationRun{g: w.a.graph, n: n, def: n.runnable(), d: due, log: io.Discard}).run(w.t.Context())
+	return (&automationRun{g: w.a.graph, n: n, def: n.runnable(), occ: occurrence.At(name, occurrence.Manual, time.Now()), log: io.Discard}).run(w.t.Context())
 }
 
 func (w hearing) checks(things ...statustree.Node) {

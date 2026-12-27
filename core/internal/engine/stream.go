@@ -6,7 +6,6 @@ import (
 	"io"
 	"os"
 	"slices"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -134,15 +133,15 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 
 type Stream struct {
 	installedWith[streamDefinition, *streamDefinition]
-	paused atomic.Pointer[pause]
+	paused value[pause]
 	stateAndLog
-	unmoved atomic.Pointer[json.RawMessage]
+	unmoved value[json.RawMessage]
 	met
 }
 
 func (s *Stream) joined(g *graph) {
 	s.FromFile.joined(g)
-	s.openLog(g.app.Layout, s.name)
+	s.openLog(g, s, s.name)
 }
 
 func (s *Stream) dropLogs() error { return s.log().DropAll() }
@@ -246,7 +245,7 @@ func (*streamsListed) answer(_ context.Context, g *graph) (any, error) {
 	return listedIn(g, func(s *Stream, _ Installation) StreamFacts { return s.view(g.app, users) })
 }
 
-func (s *Stream) pausing() *atomic.Pointer[pause] { return &s.paused }
+func (s *Stream) pausing() *value[pause] { return &s.paused }
 
 func (s *Stream) enabled() bool { return s.paused.Load() == nil }
 

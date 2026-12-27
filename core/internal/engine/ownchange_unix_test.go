@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -41,7 +40,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	addStream(t, a, "mail", "executable: ./watch\nmode: live\n", "true\n")
 	addApp(t, a, "bridge", "true\n", "true\n", true)
 	g := loaded(a)
-	_ = ranByHand(g.permissionSystem().checker)
+	_ = ranByHand(a, g.permissionSystem().checker)
 	started, finished := time.Now().Add(-time.Minute), time.Now()
 	writeFile(t, promptPath(a.Layout, "added", "Go.\n"), "Go.\n")
 	writeFile(t, Plugins.file(a.Layout, "cal"), "command: \"true\"\n")
@@ -50,10 +49,9 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 		t.Fatal(err)
 	}
 	var changed []string
-	g.loop.onEachChange(func(keys []string, _ bool) func(context.Context) error {
+	g.afterEachChange(func(keys []string, _ bool) {
 		changed = append(changed, keys...)
-		return nil
-	}, nil)
+	})
 	moved := 0
 	for range 2 {
 		for _, n := range all[thing](g) {
@@ -64,14 +62,18 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 				}
 				changed = nil
 				before := heldByEach(g)
-				_ = ranByHand(h)
-				for key, is := range heldByEach(g) {
+				_ = ranByHand(a, h)
+				after := heldByEach(g)
+				for key, is := range after {
 					if key != n.Key() && is != before[key] {
 						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name(), n.Key(), key, before[key], is)
 					}
 				}
-				for _, key := range slices.DeleteFunc(changed, func(key string) bool { return key == answers || key == theHour }) {
-					if moved++; key != n.Key() {
+				for _, part := range changed {
+					key, _, _ := strings.Cut(part, ": ")
+					_, was := before[key]
+					_, is := after[key]
+					if moved++; key != n.Key() && was == is {
 						t.Errorf("%s of %s said that %s changed", h.Name(), n.Key(), key)
 					}
 				}
@@ -80,7 +82,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 		_ = g.settle(t.Context())
 		long := time.Now().AddDate(-1, 0, 0)
 		if left := g.automation("leaves"); left != nil {
-			left.installed().fileGone.Store(&long)
+			_ = g.writer.apply(&changeOf[*automation]{left, func(n *automation) error { return n.fileGone.holds(long) }})
 		}
 	}
 	if moved < 12 {

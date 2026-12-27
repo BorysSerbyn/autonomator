@@ -25,7 +25,7 @@ func deleteSecretsOnceGone(o needsTrust) func(a *App) task {
 }
 
 func forgetOnceGone(o needsTrust) changing[needsTrust] {
-	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[needsTrust], error) {
+	return func(_ context.Context, a *App, _ dispatch.Job) (ownChange[needsTrust], error) {
 		if !a.longGone(o) || slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
 			_, stored, err := secrets.Lookup(a.Plugins.Secrets, key)
 			return stored || err != nil
@@ -36,11 +36,11 @@ func forgetOnceGone(o needsTrust) changing[needsTrust] {
 	}
 }
 
-func holdNothing(o needsTrust) (bool, error) {
+func holdNothing(o needsTrust) error {
 	if hasFile(o) {
-		return false, nil
+		return nil
 	}
-	return true, errors.Join(o.restore(atomicfile.States{}, o.Key()), o.dropLogs())
+	return errors.Join(o.restore(atomicfile.States{}, o.Key()), o.dropLogs())
 }
 
 func forgetToldOfGone(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
@@ -48,5 +48,5 @@ func forgetToldOfGone(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyT
 	if len(gone) == 0 {
 		return nil, nil
 	}
-	return func(n *notifyTool) (bool, error) { return true, n.notRedAnymore(gone...) }, nil
+	return func(n *notifyTool) error { return n.notRedAnymore(gone...) }, nil
 }

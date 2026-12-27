@@ -18,7 +18,7 @@ func TestOnlyWhatComesDueIsHeldBackPastTheLimit(t *testing.T) {
 	}
 	n := g.backend()
 	over := usage.Report{Over: true, Reason: "the Claude plan's 5-hour usage is at 95%"}
-	if err := g.loop.apply(&changeOf[*backendNode]{n, func(n *backendNode) (bool, error) { return restamps(&n.usage, over, "", now), nil }, deed{}}); err != nil {
+	if err := g.writer.apply(&changeOf[*backendNode]{n, func(n *backendNode) error { return n.usage.holds(stamped[usage.Report]{over, "", now}) }}); err != nil {
 		t.Fatal(err)
 	}
 	if why := g.overBudget(occurrence.At("r", occurrence.OnEvent, now), nil); why != over.Reason {

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -34,7 +35,7 @@ func withGraph(a *App) *App {
 	g := a.loadSaved()
 	_ = g.reload()
 	backendWorks(g)
-	g.loop.onEachChange(g.holdingAfter, nil)
+	g.afterEachChange(g.holdingAfter)
 	for _, n := range all[statustree.Node](g) {
 		g.holdingAfter([]string{n.Key()}, true)
 	}
@@ -43,7 +44,7 @@ func withGraph(a *App) *App {
 
 func backendWorks(g *graph) {
 	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
-	_ = g.loop.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, deed{}})
+	_ = g.writer.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) error { return n.reading.holds(r) }})
 }
 
 type inProcess struct{ daemon *daemon }
@@ -82,19 +83,33 @@ func needed[T statustree.Node](a *App, n T) T {
 	return known(a.graph, n)
 }
 
-func (g *graph) holdingAfter(changed []string, _ bool) func(context.Context) error {
-	for _, key := range changed {
-		if g.savedKeys()[key] {
-			_ = g.saveState(key)
+func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
+	g.writer.onceWritten(func(said []change) func(context.Context) error {
+		var changed []string
+		shown := false
+		for _, c := range said {
+			shown = shown || c.to != itsOwn
+			if c.to != theStatusOnly && !slices.Contains(changed, c.part) {
+				changed = append(changed, c.part)
+			}
 		}
-		if name, ok := strings.CutPrefix(key, automationKey); ok && g.automation(name) != nil {
+		f(changed, shown)
+		return nil
+	})
+}
+
+func (g *graph) holdingAfter(changed []string, _ bool) {
+	kept := g.savedKeys()
+	for _, key := range append(g.app.Layout.savedKeys(), changed...) {
+		if is, err := g.saves(key); err == nil && kept[key] && slices.Contains(changed, key) {
+			_ = atomicfile.Write(g.app.Layout.StateOf(key), is)
+		} else if err == nil && !kept[key] && slices.Contains(changed, g.theApp().Key()) {
+			_ = os.Remove(g.app.Layout.StateOf(key))
+		}
+		if name, ok := strings.CutPrefix(key, automationKey); ok && slices.Contains(changed, key) && g.automation(name) != nil {
 			do(makePing(g.automation(name))(g.app))
 		}
 	}
-	if slices.Contains(changed, g.theApp().Key()) {
-		do(deleteGoneStateFiles(g.app))
-	}
-	return nil
 }
 
 func do(t task) {
@@ -108,11 +123,11 @@ func restarted(a *App) {
 }
 
 func sensedNow[T thing](a *App, of T, read changing[T]) error {
-	change, err := read(context.Background(), a, dispatch.Due{})
+	change, err := read(context.Background(), a, dispatch.Job{})
 	if change == nil {
 		return err
 	}
-	return errors.Join(err, a.graph.loop.apply(&changeOf[T]{of, change, deed{}}))
+	return errors.Join(err, a.graph.writer.apply(&changeOf[T]{of, change}))
 }
 
 func decidedNow[T thing](a *App, of T, decide deciding[T]) error {
@@ -126,19 +141,44 @@ func pipelineOf(t testing.TB, a *App) *pipeline {
 		cancel()
 		p.stop()
 	})
+	return begun(t, p)
+}
+
+func begun(t testing.TB, p *pipeline) *pipeline {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := p.begin()(ctx); ctx.Err() != nil {
+		t.Fatalf("it never settled as it began: %v", err)
+	}
 	return p
 }
 
-func ranByHand(h Hook) error {
-	return h.Act(context.Background(), dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.Manual, time.Now())})
+func ranByHand(a *App, h Hook) error { return a.graph.run(context.Background(), h) }
+
+func ranOn(g *graph, h Hook, evs ...occurrence.Observed) error {
+	return g.disp.Awaiting(dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent, evs...)})(context.Background())
+}
+
+func askedToRun(a *App, name string) {
+	a.graph.asks(context.Background(), newRunAsk(context.Background(), occurrence.At(name, occurrence.Manual, time.Now()), false, "", io.Discard))
+}
+
+func hookNamed(g *graph, name string) Hook {
+	for h := range g.hooks {
+		if h.Name() == name {
+			return h
+		}
+	}
+	return nil
 }
 
 func ranNamed(a *App, name string) error {
-	h := a.graph.hook(name)
+	h := hookNamed(a.graph, name)
 	if h == nil {
 		return errors.New("no hook is named " + name)
 	}
-	return ranByHand(h)
+	return ranByHand(a, h)
 }
 
 func ok[T any](v T, err error) func(testing.TB) T {
@@ -159,7 +199,7 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 }
 
 func started(a *App, stream string) streams.Log {
-	_ = a.graph.loop.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Started: true}})
+	_ = a.graph.writer.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Started: true}})
 	return a.graph.streamLog(stream)
 }
 
@@ -189,14 +229,26 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		loaded(p.a)
 		tick := occurrence.Tick{Since: since, At: now}
 		since = now
-		p.heard(context.Background(), theClock, []occurrence.Observed{{Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
+		p.heard(theClock, []occurrence.Observed{{Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
+	}
+}
+
+func ticksOf(t *testing.T, a *App) func(time.Time) {
+	p := pipelineOf(t, a)
+	tick := ticksOn(t, p)
+	return func(now time.Time) {
+		t.Helper()
+		tick(now)
+		p.disp.Wait()
 	}
 }
 
 func synced(t testing.TB, p *pipeline) {
 	t.Helper()
 	loaded(p.a)
-	p.sync(context.Background())
+	if err := p.a.graph.runStreams(context.Background(), p.runner); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Snapshot {

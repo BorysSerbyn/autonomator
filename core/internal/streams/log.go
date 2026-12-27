@@ -41,6 +41,8 @@ func OpenLog(dir string) (Log, error) {
 
 func InMemory() Log { return Log{archive.InMemory(archive.Keep[logEntry]{Newest: 1})} }
 
+func (l Log) Tells(says func()) { l.a.Tells(says) }
+
 func (l Log) has(id string, now time.Time) bool {
 	_, ok := l.a.Newest(func(e logEntry) bool { return e.Event == id && now.Sub(e.At) <= SeenFor })
 	return ok

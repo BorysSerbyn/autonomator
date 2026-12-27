@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"context"
 	"os"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -14,7 +16,18 @@ import (
 
 func ticked(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
-	loaded(a).automation(name).onTick(occurrence.Tick{Since: at, At: at}, false)
+	n := loaded(a).automation(name)
+	tick := occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: at, At: at}.Data()}
+	_ = sensedNow(a, n, func(ctx context.Context, a *App, _ dispatch.Job) (ownChange[*automation], error) {
+		return n.keepsItsPlace(ctx, a, dispatch.Job{Why: occurrence.Of(name, occurrence.OnEvent, tick)})
+	})
+	if j, due := n.comesDue(tick); due {
+		if _, stale := j.Why.Stale(at, n.runnable().Config.Staleness); stale {
+			recordMissed(a, j.Why, droppedRun(nil, "not run"))
+		} else {
+			n.passesOver(j.Why)
+		}
+	}
 }
 
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {
@@ -133,15 +146,16 @@ func TestGapsOpenAsTheClockPassesTheirTimesCloseAsTheyRunAndAreKept(t *testing.T
 	sheet := writePrompt(t, a, "timesheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\nautonomator.staleness: 10m\n")
 	hour := time.Now().Truncate(time.Hour)
 	due := func(h int) time.Time { return hour.Add(time.Duration(h) * time.Hour) }
-	ticked(t, a, "timesheet", time.Now())
-	ticked(t, a, "timesheet", due(4).Add(30*time.Minute))
-	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(2)), runstatus.Run{StartedAt: due(2), Outcome: runstatus.OutcomeSuccess})
-	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(3)), runstatus.Run{StartedAt: due(3), Outcome: runstatus.OutcomeFailed})
+	tick := ticksOf(t, a)
+	tick(due(-5).Add(-time.Minute))
+	tick(due(-2).Add(30 * time.Minute))
+	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(-4)), runstatus.Run{StartedAt: due(-4), Outcome: runstatus.OutcomeSuccess})
+	recordRun(a, occurrence.At("timesheet", occurrence.OnEvent, due(-3)), runstatus.Run{StartedAt: due(-3), Outcome: runstatus.OutcomeFailed})
 	var got []string
-	for _, g := range ok(asked(a.reloaded(t)).Gaps(sheet.Name(), due(4).Add(30*time.Minute)))(t) {
+	for _, g := range ok(asked(a.reloaded(t)).Gaps(sheet.Name(), time.Now()))(t) {
 		got = append(got, g.At.Format("15")+"/"+string(g.Outcome))
 	}
-	if want := []string{due(1).Format("15") + "/missed", due(3).Format("15") + "/failed", due(4).Format("15") + "/missed"}; !slices.Equal(got, want) {
+	if want := []string{due(-5).Format("15") + "/missed", due(-3).Format("15") + "/failed", due(-2).Format("15") + "/missed"}; !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }

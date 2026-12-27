@@ -1,4 +1,4 @@
-module github.com/BorysSerbyn/autonomator/tools/loopwrites
+module github.com/BorysSerbyn/autonomator/tools/writes
 
 go 1.27.4
 

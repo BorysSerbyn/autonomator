@@ -45,6 +45,7 @@ func (g *graph) join(n statustree.Node) {
 	if t, tended := n.(thing); tended {
 		t.joined(g)
 		t.tend(g)
+		g.hearsItsValues(t)
 	}
 }
 
@@ -147,3 +148,10 @@ type leafOfTheApp struct{}
 
 func (leafOfTheApp) Below() []statustree.Node { return nil }
 func (leafOfTheApp) belowTheApp() bool        { return true }
+
+func (g *graph) hearsItsValues(of thing) {
+	g.eachValueSays(reflect.ValueOf(of).Elem(), of.Key())
+	for _, s := range of.tendedBy().streams {
+		g.eachValueSays(reflect.ValueOf(s).Elem(), of.Key())
+	}
+}

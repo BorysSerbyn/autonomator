@@ -78,7 +78,7 @@ ifeq ($(origin GOTOOLCHAIN)$(shell go env GOTOOLCHAIN 2>/dev/null),undefinedloca
 export GOTOOLCHAIN := auto
 endif
 
-.PHONY: contracts coupling loopwrites perf perf-reads help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release release-in-vm publish-macos ci version clean
+.PHONY: contracts coupling writes perf perf-reads help package-linux package-relay package-windows test test-core test-tray test-windows test-relay lint fmt uninstall release release-in-vm publish-macos ci version clean
 
 help: ## Show targets
 	@grep -hE '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -147,8 +147,8 @@ coupling: ## Check the engine's and the CLI's concepts (concepts.txt in each): n
 	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt; \
 	  go run . ../../core ./internal/cli ../../core/internal/cli/concepts.txt
 
-loopwrites: ## Check that nothing but the loop writes a node in the engine (writers.txt names what else may, and why), that an action changes nothing itself, that every hook is a flow, that an element's change is only of its own thing, and that a judgement reads only its own node (judgements.txt names what else is read, and why)
-	cd tools/loopwrites && go run . ../../core ./internal/engine ../../core/internal/engine/writers.txt ../../core/internal/engine/judgements.txt
+writes: ## Check that nothing but the writer writes a node in the engine (writers.txt names what else may, and why), that an action changes nothing itself, that every hook is a flow, that an element's change is only of its own thing, and that a judgement reads only its own node (judgements.txt names what else is read, and why)
+	cd tools/writes && go run . ../../core ./internal/engine ../../core/internal/engine/writers.txt ../../core/internal/engine/judgements.txt
 
 test: test-core test-tray test-windows test-relay ## Run all tests (RACE= for the Go ones without the race detector)
 
@@ -166,7 +166,7 @@ test-relay:
 
 lint: ## Lint Go, and Swift on macOS (the tray as built for Linux and Windows, too; the windows app as built here, with cgo; the perf harness)
 	cd core && golangci-lint run
-	$(MAKE) --no-print-directory loopwrites
+	$(MAKE) --no-print-directory writes
 	cd autonomator-tray && golangci-lint run && GOOS=linux golangci-lint run && GOOS=windows golangci-lint run
 	cd autonomator-tray/windows && golangci-lint run
 	cd relay && golangci-lint run

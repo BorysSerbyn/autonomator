@@ -7,7 +7,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -27,7 +26,7 @@ import (
 
 type Plugin struct {
 	installedWith[pluginDefinition, *pluginDefinition]
-	reach atomic.Pointer[pluginReach]
+	reach value[pluginReach]
 	met
 }
 
@@ -114,9 +113,9 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && same(r.ran, o.runs())
 }
 
-func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownChange[*Plugin], error) {
+func (p *Plugin) tryReaching(ctx context.Context, a *App, j dispatch.Job) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
-	if def == nil || p.unusable() != nil || !byHand(d) && reachKept(p) {
+	if def == nil || p.unusable() != nil || !byHand(j) && reachKept(p) {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)
@@ -129,7 +128,7 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownCh
 		_ = session.Close()
 	}
 	r := pluginReach{of: def, ran: ran, builtAt: builtAt(ran), at: time.Now()}
-	read := func(p *Plugin) (bool, error) { return holds(&p.reach, r), nil }
+	read := func(p *Plugin) error { return p.reach.holds(r) }
 	var reauth *mcp.NeedsReauthError
 	switch {
 	case ctx.Err() != nil:
@@ -163,14 +162,14 @@ func (p *Plugin) dueChecks() []Hook {
 
 func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin], error) {
 	signedIn := p.signedIn()
-	return func(p *Plugin) (bool, error) {
+	return func(p *Plugin) error {
 		r := p.reach.Load()
 		if r == nil || !r.signIn {
-			return false, nil
+			return nil
 		}
 		is := *r
 		is.outdated = signedIn
-		return holds(&p.reach, is), nil
+		return p.reach.holds(is)
 	}, nil
 }
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -237,14 +238,11 @@ func TestAnInstallRecordedByAnEarlierVersionStillCountsAsUnedited(t *testing.T) 
 func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	a := testApp(t)
 	p := pipelineOf(t, a)
-	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		return p.heardChanges(context.Background(), changed)
-	}, p.runAndWait)
 	path := automations.PromptPath(a.Layout.Automations(), "standup")
 	edited := func(schedule string) {
 		t.Helper()
 		writeFile(t, path, "---\nautonomator.schedule: \""+schedule+"\"\n---\nGo.")
-		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: schedule, Type: "files.changed", At: time.Now(), Data: map[string]any{"paths": []any{path}}}})
+		p.heard(watchingMyFiles, []occurrence.Observed{{ID: schedule, Type: "files.changed", At: time.Now(), Data: map[string]any{"paths": []any{path}}}})
 		waitUntil(t, "its file to be taken in", func() bool {
 			n := a.graph.automation("standup")
 			return n != nil && n.runnable() != nil && string(n.runnable().Config.Schedule) == schedule
@@ -269,20 +267,19 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
 	looker := a.graph.dataFolder().looker
-	first := true
-	p := pipelineOf(t, a)
-	p.disp.Run = func(ctx context.Context, d dispatch.Due) error {
-		err := p.run(ctx, d)
-		if first && d.Hook() == looker.Name() {
-			first = false
+	var blocks atomic.Bool
+	p := newPipeline(t.Context(), a)
+	t.Cleanup(p.stop)
+	p.disp.Hook = func(name string) *dispatch.Hook {
+		if name == looker.Name() && p.disp.Busy(name) && blocks.CompareAndSwap(true, false) {
 			close(busy)
 			<-free
 		}
-		return err
+		return a.graph.named(name)
 	}
-	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		return p.heardChanges(context.Background(), changed)
-	}, p.runAndWait)
+	begun(t, p)
+	p.disp.Wait()
+	blocks.Store(true)
 	lines, printed := io.Pipe()
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -295,7 +292,7 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			p.heard(ctx, watchingMyFiles, []occurrence.Observed{*ev})
+			p.heard(watchingMyFiles, []occurrence.Observed{*ev})
 			if strings.Contains(in.Text(), "last.prompt") {
 				close(heardLast)
 				return

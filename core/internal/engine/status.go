@@ -60,7 +60,7 @@ func (g *graph) snapshot(now time.Time, v StatusQuery) (*runstatus.Snapshot, err
 }
 
 func (g *graph) snapshots(now time.Time, qs ...StatusQuery) (out []*runstatus.Snapshot, err error) {
-	err = g.loop.withTops(func(whole, own *topNode) error {
+	err = g.writer.withTops(func(whole, own *topNode) error {
 		t := statustree.NewTree(now)
 		gathering := g.gathering.Load()
 		for _, q := range qs {
@@ -98,8 +98,8 @@ func changes(each func(*runstatus.Status)) func(*runstatus.Status) {
 	}
 }
 
-func (l *loop) withTops(use func(whole, own *topNode) error) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return use(l.g.tops())
+func (w *writer) withTops(use func(whole, own *topNode) error) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return use(w.g.tops())
 }

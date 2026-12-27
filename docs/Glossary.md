@@ -51,8 +51,8 @@ The words the spec and the app use, and what each means here.
 The decisions define these, each where it says why:
 - **Node**, **below**: [[Spec/Technical Decisions#Decision: the app is its graph|the app is its graph]]
 - **Hook** (inside the app), **installation**: [[Spec/Technical Decisions#Decision: a node, a hook and an installation are three things|three things]]
-- **State**, and a **fact**, a **log** or a **file**: [[Spec/Technical Decisions#Decision: state is a fact, a log or a file|where state lives]]
-- **The loop**: [[Spec/Technical Decisions#Decision: only the loop writes|only the loop writes]]
-- **Control loop**, **desired** and **current state**, **sensor**, **controller**, **actuator**, **reporter**, **flow**, **state change stream**, **snapshot stream**: [[Spec/Technical Decisions#Decision: the app works by control loops|the app works by control loops]]
+- **State**: [[Spec/Technical Decisions#Decision: each piece of state has one home|where state lives]]
+- **The writer**: [[Spec/Technical Decisions#Decision: only the writer writes|only the writer writes]]
+- **Main loop**, **job**, **control loop**, **desired** and **current state**, **sensor**, **controller**, **actuator**, **reporter**, **flow**, **state change stream**, **snapshot stream**: [[Spec/Technical Decisions#Decision: the app works by control loops|the app works by control loops]]
 - **Verdict**: [[Spec/Technical Decisions#Decision: a node's verdict is about itself, its status includes what's below|verdict and status]]
 - **The edge**: [[Spec/Technical Decisions#Decision: the edge is views only|the edge is views only]]

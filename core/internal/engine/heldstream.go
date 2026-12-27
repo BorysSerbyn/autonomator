@@ -1,17 +1,17 @@
 package engine
 
 import (
-	"sync/atomic"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type stateAndLog struct {
+	subscribedTo
 	inMemory bool
-	held     atomic.Pointer[streams.StreamState]
-	opened   atomic.Pointer[streams.Log]
+	held     ownValue[streams.StreamState]
+	opened   ownValue[streams.Log]
 }
 
 func (n *stateAndLog) state() streams.StreamState {
@@ -28,18 +28,19 @@ func (n *stateAndLog) log() streams.Log {
 	return streams.Log{}
 }
 
-func (n *stateAndLog) openLog(l Layout, stream string) {
+func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
 	if n.opened.Load() != nil {
 		return
 	}
-	if n.inMemory {
-		n.opened.Store(new(streams.InMemory()))
-		return
+	opened := streams.InMemory()
+	if !n.inMemory {
+		var err error
+		if opened, err = streams.OpenLog(g.app.Layout.StreamLog(stream)); err != nil {
+			logf("%s: its log can't all be read: %v", stream, err)
+		}
 	}
-	opened, err := streams.OpenLog(l.StreamLog(stream))
-	if err != nil {
-		logf("%s: its log can't all be read: %v", stream, err)
-	}
+	g.tells(of, opened, itsOwn)
+	g.tellsWhatMoved(of, opened, anyone, opened.Failing)
 	n.opened.Store(&opened)
 }
 

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -67,7 +68,7 @@ func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
 	}{{"ping", runstatus.OutcomeSuccess}, {"failed", runstatus.OutcomeFailed}, {occurrence.Missed, runstatus.OutcomeFailed}} {
 		now := time.Now()
 		occ := ok(a.RunNow(x, &occurrence.Observed{ID: fired.typ, Type: fired.typ, At: now}, now))(t)
-		p.disp.Submit(context.Background(), dueOf(RunConfig{Trigger: occurrence.Trigger{Staleness: time.Hour}}, occ))
+		p.disp.Take(dispatch.Job{Why: occ})
 		p.disp.Wait()
 		if run := lastRunOf(a, x.Name()); run == nil || run.Outcome != fired.want {
 			t.Fatalf("on %s: %+v", fired.typ, run)
@@ -91,7 +92,7 @@ func TestAPingAddressMadeButNotReadYetIsKept(t *testing.T) {
 	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), true)
 	n, was := a.graph.automation(x.Name()), pingURLOf(t, a, x)
 	n.ping.Store(&pingKept{})
-	if err := a.graph.run(t.Context(), a.graph.hook("make the ping address of automation "+n.name)); err != nil {
+	if err := a.graph.run(t.Context(), hookNamed(a.graph, "make the ping address of automation "+n.name)); err != nil {
 		t.Fatal(err)
 	}
 	if err := sensedNow(a, n, n.readPing); err != nil {
@@ -125,7 +126,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	p := newPipeline(ctx, a)
+	p := begun(t, newPipeline(ctx, a))
 	defer p.stop()
 	synced(t, p)
 	get := func(url string) int {
@@ -265,7 +266,7 @@ func TestAnAddressThatCantBeMadeIsItsOwnAutomationsProblem(t *testing.T) {
 	addPinged(t, a, "locked", desc, true)
 	for _, h := range a.graph.automation("locked").hooks {
 		if strings.HasPrefix(h.Name(), "make the ping address") {
-			_ = ranByHand(h)
+			_ = ranByHand(a, h)
 		}
 	}
 	s := judgedStatus(t, a, time.Now())

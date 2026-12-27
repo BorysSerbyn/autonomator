@@ -182,9 +182,6 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	signIn("old")
 	p := pipelineOf(t, a)
 	loaded(a)
-	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		return p.heardChanges(context.Background(), changed)
-	}, p.runAndWait)
 	cal := all[*Plugin](a.graph)[0]
 	command := func() int64 {
 		t.Helper()
@@ -201,7 +198,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 			t.Fatalf("a command that has nothing to do with it asked its server %d times", n)
 		}
 	}
-	if did, err := cal.tryReaching(context.Background(), a, dispatch.Due{}); err != nil || did != nil {
+	if did, err := cal.tryReaching(context.Background(), a, dispatch.Job{}); err != nil || did != nil {
 		t.Fatalf("the clock asked again at once: %v %v", did, err)
 	}
 	signIn("new")
@@ -219,8 +216,8 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	a := testApp(t)
 	live := gatheringGraph()
 	judgedOn(t, a, live, time.Now())
-	_ = ranByHand(live.backend().checker)
-	_ = ranByHand(live.backend().counter)
+	_ = live.run(t.Context(), live.backend().checker)
+	_ = live.run(t.Context(), live.backend().counter)
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
@@ -398,7 +395,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 func gather[T thing](g *graph) {
 	for _, n := range all[T](g) {
 		for _, h := range n.tendedBy().sensors {
-			_ = ranByHand(h)
+			_ = g.run(context.Background(), h)
 		}
 	}
 }
@@ -412,7 +409,7 @@ func gatheringGraph() *graph {
 func viewed(t *testing.T, j *judging, v StatusQuery) *runstatus.Status {
 	t.Helper()
 	var s runstatus.Status
-	if err := json.Unmarshal(ok(json.Marshal(ok(j.judgedNow(v))(t)))(t), &s); err != nil {
+	if err := json.Unmarshal(ok(json.Marshal(ok(j.judgedNow(t.Context(), v))(t)))(t), &s); err != nil {
 		t.Fatal(err)
 	}
 	return &s
@@ -423,7 +420,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	j := newJudging(loaded(a), nil)
 	judged := func() *runstatus.Status {
 		t.Helper()
-		if err := j.judgeValid(time.Time{}); err != nil {
+		if err := j.judge(); err != nil {
 			t.Fatal(err)
 		}
 		return viewed(t, j, StatusQuery{Detail: runstatus.DetailAll})
@@ -436,9 +433,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 		t.Fatal("judging again with nothing changed is a change to whoever follows the snapshot")
 	}
 	tick := first.ValidUntil.Add(occurrence.TickEvery)
-	if err := j.ticked(tick); err != nil {
-		t.Fatal(err)
-	}
+	a.graph.clock().ticked.Store(&tick)
 	if s := judged(); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !s.UpdatedAt.Equal(first.UpdatedAt) {
 		t.Fatalf("after a tick: %+v", s)
 	}
@@ -493,12 +488,12 @@ func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 		t.Helper()
 		before := measured
 		told(t, a)
-		change, err := readUsage(t.Context(), a, dispatch.Due{})
+		change, err := readUsage(t.Context(), a, dispatch.Job{})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if change != nil {
-			if _, err := change(a.graph.backend()); err != nil {
+			if err := change(a.graph.backend()); err != nil {
 				t.Fatal(err)
 			}
 		}

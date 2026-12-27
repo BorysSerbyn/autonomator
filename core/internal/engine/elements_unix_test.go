@@ -30,7 +30,7 @@ func TestNoTwoHooksHaveOneName(t *testing.T) {
 		t.Fatalf("%d things called bridge", n)
 	}
 	seen := map[string]bool{}
-	for _, h := range g.appHooks() {
+	for h := range g.hooks {
 		if seen[h.Name()] {
 			t.Errorf("two hooks are called %q", h.Name())
 		}
@@ -113,7 +113,7 @@ func TestPermissionsThatCantBeCheckedAreAttentionOnTheirSystem(t *testing.T) {
 	checkAll = func() (map[string]permissions.Status, error) { return checkHere(), errors.New("no child") }
 	t.Cleanup(func() { checkAll = was })
 	a := testApp(t)
-	_ = ranByHand(a.graph.permissionSystem().checker)
+	_ = ranByHand(a, a.graph.permissionSystem().checker)
 	reaching := judgedStatus(t, a, time.Now()).Reaching()
 	if len(reaching) != 1 || reaching[0].Node != "permissions" || reaching[0].Health != runstatus.HealthAttention || reaching[0].Text != "can't check permissions: no child" {
 		t.Fatalf("a check that couldn't run, with a permission missing that nothing needs: %+v", reaching)
@@ -126,17 +126,17 @@ func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 	var fails error
 	keep := a.graph.actuator(n, does("try"), fixAndRestart(), pace{}, func(*App) task { return task{do: func(context.Context) error { return fails }} }, changeTo(n))
 	watch := n.streams[0]
-	watch.openLog(a.Layout, watch.Name)
+	watch.openLog(a.graph, n, watch.Name)
 	if err := watch.log().Failed("too many watches", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	told := func(want ...string) {
 		t.Helper()
-		_ = ranByHand(keep)
+		_ = ranByHand(a, keep)
 		var got []string
 		for _, notice := range reporters.Told(judgedStatus(t, a, time.Now()), a.graph.notifyTool().told()) {
 			got = append(got, notice.Title)
-			if err := a.graph.loop.apply(Notification{Notice: notice}); err != nil {
+			if err := a.graph.writer.apply(Notification{Notice: notice}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -198,7 +198,7 @@ func TestAnUpgradeTellsNothingOfStateFilesThatCouldntBeWritten(t *testing.T) {
 		}
 		for _, h := range a.graph.automation("backup").hooks {
 			if strings.HasPrefix(h.Name(), "keep the state file") {
-				_ = ranByHand(h)
+				_ = ranByHand(a, h)
 			}
 		}
 		s := judgedStatus(t, a, time.Now())

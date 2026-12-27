@@ -68,13 +68,13 @@ type installRecorded struct {
 	Record installs.Record
 }
 
-func (c *installRecorded) apply(g *graph) (effect, error) {
+func (c *installRecorded) apply(g *graph) error {
 	o, err := g.owner(c.Name)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	o.installed().template.Store(&c.Record)
-	return bookkeeping(o), nil
+	return nil
 }
 
 type updatesSkipped struct {
@@ -82,8 +82,7 @@ type updatesSkipped struct {
 	Was    map[string]installs.Record
 }
 
-func (c *updatesSkipped) apply(g *graph) (effect, error) {
-	did := changed()
+func (c *updatesSkipped) apply(g *graph) error {
 	var errs []error
 	for name, hash := range c.Hashes {
 		o, err := g.owner(name)
@@ -97,9 +96,8 @@ func (c *updatesSkipped) apply(g *graph) (effect, error) {
 		}
 		rec.Skipped = hash
 		o.installed().template.Store(&rec)
-		did.nodes = append(did.nodes, o)
 	}
-	return did, errors.Join(errs...)
+	return errors.Join(errs...)
 }
 
 func (a *App) installedHash(name string) (string, error) {

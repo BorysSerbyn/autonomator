@@ -36,7 +36,9 @@ func oneStateFile(a *App, _ secrets.Store) error {
 	move(a.Layout.formerRunFacts(), func([]byte) error { return nil })
 	move(a.Layout.formerTrust(), func(raw []byte) error {
 		return intoOwners(raw, "routines", g, func(o needsTrust, r trust.Record) {
-			o.installed().trusted.CompareAndSwap(nil, &r)
+			if in := o.installed(); in.trusted.Load() == nil {
+				in.trusted.Store(&r)
+			}
 		})
 	})
 	copies, _ := filepath.Glob(a.Layout.formerRemoteNotifications("*"))

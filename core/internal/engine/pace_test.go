@@ -55,12 +55,13 @@ func TestAnActuatorRunsAtItsPace(t *testing.T) {
 					return task{request: now.Load().request, do: func(context.Context) error { runs.Add(1); return now.Load().fails }}
 				}, changeTo(a.graph.mcpEndpoint()))
 				ctx, cancel := context.WithCancel(context.Background())
-				d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error { return h.Act(ctx, due) }}
+				d := &dispatch.Dispatcher{Hook: func(string) *dispatch.Hook { return h.forTheDispatcher() }}
+				d.RunsUnder(ctx)
 				for i, s := range c.steps {
 					time.Sleep(s.after)
 					synctest.Wait()
 					now.Store(&s)
-					d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+					d.Take(dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent)})
 					synctest.Wait()
 					if runs := int(runs.Load()); runs != s.runs {
 						t.Errorf("step %d: %d runs, not %d", i, runs, s.runs)
@@ -83,14 +84,15 @@ func TestAStateFileIsWrittenAtOnceAfterATriggerThatChangedNothing(t *testing.T) 
 		if err := a.TrustNow("standup"); err != nil {
 			t.Fatal(err)
 		}
-		h := a.graph.hook("keep the state file of automation standup").(*Actuator)
+		h := hookNamed(a.graph, "keep the state file of automation standup").(*Actuator)
 		file := a.Layout.StateOf(automationKey + "standup")
 		ctx, cancel := context.WithCancel(context.Background())
-		d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error { return h.Act(ctx, due) }}
+		d := &dispatch.Dispatcher{Hook: func(string) *dispatch.Hook { return h.forTheDispatcher() }}
+		d.RunsUnder(ctx)
 		defer d.Wait()
 		defer cancel()
 		saved := func() bool {
-			d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+			d.Take(dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent)})
 			synctest.Wait()
 			_, err := os.Stat(file)
 			return err == nil

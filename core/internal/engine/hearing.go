@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -12,50 +14,21 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (n *automation) comesDue(evs []occurrence.Observed, busy bool) (dues []dispatch.Due) {
-	for _, ev := range evs {
-		if t, ticked := occurrence.TickOf(ev); ev.Stream == theClock && ticked {
-			dues = append(dues, n.onTick(t, busy || len(dues) > 0)...)
-		} else {
-			dues = append(dues, n.onEvent(ev, time.Now())...)
-		}
+func (n *automation) comesDue(ev occurrence.Observed) (j dispatch.Job, due bool) {
+	t, ticked := occurrence.TickOf(ev)
+	switch {
+	case ev.Stream == whatsAskedFor:
+		return jobAsked(ev), true
+	case ev.Stream == theClock && ticked:
+		_, why := n.listener().Hears(t, n.place())
+		return dispatch.Job{Why: why}, !why.Empty()
 	}
-	return dues
+	return dispatch.Job{Why: occurrence.Of(n.name, occurrence.OnEvent, ev)}, true
 }
 
-func (n *automation) onEvent(ev occurrence.Observed, now time.Time) []dispatch.Due {
-	def := n.runnable()
-	if def == nil || n.standing() != occurrence.Ready {
-		return nil
-	}
-	if def.Config.Expect.Set() {
-		if err := n.g.loop.apply(&expectedHeard{Name: n.name, Expect: def.Config.Expect, At: ev.At}); err != nil {
-			logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
-		}
-	}
-	return n.offer(def, ev, now)
-}
-
-func (n *automation) onTick(t occurrence.Tick, busy bool) []dispatch.Due {
-	dues := n.timesDue(t, busy)
-	if busy {
-		return dues
-	}
-	return append(dues, n.nextToCatchUp()...)
-}
-
-func (n *automation) leftToDo(now time.Time) []dispatch.Due {
-	var dues []dispatch.Due
-	if !n.place().Behind.IsZero() {
-		dues = n.timesDue(occurrence.Tick{Since: now, At: now}, false)
-	}
-	return append(dues, n.nextToCatchUp()...)
-}
-
-func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
-	l := occurrence.Listener{Name: n.name, Busy: busy, Standing: sync.OnceValue(n.standing), Resumes: sync.OnceValue(n.resumes)}
-	def := n.runnable()
-	if def != nil {
+func (n *automation) listener() occurrence.Listener {
+	l := occurrence.Listener{Name: n.name, Standing: sync.OnceValue(n.standing), Resumes: n.resumes, Recorded: n.recorded}
+	if def := n.runnable(); def != nil {
 		l.Trigger = def.Config.Trigger
 		if def.On != nil {
 			l.Stream = def.On.Stream
@@ -64,28 +37,10 @@ func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
 			l.Keeps = runstatus.MaxGaps
 		}
 	}
-	was := n.place()
-	if is, came := l.Hears(t, was); is == was && len(came.Due) == 0 {
-		return nil
-	}
-	c := &tickHeard{of: n, listener: l, tick: t}
-	if err := n.g.loop.apply(c); err != nil {
-		logf("%s: could not open the times it came due: %v", n.name, err)
-	}
-	var dues []dispatch.Due
-	for _, occ := range c.came.Due {
-		due := dueOf(def.Config, occ)
-		if late, stale := occ.Stale(t.At, due.Staleness); stale {
-			n.missed(def, due, late)
-		} else {
-			dues = append(dues, due)
-		}
-	}
-	return dues
+	return l
 }
 
-func (n *automation) resumes() time.Time {
-	since := n.place().Listening.Since
+func (n *automation) resumes(since time.Time) time.Time {
 	last, ok, err := n.automator.runs.NewestSince(since, func(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil })
 	if err != nil {
 		logf("%s: its runs since %s can't all be read, for the times it missed: %v", n.name, since.Format(time.RFC3339), err)
@@ -96,41 +51,69 @@ func (n *automation) resumes() time.Time {
 	return occurrence.Later(since, *last.For)
 }
 
-type tickHeard struct {
-	of       *automation
-	listener occurrence.Listener
-	tick     occurrence.Tick
-	came     occurrence.CameDue
-}
-
-func (c *tickHeard) apply(*graph) (effect, error) {
-	is, came := c.listener.Hears(c.tick, c.of.place())
-	c.came = came
-	c.of.moveTo(is)
-	did := bookkeeping(c.of)
-	var errs []error
-	for _, at := range came.NotRun {
-		did.shown = true
-		errs = append(errs, c.of.gaps.Opened(gaps.Missed(at, occurrence.StoredClock)))
-	}
-	return did, errors.Join(errs...)
-}
-
-type expectedHeard struct {
-	Name   string
-	Expect occurrence.Expectation
-	At     time.Time
-}
-
-func (c *expectedHeard) apply(g *graph) (effect, error) {
-	n, err := g.automationNamed(c.Name)
+func (n *automation) recorded(missed occurrence.Observed, opened time.Time) bool {
+	since, err := n.automator.runs.From(opened)
 	if err != nil {
-		return effect{}, err
+		logf("%s: its runs since %s can't all be read, for what it was told it missed: %v", n.name, opened.Format(time.RFC3339), err)
 	}
-	is, first := n.place().Heeds(c.Name, c.Expect, c.At)
-	if !first {
-		return effect{}, nil
+	return slices.ContainsFunc(since, func(e history.Entry) bool {
+		return slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return ev.Stream == missed.Stream && ev.ID == missed.ID })
+	})
+}
+
+func (n *automation) movesItsPlace() []fromOutside {
+	on := []fromOutside{onStream(theClock).onlyWhile(n.hasAPlace).bringing(func(ev occurrence.Observed) bool {
+		return n.movedBy(ev, n.listener()) != n.place()
+	})}
+	if def := n.runnable(); def != nil && def.On != nil && def.Config.Expect.Set() {
+		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
+	}
+	return on
+}
+
+func (n *automation) hasAPlace() bool {
+	return n.keepsTime() || n.place() != occurrence.Place{}
+}
+
+func (n *automation) movedBy(ev occurrence.Observed, l occurrence.Listener) occurrence.Place {
+	is := n.place()
+	if t, ticked := occurrence.TickOf(ev); ev.Stream == theClock && ticked {
+		is, _ = l.Hears(t, is)
+	} else if l.Trigger.Expect.Set() && l.Standing() == occurrence.Ready {
+		is = is.Heeds(n.name, l.Trigger.Expect, ev.At)
+	}
+	return is
+}
+
+func (n *automation) keepsItsPlace(_ context.Context, _ *App, j dispatch.Job) (ownChange[*automation], error) {
+	l := n.listener()
+	return func(n *automation) error {
+		for _, ev := range j.Why.Observed() {
+			n.moveTo(n.movedBy(ev, l))
+		}
+		return nil
+	}, nil
+}
+
+func (n *automation) file(e history.Entry) (history.Entry, error) {
+	gapped := n.noted(e)
+	filed, err := n.automator.file(e)
+	return filed, errors.Join(gapped, err)
+}
+
+func (n *automation) noted(e history.Entry) error {
+	var errs []error
+	is := n.place()
+	switch {
+	case e.Origin == occurrence.StoredClock && e.For != nil:
+		var passed []time.Time
+		is, passed = n.listener().FiledTime(*e.For, is)
+		for _, at := range passed {
+			errs = append(errs, n.gaps.Opened(gaps.Missed(at, occurrence.StoredClock)))
+		}
+	case e.Origin == occurrence.OnEvent:
+		is = is.FiledEvents(e.Events)
 	}
 	n.moveTo(is)
-	return bookkeeping(n), nil
+	return errors.Join(errs...)
 }

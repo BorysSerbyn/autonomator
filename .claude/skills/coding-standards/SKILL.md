@@ -82,7 +82,7 @@ What must hold for the axioms to stay true.
 - **A command does what a person would do by hand.** What a file says is changed by writing that file and nothing else, then taken in as a person's edit is. What no file says is changed on the thing.
 - **What can be worked out from state isn't state.** One exception: an automation's settings and memories are applied over its definition (`settle`), so it's everything a run starts with.
 
-**3. Nothing runs beside the graph.** Everything the daemon does is a hook or a stream, and each belongs to one node, so whatever can fail shows in the status. A hook holds no state of its own. No goroutine, ticker or watcher beside them. Only what carries the graph sits outside it: the writer, the dispatcher, the stream runner, the socket and the archive.
+**3. Nothing runs beside the graph.** Everything the daemon does is a hook or a stream, and each belongs to one node, so whatever can fail shows in the status. A hook holds no state of its own but its last few runs, which show that it failed. No goroutine, ticker or watcher beside them. Only what carries the graph sits outside it: the writer, the dispatcher, the stream runner, the socket and the archive.
 
 - **Only the app decides what exists.** Each thing says what should exist because of it (`Implies`), and the app's one controller for it makes and drops nodes to match. That a thing exists doesn't mean anything needs it: `Below` says what a thing needs.
 - **A thing that hasn't taken in its file isn't ready.** It blocks what needs it, and that's never a problem.
@@ -99,15 +99,15 @@ What must hold for the axioms to stay true.
 - **Every mutation changes the state.** One that changes nothing is a bug.
 - **Applying a mutation never starts another,** and bulk bytes stay out of the writer: they're written first, and the writer only moves them into place.
 
-**6. Nothing bypasses the main loop.** A stream pushes an event to its triggers. A trigger hands the dispatcher a **job**. The dispatcher gives the hook its turn. The hook hands the writer a mutation. The writer writes it, and says the state changed. Each knows only the next.
+**6. Nothing bypasses the main loop.** A stream pushes an event to its triggers. A trigger hands the dispatcher a **job**. The dispatcher gives the hook its turn. The hook hands the writer a mutation. The writer writes it, and says the state changed. Each knows only the next. Two things go straight to the dispatcher: a check that's asked for, and, until an evaluator does it (#334), working out the status.
 
-- **A stream is a list of subscribers and a push.** A controller of the stream's own thing keeps the list matching what the triggers ask for. A new subscriber first gets a "changed", or the latest snapshot. A stream from the outside gives it nothing, and its events wait until the lists are up to date, so none is lost.
+- **A stream is a list of subscribers and a push.** A controller of the stream's own thing keeps the list matching what the triggers ask for. A new subscriber first gets a "changed", or the latest snapshot. A stream from the outside gives it nothing, and its events wait until the lists are up to date, so none is lost. When the daemon stops, they wait a second at most and go to the lists as they are.
 - **A trigger only reads.** It answers whether an event is one its hook wants: which events, at which times, and only while what holds (`onlyWhile`). A hook may have several if it does the same thing whichever fires.
-- **One event is at most one job, and a job is one run,** except that one run answers all the jobs a controller or an actuator has waiting. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped.
-- **Only the dispatcher runs a hook,** and it alone stops a run or lets one through (trust, pauses, the rate cap, staleness).
-- **After a change, hooks go in order,** so that what's shown and done comes from a finished state: controllers until none has anything left, then snapshots, then actuators and reporters. The later ones wait about a second at most, and have to be correct even if they didn't wait.
-- **`asked` stands for a person.** Every automation's hook has a second trigger, on that stream: running by hand is one event on it, and catching up is one for each gap taken. It's the only stream in the app that an actuator pushes to, or hooks would call each other through made-up events.
-- **A tick is one event,** however long the computer was off. A schedule's trigger says whether one of its times went by, and hands over a job for the newest. The dispatcher notes how far the automation got as it lets the run through. A time that went without a run is a **gap** if every run of the automation counts, and forgotten if only the latest does.
+- **One event is at most one job, and a job is one run,** except that one run answers all the jobs one of the app's own hooks has waiting, and those of an automation that takes batches. A sensor or a reporter is given every event. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped.
+- **Only the dispatcher runs a hook,** and it alone lets one through (trust, pauses, the rate cap, staleness), asking when the job comes and again at its turn. A run that had to wait for what it needs checks again before it starts.
+- **After a change, hooks go in order,** so that what's shown and done comes from a finished state: controllers until none has anything left, then snapshots, then actuators and reporters. The later ones wait about a second at most, and have to be correct even if they didn't wait. Nothing waits for pruning.
+- **The stream `what's asked for` stands for a person.** Every automation's hook has a second trigger, on that stream: running by hand is one event on it, and catching up is one for each gap taken. It's the only stream in the app that an actuator pushes to, or hooks would call each other through made-up events.
+- **A tick is one event,** however long the computer was off. A schedule's trigger says whether one of its times went by, and hands over a job for the newest. The dispatcher notes how far the automation got as it lets the run through or turns it away. When there was no run to note it with, a sensor of the automation does. A time that went without a run is a **gap** if every run of the automation counts, and forgotten if only the latest does.
 - **It's bounded.** An automation runs at most its rate.
 
 **7. Every control loop closes,** one of two ways:
@@ -131,13 +131,13 @@ A reading that neither an actuator nor a verdict answers is an open loop, and it
 **9. Bad news belongs to the thing it describes.** The status shows it there, and a reporter tells me only what shouldn't wait until I look: something turning red, and its recovery. Nothing a reporter does changes what the status shows.
 
 - **Whether a problem interrupts me is the problem's to say.** One that's only shown says so (`Quiet`). Every other red one is told once, on what caused it (`StoppedBy`), not on everything it stopped.
-- **A failed hook is a problem of its thing.** A sensor's or a controller's is shown and never told. An actuator's is red, told, and comes with what fixes it.
+- **When a hook fails, its thing has the problem.** A sensor's or a controller's is shown and never told. An actuator's is red, told, and comes with what fixes it. A thing whose controller hangs may be out of date, so it's red and told too.
 - **Telling of something done isn't a reporter's:** the mutation that records it files the notice.
 
 **What checks these rules:**
 
 - **The compiler:** what each type of hook hears and puts out, that a controller or a sensor changes only its own kind of thing, and that only the dispatcher runs a hook.
-- **`make loopwrites`:** that every hook is a line of the table, only the writer writes a node, an action changes nothing itself, and a judgement reads only its own node. `writers.txt` and `judgements.txt` name the exceptions, and why.
+- **`make writes`:** that every hook is a line of the table, only the writer writes a node, a value on a node says itself that it changed, an action changes nothing itself, and a judgement reads only its own node. `writers.txt` and `judgements.txt` name the exceptions, and why.
 - **A test:** that no sensor or controller changed another thing.
 - **Review:** what an action reads, and that one thing alone puts snapshots on a stream.
 

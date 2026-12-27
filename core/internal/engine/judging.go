@@ -3,16 +3,18 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type judging struct {
-	turns   coalesced
 	mu      sync.Mutex
 	live    *graph
 	ready   <-chan struct{}
@@ -36,18 +38,20 @@ func (j *judging) encoded(is statusSnapshot, d runstatus.Detail) *encodedStatus 
 }
 
 func newJudging(live *graph, ready <-chan struct{}) *judging {
-	return &judging{live: live, ready: ready, status: snapshotStream[statusSnapshot]{name: theStatus}, changed: make(chan struct{})}
+	j := &judging{live: live, ready: ready, status: snapshotStream[statusSnapshot]{name: theStatus, says: live.pushed}, changed: make(chan struct{})}
+	live.worksOutTheStatusBy(j.judge)
+	return j
+}
+
+func (j *judging) judgeInTurn(ctx context.Context) error {
+	err := j.live.disp.Awaiting(statusChanged())(ctx)
+	if errors.Is(err, dispatch.ErrDropped) && j.status.last().snap != nil {
+		return nil
+	}
+	return err
 }
 
 func (j *judging) judge() error {
-	return j.turns.sinceAsked(func() error { return j.judgeValid(time.Time{}) })
-}
-
-func (j *judging) ticked(now time.Time) error {
-	return j.turns.anyway(func() error { return j.judgeValid(now.Add(HeartbeatTTL)) })
-}
-
-func (j *judging) judgeValid(until time.Time) error {
 	now := time.Now()
 	ss, err := j.live.snapshots(now, StatusQuery{}, StatusQuery{Own: true})
 	if err != nil {
@@ -56,14 +60,18 @@ func (j *judging) judgeValid(until time.Time) error {
 	j.status.puts(j.status.last().next(ss[0]))
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if !until.IsZero() {
-		j.until = until
+	if ticked := j.live.lastTick(now); ticked != nil {
+		j.until = ticked.Add(HeartbeatTTL)
 	} else if j.until.IsZero() {
 		j.until = now.Add(HeartbeatTTL)
 	}
 	j.own = j.own.next(ss[1])
 	j.announce()
 	return nil
+}
+
+func (j *judging) lastTaken(now time.Time) occurrence.Observed {
+	return j.status.taken(statusSnapshot{}, now)
 }
 
 func (j *judging) validUntil(now time.Time) time.Time {
@@ -75,9 +83,9 @@ func (j *judging) validUntil(now time.Time) time.Time {
 	return j.until
 }
 
-func (j *judging) judgedNow(v StatusQuery) (*encodedStatus, error) {
+func (j *judging) judgedNow(ctx context.Context, v StatusQuery) (*encodedStatus, error) {
 	if v.Head == "" {
-		if err := j.judge(); err != nil {
+		if err := j.judgeInTurn(ctx); err != nil {
 			return nil, err
 		}
 	}

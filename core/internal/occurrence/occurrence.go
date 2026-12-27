@@ -1,6 +1,7 @@
 package occurrence
 
 import (
+	"slices"
 	"time"
 )
 
@@ -125,6 +126,17 @@ func (a Actual) With(next Actual) Actual {
 		return a
 	}
 	return next
+}
+
+func (a Actual) IsATime() bool {
+	_, is := a.last().(Synthetic)
+	return is && len(a.events) > 0 && a.origin == OnEvent
+}
+
+func (a Actual) Covers(o Actual) bool {
+	return len(o.events) > 0 && a.origin == o.origin && !slices.ContainsFunc(o.events, func(e Event) bool {
+		return !slices.ContainsFunc(a.events, func(is Event) bool { return is.key() == e.key() })
+	})
 }
 
 func (a Actual) Newest(n int) Actual { return Actual{a.holding(a.events[max(0, len(a.events)-n):])} }

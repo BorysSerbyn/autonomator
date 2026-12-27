@@ -42,24 +42,22 @@ func (c *appsClaimed) refused(g *graph) error {
 	return nil
 }
 
-func (c *appsClaimed) apply(g *graph) (effect, error) {
+func (c *appsClaimed) apply(g *graph) error {
 	if err := c.refused(g); err != nil {
-		return effect{}, err
+		return err
 	}
 	apps, err := g.externalApps(c.apps())
 	if err != nil {
-		return effect{}, err
+		return err
 	}
-	did := changed()
 	for _, e := range apps {
 		holds := slices.Contains(c.Hold, e.name)
 		e.claims.Store(new(append(e.claimsNow(), appClaim{ID: c.ID, By: c.By, Holds: holds})))
 		if r := e.running.Load(); holds && e.closed.Load() == nil {
 			e.closed.Store(&closedApp{WasRunning: r != nil && *r})
 		}
-		did.nodes = append(did.nodes, e)
 	}
-	return did, nil
+	return nil
 }
 
 type appsReleased struct {
@@ -67,17 +65,15 @@ type appsReleased struct {
 	Apps []string
 }
 
-func (c *appsReleased) apply(g *graph) (effect, error) {
-	did := changed()
+func (c *appsReleased) apply(g *graph) error {
 	apps, _ := g.externalApps(c.Apps)
 	for _, e := range apps {
-		did.nodes = append(did.nodes, e)
 		e.claims.Store(new(slices.DeleteFunc(e.claimsNow(), func(cl appClaim) bool { return cl.ID == c.ID })))
 		if closed := e.closed.Load(); closed != nil && !closed.WasRunning && len(e.holders()) == 0 {
 			e.closed.Store(nil)
 		}
 	}
-	return did, nil
+	return nil
 }
 
 func (e *ExternalApp) claimsNow() []appClaim {

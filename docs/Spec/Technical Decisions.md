@@ -184,16 +184,16 @@ A **node** is a thing in the graph, something that can break. A **hook**, inside
 - **A node for each of the app's own hooks and streams**: most of a fresh install's graph existed only to carry one, and a failure showed on the check, not on the thing checked
 - **A kind on every node**: what kind a thing is matters only to whoever draws it, so it's worked out where it's drawn
 
-## Decision: state is a fact, a log or a file
-**State** is how things are now, and each sort has one home, so nothing is told twice and nothing in memory grows without a bound. What's bounded has its source of truth in memory; what grows without a bound has it in storage:
-- **A fact** (trust, a pause, a sign-in that works) is bounded, so it's in memory, on the node it describes; the copy on disk is only for a restart, and holds only what a start couldn't rebuild from a log or learn again by itself
-- **A log** (runs, gaps, notifications, what a stream gave) grows with every event, so it's on disk and the disk is the truth: what the log can answer is asked of the log, and only what's asked for is read
-- **A file** is what I wrote, so it stays as I wrote it: its thing takes it in and puts what it says on its own node, whole, and nothing else reads it. The data folder only passes on which files are there and when each last changed; which files a thing is made of is its kind's to say, and a plugin's are its `plugin.yaml` and the code that names
+## Decision: each piece of state has one home
+**State** is how things are now, and each sort has one home, so nothing is told twice and nothing in memory grows without a bound. It's on its thing, in a log or in a file:
+- **What's bounded** (trust, a pause, a sign-in that works) is in memory, on the node it describes; the copy on disk is only for a restart, and holds only what a start couldn't rebuild from a log or learn again by itself
+- **What grows with every event** (runs, gaps, notifications, what a stream gave) is a log, so it's on disk and the disk is the truth: what the log can answer is asked of the log, and only what's asked for is read
+- **What I wrote** is a file, and it stays as I wrote it: its thing takes it in and puts what it says on its own node, whole, and nothing else reads it. The data folder only passes on which files are there and when each last changed; which files a thing is made of is its kind's to say, and a plugin's are its `plugin.yaml` and the code that names
 
 ### Rejected
 - **Everything in memory**: what I wanted first; a log grows forever
 - **Everything read from disk when asked**: storage in the middle of every question
-- **A copy on disk of every fact**: what a log already says is recorded twice, and times that change constantly rewrite a file all day for a restart that doesn't need them
+- **A copy on disk of everything in memory**: what a log already says is recorded twice, and times that change constantly rewrite a file all day for a restart that doesn't need them
 - **A file read through a cache whenever it's asked about**: the struct doesn't say what the thing is, and every reader goes through a function
 - **A database**: a dependency, and records I couldn't open in an editor, for what files already do
 - **One step taking in every file that changed, as one change**: cheaper when many files change at once, but it writes the nodes of things that aren't its own
@@ -207,8 +207,8 @@ What I install is where the app has a wanted state and a current one. My file is
 - **Trust as a flag an edit clears**: a missed edit leaves it set, and editing back to what I trusted wouldn't restore it
 - **An automation's settings in the config file, its memories in files of their own, each found by what triggers it**: one thing's state spread over places that are the app's, and left behind when its trigger changed
 
-## Decision: only the loop writes
-Whatever runs hands over what should change, and **the loop** applies the changes one at a time, as a database commits. Writing one of my files is a change like any other. So there's one place where state changes, and one place that says it did, which is what triggers everything else.
+## Decision: only the writer writes
+Whatever runs hands over what should change, and **the writer** applies the changes one at a time, as a database commits. Writing one of my files is a change like any other. So there's one place where state changes, and one place that says it did, which is what triggers everything else.
 
 A command does what I'd do by hand. What I could change by editing a file, a command changes by having the daemon write that file and nothing else; the app then takes it in exactly as it takes in my own edit, and the command answers once the thing is ready. So what a file says has one way in, and a thing behaves the same however it arrived. What no file says (trust, a pause, an acknowledgement, a memory, a setting of one automation) a command changes on the thing.
 
@@ -218,7 +218,7 @@ A command does what I'd do by hand. What I could change by editing a file, a com
 - **A command that writes the file and the node together**: two ways in that drift apart: an automation made by command started paused, and the same file dropped in the folder didn't
 
 ## Decision: the app works by control loops
-The app has one event mechanism, streams that give events and the dispatcher that triggers the hooks that asked for them, and two kinds of work on it. My automations are my own work, run when their trigger fires: an event and then an action, with nothing held at a value. Control loops are the app's: they keep it and its world as I asked. A control loop keeps a desired state and a current state apart, and works to make the current match the desired. The app has its own, my settings against what's actually so, and each thing I install has its own, its file against what the app holds for it. The truth of what I want is in my files and settings, and the app holds it in memory beside how things are: a loop compares the two there, so the gap lasts for as long as the world differs from what I asked for.
+The app has one **main loop**. A stream pushes an event to the triggers that asked for it, a trigger hands the dispatcher a **job**, the dispatcher runs the hook, and the writer writes what the hook changed, which is an event again. When I run something by hand or catch up, that's an event too, on a stream that stands for me. There are two kinds of work on it. My automations are my own work, run when their trigger fires: an event and then an action, with nothing held at a value. Control loops are the app's: they keep it and its world as I asked. A control loop keeps a desired state and a current state apart, and works to make the current match the desired. The app has its own, my settings against what's actually so, and each thing I install has its own, its file against what the app holds for it. The truth of what I want is in my files and settings, and the app holds it in memory beside how things are: a loop compares the two there, so the gap lasts for as long as the world differs from what I asked for.
 
 Three kinds of element make up a loop, each belonging to the one thing it tends: a **sensor** reads how things are outside and writes state, a **controller** reads state and writes state, whether that's what I want or how things are, and an **actuator** changes the outside to match. An element changes only the thing it tends. What one thing does to another is a trigger: its change triggers an element of the other, which changes itself. So every relation between things is declared, the drawing of the loops shows all of them, and the graph can be believed. The rule is the control loops': my commands and the runs of my automations are the system's inputs. Every loop closes: the app closes it with an actuator, or the node judges itself and shows me the gap in the status, and I close it. A gap that's wholly inside the state, a log over its cap, a controller closes by itself. A **reporter** stands outside the loop: it interrupts me when the status turns red. This is control theory's loop, reached by another road.
 

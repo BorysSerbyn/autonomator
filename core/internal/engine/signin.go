@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
@@ -37,7 +36,7 @@ func (a *App) secretEnv(s Store, name string, secrets []programs.Secret, vars ma
 type SignIn struct {
 	tending
 	name  string
-	state atomic.Pointer[signInReading]
+	state value[signInReading]
 	met
 }
 
@@ -62,7 +61,7 @@ type signInReading struct {
 	state  signin.State
 }
 
-func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) (ownChange[*SignIn], error) {
+func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Job) (ownChange[*SignIn], error) {
 	set := a.signIns()
 	x, found := set.Find(s.name)
 	st := signin.State{SignedIn: true}
@@ -77,8 +76,8 @@ func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) (ownChange[*Sig
 			st.SignedIn = true
 		}
 	}
-	read := func(s *SignIn) (bool, error) {
-		return holds(&s.state, signInReading{signIn: x, found: found, state: st}), nil
+	read := func(s *SignIn) error {
+		return s.state.holds(signInReading{signIn: x, found: found, state: st})
 	}
 	if st.Problem != "" {
 		return read, errors.New(st.Problem)

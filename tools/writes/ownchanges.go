@@ -198,7 +198,7 @@ func (c *engineCode) fieldAt(v ssa.Value) (field string, held bool) {
 		case *ssa.UnOp:
 			v = x.X
 		case *ssa.Parameter:
-			if fromAtomic(pointee(x.Type())) {
+			if isValue(pointee(x.Type())) {
 				return x.Name(), true
 			}
 			return "", false
@@ -482,7 +482,7 @@ func heldByNodes(engine *types.Package, node *types.Interface) map[*types.TypeNa
 			for arg := range x.TypeArgs().Types() {
 				hold(arg)
 			}
-			if st, ok := x.Underlying().(*types.Struct); ok && strings.Contains(x.Obj().Pkg().Path(), "/core/internal/") {
+			if st, ok := x.Underlying().(*types.Struct); ok && !isValue(x) && strings.Contains(x.Obj().Pkg().Path(), "/core/internal/") {
 				held[x.Obj()] = true
 				for f := range st.Fields() {
 					hold(f.Type())

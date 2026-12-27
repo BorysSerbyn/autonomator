@@ -294,11 +294,9 @@ func touch(t *testing.T, path string) {
 func triedByTheDispatcher(t *testing.T, h Hook, until func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &dispatch.Dispatcher{Ctx: ctx, Missed: func(dispatch.Due, time.Duration) {}, Run: func(ctx context.Context, due dispatch.Due) error {
-		err := h.Act(ctx, due)
-		return err
-	}}
-	d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+	d := &dispatch.Dispatcher{Hook: func(string) *dispatch.Hook { return h.forTheDispatcher() }}
+	d.RunsUnder(ctx)
+	d.Take(dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent)})
 	eventually(t, h.Name()+" wasn't tried again", until)
 	cancel()
 	d.Wait()
@@ -314,11 +312,11 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	a := testApp(t)
 	log := filepath.Join(t.TempDir(), "started")
 	addApp(t, a, "cal-app", "exit 3\n", "echo >> '"+log+"'\n", true)
-	if err := a.graph.loop.apply(&appsClaimed{ID: "x", By: "x", Use: []string{"cal-app"}}); err != nil {
+	if err := a.graph.writer.apply(&appsClaimed{ID: "x", By: "x", Use: []string{"cal-app"}}); err != nil {
 		t.Fatal(err)
 	}
 	e := a.graph.externalApp("cal-app")
-	if err := e.keeper.Act(context.Background(), dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := ranOn(a.graph, e.keeper); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	if v := ok(asked(a).AppView("cal-app"))(t); v.Running || v.RunningError == "" {
@@ -454,7 +452,7 @@ func TestARunNeedingAnAppKnownToBeDownStartsItOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	startDaemon(t, a, "backup")
-	if err := a.graph.loop.applyThenRun(context.Background(), &changeOf[*ExternalApp]{a.graph.externalApp("bridge-app"), found(new(false)), deed{}}); err != nil {
+	if err := a.graph.writer.applyAndAwait(context.Background(), &changeOf[*ExternalApp]{a.graph.externalApp("bridge-app"), found(new(false))}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-byDaemon(a, "backup", true); err == nil || !strings.Contains(err.Error(), "bridge-app") {

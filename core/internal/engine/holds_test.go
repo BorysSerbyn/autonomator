@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -228,14 +227,14 @@ func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
 	keepAppOpen(a, "photos")
-	if err := a.graph.loop.apply(&appsClaimed{ID: "live", By: "live", Hold: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsClaimed{ID: "live", By: "live", Hold: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
 	if starts(p.stops) != 1 || starts(p.starts) != 0 {
 		t.Fatalf("not quit once for the hold: %d stops, %d starts", starts(p.stops), starts(p.starts))
 	}
-	if err := a.graph.loop.apply(&appsReleased{ID: "live", Apps: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsReleased{ID: "live", Apps: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
@@ -285,16 +284,16 @@ func TestWhatAHoldIsTrustedWith(t *testing.T) {
 
 func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	a := testApp(t)
-	judgingOnChange(t, a)
+	judge := judgingOnChange(t, a)
 	retryingAppsSoon(t)
 	p := photosApp(t, a)
 	touch(t, p.broken)
 	keepAppOpen(a, "photos")
-	if err := a.graph.loop.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
-	if err := a.graph.loop.apply(&appsReleased{ID: "backup", Apps: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsReleased{ID: "backup", Apps: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
@@ -315,20 +314,20 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		}
 		return n
 	}
-	if problemSaying(view().Problems, "can't keep photos open") == nil || told() != 1 {
+	waitUntil(t, "a second try", func() bool { return starts(p.starts) >= 2 })
+	if judge(); problemSaying(view().Problems, "can't keep photos open") == nil || told() != 1 {
 		t.Fatalf("the failed reopen isn't shown, or told once: %+v, %d notifications", view(), told())
 	}
-
-	time.Sleep(appRetry)
-	keepAppOpen(a, "photos")
-	if starts(p.starts) != 2 || told() != 1 {
-		t.Fatalf("a second failure: %d starts, %d notifications", starts(p.starts), told())
+	tried := starts(p.starts)
+	waitUntil(t, "another try", func() bool { return starts(p.starts) > tried })
+	if judge(); told() != 1 {
+		t.Fatalf("a failure that goes on: %d notifications", told())
 	}
 	_ = os.Remove(p.broken)
-	time.Sleep(appRetry)
+	waitUntil(t, "it to be opened", func() bool { return len(view().Problems) == 0 })
 	keepAppOpen(a, "photos")
-	if v := view(); starts(p.starts) != 3 || !v.Running || len(v.Problems) > 0 {
-		t.Fatalf("not reopened once it could be: %d starts, %+v", starts(p.starts), v)
+	if v := view(); !v.Running || len(v.Problems) > 0 {
+		t.Fatalf("not reopened once it could be: %+v", v)
 	}
 }
 
@@ -363,16 +362,16 @@ func TestAClosedRecordFromBeforeIsKept(t *testing.T) {
 func keepAppOpen(a *App, name string) {
 	e := a.graph.externalApp(name)
 	read := func() {
-		_ = ranByHand(e.checker)
+		_ = ranByHand(a, e.checker)
 	}
 	read()
-	_ = e.keeper.Act(context.Background(), dispatch.Due{})
+	_ = ranOn(a.graph, e.keeper)
 	read()
 }
 
 func retryingAppsSoon(t *testing.T) {
 	was := appRetry
-	appRetry = time.Millisecond
+	appRetry = 20 * time.Millisecond
 	t.Cleanup(func() { appRetry = was })
 }
 

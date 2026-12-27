@@ -23,18 +23,17 @@ func wakes(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func readWakes(_ context.Context, _ *App, d dispatch.Due) (ownChange[*clockStream], error) {
+func readWakes(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStream], error) {
 	var woke *time.Time
-	for _, ev := range d.Occurrence.Observed() {
+	for _, ev := range j.Why.Observed() {
 		logf("the computer woke up (asleep %v)", ev.Data["asleep"])
 		woke = &ev.At
 	}
 	if woke == nil {
 		return nil, nil
 	}
-	return func(n *clockStream) (bool, error) {
-		n.woke.Store(woke)
-		return true, nil
+	return func(n *clockStream) error {
+		return n.woke.holds(*woke)
 	}, nil
 }
 

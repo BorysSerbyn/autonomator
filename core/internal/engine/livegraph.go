@@ -5,10 +5,14 @@ import (
 	"io"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type graph struct {
@@ -22,7 +26,17 @@ type graph struct {
 	things     atomicfile.States
 	refused    map[string]error
 	unreadable map[string][]string
-	loop       *loop
+	writer     *writer
+	disp       *dispatch.Dispatcher
+	hooksNamed atomic.Pointer[hooksOf]
+	status     *dispatch.Hook
+	runner     atomic.Pointer[streams.Runner]
+	stopsFor   func(newer error)
+}
+
+type hooksOf struct {
+	things []statustree.Node
+	named  map[string]*dispatch.Hook
 }
 
 type mcpServing interface {
@@ -32,19 +46,28 @@ type mcpServing interface {
 
 type judgements interface {
 	changes() <-chan struct{}
+	lastTaken(now time.Time) occurrence.Observed
 	appEventLines(ctx context.Context, cursor string, w io.Writer) error
 }
 
-type loop struct {
-	g           *graph
-	mu          sync.Mutex
-	changed     chan struct{}
-	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
-	running     func(ctx context.Context, dues []dispatch.Due) error
+type writer struct {
+	g       *graph
+	mu      sync.Mutex
+	changed chan struct{}
+	heard   func(said []change) (heeded func(context.Context) error)
+	saying  sync.Mutex
+	said    []change
 }
 
-func newGraph() *graph {
-	g := &graph{things: atomicfile.States{}}
-	g.loop = &loop{g: g, changed: make(chan struct{})}
-	return g
+type audience int
+
+const (
+	anyone audience = iota
+	itsOwn
+	theStatusOnly
+)
+
+type change struct {
+	part string
+	to   audience
 }

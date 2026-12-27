@@ -9,9 +9,9 @@ import (
 )
 
 func (g *graph) reporter[A compares[A]](of thing, d deed, tells func(was, is A) news, on snapshotsOf[A]) {
-	own(g, of, d, []fromSnapshot{on.changes()}, func(_ context.Context, _ *App, due dispatch.Due) (toOutside, error) {
+	own(g, of, "", d, []fromSnapshot{on.changes()}, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
 		return toOutside{do: func(_ context.Context, tell func(news) error) (told bool, err error) {
-			for _, a := range snapshotsIn[A](due) {
+			for _, a := range snapshotsIn[A](j) {
 				if n := tells(a.was, a.is); len(n.lines)+len(n.notices) > 0 {
 					if told, err = true, tell(n); err != nil {
 						break

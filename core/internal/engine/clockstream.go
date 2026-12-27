@@ -2,8 +2,8 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"io"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -16,11 +16,19 @@ import (
 type clockStream struct {
 	leafOfTheApp
 	tending
-	woke atomic.Pointer[time.Time]
-	hour atomic.Pointer[string]
+	woke   ownValue[time.Time]
+	hour   theHour
+	ticked shownValue[time.Time]
 }
 
 func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
+
+func (g *graph) lastTick(withoutAClock time.Time) *time.Time {
+	if n := g.clock(); n != nil {
+		return n.ticked.Load()
+	}
+	return &withoutAClock
+}
 
 func (*clockStream) Name() string                { return theClock }
 func (n *clockStream) Key() string               { return streamKey + n.Name() }
@@ -36,7 +44,18 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func readHour(context.Context, *App, dispatch.Due) (ownChange[*clockStream], error) {
-	hour := time.Now().UTC().Format("2006-01-02T15")
-	return func(n *clockStream) (bool, error) { return holds(&n.hour, hour), nil }, nil
+func readTime(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStream], error) {
+	now := time.Now()
+	for _, ev := range j.Why.Observed() {
+		now = ev.At
+	}
+	return func(n *clockStream) error {
+		return errors.Join(n.ticked.holds(now), n.hour.holds(now.UTC().Format("2006-01-02T15")))
+	}, nil
 }
+
+type theHour struct{ ownValue[string] }
+
+func (*theHour) name() string { return "the hour" }
+
+var aNewHour = fromStateChange{part: partOf((&clockStream{}).Key(), (&theHour{}).name()), of: (&clockStream{}).Key()}

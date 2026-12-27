@@ -93,24 +93,22 @@ type trusted struct {
 	At        time.Time
 }
 
-func (c *trusted) apply(g *graph) (effect, error) {
+func (c *trusted) apply(g *graph) error {
 	owners := map[string]needsTrust{}
 	for key := range c.Approvals {
 		o, _ := g.exists.At(key).(needsTrust)
 		if o == nil || !hasFile(o) {
-			return effect{}, fmt.Errorf("%s isn't installed", calledByKey(key))
+			return fmt.Errorf("%s isn't installed", calledByKey(key))
 		}
 		if err := g.needsTakenIn(o); err != nil {
-			return effect{}, err
+			return err
 		}
 		owners[key] = o
 	}
-	did := changed()
 	for key, ap := range c.Approvals {
 		owners[key].installed().trusted.Store(&trust.Record{Approval: ap.Normalized(), TrustedAt: c.At})
-		did.nodes = append(did.nodes, owners[key])
 	}
-	return did, nil
+	return nil
 }
 
 func untrustedIn(ns []need) []problem.Problem {

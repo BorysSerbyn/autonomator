@@ -1,9 +1,9 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
-	"math"
 	"slices"
 	"sort"
 	"sync"
@@ -14,87 +14,41 @@ import (
 
 const MaxPending = 50
 
-const NeverStale time.Duration = math.MaxInt64
-
-type Due struct {
-	Occurrence occurrence.Actual
-	Staleness  time.Duration
-	Parallel   bool
-	Batch      bool
-	Keeps      int
-	OnlyIdle   bool
-	QueuedAt   *time.Time
-	Run        any
-	submitted  time.Time
-	awaited    []chan error
-	again      *time.Duration
-}
-
-func (d Due) Hook() string { return d.Occurrence.Hook() }
-
-func (d Due) Again(after time.Duration) {
-	if d.again != nil {
-		*d.again = after
-	}
-}
-
-func (d *Due) hold(occ occurrence.Actual) {
-	if d.Keeps > 0 {
-		occ = occ.Newest(d.Keeps)
-	}
-	d.Occurrence = occ
-}
-
-func (d *Due) absorb(o *Due) {
-	d.hold(d.Occurrence.With(o.Occurrence))
-	d.awaited = append(d.awaited, o.awaited...)
-}
-
-func (d *Due) ended(err error) {
-	for _, c := range d.awaited {
-		c <- err
-	}
-}
-
-var ErrDropped = errors.New("dropped before it ran")
-
-func (d Due) staleAt() time.Time {
-	at := d.Occurrence.Earliest()
-	if !d.submitted.IsZero() && d.submitted.Before(at) {
-		at = d.submitted
-	}
-	return at.Add(d.Staleness)
-}
-
-func first(a, b *Due) bool {
-	if sa, sb := a.staleAt(), b.staleAt(); !sa.Equal(sb) {
-		return sa.Before(sb)
-	}
-	return a.Hook() < b.Hook()
-}
+var (
+	ErrDropped = errors.New("dropped before it ran")
+	errFull    = errors.New("too many wait already")
+	errLate    = errors.New("it happened too long ago")
+	errGone    = errors.New("its hook isn't there any more")
+)
 
 type Dispatcher struct {
-	Ctx    context.Context
-	Run    func(ctx context.Context, d Due) error
-	Missed func(d Due, late time.Duration)
-	Queued func(d Due)
-	Freed  func(hook string)
-	Now    func() time.Time
+	Hook  func(name string) *Hook
+	Gone  func(j Job)
+	Hangs func(hook string, does bool)
+
+	WaitsAtMost, HangsAfter time.Duration
 
 	mu      sync.Mutex
+	ctx     context.Context
 	targets map[string]*target
-	queue   []*Due
+	queue   []*Job
 	working bool
 	closing bool
+	going   [turns]int
+	held    []*Job
+	limit   *time.Timer
+	round   int
 	runs    sync.WaitGroup
 }
 
 type target struct {
+	running *Job
 	busy    bool
+	late    bool
 	halt    context.CancelCauseFunc
 	idle    chan struct{}
-	queued  *Due
-	pending []*Due
+	queued  *Job
+	pending []*Job
 	later   chan struct{}
 }
 
@@ -103,13 +57,6 @@ func (t *target) noLater() {
 		close(t.later)
 		t.later = nil
 	}
-}
-
-func (d *Dispatcher) now() time.Time {
-	if d.Now != nil {
-		return d.Now()
-	}
-	return time.Now()
 }
 
 func (d *Dispatcher) target(name string) *target {
@@ -124,61 +71,152 @@ func (d *Dispatcher) target(name string) *target {
 	return t
 }
 
-func (d *Dispatcher) Submit(ctx context.Context, due Due) { d.SubmitAll(ctx, []Due{due}) }
-
-func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
-	if d.Ctx != nil {
-		ctx = d.Ctx
-	}
-	var missed, queued []*Due
-	order := make([]*Due, len(dues))
-	now := d.now()
-	for i := range dues {
-		dues[i].hold(dues[i].Occurrence)
-		dues[i].submitted, dues[i].again = now, new(time.Duration)
-		order[i] = &dues[i]
-	}
-	sort.SliceStable(order, func(a, b int) bool { return first(order[a], order[b]) })
+func (d *Dispatcher) RunsUnder(ctx context.Context) {
 	d.mu.Lock()
-	for _, due := range order {
-		t := d.target(due.Hook())
-		if due.OnlyIdle && t.busy || d.closed() {
-			due.ended(ErrDropped)
+	defer d.mu.Unlock()
+	d.ctx = ctx
+}
+
+func (d *Dispatcher) runsUnder() context.Context { return cmp.Or(d.ctx, context.Background()) }
+
+func (d *Dispatcher) Take(jobs ...Job) {
+	var gone, late, full []*Job
+	var queued []Job
+	order := make([]*Job, 0, len(jobs))
+	now := time.Now()
+	for i := range jobs {
+		j := &jobs[i]
+		j.At, j.again = now, new(time.Duration)
+		if j.hook = d.Hook(j.Hook()); j.hook == nil {
+			gone = append(gone, j)
 			continue
 		}
+		if !j.hook.admission.Takes(*j) {
+			j.ended(ErrDropped)
+			continue
+		}
+		j.way = j.hook.way(j.Why)
+		j.keep(j.Why)
+		if same := slices.IndexFunc(order, func(o *Job) bool { return j.Why.Empty() && o.Why.Empty() && o.Hook() == j.Hook() }); same >= 0 {
+			order[same].absorb(j)
+			continue
+		}
+		order = append(order, j)
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		if order[a].way.Turn != order[b].way.Turn {
+			return order[a].way.Turn < order[b].way.Turn
+		}
+		return first(order[a], order[b])
+	})
+	d.mu.Lock()
+	for _, j := range order {
+		t := d.target(j.Hook())
+		if has := d.has(t, j); has != nil {
+			has.awaited = append(has.awaited, j.awaited...)
+			continue
+		}
+		if j.way.OnlyIdle && t.busy || d.closed() {
+			j.ended(ErrDropped)
+			continue
+		}
+		if j.way.StaleAfter > 0 {
+			if _, stale := j.Why.Stale(now, j.way.StaleAfter); stale {
+				late = append(late, j)
+				continue
+			}
+		}
 		t.noLater()
-		switch {
-		case due.Batch && t.queued != nil:
-			t.queued.absorb(due)
-		case due.Batch && len(t.pending) > 0:
-			t.pending[len(t.pending)-1].absorb(due)
-		case t.busy && len(t.pending) >= MaxPending:
-			missed = append(missed, due)
-		case t.busy:
-			t.pending = append(t.pending, due)
-		default:
-			queued = append(queued, d.start(ctx, t, due, false)...)
+		if !t.busy && d.hasToWait(j.way.Turn) {
+			d.hold(j)
+			continue
+		}
+		waits, isFull := d.place(j)
+		queued = append(queued, waits...)
+		if isFull {
+			full = append(full, j)
 		}
 	}
 	d.mu.Unlock()
-	for _, m := range missed {
-		d.Missed(*m, d.now().Sub(m.Occurrence.At()))
-		m.ended(errMissed)
+	for _, j := range gone {
+		d.gone(*j)
+		j.ended(errGone)
 	}
-	d.announce(queued)
+	for _, j := range late {
+		j.hook.admission.Late(*j)
+		j.ended(errLate)
+	}
+	for _, j := range full {
+		j.hook.admission.Full(*j)
+		j.ended(errFull)
+	}
+	announce(queued)
 }
 
-var errMissed = errors.New("missed")
-
-func (d *Dispatcher) Awaiting(ctx context.Context, dues []Due) (ended func(ctx context.Context) error) {
-	results := make(chan error, len(dues))
-	for i := range dues {
-		dues[i].awaited = []chan error{results}
+func (d *Dispatcher) gone(j Job) {
+	if d.Gone != nil {
+		d.Gone(j)
 	}
-	d.SubmitAll(ctx, dues)
+}
+
+func (d *Dispatcher) has(t *target, j *Job) *Job {
+	if j.Why.Origin() == occurrence.Manual {
+		return nil
+	}
+	for _, is := range append(t.waits(), t.running) {
+		if is != nil && is.Why.Covers(j.Why) {
+			return is
+		}
+	}
+	return nil
+}
+
+func (t *target) waits() []*Job {
+	if t.queued == nil {
+		return slices.Clone(t.pending)
+	}
+	return append([]*Job{t.queued}, t.pending...)
+}
+
+func (d *Dispatcher) place(j *Job) (queued []Job, full bool) {
+	t := d.target(j.Hook())
+	if !t.busy {
+		return d.start(t, j, false), false
+	}
+	if j.way.Merges && t.queued != nil && t.queued.way.Merges {
+		t.queued.absorb(j)
+		return nil, false
+	}
+	for _, waits := range slices.Backward(t.pending) {
+		if waits.way.Merges && j.way.Merges || waits.Why.IsATime() && j.Why.IsATime() {
+			waits.absorb(j)
+			return nil, false
+		}
+	}
+	if j.Why.CatchesUp() {
+		t.pending = append(t.pending, j)
+		return nil, false
+	}
+	at := slices.IndexFunc(t.pending, func(p *Job) bool { return p.Why.CatchesUp() })
+	if at < 0 {
+		at = len(t.pending)
+	}
+	if at >= MaxPending {
+		return nil, true
+	}
+	t.pending = slices.Insert(t.pending, at, j)
+	return nil, false
+}
+
+func (d *Dispatcher) Awaiting(jobs ...Job) (ended func(ctx context.Context) error) {
+	results := make(chan error, len(jobs))
+	for i := range jobs {
+		jobs[i].awaited = []chan error{results}
+	}
+	d.Take(jobs...)
 	return func(ctx context.Context) error {
 		var errs []error
-		for range dues {
+		for range jobs {
 			select {
 			case err := <-results:
 				errs = append(errs, err)
@@ -190,58 +228,61 @@ func (d *Dispatcher) Awaiting(ctx context.Context, dues []Due) (ended func(ctx c
 	}
 }
 
-func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn bool) []*Due {
-	t.busy = true
-	if due.Parallel {
-		now := d.now()
-		d.runs.Add(1)
-		go func() {
-			defer d.runs.Done()
-			d.runOne(ctx, due, now)
-			d.finished(ctx, due, false)
-		}()
+func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {
+	t.began(d, j)
+	if !j.way.OneAtATime {
+		run := d.watchedForHanging(*j, func() error { return d.runOne(j) })
+		d.runs.Go(func() { d.finished(j, run(), false) })
 		return nil
 	}
-	var waiting []*Due
+	var waiting []Job
 	if d.working && !ownTurn || len(d.queue) > 0 {
-		at := d.now()
-		due.QueuedAt = &at
-		waiting = append(waiting, due)
+		j.QueuedAt = new(time.Now())
+		waiting = append(waiting, *j)
 	}
-	t.queued = due
-	d.queue = append(d.queue, due)
+	t.queued = j
+	d.queue = append(d.queue, j)
 	if !d.working {
 		d.working = true
 		d.runs.Add(1)
-		go d.work(ctx)
+		go d.work()
 	}
 	return waiting
 }
 
-func (d *Dispatcher) announce(waiting []*Due) {
-	if d.Queued == nil {
-		return
-	}
+func announce(waiting []Job) {
 	for _, w := range waiting {
-		d.Queued(*w)
+		w.hook.admission.Queued(w)
 	}
 }
 
-func (d *Dispatcher) runOne(ctx context.Context, due *Due, now time.Time) {
-	if late, stale := due.Occurrence.Stale(now, due.Staleness); stale {
-		d.Missed(*due, late)
-		due.ended(errMissed)
-		return
-	}
-	ctx, halt := context.WithCancelCause(ctx)
-	defer halt(nil)
+func (d *Dispatcher) StillQueued(j Job) bool {
 	d.mu.Lock()
-	d.target(due.Hook()).halt = halt
-	d.mu.Unlock()
-	due.ended(d.Run(ctx, *due))
+	defer d.mu.Unlock()
+	t := d.targets[j.Hook()]
+	return t != nil && t.queued != nil && t.queued.QueuedAt == j.QueuedAt
 }
 
-func (d *Dispatcher) work(ctx context.Context) {
+func (d *Dispatcher) runOne(j *Job) error {
+	d.mu.Lock()
+	taken := *j
+	ctx, halt := context.WithCancelCause(d.runsUnder())
+	defer halt(nil)
+	d.target(j.Hook()).halt = halt
+	d.mu.Unlock()
+	h := d.Hook(taken.Hook())
+	if h == nil {
+		d.gone(taken)
+		return errGone
+	}
+	var admitted bool
+	if taken.Why, admitted = h.admission.Admits(ctx, taken); !admitted {
+		return nil
+	}
+	return h.run(ctx, taken)
+}
+
+func (d *Dispatcher) work() {
 	defer d.runs.Done()
 	for {
 		d.mu.Lock()
@@ -251,44 +292,46 @@ func (d *Dispatcher) work(ctx context.Context) {
 			return
 		}
 		sort.SliceStable(d.queue, func(a, b int) bool { return first(d.queue[a], d.queue[b]) })
-		due := d.queue[0]
+		j := d.queue[0]
 		d.queue = d.queue[1:]
-		d.target(due.Hook()).queued = nil
-		now := d.now()
+		d.target(j.Hook()).queued = nil
 		d.mu.Unlock()
-		d.runOne(ctx, due, now)
-		d.finished(ctx, due, true)
+		d.finished(j, d.runOne(j), true)
 	}
 }
 
-func (d *Dispatcher) finished(ctx context.Context, due *Due, byWorker bool) {
+func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	d.mu.Lock()
-	t := d.target(due.Hook())
-	t.busy, t.halt = false, nil
+	t := d.target(j.Hook())
+	t.ended(d)
+	j.ended(err)
+	t.halt = nil
 	if t.idle != nil {
 		close(t.idle)
 		t.idle = nil
 	}
-	var queued []*Due
+	var queued []Job
 	switch {
+	case len(t.pending) > 0 && d.hasToWait(t.pending[0].way.Turn):
+		for _, j := range t.pending {
+			d.hold(j)
+		}
+		t.pending = nil
 	case len(t.pending) > 0:
 		next := t.pending[0]
 		t.pending = t.pending[1:]
-		queued = d.start(ctx, t, next, byWorker)
-	case due.again != nil && *due.again > 0:
-		d.later(ctx, t, *due, *due.again)
+		queued = d.start(t, next, byWorker)
+	case *j.again > 0 && !d.closing:
+		d.later(t, *j, *j.again)
 	}
-	free := !t.busy
+	d.letGoWhatCan()
 	d.mu.Unlock()
-	d.announce(queued)
-	if free && d.Freed != nil {
-		d.Freed(due.Hook())
-	}
+	announce(queued)
 }
 
-func (d *Dispatcher) later(ctx context.Context, t *target, due Due, after time.Duration) {
-	due.awaited, due.again = nil, nil
-	cancelled := make(chan struct{})
+func (d *Dispatcher) later(t *target, j Job, after time.Duration) {
+	j.awaited = nil
+	cancelled, over := make(chan struct{}), d.runsUnder().Done()
 	t.later = cancelled
 	d.runs.Add(1)
 	go func() {
@@ -302,10 +345,10 @@ func (d *Dispatcher) later(ctx context.Context, t *target, due Due, after time.D
 			}
 			d.mu.Unlock()
 			if still {
-				d.Submit(ctx, due)
+				d.Take(j)
 			}
 		case <-cancelled:
-		case <-ctx.Done():
+		case <-over:
 		}
 	}()
 }
@@ -317,20 +360,7 @@ func (d *Dispatcher) Busy(name string) bool {
 	return t != nil && t.busy
 }
 
-func (d *Dispatcher) Waiting() []string {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	var out []string
-	for name, t := range d.targets {
-		if t.queued != nil || len(t.pending) > 0 || t.later != nil {
-			out = append(out, name)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
-func (d *Dispatcher) Drop(name string) []Due {
+func (d *Dispatcher) Drop(name string) (dropped []Job) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	t := d.targets[name]
@@ -338,19 +368,25 @@ func (d *Dispatcher) Drop(name string) []Due {
 		return nil
 	}
 	t.noLater()
-	var dropped []Due
-	for _, p := range t.pending {
-		p.ended(ErrDropped)
-		dropped = append(dropped, *p)
+	drop := func(j *Job) {
+		j.ended(ErrDropped)
+		dropped = append(dropped, *j)
 	}
-	t.pending = nil
-	if t.queued == nil {
-		return dropped
+	for _, j := range t.waits() {
+		drop(j)
 	}
-	d.queue = slices.DeleteFunc(d.queue, func(q *Due) bool { return q == t.queued })
-	t.queued.ended(ErrDropped)
-	dropped = append([]Due{*t.queued}, dropped...)
-	t.queued, t.busy = nil, false
+	if t.queued != nil {
+		d.queue = slices.DeleteFunc(d.queue, func(q *Job) bool { return q == t.queued })
+		t.ended(d)
+	}
+	t.queued, t.pending = nil, nil
+	d.held = slices.DeleteFunc(d.held, func(h *Job) bool {
+		if h.Hook() == name {
+			drop(h)
+			return true
+		}
+		return false
+	})
 	return dropped
 }
 
@@ -379,6 +415,10 @@ func (d *Dispatcher) Wait() { d.runs.Wait() }
 func (d *Dispatcher) Close() {
 	d.mu.Lock()
 	d.closing = true
+	for _, t := range d.targets {
+		t.noLater()
+	}
+	d.letGo(func(Turn) bool { return true })
 	d.mu.Unlock()
 	d.Wait()
 }

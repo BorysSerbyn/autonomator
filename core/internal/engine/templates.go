@@ -363,10 +363,11 @@ type chosenFor struct {
 	values map[string]string
 }
 
-func (c *chosenFor) apply(g *graph) (effect, error) {
+func (c *chosenFor) apply(g *graph) error {
 	n, err := g.configurable(c.name)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
-	return n.choose(func(chosen map[string]string) { maps.Copy(chosen, c.values) }), nil
+	n.choose(func(chosen map[string]string) { maps.Copy(chosen, c.values) })
+	return nil
 }

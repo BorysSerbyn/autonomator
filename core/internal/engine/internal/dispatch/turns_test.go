@@ -1,0 +1,98 @@
+package dispatch
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func inTurn(hook, id string, turn Turn) Job { return job(hook, id, Way{Merges: true, Turn: turn}) }
+
+func TestALaterTurnWaitsUntilNothingOfAnEarlierOneIsLeft(t *testing.T) {
+	r := newRecorder()
+	r.also = func(id string) {
+		if id == "settles" {
+			r.d.Take(inTurn("another", "settles what that changed", Settling))
+		}
+	}
+	settles := r.gate("settles")
+	r.d.Take(inTurn("acts", "acts", Acting), inTurn("shows", "shows", Showing), inTurn("one", "settles", Settling))
+	r.d.Take(inTurn("sensor", "reads", Anytime))
+	waitFor(t, func() bool { ran, _ := r.got(); return slices.Equal(ran, []string{"reads"}) })
+	r.d.Take(inTurn("acts", "again", Acting))
+	close(settles)
+	waitFor(t, func() bool { ran, _ := r.got(); return len(ran) == 5 })
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"reads", "settles", "settles what that changed", "shows", "acts+again"}) {
+		t.Fatalf("ran %q", ran)
+	}
+}
+
+func TestWhatWaitedBehindItsOwnRunWaitsForAnEarlierTurnToo(t *testing.T) {
+	r := newRecorder()
+	r.d.WaitsAtMost = time.Minute
+	shows, settles := r.gate("first"), r.gate("settles")
+	r.d.Take(inTurn("shows", "first", Showing))
+	r.d.Take(inTurn("shows", "second", Showing))
+	r.d.Take(inTurn("one", "settles", Settling))
+	r.d.Take(inTurn("shows", "third", Showing))
+	close(shows)
+	waitFor(t, func() bool { return !r.d.Busy("shows") })
+	r.d.Take(inTurn("shows", "fourth", Showing))
+	close(settles)
+	r.d.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "settles", "second+third+fourth"}) {
+		t.Fatalf("ran %q", ran)
+	}
+}
+
+func TestAHookThatHangsHoldsTheLaterTurnsBackOnceAndIsSaidToHang(t *testing.T) {
+	r := newRecorder()
+	r.d.WaitsAtMost, r.d.HangsAfter = 100*time.Millisecond, 150*time.Millisecond
+	var mu sync.Mutex
+	var said []bool
+	r.d.Hangs = func(_ string, does bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		said = append(said, does)
+	}
+	hangs := func() []bool { mu.Lock(); defer mu.Unlock(); return slices.Clone(said) }
+	stuck := r.gate("stuck")
+	r.d.Take(inTurn("one", "stuck", Settling), inTurn("shows", "first", Showing))
+	began := time.Now()
+	waitFor(t, func() bool { ran, _ := r.got(); return slices.Equal(ran, []string{"first"}) })
+	if waited := time.Since(began); waited < 80*time.Millisecond {
+		t.Fatalf("it didn't wait: %s", waited)
+	}
+	began = time.Now()
+	r.d.Take(inTurn("shows", "second", Showing))
+	waitFor(t, func() bool { ran, _ := r.got(); return slices.Equal(ran, []string{"first", "second"}) })
+	if waited := time.Since(began); waited > 80*time.Millisecond {
+		t.Fatalf("it waited for the one that hangs again: %s", waited)
+	}
+	waitFor(t, func() bool { return slices.Equal(hangs(), []bool{true}) })
+	close(stuck)
+	waitFor(t, func() bool { return slices.Equal(hangs(), []bool{true, false}) })
+}
+
+func TestASteadyStreamOfChangesHoldsTheLaterTurnsBackForNoLongerThanTheLimit(t *testing.T) {
+	r := newRecorder()
+	r.d.WaitsAtMost = 100 * time.Millisecond
+	r.also = func(id string) {
+		if strings.HasPrefix(id, "settles") {
+			time.Sleep(3 * time.Millisecond)
+		}
+	}
+	for i, began := 0, time.Now(); time.Since(began) < 550*time.Millisecond; time.Sleep(time.Millisecond) {
+		i++
+		r.d.Take(inTurn("one", "settles "+strconv.Itoa(i), Settling), inTurn("shows", "shows "+strconv.Itoa(i), Showing))
+	}
+	r.d.Wait()
+	ran, _ := r.got()
+	shown := len(slices.DeleteFunc(ran, func(id string) bool { return id[0:5] != "shows" }))
+	if shown < 4 || shown > 40 {
+		t.Fatalf("shown %d times in 550ms", shown)
+	}
+}

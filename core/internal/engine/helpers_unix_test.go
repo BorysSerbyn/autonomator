@@ -3,38 +3,28 @@
 package engine
 
 import (
-	"context"
-	"sync/atomic"
+	"slices"
 	"testing"
 )
 
-func judgingOnChange(t *testing.T, a *App) {
+func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	t.Helper()
-	g, judged := a.graph, newJudging(a.graph, nil)
-	g.judged = judged
-	answers := make(chan snapshotTaken, 100)
-	judged.status.says = func(is snapshotTaken) { answers <- is }
-	var reacting atomic.Bool
-	g.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
-		ran := g.holdingAfter(changed, same)
-		if !reacting.CompareAndSwap(false, true) {
-			return ran
-		}
-		defer reacting.Store(false)
-		if err := judged.judge(); err != nil {
+	g := a.graph
+	g.judged = newJudging(g, nil)
+	if err := g.run(t.Context(), g.subscribedTo(string(theStatus)).keeper); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if err := g.disp.Awaiting(statusChanged())(t.Context()); err != nil {
 			t.Error(err)
-			return ran
 		}
-		for len(answers) > 0 {
-			ev := <-answers
-			for _, h := range g.appHooks() {
-				for _, d := range h.comesDue(ev, func(string) bool { return false }) {
-					_ = h.Act(context.Background(), d)
-				}
+		for h := range g.hooks {
+			if slices.ContainsFunc(h.on(), func(on trigger) bool { return on.stream == string(theStatus) }) {
+				_ = g.disp.OnceIdle(t.Context(), h.Name())
 			}
 		}
-		return ran
-	}, nil)
+	}
 }
 
 func signInsRead(a *App) {

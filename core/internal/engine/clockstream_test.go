@@ -1,12 +1,13 @@
 package engine
 
 import (
-	"context"
 	"testing"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
@@ -14,14 +15,12 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 	writePrompt(t, a, "standup", "autonomator.schedule: \"20 9 * * *\"\n")
 	p, long := pipelineOf(t, a), time.Now().AddDate(-1, 0, 0)
 	n, clock := a.graph.automation("standup"), a.graph.clock()
-	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		return p.heardChanges(t.Context(), changed)
-	}, p.runAndWait)
+	begun(t, p)
 	left := func() int {
 		t.Helper()
-		if err := a.graph.run(t.Context(), a.graph.hook("read the hour")); err != nil {
-			t.Fatal(err)
-		}
+		now := time.Now()
+		tick := occurrence.Observed{ID: now.String(), Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()}
+		p.heard(theClock, p.runner.Change(theClock, streams.Read{At: now, Events: []occurrence.Observed{tick}}))
 		p.disp.Wait()
 		return len(ok(n.automator.runs.Listed())(t))
 	}
@@ -29,8 +28,13 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 	if _, err := n.automator.file(history.Entry{Run: runstatus.Run{StartedAt: long, FinishedAt: &long, Outcome: runstatus.OutcomeSuccess}}); err != nil {
 		t.Fatal(err)
 	}
-	if left() != 1 {
-		t.Fatal("dropped, and the hour hadn't changed")
+	if err := a.graph.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.woke.holds(time.Now()) }}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if left() != 1 {
+			t.Fatal("dropped, and the hour hadn't changed")
+		}
 	}
 	clock.hour.Store(new("2020-01-01T09"))
 	if left() != 0 {

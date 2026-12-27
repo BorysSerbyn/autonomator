@@ -20,7 +20,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type fakeOS struct {
@@ -161,8 +160,9 @@ func TestAStreamFollowsItsPermission(t *testing.T) {
 	permissionsRead(a)
 	running := func() bool {
 		t.Helper()
-		runs := streamRuns(a, loaded(a).streamsHeard())
-		return slices.ContainsFunc(runs, func(r streams.Run) bool { return r.Stream.Name == "keys" })
+		loaded(a)
+		_, runs := a.graph.at(Streams, "keys").(*Stream).toRun()
+		return runs
 	}
 	if running() {
 		t.Fatal("started without its permission")
@@ -247,7 +247,7 @@ func sayAll(ts []said.Text) []string {
 }
 
 func permissionsRead(a *App) {
-	_ = ranByHand(a.graph.permissionSystem().checker)
+	_ = ranByHand(a, a.graph.permissionSystem().checker)
 	_ = a.graph.takeAll(context.Background())
 }
 

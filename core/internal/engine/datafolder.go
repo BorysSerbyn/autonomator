@@ -8,7 +8,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -24,8 +23,9 @@ type dataFolder struct {
 	leafOfTheApp
 	tending
 	refused error
-	reading atomic.Pointer[folderReading]
-	files   atomic.Pointer[filesOnDisk]
+	reading value[folderReading]
+	files   value[filesOnDisk]
+	newer   value[error]
 	looker  *Sensor
 }
 
@@ -34,16 +34,16 @@ type filesOnDisk struct {
 	things map[string]string
 }
 
-func lookAtFiles(_ context.Context, a *App, d dispatch.Due) (ownChange[*dataFolder], error) {
+func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFolder], error) {
 	was := a.graph.dataFolder().onDisk()
 	is, err := a.Layout.look(was)
 	if err != nil {
-		d.Again(readAgain)
+		j.Again(readAgain)
 	}
 	if same(was, is) {
 		return nil, err
 	}
-	return func(n *dataFolder) (bool, error) { return holds(&n.files, is), nil }, err
+	return func(n *dataFolder) error { return n.files.holds(is) }, err
 }
 
 func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
@@ -152,8 +152,6 @@ func (n *dataFolder) Verdict() statustree.Verdict {
 	return statustree.Verdict{Problems: out}
 }
 
-func fixAndRestart() said.Text {
-	return said.T("fix what it says, then restart the daemon: `", said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`")
-}
+func fixAndRestart() said.Text { return said.T("fix what it says, then ", restartTheDaemon()) }
 
 func (n *dataFolder) Key() string { return n.Name() }

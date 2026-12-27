@@ -36,73 +36,63 @@ func runNow(a *App, d automations.Definition, ev *occurrence.Observed, now time.
 	return occ, err
 }
 
-func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
-	if p := unusable(n.g.app, def.Definition); p != nil {
-		return p.Err()
-	}
-	if def.BadSetting != nil || (dryRun && !def.Config.DryRunsNeedTrust) {
-		return nil
-	}
-	why, err := n.reviewOf(def).untrusted()
-	switch {
-	case err != nil:
-		return err
-	case why.IsZero():
-		return nil
-	case dryRun:
-		return said.Errorf("%s isn't trusted to run, even as a dry run: %s", n.name, why)
-	}
-	return said.Errorf("%s isn't trusted to run for real: %s (a dry run needs no trust)", n.name, why)
-}
-
 const notStartedReason = "not run: the daemon stopped, or the run was cancelled, before its turn"
 
 type automationRun struct {
 	g        *graph
 	n        *automation
 	def      *automationDefinition
-	d        dispatch.Due
+	occ      occurrence.Actual
 	ask      *runAsk
 	dryRun   bool
 	extra    string
 	log      io.Writer
 	queuedAt *time.Time
+	admitted bool
 	started  time.Time
 	mu       sync.Mutex
 	entry    history.Entry
 	res      *RunResult
 }
 
-func (n *automation) carriesOut(ctx context.Context, d dispatch.Due) error {
-	g, ask := n.g, askedBy(d)
-	if ask == nil && !d.Occurrence.CatchesUp() && !n.assess().mayComeDue() {
-		logf("%s: not run %s: it's no longer given to the clock or a stream", n.name, d.Occurrence.ForText())
-		_ = notRun(g.app, d, fmt.Errorf("%s was no longer due to run once its turn came", n.name))
-		return nil
-	}
-	def := n.runnable()
-	if def == nil {
-		return notRun(g.app, d, n.notRunnable())
-	}
-	r := &automationRun{g: g, n: n, def: def, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
-	if ask != nil {
-		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
-	}
-	if ask == nil && !d.Occurrence.CatchesUp() {
-		occ, e, ok := n.admit(ctx, def, d)
-		if !ok {
+func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
+	r := &automationRun{g: n.g, n: n, def: n.runnable(), occ: j.Why, ask: askedBy(j), log: logWriter{n.name}, queuedAt: j.QueuedAt}
+	if r.occ.CatchesUp() {
+		def, gap, still := n.toCatchUpOn(ctx, j)
+		if !still {
+			return ctx.Err()
+		}
+		occ, err := recall(n.g.app, def.Definition, gap)
+		if err != nil {
+			logf("%s: %s failed: %v", n.name, gap.Occurrence, err)
+			now := time.Now()
+			run := taskOutcome(now, now, err)
+			run.Hook, run.Origin, run.Occurrence, run.For = n.name, occurrence.CatchUp, gap.Occurrence, &gap.At
+			fileRun(n.g.app, history.Entry{Run: run})
 			return nil
 		}
-		r.d.Occurrence, r.entry = occ, e
+		r.def, r.occ = def, occ
 	}
-	if ask != nil {
+	if cameByItself(j) {
+		r.admitted, r.entry = true, n.automator.open(runstatus.Run{OccurrenceID: r.occ.ID(), QueuedAt: j.QueuedAt})
+	}
+	switch {
+	case r.def == nil && r.admitted:
+		err := n.notRunnable()
+		recordRun(n.g.app, r.occ, runOutcome(r.entry.StartedAt, time.Now(), err))
+		return err
+	case r.def == nil:
+		return notRun(n.g.app, j, n.notRunnable())
+	}
+	if ask := r.ask; ask != nil {
+		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
 		var cancel context.CancelCauseFunc
 		ctx, cancel = context.WithCancelCause(ctx)
 		defer cancel(nil)
 		defer context.AfterFunc(ask.ctx, func() { cancel(context.Cause(ask.ctx)) })()
 	}
 	name := n.name
-	logf("%s: running %s", name, r.d.Occurrence.ForText())
+	logf("%s: running %s", name, r.occ.ForText())
 	err := r.run(ctx)
 	switch {
 	case errors.Is(err, ErrStopped):
@@ -112,11 +102,14 @@ func (n *automation) carriesOut(ctx context.Context, d dispatch.Due) error {
 	default:
 		logf("%s: done [%s]", name, r.res.Line)
 	}
-	ask.answer(r.res, err)
+	r.ask.answer(r.res, err)
 	return err
 }
 
 func (n *automation) notRunnable() error {
+	if !hasFile(n) {
+		return fmt.Errorf("%s is no longer installed", n.name)
+	}
 	if p := n.wrongIn(n.definition.Load()); p != nil {
 		return &said.Error{Text: p.What}
 	}
@@ -124,7 +117,7 @@ func (n *automation) notRunnable() error {
 }
 
 func (r *automationRun) run(ctx context.Context) error {
-	called, occ := time.Now(), r.d.Occurrence
+	called, occ := time.Now(), r.occ
 	var release func()
 	for {
 		if err := r.n.mayRun(r.def, r.dryRun); err != nil {
@@ -165,7 +158,7 @@ func (r *automationRun) run(ctx context.Context) error {
 	defer release()
 	r.started = time.Now()
 	started := r.started
-	if staleAfter := occ.At().Add(r.d.Staleness); r.d.Staleness != dispatch.NeverStale && started.After(staleAfter) {
+	if _, stale := occ.Stale(started, r.def.Config.Staleness); stale && r.admitted {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run", started.Format("15:04"))
 		r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason})
 		return errors.New("missed: " + reason)
@@ -221,7 +214,7 @@ func (r *automationRun) noTurn(ctx context.Context, called time.Time, err error)
 }
 
 func (r *automationRun) refused(err error) error {
-	if r.entry.ID != "" || r.d.Occurrence.CatchesUp() {
+	if r.entry.ID != "" || r.occ.CatchesUp() {
 		now := time.Now()
 		r.finish(taskOutcome(now, now, err))
 	}
@@ -234,7 +227,7 @@ func (r *automationRun) live(run runstatus.Run) history.Entry {
 	run.SessionID, run.Folder, run.QueuedAt, run.Backend, run.Extra = r.entry.SessionID, r.entry.Folder, r.queuedAt, r.entry.Backend, r.entry.Extra
 	run.ID = cmp.Or(run.ID, r.entry.ID)
 	e := r.entry
-	e.Run, e.Events = forOccurrence(run, r.d.Occurrence), r.d.Occurrence.Observed()
+	e.Run, e.Events = forOccurrence(run, r.occ), r.occ.Observed()
 	return e
 }
 
@@ -247,7 +240,7 @@ func (r *automationRun) record(run runstatus.Run) {
 	if run.Outcome == runstatus.OutcomeRunning {
 		c.with = r.def
 	}
-	if err := r.g.loop.apply(c); err != nil {
+	if err := r.g.writer.apply(c); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 	r.mu.Lock()
@@ -291,7 +284,7 @@ func (r *automationRun) context() runContext {
 	if !r.dryRun {
 		id = r.entry.ID
 	}
-	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id, tell: r.tell,
+	return runContext{occ: r.occ, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id, tell: r.tell,
 		note: func(backend, sessionID string) error {
 			return r.change(&runChanged{Backend: backend, SessionID: sessionID})
 		},
@@ -305,7 +298,7 @@ func (r *automationRun) tell(n Notification) error {
 	if r.dryRun {
 		return nil
 	}
-	return r.g.loop.apply(n)
+	return r.g.writer.apply(n)
 }
 
 func (r *automationRun) change(c *runChanged) error {
@@ -320,7 +313,7 @@ func (r *automationRun) change(c *runChanged) error {
 	if r.dryRun {
 		return nil
 	}
-	return r.g.loop.apply(c)
+	return r.g.writer.apply(c)
 }
 
 type runChanged struct {
@@ -329,25 +322,27 @@ type runChanged struct {
 	Produced           *RunResult
 }
 
-func (c *runChanged) apply(g *graph) (effect, error) {
+func (c *runChanged) apply(g *graph) error {
 	n := g.automation(c.Hook)
 	if n == nil {
-		return effect{}, errForgotten(c.Hook)
+		return errForgotten(c.Hook)
 	}
 	_, stamp, _ := strings.Cut(c.ID, "/")
 	e, err := n.automator.runs.Get(stamp)
 	if errors.Is(err, archive.ErrNone) {
-		return effect{}, nil
+		return nil
 	}
 	if err != nil {
-		return n.filed(err), nil
+		n.filed(err)
+		return nil
 	}
 	e.Backend, e.SessionID = cmp.Or(c.Backend, e.Backend), cmp.Or(c.SessionID, e.SessionID)
 	if res := c.Produced; res != nil {
 		e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
 	}
 	_, err = n.automator.file(e)
-	return n.filed(err), nil
+	n.filed(err)
+	return nil
 }
 
 func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
@@ -358,19 +353,23 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 	return run
 }
 
-func notRun(a *App, d dispatch.Due, why error) error {
-	ask := askedBy(d)
+func notRun(a *App, j dispatch.Job, why error) error {
+	ask := askedBy(j)
 	ask.answer(nil, why)
-	if d.QueuedAt != nil && ask.shows(d.Occurrence) {
-		recordRun(a, d.Occurrence, stoppedWaiting(d.QueuedAt, why.Error()))
+	if j.QueuedAt != nil && ask.shows(j.Why) {
+		recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, why.Error()))
 	}
 	return why
 }
 
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 	if a.graph.automation(occ.Hook()) != nil {
-		fileRun(a, history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()})
+		fileRun(a, entryFor(occ, run))
 	}
+}
+
+func entryFor(occ occurrence.Actual, run runstatus.Run) history.Entry {
+	return history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}
 }
 
 func fileRun(a *App, e history.Entry) {
@@ -379,7 +378,7 @@ func fileRun(a *App, e history.Entry) {
 		ended.Entry.Unpriced = r.Unpriced()
 	}
 	ended.Spend = spentOn(e)
-	if err := a.graph.loop.apply(ended); err != nil {
+	if err := a.graph.writer.apply(ended); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }
@@ -394,13 +393,6 @@ func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 		run.Outcome = runstatus.OutcomeNeedsReauth
 	}
 	return run
-}
-
-func writeStatus(a *App, name string, e history.Entry) {
-	c := &ranRun{Name: name, Entry: e}
-	if err := a.graph.loop.apply(c); err != nil {
-		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
-	}
 }
 
 func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {
@@ -422,22 +414,19 @@ type ranEnded struct {
 	Spend *spend
 }
 
-func (c *ranEnded) apply(g *graph) (effect, error) {
-	did := changed()
+func (c *ranEnded) apply(g *graph) error {
 	if c.Spend != nil {
-		did = g.backend().spend(*c.Spend)
+		g.backend().spend(*c.Spend)
 	}
 	n := g.automation(c.Entry.Hook)
 	if n == nil {
-		return did, errForgotten(c.Entry.Hook)
+		return errForgotten(c.Entry.Hook)
 	}
-	var err error
-	c.Entry, err = n.automator.file(c.Entry)
+	filed, err := n.file(c.Entry)
+	c.Entry = filed
 	n.finished(c.Entry.ID)
-	if !hasFile(n) {
-		did = did.and(changed(n))
-	}
-	return did.and(n.filed(errors.Join(err, n.gapRan(c.Entry.Run)))), nil
+	n.filed(errors.Join(err, n.gapRan(c.Entry.Run)))
+	return n.caughtUp()
 }
 
 func errForgotten(name string) error { return fmt.Errorf("%s was deleted while it ran", name) }
@@ -448,17 +437,16 @@ type ranRun struct {
 	with  *automationDefinition
 }
 
-func (c *ranRun) apply(g *graph) (effect, error) {
+func (c *ranRun) apply(g *graph) error {
 	n := g.automation(c.Name)
 	if n == nil {
-		return effect{}, fmt.Errorf("nothing named %q is installed", c.Name)
+		return fmt.Errorf("nothing named %q is installed", c.Name)
 	}
-	var err error
-	c.Entry, err = n.automator.file(c.Entry)
-	did := n.filed(err)
+	filed, err := n.file(c.Entry)
+	c.Entry = filed
+	n.filed(err)
 	if c.with != nil {
 		n.started(c.Entry.ID, c.with)
-		return did.and(changed(n)), nil
 	}
-	return did, nil
+	return nil
 }

@@ -199,10 +199,10 @@ type dismissedGaps struct {
 	At          time.Time
 }
 
-func (c *dismissedGaps) apply(g *graph) (effect, error) {
+func (c *dismissedGaps) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
-	return changed(), n.gaps.Dismiss(c.Occurrences, c.At)
+	return errors.Join(n.gaps.Dismiss(c.Occurrences, c.At), n.caughtUp())
 }

@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,14 +22,16 @@ const (
 )
 
 type Runner struct {
+	Under                         context.Context
 	Awake                         func() bool
 	Slept                         func(since time.Time) bool
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
-	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed)
+	Heard                         func(stream string, evs []occurrence.Observed)
 	State                         func(stream string) StreamState
 	StreamLog                     func(stream string) Log
 	Change                        func(stream string, r Read) (fresh []occurrence.Observed)
+	Ended                         func(stream string)
 
 	mu      sync.Mutex
 	running map[string]*running
@@ -45,46 +49,55 @@ type running struct {
 	key    string
 }
 
-func (r *Runner) ready() {
-	if r.running == nil {
-		r.running = map[string]*running{}
+func (r *Runner) Running(name string) (key string, runs bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if is := r.running[name]; is != nil {
+		return is.key, true
 	}
+	return "", false
 }
 
-func (r *Runner) Sync(ctx context.Context, want []Run) {
+func (r *Runner) Names() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Sorted(maps.Keys(r.running))
+}
+
+func (r *Runner) Start(run Run) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.stopped {
 		return
 	}
-	r.ready()
-	keep := map[string]bool{}
-	for _, wanted := range want {
-		keep[wanted.Stream.Name+"\x00"+wanted.Key] = true
+	r.cancels(run.Stream.Name)
+	if r.running == nil {
+		r.running = map[string]*running{}
 	}
-	for name, run := range r.running {
-		if !keep[name+"\x00"+run.key] {
-			r.Log("stream %s: stopping", name)
-			run.cancel()
-			delete(r.running, name)
+	ctx, cancel := context.WithCancel(r.Under)
+	r.running[run.Stream.Name] = &running{cancel: cancel, key: run.Key}
+	r.Log("stream %s: starting (%s)", run.Stream.Name, run.Stream.Mode)
+	r.runs.Go(func() {
+		if run.Stream.Mode == ModeLive {
+			r.live(ctx, run)
+		} else {
+			r.poll(ctx, run)
 		}
-	}
-	for _, wanted := range want {
-		if _, ok := r.running[wanted.Stream.Name]; ok {
-			continue
-		}
-		wctx, cancel := context.WithCancel(ctx)
-		r.running[wanted.Stream.Name] = &running{cancel: cancel, key: wanted.Key}
-		r.Log("stream %s: starting (%s)", wanted.Stream.Name, wanted.Stream.Mode)
-		r.runs.Add(1)
-		go func() {
-			defer r.runs.Done()
-			if wanted.Stream.Mode == ModeLive {
-				r.live(wctx, wanted)
-			} else {
-				r.poll(wctx, wanted)
-			}
-		}()
+	})
+}
+
+func (r *Runner) End(name string) {
+	r.mu.Lock()
+	r.cancels(name)
+	r.mu.Unlock()
+	r.Ended(name)
+}
+
+func (r *Runner) cancels(name string) {
+	if is := r.running[name]; is != nil {
+		r.Log("stream %s: stopping", name)
+		is.cancel()
+		delete(r.running, name)
 	}
 }
 
@@ -145,7 +158,7 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if err != nil {
 			reading = Read{Failed: said.TextOf(err)}
 		}
-		r.handle(ctx, stream, reading)
+		r.handle(stream, reading)
 	}
 }
 
@@ -160,7 +173,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		started := time.Now()
 		if err == nil {
 			r.Change(stream.Name, Read{At: started, Started: true})
-			err = r.readLive(ctx, stream, lines, r.StreamLog(stream.Name).Cursor(), func(reading Read) { r.handle(ctx, stream, reading) })
+			err = r.readLive(ctx, stream, lines, r.StreamLog(stream.Name).Cursor(), func(reading Read) { r.handle(stream, reading) })
 			if err == nil {
 				err = errors.New("it ended")
 			}
@@ -174,7 +187,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 			r.Log("stream %s: %v; starting it again", stream.Name, err)
 			r.Change(stream.Name, Read{At: time.Now(), Worked: true})
 		} else {
-			r.handle(ctx, stream, Read{Failed: said.TextOf(err)})
+			r.handle(stream, Read{Failed: said.TextOf(err)})
 		}
 		if !sleepCtx(ctx, backoff) {
 			return
@@ -286,7 +299,7 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (r *Runner) handle(ctx context.Context, stream Stream, reading Read) {
+func (r *Runner) handle(stream Stream, reading Read) {
 	reading.At = time.Now()
 	if failed := reading.Failed.String(); failed != "" {
 		if was := r.StreamLog(stream.Name).Failing(); was == nil || was.Error != failed {
@@ -294,6 +307,6 @@ func (r *Runner) handle(ctx context.Context, stream Stream, reading Read) {
 		}
 	}
 	if fresh := r.Change(stream.Name, reading); len(fresh) > 0 {
-		r.Heard(ctx, stream.Name, fresh)
+		r.Heard(stream.Name, fresh)
 	}
 }

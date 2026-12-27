@@ -26,9 +26,9 @@ func (n *remoteNode) follow() (lines streams.Lines, key string, needed bool) {
 	}, strings.Join([]string{at.Destination, at.Command, strconv.FormatBool(otherApps)}, "\x00"), loads
 }
 
-func (n *remoteNode) hear(_ context.Context, a *App, d dispatch.Due) (ownChange[*remoteNode], error) {
+func (n *remoteNode) hear(_ context.Context, a *App, j dispatch.Job) (ownChange[*remoteNode], error) {
 	var heard []remoteHeard
-	for _, ev := range d.Occurrence.Observed() {
+	for _, ev := range j.Why.Observed() {
 		var h remote.Heard
 		if raw, err := json.Marshal(ev.Data); err == nil && json.Unmarshal(raw, &h) == nil {
 			heard = append(heard, remoteHeard{Heard: h, At: ev.At, keep: a.notificationRetention()})
@@ -37,11 +37,11 @@ func (n *remoteNode) hear(_ context.Context, a *App, d dispatch.Due) (ownChange[
 	if len(heard) == 0 {
 		return nil, nil
 	}
-	return func(n *remoteNode) (bool, error) {
+	return func(n *remoteNode) error {
 		for _, h := range heard {
 			h.on(n)
 		}
-		return true, nil
+		return nil
 	}, nil
 }
 

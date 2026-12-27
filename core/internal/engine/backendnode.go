@@ -3,7 +3,6 @@ package engine
 import (
 	"cmp"
 	"context"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -22,9 +21,9 @@ type backendNode struct {
 	leafOfTheApp
 	tending
 	met
-	reading atomic.Pointer[backendReading]
-	usage   atomic.Pointer[stamped[usage.Report]]
-	spent   atomic.Pointer[archive.Archive[spend]]
+	reading value[backendReading]
+	usage   value[stamped[usage.Report]]
+	spent   value[archive.Archive[spend]]
 	unspent unsaved
 	counter *Sensor
 }
@@ -57,7 +56,7 @@ type backendReading struct {
 	statusLineMissing bool
 }
 
-func readBackend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendNode], error) {
+func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendNode], error) {
 	r, asked := backendReading{}, a.Settings()
 	b, err := a.Backend()
 	if err == nil {
@@ -66,7 +65,7 @@ func readBackend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendN
 	}
 	r.err, r.readFor = err, chosenIn(asked, r.settings)
 	r.statusLineMissing, err = a.statusLineMissing()
-	return func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, err
+	return func(n *backendNode) error { return n.reading.holds(r) }, err
 }
 
 func chosenIn(vals settings.Values, keys []string) []any {
@@ -174,15 +173,14 @@ func (n *backendNode) joined(g *graph) {
 		logf("the week's spend can't all be read: %v", err)
 	}
 	n.spent.Store(spent)
+	g.tells(n, spent, theStatusOnly)
 }
 
 func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
 
-func (n *backendNode) spend(s spend) effect {
-	if _, err := n.spends().Append(s); n.unspent.saved("what a run cost", err) {
-		return changed(n)
-	}
-	return changed()
+func (n *backendNode) spend(s spend) {
+	_, err := n.spends().Append(s)
+	n.unspent.saved("what a run cost", err)
 }
 
 func (n *backendNode) spending() []spend { return n.spends().Kept() }

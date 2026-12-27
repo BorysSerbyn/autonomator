@@ -3,7 +3,6 @@ package engine
 import (
 	"fmt"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
@@ -20,7 +19,7 @@ type definedByFile interface {
 	present() bool
 	fromFile() *FromFile
 	says() Definition
-	take(x Definition, why *unloaded) bool
+	take(x Definition, why *unloaded)
 }
 
 type needsTrust interface {
@@ -37,7 +36,7 @@ type FromFile struct {
 	ownFile
 	store    fileStore
 	name     string
-	unloaded atomic.Pointer[unloaded]
+	unloaded value[unloaded]
 }
 
 type fromFileWith[D any, P interface {
@@ -45,7 +44,7 @@ type fromFileWith[D any, P interface {
 	Definition
 }] struct {
 	FromFile
-	definition atomic.Pointer[D]
+	definition value[D]
 }
 
 type unloaded struct {
@@ -78,10 +77,10 @@ func (f *fromFileWith[D, P]) says() Definition {
 
 func (f *fromFileWith[D, P]) present() bool { return f.says() != nil || f.unloaded.Load() != nil }
 
-func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) bool {
+func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) {
 	d, _ := x.(P)
 	if same(f.definition.Load(), (*D)(d)) && same(f.unloaded.Load(), why) {
-		return false
+		return
 	}
 	if d == nil {
 		f.unloaded.Store(why)
@@ -90,7 +89,6 @@ func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) bool {
 		f.definition.Store(d)
 		f.unloaded.Store(nil)
 	}
-	return true
 }
 
 func calledByKey(key string) string { return strings.Replace(key, ":", " ", 1) }
@@ -98,9 +96,9 @@ func calledByKey(key string) string { return strings.Replace(key, ":", " ", 1) }
 func hasFile(o definedByFile) bool { return o.says() != nil || o.fromFile().unloaded.Load() != nil }
 
 type Installed struct {
-	trusted  atomic.Pointer[trust.Record]
-	template atomic.Pointer[installs.Record]
-	fileGone atomic.Pointer[time.Time]
+	trusted  value[trust.Record]
+	template value[installs.Record]
+	fileGone value[time.Time]
 }
 
 type installedWith[D any, P interface {
@@ -122,10 +120,10 @@ func (in *installedWith[D, P]) defined() Installation {
 	return nil
 }
 
-func (in *installedWith[D, P]) take(x Definition, why *unloaded) bool {
+func (in *installedWith[D, P]) take(x Definition, why *unloaded) {
 	d, _ := x.(P)
-	moved := in.fileThere(d != nil || why != nil)
-	return in.fromFileWith.take(x, why) || moved
+	in.fileThere(d != nil || why != nil)
+	in.fromFileWith.take(x, why)
 }
 
 type savedInstallation struct {
@@ -153,16 +151,13 @@ func (in *Installed) goneBefore(t time.Time) bool {
 
 func (in *Installed) fileMissing() bool { return in.fileGone.Load() != nil }
 
-func (in *Installed) fileThere(there bool) (moved bool) {
-	was := in.fileGone.Load()
+func (in *Installed) fileThere(there bool) {
 	switch {
-	case there && was != nil:
+	case there:
 		in.fileGone.Store(nil)
-	case !there && was == nil:
-		now := time.Now()
-		in.fileGone.Store(&now)
+	case in.fileGone.Load() == nil:
+		in.fileGone.Store(new(time.Now()))
 	}
-	return there != (was == nil)
 }
 
 func holdsItself(o savedThing, going bool, needs Dependencies) []statustree.Node {

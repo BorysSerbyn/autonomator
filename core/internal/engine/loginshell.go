@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -18,7 +17,7 @@ import (
 type loginShell struct {
 	leafOfTheApp
 	tending
-	read   atomic.Pointer[loginPathRead]
+	read   value[loginPathRead]
 	keeper *Actuator
 }
 
@@ -39,16 +38,16 @@ const loginPathAgain = time.Minute
 
 var readLoginShellPath = sysenv.LoginShellPath
 
-func readLoginPath(_ context.Context, _ *App, d dispatch.Due) (ownChange[*loginShell], error) {
+func readLoginPath(_ context.Context, _ *App, j dispatch.Job) (ownChange[*loginShell], error) {
 	var read loginPathRead
 	path, err := readLoginShellPath()
 	if err != nil {
 		read.Unread = fmt.Sprintf("%v (keeping %s)", err, os.Getenv("PATH"))
-		d.Again(loginPathAgain)
+		j.Again(loginPathAgain)
 	} else {
 		read.Path = path
 	}
-	return func(n *loginShell) (bool, error) { return holds(&n.read, read), nil }, nil
+	return func(n *loginShell) error { return n.read.holds(read) }, nil
 }
 
 func (n *loginShell) use(a *App) task {

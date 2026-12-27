@@ -6,7 +6,6 @@ import (
 	"os"
 	"reflect"
 	"slices"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +20,7 @@ import (
 type probe struct {
 	leafOfTheApp
 	tending
-	seen atomic.Pointer[string]
+	seen value[string]
 }
 
 func (*probe) Key() string                 { return "probe" }
@@ -31,16 +30,16 @@ func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (*probe) tend(*graph) {}
 
 func sees(n *probe, what string) *changeOf[*probe] {
-	return &changeOf[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, deed{}}
+	return &changeOf[*probe]{n, func(n *probe) error { return n.seen.holds(what) }}
 }
 
 func probed(g *graph) *probe { return needed(g.app, &probe{}) }
 
-func TestWhatTheLoopChangedIsThereOnceItReturns(t *testing.T) {
+func TestWhatTheWriterChangedIsThereOnceItReturns(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	for _, seen := range []string{"one", "two", "three"} {
-		if err := g.loop.apply(sees(n, seen)); err != nil {
+		if err := g.writer.apply(sees(n, seen)); err != nil {
 			t.Fatal(err)
 		}
 		if got := n.seen.Load(); got == nil || *got != seen {
@@ -54,13 +53,13 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	n := probed(g)
 	var found ownChange[*probe]
 	var failure error
-	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) {
+	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*probe], error) {
 		return found, failure
 	}, onStream("s"))
 	ran := func(want string) {
 		t.Helper()
 		before := h.LastRun()
-		_ = h.Act(context.Background(), dispatch.Due{})
+		_ = ranOn(g, h)
 		after := h.LastRun()
 		switch {
 		case want == "" && !reflect.DeepEqual(after, before):
@@ -81,11 +80,11 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 
 func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
-	n, p, changing := probed(g), newPipeline(t.Context(), g.app), false
-	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) { return nil, nil },
+	n, changing := probed(g), false
+	g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(func() bool { return changing }))
 	triggers := func(stream, event string) bool {
-		return slices.ContainsFunc(p.triggered(happened{stream, []occurrence.Observed{{ID: "1", Type: event, Stream: stream, At: time.Now()}}}), func(d dispatch.Due) bool { return d.Hook() == h.Name() })
+		return len(given(triggersOn(n, stream), occurrence.Observed{ID: "1", Type: event, Stream: stream, At: time.Now()})) > 0
 	}
 	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
 		t.Fatal("it isn't triggered by just the triggers in force")
@@ -99,7 +98,7 @@ func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	g := loaded(testApp(t))
 	probed(g)
 	n := Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, About: "probe", Red: true}}
-	if err := g.loop.apply(n); err != nil {
+	if err := g.writer.apply(n); err != nil {
 		t.Fatal(err)
 	}
 	if told := toldRed(g); !slices.Equal(told, []string{"probe"}) {
@@ -118,12 +117,11 @@ func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var named [][]string
-	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	g.afterEachChange(func(changed []string, _ bool) {
 		named = append(named, changed)
-		return nil
-	}, nil)
+	})
 	for range 2 {
-		if err := g.loop.apply(sees(n, "same")); err != nil {
+		if err := g.writer.apply(sees(n, "same")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,10 +134,9 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	a := testApp(t)
 	g := loaded(a)
 	var named [][]string
-	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	g.afterEachChange(func(changed []string, _ bool) {
 		named = append(named, changed)
-		return nil
-	}, nil)
+	})
 	held := func() []string {
 		t.Helper()
 		named = nil

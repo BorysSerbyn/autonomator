@@ -42,7 +42,10 @@ var nodeKinds = map[string]runstatus.GraphKind{
 	remotePrefix:     {Title: "Remote", Icon: edge.IconServer},
 }
 
-var manyRelyOn = map[string]runstatus.GraphKind{"backend": {Title: "LLM", Icon: edge.IconCircle}}
+var manyRelyOn = map[string]runstatus.GraphKind{
+	"backend":                 {Title: "LLM", Icon: edge.IconCircle},
+	"stream:what's asked for": nodeKinds["stream"],
+}
 
 const (
 	headKey          = "core"

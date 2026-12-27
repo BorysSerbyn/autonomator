@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,12 +19,12 @@ import (
 
 func main() {
 	if len(os.Args) != 5 {
-		fmt.Fprintln(os.Stderr, "usage: loopwrites <module dir> <package pattern> <interim writers file> <judgements file>")
+		fmt.Fprintln(os.Stderr, "usage: writes <module dir> <package pattern> <interim writers file> <judgements file>")
 		os.Exit(2)
 	}
 	found, err := check(os.Args[1], os.Args[2], os.Args[3], os.Args[4])
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "loopwrites:", err)
+		fmt.Fprintln(os.Stderr, "writes:", err)
 		os.Exit(2)
 	}
 	for _, f := range found {
@@ -33,16 +34,17 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("loopwrites: nothing but the loop writes a node, an action hands its change over, an element's is only of its own thing, and only the app what exists; and a judgement reads only its own node")
+	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app what exists; and a judgement reads only its own node")
 }
 
-const advice = `Only the loop writes (coding-standards, rule 7): write a change as a Mutation's apply, or as a changing
+const advice = `Only the writer writes (coding-standards, rule 7): write a change as a Mutation's apply, or as a changing
 func, and hand it over. A writer that can't move yet is named in the interim writers file, with the phase
 that moves it; take its line out when it does. An action changes nothing itself: an element's returns its
 change, a reporter's what it tells, and an automation's run uses what its run context gives it. An element's
 change writes only the thing it's handed: when something else should change too, that thing is triggered by
-this one and changes itself. What exists follows from what each thing holds (Implies), and the app's element
-makes it: change what the thing holds.
+this one and changes itself. What a thing holds is a value (value.go), which says itself that it changed: a
+bare atomic changes and nobody hears it. What exists follows from what each thing holds (Implies), and the
+app's element makes it: change what the thing holds.
 
 Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
 a type with an Act, nor a flow the table doesn't have.
@@ -56,7 +58,11 @@ type loaded struct {
 	engine *packages.Package
 }
 
-var machinery = []string{"graph", "App", "loop"}
+var machinery = []string{"graph", "App", "writer"}
+
+var values = []string{"value", "ownValue", "shownValue", heldInAValue}
+
+const heldInAValue = "kept"
 
 var systems = []string{"linux", "darwin", "windows"}
 
@@ -84,21 +90,21 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	for _, l := range pkgs {
 		p := l.engine
 		for _, name := range namesGone(p.Types) {
-			add(fmt.Sprintf("%s: nothing is called that any more: say in tools/loopwrites what took its place, or it checks nothing", name))
+			add(fmt.Sprintf("%s: nothing is called that any more: say in tools/writes what took its place, or it checks nothing", name))
 		}
 		graph := programOf(l.all, p, interim)
-		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p), runsBesideTheFlow(p), flowsNotInTheTable(p)) {
+		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p), runsBesideTheFlow(p), flowsNotInTheTable(p), bareAtomics(p)) {
 			add(w)
 		}
 		c := callsAndWrites(p)
-		for _, w := range c.outsideTheLoop(interim) {
+		for _, w := range c.outsideTheWriter(interim) {
 			add(w.String())
 		}
 		for _, w := range actionWrites(p) {
 			add(w)
 		}
 		for _, name := range interim {
-			if len(c.outsideTheLoop(slices.DeleteFunc(slices.Clone(interim), func(n string) bool { return n == name }))) == len(c.outsideTheLoop(interim)) {
+			if len(c.outsideTheWriter(slices.DeleteFunc(slices.Clone(interim), func(n string) bool { return n == name }))) == len(c.outsideTheWriter(interim)) {
 				add(fmt.Sprintf("%s: %s excuses no write now: take it out", writersPath, name))
 			}
 		}
@@ -112,7 +118,7 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	return found, nil
 }
 
-var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "Hook", "flow"})
+var namesRead = slices.Concat(handedOver, machinery, values, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "Hook", "flow"})
 
 func namesGone(p *types.Package) (gone []string) {
 	for _, name := range namesRead {
@@ -239,7 +245,7 @@ type write struct {
 }
 
 func (w write) String() string {
-	return fmt.Sprintf("%s:%d: %s writes %s outside the loop", w.at.Filename, w.at.Line, w.in, w.field)
+	return fmt.Sprintf("%s:%d: %s writes %s outside the writer", w.at.Filename, w.at.Line, w.in, w.field)
 }
 
 type function struct {
@@ -259,6 +265,7 @@ type calls struct {
 	thing  *types.Interface
 	funcs  map[*types.Func]*function
 	making map[types.Object]bool
+	later  []*function
 }
 
 func callsAndWrites(p *packages.Package) *calls {
@@ -288,26 +295,31 @@ func callsAndWrites(p *packages.Package) *calls {
 	return c
 }
 
-func (c *calls) outsideTheLoop(interim []string) []write {
-	inLoop := map[*function]bool{}
+func (c *calls) outsideTheWriter(interim []string) []write {
+	byTheWriter := map[*function]bool{}
 	for _, f := range c.funcs {
-		inLoop[f] = f.applies || excused(f, interim) || len(f.callers) > 0 && !f.escapes
+		byTheWriter[f] = f.applies || excused(f, interim) || len(f.callers) > 0 && !f.escapes
 	}
 	for changed := true; changed; {
 		changed = false
 		for _, f := range c.funcs {
-			if inLoop[f] && !f.applies && !excused(f, interim) && slices.ContainsFunc(f.callers, func(by *function) bool { return !by.applies && !inLoop[by] }) {
-				inLoop[f], changed = false, true
+			if byTheWriter[f] && !f.applies && !excused(f, interim) && slices.ContainsFunc(f.callers, func(by *function) bool { return !by.applies && !byTheWriter[by] }) {
+				byTheWriter[f], changed = false, true
 			}
 		}
 	}
 	var out []write
-	for _, f := range c.funcs {
-		if !inLoop[f] {
+	for _, f := range slices.AppendSeq(slices.Clone(c.later), maps.Values(c.funcs)) {
+		if !byTheWriter[f] {
 			out = append(out, f.writes...)
 		}
 	}
 	return out
+}
+
+func givenAContext(t types.Type) bool {
+	sig, ok := t.(*types.Signature)
+	return ok && sig.Params().Len() > 0 && namedOf(sig.Params().At(0).Type()) == "Context"
 }
 
 func recvType(f *types.Func) types.Type {
@@ -375,17 +387,13 @@ func (c *calls) isChange(t types.Type) bool {
 
 func (c *calls) isOwnChange(t types.Type) bool {
 	sig, ok := t.(*types.Signature)
-	if !ok || c.thing == nil || sig.Params().Len() != 1 || sig.Results().Len() != 2 {
+	if !ok || c.thing == nil || sig.Params().Len() != 1 || sig.Results().Len() != 1 {
 		return false
 	}
-	return types.Implements(sig.Params().At(0).Type(), c.thing) && types.Identical(sig.Results().At(0).Type(), types.Typ[types.Bool]) &&
-		types.Identical(sig.Results().At(1).Type(), types.Universe.Lookup("error").Type())
+	return types.Implements(sig.Params().At(0).Type(), c.thing) && types.Identical(sig.Results().At(0).Type(), types.Universe.Lookup("error").Type())
 }
 
 func (c *calls) applies(fn *ast.FuncDecl) bool {
-	if c.isOwnChange(c.p.TypesInfo.TypeOf(fn.Name)) {
-		return true
-	}
 	if fn.Recv == nil || fn.Name.Name != "apply" || len(fn.Recv.List) == 0 {
 		return false
 	}
@@ -411,9 +419,15 @@ func (c *calls) inspect(in *function, body ast.Node) {
 				c.inspect(&function{name: in.name, applies: true}, n.Body)
 				return false
 			}
+			if !in.applies && givenAContext(c.p.TypesInfo.TypeOf(n)) {
+				runs := &function{name: in.name + ", once it runs", recv: in.recv}
+				c.later = append(c.later, runs)
+				c.inspect(runs, n.Body)
+				return false
+			}
 		case *ast.CallExpr:
 			for _, arg := range n.Args {
-				if field, ok := arg.(*ast.UnaryExpr); ok && field.Op == token.AND && fromAtomic(c.p.TypesInfo.TypeOf(field.X)) {
+				if field, ok := arg.(*ast.UnaryExpr); ok && field.Op == token.AND && isValue(c.p.TypesInfo.TypeOf(field.X)) {
 					c.fieldWrite(in, field.X)
 				}
 			}
@@ -426,7 +440,7 @@ func (c *calls) inspect(in *function, body ast.Node) {
 			if id := calledIdent(n.Fun); id != nil {
 				called[id] = !c.onMade(n.Fun)
 			}
-			c.atomicWrite(in, n)
+			c.writesValue(in, n)
 		case *ast.Ident:
 			if f, ok := c.p.TypesInfo.Uses[n].(*types.Func); ok {
 				for _, callee := range c.dispatched(f) {
@@ -434,7 +448,7 @@ func (c *calls) inspect(in *function, body ast.Node) {
 					switch {
 					case onCall:
 						callee.callers = append(callee.callers, in)
-					case isCall:
+					case isCall, c.isOwnChange(c.p.TypesInfo.TypeOf(n)):
 					case !in.applies:
 						callee.escapes = true
 					}
@@ -494,18 +508,30 @@ func fromAtomic(t types.Type) bool {
 	return ok && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "sync/atomic"
 }
 
-var atomicWrites = []string{"Store", "Swap", "CompareAndSwap", "Add", "And", "Or"}
+func isValue(t types.Type) bool { return slices.Contains(values, namedOf(t)) }
 
-func (c *calls) atomicWrite(in *function, call *ast.CallExpr) {
+var (
+	atomicWrites = []string{"Store", "Swap", "CompareAndSwap", "Add", "And", "Or"}
+	valueWrites  = []string{"Store", "Swap", "holds"}
+)
+
+func (c *calls) writesValue(in *function, call *ast.CallExpr) {
 	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || !slices.Contains(atomicWrites, sel.Sel.Name) {
+	if !ok || !slices.Contains(valueWrites, sel.Sel.Name) {
 		return
 	}
-	fn, ok := c.p.TypesInfo.Uses[sel.Sel].(*types.Func)
-	if !ok || fn.Pkg() == nil || fn.Pkg().Path() != "sync/atomic" {
-		return
+	if fn, ok := c.p.TypesInfo.Uses[sel.Sel].(*types.Func); ok && isValue(pointee(recvTypeOr(fn))) {
+		c.fieldWrite(in, sel.X)
 	}
-	c.fieldWrite(in, sel.X)
+}
+
+func bareAtomics(p *packages.Package) (found []string) {
+	for f, owner := range nodeFields(p.Types) {
+		if fromAtomic(f.Type()) {
+			found = append(found, fmt.Sprintf("%s: %s.%s is a bare atomic, whose changes nobody hears: make it a value", p.Fset.Position(f.Pos()), owner, f.Name()))
+		}
+	}
+	return found
 }
 
 func (c *calls) fieldWrite(in *function, e ast.Expr) {
@@ -565,7 +591,7 @@ func nodeFields(pkg *types.Package) map[*types.Var]string {
 			break
 		}
 		named, ok := t.(*types.Named)
-		if !ok || named.Obj().Pkg() != pkg || held[named.Obj()] || slices.Contains(machinery, named.Obj().Name()) {
+		if !ok || named.Obj().Pkg() != pkg || held[named.Obj()] || slices.Contains(machinery, named.Obj().Name()) || isValue(named) {
 			return
 		}
 		st, ok := named.Underlying().(*types.Struct)

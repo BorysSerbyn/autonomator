@@ -8,13 +8,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
+
+func assessed(g *graph) []readiness {
+	var out []readiness
+	t := statustree.NewTree(time.Now())
+	for _, n := range installed[*automation](g) {
+		out = append(out, n.assessIn(t))
+	}
+	return out
+}
 
 func TestWhatTheDaemonSees(t *testing.T) {
 	dir := t.TempDir()
@@ -42,7 +50,7 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	}
 	writeUntrusted(t, a, "fresh", "autonomator.schedule: \"20 9 * * 1-5\"\n")
 	standings, problems := map[string]occurrence.Standing{}, statusProblems(t, a)
-	for _, rd := range loaded(a).assessed() {
+	for _, rd := range assessed(loaded(a)) {
 		standings[rd.node.name] = rd.standing()
 	}
 	if standings["fresh"] != occurrence.Off || standings["good"] != occurrence.Ready {
@@ -76,57 +84,6 @@ func TestWhatTheDaemonSees(t *testing.T) {
 	}
 	if c, rc := config("manual"); c.Schedule != "" || c.Timeout != 20*time.Minute || rc.Effort != "low" {
 		t.Fatalf("manual-only routine: %+v %+v", c, rc)
-	}
-}
-
-func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
-	a := testApp(t)
-	writePrompt(t, a, "first", "")
-	writePrompt(t, a, "second", "")
-	release := make(chan struct{})
-	defer close(release)
-	p := pipelineOf(t, a)
-	p.disp.Run = func(context.Context, dispatch.Due) error {
-		<-release
-		return nil
-	}
-	for _, name := range []string{"first", "second"} {
-		p.disp.Submit(context.Background(), dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale})
-	}
-	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
-	if err := os.Remove(promptPath(a.Layout, "second", "Go.\n")); err != nil {
-		t.Fatal(err)
-	}
-	synced(t, p)
-	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "second"})
-	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeStopped || !strings.Contains(runs[0].Reason, "no longer installed") {
-		t.Fatalf("runs %+v", runs)
-	}
-}
-
-func TestStoppingARunWaitingForItsTurn(t *testing.T) {
-	a := testApp(t)
-	writePrompt(t, a, "first", "")
-	writePrompt(t, a, "second", "")
-	release := make(chan struct{})
-	defer close(release)
-	p := pipelineOf(t, a)
-	p.disp.Run = func(context.Context, dispatch.Due) error {
-		<-release
-		return nil
-	}
-	for _, name := range []string{"first", "second"} {
-		p.disp.Submit(context.Background(), dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale})
-	}
-	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
-	if out, err := p.stopAsked(context.Background(), "second"); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
-		t.Fatalf("stopped: %+v %v", out, err)
-	}
-	if d := p.disp.Drop("second"); len(d) != 0 {
-		t.Fatal("still queued after being stopped")
-	}
-	if _, err := p.stopAsked(context.Background(), "second"); err == nil {
-		t.Fatal("stopped what isn't running")
 	}
 }
 

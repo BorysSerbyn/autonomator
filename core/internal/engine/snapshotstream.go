@@ -5,9 +5,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
-
-type compares[A any] interface{ same(as A) bool }
 
 type snapshotsOf[A compares[A]] string
 
@@ -16,7 +15,7 @@ func (s snapshotsOf[A]) changes() fromSnapshot { return fromSnapshot{stream: str
 type snapshotStream[A compares[A]] struct {
 	name   snapshotsOf[A]
 	latest atomic.Pointer[A]
-	says   func(is snapshotTaken)
+	says   func(is occurrence.Observed)
 }
 
 type newSnapshot[A any] struct{ was, is A }
@@ -36,14 +35,22 @@ func (s *snapshotStream[A]) puts(is A) {
 		return
 	}
 	s.latest.Store(&is)
-	if now := time.Now(); s.says != nil {
-		s.says(snapshotTaken{ID: now.Format(time.RFC3339Nano), At: now, Stream: string(s.name), Data: map[string]any{theSnapshot: newSnapshot[A]{was, is}}})
+	if s.says != nil {
+		s.says(s.taken(was, time.Now()))
 	}
 }
 
-func snapshotsIn[A any](d dispatch.Due) []newSnapshot[A] {
+func (s *snapshotStream[A]) taken(was A, now time.Time) occurrence.Observed {
+	is := s.latest.Load()
+	if is == nil {
+		return occurrence.Observed{}
+	}
+	return occurrence.Observed{ID: now.Format(time.RFC3339Nano), At: now, Stream: string(s.name), Data: map[string]any{theSnapshot: newSnapshot[A]{was, *is}}}
+}
+
+func snapshotsIn[A any](j dispatch.Job) []newSnapshot[A] {
 	var out []newSnapshot[A]
-	for _, ev := range d.Occurrence.Observed() {
+	for _, ev := range j.Why.Observed() {
 		if a, ok := ev.Data[theSnapshot].(newSnapshot[A]); ok {
 			out = append(out, a)
 		}

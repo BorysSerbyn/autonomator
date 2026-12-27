@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -39,4 +40,8 @@ func (g *graph) pinged(id string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func (n *pingAddresses) whatItRunsOn() []statustree.Node {
+	return append(heldBy(n, pings.Stream.Name).listeners(n.g), n)
 }

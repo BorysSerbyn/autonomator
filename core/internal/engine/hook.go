@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -27,56 +26,61 @@ type (
 
 type Hook interface {
 	Name() string
-	Act(ctx context.Context, d dispatch.Due) error
 	inForce() bool
-	comesDue(p push, busy func(hook string) bool) []dispatch.Due
+	on() []trigger
+	comesDue(ev occurrence.Observed) (j dispatch.Job, due bool)
+	forTheDispatcher() *dispatch.Hook
 }
 
 type flow[In input, Out output] struct {
 	keptRuns
-	g        *graph
-	kind     runstatus.ElementKind
-	does     deed
-	fails    problem.Problem
-	pace     pace
-	triggers func() []In
-	due      func(evs []occurrence.Observed, busy bool) []dispatch.Due
-	action   func(ctx context.Context, a *App, d dispatch.Due) (Out, error)
-	recorded bool
+	g         *graph
+	kind      runstatus.ElementKind
+	does      deed
+	fails     problem.Problem
+	pace      pace
+	triggers  func() []In
+	due       func(ev occurrence.Observed) (j dispatch.Job, due bool)
+	sealed    *dispatch.Hook
+	recorded  bool
+	unawaited bool
 }
+
+type action[Out output] func(ctx context.Context, a *App, j dispatch.Job) (Out, error)
 
 func (f *flow[In, Out]) inForce() bool {
 	return slices.ContainsFunc(f.triggers(), func(t In) bool { return t.inForce() })
 }
 
-func (f *flow[In, Out]) comesDue(p push, busy func(hook string) bool) []dispatch.Due {
-	if kind := *new(In); !kind.takes(p) {
-		return nil
+func (f *flow[In, Out]) comesDue(ev occurrence.Observed) (dispatch.Job, bool) { return f.due(ev) }
+
+func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
+
+func (f *flow[In, Out]) on() (all []trigger) {
+	for _, t := range f.triggers() {
+		all = append(all, trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.hook, ev) }})
 	}
-	on := f.triggers()
-	reaching := p.reaching(func(stream string, ev occurrence.Observed) bool {
-		return slices.ContainsFunc(on, func(t In) bool { return t.hears(f.hook, stream, ev) && t.fires() })
-	})
-	if len(reaching) == 0 {
-		return nil
-	}
-	return f.due(reaching, busy(f.hook))
+	return all
 }
 
-func (f *flow[In, Out]) Act(ctx context.Context, d dispatch.Due) error {
+func (f *flow[In, Out]) sealing(way func(why occurrence.Actual) dispatch.Way, act action[Out]) {
+	f.sealed = dispatch.NewHook(f.hook, way, func(ctx context.Context, j dispatch.Job) error { return f.acts(ctx, j, act) })
+}
+
+func (f *flow[In, Out]) acts(ctx context.Context, j dispatch.Job, act action[Out]) error {
 	last, started := f.LastRun(), time.Now()
-	if left := f.pace.left(last); left > 0 && !byHand(d) {
-		d.Again(left)
+	if left := f.pace.left(last); left > 0 && !byHand(j) {
+		j.Again(left)
 		return nil
 	}
-	out, err := f.action(ctx, f.g.app, d)
+	out, err := act(ctx, f.g.app, j)
 	asked := out.asked()
 	if asked != "" && last != nil && last.Occurrence == asked {
 		return nil
 	}
 	did, failed := out.putOut(ctx, f.g)
 	if err = errors.Join(err, failed); err != nil && f.pace.retryAfter > 0 {
-		d.Again(f.pace.retryAfter)
+		j.Again(f.pace.retryAfter)
 	}
 	if f.recorded && (did || err != nil || f.failed()) {
 		run := taskOutcome(started, time.Now(), err)
@@ -100,24 +104,12 @@ func (p pace) left(last *runstatus.Run) time.Duration {
 
 type deed struct {
 	name, short string
-	says        string
-	shows       func(moved bool) bool
 }
 
 func does(what string) deed { return deed{name: what, short: what} }
 
 func (d deed) shortly(what string) deed {
 	d.short = what
-	return d
-}
-
-func (d deed) saying(event string) deed {
-	d.says = event
-	return d
-}
-
-func (d deed) shownWhen(shows func(moved bool) bool) deed {
-	d.shows = shows
 	return d
 }
 
@@ -135,7 +127,7 @@ func (s toState) putOut(_ context.Context, g *graph) (did bool, err error) {
 	if s.change == nil {
 		return false, nil
 	}
-	return true, g.loop.apply(s.change)
+	return true, g.writer.apply(s.change)
 }
 
 type toOutside struct {
@@ -150,22 +142,6 @@ func (o toOutside) putOut(ctx context.Context, g *graph) (did bool, err error) {
 		return false, nil
 	}
 	return o.do(ctx, g.tell)
-}
-
-type news struct {
-	notices []reporters.Notice
-	lines   []string
-}
-
-func (g *graph) tell(n news) error {
-	for _, line := range n.lines {
-		logf("%s", line)
-	}
-	ms := make([]Mutation, len(n.notices))
-	for i, notice := range n.notices {
-		ms[i] = Notification{notice}
-	}
-	return g.loop.apply(ms...)
 }
 
 type keptRuns struct {
@@ -183,10 +159,18 @@ func (k *keptRuns) LastRun() *runstatus.Run {
 	return &e.Run
 }
 
+func (k *keptRuns) open(run runstatus.Run) history.Entry {
+	e, _ := k.runs.Newest(func(e history.Entry) bool {
+		waited := run.QueuedAt != nil && e.QueuedAt != nil && e.QueuedAt.Equal(*run.QueuedAt)
+		return e.FinishedAt == nil && (waited || run.OccurrenceID != "" && e.OccurrenceID == run.OccurrenceID)
+	})
+	return e
+}
+
 func (k *keptRuns) file(e history.Entry) (history.Entry, error) {
 	e.Hook = k.hook
-	if open, ok := k.runs.Newest(func(o history.Entry) bool { return o.FinishedAt == nil && o.OccurrenceID == e.OccurrenceID }); ok && e.ID == "" && e.OccurrenceID != "" {
-		e.ID = open.ID
+	if e.ID == "" {
+		e.ID = k.open(e.Run).ID
 	}
 	if e.ID == "" {
 		return k.runs.Append(e)
@@ -208,3 +192,5 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 	}
 	return run
 }
+
+func byHand(j dispatch.Job) bool { return j.Why.Origin() == occurrence.Manual }

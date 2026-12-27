@@ -31,7 +31,7 @@ type pingKept struct {
 	unkept *problem.Problem
 }
 
-func (n *automation) readPing(_ context.Context, a *App, d dispatch.Due) (ownChange[*automation], error) {
+func (n *automation) readPing(_ context.Context, a *App, j dispatch.Job) (ownChange[*automation], error) {
 	if !n.onPings() || n.pingID() != "" {
 		return nil, nil
 	}
@@ -39,13 +39,13 @@ func (n *automation) readPing(_ context.Context, a *App, d dispatch.Due) (ownCha
 	id, err := a.Plugins.Secrets.Get(pingKey(n.name))
 	switch {
 	case errors.Is(err, secrets.ErrNotFound):
-		d.Again(pingReadAgain)
+		j.Again(pingReadAgain)
 	case err != nil:
 		read.unkept = &problem.Problem{What: said.T(n.name+": its ping URL can't be kept: ", said.TextOf(err)), Severity: problem.Error}
 	default:
 		read.id = id
 	}
-	return func(n *automation) (bool, error) { return holds(&n.ping, read), nil }, nil
+	return func(n *automation) error { return n.ping.holds(read) }, nil
 }
 
 func (n *automation) awaitsPing() bool {
@@ -59,7 +59,7 @@ func (n *automation) onPings() bool {
 }
 
 func (n *automation) ownSecrets() []string {
-	if n.heardPings.Load() {
+	if n.heardPings.Load() != nil {
 		return []string{pingKey(n.name)}
 	}
 	return nil

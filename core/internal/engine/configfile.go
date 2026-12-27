@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"slices"
-	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
@@ -23,7 +22,7 @@ type configFile struct {
 	leafOfTheApp
 	tending
 	ownFile
-	content atomic.Pointer[configRead]
+	content value[configRead]
 }
 
 func (n *configFile) toTakeIn() (string, bool) {
@@ -38,9 +37,9 @@ func takeConfig(_ context.Context, a *App, later tryAgain) (ownChange[*configFil
 	if again {
 		later(readAgain)
 	}
-	return func(n *configFile) (bool, error) {
-		moved := holds(&n.content, *read)
-		return n.took(was, there, again) || moved, nil
+	return func(n *configFile) error {
+		n.took(was, there, again)
+		return n.content.holds(*read)
 	}, nil
 }
 
