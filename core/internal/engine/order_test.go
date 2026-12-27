@@ -63,7 +63,7 @@ func TestAControllerThatHangsHoldsNothingBackForLongAndShowsOnItsThing(t *testin
 	n, shown := untidied(t, func() { <-ends }, 50*time.Millisecond)
 	hangs := func() bool {
 		return slices.ContainsFunc(n.TendingProblems(), func(p problem.Problem) bool {
-			return strings.Contains(p.What.String(), "tidy the probe") && strings.Contains(p.Fix.String(), "restart the daemon")
+			return strings.Contains(p.What.String(), "tidy the probe") && strings.Contains(p.Fix.String(), "restart the daemon") && p.Severity == problem.Error && !p.Quiet
 		})
 	}
 	until(t, "shown as it is, and that it hangs", func() bool { return slices.Contains(shown.all(), "untidy") && hangs() })

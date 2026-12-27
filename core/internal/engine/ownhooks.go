@@ -71,13 +71,20 @@ func (t *tending) TendingProblems() []problem.Problem {
 		if p := h.failure(); p != nil && h.inForce() {
 			out = append(out, *p)
 		}
-		if t.hangs(h.Name()) {
-			out = append(out, problem.Problem{What: said.T("can't " + h.Name() + ": it started more than a minute ago and hasn't ended"), Fix: restartTheDaemon(), Severity: problem.Attention, Quiet: true, PassesPause: true})
-		}
 	}
 	for _, s := range t.streams {
 		if p := s.failure(); p != nil {
 			out = append(out, *p)
+		}
+	}
+	return append(out, t.stuck()...)
+}
+
+func (t *tending) stuck() []problem.Problem {
+	var out []problem.Problem
+	if since := t.hanging.Load(); since != nil {
+		for _, began := range *since {
+			out = append(out, problem.Problem{What: said.T("it's stuck, and may be out of date: it began to " + began + " more than a minute ago and hasn't finished"), Fix: restartTheDaemon(), Severity: problem.Error, PassesPause: true})
 		}
 	}
 	return out
