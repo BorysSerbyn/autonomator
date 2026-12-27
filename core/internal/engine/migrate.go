@@ -224,6 +224,22 @@ func joined(err error) []error {
 	return []error{err}
 }
 
+func (a *App) convertsWhatWasLeft() {
+	if err := a.Layout.migrateOnce(a.Plugins.Secrets, nil); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+	if !exists(a.Layout.MigrationLeft()) {
+		return
+	}
+	apart := NewApp(a.Layout, a.Plugins.Secrets)
+	g := apart.hold(newGraph())
+	settled := g.settle(context.Background())
+	g.readSaved()
+	if err := errors.Join(settled, a.Layout.migrateOnce(a.Plugins.Secrets, g), g.save()); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+}
+
 var errLeftForDaemon = errors.New("left for the daemon, which moves it as it next loads what's installed")
 
 var errWaitsForStart = errors.New("moved when the daemon next starts, before it loads what's installed")
@@ -614,16 +630,6 @@ func editKey(text, key string, edit func(value string) string) string {
 		return strings.Join(lines[:i], "") + key + ":" + edit(value) + strings.Join(lines[j:], "")
 	}
 	return text
-}
-
-func (g *graph) reload() error {
-	err := g.settle(context.Background())
-	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
-		logf("migrating what an earlier version left: %v", err)
-	}
-	err = errors.Join(err, g.settle(context.Background()))
-	g.letGoOfSaved()
-	return errors.Join(err, g.makeWhatShouldExist(context.Background()))
 }
 
 func (g *graph) letGoOfSaved() {

@@ -3,6 +3,8 @@ package engine
 import (
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -46,9 +48,34 @@ func who(d Named) said.Text {
 	return d.Named()
 }
 
-type Dependencies []edge
+type Dependencies []desired.Line
 
-func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, edge{d, off}) }
+func (ds *Dependencies) Add(name string, off bool) {
+	*ds = append(*ds, desired.Line{To: name, Off: off})
+}
+
+type linked interface {
+	statustree.Node
+	edges() []edge
+}
+
+func lineTo(n statustree.Node, d desired.Line) Dependency {
+	for _, e := range edgesOf(n, Dependencies{d}) {
+		return e.to
+	}
+	return nil
+}
+
+func edgesOf(n statustree.Node, of Dependencies) (es []edge) {
+	if l, is := n.(linked); is {
+		for _, e := range l.edges() {
+			if slices.Contains(of, desired.Line{To: e.to.Key(), Off: e.off}) {
+				es = append(es, e)
+			}
+		}
+	}
+	return es
+}
 
 type need struct {
 	edge

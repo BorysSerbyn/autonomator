@@ -45,7 +45,7 @@ func (ts ownTools) needs(allowed []string) Dependencies {
 	var ds Dependencies
 	for _, t := range ts {
 		if slices.Contains(allowed, t.name) {
-			ds.Add(t.node(), false)
+			ds.Add(toolKey+t.name, false)
 		}
 	}
 	return ds

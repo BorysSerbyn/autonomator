@@ -248,7 +248,6 @@ func sayAll(ts []said.Text) []string {
 
 func permissionsRead(a *App) {
 	_ = ranByHand(a, a.graph.permissionSystem().checker)
-	_ = a.graph.takeAll(context.Background())
 }
 
 func TestTheAppsNotificationsNeedTheirPermissionWhileTheyreOn(t *testing.T) {

@@ -49,10 +49,6 @@ func (n *notifyTool) joined(g *graph) {
 
 func (*notifyTool) needs() Dependencies { return permissionsNeeded([]string{notificationsPermission}) }
 
-func (n *notifyTool) Implies() []statustree.Node { return n.needs().nodes() }
-
-func (n *notifyTool) edges() []edge { return n.g.lookup(n.needs()) }
-
 func (n *notifyTool) notices() *archive.Archive[reporters.Notice] { return n.sent.Load() }
 
 func (n *notifyTool) told() reporters.Memory {
@@ -84,7 +80,6 @@ func (n *notifyTool) belowTheApp() bool { return n.g.app.failureNotifications() 
 
 func (*notifyTool) Name() string                    { return NotifyTool }
 func (*notifyTool) Key() string                     { return toolKey + NotifyTool }
-func (n *notifyTool) Below() []statustree.Node      { return below(n.edges()) }
 func (*notifyTool) called() string                  { return "tool" }
 func (*notifyTool) outcome() runstatus.Outcome      { return "" }
 func (*notifyTool) describe(*App, *DependencyFacts) {}

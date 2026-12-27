@@ -1,0 +1,83 @@
+package dispatch
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+)
+
+type waiter struct {
+	follows bool
+	done    chan struct{}
+	mu      sync.Mutex
+	left    int
+	errs    []error
+}
+
+type awaiting struct {
+	*waiter
+	asked bool
+}
+
+func (w *waiter) begins(jobs int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.left += jobs
+}
+
+func (w awaiting) ended(err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.asked && err != nil {
+		w.errs = append(w.errs, err)
+	}
+	if w.left--; w.left == 0 {
+		close(w.done)
+	}
+}
+
+type jobKey struct{}
+
+func setOffBy(ctx context.Context, j *Job) context.Context {
+	return context.WithValue(ctx, jobKey{}, j)
+}
+
+func (d *Dispatcher) awaitedBy(ctx context.Context) (by []awaiting, inAJob bool) {
+	j, inAJob := ctx.Value(jobKey{}).(*Job)
+	if !inAJob {
+		return nil, false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, w := range j.awaited {
+		if w.follows {
+			by = append(by, awaiting{waiter: w.waiter})
+		}
+	}
+	return by, true
+}
+
+func (d *Dispatcher) Awaiting(by context.Context, jobs ...Job) (ended func(ctx context.Context) error) {
+	followed, inAJob := d.awaitedBy(by)
+	w := &waiter{follows: !inAJob, done: make(chan struct{})}
+	if len(jobs) == 0 {
+		close(w.done)
+	}
+	for _, of := range followed {
+		of.begins(len(jobs))
+	}
+	w.begins(len(jobs))
+	for i := range jobs {
+		jobs[i].awaited = append(slices.Clone(followed), awaiting{w, true})
+	}
+	d.Take(jobs...)
+	return func(ctx context.Context) error {
+		select {
+		case <-w.done:
+			return errors.Join(w.errs...)
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}

@@ -210,15 +210,11 @@ func builtAt(found plugins.Plugin) string {
 
 func (p *Plugin) needs() Dependencies {
 	ds := permissionsNeeded(p.runs().Permissions)
-	ds.Add(&SignIn{name: p.name}, false)
+	ds.Add(signInKey+p.name, false)
 	return ds
 }
 
-func (p *Plugin) Implies() []statustree.Node { return holdsItself(p, false, p.needs()) }
-
-func (p *Plugin) edges() []edge { return p.g.lookup(p.needs()) }
-
-func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
+func (p *Plugin) Implies() []string { return itself(p, false) }
 
 func (p *Plugin) Verdict() statustree.Verdict {
 	if wrong := p.unusable(); wrong != nil {
@@ -258,9 +254,9 @@ func (p *Plugin) describe(a *App, r *DependencyFacts) {
 func promptDependencies(r prompts.Prompt) Dependencies {
 	var ds Dependencies
 	for _, s := range r.Servers {
-		ds.Add(newPlugin(s), false)
+		ds.Add(Plugins.key(s), false)
 	}
-	ds.Add(&backendNode{}, false)
+	ds.Add((&backendNode{}).Key(), false)
 	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 

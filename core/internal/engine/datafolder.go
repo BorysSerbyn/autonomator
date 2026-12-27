@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,17 +23,19 @@ const readAgain = time.Minute
 type dataFolder struct {
 	leafOfTheApp
 	tending
-	refused error
-	reading value[folderReading]
-	files   value[filesOnDisk]
-	newer   value[error]
-	looker  *Sensor
+	reading           value[folderReading]
+	files             value[filesOnDisk]
+	newer             value[error]
+	looker, versioner *Sensor
 }
 
 type filesOnDisk struct {
 	config string
 	things map[string]string
+	unread []string
 }
+
+func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
 
 func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFolder], error) {
 	was := a.graph.dataFolder().onDisk()
@@ -43,7 +46,12 @@ func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFold
 	if same(was, is) {
 		return nil, err
 	}
-	return func(n *dataFolder) error { return n.files.holds(is) }, err
+	return func(n *dataFolder) error {
+		if is.whole() {
+			n.g.letGoOfSaved()
+		}
+		return n.files.holds(is)
+	}, err
 }
 
 func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
@@ -56,13 +64,14 @@ func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
 		names, err := s.names(l)
 		if err != nil {
 			names, errs = keyedIn(s, maps.Keys(was.things)), append(errs, fmt.Errorf("%s: %w", s.Name(), err))
+			is.unread = append(is.unread, s.key(""))
 		}
 		onDisk := s.onDisk(l)
 		for _, name := range names {
 			key := s.key(name)
 			there, err := onDisk(name)
 			if err != nil {
-				there, errs = was.things[key], append(errs, fmt.Errorf("%s: %w", s.Name(), err))
+				there, errs = cmp.Or(was.things[key], "unreadable: "+err.Error()), append(errs, fmt.Errorf("%s: %w", s.Name(), err))
 			}
 			if there != "" {
 				is.things[key] = there
@@ -97,23 +106,20 @@ func (n *dataFolder) versionOf(s fileStore, name string) (version string, looked
 			}
 		}
 	}
-	return version, is != nil
+	return version, version != "" || is != nil && !slices.Contains(n.onDisk().unread, s.key(""))
 }
+
+func (n *dataFolder) has(key string) bool { return n.onDisk().things[key] != "" }
 
 func (n *dataFolder) storesHaving(like fileStore, name string) []fileStore {
 	is := n.onDisk().things
 	return slices.DeleteFunc(namesakes(like), func(s fileStore) bool { return is[s.key(name)] == "" })
 }
 
-func (n *dataFolder) Implies() []statustree.Node { return thingsNamed(maps.Keys(n.onDisk().things)) }
-
-func thingsNamed(keys iter.Seq[string]) (named []statustree.Node) {
-	for _, s := range fileStores {
-		for _, name := range keyedIn(s, keys) {
-			named = append(named, s.node(name))
-		}
-	}
-	return named
+func (n *dataFolder) Implies() []string {
+	names := slices.AppendSeq(n.g.savedNames(), maps.Keys(n.onDisk().things))
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 type folderReading struct {
@@ -129,8 +135,8 @@ func (g *graph) dataFolder() *dataFolder { return known(g, &dataFolder{}) }
 
 func (n *dataFolder) Verdict() statustree.Verdict {
 	var out []problem.Problem
-	if n.refused != nil {
-		out = append(out, problem.Problem{What: said.TextOf(n.refused), Fix: said.T("run the version that converted it, or a later one (`", said.Cmd("update"), "` installs the latest release)"), Severity: problem.Error})
+	if newer := n.newer.Load(); newer != nil {
+		out = append(out, problem.Problem{What: said.TextOf(*newer), Fix: said.T("run the version that converted it, or a later one (`", said.Cmd("update"), "` installs the latest release)"), Severity: problem.Error})
 	}
 	f := n.reading.Load()
 	if f == nil {

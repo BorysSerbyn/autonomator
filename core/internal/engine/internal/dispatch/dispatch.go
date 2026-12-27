@@ -38,6 +38,7 @@ type Dispatcher struct {
 	held    []*Job
 	limit   *time.Timer
 	round   int
+	built   chan struct{}
 	runs    sync.WaitGroup
 }
 
@@ -208,26 +209,6 @@ func (d *Dispatcher) place(j *Job) (queued []Job, full bool) {
 	return nil, false
 }
 
-func (d *Dispatcher) Awaiting(jobs ...Job) (ended func(ctx context.Context) error) {
-	results := make(chan error, len(jobs))
-	for i := range jobs {
-		jobs[i].awaited = []chan error{results}
-	}
-	d.Take(jobs...)
-	return func(ctx context.Context) error {
-		var errs []error
-		for range jobs {
-			select {
-			case err := <-results:
-				errs = append(errs, err)
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
-		return errors.Join(errs...)
-	}
-}
-
 func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {
 	t.began(d, j)
 	if !j.way.OneAtATime {
@@ -266,10 +247,13 @@ func (d *Dispatcher) StillQueued(j Job) bool {
 func (d *Dispatcher) runOne(j *Job) error {
 	d.mu.Lock()
 	taken := *j
-	ctx, halt := context.WithCancelCause(d.runsUnder())
+	ctx, halt := context.WithCancelCause(setOffBy(d.runsUnder(), j))
 	defer halt(nil)
 	d.target(j.Hook()).halt = halt
 	d.mu.Unlock()
+	if taken.way.Turn != Building && taken.way.Turn != Settling {
+		_ = d.OnceBuilt(ctx)
+	}
 	h := d.Hook(taken.Hook())
 	if h == nil {
 		d.gone(taken)
@@ -325,6 +309,7 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 		d.later(t, *j, *j.again)
 	}
 	d.letGoWhatCan()
+	d.saysWhenBuilt()
 	d.mu.Unlock()
 	announce(queued)
 }

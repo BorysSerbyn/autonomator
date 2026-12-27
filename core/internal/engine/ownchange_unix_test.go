@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -49,9 +50,18 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 		t.Fatal(err)
 	}
 	var changed []string
-	g.afterEachChange(func(keys []string, _ bool) {
-		changed = append(changed, keys...)
+	g.writer.onceWritten(func(_ context.Context, said []change) func(context.Context) error {
+		for _, c := range said {
+			changed = append(changed, c.part)
+		}
+		return func(context.Context) error { return nil }
 	})
+	loopRuns := func() {
+		alone := g.writer.heard
+		g.writer.onceWritten(g.heardChanges)
+		_ = errors.Join(g.writer.applyAndAwait(t.Context(), &everythingChanged{}), g.settle(t.Context()))
+		g.writer.onceWritten(alone)
+	}
 	moved := 0
 	for range 2 {
 		for _, n := range all[thing](g) {
@@ -79,7 +89,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 				}
 			}
 		}
-		_ = g.settle(t.Context())
+		loopRuns()
 		long := time.Now().AddDate(-1, 0, 0)
 		if left := g.automation("leaves"); left != nil {
 			_ = g.writer.apply(&changeOf[*automation]{left, func(n *automation) error { return n.fileGone.holds(long) }})

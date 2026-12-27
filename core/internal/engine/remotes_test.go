@@ -74,7 +74,7 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 		var data map[string]any
 		_ = json.Unmarshal(raw, &data)
 		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
-		_ = g.reload()
+		_ = g.settle(t.Context())
 		s, err := g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
 		if err != nil {
 			t.Fatal(err)
@@ -112,7 +112,7 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 		var data map[string]any
 		_ = json.Unmarshal(raw, &data)
 		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
-		_ = g.reload()
+		_ = g.settle(t.Context())
 		return ok(g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll}))(t)
 	}
 	node := func(s *runstatus.Snapshot, key string) *runstatus.Node {

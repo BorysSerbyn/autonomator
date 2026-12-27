@@ -1,8 +1,6 @@
 package engine
 
 import (
-	"context"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -12,61 +10,56 @@ import (
 
 type appNode struct {
 	tending
-	parts  func() []statustree.Node
-	exists *existing.List
-	maker  *Controller
-	told   subscribedTo
+	boot    []part
+	desired desiredGraph
+	exists  *existing.List
+	decider *Controller
+	told    subscribedTo
 }
 
-var theAppsParts func(g *graph) []statustree.Node
-
-func (g *graph) withTheApp(parts func(g *graph) []statustree.Node) *graph {
-	n := &appNode{parts: func() []statustree.Node { return parts(g) }}
-	n.exists = existing.Only(n, func(key string) { g.writer.says(key, anyone) })
-	g.exists = n.exists
-	g.join(n)
-	return g
+type part struct {
+	name string
+	made func() thing
 }
 
-func (g *graph) answersAnew(part string) bool {
-	n := g.exists.At(part)
-	return n != nil && g.exists.AnswersAnew(n)
+func partsOf(each ...func() thing) (parts []part) {
+	for _, made := range each {
+		parts = append(parts, part{made().Key(), made})
+	}
+	return parts
 }
+
+var (
+	bootGraph     []part
+	theDataFolder part
+)
 
 func (g *graph) theApp() *appNode { return known(g, &appNode{}) }
 
-func (*appNode) Name() string                 { return "" }
-func (*appNode) Below() []statustree.Node     { return nil }
-func (*appNode) Key() string                  { return "core" }
-func (*appNode) Verdict() statustree.Verdict  { return statustree.JudgesNothing }
-func (n *appNode) Implies() []statustree.Node { return n.parts() }
+func (*appNode) Name() string                { return "" }
+func (*appNode) Key() string                 { return "core" }
+func (*appNode) Verdict() statustree.Verdict { return statustree.JudgesNothing }
+
+func (n *appNode) Implies() (names []string) {
+	for _, p := range n.boot {
+		names = append(names, p.name)
+	}
+	return names
+}
 
 func (n *appNode) Elements() []runstatus.Element {
 	es := n.tending.Elements()
 	for i := range es {
-		if es[i].Name != n.maker.Name() {
+		if es[i].Name != n.decider.Name() {
 			continue
 		}
 		for _, x := range n.exists.All() {
-			if _, asked := x.(existing.Implying); asked && x != statustree.Node(n) {
+			if _, implies := x.(implying); implies && x != statustree.Node(n) {
 				es[i].WokenBy.Answers = append(es[i].WokenBy.Answers, x.Key())
 			}
 		}
 	}
 	return es
-}
-
-func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
-	if a.graph.exists.Match() {
-		return nil, nil
-	}
-	return func(n *appNode) error {
-		changed := n.exists.MakeMatch(a.graph.join)
-		if changed != "" && !a.graph.gathering.Load() {
-			logf("what should exist changed: %s", changed)
-		}
-		return nil
-	}, nil
 }
 
 func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {

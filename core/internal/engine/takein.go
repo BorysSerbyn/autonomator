@@ -74,35 +74,10 @@ func (g *graph) readOwnFile(s fileStore, name string) (x Definition, why *unload
 }
 
 func (g *graph) settle(ctx context.Context) error {
-	if err := g.makeWhatShouldExist(ctx); err != nil {
+	if err := g.disp.OnceBuilt(ctx); err != nil {
 		return err
 	}
-	return errors.Join(g.run(ctx, g.dataFolder().looker), g.takeAll(ctx))
-}
-
-func (g *graph) takeAll(ctx context.Context) error {
-	taken := map[string]bool{}
-	for {
-		if err := g.makeWhatShouldExist(ctx); err != nil {
-			return err
-		}
-		var takers []Hook
-		for _, n := range all[takesWhatsItsOwn](g) {
-			what, there := n.toTakeIn()
-			if what = n.Key() + "\n" + what; there && !taken[what] {
-				taken[what] = true
-				takers = append(takers, n.tendedBy().taker)
-			}
-		}
-		if len(takers) == 0 && (g.exists.Match() || ctx.Err() != nil) {
-			return ctx.Err()
-		}
-		_ = g.run(ctx, takers...)
-	}
-}
-
-func (g *graph) makeWhatShouldExist(ctx context.Context) error {
-	return g.run(ctx, g.theApp().maker)
+	return g.run(ctx, g.dataFolder().looker)
 }
 
 type fileWritten struct {
@@ -128,10 +103,11 @@ func (c *fileWritten) apply(g *graph) error {
 }
 
 func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
-	if err := a.graph.writer.apply(c); err != nil {
+	heeded, err := a.graph.writer.applied(ctx, c)
+	if err != nil {
 		return err
 	}
-	unsettled := a.graph.settle(ctx)
+	unsettled := errors.Join(heeded(ctx), a.graph.settle(ctx))
 	_ = a.graph.checkWhatsDue(ctx)
 	if err := c.taken(a.graph); err != nil {
 		return fmt.Errorf("its file is written, but %w", cmp.Or(unsettled, err))

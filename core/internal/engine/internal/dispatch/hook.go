@@ -60,7 +60,7 @@ type Job struct {
 	QueuedAt *time.Time
 	hook     *Hook
 	way      Way
-	awaited  []chan error
+	awaited  []awaiting
 	again    *time.Duration
 }
 
@@ -85,8 +85,8 @@ func (j *Job) absorb(o *Job) {
 }
 
 func (j *Job) ended(err error) {
-	for _, c := range j.awaited {
-		c <- err
+	for _, w := range j.awaited {
+		w.ended(err)
 	}
 }
 

@@ -20,6 +20,16 @@ import (
 
 const standup = "---\nautonomator.schedule: \"0 9 * * *\"\nautonomator.outcome: {done: It went., nothingToDo: []}\n---\nGo.\n"
 
+func unreadable(t *testing.T, a *App, s fileStore) (readable func()) {
+	t.Helper()
+	readable = func() { _ = os.Chmod(s.folder(a.Layout), 0o700) }
+	t.Cleanup(readable)
+	if err := os.Chmod(s.folder(a.Layout), 0); err != nil {
+		t.Fatal(err)
+	}
+	return readable
+}
+
 func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "bridge", "true\n", "true\n", true)
@@ -30,18 +40,9 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	}
 	a.graph.savedAtStop()
 
-	g, ctx := a.loadSaved(), t.Context()
-	must := func(err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(g.makeWhatShouldExist(ctx))
-	must(g.run(ctx, g.dataFolder().looker))
-	must(g.makeWhatShouldExist(ctx))
+	readable := unreadable(t, a, Apps)
+	g, ctx := a.reloaded(t).graph, t.Context()
 	n := g.automation("backup")
-	must(g.run(ctx, n.taker))
 	_, trusts := g.review(Hooks, "backup")
 	runs := (&automationRun{g: g, n: n, def: n.runnable(), log: os.Stderr}).run(ctx)
 	for asked, err := range map[string]error{"trusted": trusts, "run": runs} {
@@ -56,6 +57,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 		t.Errorf("asked to catch up while it does: %v", err)
 	}
 	gap := n.gaps.Taken()[0]
+	readable()
 	if _, taken, still := n.toCatchUpOn(ctx, jobAsked(askingToCatchUp(n.name, gap))); !still || !taken.At.Equal(gap.At) {
 		t.Errorf("its catch-up doesn't wait for the app it needs to be read, and go on: %+v", taken)
 	}
@@ -73,15 +75,11 @@ func TestAStreamNotReadYetHoldsNeitherARunByHandNorACatchUp(t *testing.T) {
 	addOnEvents(t, a, "needs-more", "routine.yaml", does+"needs: [bridge]\n", "true\n")
 	a.graph.savedAtStop()
 
-	g, ctx := a.loadSaved(), t.Context()
-	if err := errors.Join(g.makeWhatShouldExist(ctx), g.run(ctx, g.dataFolder().looker), g.makeWhatShouldExist(ctx)); err != nil {
-		t.Fatal(err)
-	}
+	unreadable(t, a, Streams)
+	unreadable(t, a, Apps)
+	g, ctx := a.reloaded(t).graph, t.Context()
 	for name, unread := range map[string]string{"on-mail": "", "needs-more": "the app bridge isn't read yet"} {
 		n := g.automation(name)
-		if err := g.run(ctx, n.taker); err != nil {
-			t.Fatal(err)
-		}
 		if err := g.needsTakenIn(n); err == nil {
 			t.Fatalf("%s: everything is read, so this tests nothing", name)
 		}
@@ -185,11 +183,7 @@ func TestAFolderThatCantBeReadKeepsWhatItHeldAndStopsNoCommand(t *testing.T) {
 	a := testApp(t)
 	addApp(t, a, "bridge", "true\n", "true\n", true)
 	trustedProgram(t, a, "backup", "needs: [bridge]\n", "true\n")
-	folder := Apps.folder(a.Layout)
-	if err := os.Chmod(folder, 0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(folder, 0o700) })
+	readable := unreadable(t, a, Apps)
 
 	from := filepath.Join(t.TempDir(), "standup.prompt")
 	writeFile(t, from, standup)
@@ -200,9 +194,7 @@ func TestAFolderThatCantBeReadKeepsWhatItHeldAndStopsNoCommand(t *testing.T) {
 	if ps := a.graph.dataFolder().TendingProblems(); len(ps) != 1 || !hasFile(bridge) || !a.graph.automation("backup").assess().runs() {
 		t.Fatalf("the data folder says %v, the app is there: %v", ps, hasFile(bridge))
 	}
-	if err := os.Chmod(folder, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	readable()
 	if err := a.graph.settle(t.Context()); err != nil || len(a.graph.dataFolder().TendingProblems()) != 0 {
 		t.Fatalf("once it can be read: %v", err)
 	}
@@ -271,7 +263,7 @@ func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
 	}
 	ended, end := context.WithCancel(t.Context())
 	end()
-	a.graph.writer.onceWritten(func([]change) func(context.Context) error {
+	a.graph.writer.onceWritten(func(context.Context, []change) func(context.Context) error {
 		return func(ctx context.Context) error { return ctx.Err() }
 	})
 	if err := a.writesTheConfig(ended, unseen(config, "42", "43")); err == nil {

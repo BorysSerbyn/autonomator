@@ -32,8 +32,9 @@ func testApp(t testing.TB) *App {
 }
 
 func withGraph(a *App) *App {
-	g := a.loadSaved()
-	_ = g.reload()
+	a.convertsWhatWasLeft()
+	g := a.hold(newGraph())
+	_ = g.settle(context.Background())
 	backendWorks(g)
 	g.afterEachChange(g.holdingAfter)
 	for _, n := range all[statustree.Node](g) {
@@ -75,16 +76,38 @@ func asked(a *App) *Client {
 
 func ownOf(a *App) *CommandsOwn { return &CommandsOwn{asked(a), a.Layout, a.Plugins.Secrets} }
 
-func needed[T statustree.Node](a *App, n T) T {
-	app := a.graph.theApp()
-	was := app.parts
-	app.parts = func() []statustree.Node { return append(was(), n) }
-	_ = a.graph.settle(context.Background())
+func needed[T thing](a *App, n T) T {
+	hasParts(a.graph, append(slices.Clone(bootGraph), part{n.Key(), func() thing { return n }}))
 	return known(a.graph, n)
 }
 
+func hasParts(g *graph, parts []part) {
+	_ = g.writer.applyAndAwait(context.Background(), &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
+		n.boot = parts
+		g.writer.says(n.Key(), anyone)
+		return nil
+	}})
+}
+
+type wantsAnApp struct {
+	leafOfTheApp
+	tending
+	app string
+}
+
+func (*wantsAnApp) Key() string                 { return "wants an app" }
+func (*wantsAnApp) Name() string                { return "wants an app" }
+func (*wantsAnApp) Verdict() statustree.Verdict { return statustree.Verdict{} }
+func (*wantsAnApp) tend(*graph)                 {}
+func (n *wantsAnApp) Implies() []string         { return []string{appKey + n.app} }
+
+func appWanted(a *App, name string) *ExternalApp {
+	needed(a, &wantsAnApp{app: name})
+	return a.graph.externalApp(name)
+}
+
 func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
-	g.writer.onceWritten(func(said []change) func(context.Context) error {
+	g.writer.onceWritten(func(by context.Context, said []change) func(context.Context) error {
 		var changed []string
 		shown := false
 		for _, c := range said {
@@ -94,8 +117,17 @@ func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
 			}
 		}
 		f(changed, shown)
-		return nil
+		return g.heardChanges(by, said)
 	})
+}
+
+type everythingChanged struct{}
+
+func (*everythingChanged) apply(g *graph) error {
+	for _, n := range g.exists.All() {
+		g.writer.says(n.Key(), anyone)
+	}
+	return nil
 }
 
 func (g *graph) holdingAfter(changed []string, _ bool) {
@@ -148,7 +180,10 @@ func begun(t testing.TB, p *pipeline) *pipeline {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := p.begin()(ctx); ctx.Err() != nil {
+	g := p.a.graph
+	g.writer.onceWritten(g.heardChanges)
+	_ = g.writer.applyAndAwait(ctx, &everythingChanged{})
+	if err := g.begins()(ctx); ctx.Err() != nil {
 		t.Fatalf("it never settled as it began: %v", err)
 	}
 	return p
@@ -157,7 +192,7 @@ func begun(t testing.TB, p *pipeline) *pipeline {
 func ranByHand(a *App, h Hook) error { return a.graph.run(context.Background(), h) }
 
 func ranOn(g *graph, h Hook, evs ...occurrence.Observed) error {
-	return g.disp.Awaiting(dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent, evs...)})(context.Background())
+	return g.disp.Awaiting(context.Background(), dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent, evs...)})(context.Background())
 }
 
 func askedToRun(a *App, name string) {
@@ -259,10 +294,9 @@ func judgedStatus(t testing.TB, a *App, now time.Time) *runstatus.Snapshot {
 func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot {
 	t.Helper()
 	if g.app == nil {
-		on := NewApp(a.Layout, a.Plugins.Secrets)
-		on.hold(g).readSaved(on)
+		NewApp(a.Layout, a.Plugins.Secrets).hold(g)
 	}
-	_ = g.reload()
+	_ = g.settle(context.Background())
 	s, err := g.snapshot(now, StatusQuery{})
 	if err != nil {
 		t.Fatal(err)
@@ -346,7 +380,7 @@ func addedOn(a *App, name string, write func() error) error {
 	if err := write(); err != nil {
 		return err
 	}
-	_ = a.graph.reload()
+	_ = a.graph.settle(context.Background())
 	if !added {
 		return nil
 	}
@@ -395,13 +429,13 @@ func reloaded(t *testing.T, a *App) *App {
 }
 
 func loaded(a *App) *graph {
-	_ = a.graph.reload()
+	_ = a.graph.settle(context.Background())
 	return a.graph
 }
 
 func told(t testing.TB, a *App) {
 	t.Helper()
-	if err := a.graph.reload(); err != nil {
+	if err := a.graph.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 }

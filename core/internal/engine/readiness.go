@@ -227,9 +227,7 @@ func (n *automation) checks(def *automationDefinition) []problem.Problem {
 	return out
 }
 
-func (n *automation) Implies() []statustree.Node {
-	return holdsItself(n, len(n.going()) > 0, n.needs())
-}
+func (n *automation) Implies() []string { return itself(n, len(n.going()) > 0) }
 
 func (n *automation) needs() Dependencies {
 	def := n.shown()
@@ -239,17 +237,14 @@ func (n *automation) needs() Dependencies {
 	return dependenciesOf(n.g.app, def.Definition)
 }
 
-func (n *automation) edges() []edge { return n.g.lookup(n.needs()) }
-
-func (n *automation) Below() []statustree.Node {
-	out, def := append(below(n.edges()), known(n.g, &appStream{name: whatsAskedFor})), n.shown()
-	if def == nil || def.On == nil || !n.g.app.hearsBuiltIn(def.On.Stream) {
-		return out
+func (n *automation) hearsFrom() []string {
+	from, def := []string{streamKey + whatsAskedFor}, n.shown()
+	if def != nil && def.On != nil {
+		if is, builtIn := n.g.app.heardBuiltIn(def.On.Stream); builtIn {
+			from = append(from, is.of)
+		}
 	}
-	if of, _ := n.g.streamCalled(def.On.Stream); of != nil {
-		out = append(out, of)
-	}
-	return out
+	return from
 }
 
 const rateWindow = time.Hour

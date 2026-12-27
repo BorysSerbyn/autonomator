@@ -75,7 +75,7 @@ func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T
 	a := testApp(t)
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")
 	writePrompt(t, a, "triage", "autonomator.schedule: \"0 9 * * *\"\n")
-	if err := a.graph.reload(); err != nil {
+	if err := a.graph.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	var ids []string

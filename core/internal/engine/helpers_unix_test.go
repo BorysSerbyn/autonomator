@@ -16,7 +16,7 @@ func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	}
 	return func() {
 		t.Helper()
-		if err := g.disp.Awaiting(statusChanged())(t.Context()); err != nil {
+		if err := g.disp.Awaiting(t.Context(), statusChanged())(t.Context()); err != nil {
 			t.Error(err)
 		}
 		for h := range g.hooks {

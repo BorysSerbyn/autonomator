@@ -17,7 +17,7 @@ func (g *graph) run(ctx context.Context, hooks ...Hook) error {
 	for i, h := range hooks {
 		jobs[i] = dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.Manual)}
 	}
-	return g.disp.Awaiting(jobs...)(ctx)
+	return g.disp.Awaiting(ctx, jobs...)(ctx)
 }
 
 func runsInMemory(hook string) keptRuns {

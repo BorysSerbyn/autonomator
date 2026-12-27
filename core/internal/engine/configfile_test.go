@@ -12,7 +12,7 @@ import (
 func TestAConfigFileThatCantBeReadIsAnErrorOnIt(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.Config(), "settings: [\n")
-	if err := a.graph.reload(); err != nil {
+	if err := a.graph.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	s := judgedStatus(t, a, time.Now())
@@ -22,7 +22,7 @@ func TestAConfigFileThatCantBeReadIsAnErrorOnIt(t *testing.T) {
 		t.Fatalf("%+v", s.Reaching())
 	}
 	writeFile(t, a.Layout.Config(), "settings: {}\n")
-	if err := a.graph.reload(); err != nil || len(a.graph.config().Verdict().Problems) > 0 {
+	if err := a.graph.settle(t.Context()); err != nil || len(a.graph.config().Verdict().Problems) > 0 {
 		t.Fatalf("mended, still: %v %+v", err, a.graph.config().Verdict().Problems)
 	}
 }

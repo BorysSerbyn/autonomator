@@ -141,7 +141,7 @@ func triggerDependencies(a *App, d automations.Definition) Dependencies {
 	if d.On == nil || a.hearsBuiltIn(d.On.Stream) {
 		return nil
 	}
-	return Dependencies{{newStream(d.On.Stream), false}}
+	return Dependencies{{To: streamKey + d.On.Stream}}
 }
 
 func sampled(a *App, d automations.Definition, ev occurrence.Observed) (occurrence.Actual, error) {

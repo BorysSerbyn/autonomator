@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -146,7 +147,7 @@ func (s *Stream) joined(g *graph) {
 
 func (s *Stream) dropLogs() error { return s.log().DropAll() }
 
-func (s *Stream) Implies() []statustree.Node { return holdsItself(s, false, s.needs()) }
+func (s *Stream) Implies() []string { return itself(s, false) }
 
 func (s *Stream) needs() Dependencies {
 	if def := s.definition.Load(); def != nil {
@@ -155,9 +156,6 @@ func (s *Stream) needs() Dependencies {
 	return nil
 }
 
-func (s *Stream) edges() []edge { return s.g.lookup(s.needs()) }
-
-func (s *Stream) Below() []statustree.Node { return below(s.edges()) }
 func (s *Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
 func (s *Stream) Named() said.Text         { return said.T("its stream " + s.name) }
 
@@ -359,11 +357,12 @@ func streamUndeclared(parsed streams.Definition) bool { return len(parsed.Events
 type builtInStream struct {
 	streams.Stream
 	doing string
+	of    string
 }
 
 var builtInStreams = []builtInStream{
-	{appevents.Stream, "tell hooks the app's events"},
-	{pings.Stream, "listen for pings"},
+	{appevents.Stream, "tell hooks the app's events", streamKey + appevents.Stream.Name},
+	{pings.Stream, "listen for pings", (&pingAddresses{}).Key()},
 }
 
 func builtIn(name string) (builtInStream, bool) {
@@ -376,7 +375,7 @@ func builtIn(name string) (builtInStream, bool) {
 
 func (a *App) heardBuiltIn(name string) (builtInStream, bool) {
 	s, ok := builtIn(name)
-	return s, ok && a.graph.at(Streams, name) == nil
+	return s, ok && !a.graph.dataFolder().has(streamKey+name)
 }
 
 func (a *App) hearsBuiltIn(name string) bool {
@@ -419,5 +418,5 @@ func (a *App) openProgram(parsed *streamDefinition) func() (streams.Lines, error
 }
 
 func (s *Stream) needsRunning(app string) bool {
-	return slices.ContainsFunc(s.needs(), func(e edge) bool { return !e.off && e.to.Key() == appKey+app })
+	return slices.Contains(s.needs(), desired.Line{To: appKey + app})
 }

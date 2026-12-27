@@ -13,7 +13,7 @@ import (
 func (g *graph) stream(of thing, name string, from source, on ...fromStateChange) {
 	b, logs := builtIn(name)
 	if !logs {
-		b = builtInStream{streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage}, name}
+		b = builtInStream{Stream: streams.Stream{Name: name, Mode: streams.ModeLive, LineCap: serve.MaxMessage}, doing: name}
 		if name == theClock {
 			b.doing = "tell the time"
 		}

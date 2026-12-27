@@ -43,9 +43,9 @@ type askedFor struct {
 	was permissions.Status
 }
 
-func (p *Permission) Name() string             { return p.id }
-func (*Permission) Target() runstatus.Target   { return runstatus.Target{Action: "show-setup"} }
-func (p *Permission) Below() []statustree.Node { return []statustree.Node{p.g.permissionSystem()} }
+func (p *Permission) Name() string           { return p.id }
+func (*Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
+func (p *Permission) hearsFrom() []string    { return []string{p.g.permissionSystem().Key()} }
 
 type permissionState struct {
 	status    permissions.Status
@@ -88,8 +88,11 @@ func (p *Permission) describe(_ *App, r *DependencyFacts) {
 
 func (g *graph) permission(name string) *Permission { return known(g, &Permission{id: name}) }
 
-func (*permissionSystem) Implies() []statustree.Node {
-	return permissionsNeeded(permissions.Names()).nodes()
+func (*permissionSystem) Implies() (names []string) {
+	for _, id := range permissions.Names() {
+		names = append(names, permissionKey+id)
+	}
+	return names
 }
 
 type permissionSystem struct {
@@ -313,7 +316,7 @@ func (q *permissionsAsked) answer(_ context.Context, g *graph) (any, error) {
 func permissionsNeeded(names []string) Dependencies {
 	var ds Dependencies
 	for _, name := range names {
-		ds.Add(&Permission{id: name}, false)
+		ds.Add(permissionKey+name, false)
 	}
 	return ds
 }

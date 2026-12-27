@@ -28,7 +28,7 @@ func (n *automation) asksToCatchUp(*App) task {
 
 func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *automationDefinition, gap runstatus.Gap, still bool) {
 	def = n.runnable()
-	if def == nil || n.g.needsAre(actionDependencies(def.Definition), statustree.TakenIn) != nil {
+	if def == nil || needsAre(n, actionDependencies(def.Definition), statustree.TakenIn) != nil {
 		_ = n.g.settle(ctx)
 		def = n.runnable()
 	}

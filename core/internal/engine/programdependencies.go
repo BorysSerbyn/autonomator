@@ -8,13 +8,13 @@ func programDependencies(name string, p programs.Program) Dependencies {
 	var ds Dependencies
 	for _, d := range p.Dependencies {
 		if d.Permission != "" {
-			ds.Add(&Permission{id: d.Permission}, false)
+			ds.Add(permissionKey+d.Permission, false)
 		} else {
-			ds.Add(newExternalApp(d.App), d.TurnedOff)
+			ds.Add(appKey+d.App, d.TurnedOff)
 		}
 	}
 	if len(p.Secrets) > 0 {
-		ds.Add(&SignIn{name: name}, false)
+		ds.Add(signInKey+name, false)
 	}
 	return ds
 }

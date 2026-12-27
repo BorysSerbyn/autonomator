@@ -15,11 +15,6 @@ type savedThing interface {
 	restore(states atomicfile.States, key string) error
 }
 
-type needing interface {
-	statustree.Node
-	needs() Dependencies
-}
-
 type edge struct {
 	to  Dependency
 	off bool
@@ -31,11 +26,6 @@ func below(es []edge) []statustree.Node {
 		out = append(out, b.to)
 	}
 	return out
-}
-
-type linked interface {
-	statustree.Node
-	edges() []edge
 }
 
 func (g *graph) join(n statustree.Node) {
@@ -88,47 +78,35 @@ func installed[T statustree.Node](g *graph) []T {
 	})
 }
 
-func (g *graph) lookup(ds Dependencies) []edge {
-	var out []edge
-	for _, d := range ds {
-		if is, ok := made(g, d.to); ok {
-			out = append(out, edge{is, d.off})
-		}
-	}
-	return out
-}
-
-func (ds Dependencies) nodes() []statustree.Node { return below(ds) }
-
 func (g *graph) needsTakenIn(n statustree.Node) error {
 	if of, needs := n.(needing); needs {
-		return g.needsAre(of.needs(), statustree.TakenIn)
+		return needsAre(n, of.needs(), statustree.TakenIn)
 	}
 	return nil
 }
 
-func (g *graph) needsAre(needed Dependencies, is func(statustree.Node) bool) error {
+func needsAre(n statustree.Node, needed Dependencies, is func(statustree.Node) bool) error {
 	seen := map[string]bool{}
-	var in func(needed Dependencies) error
-	in = func(needed Dependencies) error {
+	var in func(n statustree.Node, needed Dependencies) error
+	in = func(n statustree.Node, needed Dependencies) error {
 		for _, d := range needed {
-			if seen[d.to.Key()] {
+			if seen[d.To] {
 				continue
 			}
-			seen[d.to.Key()] = true
-			n, ok := made(g, d.to)
-			if !ok || !is(n) {
-				return fmt.Errorf("the %s %s isn't read yet", d.to.called(), d.to.Name())
+			seen[d.To] = true
+			to := lineTo(n, d)
+			if to == nil || !is(to) {
+				return fmt.Errorf("the %s isn't read yet", calledByKey(d.To))
 			}
-			if of, needs := n.(needing); needs {
-				if err := in(of.needs()); err != nil {
+			if of, needs := to.(needing); needs {
+				if err := in(to, of.needs()); err != nil {
 					return err
 				}
 			}
 		}
 		return nil
 	}
-	return in(needed)
+	return in(n, needed)
 }
 
 func copied[T any](p *T) *T {
@@ -146,8 +124,7 @@ type rightBelowTheApp interface {
 
 type leafOfTheApp struct{}
 
-func (leafOfTheApp) Below() []statustree.Node { return nil }
-func (leafOfTheApp) belowTheApp() bool        { return true }
+func (leafOfTheApp) belowTheApp() bool { return true }
 
 func (g *graph) hearsItsValues(of thing) {
 	g.eachValueSays(reflect.ValueOf(of).Elem(), of.Key())

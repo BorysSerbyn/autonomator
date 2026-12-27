@@ -50,7 +50,7 @@ func (g *graph) subscribersOf(stream string) *subscribers {
 }
 
 func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo) {
-	to(of).keeper = g.controller(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
+	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
 		return func(of T) error {
 			if is := g.subscribersOf(name); !is.same(to(of).list.Load()) {
 				to(of).list.Store(is)
@@ -78,13 +78,10 @@ func (g *graph) subscribedTo(stream string) *subscribedTo {
 }
 
 func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (jobs int) {
-	to := g.subscribedTo(stream)
-	for _, keeper := range []Hook{g.theApp().told.keeper, to.keeper} {
-		if keeper != nil && g.disp.OnceIdle(ctx, keeper.Name()) != nil {
-			return g.push(g.subscribersOf(stream).to[anyPart], evs...)
-		}
+	if g.disp.OnceBuilt(ctx) != nil {
+		return g.push(g.subscribersOf(stream).to[anyPart], evs...)
 	}
-	return g.push(to.hearing(anyPart), evs...)
+	return g.push(g.subscribedTo(stream).hearing(anyPart), evs...)
 }
 
 func (g *graph) push(to []trigger, evs ...occurrence.Observed) int {

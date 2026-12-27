@@ -9,10 +9,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 func (l Layout) savedOfThings() map[string][]byte {
@@ -40,12 +40,11 @@ func (l Layout) savedKeys() []string {
 	return out
 }
 
-func (g *graph) readSaved(a *App) *graph {
-	l := a.Layout
+func (g *graph) readSaved() {
+	l := g.app.Layout
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.app, g.things = a, atomicfile.States{}
-	g.refused, g.unreadable = map[string]error{}, map[string][]string{}
+	g.things = atomicfile.States{}
 	for key, raw := range l.savedOfThings() {
 		if path := l.StateOf(key); json.Unmarshal(raw, new(map[string]json.RawMessage)) != nil {
 			g.setAside(path, false, l.startsAfresh(path))
@@ -53,7 +52,6 @@ func (g *graph) readSaved(a *App) *graph {
 		}
 		g.things[key] = raw
 	}
-	return g
 }
 
 func (g *graph) setAside(path string, copied bool, what string) {
@@ -147,8 +145,8 @@ func (l Layout) setAsideKept() []string {
 	return out
 }
 
-func (g *graph) savedThings() []statustree.Node {
+func (g *graph) savedNames() []string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return thingsNamed(maps.Keys(g.things))
+	return slices.Collect(maps.Keys(g.things))
 }

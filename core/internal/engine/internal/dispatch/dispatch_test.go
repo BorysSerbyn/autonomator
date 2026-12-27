@@ -294,7 +294,7 @@ func TestWhatsOnlyForAnIdleHookIsDroppedWhileItRuns(t *testing.T) {
 	idle := job("sensor", "t2", Way{Merges: true, OnlyIdle: true})
 	g := r.gate("t1")
 	r.d.Take(job("sensor", "t1", beside))
-	if err := r.d.Awaiting(idle)(context.Background()); !errors.Is(err, ErrDropped) {
+	if err := r.d.Awaiting(context.Background(), idle)(context.Background()); !errors.Is(err, ErrDropped) {
 		t.Fatalf("while it ran: %v", err)
 	}
 	close(g)
@@ -311,7 +311,7 @@ func TestTheSameEventHandedOverAgainIsOneJobAndWhoeverAwaitsItIsAnswered(t *test
 	g := r.gate("a")
 	r.d.Take(job("h", "a", beside), job("h", "b", beside))
 	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "a") })
-	running, waiting := r.d.Awaiting(job("h", "a", beside)), r.d.Awaiting(job("h", "b", beside))
+	running, waiting := r.d.Awaiting(context.Background(), job("h", "a", beside)), r.d.Awaiting(context.Background(), job("h", "b", beside))
 	close(g)
 	if err := errors.Join(running(context.Background()), waiting(context.Background())); err != nil {
 		t.Fatal(err)
@@ -355,7 +355,9 @@ func TestAwaitingARunAndStoppingOne(t *testing.T) {
 	r.d.Take(job("h", "a", beside))
 	waitFor(t, func() bool { return r.d.Busy("h") })
 	awaited := make(chan error, 1)
-	go func() { awaited <- r.d.Awaiting(job("h", "b", Way{Merges: true}))(context.Background()) }()
+	go func() {
+		awaited <- r.d.Awaiting(context.Background(), job("h", "b", Way{Merges: true}))(context.Background())
+	}()
 	waitFor(t, func() bool { r.d.mu.Lock(); defer r.d.mu.Unlock(); return len(r.d.targets["h"].pending) == 1 })
 	close(g)
 	if err := <-awaited; err != nil {
@@ -423,12 +425,12 @@ func TestClosingTakesWhatIsSubmittedDuringARunAndNothingAfterTheLast(t *testing.
 	closed := make(chan struct{})
 	go func() { r.d.Close(); close(closed) }()
 	waitFor(t, func() bool { r.d.mu.Lock(); defer r.d.mu.Unlock(); return r.d.closing })
-	if err := r.d.Awaiting(job("of the run", "during", beside))(context.Background()); err != nil {
+	if err := r.d.Awaiting(context.Background(), job("of the run", "during", beside))(context.Background()); err != nil {
 		t.Fatalf("submitted while a run is going: %v", err)
 	}
 	close(last)
 	<-closed
-	if err := r.d.Awaiting(job("h", "after", beside))(context.Background()); !errors.Is(err, ErrDropped) {
+	if err := r.d.Awaiting(context.Background(), job("h", "after", beside))(context.Background()); !errors.Is(err, ErrDropped) {
 		t.Fatalf("submitted once it had closed: %v", err)
 	}
 	if ran, _ := r.got(); !slices.Equal(ran, []string{"during", "last"}) {

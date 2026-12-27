@@ -235,7 +235,7 @@ func newExternalApp(name string) *ExternalApp {
 
 func (*ExternalApp) dropLogs() error { return nil }
 
-func (e *ExternalApp) Implies() []statustree.Node { return holdsItself(e, e.claimed(), nil) }
+func (e *ExternalApp) Implies() []string { return itself(e, e.claimed()) }
 
 func (e *ExternalApp) read(ctx context.Context, a *App, j dispatch.Job) (ownChange[*ExternalApp], error) {
 	var running *bool
@@ -248,8 +248,6 @@ func (e *ExternalApp) read(ctx context.Context, a *App, j dispatch.Job) (ownChan
 	}
 	return found(running), nil
 }
-
-func (*ExternalApp) Below() []statustree.Node { return nil }
 
 func (*ExternalApp) called() string             { return "app" }
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }

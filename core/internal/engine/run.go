@@ -126,13 +126,13 @@ func (r *automationRun) run(ctx context.Context) error {
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
 		needed := actionDependencies(r.def.Definition)
 		r.checksWhatStops(ctx, needed)
-		if err := r.g.needsAre(needed, statustree.Checked); err != nil {
+		if err := needsAre(r.n, needed, statustree.Checked); err != nil {
 			return r.refused(err)
 		}
 		if p := r.n.folderProblem(); p != nil {
 			return r.refused(p.Err())
 		}
-		c, err := claimFor(needsOf(r.g.lookup(needed)), r.n.name, !r.dryRun)
+		c, err := claimFor(needsOf(edgesOf(r.n, needed)), r.n.name, !r.dryRun)
 		if err != nil {
 			return r.ended(ctx, called, err)
 		}
@@ -186,7 +186,7 @@ func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies
 	if r.n.folderUnchecked() || r.n.folderProblem() != nil {
 		checks = append(checks, r.n.checker)
 	}
-	for _, n := range needsOf(r.g.lookup(needed)) {
+	for _, n := range needsOf(edgesOf(r.n, needed)) {
 		of, tended := n.to.(thing)
 		stops := blocking(n.to) != nil
 		if !tended || !stops && statustree.Checked(n.to) {

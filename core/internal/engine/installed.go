@@ -160,12 +160,11 @@ func (in *Installed) fileThere(there bool) {
 	}
 }
 
-func holdsItself(o savedThing, going bool, needs Dependencies) []statustree.Node {
-	out := needs.nodes()
+func itself(o savedThing, going bool) []string {
 	if going || o.saved() != nil {
-		out = append(out, o)
+		return []string{o.Key()}
 	}
-	return out
+	return nil
 }
 
 func (g *graph) keptIn(s fileStore, name string) definedByFile {

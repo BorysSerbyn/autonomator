@@ -6,7 +6,7 @@ import (
 )
 
 func newGraph() *graph {
-	g := &graph{things: atomicfile.States{}, stopsFor: func(error) {}}
+	g := &graph{things: atomicfile.States{}, refused: map[string]error{}, unreadable: map[string][]string{}, stopsFor: func(error) {}, loop: mainLoop{welcomed: map[*subscribedTo]*subscribers{}}}
 	g.writer = &writer{g: g, changed: make(chan struct{})}
 	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, Hangs: g.hangs}
 	return g

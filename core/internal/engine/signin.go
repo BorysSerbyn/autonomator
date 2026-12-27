@@ -42,7 +42,6 @@ type SignIn struct {
 
 func (s *SignIn) Name() string           { return s.name }
 func (*SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
-func (*SignIn) Below() []statustree.Node { return nil }
 
 func (*SignIn) called() string             { return "sign-in" }
 func (*SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
@@ -198,10 +197,9 @@ func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) er
 	return nil
 }
 
-func (n *backendNode) Implies() []statustree.Node {
-	var out []statustree.Node
+func (n *backendNode) Implies() (names []string) {
 	for _, x := range n.g.app.signInsOfBackends() {
-		out = append(out, &SignIn{name: x.Name})
+		names = append(names, signInKey+x.Name)
 	}
-	return out
+	return names
 }

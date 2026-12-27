@@ -44,7 +44,6 @@ func (a *App) deleteHere(ctx context.Context, x deleteAct) (Deleted, error) {
 			return done, fmt.Errorf("deleted %s, but not all it kept: %w", done.Path, err)
 		}
 	}
-	_ = a.graph.makeWhatShouldExist(ctx)
 	return done, nil
 }
 

@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -40,13 +39,14 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	defer stopListening()
 	if err := a.Layout.migratedByNewer(); err != nil {
 		logf("daemon: %v", err)
-		d := refusing(a, err, asked.ready)
+		d := refusing(ctx, a, err, asked.ready)
 		asked.daemon = d
 		asked.started()
 		d.keepRefusing(ctx)
 		return nil
 	}
-	live := a.loadSaved()
+	a.convertsWhatWasLeft()
+	live := newGraph()
 	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
 	outdated := make(chan error, 1)
 	live.stopsFor = func(newer error) {
@@ -55,17 +55,16 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		default:
 		}
 	}
-	live.gathering.Store(true)
-	live.judged = d.judging
 	server := newMCPServer(ctx, serve)
 	defer server.close()
-	live.mcp = server
-	if err := live.reload(); err != nil {
+	live.gathering.Store(true)
+	live.judged, live.mcp = d.judging, server
+	if err := a.hold(live).settle(ctx); err != nil {
 		logf("loading what's installed: %v", err)
 	}
 	d.pl = newPipeline(ctx, a)
 	a.recordInterrupted()
-	settled := d.pl.begin()
+	settled := live.begins()
 	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
@@ -96,19 +95,16 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	}
 }
 
-func (a *App) loadSaved() *graph {
-	if err := a.Layout.migrateOnce(a.Plugins.Secrets, nil); err != nil {
-		logf("migrating what an earlier version left: %v", err)
-	}
-	return a.hold(newGraph()).readSaved(a)
+func (a *App) hold(g *graph) *graph {
+	g.app, a.graph = a, g
+	g.readSaved()
+	return a.holding(g, bootGraph)
 }
 
-func (a *App) hold(g *graph) *graph { return a.holding(g, theAppsParts) }
-
-func (a *App) holding(g *graph, parts func(g *graph) []statustree.Node) *graph {
+func (a *App) holding(g *graph, boot []part) *graph {
 	g.app, a.graph = a, g
 	a.Plugins.Listed = g.pluginsListed
-	return g.withTheApp(parts)
+	return g.buildsItself(boot)
 }
 
 type daemon struct {
@@ -118,10 +114,14 @@ type daemon struct {
 	refused error
 }
 
-func refusing(a *App, why error, ready <-chan struct{}) *daemon {
-	g := a.holding(newGraph(), func(*graph) []statustree.Node { return []statustree.Node{&dataFolder{refused: why}} })
-	_ = g.run(context.Background(), g.theApp().maker)
-	return &daemon{live: g, judging: newJudging(g, ready), refused: why}
+func refusing(ctx context.Context, a *App, why error, ready <-chan struct{}) *daemon {
+	g := newGraph()
+	d := &daemon{live: g, judging: newJudging(g, ready), refused: why}
+	a.holding(g, []part{theDataFolder})
+	if err := g.disp.OnceBuilt(ctx); err == nil {
+		_ = g.run(ctx, g.dataFolder().versioner)
+	}
+	return d
 }
 
 func (d *daemon) keepRefusing(ctx context.Context) {
@@ -134,7 +134,7 @@ func (d *daemon) keepRefusing(ctx context.Context) {
 }
 
 func (d *daemon) readNow(ctx context.Context) error {
-	return errors.Join(d.live.run(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
+	return d.live.run(ctx, d.live.readingHooks()...)
 }
 
 func (d *daemon) readEverything(ctx context.Context, settled func(context.Context) error) {
@@ -159,7 +159,6 @@ func (d *daemon) readLocally(ctx context.Context, also ...Hook) {
 		also = append(also, s.checker)
 	}
 	_ = d.live.run(ctx, append(also, d.live.backend().checker, d.live.dataFolder().checker, d.live.appUpdate().checker)...)
-	_ = d.live.takeAll(ctx)
 }
 
 func lockAlone(ctx context.Context, path string) (func(), error) {

@@ -30,12 +30,15 @@ type Hook interface {
 	on() []trigger
 	comesDue(ev occurrence.Observed) (j dispatch.Job, due bool)
 	forTheDispatcher() *dispatch.Hook
+	builds() bool
 }
 
 type flow[In input, Out output] struct {
 	keptRuns
 	g         *graph
 	kind      runstatus.ElementKind
+	turn      dispatch.Turn
+	building  bool
 	does      deed
 	fails     problem.Problem
 	pace      pace
@@ -53,6 +56,8 @@ func (f *flow[In, Out]) inForce() bool {
 }
 
 func (f *flow[In, Out]) comesDue(ev occurrence.Observed) (dispatch.Job, bool) { return f.due(ev) }
+
+func (f *flow[In, Out]) builds() bool { return f.building }
 
 func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
 
@@ -123,11 +128,11 @@ type toState struct{ change Mutation }
 
 func (toState) asked() string { return "" }
 
-func (s toState) putOut(_ context.Context, g *graph) (did bool, err error) {
+func (s toState) putOut(ctx context.Context, g *graph) (did bool, err error) {
 	if s.change == nil {
 		return false, nil
 	}
-	return true, g.writer.apply(s.change)
+	return true, g.writer.applyFor(ctx, s.change)
 }
 
 type toOutside struct {

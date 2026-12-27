@@ -34,6 +34,7 @@ type tending struct {
 	streams  []*heldStream
 	starters []Hook
 	hanging  shownValue[[]string]
+	lines    value[linesTo]
 }
 
 func (t *tending) joined(g *graph) { t.g = g }

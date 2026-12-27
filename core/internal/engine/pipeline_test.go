@@ -572,7 +572,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			t.Cleanup(free)
 			p.disp.Hook = func(name string) *dispatch.Hook {
 				if name == keeper && hangs.Load() {
-					return dispatch.NewHook(name, func(occurrence.Actual) dispatch.Way { return dispatch.Way{} }, func(context.Context, dispatch.Job) error {
+					return dispatch.NewHook(name, func(occurrence.Actual) dispatch.Way { return dispatch.Way{Turn: dispatch.Building} }, func(context.Context, dispatch.Job) error {
 						hangs.Store(false)
 						<-kept
 						return nil

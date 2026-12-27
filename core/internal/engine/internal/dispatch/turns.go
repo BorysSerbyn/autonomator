@@ -10,6 +10,7 @@ type Turn int
 
 const (
 	Anytime Turn = iota
+	Building
 	Settling
 	Showing
 	Acting
@@ -25,7 +26,10 @@ func (d *Dispatcher) hasToWait(turn Turn) bool {
 	if d.closing {
 		return false
 	}
-	for earlier := Settling; earlier < turn; earlier++ {
+	if turn <= Settling {
+		return false
+	}
+	for earlier := Building; earlier < turn; earlier++ {
 		if d.going[earlier] > 0 || slices.ContainsFunc(d.held, func(h *Job) bool { return h.way.Turn == earlier }) {
 			return true
 		}
@@ -44,9 +48,7 @@ func (d *Dispatcher) hold(j *Job) {
 	}
 	d.held = append(d.held, j)
 	if d.limit == nil {
-		d.round++
-		round := d.round
-		d.limit = time.AfterFunc(d.waitsAtMost(), func() { d.waitedEnough(round) })
+		d.waitsFromNow()
 	}
 }
 
@@ -57,12 +59,21 @@ func (d *Dispatcher) waitedEnough(round int) {
 		return
 	}
 	for _, t := range d.targets {
-		if t.busy && t.running.way.awaited() && !t.late {
+		if t.busy && t.running.way.awaited() && t.running.way.Turn != Building && !t.late {
 			t.late = true
 			d.going[t.running.way.Turn]--
 		}
 	}
-	d.letGo(func(Turn) bool { return true })
+	d.letGo(func(Turn) bool { return d.going[Building] == 0 })
+	if len(d.held) > 0 {
+		d.waitsFromNow()
+	}
+}
+
+func (d *Dispatcher) waitsFromNow() {
+	d.round++
+	round := d.round
+	d.limit = time.AfterFunc(d.waitsAtMost(), func() { d.waitedEnough(round) })
 }
 
 func (d *Dispatcher) letGo(goes func(Turn) bool) {
@@ -114,7 +125,7 @@ func (t *target) ended(d *Dispatcher) {
 }
 
 func (d *Dispatcher) watchedForHanging(j Job, run func() error) func() error {
-	if d.Hangs == nil || j.way.Turn != Settling {
+	if d.Hangs == nil || j.way.Turn != Building && j.way.Turn != Settling {
 		return run
 	}
 	after := d.HangsAfter
@@ -151,5 +162,32 @@ func (d *Dispatcher) OnceIdle(ctx context.Context, hook string) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
+	}
+}
+
+func (d *Dispatcher) OnceBuilt(ctx context.Context) error {
+	for {
+		d.mu.Lock()
+		if d.going[Building] == 0 {
+			d.mu.Unlock()
+			return nil
+		}
+		if d.built == nil {
+			d.built = make(chan struct{})
+		}
+		built := d.built
+		d.mu.Unlock()
+		select {
+		case <-built:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func (d *Dispatcher) saysWhenBuilt() {
+	if d.going[Building] == 0 && d.built != nil {
+		close(d.built)
+		d.built = nil
 	}
 }

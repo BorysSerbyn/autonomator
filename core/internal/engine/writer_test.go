@@ -104,7 +104,7 @@ func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	if told := toldRed(g); !slices.Equal(told, []string{"probe"}) {
 		t.Fatalf("told red: %q", told)
 	}
-	g.theApp().parts = g.parts
+	hasParts(g, bootGraph)
 	if err := errors.Join(g.settle(t.Context()), ranNamed(g.app, "forget what was last told of what's gone")); err != nil {
 		t.Fatal(err)
 	}
