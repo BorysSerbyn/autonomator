@@ -44,7 +44,7 @@ func (g gate) fires() bool   { return g.inForce() }
 func (t fromStateChange) fires() bool { return t.inForce() && (t.brings == nil || t.brings()) }
 
 type push interface {
-	events() (stream string, evs []occurrence.Observed)
+	reaching(heard func(stream string, ev occurrence.Observed) bool) []occurrence.Observed
 }
 
 type happened struct {
@@ -59,18 +59,27 @@ type stateChanged struct {
 
 type snapshotTaken occurrence.Observed
 
-func (h happened) events() (string, []occurrence.Observed) { return h.on, h.evs }
-
-func (s stateChanged) events() (string, []occurrence.Observed) {
-	evs := make([]occurrence.Observed, len(s.parts))
-	for i, part := range s.parts {
-		evs[i] = occurrence.Observed{ID: s.at.Format(time.RFC3339Nano) + " " + part, Type: part, At: s.at, Stream: stateChanges}
+func (h happened) reaching(heard func(stream string, ev occurrence.Observed) bool) (evs []occurrence.Observed) {
+	for _, ev := range h.evs {
+		if heard(h.on, ev) {
+			evs = append(evs, ev)
+		}
 	}
-	return stateChanges, evs
+	return evs
 }
 
-func (s snapshotTaken) events() (string, []occurrence.Observed) {
-	return s.Stream, []occurrence.Observed{occurrence.Observed(s)}
+func (s stateChanged) reaching(heard func(stream string, ev occurrence.Observed) bool) (evs []occurrence.Observed) {
+	for _, part := range s.parts {
+		if ev := (occurrence.Observed{Type: part, At: s.at, Stream: stateChanges}); heard(stateChanges, ev) {
+			ev.ID = s.at.Format(time.RFC3339Nano) + " " + part
+			evs = append(evs, ev)
+		}
+	}
+	return evs
+}
+
+func (s snapshotTaken) reaching(heard func(stream string, ev occurrence.Observed) bool) []occurrence.Observed {
+	return happened{s.Stream, []occurrence.Observed{occurrence.Observed(s)}}.reaching(heard)
 }
 
 func (fromOutside) takes(p push) bool     { _, is := p.(happened); return is }
