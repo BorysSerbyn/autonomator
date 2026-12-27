@@ -49,8 +49,8 @@ app's element makes it: change what the thing holds.
 Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
 a type with an Act, nor a flow the table doesn't have.
 
-A node judges only what it owns (coding-standards): a judgement that needs something from outside reads it off its own
-node, where a sensor put it, and one that needs something of a node below gets it as an offer (Combined). What
+A node judges only what it owns (coding-standards): a judgement that needs something from outside reads it off its
+own node, where a sensor put it, and one that needs something of a node below gets it as an offer (Combined). What
 can't be so yet is named in the judgements file, with why.`
 
 type loaded struct {
