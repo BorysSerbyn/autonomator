@@ -23,6 +23,7 @@ type fromOutside struct {
 	Stream string
 	Event  string
 	gate
+	brings func(ev occurrence.Observed) bool
 }
 
 type fromStateChange struct {
@@ -44,6 +45,15 @@ func (g gate) fires(occurrence.Observed) bool { return g.inForce() }
 
 func (t fromStateChange) fires(ev occurrence.Observed) bool {
 	return t.inForce() && (t.brings == nil || ev.Type == justSubscribed || t.brings(ev.Type))
+}
+
+func (t fromOutside) fires(ev occurrence.Observed) bool {
+	return t.inForce() && (t.brings == nil || t.brings(ev))
+}
+
+func (t fromOutside) bringing(brings func(ev occurrence.Observed) bool) fromOutside {
+	t.brings = brings
+	return t
 }
 
 func anyThing(brings func(part string) bool) fromStateChange {

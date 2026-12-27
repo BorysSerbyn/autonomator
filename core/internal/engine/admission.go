@@ -23,7 +23,7 @@ const awakePoll = 15 * time.Second
 func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, now time.Time) []dispatch.Due {
 	a, name, c := n.g.app, n.name, def.Config
 	occ := occurrence.Of(name, occurrence.OnEvent, ev)
-	if n.stopped(def, occ) != "" {
+	if n.stopped(occ) != "" {
 		return nil
 	}
 	if late, stale := occ.Stale(now, c.Staleness); stale {
@@ -37,28 +37,39 @@ func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, no
 	return []dispatch.Due{dueOf(c, occ)}
 }
 
-func (n *automation) stopped(def *automationDefinition, occ occurrence.Actual) string {
+func (n *automation) stopped(occ occurrence.Actual) string {
 	if occ.Origin() != occurrence.OnEvent {
 		return ""
 	}
 	if !n.enabled() {
 		return "it's paused"
 	}
-	if on := def.On; on != nil {
-		if s, _ := n.g.keptIn(Streams, on.Stream).(*Stream); s != nil && !s.enabled() {
-			return "paused"
-		}
+	if n.streamPaused() {
+		return "paused"
 	}
 	return ""
 }
 
+func (n *automation) streamPaused() bool {
+	def := n.runnable()
+	if def == nil || def.On == nil {
+		return false
+	}
+	s, _ := n.g.keptIn(Streams, def.On.Stream).(*Stream)
+	return s != nil && !s.enabled()
+}
+
 func (n *automation) admit(ctx context.Context, def *automationDefinition, d dispatch.Due) (occurrence.Actual, history.Entry, bool) {
 	g, a, name := n.g, n.g.app, n.name
-	if why := n.stopped(def, d.Occurrence); why != "" {
+	if why := n.stopped(d.Occurrence); why != "" {
 		logf("%s: dropped %s: %s", name, d.Occurrence.ID(), why)
+		n.passesOver(d.Occurrence)
 		if d.QueuedAt != nil {
 			recordRun(a, d.Occurrence, stoppedWaiting(d.QueuedAt, "not run: "+why+" while it waited for its turn"))
 		}
+		return d.Occurrence, history.Entry{}, false
+	}
+	if n.ranAlready(d.Occurrence) {
 		return d.Occurrence, history.Entry{}, false
 	}
 	if ctx.Err() != nil {
@@ -132,17 +143,24 @@ func (c *rated) apply(g *graph) (effect, error) {
 	return did, nil
 }
 
+func (n *automation) ranAlready(occ occurrence.Actual) bool {
+	_, ran := n.automator.runs.Newest(func(e history.Entry) bool { return e.FinishedAt != nil && e.Occurrence == occ.Key() })
+	return ran && occ.IsATime()
+}
+
 func (n *automation) fresh(def *automationDefinition, occ occurrence.Actual) (occurrence.Actual, bool) {
+	if late, stale := occ.Stale(time.Now(), def.Config.Staleness); stale {
+		log, reason := occ.MissedText(late)
+		logf("%s: %s", n.name, log)
+		recordMissed(n.g.app, occ, runstatus.Run{StartedAt: occ.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
+		return occ, false
+	}
 	if len(occ.Observed()) == 0 {
 		return occ, true
 	}
 	fresh, stale := occ.Split(time.Now(), def.Config.Staleness)
 	if !stale.Empty() {
 		recordMissed(n.g.app, stale, droppedRun("not run: it went stale waiting for its turn"))
-	}
-	if fresh.Empty() {
-		logf("%s: dropped %s: it went stale waiting for its turn", n.name, occ.ID())
-		return occ, false
 	}
 	return fresh, true
 }
@@ -161,29 +179,22 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 
 func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (history.Entry, effect) {
 	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
-	filed, err := n.automator.file(e)
+	filed, did, err := n.file(e)
 	if filed.FinishedAt != nil {
 		err = errors.Join(err, n.gapRan(filed.Run))
 	}
-	return filed, n.filed(err)
+	return filed, did.and(n.filed(err))
 }
 
-func (n *automation) missed(def *automationDefinition, d dispatch.Due, late time.Duration) {
-	g, name, occ := n.g, n.name, d.Occurrence
-	if late <= d.Staleness {
-		if n.stopped(def, occ) != "" {
-			return
-		}
-		c := &rated{Name: name, Occurrence: occ, Rate: def.Config.Rate, Waiting: true, At: time.Now()}
-		if err := g.writer.apply(c); err != nil {
-			logf("%s: %v", name, err)
-		}
-		logf("%s: %s", name, c.Why)
+func (n *automation) hasTooMany(def *automationDefinition, occ occurrence.Actual) {
+	if n.stopped(occ) != "" {
 		return
 	}
-	log, reason := occ.MissedText(late)
-	logf("%s: %s", name, log)
-	recordMissed(g.app, occ, runstatus.Run{StartedAt: occ.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
+	c := &rated{Name: n.name, Occurrence: occ, Rate: def.Config.Rate, Waiting: true, At: time.Now()}
+	if err := n.g.writer.apply(c); err != nil {
+		logf("%s: %v", n.name, err)
+	}
+	logf("%s: %s", n.name, c.Why)
 }
 
 func untilFullyAwake(ctx context.Context, name string) bool {
@@ -210,17 +221,19 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 }
 
 func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
-	runs, err := a.runsOf(occ.Hook())
-	var since []history.Entry
-	if err == nil {
-		since, err = runs.From(occ.At())
+	n := a.graph.automation(occ.Hook())
+	if n == nil {
+		return
 	}
+	since, err := n.automator.runs.From(occ.At())
 	if err != nil || slices.ContainsFunc(since, func(e history.Entry) bool { return e.Occurrence == occ.Key() }) {
+		n.passesOver(occ)
 		return
 	}
 	recordRun(a, occ, run)
 }
 
 func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
-	return dispatch.Due{Occurrence: occ, Staleness: c.Staleness, Parallel: !c.Queued, Batch: c.Batch, Keeps: occurrence.MaxBatch}
+	_, stale := occ.Stale(time.Now(), c.Staleness)
+	return dispatch.Due{Occurrence: occ, Staleness: c.Staleness, Parallel: !c.Queued || stale, Batch: c.Batch, Keeps: occurrence.MaxBatch}
 }

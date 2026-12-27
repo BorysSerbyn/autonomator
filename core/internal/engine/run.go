@@ -77,6 +77,7 @@ func (n *automation) carriesOut(ctx context.Context, d dispatch.Due) error {
 	g, ask := n.g, askedBy(d)
 	if ask == nil && !d.Occurrence.CatchesUp() && !n.assess().mayComeDue() {
 		logf("%s: not run %s: it's no longer given to the clock or a stream", n.name, d.Occurrence.ForText())
+		n.passesOver(d.Occurrence)
 		_ = notRun(g.app, d, fmt.Errorf("%s was no longer due to run once its turn came", n.name))
 		return nil
 	}
@@ -369,8 +370,12 @@ func notRun(a *App, d dispatch.Due, why error) error {
 
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
 	if a.graph.automation(occ.Hook()) != nil {
-		fileRun(a, history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()})
+		fileRun(a, entryFor(occ, run))
 	}
+}
+
+func entryFor(occ occurrence.Actual, run runstatus.Run) history.Entry {
+	return history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}
 }
 
 func fileRun(a *App, e history.Entry) {
@@ -431,8 +436,9 @@ func (c *ranEnded) apply(g *graph) (effect, error) {
 	if n == nil {
 		return did, errForgotten(c.Entry.Hook)
 	}
-	var err error
-	c.Entry, err = n.automator.file(c.Entry)
+	filed, noted, err := n.file(c.Entry)
+	c.Entry = filed
+	did = did.and(noted)
 	n.finished(c.Entry.ID)
 	if !hasFile(n) {
 		did = did.and(changed(n))
@@ -453,9 +459,9 @@ func (c *ranRun) apply(g *graph) (effect, error) {
 	if n == nil {
 		return effect{}, fmt.Errorf("nothing named %q is installed", c.Name)
 	}
-	var err error
-	c.Entry, err = n.automator.file(c.Entry)
-	did := n.filed(err)
+	filed, did, err := n.file(c.Entry)
+	c.Entry = filed
+	did = did.and(n.filed(err))
 	if c.with != nil {
 		n.started(c.Entry.ID, c.with)
 		return did.and(changed(n)), nil

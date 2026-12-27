@@ -95,9 +95,9 @@ func (d *Dispatcher) waitsAtMost() time.Duration {
 	return WaitsAtMost
 }
 
-func (t *target) began(d *Dispatcher, turn Turn) {
-	t.busy, t.turn, t.late = true, turn, false
-	if turn != Anytime {
+func (t *target) began(d *Dispatcher, due *Due) {
+	t.busy, t.running, t.turn, t.late = true, due, due.Turn, false
+	if turn := due.Turn; turn != Anytime {
 		d.going[turn]++
 	}
 }
@@ -106,13 +106,12 @@ func (t *target) ended(d *Dispatcher) {
 	if t.busy && t.turn != Anytime && !t.late {
 		d.going[t.turn]--
 	}
-	t.busy, t.late = false, false
+	t.busy, t.running, t.late = false, nil, false
 }
 
-func (d *Dispatcher) watchedForHanging(due *Due, run func()) {
+func (d *Dispatcher) watchedForHanging(due *Due, run func() error) error {
 	if d.Hangs == nil || due.Turn != Settling {
-		run()
-		return
+		return run()
 	}
 	after := d.HangsAfter
 	if after == 0 {
@@ -120,11 +119,12 @@ func (d *Dispatcher) watchedForHanging(due *Due, run func()) {
 	}
 	told := make(chan struct{})
 	watch := time.AfterFunc(after, func() { d.Hangs(due.Hook(), true); close(told) })
-	run()
+	err := run()
 	if !watch.Stop() {
 		<-told
 		d.Hangs(due.Hook(), false)
 	}
+	return err
 }
 
 func (d *Dispatcher) OnceIdle(ctx context.Context, hook string) error {

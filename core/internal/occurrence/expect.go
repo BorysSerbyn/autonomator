@@ -28,3 +28,9 @@ func (e Expectation) MissedEvent(stream string, opened, now time.Time) Observed 
 	return Observed{ID: Missed + ":" + Key(opened), Type: Missed, At: now, Stream: stream, Data: map[string]any{
 		"from": opened.Format(time.RFC3339), "until": opened.Add(e.Grace).Format(time.RFC3339)}}
 }
+
+func (e Observed) windowMissed() (opened time.Time, ok bool) {
+	from, _ := e.Data["from"].(string)
+	opened, err := time.Parse(time.RFC3339, from)
+	return opened.Local(), err == nil && e.Type == Missed && e.ID == Missed+":"+Key(opened)
+}

@@ -294,7 +294,7 @@ func touch(t *testing.T, path string) {
 func triedByTheDispatcher(t *testing.T, h Hook, until func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &dispatch.Dispatcher{Ctx: ctx, Missed: func(dispatch.Due, time.Duration) {}, Run: func(ctx context.Context, due dispatch.Due) error {
+	d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error {
 		err := h.Act(ctx, due)
 		return err
 	}}

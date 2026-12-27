@@ -37,7 +37,7 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 			}
 			return c.fresh
 		}}
-	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Missed: p.missed, Queued: p.queued, Freed: p.startsWhatsLeft}
+	p.disp = &dispatch.Dispatcher{Ctx: ctx, Run: p.run, Full: p.full, Queued: p.queued, Freed: p.startsWhatsLeft}
 	return p
 }
 
@@ -137,7 +137,7 @@ func (p *pipeline) pushed(is snapshotTaken) { p.push(p.a.graph.subscribedTo(stri
 
 func (p *pipeline) startsWhatsLeft(name string) {
 	if n := p.a.graph.automation(name); n != nil && p.ctx.Err() == nil && !p.disp.Busy(name) {
-		p.disp.SubmitAll(p.ctx, n.leftToDo(time.Now()))
+		p.disp.SubmitAll(p.ctx, n.nextToCatchUp())
 	}
 }
 
@@ -205,20 +205,20 @@ func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 	return notRun(p.a, d, fmt.Errorf("%s isn't installed", name))
 }
 
-func (p *pipeline) missed(d dispatch.Due, late time.Duration) {
+func (p *pipeline) full(d dispatch.Due) {
 	if ask := askedBy(d); ask != nil {
 		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, d.Hook()))
 		return
 	}
 	if n := p.a.graph.automation(d.Hook()); n != nil {
 		if def := n.runnable(); def != nil {
-			n.missed(def, d, late)
+			n.hasTooMany(def, d.Occurrence)
 		}
 	}
 }
 
 func (p *pipeline) queued(d dispatch.Due) {
-	if d.QueuedAt == nil {
+	if n := p.a.graph.automation(d.Hook()); d.QueuedAt == nil || n != nil && n.ranAlready(d.Occurrence) {
 		return
 	}
 	logf("%s: queued behind another run %s", d.Hook(), d.Occurrence.ForText())

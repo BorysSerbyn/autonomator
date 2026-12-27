@@ -78,7 +78,7 @@ func first(a, b *Due) bool {
 type Dispatcher struct {
 	Ctx    context.Context
 	Run    func(ctx context.Context, d Due) error
-	Missed func(d Due, late time.Duration)
+	Full   func(d Due)
 	Queued func(d Due)
 	Freed  func(hook string)
 	Now    func() time.Time
@@ -100,6 +100,7 @@ type Dispatcher struct {
 
 type target struct {
 	busy    bool
+	running *Due
 	turn    Turn
 	late    bool
 	halt    context.CancelCauseFunc
@@ -162,6 +163,10 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 			due.ended(ErrDropped)
 			continue
 		}
+		if has := t.has(due); has != nil {
+			has.awaited = append(has.awaited, due.awaited...)
+			continue
+		}
 		if d.hasToWait(due.Turn) {
 			t.noLater()
 			d.hold(ctx, due)
@@ -175,8 +180,8 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 	}
 	d.mu.Unlock()
 	for _, m := range missed {
-		d.Missed(*m, d.now().Sub(m.Occurrence.At()))
-		m.ended(errMissed)
+		d.Full(*m)
+		m.ended(errFull)
 	}
 	d.announce(queued)
 }
@@ -189,6 +194,8 @@ func (d *Dispatcher) place(ctx context.Context, due *Due) (queued []*Due, full b
 		t.queued.absorb(due)
 	case due.Batch && len(t.pending) > 0:
 		t.pending[len(t.pending)-1].absorb(due)
+	case due.Occurrence.IsATime() && t.waitsForATime() != nil:
+		t.waitsForATime().absorb(due)
 	case t.busy && len(t.pending) >= MaxPending:
 		return nil, true
 	case t.busy:
@@ -199,7 +206,26 @@ func (d *Dispatcher) place(ctx context.Context, due *Due) (queued []*Due, full b
 	return nil, false
 }
 
-var errMissed = errors.New("missed")
+func (t *target) has(due *Due) *Due {
+	if due.Turn != Anytime || due.Occurrence.Origin() != occurrence.OnEvent {
+		return nil
+	}
+	for _, is := range slices.Concat([]*Due{t.running, t.queued}, t.pending) {
+		if is != nil && is.Occurrence.Covers(due.Occurrence) {
+			return is
+		}
+	}
+	return nil
+}
+
+func (t *target) waitsForATime() *Due {
+	if i := slices.IndexFunc(t.pending, func(p *Due) bool { return p.Occurrence.IsATime() }); i >= 0 {
+		return t.pending[i]
+	}
+	return nil
+}
+
+var errFull = errors.New("too many wait already")
 
 func (d *Dispatcher) Awaiting(ctx context.Context, dues []Due) (ended func(ctx context.Context) error) {
 	results := make(chan error, len(dues))
@@ -222,14 +248,12 @@ func (d *Dispatcher) Awaiting(ctx context.Context, dues []Due) (ended func(ctx c
 }
 
 func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn bool) []*Due {
-	t.began(d, due.Turn)
+	t.began(d, due)
 	if due.Parallel {
-		now := d.now()
 		d.runs.Add(1)
 		go func() {
 			defer d.runs.Done()
-			d.watchedForHanging(due, func() { d.runOne(ctx, due, now) })
-			d.finished(ctx, due, false)
+			d.finished(ctx, due, d.watchedForHanging(due, func() error { return d.runOne(ctx, due) }), false)
 		}()
 		return nil
 	}
@@ -258,18 +282,13 @@ func (d *Dispatcher) announce(waiting []*Due) {
 	}
 }
 
-func (d *Dispatcher) runOne(ctx context.Context, due *Due, now time.Time) {
-	if late, stale := due.Occurrence.Stale(now, due.Staleness); stale {
-		d.Missed(*due, late)
-		due.ended(errMissed)
-		return
-	}
+func (d *Dispatcher) runOne(ctx context.Context, due *Due) error {
 	ctx, halt := context.WithCancelCause(ctx)
 	defer halt(nil)
 	d.mu.Lock()
 	d.target(due.Hook()).halt = halt
 	d.mu.Unlock()
-	due.ended(d.Run(ctx, *due))
+	return d.Run(ctx, *due)
 }
 
 func (d *Dispatcher) work(ctx context.Context) {
@@ -285,17 +304,16 @@ func (d *Dispatcher) work(ctx context.Context) {
 		due := d.queue[0]
 		d.queue = d.queue[1:]
 		d.target(due.Hook()).queued = nil
-		now := d.now()
 		d.mu.Unlock()
-		d.runOne(ctx, due, now)
-		d.finished(ctx, due, true)
+		d.finished(ctx, due, d.runOne(ctx, due), true)
 	}
 }
 
-func (d *Dispatcher) finished(ctx context.Context, due *Due, byWorker bool) {
+func (d *Dispatcher) finished(ctx context.Context, due *Due, err error, byWorker bool) {
 	d.mu.Lock()
 	t := d.target(due.Hook())
 	t.ended(d)
+	due.ended(err)
 	t.halt = nil
 	if t.idle != nil {
 		close(t.idle)

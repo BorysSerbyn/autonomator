@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -28,34 +30,26 @@ func (n *automation) onEvent(ev occurrence.Observed, now time.Time) []dispatch.D
 	if def == nil || n.standing() != occurrence.Ready {
 		return nil
 	}
-	if def.Config.Expect.Set() {
-		if err := n.g.writer.apply(&expectedHeard{Name: n.name, Expect: def.Config.Expect, At: ev.At}); err != nil {
-			logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
-		}
-	}
 	return n.offer(def, ev, now)
 }
 
-func (n *automation) onTick(t occurrence.Tick, busy bool) []dispatch.Due {
-	dues := n.timesDue(t, busy)
+func (n *automation) onTick(t occurrence.Tick, busy bool) (dues []dispatch.Due) {
+	l := n.listener()
+	if _, due := l.Hears(t, n.place()); len(due) > 0 {
+		def := n.runnable()
+		for _, occ := range due {
+			dues = append(dues, dueOf(def.Config, occ))
+		}
+	}
 	if busy {
 		return dues
 	}
 	return append(dues, n.nextToCatchUp()...)
 }
 
-func (n *automation) leftToDo(now time.Time) []dispatch.Due {
-	var dues []dispatch.Due
-	if !n.place().Behind.IsZero() {
-		dues = n.timesDue(occurrence.Tick{Since: now, At: now}, false)
-	}
-	return append(dues, n.nextToCatchUp()...)
-}
-
-func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
-	l := occurrence.Listener{Name: n.name, Busy: busy, Standing: sync.OnceValue(n.standing), Resumes: sync.OnceValue(n.resumes)}
-	def := n.runnable()
-	if def != nil {
+func (n *automation) listener() occurrence.Listener {
+	l := occurrence.Listener{Name: n.name, Standing: sync.OnceValue(n.standing), Resumes: n.resumes, Recorded: n.recorded}
+	if def := n.runnable(); def != nil {
 		l.Trigger = def.Config.Trigger
 		if def.On != nil {
 			l.Stream = def.On.Stream
@@ -64,28 +58,10 @@ func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
 			l.Keeps = runstatus.MaxGaps
 		}
 	}
-	was := n.place()
-	if is, came := l.Hears(t, was); is == was && len(came.Due) == 0 {
-		return nil
-	}
-	c := &tickHeard{of: n, listener: l, tick: t}
-	if err := n.g.writer.apply(c); err != nil {
-		logf("%s: could not open the times it came due: %v", n.name, err)
-	}
-	var dues []dispatch.Due
-	for _, occ := range c.came.Due {
-		due := dueOf(def.Config, occ)
-		if late, stale := occ.Stale(t.At, due.Staleness); stale {
-			n.missed(def, due, late)
-		} else {
-			dues = append(dues, due)
-		}
-	}
-	return dues
+	return l
 }
 
-func (n *automation) resumes() time.Time {
-	since := n.place().Listening.Since
+func (n *automation) resumes(since time.Time) time.Time {
 	last, ok, err := n.automator.runs.NewestSince(since, func(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil })
 	if err != nil {
 		logf("%s: its runs since %s can't all be read, for the times it missed: %v", n.name, since.Format(time.RFC3339), err)
@@ -96,41 +72,95 @@ func (n *automation) resumes() time.Time {
 	return occurrence.Later(since, *last.For)
 }
 
-type tickHeard struct {
-	of       *automation
-	listener occurrence.Listener
-	tick     occurrence.Tick
-	came     occurrence.CameDue
-}
-
-func (c *tickHeard) apply(*graph) (effect, error) {
-	is, came := c.listener.Hears(c.tick, c.of.place())
-	c.came = came
-	c.of.moveTo(is)
-	did := bookkeeping(c.of)
-	var errs []error
-	for _, at := range came.NotRun {
-		did.shown = true
-		errs = append(errs, c.of.gaps.Opened(gaps.Missed(at, occurrence.StoredClock)))
-	}
-	return did, errors.Join(errs...)
-}
-
-type expectedHeard struct {
-	Name   string
-	Expect occurrence.Expectation
-	At     time.Time
-}
-
-func (c *expectedHeard) apply(g *graph) (effect, error) {
-	n, err := g.automationNamed(c.Name)
+func (n *automation) recorded(missed occurrence.Observed, opened time.Time) bool {
+	since, err := n.automator.runs.From(opened)
 	if err != nil {
-		return effect{}, err
+		logf("%s: its runs since %s can't all be read, for what it was told it missed: %v", n.name, opened.Format(time.RFC3339), err)
 	}
-	is, first := n.place().Heeds(c.Name, c.Expect, c.At)
-	if !first {
+	return slices.ContainsFunc(since, func(e history.Entry) bool {
+		return slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return ev.Stream == missed.Stream && ev.ID == missed.ID })
+	})
+}
+
+func (n *automation) movesItsPlace() []fromOutside {
+	on := []fromOutside{onStream(theClock).onlyWhile(n.hasAPlace).bringing(func(ev occurrence.Observed) bool {
+		return n.movedBy(ev, n.listener()) != n.place()
+	})}
+	if def := n.runnable(); def != nil && def.On != nil && def.Config.Expect.Set() {
+		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
+	}
+	return on
+}
+
+func (n *automation) hasAPlace() bool {
+	def := n.runnable()
+	return def != nil && (def.Config.Schedule != "" || def.Config.Expect.Set()) || n.place() != occurrence.Place{}
+}
+
+func (n *automation) movedBy(ev occurrence.Observed, l occurrence.Listener) occurrence.Place {
+	is := n.place()
+	if t, ticked := occurrence.TickOf(ev); ev.Stream == theClock && ticked {
+		is, _ = l.Hears(t, is)
+	} else if l.Trigger.Expect.Set() && l.Standing() == occurrence.Ready {
+		is = is.Heeds(n.name, l.Trigger.Expect, ev.At)
+	}
+	return is
+}
+
+func (n *automation) keepsItsPlace(_ context.Context, _ *App, d dispatch.Due) (ownChange[*automation], error) {
+	l := n.listener()
+	return func(n *automation) (moved bool, _ error) {
+		for _, ev := range d.Occurrence.Observed() {
+			if is := n.movedBy(ev, l); is != n.place() {
+				moved = true
+				n.moveTo(is)
+			}
+		}
+		return moved, nil
+	}, nil
+}
+
+func (n *automation) file(e history.Entry) (history.Entry, effect, error) {
+	did, gapped := n.noted(e)
+	filed, err := n.automator.file(e)
+	return filed, did, errors.Join(gapped, err)
+}
+
+func (n *automation) noted(e history.Entry) (effect, error) {
+	var errs []error
+	was, is := n.place(), n.place()
+	switch {
+	case e.Origin == occurrence.StoredClock && e.For != nil:
+		var passed []time.Time
+		is, passed = n.listener().FiledTime(*e.For, is)
+		for _, at := range passed {
+			errs = append(errs, n.gaps.Opened(gaps.Missed(at, occurrence.StoredClock)))
+		}
+	case e.Origin == occurrence.OnEvent:
+		is = is.FiledEvents(e.Events)
+	}
+	if is == was {
 		return effect{}, nil
 	}
 	n.moveTo(is)
-	return bookkeeping(n), nil
+	did := bookkeeping(n)
+	did.shown = len(errs) > 0
+	return did, errors.Join(errs...)
+}
+
+type passedOver struct{ occ occurrence.Actual }
+
+func (c *passedOver) apply(g *graph) (effect, error) {
+	n, err := g.automationNamed(c.occ.Hook())
+	if err != nil {
+		return effect{}, err
+	}
+	did, err := n.noted(entryFor(c.occ, runstatus.Run{}))
+	return did.and(n.filed(err)), nil
+}
+
+func (n *automation) passesOver(occ occurrence.Actual) {
+	if err := n.g.writer.apply(&passedOver{occ}); err != nil {
+		logf("%s: couldn't note that it passed over %s: %v", n.name, occ.ID(), err)
+	}
 }

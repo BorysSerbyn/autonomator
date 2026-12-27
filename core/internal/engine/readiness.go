@@ -73,7 +73,7 @@ func (rd readiness) mayComeDue() bool {
 }
 
 func (n *automation) standing() occurrence.Standing {
-	if !n.enabled() {
+	if !n.enabled() || n.streamPaused() {
 		return occurrence.Off
 	}
 	return n.assess().standing()
@@ -278,7 +278,7 @@ func (n *automation) triggers() []fromOutside {
 
 func (n *automation) keepsTime() bool {
 	def := n.runnable()
-	return def != nil && (def.Config.Schedule != "" || def.Config.Expect.Set()) || n.place() != occurrence.Place{} || n.gaps.CatchingUp() != nil
+	return def != nil && (def.Config.Schedule != "" || def.Config.Expect.Set()) || n.gaps.CatchingUp() != nil
 }
 
 type automation struct {

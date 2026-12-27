@@ -1,54 +1,72 @@
 package occurrence
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
 type listening struct {
-	t     *testing.T
-	l     Listener
-	place Place
-	last  time.Time
-	stood Standing
-	busy  bool
+	t      *testing.T
+	l      Listener
+	place  Place
+	last   time.Time
+	stood  Standing
+	filed  []Observed
+	passed []time.Time
 }
 
 func listeningTo(t *testing.T, trigger Trigger, resumes time.Time) *listening {
 	x := &listening{t: t, stood: Ready, place: Place{Listening: &Listening{Schedule: trigger.Schedule, Since: resumes}}}
-	x.l = Listener{Name: "x", Trigger: trigger, Stream: "pings", Standing: func() Standing { return x.stood }, Resumes: func() time.Time { return resumes }}
+	x.l = Listener{Name: "x", Trigger: trigger, Stream: "pings", Standing: func() Standing { return x.stood }, Resumes: func(since time.Time) time.Time { return since },
+		Recorded: func(missed Observed, _ time.Time) bool {
+			return slices.ContainsFunc(x.filed, func(e Observed) bool { return e.ID == missed.ID })
+		}}
 	return x
 }
 
-func (x *listening) hears(now time.Time) CameDue {
+func (x *listening) hears(now time.Time) (due []Actual) {
 	x.t.Helper()
-	x.l.Busy = x.busy
-	was := x.place
-	var came CameDue
-	x.place, came = x.l.Hears(Tick{Since: x.last, At: now}, was)
-	if again, more := x.l.Hears(Tick{Since: now, At: now}, x.place); again != x.place || len(more.Due) > 0 {
-		x.t.Fatalf("at %s, a tick that brought nothing changed %+v to %+v and gave %v", now, x.place, again, more)
+	x.place, due = x.l.Hears(Tick{Since: x.last, At: now}, x.place)
+	if again, _ := x.l.Hears(Tick{Since: now, At: now}, x.place); again != x.place {
+		x.t.Fatalf("at %s, a tick that brought nothing changed %+v to %+v", now, x.place, again)
 	}
 	x.last = now
-	return came
+	return due
+}
+
+func (x *listening) files(due []Actual) []Actual {
+	x.t.Helper()
+	x.passed = nil
+	for _, occ := range due {
+		if evs := occ.Observed(); len(evs) > 0 {
+			x.filed, x.place = append(x.filed, evs...), x.place.FiledEvents(evs)
+		} else {
+			x.place, x.passed = x.l.FiledTime(occ.At(), x.place)
+		}
+	}
+	if _, again := x.l.Hears(Tick{Since: x.last, At: x.last}, x.place); len(due) > 0 && len(again) > 0 {
+		x.t.Fatalf("at %s, what's filed already comes due again: %v", x.last, again)
+	}
+	return due
 }
 
 func (x *listening) tick(now string) string {
 	x.t.Helper()
-	return x.texts(x.hears(at(x.t, now)))
+	return x.texts(x.files(x.hears(at(x.t, now))))
 }
 
-func (x *listening) texts(came CameDue) string {
+func (x *listening) texts(due []Actual) string {
 	var out []string
-	for _, occ := range came.Due {
+	for _, occ := range due {
 		if evs := occ.Observed(); len(evs) > 0 {
 			out = append(out, evs[0].Type+" "+evs[0].Data["from"].(string)[11:16]+"-"+evs[0].Data["until"].(string)[11:16]+" from "+evs[0].Stream)
 			continue
 		}
 		out = append(out, occ.At().Format("Mon 15:04"))
 	}
-	for _, at := range came.NotRun {
+	for _, at := range x.passed {
 		out = append(out, "not "+at.Format("Mon 15:04"))
 	}
 	return strings.Join(out, "; ")
@@ -58,7 +76,7 @@ func (x *listening) through(from, to string) string {
 	x.t.Helper()
 	var out []string
 	for now := at(x.t, from); !now.After(at(x.t, to)); now = now.Add(TickEvery) {
-		if got := x.texts(x.hears(now)); got != "" {
+		if got := x.texts(x.files(x.hears(now))); got != "" {
 			out = append(out, got)
 		}
 	}
@@ -89,16 +107,14 @@ func TestAStartTakesUpFromWhereItResumes(t *testing.T) {
 	x.gives("2026-11-18 09:22", "Wed 09:20")
 }
 
-func TestATimeThatComesWhileItsBusyIsntPassedOver(t *testing.T) {
+func TestATimeComesDueUntilItsRunIsFiled(t *testing.T) {
 	x := listeningTo(t, Trigger{Schedule: "*/10 * * * *"}, at(t, "2026-11-18 08:55"))
 	x.l.Keeps = 10
-	x.busy = true
-	x.gives("2026-11-18 09:01", "")
-	x.gives("2026-11-18 09:11", "")
-	if at, late := x.place.Overdue("x", "*/10 * * * *", at(t, "2026-11-18 09:15"), time.Minute); late {
-		t.Fatalf("it heard the clock, and is late since %s", at)
+	for now, waits := range map[string]string{"2026-11-18 09:01": "Wed 09:00", "2026-11-18 09:02": "Wed 09:00", "2026-11-18 09:11": "Wed 09:10"} {
+		if due := x.texts(x.hears(at(t, now))); due != waits {
+			t.Fatalf("at %s it's %q that waits, want %q", now, due, waits)
+		}
 	}
-	x.busy = false
 	x.gives("2026-11-18 09:12", "Wed 09:10; not Wed 09:00")
 	x.gives("2026-11-18 09:13", "")
 }
@@ -163,7 +179,7 @@ func TestAWindowThatClosesUnheardIsMissedOnce(t *testing.T) {
 			t.Fatalf("from %s to %s it gave %q, want %q", from, to, got, want)
 		}
 	}
-	heard := func(when time.Time) { x.place, _ = x.place.Heeds("x", x.l.Trigger.Expect, when) }
+	heard := func(when time.Time) { x.place = x.place.Heeds("x", x.l.Trigger.Expect, when) }
 	const missed = "missed 03:00-04:00 from pings"
 
 	gives("2026-11-18 02:30", "2026-11-18 05:00", missed)
@@ -201,7 +217,7 @@ func TestEveryLandsOnFixedSlots(t *testing.T) {
 	}
 	x = listeningTo(t, Trigger{Expect: Expectation{Schedule: "@every 1h", Grace: 10 * time.Minute}}, time.Time{})
 	got := x.through("2026-11-18 01:30", "2026-11-18 03:05")
-	x.place, _ = x.place.Heeds("x", x.l.Trigger.Expect, at(t, "2026-11-18 03:05"))
+	x.place = x.place.Heeds("x", x.l.Trigger.Expect, at(t, "2026-11-18 03:05"))
 	got += "; " + x.through("2026-11-18 03:05", "2026-11-18 05:00")
 	if want := "missed 02:00-02:10 from pings; missed 04:00-04:10 from pings"; got != want {
 		t.Fatalf("got %q, want %q", got, want)

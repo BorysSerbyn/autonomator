@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -41,7 +42,7 @@ func newRecorder() *recorder {
 			r.mu.Unlock()
 			return nil
 		},
-		Missed: func(d Due, _ time.Duration) {
+		Full: func(d Due) {
 			r.mu.Lock()
 			r.missed = append(r.missed, label(d))
 			r.mu.Unlock()
@@ -149,12 +150,12 @@ func TestPendingCapAndDrop(t *testing.T) {
 	g := r.gate("first")
 	r.d.Submit(ctx, due("a", "first", true))
 	for i := 0; i < MaxPending+2; i++ {
-		r.d.Submit(ctx, due("a", "more", true))
+		r.d.Submit(ctx, due("a", "more "+strconv.Itoa(i), true))
 	}
 	if _, missed := r.got(); len(missed) != 2 {
 		t.Fatalf("missed %d, want 2", len(missed))
 	}
-	if dropped := r.d.Drop("a"); len(dropped) != MaxPending || label(dropped[0]) != "more" {
+	if dropped := r.d.Drop("a"); len(dropped) != MaxPending || label(dropped[0]) != "more 0" {
 		t.Fatalf("dropped %d, want the %d waiting behind the running one", len(dropped), MaxPending)
 	}
 	close(g)
@@ -359,7 +360,7 @@ func TestARunThatAsksToBeTriedAgainRunsAgainUnlessADueComesFirst(t *testing.T) {
 	var mu sync.Mutex
 	var ran []string
 	pause := 10 * time.Millisecond
-	d := &Dispatcher{Ctx: ctx, Missed: func(Due, time.Duration) {}, Run: func(_ context.Context, due Due) error {
+	d := &Dispatcher{Ctx: ctx, Run: func(_ context.Context, due Due) error {
 		mu.Lock()
 		defer mu.Unlock()
 		ran = append(ran, label(due))
