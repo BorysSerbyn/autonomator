@@ -72,7 +72,7 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	for _, f := range filed {
 		ids = append(ids, f.ID)
 	}
-	if err := a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(n *automation) (bool, error) { return true, n.dropRuns(ids) }, nil}); err != nil {
+	if err := a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(n *automation) (bool, error) { return true, n.dropRuns(ids) }, deed{}}); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
@@ -173,7 +173,7 @@ func TestNothingIsSavedWhileNothingHappens(t *testing.T) {
 		tick(now)
 		for _, r := range []*streamReading{
 			{Name: cal, Read: streams.Read{At: now, Polled: true}},
-			{Name: watchingTheStatus, Read: streams.Read{At: now, Events: []occurrence.Observed{{ID: fmt.Sprint(i), At: now}}}},
+			{Name: watchingForWakes, Read: streams.Read{At: now, Events: []occurrence.Observed{{ID: fmt.Sprint(i), At: now}}}},
 		} {
 			if err := a.graph.loop.apply(r); err != nil {
 				t.Fatal(err)

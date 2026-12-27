@@ -1,1 +1,2 @@
 shipped: what comes with the app can't change while it runs, and is read once
+backendNode.DueACheck: what it read is judged only while the settings it was read for stand, and they can change up to a minute before it's read again

@@ -182,7 +182,7 @@ func (t *Tree) offerers(n Node) []Node {
 func (t *Tree) Offered(n Node) []any {
 	var out []any
 	for _, b := range t.offerers(n) {
-		if !Ready(b) {
+		if !Checked(b) {
 			continue
 		}
 		if offer := b.(Offerer).Offers(); offer != nil {
@@ -192,9 +192,9 @@ func (t *Tree) Offered(n Node) []any {
 	return out
 }
 
-func (t *Tree) unread(n Node) bool {
+func (t *Tree) unchecked(n Node) bool {
 	_, combines := n.(Combiner)
-	return !Ready(n) || combines && slices.ContainsFunc(t.offerers(n), func(b Node) bool { return !Ready(b) })
+	return !Checked(n) || combines && slices.ContainsFunc(t.offerers(n), func(b Node) bool { return !Checked(b) })
 }
 
 func (t *Tree) Combined(n Node) []problem.Problem {
@@ -278,7 +278,7 @@ func (t *Tree) Snapshot(head Node, gathering bool) *runstatus.Snapshot {
 	s := &runstatus.Snapshot{Status: runstatus.Status{SchemaVersion: runstatus.SchemaVersion}, Held: map[string]bool{}}
 	t.walk([]Node{head}, func(n Node) bool {
 		s.Nodes = append(s.Nodes, t.Describe(n))
-		if gathering || !t.verdict(n).Idling || t.unread(n) {
+		if gathering || !t.verdict(n).Idling || t.unchecked(n) {
 			s.Held[n.Key()] = true
 		}
 		s.Rows = append(s.Rows, t.shows(n)...)
@@ -294,6 +294,9 @@ func (t *Tree) Describe(n Node) runstatus.Node {
 		UserDefined: userDefined, Target: problem.TargetOf(n), JudgesItself: !v.nothing, ProblemsBelow: reasons(t.problemsOf(t.work(n).up[1:], nil))}
 	if sayer, ok := n.(Sayer); ok {
 		node.Says = sayer.Says(t)
+	}
+	if !Checked(n) {
+		node.Says = said.T("Not checked yet")
 	}
 	if tended, ok := n.(Tended); ok {
 		node.TendedBy = tended.Elements()

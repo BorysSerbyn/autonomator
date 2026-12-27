@@ -13,7 +13,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -27,17 +26,17 @@ type configFile struct {
 	content atomic.Pointer[configRead]
 }
 
-func (n *configFile) untaken() (string, bool) {
+func (n *configFile) toTakeIn() (string, bool) {
 	is := n.g.dataFolder().onDisk()
 	return is.config, is.things != nil && n.differsFrom(is.config)
 }
 
-func takeConfig(_ context.Context, a *App, d dispatch.Due) (ownChange[*configFile], error) {
+func takeConfig(_ context.Context, a *App, later tryAgain) (ownChange[*configFile], error) {
 	was := a.graph.config().taken.Load()
-	there, _ := a.graph.config().untaken()
+	there, _ := a.graph.config().toTakeIn()
 	read, again := readConfig(a.Layout.Config())
 	if again {
-		d.Again(readAgain)
+		later(readAgain)
 	}
 	return func(n *configFile) (bool, error) {
 		moved := holds(&n.content, *read)

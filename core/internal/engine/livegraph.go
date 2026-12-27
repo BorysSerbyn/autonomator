@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 )
 
 type graph struct {
@@ -33,8 +32,6 @@ type mcpServing interface {
 
 type judgements interface {
 	changes() <-chan struct{}
-	untold(reporter string) []reporters.Change
-	statusLines(ctx context.Context, cursor string, w io.Writer) error
 	appEventLines(ctx context.Context, cursor string, w io.Writer) error
 }
 

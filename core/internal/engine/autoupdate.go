@@ -58,11 +58,11 @@ func readRelease(ctx context.Context, a *App, _ dispatch.Due) (ownChange[*appUpd
 
 const startLapses = 5 * time.Minute
 
-func decideUpdate(_ context.Context, a *App, d dispatch.Due) (ownChange[*appUpdate], error) {
+func decideUpdate(_ context.Context, a *App, again tryAgain) (ownChange[*appUpdate], error) {
 	now := time.Now()
 	_, plan := a.graph.updates(now)
 	if plan.Waiting != "" {
-		d.Again(updateWaitsEvery)
+		again(updateWaitsEvery)
 	}
 	if plan.Install == "" {
 		return nil, nil
@@ -165,7 +165,7 @@ func readUpdate(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appUpdate
 	return func(n *appUpdate) (bool, error) { return holds(&n.attempt, attempt), nil }, nil
 }
 
-func fileUpdateNotice(_ context.Context, a *App, _ dispatch.Due) (ownChange[*notifyTool], error) {
+func fileUpdateNotice(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
 	attempt := a.graph.appUpdate().attempt.Load()
 	if attempt == nil {
 		return nil, nil
@@ -226,7 +226,7 @@ func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
 
 func (g *graph) whatRuns(now time.Time) string {
 	for _, n := range installed[*automation](g) {
-		if runningNow(n.hook.LastRun(), now) {
+		if runningNow(n.automator.LastRun(), now) {
 			return n.name + " is running"
 		}
 	}

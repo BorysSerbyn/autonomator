@@ -100,7 +100,7 @@ func (c *trusted) apply(g *graph) (effect, error) {
 		if o == nil || !hasFile(o) {
 			return effect{}, fmt.Errorf("%s isn't installed", calledByKey(key))
 		}
-		if err := g.unready(o); err != nil {
+		if err := g.needsTakenIn(o); err != nil {
 			return effect{}, err
 		}
 		owners[key] = o

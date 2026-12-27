@@ -38,38 +38,31 @@ func byHandNow(hooks []Hook) []dispatch.Due {
 	return dues
 }
 
-type appHookRuns struct {
-	keptRuns
-	g *graph
+func runsInMemory(hook string) keptRuns {
+	return keptRuns{hook, archive.InMemory(archive.Keep[history.Entry]{Newest: 3})}
 }
 
-func (g *graph) runsOfHook(name string) appHookRuns {
-	return appHookRuns{keptRuns{name, archive.InMemory(archive.Keep[history.Entry]{Newest: 3})}, g}
-}
-
-func (r *appHookRuns) failure() *problem.Problem {
-	if !r.failed() {
+func (f *flow[In, Out]) failure() *problem.Problem {
+	if !f.failed() {
 		return nil
 	}
-	return &problem.Problem{What: said.T("can't " + r.hook + ": " + r.LastRun().Reason), Severity: problem.Attention, Quiet: true, PassesPause: true}
+	p := f.fails
+	p.What = said.T("can't " + f.hook + ": " + f.LastRun().Reason)
+	return &p
 }
 
-func (r *appHookRuns) ended(started time.Time, did bool, err error) error {
-	if did || err != nil || r.failed() {
-		r.record(taskOutcome(started, time.Now(), err))
-	}
-	return err
-}
-
-func (r *appHookRuns) record(run runstatus.Run) {
-	if err := r.g.loop.apply(&ranOwn{r, run}); err != nil {
-		logf("%s: its run can't be recorded: %v", r.hook, err)
+func (f *flow[In, Out]) record(run runstatus.Run) {
+	if err := f.g.loop.apply(&ranOwn{f, run}); err != nil {
+		logf("%s: its run can't be recorded: %v", f.hook, err)
 	}
 }
 
 type ranOwn struct {
-	hook *appHookRuns
-	run  runstatus.Run
+	hook interface {
+		failure() *problem.Problem
+		file(e history.Entry) (history.Entry, error)
+	}
+	run runstatus.Run
 }
 
 func (c *ranOwn) apply(*graph) (effect, error) {

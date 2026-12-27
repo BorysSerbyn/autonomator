@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -38,7 +38,7 @@ type readiness struct {
 	found     []problem.Problem
 	untrusted []problem.Problem
 	blocked   []problem.Problem
-	unready   error
+	lacks     error
 }
 
 func (rd readiness) Problems() []problem.Problem { return problem.Errors(rd.found) }
@@ -53,7 +53,7 @@ func (rd readiness) Err() error {
 func (rd readiness) broken() bool { return rd.wrong != nil }
 
 func (rd readiness) runs() bool {
-	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.unready == nil
+	return len(rd.untrusted) == 0 && len(rd.blocked) == 0 && rd.lacks == nil
 }
 
 func (rd readiness) standing() occurrence.Standing {
@@ -62,7 +62,7 @@ func (rd readiness) standing() occurrence.Standing {
 		return occurrence.Off
 	case rd.runs():
 		return occurrence.Ready
-	case rd.Config.Schedule != "" && (len(rd.blocked) > 0 || rd.unready != nil):
+	case rd.Config.Schedule != "" && (len(rd.blocked) > 0 || rd.lacks != nil):
 		return occurrence.Held
 	}
 	return occurrence.Off
@@ -100,7 +100,7 @@ func (n *automation) assess() readiness { return n.assessIn(statustree.NewTree(t
 
 func (n *automation) assessIn(t *statustree.Tree) readiness {
 	def := n.shown()
-	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t, unready: cmp.Or(n.g.unready(n), n.unchecked())}
+	rd := readiness{node: n, def: def, wrong: n.wrongIn(def), tree: t, lacks: n.g.needsTakenIn(n)}
 	if def != nil {
 		rd.Config = def.Config
 	}
@@ -261,21 +261,24 @@ var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, 
 	return kept
 }}
 
-type automationHook struct {
-	keptRuns
-	of *automation
+func (n *automation) automates(runs *archive.Archive[history.Entry]) *Automator {
+	return &Automator{keptRuns: keptRuns{n.name, runs}, g: n.g, triggers: n.triggers, due: n.comesDue,
+		action: func(_ context.Context, _ *App, d dispatch.Due) (toOutside, error) {
+			return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, d) }}, nil
+		}}
 }
 
-func (h *automationHook) Triggers() []Trigger {
-	def := h.of.runnable()
-	switch {
-	case def == nil:
-	case def.On != nil:
-		return []Trigger{{Stream: def.On.Stream, Event: def.On.Type}}
-	case def.Config.Schedule != "":
-		return []Trigger{{Stream: theClock, Event: string(def.Config.Schedule)}}
+func (n *automation) triggers() []fromOutside {
+	on := []fromOutside{onStream(theClock).onlyWhile(n.keepsTime)}
+	if def := n.runnable(); def != nil && def.On != nil {
+		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
 	}
-	return nil
+	return on
+}
+
+func (n *automation) keepsTime() bool {
+	def := n.runnable()
+	return def != nil && (def.Config.Schedule != "" || def.Config.Expect.Set()) || n.place() != occurrence.Place{} || n.gaps.CatchingUp() != nil
 }
 
 type automation struct {
@@ -284,10 +287,11 @@ type automation struct {
 	settings   atomic.Pointer[map[string]string]
 	memories   atomic.Pointer[memory.List]
 	paused     atomic.Pointer[pause]
-	hook       *automationHook
+	automator  *Automator
 	gaps       gaps.Log
 	clockPlace atomic.Pointer[occurrence.Place]
 	ping       atomic.Pointer[pingKept]
+	pinger     *Sensor
 	folderIs   atomic.Pointer[folderRead]
 	heardPings atomic.Bool
 	here       atomic.Bool
@@ -310,12 +314,12 @@ func (n *automation) joined(g *graph) {
 	if n.gaps, err = gaps.Open(g.app.Layout.Gaps(n.name)); err != nil {
 		logf("%s: its gaps can't all be read: %v", n.name, err)
 	}
-	n.hook = &automationHook{keptRuns{n.name, runs}, n}
+	n.automator = n.automates(runs)
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
 	if n := a.graph.automation(name); n != nil {
-		return n.hook.runs, nil
+		return n.automator.runs, nil
 	}
 	return history.Runs(a.Layout.History(), name, archive.Keep[history.Entry]{})
 }
@@ -347,7 +351,8 @@ func (n *automation) runnable() *automationDefinition {
 }
 
 func (n *automation) hears(stream, eventType string) bool {
-	return slices.ContainsFunc(n.hook.Triggers(), func(t Trigger) bool { return t.hears(stream, eventType) })
+	def := n.runnable()
+	return def != nil && def.On != nil && def.On.Stream == stream && def.On.Matches(eventType)
 }
 
 const startGrace = 2 * time.Minute
@@ -393,7 +398,7 @@ func (n *automation) entry() runstatus.Entry {
 }
 
 func (n *automation) runs() runstatus.Ran {
-	r := runstatus.Ran{LastRun: copied(n.hook.LastRun()), CatchingUp: n.gaps.CatchingUp()}
+	r := runstatus.Ran{LastRun: copied(n.automator.LastRun()), CatchingUp: n.gaps.CatchingUp()}
 	if open := n.openGaps(time.Now()); len(open) > 0 {
 		oldest := open[0]
 		r.Gaps, r.OldestGap = len(open), &oldest
@@ -470,7 +475,7 @@ func (n *automation) Verdict() statustree.Verdict {
 }
 
 func (n *automation) Activity() statustree.Activity {
-	last := n.hook.LastRun()
+	last := n.automator.LastRun()
 	busy := last != nil && (last.Outcome == runstatus.OutcomeQueued || runningNow(last, time.Now()))
 	return statustree.Activity{Off: !n.enabled() && !n.gone(), Idling: !busy}
 }
@@ -536,7 +541,7 @@ func (n *automation) runProblems(e runstatus.Entry) []problem.Problem {
 		out = append(out, problem.Problem{What: said.T(e.Name + ": " + gapsText(e.Gaps, e.OldestGap.At)), Severity: problem.Attention,
 			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", e.Name))})
 	}
-	if ran, ok := n.hook.runs.Newest(func(e history.Entry) bool { return e.Result != nil }); ok && ran.Unpriced != "" {
+	if ran, ok := n.automator.runs.Newest(func(e history.Entry) bool { return e.Result != nil }); ok && ran.Unpriced != "" {
 		out = append(out, problem.Problem{What: said.T(e.Name + "'s runs aren't counted toward the LLM budget: no price is known for " + ran.Unpriced), Severity: problem.Attention,
 			Fix: said.T("run it on a model with a known price, or update "+product.Name+": `", said.Cmd("update"), "`")})
 	}

@@ -147,7 +147,7 @@ coupling: ## Check the engine's and the CLI's concepts (concepts.txt in each): n
 	cd tools/coupling && go run . ../../core ./internal/engine ../../core/internal/engine/concepts.txt; \
 	  go run . ../../core ./internal/cli ../../core/internal/cli/concepts.txt
 
-loopwrites: ## Check that nothing but the loop writes a node in the engine (writers.txt names what else may, and why), that an action changes nothing itself, that an element's change is only of its own thing, and that a judgement reads only its own node (judgements.txt names what else is read, and why)
+loopwrites: ## Check that nothing but the loop writes a node in the engine (writers.txt names what else may, and why), that an action changes nothing itself, that every hook is a flow, that an element's change is only of its own thing, and that a judgement reads only its own node (judgements.txt names what else is read, and why)
 	cd tools/loopwrites && go run . ../../core ./internal/engine ../../core/internal/engine/writers.txt ../../core/internal/engine/judgements.txt
 
 test: test-core test-tray test-windows test-relay ## Run all tests (RACE= for the Go ones without the race detector)

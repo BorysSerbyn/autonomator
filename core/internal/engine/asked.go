@@ -75,7 +75,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	if catching {
 		return Stopped{Outcome: runstatus.OutcomeStopped, Reason: "its catch-up stopped; the gaps it didn't run stay gaps"}, nil
 	}
-	if run := x.hook.LastRun(); run != nil && !cmp.Or(run.QueuedAt, &run.StartedAt).After(asked) {
+	if run := x.automator.LastRun(); run != nil && !cmp.Or(run.QueuedAt, &run.StartedAt).After(asked) {
 		return Stopped{Outcome: run.Outcome, Reason: run.Reason}, nil
 	}
 	return Stopped{Outcome: runstatus.OutcomeStopped}, nil
@@ -145,7 +145,7 @@ func (x *checkAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error)
 			checks = append(checks, n.check())
 		}
 	}
-	return nil, d.live.run(ctx, checks...)
+	return nil, errors.Join(d.live.run(ctx, checks...), d.live.checkWhatsDue(ctx))
 }
 
 func (x *exportAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {

@@ -26,9 +26,9 @@ func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	var woken [][]string
+	var named [][]string
 	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		woken = append(woken, changed)
+		named = append(named, changed)
 		return nil
 	}, nil)
 	ran := func() {
@@ -54,8 +54,8 @@ func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 	ran()
 	ran()
 	key := a.graph.automation("p").Key()
-	if want := [][]string{{key}, nil, {key}, nil}; !reflect.DeepEqual(woken, want) {
-		t.Fatalf("woken: %q, want %q", woken, want)
+	if want := [][]string{{key}, nil, {key}, nil}; !reflect.DeepEqual(named, want) {
+		t.Fatalf("named: %q, want %q", named, want)
 	}
 }
 

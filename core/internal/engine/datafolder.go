@@ -26,7 +26,7 @@ type dataFolder struct {
 	refused error
 	reading atomic.Pointer[folderReading]
 	files   atomic.Pointer[filesOnDisk]
-	looker  *Controller[*dataFolder]
+	looker  *Sensor
 }
 
 type filesOnDisk struct {

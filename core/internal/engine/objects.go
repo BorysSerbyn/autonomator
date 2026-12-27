@@ -99,15 +99,14 @@ func (g *graph) lookup(ds Dependencies) []edge {
 
 func (ds Dependencies) nodes() []statustree.Node { return below(ds) }
 
-func (g *graph) unready(n statustree.Node) error {
-	of, _ := n.(needing)
-	if of == nil {
-		return nil
+func (g *graph) needsTakenIn(n statustree.Node) error {
+	if of, needs := n.(needing); needs {
+		return g.needsAre(of.needs(), statustree.TakenIn)
 	}
-	return g.unread(of.needs())
+	return nil
 }
 
-func (g *graph) unread(needed Dependencies) error {
+func (g *graph) needsAre(needed Dependencies, is func(statustree.Node) bool) error {
 	seen := map[string]bool{}
 	var in func(needed Dependencies) error
 	in = func(needed Dependencies) error {
@@ -117,7 +116,7 @@ func (g *graph) unread(needed Dependencies) error {
 			}
 			seen[d.to.Key()] = true
 			n, ok := made(g, d.to)
-			if !ok || !statustree.Ready(n) {
+			if !ok || !is(n) {
 				return fmt.Errorf("the %s %s isn't read yet", d.to.called(), d.to.Name())
 			}
 			if of, needs := n.(needing); needs {

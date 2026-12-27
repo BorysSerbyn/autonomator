@@ -23,7 +23,7 @@ var elementKinds = map[runstatus.ElementKind]runstatus.GraphKind{
 
 var (
 	youKind   = runstatus.GraphKind{Title: "You, told by the status", Icon: edge.IconPerson}
-	arrowKind = runstatus.GraphKind{Title: "wakes what it points at, or crosses the outside's line", Icon: edge.IconArrow}
+	arrowKind = runstatus.GraphKind{Title: "triggers what it points at, or crosses the outside's line", Icon: edge.IconArrow}
 	madeKind  = runstatus.GraphKind{Title: "makes every other thing, so no arrow says it", Icon: edge.IconHome}
 	loopsKey  = []runstatus.GraphKind{elementKinds[runstatus.Sensor], elementKinds[runstatus.Controller], elementKinds[runstatus.Actuator], youKind, arrowKind, madeKind}
 
@@ -70,7 +70,7 @@ func inALoop(nodes []runstatus.Node) map[string]bool {
 	for _, n := range nodes {
 		for _, e := range n.TendedBy {
 			in[n.Key] = true
-			for _, by := range wokenBy(e.WokenBy) {
+			for _, by := range triggeredBy(e.WokenBy) {
 				in[by] = true
 			}
 		}
@@ -78,7 +78,7 @@ func inALoop(nodes []runstatus.Node) map[string]bool {
 	return in
 }
 
-func wokenBy(w runstatus.Waker) []string {
+func triggeredBy(w runstatus.Waker) []string {
 	if w.Thing == "" {
 		return w.Answers
 	}
@@ -91,7 +91,7 @@ func sensedInVain(nodes []runstatus.Node) map[string]bool {
 		for _, e := range n.TendedBy {
 			senses[n.Key] = senses[n.Key] || e.Kind == runstatus.Sensor
 			heeded[n.Key] = heeded[n.Key] || e.Kind == runstatus.Actuator
-			for _, by := range wokenBy(e.WokenBy) {
+			for _, by := range triggeredBy(e.WokenBy) {
 				heeded[by] = heeded[by] || by != n.Key
 			}
 		}
@@ -124,15 +124,15 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 	for i, l := range loops {
 		things := alike[tended[i]]
 		for j, e := range things[0].TendedBy {
-			var wakers []runstatus.Waker
+			var triggers []runstatus.Waker
 			for _, n := range things {
-				wakers = append(wakers, n.TendedBy[j].WokenBy)
+				triggers = append(triggers, n.TendedBy[j].WokenBy)
 			}
 			into := map[runstatus.ElementKind]*[]*looplayout.Element{runstatus.Sensor: &l.Sensors, runstatus.Controller: &l.Controllers, runstatus.Actuator: &l.Actuators}[e.Kind]
-			*into = append(*into, element(e, wakers, things[0].Key, l, of))
+			*into = append(*into, element(e, triggers, things[0].Key, l, of))
 		}
 		for _, es := range [][]*looplayout.Element{l.Sensors, l.Controllers, l.Actuators} {
-			slices.SortStableFunc(es, func(a, b *looplayout.Element) int { return cmp.Compare(len(b.WokenFrom), len(a.WokenFrom)) })
+			slices.SortStableFunc(es, func(a, b *looplayout.Element) int { return cmp.Compare(len(b.TriggeredFrom), len(a.TriggeredFrom)) })
 		}
 		switch {
 		case things[0].JudgesItself:
@@ -144,48 +144,48 @@ func loopsOf(shown, all []runstatus.Node, groups map[string]legendGroup) []*loop
 	return loops
 }
 
-type wake struct {
+type trigger struct {
 	icon, how, what string
 	drawn           bool
 }
 
-func element(e runstatus.Element, wakers []runstatus.Waker, on string, in *looplayout.Loop, of map[string]*looplayout.Loop) *looplayout.Element {
-	kind, by := elementKinds[e.Kind], wakers[0]
+func element(e runstatus.Element, triggers []runstatus.Waker, on string, in *looplayout.Loop, of map[string]*looplayout.Loop) *looplayout.Element {
+	kind, by := elementKinds[e.Kind], triggers[0]
 	drawn := &looplayout.Element{Drawn: runstatus.Drawn{Key: e.Name, GraphKind: kind, Label: kind.Title + " · " + e.Short}, Does: e.Short, ByItself: by.Thing == on}
-	for _, w := range wakers {
-		for _, key := range wokenBy(w) {
-			if from := of[key]; from != nil && from != in && !slices.Contains(drawn.WokenFrom, from) {
-				drawn.WokenFrom = append(drawn.WokenFrom, from)
+	for _, w := range triggers {
+		for _, key := range triggeredBy(w) {
+			if from := of[key]; from != nil && from != in && !slices.Contains(drawn.TriggeredFrom, from) {
+				drawn.TriggeredFrom = append(drawn.TriggeredFrom, from)
 			}
 		}
 	}
-	alike := !slices.ContainsFunc(wakers, func(w runstatus.Waker) bool { return !reflect.DeepEqual(w, by) })
-	var wakes []wake
+	alike := !slices.ContainsFunc(triggers, func(w runstatus.Waker) bool { return !reflect.DeepEqual(w, by) })
+	var allBy []trigger
 	if by.Schedule != "" {
-		wakes = append(wakes, wake{icon: edge.IconClock, what: words.Uncapitalize(schedule.Text(by.Schedule))})
+		allBy = append(allBy, trigger{icon: edge.IconClock, what: words.Uncapitalize(schedule.Text(by.Schedule))})
 	}
 	if by.Stream != "" {
 		stream := "its own stream"
 		if alike {
 			stream = by.Stream
 		}
-		wakes = append(wakes, wake{icon: edge.IconWave, how: "by ", what: stream})
+		allBy = append(allBy, trigger{icon: edge.IconWave, how: "by ", what: stream})
 	}
-	switch arrow := len(drawn.WokenFrom) > 0; {
+	switch arrow := len(drawn.TriggeredFrom) > 0; {
 	case drawn.ByItself:
-		wakes = append(wakes, wake{how: "when ", what: "it changes", drawn: true})
+		allBy = append(allBy, trigger{how: "when ", what: "it changes", drawn: true})
 	case by.Thing != "":
-		wakes = append(wakes, wake{edge.IconArrow, "when ", thingText(by.Thing, alike) + " changes", arrow})
+		allBy = append(allBy, trigger{edge.IconArrow, "when ", thingText(by.Thing, alike) + " changes", arrow})
 	case by.Answers != nil:
-		wakes = append(wakes, wake{edge.IconArrow, "when ", "what follows from another thing changes", arrow})
+		allBy = append(allBy, trigger{edge.IconArrow, "when ", "what follows from another thing changes", arrow})
 	}
 	var all, notDrawn []string
-	for _, w := range wakes {
+	for _, w := range allBy {
 		if all = append(all, w.how+w.what); !w.drawn {
 			notDrawn, drawn.Icon = append(notDrawn, w.what), cmp.Or(drawn.Icon, w.icon)
 		}
 	}
-	drawn.Drawn.Summary, drawn.When = "Woken "+strings.Join(all, ", and "), strings.Join(notDrawn, ", or ")
+	drawn.Drawn.Summary, drawn.When = "Triggered "+strings.Join(all, ", and "), strings.Join(notDrawn, ", or ")
 	return drawn
 }
 

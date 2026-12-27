@@ -244,7 +244,7 @@ func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	edited := func(schedule string) {
 		t.Helper()
 		writeFile(t, path, "---\nautonomator.schedule: \""+schedule+"\"\n---\nGo.")
-		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: schedule, Type: "files.changed", At: time.Now(), Data: map[string]any{"paths": []any{path}}}}, time.Now())
+		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: schedule, Type: "files.changed", At: time.Now(), Data: map[string]any{"paths": []any{path}}}})
 		waitUntil(t, "its file to be taken in", func() bool {
 			n := a.graph.automation("standup")
 			return n != nil && n.runnable() != nil && string(n.runnable().Config.Schedule) == schedule
@@ -295,7 +295,7 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			p.heard(ctx, watchingMyFiles, []occurrence.Observed{*ev}, time.Now())
+			p.heard(ctx, watchingMyFiles, []occurrence.Observed{*ev})
 			if strings.Contains(in.Text(), "last.prompt") {
 				close(heardLast)
 				return

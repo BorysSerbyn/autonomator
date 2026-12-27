@@ -38,8 +38,8 @@ func TestAnObservedBatch(t *testing.T) {
 	for i := range MaxBatch + 5 {
 		many = append(many, Observed{ID: string(rune('a' + i%26)), Stream: "w", At: now})
 	}
-	if n := Of("h", OnEvent, many...).Len(); n != MaxBatch {
-		t.Fatalf("a batch holds %d", n)
+	if o := Of("h", OnEvent, many...); o.Len() != MaxBatch+5 || o.Newest(MaxBatch).Len() != MaxBatch {
+		t.Fatalf("a batch holds %d, and its newest are %d", o.Len(), o.Newest(MaxBatch).Len())
 	}
 }
 

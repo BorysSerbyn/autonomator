@@ -116,7 +116,7 @@ func (a *App) writesItsFile(ctx context.Context, s fileStore, name string, repla
 			}
 			return nil
 		},
-		taken: func(g *graph) error { return g.takenIn(s, name) },
+		taken: func(g *graph) error { return g.tookIn(s, name) },
 	})
 }
 
@@ -149,13 +149,13 @@ func (g *graph) nameTaken(s fileStore, name string) said.Text {
 	return said.F("a %s named %q already exists", said.NounOf(section), name)
 }
 
-func (g *graph) takenIn(s fileStore, name string) error {
+func (g *graph) tookIn(s fileStore, name string) error {
 	o := g.fromFileAt(s, name)
 	if o != nil && o.says() == nil {
 		return o.fromFile().notLoading(false).Err()
 	}
 	if o != nil {
-		if _, there := o.untaken(); !there {
+		if _, there := o.toTakeIn(); !there {
 			return nil
 		}
 	}

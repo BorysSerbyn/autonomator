@@ -12,12 +12,20 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (n *automation) heard(stream string, ev occurrence.Observed, now time.Time, busy func(name string) bool) []dispatch.Due {
-	if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
-		return n.comesDue(t, busy(n.name))
+func (n *automation) comesDue(evs []occurrence.Observed, busy bool) (dues []dispatch.Due) {
+	for _, ev := range evs {
+		if t, ticked := occurrence.TickOf(ev); ev.Stream == theClock && ticked {
+			dues = append(dues, n.onTick(t, busy || len(dues) > 0)...)
+		} else {
+			dues = append(dues, n.onEvent(ev, time.Now())...)
+		}
 	}
+	return dues
+}
+
+func (n *automation) onEvent(ev occurrence.Observed, now time.Time) []dispatch.Due {
 	def := n.runnable()
-	if def == nil || !n.hears(stream, ev.Type) || !ev.Reaches(n.name) || n.standing() != occurrence.Ready {
+	if def == nil || n.standing() != occurrence.Ready {
 		return nil
 	}
 	if def.Config.Expect.Set() {
@@ -28,7 +36,7 @@ func (n *automation) heard(stream string, ev occurrence.Observed, now time.Time,
 	return n.offer(def, ev, now)
 }
 
-func (n *automation) comesDue(t occurrence.Tick, busy bool) []dispatch.Due {
+func (n *automation) onTick(t occurrence.Tick, busy bool) []dispatch.Due {
 	dues := n.timesDue(t, busy)
 	if busy {
 		return dues
@@ -78,7 +86,7 @@ func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
 
 func (n *automation) resumes() time.Time {
 	since := n.place().Listening.Since
-	last, ok, err := n.hook.runs.NewestSince(since, func(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil })
+	last, ok, err := n.automator.runs.NewestSince(since, func(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil })
 	if err != nil {
 		logf("%s: its runs since %s can't all be read, for the times it missed: %v", n.name, since.Format(time.RFC3339), err)
 	}

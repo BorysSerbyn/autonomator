@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -15,7 +14,7 @@ type appNode struct {
 	tending
 	parts  func() []statustree.Node
 	exists *existing.List
-	maker  *Controller[*appNode]
+	maker  *Controller
 }
 
 var theAppsParts func(g *graph) []statustree.Node
@@ -51,7 +50,7 @@ func (n *appNode) Elements() []runstatus.Element {
 	return es
 }
 
-func makeWhatShouldExist(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appNode], error) {
+func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
 	if a.graph.exists.Match() {
 		return nil, nil
 	}

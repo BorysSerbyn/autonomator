@@ -24,7 +24,7 @@ type Runner struct {
 	Slept                         func(since time.Time) bool
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
-	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed, now time.Time)
+	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed)
 	State                         func(stream string) StreamState
 	StreamLog                     func(stream string) Log
 	Change                        func(stream string, r Read) (fresh []occurrence.Observed)
@@ -294,6 +294,6 @@ func (r *Runner) handle(ctx context.Context, stream Stream, reading Read) {
 		}
 	}
 	if fresh := r.Change(stream.Name, reading); len(fresh) > 0 {
-		r.Heard(ctx, stream.Name, fresh, reading.At)
+		r.Heard(ctx, stream.Name, fresh)
 	}
 }

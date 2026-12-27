@@ -354,7 +354,7 @@ type beingRead struct {
 	read bool
 }
 
-func (n *beingRead) Ready() bool { return n.read }
+func (n *beingRead) TakenIn() bool { return n.read }
 
 func TestWhatIsntReadYetOffersNothingAndHoldsWhatIsJudgedFromIt(t *testing.T) {
 	backend := &beingRead{&offers{node{key: "backend"}}, false}

@@ -128,7 +128,7 @@ func (p *Permission) learns(is *permissionsFound) bool {
 	return answered || p.status() != is.statuses[p.id]
 }
 
-func (p *Permission) untaken() (string, bool) {
+func (p *Permission) toTakeIn() (string, bool) {
 	is := p.g.permissionSystem().found.Load()
 	if is == nil || !p.learns(is) {
 		return "", false
@@ -136,7 +136,7 @@ func (p *Permission) untaken() (string, bool) {
 	return is.at.String(), true
 }
 
-func takeAnswer(_ context.Context, a *App, _ dispatch.Due) (ownChange[*Permission], error) {
+func takeAnswer(_ context.Context, a *App, _ tryAgain) (ownChange[*Permission], error) {
 	is := a.graph.permissionSystem().found.Load()
 	return func(p *Permission) (bool, error) {
 		p.state.Store(&permissionState{is.statuses[p.id], is.at})

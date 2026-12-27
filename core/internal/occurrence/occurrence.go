@@ -40,7 +40,7 @@ func Of(hook, origin string, evs ...Observed) Actual {
 }
 
 func (o facts) holding(events []Event) facts {
-	o.events = events[max(0, len(events)-MaxBatch):]
+	o.events = events
 	return o
 }
 
@@ -127,7 +127,7 @@ func (a Actual) With(next Actual) Actual {
 	return next
 }
 
-func (a Actual) Newest() Actual { return Actual{a.holding(a.events[max(0, len(a.events)-1):])} }
+func (a Actual) Newest(n int) Actual { return Actual{a.holding(a.events[max(0, len(a.events)-n):])} }
 
 func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actual) {
 	fresh, stale = Actual{a.holding(nil)}, Actual{a.holding(nil)}

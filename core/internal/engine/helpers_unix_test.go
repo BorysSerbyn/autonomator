@@ -6,14 +6,14 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 )
 
 func judgingOnChange(t *testing.T, a *App) {
 	t.Helper()
 	g, judged := a.graph, newJudging(a.graph, nil)
 	g.judged = judged
+	answers := make(chan snapshotTaken, 100)
+	judged.status.says = func(is snapshotTaken) { answers <- is }
 	var reacting atomic.Bool
 	g.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
 		ran := g.holdingAfter(changed, same)
@@ -25,9 +25,12 @@ func judgingOnChange(t *testing.T, a *App) {
 			t.Error(err)
 			return ran
 		}
-		for _, h := range g.appHooks() {
-			if h.Triggers()[0].Stream == watchingTheStatus {
-				_ = h.Act(context.Background(), dispatch.Due{})
+		for len(answers) > 0 {
+			ev := <-answers
+			for _, h := range g.appHooks() {
+				for _, d := range h.comesDue(ev, func(string) bool { return false }) {
+					_ = h.Act(context.Background(), d)
+				}
 			}
 		}
 		return ran

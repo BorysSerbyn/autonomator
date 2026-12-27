@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -16,6 +17,7 @@ type clockStream struct {
 	leafOfTheApp
 	tending
 	woke atomic.Pointer[time.Time]
+	hour atomic.Pointer[string]
 }
 
 func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
@@ -32,4 +34,9 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 		since = at
 		return events.Emit(occurrence.Ticked, t.Data())
 	})
+}
+
+func readHour(context.Context, *App, dispatch.Due) (ownChange[*clockStream], error) {
+	hour := time.Now().UTC().Format("2006-01-02T15")
+	return func(n *clockStream) (bool, error) { return holds(&n.hour, hour), nil }, nil
 }

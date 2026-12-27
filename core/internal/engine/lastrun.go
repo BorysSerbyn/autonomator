@@ -113,7 +113,7 @@ func stoppedFirst(o definedByFile) error {
 }
 
 func (n *automation) busyWith() string {
-	_, open := n.hook.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil })
+	_, open := n.automator.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil })
 	switch {
 	case n.gaps.CatchingUp() != nil:
 		return n.name + " is catching up"

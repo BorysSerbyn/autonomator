@@ -37,7 +37,7 @@ func (g *graph) listeningSince(raw json.RawMessage) error {
 			continue
 		}
 		since := *former.Ticked
-		if r := n.hook.LastRun(); r != nil && (r.FinishedAt == nil || !r.FinishedAt.Before(since)) {
+		if r := n.automator.LastRun(); r != nil && (r.FinishedAt == nil || !r.FinishedAt.Before(since)) {
 			since = occurrence.Earlier(since, *cmp.Or(r.For, &r.StartedAt))
 		}
 		p := n.place()

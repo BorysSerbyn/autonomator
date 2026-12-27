@@ -52,7 +52,7 @@ func randomLoops(r *rand.Rand) []*looplayout.Loop {
 				e := &looplayout.Element{Does: pick("check it", "delete the state files of what's gone once it's long gone", "keep the-computer-with-the-longest-name open"),
 					When: pick("every 1 h", "follow the-computer-with-the-longest-name", "its file is taken in"), Icon: "clock", ByItself: r.IntN(4) == 0}
 				if from := r.IntN(len(loops)); !e.ByItself && from < i && r.IntN(3) == 0 {
-					e.WokenFrom = []*looplayout.Loop{loops[from]}
+					e.TriggeredFrom = []*looplayout.Loop{loops[from]}
 				}
 				*into = append(*into, e)
 			}

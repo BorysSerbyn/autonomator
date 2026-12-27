@@ -40,9 +40,12 @@ const advice = `Only the loop writes (coding-standards, rule 7): write a change 
 func, and hand it over. A writer that can't move yet is named in the interim writers file, with the phase
 that moves it; take its line out when it does. An action changes nothing itself: an element's returns its
 change, a reporter's what it tells, and an automation's run uses what its run context gives it. An element's
-change writes only the thing it's handed: when something else should change too, that thing is woken by
+change writes only the thing it's handed: when something else should change too, that thing is triggered by
 this one and changes itself. What exists follows from what each thing holds (Implies), and the app's element
 makes it: change what the thing holds.
+
+Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
+a type with an Act, nor a flow the table doesn't have.
 
 A node judges only what it owns (rule 6): a judgement that needs something from outside reads it off its own
 node, where a sensor put it, and one that needs something of a node below gets it as an offer (Combined). What
@@ -84,7 +87,7 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 			add(fmt.Sprintf("%s: nothing is called that any more: say in tools/loopwrites what took its place, or it checks nothing", name))
 		}
 		graph := programOf(l.all, p, interim)
-		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p)) {
+		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p), runsBesideTheFlow(p), flowsNotInTheTable(p)) {
 			add(w)
 		}
 		c := callsAndWrites(p)
@@ -109,7 +112,7 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 	return found, nil
 }
 
-var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement})
+var namesRead = slices.Concat(handedOver, machinery, askTheDaemon, []string{givenToARun, "Mutation", "thing", "question", appsElement, "Hook", "flow"})
 
 func namesGone(p *types.Package) (gone []string) {
 	for _, name := range namesRead {
@@ -126,6 +129,11 @@ func namesGone(p *types.Package) (gone []string) {
 				}
 			}
 		}
+	}
+	if t := p.Scope().Lookup(automationsNode); t == nil {
+		gone = append(gone, automationsNode)
+	} else if m, _, _ := types.LookupFieldOrMethod(types.NewPointer(t.Type()), true, p, makesItsHook); m == nil {
+		gone = append(gone, automationsNode+"."+makesItsHook)
 	}
 	return gone
 }
@@ -166,6 +174,59 @@ func makesWhatExists(p *packages.Package) (found []string) {
 				}
 				return true
 			})
+		}
+	}
+	return found
+}
+
+func runsBesideTheFlow(p *packages.Package) (found []string) {
+	hook := p.Types.Scope().Lookup("Hook")
+	if hook == nil {
+		return nil
+	}
+	for _, is := range p.TypesInfo.Defs {
+		t, ok := is.(*types.TypeName)
+		if !ok || t.IsAlias() || t.Name() == "flow" || types.IsInterface(t.Type()) {
+			continue
+		}
+		if types.Implements(types.NewPointer(t.Type()), hook.Type().Underlying().(*types.Interface)) {
+			found = append(found, fmt.Sprintf("%s: %s is a Hook of its own: every hook is a flow, which says what triggers it and what it puts out", p.Fset.Position(t.Pos()), t.Name()))
+		}
+	}
+	return found
+}
+
+func flowOf(t types.Type) *types.Named {
+	if at, ok := types.Unalias(t).(*types.Pointer); ok {
+		t = at.Elem()
+	}
+	f, ok := types.Unalias(t).(*types.Named)
+	if !ok || f.Obj().Name() != "flow" || f.TypeArgs().Len() == 0 {
+		return nil
+	}
+	for arg := range f.TypeArgs().Types() {
+		if _, open := arg.(*types.TypeParam); open {
+			return nil
+		}
+	}
+	return f
+}
+
+func flowsNotInTheTable(p *packages.Package) (found []string) {
+	flow := p.Types.Scope().Lookup("flow")
+	if flow == nil {
+		return nil
+	}
+	table := p.Fset.File(flow.Pos())
+	var lines []types.Type
+	for _, name := range p.Types.Scope().Names() {
+		if t, ok := p.Types.Scope().Lookup(name).(*types.TypeName); ok && t.IsAlias() && p.Fset.File(t.Pos()) == table && flowOf(t.Type()) != nil {
+			lines = append(lines, flowOf(t.Type()))
+		}
+	}
+	for at, is := range p.TypesInfo.Types {
+		if f := flowOf(is.Type); f != nil && !slices.ContainsFunc(lines, func(line types.Type) bool { return types.Identical(line, f) }) {
+			found = append(found, fmt.Sprintf("%s: %s isn't in the table of flows, in %s", p.Fset.Position(at.Pos()), types.TypeString(f, types.RelativeTo(p.Types)), filepath.Base(table.Name())))
 		}
 	}
 	return found

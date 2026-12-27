@@ -14,7 +14,7 @@ import (
 
 func ticked(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
-	loaded(a).automation(name).comesDue(occurrence.Tick{Since: at, At: at}, false)
+	loaded(a).automation(name).onTick(occurrence.Tick{Since: at, At: at}, false)
 }
 
 func missedAt(t testing.TB, a *App, name string, at ...time.Time) {

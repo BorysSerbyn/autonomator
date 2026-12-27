@@ -129,7 +129,7 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		errs = append(errs, scratch.Opened(gaps.Missed(at, occurrence.Backfill)))
 		from = occurrence.Earlier(from, at)
 	}
-	ran, err := n.hook.runs.From(from)
+	ran, err := n.automator.runs.From(from)
 	errs = append(errs, err)
 	for _, e := range ran {
 		errs = append(errs, scratch.Ended(e.Run))
