@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -30,7 +29,7 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	}
 	p, judged := pipelineOf(t, a), newJudging(a.graph, nil)
 	a.graph.judged = judged
-	judged.status.says = p.pushed
+	judged.status.says = a.graph.pushed
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
@@ -98,8 +97,7 @@ func (w hearing) says(health map[string]runstatus.Health, want ...string) {
 
 func (w hearing) runs(name string) error {
 	n := w.a.graph.automation(name)
-	due := dispatch.Due{Occurrence: occurrence.At(name, occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale}
-	return (&automationRun{g: w.a.graph, n: n, def: n.runnable(), d: due, log: io.Discard}).run(w.t.Context())
+	return (&automationRun{g: w.a.graph, n: n, def: n.runnable(), occ: occurrence.At(name, occurrence.Manual, time.Now()), log: io.Discard}).run(w.t.Context())
 }
 
 func (w hearing) checks(things ...statustree.Node) {

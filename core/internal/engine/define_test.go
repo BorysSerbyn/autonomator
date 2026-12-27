@@ -65,10 +65,9 @@ func TestTheAppsOwnWriteOfAProgramsFolderIsntNoticedAsAChange(t *testing.T) {
 	}
 	dir := filepath.Dir(Streams.file(a.Layout, "keys"))
 	var changed []string
-	a.graph.writer.onEachChange(func(keys []string, _ bool) func(context.Context) error {
+	a.graph.afterEachChange(func(keys []string, _ bool) {
 		changed = append(changed, keys...)
-		return nil
-	}, nil)
+	})
 	if err := a.graph.settle(t.Context()); err != nil || len(changed) != 0 {
 		t.Fatalf("the app's own write came back as a change: %q %v", changed, err)
 	}

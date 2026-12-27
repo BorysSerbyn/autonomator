@@ -23,6 +23,9 @@ type graph struct {
 	refused    map[string]error
 	unreadable map[string][]string
 	writer     *writer
+	disp       *dispatch.Dispatcher
+	hooksNamed atomic.Pointer[hooksOf]
+	status     *dispatch.Hook
 }
 
 type mcpServing interface {
@@ -36,16 +39,15 @@ type judgements interface {
 }
 
 type writer struct {
-	g           *graph
-	mu          sync.Mutex
-	changed     chan struct{}
-	says        func(changed []string, shown bool) (heeded func(context.Context) error)
-	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
-	running     func(ctx context.Context, dues []dispatch.Due) error
+	g       *graph
+	mu      sync.Mutex
+	changed chan struct{}
+	says    func(changed []string, shown bool) (heeded func(context.Context) error)
 }
 
 func newGraph() *graph {
 	g := &graph{things: atomicfile.States{}}
 	g.writer = &writer{g: g, changed: make(chan struct{})}
+	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, Full: g.tooMany, Queued: g.queued}
 	return g
 }

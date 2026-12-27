@@ -5,11 +5,11 @@ import (
 	"io"
 	"sync"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type runAsk struct {
+	occ                  occurrence.Actual
 	ctx                  context.Context
 	dryRun               bool
 	extra                string
@@ -21,13 +21,8 @@ type runAsk struct {
 	err                  error
 }
 
-func newRunAsk(ctx context.Context, dryRun bool, extra string, log io.Writer) *runAsk {
-	return &runAsk{ctx: ctx, dryRun: dryRun, extra: extra, log: log, begun: make(chan struct{}), done: make(chan struct{})}
-}
-
-func askedBy(d dispatch.Due) *runAsk {
-	ask, _ := d.Run.(*runAsk)
-	return ask
+func newRunAsk(ctx context.Context, occ occurrence.Actual, dryRun bool, extra string, log io.Writer) *runAsk {
+	return &runAsk{occ: occ, ctx: ctx, dryRun: dryRun, extra: extra, log: log, begun: make(chan struct{}), done: make(chan struct{})}
 }
 
 func (q *runAsk) shows(occ occurrence.Actual) bool {

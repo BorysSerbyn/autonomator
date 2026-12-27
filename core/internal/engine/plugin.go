@@ -114,9 +114,9 @@ func reachKept(o *Plugin) bool {
 	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && same(r.ran, o.runs())
 }
 
-func (p *Plugin) tryReaching(ctx context.Context, a *App, d dispatch.Due) (ownChange[*Plugin], error) {
+func (p *Plugin) tryReaching(ctx context.Context, a *App, j dispatch.Job) (ownChange[*Plugin], error) {
 	def := p.definition.Load()
-	if def == nil || p.unusable() != nil || !byHand(d) && reachKept(p) {
+	if def == nil || p.unusable() != nil || !byHand(j) && reachKept(p) {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, plugins.TrialTimeout)

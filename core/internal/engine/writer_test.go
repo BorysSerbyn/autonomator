@@ -54,13 +54,13 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 	n := probed(g)
 	var found ownChange[*probe]
 	var failure error
-	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) {
+	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*probe], error) {
 		return found, failure
 	}, onStream("s"))
 	ran := func(want string) {
 		t.Helper()
 		before := h.LastRun()
-		_ = h.Act(context.Background(), dispatch.Due{})
+		_ = ranOn(g, h)
 		after := h.LastRun()
 		switch {
 		case want == "" && !reflect.DeepEqual(after, before):
@@ -81,15 +81,15 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 
 func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
-	n, p, changing := probed(g), newPipeline(t.Context(), g.app), false
-	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Due) (ownChange[*probe], error) { return nil, nil },
+	n, changing := probed(g), false
+	h := g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(func() bool { return changing }))
 	triggers := func(stream, event string) bool {
 		var list triggered
 		for _, on := range h.on() {
 			on.hear(happened{stream, []occurrence.Observed{{ID: "1", Type: event, Stream: stream, At: time.Now()}}}, &list)
 		}
-		return len(list.due(p.disp.Busy)) > 0
+		return len(list.jobs()) > 0
 	}
 	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
 		t.Fatal("it isn't triggered by just the triggers in force")
@@ -122,10 +122,9 @@ func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var named [][]string
-	g.writer.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	g.afterEachChange(func(changed []string, _ bool) {
 		named = append(named, changed)
-		return nil
-	}, nil)
+	})
 	for range 2 {
 		if err := g.writer.apply(sees(n, "same")); err != nil {
 			t.Fatal(err)
@@ -140,10 +139,9 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	a := testApp(t)
 	g := loaded(a)
 	var named [][]string
-	g.writer.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	g.afterEachChange(func(changed []string, _ bool) {
 		named = append(named, changed)
-		return nil
-	}, nil)
+	})
 	held := func() []string {
 		t.Helper()
 		named = nil

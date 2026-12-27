@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,10 +26,9 @@ func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	var named [][]string
-	a.graph.writer.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	a.graph.afterEachChange(func(changed []string, _ bool) {
 		named = append(named, changed)
-		return nil
-	}, nil)
+	})
 	ran := func() {
 		now := time.Now()
 		if err := a.graph.writer.apply(&ranRun{Name: "p", Entry: history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}}); err != nil {

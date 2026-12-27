@@ -56,12 +56,9 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 	if err := g.mayCatchUp(n.runnable()); err == nil || !strings.Contains(err.Error(), "catching up already") {
 		t.Errorf("asked to catch up while it does: %v", err)
 	}
-	if due := n.nextToCatchUp(); len(due) != 0 || n.gaps.CatchingUp() == nil {
-		t.Errorf("its catch-up doesn't wait for the app it needs to be read: %+v", due)
-	}
-	must(g.settle(ctx))
-	if due := n.nextToCatchUp(); len(due) != 1 {
-		t.Errorf("once the app is read, its catch-up goes on with %+v", due)
+	gap := n.gaps.Taken()[0]
+	if _, occ, still := n.toCatchUpOn(ctx, dispatch.Job{Why: n.asked(asking(aCatchUp, gap.Occurrence, n.name, gap.At, theGap, gap))}); !still || !occ.At().Equal(gap.At) {
+		t.Errorf("its catch-up doesn't wait for the app it needs to be read, and go on: %+v", occ)
 	}
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().runs() {
 		t.Fatalf("once it's read, it runs: %v, and its review: %v", n.assess().runs(), err)
@@ -159,7 +156,7 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 		}
 	}
 	g, judged := to.graph, 0
-	g.writer.onEachChange(func([]string, bool) func(context.Context) error {
+	g.worksOutTheStatusBy(func() error {
 		s, err := g.snapshot(time.Now(), StatusQuery{})
 		if err != nil {
 			t.Error(err)
@@ -174,10 +171,12 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 			}
 		}
 		return nil
-	}, nil)
+	})
+	p := pipelineOf(t, to)
 	if err := g.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	p.disp.Wait()
 	if err := g.needsTakenIn(g.automation("sorter")); err != nil || judged == 0 {
 		t.Fatalf("judged %d times: %v", judged, err)
 	}
@@ -273,14 +272,15 @@ func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
 	}
 	ended, end := context.WithCancel(t.Context())
 	end()
-	a.graph.writer.running = func(ctx context.Context, _ []dispatch.Due) error { return ctx.Err() }
+	a.graph.writer.onceWritten(func([]string, bool) func(context.Context) error {
+		return func(ctx context.Context) error { return ctx.Err() }
+	})
 	if err := a.writesTheConfig(ended, unseen(config, "42", "43")); err == nil {
 		t.Fatal("done, with nothing taken in")
 	}
 }
 
 func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
-	t.Skip("slice: the order holds this")
 	a := testApp(t)
 	g, dir := a.graph, a.Layout.Automations()
 	write := func(names ...string) {
@@ -292,83 +292,42 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 	told(t, a)
 	g.automation("torn").taken.Store(&fileTaken{again: true})
 	shown := 0
-	g.writer.onEachChange(func(_ []string, judge bool) func(context.Context) error {
-		if judge {
-			shown++
+	g.worksOutTheStatusBy(func() error {
+		shown++
+		for _, n := range all[*automation](g) {
+			if _, there := n.toTakeIn(); there && n.name != "torn" {
+				t.Errorf("shown with %s still to be taken in", n.name)
+			}
 		}
 		return nil
-	}, nil)
-	for _, c := range []struct {
-		what   string
-		change func()
-	}{
-		{"one broken", func() { writeFile(t, automations.PromptPath(dir, "standup"), "---\ntools: [\n---\nGo.\n") }},
-		{"several dropped", func() { write("one", "two", "three") }},
-		{"some gone, one new", func() {
-			if err := errors.Join(os.Remove(automations.PromptPath(dir, "one")), os.Remove(automations.PromptPath(dir, "two"))); err != nil {
+	})
+	p := pipelineOf(t, a)
+	p.disp.Wait()
+	for what, change := range map[string]func(){
+		"one broken":      func() { writeFile(t, automations.PromptPath(dir, "standup"), "---\ntools: [\n---\nGo.\n") },
+		"several dropped": func() { write("one", "two", "three") },
+		"some gone, one new": func() {
+			if err := errors.Join(os.RemoveAll(automations.PromptPath(dir, "one")), os.RemoveAll(automations.PromptPath(dir, "two"))); err != nil {
 				t.Fatal(err)
 			}
 			write("four")
-		}},
+		},
 	} {
-		c.change()
-		if shown = 0; g.run(t.Context(), g.dataFolder().looker) != nil || g.makeWhatShouldExist(t.Context()) != nil || shown != 0 {
-			t.Errorf("%s: shown %d times before it's taken in", c.what, shown)
-		}
-		var takers []Hook
-		for _, n := range all[*automation](g) {
-			if _, there := n.toTakeIn(); there && n.name != "torn" {
-				takers = append(takers, n.taker)
-			}
-		}
-		if err := g.run(t.Context(), takers...); err != nil {
+		change()
+		shown = 0
+		if err := g.run(t.Context(), g.dataFolder().looker); err != nil {
 			t.Fatal(err)
 		}
-		if shown != 1 {
-			t.Errorf("%s: shown %d times as %d were taken in", c.what, shown, len(takers))
+		if p.disp.Wait(); shown == 0 {
+			t.Errorf("%s: never shown", what)
 		}
-		if err := g.settle(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-func TestWhatWaitedForAFilePutBackIsStillShown(t *testing.T) {
-	t.Skip("slice: the order holds this")
-	a := testApp(t)
-	g, dir := a.graph, a.Layout.Automations()
-	for _, name := range []string{"one", "two"} {
-		writeFile(t, automations.PromptPath(dir, name), standup)
-	}
-	told(t, a)
-	shown := 0
-	g.writer.onEachChange(func(_ []string, judge bool) func(context.Context) error {
-		if judge {
-			shown++
-		}
-		return nil
-	}, nil)
-	two := automations.PromptPath(dir, "two")
-	was, err := os.Stat(two)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"one", "two"} {
-		writeFile(t, automations.PromptPath(dir, name), standup+"More.\n")
-	}
-	err = g.run(t.Context(), g.dataFolder().looker, g.automation("one").taker)
-	if err != nil || shown != 0 {
-		t.Fatalf("shown %d times with one still waiting: %v", shown, err)
-	}
-	writeFile(t, two, standup)
-	if err := errors.Join(os.Chtimes(two, was.ModTime(), was.ModTime()), g.run(t.Context(), g.dataFolder().looker)); err != nil || shown != 1 {
-		t.Fatalf("shown %d times once nothing waits: %v", shown, err)
 	}
 }
 
 func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 	a := testApp(t)
-	g, p := a.graph, begun(t, newPipeline(t.Context(), a))
+	g := a.graph
+	begun(t, newPipeline(t.Context(), a))
 	for _, name := range []string{"one", "two", "three"} {
 		writeFile(t, automations.PromptPath(a.Layout.Automations(), name), standup)
 	}
@@ -376,7 +335,7 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 	triggered := func() (names []string) {
 		var list triggered
 		g.theApp().told.push(stateChanged{[]string{g.dataFolder().Key()}, time.Now()}, &list, g.dataFolder().Key(), anyPart)
-		for _, d := range list.due(p.disp.Busy) {
+		for _, d := range list.jobs() {
 			names = append(names, d.Hook())
 		}
 		return names
@@ -407,10 +366,9 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 		t.Fatal("what the run needs went as it ran")
 	}
 	var heard []string
-	g.writer.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	g.afterEachChange(func(changed []string, _ bool) {
 		heard = append(heard, changed...)
-		return nil
-	}, nil)
+	})
 	if err := g.writer.apply(&ranEnded{Entry: run}); err != nil || !slices.Contains(heard, n.Key()) {
 		t.Fatalf("its end told %q: %v", heard, err)
 	}

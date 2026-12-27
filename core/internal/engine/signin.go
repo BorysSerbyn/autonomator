@@ -62,7 +62,7 @@ type signInReading struct {
 	state  signin.State
 }
 
-func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Due) (ownChange[*SignIn], error) {
+func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Job) (ownChange[*SignIn], error) {
 	set := a.signIns()
 	x, found := set.Find(s.name)
 	st := signin.State{SignedIn: true}

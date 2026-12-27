@@ -57,7 +57,7 @@ type backendReading struct {
 	statusLineMissing bool
 }
 
-func readBackend(_ context.Context, a *App, _ dispatch.Due) (ownChange[*backendNode], error) {
+func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendNode], error) {
 	r, asked := backendReading{}, a.Settings()
 	b, err := a.Backend()
 	if err == nil {

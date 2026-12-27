@@ -204,5 +204,7 @@ func (c *dismissedGaps) apply(g *graph) (effect, error) {
 	if err != nil {
 		return effect{}, err
 	}
-	return changed(), n.gaps.Dismiss(c.Occurrences, c.At)
+	dismissed := n.gaps.Dismiss(c.Occurrences, c.At)
+	did, err := n.caughtUp()
+	return changed().and(did), errors.Join(dismissed, err)
 }

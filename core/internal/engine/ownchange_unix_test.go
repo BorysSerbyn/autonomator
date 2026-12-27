@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -41,7 +40,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 	addStream(t, a, "mail", "executable: ./watch\nmode: live\n", "true\n")
 	addApp(t, a, "bridge", "true\n", "true\n", true)
 	g := loaded(a)
-	_ = ranByHand(g.permissionSystem().checker)
+	_ = ranByHand(a, g.permissionSystem().checker)
 	started, finished := time.Now().Add(-time.Minute), time.Now()
 	writeFile(t, promptPath(a.Layout, "added", "Go.\n"), "Go.\n")
 	writeFile(t, Plugins.file(a.Layout, "cal"), "command: \"true\"\n")
@@ -50,10 +49,9 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 		t.Fatal(err)
 	}
 	var changed []string
-	g.writer.onEachChange(func(keys []string, _ bool) func(context.Context) error {
+	g.afterEachChange(func(keys []string, _ bool) {
 		changed = append(changed, keys...)
-		return nil
-	}, nil)
+	})
 	moved := 0
 	for range 2 {
 		for _, n := range all[thing](g) {
@@ -64,7 +62,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 				}
 				changed = nil
 				before := heldByEach(g)
-				_ = ranByHand(h)
+				_ = ranByHand(a, h)
 				for key, is := range heldByEach(g) {
 					if key != n.Key() && is != before[key] {
 						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name(), n.Key(), key, before[key], is)

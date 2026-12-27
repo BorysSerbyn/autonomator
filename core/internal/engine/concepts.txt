@@ -25,7 +25,8 @@ the saved state: savedstate.go
 the state files: statefile.go
 what can't be saved: unsaved.go
 dependents: dependents.go
-hooks: hook.go hooktriggers.go ownhookruns.go
+hooks: hook.go hooktriggers.go hooksnamed.go ownhookruns.go subscribing.go
+what's asked for: whatsaskedfor.go
 snapshot streams: snapshotstream.go
 the status: statussnapshot.go
 automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go

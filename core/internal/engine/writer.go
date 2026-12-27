@@ -4,29 +4,23 @@ import (
 	"context"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 func (w *writer) apply(ms ...Mutation) error {
-	after, err := w.applied(ms)
-	if after != nil {
-		after()
-	}
+	_, err := w.applied(ms)
 	return err
 }
 
 func (w *writer) applyThenRun(ctx context.Context, ms ...Mutation) error {
-	after, err := w.applied(ms)
-	if after != nil {
-		if ran := after(); err == nil && ran != nil {
-			err = ran(ctx)
-		}
+	heeded, err := w.applied(ms)
+	if err != nil || heeded == nil {
+		return err
 	}
-	return err
+	return heeded(ctx)
 }
 
-func (w *writer) applied(ms []Mutation) (after func() (ran func(context.Context) error), err error) {
+func (w *writer) applied(ms []Mutation) (heeded func(context.Context) error, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var nodes []statustree.Node
@@ -50,19 +44,10 @@ func (w *writer) applied(ms []Mutation) (after func() (ran func(context.Context)
 	}
 	close(w.changed)
 	w.changed = make(chan struct{})
-	var heeded func(context.Context) error
 	if w.says != nil {
 		heeded = w.says(keys, judge)
 	}
-	if w.afterChange == nil {
-		return func() func(context.Context) error { return heeded }, err
-	}
-	return func() func(context.Context) error {
-		if ran := w.afterChange(keys, judge); heeded == nil {
-			return ran
-		}
-		return heeded
-	}, err
+	return heeded, err
 }
 
 func (w *writer) onceWritten(says func(changed []string, shown bool) (heeded func(context.Context) error)) {
@@ -75,10 +60,4 @@ func (w *writer) changes() <-chan struct{} {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.changed
-}
-
-func (w *writer) onEachChange(after func(changed []string, judge bool) (ran func(context.Context) error), running func(ctx context.Context, dues []dispatch.Due) error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.afterChange, w.running = after, running
 }

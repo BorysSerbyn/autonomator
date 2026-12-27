@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -63,14 +62,15 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 		return "executable: ./act\nwrites: false\non: {stream: " + stream + "}\n"
 	}
 	addOnEvents(t, a, "hears", automations.ProgramFile, hearing("cal"), "cat >> got.jsonl\n")
-	p := pipelineOf(t, a)
-	p.disp.Run = func(ctx context.Context, d dispatch.Due) error {
-		if strings.HasPrefix(d.Hook(), "keep who hears") {
+	p := newPipeline(t.Context(), a)
+	t.Cleanup(p.stop)
+	p.disp.Hook = func(name string) *dispatch.Hook {
+		if strings.HasPrefix(name, "keep the subscribers") && p.disp.Busy(name) {
 			time.Sleep(400 * time.Millisecond)
 		}
-		return p.run(ctx, d)
+		return a.graph.named(name)
 	}
-	a.graph.writer.onEachChange(nil, p.runAndWait)
+	begun(t, p)
 	path := Hooks.file(a.Layout, "hears")
 	n := a.graph.automation("hears")
 	var sent []string

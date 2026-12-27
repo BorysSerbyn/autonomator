@@ -182,7 +182,6 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	signIn("old")
 	p := pipelineOf(t, a)
 	loaded(a)
-	a.graph.writer.onEachChange(nil, p.runAndWait)
 	cal := all[*Plugin](a.graph)[0]
 	command := func() int64 {
 		t.Helper()
@@ -199,7 +198,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 			t.Fatalf("a command that has nothing to do with it asked its server %d times", n)
 		}
 	}
-	if did, err := cal.tryReaching(context.Background(), a, dispatch.Due{}); err != nil || did != nil {
+	if did, err := cal.tryReaching(context.Background(), a, dispatch.Job{}); err != nil || did != nil {
 		t.Fatalf("the clock asked again at once: %v %v", did, err)
 	}
 	signIn("new")
@@ -217,8 +216,8 @@ func TestOverTheUsageLimitIsAttentionOnTheApp(t *testing.T) {
 	a := testApp(t)
 	live := gatheringGraph()
 	judgedOn(t, a, live, time.Now())
-	_ = ranByHand(live.backend().checker)
-	_ = ranByHand(live.backend().counter)
+	_ = live.run(t.Context(), live.backend().checker)
+	_ = live.run(t.Context(), live.backend().counter)
 	s := judgedOn(t, a, live, time.Now())
 	if !slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool {
 		return r.Health == runstatus.HealthAttention && r.Text == "scheduled runs don't start: the plan's 5-hour usage is at 95%"
@@ -396,7 +395,7 @@ func TestANeverStartedAutomationsRowAndTrustAreItsSetup(t *testing.T) {
 func gather[T thing](g *graph) {
 	for _, n := range all[T](g) {
 		for _, h := range n.tendedBy().sensors {
-			_ = ranByHand(h)
+			_ = g.run(context.Background(), h)
 		}
 	}
 }
@@ -491,7 +490,7 @@ func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 		t.Helper()
 		before := measured
 		told(t, a)
-		change, err := readUsage(t.Context(), a, dispatch.Due{})
+		change, err := readUsage(t.Context(), a, dispatch.Job{})
 		if err != nil {
 			t.Fatal(err)
 		}

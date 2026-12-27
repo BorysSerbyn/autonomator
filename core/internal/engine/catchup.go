@@ -222,6 +222,13 @@ func (c *catchUpEnded) apply(g *graph) (effect, error) {
 	return changed(n).and(told), errors.Join(ended, untold)
 }
 
+func (n *automation) caughtUp() (effect, error) {
+	if c := n.gaps.CatchingUp(); c == nil || c.Left > 0 {
+		return effect{}, nil
+	}
+	return (&catchUpEnded{Name: n.name}).apply(n.g)
+}
+
 func (n *automation) catchUpNotice(c runstatus.CatchingUp, stopped bool) Notification {
 	took := c.Done + c.Failed + c.Left
 	title := fmt.Sprintf("Caught up %d of %d", c.Done, took)

@@ -294,11 +294,9 @@ func touch(t *testing.T, path string) {
 func triedByTheDispatcher(t *testing.T, h Hook, until func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &dispatch.Dispatcher{Ctx: ctx, Run: func(ctx context.Context, due dispatch.Due) error {
-		err := h.Act(ctx, due)
-		return err
-	}}
-	d.Submit(ctx, dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true})
+	d := &dispatch.Dispatcher{Hook: func(string) *dispatch.Hook { return h.forTheDispatcher() }}
+	d.RunsUnder(ctx)
+	d.Take(dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent)})
 	eventually(t, h.Name()+" wasn't tried again", until)
 	cancel()
 	d.Wait()
@@ -318,7 +316,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	e := a.graph.externalApp("cal-app")
-	if err := e.keeper.Act(context.Background(), dispatch.Due{}); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
+	if err := ranOn(a.graph, e.keeper); err == nil || !strings.Contains(err.Error(), "neither 0 (running) nor 1") || starts(log) != 0 {
 		t.Fatalf("opened on a broken answer: %v, %d starts", err, starts(log))
 	}
 	if v := ok(asked(a).AppView("cal-app"))(t); v.Running || v.RunningError == "" {

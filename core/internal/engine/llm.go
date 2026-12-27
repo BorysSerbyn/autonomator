@@ -192,7 +192,7 @@ var folderAnswersWithin = 5 * time.Second
 
 var isFolder = sysenv.IsFolder
 
-func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Due) (ownChange[*automation], error) {
+func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (ownChange[*automation], error) {
 	read := folderRead{path: n.folder()}
 	if read.path == "" {
 		return nil, nil

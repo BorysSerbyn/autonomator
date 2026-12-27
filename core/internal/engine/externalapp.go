@@ -240,9 +240,9 @@ func (*ExternalApp) dropLogs() error { return nil }
 
 func (e *ExternalApp) Implies() []statustree.Node { return holdsItself(e, e.claimed(), nil) }
 
-func (e *ExternalApp) read(ctx context.Context, a *App, d dispatch.Due) (ownChange[*ExternalApp], error) {
+func (e *ExternalApp) read(ctx context.Context, a *App, j dispatch.Job) (ownChange[*ExternalApp], error) {
 	var running *bool
-	if def, p := e.trustedDefinition(); p == nil && (byHand(d) || e.watched(a)) {
+	if def, p := e.trustedDefinition(); p == nil && (byHand(j) || e.watched(a)) {
 		r, err := e.checks.Check(ctx, def.Definition)
 		if err != nil {
 			return nil, err

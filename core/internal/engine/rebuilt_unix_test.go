@@ -21,16 +21,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-func ticksOf(t *testing.T, a *App) func(time.Time) {
-	p := pipelineOf(t, a)
-	tick := ticksOn(t, p)
-	return func(now time.Time) {
-		t.Helper()
-		tick(now)
-		p.disp.Wait()
-	}
-}
-
 func timesOf(t *testing.T, a *App, name string) []string {
 	t.Helper()
 	runs, err := history.List(a.Layout.History(), history.Filter{Hook: name})

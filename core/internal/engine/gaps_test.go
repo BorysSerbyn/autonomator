@@ -17,15 +17,15 @@ import (
 func ticked(t testing.TB, a *App, name string, at time.Time) {
 	t.Helper()
 	n := loaded(a).automation(name)
-	tick := occurrence.Of(name, occurrence.OnEvent, occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: at, At: at}.Data()})
-	_ = sensedNow(a, n, func(ctx context.Context, a *App, _ dispatch.Due) (ownChange[*automation], error) {
-		return n.keepsItsPlace(ctx, a, dispatch.Due{Occurrence: tick})
+	tick := occurrence.Observed{Type: occurrence.Ticked, Stream: theClock, Data: occurrence.Tick{Since: at, At: at}.Data()}
+	_ = sensedNow(a, n, func(ctx context.Context, a *App, _ dispatch.Job) (ownChange[*automation], error) {
+		return n.keepsItsPlace(ctx, a, dispatch.Job{Why: occurrence.Of(name, occurrence.OnEvent, tick)})
 	})
-	for _, d := range n.onTick(occurrence.Tick{Since: at, At: at}, false) {
-		if _, stale := d.Occurrence.Stale(at, d.Staleness); stale {
-			recordMissed(a, d.Occurrence, droppedRun("not run"))
+	for _, occ := range n.comesDue([]occurrence.Observed{tick}) {
+		if _, stale := occ.Stale(at, n.runnable().Config.Staleness); stale {
+			recordMissed(a, occ, droppedRun("not run"))
 		} else {
-			n.passesOver(d.Occurrence)
+			n.passesOver(occ)
 		}
 	}
 }

@@ -3,42 +3,30 @@
 package engine
 
 import (
-	"context"
-	"sync/atomic"
+	"slices"
 	"testing"
 )
 
-func judgingOnChange(t *testing.T, a *App) {
+func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	t.Helper()
-	g, judged := a.graph, newJudging(a.graph, nil)
-	g.judged = judged
-	answers := make(chan snapshotTaken, 100)
-	judged.status.says = func(is snapshotTaken) { answers <- is }
-	var reacting atomic.Bool
-	g.writer.onEachChange(func(changed []string, same bool) func(context.Context) error {
-		ran := g.holdingAfter(changed, same)
-		if !reacting.CompareAndSwap(false, true) {
-			return ran
-		}
-		defer reacting.Store(false)
-		if err := judged.judge(); err != nil {
+	g := a.graph
+	judged := newJudging(g, nil)
+	g.judged, judged.status.says = judged, g.pushed
+	g.worksOutTheStatusBy(judged.judge)
+	if err := g.run(t.Context(), g.subscribedTo(string(theStatus)).keeper); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if err := g.disp.Awaiting(statusChanged())(t.Context()); err != nil {
 			t.Error(err)
-			return ran
 		}
-		for len(answers) > 0 {
-			ev := <-answers
-			for _, h := range g.appHooks() {
-				var list triggered
-				for _, on := range h.on() {
-					on.hear(ev, &list)
-				}
-				for _, d := range list.due(func(string) bool { return false }) {
-					_ = h.Act(context.Background(), d)
-				}
+		for _, h := range g.appHooks() {
+			if slices.ContainsFunc(h.on(), func(on trigger) bool { return on.stream == string(theStatus) }) {
+				_ = g.disp.OnceIdle(t.Context(), h.Name())
 			}
 		}
-		return ran
-	}, nil)
+	}
 }
 
 func signInsRead(a *App) {

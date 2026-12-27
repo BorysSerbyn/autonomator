@@ -100,7 +100,7 @@ var measureUsage = func(ctx context.Context, a *App, asked usageAsked) (usage.Re
 
 const usageEvery = 5 * time.Minute
 
-func readUsage(ctx context.Context, a *App, d dispatch.Due) (ownChange[*backendNode], error) {
+func readUsage(ctx context.Context, a *App, j dispatch.Job) (ownChange[*backendNode], error) {
 	asked, err := usageAskedIn(a.Settings())
 	if err != nil {
 		return nil, err
@@ -114,7 +114,7 @@ func readUsage(ctx context.Context, a *App, d dispatch.Due) (ownChange[*backendN
 		spent = ss[len(ss)-1].StartedAt
 	}
 	readFor := fmt.Sprint(asked, planned.UnixNano(), spent.UnixNano())
-	if !byHand(d) && !n.usage.Load().due(now, usageEvery, readFor) {
+	if !byHand(j) && !n.usage.Load().due(now, usageEvery, readFor) {
 		return nil, nil
 	}
 	r, err := measureUsage(ctx, a, asked)

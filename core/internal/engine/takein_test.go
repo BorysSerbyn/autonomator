@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -237,7 +238,6 @@ func TestAnInstallRecordedByAnEarlierVersionStillCountsAsUnedited(t *testing.T) 
 func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	a := testApp(t)
 	p := pipelineOf(t, a)
-	a.graph.writer.onEachChange(nil, p.runAndWait)
 	path := automations.PromptPath(a.Layout.Automations(), "standup")
 	edited := func(schedule string) {
 		t.Helper()
@@ -267,18 +267,19 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
 	looker := a.graph.dataFolder().looker
-	first := true
-	p := pipelineOf(t, a)
-	p.disp.Run = func(ctx context.Context, d dispatch.Due) error {
-		err := p.run(ctx, d)
-		if first && d.Hook() == looker.Name() {
-			first = false
+	var blocks atomic.Bool
+	p := newPipeline(t.Context(), a)
+	t.Cleanup(p.stop)
+	p.disp.Hook = func(name string) *dispatch.Hook {
+		if name == looker.Name() && p.disp.Busy(name) && blocks.CompareAndSwap(true, false) {
 			close(busy)
 			<-free
 		}
-		return err
+		return a.graph.named(name)
 	}
-	a.graph.writer.onEachChange(nil, p.runAndWait)
+	begun(t, p)
+	p.disp.Wait()
+	blocks.Store(true)
 	lines, printed := io.Pipe()
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()

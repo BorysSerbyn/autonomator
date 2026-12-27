@@ -61,7 +61,7 @@ type automationRun struct {
 	g        *graph
 	n        *automation
 	def      *automationDefinition
-	d        dispatch.Due
+	occ      occurrence.Actual
 	ask      *runAsk
 	dryRun   bool
 	extra    string
@@ -73,37 +73,40 @@ type automationRun struct {
 	res      *RunResult
 }
 
-func (n *automation) carriesOut(ctx context.Context, d dispatch.Due) error {
-	g, ask := n.g, askedBy(d)
-	if ask == nil && !d.Occurrence.CatchesUp() && !n.assess().mayComeDue() {
-		logf("%s: not run %s: it's no longer given to the clock or a stream", n.name, d.Occurrence.ForText())
-		n.passesOver(d.Occurrence)
-		_ = notRun(g.app, d, fmt.Errorf("%s was no longer due to run once its turn came", n.name))
+func (r *automationRun) cameByItself() bool { return r.ask == nil && !r.occ.CatchesUp() }
+
+func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
+	r := &automationRun{g: n.g, n: n, def: n.runnable(), occ: whatFor(j), ask: askedBy(j), log: logWriter{n.name}, queuedAt: j.QueuedAt}
+	if r.occ.CatchesUp() {
+		var still bool
+		if r.def, r.occ, still = n.toCatchUpOn(ctx, j); !still {
+			return ctx.Err()
+		}
+	}
+	if r.cameByItself() && !n.assess().mayComeDue() {
+		logf("%s: not run %s: it's no longer given to the clock or a stream", n.name, r.occ.ForText())
+		n.passesOver(r.occ)
+		_ = notRun(n.g.app, j, fmt.Errorf("%s was no longer due to run once its turn came", n.name))
 		return nil
 	}
-	def := n.runnable()
-	if def == nil {
-		return notRun(g.app, d, n.notRunnable())
+	if r.def == nil {
+		return notRun(n.g.app, j, n.notRunnable())
 	}
-	r := &automationRun{g: g, n: n, def: def, d: d, ask: ask, log: logWriter{n.name}, queuedAt: d.QueuedAt}
-	if ask != nil {
+	if ask := r.ask; ask != nil {
 		r.dryRun, r.extra, r.log = ask.dryRun, ask.extra, ask.log
-	}
-	if ask == nil && !d.Occurrence.CatchesUp() {
-		occ, e, ok := n.admit(ctx, def, d)
-		if !ok {
-			return nil
-		}
-		r.d.Occurrence, r.entry = occ, e
-	}
-	if ask != nil {
 		var cancel context.CancelCauseFunc
 		ctx, cancel = context.WithCancelCause(ctx)
 		defer cancel(nil)
 		defer context.AfterFunc(ask.ctx, func() { cancel(context.Cause(ask.ctx)) })()
 	}
+	if r.cameByItself() {
+		var admitted bool
+		if r.occ, r.entry, admitted = n.admit(ctx, r.def, j); !admitted {
+			return nil
+		}
+	}
 	name := n.name
-	logf("%s: running %s", name, r.d.Occurrence.ForText())
+	logf("%s: running %s", name, r.occ.ForText())
 	err := r.run(ctx)
 	switch {
 	case errors.Is(err, ErrStopped):
@@ -113,7 +116,7 @@ func (n *automation) carriesOut(ctx context.Context, d dispatch.Due) error {
 	default:
 		logf("%s: done [%s]", name, r.res.Line)
 	}
-	ask.answer(r.res, err)
+	r.ask.answer(r.res, err)
 	return err
 }
 
@@ -125,7 +128,7 @@ func (n *automation) notRunnable() error {
 }
 
 func (r *automationRun) run(ctx context.Context) error {
-	called, occ := time.Now(), r.d.Occurrence
+	called, occ := time.Now(), r.occ
 	var release func()
 	for {
 		if err := r.n.mayRun(r.def, r.dryRun); err != nil {
@@ -166,7 +169,7 @@ func (r *automationRun) run(ctx context.Context) error {
 	defer release()
 	r.started = time.Now()
 	started := r.started
-	if staleAfter := occ.At().Add(r.d.Staleness); r.d.Staleness != dispatch.NeverStale && started.After(staleAfter) {
+	if _, stale := occ.Stale(started, r.def.Config.Staleness); stale && r.cameByItself() {
 		reason := fmt.Sprintf("got its turn at %s, past its staleness (other runs took longer); not run", started.Format("15:04"))
 		r.finish(runstatus.Run{StartedAt: started, FinishedAt: &started, Outcome: runstatus.OutcomeMissed, Reason: reason})
 		return errors.New("missed: " + reason)
@@ -222,7 +225,7 @@ func (r *automationRun) noTurn(ctx context.Context, called time.Time, err error)
 }
 
 func (r *automationRun) refused(err error) error {
-	if r.entry.ID != "" || r.d.Occurrence.CatchesUp() {
+	if r.entry.ID != "" || r.occ.CatchesUp() {
 		now := time.Now()
 		r.finish(taskOutcome(now, now, err))
 	}
@@ -235,7 +238,7 @@ func (r *automationRun) live(run runstatus.Run) history.Entry {
 	run.SessionID, run.Folder, run.QueuedAt, run.Backend, run.Extra = r.entry.SessionID, r.entry.Folder, r.queuedAt, r.entry.Backend, r.entry.Extra
 	run.ID = cmp.Or(run.ID, r.entry.ID)
 	e := r.entry
-	e.Run, e.Events = forOccurrence(run, r.d.Occurrence), r.d.Occurrence.Observed()
+	e.Run, e.Events = forOccurrence(run, r.occ), r.occ.Observed()
 	return e
 }
 
@@ -292,7 +295,7 @@ func (r *automationRun) context() runContext {
 	if !r.dryRun {
 		id = r.entry.ID
 	}
-	return runContext{occ: r.d.Occurrence, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id, tell: r.tell,
+	return runContext{occ: r.occ, started: r.started, dryRun: r.dryRun, extra: r.extra, log: r.log, def: r.def, id: id, tell: r.tell,
 		note: func(backend, sessionID string) error {
 			return r.change(&runChanged{Backend: backend, SessionID: sessionID})
 		},
@@ -359,11 +362,11 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 	return run
 }
 
-func notRun(a *App, d dispatch.Due, why error) error {
-	ask := askedBy(d)
+func notRun(a *App, j dispatch.Job, why error) error {
+	ask := askedBy(j)
 	ask.answer(nil, why)
-	if d.QueuedAt != nil && ask.shows(d.Occurrence) {
-		recordRun(a, d.Occurrence, stoppedWaiting(d.QueuedAt, why.Error()))
+	if occ := whatFor(j); j.QueuedAt != nil && ask.shows(occ) {
+		recordRun(a, occ, stoppedWaiting(j.QueuedAt, why.Error()))
 	}
 	return why
 }
@@ -443,7 +446,9 @@ func (c *ranEnded) apply(g *graph) (effect, error) {
 	if !hasFile(n) {
 		did = did.and(changed(n))
 	}
-	return did.and(n.filed(errors.Join(err, n.gapRan(c.Entry.Run)))), nil
+	did = did.and(n.filed(errors.Join(err, n.gapRan(c.Entry.Run))))
+	ended, err := n.caughtUp()
+	return did.and(ended), err
 }
 
 func errForgotten(name string) error { return fmt.Errorf("%s was deleted while it ran", name) }

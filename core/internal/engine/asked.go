@@ -33,12 +33,12 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 		return nil, err
 	}
 	if !q.Detach {
-		ask := newRunAsk(ctx, q.DryRun, q.Extra, log)
-		p.ask(d, occ, ask)
+		ask := newRunAsk(ctx, occ, q.DryRun, q.Extra, log)
+		a.graph.asks(ctx, ask)
 		return ask.wait(ctx)
 	}
-	ask := newRunAsk(p.ctx, q.DryRun, q.Extra, logWriter{d.Name()})
-	p.ask(d, occ, ask)
+	ask := newRunAsk(p.ctx, occ, q.DryRun, q.Extra, logWriter{d.Name()})
+	a.graph.asks(ctx, ask)
 	select {
 	case <-ask.begun:
 	case <-time.After(StartShows):
@@ -64,7 +64,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
-	waiting := p.drop(name, stoppedWhileWaiting) > 0
+	waiting := p.a.graph.drop(name, stoppedWhileWaiting) > 0
 	running := p.disp.Stop(ctx, name, ErrStopped)
 	if !waiting && !running && !catching {
 		return Stopped{}, errors.New(name + " isn't running")
@@ -158,11 +158,7 @@ type catchUpAct struct {
 }
 
 func (x *catchUpAct) act(_ context.Context, d *daemon, _ io.Writer) (any, error) {
-	if err := d.live.app.requestCatchUp(x.Name, x.Backfill); err != nil {
-		return nil, err
-	}
-	d.pl.startsWhatsLeft(x.Name)
-	return nil, nil
+	return nil, d.live.app.requestCatchUp(x.Name, x.Backfill)
 }
 
 func (c *Client) StartCatchUp(ctx context.Context, name string, backfill []time.Time) error {

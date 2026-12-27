@@ -20,7 +20,7 @@ const LoopFactor = 3
 
 const awakePoll = 15 * time.Second
 
-func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, now time.Time) []dispatch.Due {
+func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, now time.Time) []occurrence.Actual {
 	a, name, c := n.g.app, n.name, def.Config
 	occ := occurrence.Of(name, occurrence.OnEvent, ev)
 	if n.stopped(occ) != "" {
@@ -34,7 +34,7 @@ func (n *automation) offer(def *automationDefinition, ev occurrence.Observed, no
 		}
 		return nil
 	}
-	return []dispatch.Due{dueOf(c, occ)}
+	return []occurrence.Actual{occ}
 }
 
 func (n *automation) stopped(occ occurrence.Actual) string {
@@ -59,40 +59,40 @@ func (n *automation) streamPaused() bool {
 	return s != nil && !s.enabled()
 }
 
-func (n *automation) admit(ctx context.Context, def *automationDefinition, d dispatch.Due) (occurrence.Actual, history.Entry, bool) {
+func (n *automation) admit(ctx context.Context, def *automationDefinition, j dispatch.Job) (occurrence.Actual, history.Entry, bool) {
 	g, a, name := n.g, n.g.app, n.name
-	if why := n.stopped(d.Occurrence); why != "" {
-		logf("%s: dropped %s: %s", name, d.Occurrence.ID(), why)
-		n.passesOver(d.Occurrence)
-		if d.QueuedAt != nil {
-			recordRun(a, d.Occurrence, stoppedWaiting(d.QueuedAt, "not run: "+why+" while it waited for its turn"))
+	if why := n.stopped(j.Why); why != "" {
+		logf("%s: dropped %s: %s", name, j.Why.ID(), why)
+		n.passesOver(j.Why)
+		if j.QueuedAt != nil {
+			recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, "not run: "+why+" while it waited for its turn"))
 		}
-		return d.Occurrence, history.Entry{}, false
+		return j.Why, history.Entry{}, false
 	}
-	if n.ranAlready(d.Occurrence) {
-		return d.Occurrence, history.Entry{}, false
+	if n.ranAlready(j.Why) {
+		return j.Why, history.Entry{}, false
 	}
 	if ctx.Err() != nil {
-		logf("%s: %s %s", name, notStartedReason, d.Occurrence.ForText())
-		recordMissed(a, d.Occurrence, droppedRun(notStartedReason))
-		return d.Occurrence, history.Entry{}, false
+		logf("%s: %s %s", name, notStartedReason, j.Why.ForText())
+		recordMissed(a, j.Why, droppedRun(notStartedReason))
+		return j.Why, history.Entry{}, false
 	}
 	if !untilFullyAwake(ctx, name) || !a.untilSettled(ctx, name) {
 		err := errors.New("interrupted before it started (the daemon stopped while waiting for the computer to wake fully)")
 		logf("%s: %v", name, err)
-		run := runOutcome(d.Occurrence.At(), time.Now(), err)
-		run.QueuedAt = d.QueuedAt
-		recordRun(a, d.Occurrence, run)
-		return d.Occurrence, history.Entry{}, false
+		run := runOutcome(j.Why.At(), time.Now(), err)
+		run.QueuedAt = j.QueuedAt
+		recordRun(a, j.Why, run)
+		return j.Why, history.Entry{}, false
 	}
-	occ, fresh := n.fresh(def, d.Occurrence)
+	occ, fresh := n.fresh(def, j.Why)
 	if !fresh {
 		return occ, history.Entry{}, false
 	}
-	c := &rated{Name: name, Occurrence: occ, QueuedAt: d.QueuedAt, Rate: def.Config.Rate, At: time.Now()}
+	c := &rated{Name: name, Occurrence: occ, QueuedAt: j.QueuedAt, Rate: def.Config.Rate, At: time.Now()}
 	if err := g.writer.apply(c); err != nil {
-		logf("%s: not run %s: %v", name, d.Occurrence.ForText(), err)
-		return d.Occurrence, history.Entry{}, false
+		logf("%s: not run %s: %v", name, j.Why.ForText(), err)
+		return j.Why, history.Entry{}, false
 	}
 	if c.Why != "" {
 		logf("%s: %s", name, c.Why)
@@ -233,7 +233,15 @@ func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
 	recordRun(a, occ, run)
 }
 
-func dueOf(c RunConfig, occ occurrence.Actual) dispatch.Due {
-	_, stale := occ.Stale(time.Now(), c.Staleness)
-	return dispatch.Due{Occurrence: occ, Staleness: c.Staleness, Parallel: !c.Queued || stale, Batch: c.Batch, Keeps: occurrence.MaxBatch}
+func (n *automation) way(why occurrence.Actual) dispatch.Way {
+	def := n.runnable()
+	if def == nil {
+		return dispatch.Way{}
+	}
+	c := def.Config
+	if why.Origin() != occurrence.OnEvent {
+		return dispatch.Way{OneAtATime: c.Queued}
+	}
+	_, stale := why.Stale(time.Now(), c.Staleness)
+	return dispatch.Way{OneAtATime: c.Queued && !stale, Merges: c.Batch, Keeps: occurrence.MaxBatch, StaleAfter: c.Staleness}
 }

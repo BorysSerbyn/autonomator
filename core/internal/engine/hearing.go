@@ -14,37 +14,28 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (n *automation) comesDue(evs []occurrence.Observed, busy bool) (dues []dispatch.Due) {
+func (n *automation) comesDue(evs []occurrence.Observed) (why []occurrence.Actual) {
 	for _, ev := range evs {
-		if t, ticked := occurrence.TickOf(ev); ev.Stream == theClock && ticked {
-			dues = append(dues, n.onTick(t, busy || len(dues) > 0)...)
-		} else {
-			dues = append(dues, n.onEvent(ev, time.Now())...)
+		t, ticked := occurrence.TickOf(ev)
+		switch {
+		case ev.Stream == whatsAskedFor:
+			why = append(why, n.asked(ev))
+		case ev.Stream == theClock && ticked:
+			_, due := n.listener().Hears(t, n.place())
+			why = append(why, due...)
+		default:
+			why = append(why, n.onEvent(ev, time.Now())...)
 		}
 	}
-	return dues
+	return why
 }
 
-func (n *automation) onEvent(ev occurrence.Observed, now time.Time) []dispatch.Due {
+func (n *automation) onEvent(ev occurrence.Observed, now time.Time) []occurrence.Actual {
 	def := n.runnable()
 	if def == nil || n.standing() != occurrence.Ready {
 		return nil
 	}
 	return n.offer(def, ev, now)
-}
-
-func (n *automation) onTick(t occurrence.Tick, busy bool) (dues []dispatch.Due) {
-	l := n.listener()
-	if _, due := l.Hears(t, n.place()); len(due) > 0 {
-		def := n.runnable()
-		for _, occ := range due {
-			dues = append(dues, dueOf(def.Config, occ))
-		}
-	}
-	if busy {
-		return dues
-	}
-	return append(dues, n.nextToCatchUp()...)
 }
 
 func (n *automation) listener() occurrence.Listener {
@@ -93,8 +84,7 @@ func (n *automation) movesItsPlace() []fromOutside {
 }
 
 func (n *automation) hasAPlace() bool {
-	def := n.runnable()
-	return def != nil && (def.Config.Schedule != "" || def.Config.Expect.Set()) || n.place() != occurrence.Place{}
+	return n.keepsTime() || n.place() != occurrence.Place{}
 }
 
 func (n *automation) movedBy(ev occurrence.Observed, l occurrence.Listener) occurrence.Place {
@@ -107,10 +97,10 @@ func (n *automation) movedBy(ev occurrence.Observed, l occurrence.Listener) occu
 	return is
 }
 
-func (n *automation) keepsItsPlace(_ context.Context, _ *App, d dispatch.Due) (ownChange[*automation], error) {
+func (n *automation) keepsItsPlace(_ context.Context, _ *App, j dispatch.Job) (ownChange[*automation], error) {
 	l := n.listener()
 	return func(n *automation) (moved bool, _ error) {
-		for _, ev := range d.Occurrence.Observed() {
+		for _, ev := range j.Why.Observed() {
 			if is := n.movedBy(ev, l); is != n.place() {
 				moved = true
 				n.moveTo(is)

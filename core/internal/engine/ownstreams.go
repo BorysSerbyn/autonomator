@@ -20,8 +20,12 @@ func (g *graph) stream(of thing, name string, from source) {
 		}
 	}
 	s := &heldStream{stateAndLog: stateAndLog{inMemory: !logs}, Stream: b.Stream, doing: b.doing, from: from}
+	short := "keep its subscribers"
+	if len(of.tendedBy().streams) > 0 {
+		short = "keep the subscribers of " + name
+	}
 	of.tendedBy().streams = append(of.tendedBy().streams, s)
-	g.keepsSubscribers(of, name, does("keep who hears "+name+" of "+calledByKey(of.Key())).shortly("keep who hears "+name), &s.subscribedTo)
+	g.keepsSubscribers(of, name, does("keep the subscribers of "+name+" of "+calledByKey(of.Key())).shortly(short), func(of thing) *subscribedTo { return &heldBy(of, name).subscribedTo })
 	if logs {
 		g.controller(of, does("prune the log of "+name).shortly("prune its log"), pruneLog(of, func(of thing) *stateAndLog { return heldBy(of, name) }), aNewHour)
 	}
@@ -81,6 +85,7 @@ func announcements() []statustree.Node {
 	return []statustree.Node{
 		&appStream{name: appevents.Stream.Name, lines: func(j judgements) streams.Lines { return j.appEventLines }},
 		&appStream{name: string(theStatus)},
+		&appStream{name: whatsAskedFor},
 	}
 }
 

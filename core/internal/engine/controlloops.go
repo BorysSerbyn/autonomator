@@ -12,7 +12,7 @@ import (
 
 func (n *Stream) tend(g *graph) {
 	g.tendInstalled(n)
-	g.keepsSubscribers(n, n.name, does("keep who hears the stream "+n.name).shortly("keep who hears it"), &n.subscribedTo)
+	g.keepsSubscribers(n, n.name, does("keep the subscribers of stream "+n.name).shortly("keep its subscribers"), func(n *Stream) *subscribedTo { return &n.subscribedTo })
 	g.controller(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }), aNewHour)
 }
 
@@ -20,7 +20,7 @@ func (n *appStream) tend(g *graph) {
 	if n.lines != nil {
 		g.stream(n, n.name, g.onceJudged(n.lines))
 	} else {
-		g.keepsSubscribers(n, n.name, does("keep who hears "+n.name), &n.told)
+		g.keepsSubscribers(n, n.name, does("keep the subscribers of "+n.name).shortly("keep its subscribers"), func(n *appStream) *subscribedTo { return &n.told })
 	}
 }
 
@@ -28,13 +28,14 @@ func (n *automation) tend(g *graph) {
 	g.tendInstalled(n)
 	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), n.prune, aNewHour)
 	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock").shownWhen(func(bool) bool { return false }), n.keepsItsPlace, onStream(theClock)).triggers = n.movesItsPlace
+	g.actuator(n, does("ask for what automation "+n.name+" catches up on").shortly("ask for what it catches up on"), said.Text{}, pace{}, n.asksToCatchUp, changeTo(n).onlyWhile(n.catchesUp))
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(n.onPings))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder"), n.checkFolder, every(time.Minute).onlyWhile(n.hasAFolder))
 	g.actuator(n, does("make the ping address of automation "+n.name).shortly("make its ping address"), said.Text{}, pace{retryAfter: pingIDRetry}, makePing(n), changeTo(n).onlyWhile(n.onPings))
 }
 
 func (n *appNode) tend(g *graph) {
-	g.keepsSubscribers(n, stateChanges, does("keep who hears the state change"), &n.told)
+	g.keepsSubscribers(n, stateChanges, does("keep the subscribers of the state change"), func(n *appNode) *subscribedTo { return &n.told })
 	n.maker = g.controller(n, does("make what should exist"), makeWhatShouldExist, anyThing(g.answersAnew))
 	g.reporter(n, does("log status changes"), toLog, theStatus)
 	g.reporter(n, does("notify of status changes"), g.toNotify, theStatus)
@@ -141,7 +142,7 @@ func (g *graph) tendInstalled(o needsTrust) {
 	g.sensor(o, does("forget "+called+" once it's long gone").shortly("forget it once it's long gone"), forgetOnceGone(o), every(time.Hour).onlyWhile(o.installed().fileMissing))
 }
 
-func readDataFolder(_ context.Context, a *App, _ dispatch.Due) (ownChange[*dataFolder], error) {
+func readDataFolder(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataFolder], error) {
 	read := folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
 	return func(n *dataFolder) (bool, error) { return holds(&n.reading, read), nil }, nil
 }

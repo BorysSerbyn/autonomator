@@ -45,11 +45,13 @@ func (l *triggered) put(h Hook, evs []occurrence.Observed) {
 	}
 }
 
-func (l *triggered) due(busy func(hook string) bool) (dues []dispatch.Due) {
+func (l *triggered) jobs() (jobs []dispatch.Job) {
 	for _, h := range l.hooks {
-		dues = append(dues, h.due(l.evs[h], busy(h.Name()))...)
+		for _, why := range h.comesDue(l.evs[h]) {
+			jobs = append(jobs, dispatch.Job{Why: why})
+		}
 	}
-	return dues
+	return jobs
 }
 
 const anyPart = ""
@@ -60,7 +62,6 @@ type subscribers struct {
 }
 
 type subscribedTo struct {
-	stream string
 	list   atomic.Pointer[subscribers]
 	keeper Hook
 }
@@ -141,15 +142,14 @@ func (l *subscribers) without(was *subscribers) (added []trigger) {
 	return added
 }
 
-func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, s *subscribedTo) {
-	s.stream = name
-	s.keeper = g.controller(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
-		return func(T) (bool, error) {
+func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo) {
+	to(of).keeper = g.controller(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
+		return func(of T) (bool, error) {
 			is := g.subscribersOf(name)
-			if is.same(s.list.Load()) {
+			if is.same(to(of).list.Load()) {
 				return false, nil
 			}
-			s.list.Store(is)
+			to(of).list.Store(is)
 			return true, nil
 		}, nil
 	}, anyThing(func(part string) bool {
@@ -157,7 +157,7 @@ func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, s *sub
 		if n := g.exists.At(part); n != nil {
 			wants = triggersOn(n, name)
 		}
-		return !sameTriggers(wants, s.triggersOf(part))
+		return !sameTriggers(wants, to(of).triggersOf(part))
 	}))
 }
 
@@ -165,9 +165,29 @@ func (g *graph) subscribedTo(stream string) *subscribedTo {
 	switch stream {
 	case stateChanges:
 		return &g.theApp().told
-	case string(theStatus):
-		return &known(g, &appStream{name: string(theStatus)}).told
+	case string(theStatus), whatsAskedFor:
+		return &known(g, &appStream{name: stream}).told
 	}
 	_, read := g.streamCalled(stream)
 	return &read.subscribedTo
 }
+
+func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (jobs int) {
+	to := g.subscribedTo(stream)
+	for _, keeper := range []Hook{g.theApp().told.keeper, to.keeper} {
+		if keeper != nil && g.disp.OnceIdle(ctx, keeper.Name()) != nil {
+			return 0
+		}
+	}
+	return g.push(to, happened{stream, evs})
+}
+
+func (g *graph) push(to *subscribedTo, is push) int {
+	var list triggered
+	to.push(is, &list, anyPart)
+	jobs := list.jobs()
+	g.disp.Take(jobs...)
+	return len(jobs)
+}
+
+func (g *graph) pushed(is snapshotTaken) { g.push(g.subscribedTo(string(theStatus)), is) }

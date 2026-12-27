@@ -27,10 +27,10 @@ type (
 
 type Hook interface {
 	Name() string
-	Act(ctx context.Context, d dispatch.Due) error
 	inForce() bool
 	on() []trigger
-	due(evs []occurrence.Observed, busy bool) []dispatch.Due
+	comesDue(evs []occurrence.Observed) (why []occurrence.Actual)
+	forTheDispatcher() *dispatch.Hook
 }
 
 type flow[In input, Out output] struct {
@@ -41,18 +41,20 @@ type flow[In input, Out output] struct {
 	fails    problem.Problem
 	pace     pace
 	triggers func() []In
-	comesDue func(evs []occurrence.Observed, busy bool) []dispatch.Due
-	action   func(ctx context.Context, a *App, d dispatch.Due) (Out, error)
+	due      func(evs []occurrence.Observed) (why []occurrence.Actual)
+	sealed   *dispatch.Hook
 	recorded bool
 }
+
+type action[Out output] func(ctx context.Context, a *App, j dispatch.Job) (Out, error)
 
 func (f *flow[In, Out]) inForce() bool {
 	return slices.ContainsFunc(f.triggers(), func(t In) bool { return t.inForce() })
 }
 
-func (f *flow[In, Out]) due(evs []occurrence.Observed, busy bool) []dispatch.Due {
-	return f.comesDue(evs, busy)
-}
+func (f *flow[In, Out]) comesDue(evs []occurrence.Observed) []occurrence.Actual { return f.due(evs) }
+
+func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
 
 func (f *flow[In, Out]) on() (all []trigger) {
 	for _, t := range f.triggers() {
@@ -66,20 +68,25 @@ func (f *flow[In, Out]) on() (all []trigger) {
 	return all
 }
 
-func (f *flow[In, Out]) Act(ctx context.Context, d dispatch.Due) error {
+func (f *flow[In, Out]) sealing(way func(why occurrence.Actual) dispatch.Way, act action[Out]) *flow[In, Out] {
+	f.sealed = dispatch.NewHook(f.hook, way, func(ctx context.Context, j dispatch.Job) error { return f.acts(ctx, j, act) })
+	return f
+}
+
+func (f *flow[In, Out]) acts(ctx context.Context, j dispatch.Job, act action[Out]) error {
 	last, started := f.LastRun(), time.Now()
-	if left := f.pace.left(last); left > 0 && !byHand(d) {
-		d.Again(left)
+	if left := f.pace.left(last); left > 0 && !byHand(j) {
+		j.Again(left)
 		return nil
 	}
-	out, err := f.action(ctx, f.g.app, d)
+	out, err := act(ctx, f.g.app, j)
 	asked := out.asked()
 	if asked != "" && last != nil && last.Occurrence == asked {
 		return nil
 	}
 	did, failed := out.putOut(ctx, f.g)
 	if err = errors.Join(err, failed); err != nil && f.pace.retryAfter > 0 {
-		d.Again(f.pace.retryAfter)
+		j.Again(f.pace.retryAfter)
 	}
 	if f.recorded && (did || err != nil || f.failed()) {
 		run := taskOutcome(started, time.Now(), err)

@@ -60,7 +60,7 @@ func TestARunOnAnEventTheDaemonDiedBeforeEndingCanBeCaughtUp(t *testing.T) {
 			recordRun(a, occ, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 		},
 		"while it waited": func(a *App, occ occurrence.Actual) {
-			newPipeline(t.Context(), a).queued(dispatch.Due{Occurrence: occ, QueuedAt: new(time.Now())})
+			a.graph.queued(dispatch.Job{Why: occ, QueuedAt: new(time.Now())})
 		},
 	} {
 		t.Run(died, func(t *testing.T) {

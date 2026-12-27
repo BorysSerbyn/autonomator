@@ -25,7 +25,7 @@ func deleteSecretsOnceGone(o needsTrust) func(a *App) task {
 }
 
 func forgetOnceGone(o needsTrust) changing[needsTrust] {
-	return func(_ context.Context, a *App, _ dispatch.Due) (ownChange[needsTrust], error) {
+	return func(_ context.Context, a *App, _ dispatch.Job) (ownChange[needsTrust], error) {
 		if !a.longGone(o) || slices.ContainsFunc(secretKeysOf(o), func(key string) bool {
 			_, stored, err := secrets.Lookup(a.Plugins.Secrets, key)
 			return stored || err != nil

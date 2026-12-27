@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -67,7 +68,7 @@ func TestTheDeadManSwitchExampleRunsOnItsThreeEvents(t *testing.T) {
 	}{{"ping", runstatus.OutcomeSuccess}, {"failed", runstatus.OutcomeFailed}, {occurrence.Missed, runstatus.OutcomeFailed}} {
 		now := time.Now()
 		occ := ok(a.RunNow(x, &occurrence.Observed{ID: fired.typ, Type: fired.typ, At: now}, now))(t)
-		p.disp.Submit(context.Background(), dueOf(RunConfig{Trigger: occurrence.Trigger{Staleness: time.Hour}}, occ))
+		p.disp.Take(dispatch.Job{Why: occ})
 		p.disp.Wait()
 		if run := lastRunOf(a, x.Name()); run == nil || run.Outcome != fired.want {
 			t.Fatalf("on %s: %+v", fired.typ, run)
@@ -127,7 +128,6 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	defer cancel()
 	p := begun(t, newPipeline(ctx, a))
 	defer p.stop()
-	a.graph.writer.onEachChange(nil, p.runAndWait)
 	synced(t, p)
 	get := func(url string) int {
 		t.Helper()
@@ -266,7 +266,7 @@ func TestAnAddressThatCantBeMadeIsItsOwnAutomationsProblem(t *testing.T) {
 	addPinged(t, a, "locked", desc, true)
 	for _, h := range a.graph.automation("locked").hooks {
 		if strings.HasPrefix(h.Name(), "make the ping address") {
-			_ = ranByHand(h)
+			_ = ranByHand(a, h)
 		}
 	}
 	s := judgedStatus(t, a, time.Now())

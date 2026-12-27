@@ -65,6 +65,10 @@ func (g *graph) setAside(path string, copied bool, what string) {
 func (g *graph) toSave(key string) ([]byte, error) {
 	g.writer.mu.Lock()
 	defer g.writer.mu.Unlock()
+	return g.saves(key)
+}
+
+func (g *graph) saves(key string) ([]byte, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	path := g.app.Layout.StateOf(key)

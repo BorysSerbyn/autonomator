@@ -36,7 +36,7 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 	})
 }
 
-func readHour(context.Context, *App, dispatch.Due) (ownChange[*clockStream], error) {
+func readHour(context.Context, *App, dispatch.Job) (ownChange[*clockStream], error) {
 	hour := time.Now().UTC().Format("2006-01-02T15")
 	return func(n *clockStream) (bool, error) { return holds(&n.hour, hour), nil }, nil
 }

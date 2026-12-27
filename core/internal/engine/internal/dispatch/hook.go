@@ -1,0 +1,87 @@
+package dispatch
+
+import (
+	"context"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+)
+
+type Hook struct {
+	name string
+	way  func(why occurrence.Actual) Way
+	run  func(ctx context.Context, j Job) error
+}
+
+func NewHook(name string, way func(why occurrence.Actual) Way, run func(ctx context.Context, j Job) error) *Hook {
+	return &Hook{name, way, run}
+}
+
+func (h *Hook) Name() string { return h.name }
+
+type Way struct {
+	Turn       Turn
+	OneAtATime bool
+	Merges     bool
+	Keeps      int
+	OnlyIdle   bool
+	StaleAfter time.Duration
+}
+
+type Job struct {
+	Why      occurrence.Actual
+	At       time.Time
+	QueuedAt *time.Time
+	way      Way
+	awaited  []chan error
+	again    *time.Duration
+}
+
+func (j Job) Hook() string { return j.Why.Hook() }
+
+func (j Job) Again(after time.Duration) {
+	if j.again != nil {
+		*j.again = after
+	}
+}
+
+func (j *Job) keep(why occurrence.Actual) {
+	if j.way.Keeps > 0 {
+		why = why.Newest(j.way.Keeps)
+	}
+	j.Why = why
+}
+
+func (j *Job) absorb(o *Job) {
+	j.keep(j.Why.With(o.Why))
+	j.awaited = append(j.awaited, o.awaited...)
+}
+
+func (j *Job) ended(err error) {
+	for _, c := range j.awaited {
+		c <- err
+	}
+}
+
+func (j *Job) goesStaleAt() time.Time {
+	at := j.At
+	if happened := j.Why.Earliest(); !happened.IsZero() {
+		at = occurrence.Earlier(happened, at)
+	}
+	switch {
+	case j.Why.CatchesUp():
+		return at.Add(2 * forever)
+	case j.way.StaleAfter == 0:
+		return at.Add(forever)
+	}
+	return at.Add(j.way.StaleAfter)
+}
+
+const forever = 100 * 365 * 24 * time.Hour
+
+func first(a, b *Job) bool {
+	if sa, sb := a.goesStaleAt(), b.goesStaleAt(); !sa.Equal(sb) {
+		return sa.Before(sb)
+	}
+	return a.Hook() < b.Hook()
+}

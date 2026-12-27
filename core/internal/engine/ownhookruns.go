@@ -2,9 +2,7 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"reflect"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -16,26 +14,11 @@ import (
 )
 
 func (g *graph) run(ctx context.Context, hooks ...Hook) error {
-	g.writer.mu.Lock()
-	running := g.writer.running
-	g.writer.mu.Unlock()
-	dues := byHandNow(hooks)
-	if running != nil {
-		return running(ctx, dues)
-	}
-	var errs []error
+	jobs := make([]dispatch.Job, len(hooks))
 	for i, h := range hooks {
-		errs = append(errs, h.Act(ctx, dues[i]))
+		jobs[i] = dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.Manual)}
 	}
-	return errors.Join(errs...)
-}
-
-func byHandNow(hooks []Hook) []dispatch.Due {
-	dues := make([]dispatch.Due, len(hooks))
-	for i, h := range hooks {
-		dues[i] = dispatch.Due{Occurrence: occurrence.At(h.Name(), occurrence.Manual, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true}
-	}
-	return dues
+	return g.disp.Awaiting(jobs...)(ctx)
 }
 
 func runsInMemory(hook string) keptRuns {

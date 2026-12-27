@@ -213,11 +213,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 	streamCtx, stopStream := context.WithCancel(context.Background())
 	p.heard(streamCtx, "inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
-	c, err := a.RunConfig(x)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.disp.Submit(context.Background(), dueOf(c, occurrence.At("standup", occurrence.OnEvent, time.Now())))
+	p.disp.Take(dispatch.Job{Why: occurrence.At("standup", occurrence.OnEvent, time.Now())})
 	stopStream()
 	close(m.gate)
 	p.disp.Wait()
@@ -253,8 +249,53 @@ func TestWaitingForItsTurnAtShutdownIsMissed(t *testing.T) {
 	}
 }
 
+func TestARunWaitingWhoseFileIsDeletedIsRecordedAsNotRun(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "first", "")
+	writePrompt(t, a, "second", "")
+	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
+	useModel(t, a, m)
+	p := listen(t, a)
+	defer close(m.gate)
+	for _, name := range []string{"first", "second"} {
+		askedToRun(a, name)
+	}
+	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
+	if err := os.Remove(promptPath(a.Layout, "second", "Go.\n")); err != nil {
+		t.Fatal(err)
+	}
+	synced(t, p)
+	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "second"})
+	if len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeStopped || !strings.Contains(runs[0].Reason, "no longer installed") {
+		t.Fatalf("runs %+v", runs)
+	}
+}
+
+func TestStoppingARunWaitingForItsTurn(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "first", "")
+	writePrompt(t, a, "second", "")
+	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
+	useModel(t, a, m)
+	p := listen(t, a)
+	defer close(m.gate)
+	for _, name := range []string{"first", "second"} {
+		askedToRun(a, name)
+	}
+	waitOutcome(t, a, "second", runstatus.OutcomeQueued)
+	if out, err := p.stopAsked(context.Background(), "second"); err != nil || out.Outcome != runstatus.OutcomeStopped || !strings.Contains(out.Reason, "while waiting for its turn") {
+		t.Fatalf("stopped: %+v %v", out, err)
+	}
+	if d := p.disp.Drop("second"); len(d) != 0 {
+		t.Fatal("still queued after being stopped")
+	}
+	if _, err := p.stopAsked(context.Background(), "second"); err == nil {
+		t.Fatal("stopped what isn't running")
+	}
+}
+
 func submit(p *pipeline, name string, evs ...occurrence.Observed) {
-	p.disp.Submit(context.Background(), dueOf(RunConfig{Trigger: occurrence.Trigger{Staleness: time.Hour}}, occurrence.Of(name, occurrence.OnEvent, evs...)))
+	p.disp.Take(dispatch.Job{Why: occurrence.Of(name, occurrence.OnEvent, evs...)})
 	p.disp.Wait()
 }
 
@@ -602,8 +643,8 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 	a := testApp(t)
 	busy, free := make(chan struct{}), make(chan struct{})
 	var heard []string
-	a.graph.sensor(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, d dispatch.Due) (ownChange[*dataFolder], error) {
-		for _, ev := range d.Occurrence.Observed() {
+	a.graph.sensor(a.graph.dataFolder(), does("takes files in"), func(_ context.Context, _ *App, j dispatch.Job) (ownChange[*dataFolder], error) {
+		for _, ev := range j.Why.Observed() {
 			heard = append(heard, ev.ID)
 		}
 		if len(heard) == 1 {

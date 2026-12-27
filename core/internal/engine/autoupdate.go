@@ -43,7 +43,7 @@ var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) 
 	return read, err
 }
 
-func readRelease(ctx context.Context, a *App, _ dispatch.Due) (ownChange[*appUpdate], error) {
+func readRelease(ctx context.Context, a *App, _ dispatch.Job) (ownChange[*appUpdate], error) {
 	if r := a.graph.appUpdate().release.Load(); r != nil && time.Since(r.At) < releaseKept {
 		return nil, r.Err()
 	}
@@ -157,7 +157,7 @@ func (n *appUpdate) Verdict() statustree.Verdict {
 	return statustree.Verdict{}
 }
 
-func readUpdate(_ context.Context, a *App, _ dispatch.Due) (ownChange[*appUpdate], error) {
+func readUpdate(_ context.Context, a *App, _ dispatch.Job) (ownChange[*appUpdate], error) {
 	attempt, err := a.Layout.updateAttempt()
 	if err != nil {
 		return nil, err

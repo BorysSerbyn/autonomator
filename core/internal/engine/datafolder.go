@@ -34,11 +34,11 @@ type filesOnDisk struct {
 	things map[string]string
 }
 
-func lookAtFiles(_ context.Context, a *App, d dispatch.Due) (ownChange[*dataFolder], error) {
+func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFolder], error) {
 	was := a.graph.dataFolder().onDisk()
 	is, err := a.Layout.look(was)
 	if err != nil {
-		d.Again(readAgain)
+		j.Again(readAgain)
 	}
 	if same(was, is) {
 		return nil, err

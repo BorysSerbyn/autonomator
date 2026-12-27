@@ -59,14 +59,13 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	}
 	d.pl = newPipeline(ctx, a)
 	d.pl.ticked = d.ticked
-	d.judging.status.says = d.pl.pushed
-	live.writer.onEachChange(nil, d.pl.runAndWait)
-	d.pl.judges = func() error { return d.shown(ctx) }
+	d.judging.status.says = live.pushed
+	live.worksOutTheStatusBy(func() error { return d.shown(ctx) })
+	a.recordInterrupted()
 	settled := d.pl.begin()
 	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
-	a.recordInterrupted()
 	d.readLocally(ctx, live.loginShell().checker, live.permissionSystem().checker)
 	_ = live.run(ctx, live.loginShell().keeper)
 	asked.daemon = d
@@ -208,6 +207,9 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 
 func (a *App) recordInterrupted() {
 	for _, n := range all[*automation](a.graph) {
+		if c := n.gaps.CatchingUp(); c != nil && c.Left == 0 {
+			n.endsCatchUp()
+		}
 		for _, e := range n.automator.runs.Kept() {
 			run, now := e.Run, time.Now()
 			if run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {

@@ -241,7 +241,7 @@ func (n *automation) needs() Dependencies {
 func (n *automation) edges() []edge { return n.g.lookup(n.needs()) }
 
 func (n *automation) Below() []statustree.Node {
-	out, def := below(n.edges()), n.shown()
+	out, def := append(below(n.edges()), known(n.g, &appStream{name: whatsAskedFor})), n.shown()
 	if def == nil || def.On == nil || !n.g.app.hearsBuiltIn(def.On.Stream) {
 		return out
 	}
@@ -262,14 +262,14 @@ var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, 
 }}
 
 func (n *automation) automates(runs *archive.Archive[history.Entry]) *Automator {
-	return &Automator{keptRuns: keptRuns{n.name, runs}, g: n.g, triggers: n.triggers, comesDue: n.comesDue,
-		action: func(_ context.Context, _ *App, d dispatch.Due) (toOutside, error) {
-			return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, d) }}, nil
-		}}
+	h := &Automator{keptRuns: keptRuns{n.name, runs}, g: n.g, triggers: n.triggers, due: n.comesDue}
+	return h.sealing(n.way, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
+		return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, j) }}, nil
+	})
 }
 
 func (n *automation) triggers() []fromOutside {
-	on := []fromOutside{onStream(theClock).onlyWhile(n.keepsTime)}
+	on := []fromOutside{onStream(theClock).onlyWhile(n.keepsTime), onStream(whatsAskedFor)}
 	if def := n.runnable(); def != nil && def.On != nil {
 		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
 	}
@@ -278,7 +278,7 @@ func (n *automation) triggers() []fromOutside {
 
 func (n *automation) keepsTime() bool {
 	def := n.runnable()
-	return def != nil && (def.Config.Schedule != "" || def.Config.Expect.Set()) || n.gaps.CatchingUp() != nil
+	return def != nil && (def.Config.Schedule != "" || def.Config.Expect.Set())
 }
 
 type automation struct {

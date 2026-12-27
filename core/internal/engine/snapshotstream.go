@@ -41,9 +41,9 @@ func (s *snapshotStream[A]) puts(is A) {
 	}
 }
 
-func snapshotsIn[A any](d dispatch.Due) []newSnapshot[A] {
+func snapshotsIn[A any](j dispatch.Job) []newSnapshot[A] {
 	var out []newSnapshot[A]
-	for _, ev := range d.Occurrence.Observed() {
+	for _, ev := range j.Why.Observed() {
 		if a, ok := ev.Data[theSnapshot].(newSnapshot[A]); ok {
 			out = append(out, a)
 		}

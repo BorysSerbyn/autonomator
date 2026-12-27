@@ -38,7 +38,7 @@ func holds[V any](field *atomic.Pointer[V], v V) (moved bool) {
 	return was == nil || !reflect.DeepEqual(*was, v)
 }
 
-func byHand(d dispatch.Due) bool { return d.Occurrence.Origin() == occurrence.Manual }
+func byHand(j dispatch.Job) bool { return j.Why.Origin() == occurrence.Manual }
 
 type stamped[T any] struct {
 	Value T
