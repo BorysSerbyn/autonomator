@@ -10,7 +10,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -127,10 +126,7 @@ func (d *daemon) readNow(ctx context.Context) error {
 }
 
 func (d *daemon) readEverything(ctx context.Context, settled func(context.Context) error) {
-	begins, atMost := context.WithTimeout(ctx, dispatch.HangsAfter)
-	defer atMost()
-	_ = settled(begins)
-	if err := d.readNow(ctx); ctx.Err() != nil {
+	if err := errors.Join(settled(ctx), d.readNow(ctx)); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)

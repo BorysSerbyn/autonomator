@@ -32,8 +32,8 @@ func (g *graph) buildsItself(boot []part) *graph {
 }
 
 func (g *graph) begins() (settled func(ctx context.Context) error) {
-	settled, _ = g.writer.applied(context.Background(), &changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.running.holds(true) }})
-	return settled
+	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.running.holds(true) }})
+	return g.disp.Awaiting(context.Background(), statusChanged())
 }
 
 func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(ctx context.Context) error) {

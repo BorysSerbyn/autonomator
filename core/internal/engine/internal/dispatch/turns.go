@@ -155,27 +155,6 @@ func (d *Dispatcher) goesOnWithout(hook string) {
 	d.saysWhenBuilt()
 }
 
-func (d *Dispatcher) OnceIdle(ctx context.Context, hook string) error {
-	for {
-		d.mu.Lock()
-		t := d.targets[hook]
-		if t == nil || !t.busy && len(t.pending) == 0 && d.heldOf(hook) < 0 {
-			d.mu.Unlock()
-			return nil
-		}
-		if t.idle == nil {
-			t.idle = make(chan struct{})
-		}
-		idle := t.idle
-		d.mu.Unlock()
-		select {
-		case <-idle:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-}
-
 func (d *Dispatcher) OnceBuilt(ctx context.Context) error {
 	for {
 		d.mu.Lock()
