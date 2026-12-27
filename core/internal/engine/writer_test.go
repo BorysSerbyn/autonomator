@@ -35,7 +35,7 @@ func sees(n *probe, what string) *changeOf[*probe] {
 
 func probed(g *graph) *probe { return needed(g.app, &probe{}) }
 
-func TestWhatTheLoopChangedIsThereOnceItReturns(t *testing.T) {
+func TestWhatTheWriterChangedIsThereOnceItReturns(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	for _, seen := range []string{"one", "two", "three"} {
