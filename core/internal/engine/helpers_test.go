@@ -130,6 +130,19 @@ func (*everythingChanged) apply(g *graph) error {
 	return nil
 }
 
+func (g *graph) withNothingFollowing(do func()) (said []string) {
+	follows := g.writer.heard
+	g.writer.onceWritten(func(_ context.Context, cs []change) func(context.Context) error {
+		for _, c := range cs {
+			said = append(said, c.part)
+		}
+		return func(context.Context) error { return nil }
+	})
+	do()
+	g.writer.onceWritten(follows)
+	return said
+}
+
 func (g *graph) holdingAfter(changed []string, _ bool) {
 	kept := g.savedKeys()
 	for _, key := range append(g.app.Layout.savedKeys(), changed...) {

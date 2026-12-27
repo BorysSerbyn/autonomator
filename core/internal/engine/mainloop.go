@@ -2,11 +2,13 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type mainLoop struct {
@@ -57,11 +59,16 @@ func (g *graph) heardChanges(by context.Context, said []change) (heeded func(ctx
 	if shown && g.loop.begun {
 		jobs = append(jobs, statusChanged())
 	}
-	ended := g.disp.Awaiting(by, jobs...)
+	ended := g.disp.AwaitingWhatFollows(by, jobs...)
 	return func(ctx context.Context) error {
 		_ = ended(ctx)
 		return ctx.Err()
 	}
+}
+
+func (g *graph) stillBuilds(n statustree.Node) bool {
+	var missing errNotMadeYet
+	return g.disp.StillBuilds() || errors.As(g.needsTakenIn(n), &missing)
 }
 
 func (g *graph) wokenNow(ts []trigger) []trigger {

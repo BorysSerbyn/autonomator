@@ -185,6 +185,12 @@ func (d *Dispatcher) OnceBuilt(ctx context.Context) error {
 	}
 }
 
+func (d *Dispatcher) StillBuilds() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.going[Building] > 0
+}
+
 func (d *Dispatcher) saysWhenBuilt() {
 	if d.going[Building] == 0 && d.built != nil {
 		close(d.built)

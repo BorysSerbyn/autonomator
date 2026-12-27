@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -49,19 +48,6 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 		atomicfile.WriteJSON(a.Layout.UpdateProgress(), update.Progress{Tag: "v2.1.0", StartedAt: started, UpdatedAt: finished, FinishedAt: &finished, Detached: true})); err != nil {
 		t.Fatal(err)
 	}
-	var changed []string
-	g.writer.onceWritten(func(_ context.Context, said []change) func(context.Context) error {
-		for _, c := range said {
-			changed = append(changed, c.part)
-		}
-		return func(context.Context) error { return nil }
-	})
-	loopRuns := func() {
-		alone := g.writer.heard
-		g.writer.onceWritten(g.heardChanges)
-		_ = errors.Join(g.writer.applyAndAwait(t.Context(), &everythingChanged{}), g.settle(t.Context()))
-		g.writer.onceWritten(alone)
-	}
 	moved := 0
 	for range 2 {
 		for _, n := range all[thing](g) {
@@ -70,9 +56,8 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 				if e == nil || e.Kind == runstatus.Actuator {
 					continue
 				}
-				changed = nil
 				before := heldByEach(g)
-				_ = ranByHand(a, h)
+				changed := g.withNothingFollowing(func() { _ = ranByHand(a, h) })
 				after := heldByEach(g)
 				for key, is := range after {
 					if key != n.Key() && is != before[key] {
@@ -89,7 +74,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 				}
 			}
 		}
-		loopRuns()
+		_ = errors.Join(g.writer.applyAndAwait(t.Context(), &everythingChanged{}), g.settle(t.Context()))
 		long := time.Now().AddDate(-1, 0, 0)
 		if left := g.automation("leaves"); left != nil {
 			_ = g.writer.apply(&changeOf[*automation]{left, func(n *automation) error { return n.fileGone.holds(long) }})

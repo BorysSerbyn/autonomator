@@ -43,8 +43,12 @@ func holdNothing(o needsTrust) error {
 	return errors.Join(o.restore(atomicfile.States{}, o.Key()), o.dropLogs())
 }
 
+func (g *graph) isGone(key string) bool {
+	return g.dataFolder().onDisk().whole() && !g.has(key) && !g.isARemotes(key)
+}
+
 func forgetToldOfGone(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
-	gone := slices.DeleteFunc(a.graph.notifyTool().toldRed(), func(key string) bool { return a.graph.has(key) || a.graph.isARemotes(key) })
+	gone := slices.DeleteFunc(a.graph.notifyTool().toldRed(), func(key string) bool { return !a.graph.isGone(key) })
 	if len(gone) == 0 {
 		return nil, nil
 	}

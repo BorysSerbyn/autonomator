@@ -38,7 +38,6 @@ type flow[In input, Out output] struct {
 	g         *graph
 	kind      runstatus.ElementKind
 	turn      dispatch.Turn
-	building  bool
 	does      deed
 	fails     problem.Problem
 	pace      pace
@@ -57,7 +56,7 @@ func (f *flow[In, Out]) inForce() bool {
 
 func (f *flow[In, Out]) comesDue(ev occurrence.Observed) (dispatch.Job, bool) { return f.due(ev) }
 
-func (f *flow[In, Out]) builds() bool { return f.building }
+func (f *flow[In, Out]) builds() bool { return f.turn == dispatch.Building }
 
 func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
 

@@ -120,6 +120,12 @@ func (r *automationRun) run(ctx context.Context) error {
 	called, occ := time.Now(), r.occ
 	var release func()
 	for {
+		if err := r.g.disp.OnceBuilt(ctx); err != nil {
+			return r.noTurn(ctx, called, err)
+		}
+		if r.def = r.n.runnable(); r.def == nil {
+			return r.refused(r.n.notRunnable())
+		}
 		if err := r.n.mayRun(r.def, r.dryRun); err != nil {
 			return r.refused(err)
 		}
@@ -145,15 +151,10 @@ func (r *automationRun) run(ctx context.Context) error {
 		if err != nil {
 			return r.noTurn(ctx, called, err)
 		}
-		now := r.n.runnable()
-		if same(now, r.def) {
+		if same(r.n.runnable(), r.def) {
 			break
 		}
 		release()
-		if now == nil {
-			return r.refused(r.n.notRunnable())
-		}
-		r.def = now
 	}
 	defer release()
 	r.started = time.Now()

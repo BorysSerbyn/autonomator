@@ -59,8 +59,16 @@ func (d *Dispatcher) awaitedBy(ctx context.Context) (by []awaiting, inAJob bool)
 }
 
 func (d *Dispatcher) Awaiting(by context.Context, jobs ...Job) (ended func(ctx context.Context) error) {
+	return d.awaiting(by, false, jobs)
+}
+
+func (d *Dispatcher) AwaitingWhatFollows(by context.Context, jobs ...Job) (ended func(ctx context.Context) error) {
+	return d.awaiting(by, true, jobs)
+}
+
+func (d *Dispatcher) awaiting(by context.Context, whatFollows bool, jobs []Job) (ended func(ctx context.Context) error) {
 	followed, inAJob := d.awaitedBy(by)
-	w := &waiter{follows: !inAJob, done: make(chan struct{})}
+	w := &waiter{follows: whatFollows && !inAJob, done: make(chan struct{})}
 	if len(jobs) == 0 {
 		close(w.done)
 	}

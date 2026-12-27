@@ -62,7 +62,7 @@ func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first from
 
 func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
 	c := g.controller(of, d, decide, first, more...)
-	c.turn, c.building = dispatch.Building, true
+	c.turn = dispatch.Building
 	return c
 }
 
@@ -166,12 +166,11 @@ func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take decidin
 		return there
 	}
 	hears := changeTo(from).bringing(func(string) bool { return waiting() || taker.failed() })
-	taker = g.controller(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
+	taker = g.builder(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
 		if !waiting() {
 			return nil, nil
 		}
 		return take(ctx, a, again)
 	}, hears, rewritten...)
-	taker.building = true
 	of.tendedBy().taker = taker
 }

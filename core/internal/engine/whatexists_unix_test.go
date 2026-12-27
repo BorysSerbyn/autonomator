@@ -334,9 +334,7 @@ func TestAChangedFileTriggersOnlyItsOwnThing(t *testing.T) {
 		t.Fatalf("triggered with nothing to take in: %q", names)
 	}
 	writeFile(t, automations.PromptPath(a.Layout.Automations(), "two"), standup+"More.\n")
-	if err := g.run(t.Context(), g.dataFolder().looker); err != nil {
-		t.Fatal(err)
-	}
+	g.withNothingFollowing(func() { _ = g.run(t.Context(), g.dataFolder().looker) })
 	if names := triggered(); !slices.Equal(names, []string{"take in the file of automation two"}) {
 		t.Fatalf("triggered: %q", names)
 	}

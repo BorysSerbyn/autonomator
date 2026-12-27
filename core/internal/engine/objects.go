@@ -85,6 +85,10 @@ func (g *graph) needsTakenIn(n statustree.Node) error {
 	return nil
 }
 
+type errNotMadeYet string
+
+func (e errNotMadeYet) Error() string { return "the " + calledByKey(string(e)) + " isn't read yet" }
+
 func needsAre(n statustree.Node, needed Dependencies, is func(statustree.Node) bool) error {
 	seen := map[string]bool{}
 	var in func(n statustree.Node, needed Dependencies) error
@@ -95,7 +99,10 @@ func needsAre(n statustree.Node, needed Dependencies, is func(statustree.Node) b
 			}
 			seen[d.To] = true
 			to := lineTo(n, d)
-			if to == nil || !is(to) {
+			if to == nil {
+				return errNotMadeYet(d.To)
+			}
+			if !is(to) {
 				return fmt.Errorf("the %s isn't read yet", calledByKey(d.To))
 			}
 			if of, needs := to.(needing); needs {

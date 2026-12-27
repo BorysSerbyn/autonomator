@@ -77,7 +77,8 @@ func (g *graph) settle(ctx context.Context) error {
 	if err := g.disp.OnceBuilt(ctx); err != nil {
 		return err
 	}
-	return g.run(ctx, g.dataFolder().looker)
+	looked := g.disp.AwaitingWhatFollows(ctx, byHandNow(g.dataFolder().looker)...)(ctx)
+	return errors.Join(looked, g.disp.OnceBuilt(ctx))
 }
 
 type fileWritten struct {
