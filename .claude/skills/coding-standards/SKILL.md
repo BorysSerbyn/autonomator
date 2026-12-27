@@ -124,7 +124,7 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **An internal control loop has no outside,** so it's made of controllers alone, and they close it. The graph's is one: desired and current are both inside. So is a log over its cap.
 - **My automations aren't control loops.** They're my own work: an event, and then an action.
 
-**8. A controller, a sensor or an actuator tends one thing, and changes only that.** So a failure names the thing it's about. What one thing does to another is a trigger: a change to one triggers a hook of the other, which reads the first and changes its own thing. So every relation between things is declared, and drawn in the loop view. The exception is the app's controllers that build the graph and connect the evaluators: they make and drop nodes, draw the lines, and say who listens to whom, and change nothing else of another thing.
+**8. A hook changes the state of its own thing only. The app's controllers may change any thing's.** So a failure names the thing it's about. What one thing does to another is a trigger: a change to one triggers a hook of the other, which reads the first and changes its own thing. So every relation between things is declared, and drawn in the loop view.
 
 - **A thing has one check:** the sensor that reads it, on its schedule and whenever it's asked for (`g.check`). A command that changed something outside only names the things to check.
 - **A sensor never reads something only the app writes,** and the app's own write to a file doesn't come back as a change.
@@ -150,9 +150,9 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 
 **What checks these rules:**
 
-- **The compiler:** what each type of hook hears and puts out, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, and that only the dispatcher runs a hook.
+- **The compiler:** what each type of hook hears and puts out, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, and that only the dispatcher runs a hook.
 - **`make writes`:** that every hook is a line of the table, only the writer writes a node, a value on a node says itself that it changed, an action changes nothing itself, and a judgement reads only its own node. `writers.txt` and `judgements.txt` name the exceptions, and why.
-- **A test:** that no sensor or controller changed another thing.
+- **A test:** that no sensor or controller changed another thing, but the app's controllers.
 - **Review:** what an action reads, and that an evaluator's function uses nothing but its inputs.
 
 ## Boundaries
