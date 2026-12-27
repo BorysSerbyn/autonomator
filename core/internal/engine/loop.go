@@ -45,18 +45,30 @@ func (l *loop) applied(ms []Mutation) (after func() (ran func(context.Context) e
 			keys = append(keys, n.Key())
 		}
 	}
-	if slices.ContainsFunc(nodes, l.g.exists.AnswersAnew) {
-		keys = append(keys, answers)
-	}
 	if len(keys) == 0 && !judge {
 		return nil, err
 	}
 	close(l.changed)
 	l.changed = make(chan struct{})
-	if l.afterChange == nil {
-		return nil, err
+	var heeded func(context.Context) error
+	if l.says != nil {
+		heeded = l.says(keys, judge)
 	}
-	return func() func(context.Context) error { return l.afterChange(keys, judge) }, err
+	if l.afterChange == nil {
+		return func() func(context.Context) error { return heeded }, err
+	}
+	return func() func(context.Context) error {
+		if ran := l.afterChange(keys, judge); heeded == nil {
+			return ran
+		}
+		return heeded
+	}, err
+}
+
+func (l *loop) onceWritten(says func(changed []string, shown bool) (heeded func(context.Context) error)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.says = says
 }
 
 func (l *loop) changes() <-chan struct{} {

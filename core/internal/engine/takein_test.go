@@ -237,9 +237,7 @@ func TestAnInstallRecordedByAnEarlierVersionStillCountsAsUnedited(t *testing.T) 
 func TestAThingAddedByHandTakesItselfInAndKeepsItsState(t *testing.T) {
 	a := testApp(t)
 	p := pipelineOf(t, a)
-	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		return p.heardChanges(context.Background(), changed)
-	}, p.runAndWait)
+	a.graph.loop.onEachChange(nil, p.runAndWait)
 	path := automations.PromptPath(a.Layout.Automations(), "standup")
 	edited := func(schedule string) {
 		t.Helper()
@@ -280,9 +278,7 @@ func TestEveryFileOfABigDropIsTakenInWhileTheDataFolderIsBusy(t *testing.T) {
 		}
 		return err
 	}
-	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		return p.heardChanges(context.Background(), changed)
-	}, p.runAndWait)
+	a.graph.loop.onEachChange(nil, p.runAndWait)
 	lines, printed := io.Pipe()
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()

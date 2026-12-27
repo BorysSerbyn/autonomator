@@ -9,6 +9,7 @@ import (
 )
 
 type stateAndLog struct {
+	subscribedTo
 	inMemory bool
 	held     atomic.Pointer[streams.StreamState]
 	opened   atomic.Pointer[streams.Log]

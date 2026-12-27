@@ -467,7 +467,7 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n"+untilExists("go"))
 			ctx, stop := context.WithCancel(context.Background())
 			defer stop()
-			p := newPipeline(ctx, a)
+			p := begun(t, newPipeline(ctx, a))
 			loaded(a)
 			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })

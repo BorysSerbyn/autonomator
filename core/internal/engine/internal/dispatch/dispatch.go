@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math"
@@ -23,6 +24,7 @@ type Due struct {
 	Batch      bool
 	Keeps      int
 	OnlyIdle   bool
+	Turn       Turn
 	QueuedAt   *time.Time
 	Run        any
 	submitted  time.Time
@@ -80,17 +82,26 @@ type Dispatcher struct {
 	Queued func(d Due)
 	Freed  func(hook string)
 	Now    func() time.Time
+	Hangs  func(hook string, does bool)
+
+	WaitsAtMost, HangsAfter time.Duration
 
 	mu      sync.Mutex
 	targets map[string]*target
 	queue   []*Due
 	working bool
 	closing bool
+	going   [turns]int
+	held    []*Due
+	limit   *time.Timer
+	round   int
 	runs    sync.WaitGroup
 }
 
 type target struct {
 	busy    bool
+	turn    Turn
+	late    bool
 	halt    context.CancelCauseFunc
 	idle    chan struct{}
 	queued  *Due
@@ -138,7 +149,12 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 		dues[i].submitted, dues[i].again = now, new(time.Duration)
 		order[i] = &dues[i]
 	}
-	sort.SliceStable(order, func(a, b int) bool { return first(order[a], order[b]) })
+	sort.SliceStable(order, func(a, b int) bool {
+		if order[a].Turn != order[b].Turn {
+			return order[a].Turn < order[b].Turn
+		}
+		return first(order[a], order[b])
+	})
 	d.mu.Lock()
 	for _, due := range order {
 		t := d.target(due.Hook())
@@ -146,18 +162,15 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 			due.ended(ErrDropped)
 			continue
 		}
-		t.noLater()
-		switch {
-		case due.Batch && t.queued != nil:
-			t.queued.absorb(due)
-		case due.Batch && len(t.pending) > 0:
-			t.pending[len(t.pending)-1].absorb(due)
-		case t.busy && len(t.pending) >= MaxPending:
+		if d.hasToWait(due.Turn) {
+			t.noLater()
+			d.hold(ctx, due)
+			continue
+		}
+		waits, full := d.place(ctx, due)
+		queued = append(queued, waits...)
+		if full {
 			missed = append(missed, due)
-		case t.busy:
-			t.pending = append(t.pending, due)
-		default:
-			queued = append(queued, d.start(ctx, t, due, false)...)
 		}
 	}
 	d.mu.Unlock()
@@ -166,6 +179,24 @@ func (d *Dispatcher) SubmitAll(ctx context.Context, dues []Due) {
 		m.ended(errMissed)
 	}
 	d.announce(queued)
+}
+
+func (d *Dispatcher) place(ctx context.Context, due *Due) (queued []*Due, full bool) {
+	t := d.target(due.Hook())
+	t.noLater()
+	switch {
+	case due.Batch && t.queued != nil:
+		t.queued.absorb(due)
+	case due.Batch && len(t.pending) > 0:
+		t.pending[len(t.pending)-1].absorb(due)
+	case t.busy && len(t.pending) >= MaxPending:
+		return nil, true
+	case t.busy:
+		t.pending = append(t.pending, due)
+	default:
+		return d.start(ctx, t, due, false), false
+	}
+	return nil, false
 }
 
 var errMissed = errors.New("missed")
@@ -191,13 +222,13 @@ func (d *Dispatcher) Awaiting(ctx context.Context, dues []Due) (ended func(ctx c
 }
 
 func (d *Dispatcher) start(ctx context.Context, t *target, due *Due, ownTurn bool) []*Due {
-	t.busy = true
+	t.began(d, due.Turn)
 	if due.Parallel {
 		now := d.now()
 		d.runs.Add(1)
 		go func() {
 			defer d.runs.Done()
-			d.runOne(ctx, due, now)
+			d.watchedForHanging(due, func() { d.runOne(ctx, due, now) })
 			d.finished(ctx, due, false)
 		}()
 		return nil
@@ -264,7 +295,8 @@ func (d *Dispatcher) work(ctx context.Context) {
 func (d *Dispatcher) finished(ctx context.Context, due *Due, byWorker bool) {
 	d.mu.Lock()
 	t := d.target(due.Hook())
-	t.busy, t.halt = false, nil
+	t.ended(d)
+	t.halt = nil
 	if t.idle != nil {
 		close(t.idle)
 		t.idle = nil
@@ -278,6 +310,7 @@ func (d *Dispatcher) finished(ctx context.Context, due *Due, byWorker bool) {
 	case due.again != nil && *due.again > 0:
 		d.later(ctx, t, *due, *due.again)
 	}
+	d.letGoWhatCan(ctx)
 	free := !t.busy
 	d.mu.Unlock()
 	d.announce(queued)
@@ -322,7 +355,7 @@ func (d *Dispatcher) Waiting() []string {
 	defer d.mu.Unlock()
 	var out []string
 	for name, t := range d.targets {
-		if t.queued != nil || len(t.pending) > 0 || t.later != nil {
+		if t.queued != nil || len(t.pending) > 0 || t.later != nil || slices.ContainsFunc(d.held, func(h *Due) bool { return h.Hook() == name }) {
 			out = append(out, name)
 		}
 	}
@@ -350,7 +383,8 @@ func (d *Dispatcher) Drop(name string) []Due {
 	d.queue = slices.DeleteFunc(d.queue, func(q *Due) bool { return q == t.queued })
 	t.queued.ended(ErrDropped)
 	dropped = append([]Due{*t.queued}, dropped...)
-	t.queued, t.busy = nil, false
+	t.queued = nil
+	t.ended(d)
 	return dropped
 }
 
@@ -379,6 +413,7 @@ func (d *Dispatcher) Wait() { d.runs.Wait() }
 func (d *Dispatcher) Close() {
 	d.mu.Lock()
 	d.closing = true
+	d.letGo(cmp.Or(d.Ctx, context.Background()), func(Turn) bool { return true })
 	d.mu.Unlock()
 	d.Wait()
 }

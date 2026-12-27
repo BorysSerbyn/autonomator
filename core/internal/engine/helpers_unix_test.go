@@ -28,7 +28,11 @@ func judgingOnChange(t *testing.T, a *App) {
 		for len(answers) > 0 {
 			ev := <-answers
 			for _, h := range g.appHooks() {
-				for _, d := range h.comesDue(ev, func(string) bool { return false }) {
+				var list triggered
+				for _, on := range h.on() {
+					on.hear(ev, &list)
+				}
+				for _, d := range list.due(func(string) bool { return false }) {
 					_ = h.Act(context.Background(), d)
 				}
 			}

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"slices"
 	"sync/atomic"
 	"time"
 
@@ -24,20 +23,13 @@ func (f *flow[In, Out]) drawn() runstatus.Element {
 	return is
 }
 
-func (f *flow[In, Out]) standing() (parts []string) {
-	for _, t := range f.triggers() {
-		if on, is := any(t).(fromStateChange); is && on.part == on.of && on.inForce() {
-			parts = append(parts, on.part)
-		}
-	}
-	return parts
-}
+var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Controller: dispatch.Settling, runstatus.Actuator: dispatch.Acting, "": dispatch.Acting}
 
 func own[In input, Out output](g *graph, of thing, d deed, on []In, action func(ctx context.Context, a *App, d dispatch.Due) (Out, error)) *flow[In, Out] {
 	f := &flow[In, Out]{keptRuns: runsInMemory(d.name), g: g, does: d, triggers: func() []In { return on }, action: action, recorded: true,
 		fails: problem.Problem{Severity: problem.Attention, Quiet: true, PassesPause: true}}
-	f.due = func(evs []occurrence.Observed, _ bool) []dispatch.Due {
-		due := dispatch.Due{Occurrence: occurrence.Of(f.hook, occurrence.OnEvent, evs...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, OnlyIdle: evs[0].Stream == theClock}
+	f.comesDue = func(evs []occurrence.Observed, _ bool) []dispatch.Due {
+		due := dispatch.Due{Occurrence: occurrence.Of(f.hook, occurrence.OnEvent, evs...), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, OnlyIdle: evs[0].Stream == theClock, Turn: turnOf[f.kind]}
 		if evs[0].Stream == stateChanges {
 			due.Keeps = 1
 		}
@@ -118,6 +110,9 @@ func (c *changeOf[T]) apply(*graph) (effect, error) {
 	if len(did.nodes) > 0 && c.does.says != "" {
 		did.events = []string{c.does.says}
 	}
+	if n, is := any(c.of).(*appNode); is && len(did.nodes) > 0 && c.does.name == "make what should exist" {
+		did.events = append(did.events, n.cameOrWent...)
+	}
 	if c.does.shows != nil {
 		did.shown = c.does.shows(did.shown)
 	}
@@ -135,24 +130,6 @@ func (change ownChange[T]) on(of T) (effect, error) {
 type takesWhatsItsOwn interface {
 	thing
 	toTakeIn() (what string, there bool)
-}
-
-func (g *graph) onceSettled(moved bool) bool { return moved && g.exists.Match() && !g.takingIn() }
-
-func (g *graph) onceTakenIn(moved bool) bool { return moved && !g.takingIn() }
-
-func (g *graph) takingIn() bool {
-	return slices.ContainsFunc(g.exists.All(), func(n statustree.Node) bool {
-		if again, ok := n.(interface{ toReadAgain() bool }); ok && again.toReadAgain() {
-			return false
-		}
-		taker, ok := n.(takesWhatsItsOwn)
-		if !ok {
-			return false
-		}
-		_, there := taker.toTakeIn()
-		return there
-	})
 }
 
 type hasAFile interface {
@@ -197,8 +174,8 @@ func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take decidin
 		return there
 	}
 	hears := changeTo(from)
-	hears.brings = func() bool { return waiting() || taker.failed() }
-	taker = g.controller(of, d.shownWhen(func(bool) bool { return !g.takingIn() }), func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
+	hears.brings = func(string) bool { return waiting() || taker.failed() }
+	taker = g.controller(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
 		if !waiting() {
 			return nil, nil
 		}

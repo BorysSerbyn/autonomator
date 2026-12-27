@@ -262,7 +262,7 @@ var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, 
 }}
 
 func (n *automation) automates(runs *archive.Archive[history.Entry]) *Automator {
-	return &Automator{keptRuns: keptRuns{n.name, runs}, g: n.g, triggers: n.triggers, due: n.comesDue,
+	return &Automator{keptRuns: keptRuns{n.name, runs}, g: n.g, triggers: n.triggers, comesDue: n.comesDue,
 		action: func(_ context.Context, _ *App, d dispatch.Due) (toOutside, error) {
 			return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, d) }}, nil
 		}}

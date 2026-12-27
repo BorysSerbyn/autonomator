@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -12,9 +13,11 @@ import (
 
 type appNode struct {
 	tending
-	parts  func() []statustree.Node
-	exists *existing.List
-	maker  *Controller
+	parts      func() []statustree.Node
+	exists     *existing.List
+	maker      *Controller
+	told       subscribedTo
+	cameOrWent []string
 }
 
 var theAppsParts func(g *graph) []statustree.Node
@@ -25,6 +28,11 @@ func (g *graph) withTheApp(parts func(g *graph) []statustree.Node) *graph {
 	g.exists = n.exists
 	g.join(n)
 	return g
+}
+
+func (g *graph) answersAnew(part string) bool {
+	n := g.exists.At(part)
+	return n != nil && g.exists.AnswersAnew(n)
 }
 
 func (g *graph) theApp() *appNode { return known(g, &appNode{}) }
@@ -55,7 +63,19 @@ func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appN
 		return nil, nil
 	}
 	return func(n *appNode) (bool, error) {
+		was := n.exists.All()
 		changed, moved := n.exists.MakeMatch(a.graph.join)
+		n.cameOrWent = nil
+		for _, x := range was {
+			if n.exists.At(x.Key()) != x {
+				n.cameOrWent = append(n.cameOrWent, x.Key())
+			}
+		}
+		for _, x := range n.exists.All() {
+			if !slices.Contains(was, x) {
+				n.cameOrWent = append(n.cameOrWent, x.Key())
+			}
+		}
 		if changed != "" && !a.graph.gathering.Load() {
 			logf("what should exist changed: %s", changed)
 		}

@@ -39,6 +39,7 @@ type loop struct {
 	g           *graph
 	mu          sync.Mutex
 	changed     chan struct{}
+	says        func(changed []string, shown bool) (heeded func(context.Context) error)
 	afterChange func(changed []string, judge bool) (ran func(context.Context) error)
 	running     func(ctx context.Context, dues []dispatch.Due) error
 }

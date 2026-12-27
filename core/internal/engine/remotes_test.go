@@ -31,7 +31,7 @@ func TestAuthorizedKeys(t *testing.T) {
 }
 
 func hearOn(n *remoteNode, evs ...occurrence.Observed) {
-	h := n.hooks[0]
+	h := n.sensors[0]
 	_ = h.Act(context.Background(), dispatch.Due{Occurrence: occurrence.Of(h.Name(), occurrence.OnEvent, evs...)})
 }
 

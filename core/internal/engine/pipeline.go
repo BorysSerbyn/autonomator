@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
-	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -19,19 +17,14 @@ import (
 )
 
 type pipeline struct {
-	a      *App
-	ctx    context.Context
-	disp   *dispatch.Dispatcher
-	runner *streams.Runner
-	ticked func(at time.Time)
-	syncs  coalesced
-	mu     sync.Mutex
-	first  map[triggeredBy]bool
-}
-
-type triggeredBy struct {
-	hook  Hook
-	event string
+	a        *App
+	ctx      context.Context
+	disp     *dispatch.Dispatcher
+	runner   *streams.Runner
+	ticked   func(at time.Time)
+	syncs    coalesced
+	judges   func() error
+	welcomed *subscribers
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
@@ -55,6 +48,9 @@ func (p *pipeline) runAndWait(ctx context.Context, dues []dispatch.Due) error {
 func (p *pipeline) sync(ctx context.Context) {
 	g := p.a.graph
 	for _, name := range p.disp.Waiting() {
+		if name == workingOutTheStatus {
+			continue
+		}
 		if n := g.automation(name); p.a.graph.hook(name) == nil || n != nil && !hasFile(n) {
 			p.drop(name, name+" is no longer installed")
 		}
@@ -84,13 +80,11 @@ func (g *graph) hooks(yield func(Hook) bool) {
 		if x, is := n.(*automation); is && !yield(x.automator) {
 			return
 		}
-		of, tended := n.(thing)
-		if !tended {
-			continue
-		}
-		for _, h := range of.tendedBy().hooks {
-			if !yield(h) {
-				return
+		if of, tended := n.(thing); tended {
+			for _, h := range of.tendedBy().hooks {
+				if !yield(h) {
+					return
+				}
 			}
 		}
 	}
@@ -103,23 +97,6 @@ func (g *graph) hook(name string) Hook {
 		}
 	}
 	return nil
-}
-
-func (p *pipeline) firstTriggers() []dispatch.Due {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	was, now := p.first, time.Now()
-	p.first = map[triggeredBy]bool{}
-	var dues []dispatch.Due
-	for _, h := range p.a.graph.appHooks() {
-		for _, event := range h.standing() {
-			by := triggeredBy{h, event}
-			if p.first[by] = true; !was[by] {
-				dues = append(dues, h.comesDue(stateChanged{[]string{event}, now}, p.disp.Busy)...)
-			}
-		}
-	}
-	return dues
 }
 
 func streamRuns(a *App, heard map[string]bool) []streams.Run {
@@ -136,7 +113,13 @@ func streamRuns(a *App, heard map[string]bool) []streams.Run {
 }
 
 func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed) {
-	p.disp.SubmitAll(ctx, p.triggered(happened{stream, evs}))
+	to := p.a.graph.subscribedTo(stream)
+	for _, keeper := range []Hook{p.a.graph.theApp().told.keeper, to.keeper} {
+		if keeper != nil && p.disp.OnceIdle(ctx, keeper.Name()) != nil {
+			return
+		}
+	}
+	p.push(to, happened{stream, evs})
 	for _, ev := range evs {
 		if t, ticked := occurrence.TickOf(ev); stream == theClock && ticked {
 			p.ticked(t.At)
@@ -144,9 +127,13 @@ func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Ob
 	}
 }
 
-func (p *pipeline) pushed(is snapshotTaken) {
-	p.disp.SubmitAll(p.ctx, p.triggered(is))
+func (p *pipeline) push(to *subscribedTo, is push) {
+	var list triggered
+	to.push(is, &list, anyPart)
+	p.disp.SubmitAll(p.ctx, list.due(p.disp.Busy))
 }
+
+func (p *pipeline) pushed(is snapshotTaken) { p.push(p.a.graph.subscribedTo(string(theStatus)), is) }
 
 func (p *pipeline) startsWhatsLeft(name string) {
 	if n := p.a.graph.automation(name); n != nil && p.ctx.Err() == nil && !p.disp.Busy(name) {
@@ -154,23 +141,38 @@ func (p *pipeline) startsWhatsLeft(name string) {
 	}
 }
 
-func (p *pipeline) triggered(is push) []dispatch.Due {
-	var dues []dispatch.Due
-	for h := range p.a.graph.hooks {
-		dues = append(dues, h.comesDue(is, p.disp.Busy)...)
+func (p *pipeline) begin() (settled func(ctx context.Context) error) {
+	app := p.a.graph.theApp()
+	keeps := app.told.keeper.on()
+	app.told.list.Store(&subscribers{of: map[string][]trigger{}, to: map[string][]trigger{anyPart: keeps}})
+	p.a.graph.loop.onceWritten(p.heardChanges)
+	var list triggered
+	for _, t := range keeps {
+		t.hear(stateChanged{[]string{justSubscribed}, time.Now()}, &list)
 	}
-	return dues
+	return p.disp.Awaiting(p.ctx, append(list.due(p.disp.Busy), statusDue()))
 }
 
-func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ctx context.Context) error) {
-	if len(keys) == 0 {
-		return nil
+func (p *pipeline) heardChanges(parts []string, shown bool) (heeded func(ctx context.Context) error) {
+	var list triggered
+	state, now := &p.a.graph.theApp().told, time.Now()
+	if is := state.list.Load(); is != p.welcomed {
+		for _, t := range is.without(p.welcomed) {
+			t.hear(stateChanged{[]string{justSubscribed}, now}, &list)
+		}
+		p.welcomed = is
 	}
-	dues := p.triggered(stateChanged{keys, time.Now()})
-	if slices.Contains(keys, (&appNode{}).Key()) {
-		dues = append(dues, p.firstTriggers()...)
+	for _, part := range parts {
+		changed := stateChanged{[]string{part}, now}
+		if state.push(changed, &list, part); shown {
+			state.push(changed, &list, anyPart)
+		}
 	}
-	ended := p.disp.Awaiting(ctx, dues)
+	dues := list.due(p.disp.Busy)
+	if shown {
+		dues = append(dues, statusDue())
+	}
+	ended := p.disp.Awaiting(p.ctx, dues)
 	return func(ctx context.Context) error {
 		if err := ended(ctx); ctx.Err() != nil {
 			return err
@@ -179,10 +181,25 @@ func (p *pipeline) heardChanges(ctx context.Context, keys []string) (ran func(ct
 	}
 }
 
+const workingOutTheStatus = "work out the status"
+
+func statusDue() dispatch.Due {
+	return dispatch.Due{Occurrence: occurrence.At(workingOutTheStatus, occurrence.OnEvent, time.Now()), Staleness: dispatch.NeverStale, Parallel: true, Batch: true, Keeps: 1, Turn: dispatch.Showing}
+}
+
 func (p *pipeline) run(ctx context.Context, d dispatch.Due) error {
 	name := d.Hook()
+	if name == workingOutTheStatus {
+		if p.judges == nil {
+			return nil
+		}
+		return p.judges()
+	}
 	if h := p.a.graph.hook(name); h != nil {
 		return h.Act(ctx, d)
+	}
+	if d.Turn != dispatch.Anytime {
+		return nil
 	}
 	logf("%s: not run %s: it's no longer installed", name, d.Occurrence.ForText())
 	return notRun(p.a, d, fmt.Errorf("%s isn't installed", name))

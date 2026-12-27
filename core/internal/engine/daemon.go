@@ -60,14 +60,9 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	d.pl = newPipeline(ctx, a)
 	d.pl.ticked = d.ticked
 	d.judging.status.says = d.pl.pushed
-	live.loop.onEachChange(func(changed []string, judge bool) func(context.Context) error {
-		if judge {
-			if err := d.shown(ctx); err != nil {
-				logf("run status: %v", err)
-			}
-		}
-		return d.pl.heardChanges(ctx, changed)
-	}, d.pl.runAndWait)
+	live.loop.onEachChange(nil, d.pl.runAndWait)
+	d.pl.judges = func() error { return d.shown(ctx) }
+	settled := d.pl.begin()
 	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
@@ -77,7 +72,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	asked.daemon = d
 	toRead, stopReading := context.WithCancel(ctx)
 	var reading sync.WaitGroup
-	reading.Go(func() { d.readEverything(toRead) })
+	reading.Go(func() { d.readEverything(toRead, settled) })
 	defer func() {
 		stopReading()
 		reading.Wait()
@@ -176,8 +171,8 @@ func (d *daemon) readNow(ctx context.Context) error {
 	return errors.Join(d.live.run(ctx, d.live.readingHooks()...), d.live.takeAll(ctx))
 }
 
-func (d *daemon) readEverything(ctx context.Context) {
-	if err := errors.Join(d.pl.disp.Awaiting(ctx, d.pl.firstTriggers())(ctx), d.readNow(ctx)); ctx.Err() != nil {
+func (d *daemon) readEverything(ctx context.Context, settled func(context.Context) error) {
+	if err := errors.Join(settled(ctx), d.readNow(ctx)); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)

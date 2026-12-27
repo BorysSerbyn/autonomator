@@ -125,7 +125,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	p := newPipeline(ctx, a)
+	p := begun(t, newPipeline(ctx, a))
 	defer p.stop()
 	synced(t, p)
 	get := func(url string) int {

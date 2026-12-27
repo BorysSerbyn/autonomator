@@ -126,6 +126,16 @@ func pipelineOf(t testing.TB, a *App) *pipeline {
 		cancel()
 		p.stop()
 	})
+	return begun(t, p)
+}
+
+func begun(t testing.TB, p *pipeline) *pipeline {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := p.begin()(ctx); ctx.Err() != nil {
+		t.Fatalf("it never settled as it began: %v", err)
+	}
 	return p
 }
 

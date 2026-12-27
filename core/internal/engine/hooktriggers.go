@@ -14,8 +14,9 @@ type input interface {
 	takes(p push) bool
 	hears(hook, stream string, ev occurrence.Observed) bool
 	inForce() bool
-	fires() bool
+	fires(ev occurrence.Observed) bool
 	shownAs(by *runstatus.Waker)
+	wants() wanted
 }
 
 type fromOutside struct {
@@ -28,7 +29,7 @@ type fromStateChange struct {
 	part string
 	of   string
 	gate
-	brings func() bool
+	brings func(part string) bool
 }
 
 type fromSnapshot struct {
@@ -38,10 +39,20 @@ type fromSnapshot struct {
 
 type gate struct{ while func() bool }
 
-func (g gate) inForce() bool { return g.while == nil || g.while() }
-func (g gate) fires() bool   { return g.inForce() }
+func (g gate) inForce() bool                  { return g.while == nil || g.while() }
+func (g gate) fires(occurrence.Observed) bool { return g.inForce() }
 
-func (t fromStateChange) fires() bool { return t.inForce() && (t.brings == nil || t.brings()) }
+func (t fromStateChange) fires(ev occurrence.Observed) bool {
+	return t.inForce() && (t.brings == nil || ev.Type == justSubscribed || t.brings(ev.Type))
+}
+
+func anyThing(brings func(part string) bool) fromStateChange {
+	return fromStateChange{part: anyPart, brings: brings}
+}
+
+func (t fromOutside) wants() wanted     { return wanted{stream: t.Stream, event: t.Event} }
+func (t fromStateChange) wants() wanted { return wanted{stream: stateChanges, part: t.part} }
+func (t fromSnapshot) wants() wanted    { return wanted{stream: t.stream} }
 
 type push interface {
 	reaching(heard func(stream string, ev occurrence.Observed) bool) []occurrence.Observed
@@ -87,8 +98,9 @@ func (fromStateChange) takes(p push) bool { _, is := p.(stateChanged); return is
 func (fromSnapshot) takes(p push) bool    { _, is := p.(snapshotTaken); return is }
 
 const (
-	theClock     = "the clock"
-	stateChanges = "state changes"
+	theClock       = "the clock"
+	stateChanges   = "state changes"
+	justSubscribed = "just subscribed"
 )
 
 func onStream(stream string) fromOutside { return fromOutside{Stream: stream} }
@@ -122,7 +134,9 @@ func (t fromOutside) hears(hook, stream string, ev occurrence.Observed) bool {
 	return ev.Reaches(hook) && (automations.On{Stream: t.Stream, Type: t.Event}).Matches(ev.Type)
 }
 
-func (t fromStateChange) hears(_, _ string, ev occurrence.Observed) bool { return t.part == ev.Type }
+func (t fromStateChange) hears(_, _ string, ev occurrence.Observed) bool {
+	return t.part == ev.Type || t.part == anyPart || ev.Type == justSubscribed
+}
 
 func (t fromSnapshot) hears(_, stream string, _ occurrence.Observed) bool { return t.stream == stream }
 

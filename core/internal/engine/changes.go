@@ -29,15 +29,7 @@ func (e effect) and(o effect) effect {
 	return effect{nodes: append(e.nodes, o.nodes...), events: append(e.events, o.events...), shown: e.shown || o.shown}
 }
 
-const (
-	answers = "what should exist"
-	theHour = "the hour"
-)
-
-var (
-	anAnswer = fromStateChange{part: answers}
-	aNewHour = fromStateChange{part: theHour, of: (&clockStream{}).Key()}
-)
+var aNewHour = changeTo(&clockStream{})
 
 type Notification struct{ reporters.Notice }
 

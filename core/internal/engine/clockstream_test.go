@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -14,9 +13,8 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 	writePrompt(t, a, "standup", "autonomator.schedule: \"20 9 * * *\"\n")
 	p, long := pipelineOf(t, a), time.Now().AddDate(-1, 0, 0)
 	n, clock := a.graph.automation("standup"), a.graph.clock()
-	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
-		return p.heardChanges(t.Context(), changed)
-	}, p.runAndWait)
+	a.graph.loop.onEachChange(nil, p.runAndWait)
+	begun(t, p)
 	left := func() int {
 		t.Helper()
 		if err := a.graph.run(t.Context(), a.graph.hook("read the hour")); err != nil {
