@@ -52,7 +52,7 @@ func (n *configFile) tend(g *graph) {
 func (n *notifyTool) tend(g *graph) {
 	g.prunes(n, does("prune the notifications"), pruneNotices)
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
-	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&appNode{}), changeTo(&dataFolder{}).bringing(func(string) bool { return len(n.toldOfGone()) > 0 }))
+	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&appNode{}))
 }
 
 func (n *appUpdate) tend(g *graph) {

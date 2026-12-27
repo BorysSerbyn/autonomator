@@ -41,6 +41,14 @@ func saidBy(n statustree.Node) (says desired.Says) {
 	return says
 }
 
+func saysWhatShouldExist(n statustree.Node) bool {
+	switch n.(type) {
+	case implying, needing, hearsMore:
+		return true
+	}
+	return false
+}
+
 func holdsItself(n statustree.Node) bool {
 	of, implies := n.(implying)
 	return implies && slices.Contains(of.Implies(), n.Key())

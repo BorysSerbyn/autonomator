@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"slices"
 	"time"
 
@@ -121,7 +122,7 @@ func (t fromOutside) shownAs(by *runstatus.Waker) {
 	}
 }
 
-func (t fromStateChange) shownAs(by *runstatus.Waker) { by.Thing = t.of }
+func (t fromStateChange) shownAs(by *runstatus.Waker) { by.Thing = cmp.Or(t.of, by.Thing) }
 
 func (t fromSnapshot) shownAs(by *runstatus.Waker) { by.Stream = t.stream }
 

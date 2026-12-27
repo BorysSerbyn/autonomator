@@ -63,7 +63,7 @@ func (n *appNode) Elements() []runstatus.Element {
 			continue
 		}
 		for _, x := range n.exists.All() {
-			if _, implies := x.(implying); implies && x != statustree.Node(n) {
+			if saysWhatShouldExist(x) && x != statustree.Node(n) {
 				es[i].WokenBy.Answers = append(es[i].WokenBy.Answers, x.Key())
 			}
 		}

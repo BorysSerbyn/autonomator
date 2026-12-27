@@ -148,10 +148,10 @@ func (f *ownFile) rewrote() {
 }
 
 func (f *ownFile) rewritten(of thing) fromStateChange {
-	return changeTo(of).bringing(func(string) bool {
+	return fromStateChange{part: of.Key(), brings: func(string) bool {
 		is := f.taken.Load()
 		return is != nil && is.written
-	})
+	}}
 }
 
 func (f *ownFile) took(was *fileTaken, version string, again bool) {
