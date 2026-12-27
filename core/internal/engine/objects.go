@@ -150,9 +150,8 @@ func (leafOfTheApp) Below() []statustree.Node { return nil }
 func (leafOfTheApp) belowTheApp() bool        { return true }
 
 func (g *graph) hearsItsValues(of thing) {
-	says := g.sayingOf(of)
-	eachValue(reflect.ValueOf(of).Elem(), says)
+	g.eachValueSays(reflect.ValueOf(of).Elem(), of.Key())
 	for _, s := range of.tendedBy().streams {
-		eachValue(reflect.ValueOf(s).Elem(), says)
+		g.eachValueSays(reflect.ValueOf(s).Elem(), of.Key())
 	}
 }

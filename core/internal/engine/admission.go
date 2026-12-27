@@ -19,35 +19,29 @@ const LoopFactor = 3
 
 const awakePoll = 15 * time.Second
 
-func (g *graph) admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {
-	n := g.automation(j.Hook())
-	if n == nil || !cameByItself(j) {
-		return j.Why, true
+type admission struct{ n *automation }
+
+func cameByItself(j dispatch.Job) bool { return j.Why.Origin() == occurrence.OnEvent }
+
+func (is admission) Takes(j dispatch.Job) bool {
+	if !cameByItself(j) {
+		return true
 	}
-	def := n.runnable()
-	if def == nil && !hasFile(n) {
-		n.passesOver(j.Why)
-		_ = notRun(g.app, j, n.notRunnable())
-		return j.Why, false
-	}
-	if def == nil || !n.assess().mayComeDue() {
-		logf("%s: not run %s: it's no longer given to the clock or a stream", n.name, j.Why.ForText())
-		n.passesOver(j.Why)
-		_ = notRun(g.app, j, fmt.Errorf("%s was no longer due to run once its turn came", n.name))
-		return j.Why, false
-	}
-	return n.admit(ctx, def, j)
+	rd := is.n.assess()
+	return rd.off() == "" && rd.runs()
 }
 
-func cameByItself(j dispatch.Job) bool { return askedBy(j) == nil && !whatFor(j).CatchesUp() }
-
-func (n *automation) admit(ctx context.Context, def *automationDefinition, j dispatch.Job) (why occurrence.Actual, admitted bool) {
-	g, a, name := n.g, n.g.app, n.name
-	if why := n.stopped(j.Why); why != "" {
-		logf("%s: dropped %s: %s", name, j.Why.ID(), why)
+func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {
+	if !cameByItself(j) {
+		return j.Why, true
+	}
+	n, g, a, name := is.n, is.n.g, is.n.g.app, is.n.name
+	rd := n.assess()
+	if off := rd.off(); off != "" {
+		logf("%s: dropped %s: %s", name, j.Why.ID(), off)
 		n.passesOver(j.Why)
 		if j.QueuedAt != nil {
-			recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, "not run: "+why+" while it waited for its turn"))
+			recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, "not run: "+off+" while it waited for its turn"))
 		}
 		return j.Why, false
 	}
@@ -56,7 +50,7 @@ func (n *automation) admit(ctx context.Context, def *automationDefinition, j dis
 	}
 	if ctx.Err() != nil {
 		logf("%s: %s %s", name, notStartedReason, j.Why.ForText())
-		recordMissed(a, j.Why, droppedRun(notStartedReason))
+		recordMissed(a, j.Why, droppedRun(j.QueuedAt, notStartedReason))
 		return j.Why, false
 	}
 	if !untilFullyAwake(ctx, name) || !a.untilSettled(ctx, name) {
@@ -67,11 +61,11 @@ func (n *automation) admit(ctx context.Context, def *automationDefinition, j dis
 		recordRun(a, j.Why, run)
 		return j.Why, false
 	}
-	occ, fresh := n.fresh(def, j.Why)
+	occ, fresh := n.fresh(rd.Config, j)
 	if !fresh {
 		return occ, false
 	}
-	c := &rated{Name: name, Occurrence: occ, QueuedAt: j.QueuedAt, Rate: def.Config.Rate, At: time.Now()}
+	c := &rated{Name: name, Occurrence: occ, QueuedAt: j.QueuedAt, Rate: rd.Config.Rate, At: time.Now()}
 	if err := g.writer.apply(c); err != nil {
 		logf("%s: not run %s: %v", name, j.Why.ForText(), err)
 		return j.Why, false
@@ -109,15 +103,15 @@ func (c *rated) apply(g *graph) error {
 		reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", c.Name), "`")
 		n.paused.Store(&pause{PastRate: &why})
 		c.Why = reason.String()
-		g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
+		g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
 		return nil
 	case c.Waiting:
 		c.Why = fmt.Sprintf("dropped %s: %d runs of it are waiting already", occ.ID(), dispatch.MaxPending)
-		g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
+		g.file(n, occ, history.Entry{Run: droppedRun(c.QueuedAt, fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
 		return nil
 	case c.Rate > 0 && started >= c.Rate:
 		c.Why = fmt.Sprintf("dropped %s: it already ran %d times in the last hour (its rate)", occ.ID(), c.Rate)
-		g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
+		g.file(n, occ, history.Entry{Run: droppedRun(c.QueuedAt, fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
 		return nil
 	}
 	c.admitted = g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true}).ID != ""
@@ -129,19 +123,20 @@ func (n *automation) ranAlready(occ occurrence.Actual) bool {
 	return ran && occ.IsATime()
 }
 
-func (n *automation) fresh(def *automationDefinition, occ occurrence.Actual) (occurrence.Actual, bool) {
-	if late, stale := occ.Stale(time.Now(), def.Config.Staleness); stale {
+func (n *automation) fresh(c RunConfig, j dispatch.Job) (occurrence.Actual, bool) {
+	occ := j.Why
+	if late, stale := occ.Stale(time.Now(), c.Staleness); stale {
 		log, reason := occ.MissedText(late)
 		logf("%s: %s", n.name, log)
-		recordMissed(n.g.app, occ, runstatus.Run{StartedAt: occ.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
+		recordMissed(n.g.app, occ, droppedRun(j.QueuedAt, reason))
 		return occ, false
 	}
 	if len(occ.Observed()) == 0 {
 		return occ, true
 	}
-	fresh, stale := occ.Split(time.Now(), def.Config.Staleness)
+	fresh, stale := occ.Split(time.Now(), c.Staleness)
 	if !stale.Empty() {
-		recordMissed(n.g.app, stale, droppedRun("not run: it went stale waiting for its turn"))
+		recordMissed(n.g.app, stale, droppedRun(nil, "not run: it went stale waiting for its turn"))
 	}
 	return fresh, true
 }
@@ -168,28 +163,59 @@ func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) hist
 	return filed
 }
 
-func (n *automation) hasTooMany(def *automationDefinition, occ occurrence.Actual) {
-	if n.stopped(occ) != "" {
+func (is admission) Full(j dispatch.Job) {
+	n := is.n
+	if ask := askedBy(j); ask != nil {
+		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, n.name))
 		return
 	}
-	c := &rated{Name: n.name, Occurrence: occ, Rate: def.Config.Rate, Waiting: true, At: time.Now()}
+	rd := n.assess()
+	if rd.off() != "" {
+		return
+	}
+	c := &rated{Name: n.name, Occurrence: j.Why, Rate: rd.Config.Rate, Waiting: true, At: time.Now()}
 	if err := n.g.writer.apply(c); err != nil {
 		logf("%s: %v", n.name, err)
 	}
 	logf("%s: %s", n.name, c.Why)
 }
 
-func (g *graph) tooLate(j dispatch.Job) {
-	n := g.automation(j.Hook())
-	if n == nil {
-		return
-	}
+func (is admission) Late(j dispatch.Job) {
 	late, _ := j.Why.Stale(j.At, 0)
 	log, reason := j.Why.MissedText(late)
-	logf("%s: %s", n.name, log)
-	if _, alone := n.standsAlone(); alone || j.Why.IsATime() {
-		recordMissed(g.app, j.Why, runstatus.Run{StartedAt: j.Why.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
+	logf("%s: %s", is.n.name, log)
+	if _, alone := is.n.standsAlone(); alone || j.Why.IsATime() {
+		recordMissed(is.n.g.app, j.Why, runstatus.Run{StartedAt: j.Why.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
 	}
+}
+
+func (is admission) Queued(j dispatch.Job) {
+	ask := askedBy(j)
+	if is.n.ranAlready(j.Why) {
+		return
+	}
+	logf("%s: queued behind another run %s", is.n.name, j.Why.ForText())
+	ask.begin()
+	if !ask.shows(j.Why) {
+		return
+	}
+	if err := is.n.g.writer.apply(&queued{is.n, j}); err != nil {
+		logf("%s: couldn't show that it's queued: %v", is.n.name, err)
+	}
+}
+
+type queued struct {
+	of *automation
+	j  dispatch.Job
+}
+
+func (c *queued) apply(g *graph) error {
+	if !g.disp.StillQueued(c.j) {
+		return nil
+	}
+	run := runstatus.Run{StartedAt: *c.j.QueuedAt, QueuedAt: c.j.QueuedAt, Outcome: runstatus.OutcomeQueued}
+	g.file(c.of, c.j.Why, history.Entry{Run: run})
+	return nil
 }
 
 func untilFullyAwake(ctx context.Context, name string) bool {
@@ -205,9 +231,9 @@ func untilFullyAwake(ctx context.Context, name string) bool {
 	return sysenv.Wait(ctx, WakeSettle)
 }
 
-func droppedRun(reason string) runstatus.Run {
+func droppedRun(queuedAt *time.Time, reason string) runstatus.Run {
 	now := time.Now()
-	return runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: reason}
+	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeMissed, Reason: reason}
 }
 
 func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
@@ -221,7 +247,7 @@ func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
 		return
 	}
 	since, err := n.automator.runs.From(occ.At())
-	if err != nil || slices.ContainsFunc(since, func(e history.Entry) bool { return e.Occurrence == occ.Key() }) {
+	if err != nil || slices.ContainsFunc(since, func(e history.Entry) bool { return e.Outcome != runstatus.OutcomeQueued && e.Occurrence == occ.Key() }) {
 		n.passesOver(occ)
 		return
 	}
@@ -261,29 +287,8 @@ func errNotInstalled(name string) error { return fmt.Errorf("%s isn't installed"
 
 func (g *graph) notThere(j dispatch.Job) {
 	if g.automation(j.Hook()) == nil && !j.Why.CatchesUp() && !j.Why.Empty() {
-		logf("%s: not run %s: it's no longer installed", j.Hook(), whatFor(j).ForText())
+		logf("%s: not run %s: it's no longer installed", j.Hook(), j.Why.ForText())
 		_ = notRun(g.app, j, errNotInstalled(j.Hook()))
-	}
-}
-
-func (g *graph) tooMany(j dispatch.Job) {
-	if ask := askedBy(j); ask != nil {
-		ask.answer(nil, fmt.Errorf("not run: %d runs of %s are waiting already", dispatch.MaxPending, j.Hook()))
-	} else if n := g.automation(j.Hook()); n != nil && n.runnable() != nil {
-		n.hasTooMany(n.runnable(), j.Why)
-	}
-}
-
-func (g *graph) queued(j dispatch.Job) {
-	occ, ask := whatFor(j), askedBy(j)
-	if n := g.automation(j.Hook()); n != nil && n.ranAlready(occ) {
-		return
-	}
-	logf("%s: queued behind another run %s", j.Hook(), occ.ForText())
-	ask.begin()
-	if ask.shows(occ) {
-		run := runstatus.Run{StartedAt: *j.QueuedAt, QueuedAt: j.QueuedAt, Outcome: runstatus.OutcomeQueued}
-		writeStatus(g.app, j.Hook(), entryFor(occ, run))
 	}
 }
 

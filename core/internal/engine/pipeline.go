@@ -14,13 +14,14 @@ import (
 type pipeline struct {
 	a        *App
 	ctx      context.Context
+	waits    context.Context
 	disp     *dispatch.Dispatcher
 	runner   *streams.Runner
 	welcomed map[*subscribedTo]*subscribers
 }
 
 func newPipeline(ctx context.Context, a *App) *pipeline {
-	p := &pipeline{a: a, ctx: ctx, disp: a.graph.disp, welcomed: map[*subscribedTo]*subscribers{}}
+	p := &pipeline{a: a, ctx: ctx, waits: outlasting(ctx, dispatch.WaitsAtMost), disp: a.graph.disp, welcomed: map[*subscribedTo]*subscribers{}}
 	p.runner = &streams.Runner{Under: ctx, Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
 		Log: logf, Heard: p.heard, Ended: p.ended, State: a.graph.streamRead, StreamLog: a.graph.streamLog, Change: func(stream string, r streams.Read) []occurrence.Observed {
 			c := &streamReading{Name: stream, Read: r}
@@ -33,8 +34,14 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 	return p
 }
 
-func (p *pipeline) heard(ctx context.Context, stream string, evs []occurrence.Observed) {
-	p.a.graph.heard(ctx, stream, evs...)
+func outlasting(ctx context.Context, by time.Duration) context.Context {
+	longer, end := context.WithCancel(context.WithoutCancel(ctx))
+	context.AfterFunc(ctx, func() { time.AfterFunc(by, end) })
+	return longer
+}
+
+func (p *pipeline) heard(stream string, evs []occurrence.Observed) {
+	p.a.graph.heard(p.waits, stream, evs...)
 }
 
 func (p *pipeline) ended(stream string) {

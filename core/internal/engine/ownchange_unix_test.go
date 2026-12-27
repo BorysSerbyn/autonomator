@@ -69,7 +69,8 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name(), n.Key(), key, before[key], is)
 					}
 				}
-				for _, key := range changed {
+				for _, part := range changed {
+					key, _, _ := strings.Cut(part, ": ")
 					_, was := before[key]
 					_, is := after[key]
 					if moved++; key != n.Key() && was == is {

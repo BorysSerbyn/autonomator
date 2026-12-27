@@ -17,7 +17,7 @@ type clockStream struct {
 	leafOfTheApp
 	tending
 	woke   ownValue[time.Time]
-	hour   ownValue[string]
+	hour   theHour
 	ticked shownValue[time.Time]
 }
 
@@ -54,4 +54,8 @@ func readTime(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStream
 	}, nil
 }
 
-var aNewHour = changeTo(&clockStream{})
+type theHour struct{ ownValue[string] }
+
+func (*theHour) name() string { return "the hour" }
+
+var aNewHour = fromStateChange{part: partOf((&clockStream{}).Key(), (&theHour{}).name()), of: (&clockStream{}).Key()}

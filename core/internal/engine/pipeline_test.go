@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -114,7 +116,7 @@ func listen(t *testing.T, a *App) *pipeline {
 }
 
 func hear(p *pipeline, stream string, evs ...occurrence.Observed) {
-	p.heard(context.Background(), stream, evs)
+	p.heard(stream, evs)
 	p.disp.Wait()
 }
 
@@ -179,7 +181,7 @@ func TestABurstPausesItOnce(t *testing.T) {
 	for i := range burst {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
-	q.heard(context.Background(), "cal", burst)
+	q.heard("cal", burst)
 	if err := os.MkdirAll(b.Layout.ProgramData("open-meet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -210,11 +212,13 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := listen(t, a)
-	streamCtx, stopStream := context.WithCancel(context.Background())
-	p.heard(streamCtx, "inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
+	p.heard("inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
 	p.disp.Take(dispatch.Job{Why: occurrence.At("standup", occurrence.OnEvent, time.Now())})
-	stopStream()
+	if _, err := asked(a).SetEnabled(Streams, "inbox", false); err != nil {
+		t.Fatal(err)
+	}
+	p.runner.End("inbox")
 	close(m.gate)
 	p.disp.Wait()
 	runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "standup"})
@@ -381,11 +385,10 @@ func TestBatching(t *testing.T) {
 	ev := func(id string) occurrence.Observed {
 		return occurrence.Observed{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}
 	}
-	ctx := context.Background()
-	p.heard(ctx, "inbox", []occurrence.Observed{ev("1")})
+	p.heard("inbox", []occurrence.Observed{ev("1")})
 	<-m.started
-	p.heard(ctx, "inbox", []occurrence.Observed{ev("2")})
-	p.heard(ctx, "inbox", []occurrence.Observed{ev("3"), ev("4")})
+	p.heard("inbox", []occurrence.Observed{ev("2")})
+	p.heard("inbox", []occurrence.Observed{ev("3"), ev("4")})
 	close(m.gate)
 	p.disp.Wait()
 	m.mu.Lock()
@@ -513,9 +516,9 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			defer stop()
 			p := begun(t, newPipeline(ctx, a))
 			loaded(a)
-			p.heard(context.Background(), "cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+			p.heard("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
-			p.heard(context.Background(), "cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())})
+			p.heard("cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())})
 			x := Installation(&streamDefinition{Definition: w})
 			switch how {
 			case "shutdown":
@@ -552,6 +555,132 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 				t.Fatalf("runs %+v", runs)
 			}
 		})
+	}
+}
+
+func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testing.T) {
+	for _, how := range []string{"its stream ends", "the daemon stops"} {
+		t.Run(how, func(t *testing.T) {
+			a := testApp(t)
+			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+			addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+			ctx, stop := context.WithCancel(context.Background())
+			p := newPipeline(ctx, a)
+			t.Cleanup(func() { stop(); p.stop() })
+			keeper, hangs, kept := a.graph.subscribedTo("cal").keeper.Name(), atomic.Bool{}, make(chan struct{})
+			free := sync.OnceFunc(func() { close(kept) })
+			t.Cleanup(free)
+			p.disp.Hook = func(name string) *dispatch.Hook {
+				if name == keeper && hangs.Load() {
+					return dispatch.NewHook(name, func(occurrence.Actual) dispatch.Way { return dispatch.Way{} }, func(context.Context, dispatch.Job) error {
+						hangs.Store(false)
+						<-kept
+						return nil
+					})
+				}
+				return a.graph.named(name)
+			}
+			begun(t, p)
+			p.disp.Wait()
+			hangs.Store(true)
+			p.disp.Take(dispatch.Job{Why: occurrence.Of(keeper, occurrence.Manual)})
+			waitUntil(t, "its subscribers being kept", func() bool { return !hangs.Load() })
+			p.runner.Start(streams.Run{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive, Open: streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
+				_, err := io.WriteString(w, `{"id":"1","type":"meeting.started"}`+"\n")
+				<-ctx.Done()
+				return err
+			})}})
+			waitUntil(t, "the event in its stream's log", func() bool { return a.graph.streamLog("cal").LastEventAt() != nil })
+			if how == "its stream ends" {
+				p.runner.End("cal")
+				free()
+				waitUntil(t, "the event", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
+				return
+			}
+			stop()
+			stopped := make(chan struct{})
+			go func() { p.runner.Stop(); close(stopped) }()
+			select {
+			case <-stopped:
+			case <-time.After(5 * time.Second):
+				t.Fatal("a controller that hangs holds the stop back")
+			}
+			waitUntil(t, "the event recorded as missed", func() bool {
+				run := lastRunOf(a, "open-meet")
+				return run != nil && run.Outcome == runstatus.OutcomeMissed && run.Occurrence == "cal:1"
+			})
+		})
+	}
+}
+
+func TestARunThatNeverGetsItsTurnIsntLeftQueued(t *testing.T) {
+	const batches = "---\nautonomator.on: {stream: inbox}\nautonomator.batch: true\nautonomator.staleness: 1s\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n"
+	a := testApp(t)
+	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
+	useModel(t, a, m)
+	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "single", "single.prompt", strings.Replace(batches, "autonomator.batch: true\n", "", 1), "")
+	addOnEvents(t, a, "batch", "batch.prompt", batches, "")
+	writePrompt(t, a, "first", "")
+	p := listen(t, a)
+	askedToRun(a, "first")
+	<-m.started
+	came := func(id string) {
+		p.heard("inbox", []occurrence.Observed{{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}})
+	}
+	came("1")
+	waitOutcome(t, a, "single", runstatus.OutcomeQueued)
+	waitOutcome(t, a, "batch", runstatus.OutcomeQueued)
+	came("2")
+	time.Sleep(1100 * time.Millisecond)
+	came("3")
+	close(m.gate)
+	p.disp.Wait()
+	for _, name := range []string{"single", "batch"} {
+		for _, r := range ok(history.List(a.Layout.History(), history.Filter{Hook: name}))(t) {
+			if r.Outcome == runstatus.OutcomeQueued {
+				t.Errorf("%s is left queued for %s", name, r.Occurrence)
+			}
+		}
+	}
+}
+
+func TestSayingARunWaitsAfterItRanLeavesItAsItRan(t *testing.T) {
+	a := testApp(t)
+	answers := make(chan struct{})
+	close(answers)
+	useModel(t, a, &fakeModel{gate: answers})
+	addStream(t, a, "inbox", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: inbox}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	p := listen(t, a)
+	j := dispatch.Job{Why: occurrence.Of("triage", occurrence.OnEvent, occurrence.Observed{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}), QueuedAt: new(time.Now())}
+	p.disp.Take(j)
+	p.disp.Wait()
+	admission{a.graph.automation("triage")}.Queued(j)
+	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "triage"}))(t); len(runs) != 1 || runs[0].Outcome != runstatus.OutcomeSuccess {
+		t.Fatalf("it's left as %+v", runs)
+	}
+}
+
+func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n"+untilExists("go"))
+	p, n := listen(t, a), a.graph.automation("open-meet")
+	came := func(id string) {
+		p.heard("cal", []occurrence.Observed{event(id, "meeting.started", time.Now())})
+	}
+	came("1")
+	waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
+	came("2")
+	if err := a.graph.writer.apply(&changeOf[*automation]{n, func(n *automation) error { n.trusted.Store(nil); return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	came("3")
+	writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
+	p.disp.Wait()
+	if runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "open-meet"}))(t); len(runs) != 1 || len(gotEvents(a, "open-meet")) != 1 {
+		t.Fatalf("runs %+v", runs)
 	}
 }
 
@@ -658,7 +787,7 @@ func TestABusySensorStillHearsOfEachFileThatChanged(t *testing.T) {
 	}, onStream(watchingMyFiles))
 	p := pipelineOf(t, a)
 	changed := func(file string) {
-		p.heard(context.Background(), watchingMyFiles, []occurrence.Observed{{ID: file, At: time.Now()}})
+		p.heard(watchingMyFiles, []occurrence.Observed{{ID: file, At: time.Now()}})
 	}
 	changed("a")
 	<-busy

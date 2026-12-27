@@ -157,6 +157,7 @@ func (n *automation) automates(g *graph) {
 	h.sealing(n.way, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
 		return toOutside{do: func(ctx context.Context, _ func(news) error) (bool, error) { return true, n.carriesOut(ctx, j) }}, nil
 	})
+	h.sealed.AdmittedBy(admission{n})
 }
 
 func (n *automation) triggers() []fromOutside {

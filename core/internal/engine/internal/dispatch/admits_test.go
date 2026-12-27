@@ -1,7 +1,6 @@
 package dispatch
 
 import (
-	"context"
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -9,7 +8,7 @@ import (
 
 func TestOnlyAnAdmittedJobRunsAndForWhatItWasAdmittedFor(t *testing.T) {
 	r := newRecorder()
-	r.d.Admits = func(_ context.Context, j Job) (occurrence.Actual, bool) {
+	r.admits = func(j Job) (occurrence.Actual, bool) {
 		return job(j.Hook(), "fresh", beside).Why, j.Hook() != "paused"
 	}
 	if err := r.d.Awaiting(job("paused", "p1", beside), job("brief", "b1", beside))(t.Context()); err != nil {

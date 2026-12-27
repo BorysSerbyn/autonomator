@@ -22,13 +22,9 @@ var (
 )
 
 type Dispatcher struct {
-	Hook   func(name string) *Hook
-	Admits func(ctx context.Context, j Job) (why occurrence.Actual, admitted bool)
-	Gone   func(j Job)
-	Late   func(j Job)
-	Full   func(j Job)
-	Queued func(j Job)
-	Hangs  func(hook string, does bool)
+	Hook  func(name string) *Hook
+	Gone  func(j Job)
+	Hangs func(hook string, does bool)
 
 	WaitsAtMost, HangsAfter time.Duration
 
@@ -91,17 +87,21 @@ func (d *Dispatcher) Take(jobs ...Job) {
 	for i := range jobs {
 		j := &jobs[i]
 		j.At, j.again = now, new(time.Duration)
-		if h := d.Hook(j.Hook()); h != nil {
-			j.way = h.way(j.Why)
-			j.keep(j.Why)
-			if same := slices.IndexFunc(order, func(o *Job) bool { return j.Why.Empty() && o.Why.Empty() && o.Hook() == j.Hook() }); same >= 0 {
-				order[same].absorb(j)
-				continue
-			}
-			order = append(order, j)
-		} else {
+		if j.hook = d.Hook(j.Hook()); j.hook == nil {
 			gone = append(gone, j)
+			continue
 		}
+		if !j.hook.admission.Takes(*j) {
+			j.ended(ErrDropped)
+			continue
+		}
+		j.way = j.hook.way(j.Why)
+		j.keep(j.Why)
+		if same := slices.IndexFunc(order, func(o *Job) bool { return j.Why.Empty() && o.Why.Empty() && o.Hook() == j.Hook() }); same >= 0 {
+			order[same].absorb(j)
+			continue
+		}
+		order = append(order, j)
 	}
 	sort.SliceStable(order, func(a, b int) bool {
 		if order[a].way.Turn != order[b].way.Turn {
@@ -127,7 +127,7 @@ func (d *Dispatcher) Take(jobs ...Job) {
 			}
 		}
 		t.noLater()
-		if d.hasToWait(j.way.Turn) {
+		if !t.busy && d.hasToWait(j.way.Turn) {
 			d.hold(j)
 			continue
 		}
@@ -138,18 +138,24 @@ func (d *Dispatcher) Take(jobs ...Job) {
 		}
 	}
 	d.mu.Unlock()
-	turnAway(gone, d.Gone, errGone)
-	turnAway(late, d.Late, errLate)
-	turnAway(full, d.Full, errFull)
-	d.announce(queued)
+	for _, j := range gone {
+		d.gone(*j)
+		j.ended(errGone)
+	}
+	for _, j := range late {
+		j.hook.admission.Late(*j)
+		j.ended(errLate)
+	}
+	for _, j := range full {
+		j.hook.admission.Full(*j)
+		j.ended(errFull)
+	}
+	announce(queued)
 }
 
-func turnAway(jobs []*Job, told func(j Job), why error) {
-	for _, j := range jobs {
-		if told != nil {
-			told(*j)
-		}
-		j.ended(why)
+func (d *Dispatcher) gone(j Job) {
+	if d.Gone != nil {
+		d.Gone(j)
 	}
 }
 
@@ -244,13 +250,17 @@ func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {
 	return waiting
 }
 
-func (d *Dispatcher) announce(waiting []Job) {
-	if d.Queued == nil {
-		return
-	}
+func announce(waiting []Job) {
 	for _, w := range waiting {
-		d.Queued(w)
+		w.hook.admission.Queued(w)
 	}
+}
+
+func (d *Dispatcher) StillQueued(j Job) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.targets[j.Hook()]
+	return t != nil && t.queued != nil && t.queued.QueuedAt == j.QueuedAt
 }
 
 func (d *Dispatcher) runOne(j *Job) error {
@@ -260,20 +270,16 @@ func (d *Dispatcher) runOne(j *Job) error {
 	defer halt(nil)
 	d.target(j.Hook()).halt = halt
 	d.mu.Unlock()
-	if h := d.Hook(taken.Hook()); h != nil {
-		admitted := true
-		if d.Admits != nil {
-			taken.Why, admitted = d.Admits(ctx, taken)
-		}
-		if !admitted {
-			return nil
-		}
-		return h.run(ctx, taken)
+	h := d.Hook(taken.Hook())
+	if h == nil {
+		d.gone(taken)
+		return errGone
 	}
-	if d.Gone != nil {
-		d.Gone(taken)
+	var admitted bool
+	if taken.Why, admitted = h.admission.Admits(ctx, taken); !admitted {
+		return nil
 	}
-	return errGone
+	return h.run(ctx, taken)
 }
 
 func (d *Dispatcher) work() {
@@ -306,6 +312,11 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	}
 	var queued []Job
 	switch {
+	case len(t.pending) > 0 && d.hasToWait(t.pending[0].way.Turn):
+		for _, j := range t.pending {
+			d.hold(j)
+		}
+		t.pending = nil
 	case len(t.pending) > 0:
 		next := t.pending[0]
 		t.pending = t.pending[1:]
@@ -315,7 +326,7 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	}
 	d.letGoWhatCan()
 	d.mu.Unlock()
-	d.announce(queued)
+	announce(queued)
 }
 
 func (d *Dispatcher) later(t *target, j Job, after time.Duration) {

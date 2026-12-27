@@ -14,30 +14,16 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (n *automation) comesDue(ev occurrence.Observed) (why occurrence.Actual, due bool) {
+func (n *automation) comesDue(ev occurrence.Observed) (j dispatch.Job, due bool) {
 	t, ticked := occurrence.TickOf(ev)
 	switch {
 	case ev.Stream == whatsAskedFor:
-		return n.asked(ev), true
+		return jobAsked(ev), true
 	case ev.Stream == theClock && ticked:
-		_, why = n.listener().Hears(t, n.place())
-		return why, !why.Empty()
+		_, why := n.listener().Hears(t, n.place())
+		return dispatch.Job{Why: why}, !why.Empty()
 	}
-	why = occurrence.Of(n.name, occurrence.OnEvent, ev)
-	return why, n.standing() == occurrence.Ready && n.stopped(why) == ""
-}
-
-func (n *automation) stopped(occ occurrence.Actual) string {
-	if occ.Origin() != occurrence.OnEvent {
-		return ""
-	}
-	if !n.enabled() {
-		return "it's paused"
-	}
-	if n.streamPaused() {
-		return "paused"
-	}
-	return ""
+	return dispatch.Job{Why: occurrence.Of(n.name, occurrence.OnEvent, ev)}, true
 }
 
 func (n *automation) listener() occurrence.Listener {
@@ -130,11 +116,4 @@ func (n *automation) noted(e history.Entry) error {
 	}
 	n.moveTo(is)
 	return errors.Join(errs...)
-}
-
-func (n *automation) asked(ev occurrence.Observed) occurrence.Actual {
-	if gap, is := ev.Data[theGap].(runstatus.Gap); is {
-		return occurrence.Of(n.name, catchingUpOn(gap), ev)
-	}
-	return occurrence.Of(n.name, occurrence.Manual, ev)
 }

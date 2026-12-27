@@ -15,7 +15,7 @@ func (n *automation) catchesUp() bool { return n.gaps.CatchingUp() != nil }
 func (n *automation) asksToCatchUp(*App) task {
 	var evs []occurrence.Observed
 	for _, gap := range n.gaps.Taken() {
-		evs = append(evs, asking(aCatchUp, gap.Occurrence, n.name, gap.At, theGap, gap))
+		evs = append(evs, askingToCatchUp(n.name, gap))
 	}
 	if len(evs) == 0 {
 		return task{}
@@ -33,7 +33,8 @@ func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *auto
 		def = n.runnable()
 	}
 	taken := n.gaps.Taken()
-	i := slices.IndexFunc(taken, func(g runstatus.Gap) bool { return g.Occurrence == what[runstatus.Gap](j, theGap).Occurrence })
+	asked, _ := j.Ask.(runstatus.Gap)
+	i := slices.IndexFunc(taken, func(g runstatus.Gap) bool { return g.Occurrence == asked.Occurrence })
 	if ctx.Err() != nil || i < 0 {
 		return def, gap, false
 	}

@@ -27,7 +27,7 @@ type Runner struct {
 	Slept                         func(since time.Time) bool
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
-	Heard                         func(ctx context.Context, stream string, evs []occurrence.Observed)
+	Heard                         func(stream string, evs []occurrence.Observed)
 	State                         func(stream string) StreamState
 	StreamLog                     func(stream string) Log
 	Change                        func(stream string, r Read) (fresh []occurrence.Observed)
@@ -158,7 +158,7 @@ func (r *Runner) poll(ctx context.Context, run Run) {
 		if err != nil {
 			reading = Read{Failed: said.TextOf(err)}
 		}
-		r.handle(ctx, stream, reading)
+		r.handle(stream, reading)
 	}
 }
 
@@ -173,7 +173,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 		started := time.Now()
 		if err == nil {
 			r.Change(stream.Name, Read{At: started, Started: true})
-			err = r.readLive(ctx, stream, lines, r.StreamLog(stream.Name).Cursor(), func(reading Read) { r.handle(ctx, stream, reading) })
+			err = r.readLive(ctx, stream, lines, r.StreamLog(stream.Name).Cursor(), func(reading Read) { r.handle(stream, reading) })
 			if err == nil {
 				err = errors.New("it ended")
 			}
@@ -187,7 +187,7 @@ func (r *Runner) live(ctx context.Context, run Run) {
 			r.Log("stream %s: %v; starting it again", stream.Name, err)
 			r.Change(stream.Name, Read{At: time.Now(), Worked: true})
 		} else {
-			r.handle(ctx, stream, Read{Failed: said.TextOf(err)})
+			r.handle(stream, Read{Failed: said.TextOf(err)})
 		}
 		if !sleepCtx(ctx, backoff) {
 			return
@@ -299,7 +299,7 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (r *Runner) handle(ctx context.Context, stream Stream, reading Read) {
+func (r *Runner) handle(stream Stream, reading Read) {
 	reading.At = time.Now()
 	if failed := reading.Failed.String(); failed != "" {
 		if was := r.StreamLog(stream.Name).Failing(); was == nil || was.Error != failed {
@@ -307,6 +307,6 @@ func (r *Runner) handle(ctx context.Context, stream Stream, reading Read) {
 		}
 	}
 	if fresh := r.Change(stream.Name, reading); len(fresh) > 0 {
-		r.Heard(ctx, stream.Name, fresh)
+		r.Heard(stream.Name, fresh)
 	}
 }

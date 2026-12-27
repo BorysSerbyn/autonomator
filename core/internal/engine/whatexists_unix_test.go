@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -57,7 +56,7 @@ func TestANeedNotReadYetLetsNothingRunOrBeTrusted(t *testing.T) {
 		t.Errorf("asked to catch up while it does: %v", err)
 	}
 	gap := n.gaps.Taken()[0]
-	if _, taken, still := n.toCatchUpOn(ctx, dispatch.Job{Why: n.asked(asking(aCatchUp, gap.Occurrence, n.name, gap.At, theGap, gap))}); !still || !taken.At.Equal(gap.At) {
+	if _, taken, still := n.toCatchUpOn(ctx, jobAsked(askingToCatchUp(n.name, gap))); !still || !taken.At.Equal(gap.At) {
 		t.Errorf("its catch-up doesn't wait for the app it needs to be read, and go on: %+v", taken)
 	}
 	if _, err := g.review(Hooks, "backup"); err != nil || !n.assess().runs() {

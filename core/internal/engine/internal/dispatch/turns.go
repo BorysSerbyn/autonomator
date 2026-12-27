@@ -33,8 +33,12 @@ func (d *Dispatcher) hasToWait(turn Turn) bool {
 	return false
 }
 
+func (d *Dispatcher) heldOf(hook string) int {
+	return slices.IndexFunc(d.held, func(h *Job) bool { return h.Hook() == hook })
+}
+
 func (d *Dispatcher) hold(j *Job) {
-	if i := slices.IndexFunc(d.held, func(h *Job) bool { return h.Hook() == j.Hook() }); i >= 0 {
+	if i := d.heldOf(j.Hook()); i >= 0 {
 		d.held[i].absorb(j)
 		return
 	}
@@ -133,7 +137,7 @@ func (d *Dispatcher) OnceIdle(ctx context.Context, hook string) error {
 	for {
 		d.mu.Lock()
 		t := d.targets[hook]
-		if t == nil || !t.busy && len(t.pending) == 0 {
+		if t == nil || !t.busy && len(t.pending) == 0 && d.heldOf(hook) < 0 {
 			d.mu.Unlock()
 			return nil
 		}

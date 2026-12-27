@@ -21,18 +21,26 @@ type recorder struct {
 	full    []string
 	gates   map[string]chan struct{}
 	also    func(id string)
+	admits  func(j Job) (occurrence.Actual, bool)
+	queued  func(j Job)
+}
+
+type atTheDoor struct {
+	open
+	r *recorder
+}
+
+func (a atTheDoor) Admits(_ context.Context, j Job) (occurrence.Actual, bool) { return a.r.admits(j) }
+func (a atTheDoor) Queued(j Job)                                              { a.r.queued(j) }
+func (a atTheDoor) Full(j Job) {
+	a.r.mu.Lock()
+	defer a.r.mu.Unlock()
+	a.r.full = append(a.r.full, label(j))
 }
 
 func newRecorder() *recorder {
-	r := &recorder{gates: map[string]chan struct{}{}, also: func(string) {}}
-	r.d = &Dispatcher{
-		Hook: func(name string) *Hook { return NewHook(name, wayIn, r.run) },
-		Full: func(j Job) {
-			r.mu.Lock()
-			r.full = append(r.full, label(j))
-			r.mu.Unlock()
-		},
-	}
+	r := &recorder{gates: map[string]chan struct{}{}, also: func(string) {}, queued: func(Job) {}, admits: func(j Job) (occurrence.Actual, bool) { return j.Why, true }}
+	r.d = &Dispatcher{Hook: func(name string) *Hook { return NewHook(name, wayIn, r.run).AdmittedBy(atTheDoor{r: r}) }}
 	return r
 }
 
@@ -140,7 +148,7 @@ func TestQueueAndParallel(t *testing.T) {
 	r := newRecorder()
 	var queued []string
 	var qmu sync.Mutex
-	r.d.Queued = func(j Job) { qmu.Lock(); queued = append(queued, j.Hook()); qmu.Unlock() }
+	r.queued = func(j Job) { qmu.Lock(); queued = append(queued, j.Hook()); qmu.Unlock() }
 	g := r.gate("first")
 	r.d.Take(job("first", "first", inLine))
 	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return slices.Contains(r.started, "first") })
@@ -202,7 +210,7 @@ func TestWhatsTakenTogetherIsOrderedToo(t *testing.T) {
 	r := newRecorder()
 	var queued []string
 	var qmu sync.Mutex
-	r.d.Queued = func(j Job) { qmu.Lock(); queued = append(queued, j.Hook()); qmu.Unlock() }
+	r.queued = func(j Job) { qmu.Lock(); queued = append(queued, j.Hook()); qmu.Unlock() }
 	g := r.gate("tight")
 	loose, tight := job("loose", "loose", staleAfter(2*time.Hour)), job("tight", "tight", staleAfter(time.Minute))
 	r.d.Take(tight, job("mid", "mid", inLine), loose)

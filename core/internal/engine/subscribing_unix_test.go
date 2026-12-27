@@ -89,7 +89,7 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 		}
 		id := fmt.Sprint(i)
 		sent = append(sent, id)
-		p.heard(t.Context(), stream, []occurrence.Observed{{ID: id, Type: "came", At: time.Now(), Stream: stream}})
+		p.heard(stream, []occurrence.Observed{{ID: id, Type: "came", At: time.Now(), Stream: stream}})
 		waitUntil(t, "the event as it changed to "+stream, func() bool { return len(gotEvents(a, "hears")) == len(sent) })
 	}
 	p.disp.Wait()

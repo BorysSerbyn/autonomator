@@ -59,16 +59,12 @@ func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 
 func (g *graph) asks(ctx context.Context, ask *runAsk) {
 	now, name := time.Now(), ask.occ.Hook()
-	if g.heard(ctx, whatsAskedFor, asking(aRun, now.Format(time.RFC3339Nano), name, now, theAsk, ask)) == 0 {
+	if g.heard(ctx, whatsAskedFor, asking(aRun, now.Format(time.RFC3339Nano), now, ask.occ, ask)) == 0 {
 		ask.answer(nil, errNotInstalled(name))
 	}
 }
 
-func askedBy(j dispatch.Job) *runAsk { return what[*runAsk](j, theAsk) }
-
-func whatFor(j dispatch.Job) occurrence.Actual {
-	if ask := askedBy(j); ask != nil {
-		return ask.occ
-	}
-	return j.Why
+func askedBy(j dispatch.Job) *runAsk {
+	ask, _ := j.Ask.(*runAsk)
+	return ask
 }

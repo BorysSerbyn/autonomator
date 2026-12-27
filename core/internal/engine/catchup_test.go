@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -60,7 +59,7 @@ func TestARunOnAnEventTheDaemonDiedBeforeEndingCanBeCaughtUp(t *testing.T) {
 			recordRun(a, occ, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
 		},
 		"while it waited": func(a *App, occ occurrence.Actual) {
-			a.graph.queued(dispatch.Job{Why: occ, QueuedAt: new(time.Now())})
+			recordRun(a, occ, runstatus.Run{StartedAt: time.Now(), QueuedAt: new(time.Now()), Outcome: runstatus.OutcomeQueued})
 		},
 	} {
 		t.Run(died, func(t *testing.T) {

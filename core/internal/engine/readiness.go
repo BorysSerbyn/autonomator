@@ -66,8 +66,21 @@ func (rd readiness) standing() occurrence.Standing {
 	return occurrence.Off
 }
 
-func (rd readiness) mayComeDue() bool {
-	return !rd.node.gone() && !rd.broken() && rd.standing() != occurrence.Held
+func (rd readiness) off() (why string) {
+	n := rd.node
+	switch {
+	case !hasFile(n):
+		return "it was deleted"
+	case rd.broken():
+		return "its file stopped loading"
+	case !n.enabled():
+		return "it was paused"
+	case n.streamPaused():
+		return "its stream was paused"
+	case len(rd.untrusted) > 0:
+		return "it, or something it needs, lost its trust"
+	}
+	return ""
 }
 
 func (n *automation) itsHooks() []Hook { return append([]Hook{n.automator}, n.tending.itsHooks()...) }
@@ -541,7 +554,7 @@ func (rd readiness) entry(now time.Time) runstatus.Entry {
 	if d := rd.def; d != nil && d.On != nil {
 		e.Stream = d.On.Stream
 	}
-	if n.enabled() && rd.mayComeDue() {
+	if n.enabled() && !n.gone() && !rd.broken() && rd.standing() != occurrence.Held {
 		e.NextRunAt = rd.Config.Next(n.name, now)
 	}
 	if e.LastRun != nil {

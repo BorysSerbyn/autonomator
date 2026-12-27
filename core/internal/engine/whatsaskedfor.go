@@ -11,28 +11,26 @@ import (
 const (
 	aRun     = "run"
 	aCatchUp = "catch up"
+	theRun   = "for"
 	theAsk   = "ask"
-	theGap   = "gap"
 )
 
-func asking(kind, id, hook string, at time.Time, what string, is any) occurrence.Observed {
-	return occurrence.Observed{ID: id, Type: kind, At: at, Stream: whatsAskedFor, To: hook, Data: map[string]any{what: is}}
+func asking(kind, id string, at time.Time, why occurrence.Actual, ask any) occurrence.Observed {
+	return occurrence.Observed{ID: id, Type: kind, At: at, Stream: whatsAskedFor, To: why.Hook(), Data: map[string]any{theRun: why, theAsk: ask}}
 }
 
-func catchingUpOn(gap runstatus.Gap) string {
+func askingToCatchUp(hook string, gap runstatus.Gap) occurrence.Observed {
+	origin := occurrence.CatchUp
 	if gap.Origin == occurrence.Backfill {
-		return occurrence.Backfill
+		origin = occurrence.Backfill
 	}
-	return occurrence.CatchUp
+	why := occurrence.Of(hook, origin, occurrence.Observed{ID: gap.Occurrence, At: gap.At, Stream: whatsAskedFor})
+	return asking(aCatchUp, gap.Occurrence, gap.At, why, gap)
 }
 
-func what[V any](j dispatch.Job, name string) (is V) {
-	for _, ev := range j.Why.Observed() {
-		if ev.Stream == whatsAskedFor {
-			is, _ = ev.Data[name].(V)
-		}
-	}
-	return is
+func jobAsked(ev occurrence.Observed) dispatch.Job {
+	why, _ := ev.Data[theRun].(occurrence.Actual)
+	return dispatch.Job{Why: why, Ask: ev.Data[theAsk]}
 }
 
 const whatsAskedFor = "what's asked for"

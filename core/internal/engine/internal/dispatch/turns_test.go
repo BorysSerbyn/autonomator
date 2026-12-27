@@ -30,6 +30,24 @@ func TestALaterTurnWaitsUntilNothingOfAnEarlierOneIsLeft(t *testing.T) {
 	}
 }
 
+func TestWhatWaitedBehindItsOwnRunWaitsForAnEarlierTurnToo(t *testing.T) {
+	r := newRecorder()
+	r.d.WaitsAtMost = time.Minute
+	shows, settles := r.gate("first"), r.gate("settles")
+	r.d.Take(inTurn("shows", "first", Showing))
+	r.d.Take(inTurn("shows", "second", Showing))
+	r.d.Take(inTurn("one", "settles", Settling))
+	r.d.Take(inTurn("shows", "third", Showing))
+	close(shows)
+	waitFor(t, func() bool { return !r.d.Busy("shows") })
+	r.d.Take(inTurn("shows", "fourth", Showing))
+	close(settles)
+	r.d.Wait()
+	if ran, _ := r.got(); !slices.Equal(ran, []string{"first", "settles", "second+third+fourth"}) {
+		t.Fatalf("ran %q", ran)
+	}
+}
+
 func TestAHookThatHangsHoldsTheLaterTurnsBackOnceAndIsSaidToHang(t *testing.T) {
 	r := newRecorder()
 	r.d.WaitsAtMost, r.d.HangsAfter = 100*time.Millisecond, 150*time.Millisecond

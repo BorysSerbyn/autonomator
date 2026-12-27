@@ -28,11 +28,11 @@ var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Sensor: dispatch.
 func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d deed, on []In, act action[Out]) *flow[In, Out] {
 	f := &flow[In, Out]{keptRuns: runsInMemory(d.name), g: g, kind: kind, does: d, triggers: func() []In { return on }, recorded: true,
 		fails: problem.Problem{Severity: problem.Attention, Quiet: true, PassesPause: true}}
-	f.due = func(ev occurrence.Observed) (occurrence.Actual, bool) {
+	f.due = func(ev occurrence.Observed) (dispatch.Job, bool) {
 		if ev.Stream == string(stateChanges) {
-			return occurrence.Of(f.hook, occurrence.OnEvent), true
+			return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent)}, true
 		}
-		return occurrence.Of(f.hook, occurrence.OnEvent, ev), true
+		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent, ev)}, true
 	}
 	g.tellsWhatMoved(of, f.runs, theStatusOnly, f.failure)
 	turn, known := turnOf[kind]
@@ -126,8 +126,6 @@ type fileTaken struct {
 	version string
 	again   bool
 }
-
-func (fileTaken) same(fileTaken) bool { return true }
 
 func (f *ownFile) TakenIn() bool { return f.taken.Load() != nil }
 

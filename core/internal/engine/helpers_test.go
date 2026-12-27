@@ -229,7 +229,7 @@ func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 		loaded(p.a)
 		tick := occurrence.Tick{Since: since, At: now}
 		since = now
-		p.heard(context.Background(), theClock, []occurrence.Observed{{Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
+		p.heard(theClock, []occurrence.Observed{{Type: occurrence.Ticked, At: now, Stream: theClock, Data: tick.Data()}})
 	}
 }
 

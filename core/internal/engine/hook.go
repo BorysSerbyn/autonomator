@@ -28,7 +28,7 @@ type Hook interface {
 	Name() string
 	inForce() bool
 	on() []trigger
-	comesDue(ev occurrence.Observed) (why occurrence.Actual, due bool)
+	comesDue(ev occurrence.Observed) (j dispatch.Job, due bool)
 	forTheDispatcher() *dispatch.Hook
 }
 
@@ -40,7 +40,7 @@ type flow[In input, Out output] struct {
 	fails     problem.Problem
 	pace      pace
 	triggers  func() []In
-	due       func(ev occurrence.Observed) (why occurrence.Actual, due bool)
+	due       func(ev occurrence.Observed) (j dispatch.Job, due bool)
 	sealed    *dispatch.Hook
 	recorded  bool
 	unawaited bool
@@ -52,7 +52,7 @@ func (f *flow[In, Out]) inForce() bool {
 	return slices.ContainsFunc(f.triggers(), func(t In) bool { return t.inForce() })
 }
 
-func (f *flow[In, Out]) comesDue(ev occurrence.Observed) (occurrence.Actual, bool) { return f.due(ev) }
+func (f *flow[In, Out]) comesDue(ev occurrence.Observed) (dispatch.Job, bool) { return f.due(ev) }
 
 func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
 
@@ -159,18 +159,18 @@ func (k *keptRuns) LastRun() *runstatus.Run {
 	return &e.Run
 }
 
-func (k *keptRuns) open(occurrenceID string) history.Entry {
-	if occurrenceID == "" {
-		return history.Entry{}
-	}
-	e, _ := k.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil && e.OccurrenceID == occurrenceID })
+func (k *keptRuns) open(run runstatus.Run) history.Entry {
+	e, _ := k.runs.Newest(func(e history.Entry) bool {
+		waited := run.QueuedAt != nil && e.QueuedAt != nil && e.QueuedAt.Equal(*run.QueuedAt)
+		return e.FinishedAt == nil && (waited || run.OccurrenceID != "" && e.OccurrenceID == run.OccurrenceID)
+	})
 	return e
 }
 
 func (k *keptRuns) file(e history.Entry) (history.Entry, error) {
 	e.Hook = k.hook
 	if e.ID == "" {
-		e.ID = k.open(e.OccurrenceID).ID
+		e.ID = k.open(e.Run).ID
 	}
 	if e.ID == "" {
 		return k.runs.Append(e)

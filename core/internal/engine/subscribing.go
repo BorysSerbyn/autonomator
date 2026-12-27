@@ -81,19 +81,21 @@ func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Obse
 	to := g.subscribedTo(stream)
 	for _, keeper := range []Hook{g.theApp().told.keeper, to.keeper} {
 		if keeper != nil && g.disp.OnceIdle(ctx, keeper.Name()) != nil {
-			return 0
+			return g.push(g.subscribersOf(stream).to[anyPart], evs...)
 		}
 	}
-	return g.push(to, evs...)
+	return g.push(to.hearing(anyPart), evs...)
 }
 
-func (g *graph) push(to *subscribedTo, evs ...occurrence.Observed) int {
+func (g *graph) push(to []trigger, evs ...occurrence.Observed) int {
 	var jobs []dispatch.Job
 	for _, ev := range evs {
-		jobs = append(jobs, given(to.hearing(anyPart), ev)...)
+		jobs = append(jobs, given(to, ev)...)
 	}
 	g.disp.Take(jobs...)
 	return len(jobs)
 }
 
-func (g *graph) pushed(is occurrence.Observed) { g.push(g.subscribedTo(string(theStatus)), is) }
+func (g *graph) pushed(is occurrence.Observed) {
+	g.push(g.subscribedTo(string(theStatus)).hearing(anyPart), is)
+}

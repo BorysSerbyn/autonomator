@@ -56,7 +56,7 @@ type automationRun struct {
 }
 
 func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
-	r := &automationRun{g: n.g, n: n, def: n.runnable(), occ: whatFor(j), ask: askedBy(j), log: logWriter{n.name}, queuedAt: j.QueuedAt}
+	r := &automationRun{g: n.g, n: n, def: n.runnable(), occ: j.Why, ask: askedBy(j), log: logWriter{n.name}, queuedAt: j.QueuedAt}
 	if r.occ.CatchesUp() {
 		def, gap, still := n.toCatchUpOn(ctx, j)
 		if !still {
@@ -74,7 +74,7 @@ func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
 		r.def, r.occ = def, occ
 	}
 	if cameByItself(j) {
-		r.admitted, r.entry = true, n.automator.open(r.occ.ID())
+		r.admitted, r.entry = true, n.automator.open(runstatus.Run{OccurrenceID: r.occ.ID(), QueuedAt: j.QueuedAt})
 	}
 	switch {
 	case r.def == nil && r.admitted:
@@ -356,8 +356,8 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 func notRun(a *App, j dispatch.Job, why error) error {
 	ask := askedBy(j)
 	ask.answer(nil, why)
-	if occ := whatFor(j); j.QueuedAt != nil && ask.shows(occ) {
-		recordRun(a, occ, stoppedWaiting(j.QueuedAt, why.Error()))
+	if j.QueuedAt != nil && ask.shows(j.Why) {
+		recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, why.Error()))
 	}
 	return why
 }
@@ -393,13 +393,6 @@ func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 		run.Outcome = runstatus.OutcomeNeedsReauth
 	}
 	return run
-}
-
-func writeStatus(a *App, name string, e history.Entry) {
-	c := &ranRun{Name: name, Entry: e}
-	if err := a.graph.writer.apply(c); err != nil {
-		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
-	}
 }
 
 func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {

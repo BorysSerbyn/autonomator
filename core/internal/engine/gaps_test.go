@@ -21,11 +21,11 @@ func ticked(t testing.TB, a *App, name string, at time.Time) {
 	_ = sensedNow(a, n, func(ctx context.Context, a *App, _ dispatch.Job) (ownChange[*automation], error) {
 		return n.keepsItsPlace(ctx, a, dispatch.Job{Why: occurrence.Of(name, occurrence.OnEvent, tick)})
 	})
-	if occ, due := n.comesDue(tick); due {
-		if _, stale := occ.Stale(at, n.runnable().Config.Staleness); stale {
-			recordMissed(a, occ, droppedRun("not run"))
+	if j, due := n.comesDue(tick); due {
+		if _, stale := j.Why.Stale(at, n.runnable().Config.Staleness); stale {
+			recordMissed(a, j.Why, droppedRun(nil, "not run"))
 		} else {
-			n.passesOver(occ)
+			n.passesOver(j.Why)
 		}
 	}
 }

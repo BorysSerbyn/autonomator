@@ -53,32 +53,41 @@ func (f *value[V]) toldBy(says func(audience))      { f.says = func() { says(any
 func (f *ownValue[V]) toldBy(says func(audience))   { f.says = func() { says(itsOwn) } }
 func (f *shownValue[V]) toldBy(says func(audience)) { f.says = func() { says(theStatusOnly) } }
 
-func (g *graph) sayingOf(n statustree.Node) func(audience) {
-	return func(to audience) { g.writer.says(n.Key(), to) }
+type heardByName interface{ name() string }
+
+func partOf(thing, name string) string { return thing + ": " + name }
+
+func (g *graph) sayingOf(part string) func(audience) {
+	return func(to audience) { g.writer.says(part, to) }
 }
 
-func eachValue(in reflect.Value, says func(audience)) {
+func (g *graph) eachValueSays(in reflect.Value, thing string) {
 	if in.Kind() != reflect.Struct {
 		return
 	}
-	if f, is := reflect.NewAt(in.Type(), in.Addr().UnsafePointer()).Interface().(tells); is {
-		f.toldBy(says)
+	v := reflect.NewAt(in.Type(), in.Addr().UnsafePointer()).Interface()
+	if f, is := v.(tells); is {
+		part := thing
+		if named, is := v.(heardByName); is {
+			part = partOf(thing, named.name())
+		}
+		f.toldBy(g.sayingOf(part))
 		return
 	}
 	for i := range in.NumField() {
-		eachValue(in.Field(i), says)
+		g.eachValueSays(in.Field(i), thing)
 	}
 }
 
 type archived interface{ Tells(says func()) }
 
 func (g *graph) tells(of statustree.Node, kept archived, to audience) {
-	says := g.sayingOf(of)
+	says := g.sayingOf(of.Key())
 	kept.Tells(func() { says(to) })
 }
 
 func (g *graph) tellsWhatMoved[V any](of statustree.Node, kept archived, to audience, reads func() V) {
-	says, was := g.sayingOf(of), reads()
+	says, was := g.sayingOf(of.Key()), reads()
 	kept.Tells(func() {
 		if is := reads(); !same(was, is) {
 			was = is

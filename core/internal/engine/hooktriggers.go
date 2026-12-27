@@ -135,8 +135,7 @@ func (t trigger) given(ev occurrence.Observed) (j dispatch.Job, wanted bool) {
 	if !t.hears(ev) {
 		return j, false
 	}
-	why, due := t.hook.comesDue(ev)
-	return dispatch.Job{Why: why}, due
+	return t.hook.comesDue(ev)
 }
 
 func given(ts []trigger, ev occurrence.Observed) (jobs []dispatch.Job) {
