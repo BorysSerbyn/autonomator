@@ -235,7 +235,7 @@ func TestWaitingForItsTurnAtShutdownIsMissed(t *testing.T) {
 	stopped := make(chan error, 1)
 	go func() { stopped <- a.Daemon(ctx, nil) }()
 	waitUntil(t, "the daemon's first pass", func() bool { return statusHook(a, "standup") != nil })
-	if err := a.graph.loop.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
 	ran := byDaemon(a, "standup", false)

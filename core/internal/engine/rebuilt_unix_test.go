@@ -127,7 +127,7 @@ func TestWhatIWasToldIsRedIsKeptByItsNotification(t *testing.T) {
 	tell := func(red bool) {
 		t.Helper()
 		n := reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "sheet"}, About: "automation:sheet", Red: red}
-		if err := a.graph.loop.apply(Notification{Notice: n}); err != nil {
+		if err := a.graph.writer.apply(Notification{Notice: n}); err != nil {
 			t.Fatal(err)
 		}
 		for _, n := range a.graph.notifyTool().notices().Kept() {
@@ -175,7 +175,7 @@ func TestNothingIsSavedWhileNothingHappens(t *testing.T) {
 			{Name: cal, Read: streams.Read{At: now, Polled: true}},
 			{Name: watchingForWakes, Read: streams.Read{At: now, Events: []occurrence.Observed{{ID: fmt.Sprint(i), At: now}}}},
 		} {
-			if err := a.graph.loop.apply(r); err != nil {
+			if err := a.graph.writer.apply(r); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -182,7 +182,7 @@ func TestAServerThatRejectedASignInIsAskedAgainOnlyOnceItHasANewOne(t *testing.T
 	signIn("old")
 	p := pipelineOf(t, a)
 	loaded(a)
-	a.graph.loop.onEachChange(nil, p.runAndWait)
+	a.graph.writer.onEachChange(nil, p.runAndWait)
 	cal := all[*Plugin](a.graph)[0]
 	command := func() int64 {
 		t.Helper()

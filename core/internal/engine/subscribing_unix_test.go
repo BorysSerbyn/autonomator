@@ -70,7 +70,7 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 		}
 		return p.run(ctx, d)
 	}
-	a.graph.loop.onEachChange(nil, p.runAndWait)
+	a.graph.writer.onEachChange(nil, p.runAndWait)
 	path := Hooks.file(a.Layout, "hears")
 	n := a.graph.automation("hears")
 	var sent []string
@@ -84,7 +84,7 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := a.graph.loop.apply(&trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil {
+		if err := a.graph.writer.apply(&trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 		id := fmt.Sprint(i)

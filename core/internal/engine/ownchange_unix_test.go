@@ -50,7 +50,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 		t.Fatal(err)
 	}
 	var changed []string
-	g.loop.onEachChange(func(keys []string, _ bool) func(context.Context) error {
+	g.writer.onEachChange(func(keys []string, _ bool) func(context.Context) error {
 		changed = append(changed, keys...)
 		return nil
 	}, nil)

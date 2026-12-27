@@ -159,7 +159,7 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 		}
 	}
 	g, judged := to.graph, 0
-	g.loop.onEachChange(func([]string, bool) func(context.Context) error {
+	g.writer.onEachChange(func([]string, bool) func(context.Context) error {
 		s, err := g.snapshot(time.Now(), StatusQuery{})
 		if err != nil {
 			t.Error(err)
@@ -273,7 +273,7 @@ func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
 	}
 	ended, end := context.WithCancel(t.Context())
 	end()
-	a.graph.loop.running = func(ctx context.Context, _ []dispatch.Due) error { return ctx.Err() }
+	a.graph.writer.running = func(ctx context.Context, _ []dispatch.Due) error { return ctx.Err() }
 	if err := a.writesTheConfig(ended, unseen(config, "42", "43")); err == nil {
 		t.Fatal("done, with nothing taken in")
 	}
@@ -292,7 +292,7 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 	told(t, a)
 	g.automation("torn").taken.Store(&fileTaken{again: true})
 	shown := 0
-	g.loop.onEachChange(func(_ []string, judge bool) func(context.Context) error {
+	g.writer.onEachChange(func(_ []string, judge bool) func(context.Context) error {
 		if judge {
 			shown++
 		}
@@ -342,7 +342,7 @@ func TestWhatWaitedForAFilePutBackIsStillShown(t *testing.T) {
 	}
 	told(t, a)
 	shown := 0
-	g.loop.onEachChange(func(_ []string, judge bool) func(context.Context) error {
+	g.writer.onEachChange(func(_ []string, judge bool) func(context.Context) error {
 		if judge {
 			shown++
 		}
@@ -407,11 +407,11 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 		t.Fatal("what the run needs went as it ran")
 	}
 	var heard []string
-	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	g.writer.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		heard = append(heard, changed...)
 		return nil
 	}, nil)
-	if err := g.loop.apply(&ranEnded{Entry: run}); err != nil || !slices.Contains(heard, n.Key()) {
+	if err := g.writer.apply(&ranEnded{Entry: run}); err != nil || !slices.Contains(heard, n.Key()) {
 		t.Fatalf("its end told %q: %v", heard, err)
 	}
 	if err := g.settle(t.Context()); err != nil || g.has("app:ghost") {

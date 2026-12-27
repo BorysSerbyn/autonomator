@@ -40,7 +40,7 @@ func TestWhatTheLoopChangedIsThereOnceItReturns(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	for _, seen := range []string{"one", "two", "three"} {
-		if err := g.loop.apply(sees(n, seen)); err != nil {
+		if err := g.writer.apply(sees(n, seen)); err != nil {
 			t.Fatal(err)
 		}
 		if got := n.seen.Load(); got == nil || *got != seen {
@@ -103,7 +103,7 @@ func TestANodeDroppedIsNoLongerToldRed(t *testing.T) {
 	g := loaded(testApp(t))
 	probed(g)
 	n := Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: "probe failed"}, About: "probe", Red: true}}
-	if err := g.loop.apply(n); err != nil {
+	if err := g.writer.apply(n); err != nil {
 		t.Fatal(err)
 	}
 	if told := toldRed(g); !slices.Equal(told, []string{"probe"}) {
@@ -122,12 +122,12 @@ func TestAReadingThatChangesNothingTriggersNothing(t *testing.T) {
 	g := loaded(testApp(t))
 	n := probed(g)
 	var named [][]string
-	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	g.writer.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		named = append(named, changed)
 		return nil
 	}, nil)
 	for range 2 {
-		if err := g.loop.apply(sees(n, "same")); err != nil {
+		if err := g.writer.apply(sees(n, "same")); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -140,7 +140,7 @@ func TestTakingFilesInNamesWhatItAddsDropsAndChanges(t *testing.T) {
 	a := testApp(t)
 	g := loaded(a)
 	var named [][]string
-	g.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	g.writer.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		named = append(named, changed)
 		return nil
 	}, nil)

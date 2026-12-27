@@ -16,9 +16,9 @@ import (
 )
 
 func (g *graph) run(ctx context.Context, hooks ...Hook) error {
-	g.loop.mu.Lock()
-	running := g.loop.running
-	g.loop.mu.Unlock()
+	g.writer.mu.Lock()
+	running := g.writer.running
+	g.writer.mu.Unlock()
 	dues := byHandNow(hooks)
 	if running != nil {
 		return running(ctx, dues)
@@ -52,7 +52,7 @@ func (f *flow[In, Out]) failure() *problem.Problem {
 }
 
 func (f *flow[In, Out]) record(run runstatus.Run) {
-	if err := f.g.loop.apply(&ranOwn{f, run}); err != nil {
+	if err := f.g.writer.apply(&ranOwn{f, run}); err != nil {
 		logf("%s: its run can't be recorded: %v", f.hook, err)
 	}
 }

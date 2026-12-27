@@ -79,7 +79,7 @@ func (n *automation) admit(ctx context.Context, def *automationDefinition, d dis
 		return occ, history.Entry{}, false
 	}
 	c := &rated{Name: name, Occurrence: occ, QueuedAt: d.QueuedAt, Rate: def.Config.Rate, At: time.Now()}
-	if err := g.loop.apply(c); err != nil {
+	if err := g.writer.apply(c); err != nil {
 		logf("%s: not run %s: %v", name, d.Occurrence.ForText(), err)
 		return d.Occurrence, history.Entry{}, false
 	}
@@ -175,7 +175,7 @@ func (n *automation) missed(def *automationDefinition, d dispatch.Due, late time
 			return
 		}
 		c := &rated{Name: name, Occurrence: occ, Rate: def.Config.Rate, Waiting: true, At: time.Now()}
-		if err := g.loop.apply(c); err != nil {
+		if err := g.writer.apply(c); err != nil {
 			logf("%s: %v", name, err)
 		}
 		logf("%s: %s", name, c.Why)

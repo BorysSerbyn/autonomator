@@ -228,14 +228,14 @@ func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
 	keepAppOpen(a, "photos")
-	if err := a.graph.loop.apply(&appsClaimed{ID: "live", By: "live", Hold: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsClaimed{ID: "live", By: "live", Hold: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
 	if starts(p.stops) != 1 || starts(p.starts) != 0 {
 		t.Fatalf("not quit once for the hold: %d stops, %d starts", starts(p.stops), starts(p.starts))
 	}
-	if err := a.graph.loop.apply(&appsReleased{ID: "live", Apps: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsReleased{ID: "live", Apps: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
@@ -290,11 +290,11 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	p := photosApp(t, a)
 	touch(t, p.broken)
 	keepAppOpen(a, "photos")
-	if err := a.graph.loop.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
-	if err := a.graph.loop.apply(&appsReleased{ID: "backup", Apps: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsReleased{ID: "backup", Apps: []string{"photos"}}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")

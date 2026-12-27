@@ -21,7 +21,7 @@ func (g *graph) takeTurn(ctx context.Context, c *appsClaimed, waiting func(reaso
 	}
 	told := ""
 	for {
-		changed := g.loop.changes()
+		changed := g.writer.changes()
 		release, err := g.claim(ctx, c)
 		var busy appBusy
 		if !errors.As(err, &busy) {
@@ -61,7 +61,7 @@ func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err 
 }
 
 func (g *graph) keptApps(ctx context.Context, c Mutation, names []string) error {
-	if err := g.loop.applyThenRun(ctx, c); err != nil {
+	if err := g.writer.applyThenRun(ctx, c); err != nil {
 		return err
 	}
 	apps, err := g.externalApps(names)

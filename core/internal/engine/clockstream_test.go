@@ -13,7 +13,7 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 	writePrompt(t, a, "standup", "autonomator.schedule: \"20 9 * * *\"\n")
 	p, long := pipelineOf(t, a), time.Now().AddDate(-1, 0, 0)
 	n, clock := a.graph.automation("standup"), a.graph.clock()
-	a.graph.loop.onEachChange(nil, p.runAndWait)
+	a.graph.writer.onEachChange(nil, p.runAndWait)
 	begun(t, p)
 	left := func() int {
 		t.Helper()

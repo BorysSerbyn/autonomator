@@ -15,7 +15,7 @@ func judgingOnChange(t *testing.T, a *App) {
 	answers := make(chan snapshotTaken, 100)
 	judged.status.says = func(is snapshotTaken) { answers <- is }
 	var reacting atomic.Bool
-	g.loop.onEachChange(func(changed []string, same bool) func(context.Context) error {
+	g.writer.onEachChange(func(changed []string, same bool) func(context.Context) error {
 		ran := g.holdingAfter(changed, same)
 		if !reacting.CompareAndSwap(false, true) {
 			return ran

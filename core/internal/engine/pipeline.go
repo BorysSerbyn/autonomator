@@ -32,7 +32,7 @@ func newPipeline(ctx context.Context, a *App) *pipeline {
 	p.runner = &streams.Runner{Awake: sysenv.FullyAwake, Slept: sysenv.Slept, Settle: WakeSettle, AwakePoll: awakePoll, MinBackoff: time.Second,
 		Log: logf, Heard: p.heard, State: a.graph.streamRead, StreamLog: a.graph.streamLog, Change: func(stream string, r streams.Read) []occurrence.Observed {
 			c := &streamReading{Name: stream, Read: r}
-			if err := a.graph.loop.apply(c); err != nil {
+			if err := a.graph.writer.apply(c); err != nil {
 				logf("stream %s: %v", stream, err)
 			}
 			return c.fresh
@@ -62,7 +62,7 @@ func (p *pipeline) sync(ctx context.Context) {
 		p.runner.Sync(ctx, append(streamRuns(p.a, g.streamsHeard()), own...))
 		return nil
 	})
-	if err := g.loop.apply(stopped...); err != nil {
+	if err := g.writer.apply(stopped...); err != nil {
 		logf("streams: %v", err)
 	}
 }
@@ -145,7 +145,7 @@ func (p *pipeline) begin() (settled func(ctx context.Context) error) {
 	app := p.a.graph.theApp()
 	keeps := app.told.keeper.on()
 	app.told.list.Store(&subscribers{of: map[string][]trigger{}, to: map[string][]trigger{anyPart: keeps}})
-	p.a.graph.loop.onceWritten(p.heardChanges)
+	p.a.graph.writer.onceWritten(p.heardChanges)
 	var list triggered
 	for _, t := range keeps {
 		t.hear(stateChanged{[]string{justSubscribed}, time.Now()}, &list)

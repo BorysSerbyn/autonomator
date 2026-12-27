@@ -7,7 +7,7 @@ import (
 	"reflect"
 )
 
-func (a *App) change(c Mutation) error { return a.graph.loop.applyThenRun(context.Background(), c) }
+func (a *App) change(c Mutation) error { return a.graph.writer.applyThenRun(context.Background(), c) }
 
 func kindOf(v any) string { return reflect.TypeOf(v).Elem().Name() }
 

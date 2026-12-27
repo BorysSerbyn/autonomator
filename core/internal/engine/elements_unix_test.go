@@ -136,7 +136,7 @@ func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 		var got []string
 		for _, notice := range reporters.Told(judgedStatus(t, a, time.Now()), a.graph.notifyTool().told()) {
 			got = append(got, notice.Title)
-			if err := a.graph.loop.apply(Notification{Notice: notice}); err != nil {
+			if err := a.graph.writer.apply(Notification{Notice: notice}); err != nil {
 				t.Fatal(err)
 			}
 		}

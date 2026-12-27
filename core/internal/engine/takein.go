@@ -127,7 +127,7 @@ func (c *fileWritten) apply(g *graph) (effect, error) {
 }
 
 func (a *App) writesFile(ctx context.Context, c *fileWritten) error {
-	if err := a.graph.loop.apply(c); err != nil {
+	if err := a.graph.writer.apply(c); err != nil {
 		return err
 	}
 	unsettled := a.graph.settle(ctx)

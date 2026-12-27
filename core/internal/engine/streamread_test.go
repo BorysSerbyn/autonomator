@@ -19,7 +19,7 @@ func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 	read := func() int {
 		t.Helper()
 		r := &streamReading{Name: appevents.Stream.Name, Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{{ID: "n1"}}}}
-		if err := a.graph.loop.apply(r); err != nil {
+		if err := a.graph.writer.apply(r); err != nil {
 			t.Fatal(err)
 		}
 		return len(r.fresh)
@@ -40,7 +40,7 @@ func TestAStreamThatFailsShowsOnWhatHoldsItAndIsntTold(t *testing.T) {
 	} {
 		a := testApp(t)
 		failed := &streamReading{Name: stream, Read: streams.Read{At: time.Now(), Failed: said.T("no space left")}}
-		if err := a.graph.loop.apply(failed); err != nil {
+		if err := a.graph.writer.apply(failed); err != nil {
 			t.Fatal(err)
 		}
 		s := judgedStatus(t, a, time.Now())
@@ -56,7 +56,7 @@ func TestAStreamThatFailsShowsOnWhatHoldsItAndIsntTold(t *testing.T) {
 func TestAnEditToAFileOfMineLeavesWhatTheAppsOwnStreamsAreFailingOf(t *testing.T) {
 	a := testApp(t)
 	failed := &streamReading{Name: watchingForWakes, Read: streams.Read{At: time.Now(), Failed: said.T("it stopped")}}
-	if err := a.graph.loop.apply(failed); err != nil {
+	if err := a.graph.writer.apply(failed); err != nil {
 		t.Fatal(err)
 	}
 	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 9 * * *\"\n")

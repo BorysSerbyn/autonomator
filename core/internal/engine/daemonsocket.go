@@ -155,7 +155,7 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 func (d *daemon) answer(ctx context.Context, x any, log io.Writer) (any, error) {
 	switch x := x.(type) {
 	case Mutation:
-		return x, d.live.loop.applyThenRun(ctx, x)
+		return x, d.live.writer.applyThenRun(ctx, x)
 	case question:
 		return x.answer(ctx, d.live)
 	case act:

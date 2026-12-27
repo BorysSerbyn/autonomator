@@ -60,7 +60,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	d.pl = newPipeline(ctx, a)
 	d.pl.ticked = d.ticked
 	d.judging.status.says = d.pl.pushed
-	live.loop.onEachChange(nil, d.pl.runAndWait)
+	live.writer.onEachChange(nil, d.pl.runAndWait)
 	d.pl.judges = func() error { return d.shown(ctx) }
 	settled := d.pl.begin()
 	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {

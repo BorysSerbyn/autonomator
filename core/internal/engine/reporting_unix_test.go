@@ -87,7 +87,7 @@ func (w hearing) says(health map[string]runstatus.Health, want ...string) {
 	var titles []string
 	for _, n := range reporters.Told(s, w.a.graph.notifyTool().told()) {
 		titles = append(titles, n.Title)
-		if err := w.a.graph.loop.apply(Notification{Notice: n}); err != nil {
+		if err := w.a.graph.writer.apply(Notification{Notice: n}); err != nil {
 			w.t.Fatal(err)
 		}
 	}

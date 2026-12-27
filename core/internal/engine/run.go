@@ -247,7 +247,7 @@ func (r *automationRun) record(run runstatus.Run) {
 	if run.Outcome == runstatus.OutcomeRunning {
 		c.with = r.def
 	}
-	if err := r.g.loop.apply(c); err != nil {
+	if err := r.g.writer.apply(c); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 	r.mu.Lock()
@@ -305,7 +305,7 @@ func (r *automationRun) tell(n Notification) error {
 	if r.dryRun {
 		return nil
 	}
-	return r.g.loop.apply(n)
+	return r.g.writer.apply(n)
 }
 
 func (r *automationRun) change(c *runChanged) error {
@@ -320,7 +320,7 @@ func (r *automationRun) change(c *runChanged) error {
 	if r.dryRun {
 		return nil
 	}
-	return r.g.loop.apply(c)
+	return r.g.writer.apply(c)
 }
 
 type runChanged struct {
@@ -379,7 +379,7 @@ func fileRun(a *App, e history.Entry) {
 		ended.Entry.Unpriced = r.Unpriced()
 	}
 	ended.Spend = spentOn(e)
-	if err := a.graph.loop.apply(ended); err != nil {
+	if err := a.graph.writer.apply(ended); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }
@@ -398,7 +398,7 @@ func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 
 func writeStatus(a *App, name string, e history.Entry) {
 	c := &ranRun{Name: name, Entry: e}
-	if err := a.graph.loop.apply(c); err != nil {
+	if err := a.graph.writer.apply(c); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
 }

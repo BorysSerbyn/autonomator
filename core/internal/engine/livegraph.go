@@ -22,7 +22,7 @@ type graph struct {
 	things     atomicfile.States
 	refused    map[string]error
 	unreadable map[string][]string
-	loop       *loop
+	writer     *writer
 }
 
 type mcpServing interface {
@@ -35,7 +35,7 @@ type judgements interface {
 	appEventLines(ctx context.Context, cursor string, w io.Writer) error
 }
 
-type loop struct {
+type writer struct {
 	g           *graph
 	mu          sync.Mutex
 	changed     chan struct{}
@@ -46,6 +46,6 @@ type loop struct {
 
 func newGraph() *graph {
 	g := &graph{things: atomicfile.States{}}
-	g.loop = &loop{g: g, changed: make(chan struct{})}
+	g.writer = &writer{g: g, changed: make(chan struct{})}
 	return g
 }

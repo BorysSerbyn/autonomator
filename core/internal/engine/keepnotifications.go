@@ -231,7 +231,7 @@ func (g *graph) acknowledge(ids []string, all bool) ([]notifications.Notificatio
 		return nil, errors.Join(unknown...)
 	}
 	c := &acknowledged{IDs: ids, All: all}
-	err := g.loop.apply(c)
+	err := g.writer.apply(c)
 	return c.done, err
 }
 

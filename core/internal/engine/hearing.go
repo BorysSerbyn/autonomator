@@ -29,7 +29,7 @@ func (n *automation) onEvent(ev occurrence.Observed, now time.Time) []dispatch.D
 		return nil
 	}
 	if def.Config.Expect.Set() {
-		if err := n.g.loop.apply(&expectedHeard{Name: n.name, Expect: def.Config.Expect, At: ev.At}); err != nil {
+		if err := n.g.writer.apply(&expectedHeard{Name: n.name, Expect: def.Config.Expect, At: ev.At}); err != nil {
 			logf("%s: couldn't keep that it heard %s: %v", n.name, ev.ID, err)
 		}
 	}
@@ -69,7 +69,7 @@ func (n *automation) timesDue(t occurrence.Tick, busy bool) []dispatch.Due {
 		return nil
 	}
 	c := &tickHeard{of: n, listener: l, tick: t}
-	if err := n.g.loop.apply(c); err != nil {
+	if err := n.g.writer.apply(c); err != nil {
 		logf("%s: could not open the times it came due: %v", n.name, err)
 	}
 	var dues []dispatch.Due

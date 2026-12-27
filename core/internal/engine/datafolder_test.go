@@ -27,13 +27,13 @@ func TestARunNamesItsAutomationOnlyWhenWhatCantBeSavedChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	var named [][]string
-	a.graph.loop.onEachChange(func(changed []string, _ bool) func(context.Context) error {
+	a.graph.writer.onEachChange(func(changed []string, _ bool) func(context.Context) error {
 		named = append(named, changed)
 		return nil
 	}, nil)
 	ran := func() {
 		now := time.Now()
-		if err := a.graph.loop.apply(&ranRun{Name: "p", Entry: history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}}); err != nil {
+		if err := a.graph.writer.apply(&ranRun{Name: "p", Entry: history.Entry{Run: runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -71,7 +71,7 @@ func TestANotificationThatCantBeSavedIsShownAndItsToolSaysSoUntilOneIs(t *testin
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	tell := func(title string) {
 		t.Helper()
-		if err := g.loop.apply(Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceRun, Title: title}}}); err != nil {
+		if err := g.writer.apply(Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceRun, Title: title}}}); err != nil {
 			t.Fatalf("telling %s: %v", title, err)
 		}
 	}

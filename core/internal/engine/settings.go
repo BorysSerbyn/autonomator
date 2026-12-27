@@ -125,7 +125,7 @@ func (c *Client) SetSetting(key, value string) (settings.State, error) {
 func (a *App) changeSettingHere(ctx context.Context, c *settingChanged) (settings.State, error) {
 	if _, _, own := automations.KeyOf(c.Key); own {
 		s := &settingOfAnAutomation{settingChanged: c}
-		err := a.graph.loop.applyThenRun(ctx, s)
+		err := a.graph.writer.applyThenRun(ctx, s)
 		_ = a.graph.checkWhatsDue(ctx)
 		return s.done, err
 	}

@@ -34,7 +34,7 @@ func withGraph(a *App) *App {
 	g := a.loadSaved()
 	_ = g.reload()
 	backendWorks(g)
-	g.loop.onEachChange(g.holdingAfter, nil)
+	g.writer.onEachChange(g.holdingAfter, nil)
 	for _, n := range all[statustree.Node](g) {
 		g.holdingAfter([]string{n.Key()}, true)
 	}
@@ -43,7 +43,7 @@ func withGraph(a *App) *App {
 
 func backendWorks(g *graph) {
 	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
-	_ = g.loop.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, deed{}})
+	_ = g.writer.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, deed{}})
 }
 
 type inProcess struct{ daemon *daemon }
@@ -112,7 +112,7 @@ func sensedNow[T thing](a *App, of T, read changing[T]) error {
 	if change == nil {
 		return err
 	}
-	return errors.Join(err, a.graph.loop.apply(&changeOf[T]{of, change, deed{}}))
+	return errors.Join(err, a.graph.writer.apply(&changeOf[T]{of, change, deed{}}))
 }
 
 func decidedNow[T thing](a *App, of T, decide deciding[T]) error {
@@ -169,7 +169,7 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 }
 
 func started(a *App, stream string) streams.Log {
-	_ = a.graph.loop.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Started: true}})
+	_ = a.graph.writer.apply(&streamReading{Name: stream, Read: streams.Read{At: time.Now(), Started: true}})
 	return a.graph.streamLog(stream)
 }
 

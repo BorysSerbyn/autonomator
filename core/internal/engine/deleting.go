@@ -51,7 +51,7 @@ func (a *App) deleteHere(ctx context.Context, x deleteAct) (Deleted, error) {
 func (a *App) removesItsFile(ctx context.Context, s fileStore, name string, unless func(g *graph) error) (removed bool, err error) {
 	l := a.Layout
 	path := s.file(l, name)
-	if err := a.graph.loop.apply(&fileWritten{unless: unless, write: func() error { return s.remove(l, name) }}); err != nil {
+	if err := a.graph.writer.apply(&fileWritten{unless: unless, write: func() error { return s.remove(l, name) }}); err != nil {
 		return false, err
 	}
 	unsettled := a.graph.settle(ctx)

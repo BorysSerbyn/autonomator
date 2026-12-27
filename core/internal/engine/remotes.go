@@ -279,7 +279,7 @@ func (is *checkedRemote) answers(ctx context.Context, at remote.Address, otherAp
 }
 
 func (a *App) ChangeFollowed(f Followed, notes ...notifications.Standing) error {
-	return a.graph.loop.apply(&followedRead{Followed: f, Notes: notes})
+	return a.graph.writer.apply(&followedRead{Followed: f, Notes: notes})
 }
 
 type followedRead struct {

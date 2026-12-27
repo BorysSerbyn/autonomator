@@ -29,7 +29,7 @@ func (n *automation) nextToCatchUp() []dispatch.Due {
 			fileRun(n.g.app, history.Entry{Run: run})
 		}
 	}
-	if err := n.g.loop.apply(&catchUpEnded{Name: n.name}); err != nil {
+	if err := n.g.writer.apply(&catchUpEnded{Name: n.name}); err != nil {
 		logf("%s: could not record the catch-up's end: %v", n.name, err)
 	}
 	return nil

@@ -138,7 +138,7 @@ func (s toState) putOut(_ context.Context, g *graph) (did bool, err error) {
 	if s.change == nil {
 		return false, nil
 	}
-	return true, g.loop.apply(s.change)
+	return true, g.writer.apply(s.change)
 }
 
 type toOutside struct {
@@ -168,7 +168,7 @@ func (g *graph) tell(n news) error {
 	for i, notice := range n.notices {
 		ms[i] = Notification{notice}
 	}
-	return g.loop.apply(ms...)
+	return g.writer.apply(ms...)
 }
 
 type keptRuns struct {
