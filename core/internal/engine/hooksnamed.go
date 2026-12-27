@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -20,51 +19,26 @@ func (g *graph) worksOutTheStatusBy(judge func() error) {
 	g.status = dispatch.NewHook(workingOutTheStatus, way, func(context.Context, dispatch.Job) error { return judge() })
 }
 
-type hooksOf struct {
-	things []statustree.Node
-	named  map[string]Hook
-}
-
 func (g *graph) named(name string) *dispatch.Hook {
 	if name == workingOutTheStatus {
 		return g.status
 	}
-	if h := g.hook(name); h != nil {
-		return h.forTheDispatcher()
-	}
-	return nil
-}
-
-func (g *graph) hook(name string) Hook {
 	is := g.hooksNamed.Load()
 	if all := g.exists.All(); is == nil || is.named[name] == nil || len(is.things) != len(all) || &is.things[0] != &all[0] {
-		is = &hooksOf{things: all, named: map[string]Hook{}}
+		is = &hooksOf{things: all, named: map[string]*dispatch.Hook{}}
 		for h := range g.hooks {
-			is.named[h.Name()] = h
+			is.named[h.Name()] = h.forTheDispatcher()
 		}
 		g.hooksNamed.Store(is)
 	}
 	return is.named[name]
 }
 
-func (g *graph) appHooks() []appHook {
-	var out []appHook
-	for _, n := range all[thing](g) {
-		out = append(out, n.tendedBy().hooks...)
-	}
-	return out
-}
-
 func (g *graph) hooks(yield func(Hook) bool) {
-	for _, n := range g.exists.All() {
-		if x, is := n.(*automation); is && !yield(x.automator) {
-			return
-		}
-		if of, tended := n.(thing); tended {
-			for _, h := range of.tendedBy().hooks {
-				if !yield(h) {
-					return
-				}
+	for _, n := range all[thing](g) {
+		for _, h := range n.itsHooks() {
+			if !yield(h) {
+				return
 			}
 		}
 	}

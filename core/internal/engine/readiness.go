@@ -71,6 +71,8 @@ func (rd readiness) mayComeDue() bool {
 	return !rd.node.gone() && !rd.broken() && rd.standing() != occurrence.Held
 }
 
+func (n *automation) itsHooks() []Hook { return append([]Hook{n.automator}, n.tending.itsHooks()...) }
+
 func (n *automation) standing() occurrence.Standing {
 	if !n.enabled() || n.streamPaused() {
 		return occurrence.Off

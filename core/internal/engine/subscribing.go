@@ -20,20 +20,19 @@ func (s *subscribedTo) listeners(g *graph) (out []statustree.Node) {
 	return out
 }
 
-func triggersOf(n statustree.Node) (all []trigger) {
-	if x, is := n.(*automation); is {
-		all = x.automator.on()
+func triggersOn(n statustree.Node, stream string) (on []trigger) {
+	of, tended := n.(thing)
+	if !tended {
+		return nil
 	}
-	if of, tended := n.(thing); tended {
-		for _, h := range of.tendedBy().hooks {
-			all = append(all, h.on()...)
+	for _, h := range of.itsHooks() {
+		for _, t := range h.on() {
+			if t.stream == stream {
+				on = append(on, t)
+			}
 		}
 	}
-	return all
-}
-
-func triggersOn(n statustree.Node, stream string) []trigger {
-	return slices.DeleteFunc(triggersOf(n), func(t trigger) bool { return t.stream != stream })
+	return on
 }
 
 func (g *graph) subscribersOf(stream string) *subscribers {

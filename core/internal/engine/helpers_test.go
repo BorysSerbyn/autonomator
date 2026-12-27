@@ -164,8 +164,17 @@ func askedToRun(a *App, name string) {
 	a.graph.asks(context.Background(), newRunAsk(context.Background(), occurrence.At(name, occurrence.Manual, time.Now()), false, "", io.Discard))
 }
 
+func hookNamed(g *graph, name string) Hook {
+	for h := range g.hooks {
+		if h.Name() == name {
+			return h
+		}
+	}
+	return nil
+}
+
 func ranNamed(a *App, name string) error {
-	h := a.graph.hook(name)
+	h := hookNamed(a.graph, name)
 	if h == nil {
 		return errors.New("no hook is named " + name)
 	}

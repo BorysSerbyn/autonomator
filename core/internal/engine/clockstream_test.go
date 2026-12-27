@@ -16,7 +16,7 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 	begun(t, p)
 	left := func() int {
 		t.Helper()
-		if err := a.graph.run(t.Context(), a.graph.hook("read the time")); err != nil {
+		if err := a.graph.run(t.Context(), hookNamed(a.graph, "read the time")); err != nil {
 			t.Fatal(err)
 		}
 		p.disp.Wait()

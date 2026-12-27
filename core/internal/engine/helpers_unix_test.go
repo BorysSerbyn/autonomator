@@ -19,7 +19,7 @@ func judgingOnChange(t *testing.T, a *App) (judge func()) {
 		if err := g.disp.Awaiting(statusChanged())(t.Context()); err != nil {
 			t.Error(err)
 		}
-		for _, h := range g.appHooks() {
+		for h := range g.hooks {
 			if slices.ContainsFunc(h.on(), func(on trigger) bool { return on.stream == string(theStatus) }) {
 				_ = g.disp.OnceIdle(t.Context(), h.Name())
 			}

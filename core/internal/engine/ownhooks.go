@@ -16,6 +16,7 @@ type thing interface {
 	tend(g *graph)
 	tendedBy() *tending
 	check() Hook
+	itsHooks() []Hook
 }
 
 type appHook interface {
@@ -45,6 +46,14 @@ func (t *tending) hangs(hook string) bool {
 }
 
 func (t *tending) check() Hook { return t.checker }
+
+func (t *tending) itsHooks() []Hook {
+	var all []Hook
+	for _, h := range t.hooks {
+		all = append(all, h)
+	}
+	return all
+}
 
 func (t *tending) Elements() []runstatus.Element {
 	es := []runstatus.Element{}

@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -31,6 +32,11 @@ type graph struct {
 	status     *dispatch.Hook
 	runner     atomic.Pointer[streams.Runner]
 	stopsFor   func(newer error)
+}
+
+type hooksOf struct {
+	things []statustree.Node
+	named  map[string]*dispatch.Hook
 }
 
 type mcpServing interface {

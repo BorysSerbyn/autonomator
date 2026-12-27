@@ -92,7 +92,7 @@ func TestAPingAddressMadeButNotReadYetIsKept(t *testing.T) {
 	x := addPinged(t, a, "backup-check", filepath.Join("..", "..", "..", "examples", "dead-man-switch", automations.ProgramFile), true)
 	n, was := a.graph.automation(x.Name()), pingURLOf(t, a, x)
 	n.ping.Store(&pingKept{})
-	if err := a.graph.run(t.Context(), a.graph.hook("make the ping address of automation "+n.name)); err != nil {
+	if err := a.graph.run(t.Context(), hookNamed(a.graph, "make the ping address of automation "+n.name)); err != nil {
 		t.Fatal(err)
 	}
 	if err := sensedNow(a, n, n.readPing); err != nil {
