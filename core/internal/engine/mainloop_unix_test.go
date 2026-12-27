@@ -1,0 +1,205 @@
+//go:build unix
+
+package engine
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+)
+
+func toldOf(key string) Notification {
+	return Notification{Notice: reporters.Notice{Notification: notifications.Notification{Source: notifications.SourceSystem, Title: key + " failed"}, About: key, Red: true}}
+}
+
+func keysOf(g *graph) (keys []string) {
+	for _, n := range g.exists.All() {
+		keys = append(keys, n.Key())
+	}
+	return keys
+}
+
+func slowed(t *testing.T, a *App, by time.Duration, hooks ...string) *pipeline {
+	t.Helper()
+	p := newPipeline(t.Context(), a)
+	t.Cleanup(p.stop)
+	p.disp.Hook = func(name string) *dispatch.Hook {
+		if p.disp.Busy(name) && slices.ContainsFunc(hooks, func(slow string) bool { return strings.HasPrefix(name, slow) }) {
+			time.Sleep(by)
+		}
+		return a.graph.named(name)
+	}
+	return begun(t, p)
+}
+
+func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
+	was := testApp(t)
+	addPlugin(t, was, "mail", "command: \"false\"\n")
+	trustedProgram(t, was, "backup", "needs: [bridge]\n", "true\n")
+
+	a := NewApp(was.Layout, was.Plugins.Secrets)
+	g, held := newGraph(), make(chan struct{})
+	g.disp.Hook = func(name string) *dispatch.Hook {
+		if name == "make "+whatShouldExist {
+			<-held
+		}
+		return g.named(name)
+	}
+	built := make(chan struct{})
+	go func() { a.hold(g); close(built) }()
+	waitUntil(t, "the app", func() bool { return g.exists != nil && g.disp.StillBuilds() })
+	if keys := keysOf(g); !slices.Equal(keys, []string{"core"}) {
+		t.Fatalf("it begins with %q", keys)
+	}
+	close(held)
+	<-built
+	if err := g.settle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"data folder", "config", "automation:backup", "app:bridge", "plugin:mail", "sign-in:mail"} {
+		if !g.has(key) {
+			t.Errorf("%s isn't there: %q", key, keysOf(g))
+		}
+	}
+	for h := range g.hooks {
+		if !h.builds() && h != Hook(g.dataFolder().looker) && h.(appHook).failure() != nil {
+			t.Errorf("%s ran before the app began", h.Name())
+		}
+	}
+}
+
+func TestWhatCantBeReadAsTheDaemonStartsIsntGone(t *testing.T) {
+	a := testApp(t)
+	backup := trustedProgram(t, a, "backup", "", "true\n")
+	a.graph.savedAtStop()
+	if err := a.graph.writer.apply(toldOf("automation:standup")); err != nil {
+		t.Fatal(err)
+	}
+	a.graph.savedAtStop()
+	readable := unreadable(t, a, Hooks)
+	b := a.reloaded(t)
+	pipelineOf(t, b)
+	if _, err := asked(b).SetEnabled(Hooks, "backup", true); err == nil {
+		t.Error("what isn't read yet is resumed")
+	}
+	if told := toldRed(b.graph); !slices.Contains(told, "automation:standup") || !exists(b.Layout.StateOf("automation:backup")) {
+		t.Fatalf("what can't be read is taken for gone: told of %q", told)
+	}
+	readable()
+	if err := b.graph.settle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rd := b.Assess(backup); !rd.runs() || slices.Contains(toldRed(b.graph), "automation:standup") {
+		t.Fatalf("once it can be read: %+v, told of %q", rd.untrusted, toldRed(b.graph))
+	}
+}
+
+func TestACommandReturnsOnceWhatFollowsFromItIsDone(t *testing.T) {
+	a := testApp(t)
+	p := photosApp(t, a)
+	trustedProgram(t, a, "album", "needs: [photos]\n", "true\n")
+	setEnabled(t, a, "album", true)
+	slowed(t, a, 60*time.Millisecond, "keep "+whatShouldExist, "make "+whatShouldExist, "forget what was last told", "delete the state files", "keep photos open")
+	g := a.graph
+	from := filepath.Join(t.TempDir(), "routine.yaml")
+	writeExe(t, filepath.Dir(from), "prog", "true\n")
+	writeFile(t, from, "executable: ./prog\nwrites: false\nneeds: [ghost]\n")
+	for _, enabled := range []bool{false, true} {
+		if _, err := ownOf(a).Add(t.Context(), Hooks, "backup", from, false); err != nil {
+			t.Fatal(err)
+		}
+		if n := g.automation("backup"); n == nil || len(edgesOf(n)) != 1 || !g.has("app:ghost") {
+			t.Fatalf("added, without what it needs: %q", keysOf(g))
+		}
+		if err := g.writer.applyAndAwait(t.Context(), toldOf("app:ghost")); err != nil {
+			t.Fatal(err)
+		}
+		if enabled {
+			setEnabled(t, a, "backup", true)
+			if err := g.saveState("automation:backup"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := asked(a).Delete(Hooks, "backup"); err != nil {
+			t.Fatal(err)
+		}
+		if g.has("automation:backup") || g.has("app:ghost") || len(toldRed(g)) > 0 || exists(a.Layout.StateOf("automation:backup")) {
+			t.Fatalf("deleted (enabled: %v), with what followed from it there: %q, told of %q", enabled, keysOf(g), toldRed(g))
+		}
+	}
+	addApp(t, a, "music", "true\n", "true\n", false)
+	if err := g.writer.applyAndAwait(t.Context(), toldOf("app:music")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := asked(a).Delete(Apps, "music"); err != nil || len(toldRed(g)) > 0 {
+		t.Fatalf("deleted, and still told of it: %q, %v", toldRed(g), err)
+	}
+	if err := errors.Join(a.change(&appSeen{g.externalApp("photos"), true}), os.Remove(p.marker)); err != nil {
+		t.Fatal(err)
+	}
+	opened := starts(p.starts)
+	if err := a.change(&appSeen{g.externalApp("photos"), false}); err != nil || starts(p.starts) != opened+1 {
+		t.Fatalf("it returned before the app was opened again: %v", err)
+	}
+}
+
+type appSeen struct {
+	of      *ExternalApp
+	running bool
+}
+
+func (c *appSeen) apply(*graph) error { return c.of.running.holds(c.running) }
+
+type becomesThe struct {
+	of   *automation
+	def  automationDefinition
+	with trust.Record
+}
+
+func (c *becomesThe) apply(*graph) error {
+	return errors.Join(c.of.definition.holds(c.def), c.of.trusted.holds(c.with))
+}
+
+func TestWhatComesWhileTheGraphIsBehindWaitsForItAndRuns(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	desc := "executable: ./act\nwrites: false\non: {stream: cal}\n"
+	addOnEvents(t, a, "open-meet", "routine.yaml", desc+"needs: [bridge]\n", "cat >> got.jsonl\n")
+	addApp(t, a, "bridge", "true\n", "true\n", true)
+	n, path := a.graph.automation("open-meet"), Hooks.file(a.Layout, "open-meet")
+	needsIt := becomesThe{n, *n.runnable(), *n.trusted.Load()}
+	writeFile(t, path, desc)
+	told(t, a)
+	x := ok(a.InstalledAutomation("open-meet"))(t)
+	if err := a.change(&trusted{Approvals: map[string]trust.Approval{n.Key(): x.Approval}, At: time.Now()}); err != nil || !n.assess().runs() {
+		t.Fatalf("it doesn't run without the app: %v", err)
+	}
+	p := slowed(t, a, 300*time.Millisecond, "keep "+whatShouldExist, "make "+whatShouldExist)
+	without := becomesThe{n, *n.runnable(), *n.trusted.Load()}
+	isBehind := func() {
+		t.Helper()
+		if err := errors.Join(a.change(&without), a.graph.writer.apply(&needsIt)); err != nil || a.graph.needsTakenIn(n) == nil {
+			t.Fatalf("the graph isn't behind, so this tests nothing: %v", err)
+		}
+	}
+	isBehind()
+	if err := ownOf(a).TrustAs(map[string]trust.Approval{n.Key(): needsIt.with.Approval}); err != nil {
+		t.Fatalf("trusted while the graph is behind: %v", err)
+	}
+	isBehind()
+	submit(p, "open-meet", event("1", "meeting.started", time.Now()))
+	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
+		runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
+		t.Fatalf("ran for %q: %+v", got, runs)
+	}
+}

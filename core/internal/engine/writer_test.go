@@ -81,7 +81,6 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
 	n, changing := probed(g), false
-	g.begins()
 	g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(func() bool { return changing }))
 	triggers := func(stream, event string) bool {

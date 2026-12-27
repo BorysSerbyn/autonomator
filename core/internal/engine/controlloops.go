@@ -37,10 +37,10 @@ func (n *automation) tend(g *graph) {
 }
 
 func (n *appNode) tend(g *graph) {
-	g.keepsSubscribers(n, string(stateChanges), does("keep the subscribers of the state change"), func(n *appNode) *subscribedTo { return &n.told })
+	g.keepsSubscribers(n, string(stateChanges), does("keep the subscribers of the state change"), func(n *appNode) *subscribedTo { return &n.told }, changeToIts(n, thatItBegan))
 	g.actuator(n, does("stop the streams of what's gone"), said.Text{}, pace{}, g.stopStreamsOfWhatsGone, changeTo(n))
 	n.decider = g.builder(n, does("keep "+whatShouldExist), keepWhatShouldExist, anyThing(n.saysAnew))
-	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, fromStateChange{part: partOf(n.Key(), whatShouldExist), of: n.Key()})
+	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
 	g.reporter(n, does("log status changes"), toLog, theStatus)
 	g.reporter(n, does("notify of status changes"), g.toNotify, theStatus)
 }
@@ -52,7 +52,7 @@ func (n *configFile) tend(g *graph) {
 func (n *notifyTool) tend(g *graph) {
 	g.prunes(n, does("prune the notifications"), pruneNotices)
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
-	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&appNode{}))
+	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&appNode{}), changeTo(&dataFolder{}).bringing(func(string) bool { return len(n.toldOfGone()) > 0 }))
 }
 
 func (n *appUpdate) tend(g *graph) {

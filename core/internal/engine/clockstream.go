@@ -58,4 +58,4 @@ type theHour struct{ ownValue[string] }
 
 func (*theHour) name() string { return "the hour" }
 
-var aNewHour = fromStateChange{part: partOf((&clockStream{}).Key(), (&theHour{}).name()), of: (&clockStream{}).Key()}
+var aNewHour = changeToIts(&clockStream{}, (&theHour{}).name())

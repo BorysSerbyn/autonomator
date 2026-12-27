@@ -26,9 +26,9 @@ func (g *graph) triggersOn(n statustree.Node, stream string) (on []trigger) {
 	if !tended {
 		return nil
 	}
-	all := g.theApp().begun()
+	stillBuilding := stream == string(stateChanges) && !g.theApp().begun()
 	for _, h := range of.itsHooks() {
-		if !all && !h.builds() {
+		if stillBuilding && !h.builds() {
 			continue
 		}
 		for _, t := range h.on() {
@@ -53,7 +53,7 @@ func (g *graph) subscribersOf(stream string) *subscribers {
 	return l
 }
 
-func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo) {
+func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...fromStateChange) {
 	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
 		return func(of T) error {
 			if is := g.subscribersOf(name); !is.same(to(of).list.Load()) {
@@ -67,7 +67,7 @@ func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to fun
 			wants = g.triggersOn(n, name)
 		}
 		return !sameTriggers(wants, to(of).triggersOf(part))
-	}), fromStateChange{part: partOf((&appNode{}).Key(), thatItBegan), of: (&appNode{}).Key()})
+	}), also...)
 }
 
 func (g *graph) subscribedTo(stream string) *subscribedTo {

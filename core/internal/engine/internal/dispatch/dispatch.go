@@ -251,7 +251,7 @@ func (d *Dispatcher) runOne(j *Job) error {
 	defer halt(nil)
 	d.target(j.Hook()).halt = halt
 	d.mu.Unlock()
-	if taken.way.Turn != Building && taken.way.Turn != Settling {
+	if taken.way.Turn != Building {
 		_ = d.OnceBuilt(ctx)
 	}
 	h := d.Hook(taken.Hook())

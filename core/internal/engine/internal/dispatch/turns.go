@@ -134,7 +134,7 @@ func (d *Dispatcher) watchedForHanging(j Job, run func() error) func() error {
 	}
 	return func() error {
 		told := make(chan struct{})
-		watch := time.AfterFunc(after, func() { d.Hangs(j.Hook(), true); close(told) })
+		watch := time.AfterFunc(after, func() { d.goesOnWithout(j.Hook()); d.Hangs(j.Hook(), true); close(told) })
 		err := run()
 		if !watch.Stop() {
 			<-told
@@ -142,6 +142,17 @@ func (d *Dispatcher) watchedForHanging(j Job, run func() error) func() error {
 		}
 		return err
 	}
+}
+
+func (d *Dispatcher) goesOnWithout(hook string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if t := d.targets[hook]; t.busy && t.running.way.awaited() && !t.late {
+		t.late = true
+		d.going[t.running.way.Turn]--
+	}
+	d.letGoWhatCan()
+	d.saysWhenBuilt()
 }
 
 func (d *Dispatcher) OnceIdle(ctx context.Context, hook string) error {

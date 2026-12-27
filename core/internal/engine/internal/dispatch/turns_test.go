@@ -96,3 +96,32 @@ func TestASteadyStreamOfChangesHoldsTheLaterTurnsBackForNoLongerThanTheLimit(t *
 		t.Fatalf("shown %d times in 550ms", shown)
 	}
 }
+
+func TestNothingActsWhileTheGraphIsBuiltUnlessWhatBuildsItHangs(t *testing.T) {
+	r := newRecorder()
+	r.d.WaitsAtMost, r.d.HangsAfter = 10*time.Millisecond, 200*time.Millisecond
+	r.d.Hangs = func(string, bool) {}
+	r.also = func(id string) {
+		if id == "builds" {
+			r.d.Take(inTurn("another", "builds the rest", Building))
+		}
+	}
+	others := func() []Job {
+		return []Job{inTurn("sensor", "reads", Anytime), inTurn("controller", "settles", Settling), inTurn("actuator", "acts", Acting), job("run", "runs", beside)}
+	}
+	built, stuck := r.gate("builds"), r.gate("stuck")
+	r.d.Take(append(others(), inTurn("one", "builds", Building))...)
+	time.Sleep(50 * time.Millisecond)
+	if ran, _ := r.got(); len(ran) > 0 {
+		t.Fatalf("ran %q as the graph was built", ran)
+	}
+	close(built)
+	r.d.Wait()
+	if ran, _ := r.got(); len(ran) != 6 || !slices.Equal(ran[:2], []string{"builds", "builds the rest"}) {
+		t.Fatalf("ran %q", ran)
+	}
+	r.d.Take(append(others(), inTurn("one", "stuck", Building))...)
+	waitFor(t, func() bool { ran, _ := r.got(); return len(ran) == 10 })
+	close(stuck)
+	r.d.Wait()
+}

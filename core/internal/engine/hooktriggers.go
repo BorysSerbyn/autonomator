@@ -82,6 +82,10 @@ func changeTo(n statustree.Node) fromStateChange {
 	return fromStateChange{part: n.Key(), of: n.Key()}
 }
 
+func changeToIts(n statustree.Node, value string) fromStateChange {
+	return fromStateChange{part: partOf(n.Key(), value), of: n.Key()}
+}
+
 func (t fromOutside) onlyWhile(on func() bool) fromOutside {
 	t.while = on
 	return t

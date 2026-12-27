@@ -153,11 +153,15 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 }
 
 func (d *daemon) answer(ctx context.Context, x any, log io.Writer) (any, error) {
+	if q, reads := x.(question); reads {
+		return q.answer(ctx, d.live)
+	}
+	if err := d.live.disp.OnceBuilt(ctx); err != nil {
+		return nil, err
+	}
 	switch x := x.(type) {
 	case Mutation:
 		return x, d.live.writer.applyAndAwait(ctx, x)
-	case question:
-		return x.answer(ctx, d.live)
 	case act:
 		return x.act(ctx, d, log)
 	}
