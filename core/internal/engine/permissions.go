@@ -110,7 +110,7 @@ func (n *permissionSystem) Key() string               { return n.Name() }
 func (*permissionSystem) Target() runstatus.Target    { return runstatus.Target{Action: "show-setup"} }
 func (*permissionSystem) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
-func checkPermissions(_ context.Context, a *App, _ dispatch.Job) (ownChange[*permissionSystem], error) {
+func checkPermissions(_ context.Context, _ *App, _ dispatch.Job) (ownChange[*permissionSystem], error) {
 	started := time.Now()
 	statuses, err := checkAll()
 	return func(n *permissionSystem) error { return n.found.holds(permissionsFound{statuses, started}) }, err

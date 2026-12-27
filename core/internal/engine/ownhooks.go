@@ -73,3 +73,7 @@ func (t *tending) TendingProblems() []problem.Problem {
 	}
 	return out
 }
+
+func restartTheDaemon() said.Text {
+	return said.T("restart the daemon: `", said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`")
+}

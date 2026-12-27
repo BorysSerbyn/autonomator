@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"slices"
 )
 
 func (w *writer) apply(ms ...Mutation) error {
@@ -47,4 +48,20 @@ func (w *writer) changes() <-chan struct{} {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.changed
+}
+
+func (w *writer) says(part string, to audience) {
+	w.saying.Lock()
+	defer w.saying.Unlock()
+	if c := (change{part, to}); !slices.Contains(w.said, c) {
+		w.said = append(w.said, c)
+	}
+}
+
+func (w *writer) whatsSaid() []change {
+	w.saying.Lock()
+	defer w.saying.Unlock()
+	said := w.said
+	w.said = nil
+	return said
 }

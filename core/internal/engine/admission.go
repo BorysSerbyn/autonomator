@@ -267,3 +267,20 @@ func (n *automation) way(why occurrence.Actual) dispatch.Way {
 	_, stale := why.Stale(time.Now(), c.Staleness)
 	return dispatch.Way{OneAtATime: c.Queued && !stale, Merges: c.Batch, Keeps: occurrence.MaxBatch, StaleAfter: c.Staleness}
 }
+
+type passedOver struct{ occ occurrence.Actual }
+
+func (c *passedOver) apply(g *graph) error {
+	n, err := g.automationNamed(c.occ.Hook())
+	if err != nil {
+		return err
+	}
+	n.filed(n.noted(entryFor(c.occ, runstatus.Run{})))
+	return nil
+}
+
+func (n *automation) passesOver(occ occurrence.Actual) {
+	if err := n.g.writer.apply(&passedOver{occ}); err != nil {
+		logf("%s: couldn't note that it passed over %s: %v", n.name, occ.ID(), err)
+	}
+}

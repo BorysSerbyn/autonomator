@@ -129,20 +129,3 @@ func (n *automation) noted(e history.Entry) error {
 	n.moveTo(is)
 	return errors.Join(errs...)
 }
-
-type passedOver struct{ occ occurrence.Actual }
-
-func (c *passedOver) apply(g *graph) error {
-	n, err := g.automationNamed(c.occ.Hook())
-	if err != nil {
-		return err
-	}
-	n.filed(n.noted(entryFor(c.occ, runstatus.Run{})))
-	return nil
-}
-
-func (n *automation) passesOver(occ occurrence.Actual) {
-	if err := n.g.writer.apply(&passedOver{occ}); err != nil {
-		logf("%s: couldn't note that it passed over %s: %v", n.name, occ.ID(), err)
-	}
-}

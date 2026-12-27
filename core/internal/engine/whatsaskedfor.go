@@ -11,8 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-const whatsAskedFor = "what's asked for"
-
 const (
 	aRun     = "run"
 	aCatchUp = "catch up"

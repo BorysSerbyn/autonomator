@@ -63,7 +63,7 @@ func (p *pipeline) heardChanges(said []change) (heeded func(ctx context.Context)
 	state, now := p.a.graph.subscribedTo(stateChanges), time.Now()
 	p.welcomes(state, stateChanged{[]string{justSubscribed}, now}, &list)
 	if latest := p.a.graph.judged; latest != nil {
-		p.welcomes(p.a.graph.subscribedTo(string(theStatus)), latest.lastTaken(now), &list)
+		p.welcomes(p.a.graph.subscribedTo(string(theStatus)), snapshotTaken(latest.lastTaken(now)), &list)
 	}
 	shown := false
 	for _, c := range said {

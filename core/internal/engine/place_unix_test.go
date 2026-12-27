@@ -19,7 +19,6 @@ type onTheClock struct {
 	a    *App
 	p    *pipeline
 	tick func(time.Time)
-	last time.Time
 }
 
 func runsHourly(t *testing.T, front string) *onTheClock {

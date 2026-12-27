@@ -154,29 +154,4 @@ func (n *dataFolder) Verdict() statustree.Verdict {
 
 func fixAndRestart() said.Text { return said.T("fix what it says, then ", restartTheDaemon()) }
 
-func restartTheDaemon() said.Text {
-	return said.T("restart the daemon: `", said.Cmd("login-items", "stop"), "`, then `", said.Cmd("login-items", "start"), "`")
-}
-
-func readConvertedBy(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataFolder], error) {
-	newer := a.Layout.migratedByNewer()
-	return func(n *dataFolder) error {
-		if newer == nil {
-			n.newer.Store(nil)
-			return nil
-		}
-		return n.newer.holds(newer)
-	}, nil
-}
-
-func (n *dataFolder) convertedByNewer() bool { return n.newer.Load() != nil }
-
-func (n *dataFolder) stopForTheNewer(a *App) task {
-	newer := n.newer.Load()
-	if newer == nil {
-		return task{}
-	}
-	return task{do: func(context.Context) error { a.graph.stopsFor(*newer); return nil }}
-}
-
 func (n *dataFolder) Key() string { return n.Name() }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -69,7 +70,9 @@ func (j *judging) judge() error {
 	return nil
 }
 
-func (j *judging) lastTaken(now time.Time) push { return j.status.taken(statusSnapshot{}, now) }
+func (j *judging) lastTaken(now time.Time) occurrence.Observed {
+	return occurrence.Observed(j.status.taken(statusSnapshot{}, now))
+}
 
 func (j *judging) validUntil(now time.Time) time.Time {
 	j.mu.Lock()

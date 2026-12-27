@@ -135,11 +135,6 @@ func (f *ownFile) differsFrom(there string) bool {
 	return was == nil || was.again || was.version != there
 }
 
-func (f *ownFile) toReadAgain() bool {
-	was := f.taken.Load()
-	return was != nil && was.again
-}
-
 func (f *ownFile) written() {
 	if was := f.taken.Load(); was != nil {
 		f.taken.Store(&fileTaken{was.version, true})

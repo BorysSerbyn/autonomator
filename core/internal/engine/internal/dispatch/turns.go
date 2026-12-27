@@ -109,22 +109,24 @@ func (t *target) ended(d *Dispatcher) {
 	t.busy, t.running, t.late = false, nil, false
 }
 
-func (d *Dispatcher) watchedForHanging(j *Job, run func() error) error {
+func (d *Dispatcher) watchedForHanging(j Job, run func() error) func() error {
 	if d.Hangs == nil || j.way.Turn != Settling {
-		return run()
+		return run
 	}
 	after := d.HangsAfter
 	if after == 0 {
 		after = HangsAfter
 	}
-	told := make(chan struct{})
-	watch := time.AfterFunc(after, func() { d.Hangs(j.Hook(), true); close(told) })
-	err := run()
-	if !watch.Stop() {
-		<-told
-		d.Hangs(j.Hook(), false)
+	return func() error {
+		told := make(chan struct{})
+		watch := time.AfterFunc(after, func() { d.Hangs(j.Hook(), true); close(told) })
+		err := run()
+		if !watch.Stop() {
+			<-told
+			d.Hangs(j.Hook(), false)
+		}
+		return err
 	}
-	return err
 }
 
 func (d *Dispatcher) OnceIdle(ctx context.Context, hook string) error {

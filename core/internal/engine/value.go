@@ -2,24 +2,10 @@ package engine
 
 import (
 	"reflect"
-	"slices"
 	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
-
-type audience int
-
-const (
-	anyone audience = iota
-	itsOwn
-	theStatusOnly
-)
-
-type change struct {
-	part string
-	to   audience
-}
 
 type (
 	value[V any]      struct{ kept[V] }
@@ -70,14 +56,6 @@ func (g *graph) sayingOf(n statustree.Node) func(audience) {
 	return func(to audience) { g.writer.says(n.Key(), to) }
 }
 
-func (g *graph) hearsItsValues(of thing) {
-	says := g.sayingOf(of)
-	eachValue(reflect.ValueOf(of).Elem(), says)
-	for _, s := range of.tendedBy().streams {
-		eachValue(reflect.ValueOf(s).Elem(), says)
-	}
-}
-
 func eachValue(in reflect.Value, says func(audience)) {
 	if in.Kind() != reflect.Struct {
 		return
@@ -106,20 +84,4 @@ func (g *graph) tellsWhatMoved[V any](of statustree.Node, kept archived, to audi
 			says(to)
 		}
 	})
-}
-
-func (w *writer) says(part string, to audience) {
-	w.saying.Lock()
-	defer w.saying.Unlock()
-	if c := (change{part, to}); !slices.Contains(w.said, c) {
-		w.said = append(w.said, c)
-	}
-}
-
-func (w *writer) whatsSaid() []change {
-	w.saying.Lock()
-	defer w.saying.Unlock()
-	said := w.said
-	w.said = nil
-	return said
 }

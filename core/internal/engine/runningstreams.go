@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"slices"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -70,10 +69,6 @@ func ready(n statustree.Node) bool {
 }
 
 func (s *Stream) whatItRunsOn() []statustree.Node { return append(s.listeners(s.g), s) }
-
-func (n *pingAddresses) whatItRunsOn() []statustree.Node {
-	return append(heldBy(n, pings.Stream.Name).listeners(n.g), n)
-}
 
 func changeBelow(of thing, tops func() []statustree.Node) fromStateChange {
 	t := anyThing(func(part string) bool {

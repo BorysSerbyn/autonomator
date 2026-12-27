@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -39,7 +40,7 @@ type mcpServing interface {
 
 type judgements interface {
 	changes() <-chan struct{}
-	lastTaken(now time.Time) push
+	lastTaken(now time.Time) occurrence.Observed
 	appEventLines(ctx context.Context, cursor string, w io.Writer) error
 }
 
@@ -52,9 +53,15 @@ type writer struct {
 	said    []change
 }
 
-func newGraph() *graph {
-	g := &graph{things: atomicfile.States{}, stopsFor: func(error) {}}
-	g.writer = &writer{g: g, changed: make(chan struct{})}
-	g.disp = &dispatch.Dispatcher{Hook: g.named, Admits: g.admits, Gone: g.notThere, Full: g.tooMany, Queued: g.queued, Hangs: g.hangs}
-	return g
+type audience int
+
+const (
+	anyone audience = iota
+	itsOwn
+	theStatusOnly
+)
+
+type change struct {
+	part string
+	to   audience
 }

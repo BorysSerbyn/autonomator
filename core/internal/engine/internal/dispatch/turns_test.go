@@ -35,7 +35,7 @@ func TestAHookThatHangsHoldsTheLaterTurnsBackOnceAndIsSaidToHang(t *testing.T) {
 	r.d.WaitsAtMost, r.d.HangsAfter = 100*time.Millisecond, 150*time.Millisecond
 	var mu sync.Mutex
 	var said []bool
-	r.d.Hangs = func(hook string, does bool) {
+	r.d.Hangs = func(_ string, does bool) {
 		mu.Lock()
 		defer mu.Unlock()
 		said = append(said, does)

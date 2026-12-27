@@ -213,11 +213,8 @@ func (d *Dispatcher) Awaiting(jobs ...Job) (ended func(ctx context.Context) erro
 func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {
 	t.began(d, j)
 	if !j.way.OneAtATime {
-		d.runs.Add(1)
-		go func() {
-			defer d.runs.Done()
-			d.finished(j, d.watchedForHanging(j, func() error { return d.runOne(j) }), false)
-		}()
+		run := d.watchedForHanging(*j, func() error { return d.runOne(j) })
+		d.runs.Go(func() { d.finished(j, run(), false) })
 		return nil
 	}
 	var waiting []Job
@@ -251,7 +248,7 @@ func (d *Dispatcher) runOne(j *Job) error {
 	defer halt(nil)
 	d.target(j.Hook()).halt = halt
 	d.mu.Unlock()
-	if h := d.Hook(j.Hook()); h != nil {
+	if h := d.Hook(taken.Hook()); h != nil {
 		admitted := true
 		if d.Admits != nil {
 			taken.Why, admitted = d.Admits(ctx, taken)
