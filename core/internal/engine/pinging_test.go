@@ -127,6 +127,7 @@ func TestAPingRunsOnlyTheAutomationWhoseURLItIs(t *testing.T) {
 	defer cancel()
 	p := begun(t, newPipeline(ctx, a))
 	defer p.stop()
+	a.graph.loop.onEachChange(nil, p.runAndWait)
 	synced(t, p)
 	get := func(url string) int {
 		t.Helper()
