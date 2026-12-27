@@ -39,6 +39,8 @@ func Open(dir string) (Log, error) {
 	return Log{a}, err
 }
 
+func (l Log) Tells(says func()) { l.a.Tells(says) }
+
 func InMemory() Log { return Log{archive.InMemory(kept)} }
 
 func Missed(at time.Time, origin string) Entry {

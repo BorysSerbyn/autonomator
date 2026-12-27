@@ -45,7 +45,7 @@ func (n *automation) readPing(_ context.Context, a *App, j dispatch.Job) (ownCha
 	default:
 		read.id = id
 	}
-	return func(n *automation) (bool, error) { return holds(&n.ping, read), nil }, nil
+	return func(n *automation) error { return n.ping.holds(read) }, nil
 }
 
 func (n *automation) awaitsPing() bool {
@@ -59,7 +59,7 @@ func (n *automation) onPings() bool {
 }
 
 func (n *automation) ownSecrets() []string {
-	if n.heardPings.Load() {
+	if n.heardPings.Load() != nil {
 		return []string{pingKey(n.name)}
 	}
 	return nil

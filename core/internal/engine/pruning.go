@@ -16,7 +16,7 @@ func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool]
 	if len(aged) == 0 {
 		return nil, err
 	}
-	return func(n *notifyTool) (bool, error) { return true, n.notices().Drop(aged...) }, err
+	return func(n *notifyTool) error { return n.notices().Drop(aged...) }, err
 }
 
 func (n *automation) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*automation], error) {
@@ -31,8 +31,8 @@ func (n *automation) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*au
 	if len(aged)+len(stale) == 0 {
 		return nil, err
 	}
-	return func(n *automation) (bool, error) {
-		return true, errors.Join(n.dropRuns(aged), n.gaps.Drop(stale...))
+	return func(n *automation) error {
+		return errors.Join(n.dropRuns(aged), n.gaps.Drop(stale...))
 	}, err
 }
 
@@ -58,15 +58,15 @@ func pruneGoneHistory(_ context.Context, a *App, _ tryAgain) (ownChange[*dataFol
 	if len(gone) == 0 {
 		return nil, err
 	}
-	return func(*dataFolder) (moved bool, err error) {
+	return func(*dataFolder) (err error) {
 		for hook, aged := range gone {
 			if a.graph.automation(hook) != nil {
 				continue
 			}
 			runs, opened := history.Runs(a.Layout.History(), hook, archive.Keep[history.Entry]{})
-			moved, err = true, errors.Join(err, opened, runs.Drop(aged...))
+			err = errors.Join(err, opened, runs.Drop(aged...))
 		}
-		return moved, err
+		return err
 	}, err
 }
 
@@ -86,7 +86,7 @@ func pruneLog[T thing](of T, log func(T) *stateAndLog) deciding[T] {
 		if len(stale) == 0 {
 			return nil, err
 		}
-		return func(of T) (bool, error) { return true, log(of).log().Drop(stale...) }, err
+		return func(of T) error { return log(of).log().Drop(stale...) }, err
 	}
 }
 
@@ -101,5 +101,5 @@ func pruneSpend(_ context.Context, a *App, _ tryAgain) (ownChange[*backendNode],
 	if len(old) == 0 {
 		return nil, err
 	}
-	return func(n *backendNode) (bool, error) { return true, n.spends().Drop(old...) }, err
+	return func(n *backendNode) error { return n.spends().Drop(old...) }, err
 }

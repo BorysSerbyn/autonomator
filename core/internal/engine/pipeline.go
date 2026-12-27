@@ -84,10 +84,10 @@ func (p *pipeline) begin() (settled func(ctx context.Context) error) {
 	g := p.a.graph
 	app := g.theApp()
 	keeps := app.told.keeper.on()
-	_ = g.writer.apply(&changeOf[*appNode]{app, func(n *appNode) (bool, error) {
+	_ = g.writer.apply(&changeOf[*appNode]{app, func(n *appNode) error {
 		n.told.list.Store(&subscribers{of: map[string][]trigger{}, to: map[string][]trigger{anyPart: keeps}})
-		return true, nil
-	}, deed{}})
+		return nil
+	}})
 	g.writer.onceWritten(p.heardChanges)
 	var list triggered
 	for _, t := range keeps {
@@ -96,7 +96,7 @@ func (p *pipeline) begin() (settled func(ctx context.Context) error) {
 	return g.disp.Awaiting(append(list.jobs(), statusChanged())...)
 }
 
-func (p *pipeline) heardChanges(parts []string, shown bool) (heeded func(ctx context.Context) error) {
+func (p *pipeline) heardChanges(said []change) (heeded func(ctx context.Context) error) {
 	var list triggered
 	state, now := &p.a.graph.theApp().told, time.Now()
 	if is := state.list.Load(); is != p.welcomed {
@@ -105,9 +105,14 @@ func (p *pipeline) heardChanges(parts []string, shown bool) (heeded func(ctx con
 		}
 		p.welcomed = is
 	}
-	for _, part := range parts {
-		changed := stateChanged{[]string{part}, now}
-		if state.push(changed, &list, part); shown {
+	shown := false
+	for _, c := range said {
+		shown = shown || c.to != itsOwn
+		if c.to == theStatusOnly {
+			continue
+		}
+		changed := stateChanged{[]string{c.part}, now}
+		if state.push(changed, &list, c.part); c.to == anyone {
 			state.push(changed, &list, anyPart)
 		}
 	}

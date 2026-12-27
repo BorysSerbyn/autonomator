@@ -30,12 +30,13 @@ func takeOwnFile(o definedByFile) deciding[definedByFile] {
 			later(readAgain)
 		}
 		from, err := installedFrom(o, x, why)
-		return func(o definedByFile) (bool, error) {
-			moved := o.take(x, why)
-			if in, installed := o.(needsTrust); installed && from != nil {
-				moved = in.installed().template.CompareAndSwap(nil, from) || moved
+		return func(o definedByFile) error {
+			o.take(x, why)
+			if in, installed := o.(needsTrust); installed && from != nil && in.installed().template.Load() == nil {
+				in.installed().template.Store(from)
 			}
-			return o.fromFile().took(was, there, again) || moved, nil
+			o.fromFile().took(was, there, again)
+			return nil
 		}, err
 	}
 }
@@ -111,19 +112,19 @@ type fileWritten struct {
 	taken  func(g *graph) error
 }
 
-func (c *fileWritten) apply(g *graph) (effect, error) {
+func (c *fileWritten) apply(g *graph) error {
 	if c.unless != nil {
 		if err := c.unless(g); err != nil {
-			return effect{}, err
+			return err
 		}
 	}
 	if err := c.write(); err != nil || c.of == nil {
-		return effect{}, err
+		return err
 	}
-	if of := c.of(g); of != nil && of.written() {
-		return changed(of), nil
+	if of := c.of(g); of != nil {
+		of.written()
 	}
-	return effect{}, nil
+	return nil
 }
 
 func (a *App) writesFile(ctx context.Context, c *fileWritten) error {

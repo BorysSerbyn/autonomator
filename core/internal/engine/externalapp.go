@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -207,9 +206,9 @@ func (e *ExternalApp) view(users dependents) AppFacts {
 
 type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
-	closed  atomic.Pointer[closedApp]
-	running atomic.Pointer[bool]
-	claims  atomic.Pointer[[]appClaim]
+	closed  value[closedApp]
+	running value[bool]
+	claims  value[[]appClaim]
 	keeper  *Actuator
 	checks  apps.RunningChecks
 }
@@ -219,14 +218,12 @@ const appsEvery = 30 * time.Second
 var appRetry = 5 * time.Minute
 
 func found(running *bool) ownChange[*ExternalApp] {
-	return func(e *ExternalApp) (bool, error) {
-		reopened := running != nil && *running && e.closed.Load() != nil && len(e.holders()) == 0
-		if reopened {
+	return func(e *ExternalApp) error {
+		if running != nil && *running && len(e.holders()) == 0 {
 			e.closed.Store(nil)
 		}
-		was := e.running.Swap(running)
-		same := was == running || was != nil && running != nil && *was == *running
-		return reopened || !same, nil
+		e.running.Store(running)
+		return nil
 	}
 }
 

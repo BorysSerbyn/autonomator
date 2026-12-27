@@ -63,13 +63,16 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 				changed = nil
 				before := heldByEach(g)
 				_ = ranByHand(a, h)
-				for key, is := range heldByEach(g) {
+				after := heldByEach(g)
+				for key, is := range after {
 					if key != n.Key() && is != before[key] {
 						t.Errorf("%s of %s changed %s:\n%s\nis now\n%s", h.Name(), n.Key(), key, before[key], is)
 					}
 				}
 				for _, key := range changed {
-					if moved++; key != n.Key() {
+					_, was := before[key]
+					_, is := after[key]
+					if moved++; key != n.Key() && was == is {
 						t.Errorf("%s of %s said that %s changed", h.Name(), n.Key(), key)
 					}
 				}
@@ -78,7 +81,7 @@ func TestAnElementChangesOnlyItsOwnThing(t *testing.T) {
 		_ = g.settle(t.Context())
 		long := time.Now().AddDate(-1, 0, 0)
 		if left := g.automation("leaves"); left != nil {
-			left.installed().fileGone.Store(&long)
+			_ = g.writer.apply(&changeOf[*automation]{left, func(n *automation) error { return n.fileGone.holds(long) }})
 		}
 	}
 	if moved < 12 {

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"reflect"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -42,17 +41,12 @@ func (f *flow[In, Out]) record(run runstatus.Run) {
 
 type ranOwn struct {
 	hook interface {
-		failure() *problem.Problem
 		file(e history.Entry) (history.Entry, error)
 	}
 	run runstatus.Run
 }
 
-func (c *ranOwn) apply(*graph) (effect, error) {
-	was := c.hook.failure()
+func (c *ranOwn) apply(*graph) error {
 	_, err := c.hook.file(history.Entry{Run: c.run})
-	if reflect.DeepEqual(was, c.hook.failure()) {
-		return effect{}, err
-	}
-	return changed(), err
+	return err
 }

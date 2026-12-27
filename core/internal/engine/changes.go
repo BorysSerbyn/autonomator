@@ -2,41 +2,20 @@ package engine
 
 import (
 	"reflect"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 type Mutation interface {
-	apply(g *graph) (effect, error)
-}
-
-type effect struct {
-	nodes  []statustree.Node
-	events []string
-	shown  bool
-}
-
-func changed(nodes ...statustree.Node) effect { return effect{nodes: nodes, shown: true} }
-
-func bookkeeping(nodes ...statustree.Node) effect { return effect{nodes: nodes} }
-
-func (e effect) and(o effect) effect {
-	return effect{nodes: append(e.nodes, o.nodes...), events: append(e.events, o.events...), shown: e.shown || o.shown}
+	apply(g *graph) error
 }
 
 var aNewHour = changeTo(&clockStream{})
 
 type Notification struct{ reporters.Notice }
-
-func holds[V any](field *atomic.Pointer[V], v V) (moved bool) {
-	was := field.Swap(&v)
-	return was == nil || !reflect.DeepEqual(*was, v)
-}
 
 func byHand(j dispatch.Job) bool { return j.Why.Origin() == occurrence.Manual }
 
@@ -50,9 +29,6 @@ func (s *stamped[T]) due(now time.Time, period time.Duration, readFor string) bo
 	return s == nil || s.For != readFor || now.Sub(s.At) >= period
 }
 
-func restamps[V any](field *atomic.Pointer[stamped[V]], v V, readFor string, at time.Time) (moved bool) {
-	was := field.Swap(&stamped[V]{Value: v, For: readFor, At: at})
-	return was == nil || !reflect.DeepEqual(was.Value, v)
-}
+func (s stamped[T]) same(as stamped[T]) bool { return same(s.Value, as.Value) }
 
 func same(a, b any) bool { return reflect.DeepEqual(a, b) }

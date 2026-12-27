@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -23,7 +22,7 @@ type notifyTool struct {
 	tending
 	met
 	unsaved
-	sent atomic.Pointer[archive.Archive[reporters.Notice]]
+	sent value[archive.Archive[reporters.Notice]]
 }
 
 func announced(notices []reporters.Notice) []notifications.Notification {
@@ -45,6 +44,7 @@ func (n *notifyTool) joined(g *graph) {
 		logf("the notifications can't all be read: %v", err)
 	}
 	n.sent.Store(sent)
+	g.tells(n, sent, anyone)
 }
 
 func (*notifyTool) needs() Dependencies { return permissionsNeeded([]string{notificationsPermission}) }
@@ -162,7 +162,7 @@ func (c *Client) notification(id string) (notifications.Standing, error) {
 	return f.Notifications[0], nil
 }
 
-func (n Notification) apply(g *graph) (effect, error) { return n.notified().apply(g) }
+func (n Notification) apply(g *graph) error { return n.notified().apply(g) }
 
 func (n Notification) notified() *notified {
 	n.Notification = notifications.New(n.Notification, time.Now())
@@ -195,28 +195,26 @@ func (n *notifyTool) file(notice reporters.Notice) (reporters.Notice, error) {
 	return filed, nil
 }
 
-func (c *notified) apply(g *graph) (effect, error) {
+func (c *notified) apply(g *graph) error {
 	tool := g.notifyTool()
 	asker, err := c.asker(g)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	if asker != nil {
 		if err := notifications.Full(asker.Name(), len(asker.waitingNotices().ids())); err != nil {
-			return effect{}, err
+			return err
 		}
 	}
 	filed, err := tool.file(c.Notice)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	c.Notification = filed.Notification
-	nodes := []statustree.Node{tool}
 	if asker != nil {
 		asker.waitingNotices().add(filed.ID)
-		nodes = append(nodes, asker)
 	}
-	return changed(nodes...), nil
+	return nil
 }
 
 func (g *graph) acknowledge(ids []string, all bool) ([]notifications.Notification, error) {
@@ -241,17 +239,15 @@ type acknowledged struct {
 	done []notifications.Notification
 }
 
-func (c *acknowledged) apply(g *graph) (effect, error) {
+func (c *acknowledged) apply(g *graph) error {
 	sent := g.notifyTool().notices()
 	c.done = []notifications.Notification{}
 	var errs []error
-	var askers []statustree.Node
 	for _, n := range all[keepsWaitingNotices](g) {
 		done := n.waitingNotices().acknowledge(c.IDs, c.All)
 		if len(done) == 0 {
 			continue
 		}
-		askers = append(askers, n)
 		for _, id := range done {
 			n, err := sent.Get(id)
 			errs = append(errs, err)
@@ -260,7 +256,7 @@ func (c *acknowledged) apply(g *graph) (effect, error) {
 			}
 		}
 	}
-	return changed(askers...), errors.Join(errs...)
+	return errors.Join(errs...)
 }
 
 type delivered struct {
@@ -269,14 +265,14 @@ type delivered struct {
 	At     time.Time
 }
 
-func (c *delivered) apply(g *graph) (effect, error) {
+func (c *delivered) apply(g *graph) error {
 	if c.Remote != "" {
 		n := g.remoteNode(c.Remote)
 		if n == nil {
-			return effect{}, nil
+			return nil
 		}
 		n.change(func(st *remoteState) { st.notes.MarkDelivered(c.IDs, c.At) })
-		return changed(n), nil
+		return nil
 	}
 	sent := g.notifyTool().notices()
 	var errs []error
@@ -286,7 +282,7 @@ func (c *delivered) apply(g *graph) (effect, error) {
 			errs = append(errs, sent.Change(n))
 		}
 	}
-	return changed(), errors.Join(errs...)
+	return errors.Join(errs...)
 }
 
 func (g *graph) agedNotices(retention time.Duration, now time.Time) ([]string, error) {

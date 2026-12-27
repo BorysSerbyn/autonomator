@@ -272,7 +272,7 @@ func TestACommandsWriteIsTakenInWhateverTheFilesClockSays(t *testing.T) {
 	}
 	ended, end := context.WithCancel(t.Context())
 	end()
-	a.graph.writer.onceWritten(func([]string, bool) func(context.Context) error {
+	a.graph.writer.onceWritten(func([]change) func(context.Context) error {
 		return func(ctx context.Context) error { return ctx.Err() }
 	})
 	if err := a.writesTheConfig(ended, unseen(config, "42", "43")); err == nil {

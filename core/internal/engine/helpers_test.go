@@ -44,7 +44,7 @@ func withGraph(a *App) *App {
 
 func backendWorks(g *graph) {
 	r := backendReading{chosen: true, able: llm.AbleToRunAll{}, readFor: chosenIn(g.app.Settings(), nil)}
-	_ = g.writer.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) (bool, error) { return holds(&n.reading, r), nil }, deed{}})
+	_ = g.writer.apply(&changeOf[*backendNode]{g.backend(), func(n *backendNode) error { return n.reading.holds(r) }})
 }
 
 type inProcess struct{ daemon *daemon }
@@ -84,7 +84,15 @@ func needed[T statustree.Node](a *App, n T) T {
 }
 
 func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
-	g.writer.onceWritten(func(changed []string, shown bool) func(context.Context) error {
+	g.writer.onceWritten(func(said []change) func(context.Context) error {
+		var changed []string
+		shown := false
+		for _, c := range said {
+			shown = shown || c.to != itsOwn
+			if c.to != theStatusOnly && !slices.Contains(changed, c.part) {
+				changed = append(changed, c.part)
+			}
+		}
 		f(changed, shown)
 		return nil
 	})
@@ -119,7 +127,7 @@ func sensedNow[T thing](a *App, of T, read changing[T]) error {
 	if change == nil {
 		return err
 	}
-	return errors.Join(err, a.graph.writer.apply(&changeOf[T]{of, change, deed{}}))
+	return errors.Join(err, a.graph.writer.apply(&changeOf[T]{of, change}))
 }
 
 func decidedNow[T thing](a *App, of T, decide deciding[T]) error {

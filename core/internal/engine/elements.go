@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"slices"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -35,6 +34,7 @@ func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d
 		}
 		return []occurrence.Actual{occurrence.Of(f.hook, occurrence.OnEvent, evs...)}
 	}
+	g.tellsWhatMoved(of, f.runs, theStatusOnly, f.failure)
 	turn, known := turnOf[kind]
 	if !known {
 		turn = dispatch.Acting
@@ -46,7 +46,7 @@ func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d
 }
 
 func (g *graph) sensor[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) *Sensor {
-	s := own(g, of, runstatus.Sensor, d, append([]fromOutside{first}, more...), read.of(of, d))
+	s := own(g, of, runstatus.Sensor, d, append([]fromOutside{first}, more...), read.of(of))
 	of.tendedBy().sensors = append(of.tendedBy().sensors, s)
 	return s
 }
@@ -56,7 +56,7 @@ func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside
 }
 
 func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
-	return own(g, of, runstatus.Controller, d, append([]fromStateChange{first}, more...), decide.once().of(of, d))
+	return own(g, of, runstatus.Controller, d, append([]fromStateChange{first}, more...), decide.once().of(of))
 }
 
 type acting func(a *App) task
@@ -90,45 +90,24 @@ func (decide deciding[T]) once() changing[T] {
 	}
 }
 
-func (decide changing[T]) of(of T, d deed) func(ctx context.Context, a *App, j dispatch.Job) (toState, error) {
+func (decide changing[T]) of(of T) func(ctx context.Context, a *App, j dispatch.Job) (toState, error) {
 	return func(ctx context.Context, a *App, j dispatch.Job) (toState, error) {
 		change, err := decide(ctx, a, j)
 		if change == nil {
 			return toState{}, err
 		}
-		return toState{&changeOf[T]{of, change, d}}, err
+		return toState{&changeOf[T]{of, change}}, err
 	}
 }
 
-type ownChange[T thing] func(of T) (moved bool, err error)
+type ownChange[T thing] func(of T) error
 
 type changeOf[T thing] struct {
 	of     T
 	change ownChange[T]
-	does   deed
 }
 
-func (c *changeOf[T]) apply(*graph) (effect, error) {
-	did, err := c.change.on(c.of)
-	if len(did.nodes) > 0 && c.does.says != "" {
-		did.events = []string{c.does.says}
-	}
-	if n, is := any(c.of).(*appNode); is && len(did.nodes) > 0 && c.does.name == "make what should exist" {
-		did.events = append(did.events, n.cameOrWent...)
-	}
-	if c.does.shows != nil {
-		did.shown = c.does.shows(did.shown)
-	}
-	return did, err
-}
-
-func (change ownChange[T]) on(of T) (effect, error) {
-	moved, err := change(of)
-	if !moved {
-		return effect{}, err
-	}
-	return changed(of), err
-}
+func (c *changeOf[T]) apply(*graph) error { return c.change(c.of) }
 
 type takesWhatsItsOwn interface {
 	thing
@@ -137,15 +116,17 @@ type takesWhatsItsOwn interface {
 
 type hasAFile interface {
 	statustree.Node
-	written() (moved bool)
+	written()
 }
 
-type ownFile struct{ taken atomic.Pointer[fileTaken] }
+type ownFile struct{ taken value[fileTaken] }
 
 type fileTaken struct {
 	version string
 	again   bool
 }
+
+func (fileTaken) same(fileTaken) bool { return true }
 
 func (f *ownFile) TakenIn() bool { return f.taken.Load() != nil }
 
@@ -159,15 +140,14 @@ func (f *ownFile) toReadAgain() bool {
 	return was != nil && was.again
 }
 
-func (f *ownFile) written() (moved bool) {
+func (f *ownFile) written() {
 	if was := f.taken.Load(); was != nil {
 		f.taken.Store(&fileTaken{was.version, true})
 	}
-	return false
 }
 
-func (f *ownFile) took(was *fileTaken, version string, again bool) (first bool) {
-	return f.taken.Swap(&fileTaken{version, again || f.taken.Load() != was}) == nil
+func (f *ownFile) took(was *fileTaken, version string, again bool) {
+	f.taken.Store(&fileTaken{version, again || f.taken.Load() != was})
 }
 
 func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take deciding[T]) {

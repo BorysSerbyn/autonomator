@@ -32,9 +32,8 @@ func readWakes(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStrea
 	if woke == nil {
 		return nil, nil
 	}
-	return func(n *clockStream) (bool, error) {
-		n.woke.Store(woke)
-		return true, nil
+	return func(n *clockStream) error {
+		return n.woke.holds(*woke)
 	}, nil
 }
 

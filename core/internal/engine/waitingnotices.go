@@ -2,12 +2,11 @@ package engine
 
 import (
 	"slices"
-	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
-type waitingNotices struct{ held atomic.Pointer[[]string] }
+type waitingNotices struct{ held value[[]string] }
 
 type keepsWaitingNotices interface {
 	statustree.Node

@@ -99,26 +99,23 @@ func (n *automation) movedBy(ev occurrence.Observed, l occurrence.Listener) occu
 
 func (n *automation) keepsItsPlace(_ context.Context, _ *App, j dispatch.Job) (ownChange[*automation], error) {
 	l := n.listener()
-	return func(n *automation) (moved bool, _ error) {
+	return func(n *automation) error {
 		for _, ev := range j.Why.Observed() {
-			if is := n.movedBy(ev, l); is != n.place() {
-				moved = true
-				n.moveTo(is)
-			}
+			n.moveTo(n.movedBy(ev, l))
 		}
-		return moved, nil
+		return nil
 	}, nil
 }
 
-func (n *automation) file(e history.Entry) (history.Entry, effect, error) {
-	did, gapped := n.noted(e)
+func (n *automation) file(e history.Entry) (history.Entry, error) {
+	gapped := n.noted(e)
 	filed, err := n.automator.file(e)
-	return filed, did, errors.Join(gapped, err)
+	return filed, errors.Join(gapped, err)
 }
 
-func (n *automation) noted(e history.Entry) (effect, error) {
+func (n *automation) noted(e history.Entry) error {
 	var errs []error
-	was, is := n.place(), n.place()
+	is := n.place()
 	switch {
 	case e.Origin == occurrence.StoredClock && e.For != nil:
 		var passed []time.Time
@@ -129,24 +126,19 @@ func (n *automation) noted(e history.Entry) (effect, error) {
 	case e.Origin == occurrence.OnEvent:
 		is = is.FiledEvents(e.Events)
 	}
-	if is == was {
-		return effect{}, nil
-	}
 	n.moveTo(is)
-	did := bookkeeping(n)
-	did.shown = len(errs) > 0
-	return did, errors.Join(errs...)
+	return errors.Join(errs...)
 }
 
 type passedOver struct{ occ occurrence.Actual }
 
-func (c *passedOver) apply(g *graph) (effect, error) {
+func (c *passedOver) apply(g *graph) error {
 	n, err := g.automationNamed(c.occ.Hook())
 	if err != nil {
-		return effect{}, err
+		return err
 	}
-	did, err := n.noted(entryFor(c.occ, runstatus.Run{}))
-	return did.and(n.filed(err)), nil
+	n.filed(n.noted(entryFor(c.occ, runstatus.Run{})))
+	return nil
 }
 
 func (n *automation) passesOver(occ occurrence.Actual) {

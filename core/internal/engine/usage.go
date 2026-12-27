@@ -121,5 +121,5 @@ func readUsage(ctx context.Context, a *App, j dispatch.Job) (ownChange[*backendN
 	if err != nil {
 		return nil, err
 	}
-	return func(n *backendNode) (bool, error) { return restamps(&n.usage, r, readFor, now), nil }, nil
+	return func(n *backendNode) error { return n.usage.holds(stamped[usage.Report]{r, readFor, now}) }, nil
 }

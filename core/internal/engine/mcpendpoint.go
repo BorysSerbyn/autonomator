@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -23,7 +22,7 @@ type ServeMCP func(ctx context.Context) (wait func(), err error)
 type mcpEndpoint struct {
 	leafOfTheApp
 	tending
-	missing atomic.Pointer[stamped[string]]
+	missing value[stamped[string]]
 	server  *Actuator
 }
 
@@ -95,7 +94,7 @@ func readMCPEndpoint(ctx context.Context, a *App, j dispatch.Job) (ownChange[*mc
 	if err != nil {
 		return nil, err
 	}
-	return func(n *mcpEndpoint) (bool, error) { return restamps(&n.missing, why, readFor, now), nil }, nil
+	return func(n *mcpEndpoint) error { return n.missing.holds(stamped[string]{why, readFor, now}) }, nil
 }
 
 func (n *mcpEndpoint) connect(a *App) task {

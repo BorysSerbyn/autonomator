@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"slices"
-	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -62,7 +61,7 @@ type subscribers struct {
 }
 
 type subscribedTo struct {
-	list   atomic.Pointer[subscribers]
+	list   ownValue[subscribers]
 	keeper Hook
 }
 
@@ -144,13 +143,11 @@ func (l *subscribers) without(was *subscribers) (added []trigger) {
 
 func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo) {
 	to(of).keeper = g.controller(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
-		return func(of T) (bool, error) {
-			is := g.subscribersOf(name)
-			if is.same(to(of).list.Load()) {
-				return false, nil
+		return func(of T) error {
+			if is := g.subscribersOf(name); !is.same(to(of).list.Load()) {
+				to(of).list.Store(is)
 			}
-			to(of).list.Store(is)
-			return true, nil
+			return nil
 		}, nil
 	}, anyThing(func(part string) bool {
 		var wants []trigger

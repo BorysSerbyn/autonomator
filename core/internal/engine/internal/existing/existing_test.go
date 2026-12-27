@@ -21,14 +21,16 @@ type other struct{ thing }
 
 func TestWhatExistsIsWhatFollowsFromTheAppAndFromWhatHoldsItself(t *testing.T) {
 	app, folder, mail := &thing{key: "app"}, &thing{key: "folder"}, &thing{key: "mail"}
-	l := existing.Only(app)
+	did := false
+	l := existing.Only(app, func(string) { did = true })
 	matched := func(asBefore, moved bool, says string, want ...string) {
 		t.Helper()
 		if l.Match() != asBefore {
 			t.Fatalf("before, that it matches is %t", !asBefore)
 		}
 		fills := map[string][]statustree.Node{"folder": {mail}, "mail": {&thing{key: "camera"}}}
-		changed, did := l.MakeMatch(func(n statustree.Node) {
+		did = false
+		changed := l.MakeMatch(func(n statustree.Node) {
 			if n, ok := n.(*thing); ok {
 				n.implies = fills[n.key]
 			}
@@ -61,14 +63,14 @@ func TestWhatExistsIsWhatFollowsFromTheAppAndFromWhatHoldsItself(t *testing.T) {
 
 func TestManyThingsAtOnceAreSaidInOneShortLine(t *testing.T) {
 	app := &thing{key: "app"}
-	l := existing.Only(app)
+	l := existing.Only(app, func(string) {})
 	for _, key := range []string{"a", "b", "c", "d", "e", "f", "g"} {
 		app.implies = append(app.implies, &thing{key: key})
 	}
 	if !l.AnswersAnew(app) {
 		t.Fatal("its answer changed and that isn't noticed")
 	}
-	if changed, _ := l.MakeMatch(func(statustree.Node) {}); changed != "added a (app), b (app), c (app), d (app), e (app), 2 more" {
+	if changed := l.MakeMatch(func(statustree.Node) {}); changed != "added a (app), b (app), c (app), d (app), e (app), 2 more" {
 		t.Fatalf("it says %q", changed)
 	}
 	if l.AnswersAnew(app) {

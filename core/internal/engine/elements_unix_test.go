@@ -126,7 +126,7 @@ func TestATellingProblemGoneIsARecoveryWhateverIsOnlyShown(t *testing.T) {
 	var fails error
 	keep := a.graph.actuator(n, does("try"), fixAndRestart(), pace{}, func(*App) task { return task{do: func(context.Context) error { return fails }} }, changeTo(n))
 	watch := n.streams[0]
-	watch.openLog(a.Layout, watch.Name)
+	watch.openLog(a.graph, n, watch.Name)
 	if err := watch.log().Failed("too many watches", time.Now()); err != nil {
 		t.Fatal(err)
 	}

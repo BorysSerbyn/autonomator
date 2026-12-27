@@ -63,16 +63,15 @@ func (a *App) removesItsFile(ctx context.Context, s fileStore, name string, unle
 
 type forgotten struct{ of needsTrust }
 
-func (c *forgotten) apply(g *graph) (effect, error) {
+func (c *forgotten) apply(g *graph) error {
 	var waited []string
 	if asker, asks := c.of.(keepsWaitingNotices); asks {
 		waited = asker.waitingNotices().ids()
 	}
-	held, err := holdNothing(c.of)
-	if !held {
-		return effect{}, err
+	if hasFile(c.of) {
+		return nil
 	}
-	return changed(c.of), errors.Join(err, g.notifyTool().notices().Drop(waited...))
+	return errors.Join(holdNothing(c.of), g.notifyTool().notices().Drop(waited...))
 }
 
 func (g *graph) deletable(s fileStore, name string) (definedByFile, error) {

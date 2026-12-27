@@ -2,7 +2,6 @@ package engine
 
 import (
 	"maps"
-	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -81,16 +80,12 @@ func (n *automation) valuesOf(x Installation) (settings.Values, error) {
 	return def.With(n.chosen())
 }
 
-func (n *automation) choose(change func(chosen map[string]string)) effect {
+func (n *automation) choose(change func(chosen map[string]string)) {
 	now := map[string]string{}
 	maps.Copy(now, n.chosen())
 	change(now)
-	if maps.Equal(now, n.chosen()) {
-		return effect{}
-	}
 	n.settings.Store(&now)
 	n.settle()
-	return changed(n)
 }
 
 func (n *automation) remembered() memory.List {
@@ -100,11 +95,7 @@ func (n *automation) remembered() memory.List {
 	return nil
 }
 
-func (n *automation) remember(now memory.List) effect {
-	if slices.Equal(now, n.remembered()) {
-		return effect{}
-	}
+func (n *automation) remember(now memory.List) {
 	n.memories.Store(&now)
 	n.settle()
-	return changed(n)
 }

@@ -110,24 +110,12 @@ func (p pace) left(last *runstatus.Run) time.Duration {
 
 type deed struct {
 	name, short string
-	says        string
-	shows       func(moved bool) bool
 }
 
 func does(what string) deed { return deed{name: what, short: what} }
 
 func (d deed) shortly(what string) deed {
 	d.short = what
-	return d
-}
-
-func (d deed) saying(event string) deed {
-	d.says = event
-	return d
-}
-
-func (d deed) shownWhen(shows func(moved bool) bool) deed {
-	d.shows = shows
 	return d
 }
 
@@ -193,10 +181,18 @@ func (k *keptRuns) LastRun() *runstatus.Run {
 	return &e.Run
 }
 
+func (k *keptRuns) open(occurrenceID string) history.Entry {
+	if occurrenceID == "" {
+		return history.Entry{}
+	}
+	e, _ := k.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil && e.OccurrenceID == occurrenceID })
+	return e
+}
+
 func (k *keptRuns) file(e history.Entry) (history.Entry, error) {
 	e.Hook = k.hook
-	if open, ok := k.runs.Newest(func(o history.Entry) bool { return o.FinishedAt == nil && o.OccurrenceID == e.OccurrenceID }); ok && e.ID == "" && e.OccurrenceID != "" {
-		e.ID = open.ID
+	if e.ID == "" {
+		e.ID = k.open(e.OccurrenceID).ID
 	}
 	if e.ID == "" {
 		return k.runs.Append(e)

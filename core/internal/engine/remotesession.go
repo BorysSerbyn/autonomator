@@ -37,11 +37,11 @@ func (n *remoteNode) hear(_ context.Context, a *App, j dispatch.Job) (ownChange[
 	if len(heard) == 0 {
 		return nil, nil
 	}
-	return func(n *remoteNode) (bool, error) {
+	return func(n *remoteNode) error {
 		for _, h := range heard {
 			h.on(n)
 		}
-		return true, nil
+		return nil
 	}, nil
 }
 

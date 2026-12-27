@@ -495,7 +495,7 @@ func TestEachSettingTheUsageIsMeasuredByHasItMeasuredAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 		if change != nil {
-			if _, err := change(a.graph.backend()); err != nil {
+			if err := change(a.graph.backend()); err != nil {
 				t.Fatal(err)
 			}
 		}

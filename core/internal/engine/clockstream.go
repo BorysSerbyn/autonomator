@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"io"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -16,8 +15,8 @@ import (
 type clockStream struct {
 	leafOfTheApp
 	tending
-	woke atomic.Pointer[time.Time]
-	hour atomic.Pointer[string]
+	woke ownValue[time.Time]
+	hour ownValue[string]
 }
 
 func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
@@ -38,5 +37,5 @@ func ticks(ctx context.Context, _ string, w io.Writer) error {
 
 func readHour(context.Context, *App, dispatch.Job) (ownChange[*clockStream], error) {
 	hour := time.Now().UTC().Format("2006-01-02T15")
-	return func(n *clockStream) (bool, error) { return holds(&n.hour, hour), nil }, nil
+	return func(n *clockStream) error { return n.hour.holds(hour) }, nil
 }

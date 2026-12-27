@@ -32,13 +32,14 @@ func (g *graph) memoryWith(id string) (n *automation, at int, err error) {
 	return nil, 0, said.Errorf("no memory %q (see `%s`)", id, said.Cmd("memory", "list"))
 }
 
-func (g *graph) remember(n *automation, now memory.List) (effect, error) {
+func (g *graph) remember(n *automation, now memory.List) error {
 	was, size, limit := n.remembered(), now.Size(), g.app.Settings().Int("memories.max-chars")
 	if size > limit && size > was.Size() {
-		return effect{}, said.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): compact them (`%s`) or remove some first",
+		return said.Errorf("that would make %d characters of memories for %s, past memories.max-chars (%d): compact them (`%s`) or remove some first",
 			size, n.name, limit, said.CmdFor("memory", n.name, "compact"))
 	}
-	return n.remember(now), nil
+	n.remember(now)
+	return nil
 }
 
 type memoriesAsked struct{ Hook string }
@@ -72,14 +73,14 @@ func (c *Client) AddMemory(hook, text string) (memory.Memory, error) {
 	return done.Done, err
 }
 
-func (c *memoryAdded) apply(g *graph) (effect, error) {
+func (c *memoryAdded) apply(g *graph) error {
 	n, err := g.remembering(c.Hook)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	now, err := n.remembered().With(c.Text)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	c.Done = memory.Of(n.name, now[len(now)-1])
 	return g.remember(n, now)
@@ -95,10 +96,10 @@ func (c *Client) RemoveMemory(id string) (memory.Memory, error) {
 	return done.Done, err
 }
 
-func (c *memoryRemoved) apply(g *graph) (effect, error) {
+func (c *memoryRemoved) apply(g *graph) error {
 	n, at, err := g.memoryWith(c.ID)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	c.Done = memory.Of(n.name, n.remembered()[at])
 	return g.remember(n, n.remembered().Without(at))
@@ -114,14 +115,14 @@ func (c *Client) EditMemory(id, text string) (memory.Memory, error) {
 	return done.Done, err
 }
 
-func (c *memoryEdited) apply(g *graph) (effect, error) {
+func (c *memoryEdited) apply(g *graph) error {
 	n, at, err := g.memoryWith(c.ID)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	now, err := n.remembered().Changed(at, c.Text)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	c.Done = memory.Of(n.name, now[at])
 	return g.remember(n, now)
@@ -136,10 +137,10 @@ func (c *Client) SaveCompacted(hook string, from, to []string) error {
 	return c.asks(&memoriesCompacted{hook, from, to})
 }
 
-func (c *memoriesCompacted) apply(g *graph) (effect, error) {
+func (c *memoriesCompacted) apply(g *graph) error {
 	n, err := g.remembering(c.Hook)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	return g.remember(n, n.remembered().Compacted(c.From, c.To))
 }

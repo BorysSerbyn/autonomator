@@ -3,24 +3,20 @@ package engine
 import (
 	"slices"
 	"strings"
-	"sync/atomic"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-type unsaved struct{ why atomic.Pointer[string] }
+type unsaved struct{ why value[string] }
 
-func (u *unsaved) saved(what string, err error) (moved bool) {
-	was := u.why.Load()
+func (u *unsaved) saved(what string, err error) {
 	if err == nil {
 		u.why.Store(nil)
-		return was != nil
+		return
 	}
 	logf("%s can't be saved: %v", what, err)
-	why := innermost(err)
-	u.why.Store(&why)
-	return was == nil || *was != why
+	u.why.Store(new(innermost(err)))
 }
 
 func (u *unsaved) problems(says string) []problem.Problem {

@@ -38,44 +38,34 @@ type streamReading struct {
 	fresh []occurrence.Observed
 }
 
-func (c *streamReading) apply(g *graph) (effect, error) {
+func (c *streamReading) apply(g *graph) error {
 	of, read := g.streamCalled(c.Name)
 	if of == nil {
-		return effect{}, nil
+		return nil
 	}
-	read.openLog(g.app.Layout, c.Name)
-	was, log := read.state(), read.log()
-	is, from, failing := was, log.Cursor(), log.Failing()
+	read.openLog(g, of, c.Name)
+	is := read.state()
 	var err error
-	c.fresh, err = c.Read.To(&is, log)
+	c.fresh, err = c.Read.To(&is, read.log())
 	read.held.Store(&is)
-	switch {
-	case failing != log.Failing():
-		return changed(of), err
-	case same(was, is) && len(c.fresh) == 0 && from == log.Cursor():
-		return effect{}, err
-	}
-	return bookkeeping(of), err
+	return err
 }
 
-type streamStopped struct {
-	of     thing
-	stream *heldStream
-}
+type streamStopped struct{ stream *heldStream }
 
-func (c *streamStopped) apply(*graph) (effect, error) {
+func (c *streamStopped) apply(*graph) error {
 	c.stream.close()
-	return changed(c.of), nil
+	return nil
 }
 
 type dismissedStreamError struct{ Name string }
 
-func (c *dismissedStreamError) apply(g *graph) (effect, error) {
-	of, read := g.streamCalled(c.Name)
+func (c *dismissedStreamError) apply(g *graph) error {
+	_, read := g.streamCalled(c.Name)
 	if read.log().Failing() == nil {
-		return effect{}, errors.New("the stream " + c.Name + " has no error to dismiss")
+		return errors.New("the stream " + c.Name + " has no error to dismiss")
 	}
-	return changed(of), read.log().Worked(time.Now())
+	return read.log().Worked(time.Now())
 }
 
 func (c *Client) DismissStreamError(name string) error { return c.asks(&dismissedStreamError{name}) }

@@ -14,7 +14,7 @@ import (
 type configurable interface {
 	needsTrust
 	chosen() map[string]string
-	choose(change func(chosen map[string]string)) effect
+	choose(change func(chosen map[string]string))
 	values() (settings.Values, error)
 	valuesOf(x Installation) (settings.Values, error)
 }
@@ -147,32 +147,32 @@ type settingOfAnAutomation struct {
 	done settings.State
 }
 
-func (c *settingOfAnAutomation) apply(g *graph) (effect, error) {
+func (c *settingOfAnAutomation) apply(g *graph) error {
 	name, field, _ := automations.KeyOf(c.Key)
 	n, err := g.configurable(name)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	key := automations.Key(name, field)
 	had, _ := n.values()
 	setting, undeclared := had.Get(key)
 	if _, kept := n.chosen()[field]; undeclared != nil && (!c.Reset || !kept) {
-		return effect{}, undeclared
+		return undeclared
 	}
 	change := func(chosen map[string]string) { delete(chosen, field) }
 	if !c.Reset {
 		v, err := setting.Parse(c.Value)
 		if err != nil {
-			return effect{}, err
+			return err
 		}
 		change = func(chosen map[string]string) { chosen[field] = setting.Text(v) }
 	}
-	did := n.choose(change)
+	n.choose(change)
 	if undeclared != nil {
 		c.done = settings.State{Setting: settings.Setting{Key: key}, IsDefault: true}
-		return did, nil
+		return nil
 	}
 	now, _ := n.values()
 	c.done, err = now.Get(key)
-	return did, err
+	return err
 }

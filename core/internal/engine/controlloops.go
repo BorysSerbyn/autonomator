@@ -27,7 +27,7 @@ func (n *appStream) tend(g *graph) {
 func (n *automation) tend(g *graph) {
 	g.tendInstalled(n)
 	g.controller(n, does("prune the history of automation "+n.name).shortly("prune its history"), n.prune, aNewHour)
-	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock").shownWhen(func(bool) bool { return false }), n.keepsItsPlace, onStream(theClock)).triggers = n.movesItsPlace
+	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.keepsItsPlace, onStream(theClock)).triggers = n.movesItsPlace
 	g.actuator(n, does("ask for what automation "+n.name+" catches up on").shortly("ask for what it catches up on"), said.Text{}, pace{}, n.asksToCatchUp, changeTo(n).onlyWhile(n.catchesUp))
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(n.onPings))
 	g.check(n, does("check the folder automation "+n.name+" runs in").shortly("check its folder"), n.checkFolder, every(time.Minute).onlyWhile(n.hasAFolder))
@@ -83,9 +83,8 @@ func (n *pingAddresses) tend(g *graph) {
 func (n *clockStream) tend(g *graph) {
 	g.stream(n, theClock, always(ticks))
 	g.stream(n, watchingForWakes, always(wakes))
-	unseen := func(bool) bool { return false }
-	g.sensor(n, does("read the wakes").shownWhen(unseen), readWakes, onStream(watchingForWakes))
-	g.sensor(n, does("read the hour").shownWhen(unseen), readHour, every(time.Minute))
+	g.sensor(n, does("read the wakes"), readWakes, onStream(watchingForWakes))
+	g.sensor(n, does("read the hour"), readHour, every(time.Minute))
 }
 
 func (n *permissionSystem) tend(g *graph) {
@@ -144,5 +143,5 @@ func (g *graph) tendInstalled(o needsTrust) {
 
 func readDataFolder(_ context.Context, a *App, _ dispatch.Job) (ownChange[*dataFolder], error) {
 	read := folderReading{migration: a.MigrationProblem(), leftAsIs: a.Layout.LeftAsIs(), setAside: a.Layout.setAsideKept(), secrets: a.SecretsProblems()}
-	return func(n *dataFolder) (bool, error) { return holds(&n.reading, read), nil }, nil
+	return func(n *dataFolder) error { return n.reading.holds(read) }, nil
 }

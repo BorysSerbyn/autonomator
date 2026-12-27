@@ -45,6 +45,7 @@ func (g *graph) join(n statustree.Node) {
 	if t, tended := n.(thing); tended {
 		t.joined(g)
 		t.tend(g)
+		g.hearsItsValues(t)
 	}
 }
 

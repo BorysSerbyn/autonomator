@@ -95,7 +95,7 @@ func (g *graph) ownStreams() (runs []streams.Run, stopped []Mutation) {
 			if r, needed := s.needed(); needed {
 				runs = append(runs, r)
 			} else if s.log() != (streams.Log{}) {
-				stopped = append(stopped, &streamStopped{of: n, stream: s})
+				stopped = append(stopped, &streamStopped{s})
 			}
 		}
 	}

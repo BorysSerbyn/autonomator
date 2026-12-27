@@ -7,7 +7,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -27,7 +26,7 @@ import (
 
 type Plugin struct {
 	installedWith[pluginDefinition, *pluginDefinition]
-	reach atomic.Pointer[pluginReach]
+	reach value[pluginReach]
 	met
 }
 
@@ -129,7 +128,7 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, j dispatch.Job) (ownCh
 		_ = session.Close()
 	}
 	r := pluginReach{of: def, ran: ran, builtAt: builtAt(ran), at: time.Now()}
-	read := func(p *Plugin) (bool, error) { return holds(&p.reach, r), nil }
+	read := func(p *Plugin) error { return p.reach.holds(r) }
 	var reauth *mcp.NeedsReauthError
 	switch {
 	case ctx.Err() != nil:
@@ -163,14 +162,14 @@ func (p *Plugin) dueChecks() []Hook {
 
 func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin], error) {
 	signedIn := p.signedIn()
-	return func(p *Plugin) (bool, error) {
+	return func(p *Plugin) error {
 		r := p.reach.Load()
 		if r == nil || !r.signIn {
-			return false, nil
+			return nil
 		}
 		is := *r
 		is.outdated = signedIn
-		return holds(&p.reach, is), nil
+		return p.reach.holds(is)
 	}, nil
 }
 

@@ -7,9 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -35,8 +33,8 @@ var (
 type Permission struct {
 	tending
 	id      string
-	state   atomic.Pointer[permissionState]
-	request atomic.Pointer[askedFor]
+	state   value[permissionState]
+	request value[askedFor]
 	met
 }
 
@@ -97,7 +95,7 @@ func (*permissionSystem) Implies() []statustree.Node {
 type permissionSystem struct {
 	leafOfTheApp
 	tending
-	found atomic.Pointer[permissionsFound]
+	found ownValue[permissionsFound]
 }
 
 type permissionsFound struct {
@@ -115,11 +113,7 @@ func (*permissionSystem) Verdict() statustree.Verdict { return statustree.Judges
 func checkPermissions(_ context.Context, a *App, _ dispatch.Job) (ownChange[*permissionSystem], error) {
 	started := time.Now()
 	statuses, err := checkAll()
-	return func(n *permissionSystem) (bool, error) {
-		is := &permissionsFound{statuses, started}
-		n.found.Store(is)
-		return slices.ContainsFunc(permissions.Names(), func(name string) bool { return a.graph.permission(name).learns(is) }), nil
-	}, err
+	return func(n *permissionSystem) error { return n.found.holds(permissionsFound{statuses, started}) }, err
 }
 
 func (p *Permission) learns(is *permissionsFound) bool {
@@ -138,9 +132,8 @@ func (p *Permission) toTakeIn() (string, bool) {
 
 func takeAnswer(_ context.Context, a *App, _ tryAgain) (ownChange[*Permission], error) {
 	is := a.graph.permissionSystem().found.Load()
-	return func(p *Permission) (bool, error) {
-		p.state.Store(&permissionState{is.statuses[p.id], is.at})
-		return true, nil
+	return func(p *Permission) error {
+		return p.state.holds(permissionState{is.statuses[p.id], is.at})
 	}, nil
 }
 
@@ -215,10 +208,9 @@ type permissionRequested struct {
 	At   time.Time
 }
 
-func (c *permissionRequested) apply(g *graph) (effect, error) {
+func (c *permissionRequested) apply(g *graph) error {
 	p := g.permission(c.Name)
-	p.request.Store(&askedFor{at: c.At, was: p.status()})
-	return changed(p), nil
+	return p.request.holds(askedFor{at: c.At, was: p.status()})
 }
 
 func (p *Permission) view(users dependents) PermissionFacts {

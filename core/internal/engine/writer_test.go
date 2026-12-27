@@ -6,7 +6,6 @@ import (
 	"os"
 	"reflect"
 	"slices"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,7 +20,7 @@ import (
 type probe struct {
 	leafOfTheApp
 	tending
-	seen atomic.Pointer[string]
+	seen value[string]
 }
 
 func (*probe) Key() string                 { return "probe" }
@@ -31,7 +30,7 @@ func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (*probe) tend(*graph) {}
 
 func sees(n *probe, what string) *changeOf[*probe] {
-	return &changeOf[*probe]{n, func(n *probe) (bool, error) { return holds(&n.seen, what), nil }, deed{}}
+	return &changeOf[*probe]{n, func(n *probe) error { return n.seen.holds(what) }}
 }
 
 func probed(g *graph) *probe { return needed(g.app, &probe{}) }

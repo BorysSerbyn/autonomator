@@ -8,7 +8,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -24,8 +23,8 @@ type dataFolder struct {
 	leafOfTheApp
 	tending
 	refused error
-	reading atomic.Pointer[folderReading]
-	files   atomic.Pointer[filesOnDisk]
+	reading value[folderReading]
+	files   value[filesOnDisk]
 	looker  *Sensor
 }
 
@@ -43,7 +42,7 @@ func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFold
 	if same(was, is) {
 		return nil, err
 	}
-	return func(n *dataFolder) (bool, error) { return holds(&n.files, is), nil }, err
+	return func(n *dataFolder) error { return n.files.holds(is) }, err
 }
 
 func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {

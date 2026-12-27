@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"slices"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -25,17 +24,15 @@ const (
 
 type releaseRead struct{ update.Reading }
 
-func (c *releaseRead) apply(g *graph) (effect, error) {
-	return ownChange[*appUpdate](c.taken).on(g.appUpdate())
-}
+func (c *releaseRead) apply(g *graph) error { return c.taken(g.appUpdate()) }
 
-func (c *releaseRead) taken(n *appUpdate) (bool, error) {
+func (c *releaseRead) taken(n *appUpdate) error {
 	is := c.Reading
 	if was := n.release.Load(); is.Error != "" && was != nil {
 		is.Latest, is.Downloadable = was.Latest, was.Downloadable
 	}
 	n.release.Store(&is)
-	return true, nil
+	return nil
 }
 
 var readLatestRelease = func(ctx context.Context, a *App) (*releaseRead, error) {
@@ -75,13 +72,11 @@ type updateStarting struct {
 	At  time.Time
 }
 
-func (c *updateStarting) apply(g *graph) (effect, error) {
-	return ownChange[*appUpdate](c.taken).on(g.appUpdate())
-}
+func (c *updateStarting) apply(g *graph) error { return c.taken(g.appUpdate()) }
 
-func (c *updateStarting) taken(n *appUpdate) (bool, error) {
+func (c *updateStarting) taken(n *appUpdate) error {
 	n.start.Store(c)
-	return true, nil
+	return nil
 }
 
 func (n *appUpdate) starting(now time.Time, a *update.Attempt) *updateStarting {
@@ -136,9 +131,9 @@ const (
 type appUpdate struct {
 	leafOfTheApp
 	tending
-	start   atomic.Pointer[updateStarting]
-	release atomic.Pointer[update.Reading]
-	attempt atomic.Pointer[update.Attempt]
+	start   value[updateStarting]
+	release value[update.Reading]
+	attempt value[update.Attempt]
 }
 
 func (g *graph) appUpdate() *appUpdate { return known(g, &appUpdate{}) }
@@ -162,7 +157,7 @@ func readUpdate(_ context.Context, a *App, _ dispatch.Job) (ownChange[*appUpdate
 	if err != nil {
 		return nil, err
 	}
-	return func(n *appUpdate) (bool, error) { return holds(&n.attempt, attempt), nil }, nil
+	return func(n *appUpdate) error { return n.attempt.holds(attempt) }, nil
 }
 
 func fileUpdateNotice(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
@@ -180,9 +175,9 @@ func fileUpdateNotice(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyT
 	if err != nil || slices.ContainsFunc(since, func(n reporters.Notice) bool { return n.Source == news.Source && n.Title == news.Title }) {
 		return nil, err
 	}
-	return func(n *notifyTool) (bool, error) {
+	return func(n *notifyTool) error {
 		_, err := n.file(news.notified().Notice)
-		return err == nil, err
+		return err
 	}, nil
 }
 

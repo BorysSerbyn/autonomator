@@ -287,15 +287,15 @@ type followedRead struct {
 	Notes    []notifications.Standing
 }
 
-func (c *followedRead) apply(g *graph) (effect, error) {
+func (c *followedRead) apply(g *graph) error {
 	n := g.remoteNode(c.Followed.Name)
 	if n == nil {
-		return effect{}, Remotes.missing(g.app, c.Followed.Name, nil)
+		return Remotes.missing(g.app, c.Followed.Name, nil)
 	}
 	n.change(func(st *remoteState) {
 		st.followed, st.notes = c.Followed, notifications.File{Notifications: c.Notes}
 	})
-	return changed(n), nil
+	return nil
 }
 
 func (x *remoteSet) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {

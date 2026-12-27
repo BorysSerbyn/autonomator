@@ -208,7 +208,7 @@ func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (o
 	case !is:
 		read.wrong = noFolder
 	}
-	return func(n *automation) (bool, error) { return holds(&n.folderIs, read), nil }, nil
+	return func(n *automation) error { return n.folderIs.holds(read) }, nil
 }
 
 func (n *automation) folderProblem() *problem.Problem {

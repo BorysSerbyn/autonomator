@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -160,7 +159,7 @@ func (n *automation) shown() *automationDefinition {
 	return going[slices.Max(slices.Collect(maps.Keys(going)))]
 }
 
-func (n *automation) take(x Definition, why *unloaded) bool {
+func (n *automation) take(x Definition, why *unloaded) {
 	def, _ := x.(*automationDefinition)
 	if x != nil || why != nil {
 		n.startsPaused()
@@ -168,26 +167,23 @@ func (n *automation) take(x Definition, why *unloaded) bool {
 	if def != nil {
 		def = n.settled(def)
 		if onPings(def.On) {
-			n.heardPings.Store(true)
+			n.heardPings.Store(new(true))
 		}
 	}
-	return n.installedWith.take(def, why)
+	n.installedWith.take(def, why)
 }
 
-func (n *automation) written() bool {
-	n.FromFile.written()
-	if hasFile(n) {
-		return false
+func (n *automation) written() {
+	if n.FromFile.written(); !hasFile(n) {
+		n.paused.Store(&pause{})
 	}
-	n.paused.Store(&pause{})
-	return true
 }
 
 func (n *automation) startsPaused() {
 	if n.saved() == nil {
 		n.paused.Store(&pause{})
 	}
-	n.here.Store(true)
+	n.here.Store(new(true))
 }
 
 func (n *automation) settle() {
@@ -283,18 +279,18 @@ func (n *automation) keepsTime() bool {
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
-	inFlight   atomic.Pointer[map[string]*automationDefinition]
-	settings   atomic.Pointer[map[string]string]
-	memories   atomic.Pointer[memory.List]
-	paused     atomic.Pointer[pause]
+	inFlight   value[map[string]*automationDefinition]
+	settings   value[map[string]string]
+	memories   value[memory.List]
+	paused     value[pause]
 	automator  *Automator
 	gaps       gaps.Log
-	clockPlace atomic.Pointer[occurrence.Place]
-	ping       atomic.Pointer[pingKept]
+	clockPlace ownValue[occurrence.Place]
+	ping       value[pingKept]
 	pinger     *Sensor
-	folderIs   atomic.Pointer[folderRead]
-	heardPings atomic.Bool
-	here       atomic.Bool
+	folderIs   value[folderRead]
+	heardPings value[bool]
+	here       value[bool]
 	waiting    waitingNotices
 	unfiled    unsaved
 }
@@ -314,6 +310,9 @@ func (n *automation) joined(g *graph) {
 	if n.gaps, err = gaps.Open(g.app.Layout.Gaps(n.name)); err != nil {
 		logf("%s: its gaps can't all be read: %v", n.name, err)
 	}
+	g.tells(n, runs, theStatusOnly)
+	g.tells(n, n.gaps, theStatusOnly)
+	g.tellsWhatMoved(n, n.gaps, anyone, n.gaps.Taken)
 	n.automator = n.automates(runs)
 }
 
@@ -382,7 +381,7 @@ func (n *automation) ownProblems() []problem.Problem {
 	return append(out, n.checks(def)...)
 }
 
-func (n *automation) pausing() *atomic.Pointer[pause] { return &n.paused }
+func (n *automation) pausing() *value[pause] { return &n.paused }
 
 func (n *automation) enabled() bool { return hasFile(n) && n.paused.Load() == nil }
 
@@ -421,13 +420,13 @@ type savedAutomation struct {
 	Memories   memory.List       `json:"memories,omitempty"`
 	Clock      *occurrence.Place `json:"clock,omitempty"`
 	Waiting    []string          `json:"waiting,omitempty"`
-	HeardPings bool              `json:"heardPings,omitempty"`
-	Here       bool              `json:"here,omitempty"`
+	HeardPings *bool             `json:"heardPings,omitempty"`
+	Here       *bool             `json:"here,omitempty"`
 }
 
 func (n *automation) saved() any {
 	v := savedAutomation{savedInstallation: n.kept(), Paused: n.paused.Load(), Settings: n.chosen(), Memories: n.remembered(), Clock: n.place().Kept(), Waiting: n.waiting.ids(), HeardPings: n.heardPings.Load(), Here: n.here.Load()}
-	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Clock == nil && len(v.Waiting) == 0 && !v.HeardPings && !v.Here {
+	if v.empty() && v.Paused == nil && len(v.Settings) == 0 && len(v.Memories) == 0 && v.Clock == nil && len(v.Waiting) == 0 && v.HeardPings == nil && v.Here == nil {
 		return nil
 	}
 	return v
@@ -489,12 +488,7 @@ func (n *automation) Combined(offered []any) []problem.Problem {
 	return slices.Concat(cantRunOn(def.Definition, def.Config, offered), triggerProblems(def.Definition, offered), out)
 }
 
-func (n *automation) filed(err error) effect {
-	if n.unfiled.saved(n.name+"'s run history", err) {
-		return changed(n)
-	}
-	return changed()
-}
+func (n *automation) filed(err error) { n.unfiled.saved(n.name+"'s run history", err) }
 
 func (n *automation) factProblems() []problem.Problem {
 	out := n.unfiled.problems("the run history of " + n.name + " can't be saved")
@@ -619,7 +613,11 @@ func (n *automation) place() occurrence.Place {
 	return occurrence.Place{}
 }
 
-func (n *automation) moveTo(p occurrence.Place) { n.clockPlace.Store(&p) }
+func (n *automation) moveTo(p occurrence.Place) {
+	if p != n.place() {
+		n.clockPlace.Store(&p)
+	}
+}
 
 func (n *automation) standsAlone() (RunConfig, bool) {
 	def := n.runnable()

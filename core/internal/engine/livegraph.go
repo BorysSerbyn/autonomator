@@ -42,12 +42,14 @@ type writer struct {
 	g       *graph
 	mu      sync.Mutex
 	changed chan struct{}
-	says    func(changed []string, shown bool) (heeded func(context.Context) error)
+	heard   func(said []change) (heeded func(context.Context) error)
+	saying  sync.Mutex
+	said    []change
 }
 
 func newGraph() *graph {
 	g := &graph{things: atomicfile.States{}}
 	g.writer = &writer{g: g, changed: make(chan struct{})}
-	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, Full: g.tooMany, Queued: g.queued}
+	g.disp = &dispatch.Dispatcher{Hook: g.named, Admits: g.admits, Gone: g.notThere, Full: g.tooMany, Queued: g.queued}
 	return g
 }

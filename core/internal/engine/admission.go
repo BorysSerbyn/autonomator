@@ -59,7 +59,24 @@ func (n *automation) streamPaused() bool {
 	return s != nil && !s.enabled()
 }
 
-func (n *automation) admit(ctx context.Context, def *automationDefinition, j dispatch.Job) (occurrence.Actual, history.Entry, bool) {
+func (g *graph) admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {
+	n := g.automation(j.Hook())
+	if n == nil || !cameByItself(j) {
+		return j.Why, true
+	}
+	def := n.runnable()
+	if def == nil || !n.assess().mayComeDue() {
+		logf("%s: not run %s: it's no longer given to the clock or a stream", n.name, j.Why.ForText())
+		n.passesOver(j.Why)
+		_ = notRun(g.app, j, fmt.Errorf("%s was no longer due to run once its turn came", n.name))
+		return j.Why, false
+	}
+	return n.admit(ctx, def, j)
+}
+
+func cameByItself(j dispatch.Job) bool { return askedBy(j) == nil && !whatFor(j).CatchesUp() }
+
+func (n *automation) admit(ctx context.Context, def *automationDefinition, j dispatch.Job) (why occurrence.Actual, admitted bool) {
 	g, a, name := n.g, n.g.app, n.name
 	if why := n.stopped(j.Why); why != "" {
 		logf("%s: dropped %s: %s", name, j.Why.ID(), why)
@@ -67,15 +84,15 @@ func (n *automation) admit(ctx context.Context, def *automationDefinition, j dis
 		if j.QueuedAt != nil {
 			recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, "not run: "+why+" while it waited for its turn"))
 		}
-		return j.Why, history.Entry{}, false
+		return j.Why, false
 	}
 	if n.ranAlready(j.Why) {
-		return j.Why, history.Entry{}, false
+		return j.Why, false
 	}
 	if ctx.Err() != nil {
 		logf("%s: %s %s", name, notStartedReason, j.Why.ForText())
 		recordMissed(a, j.Why, droppedRun(notStartedReason))
-		return j.Why, history.Entry{}, false
+		return j.Why, false
 	}
 	if !untilFullyAwake(ctx, name) || !a.untilSettled(ctx, name) {
 		err := errors.New("interrupted before it started (the daemon stopped while waiting for the computer to wake fully)")
@@ -83,21 +100,21 @@ func (n *automation) admit(ctx context.Context, def *automationDefinition, j dis
 		run := runOutcome(j.Why.At(), time.Now(), err)
 		run.QueuedAt = j.QueuedAt
 		recordRun(a, j.Why, run)
-		return j.Why, history.Entry{}, false
+		return j.Why, false
 	}
 	occ, fresh := n.fresh(def, j.Why)
 	if !fresh {
-		return occ, history.Entry{}, false
+		return occ, false
 	}
 	c := &rated{Name: name, Occurrence: occ, QueuedAt: j.QueuedAt, Rate: def.Config.Rate, At: time.Now()}
 	if err := g.writer.apply(c); err != nil {
 		logf("%s: not run %s: %v", name, j.Why.ForText(), err)
-		return j.Why, history.Entry{}, false
+		return j.Why, false
 	}
 	if c.Why != "" {
 		logf("%s: %s", name, c.Why)
 	}
-	return c.Occurrence, c.Entry, c.Entry.ID != ""
+	return c.Occurrence, c.admitted
 }
 
 type rated struct {
@@ -107,14 +124,14 @@ type rated struct {
 	Rate       int
 	Waiting    bool
 	At         time.Time
-	Entry      history.Entry
+	admitted   bool
 	Why        string
 }
 
-func (c *rated) apply(g *graph) (effect, error) {
+func (c *rated) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	occ := c.Occurrence
 	attempts, started := n.counted(c.At)
@@ -127,20 +144,19 @@ func (c *rated) apply(g *graph) (effect, error) {
 		reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", c.Name), "`")
 		n.paused.Store(&pause{PastRate: &why})
 		c.Why = reason.String()
-		_, did := g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
-		return did.and(changed(n)), nil
+		g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
+		return nil
 	case c.Waiting:
 		c.Why = fmt.Sprintf("dropped %s: %d runs of it are waiting already", occ.ID(), dispatch.MaxPending)
-		_, did := g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
-		return did, nil
+		g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
+		return nil
 	case c.Rate > 0 && started >= c.Rate:
 		c.Why = fmt.Sprintf("dropped %s: it already ran %d times in the last hour (its rate)", occ.ID(), c.Rate)
-		_, did := g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
-		return did, nil
+		g.file(n, occ, history.Entry{Run: droppedRun(fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
+		return nil
 	}
-	var did effect
-	c.Entry, did = g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true})
-	return did, nil
+	c.admitted = g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true}).ID != ""
+	return nil
 }
 
 func (n *automation) ranAlready(occ occurrence.Actual) bool {
@@ -177,13 +193,14 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 	return attempts, started
 }
 
-func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) (history.Entry, effect) {
+func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) history.Entry {
 	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
-	filed, did, err := n.file(e)
+	filed, err := n.file(e)
 	if filed.FinishedAt != nil {
 		err = errors.Join(err, n.gapRan(filed.Run))
 	}
-	return filed, did.and(n.filed(err))
+	n.filed(err)
+	return filed
 }
 
 func (n *automation) hasTooMany(def *automationDefinition, occ occurrence.Actual) {

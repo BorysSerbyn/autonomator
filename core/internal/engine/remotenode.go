@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -57,7 +56,7 @@ func (s *remoteStore) node(name string) definedByFile { return newRemoteNode(nam
 
 type remoteNode struct {
 	fromFileWith[remoteDefinition, *remoteDefinition]
-	state atomic.Pointer[remoteState]
+	state value[remoteState]
 }
 
 type remoteState struct {
@@ -85,13 +84,12 @@ func (n *remoteNode) at() (at remote.Address, loads bool) {
 	return at, false
 }
 
-func (n *remoteNode) take(x Definition, why *unloaded) bool {
+func (n *remoteNode) take(x Definition, why *unloaded) {
 	was, _ := n.at()
-	moved := n.fromFileWith.take(x, why)
+	n.fromFileWith.take(x, why)
 	if at, _ := n.at(); at != was {
 		n.change(func(st *remoteState) { *st = *n.unheard() })
 	}
-	return moved
 }
 
 func (g *graph) remoteNode(name string) *remoteNode {

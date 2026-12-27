@@ -184,13 +184,13 @@ type catchUpRequested struct {
 	Backfill []gaps.Entry
 }
 
-func (c *catchUpRequested) apply(g *graph) (effect, error) {
+func (c *catchUpRequested) apply(g *graph) error {
 	n, err := g.automationNamed(c.Name)
 	if err != nil {
-		return effect{}, err
+		return err
 	}
 	if n.gaps.CatchingUp() != nil {
-		return effect{}, errCatchingUp(c.Name)
+		return errCatchingUp(c.Name)
 	}
 	var errs []error
 	for _, e := range c.Backfill {
@@ -200,7 +200,7 @@ func (c *catchUpRequested) apply(g *graph) (effect, error) {
 	for _, g := range n.openGaps(c.At) {
 		take = append(take, g.Occurrence)
 	}
-	return changed(n), errors.Join(append(errs, n.gaps.Take(take[:min(len(take), CatchUpMax)], c.At))...)
+	return errors.Join(append(errs, n.gaps.Take(take[:min(len(take), CatchUpMax)], c.At))...)
 }
 
 type catchUpEnded struct {
@@ -208,23 +208,21 @@ type catchUpEnded struct {
 	Stopped bool
 }
 
-func (c *catchUpEnded) apply(g *graph) (effect, error) {
+func (c *catchUpEnded) apply(g *graph) error {
 	n := g.automation(c.Name)
 	if n == nil {
-		return effect{}, nil
+		return nil
 	}
 	was := n.gaps.CatchingUp()
 	if was == nil {
-		return effect{}, nil
+		return nil
 	}
-	ended := n.gaps.EndCatchUp()
-	told, untold := n.catchUpNotice(*was, c.Stopped).apply(g)
-	return changed(n).and(told), errors.Join(ended, untold)
+	return errors.Join(n.gaps.EndCatchUp(), n.catchUpNotice(*was, c.Stopped).apply(g))
 }
 
-func (n *automation) caughtUp() (effect, error) {
+func (n *automation) caughtUp() error {
 	if c := n.gaps.CatchingUp(); c == nil || c.Left > 0 {
-		return effect{}, nil
+		return nil
 	}
 	return (&catchUpEnded{Name: n.name}).apply(n.g)
 }

@@ -24,8 +24,9 @@ type Things interface {
 }
 
 type List struct {
-	app Implying
-	is  atomic.Pointer[held]
+	app   Implying
+	is    atomic.Pointer[held]
+	moved func(key string)
 }
 
 type held struct {
@@ -34,8 +35,8 @@ type held struct {
 	ordered []statustree.Node
 }
 
-func Only(app Implying) *List {
-	l := &List{app: app}
+func Only(app Implying, moved func(key string)) *List {
+	l := &List{app: app, moved: moved}
 	l.is.Store(&held{byKey: map[string]statustree.Node{app.Key(): app}, ordered: []statustree.Node{app}})
 	return l
 }
@@ -49,20 +50,34 @@ func (l *List) Match() bool {
 	return allMade && len(should) == len(l.All()) && !slices.ContainsFunc(l.All(), l.AnswersAnew)
 }
 
-func (l *List) MakeMatch(made func(statustree.Node)) (changed string, moved bool) {
+func (l *List) MakeMatch(made func(statustree.Node)) (changed string) {
 	should, _ := l.shouldExist(func(n statustree.Node) bool {
 		made(n)
-		moved = true
 		return true
 	})
-	moved = moved || len(should) != len(l.All())
 	was, is := l.is.Load(), &held{byKey: should, answers: map[string][]string{}}
 	for _, key := range slices.Sorted(maps.Keys(should)) {
 		is.ordered = append(is.ordered, should[key])
 		is.answers[key] = answerOf(should[key])
 	}
 	l.is.Store(is)
-	return saying(is.without(was), was.without(is)), moved
+	went := false
+	for _, key := range slices.Sorted(maps.Keys(both(was.byKey, should))) {
+		if was.byKey[key] != should[key] {
+			l.moved(key)
+			went = true
+		}
+	}
+	if went {
+		l.moved(l.app.Key())
+	}
+	return saying(is.without(was), was.without(is))
+}
+
+func both(a, b map[string]statustree.Node) map[string]statustree.Node {
+	all := maps.Clone(a)
+	maps.Copy(all, b)
+	return all
 }
 
 type answered struct{ key, by string }

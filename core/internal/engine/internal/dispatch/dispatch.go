@@ -22,6 +22,7 @@ var (
 
 type Dispatcher struct {
 	Hook   func(name string) *Hook
+	Admits func(ctx context.Context, j Job) (why occurrence.Actual, admitted bool)
 	Gone   func(j Job)
 	Full   func(j Job)
 	Queued func(j Job)
@@ -251,6 +252,13 @@ func (d *Dispatcher) runOne(j *Job) error {
 	d.target(j.Hook()).halt = halt
 	d.mu.Unlock()
 	if h := d.Hook(j.Hook()); h != nil {
+		admitted := true
+		if d.Admits != nil {
+			taken.Why, admitted = d.Admits(ctx, taken)
+		}
+		if !admitted {
+			return nil
+		}
 		return h.run(ctx, taken)
 	}
 	if d.Gone != nil {
