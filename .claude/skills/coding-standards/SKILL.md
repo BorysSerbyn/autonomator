@@ -38,7 +38,7 @@ An axiom says what something is: take one away, and it's a different app. Each b
 
 **State** is what the app knows, and what I want: the **inside**. Everything else is the **outside**.
 
-**A node** is something that can break.
+**A node** is a thing the app is made of, or relies on. It can break.
 
 **The graph** is the nodes, and what each needs.
 
