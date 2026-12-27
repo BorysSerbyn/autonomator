@@ -19,11 +19,6 @@ type implying interface {
 	Implies() []string
 }
 
-type needing interface {
-	statustree.Node
-	needs() Dependencies
-}
-
 type hearsMore interface {
 	statustree.Node
 	hearsFrom() []string

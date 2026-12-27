@@ -163,7 +163,7 @@ func readExceptions(path string) ([]string, error) {
 	return names, nil
 }
 
-const makesMatch, appsElement = "MakeMatch", "makeWhatShouldExist"
+const makesMatch, appsElement = "Becomes", "makeWhatShouldExist"
 
 func makesWhatExists(p *packages.Package) (found []string) {
 	for _, f := range p.Syntax {

@@ -150,3 +150,12 @@ func (g *graph) savedNames() []string {
 	defer g.mu.Unlock()
 	return slices.Collect(maps.Keys(g.things))
 }
+
+func (g *graph) letGoOfSaved() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	maps.DeleteFunc(g.things, func(key string, _ json.RawMessage) bool {
+		_, taken := g.exists.At(key).(savedThing)
+		return taken
+	})
+}

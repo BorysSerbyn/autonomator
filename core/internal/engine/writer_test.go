@@ -81,10 +81,11 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
 	n, changing := probed(g), false
+	g.begins()
 	g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*probe], error) { return nil, nil },
 		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(func() bool { return changing }))
 	triggers := func(stream, event string) bool {
-		return len(given(triggersOn(n, stream), occurrence.Observed{ID: "1", Type: event, Stream: stream, At: time.Now()})) > 0
+		return len(given(g.triggersOn(n, stream), occurrence.Observed{ID: "1", Type: event, Stream: stream, At: time.Now()})) > 0
 	}
 	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
 		t.Fatal("it isn't triggered by just the triggers in force")

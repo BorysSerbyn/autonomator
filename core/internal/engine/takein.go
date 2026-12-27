@@ -98,7 +98,7 @@ func (c *fileWritten) apply(g *graph) error {
 		return err
 	}
 	if of := c.of(g); of != nil {
-		of.written()
+		of.rewrote()
 	}
 	return nil
 }

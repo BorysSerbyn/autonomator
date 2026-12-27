@@ -28,7 +28,6 @@ type graph struct {
 	unreadable map[string][]string
 	writer     *writer
 	disp       *dispatch.Dispatcher
-	loop       mainLoop
 	hooksNamed atomic.Pointer[hooksOf]
 	status     *dispatch.Hook
 	runner     atomic.Pointer[streams.Runner]
@@ -59,6 +58,8 @@ type writer struct {
 	saying  sync.Mutex
 	said    []change
 }
+
+type hears func(by context.Context, said []change) (heeded func(context.Context) error)
 
 type audience int
 

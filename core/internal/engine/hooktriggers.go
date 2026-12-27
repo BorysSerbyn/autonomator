@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"maps"
 	"slices"
 	"time"
 
@@ -172,15 +171,6 @@ func (s *subscribedTo) triggersOf(thing string) []trigger {
 		return l.of[thing]
 	}
 	return nil
-}
-
-func (s *subscribedTo) all() (on []trigger) {
-	if l := s.list.Load(); l != nil {
-		for _, thing := range slices.Sorted(maps.Keys(l.of)) {
-			on = append(on, l.of[thing]...)
-		}
-	}
-	return on
 }
 
 func sameTriggers(a, b []trigger) bool { return slices.EqualFunc(a, b, trigger.is) }

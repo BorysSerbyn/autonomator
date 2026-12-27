@@ -6,8 +6,20 @@ import (
 )
 
 func newGraph() *graph {
-	g := &graph{things: atomicfile.States{}, refused: map[string]error{}, unreadable: map[string][]string{}, stopsFor: func(error) {}, loop: mainLoop{welcomed: map[*subscribedTo]*subscribers{}}}
+	g := &graph{things: atomicfile.States{}, refused: map[string]error{}, unreadable: map[string][]string{}, stopsFor: func(error) {}}
 	g.writer = &writer{g: g, changed: make(chan struct{})}
 	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, Hangs: g.hangs}
 	return g
+}
+
+func (a *App) hold(g *graph) *graph {
+	g.app, a.graph = a, g
+	g.readSaved()
+	return a.holding(g, bootGraph)
+}
+
+func (a *App) holding(g *graph, boot []part) *graph {
+	g.app, a.graph = a, g
+	a.Plugins.Listed = g.pluginsListed
+	return g.buildsItself(boot)
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -95,18 +96,6 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	}
 }
 
-func (a *App) hold(g *graph) *graph {
-	g.app, a.graph = a, g
-	g.readSaved()
-	return a.holding(g, bootGraph)
-}
-
-func (a *App) holding(g *graph, boot []part) *graph {
-	g.app, a.graph = a, g
-	a.Plugins.Listed = g.pluginsListed
-	return g.buildsItself(boot)
-}
-
 type daemon struct {
 	live    *graph
 	judging *judging
@@ -138,7 +127,10 @@ func (d *daemon) readNow(ctx context.Context) error {
 }
 
 func (d *daemon) readEverything(ctx context.Context, settled func(context.Context) error) {
-	if err := errors.Join(settled(ctx), d.readNow(ctx)); ctx.Err() != nil {
+	begins, atMost := context.WithTimeout(ctx, dispatch.HangsAfter)
+	defer atMost()
+	_ = settled(begins)
+	if err := d.readNow(ctx); ctx.Err() != nil {
 		return
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)

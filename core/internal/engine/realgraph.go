@@ -16,15 +16,6 @@ type kindOfThing struct {
 
 var kindsOfThings []kindOfThing
 
-type linesTo struct {
-	needs []edge
-	hears []statustree.Node
-}
-
-func (l linesTo) same(as linesTo) bool {
-	return slices.Equal(l.needs, as.needs) && slices.Equal(l.hears, as.hears)
-}
-
 func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
 	return func(n *appNode) error {
 		should, is := n.desired.Load(), map[string]statustree.Node{}
@@ -59,38 +50,13 @@ func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appN
 	}, nil
 }
 
-func linesFor(lines []desired.Line, at func(name string) statustree.Node) (is linesTo) {
-	for _, l := range lines {
-		switch to := at(l.To).(type) {
-		case nil:
-		case Dependency:
-			is.needs = append(is.needs, edge{to, l.Off})
-		default:
-			is.hears = append(is.hears, to)
+func linesFor(names []desired.Line, at func(name string) statustree.Node) (is []line) {
+	for _, l := range names {
+		if to := at(l.To); to != nil {
+			is = append(is, line{to, l.Off})
 		}
 	}
 	return is
-}
-
-func (t *tending) goTo(is linesTo) {
-	if was := t.lines.Load(); was != nil || len(is.needs)+len(is.hears) > 0 {
-		t.lines.Store(&is)
-	}
-}
-
-func (t *tending) edges() []edge {
-	if is := t.lines.Load(); is != nil {
-		return is.needs
-	}
-	return nil
-}
-
-func (t *tending) Below() []statustree.Node {
-	is := t.lines.Load()
-	if is == nil {
-		return nil
-	}
-	return append(below(is.needs), is.hears...)
 }
 
 func (n *appNode) partNamed(name string) *part {

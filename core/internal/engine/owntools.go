@@ -9,6 +9,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
+const toolKey = "tool:"
+
 type ownTool struct {
 	name, description string
 	input             map[string]any

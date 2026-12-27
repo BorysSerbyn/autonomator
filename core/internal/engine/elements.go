@@ -123,7 +123,7 @@ type takesWhatsItsOwn interface {
 
 type hasAFile interface {
 	statustree.Node
-	written()
+	rewrote()
 }
 
 type ownFile struct{ taken value[fileTaken] }
@@ -141,7 +141,7 @@ func (f *ownFile) differsFrom(there string) bool {
 	return was == nil || was.again || was.version != there
 }
 
-func (f *ownFile) written() {
+func (f *ownFile) rewrote() {
 	if was := f.taken.Load(); was != nil {
 		f.taken.Store(&fileTaken{was.version, true, true})
 	}

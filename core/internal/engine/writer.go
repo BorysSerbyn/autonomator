@@ -41,8 +41,6 @@ func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(contex
 	return heeded, err
 }
 
-type hears func(by context.Context, said []change) (heeded func(context.Context) error)
-
 func (w *writer) onceWritten(heard hears) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

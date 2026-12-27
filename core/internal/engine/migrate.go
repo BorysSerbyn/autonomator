@@ -632,15 +632,6 @@ func editKey(text, key string, edit func(value string) string) string {
 	return text
 }
 
-func (g *graph) letGoOfSaved() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	maps.DeleteFunc(g.things, func(key string, _ json.RawMessage) bool {
-		_, taken := g.exists.At(key).(savedThing)
-		return taken
-	})
-}
-
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()

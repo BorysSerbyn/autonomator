@@ -15,7 +15,16 @@ type appNode struct {
 	exists  *existing.List
 	decider *Controller
 	told    subscribedTo
+	running hasBegun
 }
+
+const thatItBegan = "that it began"
+
+type hasBegun struct{ value[bool] }
+
+func (*hasBegun) name() string { return thatItBegan }
+
+func (n *appNode) begun() bool { return n.running.Load() != nil }
 
 type part struct {
 	name string

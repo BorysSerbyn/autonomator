@@ -12,7 +12,7 @@ import (
 )
 
 type mainLoop struct {
-	begun    bool
+	g        *graph
 	welcomed map[*subscribedTo]*subscribers
 }
 
@@ -21,7 +21,8 @@ func (g *graph) buildsItself(boot []part) *graph {
 	n.exists = existing.Only(n)
 	g.exists = n.exists
 	g.join(n)
-	g.writer.onceWritten(g.heardChanges)
+	loop := mainLoop{g, map[*subscribedTo]*subscribers{}}
+	g.writer.onceWritten(loop.heardChanges)
 	keeps := n.told.keeper.on()
 	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {
 		n.told.list.Store(&subscribers{of: map[string][]trigger{n.Key(): keeps}, to: map[string][]trigger{anyPart: keeps}})
@@ -31,18 +32,17 @@ func (g *graph) buildsItself(boot []part) *graph {
 }
 
 func (g *graph) begins() (settled func(ctx context.Context) error) {
-	g.writer.mu.Lock()
-	defer g.writer.mu.Unlock()
-	g.loop.begun = true
-	waited := slices.DeleteFunc(g.theApp().told.all(), func(t trigger) bool { return t.hook.builds() })
-	return g.disp.Awaiting(context.Background(), append(given(waited, changed(justSubscribed)), statusChanged())...)
+	settled, _ = g.writer.applied(context.Background(), &changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.running.holds(true) }})
+	return settled
 }
 
-func (g *graph) heardChanges(by context.Context, said []change) (heeded func(ctx context.Context) error) {
+func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(ctx context.Context) error) {
+	g := l.g
 	state := g.subscribedTo(string(stateChanges))
-	jobs := given(g.wokenNow(g.newOn(state)), changed(justSubscribed))
-	if latest := g.judged; latest != nil && g.loop.begun {
-		jobs = append(jobs, given(g.newOn(g.subscribedTo(string(theStatus))), latest.lastTaken(time.Now()))...)
+	jobs := given(l.newOn(state), changed(justSubscribed))
+	begun := g.theApp().begun()
+	if latest := g.judged; latest != nil && begun {
+		jobs = append(jobs, given(l.newOn(g.subscribedTo(string(theStatus))), latest.lastTaken(time.Now()))...)
 	}
 	shown := false
 	for _, c := range said {
@@ -54,9 +54,9 @@ func (g *graph) heardChanges(by context.Context, said []change) (heeded func(ctx
 		if c.to == anyone {
 			on = slices.Concat(on, state.hearing(anyPart))
 		}
-		jobs = append(jobs, given(g.wokenNow(on), changed(c.part))...)
+		jobs = append(jobs, given(on, changed(c.part))...)
 	}
-	if shown && g.loop.begun {
+	if shown && begun {
 		jobs = append(jobs, statusChanged())
 	}
 	ended := g.disp.AwaitingWhatFollows(by, jobs...)
@@ -66,23 +66,16 @@ func (g *graph) heardChanges(by context.Context, said []change) (heeded func(ctx
 	}
 }
 
-func (g *graph) stillBuilds(n statustree.Node) bool {
-	var missing errNotMadeYet
-	return g.disp.StillBuilds() || errors.As(g.needsTakenIn(n), &missing)
-}
-
-func (g *graph) wokenNow(ts []trigger) []trigger {
-	if g.loop.begun {
-		return ts
-	}
-	return slices.DeleteFunc(slices.Clone(ts), func(t trigger) bool { return !t.hook.builds() })
-}
-
-func (g *graph) newOn(to *subscribedTo) (added []trigger) {
-	is, was := to.list.Load(), g.loop.welcomed[to]
+func (l *mainLoop) newOn(to *subscribedTo) (added []trigger) {
+	is, was := to.list.Load(), l.welcomed[to]
 	if is != was {
-		g.loop.welcomed[to] = is
+		l.welcomed[to] = is
 		added = is.without(was)
 	}
 	return added
+}
+
+func (g *graph) stillBuilds(n statustree.Node) bool {
+	var missing errNotMadeYet
+	return g.disp.StillBuilds() || errors.As(g.needsTakenIn(n), &missing)
 }

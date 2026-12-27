@@ -107,6 +107,7 @@ func appWanted(a *App, name string) *ExternalApp {
 }
 
 func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
+	follows := g.writer.heard
 	g.writer.onceWritten(func(by context.Context, said []change) func(context.Context) error {
 		var changed []string
 		shown := false
@@ -117,7 +118,7 @@ func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
 			}
 		}
 		f(changed, shown)
-		return g.heardChanges(by, said)
+		return follows(by, said)
 	})
 }
 
@@ -144,6 +145,9 @@ func (g *graph) withNothingFollowing(do func()) (said []string) {
 }
 
 func (g *graph) holdingAfter(changed []string, _ bool) {
+	if g.theApp().begun() {
+		return
+	}
 	kept := g.savedKeys()
 	for _, key := range append(g.app.Layout.savedKeys(), changed...) {
 		if is, err := g.saves(key); err == nil && kept[key] && slices.Contains(changed, key) {
@@ -194,7 +198,6 @@ func begun(t testing.TB, p *pipeline) *pipeline {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	g := p.a.graph
-	g.writer.onceWritten(g.heardChanges)
 	_ = g.writer.applyAndAwait(ctx, &everythingChanged{})
 	if err := g.begins()(ctx); ctx.Err() != nil {
 		t.Fatalf("it never settled as it began: %v", err)

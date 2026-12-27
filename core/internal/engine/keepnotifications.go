@@ -85,8 +85,6 @@ func (*notifyTool) outcome() runstatus.Outcome      { return "" }
 func (*notifyTool) describe(*App, *DependencyFacts) {}
 func (n *notifyTool) Named() said.Text              { return said.T("its tool " + n.Name()) }
 
-const toolKey = "tool:"
-
 func (n *notifyTool) Verdict() statustree.Verdict {
 	out := n.problems("notifications can't be saved, so they're lost when the daemon stops")
 	for i := range out {

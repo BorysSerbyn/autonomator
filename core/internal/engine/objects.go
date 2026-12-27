@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -18,14 +19,6 @@ type savedThing interface {
 type edge struct {
 	to  Dependency
 	off bool
-}
-
-func below(es []edge) []statustree.Node {
-	var out []statustree.Node
-	for _, b := range es {
-		out = append(out, b.to)
-	}
-	return out
 }
 
 func (g *graph) join(n statustree.Node) {
@@ -98,15 +91,15 @@ func needsAre(n statustree.Node, needed Dependencies, is func(statustree.Node) b
 				continue
 			}
 			seen[d.To] = true
-			to := lineTo(n, d)
-			if to == nil {
+			to := edgesTo(n, Dependencies{d})
+			if len(to) == 0 {
 				return errNotMadeYet(d.To)
 			}
-			if !is(to) {
+			if !is(to[0].to) {
 				return fmt.Errorf("the %s isn't read yet", calledByKey(d.To))
 			}
-			if of, needs := to.(needing); needs {
-				if err := in(to, of.needs()); err != nil {
+			if of, needs := to[0].to.(needing); needs {
+				if err := in(of, of.needs()); err != nil {
 					return err
 				}
 			}
@@ -115,6 +108,8 @@ func needsAre(n statustree.Node, needed Dependencies, is func(statustree.Node) b
 	}
 	return in(n, needed)
 }
+
+func calledByKey(key string) string { return strings.Replace(key, ":", " ", 1) }
 
 func copied[T any](p *T) *T {
 	if p == nil {

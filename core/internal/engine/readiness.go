@@ -178,8 +178,8 @@ func (n *automation) take(x Definition, why *unloaded) {
 	n.installedWith.take(def, why)
 }
 
-func (n *automation) written() {
-	if n.FromFile.written(); !hasFile(n) {
+func (n *automation) rewrote() {
+	if n.FromFile.rewrote(); !hasFile(n) {
 		n.paused.Store(&pause{})
 	}
 }
@@ -240,8 +240,8 @@ func (n *automation) needs() Dependencies {
 func (n *automation) hearsFrom() []string {
 	from, def := []string{streamKey + whatsAskedFor}, n.shown()
 	if def != nil && def.On != nil {
-		if is, builtIn := n.g.app.heardBuiltIn(def.On.Stream); builtIn {
-			from = append(from, is.of)
+		if of, _ := n.g.streamCalled(def.On.Stream); of != nil && n.g.app.hearsBuiltIn(def.On.Stream) {
+			from = append(from, of.Key())
 		}
 	}
 	return from

@@ -11,7 +11,7 @@ func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	t.Helper()
 	g := a.graph
 	g.judged = newJudging(g, nil)
-	if err := g.run(t.Context(), g.subscribedTo(string(theStatus)).keeper); err != nil {
+	if err := g.begins()(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	return func() {

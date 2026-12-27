@@ -357,12 +357,11 @@ func streamUndeclared(parsed streams.Definition) bool { return len(parsed.Events
 type builtInStream struct {
 	streams.Stream
 	doing string
-	of    string
 }
 
 var builtInStreams = []builtInStream{
-	{appevents.Stream, "tell hooks the app's events", streamKey + appevents.Stream.Name},
-	{pings.Stream, "listen for pings", (&pingAddresses{}).Key()},
+	{appevents.Stream, "tell hooks the app's events"},
+	{pings.Stream, "listen for pings"},
 }
 
 func builtIn(name string) (builtInStream, bool) {

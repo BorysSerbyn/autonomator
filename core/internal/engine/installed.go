@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
@@ -90,8 +89,6 @@ func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) {
 		f.unloaded.Store(nil)
 	}
 }
-
-func calledByKey(key string) string { return strings.Replace(key, ":", " ", 1) }
 
 func hasFile(o definedByFile) bool { return o.says() != nil || o.fromFile().unloaded.Load() != nil }
 

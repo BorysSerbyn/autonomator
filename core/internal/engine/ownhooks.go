@@ -34,12 +34,37 @@ type tending struct {
 	streams  []*heldStream
 	starters []Hook
 	hanging  shownValue[[]string]
-	lines    value[linesTo]
+	lines    value[[]line]
+}
+
+type line struct {
+	to  statustree.Node
+	off bool
 }
 
 func (t *tending) joined(g *graph) { t.g = g }
 
 func (t *tending) tendedBy() *tending { return t }
+
+func (t *tending) goTo(is []line) {
+	if !slices.Equal(t.goesTo(), is) {
+		t.lines.Store(&is)
+	}
+}
+
+func (t *tending) goesTo() []line {
+	if is := t.lines.Load(); is != nil {
+		return *is
+	}
+	return nil
+}
+
+func (t *tending) Below() (below []statustree.Node) {
+	for _, l := range t.goesTo() {
+		below = append(below, l.to)
+	}
+	return below
+}
 
 func (t *tending) hangs(hook string) bool {
 	is := t.hanging.Load()

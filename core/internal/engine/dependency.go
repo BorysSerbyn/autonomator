@@ -54,27 +54,28 @@ func (ds *Dependencies) Add(name string, off bool) {
 	*ds = append(*ds, desired.Line{To: name, Off: off})
 }
 
-type linked interface {
+type needing interface {
 	statustree.Node
-	edges() []edge
+	needs() Dependencies
 }
 
-func lineTo(n statustree.Node, d desired.Line) Dependency {
-	for _, e := range edgesOf(n, Dependencies{d}) {
-		return e.to
+func edgesOf(n statustree.Node) (es []edge) {
+	of, tended := n.(thing)
+	if !tended {
+		return nil
 	}
-	return nil
-}
-
-func edgesOf(n statustree.Node, of Dependencies) (es []edge) {
-	if l, is := n.(linked); is {
-		for _, e := range l.edges() {
-			if slices.Contains(of, desired.Line{To: e.to.Key(), Off: e.off}) {
-				es = append(es, e)
-			}
+	for _, l := range of.tendedBy().goesTo() {
+		if to, needed := l.to.(Dependency); needed {
+			es = append(es, edge{to, l.off})
 		}
 	}
 	return es
+}
+
+func edgesTo(n statustree.Node, needed Dependencies) []edge {
+	return slices.DeleteFunc(edgesOf(n), func(e edge) bool {
+		return !slices.Contains(needed, desired.Line{To: e.to.Key(), Off: e.off})
+	})
 }
 
 type need struct {
@@ -96,9 +97,9 @@ func needsOf(heads []edge) []need {
 			if !slices.Contains(out[i].users, by) {
 				out[i].users = append(out[i].users, by)
 			}
-			if l, ok := e.to.(linked); ok && !seen {
+			if !seen {
 				by, _ := e.to.(Named)
-				visit(l.edges(), by)
+				visit(edgesOf(e.to), by)
 			}
 		}
 	}
@@ -106,12 +107,7 @@ func needsOf(heads []edge) []need {
 	return out
 }
 
-func needsBelow(n statustree.Node) []need {
-	if l, ok := n.(linked); ok {
-		return needsOf(l.edges())
-	}
-	return nil
-}
+func needsBelow(n statustree.Node) []need { return needsOf(edgesOf(n)) }
 
 func blocks(d Dependency, p problem.Problem) problem.Problem {
 	p.On, p.What, p.Blocks = d, said.T("the "+d.called()+" "+d.Name()+" ", p.What), true
