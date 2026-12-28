@@ -64,7 +64,7 @@ func (r *Hooks) Left() {
 }
 
 func (r *Hooks) followed(line []byte) {
-	streams, err := cli.ParseList[contract.StreamView](line)
+	streams, err := cli.Parse[[]contract.StreamView](line)
 	r.streamsLoaded, r.streamsError = true, errText(err)
 	if err == nil {
 		r.streams = streams

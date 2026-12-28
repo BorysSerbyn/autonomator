@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -157,13 +158,25 @@ func watchFlag(cmd *cobra.Command, v *bool) {
 func eachOnALine(ctx context.Context, w io.Writer, watch func(ctx context.Context, say func(any)) error) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	var last []byte
 	return watch(ctx, func(is any) {
 		b, err := json.Marshal(is)
-		if err == nil {
+		if err == nil && !bytes.Equal(b, last) {
 			_, err = w.Write(append(b, '\n'))
+			last = b
 		}
 		if err != nil {
 			stop()
 		}
 	})
+}
+
+func sayUnlessDown[V, S any](say func(any), shown func(V) S) func(V, error) {
+	return func(is V, down error) {
+		if down != nil {
+			say(ErrorOutput{Error: down.Error()})
+		} else {
+			say(shown(is))
+		}
+	}
 }

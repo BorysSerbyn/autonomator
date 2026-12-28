@@ -12,16 +12,15 @@ import (
 
 type appNode struct {
 	tending
-	boot      []part
-	desired   desiredGraph
-	exists    *existing.List
-	decider   *Controller
-	told      subscribedTo
-	running   hasBegun
-	started   hasStarted
-	heardAll  namedValue[bool]
-	tells     namedValue[tellsEvaluators]
-	reporters []Hook
+	boot     []part
+	desired  desiredGraph
+	exists   *existing.List
+	decider  *Controller
+	told     subscribedTo
+	running  hasBegun
+	started  hasStarted
+	heardAll namedValue[bool]
+	tells    namedValue[tellsEvaluators]
 	topOfTheStatus
 	listsOfTheApp
 	notifications *evaluating.Output[*notifications.File]

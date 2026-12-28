@@ -28,15 +28,15 @@ func (c CLI) Follow(ctx context.Context, onLine func(line []byte), args ...strin
 	}
 }
 
-func ParseList[T any](line []byte) (list []T, err error) {
-	if json.Unmarshal(line, &list) == nil {
-		return list, nil
-	}
+func Parse[T any](line []byte) (is T, err error) {
 	var out contract.ErrorOutput
 	if json.Unmarshal(line, &out) == nil && out.Error != "" {
-		return nil, &Failure{Message: out.Error}
+		return is, &Failure{Message: out.Error}
 	}
-	return nil, &Failure{Message: "it couldn't be read"}
+	if json.Unmarshal(line, &is) != nil {
+		return is, &Failure{Message: "it couldn't be read"}
+	}
+	return is, nil
 }
 
 func (c CLI) watch(ctx context.Context, args []string, onLine func([]byte)) error {

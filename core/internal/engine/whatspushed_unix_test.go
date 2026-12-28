@@ -20,6 +20,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -43,15 +44,16 @@ func everythingFollowed(t *testing.T, g *graph) (pushed, now string) {
 		pushed, now = drawnWhole(t, last.watched), drawnWhole(t, ok(g.statusNow())(t))
 	}
 	of := g.theApp()
-	hooks, hooksNow := listFollowed(t, g, askAutomations, of.hookRows)
-	streams, streamsNow := listFollowed(t, g, askStreams, of.streamRows)
-	return pushed + hooks + streams, now + hooksNow + streamsNow
+	hooks, hooksNow := followedNow[*RowsWithRemotes[HookFacts], ListOf, *RowsWithRemotes[HookFacts]](t, g, askAutomations, of.hookRows)
+	streams, streamsNow := followedNow[*RowsWithRemotes[StreamFacts], ListOf, *RowsWithRemotes[StreamFacts]](t, g, askStreams, of.streamRows)
+	updates, updatesNow := followedNow[*updatesStand, struct{}, *UpdateFacts](t, g, askUpdates, g.appUpdate().stands)
+	return pushed + hooks + streams + updates, now + hooksNow + streamsNow + updatesNow
 }
 
-func listFollowed[T any](t *testing.T, g *graph, what string, is *evaluating.Output[*RowsWithRemotes[T]]) (pushed, now string) {
+func followedNow[V comparable, Q, Part any](t *testing.T, g *graph, what string, is *evaluating.Output[V]) (pushed, now string) {
 	t.Helper()
-	drawn := func(l *RowsWithRemotes[T]) string { return "\n" + what + string(ok(json.MarshalIndent(l, "", " "))(t)) }
-	last, _ := g.followables[what].(*followed[*RowsWithRemotes[T], ListOf, *RowsWithRemotes[T]]).shown()
+	drawn := func(is V) string { return "\n" + what + string(ok(json.MarshalIndent(is, "", " "))(t)) }
+	last, _ := g.followables[what].(*followed[V, Q, Part]).shown()
 	return drawn(last), drawn(ok(outputNow(g, is))(t))
 }
 
@@ -210,6 +212,7 @@ func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 		{"the stream prints an event", func() {
 			apply(&streamReading{Name: "events", Read: streams.Read{Events: []occurrence.Observed{{ID: "1", Type: "x", Stream: "events", At: now}}, At: now}})
 		}},
+		{"a newer release is out", func() { apply(&releaseRead{update.Reading{At: now, Latest: "v99.0.0"}}) }},
 		{"midnight passes", func() { y, m, d := now.Date(); tick(time.Date(y, m, d+1, 0, 0, 1, 0, time.Local)) }},
 		{"the automation is removed", gone(promptPath(a.Layout, "sheet", ""))},
 	} {

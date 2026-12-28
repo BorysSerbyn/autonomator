@@ -103,8 +103,6 @@ func TestTheLight(t *testing.T) {
 	}
 }
 
-var updatesItem = MenuItem{Text: "Manage Updates…", Action: Action{Kind: ShowWindow, Window: Window{Kind: UpdatesWindow}}}
-
 func window(k WindowKind, routine string) Action {
 	return Action{Kind: ShowWindow, Window: Window{Kind: k, Name: routine}}
 }
@@ -117,7 +115,7 @@ func tail(rows ...MenuItem) []MenuItem {
 	sub := append([]MenuItem{{Text: "All Automations…", Action: window(AutomationsWindow, "")}, {Separator: true}}, rows...)
 	return []MenuItem{
 		{Separator: true},
-		updatesItem,
+		updatesItem(nil),
 		{Separator: true},
 		{Text: "Automations", Submenu: sub},
 		{Text: "Notifications", Action: window(NotificationsWindow, "")},
@@ -181,7 +179,7 @@ func TestTheMenu(t *testing.T) {
 		if c.line != "" {
 			s = status(t, c.line)
 		}
-		got := Menu("Acme Autonomator", "2.1.0", s, c.rows, fresh, false, updatesItem)
+		got := Menu("Acme Autonomator", "2.1.0", s, c.rows, fresh, false, updatesItem(nil))
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", c.name, got, c.want)
 		}
@@ -194,7 +192,7 @@ func TestTheMenuShowsTheFirstTenRowsAndTheCountBeyond(t *testing.T) {
 		entries = append(entries, contract.RunStatusEntry{Name: fmt.Sprintf("r%02d", i), Health: "ok"})
 	}
 	var got []string
-	for _, it := range Menu("Acme", "1.0", status(t, lineOK), listed(entries...), fresh, true, updatesItem)[5].Submenu[2:] {
+	for _, it := range Menu("Acme", "1.0", status(t, lineOK), listed(entries...), fresh, true, updatesItem(nil))[5].Submenu[2:] {
 		got = append(got, it.Text)
 	}
 	want := []string{}

@@ -64,7 +64,7 @@ func (n *Notifications) Left() {
 }
 
 func (n *Notifications) followed(line []byte) {
-	list, err := cli.ParseList[contract.ListedNotification](line)
+	list, err := cli.Parse[[]contract.ListedNotification](line)
 	n.loaded, n.loadError = true, errText(err)
 	if err == nil {
 		n.list = list

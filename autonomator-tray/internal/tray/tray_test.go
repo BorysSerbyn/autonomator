@@ -2,11 +2,13 @@ package tray
 
 import (
 	"errors"
-	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 type clock struct {
@@ -107,34 +109,23 @@ func TestChoosingMenuItems(t *testing.T) {
 }
 
 func TestTheUpdatesItem(t *testing.T) {
-	savedEvery := ProgressEvery
-	ProgressEvery = 5 * time.Millisecond
-	t.Cleanup(func() { ProgressEvery = savedEvery })
-	f := newFakeCLI(t)
-	tr, _, _, w := newTray(t, f)
-	u := tr.updates
-	item := func(text string) MenuItem {
-		return MenuItem{Text: text, Action: Action{Kind: ShowWindow, Window: Window{Kind: UpdatesWindow}}}
+	tr, v, _, w := newTray(t, newFakeCLI(t))
+	shows := func(note string) {
+		t.Helper()
+		tr.ShowUpdates(&contract.UpdateStatus{Note: note})
+		_, menu, _, _ := v.last()
+		if !slices.ContainsFunc(menu, func(it MenuItem) bool {
+			return it.Text == "Manage Updates… ("+note+")" && it.Action == Action{Kind: ShowWindow, Window: Window{Kind: UpdatesWindow}}
+		}) {
+			t.Fatalf("%s: %+v", note, menu)
+		}
 	}
-	if got := u.MenuItem(); !reflect.DeepEqual(got, item("Manage Updates…")) {
-		t.Fatalf("%+v", got)
-	}
-	available := `{"current":"2.1.0","development":false,"automatic":false,"setting":"update.auto","latest":"v2.2.0","updateAvailable":true,"progress":{"state":"failed","tag":"v2.2.0","log":"/x/update.log","text":"The update failed: checksum mismatch"},"note":"v2.2.0 available","badge":"New"}`
-	f.answer("update status --json", available)
-	u.Refresh()
-	if got := u.MenuItem(); !reflect.DeepEqual(got, item("Manage Updates… (v2.2.0 available)")) {
-		t.Fatalf("available: %+v", got)
-	}
-	tr.Choose(u.MenuItem().Action)
+	shows("v2.2.0 available")
+	shows("Updating to v2.2.0…")
+	tr.Choose(updatesItem(nil).Action)
 	if !w.has(Window{Kind: UpdatesWindow}) {
 		t.Fatalf("opened %+v", w.opened)
 	}
-
-	f.answer("update status --json", `{"current":"2.1.0","development":false,"automatic":true,"setting":"update.auto","latest":"v2.2.0","updateAvailable":true,"progress":{"state":"installing","tag":"v2.2.0","step":"Downloading","log":"/x/update.log","text":"Updating to v2.2.0: Downloading"},"note":"Updating to v2.2.0…","badge":"Updating"}`)
-	tr.MenuOpened()
-	eventually(t, "updating to v2.2.0", func() bool { return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (Updating to v2.2.0…)")) })
-	f.answer("update status --json", available)
-	eventually(t, "available again", func() bool { return reflect.DeepEqual(u.MenuItem(), item("Manage Updates… (v2.2.0 available)")) })
 }
 
 func TestQuitStopsTheDaemonThenQuits(t *testing.T) {

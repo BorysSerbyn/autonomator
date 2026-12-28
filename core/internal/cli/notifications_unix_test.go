@@ -174,5 +174,5 @@ func TestOfTwoFrontendsFollowingOneShowsANotification(t *testing.T) {
 	pending()
 	stop()
 	enginetest.Daemon(t, cfg)
-	pending()
+	pending(addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "after a restart"}, time.Now()))
 }

@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"reflect"
 	"slices"
 	"time"
 
@@ -64,16 +63,6 @@ func (g *graph) hasHeardAll() {
 		return
 	}
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.heardAll.holds(true) }})
-}
-
-func changes[V any](each func(V)) func(V) {
-	var last V
-	return func(s V) {
-		if !reflect.DeepEqual(s, last) {
-			last = s
-			each(s)
-		}
-	}
 }
 
 func (g *graph) watchedNow() (*pushedStatus, error) {

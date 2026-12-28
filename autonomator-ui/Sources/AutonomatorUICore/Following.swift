@@ -24,12 +24,20 @@ public final class Following: @unchecked Sendable {
     public static func list<Row: Decodable & Sendable>(
         cli: CLI, arguments: [String], onList: @escaping @Sendable (Result<[Row], CLI.Failure>) -> Void
     ) -> Following {
+        output(cli: cli, arguments: arguments) { (list: Result<[Readable<Row>], CLI.Failure>) in
+            onList(list.map { $0.compactMap(\.value) })
+        }
+    }
+
+    public static func output<Output: Decodable>(
+        cli: CLI, arguments: [String], onOutput: @escaping @Sendable (Result<Output, CLI.Failure>) -> Void
+    ) -> Following {
         Following(cli: cli, arguments: arguments + ["--watch"]) { line in
-            guard let line else { return onList(.failure(CLI.Failure(message: "couldn't start \(AppInfo.command)"))) }
-            if let list = try? CoreJSON.decoder().decode([Readable<Row>].self, from: line) {
-                onList(.success(list.compactMap(\.value)))
+            guard let line else { return onOutput(.failure(CLI.Failure(message: "couldn't start \(AppInfo.command)"))) }
+            if let output = try? CoreJSON.decoder().decode(Output.self, from: line) {
+                onOutput(.success(output))
             } else {
-                onList(.failure(CLI.Output(stdout: line, stderr: "", ok: false).failure))
+                onOutput(.failure(CLI.Output(stdout: line, stderr: "", ok: false).failure))
             }
         }
     }

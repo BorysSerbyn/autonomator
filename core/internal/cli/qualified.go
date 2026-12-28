@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -285,15 +284,11 @@ func withRemotes[F, T any](cmd *cobra.Command, of engine.Store, all engine.RowsW
 
 func watchRows[F, T any](cmd *cobra.Command, s listScope, watch func(context.Context, engine.ListOf, func(engine.RowsWithRemotes[F], error)) error, rows func(engine.RowsWithRemotes[F]) []T) error {
 	return eachOnALine(cmd.Context(), cmd.OutOrStdout(), func(ctx context.Context, say func(any)) error {
-		var last []T
 		return watch(ctx, s.asked(), func(all engine.RowsWithRemotes[F], down error) {
-			is := []T{}
-			if down == nil {
-				is = rows(all)
-			}
-			if last == nil || !reflect.DeepEqual(is, last) {
-				last = is
-				say(is)
+			if down != nil {
+				say([]T{})
+			} else {
+				say(rows(all))
 			}
 		})
 	})

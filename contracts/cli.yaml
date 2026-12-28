@@ -1080,6 +1080,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/update-status.schema.json
   - command: usage
     usage: autono usage [flags]

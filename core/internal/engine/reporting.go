@@ -14,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-func (g *graph) reporter[V any](of *appNode, d deed, tells func(evaluating.Moved[V]) news, on fromOutput) {
+func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]) news, on fromOutput) {
 	r := own(g, of, "", d, []fromOutput{on}, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
 		return toOutside{do: func(_ context.Context, tell func(news) error) (told bool, err error) {
 			for _, is := range outputsIn[V](j) {
@@ -34,7 +34,8 @@ func (g *graph) reporter[V any](of *appNode, d deed, tells func(evaluating.Moved
 		}
 		return due(ev)
 	}
-	of.reporters = append(of.reporters, r)
+	t := of.tendedBy()
+	t.reporters = append(t.reporters, r)
 }
 
 func toLog(is evaluating.Moved[*wholeStatus]) news {
@@ -49,7 +50,7 @@ func (g *graph) toNotify(is evaluating.Moved[*wholeStatus]) news {
 	return news{notices: slices.DeleteFunc(told, func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
 }
 
-func (g *graph) letsFollow[V comparable, Q, Part any](what string, of *appNode, is *evaluating.Output[V], part func(V, Q) (Part, error)) *followed[V, Q, Part] {
+func (g *graph) letsFollow[V comparable, Q, Part any](what string, of thing, is *evaluating.Output[V], part func(V, Q) (Part, error)) *followed[V, Q, Part] {
 	who := followedAs(func() (V, error) { return outputNow(g, is) }, part)
 	g.reporter(of, does("show the "+what), toWhoFollows(who), outputOf(is))
 	g.followables[what] = who

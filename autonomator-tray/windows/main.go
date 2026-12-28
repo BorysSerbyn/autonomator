@@ -45,8 +45,6 @@ func main() {
 	}
 }
 
-const StatusEvery = time.Minute
-
 var Size = fyne.NewSize(960, 760)
 
 func window(args []string) (tray.Window, error) {
@@ -120,9 +118,14 @@ func run(dir string, which tray.Window) error {
 		sh.Update(last)
 	}, "status", "--watch", "--detail", "all")
 	follow(ctx, func(line []byte) {
-		rows, _ := cli.ParseList[contract.HookView](line)
+		rows, _ := cli.Parse[[]contract.HookView](line)
 		sh.UpdateRows(rows)
 	}, "automations", "list", "--watch")
+	follow(ctx, func(line []byte) {
+		if updates, err := cli.Parse[contract.UpdateStatus](line); err == nil {
+			sh.UpdateStatus(&updates)
+		}
+	}, "update", "status", "--watch")
 	go func() {
 		for range time.Tick(15 * time.Second) {
 			fyne.Do(func() { sh.Update(last) })
@@ -163,13 +166,6 @@ func run(dir string, which tray.Window) error {
 					sh.Show(next)
 				}
 			})
-		}
-	}()
-	go func() {
-		for ; !stopped.Load(); time.Sleep(StatusEvery) {
-			if u, err := c.UpdateStatus(); err == nil {
-				fyne.Do(func() { sh.UpdateStatus(&u) })
-			}
 		}
 	}()
 	sh.Show(which)

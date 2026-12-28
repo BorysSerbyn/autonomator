@@ -23,8 +23,7 @@ func (c *Client) Status(ctx context.Context, v StatusQuery) (*runstatus.Status, 
 }
 
 func (c *Client) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstatus.Status)) error {
-	show := changes(each)
-	return follow(ctx, c, askWatch, v, aHangingDaemonIsDown, whenDown(func() { show(daemonDown()) }), show)
+	return follow(ctx, c, askWatch, v, aHangingDaemonIsDown, whenDown(func() { each(daemonDown()) }), each)
 }
 
 func (c *Client) OwnNotifications(ctx context.Context) <-chan *notifications.File {

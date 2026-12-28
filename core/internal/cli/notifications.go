@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -57,7 +56,9 @@ func newNotificationsListCmd() *cobra.Command {
 			}
 			from := notifications.Which{Own: scope.local, Remote: scope.remote}
 			if watch {
-				return watchNotifications(cmd.Context(), client, from, filter, limit, cmd.OutOrStdout())
+				return eachOnALine(cmd.Context(), cmd.OutOrStdout(), func(ctx context.Context, say func(any)) error {
+					return client.WatchListedNotifications(ctx, from, filter, limit, sayUnlessDown(say, withIcons))
+				})
 			}
 			list, err := client.ListNotifications(from, filter, limit)
 			if err != nil {
@@ -94,13 +95,6 @@ func newNotificationsListCmd() *cobra.Command {
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
 	return cmd
-}
-
-func watchNotifications(ctx context.Context, client *engine.Client, from notifications.Which, filter notifications.Filter, limit int, w io.Writer) error {
-	return eachOnALine(ctx, w, func(ctx context.Context, say func(any)) error {
-		return client.WatchListedNotifications(ctx, from, filter, limit, func(list []notifications.ListedNotification) { say(withIcons(list)) },
-			func(err error) { say(ErrorOutput{Error: err.Error()}) })
-	})
 }
 
 func withIcons(list []notifications.ListedNotification) []notifications.ListedNotification {

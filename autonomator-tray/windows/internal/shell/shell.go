@@ -407,7 +407,7 @@ func (s *Shell) makeView(d nav.Destination, reveal *ui.Reveal) View {
 	case tray.GraphWindow:
 		return ui.NewGraph(follow, s.Push)
 	}
-	return ui.NewUpdates(c, async, aside)
+	return ui.NewUpdates(c, follow, async, aside)
 }
 
 func (s *Shell) drawBar() {

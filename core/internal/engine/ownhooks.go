@@ -29,15 +29,16 @@ type appHook interface {
 }
 
 type tending struct {
-	g        *graph
-	hooks    []appHook
-	sensors  []Hook
-	checker  Hook
-	taker    Hook
-	streams  []*heldStream
-	starters []Hook
-	hanging  namedValue[[]string]
-	lines    value[pointers[line]]
+	g         *graph
+	hooks     []appHook
+	sensors   []Hook
+	checker   Hook
+	taker     Hook
+	streams   []*heldStream
+	starters  []Hook
+	reporters []Hook
+	hanging   namedValue[[]string]
+	lines     value[pointers[line]]
 	evaluators
 	judged
 }

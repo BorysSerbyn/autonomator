@@ -79,6 +79,7 @@ func (n *appUpdate) tend(g *graph) {
 	g.controller(n, does("decide when to update"), decideUpdate, changeTo(n))
 	g.actuator(n, does("install updates"), said.Text{}, pace{}, n.install, changeTo(n))
 	g.judges(n, evaluating.Of3(&n.attempt, g.theTime(), g.hooksGoing(n), appUpdateJudged))
+	n.saysWhereItStands(g)
 }
 
 func (n *backendNode) tend(g *graph) {

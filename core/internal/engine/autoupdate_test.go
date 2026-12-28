@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -174,11 +175,11 @@ func TestRunning(t *testing.T) {
 		writeUntrusted(t, a, name, "")
 		recordRan(t, a, name, run)
 	}
-	if busy := a.graph.whatRuns(now); busy != "" {
+	if busy := evaluating.Now(a.graph.whatRuns()); busy != "" {
 		t.Fatalf("stuck or queued: %q", busy)
 	}
 	recordRan(t, a, "going", runstatus.Run{StartedAt: now, Outcome: runstatus.OutcomeRunning})
-	if busy := a.graph.whatRuns(now); busy != "going is running" {
+	if busy := evaluating.Now(a.graph.whatRuns()); busy != "going is running" {
 		t.Fatalf("one running: %q", busy)
 	}
 }
