@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -200,6 +201,12 @@ func TestWhatsPushedToTheWatchIsWhatsWorkedOutFromTheState(t *testing.T) {
 		}
 		if pushed != now {
 			t.Fatalf("%s: what was pushed isn't what's so: %s", c.what, firstDifference(pushed, now))
+		}
+		until(t, "at rest", func() bool { return !g.disp.HasToWait(dispatch.Way{Turn: dispatch.Acting}) })
+		for _, e := range g.evaluated {
+			if hears := e.puts.Wired().Hears; !slices.Equal(hears, e.puts.Inputs()) {
+				t.Fatalf("%s: %s was subscribed to %v, and its inputs are %v", c.what, e.puts.Name(), hears, e.puts.Inputs())
+			}
 		}
 		was = pushed
 	}

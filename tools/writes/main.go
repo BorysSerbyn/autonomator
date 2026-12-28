@@ -167,8 +167,7 @@ const appsElement, appsSubscriber = "makeWhatShouldExist", "subscribesEvaluators
 
 var onlyTheAppCalls = []struct{ pkg, method, in, what string }{
 	{"/existing", "Becomes", appsElement, "makes what exists"},
-	{evaluating, "Subscribes", appsSubscriber, "subscribes an evaluator"},
-	{evaluating, "IsAtStep", appsSubscriber, "says when an evaluator runs"},
+	{evaluating, "Wires", appsSubscriber, "says who hears an evaluator"},
 }
 
 func doesWhatOnlyTheAppDoes(p *packages.Package) (found []string) {

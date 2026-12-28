@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func (g *graph) reporter[V any](of *appNode, d deed, tells func(evaluating.Moved[V]) news, on fromOutput) {
@@ -25,6 +26,13 @@ func (g *graph) reporter[V any](of *appNode, d deed, tells func(evaluating.Moved
 			return told, err
 		}}, nil
 	})
+	due := r.due
+	r.due = func(ev occurrence.Observed) (j dispatch.Job, wanted bool) {
+		if !on.inForce() {
+			return j, false
+		}
+		return due(ev)
+	}
 	of.reporters = append(of.reporters, r)
 }
 

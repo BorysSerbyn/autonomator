@@ -13,18 +13,26 @@ type Listener interface{ Name() string }
 type Heard interface {
 	Name() string
 	Inputs() []Trigger
-	HeardBy() []Listener
-	Subscribes(by []Listener) (added []Listener)
-	Step() int
-	IsAtStep(step int)
+	Wired() Wiring
+	Wires(as Wiring) (newcomers []Listener)
+}
+
+type Wiring struct {
+	Hears   []Trigger
+	HeardBy []Listener
+	Step    int
+	Along   any
+}
+
+func (w Wiring) Same(as Wiring) bool {
+	return w.Along == as.Along && w.Step == as.Step && slices.Equal(w.HeardBy, as.HeardBy) && slices.Equal(w.Hears, as.Hears)
 }
 
 type Output[V any] struct {
-	name    string
-	works   Function[V]
-	last    atomic.Pointer[putOut[V]]
-	heardBy atomic.Pointer[[]Listener]
-	step    atomic.Int32
+	name  string
+	works Function[V]
+	last  atomic.Pointer[putOut[V]]
+	wired atomic.Pointer[Wiring]
 }
 
 type putOut[V any] struct {
@@ -39,8 +47,10 @@ func NewOutput[V any](name string, works Function[V]) *Output[V] {
 func (o *Output[V]) Name() string { return o.name }
 
 func (o *Output[V]) Inputs() (once []Trigger) {
+	seen := map[Trigger]bool{}
 	for _, t := range o.works.Triggers() {
-		if !slices.Contains(once, t) {
+		if !seen[t] {
+			seen[t] = true
 			once = append(once, t)
 		}
 	}
@@ -73,24 +83,17 @@ func (o *Output[V]) Last() (is V, at time.Time, known bool) {
 	return is, at, false
 }
 
-func (o *Output[V]) Step() int { return int(o.step.Load()) }
-
-func (o *Output[V]) IsAtStep(step int) { o.step.Store(int32(step)) }
-
-func (o *Output[V]) HeardBy() []Listener {
-	if by := o.heardBy.Load(); by != nil {
-		return *by
+func (o *Output[V]) Wired() Wiring {
+	if w := o.wired.Load(); w != nil {
+		return *w
 	}
-	return nil
+	return Wiring{}
 }
 
-func (o *Output[V]) Subscribes(by []Listener) (added []Listener) {
-	was := o.HeardBy()
-	if slices.Equal(was, by) {
-		return nil
-	}
-	o.heardBy.Store(&by)
-	return slices.DeleteFunc(slices.Clone(by), func(l Listener) bool { return slices.Contains(was, l) })
+func (o *Output[V]) Wires(as Wiring) (newcomers []Listener) {
+	was := o.Wired().HeardBy
+	o.wired.Store(&as)
+	return slices.DeleteFunc(slices.Clone(as.HeardBy), func(l Listener) bool { return slices.Contains(was, l) })
 }
 
 type Moved[V any] struct {

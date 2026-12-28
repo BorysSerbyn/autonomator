@@ -18,7 +18,7 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent)}, true
 	}
 	way := func(occurrence.Actual) dispatch.Way {
-		return dispatch.Way{Turn: f.turn, Step: out.Step(), Merges: true}
+		return dispatch.Way{Turn: f.turn, Step: out.Wired().Step, Merges: true}
 	}
 	f.sealing(way, func(_ context.Context, _ *App, j dispatch.Job) (is toWhoListens, err error) {
 		g.writer.betweenChanges(func() {
@@ -31,7 +31,7 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 				logf("%s can't be worked out: %v", out.Name(), err)
 			}
 			if moved {
-				is = toWhoListens{out.HeardBy(), putOut(out.Name(), to)}
+				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to)}
 			}
 		})
 		return is, err

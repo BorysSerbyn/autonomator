@@ -13,7 +13,7 @@ func (g *graph) named(name string) *dispatch.Hook {
 		for h := range g.hooks {
 			is.named[h.Name()] = h.forTheDispatcher()
 		}
-		for e := range g.evaluated {
+		for _, e := range g.evaluated {
 			is.named[e.hook.Name()] = e.hook.forTheDispatcher()
 		}
 		g.hooksNamed.Store(is)

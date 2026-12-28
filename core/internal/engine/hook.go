@@ -226,8 +226,7 @@ func (toWhoListens) asked() string { return "" }
 func (o toWhoListens) putOut(_ context.Context, g *graph) (did bool, err error) {
 	jobs := make([]dispatch.Job, 0, len(o.to))
 	for _, l := range o.to {
-		h := l.(Hook)
-		if j, due := h.comesDue(o.is); due && h.inForce() {
+		if j, due := l.(Hook).comesDue(o.is); due {
 			jobs = append(jobs, j)
 		}
 	}
