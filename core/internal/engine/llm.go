@@ -441,8 +441,11 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	res.Agent = out
 	if out != nil {
 		res.Line = out.Summary()
-		if out.Outcome == llm.OutcomeNothingToDo {
+		switch {
+		case out.Outcome == llm.OutcomeNothingToDo:
 			res.Note = "nothing to do: " + out.Reason
+		case out.Outcome == llm.OutcomeDone && !llm.AsksOutcome(backend):
+			res.Note = out.Reason
 		}
 	}
 	return res, err
