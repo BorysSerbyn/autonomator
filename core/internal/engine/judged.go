@@ -75,10 +75,10 @@ func stuckAt(began string) problem.Problem {
 	return problem.Problem{What: said.T("it's stuck, and may be out of date: it began to " + began + " more than a minute ago and hasn't finished"), Fix: restartTheDaemon(), Severity: problem.Error, PassesPause: true}
 }
 
-func (g *graph) judges(of thing, verdict evaluating.Function[statustree.Verdict]) {
+func (g *graph) judges(of thing, verdict evaluating.Function[statustree.Verdict], but ...func(line) bool) {
 	t := of.tendedBy()
 	t.verdict = g.evaluator(of, "verdict", verdict)
-	t.status = g.evaluator(of, "status", evaluating.Of2(t.verdict, statusesAlong(&t.lines), func(is statustree.Verdict, below []*statustree.Status) *statustree.Status {
+	t.status = g.evaluator(of, "status", evaluating.Of2(t.verdict, statusesAlong(&t.lines, but...), func(is statustree.Verdict, below []*statustree.Status) *statustree.Status {
 		return statustree.StatusOf(of, is, below)
 	}))
 }

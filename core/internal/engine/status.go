@@ -15,8 +15,7 @@ import (
 const HeartbeatTTL = 2 * occurrence.TickEvery
 
 func (n *appNode) judgesTheWhole(g *graph) {
-	n.verdict = g.evaluator(n, "verdict", evaluating.Of2(g.hooksGoing(n), g.whatExists(), n.judged))
-	n.status = g.evaluator(n, "status", evaluating.Of2(n.verdict, statusesAlong(&n.lines, butRemotes), n.statusOver))
+	g.judges(n, evaluating.Of2(g.hooksGoing(n), g.whatExists(), n.judged), butRemotes)
 	n.whole = g.evaluator(n, "status with the remotes", evaluating.Of3(n.status, statusesAlong(&n.lines, onlyRemotes), &n.started, n.withRemotes))
 	n.shown = g.evaluator(n, "what's shown of the status", evaluating.Of2(n.whole, &n.heardAll, greyUntilHeard))
 	n.watched = g.evaluator(n, "what the watch shows", evaluating.Of2(n.shown, g.theTime(), lastingFrom))
@@ -51,10 +50,6 @@ func (n *appNode) judged(hooks hooksGo, exists []statustree.Node) statustree.Ver
 	return v
 }
 
-func (n *appNode) statusOver(is statustree.Verdict, below []*statustree.Status) *statustree.Status {
-	return statustree.StatusOf(n, is, below)
-}
-
 func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Status, started *bool) *wholeStatus {
 	return whole(statustree.StatusOf(n, own.Verdict, slices.Concat(own.Below, remotes)), own, started == nil)
 }
@@ -83,6 +78,9 @@ func (g *graph) statusNow() (is watched, err error) {
 }
 
 func (g *graph) hasHeardAll() {
+	if g.theApp().heardAll.Load() != nil {
+		return
+	}
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.heardAll.holds(true) }})
 }
 
