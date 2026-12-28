@@ -101,7 +101,7 @@
         },
         "quiet": {
           "type": "boolean",
-          "description": "Quiet is true for one with nothing new in it, such as a tick of the\nclock: played paler, leaving no mark, and never listed. Only the newest\nchange can be."
+          "description": "Quiet is true for one with nothing new in it, such as a tick of the\nclock: played paler, leaving no mark, and never listed."
         },
         "at": {
           "type": "string",

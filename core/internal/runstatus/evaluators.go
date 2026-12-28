@@ -92,7 +92,7 @@ type RanWords struct {
 
 type Change struct {
 	Key     string `json:"key" desc:"Key names it: the same change has the same one in every message."`
-	Quiet   bool   `json:"quiet,omitempty" desc:"Quiet is true for one with nothing new in it, such as a tick of the\nclock: played paler, leaving no mark, and never listed. Only the newest\nchange can be."`
+	Quiet   bool   `json:"quiet,omitempty" desc:"Quiet is true for one with nothing new in it, such as a tick of the\nclock: played paler, leaving no mark, and never listed."`
 	At      string `json:"at" desc:"At is the time it began, in words (\"14:01:36\")."`
 	Name    string `json:"name" desc:"Name is the thing that changed, and What the part of it (\"whether it's\npaused\")."`
 	What    string `json:"what"`

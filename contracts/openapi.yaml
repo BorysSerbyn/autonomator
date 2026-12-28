@@ -2607,8 +2607,7 @@ components:
         quiet:
           description: |-
             Quiet is true for one with nothing new in it, such as a tick of the
-            clock: played paler, leaving no mark, and never listed. Only the newest
-            change can be.
+            clock: played paler, leaving no mark, and never listed.
           type: boolean
         same:
           type: string
