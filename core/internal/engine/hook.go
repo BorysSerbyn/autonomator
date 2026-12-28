@@ -223,13 +223,13 @@ type toWhoListens struct {
 
 func (toWhoListens) asked() string { return "" }
 
-func (o toWhoListens) putOut(_ context.Context, g *graph) (did bool, err error) {
+func (o toWhoListens) putOut(ctx context.Context, g *graph) (did bool, err error) {
 	jobs := make([]dispatch.Job, 0, len(o.to))
 	for _, l := range o.to {
 		if j, due := l.(Hook).comesDue(o.is); due {
 			jobs = append(jobs, j)
 		}
 	}
-	g.disp.Take(jobs...)
+	g.disp.SetOff(ctx, jobs...)
 	return len(jobs) > 0, nil
 }

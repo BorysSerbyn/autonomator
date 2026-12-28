@@ -17,13 +17,11 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 	f.due = func(occurrence.Observed) (dispatch.Job, bool) {
 		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent)}, true
 	}
-	way := func(occurrence.Actual) dispatch.Way {
+	f.sealing(func(occurrence.Actual) dispatch.Way {
 		return dispatch.Way{Turn: f.turn, Step: out.Wired().Step, Merges: true}
-	}
-	f.sealing(way, func(_ context.Context, _ *App, j dispatch.Job) (is toWhoListens, err error) {
+	}, func(ctx context.Context, _ *App, _ dispatch.Job) (is toWhoListens, err error) {
 		g.writer.betweenChanges(func() {
-			if g.disp.HasToWait(way(j.Why)) {
-				g.disp.Take(dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent)})
+			if g.disp.HasToWaitAfterAll(ctx) {
 				return
 			}
 			to, moved, failed := out.WorksOut()

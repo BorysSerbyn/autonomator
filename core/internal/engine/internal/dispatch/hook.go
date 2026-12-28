@@ -55,14 +55,15 @@ type Way struct {
 func (w Way) awaited() bool { return w.Turn != Anytime && !w.Unawaited }
 
 type Job struct {
-	Why      occurrence.Actual
-	Ask      any
-	At       time.Time
-	QueuedAt *time.Time
-	hook     *Hook
-	way      Way
-	awaited  []awaiting
-	again    *time.Duration
+	Why        occurrence.Actual
+	Ask        any
+	At         time.Time
+	QueuedAt   *time.Time
+	hook       *Hook
+	way        Way
+	awaited    []awaiting
+	waitsUntil time.Time
+	again      *time.Duration
 }
 
 func (j Job) Hook() string { return j.Why.Hook() }
@@ -83,6 +84,7 @@ func (j *Job) keep(why occurrence.Actual) {
 func (j *Job) absorb(o *Job) {
 	j.keep(j.Why.With(o.Why))
 	j.awaited = append(j.awaited, o.awaited...)
+	j.waitsNoLongerThan(o.waitsUntil)
 }
 
 func (j *Job) ended(err error) {

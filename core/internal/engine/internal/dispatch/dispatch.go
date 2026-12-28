@@ -38,6 +38,7 @@ type Dispatcher struct {
 	going   map[position]int
 	held    []*Job
 	limit   *time.Timer
+	limitAt time.Time
 	round   int
 	built   chan struct{}
 	runs    sync.WaitGroup
@@ -136,7 +137,7 @@ func (d *Dispatcher) Take(jobs ...Job) {
 		if t.busy && !t.running.way.Unawaited {
 			t.running.followedBy(j)
 		}
-		if !t.busy && d.hasToWait(j.way.position()) {
+		if !t.busy && d.hasToWait(j) {
 			d.hold(j)
 			continue
 		}
@@ -304,7 +305,7 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	}
 	var queued []Job
 	switch {
-	case len(t.pending) > 0 && d.hasToWait(t.pending[0].way.position()):
+	case len(t.pending) > 0 && d.hasToWait(t.pending[0]):
 		for _, j := range t.pending {
 			d.hold(j)
 		}
@@ -411,7 +412,7 @@ func (d *Dispatcher) Close() {
 	for _, t := range d.targets {
 		t.noLater()
 	}
-	d.letGo(func(position) bool { return true })
+	d.letGoWhatCan()
 	d.mu.Unlock()
 	d.Wait()
 }

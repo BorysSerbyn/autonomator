@@ -43,22 +43,76 @@ const (
 	HangsAfter  = time.Minute
 )
 
-func (d *Dispatcher) hasToWait(at position) bool {
-	if d.closing || at.turn <= Settling {
-		return false
-	}
-	for earlier := range d.going {
-		if earlier.before(at) {
-			return true
-		}
-	}
-	return slices.ContainsFunc(d.held, func(h *Job) bool { return h.way.position().before(at) })
+type goesFirst struct {
+	now         time.Time
+	all, waited position
 }
 
-func (d *Dispatcher) HasToWait(w Way) bool {
+func (d *Dispatcher) goesFirst() goesFirst {
+	last := position{turn: Acting + 1}
+	is := goesFirst{time.Now(), last, last}
+	for at := range d.going {
+		is.counts(at, at.turn != Settling)
+	}
+	for _, j := range d.held {
+		is.counts(j.way.position(), j.waitedEnough(is.now))
+	}
+	return is
+}
+
+func (f *goesFirst) counts(at position, waited bool) {
+	if at.before(f.all) {
+		f.all = at
+	}
+	if waited && at.before(f.waited) {
+		f.waited = at
+	}
+}
+
+func (f goesFirst) goesBefore(j *Job) bool {
+	if j.waitedEnough(f.now) {
+		return f.waited.before(j.way.position())
+	}
+	return f.all.before(j.way.position())
+}
+
+func (d *Dispatcher) hasToWait(j *Job) bool {
+	return !d.closing && j.way.Turn > Settling && d.goesFirst().goesBefore(j)
+}
+
+func (j *Job) waitedEnough(now time.Time) bool {
+	return !j.waitsUntil.IsZero() && !now.Before(j.waitsUntil)
+}
+
+func (j *Job) waitsNoLongerThan(until time.Time) {
+	if j.waitsUntil.IsZero() || !until.IsZero() && until.Before(j.waitsUntil) {
+		j.waitsUntil = until
+	}
+}
+
+func (d *Dispatcher) HasToWaitAfterAll(ctx context.Context) bool {
+	j, inAJob := ctx.Value(jobKey{}).(*Job)
+	if !inAJob {
+		return false
+	}
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.hasToWait(w.position())
+	waits, again := d.hasToWait(j), Job{Why: j.Why, waitsUntil: j.waitsUntil}
+	d.mu.Unlock()
+	if waits {
+		d.Take(again)
+	}
+	return waits
+}
+
+func (d *Dispatcher) SetOff(by context.Context, jobs ...Job) {
+	if j, inAJob := by.Value(jobKey{}).(*Job); inAJob {
+		d.mu.Lock()
+		for i := range jobs {
+			jobs[i].waitsNoLongerThan(j.waitsUntil)
+		}
+		d.mu.Unlock()
+	}
+	d.Take(jobs...)
 }
 
 func (d *Dispatcher) heldOf(hook string) int {
@@ -66,13 +120,34 @@ func (d *Dispatcher) heldOf(hook string) int {
 }
 
 func (d *Dispatcher) hold(j *Job) {
+	now := time.Now()
+	j.waitsNoLongerThan(now.Add(d.waitsAtMost()))
 	if i := d.heldOf(j.Hook()); i >= 0 {
 		d.held[i].absorb(j)
+	} else {
+		d.held = append(d.held, j)
+	}
+	until := j.waitsUntil
+	if j.waitedEnough(now) {
+		until = now.Add(d.waitsAtMost())
+	}
+	d.looksAgainAt(until)
+}
+
+func (d *Dispatcher) looksAgainAt(at time.Time) {
+	if d.limit != nil && !at.Before(d.limitAt) {
 		return
 	}
-	d.held = append(d.held, j)
-	if d.limit == nil {
-		d.waitsFromNow()
+	d.stopsLooking()
+	d.round++
+	round := d.round
+	d.limitAt, d.limit = at, time.AfterFunc(time.Until(at), func() { d.waitedEnough(round) })
+}
+
+func (d *Dispatcher) stopsLooking() {
+	if d.limit != nil {
+		d.limit.Stop()
+		d.limit = nil
 	}
 }
 
@@ -82,60 +157,43 @@ func (d *Dispatcher) waitedEnough(round int) {
 	if d.limit == nil || d.round != round {
 		return
 	}
+	d.limit = nil
 	for _, t := range d.targets {
 		if t.busy && t.running.way.awaited() && t.running.way.Turn != Building && !t.late {
 			t.late = true
 			d.goes(t.running.way.position(), -1)
 		}
 	}
+	now := time.Now()
+	for _, j := range d.held {
+		j.waitsNoLongerThan(now)
+	}
 	d.letGoWhatCan()
 	if len(d.held) > 0 {
-		d.waitsFromNow()
-	}
-}
-
-func (d *Dispatcher) waitsFromNow() {
-	d.round++
-	round := d.round
-	d.limit = time.AfterFunc(d.waitsAtMost(), func() { d.waitedEnough(round) })
-}
-
-func (d *Dispatcher) nextHeld() position {
-	next := d.held[0].way.position()
-	for _, j := range d.held {
-		if at := j.way.position(); at.before(next) {
-			next = at
-		}
-	}
-	return next
-}
-
-func (d *Dispatcher) letGo(goes func(position) bool) {
-	for len(d.held) > 0 {
-		next := d.nextHeld()
-		if !goes(next) {
-			break
-		}
-		held := d.held
-		d.held = nil
-		for _, j := range held {
-			if j.way.position() == next {
-				d.place(j)
-			} else {
-				d.held = append(d.held, j)
-			}
-		}
-	}
-	if len(d.held) == 0 && d.limit != nil {
-		d.limit.Stop()
-		d.limit = nil
+		d.looksAgainAt(now.Add(d.waitsAtMost()))
 	}
 }
 
 func (d *Dispatcher) letGoWhatCan() {
-	if len(d.held) > 0 {
-		d.letGo(func(at position) bool { return !d.hasToWait(at) })
+	for len(d.held) > 0 {
+		var goes, held []*Job
+		first := d.goesFirst()
+		for _, j := range d.held {
+			if !d.closing && first.goesBefore(j) {
+				held = append(held, j)
+			} else {
+				goes = append(goes, j)
+			}
+		}
+		if len(goes) == 0 {
+			return
+		}
+		d.held = held
+		for _, j := range goes {
+			d.place(j)
+		}
 	}
+	d.stopsLooking()
 }
 
 func (d *Dispatcher) waitsAtMost() time.Duration {

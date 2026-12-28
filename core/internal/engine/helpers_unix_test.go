@@ -4,8 +4,6 @@ package engine
 
 import (
 	"testing"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 )
 
 func judgingOnChange(t *testing.T, a *App) (judge func()) {
@@ -16,9 +14,8 @@ func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	a.graph.hasHeardAll()
 	return func() {
 		t.Helper()
-		until(t, "shown", func() bool { return !a.graph.disp.HasToWait(dispatch.Way{Turn: dispatch.Acting}) })
-		for _, h := range a.graph.theApp().reporters {
-			_ = ranOn(a.graph, h)
+		if err := a.graph.run(t.Context(), a.graph.theApp().reporters...); err != nil {
+			t.Error(err)
 		}
 	}
 }
