@@ -43,7 +43,8 @@ func (n *appNode) remotesRows(s Store) evaluating.Input[[]Followed] {
 
 func streamListing(rows []row[StreamFacts], hooks []row[HookFacts], remotes []Followed, day time.Time) *RowsWithRemotes[StreamFacts] {
 	out := listing(rows, remotes, day)
-	for i, s := range out.Rows {
+	for i, is := range out.Rows {
+		s := *is
 		events := slices.Clone(s.Events)
 		for _, h := range hooks {
 			if h.is == nil {
@@ -61,7 +62,7 @@ func streamListing(rows []row[StreamFacts], hooks []row[HookFacts], remotes []Fo
 			}
 		}
 		s.Events = events
-		out.Rows[i] = s
+		out.Rows[i] = &s
 	}
 	return out
 }

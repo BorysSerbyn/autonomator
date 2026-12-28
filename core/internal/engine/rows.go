@@ -17,7 +17,7 @@ type ListOf struct {
 }
 
 type RowsWithRemotes[T any] struct {
-	Listed[T]
+	Listed[*T]
 	Remotes []Followed `json:"remotes,omitempty"`
 	Day     time.Time  `json:"day"`
 }
@@ -28,7 +28,7 @@ func (r *RowsWithRemotes[T]) part(of ListOf) (*RowsWithRemotes[T], error) {
 		is.Remotes = nil
 	}
 	if of.Remote != "" {
-		is.Listed = Listed[T]{}
+		is.Listed = Listed[*T]{}
 		is.Remotes = slices.DeleteFunc(slices.Clone(r.Remotes), func(f Followed) bool { return f.Name != of.Remote })
 	}
 	return &is, nil
@@ -46,10 +46,10 @@ type listsOfTheApp struct {
 }
 
 func listing[T any](rows []row[T], remotes []Followed, day time.Time) *RowsWithRemotes[T] {
-	out := &RowsWithRemotes[T]{Listed: Listed[T]{Rows: []T{}}, Remotes: remotes, Day: day}
+	out := &RowsWithRemotes[T]{Listed: Listed[*T]{Rows: []*T{}}, Remotes: remotes, Day: day}
 	for _, r := range rows {
 		if r.is != nil {
-			out.Rows = append(out.Rows, *r.is)
+			out.Rows = append(out.Rows, r.is)
 		}
 		if r.broken != nil {
 			out.Broken = append(out.Broken, *r.broken)

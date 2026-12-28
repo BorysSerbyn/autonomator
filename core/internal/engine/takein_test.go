@@ -149,7 +149,7 @@ func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
 		if len(rows) == 0 {
 			return HookFacts{}, false
 		}
-		return rows[0], true
+		return *rows[0], true
 	}
 	going := byDaemon(a, "backup", false)
 	eventually(t, "it never started", func() bool { return exists(gate + ".at") })

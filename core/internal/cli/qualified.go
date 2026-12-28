@@ -263,7 +263,7 @@ func (s listScope) asked() engine.ListOf { return engine.ListOf{Own: s.local, Re
 func withRemotes[F, T any](cmd *cobra.Command, of engine.Store, all engine.RowsWithRemotes[F], worded func(f F, day time.Time) T) []T {
 	rows := []T{}
 	for _, f := range all.Rows {
-		rows = append(rows, worded(f, all.Day))
+		rows = append(rows, worded(*f, all.Day))
 	}
 	for _, f := range all.Remotes {
 		if f.Rows[of.Name()] == nil {

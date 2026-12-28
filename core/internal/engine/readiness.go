@@ -246,6 +246,7 @@ type automation struct {
 	memories   value[memory.List]
 	paused     value[pause]
 	automator  *Automator
+	runsGo     *evaluating.Output[runsGo]
 	row        *evaluating.Output[row[HookFacts]]
 	gaps       gaps.Log
 	clockPlace ownValue[occurrence.Place]

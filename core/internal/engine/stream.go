@@ -238,15 +238,15 @@ func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return StreamFacts{}, err
 	}
-	i := slices.IndexFunc(all.Rows, func(s StreamFacts) bool { return s.Name == q.Name })
+	i := slices.IndexFunc(all.Rows, func(s *StreamFacts) bool { return s.Name == q.Name })
 	if i < 0 {
 		return StreamFacts{}, Streams.missing(g.app, q.Name, nil)
 	}
 	v := all.Rows[i]
 	g.asOfNow(v.Dependencies)
-	known(g, newStream(v.Name)).asOfNow(&DependencyFacts{Stream: &v})
+	known(g, newStream(v.Name)).asOfNow(&DependencyFacts{Stream: v})
 	v.Source = x.Source()
-	return v, nil
+	return *v, nil
 }
 
 func (s *Stream) asOfNow(r *DependencyFacts) {

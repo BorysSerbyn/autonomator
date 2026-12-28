@@ -248,8 +248,8 @@ func whereUpdatesStand(automatic bool, blocked *string, read *update.Reading, tr
 
 func (g *graph) whatRuns() evaluating.Input[string] {
 	return evaluating.Of1(alongWhatExists(g, func(x *automation) evaluating.Input[string] {
-		return evaluating.Of2(x.runsRead(), g.theTime(), func(runs runsRead, now time.Time) string {
-			if runningNow(runs.last, now) {
+		return evaluating.Of1(x.runsGo, func(runs runsGo) string {
+			if runs.running {
 				return x.name + " is running"
 			}
 			return ""

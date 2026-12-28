@@ -181,7 +181,7 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 		}
 	}
 	all, err := a.ListHooks(engine.ListOf{})
-	if err != nil || len(all.Rows) != 3 || slices.ContainsFunc(all.Rows, func(f engine.HookFacts) bool { return f.Name == "cal" }) {
+	if err != nil || len(all.Rows) != 3 || slices.ContainsFunc(all.Rows, func(f *engine.HookFacts) bool { return f.Name == "cal" }) {
 		t.Fatalf("automations: %+v %v", all, err)
 	}
 	if x, err := a.InstalledAutomation("open-meet"); err != nil || x.On == nil {
