@@ -76,6 +76,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
+	live.takesUpWhatStillWaits()
 	if err := live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
 	}
@@ -151,6 +152,7 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 }
 
 func (a *App) recordInterrupted() {
+	waiting := a.graph.whatStillWaits()
 	for _, n := range all[*automation](a.graph) {
 		if c := n.gaps.CatchingUp(); c != nil && c.Left == 0 {
 			n.endsCatchUp()
@@ -160,6 +162,12 @@ func (a *App) recordInterrupted() {
 			if run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
 				continue
 			}
+			filed, err := a.runEntry(e.ID)
+			if err == nil && stillWaits(*filed, waiting) {
+				id, _ := e.Filed()
+				_ = a.graph.writer.apply(&changeOf[*automation]{n, func(n *automation) error { n.filed(n.dropRuns([]string{id})); return nil }})
+				continue
+			}
 			run.Reason, run.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
 			if run.Outcome == runstatus.OutcomeQueued {
 				run.Reason = "interrupted: the daemon stopped while the run waited for its turn"
@@ -167,7 +175,6 @@ func (a *App) recordInterrupted() {
 			run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
 			logf("%s: %s", n.name, run.Reason)
 			run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
-			filed, err := a.runEntry(e.ID)
 			if err != nil {
 				logf("%s: what its run was for is lost: %v", e.ID, err)
 				filed = &e

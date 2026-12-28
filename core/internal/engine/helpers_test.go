@@ -278,6 +278,14 @@ func waitOutcome(t *testing.T, a *App, name string, want runstatus.Outcome) {
 	t.Fatalf("%s never became %s", name, want)
 }
 
+func (p *pipeline) heard(stream string, evs []occurrence.Observed) {
+	if stream == theClock {
+		p.a.graph.heard(p.waits, stream, evs...)
+		return
+	}
+	p.read(stream, streams.Read{At: time.Now(), Events: evs})
+}
+
 func ticksOn(t testing.TB, p *pipeline) func(now time.Time) {
 	var since time.Time
 	return func(now time.Time) {

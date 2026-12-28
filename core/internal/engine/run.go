@@ -360,16 +360,21 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 func notRun(a *App, j dispatch.Job, why error) error {
 	ask := askedBy(j)
 	ask.answer(nil, why)
-	if j.QueuedAt != nil && ask.shows(j.Why) {
+	switch {
+	case j.QueuedAt != nil && ask.shows(j.Why):
 		recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, why.Error()))
+	case cameByItself(j):
+		a.graph.passesOver(j.Why)
 	}
 	return why
 }
 
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
-	if a.graph.automation(occ.Hook()) != nil {
-		fileRun(a, entryFor(occ, run))
+	if a.graph.automation(occ.Hook()) == nil {
+		a.graph.passesOver(occ)
+		return
 	}
+	fileRun(a, entryFor(occ, run))
 }
 
 func entryFor(occ occurrence.Actual, run runstatus.Run) history.Entry {

@@ -87,13 +87,13 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, "", now); err != nil || len(fresh) != 2 {
+	if fresh, err := log.New([]occurrence.Observed{{ID: "1"}, {ID: "2"}, {ID: "1"}}, "", now, nil); err != nil || len(fresh) != 2 {
 		t.Fatalf("fresh %+v %v", fresh, err)
 	}
 	if log, err = streams.OpenLog(dir); err != nil {
 		t.Fatal(err)
 	}
-	if fresh, _ := log.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, "", now); len(fresh) != 1 || fresh[0].ID != "3" {
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "2"}, {ID: "3"}}, "", now, nil); len(fresh) != 1 || fresh[0].ID != "3" {
 		t.Fatalf("after a restart: %+v", fresh)
 	}
 	later := now.Add(streams.SeenFor + time.Hour)
@@ -101,7 +101,7 @@ func TestEachEventIsNewOnceForAWeekAcrossARestart(t *testing.T) {
 	if err != nil || len(stale) != 2 {
 		t.Fatalf("a week on, all but the newest are stale: %v %v", stale, err)
 	}
-	if fresh, _ := log.New([]occurrence.Observed{{ID: "1"}}, "", later); len(fresh) != 1 {
+	if fresh, _ := log.New([]occurrence.Observed{{ID: "1"}}, "", later, nil); len(fresh) != 1 {
 		t.Fatalf("an ID seen over a week ago is new again: %+v", fresh)
 	}
 	if err := log.Drop(stale...); err != nil {
@@ -141,7 +141,7 @@ func TestAStreamIsReadFromWhereItWasHoweverLongItsBeenQuiet(t *testing.T) {
 		for _, id := range ids {
 			r.Events = append(r.Events, occurrence.Observed{ID: id})
 		}
-		if _, err := r.To(&streams.StreamState{}, log); err != nil {
+		if _, err := r.To(&streams.StreamState{}, log, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -166,7 +166,7 @@ func TestWhatAStreamIsFailingOfIsInItsLogUntilItWorks(t *testing.T) {
 		if log, err = streams.OpenLog(dir); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.To(&streams.StreamState{}, log); err != nil {
+		if _, err := r.To(&streams.StreamState{}, log, nil); err != nil {
 			t.Fatal(err)
 		}
 		if log, err = streams.OpenLog(dir); err != nil {

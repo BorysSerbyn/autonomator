@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -34,14 +33,18 @@ func (h *heard) state(name string) streams.StreamState {
 	return h.states[name]
 }
 
-func (h *heard) change(name string, r streams.Read) []occurrence.Observed {
+func (h *heard) change(name string, r streams.Read) {
 	h.held.Lock()
 	defer h.held.Unlock()
 	h.reads = append(h.reads, r)
 	st := h.states[name]
-	fresh, _ := r.To(&st, h.log(name))
+	fresh, _ := r.To(&st, h.log(name), nil)
 	h.states[name] = st
-	return fresh
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, ev := range fresh {
+		h.events = append(h.events, name+"/"+ev.ID)
+	}
 }
 
 func (h *heard) streamLog(name string) streams.Log {
@@ -74,13 +77,7 @@ func testRunner(t *testing.T) (*streams.Runner, *heard) {
 			defer h.mu.Unlock()
 			h.logged = append(h.logged, fmt.Sprintf(format, args...))
 		},
-		Heard: func(w string, evs []occurrence.Observed) {
-			h.mu.Lock()
-			defer h.mu.Unlock()
-			for _, ev := range evs {
-				h.events = append(h.events, w+"/"+ev.ID)
-			}
-		}}
+	}
 	t.Cleanup(r.Stop)
 	return r, h
 }

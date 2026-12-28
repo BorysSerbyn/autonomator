@@ -27,10 +27,9 @@ type Runner struct {
 	Slept                         func(since time.Time) bool
 	Settle, AwakePoll, MinBackoff time.Duration
 	Log                           func(format string, args ...any)
-	Heard                         func(stream string, evs []occurrence.Observed)
 	State                         func(stream string) StreamState
 	StreamLog                     func(stream string) Log
-	Change                        func(stream string, r Read) (fresh []occurrence.Observed)
+	Change                        func(stream string, r Read)
 	Ended                         func(stream string)
 
 	mu      sync.Mutex
@@ -306,7 +305,5 @@ func (r *Runner) handle(stream Stream, reading Read) {
 			r.Log("stream %s: %s", stream.Name, failed)
 		}
 	}
-	if fresh := r.Change(stream.Name, reading); len(fresh) > 0 {
-		r.Heard(stream.Name, fresh)
-	}
+	r.Change(stream.Name, reading)
 }

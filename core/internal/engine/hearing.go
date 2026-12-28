@@ -114,6 +114,9 @@ func (n *automation) noted(e history.Entry) error {
 		}
 	case e.Origin == occurrence.OnEvent:
 		is = is.FiledEvents(e.Events)
+		if !hasYetToBegin(e.Run) {
+			errs = append(errs, n.g.noLongerWait(n.name, e.Events))
+		}
 	}
 	n.moveTo(is)
 	return errors.Join(errs...)

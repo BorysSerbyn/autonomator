@@ -39,7 +39,7 @@ func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.
 	rd := n.assess()
 	if off := rd.off(); off != "" {
 		logf("%s: dropped %s: %s", name, j.Why.ID(), off)
-		n.passesOver(j.Why)
+		g.passesOver(j.Why)
 		if j.QueuedAt != nil {
 			recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, "not run: "+off+" while it waited for its turn"))
 		}
@@ -68,6 +68,7 @@ func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.
 	c := &rated{Name: name, Occurrence: occ, QueuedAt: j.QueuedAt, Rate: rd.Config.Rate, At: time.Now()}
 	if err := g.writer.apply(c); err != nil {
 		logf("%s: not run %s: %v", name, j.Why.ForText(), err)
+		g.passesOver(j.Why)
 		return j.Why, false
 	}
 	if c.Why != "" {
@@ -171,6 +172,7 @@ func (is admission) Full(j dispatch.Job) {
 	}
 	rd := n.assess()
 	if rd.off() != "" {
+		n.g.passesOver(j.Why)
 		return
 	}
 	c := &rated{Name: n.name, Occurrence: j.Why, Rate: rd.Config.Rate, Waiting: true, At: time.Now()}
@@ -180,11 +182,13 @@ func (is admission) Full(j dispatch.Job) {
 	logf("%s: %s", n.name, c.Why)
 }
 
+func (is admission) Outnumbered(j dispatch.Job) { is.n.g.passesOver(j.Why) }
+
 func (is admission) Late(j dispatch.Job) {
 	late, _ := j.Why.Stale(j.At, 0)
 	log, reason := j.Why.MissedText(late)
 	logf("%s: %s", is.n.name, log)
-	if _, alone := is.n.standsAlone(); alone || j.Why.IsATime() {
+	if _, alone := is.n.standsAlone(); alone || j.TakenOn || j.Why.IsATime() {
 		recordMissed(is.n.g.app, j.Why, runstatus.Run{StartedAt: j.Why.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
 	}
 }
@@ -244,11 +248,12 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
 	n := a.graph.automation(occ.Hook())
 	if n == nil {
+		a.graph.passesOver(occ)
 		return
 	}
 	since, err := n.automator.runs.From(occ.At())
 	if err != nil || slices.ContainsFunc(since, func(e history.Entry) bool { return e.Outcome != runstatus.OutcomeQueued && e.Occurrence == occ.Key() }) {
-		n.passesOver(occ)
+		a.graph.passesOver(occ)
 		return
 	}
 	recordRun(a, occ, run)
@@ -269,17 +274,17 @@ func (n *automation) way(why occurrence.Actual) dispatch.Way {
 type passedOver struct{ occ occurrence.Actual }
 
 func (c *passedOver) apply(g *graph) error {
-	n, err := g.automationNamed(c.occ.Hook())
-	if err != nil {
-		return err
+	n := g.automation(c.occ.Hook())
+	if n == nil {
+		return g.noLongerWait(c.occ.Hook(), c.occ.Observed())
 	}
 	n.filed(n.noted(entryFor(c.occ, runstatus.Run{})))
 	return nil
 }
 
-func (n *automation) passesOver(occ occurrence.Actual) {
-	if err := n.g.writer.apply(&passedOver{occ}); err != nil {
-		logf("%s: couldn't note that it passed over %s: %v", n.name, occ.ID(), err)
+func (g *graph) passesOver(occ occurrence.Actual) {
+	if err := g.writer.apply(&passedOver{occ}); err != nil {
+		logf("%s: couldn't note that it passed over %s: %v", occ.Hook(), occ.ID(), err)
 	}
 }
 

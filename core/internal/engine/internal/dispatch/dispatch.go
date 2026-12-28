@@ -84,7 +84,7 @@ func (d *Dispatcher) RunsUnder(ctx context.Context) {
 func (d *Dispatcher) runsUnder() context.Context { return cmp.Or(d.ctx, context.Background()) }
 
 func (d *Dispatcher) Take(jobs ...Job) {
-	var gone, late, full []*Job
+	var gone, late, full, outnumbered []*Job
 	var queued []Job
 	order := make([]*Job, 0, len(jobs))
 	now := time.Now()
@@ -95,7 +95,7 @@ func (d *Dispatcher) Take(jobs ...Job) {
 			gone = append(gone, j)
 			continue
 		}
-		if !j.hook.admission.Takes(*j) {
+		if !j.TakenOn && !j.hook.admission.Takes(*j) {
 			j.ended(ErrDropped)
 			continue
 		}
@@ -141,8 +141,11 @@ func (d *Dispatcher) Take(jobs ...Job) {
 			d.hold(j)
 			continue
 		}
-		waits, isFull := d.place(j)
+		waits, left, isFull := d.place(j)
 		queued = append(queued, waits...)
+		if !left.Empty() {
+			outnumbered = append(outnumbered, &Job{Why: left, hook: j.hook})
+		}
 		if isFull {
 			full = append(full, j)
 		}
@@ -159,6 +162,9 @@ func (d *Dispatcher) Take(jobs ...Job) {
 	for _, j := range full {
 		j.hook.admission.Full(*j)
 		j.ended(errFull)
+	}
+	for _, j := range outnumbered {
+		j.hook.admission.Outnumbered(*j)
 	}
 	announce(queued)
 }
@@ -188,34 +194,32 @@ func (t *target) waits() []*Job {
 	return append([]*Job{t.queued}, t.pending...)
 }
 
-func (d *Dispatcher) place(j *Job) (queued []Job, full bool) {
+func (d *Dispatcher) place(j *Job) (queued []Job, outnumbered occurrence.Actual, full bool) {
 	t := d.target(j.Hook())
 	if !t.busy {
-		return d.start(t, j, false), false
+		return d.start(t, j, false), outnumbered, false
 	}
 	if j.way.Merges && t.queued != nil && t.queued.way.Merges {
-		t.queued.absorb(j)
-		return nil, false
+		return nil, t.queued.absorb(j), false
 	}
 	for _, waits := range slices.Backward(t.pending) {
 		if waits.way.Merges && j.way.Merges || waits.Why.IsATime() && j.Why.IsATime() {
-			waits.absorb(j)
-			return nil, false
+			return nil, waits.absorb(j), false
 		}
 	}
 	if j.Why.CatchesUp() {
 		t.pending = append(t.pending, j)
-		return nil, false
+		return nil, outnumbered, false
 	}
 	at := slices.IndexFunc(t.pending, func(p *Job) bool { return p.Why.CatchesUp() })
 	if at < 0 {
 		at = len(t.pending)
 	}
 	if at >= MaxPending {
-		return nil, true
+		return nil, outnumbered, true
 	}
 	t.pending = slices.Insert(t.pending, at, j)
-	return nil, false
+	return nil, outnumbered, false
 }
 
 func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {

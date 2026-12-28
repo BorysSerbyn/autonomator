@@ -585,12 +585,14 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			hangs.Store(true)
 			p.disp.Take(dispatch.Job{Why: occurrence.Of(keeper, occurrence.Manual)})
 			waitUntil(t, "its subscribers being kept", func() bool { return !hangs.Load() })
+			printing := make(chan struct{})
 			p.runner.Start(streams.Run{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive, Open: streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
+				close(printing)
 				_, err := io.WriteString(w, `{"id":"1","type":"meeting.started"}`+"\n")
 				<-ctx.Done()
 				return err
 			})}})
-			waitUntil(t, "the event in its stream's log", func() bool { return a.graph.streamLog("cal").LastEventAt() != nil })
+			<-printing
 			if how == "its stream ends" {
 				p.runner.End("cal")
 				free()

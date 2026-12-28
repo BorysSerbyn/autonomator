@@ -79,14 +79,15 @@ func (g *graph) subscribedTo(stream string) *subscribedTo {
 	return &read.subscribedTo
 }
 
-func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (jobs int) {
+func (g *graph) nowHearing(ctx context.Context, stream string) []trigger {
 	if g.disp.OnceBuilt(ctx) != nil {
-		return g.push(g.subscribersOf(stream).to[anyPart], evs...)
+		return g.subscribersOf(stream).to[anyPart]
 	}
-	return g.push(g.subscribedTo(stream).hearing(anyPart), evs...)
+	return g.subscribedTo(stream).hearing(anyPart)
 }
 
-func (g *graph) push(to []trigger, evs ...occurrence.Observed) int {
+func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) int {
+	to := g.nowHearing(ctx, stream)
 	var jobs []dispatch.Job
 	for _, ev := range evs {
 		jobs = append(jobs, given(to, ev)...)

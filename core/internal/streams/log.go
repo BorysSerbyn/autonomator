@@ -20,6 +20,12 @@ type logEntry struct {
 	At      time.Time `json:"at"`
 	Cursor  string    `json:"cursor,omitempty"`
 	Failing *Failure  `json:"failing,omitempty"`
+	Waits   *Waiting  `json:"waits,omitempty"`
+}
+
+type Waiting struct {
+	Event occurrence.Observed `json:"event"`
+	For   []string            `json:"for"`
 }
 
 type Failure struct {
@@ -30,7 +36,9 @@ type Failure struct {
 func (e logEntry) Filed() (string, time.Time) { return e.id, e.At }
 func (e logEntry) FiledAs(id string) logEntry { e.id = id; return e }
 
-var logKept = archive.Keep[logEntry]{Newest: MaxSeen}
+func (e logEntry) waits() bool { return e.Waits != nil }
+
+var logKept = archive.Keep[logEntry]{Newest: MaxSeen, While: logEntry.waits}
 
 type Log struct{ a *archive.Archive[logEntry] }
 
@@ -101,10 +109,7 @@ func (l Log) rewriteNewest(at time.Time, rewrite func(*logEntry)) error {
 	return l.a.Change(is)
 }
 
-func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]occurrence.Observed, error) {
-	if l.a == nil {
-		return events, nil
-	}
+func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, waitsFor func(occurrence.Observed) []string) ([]occurrence.Observed, error) {
 	var fresh []occurrence.Observed
 	for _, e := range events {
 		if !l.has(e.ID, now) && !slices.ContainsFunc(fresh, func(f occurrence.Observed) bool { return f.ID == e.ID }) {
@@ -114,6 +119,11 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]
 	var errs []error
 	for i, e := range fresh {
 		entry := logEntry{Event: e.ID, At: now, Cursor: l.Cursor()}
+		if waitsFor != nil {
+			if who := waitsFor(e); len(who) > 0 {
+				entry.Waits = &Waiting{Event: e, For: who}
+			}
+		}
 		if i == len(fresh)-1 {
 			entry.Cursor = cursor
 		}
@@ -123,12 +133,45 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]
 	return fresh, errors.Join(append(errs, l.MoveTo(cursor, now))...)
 }
 
+func (l Log) Waiting() (waiting []Waiting) {
+	if l.a == nil {
+		return nil
+	}
+	for _, e := range l.a.Kept() {
+		if e.waits() {
+			waiting = append(waiting, *e.Waits)
+		}
+	}
+	return waiting
+}
+
+func (l Log) NoLongerWait(who string, events []occurrence.Observed) error {
+	if l.a == nil {
+		return nil
+	}
+	var errs []error
+	for _, e := range l.a.Kept() {
+		if !e.waits() || !slices.Contains(e.Waits.For, who) || !slices.ContainsFunc(events, func(ev occurrence.Observed) bool { return ev.ID == e.Event }) {
+			continue
+		}
+		still := Waiting{Event: e.Waits.Event, For: slices.DeleteFunc(slices.Clone(e.Waits.For), func(name string) bool { return name == who })}
+		if e.Waits = &still; len(still.For) == 0 {
+			e.Waits = nil
+		}
+		errs = append(errs, l.a.Change(e))
+	}
+	return errors.Join(errs...)
+}
+
 func (l Log) Stale(now time.Time) ([]string, error) {
 	listed, err := l.a.Listed()
-	newest := l.newest().id
+	held := map[string]bool{l.newest().id: true}
+	for _, e := range l.a.Kept() {
+		held[e.id] = held[e.id] || e.waits()
+	}
 	var ids []string
 	for i, f := range listed {
-		if f.ID != newest && (len(listed)-i > MaxSeen || now.Sub(f.At) > SeenFor) {
+		if !held[f.ID] && (len(listed)-i > MaxSeen || now.Sub(f.At) > SeenFor) {
 			ids = append(ids, f.ID)
 		}
 	}
