@@ -287,3 +287,31 @@ func TestLocalEffortAndKeepAlive(t *testing.T) {
 		t.Errorf("another bad request: %v, %d requests", err, len(f.requests))
 	}
 }
+
+func TestAServerIsHeldToTheSchemaOnlyWithoutTools(t *testing.T) {
+	const source = "---\nmodel: openai/small\noutput:\n  schema:\n    shows: string\n---\nDescribe it."
+	for _, tc := range []struct {
+		tools  []llm.Tool
+		format string
+		pasted bool
+	}{
+		{nil, "json_schema", false},
+		{[]llm.Tool{{Name: "read", InputSchema: map[string]any{"type": "object"}}}, "json_object", true},
+	} {
+		var sent string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			b, _ := io.ReadAll(r.Body)
+			sent = string(b)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"{\"shows\":\"a page\"}"},"finish_reason":"stop"}]}`)
+		}))
+		out, err := (&Genkit{URL: srv.URL + "/v1"}).Run(context.Background(), llm.Job{Name: "r", Source: source, Tools: tc.tools, MaxTurns: 2})
+		srv.Close()
+		if err != nil || out.Structured == nil {
+			t.Fatalf("%s: %v, %+v", tc.format, err, out)
+		}
+		if !strings.Contains(sent, `"type":"`+tc.format+`"`) || strings.Contains(sent, "conform to the following schema") != tc.pasted {
+			t.Errorf("want %s, the schema in the prompt %v: sent %s", tc.format, tc.pasted, sent)
+		}
+	}
+}

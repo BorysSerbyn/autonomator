@@ -88,6 +88,7 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	protocol := Protocol(b.URL)
 	plugins := []api.Plugin{&middleware.Middleware{}}
 	provider := llm.OpenAIProvider
+	var compatible *compat_oai.OpenAICompatible
 	switch {
 	case protocol == AnthropicProtocol && j.Effort != "":
 		return nil, fmt.Errorf("effort %q isn't supported on Anthropic's API yet; leave it at default, or use an agent CLI backend (claude-code or codex)", j.Effort)
@@ -99,9 +100,10 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	default:
 		server := b.Server()
 		server.ReasoningEffort = j.Effort
-		plugins = append(plugins, &compat_oai.OpenAICompatible{
+		compatible = &compat_oai.OpenAICompatible{
 			Provider: llm.OpenAIProvider, BaseURL: server.BaseURL, APIKey: server.APIKey, Opts: server.requestOptions(),
-		})
+		}
+		plugins = append(plugins, compatible)
 	}
 	g := llm.NewGenkit(ctx, j, genkit.WithPlugins(plugins...))
 	for _, t := range j.Tools {
@@ -137,6 +139,9 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		return nil, err
 	}
 	req.Model = provider + "/" + id
+	if compatible != nil && len(j.Tools) == 0 {
+		genkit.RegisterAction(g, compatible.NewModel(id, keepsToSchema()))
+	}
 	if j.Instructions != "" {
 		req.Messages = withSystemText(req.Messages, j.Instructions)
 	}
@@ -175,6 +180,12 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		}
 	}
 	return out, nil
+}
+
+func keepsToSchema() ai.ModelOptions {
+	opts := compat_oai.DefaultModelOptions()
+	opts.Supports.Constrained = ai.ConstrainedSupportAll
+	return opts
 }
 
 func withSystemText(msgs []*ai.Message, text string) []*ai.Message {
