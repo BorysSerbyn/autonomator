@@ -41,6 +41,10 @@ func (p Place) PastItsRuns(resumes func(since time.Time) time.Time) Place {
 	return p
 }
 
+func (p Place) ComesAgain(s Schedule, at time.Time) bool {
+	return p.Listening != nil && p.Listening.Schedule == s && at.After(p.Listening.Since)
+}
+
 func (p Place) Overdue(hook string, s Schedule, now time.Time, grace time.Duration) (time.Time, bool) {
 	if p.Listening == nil || p.Listening.Schedule != s || p.UpTo.IsZero() {
 		return time.Time{}, false
@@ -75,22 +79,22 @@ type Listener struct {
 	Keeps    int
 }
 
-func (l Listener) Hears(t Tick, p Place) (is Place, due Actual) {
+func (l Listener) Hears(t Tick, p Place) (is Place, due Actual, passed []time.Time) {
 	p, missed := l.expecting(t, p)
-	if p, due = l.scheduled(t, p); due.Empty() {
+	if p, due, passed = l.scheduled(t, p); due.Empty() {
 		due = missed
 	}
-	return p, due
+	return p, due, passed
 }
 
-func (l Listener) scheduled(t Tick, p Place) (Place, Actual) {
+func (l Listener) scheduled(t Tick, p Place) (is Place, due Actual, passed []time.Time) {
 	s := l.Trigger.Schedule
 	switch {
 	case s == "" || s.Check() != nil:
-		return p.nowhere(), Actual{}
+		return p.nowhere(), Actual{}, nil
 	case p.Listening == nil || p.Listening.Schedule != s:
 		if l.Standing() == Off {
-			return p.nowhere(), Actual{}
+			return p.nowhere(), Actual{}, nil
 		}
 		if p = p.at(s, t.Since); t.Since.IsZero() {
 			p = p.at(s, t.At)
@@ -99,19 +103,20 @@ func (l Listener) scheduled(t Tick, p Place) (Place, Actual) {
 	if p = p.resumed(l.Resumes); p.UpTo.After(t.At) {
 		p.UpTo = t.At
 	}
-	latest, due := s.Latest(l.Name, p.UpTo, t.At)
-	if !due {
-		return p, Actual{}
+	latest, comes := s.Latest(l.Name, p.UpTo, t.At)
+	if !comes {
+		return p, Actual{}, nil
 	}
 	switch l.Standing() {
 	case Off:
-		return p.nowhere(), Actual{}
+		return p.nowhere(), Actual{}, nil
 	case Held:
+		passed = l.passed(p.UpTo, t.At)
 		p = p.at(s, t.At)
 		p.UpTo = t.At
-		return p, Actual{}
+		return p, Actual{}, passed
 	}
-	return p, latest.Act(OnEvent)
+	return p, latest.Act(OnEvent), nil
 }
 
 func (l Listener) FiledTime(at time.Time, p Place) (is Place, passed []time.Time) {
@@ -121,7 +126,7 @@ func (l Listener) FiledTime(at time.Time, p Place) (is Place, passed []time.Time
 	if p = p.resumed(l.Resumes); !at.After(p.UpTo) {
 		return p, nil
 	}
-	passed = l.passed(p.UpTo, at)
+	passed = l.passed(p.UpTo, at.Add(-time.Nanosecond))
 	p.UpTo = at
 	return p, passed
 }
@@ -135,9 +140,9 @@ func (p Place) FiledEvents(evs []Observed) Place {
 	return p
 }
 
-func (l Listener) passed(since, latest time.Time) []time.Time {
+func (l Listener) passed(since, until time.Time) []time.Time {
 	var at []time.Time
-	for t := range (Listening{Schedule: l.Trigger.Schedule, Since: since}).due(latest.Add(-time.Nanosecond)) {
+	for t := range (Listening{Schedule: l.Trigger.Schedule, Since: since}).due(until) {
 		if len(at) == l.Keeps {
 			break
 		}

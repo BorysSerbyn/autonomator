@@ -194,11 +194,23 @@ func (k *keptRuns) open(run runstatus.Run) history.Entry {
 	return e
 }
 
-func (k *keptRuns) file(e history.Entry) (history.Entry, error) {
+func (k *keptRuns) known(e history.Entry) history.Entry {
 	e.Hook = k.hook
 	if e.ID == "" {
 		e.ID = k.open(e.Run).ID
 	}
+	return e
+}
+
+func (k *keptRuns) named(e history.Entry) history.Entry {
+	if e = k.known(e); e.ID == "" {
+		return k.runs.Named(e)
+	}
+	return e
+}
+
+func (k *keptRuns) file(e history.Entry) (history.Entry, error) {
+	e = k.known(e)
 	if e.ID == "" {
 		return k.runs.Append(e)
 	}

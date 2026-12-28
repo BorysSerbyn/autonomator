@@ -54,17 +54,12 @@ func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.
 	if n.ranAlready(j.Why) {
 		return j.Why, false
 	}
-	if ctx.Err() != nil {
-		logf("%s: %s %s", name, notStartedReason, j.Why.ForText())
-		recordMissed(a, j, droppedRun(j.QueuedAt, notStartedReason))
-		return j.Why, false
-	}
-	if !untilFullyAwake(ctx, name) || !a.untilSettled(ctx, name) {
-		err := errors.New("interrupted before it started (the daemon stopped while waiting for the computer to wake fully)")
-		logf("%s: %v", name, err)
-		run := runOutcome(j.Why.At(), time.Now(), err)
-		run.QueuedAt = j.QueuedAt
-		recordTurn(a, j, run)
+	if ctx.Err() != nil || !untilFullyAwake(ctx, name) || !a.untilSettled(ctx, name) {
+		if daemonStops(ctx) {
+			logf("%s: the daemon stops before its turn: it waits for the next start %s", name, j.Why.ForText())
+		} else {
+			recordTurn(a, j, stoppedWaiting(j.QueuedAt, stoppedWhileWaiting))
+		}
 		return j.Why, false
 	}
 	if late, stale := j.Why.Stale(time.Now(), rd.Config.Staleness); stale && j.Why.IsATime() {
@@ -159,9 +154,6 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 func (g *graph) file(n *automation, occ occurrence.Actual, e history.Entry) history.Entry {
 	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
 	filed, err := n.file(e)
-	if filed.FinishedAt != nil {
-		err = errors.Join(err, n.gapRan(filed.Run))
-	}
 	n.filed(err)
 	return filed
 }

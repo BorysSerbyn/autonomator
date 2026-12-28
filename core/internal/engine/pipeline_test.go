@@ -537,21 +537,12 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) || p.disp.Busy("open-meet") {
 				t.Fatalf("ran after the %s: %v", how, got)
 			}
-			if how != "shutdown" {
-				return
+			waits := 0
+			if how == "shutdown" {
+				waits = 2
 			}
-			runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
-			var missed []string
-			for _, r := range runs {
-				switch {
-				case r.Outcome == runstatus.OutcomeMissed && strings.Contains(r.Reason, "before its turn"):
-					missed = append(missed, r.Occurrence)
-				case strings.Contains(r.Reason, "interrupted") && r.Occurrence != "cal:1":
-					t.Fatalf("an event that never started recorded as %s: %+v", r.Reason, r)
-				}
-			}
-			if len(missed) != 2 {
-				t.Fatalf("runs %+v", runs)
+			if left := a.graph.automation("open-meet").waits.Runs(); len(left) != waits {
+				t.Fatalf("after the %s, what still waits: %+v", how, left)
 			}
 		})
 	}
@@ -604,10 +595,12 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			case <-time.After(5 * time.Second):
 				t.Fatal("a controller that hangs holds the stop back")
 			}
-			waitUntil(t, "the event recorded as missed", func() bool {
-				run := lastRunOf(a, "open-meet")
-				return run != nil && run.Outcome == runstatus.OutcomeMissed && run.Occurrence == "cal:1"
-			})
+			waitUntil(t, "the event kept for the next start", func() bool { return len(a.graph.automation("open-meet").waits.Runs()) == 1 })
+			free()
+			p.disp.Wait()
+			if run := lastRunOf(a, "open-meet"); run != nil {
+				t.Fatalf("recorded as %+v", run)
+			}
 		})
 	}
 }

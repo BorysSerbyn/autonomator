@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -160,20 +161,24 @@ func (a *App) recordInterrupted() {
 		n.settlesWhatRan()
 		for _, e := range n.automator.runs.Kept() {
 			run, now := e.Run, time.Now()
-			if run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
+			if !stillOpen(run) {
 				continue
 			}
-			if hasYetToBegin(run) && run.Origin == occurrence.OnEvent && len(n.waits.Runs()) > 0 {
+			if hasYetToBegin(run) && n.comesAgain(run) {
 				id, _ := e.Filed()
-				n.changes(func(n *automation) error { return n.dropRuns([]string{id}) })
+				n.changes(func(n *automation) error { return n.automator.runs.Drop(id) })
 				continue
 			}
-			run.Reason, run.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
-			if run.Outcome == runstatus.OutcomeQueued {
-				run.Reason = "interrupted: the daemon stopped while the run waited for its turn"
+			if at, closed := n.gaps.ClosedBy(run); closed {
+				run.FinishedAt, run.Outcome = &at, runstatus.OutcomeSuccess
+			} else {
+				run.Reason, run.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
+				if run.Outcome == runstatus.OutcomeQueued {
+					run.Reason = "interrupted: the daemon stopped while the run waited for its turn"
+				}
+				run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
+				logf("%s: %s", n.name, run.Reason)
 			}
-			run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
-			logf("%s: %s", n.name, run.Reason)
 			run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
 			filed, err := a.runEntry(e.ID)
 			if err != nil {
@@ -184,6 +189,17 @@ func (a *App) recordInterrupted() {
 			fileRun(a, *filed)
 		}
 	}
+}
+
+func (n *automation) comesAgain(run runstatus.Run) bool {
+	def := n.runnable()
+	switch {
+	case occurrence.CatchesUp(run.Origin):
+		return slices.ContainsFunc(n.gaps.Taken(), func(g runstatus.Gap) bool { return g.Occurrence == run.Occurrence })
+	case run.Origin == occurrence.OnEvent:
+		return len(n.waits.Runs()) > 0
+	}
+	return run.Origin == occurrence.StoredClock && run.For != nil && n.enabled() && def != nil && n.place().ComesAgain(def.Config.Schedule, *run.For)
 }
 
 func shutdown(pl *pipeline) {

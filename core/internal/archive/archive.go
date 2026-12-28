@@ -88,16 +88,25 @@ func (a *Archive[E]) Append(e E) (E, error) {
 	defer a.changed()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	e = a.named(e)
+	return e, a.file(e)
+}
+
+func (a *Archive[E]) Named(e E) E {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.named(e)
+}
+
+func (a *Archive[E]) named(e E) E {
 	_, at := e.Filed()
 	at = at.Truncate(time.Second)
 	for {
 		if taken, _ := a.has(stamp(at)); !taken {
-			break
+			return e.FiledAs(stamp(at))
 		}
 		at = at.Add(1)
 	}
-	e = e.FiledAs(stamp(at))
-	return e, a.file(e)
 }
 
 func (a *Archive[E]) Refile(e E) error {

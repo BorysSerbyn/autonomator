@@ -83,6 +83,24 @@ func (l Log) Opened(e Entry) error {
 	return err
 }
 
+func (l Log) Passed(at time.Time) error {
+	missed := Missed(at, occurrence.StoredClock)
+	since, err := l.a.From(at)
+	if slices.ContainsFunc(since, func(e Entry) bool { return e.Occurrence == missed.Occurrence }) {
+		return err
+	}
+	return errors.Join(err, l.Opened(missed))
+}
+
+func (l Log) ClosedBy(run runstatus.Run) (at time.Time, closed bool) {
+	since, _ := l.a.From(*cmp.Or(run.For, &run.StartedAt))
+	i := slices.IndexFunc(since, func(e Entry) bool { return !e.Open() && !e.Dismissed && e.Run == run.ID })
+	if i < 0 {
+		return at, false
+	}
+	return *since[i].Closed, true
+}
+
 func (l Log) Ended(run runstatus.Run) error {
 	if run.Occurrence == "" {
 		return nil
