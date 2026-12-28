@@ -109,6 +109,11 @@ func needsOf(heads []edge) []need {
 
 func needsBelow(n statustree.Node) []need { return needsOf(edgesOf(n)) }
 
+func hasBelow(n statustree.Node, needed line) bool {
+	of, tended := n.(thing)
+	return tended && slices.ContainsFunc(of.tendedBy().goesTo(), func(l line) bool { return l == needed || hasBelow(l.to, needed) })
+}
+
 func blocks(d Dependency, p problem.Problem) problem.Problem {
 	p.On, p.What, p.Blocks = d, said.T("the "+d.called()+" "+d.Name()+" ", p.What), true
 	return p

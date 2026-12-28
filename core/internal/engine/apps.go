@@ -3,7 +3,6 @@ package engine
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -50,7 +49,7 @@ func (s *appStore) inUse(g *graph, name string) error {
 }
 
 func (n *automation) keepsOpen(e *ExternalApp) bool {
-	return slices.ContainsFunc(needsBelow(n), func(nd need) bool { return nd.edge == edge{e, false} }) && n.isOn()
+	return hasBelow(n, line{e, false}) && n.isOn()
 }
 
 func (n *automation) isOn() bool {
