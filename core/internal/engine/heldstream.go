@@ -12,6 +12,7 @@ type stateAndLog struct {
 	inMemory bool
 	held     ownValue[streams.StreamState]
 	opened   ownValue[streams.Log]
+	ended    ownValue[bool]
 }
 
 func (n *stateAndLog) state() streams.StreamState {
@@ -44,9 +45,15 @@ func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
 	n.opened.Store(&opened)
 }
 
+func (n *stateAndLog) keepsItsLog() bool { return !n.inMemory && n.opened.Load() != nil }
+
 func (n *stateAndLog) close() {
 	n.held.Store(nil)
-	n.opened.Store(nil)
+	if n.inMemory {
+		n.opened.Store(nil)
+	} else {
+		n.ended.Store(new(true))
+	}
 }
 
 type source func() (lines streams.Lines, key string, needed bool)

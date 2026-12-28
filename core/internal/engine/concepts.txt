@@ -44,6 +44,7 @@ the main loop: mainloop.go
 the status: status.go
 streams: stream.go
 streams' readings: streamread.go
+events that wait: waitingevents.go
 running streams: runningstreams.go
 a stream's state and log: heldstream.go
 plugins: plugin.go pluginstore.go

@@ -37,7 +37,12 @@ func (g *graph) hooksGoing(of thing) *evaluating.Output[hooksGo] {
 
 func (n *stateAndLog) failing(of thing, stream string) evaluating.Input[*streams.Failure] {
 	says := evaluating.State(partOf(of.Key(), logOf(stream)), func() *streams.Failure { return n.log().Failing() })
-	return evaluating.Of2(&n.opened, says, func(_ *streams.Log, failing *streams.Failure) *streams.Failure { return failing })
+	return evaluating.Of3(&n.opened, &n.ended, says, func(_ *streams.Log, ended *bool, failing *streams.Failure) *streams.Failure {
+		if ended != nil {
+			return nil
+		}
+		return failing
+	})
 }
 
 func howHooksGo(hooks []hookGoes, streams []*problem.Problem) hooksGo {

@@ -23,12 +23,17 @@ type admission struct{ n *automation }
 
 func cameByItself(j dispatch.Job) bool { return j.Why.Origin() == occurrence.OnEvent }
 
-func (is admission) Takes(j dispatch.Job) bool {
-	if !cameByItself(j) {
-		return true
+func (n *automation) takes(j dispatch.Job, heardAt time.Time) bool {
+	rd := n.assess()
+	if rd.off() != "" || !rd.runs() && !n.g.stillBuilds(n) {
+		return false
 	}
-	rd := is.n.assess()
-	return rd.off() == "" && (rd.runs() || is.n.g.stillBuilds(is.n))
+	if late, stale := j.Why.Stale(heardAt, rd.Config.Staleness); stale && !rd.Config.StandsAlone && !j.Why.IsATime() {
+		log, _ := j.Why.MissedText(late)
+		logf("%s: %s", n.name, log)
+		return false
+	}
+	return true
 }
 
 func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {
@@ -39,9 +44,10 @@ func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.
 	rd := n.assess()
 	if off := rd.off(); off != "" {
 		logf("%s: dropped %s: %s", name, j.Why.ID(), off)
-		n.passesOver(j.Why)
 		if j.QueuedAt != nil {
-			recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, "not run: "+off+" while it waited for its turn"))
+			recordTurn(a, j, stoppedWaiting(j.QueuedAt, "not run: "+off+" while it waited for its turn"))
+		} else {
+			g.passesOver(j)
 		}
 		return j.Why, false
 	}
@@ -50,7 +56,7 @@ func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.
 	}
 	if ctx.Err() != nil {
 		logf("%s: %s %s", name, notStartedReason, j.Why.ForText())
-		recordMissed(a, j.Why, droppedRun(j.QueuedAt, notStartedReason))
+		recordMissed(a, j, droppedRun(j.QueuedAt, notStartedReason))
 		return j.Why, false
 	}
 	if !untilFullyAwake(ctx, name) || !a.untilSettled(ctx, name) {
@@ -58,87 +64,84 @@ func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.
 		logf("%s: %v", name, err)
 		run := runOutcome(j.Why.At(), time.Now(), err)
 		run.QueuedAt = j.QueuedAt
-		recordRun(a, j.Why, run)
+		recordTurn(a, j, run)
 		return j.Why, false
 	}
-	occ, fresh := n.fresh(rd.Config, j)
-	if !fresh {
-		return occ, false
+	if late, stale := j.Why.Stale(time.Now(), rd.Config.Staleness); stale && j.Why.IsATime() {
+		log, reason := j.Why.MissedText(late)
+		logf("%s: %s", name, log)
+		recordMissed(a, j, droppedRun(j.QueuedAt, reason))
+		return j.Why, false
 	}
-	c := &rated{Name: name, Occurrence: occ, QueuedAt: j.QueuedAt, Rate: rd.Config.Rate, At: time.Now()}
+	c := &rated{Job: j, Rate: rd.Config.Rate, Staleness: rd.Config.Staleness, At: time.Now()}
 	if err := g.writer.apply(c); err != nil {
 		logf("%s: not run %s: %v", name, j.Why.ForText(), err)
+		g.passesOver(j)
 		return j.Why, false
 	}
 	if c.Why != "" {
 		logf("%s: %s", name, c.Why)
 	}
-	return c.Occurrence, c.admitted
+	return c.occ, c.admitted
 }
 
 type rated struct {
-	Name       string
-	Occurrence occurrence.Actual
-	QueuedAt   *time.Time
-	Rate       int
-	Waiting    bool
-	At         time.Time
-	admitted   bool
-	Why        string
+	Job       dispatch.Job
+	Rate      int
+	Staleness time.Duration
+	Full      bool
+	At        time.Time
+	occ       occurrence.Actual
+	admitted  bool
+	Why       string
 }
 
 func (c *rated) apply(g *graph) error {
-	n, err := g.automationNamed(c.Name)
+	n, err := g.automationNamed(c.Job.Hook())
 	if err != nil {
 		return err
 	}
-	occ := c.Occurrence
+	c.occ = n.waitsFor(c.Job)
+	if late, stale := c.occ.Stale(c.At, c.Staleness); stale && !c.Full && !c.occ.IsATime() {
+		var reason string
+		c.Why, reason = c.occ.MissedText(late)
+		g.file(n, c.occ, history.Entry{Run: droppedRun(c.Job.QueuedAt, reason)})
+		return nil
+	}
+	if fresh, stale := c.occ.Split(c.At, c.Staleness); !c.Full && !stale.Empty() && !c.occ.IsATime() {
+		g.file(n, stale, history.Entry{Run: droppedRun(nil, "not run: it went stale waiting for its turn")})
+		n.filed(n.keepsWaitingFor(c.Job, fresh.Observed()))
+		c.occ = fresh
+	}
+	occ := c.occ
 	attempts, started := n.counted(c.At)
 	switch {
 	case c.Rate > 0 && attempts+1 > LoopFactor*c.Rate:
 		why := said.F("it was due to run %d times in the last hour, more than %d times its rate (%d an hour)", attempts+1, LoopFactor, c.Rate)
-		if !c.Waiting {
+		if !c.Full {
 			why = said.T(why, "; its action may be setting it off again (a loop)")
 		}
-		reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", c.Name), "`")
+		reason := said.T("paused: ", why, ". Resume it with `", said.Cmd(Hooks.Name(), "resume", n.name), "`")
 		n.paused.Store(&pause{PastRate: &why})
 		c.Why = reason.String()
-		g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
+		g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, FinishedAt: &c.At, QueuedAt: c.Job.QueuedAt, Outcome: runstatus.OutcomeSkipped, Reason: reason.String()}})
 		return nil
-	case c.Waiting:
+	case c.Full:
 		c.Why = fmt.Sprintf("dropped %s: %d runs of it are waiting already", occ.ID(), dispatch.MaxPending)
-		g.file(n, occ, history.Entry{Run: droppedRun(c.QueuedAt, fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
+		g.file(n, occ, history.Entry{Run: droppedRun(c.Job.QueuedAt, fmt.Sprintf("not run: %d runs of it were waiting already", dispatch.MaxPending)), Counted: true})
 		return nil
 	case c.Rate > 0 && started >= c.Rate:
 		c.Why = fmt.Sprintf("dropped %s: it already ran %d times in the last hour (its rate)", occ.ID(), c.Rate)
-		g.file(n, occ, history.Entry{Run: droppedRun(c.QueuedAt, fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
+		g.file(n, occ, history.Entry{Run: droppedRun(c.Job.QueuedAt, fmt.Sprintf("not run: it already ran %d times in the last hour (its rate)", c.Rate)), Counted: true})
 		return nil
 	}
-	c.admitted = g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true}).ID != ""
+	c.admitted = g.file(n, occ, history.Entry{Run: runstatus.Run{StartedAt: c.At, QueuedAt: c.Job.QueuedAt, Outcome: runstatus.OutcomeRunning}, Counted: true}).ID != ""
 	return nil
 }
 
 func (n *automation) ranAlready(occ occurrence.Actual) bool {
 	_, ran := n.automator.runs.Newest(func(e history.Entry) bool { return e.FinishedAt != nil && e.Occurrence == occ.Key() })
 	return ran && occ.IsATime()
-}
-
-func (n *automation) fresh(c RunConfig, j dispatch.Job) (occurrence.Actual, bool) {
-	occ := j.Why
-	if late, stale := occ.Stale(time.Now(), c.Staleness); stale {
-		log, reason := occ.MissedText(late)
-		logf("%s: %s", n.name, log)
-		recordMissed(n.g.app, occ, droppedRun(j.QueuedAt, reason))
-		return occ, false
-	}
-	if len(occ.Observed()) == 0 {
-		return occ, true
-	}
-	fresh, stale := occ.Split(time.Now(), c.Staleness)
-	if !stale.Empty() {
-		recordMissed(n.g.app, stale, droppedRun(nil, "not run: it went stale waiting for its turn"))
-	}
-	return fresh, true
 }
 
 func (n *automation) counted(now time.Time) (attempts, started int) {
@@ -171,22 +174,27 @@ func (is admission) Full(j dispatch.Job) {
 	}
 	rd := n.assess()
 	if rd.off() != "" {
+		n.g.passesOver(j)
 		return
 	}
-	c := &rated{Name: n.name, Occurrence: j.Why, Rate: rd.Config.Rate, Waiting: true, At: time.Now()}
+	c := &rated{Job: j, Rate: rd.Config.Rate, Full: true, At: time.Now()}
 	if err := n.g.writer.apply(c); err != nil {
 		logf("%s: %v", n.name, err)
 	}
 	logf("%s: %s", n.name, c.Why)
 }
 
+func (is admission) Repeated(j dispatch.Job) {
+	if j.Kept != "" {
+		is.n.g.passesOver(j)
+	}
+}
+
 func (is admission) Late(j dispatch.Job) {
 	late, _ := j.Why.Stale(j.At, 0)
 	log, reason := j.Why.MissedText(late)
 	logf("%s: %s", is.n.name, log)
-	if _, alone := is.n.standsAlone(); alone || j.Why.IsATime() {
-		recordMissed(is.n.g.app, j.Why, runstatus.Run{StartedAt: j.Why.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
-	}
+	recordMissed(is.n.g.app, j, runstatus.Run{StartedAt: j.Why.At(), Outcome: runstatus.OutcomeMissed, Reason: reason})
 }
 
 func (is admission) Queued(j dispatch.Job) {
@@ -214,7 +222,7 @@ func (c *queued) apply(g *graph) error {
 		return nil
 	}
 	run := runstatus.Run{StartedAt: *c.j.QueuedAt, QueuedAt: c.j.QueuedAt, Outcome: runstatus.OutcomeQueued}
-	g.file(c.of, c.j.Why, history.Entry{Run: run})
+	g.file(c.of, c.of.waitsFor(c.j), history.Entry{Run: run})
 	return nil
 }
 
@@ -241,17 +249,17 @@ func stoppedWaiting(queuedAt *time.Time, reason string) runstatus.Run {
 	return runstatus.Run{StartedAt: now, FinishedAt: &now, QueuedAt: queuedAt, Outcome: runstatus.OutcomeStopped, Reason: reason}
 }
 
-func recordMissed(a *App, occ occurrence.Actual, run runstatus.Run) {
-	n := a.graph.automation(occ.Hook())
+func recordMissed(a *App, j dispatch.Job, run runstatus.Run) {
+	n, occ := a.graph.automation(j.Hook()), j.Why
 	if n == nil {
 		return
 	}
 	since, err := n.automator.runs.From(occ.At())
 	if err != nil || slices.ContainsFunc(since, func(e history.Entry) bool { return e.Outcome != runstatus.OutcomeQueued && e.Occurrence == occ.Key() }) {
-		n.passesOver(occ)
+		a.graph.passesOver(j)
 		return
 	}
-	recordRun(a, occ, run)
+	recordTurn(a, j, run)
 }
 
 func (n *automation) way(why occurrence.Actual) dispatch.Way {
@@ -263,23 +271,23 @@ func (n *automation) way(why occurrence.Actual) dispatch.Way {
 	if why.Origin() != occurrence.OnEvent {
 		return dispatch.Way{OneAtATime: c.Queued}
 	}
-	return dispatch.Way{OneAtATime: c.Queued, Merges: c.Batch, Keeps: occurrence.MaxBatch, StaleAfter: c.Staleness}
+	return dispatch.Way{OneAtATime: c.Queued, StaleAfter: c.Staleness}
 }
 
-type passedOver struct{ occ occurrence.Actual }
+type passedOver struct{ j dispatch.Job }
 
 func (c *passedOver) apply(g *graph) error {
-	n, err := g.automationNamed(c.occ.Hook())
-	if err != nil {
-		return err
+	n := g.automation(c.j.Hook())
+	if n == nil {
+		return errNotInstalled(c.j.Hook())
 	}
-	n.filed(n.noted(entryFor(c.occ, runstatus.Run{})))
+	n.filed(errors.Join(n.noted(entryFor(n.waitsFor(c.j), runstatus.Run{})), n.keepsWaitingFor(c.j, nil)))
 	return nil
 }
 
-func (n *automation) passesOver(occ occurrence.Actual) {
-	if err := n.g.writer.apply(&passedOver{occ}); err != nil {
-		logf("%s: couldn't note that it passed over %s: %v", n.name, occ.ID(), err)
+func (g *graph) passesOver(j dispatch.Job) {
+	if err := g.writer.apply(&passedOver{j}); err != nil {
+		logf("%s: couldn't note that it passed over %s: %v", j.Hook(), j.Why.ID(), err)
 	}
 }
 

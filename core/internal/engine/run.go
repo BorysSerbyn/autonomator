@@ -243,13 +243,11 @@ func (r *automationRun) record(run runstatus.Run) error {
 	if run.Outcome == runstatus.OutcomeRunning {
 		c.with = r.def
 	}
-	if err := r.g.writer.apply(c); err != nil {
-		return err
-	}
+	err := r.g.writer.apply(c)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.entry.ID = c.Entry.ID
-	return nil
+	r.entry.ID = cmp.Or(c.Entry.ID, r.entry.ID)
+	return err
 }
 
 func (r *automationRun) finish(run runstatus.Run) {
@@ -360,15 +358,23 @@ func forOccurrence(run runstatus.Run, o occurrence.Actual) runstatus.Run {
 func notRun(a *App, j dispatch.Job, why error) error {
 	ask := askedBy(j)
 	ask.answer(nil, why)
-	if j.QueuedAt != nil && ask.shows(j.Why) {
-		recordRun(a, j.Why, stoppedWaiting(j.QueuedAt, why.Error()))
+	switch {
+	case a.graph.automation(j.Hook()) == nil:
+	case j.QueuedAt != nil && ask.shows(j.Why):
+		recordTurn(a, j, stoppedWaiting(j.QueuedAt, why.Error()))
+	case j.Kept != "":
+		a.graph.passesOver(j)
 	}
 	return why
 }
 
 func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
-	if a.graph.automation(occ.Hook()) != nil {
-		fileRun(a, entryFor(occ, run))
+	recordTurn(a, dispatch.Job{Why: occ}, run)
+}
+
+func recordTurn(a *App, j dispatch.Job, run runstatus.Run) {
+	if a.graph.automation(j.Hook()) != nil {
+		files(a, &ranEnded{Entry: entryFor(j.Why, run), Of: j})
 	}
 }
 
@@ -382,6 +388,10 @@ func fileRun(a *App, e history.Entry) {
 		ended.Entry.Unpriced = r.Unpriced()
 	}
 	ended.Spend = spentOn(e)
+	files(a, ended)
+}
+
+func files(a *App, ended *ranEnded) {
 	if err := a.graph.writer.apply(ended); err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
@@ -415,6 +425,7 @@ func (g *graph) overBudget(occ occurrence.Actual, log io.Writer) string {
 
 type ranEnded struct {
 	Entry history.Entry
+	Of    dispatch.Job
 	Spend *spend
 }
 
@@ -425,6 +436,9 @@ func (c *ranEnded) apply(g *graph) error {
 	n := g.automation(c.Entry.Hook)
 	if n == nil {
 		return errForgotten(c.Entry.Hook)
+	}
+	if c.Of.Kept != "" {
+		c.Entry = entryFor(n.waitsFor(c.Of), c.Entry.Run)
 	}
 	filed, err := n.file(c.Entry)
 	c.Entry = filed
@@ -449,6 +463,9 @@ func (c *ranRun) apply(g *graph) error {
 	filed, err := n.file(c.Entry)
 	c.Entry = filed
 	n.filed(err)
+	if c.with != nil && err != nil && c.Entry.Origin == occurrence.OnEvent {
+		return fmt.Errorf("not run, as it can't be put on record that it began: %w", err)
+	}
 	if c.with != nil {
 		n.started(c.Entry.ID, c.with)
 	}
