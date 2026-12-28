@@ -92,8 +92,11 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 		Commands: commands, FileCommands: files,
 		Poll: time.Second, Ping: 15 * time.Second,
 		Status: followed(ctx, func(ctx context.Context, each func(*runstatus.Status)) {
-			_ = client.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *runstatus.Status) {
-				each(views.StatusAt(s, runstatus.DetailAll, views.Hiding{}))
+			_ = sysenv.Every(ctx, time.Second, func(time.Time) error {
+				_ = client.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *runstatus.Status) {
+					each(views.StatusAt(s, runstatus.DetailAll, views.Hiding{}))
+				})
+				return nil
 			})
 		}),
 		Automations:   followedRows(ctx, client.WatchHooks, hooks),
