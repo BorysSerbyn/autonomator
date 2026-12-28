@@ -26,7 +26,7 @@ func remoteStatus() *contract.RunStatus {
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 	f := newFakeCLI(t, nil)
 	var opened []string
-	r := NewHooks(f.CLI, window(t), now, now, nil, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
+	r := NewHooks(f.CLI, window(t), now, shows("[]"), nil, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
 	r.now = noon
 	r.UpdateWords(appWords(t))
 	var rows []contract.HookView

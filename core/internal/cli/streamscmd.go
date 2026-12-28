@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -34,20 +35,25 @@ func newStreamsCmd() *cobra.Command {
 
 func newStreamsListCmd() *cobra.Command {
 	var scope listScope
+	var watch bool
 	cmd := &cobra.Command{
 		Use:         "list",
 		Short:       "List streams: their mode, trust, the " + edge.EventNouns + " listening and how they last went",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
-			rows, err := scoped(cmd, client, scope, "streams", func() ([]views.StreamView, error) {
-				all, err := client.ListStreams()
-				warnBroken(cmd, all.Broken)
-				return views.Streams(all.Rows), err
-			})
+			listed := func(all engine.RowsWithRemotes[engine.StreamFacts]) []views.StreamView {
+				return withRemotes(cmd, engine.Streams, all, func(f engine.StreamFacts, _ time.Time) views.StreamView { return views.Stream(f) })
+			}
+			if watch {
+				return watchRows(cmd, scope, client.WatchStreams, listed)
+			}
+			all, err := client.ListStreams(scope.asked())
 			if err != nil {
 				return err
 			}
+			warnBroken(cmd, all.Broken)
+			rows := listed(all)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -66,6 +72,7 @@ func newStreamsListCmd() *cobra.Command {
 			return tw.Flush()
 		}),
 	}
+	watchFlag(cmd, &watch)
 	jsonFlag(cmd.Flags(), []views.StreamView{})
 	scope.flags(cmd)
 	return cmd

@@ -194,21 +194,39 @@ func shippedApp(name string) *templates.Template {
 	return nil
 }
 
-func (e *ExternalApp) view(users dependents) AppFacts {
-	v := AppFacts{Name: e.name, HeldBy: e.holders(), Dependents: users.on(e), Problems: problem.Reasons(statustree.Reaching(statusNow(e)))}
-	if d := e.definition.Load(); d != nil {
+func (e *ExternalApp) described(is *statustree.Status, file fileSays[appDefinition], running *bool, claims *pointers[appClaim]) DependencyFacts {
+	v := AppFacts{Name: e.name, HeldBy: holdersIn(claims), Problems: problem.Reasons(statustree.Reaching(is)),
+		Trusted: file.unusable == nil, Running: running != nil && *running, Changes: file.changes}
+	if d := file.def; d != nil {
 		script := func(path string) *ScriptFacts { return &ScriptFacts{path, d.Checksums[path]} }
-		v.FileFacts, v.Changes = fileFacts(d.File), e.reviewOf(d).Changes
+		v.FileFacts = fileFacts(d.File)
 		v.RunningScript, v.Start, v.Stop = script(d.Running), script(d.Start), script(d.Stop)
 	}
+	return DependencyFacts{App: &v}
+}
+
+func (e *ExternalApp) view(users dependents) AppFacts {
+	v := *whatItSays(e).App
+	v.Dependents = users.on(e)
+	e.checkedNow(&v)
+	return v
+}
+
+func (e *ExternalApp) checkedNow(v *AppFacts) {
 	if def, p := e.trustedDefinition(); p == nil {
 		var err error
-		v.Trusted = true
 		if v.Running, err = e.checks.Recent(def.Definition); err != nil {
 			v.RunningError = err.Error()
 		}
 	}
-	return v
+}
+
+func (g *graph) checksApps(rows []DependencyFacts) {
+	for _, r := range rows {
+		if r.App != nil {
+			g.externalApp(r.Name).checkedNow(r.App)
+		}
+	}
 }
 
 type ExternalApp struct {
@@ -261,11 +279,6 @@ func (*ExternalApp) called() string { return "app" }
 const appKey = "app:"
 
 func (e *ExternalApp) Key() string { return appKey + e.Name() }
-
-func (e *ExternalApp) describe(_ *App, r *DependencyFacts) {
-	v := e.view(dependents{})
-	r.App = &v
-}
 
 type savedExternalApp struct {
 	savedInstallation

@@ -28,7 +28,7 @@ func now(work func() func()) { work()() }
 
 func never(time.Duration, func()) {}
 
-func unfollowed(context.Context, func([]byte), ...string) {}
+func emptyLists(_ context.Context, on func([]byte), _ ...string) { on([]byte("[]")) }
 
 const appWords = `{"sections":[{"name":"automations","title":"Automations","subtitle":"What runs.","staleTitle":"Not responding"},{"name":"streams","title":"Streams"}]}`
 
@@ -54,7 +54,7 @@ func newShell(t *testing.T) (*Shell, fyne.Window, func() []string) {
 	t.Helper()
 	c, ran := fakeCLI(t)
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, never, unfollowed, "Acme")
+	s := New(c, w, now, never, emptyLists, "Acme")
 	w.SetContent(s.Content())
 	w.Resize(fyne.NewSize(960, 760))
 	return s, w, ran
@@ -133,12 +133,12 @@ func arrows(t *testing.T, s *Shell) (back, forward *widget.Button) {
 }
 
 func TestBackGoesToTheList(t *testing.T) {
-	s, w, ran := newShell(t)
+	s, w, _ := newShell(t)
 	s.Update(nil)
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	back, forward := arrows(t, s)
-	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "streams list --json") {
-		t.Fatalf("no Back, or the list unread: %q", ran())
+	if back.Disabled() || !forward.Disabled() {
+		t.Fatal("no Back")
 	}
 	list := s.pages[nav.Destination{Kind: tray.AutomationsWindow}].View
 	test.Tap(back)
@@ -162,6 +162,10 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	var asked []string
 	var follows []context.Context
 	s.follow = func(ctx context.Context, on func([]byte), args ...string) {
+		if args[0] != "status" {
+			emptyLists(ctx, on, args...)
+			return
+		}
 		asked, follows = append(asked, strings.Join(args, " ")), append(follows, ctx)
 		on([]byte(`{"schemaVersion":5,"nodes":[{"key":"core","status":{"health":"ok"}}],"graph":{"views":[{"detail":"loops","title":"Control loops"}]}}`))
 	}
@@ -311,7 +315,7 @@ esac
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, never, unfollowed, "Acme")
+	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, never, emptyLists, "Acme")
 	w.SetContent(s.Content())
 	shown := func(text string) *widget.Button {
 		for _, o := range test.LaidOutObjects(s.Shown().Content()) {
@@ -367,23 +371,26 @@ func labels(o fyne.CanvasObject) []string {
 	return found
 }
 
-func TestTheAutomationsPageOpensTitledAndListsItsStreamsOnce(t *testing.T) {
-	s, _, ran := newShell(t)
-	listed := func() int {
-		return len(slices.DeleteFunc(ran(), func(c string) bool { return c != "streams list --json" }))
-	}
+func TestTheAutomationsPageOpensTitledAndFollowsItsStreamsWhileItShows(t *testing.T) {
+	s, _, _ := newShell(t)
+	var followed []context.Context
+	s.follow = func(ctx context.Context, _ func([]byte), _ ...string) { followed = append(followed, ctx) }
+	following := func() bool { return followed[len(followed)-1].Err() == nil }
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if got := labels(s.Shown().Content()); !slices.Contains(got, "Automations") || !slices.Contains(got, "What runs.") || slices.Contains(got, "Not responding") {
 		t.Fatalf("before a status comes, the page says %q", got)
 	}
 	s.Update(&contract.RunStatus{Nodes: make([]contract.RunStatusNode, 1)})
-	if n := listed(); n != 1 {
-		t.Fatalf("the streams were listed %d times as the window opened", n)
+	if len(followed) != 1 || !following() {
+		t.Fatalf("the streams were followed %d times as the window opened", len(followed))
 	}
-	s.Select(tray.NotificationsWindow)
+	s.Select(tray.SetupWindow)
+	if following() {
+		t.Fatal("the streams are followed under another page")
+	}
 	s.Select(tray.AutomationsWindow)
-	if n := listed(); n != 2 {
-		t.Fatalf("the streams were listed %d times once the page was opened again", n)
+	if len(followed) != 2 || !following() {
+		t.Fatalf("the streams were followed %d times once the page was opened again", len(followed))
 	}
 }
 
@@ -407,7 +414,7 @@ func TestWordsThatCouldntBeReadComeLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, never, unfollowed, "Acme")
+	s := New(c, w, now, never, emptyLists, "Acme")
 	w.SetContent(s.Content())
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if err := os.Rename(away, words); err != nil {

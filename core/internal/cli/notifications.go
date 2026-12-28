@@ -90,8 +90,7 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
 	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what an "+edge.Noun+" asked for)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
-	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
-	hideFromTools(cmd, "watch")
+	watchFlag(cmd, &watch)
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
 	return cmd

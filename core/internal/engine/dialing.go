@@ -27,6 +27,8 @@ const (
 	askWatch         = "watch"
 	askJudgements    = "judged"
 	askNotifications = "notifications"
+	askAutomations   = "automations"
+	askStreams       = "streams"
 )
 
 var errDaemonDown error = &said.Error{Text: said.T("the daemon isn't running, or stopped responding: start it with `", said.Cmd("login-items", "start"), "`")}

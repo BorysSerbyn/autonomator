@@ -14,7 +14,6 @@ import (
 type Dependency interface {
 	statustree.Node
 	called() string
-	describe(a *App, r *DependencyFacts)
 }
 
 type Named interface{ Named() said.Text }
@@ -38,11 +37,14 @@ type needing interface {
 }
 
 func edgesOf(n statustree.Node) (es []edge) {
-	of, tended := n.(thing)
-	if !tended {
-		return nil
+	if of, tended := n.(thing); tended {
+		es = edgesIn(of.tendedBy().goesTo())
 	}
-	for _, l := range of.tendedBy().goesTo() {
+	return es
+}
+
+func edgesIn(lines []line) (es []edge) {
+	for _, l := range lines {
 		if to, needed := l.to.(Dependency); needed {
 			es = append(es, edge{to, l.off})
 		}
@@ -62,6 +64,10 @@ type need struct {
 }
 
 func needsOf(heads []edge) []need {
+	return needsAlong(heads, func(d Dependency) []edge { return edgesOf(d) })
+}
+
+func needsAlong(heads []edge, needs func(Dependency) []edge) []need {
 	var out []need
 	at := map[edge]int{}
 	var visit func(es []edge, by Named)
@@ -77,7 +83,7 @@ func needsOf(heads []edge) []need {
 			}
 			if !seen {
 				by, _ := e.to.(Named)
-				visit(edgesOf(e.to), by)
+				visit(needs(e.to), by)
 			}
 		}
 	}

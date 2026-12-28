@@ -121,11 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        let rowsStream = Following.rows(cli: cli) { [weak self] rows in
+        let rowsStream = Following.list(cli: cli, arguments: ["automations", "list"]) { [weak self] (rows: Result<[HookView], CLI.Failure>) in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.rows = rows
+                    self.rows = try? rows.get()
                     self.reload()
                 }
             }

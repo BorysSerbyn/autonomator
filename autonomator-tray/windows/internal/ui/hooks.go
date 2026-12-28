@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"reflect"
 	"time"
 
@@ -19,7 +20,8 @@ type Hooks struct {
 	cli        cli.CLI
 	win        fyne.Window
 	async      Async
-	aside      Async
+	follow     Follow
+	stop       context.CancelFunc
 	openHook   func(name string)
 	review     func(name string)
 	openStream func(name string)
@@ -33,13 +35,12 @@ type Hooks struct {
 	status        *contract.RunStatus
 	streamsError  string
 	streamsLoaded bool
-	generation    int
 
 	scroll *container.Scroll
 }
 
-func NewHooks(c cli.CLI, win fyne.Window, async, aside Async, status *contract.RunStatus, openHook, review, openStream func(string)) *Hooks {
-	r := &Hooks{cli: c, win: win, async: async, aside: aside, status: status, openHook: openHook, review: review, openStream: openStream,
+func NewHooks(c cli.CLI, win fyne.Window, async Async, follow Follow, status *contract.RunStatus, openHook, review, openStream func(string)) *Hooks {
+	r := &Hooks{cli: c, win: win, async: async, follow: follow, status: status, openHook: openHook, review: review, openStream: openStream,
 		now: time.Now, turning: map[string]*turnOn{}}
 	r.scroll = container.NewVScroll(container.NewVBox())
 	return r
@@ -48,36 +49,27 @@ func NewHooks(c cli.CLI, win fyne.Window, async, aside Async, status *contract.R
 func (r *Hooks) Content() fyne.CanvasObject { return r.scroll }
 
 func (r *Hooks) Load() {
-	if r.status != nil {
-		r.reload(nil)
+	if r.stop == nil {
+		ctx, stop := context.WithCancel(context.Background())
+		r.stop = stop
+		r.follow(ctx, r.followed, "streams", "list", "--watch")
 	}
 }
 
-func (r *Hooks) reload(then func()) {
-	r.generation++
-	mine := r.generation
-	r.aside(func() func() {
-		streams, serr := r.cli.StreamsList(cli.StreamsListFlags{})
-		return func() {
-			if mine != r.generation {
-				if then != nil {
-					then()
-				}
-				return
-			}
-			r.streamsError = ""
-			if serr != nil {
-				r.streamsError = serr.Error()
-			} else {
-				r.streams = streams
-			}
-			r.streamsLoaded = true
-			r.refresh()
-			if then != nil {
-				then()
-			}
-		}
-	})
+func (r *Hooks) Left() {
+	if r.stop != nil {
+		r.stop()
+		r.stop = nil
+	}
+}
+
+func (r *Hooks) followed(line []byte) {
+	streams, err := cli.ParseList[contract.StreamView](line)
+	r.streamsLoaded, r.streamsError = true, errText(err)
+	if err == nil {
+		r.streams = streams
+	}
+	r.refresh()
 }
 
 func (r *Hooks) Update(s *contract.RunStatus) {
@@ -85,7 +77,6 @@ func (r *Hooks) Update(s *contract.RunStatus) {
 	r.status = s
 	if shown {
 		r.refresh()
-		r.Load()
 	}
 }
 
@@ -176,7 +167,7 @@ func (r *Hooks) turnOn(rt contract.HookView) *turnOn {
 	}
 	actions := func() []contract.Action { return view().Actions }
 	t := newTurnOn(r.cli, r.async, r.win, rt.Name, newPendingAction(r.async, r.refresh), actions,
-		reviewOf(r.cli, actions, hookReviewed), r.reload)
+		reviewOf(r.cli, actions, hookReviewed), nil)
 	name := rt.Name
 	t.elsewhere = func() { r.review(name) }
 	r.turning[key] = t

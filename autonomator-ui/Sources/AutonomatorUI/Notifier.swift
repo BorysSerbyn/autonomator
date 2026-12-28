@@ -27,7 +27,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         center.requestAuthorization(options: [.alert, .sound]) { _, _ in
             Task { await delivery.tryAgain() }
         }
-        following = Following.notifications(cli: cli, arguments: ["--pending"]) { pending in
+        following = Following.list(cli: cli, arguments: ["notifications", "list", "--pending"]) { (pending: Result<[CoreNotification], CLI.Failure>) in
             guard case .success(let pending) = pending else { return }
             Task { await delivery.deliver(pending) }
         }

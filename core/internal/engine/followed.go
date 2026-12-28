@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"time"
 )
 
 type followable interface {
@@ -14,6 +15,7 @@ type followable interface {
 type followed[V comparable, Q, Part any] struct {
 	now  func() (V, error)
 	part func(V, Q) (Part, error)
+	pace time.Duration
 	mu   sync.Mutex
 	last V
 	next chan struct{}
@@ -58,6 +60,10 @@ func (f *followed[V, Q, Part]) follow(ctx context.Context, args map[string]any, 
 			if part, err := f.part(is, which); err == nil {
 				if err := send(part); err != nil {
 					return err
+				}
+				select {
+				case <-ctx.Done():
+				case <-time.After(f.pace):
 				}
 			}
 		}

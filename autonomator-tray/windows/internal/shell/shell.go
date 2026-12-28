@@ -292,9 +292,6 @@ func (s *Shell) move(next nav.State, w tray.Window) {
 		open[d] = true
 		if s.pages[d] == nil {
 			s.pages[d] = s.makePage(d)
-			if d != next.Shown() {
-				s.pages[d].Load()
-			}
 		}
 	}
 	turned := !s.shown || next.Shown() != s.state.Shown()
@@ -364,15 +361,12 @@ func (s *Shell) deleted(d nav.Destination) {
 	next := s.state
 	next.Removed(d)
 	s.apply(next)
-	if p := s.pages[nav.Destination{Kind: tray.AutomationsWindow}]; p != nil {
-		p.Load()
-	}
 }
 
 func (s *Shell) makePage(d nav.Destination) *page {
 	p := &page{at: d}
 	p.reveal = ui.NewReveal(s.after, func(whole bool) { s.draw(p, whole) })
-	p.View = s.makeView(d, p.reveal.Async(s.async), p.reveal.Aside(s.async), p.reveal.Follow(s.follow))
+	p.View = s.makeView(d, p.reveal)
 	if f, ok := p.View.(wordsFollower); ok {
 		f.UpdateWords(s.words)
 	}
@@ -385,8 +379,9 @@ func (s *Shell) makePage(d nav.Destination) *page {
 	return p
 }
 
-func (s *Shell) makeView(d nav.Destination, async, aside ui.Async, follow ui.Follow) View {
+func (s *Shell) makeView(d nav.Destination, reveal *ui.Reveal) View {
 	c, win := s.cli, s.win
+	async, aside, follow := reveal.Async(s.async), reveal.Aside(s.async), reveal.Follow(s.follow)
 	push := func(kind tray.WindowKind) func(string) {
 		return func(name string) { s.Push(tray.Window{Kind: kind, Name: name}) }
 	}
@@ -400,7 +395,7 @@ func (s *Shell) makeView(d nav.Destination, async, aside ui.Async, follow ui.Fol
 	case tray.SettingsWindow:
 		return ui.NewSettings(c, win, async, aside, s.appName)
 	case tray.AutomationsWindow:
-		return ui.NewHooks(c, win, async, aside, s.status, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
+		return ui.NewHooks(c, win, async, reveal.FollowAside(s.follow), s.status, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
 	case tray.AutomationWindow:
 		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow))
 	case tray.NotificationsWindow:

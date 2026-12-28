@@ -49,6 +49,13 @@ func (g *graph) toNotify(is evaluating.Moved[*wholeStatus]) news {
 	return news{notices: slices.DeleteFunc(told, func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
 }
 
+func (g *graph) letsFollow[V comparable, Q, Part any](what string, of *appNode, is *evaluating.Output[V], part func(V, Q) (Part, error)) *followed[V, Q, Part] {
+	who := followedAs(func() (V, error) { return outputNow(g, is) }, part)
+	g.reporter(of, does("show the "+what), toWhoFollows(who), outputOf(is))
+	g.followables[what] = who
+	return who
+}
+
 func toWhoFollows[V comparable, Q, Part any](what *followed[V, Q, Part]) func(evaluating.Moved[V]) news {
 	return func(is evaluating.Moved[V]) news {
 		what.shows(is.Is)

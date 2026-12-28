@@ -37,6 +37,24 @@ func drawnWhole(t *testing.T, w watched) string {
 	}{w.until, w.whole.all.drawn().Snapshot, w.whole.own.drawn().Snapshot}, "", " "))(t))
 }
 
+func everythingFollowed(t *testing.T, g *graph) (pushed, now string) {
+	t.Helper()
+	if last, _ := g.watching.shown(); last != nil {
+		pushed, now = drawnWhole(t, last.watched), drawnWhole(t, ok(g.statusNow())(t))
+	}
+	of := g.theApp()
+	hooks, hooksNow := listFollowed(t, g, askAutomations, of.hookRows)
+	streams, streamsNow := listFollowed(t, g, askStreams, of.streamRows)
+	return pushed + hooks + streams, now + hooksNow + streamsNow
+}
+
+func listFollowed[T any](t *testing.T, g *graph, what string, is *evaluating.Output[*RowsWithRemotes[T]]) (pushed, now string) {
+	t.Helper()
+	drawn := func(l *RowsWithRemotes[T]) string { return "\n" + what + string(ok(json.MarshalIndent(l, "", " "))(t)) }
+	last, _ := g.followables[what].(*followed[*RowsWithRemotes[T], ListOf, *RowsWithRemotes[T]]).shown()
+	return drawn(last), drawn(ok(outputNow(g, is))(t))
+}
+
 func firstDifference(a, b string) string {
 	as, bs := strings.Split(a, "\n"), strings.Split(b, "\n")
 	for i := range min(len(as), len(bs)) {
@@ -75,7 +93,7 @@ func worked(t *testing.T, err error) {
 	}
 }
 
-func TestWhatsPushedToTheWatchIsWhatsWorkedOutFromTheState(t *testing.T) {
+func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 	a := testApp(t)
 	tries := needed(a, &trier{})
 	p := pipelineOf(t, a)
@@ -189,14 +207,16 @@ func TestWhatsPushedToTheWatchIsWhatsWorkedOutFromTheState(t *testing.T) {
 			apply(held)
 		}},
 		{"it's let go", func() { apply(appsReleased{held}) }},
+		{"the stream prints an event", func() {
+			apply(&streamReading{Name: "events", Read: streams.Read{Events: []occurrence.Observed{{ID: "1", Type: "x", Stream: "events", At: now}}, At: now}})
+		}},
+		{"midnight passes", func() { y, m, d := now.Date(); tick(time.Date(y, m, d+1, 0, 0, 1, 0, time.Local)) }},
 		{"the automation is removed", gone(promptPath(a.Layout, "sheet", ""))},
 	} {
 		c.do()
 		var pushed, now string
 		for deadline := time.Now().Add(5 * time.Second); (pushed == was || pushed != now) && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-			if last, _ := g.watching.shown(); last != nil {
-				pushed, now = drawnWhole(t, last.watched), drawnWhole(t, ok(g.statusNow())(t))
-			}
+			pushed, now = everythingFollowed(t, g)
 		}
 		if pushed == was {
 			t.Fatalf("%s: nothing was pushed", c.what)

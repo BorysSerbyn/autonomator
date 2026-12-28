@@ -39,7 +39,7 @@ func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
 			logf("%s: its log can't all be read: %v", stream, err)
 		}
 	}
-	g.tells(of, "how far "+logOf(stream)+" goes", opened, itsOwn)
+	g.tells(of, howFarGoes(stream), opened, itsOwn)
 	g.tellsWhatMoved(of, logOf(stream), opened, anyone, opened.Failing)
 	n.opened.Store(&opened)
 }
@@ -64,6 +64,8 @@ func (s *heldStream) needed() (streams.Run, bool) {
 	run.Stream.Open = streams.Reading(lines)
 	return run, needed
 }
+
+func howFarGoes(stream string) string { return "how far " + logOf(stream) + " goes" }
 
 func logOf(stream string) string { return "the log of " + stream }
 

@@ -111,6 +111,7 @@ type SignInFacts struct {
 	Problems   []runstatus.Reason `json:"problems,omitempty"`
 	Actions    Offers             `json:"actions,omitempty"`
 	Dependents []DependentFacts   `json:"dependents,omitempty"`
+	stored     map[string]bool
 }
 
 type StreamFacts struct {

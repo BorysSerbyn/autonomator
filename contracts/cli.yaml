@@ -912,6 +912,9 @@ commands:
       - name: --remote
         type: string
         usage: only this remote's rows (as it last gave them)
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/streams-list.schema.json
   - command: streams pause
     usage: autono streams pause <stream> [flags]

@@ -23,6 +23,7 @@ type appNode struct {
 	tells     namedValue[tellsEvaluators]
 	reporters []Hook
 	topOfTheStatus
+	listsOfTheApp
 	notifications *evaluating.Output[*notifications.File]
 }
 
@@ -31,6 +32,13 @@ const thatItBegan = "that it began"
 type hasBegun struct{ namedValue[bool] }
 
 func (*hasBegun) name() string { return thatItBegan }
+
+type linesAndWhatExists struct {
+	lines  *pointers[line]
+	exists existing.Now
+}
+
+func (n *appNode) along() any { return linesAndWhatExists{n.lines.Load(), n.exists.Now()} }
 
 func (n *appNode) begun() bool { return n.running.Load() != nil }
 

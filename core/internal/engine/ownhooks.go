@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"maps"
+	"reflect"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
@@ -16,6 +18,7 @@ type thing interface {
 	tend(g *graph)
 	tendedBy() *tending
 	check() Hook
+	along() any
 	itsHooks() []Hook
 }
 
@@ -80,6 +83,8 @@ func (t *tending) hangs(hook string) bool {
 	return is != nil && slices.Contains(*is, hook)
 }
 
+func (t *tending) along() any { return t.lines.Load() }
+
 func (t *tending) check() Hook { return t.checker }
 
 func (t *tending) itsHooks() []Hook {
@@ -105,7 +110,27 @@ type evaluators struct {
 
 func (es *evaluators) evaluates(is evaluates) { es.each = append(es.each, is) }
 
+type described struct {
+	is    DependencyFacts
+	lines []line
+}
+
+func (d described) Same(as described) bool {
+	return slices.Equal(d.lines, as.lines) && reflect.DeepEqual(d.is, as.is)
+}
+
+type descriptions map[statustree.Node]described
+
+func (ds descriptions) Same(as descriptions) bool { return maps.EqualFunc(ds, as, described.Same) }
+
+type whatItNeeds struct {
+	lines []line
+	are   descriptions
+}
+
 type judged struct {
-	verdict *evaluating.Output[statustree.Verdict]
-	status  *evaluating.Output[*statustree.Status]
+	needed       evaluating.Function[whatItNeeds]
+	descriptions *evaluating.Output[descriptions]
+	verdict      *evaluating.Output[statustree.Verdict]
+	status       *evaluating.Output[*statustree.Status]
 }

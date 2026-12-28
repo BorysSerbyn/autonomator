@@ -16,7 +16,7 @@ func (in *installedWith[D, P]) whatItsFileSays(def *D, why *unloaded, trusted *t
 	is := fileSays[D]{def: def, unread: taken == nil, unusable: in.notLoadingAs(why, def != nil), neverInstalled: def == nil && why == nil}
 	if is.unusable == nil {
 		r := reviewWith(P(def), trusted)
-		is.unusable, is.untrusted = r.Problem, !r.Why.IsZero()
+		is.unusable, is.untrusted, is.changes = r.Problem, !r.Why.IsZero(), r.Changes
 	}
 	return is
 }

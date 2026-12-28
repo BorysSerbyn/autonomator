@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -36,6 +37,16 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 	})
 	of.tendedBy().evaluates(evaluates{f, out})
 	return out
+}
+
+func outputNow[V any](g *graph, out *evaluating.Output[V]) (is V, err error) {
+	defer func() {
+		if failed := recover(); failed != nil {
+			err = fmt.Errorf("%s can't be worked out: %v", out.Name(), failed)
+		}
+	}()
+	g.writer.betweenChanges(func() { is = evaluating.Now(out) })
+	return is, nil
 }
 
 type inputs struct {

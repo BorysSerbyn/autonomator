@@ -1,14 +1,17 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -256,32 +259,20 @@ func (s *listScope) flags(cmd *cobra.Command) {
 	keepFromMCP(cmd, "local")
 }
 
-func scoped[T any](cmd *cobra.Command, client *engine.Client, s listScope, list string, local func() ([]T, error)) ([]T, error) {
+func (s listScope) asked() engine.ListOf { return engine.ListOf{Own: s.local, Remote: s.remote} }
+
+func withRemotes[F, T any](cmd *cobra.Command, of engine.Store, all engine.RowsWithRemotes[F], worded func(f F, day time.Time) T) []T {
 	rows := []T{}
-	if s.remote == "" {
-		mine, err := local()
-		if err != nil {
-			return nil, err
-		}
-		rows = append(rows, mine...)
+	for _, f := range all.Rows {
+		rows = append(rows, worded(f, all.Day))
 	}
-	if s.local {
-		return rows, nil
-	}
-	followed, err := client.Followed()
-	if err != nil {
-		return nil, err
-	}
-	if s.remote != "" && !slices.ContainsFunc(followed, func(f engine.Followed) bool { return f.Name == s.remote }) {
-		return nil, fmt.Errorf("no remote %q", s.remote)
-	}
-	for _, f := range followed {
-		if s.remote != "" && f.Name != s.remote || f.Rows[list] == nil {
+	for _, f := range all.Remotes {
+		if f.Rows[of.Name()] == nil {
 			continue
 		}
 		var theirs []T
-		if err := json.Unmarshal(f.Rows[list], &theirs); err != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s's %s: %v\n", f.Name, list, err)
+		if err := json.Unmarshal(f.Rows[of.Name()], &theirs); err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s's %s: %v\n", f.Name, of.Name(), err)
 			continue
 		}
 		for i := range theirs {
@@ -289,7 +280,23 @@ func scoped[T any](cmd *cobra.Command, client *engine.Client, s listScope, list 
 		}
 		rows = append(rows, theirs...)
 	}
-	return rows, nil
+	return rows
+}
+
+func watchRows[F, T any](cmd *cobra.Command, s listScope, watch func(context.Context, engine.ListOf, func(engine.RowsWithRemotes[F], error)) error, rows func(engine.RowsWithRemotes[F]) []T) error {
+	return eachOnALine(cmd.Context(), cmd.OutOrStdout(), func(ctx context.Context, say func(any)) error {
+		var last []T
+		return watch(ctx, s.asked(), func(all engine.RowsWithRemotes[F], down error) {
+			is := []T{}
+			if down == nil {
+				is = rows(all)
+			}
+			if last == nil || !reflect.DeepEqual(is, last) {
+				last = is
+				say(is)
+			}
+		})
+	})
 }
 
 func (o origin) gaps(gaps []runstatus.Gap) {

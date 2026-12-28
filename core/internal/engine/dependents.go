@@ -1,28 +1,65 @@
 package engine
 
 import (
+	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
 
-func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []DependencyFacts {
+func whatIsNeeded(lines evaluating.Input[*pointers[line]]) evaluating.Function[whatItNeeds] {
+	return evaluating.Of2(lines, alongLines(lines, func(d Dependency) evaluating.Input[descriptions] { return d.(thing).tendedBy().descriptions }),
+		func(lines *pointers[line], below []descriptions) whatItNeeds {
+			all := descriptions{}
+			for _, ds := range below {
+				maps.Copy(all, ds)
+			}
+			return whatItNeeds{lines.each(), all}
+		})
+}
+
+func (g *graph) needs(n thing) evaluating.Function[whatItNeeds] {
+	t := n.tendedBy()
+	t.needed = whatIsNeeded(&t.lines)
+	return t.needed
+}
+
+func (g *graph) describes(d Dependency, says evaluating.Input[DependencyFacts]) {
+	t := d.(thing).tendedBy()
+	t.descriptions = g.evaluator(d.(thing), "what it says of itself", evaluating.Of2(says, g.needs(d.(thing)), func(is DependencyFacts, needs whatItNeeds) descriptions {
+		is.Name, is.Called = cmp.Or(is.Name, d.Name()), cmp.Or(is.Called, d.called())
+		needs.are[d] = described{is, needs.lines}
+		return needs.are
+	}))
+}
+
+func whatItSays(d Dependency) DependencyFacts {
+	return evaluating.Now(d.(thing).tendedBy().descriptions)[d].is
+}
+
+func (w whatItNeeds) all() []need {
+	return needsAlong(edgesIn(w.lines), func(d Dependency) []edge { return edgesIn(w.are[d].lines) })
+}
+
+func (w whatItNeeds) rows(untrusted ...problem.Problem) []DependencyFacts {
+	ns := w.all()
 	out := make([]DependencyFacts, len(ns))
 	for i, n := range ns {
 		by := make([]said.Text, len(n.users))
 		for j, d := range n.users {
 			by[j] = who(d)
 		}
-		d := n.to
-		out[i] = DependencyFacts{Name: d.Name(), Called: d.called(), Off: n.off, By: by,
-			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool {
-				return slices.ContainsFunc(trustedWith(ns[i:i+1]), func(o needsTrust) bool { return p.On == problem.Thing(o) })
-			})}
-		d.describe(a, &out[i])
+		out[i] = w.are[n.to].is
+		out[i].Off, out[i].By = n.off, by
+		out[i].TrustedToo = slices.ContainsFunc(untrusted, func(p problem.Problem) bool {
+			return slices.ContainsFunc(trustedWith(ns[i:i+1]), func(o needsTrust) bool { return p.On == problem.Thing(o) })
+		})
 	}
 	return out
 }

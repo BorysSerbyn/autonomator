@@ -56,7 +56,7 @@ public final class NotificationsModel: ObservableObject {
     public func load() {
         guard following == nil else { return }
         let heard = reveal.need()
-        following = Following.notifications(cli: cli) { [weak self] list in
+        following = Following.list(cli: cli, arguments: ["notifications", "list"]) { [weak self] (list: Result<[CoreNotification], CLI.Failure>) in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     self?.followed(list)

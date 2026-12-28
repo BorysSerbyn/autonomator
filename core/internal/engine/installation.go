@@ -150,12 +150,17 @@ func listedIn[N needsTrust, T any](g *graph, row func(N, Installation) T) (any, 
 }
 
 func notLoaded(o needsTrust) []installation.Broken {
-	b := brokenOf(o)
-	if b == nil {
+	if b := o.fromFile().brokenAs(o.fromFile().unloaded.Load()); b != nil {
+		return []installation.Broken{*b}
+	}
+	return nil
+}
+
+func (f *FromFile) brokenAs(why *unloaded) *installation.Broken {
+	if why == nil {
 		return nil
 	}
-	b.Why = o.fromFile().notLoading(false).What
-	return []installation.Broken{*b}
+	return &installation.Broken{Name: f.name, Path: why.path, Why: f.notLoadingAs(why, false).What}
 }
 
 func brokenOf(o definedByFile) *installation.Broken {

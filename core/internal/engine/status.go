@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"fmt"
 	"reflect"
 	"slices"
 	"time"
@@ -56,16 +55,8 @@ func lastingFrom(is *wholeStatus, ticked time.Time) watched {
 	return watched{is, ticked.Add(HeartbeatTTL)}
 }
 
-func (g *graph) statusNow() (is watched, err error) {
-	defer func() {
-		if failed := recover(); failed != nil {
-			err = fmt.Errorf("the status can't be worked out: %v", failed)
-		}
-	}()
-	g.writer.betweenChanges(func() {
-		is = evaluating.Now(evaluating.Of2(g.theApp().whole, g.theTime(), lastingFrom))
-	})
-	return is, nil
+func (g *graph) statusNow() (watched, error) {
+	return outputNow(g, g.theApp().watched)
 }
 
 func (g *graph) hasHeardAll() {

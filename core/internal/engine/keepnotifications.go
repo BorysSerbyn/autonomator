@@ -77,11 +77,10 @@ func (n *notifyTool) notRedAnymore(keys ...string) error {
 	return errors.Join(errs...)
 }
 
-func (*notifyTool) Name() string                    { return NotifyTool }
-func (*notifyTool) Key() string                     { return notifyToolKey }
-func (*notifyTool) called() string                  { return "tool" }
-func (*notifyTool) describe(*App, *DependencyFacts) {}
-func (n *notifyTool) Named() said.Text              { return said.T("its tool " + n.Name()) }
+func (*notifyTool) Name() string       { return NotifyTool }
+func (*notifyTool) Key() string        { return notifyToolKey }
+func (*notifyTool) called() string     { return "tool" }
+func (n *notifyTool) Named() said.Text { return said.T("its tool " + n.Name()) }
 
 func notifyToolJudged(unsaved *string, hooks hooksGo) statustree.Verdict {
 	out := notSaved(unsaved, "notifications can't be saved, so they're lost when the daemon stops")

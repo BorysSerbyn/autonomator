@@ -7,7 +7,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 )
@@ -17,17 +16,6 @@ func (n *appNode) gathersNotifications(g *graph) {
 	n.notifications = g.evaluator(n, "notifications with the remotes'", evaluating.Of3(sent,
 		alongLines(&n.lines, func(x keepsWaitingNotices) evaluating.Input[*[]string] { return &x.waitingNotices().held }),
 		alongLines(&n.lines, func(x *remoteNode) evaluating.Input[*remoteState] { return &x.state }), notificationsWithRemotes))
-}
-
-func alongLines[N statustree.Node, V any](lines evaluating.Input[*pointers[line]], of func(N) evaluating.Input[V]) evaluating.Input[[]V] {
-	return evaluating.Each(lines, func(along *pointers[line]) (each []evaluating.Input[V]) {
-		for _, l := range along.each() {
-			if x, is := l.to.(N); is {
-				each = append(each, of(x))
-			}
-		}
-		return each
-	})
 }
 
 func notificationsWithRemotes(sent []reporters.Notice, waiting []*[]string, remotes []*remoteState) *notifications.File {
@@ -55,11 +43,6 @@ func standing(sent []reporters.Notice, waiting []*[]string) *notifications.File 
 		f.Notifications = append(f.Notifications, notifications.Standing{Notification: n, Waiting: waits[n.ID]})
 	}
 	return f
-}
-
-func (g *graph) notificationsNow() (is *notifications.File, err error) {
-	g.writer.betweenChanges(func() { is = evaluating.Now(g.theApp().notifications) })
-	return is, nil
 }
 
 func (g *graph) among(kept *notifications.File, which notifications.Which) (*notifications.File, error) {

@@ -113,9 +113,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     private func apply(_ next: NavigationState, run: String? = nil, review: Bool = false, gaps: Bool = false) {
         for destination in next.open where pages[destination] == nil {
-            let page = makePage(destination)
-            pages[destination] = page
-            if destination != next.shown { load(page) }
+            pages[destination] = makePage(destination)
         }
         let turned = drawn == .nothing || next.shown != nav.shown
         nav = next
@@ -198,7 +196,6 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         var next = nav
         next.removed(destination)
         apply(next)
-        if let list = pages[.automations] { load(list) }
     }
 
     private func frontOnGrant(_ granters: PermissionGranter...) {

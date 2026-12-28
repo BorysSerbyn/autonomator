@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -145,3 +148,22 @@ func problemsSaid(ps []runstatus.Reason) string {
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+func watchFlag(cmd *cobra.Command, v *bool) {
+	cmd.Flags().BoolVar(v, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
+	hideFromTools(cmd, "watch")
+}
+
+func eachOnALine(ctx context.Context, w io.Writer, watch func(ctx context.Context, say func(any)) error) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	return watch(ctx, func(is any) {
+		b, err := json.Marshal(is)
+		if err == nil {
+			_, err = w.Write(append(b, '\n'))
+		}
+		if err != nil {
+			stop()
+		}
+	})
+}

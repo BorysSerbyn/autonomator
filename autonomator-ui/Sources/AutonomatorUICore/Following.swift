@@ -21,20 +21,12 @@ public final class Following: @unchecked Sendable {
         Following(cli: cli, arguments: ["status", "--watch"] + arguments) { onStatus($0.flatMap(RunStatus.read)) }
     }
 
-    public static func rows(cli: CLI, onRows: @escaping @Sendable ([HookView]?) -> Void) -> Following {
-        Following(cli: cli, arguments: ["automations", "list", "--watch"]) { line in
-            guard let line else { return onRows(nil) }
-            if let rows = HookView.rows(line) { onRows(rows) }
-        }
-    }
-
-    public static func notifications(
-        cli: CLI, arguments: [String] = [],
-        onList: @escaping @Sendable (Result<[CoreNotification], CLI.Failure>) -> Void
+    public static func list<Row: Decodable & Sendable>(
+        cli: CLI, arguments: [String], onList: @escaping @Sendable (Result<[Row], CLI.Failure>) -> Void
     ) -> Following {
-        Following(cli: cli, arguments: ["notifications", "list", "--watch"] + arguments) { line in
+        Following(cli: cli, arguments: arguments + ["--watch"]) { line in
             guard let line else { return onList(.failure(CLI.Failure(message: "couldn't start \(AppInfo.command)"))) }
-            if let list = try? CoreJSON.decoder().decode([Readable<CoreNotification>].self, from: line) {
+            if let list = try? CoreJSON.decoder().decode([Readable<Row>].self, from: line) {
                 onList(.success(list.compactMap(\.value)))
             } else {
                 onList(.failure(CLI.Output(stdout: line, stderr: "", ok: false).failure))

@@ -37,10 +37,11 @@ func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
 func (*backendNode) Name() string   { return "backend" }
 func (*backendNode) called() string { return "LLM" }
 
-func (n *backendNode) describe(_ *App, r *DependencyFacts) {
-	if is := n.reading.Load(); is != nil && is.state.Name != "" {
+func (n *backendNode) described(is *backendReading) (r DependencyFacts) {
+	if is != nil && is.state.Name != "" {
 		r.Called, r.Name = n.Name(), is.state.Name
 	}
+	return r
 }
 
 type backendReading struct {

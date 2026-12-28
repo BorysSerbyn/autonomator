@@ -50,21 +50,17 @@ public final class Reveal {
         if stage == .whole && standing { held.append(apply) } else { apply() }
     }
 
-    public func need() -> @MainActor () -> Void {
-        needs += 1
-        var unmet = true
-        return inThisVisit {
-            guard unmet else { return }
-            unmet = false
-            self.needs -= 1
-            self.step()
-        }
-    }
+    public func need() -> @MainActor () -> Void { awaited(\.needs) }
 
-    public func expect() -> @MainActor () -> Void {
-        asides += 1
+    public func expect() -> @MainActor () -> Void { awaited(\.asides) }
+
+    private func awaited(_ count: ReferenceWritableKeyPath<Reveal, Int>) -> @MainActor () -> Void {
+        self[keyPath: count] += 1
+        var here = false
         return inThisVisit {
-            self.asides -= 1
+            guard !here else { return }
+            here = true
+            self[keyPath: count] -= 1
             self.step()
         }
     }

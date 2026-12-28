@@ -13,6 +13,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -154,7 +155,8 @@ func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return HookFacts{}, err
 	}
-	v := viewWarned(g.app, rd)
+	v := *evaluating.Now(rd.node.row).is
+	g.checksApps(v.Dependencies)
 	if q.Shown {
 		v.PingURL, v.Source, v.GapList = g.app.pingURL(rd.node), rd.def.Source(), rd.node.openGaps(time.Now())
 	}
@@ -169,37 +171,26 @@ func (g *graph) readAndAssessed(name string) (readiness, error) {
 	return readiness{}, err
 }
 
-type hooksListed struct{}
-
-func (c *Client) ListHooks() (Listed[HookFacts], error) {
-	return answered[Listed[HookFacts]](c, &hooksListed{})
-}
-
-func (*hooksListed) answer(_ context.Context, g *graph) (any, error) {
-	out := Listed[HookFacts]{Rows: []HookFacts{}}
-	for _, n := range installed[*automation](g) {
-		if rd := n.assess(); rd.def != nil {
-			out.Rows = append(out.Rows, viewWarned(g.app, rd))
-		} else {
-			out.Broken = append(out.Broken, notLoaded(n)...)
-		}
+func (n *automation) asRow(is *statustree.Status, why *unloaded, needs whatItNeeds) row[HookFacts] {
+	rd := is.Shows.(automationShown).readiness(is)
+	if rd.def == nil {
+		return row[HookFacts]{broken: n.brokenAs(why)}
 	}
-	return out, nil
-}
-
-func viewWarned(a *App, rd readiness) HookFacts {
-	v := view(a, rd)
+	r := row[HookFacts]{is: rd.view(needs)}
 	if rd.broken() {
-		v.Warnings = append(v.Warnings, rd.wrong.What.String())
+		r.is.Warnings = append(r.is.Warnings, rd.wrong.What.String())
 	}
-	return v
+	if def := rd.shown.set.runnable(); def != nil {
+		r.hears = def.On
+	}
+	return r
 }
 
-func view(a *App, rd readiness) HookFacts {
-	def := rd.def
+func (rd readiness) view(needs whatItNeeds) *HookFacts {
+	def, offered := rd.def, statustree.Offered(rd.is.Below)
 	d := def.Definition
 	v := HookFacts{Entry: rd.entry(), Node: rd.is.Describe(), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
-	v.Dependencies, v.Trusted, v.Unmet = a.dependencyRows(needsBelow(rd.node), rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(statustree.Unmet(rd.is.Below...))
+	v.Dependencies, v.Trusted, v.Unmet = needs.rows(rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(statustree.Unmet(rd.is.Below...))
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
@@ -207,31 +198,31 @@ func view(a *App, rd readiness) HookFacts {
 		v.EachRun, v.CatchUpWindow = settings.EachRunStandsAlone, settings.DurationText(c.CatchUpWindow)
 	}
 	if d.Prompt != nil {
-		describePrompt(a, def, &v)
+		describePrompt(def, &v, offered)
 	} else {
-		v.Program = programView(lineTo[*SignIn](rd.node), Hooks, d.Name(), *d.Program)
+		v.Program = needs.programView(Hooks, d.Name(), *d.Program)
 	}
-	describeTrigger(a, d, &v, rd)
-	v.Actions = actions(d, v, rd, a.needsTurnOn(d, rd))
-	return v
+	describeTrigger(d, &v, rd, offered)
+	v.Actions = actions(d, v, rd)
+	return &v
 }
 
-func actions(d automations.Definition, v HookFacts, rd readiness, turnOn bool) Offers {
+func actions(d automations.Definition, v HookFacts, rd readiness) Offers {
 	name, tree := v.Name, Hooks.Name()
 	var as Offers
-	if rd.node.gone() {
+	if rd.shown.set.gone {
 		as.add("stop", "", name)
 		as.add("logs", tree, name)
 		as.add("report", tree, name)
 		return as
 	}
-	selfTrusted := !rd.broken() && rd.node.reviewOf(rd.def).Trusted
+	selfTrusted := !rd.broken() && rd.shown.set.untrusted == nil
 	offerRuns(&as, d, selfTrusted, selfTrusted || !rd.broken() && !rd.Config.DryRunsNeedTrust)
 	going := v.Running || v.CatchingUp != nil || v.LastRun != nil && v.LastRun.Outcome == runstatus.OutcomeQueued
 	if going {
 		as.add("stop", "", name)
 	}
-	as.toggle(tree, name, turnOn, v.Enabled, v.Trusted, "--resume")
+	as.toggle(tree, name, rd.needsTurnOn(), v.Enabled, v.Trusted, "--resume")
 	as.add("logs", tree, name)
 	as.add("report", tree, name)
 	if d.Prompt != nil {
@@ -253,8 +244,8 @@ func actions(d automations.Definition, v HookFacts, rd readiness, turnOn bool) O
 	return as
 }
 
-func (a *App) needsTurnOn(d automations.Definition, rd readiness) bool {
-	return !rd.broken() && (len(rd.untrusted) > 0 || turnOnOf(a, d, rd).Resumes)
+func (rd readiness) needsTurnOn() bool {
+	return !rd.broken() && (len(rd.untrusted) > 0 || rd.resumes())
 }
 
 type runContext struct {
@@ -310,14 +301,6 @@ func (a *App) readAutomation(name string) (*automationDefinition, error) {
 		return nil, err
 	}
 	return x.(*automationDefinition), nil
-}
-
-func (a *App) labeledOn(t *trust.Trigger) *automations.On {
-	if t == nil {
-		return nil
-	}
-	on := a.LabeledOn(automations.On{Stream: t.Stream, Type: t.Type})
-	return &on
 }
 
 func (a *App) LabeledOn(on automations.On) automations.On {

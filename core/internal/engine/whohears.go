@@ -18,7 +18,7 @@ func (g *graph) wiring() []wiredAs {
 	all := make([]wiredAs, 0, len(g.exists.All())*4)
 	at := make(map[evaluating.Heard]int, cap(all))
 	for n, e := range g.evaluated {
-		w := wiredAs{by: e.hook, of: e.puts, is: evaluating.Wiring{Along: n.tendedBy().lines.Load()}}
+		w := wiredAs{by: e.hook, of: e.puts, is: evaluating.Wiring{Along: n.along()}}
 		if was := e.puts.Wired(); was.Along == w.is.Along {
 			w.is.Hears = was.Hears
 		} else {

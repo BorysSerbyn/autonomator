@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -245,6 +246,7 @@ type automation struct {
 	memories   value[memory.List]
 	paused     value[pause]
 	automator  *Automator
+	row        *evaluating.Output[row[HookFacts]]
 	gaps       gaps.Log
 	clockPlace ownValue[occurrence.Place]
 	ping       value[pingKept]
@@ -311,11 +313,6 @@ func (n *automation) runnable() *automationDefinition {
 }
 
 func (x *automationDefinition) runs() bool { return x != nil && x.BadSetting == nil }
-
-func (n *automation) hears(stream, eventType string) bool {
-	def := n.runnable()
-	return def != nil && def.On != nil && def.On.Stream == stream && def.On.Matches(eventType)
-}
 
 func (n *automation) pausing() *value[pause] { return &n.paused }
 

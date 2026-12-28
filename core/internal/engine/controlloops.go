@@ -17,6 +17,8 @@ func (n *Stream) tend(g *graph) {
 	g.starts(n, g.actuator(n, does("start and stop stream "+n.name).shortly("start and stop it"), said.Text{}, pace{}, g.startsAndStops(n, n.name, n.toRun), changeBelow(n, n.whatItRunsOn)))
 	g.prunes(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.unmoved, &n.paused, n.failing(n, n.name), g.hooksGoing(n), n.judged))
+	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, n.reads(), g.needs(n), n.described))
+	n.row = g.evaluator(n, "its row", evaluating.Of4(n.status, n.file, &n.unloaded, n.descriptions, n.asRow))
 }
 
 func (n *appStream) tend(g *graph) {
@@ -48,10 +50,13 @@ func (n *appNode) tend(g *graph) {
 	g.controller(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
 	n.judgesTheWhole(g)
 	n.gathersNotifications(g)
+	n.lists(g)
 	g.reporter(n, does("log status changes"), toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("notify of status changes"), g.toNotify, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("show the watch"), g.toTheWatch, outputOf(n.watched))
-	g.reporter(n, does("show the notifications"), toWhoFollows(g.notifications), outputOf(n.notifications))
+	g.notifications = g.letsFollow(askNotifications, n, n.notifications, g.among)
+	g.letsFollow(askAutomations, n, n.hookRows, (*RowsWithRemotes[HookFacts]).part).pace = betweenLists
+	g.letsFollow(askStreams, n, n.streamRows, (*RowsWithRemotes[StreamFacts]).part).pace = betweenLists
 }
 
 func (n *configFile) tend(g *graph) {
@@ -64,6 +69,7 @@ func (n *notifyTool) tend(g *graph) {
 	g.controller(n, does("say the app was updated"), fileUpdateNotice, changeTo(&appUpdate{}))
 	g.controller(n, does("forget what was last told of what's gone"), forgetToldOfGone, changeTo(&dataFolder{}).bringing(func(string) bool { return len(n.toldOfGone()) > 0 }), changeTo(&appNode{}))
 	g.judges(n, evaluating.Of2(&n.why, g.hooksGoing(n), notifyToolJudged))
+	g.describes(n, evaluating.Fixed(DependencyFacts{}))
 }
 
 func (n *appUpdate) tend(g *graph) {
@@ -81,6 +87,7 @@ func (n *backendNode) tend(g *graph) {
 	g.prunes(n, does("prune the week's spend"), pruneSpend)
 	g.controller(n, does("heed new settings"), n.heedsSettings, changeTo(&configFile{}))
 	g.judges(n, evaluating.Of5(&n.reading, &n.outdated, &n.usage, &n.unspent.why, g.hooksGoing(n), backendJudged))
+	g.describes(n, evaluating.Of1(&n.reading, n.described))
 }
 
 func (n *loginShell) tend(g *graph) {
@@ -119,11 +126,13 @@ func (n *Permission) tend(g *graph) {
 	g.taker(n, does("take the answer about the "+n.id+" permission").shortly("take its answer"), &permissionSystem{}, takeAnswer)
 	g.actuator(n, does("ask for the "+n.id+" permission").shortly("ask for it"), said.Text{}, pace{}, n.ask, changeTo(n))
 	g.judges(n, evaluating.Of2(&n.state, g.hooksGoing(n), n.judged))
+	g.describes(n, evaluating.Of2(n.status, &n.state, n.described))
 }
 
 func (n *SignIn) tend(g *graph) {
 	g.check(n, does("check the sign-in "+n.name).shortly("check it"), n.read, every(time.Minute))
 	g.judges(n, evaluating.Of2(&n.state, g.hooksGoing(n), n.judged))
+	g.describes(n, evaluating.Of2(n.status, &n.state, n.described))
 }
 
 const takeInIts = "take in what's mine"
@@ -133,6 +142,7 @@ func (n *Plugin) tend(g *graph) {
 	g.check(n, does("check the plugin "+n.name).shortly("check it"), n.tryReaching, every(time.Minute))
 	g.controller(n, does("heed a new sign-in to the plugin "+n.name).shortly("heed a new sign-in"), n.heedsSignIn, changeTo(&SignIn{name: n.name}))
 	g.judges(n, evaluating.Of3(n.readsItsFile(g, n), &n.reach, g.hooksGoing(n), n.judged))
+	g.describes(n, evaluating.Of3(n.status, n.file, &n.reach, n.described))
 }
 
 func (n *ExternalApp) tend(g *graph) {
@@ -140,6 +150,7 @@ func (n *ExternalApp) tend(g *graph) {
 	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery))
 	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open"), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine, changeTo(&configFile{}), changeBelow(n, n.mayBeKeptOpenFor), changeTo(n))
 	g.judges(n, evaluating.Of4(n.readsItsFile(g, n), &n.running, &n.claims, g.hooksGoing(n), n.judged))
+	g.describes(n, evaluating.Of4(n.status, n.file, &n.running, &n.claims, n.described))
 }
 
 func (n *remoteNode) tend(g *graph) {

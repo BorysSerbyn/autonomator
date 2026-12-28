@@ -17,6 +17,7 @@ type graph struct {
 	app           *App
 	watching      *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	notifications *followed[*notifications.File, notifications.Which, *notifications.File]
+	followables   map[string]followable
 	mcp           mcpServing
 	saving        sync.Mutex
 	exists        existing.Things
