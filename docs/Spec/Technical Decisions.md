@@ -260,6 +260,8 @@ Its list of triggers is written by hand, and it's the one place that says what i
 
 `status` doesn't wait for a push: it calls the same functions, down to the state. A watch only shows what it's pushed, so it can be a moment behind, about a second at most. After a start both are grey until everything has been heard once: the app doesn't say all is well before it has looked. When an evaluator fails there's no status, as what the status is made of can't be a problem on it.
 
+The app remembers the last few changes that went through its evaluators, as state on its own node, so they can be shown. No evaluator may listen to that, or it would go round without end.
+
 ### Rejected
 - **Working out the whole status at every change**: simple, but every change costs as much as everything I've installed
 - **One stream that all evaluators push to and hear**: what each one hears is hidden in how the stream sorts it
