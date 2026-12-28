@@ -64,7 +64,8 @@ func (g *graph) review(s Store, name string) (any, error) {
 	if !rv.Trusted {
 		r.Approvals[o.Key()] = rv.Approval
 	}
-	for _, p := range statustree.Unmet(o.Below()) {
+	for _, s := range statustree.Unmet(statusesBelow(o)...) {
+		p := s.Blocking()
 		if p.Fix.IsZero() {
 			r.Unmet = append(r.Unmet, p.What)
 		} else {

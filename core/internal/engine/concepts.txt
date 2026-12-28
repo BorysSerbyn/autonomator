@@ -30,13 +30,15 @@ the state files: statefile.go
 what can't be saved: unsaved.go
 dependents: dependents.go
 hooks: hook.go hooktriggers.go ownhookruns.go
-subscribing: subscribing.go hooksnamed.go
-snapshot streams: snapshotstream.go
-the status: statussnapshot.go
-automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go
+subscribing: subscribing.go whohears.go hooksnamed.go
+evaluators: evaluator.go
+what a thing judges: judged.go
+what a file says: filesays.go
+the whole status: wholestatus.go
+automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go
 the app's node: appnode.go desiredgraph.go realgraph.go
 the main loop: mainloop.go
-status tree: status.go
+the status: status.go
 streams: stream.go
 streams' readings: streamread.go
 running streams: runningstreams.go
@@ -45,7 +47,7 @@ plugins: plugin.go pluginstore.go
 a remote: remotenode.go remotetree.go
 external apps: externalapp.go holds.go claiming.go
 program dependencies: programdependencies.go
-daemon: daemon.go daemonsocket.go judging.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
+daemon: daemon.go daemonsocket.go pipeline.go asked.go permissionrequests.go daemonstop_*.go
 runs: run.go runask.go admission.go turn.go
 what's asked for: whatsaskedfor.go
 gaps: gaps.go catchup.go

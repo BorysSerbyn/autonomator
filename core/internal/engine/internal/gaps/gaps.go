@@ -3,6 +3,7 @@ package gaps
 import (
 	"cmp"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -119,14 +120,18 @@ func (l Log) Dismiss(occurrences []string, at time.Time) error {
 	return errors.Join(errs...)
 }
 
-func (l Log) Shown(from time.Time) []runstatus.Gap {
+func (l Log) Shown() []runstatus.Gap {
 	shown := []runstatus.Gap{}
 	for _, e := range l.a.Kept() {
-		if e.Open() && (e.Origin == occurrence.Backfill || !e.At.Before(from)) {
+		if e.Open() {
 			shown = append(shown, e.Gap)
 		}
 	}
 	return shown
+}
+
+func Since(shown []runstatus.Gap, from time.Time) []runstatus.Gap {
+	return slices.DeleteFunc(slices.Clone(shown), func(g runstatus.Gap) bool { return g.Origin != occurrence.Backfill && g.At.Before(from) })
 }
 
 func (l Log) Take(occurrences []string, at time.Time) error {

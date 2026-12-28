@@ -8,23 +8,27 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type input interface {
-	fromOutside | fromStateChange | fromSnapshot
+	fromOutside | fromStateChange | fromInput | fromOutput
 	hears(hook string, ev occurrence.Observed) bool
 	inForce() bool
 	shownAs(by *runstatus.Waker)
 	wants() wanted
+	only() evaluating.Input[bool]
+	listensTo() evaluating.Heard
 }
 
 type fromOutside struct {
 	Stream string
 	Event  string
 	gate
+	noOutput
 	brings func(ev occurrence.Observed) bool
 }
 
@@ -32,17 +36,20 @@ type fromStateChange struct {
 	part string
 	of   string
 	gate
+	noOutput
 	brings func(part string) bool
 }
 
-type fromSnapshot struct {
-	stream string
-	gate
+type gate struct{ while evaluating.Input[bool] }
+
+func (g gate) inForce() bool { return g.while == nil || evaluating.Now(g.while) }
+
+func (g gate) only() evaluating.Input[bool] {
+	if g.while == nil {
+		return evaluating.Fixed(true)
+	}
+	return g.while
 }
-
-type gate struct{ while func() bool }
-
-func (g gate) inForce() bool { return g.while == nil || g.while() }
 
 func (t fromOutside) bringing(brings func(ev occurrence.Observed) bool) fromOutside {
 	t.brings = brings
@@ -60,7 +67,6 @@ func anyThing(brings func(part string) bool) fromStateChange {
 
 func (t fromOutside) wants() wanted     { return wanted{stream: t.Stream, event: t.Event} }
 func (t fromStateChange) wants() wanted { return wanted{stream: string(stateChanges), part: t.part} }
-func (t fromSnapshot) wants() wanted    { return wanted{stream: t.stream} }
 
 type stateStream string
 
@@ -88,12 +94,12 @@ func changeToIts(n statustree.Node, value string) fromStateChange {
 	return fromStateChange{part: partOf(n.Key(), value), of: n.Key()}
 }
 
-func (t fromOutside) onlyWhile(on func() bool) fromOutside {
+func (t fromOutside) onlyWhile(on evaluating.Input[bool]) fromOutside {
 	t.while = on
 	return t
 }
 
-func (t fromStateChange) onlyWhile(on func() bool) fromStateChange {
+func (t fromStateChange) onlyWhile(on evaluating.Input[bool]) fromStateChange {
 	t.while = on
 	return t
 }
@@ -113,8 +119,6 @@ func (t fromStateChange) hears(_ string, ev occurrence.Observed) bool {
 	return t.brings == nil || ev.Type == justSubscribed || t.brings(ev.Type)
 }
 
-func (fromSnapshot) hears(string, occurrence.Observed) bool { return true }
-
 func (t fromOutside) shownAs(by *runstatus.Waker) {
 	if t.Stream == theClock {
 		by.Schedule = t.Event
@@ -124,8 +128,6 @@ func (t fromOutside) shownAs(by *runstatus.Waker) {
 }
 
 func (t fromStateChange) shownAs(by *runstatus.Waker) { by.Thing = cmp.Or(t.of, by.Thing) }
-
-func (t fromSnapshot) shownAs(by *runstatus.Waker) { by.Stream = t.stream }
 
 type trigger struct {
 	wanted
@@ -156,8 +158,9 @@ func given(ts []trigger, ev occurrence.Observed) (jobs []dispatch.Job) {
 const anyPart = ""
 
 type subscribers struct {
-	of map[statustree.Node][]trigger
-	to map[string][]trigger
+	of         map[statustree.Node][]trigger
+	to         map[string][]trigger
+	evaluators map[statustree.Node][]trigger
 }
 
 type subscribedTo struct {
@@ -181,7 +184,9 @@ func (s *subscribedTo) triggersOf(n statustree.Node) []trigger {
 
 func sameTriggers(a, b []trigger) bool { return slices.EqualFunc(a, b, trigger.is) }
 
-func (l subscribers) same(as subscribers) bool { return maps.EqualFunc(l.of, as.of, sameTriggers) }
+func (l subscribers) same(as subscribers) bool {
+	return maps.EqualFunc(l.of, as.of, sameTriggers) && maps.EqualFunc(l.evaluators, as.evaluators, sameTriggers)
+}
 
 func (l *subscribers) without(was *subscribers) (added []trigger) {
 	for n, on := range l.of {
@@ -191,5 +196,46 @@ func (l *subscribers) without(was *subscribers) (added []trigger) {
 			}
 		}
 	}
+	for n, on := range l.evaluators {
+		if was == nil || was.evaluators[n] == nil {
+			added = append(added, on...)
+		}
+	}
 	return added
 }
+
+type fromInput struct {
+	evaluating.Trigger
+	gate
+}
+
+type fromOutput struct {
+	of evaluating.Heard
+	gate
+}
+
+func outputOf(of evaluating.Heard) fromOutput { return fromOutput{of: of} }
+
+func (t fromOutput) onlyWhile(on evaluating.Input[bool]) fromOutput {
+	t.while = on
+	return t
+}
+
+type noOutput struct{}
+
+func (noOutput) listensTo() evaluating.Heard     { return nil }
+func (t fromInput) listensTo() evaluating.Heard  { return t.Output }
+func (t fromOutput) listensTo() evaluating.Heard { return t.of }
+
+func (t fromInput) wants() wanted { return wanted{stream: string(stateChanges), part: t.Piece} }
+func (fromOutput) wants() wanted  { return wanted{} }
+
+func (fromInput) hears(string, occurrence.Observed) bool  { return true }
+func (fromOutput) hears(string, occurrence.Observed) bool { return true }
+
+func (t fromInput) shownAs(by *runstatus.Waker)  { by.Stream = t.Name() }
+func (t fromOutput) shownAs(by *runstatus.Waker) { by.Stream = t.of.Name() }
+
+type newcomers struct{ hooks []Hook }
+
+func (newcomers) same(newcomers) bool { return false }

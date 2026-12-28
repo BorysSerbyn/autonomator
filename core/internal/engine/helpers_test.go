@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -85,7 +86,7 @@ func needed[T thing](a *App, n T) T {
 func hasParts(g *graph, parts []part) {
 	_ = g.writer.applyAndAwait(context.Background(), &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
 		n.boot = parts
-		g.writer.says(n.Key(), anyone)
+		g.writer.says(change{n.Key(), anyone})
 		return nil
 	}})
 }
@@ -96,11 +97,10 @@ type wantsAnApp struct {
 	app string
 }
 
-func (*wantsAnApp) Key() string                 { return "wants an app" }
-func (*wantsAnApp) Name() string                { return "wants an app" }
-func (*wantsAnApp) Verdict() statustree.Verdict { return statustree.Verdict{} }
-func (*wantsAnApp) tend(*graph)                 {}
-func (n *wantsAnApp) Implies() desired.Says     { return desired.Says{Implies: []string{appKey + n.app}} }
+func (*wantsAnApp) Key() string             { return "wants an app" }
+func (*wantsAnApp) Name() string            { return "wants an app" }
+func (n *wantsAnApp) tend(g *graph)         { g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing)) }
+func (n *wantsAnApp) Implies() desired.Says { return desired.Says{Implies: []string{appKey + n.app}} }
 
 func appWanted(a *App, name string) *ExternalApp {
 	needed(a, &wantsAnApp{app: name})
@@ -114,8 +114,8 @@ func (g *graph) afterEachChange(f func(changed []string, shown bool)) {
 		shown := false
 		for _, c := range said {
 			shown = shown || c.to != itsOwn
-			if c.to != theStatusOnly && !slices.Contains(changed, c.part) {
-				changed = append(changed, c.part)
+			if of := c.thing(); c.to != whoeverNamesIt && !slices.Contains(changed, of) {
+				changed = append(changed, of)
 			}
 		}
 		f(changed, shown)
@@ -127,7 +127,7 @@ type everythingChanged struct{}
 
 func (*everythingChanged) apply(g *graph) error {
 	for _, n := range g.exists.All() {
-		g.writer.says(n.Key(), anyone)
+		g.writer.says(change{n.Key(), anyone})
 	}
 	return nil
 }
@@ -136,7 +136,9 @@ func (g *graph) withNothingFollowing(do func()) (said []string) {
 	follows := g.writer.heard
 	g.writer.onceWritten(func(_ context.Context, cs []change) func(context.Context) error {
 		for _, c := range cs {
-			said = append(said, c.part)
+			if of := c.thing(); !slices.Contains(said, of) {
+				said = append(said, of)
+			}
 		}
 		return func(context.Context) error { return nil }
 	})
@@ -169,6 +171,7 @@ func do(t task) {
 }
 
 func restarted(a *App) {
+	a.graph.disp.Close()
 	withGraph(a)
 }
 
@@ -200,9 +203,10 @@ func begun(t testing.TB, p *pipeline) *pipeline {
 	defer cancel()
 	g := p.a.graph
 	_ = g.writer.applyAndAwait(ctx, &everythingChanged{})
-	if err := g.begins()(ctx); ctx.Err() != nil {
+	if err := g.begins(ctx)(ctx); ctx.Err() != nil {
 		t.Fatalf("it never settled as it began: %v", err)
 	}
+	g.hasHeardAll()
 	return p
 }
 
@@ -314,11 +318,28 @@ func judgedOn(t testing.TB, a *App, g *graph, now time.Time) *runstatus.Snapshot
 		NewApp(a.Layout, a.Plugins.Secrets).hold(g)
 	}
 	_ = g.settle(context.Background())
-	s, err := g.snapshot(now, StatusQuery{})
-	if err != nil {
-		t.Fatal(err)
+	return g.shownAt(t, now)
+}
+
+func (g *graph) shownAt(t testing.TB, now time.Time) *runstatus.Snapshot {
+	t.Helper()
+	if clock := g.clock(); clock != nil {
+		if err := g.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { n.ticked.Store(&now); return nil }}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	return s
+	is := ok(g.statusNow())(t).whole.all.Snapshot(false)
+	is.UpdatedAt = now
+	return is
+}
+
+func (g *graph) eachStatus(saw func(*wholeStatus)) {
+	n := g.theApp()
+	g.evaluator(n, "what the test sees", evaluating.Of1(n.whole, func(is *wholeStatus) bool { saw(is); return true }))
+	_ = g.writer.applyAndAwait(context.Background(), &changeOf[*appNode]{n, func(n *appNode) error {
+		g.writer.says(change{partOf(n.Key(), whatExists), whoeverNamesIt})
+		return nil
+	}})
 }
 
 func statusOf(t testing.TB, a *App, now time.Time) map[string]runstatus.Entry {

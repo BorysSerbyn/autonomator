@@ -21,6 +21,9 @@ func listsDiffer(g *graph) (differ []string) {
 			on[t.stream] = append(on[t.stream], t)
 		}
 	}
+	for e := range g.evaluated {
+		on[string(stateChanges)] = append(on[string(stateChanges)], e.hook.on()...)
+	}
 	for _, n := range all[thing](g) {
 		for _, s := range n.tendedBy().streams {
 			on[s.Name] = append(on[s.Name], []trigger{}...)

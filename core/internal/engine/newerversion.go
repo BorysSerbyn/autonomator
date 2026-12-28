@@ -17,8 +17,6 @@ func readConvertedBy(_ context.Context, a *App, _ dispatch.Job) (ownChange[*data
 	}, nil
 }
 
-func (n *dataFolder) convertedByNewer() bool { return n.newer.Load() != nil }
-
 func (n *dataFolder) stopForTheNewer(a *App) task {
 	newer := n.newer.Load()
 	if newer == nil {

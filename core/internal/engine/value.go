@@ -1,24 +1,32 @@
 package engine
 
 import (
+	"cmp"
 	"reflect"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
 type (
 	value[V any]      struct{ kept[V] }
 	ownValue[V any]   struct{ kept[V] }
-	shownValue[V any] struct{ kept[V] }
+	namedValue[V any] struct{ kept[V] }
 )
 
 type kept[V any] struct {
-	is   atomic.Pointer[V]
-	says func()
+	is    atomic.Pointer[V]
+	piece string
+	says  func()
 }
+
+func (k *kept[V]) Triggers() []evaluating.Trigger { return []evaluating.Trigger{{Piece: k.piece}} }
+
+func (k *kept[V]) Given(*evaluating.Look) (*V, bool) { return k.Load(), true }
 
 func (k *kept[V]) Load() *V { return k.is.Load() }
 
@@ -47,55 +55,71 @@ func sameValue[V any](a, b *V) bool {
 }
 
 type tells interface {
-	toldBy(says func(to audience))
+	toldBy(piece string, says func(change))
 }
 
-func (f *value[V]) toldBy(says func(audience))      { f.says = func() { says(anyone) } }
-func (f *ownValue[V]) toldBy(says func(audience))   { f.says = func() { says(itsOwn) } }
-func (f *shownValue[V]) toldBy(says func(audience)) { f.says = func() { says(theStatusOnly) } }
-
-type heardByName interface{ name() string }
-
-func partOf(thing, name string) string { return thing + ": " + name }
-
-func (g *graph) sayingOf(part string) func(audience) {
-	return func(to audience) { g.writer.says(part, to) }
+func (k *kept[V]) tellsAs(is change, says func(change)) {
+	k.piece, k.says = is.piece, func() { says(is) }
 }
 
-func (g *graph) eachValueSays(in reflect.Value, thing string) {
+func (f *value[V]) toldBy(piece string, says func(change)) { f.tellsAs(change{piece, anyone}, says) }
+func (f *ownValue[V]) toldBy(piece string, says func(change)) {
+	f.tellsAs(change{piece, itsOwn}, says)
+}
+func (f *namedValue[V]) toldBy(piece string, says func(change)) {
+	f.tellsAs(change{piece, whoeverNamesIt}, says)
+}
+
+type goesBy interface{ name() string }
+
+const ofThing = ": "
+
+func partOf(thing, name string) string { return thing + ofThing + name }
+
+func (c change) thing() string {
+	thing, _, _ := strings.Cut(c.piece, ofThing)
+	return thing
+}
+
+func (g *graph) eachValueSays(in reflect.Value, thing, called string) {
 	if in.Kind() != reflect.Struct {
 		return
 	}
 	v := reflect.NewAt(in.Type(), in.Addr().UnsafePointer()).Interface()
 	if f, is := v.(tells); is {
-		part := thing
-		if named, is := v.(heardByName); is {
-			part = partOf(thing, named.name())
+		if of, is := v.(goesBy); is {
+			called = of.name()
 		}
-		f.toldBy(g.sayingOf(part))
+		f.toldBy(partOf(thing, called), g.writer.says)
 		return
 	}
 	for i := range in.NumField() {
-		g.eachValueSays(in.Field(i), thing)
+		name := called
+		if of := in.Type().Field(i); !of.Anonymous {
+			name = cmp.Or(called, of.Name)
+		}
+		g.eachValueSays(in.Field(i), thing, name)
 	}
 }
 
 type archived interface{ Tells(says func()) }
 
-func (g *graph) tells(of statustree.Node, kept archived, to audience) {
-	says := g.sayingOf(of.Key())
-	kept.Tells(func() { says(to) })
+func (g *graph) tells(of statustree.Node, called string, kept archived, to audience) {
+	is := change{partOf(of.Key(), called), to}
+	kept.Tells(func() { g.writer.says(is) })
 }
 
-func (g *graph) tellsWhatMoved[V any](of statustree.Node, kept archived, to audience, reads func() V) {
-	says, was := g.sayingOf(of.Key()), reads()
+func (g *graph) tellsWhatMoved[V any](of statustree.Node, called string, kept archived, to audience, reads func() V) {
+	is, was := change{partOf(of.Key(), called), to}, reads()
 	kept.Tells(func() {
-		if is := reads(); !same(was, is) {
-			was = is
-			says(to)
+		if now := reads(); !same(was, now) {
+			was = now
+			g.writer.says(is)
 		}
 	})
 }
+
+func isKept[V any](is *V) bool { return is != nil }
 
 func same(a, b any) bool { return reflect.DeepEqual(a, b) }
 

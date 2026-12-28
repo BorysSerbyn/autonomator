@@ -27,11 +27,11 @@ func (*loginShell) Name() string { return "login shell" }
 
 func (g *graph) loginShell() *loginShell { return known(g, &loginShell{}) }
 
-func (n *loginShell) Verdict() statustree.Verdict {
-	if r := n.read.Load(); r != nil && r.Unread != "" {
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("can't read the login shell's PATH: " + r.Unread), Severity: problem.Attention, Quiet: true}}}
+func loginShellJudged(r *loginPathRead, hooks hooksGo) (v statustree.Verdict) {
+	if r != nil && r.Unread != "" {
+		v.Problems = []problem.Problem{{What: said.T("can't read the login shell's PATH: " + r.Unread), Severity: problem.Attention, Quiet: true}}
 	}
-	return statustree.Verdict{}
+	return hooks.shownIn(v)
 }
 
 const loginPathAgain = time.Minute

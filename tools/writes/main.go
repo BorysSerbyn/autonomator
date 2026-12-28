@@ -34,7 +34,7 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app what exists; and a judgement reads only its own node")
+	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app what exists; and an evaluator's function reads only its inputs")
 }
 
 const advice = `Only the writer writes (coding-standards): write a change as a Mutation's apply, or as a changing
@@ -49,9 +49,9 @@ app's element makes it: change what the thing holds.
 Every hook is a flow, and one of those in the table that heads hook.go: a new type is one more line there, never
 a type with an Act, nor a flow the table doesn't have.
 
-A node judges only what it owns (coding-standards): a judgement that needs something from outside reads it off its
-own node, where a sensor put it, and one that needs something of a node below gets it as an offer (Combined). What
-can't be so yet is named in the judgements file, with why.`
+An evaluator's function uses nothing but its inputs (coding-standards), so what sets it off is one list: make what it
+reads an input, a piece of its own node's state, where a sensor or a controller put it, or an evaluator's output. What
+it needs of a node below, it gets as an offer (Combined). What can't be so is named in the judgements file, with why.`
 
 type loaded struct {
 	all    []*packages.Package
@@ -60,7 +60,7 @@ type loaded struct {
 
 var machinery = []string{"graph", "App", "writer"}
 
-var values = []string{"value", "ownValue", "shownValue", heldInAValue}
+var values = []string{"value", "ownValue", "namedValue", heldInAValue}
 
 const heldInAValue = "kept"
 
@@ -93,7 +93,7 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 			add(fmt.Sprintf("%s: nothing is called that any more: say in tools/writes what took its place, or it checks nothing", name))
 		}
 		graph := programOf(l.all, p, interim)
-		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.judgesBeyondItsNode(excused, excuses), makesWhatExists(p), runsBesideTheFlow(p), flowsNotInTheTable(p), bareAtomics(p)) {
+		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.evaluatesBeyondItsInputs(excused, excuses), makesWhatExists(p), runsBesideTheFlow(p), flowsNotInTheTable(p), bareAtomics(p)) {
 			add(w)
 		}
 		c := callsAndWrites(p)
@@ -163,7 +163,7 @@ func readExceptions(path string) ([]string, error) {
 	return names, nil
 }
 
-const makesMatch, appsElement = "Becomes", "makeWhatShouldExist"
+const makesMatch, appsElement, appsSubscriber = "Becomes", "makeWhatShouldExist", "subscribesEvaluators"
 
 func makesWhatExists(p *packages.Package) (found []string) {
 	for _, f := range p.Syntax {
@@ -427,6 +427,9 @@ func (c *calls) inspect(in *function, body ast.Node) {
 			}
 		case *ast.CallExpr:
 			for _, arg := range n.Args {
+				if of, ok := c.p.TypesInfo.Uses[calledIdent(n.Fun)].(*types.Func); ok && isIn(of, evaluating) {
+					break
+				}
 				if field, ok := arg.(*ast.UnaryExpr); ok && field.Op == token.AND && isValue(c.p.TypesInfo.TypeOf(field.X)) {
 					c.fieldWrite(in, field.X)
 				}

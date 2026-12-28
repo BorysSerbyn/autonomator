@@ -285,7 +285,7 @@ func TestOnlyAPromptWithAFolderIsChecked(t *testing.T) {
 	addOnEvents(t, a, "bare", "bare.prompt", "---\n"+prompt, "")
 	addOnEvents(t, a, "housed", "housed.prompt", "---\nautonomator.folder: "+t.TempDir()+"\n"+prompt, "")
 	checks := func(name string) (found []string) {
-		for _, e := range a.graph.automation(name).Elements() {
+		for _, e := range verdictNow(a.graph.automation(name)).Elements {
 			if strings.Contains(e.Name, "check") {
 				found = append(found, e.Name)
 			}
@@ -304,7 +304,7 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 	setEnabled(t, a, "sorter", true)
 	red := func() (shown bool, notices []reporters.Notice) {
 		t.Helper()
-		s := ok(a.graph.snapshot(time.Now(), StatusQuery{}))(t)
+		s := a.graph.shownAt(t, time.Now())
 		return problemSaying(s.Reaching(), "no model backend") != nil, reporters.Told(s, a.graph.notifyTool().told())
 	}
 	read := func() {
@@ -330,7 +330,7 @@ func TestAPromptIsntJudgedByTheBackendChosenBefore(t *testing.T) {
 
 func saysOf(t *testing.T, a *App, key string) string {
 	t.Helper()
-	s := ok(a.graph.snapshot(time.Now(), StatusQuery{}))(t)
+	s := a.graph.shownAt(t, time.Now())
 	i := slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key })
 	return s.Nodes[i].Says.String()
 }
@@ -363,7 +363,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	if err := a.TrustNow("brief"); err != nil {
 		t.Fatal(err)
 	}
-	if !a.graph.backend().DueACheck() || saysOf(t, a, "automation:brief") != "Not checked yet" {
+	if !verdictNow(a.graph.backend()).DueACheck || saysOf(t, a, "automation:brief") != "Not checked yet" {
 		t.Fatalf("checked before anything checked them: brief says %q", saysOf(t, a, "automation:brief"))
 	}
 	hear(p, "cal", event("standup", "meeting.started", time.Now()))
@@ -388,10 +388,10 @@ func TestABackendWhoseSettingsJustChangedHoldsNothingBack(t *testing.T) {
 	choosesByHand(t, a, "none")
 	_ = sensedNow(a, a.graph.backend(), readBackend)
 	choosesByHand(t, a, "claude-code")
-	if !a.graph.backend().DueACheck() {
+	if !verdictNow(a.graph.backend()).DueACheck {
 		t.Fatal("read before anything read it")
 	}
-	hearing{t, a}.ran("brief")
+	listening{t, a}.ran("brief")
 	if err := a.writesConfig(func() error { return settings.Store{Path: a.Layout.Config()}.Set("llm.backend", "none") }); err != nil {
 		t.Fatal(err)
 	}

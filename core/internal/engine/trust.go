@@ -38,10 +38,12 @@ func reviewOf(o needsTrust) review {
 	return review{Problem: o.fromFile().notLoading(false)}
 }
 
-func (in *Installed) reviewOf(x Installation) review {
+func (in *Installed) reviewOf(x Installation) review { return reviewWith(x, in.trusted.Load()) }
+
+func reviewWith(x Installation, rec *trust.Record) review {
 	ap, err := x.approved()
 	r := review{Approval: ap}
-	switch rec := in.trusted.Load(); {
+	switch {
 	case err != nil:
 		r.Problem = &problem.Problem{What: said.T("can't be checked: ", said.TextOf(err)), Severity: problem.Error}
 		return r

@@ -10,7 +10,7 @@ import (
 
 const whatShouldExist = "what should exist"
 
-type desiredGraph struct{ value[desired.Graph] }
+type desiredGraph struct{ namedValue[desired.Graph] }
 
 func (*desiredGraph) name() string { return whatShouldExist }
 
@@ -20,10 +20,14 @@ type implying interface {
 }
 
 func saidBy(n statustree.Node) desired.Says {
+	var says desired.Says
 	if of, implies := n.(implying); implies {
-		return of.Implies()
+		says = of.Implies()
 	}
-	return desired.Says{}
+	if of, may := n.(rightBelowTheApp); may && of.belowTheApp() != notRightBelow {
+		says = says.RightBelowTheApp(int(of.belowTheApp()), n.Key())
+	}
+	return says
 }
 
 func (n *appNode) saysAnew(part string) bool {

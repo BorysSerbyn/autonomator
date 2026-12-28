@@ -62,7 +62,7 @@ func programOf(all []*packages.Package, engine *packages.Package, interim []stri
 
 func (c *engineCode) writesBeyondItsThing() (found []string) {
 	for _, f := range c.functions {
-		if f.Pkg != c.p && (f.Origin() == nil || f.Origin().Pkg != c.p) || strings.HasSuffix(f.Prog.Fset.Position(f.Pos()).Filename, "_test.go") || f.Name() == appsElement {
+		if f.Pkg != c.p && (f.Origin() == nil || f.Origin().Pkg != c.p) || strings.HasSuffix(f.Prog.Fset.Position(f.Pos()).Filename, "_test.go") || f.Name() == appsElement || f.Name() == appsSubscriber {
 			continue
 		}
 		for _, b := range f.Blocks {

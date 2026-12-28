@@ -9,13 +9,11 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type Dependency interface {
 	statustree.Node
 	called() string
-	outcome() runstatus.Outcome
 	describe(a *App, r *DependencyFacts)
 }
 
@@ -100,7 +98,7 @@ func blocks(d Dependency, p problem.Problem) problem.Problem {
 }
 
 func blocking(n statustree.Node) *problem.Problem {
-	p := problem.Blocking(statustree.VerdictOf(n).Problems)
+	p := problem.Blocking(verdictNow(n).Problems)
 	if p != nil {
 		p.On = n
 	}
@@ -123,10 +121,10 @@ type unmetError struct {
 
 func (e unmetError) Error() string { return e.Err().Error() }
 
-func unmetWhats(unmet []problem.Problem) []said.Text {
+func unmetWhats(unmet []*statustree.Status) []said.Text {
 	var out []said.Text
-	for _, p := range unmet {
-		out = append(out, p.What)
+	for _, s := range unmet {
+		out = append(out, s.Blocking().What)
 	}
 	return out
 }

@@ -19,6 +19,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -172,18 +173,23 @@ type folderRead struct {
 	wrong string
 }
 
-func (n *automation) folder() string {
-	if def := n.runnable(); def != nil && def.Prompt != nil {
-		return def.Config.LLM.Folder
+func (n *automation) folder() string { return n.definition.Load().folder() }
+
+func (x *automationDefinition) folder() string {
+	if x.runs() && x.Prompt != nil {
+		return x.Config.LLM.Folder
 	}
 	return ""
 }
 
-func (n *automation) hasAFolder() bool { return n.folder() != "" }
+func (x *automationDefinition) hasAFolder() bool { return x.folder() != "" }
 
 func (n *automation) folderUnchecked() bool {
-	read := n.folderIs.Load()
-	return n.hasAFolder() && (read == nil || read.path != n.folder())
+	return n.folderIs.Load().unchecked(n.definition.Load())
+}
+
+func (read *folderRead) unchecked(def *automationDefinition) bool {
+	return def.hasAFolder() && (read == nil || read.path != def.folder())
 }
 
 const noFolder = "doesn't exist"
@@ -212,8 +218,11 @@ func (n *automation) checkFolder(ctx context.Context, _ *App, _ dispatch.Job) (o
 }
 
 func (n *automation) folderProblem() *problem.Problem {
-	read := n.folderIs.Load()
-	if read == nil || read.wrong == "" || read.path != n.folder() {
+	return n.folderProblemIn(n.definition.Load(), n.folderIs.Load())
+}
+
+func (n *automation) folderProblemIn(def *automationDefinition, read *folderRead) *problem.Problem {
+	if read == nil || read.wrong == "" || read.path != def.folder() {
 		return nil
 	}
 	p := &problem.Problem{Severity: problem.Error, What: said.T("its folder " + read.path + " " + read.wrong),
@@ -223,8 +232,6 @@ func (n *automation) folderProblem() *problem.Problem {
 	}
 	return p
 }
-
-func (n *automation) DueACheck() bool { return len(n.dueChecks()) > 0 }
 
 func (n *automation) dueChecks() (checks []Hook) {
 	if n.folderUnchecked() {
@@ -266,7 +273,7 @@ func checkPrompt(ctx context.Context, a *App, r prompts.Prompt, rd *readiness) {
 	if a.NoModel() != nil {
 		return
 	}
-	c, _ := rd.node.allowlist(offeredIn(rd.tree.Offered(rd.node)))
+	c, _ := rd.node.allowlist(offeredIn(statustree.Offered(rd.is.Below)))
 	rd.Tools = c.Tools
 	if len(c.Unread) > 0 {
 		rd.found = append(rd.found, problem.Problem{What: said.T(rd.node.name+"'s tools weren't checked: ", unreadText(c.Unread))})
@@ -293,7 +300,7 @@ func (g *graph) offeredBy(servers []string) offeredTools {
 	var offers []any
 	for _, s := range servers {
 		if p := g.pluginNamed(s); p != nil {
-			offers = append(offers, p.Offers())
+			offers = append(offers, p.offers(p.reading()))
 		}
 	}
 	return offeredIn(offers)
@@ -302,18 +309,6 @@ func (g *graph) offeredBy(servers []string) offeredTools {
 func (n *automation) promptOf() *prompts.Prompt {
 	if def := n.definition.Load(); def != nil {
 		return def.Prompt
-	}
-	return nil
-}
-
-type pluginOffer struct {
-	name  string
-	tools []*sdk.Tool
-}
-
-func (p *Plugin) Offers() any {
-	if r := p.reading(); r != nil && r.listed {
-		return pluginOffer{p.name, r.offered}
 	}
 	return nil
 }
@@ -329,18 +324,21 @@ func offeredIn(offered []any) offeredTools {
 }
 
 func (n *automation) allowlist(offered offeredTools) (ToolsChecked, []problem.Problem) {
-	r := n.promptOf()
+	return allowed(n.name, n.promptOf(), offered)
+}
+
+func allowed(name string, r *prompts.Prompt, offered offeredTools) (ToolsChecked, []problem.Problem) {
 	if r == nil || len(r.Tools) == 0 {
 		return ToolsChecked{}, nil
 	}
 	c := matchTools(r.Servers, r.Tools, offered)
 	if c.Wrong != "" {
-		return c, []problem.Problem{{What: said.T(n.name + ": " + c.Wrong), Severity: problem.Error}}
+		return c, []problem.Problem{{What: said.T(name + ": " + c.Wrong), Severity: problem.Error}}
 	}
 	var out []problem.Problem
 	for _, t := range c.Tools {
 		if t.Reads() && slices.Contains(r.Outcome.Writes, t.Name) {
-			out = append(out, problem.Problem{What: said.T(n.name + ": " + prompts.Namespace + ".outcome.writes: " + t.Name + " isn't a write tool (" + t.Server + " marks it read-only)"), Severity: problem.Error})
+			out = append(out, problem.Problem{What: said.T(name + ": " + prompts.Namespace + ".outcome.writes: " + t.Name + " isn't a write tool (" + t.Server + " marks it read-only)"), Severity: problem.Error})
 		}
 	}
 	return c, out

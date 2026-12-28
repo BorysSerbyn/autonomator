@@ -5,12 +5,11 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (n *automation) catchesUp() bool { return n.gaps.CatchingUp() != nil }
+func (is gapsRead) catchesUp() bool { return is.catchingUp != nil }
 
 func (n *automation) asksToCatchUp(*App) task {
 	var evs []occurrence.Observed
@@ -28,7 +27,7 @@ func (n *automation) asksToCatchUp(*App) task {
 
 func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *automationDefinition, gap runstatus.Gap, still bool) {
 	def = n.runnable()
-	if def == nil || needsAre(n, actionDependencies(def.Definition), statustree.TakenIn) != nil {
+	if def == nil || needsAre(n, actionDependencies(def.Definition), takenIn) != nil {
 		_ = n.g.settle(ctx)
 		def = n.runnable()
 	}

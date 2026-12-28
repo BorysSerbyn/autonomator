@@ -43,6 +43,7 @@ func (h *Hook) Name() string { return h.name }
 
 type Way struct {
 	Turn       Turn
+	Step       int
 	OneAtATime bool
 	Merges     bool
 	Keeps      int

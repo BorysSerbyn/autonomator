@@ -18,8 +18,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
-const HeartbeatTTL = 2 * occurrence.TickEvery
-
 func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	defer keepShipped()()
 	ctx, done := daemonContext(ctx, a)
@@ -39,7 +37,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	defer stopListening()
 	if err := a.Layout.migratedByNewer(); err != nil {
 		logf("daemon: %v", err)
-		d := refusing(ctx, a, err, asked.ready)
+		d := refusing(ctx, a, err)
 		asked.daemon = d
 		asked.started()
 		d.keepRefusing(ctx)
@@ -47,7 +45,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	}
 	a.convertsWhatWasLeft()
 	live := newGraph()
-	d := &daemon{live: live, judging: newJudging(live, asked.ready)}
+	d := &daemon{live: live}
 	outdated := make(chan error, 1)
 	live.stopsFor = func(newer error) {
 		select {
@@ -57,14 +55,13 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	}
 	server := newMCPServer(ctx, serve)
 	defer server.close()
-	live.gathering.Store(true)
-	live.judged, live.mcp = d.judging, server
+	live.mcp = server
 	if err := a.hold(live).settle(ctx); err != nil {
 		logf("loading what's installed: %v", err)
 	}
 	d.pl = newPipeline(ctx, a)
 	a.recordInterrupted()
-	settled := live.begins()
+	settled := live.begins(ctx)
 	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
 	}
@@ -79,8 +76,8 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	if err := errors.Join(live.runStreams(ctx, d.pl.runner), d.judging.judgeInTurn(ctx)); err != nil {
-		logf("run status: %v", err)
+	if err := live.runStreams(ctx, d.pl.runner); err != nil {
+		logf("starting the streams: %v", err)
 	}
 	asked.started()
 	select {
@@ -97,27 +94,24 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 
 type daemon struct {
 	live    *graph
-	judging *judging
 	pl      *pipeline
 	refused error
 }
 
-func refusing(ctx context.Context, a *App, why error, ready <-chan struct{}) *daemon {
+func refusing(ctx context.Context, a *App, why error) *daemon {
 	g := newGraph()
-	d := &daemon{live: g, judging: newJudging(g, ready), refused: why}
-	a.holding(g, []part{theDataFolder})
+	d := &daemon{live: g, refused: why}
+	a.holding(g, whatRefuses)
 	if err := g.disp.OnceBuilt(ctx); err == nil {
 		_ = g.run(ctx, g.dataFolder().versioner)
 	}
+	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return errors.Join(n.started.holds(true), n.heardAll.holds(true)) }})
 	return d
 }
 
 func (d *daemon) keepRefusing(ctx context.Context) {
-	_ = sysenv.Every(ctx, occurrence.TickEvery, func(time.Time) error {
-		if err := d.judging.judgeInTurn(ctx); err != nil {
-			logf("run status: %v", err)
-		}
-		return nil
+	_ = sysenv.Every(ctx, occurrence.TickEvery, func(at time.Time) error {
+		return d.live.writer.apply(&changeOf[*clockStream]{d.live.clock(), func(n *clockStream) error { return n.ticked.holds(at) }})
 	})
 }
 
@@ -131,15 +125,12 @@ func (d *daemon) readEverything(ctx context.Context, settled func(context.Contex
 	} else if err != nil {
 		logf("reading everything as the daemon started: %v", err)
 	}
-	d.live.gathering.Store(false)
-	if err := d.judging.judgeInTurn(ctx); err != nil {
-		logf("run status: %v", err)
-	}
+	d.live.hasHeardAll()
 }
 
 func (d *daemon) readLocally(ctx context.Context, also ...Hook) {
 	for _, n := range all[*automation](d.live) {
-		if n.hasAFolder() {
+		if n.folder() != "" {
 			also = append(also, n.checker)
 		}
 	}

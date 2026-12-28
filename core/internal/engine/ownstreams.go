@@ -50,15 +50,6 @@ func always(lines streams.Lines) source {
 	return func() (streams.Lines, string, bool) { return lines, "", true }
 }
 
-func (g *graph) onceJudged(lines func(judgements) streams.Lines) source {
-	return func() (streams.Lines, string, bool) {
-		if g.judged == nil {
-			return nil, "", false
-		}
-		return lines(g.judged), "", true
-	}
-}
-
 func watching(paths func() []string) streams.Lines {
 	return func(ctx context.Context, _ string, w io.Writer) error { return watch.Print(ctx, w, paths, watch.Every) }
 }

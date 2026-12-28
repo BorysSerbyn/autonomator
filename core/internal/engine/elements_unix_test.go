@@ -39,7 +39,7 @@ func TestNoTwoHooksHaveOneName(t *testing.T) {
 }
 
 func elementNamed(n thing, name string) *runstatus.Element {
-	es := n.Elements()
+	es := verdictNow(n).Elements
 	if i := slices.IndexFunc(es, func(e runstatus.Element) bool { return e.Name == name }); i >= 0 {
 		return &es[i]
 	}
@@ -54,7 +54,7 @@ func TestTwoOfAKindAreTendedAlikeByShortNamesThatLeaveThemOut(t *testing.T) {
 	}
 	shorts := map[string][]string{}
 	for _, n := range all[thing](loaded(a)) {
-		for _, e := range n.Elements() {
+		for _, e := range verdictNow(n).Elements {
 			shorts[n.Key()] = append(shorts[n.Key()], e.Short)
 			if _, name, installed := strings.Cut(n.Key(), ":"); installed && strings.Contains(e.Short, name) {
 				t.Errorf("%s is short for %s, and names its thing", e.Short, e.Name)

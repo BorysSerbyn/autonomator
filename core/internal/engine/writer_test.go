@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -23,9 +23,8 @@ type probe struct {
 	seen value[string]
 }
 
-func (*probe) Key() string                 { return "probe" }
-func (*probe) Name() string                { return "probe" }
-func (*probe) Verdict() statustree.Verdict { return statustree.Verdict{} }
+func (*probe) Key() string  { return "probe" }
+func (*probe) Name() string { return "probe" }
 
 func (*probe) tend(*graph) {}
 
@@ -80,16 +79,17 @@ func TestAnOwnHooksRunIsRecordedOnlyWhenItChangedSomethingOrFailed(t *testing.T)
 
 func TestAHookIsTriggeredByEachOfItsTriggersWhileItsInForce(t *testing.T) {
 	g := loaded(testApp(t))
-	n, changing := probed(g), false
+	n := probed(g)
+	var changing value[bool]
 	g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*probe], error) { return nil, nil },
-		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(func() bool { return changing }))
+		onStream("mail"), onStream("calls"), onStream("news").onlyWhile(evaluating.Of1(&changing, isKept)))
 	triggers := func(stream, event string) bool {
 		return len(given(g.triggersOn(n, stream), occurrence.Observed{ID: "1", Type: event, Stream: stream, At: time.Now()})) > 0
 	}
 	if !triggers("mail", "") || !triggers("calls", "") || triggers("elsewhere", "") || triggers("news", "") {
 		t.Fatal("it isn't triggered by just the triggers in force")
 	}
-	if changing = true; !triggers("news", "") || !triggers("mail", "") {
+	if changing.Store(new(true)); !triggers("news", "") || !triggers("mail", "") {
 		t.Fatal("it isn't triggered by one that came into force, beside the others")
 	}
 }

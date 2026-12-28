@@ -835,7 +835,7 @@ func TestAPromptThatNamedTheNotifyServerStaysTrustedAndNeedsTheNotifyTool(t *tes
 			t.Errorf("%s isn't trusted: %s", name, r.Why)
 		}
 		below := map[string]bool{}
-		for _, b := range n.Below() {
+		for _, b := range nodesBelow(n) {
 			below[b.Key()] = true
 		}
 		if below["plugin:notify"] || below[(&notifyTool{}).Key()] != (name != "quiet") {

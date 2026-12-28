@@ -27,8 +27,11 @@ func (g *graph) join(n statustree.Node) {
 	}
 	if t, tended := n.(thing); tended {
 		t.joined(g)
+		g.eachValueSays(reflect.ValueOf(t).Elem(), t.Key(), "")
 		t.tend(g)
-		g.hearsItsValues(t)
+		for _, s := range t.tendedBy().streams {
+			g.eachValueSays(reflect.ValueOf(s).Elem(), t.Key(), s.Name)
+		}
 	}
 }
 
@@ -73,10 +76,17 @@ func installed[T statustree.Node](g *graph) []T {
 
 func (g *graph) needsTakenIn(n statustree.Node) error {
 	if of, needs := n.(needing); needs {
-		return needsAre(n, of.needs(), statustree.TakenIn)
+		return needsAre(n, of.needs(), takenIn)
 	}
 	return nil
 }
+
+func takenIn(n statustree.Node) bool {
+	of, takes := n.(interface{ TakenIn() bool })
+	return !takes || of.TakenIn()
+}
+
+func isChecked(n statustree.Node) bool { return verdictNow(n).Checked() }
 
 type errNotMadeYet string
 
@@ -119,18 +129,28 @@ func copied[T any](p *T) *T {
 	return &c
 }
 
+type placeBelowTheApp int
+
+const (
+	notRightBelow placeBelowTheApp = iota
+	amongItsParts
+	amongMyAutomations
+	amongTheAppsHeldClosed
+	amongTheRemotes
+)
+
 type rightBelowTheApp interface {
 	statustree.Node
-	belowTheApp() bool
+	belowTheApp() placeBelowTheApp
+}
+
+func (at placeBelowTheApp) onlyIf(so bool) placeBelowTheApp {
+	if so {
+		return at
+	}
+	return notRightBelow
 }
 
 type leafOfTheApp struct{}
 
-func (leafOfTheApp) belowTheApp() bool { return true }
-
-func (g *graph) hearsItsValues(of thing) {
-	g.eachValueSays(reflect.ValueOf(of).Elem(), of.Key())
-	for _, s := range of.tendedBy().streams {
-		g.eachValueSays(reflect.ValueOf(s).Elem(), of.Key())
-	}
-}
+func (leafOfTheApp) belowTheApp() placeBelowTheApp { return amongItsParts }

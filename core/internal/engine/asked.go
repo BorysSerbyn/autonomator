@@ -247,7 +247,7 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 	if servers = slices.Compact(servers); len(servers) > 0 {
 		d.live.readPlugins(ctx, servers)
 	}
-	a, now := d.live.app, time.Now()
+	a := d.live.app
 	out := []HookFacts{}
 	for _, name := range x.Names {
 		rd, err := d.live.readAndAssessed(name)
@@ -255,7 +255,7 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 			return nil, err
 		}
 		rd.Check(ctx, a)
-		v := view(a, rd, now)
+		v := view(a, rd)
 		v.CheckedTools = rd.Tools
 		out = append(out, v)
 	}

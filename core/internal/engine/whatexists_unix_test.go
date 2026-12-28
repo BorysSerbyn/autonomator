@@ -156,13 +156,8 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 		}
 	}
 	g, judged := to.graph, 0
-	g.worksOutTheStatusBy(func() error {
-		s, err := g.snapshot(time.Now(), StatusQuery{})
-		if err != nil {
-			t.Error(err)
-			return nil
-		}
-		for _, r := range s.Rows {
+	g.eachStatus(func(is *wholeStatus) {
+		for _, r := range is.all.drawn().Rows {
 			judged++
 			for _, p := range r.Problems {
 				if strings.Contains(p.Text, "isn't installed") || strings.Contains(p.Text, "isn't read yet") || strings.Contains(p.Text, "no stream") {
@@ -170,7 +165,6 @@ func TestThingsDroppedTogetherNeverSayTheOthersAreMissing(t *testing.T) {
 				}
 			}
 		}
-		return nil
 	})
 	p := pipelineOf(t, to)
 	if err := g.settle(t.Context()); err != nil {
@@ -194,11 +188,11 @@ func TestAFolderThatCantBeReadKeepsWhatItHeldAndStopsNoCommand(t *testing.T) {
 		t.Fatalf("a prompt can't be added: %v", err)
 	}
 	bridge := a.graph.externalApp("bridge")
-	if ps := a.graph.dataFolder().TendingProblems(); len(ps) != 1 || !hasFile(bridge) || !a.graph.automation("backup").assess().runs() {
+	if ps := verdictNow(a.graph.dataFolder()).Problems; len(ps) != 1 || !hasFile(bridge) || !a.graph.automation("backup").assess().runs() {
 		t.Fatalf("the data folder says %v, the app is there: %v", ps, hasFile(bridge))
 	}
 	readable()
-	if err := a.graph.settle(t.Context()); err != nil || len(a.graph.dataFolder().TendingProblems()) != 0 {
+	if err := a.graph.settle(t.Context()); err != nil || len(verdictNow(a.graph.dataFolder()).Problems) != 0 {
 		t.Fatalf("once it can be read: %v", err)
 	}
 }
@@ -286,14 +280,13 @@ func TestWhatChangesTogetherIsShownOnceAllTakenIn(t *testing.T) {
 	told(t, a)
 	g.automation("torn").taken.Store(&fileTaken{again: true})
 	shown := 0
-	g.worksOutTheStatusBy(func() error {
+	g.eachStatus(func(*wholeStatus) {
 		shown++
 		for _, n := range all[*automation](g) {
 			if _, there := n.toTakeIn(); there && n.name != "torn" {
 				t.Errorf("shown with %s still to be taken in", n.name)
 			}
 		}
-		return nil
 	})
 	p := pipelineOf(t, a)
 	p.disp.Wait()

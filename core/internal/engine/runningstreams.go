@@ -56,7 +56,7 @@ func (g *graph) runStreams(ctx context.Context, r *streams.Runner) error {
 
 func (s *Stream) toRun() (streams.Run, bool) {
 	def := s.definition.Load()
-	if def == nil || !s.reviewOf(def).Trusted || !slices.ContainsFunc(s.listeners(), ready) || s.appHeldClosed() != "" || s.g.needsTakenIn(s) != nil || len(statustree.Unmet([]statustree.Node{s})) > 0 {
+	if def == nil || !s.reviewOf(def).Trusted || !slices.ContainsFunc(s.listeners(), ready) || s.appHeldClosed() != "" || s.g.needsTakenIn(s) != nil || len(statustree.Unmet(statusNow(s))) > 0 {
 		return streams.Run{}, false
 	}
 	b, _ := json.Marshal(def.Approval)
@@ -83,5 +83,5 @@ func whateverChanges(shownOn thing, brings func(part string) bool) fromStateChan
 }
 
 func reliesOn(n statustree.Node, part string) bool {
-	return n.Key() == part || slices.ContainsFunc(n.Below(), func(b statustree.Node) bool { return reliesOn(b, part) })
+	return n.Key() == part || slices.ContainsFunc(nodesBelow(n), func(b statustree.Node) bool { return reliesOn(b, part) })
 }

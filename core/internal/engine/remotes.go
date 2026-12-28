@@ -243,7 +243,7 @@ func checkRemote(ctx context.Context, was runstatus.Remote, at remote.Address, o
 	}
 	if err != nil {
 		is.failure = err.Error()
-		is.Problems = problem.Reasons([]problem.Problem{remoteDown(is.Remote, is.failure, false)})
+		is.Problems = problem.Reasons([]problem.Problem{remoteDown(is.Remote, is.failure, false, time.Now())})
 	} else {
 		is.Problems = runstatus.OnRemoteAll(is.Name, theirs.Reaching())
 	}

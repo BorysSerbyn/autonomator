@@ -19,8 +19,7 @@ func (u *unsaved) saved(what string, err error) {
 	u.why.Store(new(innermost(err)))
 }
 
-func (u *unsaved) problems(says string) []problem.Problem {
-	why := u.why.Load()
+func notSaved(why *string, says string) []problem.Problem {
 	if why == nil {
 		return nil
 	}

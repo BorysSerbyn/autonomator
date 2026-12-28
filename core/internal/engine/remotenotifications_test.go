@@ -163,8 +163,8 @@ func TestARemoteIsFollowed(t *testing.T) {
 		s, _ := statusRemote(t, here)
 		return s.Head().Status.Health == runstatus.HealthError && fromRemote(s)
 	})
-	if own, err := here.graph.snapshot(time.Now(), StatusQuery{Own: true}); err != nil || own.Head().Status.Health == runstatus.HealthError || fromRemote(own) {
-		t.Fatalf("its own status, which it serves, has its remote's: %+v, %v", own, err)
+	if own := ok(here.graph.statusNow())(t).whole.own.drawn(); own.Head().Status.Health == runstatus.HealthError || fromRemote(own.Snapshot) {
+		t.Fatalf("its own status, which it serves, has its remote's: %+v", own)
 	}
 
 	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)

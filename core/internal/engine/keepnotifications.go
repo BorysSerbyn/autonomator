@@ -12,12 +12,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
-const failureNotificationsSetting = "runs.failure-notifications"
+const theNotices = "the notices"
 
 type notifyTool struct {
 	tending
@@ -44,7 +43,7 @@ func (n *notifyTool) joined(g *graph) {
 		logf("the notifications can't all be read: %v", err)
 	}
 	n.sent.Store(sent)
-	g.tells(n, sent, anyone)
+	g.tells(n, theNotices, sent, anyone)
 }
 
 func (n *notifyTool) Implies() desired.Says { return desired.Says{}.Needing(n.needs()...) }
@@ -78,28 +77,21 @@ func (n *notifyTool) notRedAnymore(keys ...string) error {
 	return errors.Join(errs...)
 }
 
-func (n *notifyTool) belowTheApp() bool { return n.g.app.failureNotifications() }
-
 func (*notifyTool) Name() string                    { return NotifyTool }
-func (*notifyTool) Key() string                     { return toolKey + NotifyTool }
+func (*notifyTool) Key() string                     { return notifyToolKey }
 func (*notifyTool) called() string                  { return "tool" }
-func (*notifyTool) outcome() runstatus.Outcome      { return "" }
 func (*notifyTool) describe(*App, *DependencyFacts) {}
 func (n *notifyTool) Named() said.Text              { return said.T("its tool " + n.Name()) }
 
-func (n *notifyTool) Verdict() statustree.Verdict {
-	out := n.problems("notifications can't be saved, so they're lost when the daemon stops")
+func notifyToolJudged(unsaved *string, hooks hooksGo) statustree.Verdict {
+	out := notSaved(unsaved, "notifications can't be saved, so they're lost when the daemon stops")
 	for i := range out {
 		out[i].Quiet = true
 	}
-	return statustree.Verdict{Problems: out}
+	return hooks.shownIn(statustree.Verdict{Problems: out})
 }
 
 func (g *graph) notifyTool() *notifyTool { return known(g, &notifyTool{}) }
-
-func (a *App) failureNotifications() bool {
-	return a.Settings().Bool(failureNotificationsSetting)
-}
 
 func (g *graph) waiting() map[string]bool {
 	out := map[string]bool{}

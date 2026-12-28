@@ -84,7 +84,7 @@ func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
 	}
 	g.disp.Wait()
 	for h := range g.hooks {
-		if _, did := ran.Load(h.Name()); did && !h.builds() && h != Hook(g.dataFolder().looker) {
+		if _, did := ran.Load(h.Name()); did && !h.builds() && h != Hook(g.dataFolder().looker) && len(h.listensTo()) == 0 {
 			t.Errorf("%s ran before the app began", h.Name())
 		}
 	}

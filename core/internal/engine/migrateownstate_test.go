@@ -58,7 +58,7 @@ func TestWhatTheConfigFileSetForAnAutomationMovesToItsStateFile(t *testing.T) {
 	if want := "settings:\n# mine\nllm.usage-limit: 40\nroutines.brief.params.notes: null"; strings.ReplaceAll(strings.TrimSpace(cfg), "    ", "") != want {
 		t.Errorf("the config file:\n%s", cfg)
 	}
-	if p := a.graph.config().Verdict().Problems; len(p) != 1 || !strings.Contains(p[0].Fix.String(), "settings set automations.brief.params.notes") {
+	if p := verdictNow(a.graph.config()).Problems; len(p) != 1 || !strings.Contains(p[0].Fix.String(), "settings set automations.brief.params.notes") {
 		t.Errorf("what couldn't be moved: %+v", p)
 	}
 }

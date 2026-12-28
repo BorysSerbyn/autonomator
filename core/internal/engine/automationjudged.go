@@ -1,0 +1,307 @@
+package engine
+
+import (
+	"cmp"
+	"errors"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/history"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/product"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/trust"
+	"github.com/BorysSerbyn/autonomator/core/internal/words"
+)
+
+const (
+	theRuns = "runs"
+	theGaps = "gaps"
+
+	startGrace = 2 * time.Minute
+)
+
+func (g *graph) judgesAutomation(n *automation) {
+	set := g.evaluator(n, "how it's set", evaluating.Of5(&n.definition, &n.unloaded, &n.inFlight, &n.trusted, &n.paused, n.howItsSet))
+	runs := g.evaluator(n, "how its runs go", evaluating.Of5(set, n.runsRead(), n.gapsRead(), &n.clockPlace, g.theTime(), n.howItsRunsGo))
+	facts := g.evaluator(n, "what else it knows", evaluating.Of5(set, &n.folderIs, &n.ping, &n.waiting.held, &n.unfiled.why, n.whatElseItKnows))
+	g.judges(n, evaluating.Of5(set, runs, facts, &n.taken, g.hooksGoing(n), n.judged))
+}
+
+type automationSet struct {
+	def          *automationDefinition
+	gone         bool
+	enabled      bool
+	neverTrusted bool
+	pastRate     *said.Text
+	wrong        *problem.Problem
+	untrusted    *problem.Problem
+	outdated     map[string]string
+}
+
+func (is automationSet) runnable() *automationDefinition {
+	if is.gone || !is.def.runs() {
+		return nil
+	}
+	return is.def
+}
+
+func (n *automation) howItsSet(def *automationDefinition, why *unloaded, flying *inFlight, rec *trust.Record, paused *pause) automationSet {
+	var going inFlight
+	if flying != nil {
+		going = *flying
+	}
+	there := def != nil || why != nil
+	is := automationSet{gone: !there && len(going) > 0, enabled: there && paused == nil, neverTrusted: rec == nil, outdated: map[string]string{}}
+	is.def = shownOf(def, is.gone, going)
+	for id, with := range going {
+		switch {
+		case is.gone:
+			is.outdated[id] = "though its file is deleted"
+		case !same(with, def):
+			is.outdated[id] = "on the version before your edit"
+		}
+	}
+	if paused != nil {
+		is.pastRate = paused.PastRate
+	}
+	if is.gone {
+		return is
+	}
+	if is.wrong = n.wrongAs(def, why, there); is.wrong == nil {
+		if p := reviewWith(def, rec).Problem; p != nil {
+			p.What, p.Setup, p.Opens = said.T(n.name+" ", p.What), true, runstatus.Target{Hook: n.name, Section: def.Section()}.Aimed("")
+			is.untrusted = p
+		}
+	}
+	return is
+}
+
+type runsRead struct {
+	last     *runstatus.Run
+	unpriced string
+}
+
+func (n *automation) runsRead() evaluating.Input[runsRead] {
+	return evaluating.State(partOf(n.Key(), theRuns), func() runsRead {
+		priced, _ := n.automator.runs.Newest(func(e history.Entry) bool { return e.Result != nil })
+		return runsRead{n.automator.LastRun(), priced.Unpriced}
+	})
+}
+
+type gapsRead struct {
+	open       []runstatus.Gap
+	catchingUp *runstatus.CatchingUp
+}
+
+func (n *automation) gapsRead() evaluating.Input[gapsRead] {
+	return evaluating.State(partOf(n.Key(), theGaps), func() gapsRead { return gapsRead{n.gaps.Shown(), n.gaps.CatchingUp()} })
+}
+
+type runsGo struct {
+	ran      runstatus.Ran
+	running  bool
+	busy     bool
+	gaps     string
+	problems []problem.Problem
+	next     *time.Time
+	soon     string
+	opens    runstatus.Target
+}
+
+func (n *automation) howItsRunsGo(is automationSet, runs runsRead, kept gapsRead, place *occurrence.Place, now time.Time) runsGo {
+	def := is.runnable()
+	out := runsGo{ran: runstatus.Ran{CatchingUp: kept.catchingUp}, running: runningNow(runs.last, now)}
+	out.busy = out.running || runs.last != nil && runs.last.Outcome == runstatus.OutcomeQueued
+	if def != nil && def.Config.StandsAlone {
+		if open := gaps.Since(kept.open, now.Add(-def.Config.CatchUpWindow)); len(open) > 0 {
+			out.ran.Gaps, out.ran.OldestGap = len(open), &open[0]
+			out.gaps = gapsText(len(open), open[0].At)
+		}
+	}
+	if last := copied(runs.last); last != nil {
+		if why := is.outdated[last.ID]; why != "" && last.Outcome == runstatus.OutcomeRunning {
+			last.Reason = why
+		}
+		last.Health, out.ran.LastRun = last.Outcome.Health(), last
+	}
+	trouble, run := runTrouble(n.name, runs.last, now)
+	switch oldest := out.ran.OldestGap; {
+	case run != "":
+		out.opens.Run = run
+	case oldest != nil:
+		out.opens.Run, out.opens.Gaps = oldest.Run, true
+	}
+	if !is.enabled {
+		return out
+	}
+	if def != nil {
+		if out.next = def.Config.Next(n.name, now); out.next != nil {
+			out.soon = words.Soon(*out.next, now)
+		}
+		if at, late := cmp.Or(place, &occurrence.Place{}).Overdue(n.name, def.Config.Schedule, now, startGrace); late && !busy(out.ran) {
+			out.problems = append(out.problems, problem.Problem{What: said.F("%s didn't start at %s: the daemon may be stuck", n.name, at.Local().Format("15:04")), Severity: problem.Error})
+		}
+	}
+	if !trouble.IsZero() {
+		p := problem.Problem{What: trouble, Severity: problem.Error, StoppedBy: runs.last.StoppedBy}
+		if run != "" {
+			p.Fix = said.T(said.Cmd("runs", "show", run))
+		}
+		out.problems = append(out.problems, p)
+	}
+	if out.ran.Gaps > 0 {
+		out.problems = append(out.problems, problem.Problem{What: said.T(n.name + ": " + out.gaps), Severity: problem.Attention,
+			Fix: said.T(said.Cmd(Hooks.Name(), "catch-up", n.name))})
+	}
+	if runs.unpriced != "" {
+		out.problems = append(out.problems, problem.Problem{What: said.T(n.name + "'s runs aren't counted toward the LLM budget: no price is known for " + runs.unpriced), Severity: problem.Attention,
+			Fix: said.T("run it on a model with a known price, or update "+product.Name+": `", said.Cmd("update"), "`")})
+	}
+	return out
+}
+
+type automationFacts struct {
+	inItsFile []problem.Problem
+	others    []problem.Problem
+	unread    bool
+}
+
+func (n *automation) whatElseItKnows(is automationSet, folder *folderRead, ping *pingKept, waits *[]string, unfiled *string) automationFacts {
+	var out automationFacts
+	if !is.gone && is.wrong == nil {
+		out.unread = folder.unchecked(is.def) || ping.awaited(is.def)
+		out.inItsFile = n.fileProblems(is.def, folder)
+		if ping != nil && ping.unkept != nil && onPings(is.def.On) {
+			out.inItsFile = append(out.inItsFile, *ping.unkept)
+		}
+	}
+	out.others = notSaved(unfiled, "the run history of "+n.name+" can't be saved")
+	for i := range out.others {
+		out.others[i].PassesPause = true
+	}
+	if why := is.pastRate; why != nil {
+		out.others = append(out.others, problem.Problem{What: said.T(n.name+" was paused: ", *why), Fix: said.T(said.Cmd(Hooks.Name(), "resume", n.name)), Severity: problem.Error})
+	}
+	waiting := 0
+	if waits != nil {
+		waiting = len(*waits)
+	}
+	if err := notifications.Full(n.name, waiting); err != nil && is.enabled {
+		out.others = append(out.others, problem.Problem{What: said.TextOf(err), Fix: said.T(said.Cmd("notifications", "list", "--waiting")), Severity: problem.Error})
+	}
+	out.others = append(out.others, waitingProblems(n.name, waiting)...)
+	return out
+}
+
+func waitingProblems(name string, waiting int) []problem.Problem {
+	if waiting == 0 {
+		return nil
+	}
+	what := name + ": 1 notification waits for me to acknowledge it"
+	if waiting > 1 {
+		what = name + ": " + strconv.Itoa(waiting) + " notifications wait for me to acknowledge them"
+	}
+	return []problem.Problem{{What: said.T(what), Fix: said.T(said.Cmd("notifications", "list", "--waiting")),
+		Severity: problem.Attention, PassesPause: true, Opens: runstatus.Target{Action: "show-notifications"}}}
+}
+
+func (n *automation) judged(is automationSet, runs runsGo, facts automationFacts, taken *fileTaken, hooks hooksGo) statustree.Verdict {
+	v := statustree.Verdict{NotTakenIn: taken == nil, DueACheck: facts.unread, Target: runs.opens, Runs: &statustree.Activity{Off: !is.enabled && !is.gone, Busy: runs.busy}}
+	v.Target.Hook, v.Target.Section = n.name, n.sectionOf(is.def)
+	v.Target = v.Target.Aimed("")
+	shown := automationShown{name: n.name, section: v.Target.Section, set: is, runs: runs, own: facts.inItsFile}
+	for _, p := range []*problem.Problem{is.untrusted, is.wrong} {
+		if p != nil {
+			shown.own = slices.Insert(slices.Clone(shown.own), 0, *p)
+		}
+	}
+	shown.facts = slices.Concat(facts.others, hooks.problems)
+	if taken != nil {
+		v.Problems = slices.Concat(shown.own, runs.problems, facts.others)
+	}
+	for i, p := range v.Problems {
+		v.Problems[i].PassesPause = p.PassesPause || !is.enabled && (is.pastRate != nil || p.Setup && is.neverTrusted)
+	}
+	v.Combines = automationAndItsNeeds{n.name, is.runnable()}
+	v.Shows = shown
+	return hooks.shownIn(v)
+}
+
+type automationAndItsNeeds struct {
+	name string
+	def  *automationDefinition
+}
+
+func (a automationAndItsNeeds) Combined(offered []any) []problem.Problem {
+	if a.def == nil {
+		return nil
+	}
+	_, notAllowed := allowed(a.name, a.def.Prompt, offeredIn(offered))
+	return slices.Concat(cantRunOn(a.def.Definition, a.def.Config, offered), triggerProblems(a.def.Definition, offered), notAllowed)
+}
+
+type automationShown struct {
+	name, section string
+	set           automationSet
+	runs          runsGo
+	own, facts    []problem.Problem
+}
+
+var errBelowNotRead = errors.New("something it needs isn't read yet")
+
+func (a automationShown) readiness(is *statustree.Status) readiness {
+	rd := readiness{def: a.set.def, enabled: a.set.enabled, wrong: a.set.wrong, is: is, shown: a}
+	if rd.def != nil {
+		rd.Config = rd.def.Config
+	}
+	if !statustree.TakenIn(is.Below...) {
+		rd.lacks = errBelowNotRead
+	}
+	own := slices.Concat(is.ItsOwn(a.own), is.Combined)
+	rd.found = append(slices.Clone(own), statustree.Reaching(is.Below...)...)
+	for _, p := range problem.Errors(own) {
+		if p.Setup {
+			rd.untrusted = append(rd.untrusted, p)
+		} else {
+			rd.blocked = append(rd.blocked, p)
+		}
+	}
+	rd.untrusted = append(rd.untrusted, statustree.Untrusted(is.Below...)...)
+	for _, s := range statustree.Unmet(is.Below...) {
+		named := func(p problem.Problem) bool { return p.On == problem.Thing(s.Of) }
+		if s.Outcome == "" && !slices.ContainsFunc(rd.untrusted, named) && !slices.ContainsFunc(rd.blocked, named) {
+			rd.blocked = append(rd.blocked, *s.Blocking())
+		}
+	}
+	return rd
+}
+
+func (rd readiness) entry() runstatus.Entry {
+	a := rd.shown
+	e := runstatus.Entry{Name: a.name, Shown: runstatus.Shown{Section: a.section}, Enabled: rd.enabled, Ran: a.runs.ran, GapsText: a.runs.gaps, Running: a.runs.running}
+	e.Problems = reasonsWithUntrusted(append(slices.Clone(rd.found), rd.is.ItsOwn(a.facts)...), rd.untrusted)
+	if d := rd.def; d != nil && d.On != nil {
+		e.Stream = d.On.Stream
+	}
+	if rd.enabled && !rd.broken() && rd.standing() != occurrence.Held {
+		e.NextRunAt = a.runs.next
+	}
+	e.Target, e.Health = runstatus.Target{Hook: e.Name, Section: e.Section}.Aimed(""), rd.is.Is().Health
+	return e
+}
+
+func (a automationShown) Shown(is *statustree.Status) (runstatus.Entry, said.Text) {
+	e := a.readiness(is).entry()
+	if a.set.enabled || a.set.gone {
+		return e, calm(e, a.runs.soon)
+	}
+	return e, said.Text{}
+}

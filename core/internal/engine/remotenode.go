@@ -124,27 +124,15 @@ func amongRemotes(name string) runstatus.Target {
 	return runstatus.Target{Action: "show-remotes", Remote: name}
 }
 
-func (n *remoteNode) theirs() *runstatus.Status {
-	f := n.state.Load().followed
+func (st *remoteState) theirs() *runstatus.Status {
+	f := st.followed
 	if f.Down() || f.Status == nil || len(f.Status.Nodes) == 0 {
 		return nil
 	}
 	return f.Status
 }
 
-func (n *remoteNode) Below() []statustree.Node {
-	if s := n.theirs(); s != nil {
-		return theirTree(n.name, s)
-	}
-	return nil
-}
-
-func (n *remoteNode) Judgement() *statustree.Judgement {
-	if s := n.theirs(); s != nil {
-		return &statustree.Judgement{Status: s.Head().Status, Passes: statustree.ProblemsOf(n)}
-	}
-	return nil
-}
+func (n *remoteNode) belowTheApp() placeBelowTheApp { return amongTheRemotes.onlyIf(n.present()) }
 
 const remoteKey = "remote:"
 
@@ -152,38 +140,47 @@ func (n *remoteNode) Key() string { return remoteKey + n.name }
 
 func (n *remoteNode) listed() runstatus.Remote {
 	r := n.remote()
-	r.Problems = problem.Reasons(statustree.Reaching(n))
+	r.Problems = problem.Reasons(statustree.Reaching(statusNow(n)))
 	return r
 }
 
 func (n *remoteNode) remote() runstatus.Remote {
-	r := n.state.Load().followed.Remote
+	return n.state.Load().remoteAt(n.definition.Load())
+}
+
+func (st *remoteState) remoteAt(def *remoteDefinition) runstatus.Remote {
+	r := st.followed.Remote
 	r.Description, r.Destination, r.Command = "", "", ""
-	if def := n.definition.Load(); def != nil {
+	if def != nil {
 		r.Description, r.Destination, r.Command = def.Description(), def.Destination, def.Command
 	}
 	return r
 }
 
-func (n *remoteNode) Verdict() statustree.Verdict {
-	if p := n.notLoading(true); p != nil {
+func (n *remoteNode) judged(def *remoteDefinition, why *unloaded, taken *fileTaken, st *remoteState, now time.Time, hooks hooksGo) statustree.Verdict {
+	v, r, theirs := statustree.Verdict{NotTakenIn: taken == nil}, st.remoteAt(def), st.theirs()
+	switch p := n.notLoadingAs(why, true); {
+	case v.NotTakenIn:
+	case p != nil:
 		p.What = said.T("the remote "+n.name+" ", p.What)
-		return statustree.Verdict{Problems: []problem.Problem{*p}}
+		v.Problems = []problem.Problem{*p}
+	case r.Down():
+		v.Problems = []problem.Problem{remoteDown(r, st.followed.Failure, st.refusedWithoutAgent, now)}
+	default:
+		for _, why := range theirs.Head().Problems {
+			v.Problems = append(v.Problems, theirProblem(n.name, why))
+		}
 	}
-	if r := n.remote(); r.Down() {
-		st := n.state.Load()
-		return statustree.Verdict{Problems: []problem.Problem{remoteDown(r, st.followed.Failure, st.refusedWithoutAgent)}}
-	}
-	var v statustree.Verdict
-	for _, why := range n.theirs().Head().Problems {
-		v.Problems = append(v.Problems, theirProblem(n.name, why))
+	v = hooks.shownIn(v)
+	if theirs != nil {
+		v.Elsewhere = &statustree.Judgement{Status: theirs.Head().Status, Passes: v.Problems, Below: theirTree(n.name, theirs)}
 	}
 	return v
 }
 
-func remoteDown(r runstatus.Remote, failure string, refusedWithoutAgent bool) problem.Problem {
+func remoteDown(r runstatus.Remote, failure string, refusedWithoutAgent bool, now time.Time) problem.Problem {
 	why := cmp.Or(strings.TrimPrefix(failure, serve.ErrUnreachable.Error()+": "), string(r.State))
-	return problem.Problem{What: said.F("can't reach %s (since %s): %s", r.Name, words.Soon(r.Since, time.Now()), why),
+	return problem.Problem{What: said.F("can't reach %s (since %s): %s", r.Name, words.Soon(r.Since, now), why),
 		Fix: remoteFix(r, refusedWithoutAgent), Severity: problem.Error, Quiet: true, Opens: amongRemotes(r.Name)}
 }
 

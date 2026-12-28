@@ -54,18 +54,20 @@ type permissionState struct {
 	checkedAt time.Time
 }
 
-func (p *Permission) status() permissions.Status {
-	if s := p.state.Load(); s != nil {
+func (p *Permission) status() permissions.Status { return p.state.Load().is() }
+
+func (s *permissionState) is() permissions.Status {
+	if s != nil {
 		return s.status
 	}
 	return permissions.NotChecked
 }
 
-func (p *Permission) Verdict() statustree.Verdict {
-	if !p.status().Blocks() {
-		return statustree.Verdict{}
+func (p *Permission) judged(is *permissionState, hooks hooksGo) (v statustree.Verdict) {
+	if is.is().Blocks() {
+		v.Problems = []problem.Problem{{Fix: p.fix(), What: said.T("the " + permissions.Label(p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true, Blocks: true}}
 	}
-	return statustree.Verdict{Problems: []problem.Problem{{Fix: p.fix(), What: said.T("the " + permissions.Label(p.id) + " permission isn't allowed for " + product.Name), Severity: problem.Error, Setup: true, Blocks: true}}}
+	return hooks.shownIn(v)
 }
 
 func (p *Permission) fix() said.Text {
@@ -89,8 +91,7 @@ func (p *Permission) found() *permissionsFound {
 	return nil
 }
 
-func (*Permission) called() string             { return "permission" }
-func (*Permission) outcome() runstatus.Outcome { return "" }
+func (*Permission) called() string { return "permission" }
 
 const permissionKey = "permission:"
 
@@ -122,10 +123,9 @@ type permissionsFound struct {
 
 func (g *graph) permissionSystem() *permissionSystem { return known(g, &permissionSystem{}) }
 
-func (*permissionSystem) Name() string                { return "permissions" }
-func (n *permissionSystem) Key() string               { return n.Name() }
-func (*permissionSystem) Target() runstatus.Target    { return runstatus.Target{Action: "show-setup"} }
-func (*permissionSystem) Verdict() statustree.Verdict { return statustree.JudgesNothing }
+func (*permissionSystem) Name() string             { return "permissions" }
+func (n *permissionSystem) Key() string            { return n.Name() }
+func (*permissionSystem) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
 func checkPermissions(_ context.Context, _ *App, _ dispatch.Job) (ownChange[*permissionSystem], error) {
 	started := time.Now()
@@ -156,30 +156,28 @@ func takeAnswer(context.Context, *App, tryAgain) (ownChange[*Permission], error)
 
 const followingRequests = "follow permission requests"
 
-func (g *graph) followRequests(j judgements) streams.Lines {
-	return func(ctx context.Context, _ string, w io.Writer) error {
-		events := streams.NewEmitter(w)
-		var emitted time.Time
-		for {
-			changed := j.changes()
-			now := time.Now()
-			asked, following := g.followed(now)
-			if following && (asked.After(emitted) || now.Sub(emitted) >= followPoll) {
-				if err := events.Emit("follow", nil); err != nil {
-					return err
-				}
-				emitted = now
+func (g *graph) followRequests(ctx context.Context, _ string, w io.Writer) error {
+	events := streams.NewEmitter(w)
+	var emitted time.Time
+	for {
+		changed := g.writer.changes()
+		now := time.Now()
+		asked, following := g.followed(now)
+		if following && (asked.After(emitted) || now.Sub(emitted) >= followPoll) {
+			if err := events.Emit("follow", nil); err != nil {
+				return err
 			}
-			var poll <-chan time.Time
-			if following {
-				poll = time.After(followPoll - time.Since(emitted))
-			}
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-changed:
-			case <-poll:
-			}
+			emitted = now
+		}
+		var poll <-chan time.Time
+		if following {
+			poll = time.After(followPoll - time.Since(emitted))
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-changed:
+		case <-poll:
 		}
 	}
 }
@@ -231,7 +229,7 @@ func (c *permissionRequested) apply(g *graph) error {
 
 func (p *Permission) view(users dependents) PermissionFacts {
 	where, url := permissionPane(p.id)
-	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: problem.Reasons(statustree.Reaching(p)), Dependents: users.on(p)}
+	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: problem.Reasons(statustree.Reaching(statusNow(p))), Dependents: users.on(p)}
 	v.stated(p.status())
 	return v
 }

@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -22,11 +23,12 @@ import (
 type backendNode struct {
 	leafOfTheApp
 	tending
-	reading value[backendReading]
-	usage   value[stamped[usage.Report]]
-	spent   value[archive.Archive[spend]]
-	unspent unsaved
-	counter *Sensor
+	reading  value[backendReading]
+	outdated value[bool]
+	usage    value[stamped[usage.Report]]
+	spent    value[archive.Archive[spend]]
+	unspent  unsaved
+	counter  *Sensor
 }
 
 func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
@@ -38,13 +40,6 @@ func (n *backendNode) describe(_ *App, r *DependencyFacts) {
 	if is := n.reading.Load(); is != nil && is.state.Name != "" {
 		r.Called, r.Name = n.Name(), is.state.Name
 	}
-}
-
-func (n *backendNode) outcome() runstatus.Outcome {
-	if r := n.reading.Load(); r != nil && r.state.SignIn != "" {
-		return runstatus.OutcomeNeedsReauth
-	}
-	return runstatus.OutcomeFailed
 }
 
 type backendReading struct {
@@ -68,7 +63,24 @@ func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendN
 	}
 	r.err, r.readFor = err, chosenIn(asked, r.reads)
 	r.statusLineMissing, err = a.statusLineMissing()
-	return func(n *backendNode) error { return n.reading.holds(r) }, err
+	return func(n *backendNode) error {
+		return errors.Join(n.reading.holds(r), n.isAwaited())
+	}, err
+}
+
+func (n *backendNode) heedsSettings(context.Context, *App, tryAgain) (ownChange[*backendNode], error) {
+	if n.reading.Load() == nil || (n.outdated.Load() != nil) == n.awaitsReading() {
+		return nil, nil
+	}
+	return func(n *backendNode) error { return n.isAwaited() }, nil
+}
+
+func (n *backendNode) isAwaited() error {
+	if !n.awaitsReading() {
+		n.outdated.Store(nil)
+		return nil
+	}
+	return n.outdated.holds(true)
 }
 
 func (n *backendNode) needs() (out Dependencies) {
@@ -91,7 +103,9 @@ func (n *backendNode) needsRunning(e *ExternalApp) bool { return n.hasLine(line{
 
 func (n *backendNode) keepsOpen(e *ExternalApp) bool { return hasBelow(n, line{e, false}) }
 
-func (n *backendNode) Combined(offered []any) []problem.Problem {
+type backendAndItsApp struct{}
+
+func (backendAndItsApp) Combined(offered []any) []problem.Problem {
 	for _, o := range offered {
 		if app, ok := o.(appOffer); ok && app.missing() {
 			p := app.neededBy("the model backend")
@@ -110,9 +124,16 @@ func chosenIn(vals settings.Values, keys []string) []any {
 	return chosen
 }
 
-func (n *backendNode) DueACheck() bool {
+func (n *backendNode) awaitsReading() bool {
 	r := n.reading.Load()
 	return r == nil || !same(r.readFor, chosenIn(n.g.app.Settings(), r.reads))
+}
+
+func (n *backendNode) dueChecks() []Hook {
+	if n.awaitsReading() {
+		return []Hook{n.checker}
+	}
+	return nil
 }
 
 type BackendState struct {
@@ -125,9 +146,9 @@ type backendOffer struct {
 	able llm.Able
 }
 
-func (n *backendNode) Offers() any {
-	if r := n.reading.Load(); r != nil && r.able != nil {
-		return backendOffer{r.state.Name, r.able}
+func (b *backendReading) offers() any {
+	if b != nil && b.able != nil {
+		return backendOffer{b.state.Name, b.able}
 	}
 	return nil
 }
@@ -140,11 +161,14 @@ func (b *backendReading) choose() said.Text {
 	return t
 }
 
-func (n *backendNode) Verdict() statustree.Verdict {
+func backendJudged(b *backendReading, outdated *bool, read *stamped[usage.Report], unspent *string, hooks hooksGo) statustree.Verdict {
 	var out []problem.Problem
-	b := n.reading.Load()
+	v := statustree.Verdict{DueACheck: b == nil || outdated != nil, Outcome: runstatus.OutcomeFailed, Offers: &statustree.Offer{Of: b.offers()}, Combines: backendAndItsApp{}}
+	if b != nil && b.state.SignIn != "" {
+		v.Outcome = runstatus.OutcomeNeedsReauth
+	}
 	switch {
-	case n.DueACheck():
+	case v.DueACheck:
 	case b.err != nil:
 		out = append(out, blockingSetup(said.TextOf(b.err), said.Text{}))
 	case !b.state.Problem.IsZero():
@@ -157,7 +181,7 @@ func (n *backendNode) Verdict() statustree.Verdict {
 		out = append(out, setupProblem(said.T("no model backend is chosen yet: prompts run with the default, "+b.state.Name), b.choose(), problem.Attention))
 	}
 	var u *usage.Report
-	if read := n.usage.Load(); read != nil {
+	if read != nil {
 		u = &read.Value
 	}
 	if u != nil && u.CantRead && b != nil && b.statusLineMissing {
@@ -166,7 +190,8 @@ func (n *backendNode) Verdict() statustree.Verdict {
 	if u != nil && u.Over {
 		out = append(out, problem.Problem{What: said.T("scheduled runs don't start: " + u.Reason), Fix: said.T(u.Fix), Severity: problem.Attention})
 	}
-	return statustree.Verdict{Problems: append(out, n.unspent.problems("what runs cost can't be saved, so the budget forgets it when the daemon stops")...)}
+	v.Problems = slices.Concat(out, notSaved(unspent, "what runs cost can't be saved, so the budget forgets it when the daemon stops"))
+	return hooks.shownIn(v)
 }
 
 func blockingSetup(what, fix said.Text) problem.Problem {
@@ -207,7 +232,7 @@ func (n *backendNode) joined(g *graph) {
 		logf("the week's spend can't all be read: %v", err)
 	}
 	n.spent.Store(spent)
-	g.tells(n, spent, theStatusOnly)
+	g.tells(n, "what runs cost", spent, whoeverNamesIt)
 }
 
 func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
