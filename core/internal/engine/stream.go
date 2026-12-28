@@ -6,13 +6,13 @@ import (
 	"io"
 	"os"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -148,8 +148,10 @@ func (s *Stream) dropLogs() error { return s.log().DropAll() }
 
 func (s *Stream) Implies() desired.Says { return itself(s, false).Needing(s.needs()...) }
 
-func (s *Stream) needs() Dependencies {
-	if def := s.definition.Load(); def != nil {
+func (s *Stream) needs() Dependencies { return s.needsOf(s.definition.Load()) }
+
+func (s *Stream) needsOf(def *streamDefinition) Dependencies {
+	if def != nil {
 		return programDependencies(s.name, def.Program)
 	}
 	return nil
@@ -163,17 +165,17 @@ const streamKey = "stream:"
 func (s *Stream) Key() string { return streamKey + s.Name() }
 
 func (s *Stream) view(a *App, users dependents) StreamFacts {
-	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true, Node: statustree.NewTree(time.Now()).Describe(s)}
+	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true, Node: statusNow(s).Describe()}
 	def := s.definition.Load()
 	if def == nil {
-		v.Problems = problem.Reasons(statustree.Reaching(s))
+		v.Problems = problem.Reasons(statustree.Reaching(statusNow(s)))
 		return v
 	}
 	found := def.Definition
 	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(lineTo[*SignIn](s), Streams, found.Name(), found.Program)
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
-	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), streamUndeclared(found), unmetWhats(statustree.Unmet(s.Below()))
+	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), streamUndeclared(found), unmetWhats(statustree.Unmet(statusesBelow(s)...))
 	v.Held = s.appHeldClosed()
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
@@ -181,7 +183,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 	v.Enabled = s.enabled()
 	rv := s.reviewOf(def)
 	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
-	v.Problems = reasonsWithUntrusted(statustree.Reaching(s), untrusted)
+	v.Problems = reasonsWithUntrusted(statustree.Reaching(statusNow(s)), untrusted)
 	st := s.state()
 	v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, s.log().LastEventAt()
 	failing := s.log().Failing()
@@ -212,8 +214,7 @@ func (s *Stream) describe(a *App, r *DependencyFacts) {
 	r.Stream = &v
 }
 
-func (*Stream) called() string             { return "stream" }
-func (*Stream) outcome() runstatus.Outcome { return "" }
+func (*Stream) called() string { return "stream" }
 
 type streamAsked struct{ Name string }
 
@@ -247,38 +248,45 @@ func (s *Stream) pausing() *value[pause] { return &s.paused }
 func (s *Stream) enabled() bool { return s.paused.Load() == nil }
 
 func (s *Stream) unusable() *problem.Problem {
-	def := s.definition.Load()
-	if p := s.notLoading(def != nil); p != nil {
-		return p
-	}
-	if p := s.reviewOf(def).Problem; p != nil {
-		return p
-	}
-	if s.unmoved.Load() != nil {
+	return s.unusableWith(evaluating.Now(s.file), s.unmoved.Load(), s.paused.Load())
+}
+
+func (s *Stream) unusableWith(file fileSays[streamDefinition], unmoved *json.RawMessage, paused *pause) *problem.Problem {
+	switch {
+	case file.unusable != nil:
+		return file.unusable
+	case unmoved != nil:
 		return &problem.Problem{What: said.T("isn't read until the upgrade has moved where it had read to into its log, which it tries at each start"), Severity: problem.Error}
-	}
-	if !s.enabled() {
+	case paused != nil:
 		return &problem.Problem{What: said.T("is paused"), Fix: said.T(said.Cmd("streams", "resume", s.name)), Severity: problem.Error}
 	}
 	return nil
 }
 
-func (s *Stream) Verdict() statustree.Verdict {
-	if p := s.unusable(); p != nil {
-		return statustree.Verdict{Problems: []problem.Problem{blocks(s, *p)}}
-	}
-	return statustree.Verdict{}
+func (s *Stream) judged(file fileSays[streamDefinition], unmoved *json.RawMessage, paused *pause, failing *streams.Failure, hooks hooksGo) statustree.Verdict {
+	file.unusable = s.unusableWith(file, unmoved, paused)
+	v := file.judgedOf(s)
+	v.Offers = &statustree.Offer{Of: s.offers(file.def)}
+	v.Combines = streamAndItsApps{s.name, paused != nil, failing, s.needsOf(file.def)}
+	return hooks.shownIn(v)
 }
 
-func (s *Stream) Combined(offered []any) []problem.Problem {
-	if !s.enabled() {
+type streamAndItsApps struct {
+	name    string
+	paused  bool
+	failing *streams.Failure
+	needs   Dependencies
+}
+
+func (s streamAndItsApps) Combined(offered []any) []problem.Problem {
+	if s.paused {
 		return nil
 	}
 	var out []problem.Problem
 	held := false
 	for _, o := range offered {
 		app, ok := o.(appOffer)
-		if !ok || !s.needsRunning(app.app) {
+		if !ok || !slices.Contains(s.needs, desired.Line{To: app.key}) {
 			continue
 		}
 		held = held || app.held
@@ -286,8 +294,8 @@ func (s *Stream) Combined(offered []any) []problem.Problem {
 			out = append(out, app.neededBy("the stream "+s.name))
 		}
 	}
-	if failing := s.log().Failing(); failing != nil && !held {
-		out = append(out, problem.Problem{What: said.T("the stream " + s.name + " is failing: " + failing.Error), Severity: problem.Error})
+	if s.failing != nil && !held {
+		out = append(out, problem.Problem{What: said.T("the stream " + s.name + " is failing: " + s.failing.Error), Severity: problem.Error})
 	}
 	return out
 }
@@ -416,3 +424,16 @@ func (a *App) openProgram(parsed *streamDefinition) func() (streams.Lines, error
 }
 
 func (s *Stream) needsRunning(e *ExternalApp) bool { return s.hasLine(line{e, false}) }
+
+type streamOffer struct {
+	name   string
+	events streams.Events
+	known  bool
+}
+
+func (s *Stream) offers(def *streamDefinition) any {
+	if def != nil {
+		return streamOffer{s.name, def.Events, true}
+	}
+	return streamOffer{name: s.name}
+}

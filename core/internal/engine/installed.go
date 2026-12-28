@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -59,7 +60,11 @@ func (f *FromFile) fromFile() *FromFile { return f }
 func (*FromFile) DefinedByAFile()       {}
 
 func (f *FromFile) notLoading(defined bool) *problem.Problem {
-	if u := f.unloaded.Load(); u != nil {
+	return f.notLoadingAs(f.unloaded.Load(), defined)
+}
+
+func (f *FromFile) notLoadingAs(u *unloaded, defined bool) *problem.Problem {
+	if u != nil {
 		return &problem.Problem{What: said.T("doesn't load: ", u.why), Fix: said.T("fix " + u.path + ", or delete it"), Severity: problem.Error}
 	}
 	if !defined {
@@ -79,7 +84,7 @@ func (f *fromFileWith[D, P]) present() bool { return f.says() != nil || f.unload
 
 func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) {
 	d, _ := x.(P)
-	if same(f.definition.Load(), (*D)(d)) && same(f.unloaded.Load(), why) {
+	if evaluating.Same(f.definition.Load(), (*D)(d)) && evaluating.Same(f.unloaded.Load(), why) {
 		return
 	}
 	if d == nil {
@@ -105,6 +110,15 @@ type installedWith[D any, P interface {
 }] struct {
 	fromFileWith[D, P]
 	Installed
+	file *evaluating.Output[fileSays[D]]
+}
+
+type fileSays[D any] struct {
+	def            *D
+	unusable       *problem.Problem
+	untrusted      bool
+	unread         bool
+	neverInstalled bool
 }
 
 func (in *Installed) installed() *Installed { return in }
@@ -146,8 +160,6 @@ func (in *Installed) goneBefore(t time.Time) bool {
 	at := in.fileGone.Load()
 	return at != nil && at.Before(t)
 }
-
-func (in *Installed) fileMissing() bool { return in.fileGone.Load() != nil }
 
 func (in *Installed) fileThere(there bool) {
 	switch {

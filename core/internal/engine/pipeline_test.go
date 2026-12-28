@@ -370,7 +370,7 @@ func useModel(t *testing.T, a *App, m llm.Runner) {
 
 func choosesByHand(t *testing.T, a *App, backend string) {
 	t.Helper()
-	if err := errors.Join((settings.Store{Path: a.Layout.Config()}).Set("llm.backend", backend), a.graph.settle(t.Context())); err != nil {
+	if err := errors.Join((settings.Store{Path: a.Layout.Config()}).Set("llm.backend", backend), a.graph.settle(t.Context()), decidedNow(a, a.graph.backend(), a.graph.backend().heedsSettings)); err != nil {
 		t.Fatal(err)
 	}
 }

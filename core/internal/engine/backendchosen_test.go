@@ -15,7 +15,7 @@ func TestABackendNotChosenIsSetupButNoneIsAChoice(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out []string
-		for _, p := range top.Verdict().Problems {
+		for _, p := range verdictNow(top).Problems {
 			if p.Setup {
 				out = append(out, p.What.String())
 			}

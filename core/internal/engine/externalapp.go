@@ -11,6 +11,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -151,14 +152,11 @@ func (e *ExternalApp) wanted() (running, wants bool) {
 }
 
 func (e *ExternalApp) trustedDefinition() (*appDefinition, *problem.Problem) {
-	def := e.definition.Load()
-	if p := e.notLoading(def != nil); p != nil {
-		return nil, p
+	is := evaluating.Now(e.file)
+	if is.unusable != nil {
+		return nil, is.unusable
 	}
-	if p := e.reviewOf(def).Problem; p != nil {
-		return nil, p
-	}
-	return def, nil
+	return is.def, nil
 }
 
 func (e *ExternalApp) await(ctx context.Context, d apps.Definition, running bool) bool {
@@ -197,7 +195,7 @@ func shippedApp(name string) *templates.Template {
 }
 
 func (e *ExternalApp) view(users dependents) AppFacts {
-	v := AppFacts{Name: e.name, HeldBy: e.holders(), Dependents: users.on(e), Problems: problem.Reasons(statustree.Reaching(e))}
+	v := AppFacts{Name: e.name, HeldBy: e.holders(), Dependents: users.on(e), Problems: problem.Reasons(statustree.Reaching(statusNow(e)))}
 	if d := e.definition.Load(); d != nil {
 		script := func(path string) *ScriptFacts { return &ScriptFacts{path, d.Checksums[path]} }
 		v.FileFacts, v.Changes = fileFacts(d.File), e.reviewOf(d).Changes
@@ -258,8 +256,7 @@ func (e *ExternalApp) read(ctx context.Context, _ *App, j dispatch.Job) (ownChan
 	return found(running), nil
 }
 
-func (*ExternalApp) called() string             { return "app" }
-func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
+func (*ExternalApp) called() string { return "app" }
 
 const appKey = "app:"
 
@@ -268,10 +265,6 @@ func (e *ExternalApp) Key() string { return appKey + e.Name() }
 func (e *ExternalApp) describe(_ *App, r *DependencyFacts) {
 	v := e.view(dependents{})
 	r.App = &v
-}
-
-func (e *ExternalApp) installedWhenNeeded() bool {
-	return !e.present() && shippedApp(e.name) != nil
 }
 
 type savedExternalApp struct {
@@ -294,33 +287,24 @@ func (e *ExternalApp) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (e *ExternalApp) unusable() *problem.Problem {
-	_, p := e.trustedDefinition()
-	return p
-}
-
-func (e *ExternalApp) Verdict() statustree.Verdict {
-	var out []problem.Problem
-	if unusable := e.unusable(); unusable != nil && !e.installedWhenNeeded() {
-		out = append(out, blocks(e, *unusable))
+func (e *ExternalApp) judged(file fileSays[appDefinition], running *bool, claims *pointers[appClaim], hooks hooksGo) statustree.Verdict {
+	v := file.judgedOf(e)
+	if file.neverInstalled && shippedApp(e.name) != nil {
+		v.Problems = nil
 	}
-	return statustree.Verdict{Problems: out}
+	v.Outcome, v.Offers = runstatus.OutcomeFailed, &statustree.Offer{Of: appOffer{e.Key(), e.name, running != nil && !*running, len(holdersIn(claims)) > 0}}
+	return hooks.shownIn(v)
 }
 
 type appOffer struct {
-	app          *ExternalApp
+	key, name    string
 	closed, held bool
 }
 
 func (o appOffer) missing() bool { return o.closed && !o.held }
 
 func (o appOffer) neededBy(what string) problem.Problem {
-	return problem.Problem{What: said.T(what + " needs the app " + o.app.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.app.name)), Severity: problem.Error}
-}
-
-func (e *ExternalApp) Offers() any {
-	r := e.running.Load()
-	return appOffer{e, r != nil && !*r, len(e.holders()) > 0}
+	return problem.Problem{What: said.T(what + " needs the app " + o.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.name)), Severity: problem.Error}
 }
 
 func (e *ExternalApp) watched() bool {

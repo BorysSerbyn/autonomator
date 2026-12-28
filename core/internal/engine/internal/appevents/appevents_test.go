@@ -54,7 +54,7 @@ func node(key string, health runstatus.Health, held bool) judgedNode {
 }
 
 func status(health runstatus.Health, at time.Time, nodes ...judgedNode) *runstatus.Snapshot {
-	s := &runstatus.Snapshot{Status: runstatus.Status{UpdatedAt: at}, Held: map[string]bool{}}
+	s := &runstatus.Snapshot{UpdatedAt: at, Held: map[string]bool{}}
 	for _, n := range nodes {
 		s.Nodes = append(s.Nodes, n.Node)
 		s.Held[n.Key] = n.held

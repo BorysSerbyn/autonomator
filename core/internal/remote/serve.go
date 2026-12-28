@@ -244,7 +244,7 @@ func (s *Server) changes(ctx context.Context, w *watched) []Message {
 		return msgs
 	}
 	quiet := *st
-	quiet.UpdatedAt, quiet.ValidUntil = time.Time{}, nil
+	quiet.ValidUntil = nil
 	was := w.status
 	if w.status, _ = json.Marshal(quiet); bytes.Equal(w.status, was) {
 		return msgs

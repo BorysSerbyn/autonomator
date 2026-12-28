@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -17,32 +16,32 @@ type SetupProblem struct {
 }
 
 func setupOf(g *graph) ([]SetupProblem, error) {
-	out := []SetupProblem{}
-	err := g.writer.withTops(func(top, _ *topNode) error {
-		t, opens := statustree.NewTree(time.Now()), map[problem.Thing]runstatus.Target{}
-		for _, n := range top.Below() {
-			if x, ok := n.(*automation); ok {
-				at := runstatus.Target{Hook: x.name, Section: x.section()}.Aimed("")
-				for _, p := range t.PassedUp(x) {
-					if _, seen := opens[p.On]; !seen {
-						opens[p.On] = at
-					}
+	is, err := g.statusNow()
+	if err != nil {
+		return nil, err
+	}
+	out, top, opens := []SetupProblem{}, is.whole.all.Status, map[problem.Thing]runstatus.Target{}
+	for _, s := range top.Below {
+		if x, ok := s.Of.(*automation); ok {
+			at := runstatus.Target{Hook: x.name, Section: x.section()}.Aimed("")
+			for _, p := range s.PassedUp() {
+				if _, seen := opens[p.On]; !seen {
+					opens[p.On] = at
 				}
 			}
 		}
-		for _, p := range t.Reaching(top) {
-			if !p.Setup {
-				continue
-			}
-			why := p.Reason()
-			if target, ok := opens[p.On]; ok {
-				why.Target = target
-			}
-			out = append(out, SetupProblem{Reason: why, FixSaid: p.Fix})
+	}
+	for _, p := range statustree.Reaching(top) {
+		if !p.Setup {
+			continue
 		}
-		return nil
-	})
-	return out, err
+		why := p.Reason()
+		if target, ok := opens[p.On]; ok {
+			why.Target = target
+		}
+		out = append(out, SetupProblem{Reason: why, FixSaid: p.Fix})
+	}
+	return out, nil
 }
 
 func ChoiceLines(def settings.Setting, prefix, sep string) []string {

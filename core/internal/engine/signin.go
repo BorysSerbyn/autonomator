@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -42,8 +43,7 @@ type SignIn struct {
 func (s *SignIn) Name() string           { return s.name }
 func (*SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
 
-func (*SignIn) called() string             { return "sign-in" }
-func (*SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
+func (*SignIn) called() string { return "sign-in" }
 
 const signInKey = "sign-in:"
 
@@ -83,17 +83,18 @@ func (s *SignIn) read(_ context.Context, a *App, _ dispatch.Job) (ownChange[*Sig
 	return read, nil
 }
 
-func (s *SignIn) Verdict() statustree.Verdict {
-	if r := s.state.Load(); r != nil && r.found && !r.state.SignedIn {
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true, Blocks: true}}}
+func (s *SignIn) judged(r *signInReading, hooks hooksGo) statustree.Verdict {
+	v := statustree.Verdict{Outcome: runstatus.OutcomeNeedsReauth}
+	if r != nil && r.found && !r.state.SignedIn {
+		v.Problems = []problem.Problem{{What: said.T(s.name + " isn't signed in"), Fix: SignInFix(s.name), Severity: problem.Error, Setup: true, Blocks: true}}
 	}
-	return statustree.Verdict{}
+	return hooks.shownIn(v)
 }
 
 func (g *graph) signIn(name string) *SignIn { return known(g, &SignIn{name: name}) }
 
 func (s *SignIn) view(users dependents) SignInFacts {
-	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Problems: problem.Reasons(statustree.Reaching(s)), Dependents: users.on(s)}
+	v := SignInFacts{Name: s.name, SignedIn: true, Fix: SignInFix(s.name), Problems: problem.Reasons(statustree.Reaching(statusNow(s))), Dependents: users.on(s)}
 	if r := s.state.Load(); r != nil && r.found {
 		v.SignedIn, v.Unreadable, v.AccountOf, v.Kind = r.state.SignedIn, r.state.Problem, r.signIn.AccountOf, r.signIn.Kind
 	}
@@ -116,7 +117,7 @@ func (g *graph) checkWhatsDue(ctx context.Context) error {
 	for _, n := range all[thing](g) {
 		if of, says := n.(interface{ dueChecks() []Hook }); says {
 			checks = append(checks, of.dueChecks()...)
-		} else if !statustree.Checked(n) && n.check() != nil {
+		} else if !isChecked(n) && n.check() != nil {
 			checks = append(checks, n.check())
 		}
 	}
@@ -131,7 +132,7 @@ func (g *graph) checkWhatsDue(ctx context.Context) error {
 
 func (s *SignIn) isRead(x signin.SignIn) bool {
 	r := s.state.Load()
-	return r != nil && same(r.signIn, x)
+	return r != nil && evaluating.Same(r.signIn, x)
 }
 
 type signInsAsked struct{}

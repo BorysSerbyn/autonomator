@@ -15,6 +15,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -42,7 +43,7 @@ type filesOnDisk struct {
 func (n *dataFolder) joined(g *graph) {
 	n.tending.joined(g)
 	n.untaken = g.untaken
-	n.untaken.toldBy(g.sayingOf(n.Key()))
+	n.untaken.toldBy(partOf(n.Key(), "untaken"), g.writer.says)
 }
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
@@ -53,7 +54,7 @@ func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFold
 	if err != nil {
 		j.Again(readAgain)
 	}
-	if same(was, is) {
+	if evaluating.Same(was, is) {
 		return nil, err
 	}
 	return func(n *dataFolder) error {
@@ -152,14 +153,20 @@ func (*dataFolder) Name() string { return "data folder" }
 
 func (g *graph) dataFolder() *dataFolder { return known(g, &dataFolder{}) }
 
-func (n *dataFolder) Verdict() statustree.Verdict {
-	var out []problem.Problem
-	if newer := n.newer.Load(); newer != nil {
+func dataFolderJudged(newer *error, f *folderReading, hooks hooksGo) statustree.Verdict {
+	return hooks.shownIn(statustree.Verdict{Problems: append(newerProblems(newer), f.problems()...)})
+}
+
+func newerProblems(newer *error) (out []problem.Problem) {
+	if newer != nil {
 		out = append(out, problem.Problem{What: said.TextOf(*newer), Fix: said.T("run the version that converted it, or a later one (`", said.Cmd("update"), "` installs the latest release)"), Severity: problem.Error})
 	}
-	f := n.reading.Load()
+	return out
+}
+
+func (f *folderReading) problems() (out []problem.Problem) {
 	if f == nil {
-		return statustree.Verdict{Problems: out}
+		return nil
 	}
 	fixIt := fixAndRestart()
 	if f.migration != nil {
@@ -174,7 +181,7 @@ func (n *dataFolder) Verdict() statustree.Verdict {
 	for _, kept := range f.setAside {
 		out = append(out, problem.Problem{What: said.T(kept), Fix: said.T("repair it and put it back while the daemon is stopped, or delete it"), Severity: problem.Error})
 	}
-	return statustree.Verdict{Problems: out}
+	return out
 }
 
 func fixAndRestart() said.Text { return said.T("fix what it says, then ", restartTheDaemon()) }

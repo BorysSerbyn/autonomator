@@ -9,7 +9,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
-const toolKey = "tool:"
+const (
+	NotifyTool = "notify_me"
+
+	toolKey       = "tool:"
+	notifyToolKey = toolKey + NotifyTool
+)
 
 type ownTool struct {
 	name, description string

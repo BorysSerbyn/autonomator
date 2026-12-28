@@ -14,6 +14,8 @@ type kindOfThing struct {
 	named  func(name string) thing
 }
 
+const whatExists = "what exists"
+
 var kindsOfThings []kindOfThing
 
 func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
@@ -34,16 +36,20 @@ func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appN
 			}
 		}
 		moved := n.exists.Becomes(is)
+		redrawn := false
 		for _, x := range n.exists.All() {
 			if of, tended := x.(thing); tended {
-				of.tendedBy().goTo(n.linesOf(x))
+				redrawn = of.tendedBy().goTo(n.linesOf(x)) || redrawn
 			}
 		}
 		for _, key := range moved {
-			a.graph.writer.says(key, anyone)
+			a.graph.writer.says(change{key, anyone})
 		}
 		if len(moved) > 0 {
-			a.graph.writer.says(n.Key(), anyone)
+			a.graph.writer.says(change{n.Key(), anyone})
+		}
+		if len(moved) > 0 || redrawn {
+			a.graph.writer.says(change{partOf(n.Key(), whatExists), whoeverNamesIt})
 		}
 		return nil
 	}, nil
@@ -67,8 +73,20 @@ func (n *appNode) isAsDesired() bool {
 }
 
 func (n *appNode) linesOf(x statustree.Node) []line {
+	if x == statustree.Node(n) {
+		return n.linesRightBelow()
+	}
 	says, _ := n.desired.Load().Of(x.Key())
 	return linesFor(says.Lines, n.exists.At)
+}
+
+func (n *appNode) linesRightBelow() (is []line) {
+	for _, name := range n.desired.Load().BelowTheApp() {
+		if to := n.exists.At(name); to != nil {
+			is = append(is, line{to: to})
+		}
+	}
+	return is
 }
 
 func (n *appNode) standing(name string) (there statustree.Node, made func() thing) {

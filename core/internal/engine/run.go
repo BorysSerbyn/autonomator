@@ -18,7 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -132,7 +132,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
 		needed := actionDependencies(r.def.Definition)
 		r.checksWhatStops(ctx, needed)
-		if err := needsAre(r.n, needed, statustree.Checked); err != nil {
+		if err := needsAre(r.n, needed, isChecked); err != nil {
 			return r.refused(err)
 		}
 		if p := r.n.folderProblem(); p != nil {
@@ -151,7 +151,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		if err != nil {
 			return r.noTurn(ctx, called, err)
 		}
-		if same(r.n.runnable(), r.def) {
+		if evaluating.Same(r.n.runnable(), r.def) {
 			break
 		}
 		release()
@@ -192,7 +192,7 @@ func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies
 	for _, n := range needsOf(edgesTo(r.n, needed)) {
 		of, tended := n.to.(thing)
 		stops := blocking(n.to) != nil
-		if !tended || !stops && statustree.Checked(n.to) {
+		if !tended || !stops && isChecked(n.to) {
 			continue
 		}
 		if h := of.check(); h != nil {
@@ -392,7 +392,7 @@ func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
 	var unmet unmetError
 	switch {
 	case errors.As(runErr, &unmet):
-		run.Outcome, run.StoppedBy = cmp.Or(unmet.stoppedBy.outcome(), runstatus.OutcomeFailed), unmet.stoppedBy.Key()
+		run.Outcome, run.StoppedBy = cmp.Or(verdictNow(unmet.stoppedBy).Outcome, runstatus.OutcomeFailed), unmet.stoppedBy.Key()
 	case errors.Is(runErr, mcp.ErrNeedsReauth):
 		run.Outcome = runstatus.OutcomeNeedsReauth
 	}

@@ -63,7 +63,7 @@ func outcomeText(o runstatus.Outcome) string {
 	return "succeeded"
 }
 
-func calm(e runstatus.Entry, now time.Time) said.Text {
+func calm(e runstatus.Entry, soon string) said.Text {
 	if run := e.LastRun; run != nil {
 		switch run.Outcome {
 		case runstatus.OutcomeRunning:
@@ -83,7 +83,7 @@ func calm(e runstatus.Entry, now time.Time) said.Text {
 	case e.Stream != "":
 		summary = "Waiting for events"
 	case e.NextRunAt != nil:
-		summary = "Next: " + words.Soon(*e.NextRunAt, now)
+		summary = "Next: " + soon
 	}
 	return said.T(summary)
 }

@@ -2,104 +2,94 @@ package engine
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-type StatusQuery struct {
-	Head   string           `json:"head,omitempty"`
-	Detail runstatus.Detail `json:"detail,omitempty"`
-	Check  bool             `json:"check,omitempty"`
-	Own    bool             `json:"own,omitempty"`
+const HeartbeatTTL = 2 * occurrence.TickEvery
+
+func (n *appNode) judgesTheWhole(g *graph) {
+	g.judges(n, evaluating.Of2(g.hooksGoing(n), g.whatExists(), n.judged), butRemotes)
+	n.whole = g.evaluator(n, "status with the remotes", evaluating.Of4(n.status, statusesAlong(&n.lines, onlyRemotes), &n.started, &n.heardAll, n.withRemotes))
+	n.watched = g.evaluator(n, "what the watch shows", evaluating.Of2(n.whole, g.theTime(), lastingFrom))
 }
 
-func (v StatusQuery) normal() StatusQuery {
-	if v.Detail == "" {
-		v.Detail = runstatus.DetailTree
+func onlyRemotes(l line) bool {
+	_, is := l.to.(*remoteNode)
+	return is
+}
+
+func butRemotes(l line) bool { return !onlyRemotes(l) }
+
+func (g *graph) whatExists() evaluating.Input[[]statustree.Node] {
+	return evaluating.State(partOf((&appNode{}).Key(), whatExists), func() []statustree.Node { return g.exists.All() })
+}
+
+func (n *appNode) judged(hooks hooksGo, exists []statustree.Node) statustree.Verdict {
+	v := judgesNothing(hooks)
+	v.Elements = slices.Clone(v.Elements)
+	for i := range v.Elements {
+		if v.Elements[i].Name != n.decider.Name() {
+			continue
+		}
+		var heard []string
+		for _, x := range exists {
+			if _, implies := x.(implying); implies && x != statustree.Node(n) {
+				heard = append(heard, x.Key())
+			}
+		}
+		v.Elements[i].WokenBy.Answers = slices.Concat(v.Elements[i].WokenBy.Answers, heard)
 	}
 	return v
 }
 
-type topNode struct {
-	*appNode
-	below []statustree.Node
+func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Status, started, heardAll *bool) *wholeStatus {
+	return whole(statustree.StatusOf(n, own.Verdict, slices.Concat(own.Below, remotes)), own, started == nil || heardAll == nil)
 }
 
-func (n *topNode) Below() []statustree.Node { return n.below }
+func lastingFrom(is *wholeStatus, ticked time.Time) watched {
+	return watched{is, ticked.Add(HeartbeatTTL)}
+}
 
-func (g *graph) tops() (whole, own *topNode) {
-	app := g.theApp()
-	own = &topNode{appNode: app}
-	for _, n := range installed[rightBelowTheApp](g) {
-		if n.belowTheApp() {
-			own.below = append(own.below, n)
+func (g *graph) statusNow() (is watched, err error) {
+	defer func() {
+		if failed := recover(); failed != nil {
+			err = fmt.Errorf("the status can't be worked out: %v", failed)
 		}
-	}
-	for _, n := range installed[*automation](g) {
-		own.below = append(own.below, n)
-	}
-	for _, e := range g.closedApps() {
-		own.below = append(own.below, e)
-	}
-	whole = &topNode{appNode: app, below: slices.Clone(own.below)}
-	for _, n := range installed[*remoteNode](g) {
-		whole.below = append(whole.below, n)
-	}
-	return whole, own
-}
-
-func (g *graph) snapshot(now time.Time, v StatusQuery) (*runstatus.Snapshot, error) {
-	ss, err := g.snapshots(now, v)
-	if err != nil {
-		return nil, err
-	}
-	return ss[0], nil
-}
-
-func (g *graph) snapshots(now time.Time, qs ...StatusQuery) (out []*runstatus.Snapshot, err error) {
-	err = g.writer.withTops(func(whole, own *topNode) error {
-		t := statustree.NewTree(now)
-		gathering := g.gathering.Load()
-		for _, q := range qs {
-			top := whole
-			if q.Own {
-				top = own
-			}
-			head := statustree.Find(top, q.Head)
-			if head == nil {
-				return fmt.Errorf("nothing called %s is in the status", q.Head)
-			}
-			s := t.Snapshot(head, gathering)
-			s.UpdatedAt = now
-			out = append(out, s)
-		}
-		return nil
+	}()
+	g.writer.betweenChanges(func() {
+		is = evaluating.Now(evaluating.Of2(g.theApp().whole, g.theTime(), lastingFrom))
 	})
-	return out, err
+	return is, nil
+}
+
+func (g *graph) hasHeardAll() {
+	if g.theApp().heardAll.Load() != nil {
+		return
+	}
+	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.heardAll.holds(true) }})
 }
 
 func changes(each func(*runstatus.Status)) func(*runstatus.Status) {
 	var last *runstatus.Status
-	until := func(s *runstatus.Status) time.Time {
-		if s.ValidUntil == nil {
-			return time.Time{}
-		}
-		return *s.ValidUntil
-	}
 	return func(s *runstatus.Status) {
-		if last != nil && s.UpdatedAt.Equal(last.UpdatedAt) && until(s).Equal(until(last)) {
-			return
+		if !reflect.DeepEqual(s, last) {
+			last = s
+			each(s)
 		}
-		last = s
-		each(s)
 	}
 }
 
-func (w *writer) withTops(use func(whole, own *topNode) error) error {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return use(w.g.tops())
+func (g *graph) statusAsked(v StatusQuery) (*encodedStatus, error) {
+	is, err := g.statusNow()
+	if err != nil {
+		return nil, err
+	}
+	return is.partFor(v)
 }

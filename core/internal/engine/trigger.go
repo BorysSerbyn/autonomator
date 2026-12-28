@@ -11,7 +11,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -103,19 +102,6 @@ func recall(a *App, d automations.Definition, g runstatus.Gap) (occurrence.Actua
 		return occurrence.Actual{}, fmt.Errorf("%s: its event wasn't kept", g.Occurrence)
 	}
 	return occurrence.Of(d.Name(), occurrence.CatchUp, e.Events...), nil
-}
-
-type streamOffer struct {
-	name   string
-	events streams.Events
-	known  bool
-}
-
-func (s *Stream) Offers() any {
-	if def := s.definition.Load(); def != nil {
-		return streamOffer{s.name, def.Events, true}
-	}
-	return streamOffer{name: s.name}
 }
 
 func triggerProblems(d automations.Definition, offered []any) []problem.Problem {

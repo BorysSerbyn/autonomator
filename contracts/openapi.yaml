@@ -2507,9 +2507,6 @@ components:
           type: array
         schemaVersion:
           type: integer
-        updatedAt:
-          format: date-time
-          type: string
         validUntil:
           description: |-
             ValidUntil is the daemon's heartbeat: the status holds until then.
@@ -2518,7 +2515,6 @@ components:
           type: string
       required:
         - schemaVersion
-        - updatedAt
         - nodes
       type: object
     RunStatusCatchingUp:

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
@@ -14,6 +14,7 @@ import (
 type mainLoop struct {
 	g        *graph
 	welcomed map[*subscribedTo]*subscribers
+	told     *tellsEvaluators
 }
 
 func (g *graph) buildsItself(boot []part) *graph {
@@ -21,7 +22,7 @@ func (g *graph) buildsItself(boot []part) *graph {
 	n.exists = existing.Only(n)
 	g.exists = n.exists
 	g.join(n)
-	loop := mainLoop{g, map[*subscribedTo]*subscribers{}}
+	loop := mainLoop{g: g, welcomed: map[*subscribedTo]*subscribers{}}
 	g.writer.onceWritten(loop.heardChanges)
 	keeps := n.told.keeper.on()
 	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {
@@ -31,39 +32,57 @@ func (g *graph) buildsItself(boot []part) *graph {
 	return g
 }
 
-func (g *graph) begins() (settled func(ctx context.Context) error) {
-	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.running.holds(true) }})
-	return g.disp.Awaiting(context.Background(), statusChanged())
+func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) error) {
+	settled, err := g.writer.applied(ctx, &changeOf[*appNode]{g.theApp(), func(n *appNode) error {
+		return errors.Join(n.running.holds(true), n.started.holds(true))
+	}})
+	if err != nil {
+		logf("the app couldn't begin: %v", err)
+	}
+	return settled
 }
 
 func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(ctx context.Context) error) {
-	g := l.g
-	state := g.subscribedTo(string(stateChanges))
+	state := l.g.subscribedTo(string(stateChanges))
+	evaluators := l.g.theApp().tells.Load()
+	var shows []dispatch.Job
+	if evaluators != l.told {
+		l.told, shows = evaluators, dueOn(evaluators.newcomers, justSubscribed)
+	}
 	jobs := given(l.newOn(state), changed(justSubscribed))
-	begun := g.theApp().begun()
-	if latest := g.judged; latest != nil && begun {
-		jobs = append(jobs, given(l.newOn(g.subscribedTo(string(theStatus))), latest.lastTaken(time.Now()))...)
-	}
-	shown := false
+	var things []change
 	for _, c := range said {
-		shown = shown || c.to != itsOwn
-		if c.to == theStatusOnly {
-			continue
+		shows = append(shows, dueOn(evaluators.whoHears(c.piece), c.piece)...)
+		of := change{c.thing(), c.to}
+		if c != of {
+			jobs = append(jobs, given(state.hearing(c.piece), changed(c.piece))...)
 		}
-		on := state.hearing(c.part)
+		if c.to != whoeverNamesIt && !slices.Contains(things, of) {
+			things = append(things, of)
+		}
+	}
+	for _, c := range things {
+		jobs = append(jobs, given(state.hearing(c.piece), changed(c.piece))...)
 		if c.to == anyone {
-			on = slices.Concat(on, state.hearing(anyPart))
+			jobs = append(jobs, given(state.hearing(anyPart), changed(c.piece))...)
 		}
-		jobs = append(jobs, given(on, changed(c.part))...)
 	}
-	if shown && begun {
-		jobs = append(jobs, statusChanged())
-	}
-	ended := g.disp.AwaitingWhatFollows(by, jobs...)
+	ended := l.g.disp.AwaitingWhatFollows(by, jobs...)
+	l.g.disp.Take(shows...)
 	return func(ctx context.Context) error {
 		_ = ended(ctx)
 		return ctx.Err()
 	}
+}
+
+func dueOn(hooks []Hook, part string) (jobs []dispatch.Job) {
+	ev := changed(part)
+	for _, h := range hooks {
+		if j, due := h.comesDue(ev); due {
+			jobs = append(jobs, j)
+		}
+	}
+	return jobs
 }
 
 func (l *mainLoop) newOn(to *subscribedTo) (added []trigger) {

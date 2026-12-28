@@ -14,6 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -59,11 +60,7 @@ func (p *Plugin) runs() plugins.Plugin {
 }
 
 func (p *Plugin) unusable() *problem.Problem {
-	def := p.definition.Load()
-	if wrong := p.notLoading(def != nil); wrong != nil {
-		return wrong
-	}
-	return p.reviewOf(def).Problem
+	return evaluating.Now(p.file).unusable
 }
 
 func (p *Plugin) stopped() said.Text {
@@ -100,9 +97,10 @@ type pluginReach struct {
 
 const reachedKept = 5 * time.Minute
 
-func (p *Plugin) reading() *pluginReach {
-	r := p.reach.Load()
-	if r == nil || !same(r.of, p.definition.Load()) {
+func (p *Plugin) reading() *pluginReach { return p.reach.Load().readFor(p.definition.Load()) }
+
+func (r *pluginReach) readFor(def *pluginDefinition) *pluginReach {
+	if r == nil || !evaluating.Same(r.of, def) {
 		return nil
 	}
 	return r
@@ -110,7 +108,7 @@ func (p *Plugin) reading() *pluginReach {
 
 func reachKept(o *Plugin) bool {
 	r := o.reading()
-	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && same(r.ran, o.runs())
+	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && evaluating.Same(r.ran, o.runs())
 }
 
 func (p *Plugin) tryReaching(ctx context.Context, a *App, j dispatch.Job) (ownChange[*Plugin], error) {
@@ -146,11 +144,6 @@ func (p *Plugin) tryReaching(ctx context.Context, a *App, j dispatch.Job) (ownCh
 		r.unreachable = words.Clip(err.Error(), words.LineCap)
 	}
 	return read, nil
-}
-
-func (p *Plugin) DueACheck() bool {
-	r := p.reading()
-	return r != nil && r.outdated
 }
 
 func (p *Plugin) dueChecks() []Hook {
@@ -219,31 +212,25 @@ func (p *Plugin) needs() Dependencies {
 
 func (p *Plugin) Implies() desired.Says { return itself(p, false).Needing(p.needs()...) }
 
-func (p *Plugin) Verdict() statustree.Verdict {
-	if wrong := p.unusable(); wrong != nil {
-		return statustree.Verdict{Problems: []problem.Problem{blocks(p, *wrong)}}
+func (p *Plugin) judged(file fileSays[pluginDefinition], reach *pluginReach, hooks hooksGo) statustree.Verdict {
+	v, r := file.judgedOf(p), reach.readFor(file.def)
+	v.DueACheck, v.Offers = r != nil && r.outdated, &statustree.Offer{Of: p.offers(r)}
+	if r != nil && r.signIn {
+		v.Outcome = runstatus.OutcomeNeedsReauth
 	}
-	r := p.reading()
 	switch {
-	case r == nil, r.outdated:
+	case v.NotTakenIn, file.unusable != nil, r == nil, r.outdated:
 	case r.signIn:
-		return statustree.Verdict{Problems: []problem.Problem{blockingSetup(said.T("the plugin "+p.name+" isn't signed in"), SignInFix(p.name))}}
+		v.Problems = []problem.Problem{blockingSetup(said.T("the plugin "+p.name+" isn't signed in"), SignInFix(p.name))}
 	case r.unreachable != "":
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}}
+		v.Problems = []problem.Problem{{What: said.T("the plugin " + p.name + " can't be reached: " + r.unreachable), Severity: problem.Error}}
 	case len(r.broken) > 0:
-		return statustree.Verdict{Problems: []problem.Problem{{What: said.T("the plugin " + p.name + "'s tools are broken: " + strings.Join(r.broken, "; ")), Severity: problem.Error}}}
+		v.Problems = []problem.Problem{{What: said.T("the plugin " + p.name + "'s tools are broken: " + strings.Join(r.broken, "; ")), Severity: problem.Error}}
 	}
-	return statustree.Verdict{}
+	return hooks.shownIn(v)
 }
 
 func (*Plugin) called() string { return "plugin" }
-
-func (p *Plugin) outcome() runstatus.Outcome {
-	if p.needsSignIn() {
-		return runstatus.OutcomeNeedsReauth
-	}
-	return ""
-}
 
 const pluginKey = "plugin:"
 
@@ -265,7 +252,7 @@ func promptDependencies(r prompts.Prompt) Dependencies {
 
 func (p *Plugin) view(a *App, users dependents) PluginFacts {
 	it := p.runs()
-	v := PluginFacts{Name: p.name, AccountOf: it.AccountOf, Dependents: users.on(p), Problems: problem.Reasons(statustree.Reaching(p))}
+	v := PluginFacts{Name: p.name, AccountOf: it.AccountOf, Dependents: users.on(p), Problems: problem.Reasons(statustree.Reaching(statusNow(p)))}
 	switch {
 	case it.Spec.URL != "":
 		v.Kind, v.Endpoint = "remote", it.Spec.URL
@@ -319,7 +306,7 @@ func (p *Plugin) ownSecrets() []string {
 
 func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
 	c := PluginChecked{PluginFacts: p.view(a, dependents{})}
-	r, own := p.reading(), p.Verdict().Problems
+	r, own := p.reading(), verdictNow(p).Problems
 	switch {
 	case p.unusable() != nil:
 		c.Problem = p.stopped()
@@ -362,4 +349,16 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 		}
 	}
 	return out, nil
+}
+
+type pluginOffer struct {
+	name  string
+	tools []*sdk.Tool
+}
+
+func (p *Plugin) offers(r *pluginReach) any {
+	if r != nil && r.listed {
+		return pluginOffer{p.name, r.offered}
+	}
+	return nil
 }

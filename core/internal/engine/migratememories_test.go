@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
 )
 
@@ -92,7 +93,7 @@ func TestAMemoryIsGivenToTheRunsThatStartAfterIt(t *testing.T) {
 	writePrompt(t, a, "digest", "")
 	was := a.graph.automation("brief").definition.Load()
 	m := ok(asked(a).AddMemory("brief", "Be brief"))(t)
-	if len(was.Memories) != 0 || same(was, a.graph.automation("brief").definition.Load()) {
+	if len(was.Memories) != 0 || evaluating.Same(was, a.graph.automation("brief").definition.Load()) {
 		t.Fatalf("a run going on has it too, or its row doesn't say it's on an earlier version: %q", was.Memories)
 	}
 	ok(asked(a).AddMemory("digest", "Be brief"))(t)

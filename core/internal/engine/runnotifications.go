@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	NotifyTool              = "notify_me"
 	notificationsPermission = "notifications"
 )
 

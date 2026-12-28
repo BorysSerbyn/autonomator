@@ -6,7 +6,6 @@ import (
 	"os"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -49,7 +48,7 @@ func TestJudgingReadsNoSecret(t *testing.T) {
 		if _, err := setupOf(b.graph); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.graph.snapshot(time.Now(), StatusQuery{}); err != nil {
+		if _, err := b.graph.statusNow(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -72,7 +71,7 @@ func TestJudgingAPromptOnTheAPIReadsNoSecret(t *testing.T) {
 		t.Fatalf("the backend's check read no key: %v", err)
 	}
 	store.gets = map[string]int{}
-	if _, err := b.graph.snapshot(time.Now(), StatusQuery{}); err != nil || len(store.gets) > 0 {
+	if _, err := b.graph.statusNow(); err != nil || len(store.gets) > 0 {
 		t.Fatalf("judging read secrets: %v %v", store.gets, err)
 	}
 }

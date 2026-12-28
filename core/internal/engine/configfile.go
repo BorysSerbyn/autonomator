@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/config"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -23,6 +24,13 @@ type configFile struct {
 	tending
 	ownFile
 	content value[configRead]
+}
+
+func (n *configFile) Implies() (says desired.Says) {
+	if n.g.app.failureNotifications() {
+		says = says.RightBelowTheApp(int(amongItsParts), notifyToolKey)
+	}
+	return says
 }
 
 func (n *configFile) toTakeIn() (string, bool) {
@@ -58,19 +66,26 @@ func (g *graph) config() *configFile { return known(g, &configFile{}) }
 
 func (n *configFile) problem() *problem.Problem { return n.read().problem }
 
-func (n *configFile) Verdict() statustree.Verdict {
-	var out []problem.Problem
-	if p := n.problem(); p != nil {
-		out = append(out, *p)
+func configJudged(is *configRead, taken *fileTaken, hooks hooksGo) statustree.Verdict {
+	v := statustree.Verdict{NotTakenIn: taken == nil}
+	if taken != nil && is != nil {
+		v.Problems = is.problems()
 	}
-	for _, key := range n.read().misplaced {
+	return hooks.shownIn(v)
+}
+
+func (is *configRead) problems() (out []problem.Problem) {
+	if is.problem != nil {
+		out = append(out, *is.problem)
+	}
+	for _, key := range is.misplaced {
 		out = append(out, misplacedSetting(key))
 	}
-	for _, former := range n.read().former {
+	for _, former := range is.former {
 		out = append(out, problem.Problem{What: said.T("the config file has " + former.Key + ", which isn't read from there anymore: each is a file of its own now, " + former.Now),
 			Fix: said.T("move it there, or take it out of the file"), Severity: problem.Error, Quiet: true})
 	}
-	return statustree.Verdict{Problems: out}
+	return out
 }
 
 func misplacedSetting(key string) problem.Problem {
@@ -118,4 +133,10 @@ func (a *App) Settings() settings.Values { return a.graph.config().read().values
 func (a *App) settingsRead() (settings.Values, error) {
 	c := a.graph.config().read()
 	return c.values, c.wrong
+}
+
+const failureNotificationsSetting = "runs.failure-notifications"
+
+func (a *App) failureNotifications() bool {
+	return a.Settings().Bool(failureNotificationsSetting)
 }

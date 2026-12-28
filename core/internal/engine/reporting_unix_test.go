@@ -27,15 +27,11 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	for _, name := range []string{"one", "two"} {
 		trustedProgram(t, a, name, "", "true\n")
 	}
-	judged := newJudging(a.graph, nil)
-	a.graph.judged = judged
 	p := pipelineOf(t, a)
 	ended := func(name string, outcome runstatus.Outcome) {
 		now := time.Now()
 		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
-		if err := judged.judgeInTurn(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		p.disp.Wait()
 	}
 	ended("one", runstatus.OutcomeSuccess)
 	ended("one", runstatus.OutcomeFailed)
@@ -56,6 +52,8 @@ func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
 		a := testApp(t)
 		writeFile(t, a.Layout.Config(), "settings:\n  "+failureNotificationsSetting+": "+telling+"\n")
 		a.LoadInstallations()
+		worked(t, a.graph.begins(t.Context())(t.Context()))
+		a.graph.disp.Close()
 		for _, name := range []string{"log status changes", "notify of status changes"} {
 			h, _ := hookNamed(a.graph, name).(*Reporter)
 			h.record(taskOutcome(time.Now(), time.Now(), errors.New("no")))
@@ -70,14 +68,14 @@ func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
 	}
 }
 
-type hearing struct {
+type listening struct {
 	t *testing.T
 	a *App
 }
 
-func (w hearing) says(health map[string]runstatus.Health, want ...string) {
+func (w listening) says(health map[string]runstatus.Health, want ...string) {
 	w.t.Helper()
-	s := ok(w.a.graph.snapshot(time.Now(), StatusQuery{}))(w.t)
+	s := w.a.graph.shownAt(w.t, time.Now())
 	for name, want := range health {
 		if got := s.Row(name).Health; got != want {
 			w.t.Errorf("%s: %s, want %s", name, got, want)
@@ -95,12 +93,12 @@ func (w hearing) says(health map[string]runstatus.Health, want ...string) {
 	}
 }
 
-func (w hearing) runs(name string) error {
+func (w listening) runs(name string) error {
 	n := w.a.graph.automation(name)
 	return (&automationRun{g: w.a.graph, n: n, def: n.runnable(), occ: occurrence.At(name, occurrence.Manual, time.Now()), log: io.Discard}).run(w.t.Context())
 }
 
-func (w hearing) checks(things ...statustree.Node) {
+func (w listening) checks(things ...statustree.Node) {
 	w.t.Helper()
 	for _, n := range things {
 		if err := w.a.graph.run(w.t.Context(), n.(thing).check()); err != nil {
@@ -109,7 +107,7 @@ func (w hearing) checks(things ...statustree.Node) {
 	}
 }
 
-func (w hearing) stopped(name, by string, outcome runstatus.Outcome) {
+func (w listening) stopped(name, by string, outcome runstatus.Outcome) {
 	w.t.Helper()
 	err := w.runs(name)
 	if run := w.a.graph.automation(name).automator.LastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
@@ -117,7 +115,7 @@ func (w hearing) stopped(name, by string, outcome runstatus.Outcome) {
 	}
 }
 
-func (w hearing) ran(name string) {
+func (w listening) ran(name string) {
 	w.t.Helper()
 	if err := w.runs(name); err != nil {
 		w.t.Fatalf("%s: %v", name, err)
@@ -128,7 +126,7 @@ const red, green = runstatus.HealthError, runstatus.HealthOK
 
 const notInstalled = "Runs with claude-code, but it isn't installed"
 
-func promptsOnABackend(t *testing.T, names ...string) (hearing, *fakeModel) {
+func promptsOnABackend(t *testing.T, names ...string) (listening, *fakeModel) {
 	t.Helper()
 	a, answers := testApp(t), make(chan struct{})
 	close(answers)
@@ -138,7 +136,7 @@ func promptsOnABackend(t *testing.T, names ...string) (hearing, *fakeModel) {
 		addOnEvents(t, a, name, name+".prompt", "---\nautonomator.schedule: \"0 0 1 1 *\"\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 		setEnabled(t, a, name, true)
 	}
-	return hearing{t, a}, m
+	return listening{t, a}, m
 }
 
 func TestABrokenBackendIsToldOnceHoweverManyPromptsItStops(t *testing.T) {
@@ -213,7 +211,7 @@ func TestWhatFailedByItselfHasntRecoveredWhenItsNextRunIsStopped(t *testing.T) {
 	a := testApp(t)
 	addOnEvents(t, a, "backup", "routine.yaml", "executable: ./act\nwrites: false\nschedule: \"0 0 1 1 *\"\nsecrets:\n  - name: token\n", "exit 1\n")
 	setEnabled(t, a, "backup", true)
-	w := hearing{t, a}
+	w := listening{t, a}
 	if err := a.Plugins.Secrets.Set(tokenOf(a, "backup"), "s3cret"); err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +245,7 @@ func calServer(t *testing.T) (url string, refuses *atomic.Pointer[string]) {
 	return h.URL, refuses
 }
 
-func promptsOnCal(t *testing.T, config string, names ...string) (hearing, *Plugin) {
+func promptsOnCal(t *testing.T, config string, names ...string) (listening, *Plugin) {
 	t.Helper()
 	a := testApp(t)
 	addPlugin(t, a, "cal", config)
@@ -260,7 +258,7 @@ func promptsOnCal(t *testing.T, config string, names ...string) (hearing, *Plugi
 	for _, name := range names {
 		setEnabled(t, a, name, true)
 	}
-	return hearing{t, a}, all[*Plugin](loaded(a))[0]
+	return listening{t, a}, all[*Plugin](loaded(a))[0]
 }
 
 func TestASignInSeveralShareIsToldOnce(t *testing.T) {

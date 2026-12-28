@@ -1,6 +1,7 @@
 package desired
 
 import (
+	"cmp"
 	"iter"
 	"maps"
 	"slices"
@@ -14,8 +15,14 @@ type Line struct {
 }
 
 type Says struct {
-	Implies []string
-	Lines   []Line
+	Implies     []string
+	Lines       []Line
+	BelowTheApp []Placed
+}
+
+type Placed struct {
+	Place int
+	Name  string
 }
 
 func (s Says) Needing(lines ...Line) Says {
@@ -30,8 +37,13 @@ func (s Says) Hearing(name string) Says {
 	return s
 }
 
+func (s Says) RightBelowTheApp(place int, name string) Says {
+	s.BelowTheApp = append(s.BelowTheApp, Placed{place, name})
+	return s
+}
+
 func (s Says) Same(as Says) bool {
-	return slices.Equal(s.Implies, as.Implies) && slices.Equal(s.Lines, as.Lines)
+	return slices.Equal(s.Implies, as.Implies) && slices.Equal(s.Lines, as.Lines) && slices.Equal(s.BelowTheApp, as.BelowTheApp)
 }
 
 type Thing struct {
@@ -59,6 +71,19 @@ func (g Graph) All() iter.Seq2[string, Thing] {
 			}
 		}
 	}
+}
+
+func (g Graph) BelowTheApp() []string {
+	var all []Placed
+	for _, is := range g.things {
+		all = append(all, is.BelowTheApp...)
+	}
+	slices.SortFunc(all, func(a, b Placed) int { return cmp.Or(cmp.Compare(a.Place, b.Place), cmp.Compare(a.Name, b.Name)) })
+	names := make([]string, len(all))
+	for i, is := range all {
+		names[i] = is.Name
+	}
+	return slices.Compact(names)
 }
 
 func (g Graph) SaidByTheAppAlone(name string) bool { return g.things[name].By == g.app }

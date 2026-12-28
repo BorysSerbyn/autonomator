@@ -20,7 +20,7 @@ func ran(at time.Time, origin string, outcome runstatus.Outcome) runstatus.Run {
 
 func shown(l Log) string {
 	var out string
-	for _, g := range l.Shown(time.Time{}) {
+	for _, g := range l.Shown() {
 		out += fmt.Sprintf("%s %s %s|", g.At.Format("15"), g.Outcome, g.Reason)
 	}
 	return out
@@ -65,7 +65,7 @@ func TestOnlySoManyAreOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	open := l.Shown(time.Time{})
+	open := l.Shown()
 	if len(open) != runstatus.MaxGaps || !open[0].At.Equal(t0.Add(2*time.Minute)) {
 		t.Fatalf("%d open, the oldest %v", len(open), open[0].At)
 	}

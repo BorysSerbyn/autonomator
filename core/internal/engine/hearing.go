@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -61,18 +62,18 @@ func (n *automation) recorded(missed occurrence.Observed, opened time.Time) bool
 	})
 }
 
-func (n *automation) movesItsPlace() []fromOutside {
-	on := []fromOutside{onStream(theClock).onlyWhile(n.hasAPlace).bringing(func(ev occurrence.Observed) bool {
+func (n *automation) movesItsPlace(def *automationDefinition) []fromOutside {
+	on := []fromOutside{onStream(theClock).onlyWhile(evaluating.Of2(&n.definition, &n.clockPlace, hasAPlace)).bringing(func(ev occurrence.Observed) bool {
 		return n.movedBy(ev, n.listener()) != n.place()
 	})}
-	if def := n.runnable(); def != nil && def.On != nil && def.Config.Expect.Set() {
+	if def.runs() && def.On != nil && def.Config.Expect.Set() {
 		on = append(on, fromOutside{Stream: def.On.Stream, Event: def.On.Type})
 	}
 	return on
 }
 
-func (n *automation) hasAPlace() bool {
-	return n.keepsTime() || n.place() != occurrence.Place{}
+func hasAPlace(def *automationDefinition, place *occurrence.Place) bool {
+	return keepsTime(def) || place != nil && *place != occurrence.Place{}
 }
 
 func (n *automation) movedBy(ev occurrence.Observed, l occurrence.Listener) occurrence.Place {

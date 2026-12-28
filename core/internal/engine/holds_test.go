@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -239,7 +238,7 @@ func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
-	if starts(p.starts) != 1 || len(a.graph.closedApps()) != 0 {
+	if starts(p.starts) != 1 || a.graph.externalApp("photos").closed.Load() != nil {
 		t.Fatalf("not reopened once the last hold was gone: %d starts", starts(p.starts))
 	}
 }
@@ -389,7 +388,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	app.running.Store(new(false))
 	judged := func() []string {
 		var out []string
-		for _, p := range statustree.NewTree(time.Now()).Combined(s) {
+		for _, p := range statusNow(s).Combined {
 			out = append(out, p.What.String())
 		}
 		return out

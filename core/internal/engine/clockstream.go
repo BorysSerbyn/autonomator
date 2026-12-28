@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
@@ -18,22 +18,18 @@ type clockStream struct {
 	tending
 	woke   ownValue[time.Time]
 	hour   theHour
-	ticked shownValue[time.Time]
+	ticked namedValue[time.Time]
 }
 
 func (g *graph) clock() *clockStream { return known(g, &clockStream{}) }
 
-func (g *graph) lastTick(withoutAClock time.Time) *time.Time {
-	if n := g.clock(); n != nil {
-		return n.ticked.Load()
-	}
-	return &withoutAClock
+func (n *clockStream) joined(g *graph) {
+	n.tending.joined(g)
+	n.ticked.Store(new(time.Now()))
 }
 
-func (*clockStream) Name() string                { return theClock }
-func (n *clockStream) Key() string               { return streamKey + n.Name() }
-func (*clockStream) Verdict() statustree.Verdict { return statustree.JudgesNothing }
-
+func (*clockStream) Name() string  { return theClock }
+func (n *clockStream) Key() string { return streamKey + n.Name() }
 func ticks(ctx context.Context, _ string, w io.Writer) error {
 	events := streams.NewEmitter(w)
 	var since time.Time
@@ -54,8 +50,17 @@ func readTime(_ context.Context, _ *App, j dispatch.Job) (ownChange[*clockStream
 	}, nil
 }
 
-type theHour struct{ ownValue[string] }
+type theHour struct{ namedValue[string] }
 
 func (*theHour) name() string { return "the hour" }
 
 var aNewHour = changeToIts(&clockStream{}, (&theHour{}).name())
+
+func (g *graph) theTime() evaluating.Input[time.Time] {
+	return evaluating.State(partOf((&clockStream{}).Key(), "ticked"), func() time.Time {
+		if n := g.clock(); n != nil {
+			return *n.ticked.Load()
+		}
+		return time.Now()
+	})
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -21,13 +22,15 @@ type (
 	Automator  = flow[fromOutside, toOutside]
 	Controller = flow[fromStateChange, toState]
 	Actuator   = flow[fromStateChange, toOutside]
-	Reporter   = flow[fromSnapshot, toOutside]
+	Evaluator  = flow[fromInput, toWhoListens]
+	Reporter   = flow[fromOutput, toOutside]
 )
 
 type Hook interface {
 	Name() string
 	inForce() bool
 	on() []trigger
+	listensTo() []evaluating.Heard
 	comesDue(ev occurrence.Observed) (j dispatch.Job, due bool)
 	forTheDispatcher() *dispatch.Hook
 	builds() bool
@@ -41,7 +44,7 @@ type flow[In input, Out output] struct {
 	does      deed
 	fails     problem.Problem
 	pace      pace
-	triggers  func() []In
+	triggers  evaluating.Input[[]In]
 	due       func(ev occurrence.Observed) (j dispatch.Job, due bool)
 	sealed    *dispatch.Hook
 	recorded  bool
@@ -51,7 +54,7 @@ type flow[In input, Out output] struct {
 type action[Out output] func(ctx context.Context, a *App, j dispatch.Job) (Out, error)
 
 func (f *flow[In, Out]) inForce() bool {
-	return slices.ContainsFunc(f.triggers(), func(t In) bool { return t.inForce() })
+	return slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool { return t.inForce() })
 }
 
 func (f *flow[In, Out]) comesDue(ev occurrence.Observed) (dispatch.Job, bool) { return f.due(ev) }
@@ -61,10 +64,21 @@ func (f *flow[In, Out]) builds() bool { return f.turn == dispatch.Building }
 func (f *flow[In, Out]) forTheDispatcher() *dispatch.Hook { return f.sealed }
 
 func (f *flow[In, Out]) on() (all []trigger) {
-	for _, t := range f.triggers() {
-		all = append(all, trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.hook, ev) }})
+	for _, t := range evaluating.Now(f.triggers) {
+		if t.listensTo() == nil {
+			all = append(all, trigger{t.wants(), f, func(ev occurrence.Observed) bool { return t.inForce() && t.hears(f.hook, ev) }})
+		}
 	}
 	return all
+}
+
+func (f *flow[In, Out]) listensTo() (outputs []evaluating.Heard) {
+	for _, t := range evaluating.Now(f.triggers) {
+		if to := t.listensTo(); to != nil {
+			outputs = append(outputs, to)
+		}
+	}
+	return outputs
 }
 
 func (f *flow[In, Out]) sealing(way func(why occurrence.Actual) dispatch.Way, act action[Out]) {
@@ -118,7 +132,7 @@ func (d deed) shortly(what string) deed {
 }
 
 type output interface {
-	toState | toOutside
+	toState | toOutside | toWhoListens
 	asked() string
 	putOut(ctx context.Context, g *graph) (did bool, err error)
 }
@@ -156,6 +170,9 @@ type keptRuns struct {
 func (k *keptRuns) Name() string { return k.hook }
 
 func (k *keptRuns) LastRun() *runstatus.Run {
+	if k.runs == nil {
+		return nil
+	}
 	e, ok := k.runs.Newest(func(e history.Entry) bool { return !occurrence.CatchesUp(e.Origin) })
 	if !ok {
 		return nil
@@ -198,3 +215,21 @@ func taskOutcome(started, finished time.Time, err error) runstatus.Run {
 }
 
 func byHand(j dispatch.Job) bool { return j.Why.Origin() == occurrence.Manual }
+
+type toWhoListens struct {
+	to []evaluating.Listener
+	is occurrence.Observed
+}
+
+func (toWhoListens) asked() string { return "" }
+
+func (o toWhoListens) putOut(ctx context.Context, g *graph) (did bool, err error) {
+	jobs := make([]dispatch.Job, 0, len(o.to))
+	for _, l := range o.to {
+		if j, due := l.(Hook).comesDue(o.is); due {
+			jobs = append(jobs, j)
+		}
+	}
+	g.disp.SetOff(ctx, jobs...)
+	return len(jobs) > 0, nil
+}

@@ -1,33 +1,20 @@
 package engine
 
 import (
-	"context"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
-	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-const workingOutTheStatus = "work out the status"
-
-func statusChanged() dispatch.Job {
-	return dispatch.Job{Why: occurrence.Of(workingOutTheStatus, occurrence.OnEvent)}
-}
-
-func (g *graph) worksOutTheStatusBy(judge func() error) {
-	way := func(occurrence.Actual) dispatch.Way { return dispatch.Way{Turn: dispatch.Showing, Merges: true} }
-	g.status = dispatch.NewHook(workingOutTheStatus, way, func(context.Context, dispatch.Job) error { return judge() })
-}
-
 func (g *graph) named(name string) *dispatch.Hook {
-	if name == workingOutTheStatus {
-		return g.status
-	}
 	is := g.hooksNamed.Load()
 	if all := g.exists.All(); is == nil || is.named[name] == nil || len(is.things) != len(all) || &is.things[0] != &all[0] {
 		is = &hooksOf{things: all, named: map[string]*dispatch.Hook{}}
 		for h := range g.hooks {
 			is.named[h.Name()] = h.forTheDispatcher()
+		}
+		for _, e := range g.evaluated {
+			is.named[e.hook.Name()] = e.hook.forTheDispatcher()
 		}
 		g.hooksNamed.Store(is)
 	}

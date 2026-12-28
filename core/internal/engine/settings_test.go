@@ -106,7 +106,7 @@ func TestAnAutomationsSettingInTheConfigFileIsAnErrorSayingHowToSetIt(t *testing
 	trustedProgram(t, a, "backup", "", "true\n")
 	writeFile(t, a.Layout.Config(), "settings:\n  hooks.backup.timeout: 7m\n")
 	told(t, a)
-	p := a.graph.config().Verdict().Problems
+	p := verdictNow(a.graph.config()).Problems
 	if len(p) != 1 || !strings.Contains(p[0].Fix.String(), "settings set automations.backup.timeout") {
 		t.Fatalf("%+v", p)
 	}

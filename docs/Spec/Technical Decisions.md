@@ -180,7 +180,7 @@ At first there's only the app, with all its main loop needs to work. Starting up
 - **Finding out at the first run**: green until a hook fires, days later, and then a failure that names the wrong thing
 
 ## Decision: a node, a hook and an installation are three things
-A **node** is a thing in the graph, something that can break. A **hook**, inside the app, is only what runs: an action and its triggers. Everything the app does in reaction to something is a hook; a node owns hooks, and is never one. An **installation** is only how a thing got here: its file, and whether I trust it. The app's own hooks, its sensors, controllers, actuators and reporters, belong to the things they check, keep in line or tell about, and a stream that only one thing reads belongs to that thing: neither is a node, and what goes wrong with one is a problem of its thing. An automation is an installed node that owns one hook, its automator; a stream doesn't know whether it was installed. Binding any two of these together made every built-in thing pretend to have a file.
+A **node** is a thing in the graph, something that can break. A **hook**, inside the app, is only what runs: an action and its triggers. Everything the app does in reaction to something is a hook; a node owns hooks, and is never one. An **installation** is only how a thing got here: its file, and whether I trust it. The app's own hooks, its sensors, controllers, actuators, evaluators and reporters, belong to the things they check, keep in line or tell about, and a stream that only one thing reads belongs to that thing: neither is a node, and what goes wrong with one is a problem of its thing. An automation is an installed node that owns one hook, its automator; a stream doesn't know whether it was installed. Binding any two of these together made every built-in thing pretend to have a file.
 
 ### Rejected
 - **A hook that is a node**: a node can be broken and depended on; a hook is how something runs
@@ -225,7 +225,7 @@ The app has one **main loop**. A stream pushes an event to the triggers that ask
 
 Three kinds of element make up a loop, each belonging to the one thing it tends: a **sensor** reads how things are outside and writes state, a **controller** reads state and writes state, whether that's what I want or how things are, and an **actuator** changes the outside to match. An element changes only the thing it tends, except the app's own controllers, which may change any thing: building the graph is their work. What one thing does to another is a trigger: its change triggers an element of the other, which changes itself. So every relation between things is declared, the drawing of the loops shows all of them, and the graph can be believed. The rule is the control loops': my commands and the runs of my automations are the system's inputs. Every loop closes: the app closes it with an actuator, or the node judges itself and shows me the gap in the status, and I close it. A gap that's wholly inside the state, a log over its cap or a graph that isn't as desired, controllers close by themselves. A **reporter** stands outside the loop: it interrupts me when the status turns red. This is control theory's loop, reached by another road.
 
-Every hook has one flow: one kind of thing that can trigger it, and one kind it puts out, and it can't get around either. A sensor goes from the outside to state, a controller from a state change to state, an actuator from a state change to the outside, an automation's hook from the outside to the outside, and a reporter from a snapshot to the outside. So any part of the app's work can be explained by which flow it is, and an actuator can't trigger itself. What a hook reads along the way is looser. The clock is outside: I can change it and the app can't. The **state change stream** only says what changed: it's all a controller or an actuator hears, since each has to act on how things are now, and looks for itself. A **snapshot stream** carries what something is, worked out from state, and sends a snapshot only when it's different from the last: the status is one.
+Every hook has one flow: one kind of thing that can trigger it, and one kind it puts out, and it can't get around either. A sensor goes from the outside to state, a controller from a state change to state, an actuator from a state change to the outside, an automation's hook from the outside to the outside, and a reporter from an evaluator's output to the outside. [[#Decision: the status is worked out by evaluators|Evaluators]] sit between state and what's shown of it. So any part of the app's work can be explained by which flow it is, and an actuator can't trigger itself. What a hook reads along the way is looser. The clock is outside: I can change it and the app can't. The **state change stream** only says what changed: it's all a controller or an actuator hears, since each has to act on how things are now, and looks for itself.
 
 ### Rejected
 - **Chores, keepers, janitors**: names for whatever is left over, where any work fits and nothing is explained
@@ -236,7 +236,7 @@ Every hook has one flow: one kind of thing that can trigger it, and one kind it 
 - **Counting runs and stopping past a limit**: it lets the loop happen first
 
 ## Decision: whatever is wrong is a problem on the thing that's broken
-A **problem** says what's wrong and what fixes it, and sits on the node that's broken, once, however many things need that node. Setup, the health check and the status all read the same problems, so if something matters to one of them and not to the others, that's a bug. Problems are worked out from the state each time someone asks, so none can be left over.
+A **problem** says what's wrong and what fixes it, and sits on the node that's broken, once, however many things need that node. Setup, the health check and the status all read the same problems, so if something matters to one of them and not to the others, that's a bug. Problems are always worked out from the state, so none can be left over.
 
 ### Rejected
 - **Setup, doctor and health as models of their own**: they disagreed, and hand-written rules kept one fact from being told three times
@@ -244,14 +244,27 @@ A **problem** says what's wrong and what fixes it, and sits on the node that's b
 - **A stored list of problems**: a missed clear leaves one there forever
 
 ## Decision: a node's verdict is about itself, its status includes what's below
-A node judges only itself: its **verdict** is its own problems. Its **status** is that verdict combined with the statuses below it, so the app can have nothing wrong with it and be red because of a sign-in three levels down. One walk does the combining, and no node reads another. `status` is that tree and nothing else: lists and counts belong to other commands.
+A node judges only itself: its **verdict** is its own problems. Its **status** is that verdict combined with the statuses below it, so the app can have nothing wrong with it and be red because of a sign-in three levels down. The combining is one function, the same for every thing, and no verdict reads another node. `status` is that tree and nothing else: lists and counts belong to other commands.
 
 ### Rejected
-- **Each node working out its own status**: the same walk written into every kind of thing
+- **Each kind of thing combining in its own way**: the same rule written many times, and two things that disagree on what red means
 - **`status` as the frontends' whole picture**: it became a second copy of what other commands own
 - **A parallel verdict shown to readers**: two colours for one node, and a reader who has to choose
 - **A second relation, for what's relied on without its problems coming up**: everything below acts the same, the model backend below each prompt included; how crowded a drawing gets is the edge's to deal with
 - **A setup object that reads the graph and makes its own problems**: a second judge of the same facts; a setup problem is the problem of the thing that isn't set up
+
+## Decision: the status is worked out by evaluators
+An **evaluator** is a pipe: inputs go in, a function turns them into one **output**, and the output is pushed to whoever listens. Its inputs are pieces of state and other evaluators' outputs, so the status is a tree of them, from the state at the bottom to what a watch shows at the top. A change goes up only through what it touches, and stops where an output comes out the same.
+
+Its list of triggers is written by hand, and it's the one place that says what it depends on: its function is given exactly those. So what makes any part of the status what it is can be read from the lists, and drawn. One controller subscribes all the evaluators, from their triggers.
+
+`status` doesn't wait for a push: it calls the same functions, down to the state. A watch only shows what it's pushed, so it can be a moment behind, about a second at most. After a start both are grey until everything has been heard once: the app doesn't say all is well before it has looked. When an evaluator fails there's no status, as what the status is made of can't be a problem on it.
+
+### Rejected
+- **Working out the whole status at every change**: simple, but every change costs as much as everything I've installed
+- **One stream that all evaluators push to and hear**: what each one hears is hidden in how the stream sorts it
+- **Working out what a function depends on by watching what it reads**: the list is no longer written anywhere
+- **An evaluator that waits until all its inputs are in**: one slow input holds up the rest
 
 ## Decision: what the colours mean
 Red means something can't do its job, so it's shown before a run fails and not after, and I can fix it first. Yellow means something wants me and nothing is broken, so red never hides behind something to read. What each covers is in [[Spec/Requirements/Functional/Functional Requirements#Status|Status]].

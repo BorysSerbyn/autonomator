@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func inTurn(hook, id string, turn Turn) Job { return job(hook, id, Way{Merges: true, Turn: turn}) }
@@ -97,6 +99,61 @@ func TestASteadyStreamOfChangesHoldsTheLaterTurnsBackForNoLongerThanTheLimit(t *
 	shown := len(slices.DeleteFunc(ran, func(id string) bool { return id[0:5] != "shows" }))
 	if shown < 4 || shown > 40 {
 		t.Fatalf("shown %d times in 550ms", shown)
+	}
+}
+
+func TestWhatAChangeSetsOffWaitsOnceForNoLongerThanTheLimitHoweverManyStepsItHas(t *testing.T) {
+	const steps, limit = 6, 100 * time.Millisecond
+	d := &Dispatcher{WaitsAtMost: limit}
+	var changes atomic.Int64
+	settles := func(name string) Job { return inTurn(name, strconv.FormatInt(changes.Add(1), 10), Settling) }
+	step := func(n int) Job {
+		return job("step "+strconv.Itoa(n), "shows", Way{Merges: true, Turn: Showing, Step: n})
+	}
+	var over atomic.Bool
+	shown := make(chan time.Time, 1)
+	d.Hook = func(name string) *Hook {
+		var at int
+		if n, isAStep := strings.CutPrefix(name, "step "); isAStep {
+			at, _ = strconv.Atoi(n)
+		}
+		return NewHook(name, func(occurrence.Actual) Way {
+			if at > 0 {
+				return Way{Merges: true, Turn: Showing, Step: at}
+			}
+			return Way{Merges: true, Turn: Settling}
+		}, func(ctx context.Context, _ Job) error {
+			switch {
+			case at == 0:
+				time.Sleep(time.Millisecond)
+				if !over.Load() {
+					d.Take(settles(name))
+				}
+			case d.HasToWaitAfterAll(ctx):
+			case at == steps:
+				shown <- time.Now()
+			default:
+				d.SetOff(ctx, step(at+1))
+			}
+			return nil
+		})
+	}
+	t.Cleanup(func() { over.Store(true); d.Wait() })
+	d.Take(settles("one"), settles("another"))
+	for range 3 {
+		for seen := changes.Load(); changes.Load() < seen+6; {
+			time.Sleep(time.Millisecond)
+		}
+		began := time.Now()
+		d.Take(step(1))
+		select {
+		case at := <-shown:
+			if waited := at.Sub(began); waited < limit*8/10 || waited > limit*2 {
+				t.Fatalf("it took %s, with a limit of %s", waited, limit)
+			}
+		case <-time.After(20 * limit):
+			t.Fatal("it was never shown")
+		}
 	}
 }
 

@@ -75,10 +75,7 @@ func TestARemotesRunHoldsNothingItHasToTell(t *testing.T) {
 		_ = json.Unmarshal(raw, &data)
 		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
 		_ = g.settle(t.Context())
-		s, err := g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll})
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := g.shownAt(t, now)
 		return s
 	}
 	node := func(s *runstatus.Snapshot) runstatus.Node {
@@ -113,7 +110,7 @@ func TestARemotesTreeIsBelowItAsItsCoreJudgedIt(t *testing.T) {
 		_ = json.Unmarshal(raw, &data)
 		hearOn(g, g.remoteNode("homelab"), occurrence.Observed{ID: "1", Type: h.Type, Data: data, At: now})
 		_ = g.settle(t.Context())
-		return ok(g.snapshot(now, StatusQuery{Detail: runstatus.DetailAll}))(t)
+		return g.shownAt(t, now)
 	}
 	node := func(s *runstatus.Snapshot, key string) *runstatus.Node {
 		if i := slices.IndexFunc(s.Nodes, func(n runstatus.Node) bool { return n.Key == key }); i >= 0 {

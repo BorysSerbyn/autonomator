@@ -80,7 +80,7 @@ private func near(_ a: CGPoint, _ b: CGPoint) -> Bool { abs(a.x - b.x) < 1e-9 &&
     let status = try RunStatus.decode(
         Data(
             #"""
-            {"schemaVersion": 5, "updatedAt": "2026-12-24T02:00:00Z",
+            {"schemaVersion": 5, 
              "nodes": [{"key": "config", "name": "config", "status": {"health": "error", "idling": true}, "target": {"action": "show-app"},
                "drawn": {"key": "config", "icon": "circle", "title": "Internal", "x": 80, "y": 50, "label": "Internal · config", "summary": "It can't be read",
                  "group": "internal", "name": {"lines": ["config"], "x": 80, "y": 83}}}],

@@ -75,7 +75,6 @@ type CatchingUp struct {
 
 type Status struct {
 	SchemaVersion int        `json:"schemaVersion"`
-	UpdatedAt     time.Time  `json:"updatedAt"`
 	ValidUntil    *time.Time `json:"validUntil,omitempty" desc:"ValidUntil is the daemon's heartbeat: the status holds until then.\nPast it (or absent), the core isn't responding."`
 	Nodes         []Node     `json:"nodes" desc:"Nodes are the tree: the one asked about first (core, the app, unless\na head is named), then with any other detail than minimum every node below it,\neach once. Each has its status and a summary; with all, graph or loops also its own\nproblems and those below it that reach it."`
 	Graph         *Graph     `json:"graph,omitempty" desc:"Graph is how to draw Nodes, with detail graph or loops: each node's Drawn\nis its place in it."`

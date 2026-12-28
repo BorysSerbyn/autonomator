@@ -85,9 +85,11 @@ func (c appsReleased) apply(*graph) error {
 
 func (e *ExternalApp) claimsNow() []appClaim { return slices.Clone(e.claims.Load().each()) }
 
-func (e *ExternalApp) holders() []string {
+func (e *ExternalApp) holders() []string { return holdersIn(e.claims.Load()) }
+
+func holdersIn(claims *pointers[appClaim]) []string {
 	var out []string
-	for _, c := range e.claimsNow() {
+	for _, c := range claims.each() {
 		if c.holds && !slices.Contains(out, c.by.Name()) {
 			out = append(out, c.by.Name())
 		}
@@ -125,6 +127,6 @@ func (g *graph) externalApps(names []string) (kept []*ExternalApp, err error) {
 	return kept, err
 }
 
-func (g *graph) closedApps() []*ExternalApp {
-	return slices.DeleteFunc(all[*ExternalApp](g), func(e *ExternalApp) bool { return e.closed.Load() == nil })
+func (e *ExternalApp) belowTheApp() placeBelowTheApp {
+	return amongTheAppsHeldClosed.onlyIf(e.closed.Load() != nil)
 }

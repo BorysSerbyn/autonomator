@@ -4,28 +4,40 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type appNode struct {
 	tending
-	boot    []part
-	desired desiredGraph
-	exists  *existing.List
-	decider *Controller
-	told    subscribedTo
-	running hasBegun
+	boot      []part
+	desired   desiredGraph
+	exists    *existing.List
+	decider   *Controller
+	told      subscribedTo
+	running   hasBegun
+	started   hasStarted
+	heardAll  namedValue[bool]
+	tells     namedValue[tellsEvaluators]
+	reporters []Hook
+	topOfTheStatus
 }
 
 const thatItBegan = "that it began"
 
-type hasBegun struct{ value[bool] }
+type hasBegun struct{ namedValue[bool] }
 
 func (*hasBegun) name() string { return thatItBegan }
 
 func (n *appNode) begun() bool { return n.running.Load() != nil }
+
+const thatItStarted = "that it started"
+
+type hasStarted struct{ namedValue[bool] }
+
+func (*hasStarted) name() string { return thatItStarted }
+
+func (n *appNode) isShown() bool { return n.started.Load() != nil }
 
 type part struct {
 	name string
@@ -40,36 +52,24 @@ func partsOf(each ...func() thing) (parts []part) {
 }
 
 var (
-	bootGraph     []part
-	theDataFolder part
+	bootGraph   []part
+	whatRefuses []part
 )
 
-func (g *graph) theApp() *appNode { return known(g, &appNode{}) }
+const theAppsKey = "core"
 
-func (*appNode) Name() string                { return "" }
-func (*appNode) Key() string                 { return "core" }
-func (*appNode) Verdict() statustree.Verdict { return statustree.JudgesNothing }
+func (g *graph) theApp() *appNode {
+	n, _ := g.exists.At(theAppsKey).(*appNode)
+	return n
+}
 
+func (*appNode) Name() string { return "" }
+func (*appNode) Key() string  { return theAppsKey }
 func (n *appNode) Implies() (says desired.Says) {
 	for _, p := range n.boot {
 		says.Implies = append(says.Implies, p.name)
 	}
 	return says
-}
-
-func (n *appNode) Elements() []runstatus.Element {
-	es := n.tending.Elements()
-	for i := range es {
-		if es[i].Name != n.decider.Name() {
-			continue
-		}
-		for _, x := range n.exists.All() {
-			if _, implies := x.(implying); implies && x != statustree.Node(n) {
-				es[i].WokenBy.Answers = append(es[i].WokenBy.Answers, x.Key())
-			}
-		}
-	}
-	return es
 }
 
 func setupProblem(what, fix said.Text, severity problem.Severity) problem.Problem {

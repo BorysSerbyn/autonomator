@@ -94,7 +94,3 @@ func (g *graph) push(to []trigger, evs ...occurrence.Observed) int {
 	g.disp.Take(jobs...)
 	return len(jobs)
 }
-
-func (g *graph) pushed(is occurrence.Observed) {
-	g.push(g.subscribedTo(string(theStatus)).hearing(anyPart), is)
-}

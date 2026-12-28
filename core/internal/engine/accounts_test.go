@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -70,7 +69,7 @@ func TestAnAccountSaysSoOnceItsPluginRunsSomethingElse(t *testing.T) {
 		t.Helper()
 		told(t, a)
 		var said []string
-		for _, p := range statustree.VerdictOf(account).Problems {
+		for _, p := range verdictNow(account).Problems {
 			said = append(said, p.What.String())
 		}
 		if all := strings.Join(said, "\n"); want == "" && all != "" || !strings.Contains(all, want) || (want == "") != (a.Plugins.MayRun("chat-work") == nil) {

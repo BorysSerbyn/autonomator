@@ -91,9 +91,9 @@ What must hold for the axioms to stay true.
 - **Existing isn't being needed.** A file makes a thing exist, and nothing needs it for that.
 - **A thing that hasn't taken in its file isn't ready.** It blocks what needs it, and that's never a problem.
 
-**4. A node judges only what it owns.** `Verdict()` gives a node's problems, and reads only that node's own state: it can't write, make a slow call or read another node, not even one directly below it. A node that never judges itself says so (`statustree.JudgesNothing`).
+**4. A node judges only what it owns.** A node's verdict gives its problems, from that node's own state and the clock's last tick: it can't write, make a slow call or read another node, not even one directly below it. A node that never judges itself says so (`judgesNothing`).
 
-- **What takes two nodes to judge, the status combines.** A node offers what it knows (`Offerer`), and the one above judges from what those directly below it offer (`Combiner`). Trust and what may run are walks over the same graph, by `Below`.
+- **What takes two nodes to judge, the status combines.** A node's verdict offers what it knows (`Offers`), and the status of the one above judges from what those directly below it offer (`Combines`). Trust and what may run are walks over the same graph, by `Below`.
 - **A problem has no kind, and is never stored.** A field on it is allowed only if every consumer can handle it without knowing which problem it's looking at.
 
 **5. Only the writer writes.** An action hands over its change, a **mutation**, and the writer applies them one at a time. Once `apply` returns, any read sees the change, so an action holds no copy of the graph.
@@ -146,15 +146,15 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **It never waits.** If an input has had no output yet, the job ends without one, and the next trigger starts a new job from scratch.
 - **One controller subscribes them all,** from their triggers. An evaluator never subscribes itself.
 - **A thing's verdict is one, and its status another,** worked out from its verdict and the statuses of what's below it, which carry what those nodes offer.
-- **The watch only shows what it's pushed.** It remembers nothing, and may be a split second behind. The status is grey until the app has started (the data folder has been read, and the graph is as desired), and the watch until everything at the bottom of the tree has been heard once.
+- **The watch only shows what it's pushed.** It remembers nothing, and may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
 - **If an evaluator fails, there's no status.** It's the machinery the status is made of, so its failure isn't a problem of its thing. It has no output any more, so nothing above it has one either, and the status the watch last showed runs out.
 
 **What checks these rules:**
 
 - **The compiler:** what each type of hook hears and puts out, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, and that only the dispatcher runs a hook.
-- **`make writes`:** that every hook is a line of the table, only the writer writes a node, a value on a node says itself that it changed, an action changes nothing itself, and a judgement reads only its own node. `writers.txt` and `judgements.txt` name the exceptions, and why.
+- **`make writes`:** that every hook is a line of the table, only the writer writes a node, a value on a node says itself that it changed, an action changes nothing itself, an evaluator's function uses nothing but its inputs, and only one controller subscribes the evaluators. `writers.txt` and `judgements.txt` name the exceptions, and why.
 - **A test:** that no sensor or controller changed another thing, but the app's controllers.
-- **Review:** what an action reads, and that an evaluator's function uses nothing but its inputs.
+- **Review:** what an action reads.
 
 ## Boundaries
 

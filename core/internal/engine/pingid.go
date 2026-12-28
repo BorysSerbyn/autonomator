@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -49,14 +48,18 @@ func (n *automation) readPing(_ context.Context, a *App, j dispatch.Job) (ownCha
 }
 
 func (n *automation) awaitsPing() bool {
-	kept := n.ping.Load()
-	return n.onPings() && (kept == nil || kept.id == "" && kept.unkept == nil)
+	return n.ping.Load().awaited(n.definition.Load())
+}
+
+func (kept *pingKept) awaited(def *automationDefinition) bool {
+	return def.hearsPings() && (kept == nil || kept.id == "" && kept.unkept == nil)
 }
 
 func (n *automation) onPings() bool {
-	def := n.definition.Load()
-	return def != nil && onPings(def.On)
+	return n.definition.Load().hearsPings()
 }
+
+func (x *automationDefinition) hearsPings() bool { return x != nil && onPings(x.On) }
 
 func (n *automation) ownSecrets() []string {
 	if n.heardPings.Load() != nil {
@@ -70,9 +73,8 @@ type pingAddresses struct {
 	tending
 }
 
-func (*pingAddresses) Name() string                { return "ping addresses" }
-func (n *pingAddresses) Key() string               { return n.Name() }
-func (*pingAddresses) Verdict() statustree.Verdict { return statustree.JudgesNothing }
+func (*pingAddresses) Name() string  { return "ping addresses" }
+func (n *pingAddresses) Key() string { return n.Name() }
 
 const (
 	pingReadAgain = 2 * time.Second

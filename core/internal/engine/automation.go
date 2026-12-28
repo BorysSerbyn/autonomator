@@ -14,6 +14,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
@@ -116,9 +117,10 @@ func dependenciesOf(a *App, d automations.Definition) Dependencies {
 	return append(actionDependencies(d), triggerDependencies(a, d)...)
 }
 
-func (n *automation) fileProblems(d automations.Definition, c RunConfig) []problem.Problem {
+func (n *automation) fileProblems(def *automationDefinition, folder *folderRead) []problem.Problem {
 	var own []problem.Problem
-	if p := n.folderProblem(); p != nil {
+	d, c := def.Definition, def.Config
+	if p := n.folderProblemIn(def, folder); p != nil {
 		own = append(own, *p)
 	}
 	if err := c.Schedule.Check(); c.Schedule != "" && err != nil {
@@ -152,10 +154,9 @@ func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return HookFacts{}, err
 	}
-	now := time.Now()
-	v := viewWarned(g.app, rd, now)
+	v := viewWarned(g.app, rd)
 	if q.Shown {
-		v.PingURL, v.Source, v.GapList = g.app.pingURL(rd.node), rd.def.Source(), rd.node.openGaps(now)
+		v.PingURL, v.Source, v.GapList = g.app.pingURL(rd.node), rd.def.Source(), rd.node.openGaps(time.Now())
 	}
 	return v, nil
 }
@@ -175,10 +176,10 @@ func (c *Client) ListHooks() (Listed[HookFacts], error) {
 }
 
 func (*hooksListed) answer(_ context.Context, g *graph) (any, error) {
-	now, out := time.Now(), Listed[HookFacts]{Rows: []HookFacts{}}
+	out := Listed[HookFacts]{Rows: []HookFacts{}}
 	for _, n := range installed[*automation](g) {
 		if rd := n.assess(); rd.def != nil {
-			out.Rows = append(out.Rows, viewWarned(g.app, rd, now))
+			out.Rows = append(out.Rows, viewWarned(g.app, rd))
 		} else {
 			out.Broken = append(out.Broken, notLoaded(n)...)
 		}
@@ -186,19 +187,19 @@ func (*hooksListed) answer(_ context.Context, g *graph) (any, error) {
 	return out, nil
 }
 
-func viewWarned(a *App, rd readiness, now time.Time) HookFacts {
-	v := view(a, rd, now)
+func viewWarned(a *App, rd readiness) HookFacts {
+	v := view(a, rd)
 	if rd.broken() {
 		v.Warnings = append(v.Warnings, rd.wrong.What.String())
 	}
 	return v
 }
 
-func view(a *App, rd readiness, now time.Time) HookFacts {
+func view(a *App, rd readiness) HookFacts {
 	def := rd.def
 	d := def.Definition
-	v := HookFacts{Entry: rd.entry(now), Node: rd.tree.Describe(rd.node), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
-	v.Dependencies, v.Trusted, v.Unmet = a.dependencyRows(needsBelow(rd.node), rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(rd.tree.Unmet(rd.node.Below()))
+	v := HookFacts{Entry: rd.entry(), Node: rd.is.Describe(), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
+	v.Dependencies, v.Trusted, v.Unmet = a.dependencyRows(needsBelow(rd.node), rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(statustree.Unmet(rd.is.Below...))
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes

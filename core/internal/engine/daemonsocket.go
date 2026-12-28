@@ -96,10 +96,10 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 
 func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, req serve.Request) {
 	if req.Command == askJudgements {
-		_ = s.daemon.judging.whenJudged(ctx, func() error { return conn.Send(remote.Message{Type: "ping"}) })
+		_ = s.daemon.live.writer.eachChange(ctx, func() error { return conn.Send(remote.Message{Type: "ping"}) })
 		return
 	}
-	_ = s.daemon.judging.each(ctx, queryOf(req.Args), func(st *encodedStatus) error {
+	_ = s.daemon.live.watching.follow(ctx, queryOf(req.Args), func(st *encodedStatus) error {
 		return conn.Send(serve.Message[encodedStatus, notifications.Standing]{Type: "status", Status: st})
 	})
 }
@@ -127,11 +127,11 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	case req.Command == askStatus:
 		q := queryOf(req.Args)
 		if q.Check && d.refused == nil && d.readNow(ctx) == nil {
-			d.live.gathering.Store(false)
+			d.live.hasHeardAll()
 		}
-		out, err = d.judging.judgedNow(ctx, q)
+		out, err = d.live.statusAsked(q)
 	case req.Command == askWatch:
-		_, err = d.judging.judgedNow(ctx, queryOf(req.Args))
+		_, err = d.live.statusAsked(queryOf(req.Args))
 	case req.Command == askJudgements:
 	case d.refused != nil:
 		err = d.refused

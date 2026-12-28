@@ -151,12 +151,12 @@ func (g *graph) mayCatchUp(def *automationDefinition) error {
 	if err := n.mayRun(def, false); err != nil {
 		return err
 	}
-	if err := needsAre(n, actionDependencies(def.Definition), statustree.TakenIn); err != nil {
+	if err := needsAre(n, actionDependencies(def.Definition), takenIn); err != nil {
 		return err
 	}
 	var stream []problem.Problem
 	if s := lineTo[*Stream](n); s != nil {
-		stream = statustree.Reaching(s)
+		stream = statustree.Reaching(statusNow(s))
 	}
 	for _, p := range n.assess().Problems() {
 		if !slices.ContainsFunc(stream, func(s problem.Problem) bool { return s.On == p.On }) {

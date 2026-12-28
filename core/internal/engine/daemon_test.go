@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -17,9 +16,8 @@ import (
 
 func assessed(g *graph) []readiness {
 	var out []readiness
-	t := statustree.NewTree(time.Now())
 	for _, n := range installed[*automation](g) {
-		out = append(out, n.assessIn(t))
+		out = append(out, n.assess())
 	}
 	return out
 }
@@ -112,7 +110,7 @@ func TestACommandAskingWhileTheDaemonStartsWaitsForItsAnswer(t *testing.T) {
 	defer cancel()
 	ready := make(chan struct{})
 	close(ready)
-	answering := &daemonSocket{ready: ready, daemon: &daemon{live: a.graph, judging: newJudging(a.graph, ready)}}
+	answering := &daemonSocket{ready: ready, daemon: &daemon{live: a.graph}}
 	time.AfterFunc(300*time.Millisecond, func() {
 		if _, err := answering.listen(ctx, a.Layout.DaemonSocket()); err != nil {
 			t.Error(err)

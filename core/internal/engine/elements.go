@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -13,20 +14,33 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
-func (f *flow[In, Out]) drawn() runstatus.Element {
-	is := runstatus.Element{Kind: f.kind, Name: f.does.name, Short: f.does.short}
-	for _, t := range f.triggers() {
-		if t.inForce() {
-			t.shownAs(&is.WokenBy)
+func (f *flow[In, Out]) inForceAs() evaluating.Input[*runstatus.Element] {
+	only := evaluating.Each(f.triggers, func(ts []In) (each []evaluating.Input[bool]) {
+		for _, t := range ts {
+			each = append(each, t.only())
 		}
-	}
-	return is
+		return each
+	})
+	return evaluating.Of2(f.triggers, only, func(ts []In, only []bool) *runstatus.Element {
+		if !slices.Contains(only, true) {
+			return nil
+		}
+		is := &runstatus.Element{Kind: f.kind, Name: f.does.name, Short: f.does.short}
+		for i, t := range ts {
+			if only[i] {
+				t.shownAs(&is.WokenBy)
+			}
+		}
+		return is
+	})
 }
+
+const howItsHooksRan = "how its hooks ran"
 
 var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Sensor: dispatch.Anytime, runstatus.Controller: dispatch.Settling}
 
 func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d deed, on []In, act action[Out]) *flow[In, Out] {
-	f := &flow[In, Out]{keptRuns: runsInMemory(d.name), g: g, kind: kind, does: d, triggers: func() []In { return on }, recorded: true,
+	f := &flow[In, Out]{keptRuns: runsInMemory(d.name), g: g, kind: kind, does: d, triggers: evaluating.Fixed(on), recorded: true,
 		fails: problem.Problem{Severity: problem.Attention, Quiet: true, PassesPause: true}}
 	f.due = func(ev occurrence.Observed) (dispatch.Job, bool) {
 		if ev.Stream == string(stateChanges) {
@@ -34,7 +48,7 @@ func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d
 		}
 		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent, ev)}, true
 	}
-	g.tellsWhatMoved(of, f.runs, theStatusOnly, f.failure)
+	g.tellsWhatMoved(of, howItsHooksRan, f.runs, whoeverNamesIt, f.failure)
 	var known bool
 	if f.turn, known = turnOf[kind]; !known {
 		f.turn = dispatch.Acting
@@ -57,7 +71,7 @@ func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside
 }
 
 func (f *flow[In, Out]) hearsEachTick() bool {
-	return slices.ContainsFunc(f.triggers(), func(t In) bool { return t.wants() == wanted{stream: theClock} })
+	return slices.ContainsFunc(evaluating.Now(f.triggers), func(t In) bool { return t.wants() == wanted{stream: theClock} })
 }
 
 func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {

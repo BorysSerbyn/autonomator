@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
@@ -14,7 +13,7 @@ import (
 
 func (g *graph) prunes[T thing](of T, d deed, prune deciding[T]) {
 	g.controller(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
-		if !statustree.TakenIn(g.config()) || !statustree.TakenIn(of) {
+		if !takenIn(g.config()) || !takenIn(of) {
 			return nil, nil
 		}
 		return prune(ctx, a, again)

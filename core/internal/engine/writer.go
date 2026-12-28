@@ -33,8 +33,10 @@ func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(contex
 	if len(said) == 0 {
 		return heeded, err
 	}
-	close(w.changed)
-	w.changed = make(chan struct{})
+	if slices.ContainsFunc(said, func(c change) bool { return c.to != itsOwn }) {
+		close(w.changed)
+		w.changed = make(chan struct{})
+	}
 	if w.heard != nil {
 		heeded = w.heard(by, said)
 	}
@@ -53,12 +55,18 @@ func (w *writer) changes() <-chan struct{} {
 	return w.changed
 }
 
-func (w *writer) says(part string, to audience) {
+func (w *writer) says(c change) {
 	w.saying.Lock()
 	defer w.saying.Unlock()
-	if c := (change{part, to}); !slices.Contains(w.said, c) {
+	if !slices.Contains(w.said, c) {
 		w.said = append(w.said, c)
 	}
+}
+
+func (w *writer) betweenChanges(do func()) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	do()
 }
 
 func (w *writer) whatsSaid() []change {
@@ -71,4 +79,18 @@ func (w *writer) whatsSaid() []change {
 
 type Mutation interface {
 	apply(g *graph) error
+}
+
+func (w *writer) eachChange(ctx context.Context, do func() error) error {
+	for {
+		changed := w.changes()
+		if err := do(); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-changed:
+		}
+	}
 }
