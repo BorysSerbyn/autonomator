@@ -81,6 +81,20 @@ func nodesBelow(n statustree.Node) (below []statustree.Node) {
 
 func isAmong(hook string, these *[]string) bool { return these != nil && slices.Contains(*these, hook) }
 
+func (t *tending) seesWhatsStuck() {
+	var stuck []string
+	for _, h := range t.hooks {
+		if t.g.disp.IsStuck(h.Name()) {
+			stuck = append(stuck, h.Name())
+		}
+	}
+	if stuck == nil {
+		t.stuck.Store(nil)
+		return
+	}
+	t.stuck.Store(&stuck)
+}
+
 func (t *tending) check() Hook { return t.checker }
 
 func (t *tending) itsHooks() []Hook {

@@ -6,7 +6,12 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 )
+
+const whatFollowsWithin = time.Minute
+
+var errStillFollows = errors.New("what follows is still going on after a minute")
 
 type waiter struct {
 	follows bool
@@ -64,18 +69,8 @@ func (j *Job) followers() (by []awaiting) {
 }
 
 func (t *target) letsGoOf(j *Job) {
-	j.awaited = slices.DeleteFunc(j.awaited, func(w awaiting) bool {
-		goesOn := t.stuck || t.hangs && w.follows
-		if goesOn {
-			w.ended(fmt.Errorf("can't %s: %w", j.Hook(), ErrHangs))
-		}
-		return goesOn
-	})
-}
-
-func (t *target) letsGoOfAll() {
-	for _, waits := range append(t.waits(), t.running) {
-		t.letsGoOf(waits)
+	if t.stuck {
+		j.ended(fmt.Errorf("can't %s: %w", j.Hook(), ErrStuck))
 	}
 }
 
@@ -112,9 +107,15 @@ func (d *Dispatcher) awaiting(by context.Context, whatFollows bool, jobs []Job) 
 	}
 	d.Take(jobs...)
 	return func(ctx context.Context) error {
+		var enough <-chan time.Time
+		if w.follows {
+			enough = time.After(whatFollowsWithin)
+		}
 		select {
 		case <-w.done:
 			return errors.Join(w.errs...)
+		case <-enough:
+			return errStillFollows
 		case <-ctx.Done():
 			return ctx.Err()
 		}

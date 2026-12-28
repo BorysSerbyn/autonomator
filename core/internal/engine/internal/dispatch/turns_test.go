@@ -151,7 +151,7 @@ func TestWhatAChangeSetsOffWaitsOnceForNoLongerThanTheLimitHoweverManyStepsItHas
 
 func TestNothingActsWhileTheGraphIsBuiltUnlessWhatBuildsItHangs(t *testing.T) {
 	r := newRecorder()
-	r.d.WaitsAtMost, r.d.HangsAfter = 10*time.Millisecond, 200*time.Millisecond
+	r.d.WaitsAtMost = 10 * time.Millisecond
 	r.also = func(id string) {
 		if id == "builds" {
 			r.d.Take(inTurn("another", "builds the rest", Building))
@@ -171,7 +171,7 @@ func TestNothingActsWhileTheGraphIsBuiltUnlessWhatBuildsItHangs(t *testing.T) {
 	if ran, _ := r.got(); len(ran) != 6 || !slices.Equal(ran[:2], []string{"builds", "builds the rest"}) {
 		t.Fatalf("ran %q", ran)
 	}
-	r.d.Take(append(others(), inTurn("one", "stuck", Building))...)
+	r.d.Take(append(others(), job("one", "stuck", Way{Merges: true, Turn: Building, AtMost: 200 * time.Millisecond}))...)
 	waitFor(t, func() bool { ran, _ := r.got(); return len(ran) == 10 })
 	close(stuck)
 	r.d.Wait()
@@ -233,37 +233,12 @@ func TestWhatAJobAlreadyRunningSetsOffIsAwaitedByWhoeverComesMeanwhile(t *testin
 	}
 }
 
-func TestAHookThatHangsHoldsUpNobodyWhoWaitsForWhatFollows(t *testing.T) {
-	d := &Dispatcher{HangsAfter: 50 * time.Millisecond}
-	runs, goesOn := make(chan struct{}), make(chan struct{})
-	once := sync.OnceFunc(func() { close(runs) })
-	d.Hook = func(name string) *Hook {
-		return NewHook(name, wayIn, func(context.Context, Job) error { once(); <-goesOn; return nil })
-	}
-	t.Cleanup(func() { close(goesOn); d.Wait() })
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	for _, turn := range []Turn{Anytime, Settling, Acting} {
-		name := "hangs in turn " + strconv.Itoa(int(turn))
-		first := d.AwaitingWhatFollows(t.Context(), inTurn(name, "first", turn))
-		<-runs
-		second := d.AwaitingWhatFollows(t.Context(), inTurn(name, "second", turn))
-		if one, two := first(ctx), second(ctx); !errors.Is(one, ErrHangs) || !errors.Is(two, ErrHangs) {
-			t.Fatalf("%s, and who waited got %v, and who came meanwhile %v", name, one, two)
-		}
-		began := time.Now()
-		if err := d.AwaitingWhatFollows(t.Context(), inTurn(name, "third", turn))(ctx); !errors.Is(err, ErrHangs) || time.Since(began) > 40*time.Millisecond {
-			t.Fatalf("%s, and who came once it was known to waited %s: %v", name, time.Since(began), err)
-		}
-	}
-}
-
 func TestAHookIsStuckPastItsOwnTimeAndWhatFollowsIsAwaitedForAMinute(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRecorder()
 		var mu sync.Mutex
 		var stuck []bool
-		r.d.Stuck = func(_ string, is bool) { mu.Lock(); defer mu.Unlock(); stuck = append(stuck, is) }
+		r.d.StuckOrNot = func(hook string) { mu.Lock(); defer mu.Unlock(); stuck = append(stuck, r.d.IsStuck(hook)) }
 		began := time.Now()
 		after := func(at time.Duration, what string, is ...bool) {
 			t.Helper()
@@ -281,25 +256,29 @@ func TestAHookIsStuckPastItsOwnTimeAndWhatFollowsIsAwaitedForAMinute(t *testing.
 			go func() { err = wait(t.Context()); at = time.Since(began) }()
 			return func() (time.Duration, error) { return at, err }
 		}
-		builds, reads := r.gate("builds"), r.gate("reads")
+		builds, hangs := r.gate("builds"), r.gate("hangs")
 		r.d.Take(inTurn("one", "builds", Building))
-		hook := Way{Merges: true, Turn: Anytime, AtMost: 3 * time.Minute}
-		command := ended(r.d.AwaitingWhatFollows(t.Context(), job("sensor", "reads", hook)))
-		check := ended(r.d.Awaiting(t.Context(), job("sensor", "reads", hook)))
+		way := Way{Merges: true, Turn: Anytime, AtMost: 3 * time.Minute}
+		command := ended(r.d.AwaitingWhatFollows(t.Context(), job("hook", "hangs", way)))
+		asks := ended(r.d.Awaiting(t.Context(), job("hook", "hangs", way)))
 		time.Sleep(50 * time.Second)
 		close(builds)
+		synctest.Wait()
+		behind := ended(r.d.Awaiting(t.Context(), job("hook", "waits behind it", way)))
 		after(3*time.Minute+49*time.Second, "within its time")
-		if at, err := command(); at != time.Minute || !errors.Is(err, ErrHangs) {
+		if at, err := command(); at != time.Minute || err == nil {
 			t.Fatalf("a command waited %s for what follows: %v", at, err)
 		}
 		after(3*time.Minute+51*time.Second, "past its time", true)
-		if at, err := check(); at != 3*time.Minute+50*time.Second || !errors.Is(err, ErrHangs) {
-			t.Fatalf("whoever asked for the check waited %s: %v", at, err)
+		for _, who := range []func() (time.Duration, error){asks, behind} {
+			if at, err := who(); at != 3*time.Minute+50*time.Second || !errors.Is(err, ErrStuck) {
+				t.Fatalf("whoever asked for the hook waited %s: %v", at, err)
+			}
 		}
-		if err := r.d.Awaiting(t.Context(), job("sensor", "again", hook))(t.Context()); !errors.Is(err, ErrHangs) || time.Since(began) != 3*time.Minute+51*time.Second {
+		if err := r.d.Awaiting(t.Context(), job("hook", "comes later", way))(t.Context()); !errors.Is(err, ErrStuck) || time.Since(began) != 3*time.Minute+51*time.Second {
 			t.Fatalf("whoever asks once it's stuck waits until %s: %v", time.Since(began), err)
 		}
-		close(reads)
+		close(hangs)
 		r.d.Wait()
 		after(4*time.Minute, "once it finished", true, false)
 	})

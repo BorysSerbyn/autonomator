@@ -31,30 +31,19 @@ func (g *graph) hooks(yield func(Hook) bool) {
 	}
 }
 
-type hookStuck struct {
-	hook string
-	is   bool
-}
+type stuckOrNot struct{ hook string }
 
-func (c *hookStuck) apply(g *graph) error {
+func (c *stuckOrNot) apply(g *graph) error {
 	for _, n := range all[thing](g) {
-		t := n.tendedBy()
-		if !slices.ContainsFunc(t.hooks, func(h appHook) bool { return h.Name() == c.hook }) {
-			continue
+		if slices.ContainsFunc(n.itsHooks(), func(h Hook) bool { return h.Name() == c.hook }) {
+			n.tendedBy().seesWhatsStuck()
 		}
-		var stuck []string
-		for _, h := range t.hooks {
-			if h.Name() == c.hook && c.is || h.Name() != c.hook && isAmong(h.Name(), t.stuck.Load()) {
-				stuck = append(stuck, h.Name())
-			}
-		}
-		return t.stuck.holds(stuck)
 	}
 	return nil
 }
 
-func (g *graph) saysStuck(hook string, is bool) {
-	if err := g.writer.apply(&hookStuck{hook, is}); err != nil {
+func (g *graph) saysStuckOrNot(hook string) {
+	if err := g.writer.apply(&stuckOrNot{hook}); err != nil {
 		logf("%s: %v", hook, err)
 	}
 }

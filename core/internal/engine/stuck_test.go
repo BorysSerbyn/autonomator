@@ -48,29 +48,27 @@ func whatsWrong(t *testing.T, n thing, when string, says ...string) []problem.Pr
 }
 
 func TestAHookPastItsMaximumTimeIsShownAsStuckUntilItFinishes(t *testing.T) {
-	const outOfDate = "may be out of date"
 	hangs := does("hang")
 	for name, c := range map[string]struct {
 		as     deed
 		of     func(g *graph, n *slow, d deed, runs func() error)
 		atMost time.Duration
 		says   string
-		stale  bool
 	}{
 		"a sensor": {hangs, func(g *graph, n *slow, d deed, runs func() error) {
 			g.sensor(n, d, reading(runs), onStream("nothing"))
-		}, time.Minute, "began to hang more than a minute ago", true},
+		}, time.Minute, "began to hang more than 1m ago"},
 		"a sensor that declares more": {hangs.forAtMost(3 * time.Minute), func(g *graph, n *slow, d deed, runs func() error) {
 			g.sensor(n, d, reading(runs), onStream("nothing"))
-		}, 3 * time.Minute, "began to hang more than 3 minutes ago", true},
+		}, 3 * time.Minute, "began to hang more than 3m ago"},
 		"a controller": {hangs, func(g *graph, n *slow, d deed, runs func() error) {
 			g.controller(n, d, func(context.Context, *App, tryAgain) (ownChange[*slow], error) { return nil, runs() }, changeToIts(n, "nothing"))
-		}, time.Minute, "began to hang more than a minute ago", true},
+		}, time.Minute, "began to hang more than 1m ago"},
 		"an actuator": {hangs, func(g *graph, n *slow, d deed, runs func() error) {
 			g.actuator(n, d, said.T("mend it"), pace{}, func(*App) task {
 				return task{do: func(context.Context) error { return runs() }}
 			}, changeToIts(n, "nothing"))
-		}, time.Minute, "began to hang more than a minute ago", false},
+		}, time.Minute, "began to hang more than 1m ago"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -90,10 +88,10 @@ func TestAHookPastItsMaximumTimeIsShownAsStuckUntilItFinishes(t *testing.T) {
 				time.Sleep(2 * time.Second)
 				synctest.Wait()
 				p := whatsWrong(t, n, "past its time", c.says)[0]
-				if p.Severity != problem.Error || p.Quiet || !strings.Contains(p.Fix.String(), "restart the daemon") || strings.Contains(p.What.String(), outOfDate) != c.stale {
+				if p.Severity != problem.Error || p.Quiet || !strings.Contains(p.Fix.String(), "restart the daemon") {
 					t.Fatalf("shown as %+v", p)
 				}
-				if err := <-waited; !errors.Is(err, dispatch.ErrHangs) {
+				if err := <-waited; !errors.Is(err, dispatch.ErrStuck) {
 					t.Fatalf("whoever asked for it was told %v", err)
 				}
 				close(finishes)
@@ -104,21 +102,27 @@ func TestAHookPastItsMaximumTimeIsShownAsStuckUntilItFinishes(t *testing.T) {
 	}
 }
 
-func TestAnActuatorThatWaitsForAStuckSensorIsntAProblemOfItsOwn(t *testing.T) {
+func TestAThingThatsThereAgainIsStuckWhileItsHookStillHangs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, finishes := testApp(t), make(chan struct{})
-		n := needed(a, &slow{hooks: func(g *graph, n *slow) {
-			g.check(n, does("check it"), reading(func() error { <-finishes; return nil }), onStream("nothing"))
-			g.actuator(n, does("mend it").forAtMost(3*time.Minute), said.Text{}, pace{}, func(*App) task {
-				return task{do: func(ctx context.Context) error { return g.run(ctx, n.checker) }}
-			}, changeToIts(n, "nothing"))
-		}})
-		if err := ranNamed(a, "mend it"); !errors.Is(err, dispatch.ErrHangs) {
+		again := func() *slow {
+			return needed(a, &slow{hooks: func(g *graph, n *slow) {
+				g.check(n, does("hang"), reading(func() error { <-finishes; return nil }), onStream("nothing"))
+			}})
+		}
+		was := again()
+		if err := ranNamed(a, "hang"); !errors.Is(err, dispatch.ErrStuck) {
 			t.Fatalf("it ended with %v", err)
 		}
-		whatsWrong(t, n, "past the sensor's time", "began to check it")
+		hasParts(a.graph, bootGraph)
+		n := again()
+		if n == was {
+			t.Fatal("it was never gone")
+		}
+		whatsWrong(t, n, "there again", "began to hang")
 		close(finishes)
 		a.graph.disp.Wait()
+		whatsWrong(t, n, "once it finished")
 	})
 }
 

@@ -49,7 +49,6 @@ func untidied(t *testing.T, tidies func(), atMost time.Duration) (*tidied, *show
 	t.Helper()
 	a := testApp(t)
 	g, shown := a.graph, &shownNow{}
-	g.disp.HangsAfter = atMost
 	n := needed(a, &tidied{tidies: tidies, atMost: atMost, shown: shown})
 	pipelineOf(t, a)
 	g.disp.Wait()

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"time"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 func (f *flow[In, Out]) inForceAs() evaluating.Input[*runstatus.Element] {
@@ -52,16 +52,8 @@ func (f *flow[In, Out]) goes(of thing) evaluating.Input[hookGoes] {
 }
 
 func (f *flow[In, Out]) stuck() *problem.Problem {
-	var out Out
-	return &problem.Problem{What: said.T(out.whenStuck() + ": it began to " + f.hook + " more than " + minutes(f.does.atMost) + " ago and hasn't finished"),
-		Fix: restartTheDaemon(), Severity: problem.Error, PassesPause: true}
-}
-
-func minutes(d time.Duration) string {
-	if d == time.Minute {
-		return "a minute"
-	}
-	return fmt.Sprintf("%g minutes", d.Minutes())
+	return &problem.Problem{What: said.T("it's stuck: it began to " + f.hook + " more than " + settings.DurationText(f.does.atMost) + " ago and hasn't finished"),
+		Fix: said.T("if the computer is asking you for something, such as to unlock the Keychain or keyring, answer it; if not, ", restartTheDaemon()), Severity: problem.Error, PassesPause: true}
 }
 
 var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Sensor: dispatch.Anytime, runstatus.Controller: dispatch.Settling}

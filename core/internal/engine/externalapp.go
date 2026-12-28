@@ -115,7 +115,8 @@ func (e *ExternalApp) keepInLine(*App) task {
 		if err := e.bring(ctx, running); err != nil {
 			return err
 		}
-		return e.g.run(ctx, e.checker)
+		_ = e.g.run(ctx, e.checker)
+		return nil
 	}}
 }
 
