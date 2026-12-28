@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -181,5 +182,30 @@ func TestWhatAJobAlreadyRunningSetsOffIsAwaitedByWhoeverComesMeanwhile(t *testin
 	close(goesOn)
 	if err := ended(t.Context()); err != nil || !followed.Load() {
 		t.Fatalf("%v, and what the first set off was done: %v", err, followed.Load())
+	}
+}
+
+func TestAHookThatHangsHoldsUpNobodyWhoWaitsForWhatFollows(t *testing.T) {
+	d := &Dispatcher{HangsAfter: 50 * time.Millisecond}
+	runs, goesOn := make(chan struct{}), make(chan struct{})
+	once := sync.OnceFunc(func() { close(runs) })
+	d.Hook = func(name string) *Hook {
+		return NewHook(name, wayIn, func(context.Context, Job) error { once(); <-goesOn; return nil })
+	}
+	t.Cleanup(func() { close(goesOn); d.Wait() })
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for _, turn := range []Turn{Anytime, Settling, Acting} {
+		name := "hangs in turn " + strconv.Itoa(int(turn))
+		first := d.AwaitingWhatFollows(t.Context(), inTurn(name, "first", turn))
+		<-runs
+		second := d.AwaitingWhatFollows(t.Context(), inTurn(name, "second", turn))
+		if one, two := first(ctx), second(ctx); !errors.Is(one, ErrHangs) || !errors.Is(two, ErrHangs) {
+			t.Fatalf("%s, and who waited got %v, and who came meanwhile %v", name, one, two)
+		}
+		began := time.Now()
+		if err := d.AwaitingWhatFollows(t.Context(), inTurn(name, "third", turn))(ctx); !errors.Is(err, ErrHangs) || time.Since(began) > 40*time.Millisecond {
+			t.Fatalf("%s, and who came once it was known to waited %s: %v", name, time.Since(began), err)
+		}
 	}
 }

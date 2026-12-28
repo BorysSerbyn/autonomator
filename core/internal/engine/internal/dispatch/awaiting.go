@@ -62,6 +62,15 @@ func (j *Job) followers() (by []awaiting) {
 	return by
 }
 
+func (j *Job) letsGo() {
+	j.awaited = slices.DeleteFunc(j.awaited, func(w awaiting) bool {
+		if w.follows {
+			w.ended(ErrHangs)
+		}
+		return w.follows
+	})
+}
+
 func (j *Job) followedBy(next *Job) {
 	already := j.followers()
 	for _, w := range next.followers() {

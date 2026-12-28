@@ -111,7 +111,7 @@ func (d *Dispatcher) waitsAtMost() time.Duration {
 }
 
 func (t *target) began(d *Dispatcher, j *Job) {
-	t.busy, t.running, t.late = true, j, false
+	t.busy, t.running, t.late, t.hangs = true, j, false, false
 	if j.way.awaited() {
 		d.going[j.way.Turn]++
 	}
@@ -121,35 +121,44 @@ func (t *target) ended(d *Dispatcher) {
 	if t.busy && t.running.way.awaited() && !t.late {
 		d.going[t.running.way.Turn]--
 	}
-	t.busy, t.running, t.late = false, nil, false
+	t.busy, t.running, t.late, t.hangs = false, nil, false, false
 }
 
-func (d *Dispatcher) watchedForHanging(j Job, run func() error) func() error {
-	if d.Hangs == nil || j.way.Turn != Building && j.way.Turn != Settling {
-		return run
-	}
-	after := d.HangsAfter
-	if after == 0 {
-		after = HangsAfter
+func (d *Dispatcher) watchedForHanging(j *Job, run func() error) func() error {
+	says := func(bool) {}
+	if d.Hangs != nil && (j.way.Turn == Building || j.way.Turn == Settling) {
+		says = func(does bool) { d.Hangs(j.Hook(), does) }
 	}
 	return func() error {
 		told := make(chan struct{})
-		watch := time.AfterFunc(after, func() { d.goesOnWithout(j.Hook()); d.Hangs(j.Hook(), true); close(told) })
+		watch := time.AfterFunc(d.hangsAfter(), func() { d.goesOnWithout(j); says(true); close(told) })
 		err := run()
 		if !watch.Stop() {
 			<-told
-			d.Hangs(j.Hook(), false)
+			says(false)
 		}
 		return err
 	}
 }
 
-func (d *Dispatcher) goesOnWithout(hook string) {
+func (d *Dispatcher) hangsAfter() time.Duration {
+	if d.HangsAfter > 0 {
+		return d.HangsAfter
+	}
+	return HangsAfter
+}
+
+func (d *Dispatcher) goesOnWithout(j *Job) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if t := d.targets[hook]; t.busy && t.running.way.awaited() && !t.late {
+	t := d.targets[j.Hook()]
+	t.hangs = true
+	for _, waits := range append(t.waits(), j) {
+		waits.letsGo()
+	}
+	if j.way.awaited() && !t.late {
 		t.late = true
-		d.going[t.running.way.Turn]--
+		d.going[j.way.Turn]--
 	}
 	d.letGoWhatCan()
 	d.saysWhenBuilt()

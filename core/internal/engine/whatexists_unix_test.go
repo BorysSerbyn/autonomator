@@ -8,11 +8,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"runtime/pprof"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -362,5 +365,31 @@ func TestWhatOnlyADeletedAutomationsRunNeededGoesAsTheRunEnds(t *testing.T) {
 	}
 	if err := g.settle(t.Context()); err != nil || g.has("app:ghost") {
 		t.Fatalf("what only it needed is still there: %v", err)
+	}
+}
+
+func TestConvertingWhatWasLeftLeavesNothingToRunLater(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "", "true\n")
+	needsTheGraph := slices.IndexFunc(migrations, func(m migration) bool { return reflect.ValueOf(m).Pointer() == reflect.ValueOf(oneStateFile).Pointer() })
+	if err := errors.Join(atomicfile.WriteJSON(a.Layout.MigrationLeft(), map[int][]string{needsTheGraph: {"left"}}),
+		atomicfile.WriteJSON(a.Layout.formerTrust(), map[string]any{"routines": map[string]any{}})); err != nil {
+		t.Fatal(err)
+	}
+	unreadable(t, a, Hooks)
+	toRunLater := func() int {
+		var is strings.Builder
+		if err := pprof.Lookup("goroutine").WriteTo(&is, 2); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Count(is.String(), "created by github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch.(*Dispatcher).later")
+	}
+	was := toRunLater()
+	NewApp(a.Layout, a.Plugins.Secrets).convertsWhatWasLeft()
+	if exists(a.Layout.MigrationLeft()) || exists(a.Layout.formerTrust()) {
+		t.Fatal("it wasn't converted, so this tests nothing")
+	}
+	if is := toRunLater(); is != was {
+		t.Fatalf("%d hooks of the graph it was converted with still run later", is-was)
 	}
 }

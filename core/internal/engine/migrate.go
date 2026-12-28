@@ -233,6 +233,7 @@ func (a *App) convertsWhatWasLeft() {
 	}
 	apart := NewApp(a.Layout, a.Plugins.Secrets)
 	g := apart.hold(newGraph())
+	defer g.disp.Close()
 	settled := g.settle(context.Background())
 	g.readSaved()
 	if err := errors.Join(settled, a.Layout.migrateOnce(a.Plugins.Secrets, g), g.save()); err != nil {
