@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -445,7 +446,7 @@ func TestWhatsShownAndWhatsAskedForAreTheSameInEveryDetail(t *testing.T) {
 		t.Fatalf("the status in all detail: %+v", all)
 	}
 	for _, v := range []StatusQuery{{Detail: runstatus.DetailAll}, {}, {Detail: runstatus.DetailMinimum}, {Own: true}} {
-		if shown, asked := shows(v), decoded(t, ok(a.graph.statusAsked(v))(t)); !same(shown, asked) {
+		if shown, asked := shows(v), decoded(t, ok(a.graph.statusAsked(v))(t)); !evaluating.Same(shown, asked) {
 			t.Errorf("%+v: shown %+v, asked for %+v", v, shown, asked)
 		}
 	}

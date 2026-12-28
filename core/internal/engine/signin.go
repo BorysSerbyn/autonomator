@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -131,7 +132,7 @@ func (g *graph) checkWhatsDue(ctx context.Context) error {
 
 func (s *SignIn) isRead(x signin.SignIn) bool {
 	r := s.state.Load()
-	return r != nil && same(r.signIn, x)
+	return r != nil && evaluating.Same(r.signIn, x)
 }
 
 type signInsAsked struct{}

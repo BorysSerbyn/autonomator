@@ -48,10 +48,7 @@ func sameValue[V any](a, b *V) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	if own, has := any(*a).(compares[V]); has {
-		return own.same(*b)
-	}
-	return reflect.DeepEqual(a, b)
+	return evaluating.Same(*a, *b)
 }
 
 type tells interface {
@@ -112,7 +109,7 @@ func (g *graph) tells(of statustree.Node, called string, kept archived, to audie
 func (g *graph) tellsWhatMoved[V any](of statustree.Node, called string, kept archived, to audience, reads func() V) {
 	is, was := change{partOf(of.Key(), called), to}, reads()
 	kept.Tells(func() {
-		if now := reads(); !same(was, now) {
+		if now := reads(); !evaluating.Same(was, now) {
 			was = now
 			g.writer.says(is)
 		}
@@ -121,13 +118,9 @@ func (g *graph) tellsWhatMoved[V any](of statustree.Node, called string, kept ar
 
 func isKept[V any](is *V) bool { return is != nil }
 
-func same(a, b any) bool { return reflect.DeepEqual(a, b) }
-
-type compares[A any] interface{ same(as A) bool }
-
 type pointers[T comparable] []T
 
-func (ps pointers[T]) same(as pointers[T]) bool { return slices.Equal(ps, as) }
+func (ps pointers[T]) Same(as pointers[T]) bool { return slices.Equal(ps, as) }
 
 func (ps *pointers[T]) each() []T {
 	if ps == nil {
@@ -146,4 +139,4 @@ func (s *stamped[T]) due(now time.Time, period time.Duration, readFor string) bo
 	return s == nil || s.For != readFor || now.Sub(s.At) >= period
 }
 
-func (s stamped[T]) same(as stamped[T]) bool { return same(s.Value, as.Value) }
+func (s stamped[T]) Same(as stamped[T]) bool { return evaluating.Same(s.Value, as.Value) }

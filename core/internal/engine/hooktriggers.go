@@ -183,7 +183,7 @@ func (s *subscribedTo) triggersOf(n statustree.Node) []trigger {
 
 func sameTriggers(a, b []trigger) bool { return slices.EqualFunc(a, b, trigger.is) }
 
-func (l subscribers) same(as subscribers) bool {
+func (l subscribers) Same(as subscribers) bool {
 	return maps.EqualFunc(l.of, as.of, sameTriggers)
 }
 
@@ -236,7 +236,7 @@ type tellsEvaluators struct {
 	newcomers []Hook
 }
 
-func (tellsEvaluators) same(tellsEvaluators) bool { return false }
+func (tellsEvaluators) Same(tellsEvaluators) bool { return false }
 
 func (t *tellsEvaluators) whoHears(piece string) []Hook {
 	if t == nil {

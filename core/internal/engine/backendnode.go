@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -126,7 +127,7 @@ func chosenIn(vals settings.Values, keys []string) []any {
 
 func (n *backendNode) awaitsReading() bool {
 	r := n.reading.Load()
-	return r == nil || !same(r.readFor, chosenIn(n.g.app.Settings(), r.reads))
+	return r == nil || !evaluating.Same(r.readFor, chosenIn(n.g.app.Settings(), r.reads))
 }
 
 func (n *backendNode) dueChecks() []Hook {

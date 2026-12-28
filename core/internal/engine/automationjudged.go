@@ -65,7 +65,7 @@ func (n *automation) howItsSet(def *automationDefinition, why *unloaded, flying 
 		switch {
 		case is.gone:
 			is.outdated[id] = "though its file is deleted"
-		case !same(with, def):
+		case !evaluating.Same(with, def):
 			is.outdated[id] = "on the version before your edit"
 		}
 	}

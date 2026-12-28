@@ -100,7 +100,7 @@ const reachedKept = 5 * time.Minute
 func (p *Plugin) reading() *pluginReach { return p.reach.Load().readFor(p.definition.Load()) }
 
 func (r *pluginReach) readFor(def *pluginDefinition) *pluginReach {
-	if r == nil || !same(r.of, def) {
+	if r == nil || !evaluating.Same(r.of, def) {
 		return nil
 	}
 	return r
@@ -108,7 +108,7 @@ func (r *pluginReach) readFor(def *pluginDefinition) *pluginReach {
 
 func reachKept(o *Plugin) bool {
 	r := o.reading()
-	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && same(r.ran, o.runs())
+	return r != nil && r.unreachable == "" && (!r.signIn || !o.signedIn()) && time.Since(r.at) < reachedKept && r.builtAt == builtAt(r.ran) && evaluating.Same(r.ran, o.runs())
 }
 
 func (p *Plugin) tryReaching(ctx context.Context, a *App, j dispatch.Job) (ownChange[*Plugin], error) {

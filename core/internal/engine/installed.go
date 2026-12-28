@@ -84,7 +84,7 @@ func (f *fromFileWith[D, P]) present() bool { return f.says() != nil || f.unload
 
 func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) {
 	d, _ := x.(P)
-	if same(f.definition.Load(), (*D)(d)) && same(f.unloaded.Load(), why) {
+	if evaluating.Same(f.definition.Load(), (*D)(d)) && evaluating.Same(f.unloaded.Load(), why) {
 		return
 	}
 	if d == nil {

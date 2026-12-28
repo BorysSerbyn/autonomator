@@ -103,7 +103,7 @@ func (o *Output[V]) WorksOut() (to Moved[V], moved bool, err error) {
 	case !known && !stands, known && stands && Same(was.is, is):
 		return to, false, err
 	case !known:
-		o.last.Store(nil)
+		o.last.Store(&putOut[V]{was.is, was.at, true})
 		to.Gone = true
 		return to, true, err
 	}
@@ -122,10 +122,8 @@ func (o *Output[V]) tries() (is V, known bool, err error) {
 	return is, known, nil
 }
 
-type Compares[V any] interface{ Same(as V) bool }
-
 func Same[V any](a, b V) bool {
-	if own, compares := any(a).(Compares[V]); compares {
+	if own, compares := any(a).(interface{ Same(as V) bool }); compares {
 		return own.Same(b)
 	}
 	return reflect.DeepEqual(a, b)

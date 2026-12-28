@@ -18,6 +18,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/mcp"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -150,7 +151,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		if err != nil {
 			return r.noTurn(ctx, called, err)
 		}
-		if same(r.n.runnable(), r.def) {
+		if evaluating.Same(r.n.runnable(), r.def) {
 			break
 		}
 		release()
