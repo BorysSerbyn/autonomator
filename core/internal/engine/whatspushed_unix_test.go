@@ -1,0 +1,340 @@
+//go:build unix
+
+package engine
+
+import (
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
+)
+
+func drawnWhole(t *testing.T, w watched) string {
+	t.Helper()
+	return string(ok(json.MarshalIndent(struct {
+		Until    time.Time
+		All, Own *runstatus.Snapshot
+	}{w.until, w.whole.all.drawn().Snapshot, w.whole.own.drawn().Snapshot}, "", " "))(t))
+}
+
+func firstDifference(a, b string) string {
+	as, bs := strings.Split(a, "\n"), strings.Split(b, "\n")
+	for i := range min(len(as), len(bs)) {
+		if as[i] != bs[i] {
+			from := max(0, i-12)
+			return "pushed:\n" + strings.Join(as[from:min(len(as), i+4)], "\n") + "\nworked out now:\n" + strings.Join(bs[from:min(len(bs), i+4)], "\n")
+		}
+	}
+	return "one says more than the other"
+}
+
+type trier struct {
+	leafOfTheApp
+	tending
+	fails, breaks error
+	judged        int
+}
+
+func (*trier) Key() string  { return "trier" }
+func (*trier) Name() string { return "trier" }
+
+func (n *trier) tend(g *graph) {
+	g.sensor(n, does("try"), func(context.Context, *App, dispatch.Job) (ownChange[*trier], error) { return nil, n.fails }, onStream("tries"))
+	g.judges(n, evaluating.Of1(g.hooksGoing(n), func(hooks hooksGo) statustree.Verdict {
+		if n.judged++; n.breaks != nil {
+			panic(n.breaks)
+		}
+		return judgesNothing(hooks)
+	}))
+}
+
+func worked(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWhatsPushedToTheWatchIsWhatsWorkedOutFromTheState(t *testing.T) {
+	a := testApp(t)
+	tries := needed(a, &trier{})
+	p := pipelineOf(t, a)
+	tick := ticksOn(t, p)
+	now := time.Now().Truncate(time.Second)
+	tick(now)
+	g := a.graph
+	apply := func(m Mutation) {
+		t.Helper()
+		worked(t, g.writer.apply(m))
+	}
+	file := func(path, is string) func() {
+		return func() {
+			writeFile(t, path, is)
+			told(t, a)
+		}
+	}
+	gone := func(path string) func() {
+		return func() {
+			worked(t, os.RemoveAll(path))
+			told(t, a)
+		}
+	}
+	hears := func(h remote.Heard) func() {
+		return func() {
+			var data map[string]any
+			worked(t, json.Unmarshal(ok(json.Marshal(h))(t), &data))
+			worked(t, ranOn(g, g.remoteNode("homelab").sensors[0], occurrence.Observed{ID: h.Type, Type: h.Type, Data: data, At: now}))
+		}
+	}
+	remotes := &runstatus.Status{Nodes: []runstatus.Node{
+		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}, Below: []string{"automation:backup"}},
+		{Key: "automation:backup", Name: "backup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}},
+	}}
+	var held *appsClaimed
+	var was string
+	for _, c := range []struct {
+		what string
+		do   func()
+	}{
+		{"it starts", func() {}},
+		{"an automation is added", func() {
+			writeUntrusted(t, a, "standup", "autonomator.schedule: \"20 * * * *\"\nautonomator.staleness: 1m\nautonomator.each-run: stands-alone\n")
+		}},
+		{"it's trusted", func() { worked(t, a.TrustNow("standup")) }},
+		{"it's paused", func() { setEnabled(t, a, "standup", false) }},
+		{"it's resumed", func() { setEnabled(t, a, "standup", true) }},
+		{"an automation uses a plugin that isn't installed", func() {
+			writePrompt(t, a, "sheet", "autonomator.schedule: \"40 * * * *\"\nautonomator.servers: [cal]\n")
+		}},
+		{"the plugin is added", file(Plugins.file(a.Layout, "cal"), "command: ./cal\n")},
+		{"another plugin is added", file(Plugins.file(a.Layout, "mail"), "command: ./mail\n")},
+		{"the automation moves to the other", func() {
+			writePrompt(t, a, "sheet", "autonomator.schedule: \"40 * * * *\"\nautonomator.servers: [mail]\n")
+		}},
+		{"that plugin's file breaks", file(Plugins.file(a.Layout, "mail"), "command: [\n")},
+		{"that plugin's file is mended", file(Plugins.file(a.Layout, "mail"), "command: ./mail\n")},
+		{"that plugin is removed", gone(filepath.Dir(Plugins.file(a.Layout, "mail")))},
+		{"a stream is added", func() {
+			addStream(t, a, "events", "executable: ./watch\nmode: live\n", "exec sleep 60\n")
+		}},
+		{"something listens to it", func() {
+			addOnEvents(t, a, "on-event", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: events}\n", "true\n")
+		}},
+		{"it fails", func() { apply(&streamReading{Name: "events", Read: streams.Read{Failed: said.T("it broke"), At: now}}) }},
+		{"it works again", func() { apply(&dismissedStreamError{"events"}) }},
+		{"a run ends", func() {
+			recordRan(t, a, "standup", runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed, Reason: "it broke"})
+		}},
+		{"only time passes", func() { tick(now.Add(30 * time.Second)) }},
+		{"a time passes that nothing ran at", func() {
+			apply(&changeOf[*automation]{g.automation("standup"), func(n *automation) error { n.trusted.Store(nil); return nil }})
+			tick(now.Add(61 * time.Minute))
+			tick(now.Add(2 * time.Hour))
+		}},
+		{"a gap is noted without the writer", func() {
+			worked(t, g.automation("standup").gaps.Opened(gaps.Missed(now.Add(-24*time.Hour), occurrence.StoredClock)))
+		}},
+		{"it catches up", func() {
+			apply(&changeOf[*automation]{g.automation("standup"), func(n *automation) error { return n.gaps.Take([]string{n.gaps.Shown()[0].Occurrence}, now) }})
+		}},
+		{"an installed stream takes the place of the app's own", func() {
+			addOnEvents(t, a, "on-ping", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: pings}\n", "true\n")
+			writeFile(t, Streams.file(a.Layout, "pings"), "executable: ./watch\nmode: live\n")
+			told(t, a)
+		}},
+		{"a hook comes into force", func() {
+			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.newer.holds(errors.New("a newer version converted it")) }})
+		}},
+		{"a setting is changed", func() { _, err := asked(a).SetSetting("llm.backend", "codex"); worked(t, err) }},
+		{"a sensor hangs", func() {
+			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.hanging.holds([]string{"look for changes"}) }})
+		}},
+		{"a hook fails", func() {
+			tries.fails = errors.New("it broke")
+			_ = ranByHand(a, tries.hooks[0])
+		}},
+		{"a remote is added", func() {
+			worked(t, remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}))
+			told(t, a)
+		}},
+		{"it says how it is", func() {
+			hears(remote.Heard{Message: remote.Message{Type: "connected"}})()
+			hears(remote.Heard{Message: remote.Message{Type: "status", Status: remotes}})()
+		}},
+		{"it can't be reached", hears(remote.Heard{Message: remote.Message{Type: "unreachable"}, Problem: "timed out"})},
+		{"it's removed", gone(remote.Path(a.Layout.Remotes(), "homelab"))},
+		{"an app is added", func() { addApp(t, a, "photos", "true", "true", true) }},
+		{"an app is held closed", func() {
+			held = &appsClaimed{by: g.automation("sheet"), hold: []*ExternalApp{g.externalApp("photos")}}
+			apply(held)
+		}},
+		{"it's let go", func() { apply(appsReleased{held}) }},
+		{"the automation is removed", gone(promptPath(a.Layout, "sheet", ""))},
+	} {
+		c.do()
+		var pushed, now string
+		for deadline := time.Now().Add(5 * time.Second); (pushed == was || pushed != now) && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+			if last, _ := g.watching.shown(); last != nil {
+				pushed, now = drawnWhole(t, last.watched), drawnWhole(t, ok(g.statusNow())(t))
+			}
+		}
+		if pushed == was {
+			t.Fatalf("%s: nothing was pushed", c.what)
+		}
+		if pushed != now {
+			t.Fatalf("%s: what was pushed isn't what's so: %s", c.what, firstDifference(pushed, now))
+		}
+		was = pushed
+	}
+}
+
+func shownRight(t *testing.T, a *App, what string, is func(*pushedStatus) bool) *pushedStatus {
+	t.Helper()
+	var last *pushedStatus
+	until(t, what, func() bool {
+		last, _ = a.graph.watching.shown()
+		return last != nil && is(last)
+	})
+	return last
+}
+
+func TestAStatusThatCantBeWorkedOutIsShownNoMoreUntilItCan(t *testing.T) {
+	a := testApp(t)
+	tries := needed(a, &trier{})
+	tick := ticksOn(t, pipelineOf(t, a))
+	now := time.Now().Truncate(time.Second)
+	tick(now)
+	validFor := func(at time.Time) func(*pushedStatus) bool {
+		return func(is *pushedStatus) bool { return is.until.Equal(at.Add(HeartbeatTTL)) }
+	}
+	last := shownRight(t, a, "shown", validFor(now))
+	fails := func(why, asSaid error) {
+		tries.breaks, tries.fails = why, asSaid
+		_ = ranByHand(a, tries.hooks[0])
+		a.graph.disp.Wait()
+	}
+	fails(errors.New("a bug"), errors.New("it broke"))
+	tick(now.Add(time.Minute))
+	a.graph.disp.Wait()
+	if is, _ := a.graph.watching.shown(); is != last {
+		t.Fatalf("a status was still shown, valid until %s", is.until)
+	}
+	if _, err := asked(a).Status(t.Context(), StatusQuery{}); err == nil || !strings.Contains(err.Error(), "a bug") {
+		t.Fatalf("asked for the status: %v", err)
+	}
+	fails(nil, errors.New("it broke otherwise"))
+	shownRight(t, a, "shown again", validFor(now.Add(time.Minute)))
+}
+
+func TestAChangeWorksOutOnlyWhatDependsOnIt(t *testing.T) {
+	a := testApp(t)
+	tries := needed(a, &trier{})
+	writePrompt(t, a, "standup", "autonomator.schedule: \"20 * * * *\"\n")
+	tick := ticksOn(t, pipelineOf(t, a))
+	now := time.Now().Truncate(time.Second)
+	tick(now)
+	a.graph.disp.Wait()
+	was := tries.judged
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"40 * * * *\"\nautonomator.servers: [cal]\n")
+	setEnabled(t, a, "standup", false)
+	recordRan(t, a, "standup", runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeFailed, Reason: "it broke"})
+	tick(now.Add(time.Minute))
+	a.graph.disp.Wait()
+	if tries.judged != was {
+		t.Errorf("changes of other things judged it %d times", tries.judged-was)
+	}
+	tries.fails = errors.New("it broke")
+	_ = ranByHand(a, tries.hooks[0])
+	a.graph.disp.Wait()
+	if tries.judged != was+1 {
+		t.Errorf("a change of its own judged it %d times, not once", tries.judged-was)
+	}
+}
+
+func TestTheStatusIsGreyUntilEverythingIsHeard(t *testing.T) {
+	a := testApp(t)
+	p := newPipeline(t.Context(), a)
+	t.Cleanup(p.stop)
+	greyNow := func(is *wholeStatus) bool { return is.all.drawn().Nodes[0].Status.Health == runstatus.HealthNone }
+	if is := ok(a.graph.statusNow())(t); !greyNow(is.whole) {
+		t.Fatal("it isn't grey before the app has started")
+	}
+	worked(t, a.graph.begins(t.Context())(t.Context()))
+	ticksOn(t, p)(time.Now())
+	if is := ok(a.graph.statusNow())(t); greyNow(is.whole) {
+		t.Fatal("it's still grey once the app has started")
+	}
+	shownRight(t, a, "shown grey", func(is *pushedStatus) bool { return greyNow(is.whole) })
+	a.graph.hasHeardAll()
+	shownRight(t, a, "shown as it is", func(is *pushedStatus) bool { return !greyNow(is.whole) })
+}
+
+type followsItself struct {
+	leafOfTheApp
+	tending
+	leads, follows value[int]
+	mu             sync.Mutex
+	apart          []string
+	last           int
+}
+
+func (*followsItself) Key() string  { return "follows itself" }
+func (*followsItself) Name() string { return "follows itself" }
+
+func (n *followsItself) tend(g *graph) {
+	asIs := func(is *int) int { return *cmp.Or(is, new(int)) }
+	g.controller(n, does("follow"), func(context.Context, *App, tryAgain) (ownChange[*followsItself], error) {
+		to := asIs(n.leads.Load())
+		if to == asIs(n.follows.Load()) {
+			return nil, nil
+		}
+		return func(n *followsItself) error { return n.follows.holds(to) }, nil
+	}, changeTo(n))
+	leads := g.evaluator(n, "what leads", evaluating.Of1(&n.leads, asIs))
+	follows := g.evaluator(n, "what follows", evaluating.Of1(&n.follows, asIs))
+	further := g.evaluator(n, "what follows, a step further", evaluating.Of1(follows, func(is int) int { return is }))
+	compares := func(leads, follows int) int {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		if n.last = leads; leads != follows {
+			n.apart = append(n.apart, fmt.Sprintf("%d and %d", leads, follows))
+		}
+		return leads
+	}
+	g.evaluator(n, "both, from evaluators", evaluating.Of2(leads, further, compares))
+	g.evaluator(n, "both, from the state", evaluating.Of2(&n.leads, &n.follows, func(leads, follows *int) int { return compares(asIs(leads), asIs(follows)) }))
+	g.judges(n, evaluating.Of1(g.hooksGoing(n), judgesNothing))
+}
+
+func TestNothingIsWorkedOutFromAHalfFinishedChange(t *testing.T) {
+	a := testApp(t)
+	n := needed(a, &followsItself{})
+	pipelineOf(t, a)
+	const changes = 500
+	for i := range changes {
+		worked(t, a.graph.writer.apply(&changeOf[*followsItself]{n, func(n *followsItself) error { return n.leads.holds(i + 1) }}))
+	}
+	a.graph.disp.Wait()
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if len(n.apart) > 0 || n.last != changes {
+		t.Fatalf("it ended on %d, and was worked out %d times from what didn't match, such as %s", n.last, len(n.apart), strings.Join(n.apart[:min(3, len(n.apart))], ", "))
+	}
+}
