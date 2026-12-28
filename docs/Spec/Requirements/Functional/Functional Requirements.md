@@ -169,7 +169,7 @@ Each left out keeps the default.
 ## Status
 - **Red**: something is broken or can't work without me: a run failed, was missed, skipped or needs a sign-in; something it needs is missing, untrusted or failing; a file of mine can't be read; setup isn't finished; a remote can't be reached, runs an incompatible version or has no daemon running; the daemon isn't responding
 - **Yellow**: nothing is broken, but something wants me: a notification to acknowledge, gaps, the usage limit reached, no backend chosen, an update that failed, or something the app couldn't check
-- **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it. The app is grey too for a moment after it starts, until it has heard how everything is
+- **Grey**: nothing is on, and nothing else needs me. A paused automation is grey, with its problems still listed on it. The app is grey too for a moment after it starts, and a watch until it has heard how everything is
 - **Green**: everything that's on is fine. Red wins over yellow, and yellow over grey and green
 - **An automation is red as soon as something it needs is**, before any run fails
 - **Pulsing**: something is running, mine or a remote's, whatever the colour
