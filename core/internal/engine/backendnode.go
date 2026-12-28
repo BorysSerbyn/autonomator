@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -77,11 +78,11 @@ func (n *backendNode) needs() (out Dependencies) {
 	return out
 }
 
-func (n *backendNode) Implies() (names []string) {
+func (n *backendNode) Implies() (says desired.Says) {
 	for _, x := range n.g.app.signInsOfBackends() {
-		names = append(names, signInKey+x.Name)
+		says.Implies = append(says.Implies, signInKey+x.Name)
 	}
-	return names
+	return says.Needing(n.needs()...)
 }
 
 func (n *backendNode) Named() said.Text { return said.T("the model backend") }

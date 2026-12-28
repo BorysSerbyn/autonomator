@@ -107,10 +107,7 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		return nil
 	}
 	var marks formerGapMarks
-	g.mu.Lock()
-	raw := g.things[n.Key()]
-	g.mu.Unlock()
-	if len(raw) > 0 {
+	if raw := g.untaken.all()[n.Key()]; len(raw) > 0 {
 		if err := json.Unmarshal(raw, &marks); err != nil {
 			return err
 		}

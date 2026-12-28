@@ -16,6 +16,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
@@ -99,7 +100,7 @@ func (*wantsAnApp) Key() string                 { return "wants an app" }
 func (*wantsAnApp) Name() string                { return "wants an app" }
 func (*wantsAnApp) Verdict() statustree.Verdict { return statustree.Verdict{} }
 func (*wantsAnApp) tend(*graph)                 {}
-func (n *wantsAnApp) Implies() []string         { return []string{appKey + n.app} }
+func (n *wantsAnApp) Implies() desired.Says     { return desired.Says{Implies: []string{appKey + n.app}} }
 
 func appWanted(a *App, name string) *ExternalApp {
 	needed(a, &wantsAnApp{app: name})

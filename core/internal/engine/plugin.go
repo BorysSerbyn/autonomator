@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
@@ -160,13 +161,12 @@ func (p *Plugin) dueChecks() []Hook {
 }
 
 func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin], error) {
-	signedIn := p.signedIn()
+	signedIn, r := p.signedIn(), p.reading()
+	if r == nil || !r.signIn || r.outdated == signedIn {
+		return nil, nil
+	}
 	return func(p *Plugin) error {
-		r := p.reach.Load()
-		if r == nil || !r.signIn {
-			return nil
-		}
-		is := *r
+		is := *p.reach.Load()
 		is.outdated = signedIn
 		return p.reach.holds(is)
 	}, nil
@@ -217,7 +217,7 @@ func (p *Plugin) needs() Dependencies {
 	return ds
 }
 
-func (p *Plugin) Implies() []string { return itself(p, false) }
+func (p *Plugin) Implies() desired.Says { return itself(p, false).Needing(p.needs()...) }
 
 func (p *Plugin) Verdict() statustree.Verdict {
 	if wrong := p.unusable(); wrong != nil {

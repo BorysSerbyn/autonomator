@@ -39,7 +39,7 @@ func (e appBusy) Error() string {
 
 func (c *appsClaimed) refused(g *graph) error {
 	for _, e := range c.apps() {
-		if g.exists.At(e.Key()) != statustree.Node(e) {
+		if !g.theApp().shouldExist(e) {
 			return errAppNotInstalled(e.name)
 		}
 	}

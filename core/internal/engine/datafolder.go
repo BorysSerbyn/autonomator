@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"iter"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -25,6 +28,7 @@ type dataFolder struct {
 	tending
 	reading           value[folderReading]
 	files             value[filesOnDisk]
+	untaken           untakenStates
 	newer             value[error]
 	looker, versioner *Sensor
 }
@@ -33,6 +37,12 @@ type filesOnDisk struct {
 	config string
 	things map[string]string
 	unread []string
+}
+
+func (n *dataFolder) joined(g *graph) {
+	n.tending.joined(g)
+	n.untaken = g.untaken
+	n.untaken.toldBy(g.sayingOf(n.Key()))
 }
 
 func (is filesOnDisk) whole() bool { return is.things != nil && len(is.unread) == 0 }
@@ -48,10 +58,19 @@ func lookAtFiles(_ context.Context, a *App, j dispatch.Job) (ownChange[*dataFold
 	}
 	return func(n *dataFolder) error {
 		if is.whole() {
-			n.g.letGoOfSaved()
+			_ = n.untaken.holds(n.stillUntaken())
 		}
 		return n.files.holds(is)
 	}, err
+}
+
+func (n *dataFolder) stillUntaken() atomicfile.States {
+	left := maps.Clone(n.untaken.all())
+	maps.DeleteFunc(left, func(key string, _ json.RawMessage) bool {
+		_, taken := n.g.exists.At(key).(savedThing)
+		return taken
+	})
+	return left
 }
 
 func (l Layout) look(was filesOnDisk) (filesOnDisk, error) {
@@ -116,10 +135,10 @@ func (n *dataFolder) storesHaving(like fileStore, name string) []fileStore {
 	return slices.DeleteFunc(namesakes(like), func(s fileStore) bool { return is[s.key(name)] == "" })
 }
 
-func (n *dataFolder) Implies() []string {
-	names := slices.AppendSeq(n.g.savedNames(), maps.Keys(n.onDisk().things))
+func (n *dataFolder) Implies() desired.Says {
+	names := slices.AppendSeq(slices.Collect(maps.Keys(n.untaken.all())), maps.Keys(n.onDisk().things))
 	slices.Sort(names)
-	return slices.Compact(names)
+	return desired.Says{Implies: slices.Compact(names)}
 }
 
 type folderReading struct {

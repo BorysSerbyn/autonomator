@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -227,7 +228,15 @@ func (n *automation) checks(def *automationDefinition) []problem.Problem {
 	return out
 }
 
-func (n *automation) Implies() []string { return itself(n, len(n.going()) > 0) }
+func (n *automation) Implies() desired.Says {
+	says := itself(n, len(n.going()) > 0).Needing(n.needs()...).Hearing(streamKey + whatsAskedFor)
+	if def := n.shown(); def != nil && def.On != nil {
+		if of, _ := n.g.streamCalled(def.On.Stream); of != nil && n.g.app.hearsBuiltIn(def.On.Stream) {
+			says = says.Hearing(of.Key())
+		}
+	}
+	return says
+}
 
 func (n *automation) needs() Dependencies {
 	def := n.shown()
@@ -235,16 +244,6 @@ func (n *automation) needs() Dependencies {
 		return nil
 	}
 	return dependenciesOf(n.g.app, def.Definition)
-}
-
-func (n *automation) hearsFrom() []string {
-	from, def := []string{streamKey + whatsAskedFor}, n.shown()
-	if def != nil && def.On != nil {
-		if of, _ := n.g.streamCalled(def.On.Stream); of != nil && n.g.app.hearsBuiltIn(def.On.Stream) {
-			from = append(from, of.Key())
-		}
-	}
-	return from
 }
 
 const rateWindow = time.Hour

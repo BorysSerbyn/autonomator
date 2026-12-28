@@ -23,7 +23,7 @@ type graph struct {
 	exists     existing.Things
 	mu         sync.Mutex
 	gathering  atomic.Bool
-	things     atomicfile.States
+	untaken    untakenStates
 	refused    map[string]error
 	unreadable map[string][]string
 	writer     *writer
@@ -48,6 +48,12 @@ type judgements interface {
 	changes() <-chan struct{}
 	lastTaken(now time.Time) occurrence.Observed
 	appEventLines(ctx context.Context, cursor string, w io.Writer) error
+}
+
+type untakenStates interface {
+	all() atomicfile.States
+	holds(is atomicfile.States) error
+	toldBy(says func(audience))
 }
 
 type writer struct {

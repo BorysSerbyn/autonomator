@@ -235,8 +235,8 @@ func (a *App) convertsWhatWasLeft() {
 	g := apart.hold(newGraph())
 	defer g.disp.Close()
 	settled := g.settle(context.Background())
-	g.readSaved()
-	if err := errors.Join(settled, a.Layout.migrateOnce(a.Plugins.Secrets, g), g.save()); err != nil {
+	again := g.readSaved()
+	if err := errors.Join(settled, again, a.Layout.migrateOnce(a.Plugins.Secrets, g), g.save()); err != nil {
 		logf("migrating what an earlier version left: %v", err)
 	}
 }
@@ -400,9 +400,7 @@ func (a *App) keepFormerRecords(recs map[string]installs.Record) error {
 
 func (a *App) savedSays(what string) bool {
 	if g := a.graph; g != nil {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		for _, raw := range g.things {
+		for _, raw := range g.untaken.all() {
 			if bytes.Contains(raw, []byte(what)) {
 				return true
 			}
@@ -634,25 +632,19 @@ func editKey(text, key string, edit func(value string) string) string {
 }
 
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	raw := g.things[key]
-	o, kept := g.exists.At(key).(needsTrust)
-	if kept {
-		var err error
-		if raw, err = json.Marshal(o.saved()); err != nil {
+	return g.changesSaved(func(is atomicfile.States) (err error) {
+		raw := is[key]
+		o, kept := g.exists.At(key).(needsTrust)
+		if kept {
+			if raw, err = json.Marshal(o.saved()); err != nil {
+				return err
+			}
+		}
+		if is[key], err = change(raw); err != nil || !kept {
 			return err
 		}
-	}
-	raw, err := change(raw)
-	if err != nil {
-		return err
-	}
-	g.things[key] = raw
-	if kept {
-		return o.restore(g.things, key)
-	}
-	return nil
+		return o.restore(is, key)
+	})
 }
 
 func (l Layout) isAThing(key string) bool {

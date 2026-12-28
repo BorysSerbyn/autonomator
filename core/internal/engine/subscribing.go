@@ -54,6 +54,9 @@ func (g *graph) subscribersOf(stream string) *subscribers {
 
 func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...fromStateChange) {
 	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
+		if sameValue(to(of).list.Load(), g.subscribersOf(name)) {
+			return nil, nil
+		}
 		return func(of T) error {
 			to(of).list.Store(g.subscribersOf(name))
 			return nil

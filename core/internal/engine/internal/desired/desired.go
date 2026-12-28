@@ -18,6 +18,18 @@ type Says struct {
 	Lines   []Line
 }
 
+func (s Says) Needing(lines ...Line) Says {
+	for _, l := range lines {
+		s.Implies, s.Lines = append(s.Implies, l.To), append(s.Lines, l)
+	}
+	return s
+}
+
+func (s Says) Hearing(name string) Says {
+	s.Lines = append(s.Lines, Line{To: name})
+	return s
+}
+
 func (s Says) Same(as Says) bool {
 	return slices.Equal(s.Implies, as.Implies) && slices.Equal(s.Lines, as.Lines)
 }

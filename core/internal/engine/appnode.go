@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -49,11 +50,11 @@ func (*appNode) Name() string                { return "" }
 func (*appNode) Key() string                 { return "core" }
 func (*appNode) Verdict() statustree.Verdict { return statustree.JudgesNothing }
 
-func (n *appNode) Implies() (names []string) {
+func (n *appNode) Implies() (says desired.Says) {
 	for _, p := range n.boot {
-		names = append(names, p.name)
+		says.Implies = append(says.Implies, p.name)
 	}
-	return names
+	return says
 }
 
 func (n *appNode) Elements() []runstatus.Element {
@@ -63,7 +64,7 @@ func (n *appNode) Elements() []runstatus.Element {
 			continue
 		}
 		for _, x := range n.exists.All() {
-			if saysWhatShouldExist(x) && x != statustree.Node(n) {
+			if _, implies := x.(implying); implies && x != statustree.Node(n) {
 				es[i].WokenBy.Answers = append(es[i].WokenBy.Answers, x.Key())
 			}
 		}

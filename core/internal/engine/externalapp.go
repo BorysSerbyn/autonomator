@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -96,15 +97,16 @@ var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
 func (e *ExternalApp) keepInLine(*App) task {
 	running, wants := e.wanted()
-	is := e.running.Load()
-	if !wants || is != nil && *is == running {
+	was := e.running.Load()
+	if !wants || e.claimed() && was != nil && *was == running {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error {
-		if is == nil {
-			if err := e.g.run(ctx, e.checker); err != nil || e.running.Load() != nil {
-				return err
-			}
+		if err := e.g.run(ctx, e.checker); err != nil {
+			return err
+		}
+		if is := e.running.Load(); !sameValue(was, is) || is == nil || *is == running {
+			return nil
 		}
 		if err := e.bring(ctx, running); err != nil {
 			return err
@@ -119,10 +121,6 @@ func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 		return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
 	}
 	d := def.Definition
-	now, err := e.checks.Check(ctx, d)
-	if err != nil || now == running {
-		return err
-	}
 	script, did := d.Start, "start"
 	if !running {
 		script, did = d.Stop, "stop"
@@ -149,7 +147,7 @@ func (e *ExternalApp) wanted() (running, wants bool) {
 	case blocking(e) != nil:
 		return false, false
 	}
-	return true, closed != nil && closed.WasRunning || len(e.neededBy()) > 0
+	return true, closed != nil && closed.WasRunning || len(e.keptOpenFor()) > 0
 }
 
 func (e *ExternalApp) trustedDefinition() (*appDefinition, *problem.Problem) {
@@ -219,7 +217,6 @@ type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
 	closed  value[closedApp]
 	running value[bool]
-	needing value[pointers[keepsOpen]]
 	claims  value[pointers[appClaim]]
 	keeper  *Actuator
 	checks  apps.RunningChecks
@@ -247,7 +244,7 @@ func newExternalApp(name string) *ExternalApp {
 
 func (*ExternalApp) dropLogs() error { return nil }
 
-func (e *ExternalApp) Implies() []string { return itself(e, e.claimed()) }
+func (e *ExternalApp) Implies() desired.Says { return itself(e, e.claimed()) }
 
 func (e *ExternalApp) read(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*ExternalApp], error) {
 	var running *bool
@@ -327,29 +324,19 @@ func (e *ExternalApp) Offers() any {
 }
 
 func (e *ExternalApp) watched() bool {
-	return e.claimed() || e.closed.Load() != nil || e.needed() || len(e.neededBy()) > 0
+	return e.claimed() || e.closed.Load() != nil || e.needed() || len(e.keptOpenFor()) > 0
 }
 
-func (e *ExternalApp) neededBy() []keepsOpen { return e.needing.Load().each() }
-
-func (e *ExternalApp) heedsNeed(_ context.Context, a *App, _ tryAgain) (ownChange[*ExternalApp], error) {
-	is := a.whatKeepsOpen(e)
-	return func(e *ExternalApp) error {
-		if len(e.neededBy()) == 0 && len(is) > 0 {
-			e.running.Store(nil)
-		}
-		return e.needing.holds(is)
-	}, nil
-}
-
-func (e *ExternalApp) needMoved(part string) bool {
-	switch n := e.g.exists.At(part).(type) {
-	case nil:
-		return false
-	case keepsOpen:
-		return slices.Contains(e.neededBy(), n) != (e.g.app.keepsAppsOpen() && n.keepsOpen(e))
+func (e *ExternalApp) keptOpenFor() (by []statustree.Node) {
+	if !e.g.app.Settings().Bool("apps.keep-open") {
+		return nil
 	}
-	return !slices.Equal(e.g.app.whatKeepsOpen(e), e.neededBy())
+	for _, n := range installed[keepsOpen](e.g) {
+		if n.keepsOpen(e) {
+			by = append(by, n)
+		}
+	}
+	return by
 }
 
 func (e *ExternalApp) needed() bool { return e.g.neededRunning(e) }
@@ -372,20 +359,6 @@ func (a *App) installShipped(ctx context.Context, name string) error {
 type keepsOpen interface {
 	statustree.Node
 	keepsOpen(e *ExternalApp) bool
-}
-
-func (a *App) keepsAppsOpen() bool { return a.Settings().Bool("apps.keep-open") }
-
-func (a *App) whatKeepsOpen(e *ExternalApp) (by []keepsOpen) {
-	if !a.keepsAppsOpen() {
-		return nil
-	}
-	for _, n := range installed[keepsOpen](a.graph) {
-		if n.keepsOpen(e) {
-			by = append(by, n)
-		}
-	}
-	return by
 }
 
 type runsWithApps interface {

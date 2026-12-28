@@ -19,6 +19,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -265,6 +266,52 @@ func TestAnAppThatWontOpenIsTriedOnceByWhatBeginsToNeedIt(t *testing.T) {
 	}
 }
 
+func TestNothingBeginsOnAThingThatsToGo(t *testing.T) {
+	a := testApp(t)
+	photosApp(t, a)
+	x := trustedProgram(t, a, "backup", "", "true\n")
+	setEnabled(t, a, "backup", true)
+	p, g := pipelineOf(t, a), a.graph
+	p.disp.Wait()
+	n, e := g.automation("backup"), g.externalApp("photos")
+	forgotten := func(o needsTrust) error {
+		return errors.Join(o.restore(nil, o.Key()), o.installed().fileGone.holds(time.Now()))
+	}
+	held := make(chan struct{})
+	letsGo := sync.OnceFunc(func() { close(held) })
+	defer letsGo()
+	var holds atomic.Bool
+	p.disp.Hook = func(name string) *dispatch.Hook {
+		if name == "make "+whatShouldExist && p.disp.Busy(name) && !holds.Swap(true) {
+			<-held
+		}
+		return g.named(name)
+	}
+	for _, path := range []string{Hooks.file(a.Layout, "backup"), Apps.file(a.Layout, "photos")} {
+		if err := os.RemoveAll(filepath.Dir(path)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.disp.Take(byHandNow(g.dataFolder().looker)...)
+	eventually(t, "their files weren't taken in as gone", func() bool { return !hasFile(n) && !hasFile(e) })
+	if err := errors.Join(g.writer.apply(&changeOf[needsTrust]{n, forgotten}), g.writer.apply(&changeOf[needsTrust]{e, forgotten})); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "it wasn't decided that they go", func() bool { return !g.theApp().shouldExist(n) && !g.theApp().shouldExist(e) })
+	if g.exists.At(n.Key()) == nil || g.exists.At(e.Key()) == nil {
+		t.Fatal("they're gone already, so this tests nothing")
+	}
+	runs := g.writer.apply(&ranRun{Name: "backup", Entry: history.Entry{Run: runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}}, with: x})
+	claims := g.writer.apply(&appsClaimed{by: n, hold: []*ExternalApp{e}})
+	letsGo()
+	if err := g.disp.OnceBuilt(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if runs == nil || claims == nil || g.has(n.Key()) || g.has(e.Key()) || len(n.going()) > 0 || e.claimed() {
+		t.Fatalf("begun on what was to go: %v, %v, and there's %q", runs, claims, keysOf(g))
+	}
+}
+
 func pointersIn(g *graph) (to []statustree.Node) {
 	kept := []*subscribedTo{&g.theApp().told}
 	for _, n := range all[thing](g) {
@@ -275,10 +322,6 @@ func pointersIn(g *graph) (to []statustree.Node) {
 			kept = append(kept, &s.subscribedTo)
 		}
 		switch n := n.(type) {
-		case *ExternalApp:
-			for _, by := range n.neededBy() {
-				to = append(to, by)
-			}
 		case *Stream:
 			kept = append(kept, &n.subscribedTo)
 		case *appStream:
@@ -313,17 +356,13 @@ func TestWhatGoesOrIsReplacedIsPointedAtNoMore(t *testing.T) {
 		setEnabled(t, a, "album", true)
 		return g.automation("album")
 	}
-	neededBy := func(n *automation) bool { return slices.Equal(g.externalApp("photos").neededBy(), []keepsOpen{n}) }
 	was := add()
-	if !neededBy(was) {
-		t.Fatalf("the app doesn't know who needs it: %v", g.externalApp("photos").neededBy())
-	}
 	if _, err := asked(a).Delete(Hooks, "album"); err != nil {
 		t.Fatal(err)
 	}
 	pointsOnlyAtWhatExists("deleted")
-	if is := add(); is == was || !neededBy(is) {
-		t.Fatal("added again, and the app is still needed by the one that went")
+	if add() == was {
+		t.Fatal("added again, and it's the one that went")
 	}
 	pointsOnlyAtWhatExists("added again")
 	builtIn := g.exists.At("stream:app-events")

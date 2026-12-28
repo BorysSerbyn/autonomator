@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -145,7 +146,7 @@ func (s *Stream) joined(g *graph) {
 
 func (s *Stream) dropLogs() error { return s.log().DropAll() }
 
-func (s *Stream) Implies() []string { return itself(s, false) }
+func (s *Stream) Implies() desired.Says { return itself(s, false).Needing(s.needs()...) }
 
 func (s *Stream) needs() Dependencies {
 	if def := s.definition.Load(); def != nil {

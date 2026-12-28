@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
 )
 
@@ -28,11 +29,8 @@ func appEventsBuiltIn(a *App, _ secrets.Store) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return leftAsIs(err)
 	}
-	settled := g.settle(context.Background())
-	g.mu.Lock()
-	delete(g.things, streamKey+formerAppEvents)
-	g.mu.Unlock()
-	return errors.Join(settled,
+	return errors.Join(g.settle(context.Background()),
+		g.changesSaved(func(is atomicfile.States) error { delete(is, streamKey+formerAppEvents); return nil }),
 		dropSettings(a.Layout.Config(), func(key string) bool { return strings.HasPrefix(key, "streams."+formerAppEvents+".") }),
 		g.save())
 }

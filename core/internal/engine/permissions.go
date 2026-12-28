@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -44,7 +45,9 @@ type askedFor struct {
 
 func (p *Permission) Name() string           { return p.id }
 func (*Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
-func (p *Permission) hearsFrom() []string    { return []string{(&permissionSystem{}).Key()} }
+func (p *Permission) Implies() desired.Says {
+	return desired.Says{}.Hearing((&permissionSystem{}).Key())
+}
 
 type permissionState struct {
 	status    permissions.Status
@@ -99,11 +102,11 @@ func (p *Permission) describe(_ *App, r *DependencyFacts) {
 
 func (g *graph) permission(name string) *Permission { return known(g, &Permission{id: name}) }
 
-func (*permissionSystem) Implies() (names []string) {
+func (*permissionSystem) Implies() (says desired.Says) {
 	for _, id := range permissions.Names() {
-		names = append(names, permissionKey+id)
+		says.Implies = append(says.Implies, permissionKey+id)
 	}
-	return names
+	return says
 }
 
 type permissionSystem struct {

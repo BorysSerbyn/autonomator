@@ -36,7 +36,7 @@ func (g *graph) restored(o savedThing) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	key := o.Key()
-	if err := o.restore(g.things, key); err != nil {
+	if err := o.restore(g.untaken.all(), key); err != nil {
 		path := g.app.Layout.StateOf(key)
 		g.unreadable[path] = append(g.unreadable[path], g.app.Layout.called(path)+" couldn't be read: "+err.Error())
 	}

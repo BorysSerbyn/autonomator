@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
@@ -40,19 +39,41 @@ func (l Layout) savedKeys() []string {
 	return out
 }
 
-func (g *graph) readSaved() {
-	l := g.app.Layout
+func (g *graph) readSaved() error {
+	l, read := g.app.Layout, atomicfile.States{}
 	g.mu.Lock()
-	defer g.mu.Unlock()
-	g.things = atomicfile.States{}
 	for key, raw := range l.savedOfThings() {
 		if path := l.StateOf(key); json.Unmarshal(raw, new(map[string]json.RawMessage)) != nil {
 			g.setAside(path, false, l.startsAfresh(path))
 			continue
 		}
-		g.things[key] = raw
+		read[key] = raw
 	}
+	g.mu.Unlock()
+	return g.changesSaved(func(is atomicfile.States) error { maps.Copy(is, read); return nil })
 }
+
+type savedUntaken struct{ value[atomicfile.States] }
+
+func (u *savedUntaken) all() atomicfile.States {
+	if is := u.Load(); is != nil {
+		return *is
+	}
+	return nil
+}
+
+type untakenChange func(is atomicfile.States) error
+
+func (change untakenChange) apply(g *graph) error {
+	is := atomicfile.States{}
+	maps.Copy(is, g.untaken.all())
+	if err := change(is); err != nil {
+		return err
+	}
+	return g.untaken.holds(is)
+}
+
+func (g *graph) changesSaved(change untakenChange) error { return g.writer.apply(change) }
 
 func (g *graph) setAside(path string, copied bool, what string) {
 	if err := g.app.Layout.setAside(path, copied, what); err != nil {
@@ -75,7 +96,7 @@ func (g *graph) saves(key string) ([]byte, error) {
 	}
 	delete(g.unreadable, path)
 	var is any
-	if raw, held := g.things[key]; held {
+	if raw, held := g.untaken.all()[key]; held {
 		is = raw
 	}
 	if o, mine := g.exists.At(key).(savedThing); mine {
@@ -88,10 +109,8 @@ func (g *graph) saves(key string) ([]byte, error) {
 }
 
 func (g *graph) savedKeys() map[string]bool {
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	keys := map[string]bool{}
-	for key := range g.things {
+	for key := range g.untaken.all() {
 		keys[key] = true
 	}
 	for _, o := range all[savedThing](g) {
@@ -143,19 +162,4 @@ func (l Layout) setAsideKept() []string {
 		out[i] = cmp.Or(whys[filepath.Base(path)], file+".json couldn't be read") + "; it's kept as " + path
 	}
 	return out
-}
-
-func (g *graph) savedNames() []string {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return slices.Collect(maps.Keys(g.things))
-}
-
-func (g *graph) letGoOfSaved() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	maps.DeleteFunc(g.things, func(key string, _ json.RawMessage) bool {
-		_, taken := g.exists.At(key).(savedThing)
-		return taken
-	})
 }

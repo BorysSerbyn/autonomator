@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -45,6 +46,8 @@ func (n *notifyTool) joined(g *graph) {
 	n.sent.Store(sent)
 	g.tells(n, sent, anyone)
 }
+
+func (n *notifyTool) Implies() desired.Says { return desired.Says{}.Needing(n.needs()...) }
 
 func (*notifyTool) needs() Dependencies { return permissionsNeeded([]string{notificationsPermission}) }
 

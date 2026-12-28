@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -157,11 +158,11 @@ func (in *Installed) fileThere(there bool) {
 	}
 }
 
-func itself(o savedThing, going bool) []string {
+func itself(o savedThing, going bool) desired.Says {
 	if going || o.saved() != nil {
-		return []string{o.Key()}
+		return desired.Says{Implies: []string{o.Key()}}
 	}
-	return nil
+	return desired.Says{}
 }
 
 func (g *graph) keptIn(s fileStore, name string) definedByFile {

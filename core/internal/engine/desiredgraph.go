@@ -16,42 +16,14 @@ func (*desiredGraph) name() string { return whatShouldExist }
 
 type implying interface {
 	statustree.Node
-	Implies() []string
+	Implies() desired.Says
 }
 
-type hearsMore interface {
-	statustree.Node
-	hearsFrom() []string
-}
-
-func saidBy(n statustree.Node) (says desired.Says) {
+func saidBy(n statustree.Node) desired.Says {
 	if of, implies := n.(implying); implies {
-		says.Implies = of.Implies()
+		return of.Implies()
 	}
-	if of, needs := n.(needing); needs {
-		for _, d := range of.needs() {
-			says.Implies, says.Lines = append(says.Implies, d.To), append(says.Lines, d)
-		}
-	}
-	if of, hears := n.(hearsMore); hears {
-		for _, name := range of.hearsFrom() {
-			says.Lines = append(says.Lines, desired.Line{To: name})
-		}
-	}
-	return says
-}
-
-func saysWhatShouldExist(n statustree.Node) bool {
-	switch n.(type) {
-	case implying, needing, hearsMore:
-		return true
-	}
-	return false
-}
-
-func holdsItself(n statustree.Node) bool {
-	of, implies := n.(implying)
-	return implies && slices.Contains(of.Implies(), n.Key())
+	return desired.Says{}
 }
 
 func (n *appNode) saysAnew(part string) bool {
@@ -59,19 +31,30 @@ func (n *appNode) saysAnew(part string) bool {
 	if x == nil {
 		return false
 	}
-	was, should := n.desired.Load().Of(part)
-	return !was.Same(saidBy(x)) || !should && holdsItself(x)
+	was, _ := n.desired.Load().Of(part)
+	return !was.Same(saidBy(x))
 }
 
-func keepWhatShouldExist(context.Context, *App, tryAgain) (ownChange[*appNode], error) {
+func (n *appNode) shouldExist(x statustree.Node) bool {
+	_, should := n.desired.Load().Of(x.Key())
+	return should && n.exists.At(x.Key()) == x
+}
+
+func (n *appNode) decided() desired.Graph {
+	said := map[string]desired.Says{}
+	for _, x := range n.exists.All() {
+		said[x.Key()] = saidBy(x)
+	}
+	return n.desired.Load().OnceTheySay(said)
+}
+
+func keepWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
+	if app := a.graph.theApp(); !slices.ContainsFunc(app.exists.All(), func(x statustree.Node) bool { return app.saysAnew(x.Key()) }) {
+		return nil, nil
+	}
 	return func(n *appNode) error {
-		said := map[string]desired.Says{}
-		for _, x := range n.exists.All() {
-			said[x.Key()] = saidBy(x)
-		}
-		was := n.desired.Load()
-		is := was.OnceTheySay(said)
-		if changed := is.Since(*was); changed != "" && n.begun() {
+		is := n.decided()
+		if changed := is.Since(*n.desired.Load()); changed != "" && n.begun() {
 			logf("what should exist changed: %s", changed)
 		}
 		return n.desired.holds(is)
