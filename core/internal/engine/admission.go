@@ -24,11 +24,7 @@ type admission struct{ n *automation }
 func cameByItself(j dispatch.Job) bool { return j.Why.Origin() == occurrence.OnEvent }
 
 func (is admission) Takes(j dispatch.Job) bool {
-	if !cameByItself(j) {
-		return true
-	}
-	rd := is.n.assess()
-	return rd.off() == "" && (rd.runs() || is.n.g.stillBuilds(is.n))
+	return !cameByItself(j) || is.n.takesEvents()
 }
 
 func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {

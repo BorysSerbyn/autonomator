@@ -32,14 +32,14 @@ func outlasting(ctx context.Context, by time.Duration) context.Context {
 }
 
 func (p *pipeline) read(stream string, r streams.Read) {
-	c := &streamReading{Name: stream, Read: r}
+	h := &handingOver{at: r.At}
 	if len(r.Events) > 0 {
-		c.to = p.a.graph.nowHearing(p.waits, stream)
+		h.to = p.a.graph.nowHearing(p.waits, stream)
 	}
-	if err := p.a.graph.writer.apply(c); err != nil {
+	if err := p.a.graph.writer.apply(&streamReading{Name: stream, Read: r, waitsFor: h.waitsFor(p.a.graph)}); err != nil {
 		logf("stream %s: %v", stream, err)
 	}
-	p.disp.Take(c.jobs...)
+	p.disp.Take(h.jobs...)
 }
 
 func (p *pipeline) ended(stream string) {

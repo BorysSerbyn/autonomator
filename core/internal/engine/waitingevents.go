@@ -13,11 +13,37 @@ import (
 )
 
 func (n *automation) takesOn(ev occurrence.Observed, now time.Time) (takes, asItsOwn bool) {
+	c := n.assess().Config
+	return n.takesEvents(), c.StandsAlone || now.Sub(ev.At) <= c.Staleness
+}
+
+func (n *automation) takesEvents() bool {
 	rd := n.assess()
-	if rd.off() != "" || !rd.runs() && !n.g.stillBuilds(n) {
-		return false, false
+	return rd.off() == "" && (rd.runs() || n.g.stillBuilds(n))
+}
+
+type handingOver struct {
+	to   []trigger
+	at   time.Time
+	jobs []dispatch.Job
+}
+
+func (h *handingOver) waitsFor(g *graph) func(ev occurrence.Observed, logged bool) []string {
+	return func(ev occurrence.Observed, logged bool) (who []string) {
+		for _, j := range given(h.to, ev) {
+			if n := g.automation(j.Hook()); n != nil && logged {
+				takes, asItsOwn := n.takesOn(ev, h.at)
+				if !takes {
+					continue
+				}
+				if j.TakenOn = asItsOwn; j.TakenOn {
+					who = append(who, n.name)
+				}
+			}
+			h.jobs = append(h.jobs, j)
+		}
+		return who
 	}
-	return true, rd.Config.StandsAlone || now.Sub(ev.At) <= rd.Config.Staleness
 }
 
 func hasYetToBegin(run runstatus.Run) bool {
@@ -37,13 +63,6 @@ func (g *graph) noLongerWait(e history.Entry) error {
 		errs = append(errs, g.logKeptOf(stream).NoLongerWait(e.Hook, events))
 	}
 	return errors.Join(errs...)
-}
-
-func (r *automationRun) outlivesAPowerCut() {
-	id, _ := r.entry.Filed()
-	if err := r.n.automator.runs.Flush(id); err != nil {
-		logf("%s: after a power cut, it may run again %s: %v", r.n.name, r.occ.ForText(), err)
-	}
 }
 
 type waitingRead struct{ waiting whatWaits }

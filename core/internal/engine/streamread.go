@@ -4,7 +4,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
@@ -46,11 +45,9 @@ func (g *graph) streamLog(name string) streams.Log {
 }
 
 type streamReading struct {
-	Name  string
-	Read  streams.Read
-	to    []trigger
-	fresh []occurrence.Observed
-	jobs  []dispatch.Job
+	Name     string
+	Read     streams.Read
+	waitsFor func(ev occurrence.Observed, logged bool) []string
 }
 
 func (c *streamReading) apply(g *graph) error {
@@ -60,28 +57,9 @@ func (c *streamReading) apply(g *graph) error {
 	}
 	read.openLog(g, of, c.Name)
 	is := read.state()
-	var err error
-	c.fresh, err = c.Read.To(&is, read.log(), c.givesJobs(g, !read.inMemory))
+	_, err := c.Read.To(&is, read.log(), func(ev occurrence.Observed) []string { return c.waitsFor(ev, !read.inMemory) })
 	read.held.Store(&is)
 	return err
-}
-
-func (c *streamReading) givesJobs(g *graph, logged bool) (waitsFor func(ev occurrence.Observed) []string) {
-	return func(ev occurrence.Observed) (who []string) {
-		for _, j := range given(c.to, ev) {
-			if n := g.automation(j.Hook()); n != nil && logged {
-				takes, asItsOwn := n.takesOn(ev, c.Read.At)
-				if !takes {
-					continue
-				}
-				if j.TakenOn = asItsOwn; j.TakenOn {
-					who = append(who, n.name)
-				}
-			}
-			c.jobs = append(c.jobs, j)
-		}
-		return who
-	}
 }
 
 type streamEnded struct{ name string }

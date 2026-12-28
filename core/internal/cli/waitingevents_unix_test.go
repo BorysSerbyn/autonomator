@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,6 +74,14 @@ func TestAnEventThatWaitsAsTheDaemonIsKilledRunsOnceAfterIt(t *testing.T) {
 		t.Fatalf("heard %s", got)
 	}
 	kill()
+	heardOf := map[string]string{}
+	for _, path := range ok(filepath.Glob(filepath.Join(a.Layout.StreamLog("cal"), "*.json")))(t) {
+		var heard struct{ Event string }
+		must(t, json.Unmarshal(ok(os.ReadFile(path))(t), &heard))
+		heardOf[heard.Event] = path
+	}
+	asBeforeItRan := strings.ReplaceAll(string(ok(os.ReadFile(heardOf["b"]))(t)), `"b"`, `"a"`)
+	must(t, os.WriteFile(heardOf["a"], []byte(asBeforeItRan), 0o600))
 	must(t, os.WriteFile(goes, nil, 0o600))
 	kill = daemon()
 	says("a b c")

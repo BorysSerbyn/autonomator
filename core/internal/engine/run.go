@@ -255,6 +255,13 @@ func (r *automationRun) record(run runstatus.Run) error {
 	return nil
 }
 
+func (r *automationRun) outlivesAPowerCut() {
+	id, _ := r.entry.Filed()
+	if err := r.n.automator.runs.Flush(id); err != nil {
+		logf("%s: after a power cut, it may run again %s: %v", r.n.name, r.occ.ForText(), err)
+	}
+}
+
 func (r *automationRun) finish(run runstatus.Run) {
 	if !r.dryRun {
 		fileRun(r.g.app, r.live(run))

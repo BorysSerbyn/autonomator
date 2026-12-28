@@ -55,7 +55,9 @@ func TestWhatWaitedAtACrashAndCantRunAfterItIsLetGoOf(t *testing.T) {
 				time.Sleep(2 * time.Second)
 			} else {
 				setEnabled(t, a, "open-meet", false)
-				waitUntil(t, "its pause saved", func() bool { return strings.Contains(mustRead(t, a.Layout.StateOf("automation:open-meet")), `"paused"`) })
+				waitUntil(t, "its pause saved", func() bool {
+					return strings.Contains(mustRead(t, a.Layout.StateOf("automation:open-meet")), `"paused"`)
+				})
 			}
 			b := startedOnWhatACrashLeaves(t, a, "open-meet")
 			writeFile(t, filepath.Join(a.Layout.ProgramData("open-meet"), "go"), "")
