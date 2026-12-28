@@ -147,16 +147,13 @@ func (w *watchers) follow(ctx context.Context, v StatusQuery, send func(*encoded
 		if is != nil {
 			if part, err := is.partFor(v); err == nil {
 				part.UpdatedAt = is.at
-				different := sent == nil || !bytes.Equal(part.Nodes, sent.Nodes)
-				if !different {
+				if sent != nil && bytes.Equal(part.Nodes, sent.Nodes) {
 					part.UpdatedAt = sent.UpdatedAt
 				}
-				if different || part.ValidUntil != nil && !part.ValidUntil.Equal(*sent.ValidUntil) {
-					if err := send(part); err != nil {
-						return err
-					}
-					sent = part
+				if err := send(part); err != nil {
+					return err
 				}
+				sent = part
 			}
 		}
 		select {

@@ -338,3 +338,36 @@ func TestNothingIsWorkedOutFromAHalfFinishedChange(t *testing.T) {
 		t.Fatalf("it ended on %d, and was worked out %d times from what didn't match, such as %s", n.last, len(n.apart), strings.Join(n.apart[:min(3, len(n.apart))], ", "))
 	}
 }
+
+func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
+	a := testApp(t)
+	tick := ticksOn(t, pipelineOf(t, a))
+	now := time.Now().Truncate(time.Second)
+	tick(now)
+	a.graph.disp.Wait()
+	for _, detail := range runstatus.Details {
+		ctx, stop := context.WithCancel(t.Context())
+		heard := make(chan *encodedStatus)
+		go func() {
+			_ = a.graph.watching.follow(ctx, StatusQuery{Detail: detail}, func(is *encodedStatus) error {
+				select {
+				case heard <- is:
+				case <-ctx.Done():
+				}
+				return nil
+			})
+		}()
+		first := <-heard
+		now = now.Add(30 * time.Second)
+		tick(now)
+		select {
+		case is := <-heard:
+			if !is.UpdatedAt.Equal(first.UpdatedAt) {
+				t.Errorf("%s: only time passed, and it was updated at %s, not still %s", detail, is.UpdatedAt, first.UpdatedAt)
+			}
+		case <-time.After(5 * time.Second):
+			t.Errorf("%s: a tick wasn't heard, so whoever watches takes the daemon for gone", detail)
+		}
+		stop()
+	}
+}

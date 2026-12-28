@@ -52,6 +52,7 @@ func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
 		a := testApp(t)
 		writeFile(t, a.Layout.Config(), "settings:\n  "+failureNotificationsSetting+": "+telling+"\n")
 		a.LoadInstallations()
+		worked(t, a.graph.begins(t.Context())(t.Context()))
 		for _, name := range []string{"log status changes", "notify of status changes"} {
 			h, _ := hookNamed(a.graph, name).(*Reporter)
 			h.record(taskOutcome(time.Now(), time.Now(), errors.New("no")))
