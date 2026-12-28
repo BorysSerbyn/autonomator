@@ -217,9 +217,25 @@ func shownRight(t *testing.T, a *App, what string, is func(*pushedStatus) bool) 
 	return last
 }
 
+func theLog(t *testing.T) (soFar func() string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "daemon.log")
+	file, was := ok(os.Create(path))(t), os.Stderr
+	goesTo := func(to *os.File) {
+		logging.Lock()
+		defer logging.Unlock()
+		os.Stderr = to
+	}
+	goesTo(file)
+	t.Cleanup(func() { goesTo(was); _ = file.Close() })
+	return func() string { return string(ok(os.ReadFile(path))(t)) }
+}
+
 func TestAStatusThatCantBeWorkedOutIsShownNoMoreUntilItCan(t *testing.T) {
+	logged := theLog(t)
 	a := testApp(t)
 	tries := needed(a, &trier{})
+	writePrompt(t, a, "standup", "autonomator.schedule: \"20 * * * *\"\n")
 	tick := ticksOn(t, pipelineOf(t, a))
 	now := time.Now().Truncate(time.Second)
 	tick(now)
@@ -241,8 +257,15 @@ func TestAStatusThatCantBeWorkedOutIsShownNoMoreUntilItCan(t *testing.T) {
 	if _, err := asked(a).Status(t.Context(), StatusQuery{}); err == nil || !strings.Contains(err.Error(), "a bug") {
 		t.Fatalf("asked for the status: %v", err)
 	}
+	setEnabled(t, a, "standup", false)
+	a.graph.disp.Wait()
+	const paused = "status: automation:standup error → none"
+	if strings.Contains(logged(), paused) {
+		t.Fatalf("logged from a status there wasn't: %s", logged())
+	}
 	fails(nil, errors.New("it broke otherwise"))
 	shownRight(t, a, "shown again", validFor(now.Add(time.Minute)))
+	until(t, "what changed meanwhile to be logged", func() bool { return strings.Contains(logged(), paused) })
 }
 
 func TestAChangeWorksOutOnlyWhatDependsOnIt(t *testing.T) {

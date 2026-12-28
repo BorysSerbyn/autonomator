@@ -36,8 +36,9 @@ type Output[V any] struct {
 }
 
 type putOut[V any] struct {
-	is V
-	at time.Time
+	is   V
+	at   time.Time
+	gone bool
 }
 
 func NewOutput[V any](name string, works Function[V]) *Output[V] {
@@ -77,7 +78,7 @@ func (o *Output[V]) Given(look *Look) (is V, known bool) {
 }
 
 func (o *Output[V]) Last() (is V, at time.Time, known bool) {
-	if last := o.last.Load(); last != nil {
+	if last := o.last.Load(); last != nil && !last.gone {
 		return last.is, last.at, true
 	}
 	return is, at, false
@@ -105,12 +106,13 @@ type Moved[V any] struct {
 func (o *Output[V]) WorksOut() (to Moved[V], moved bool, err error) {
 	is, known, err := o.tries()
 	was := o.last.Load()
+	stands := was != nil && !was.gone
 	to.At = time.Now()
 	if was != nil {
 		to.Was = was.is
 	}
 	switch {
-	case !known && was == nil, known && was != nil && Same(was.is, is):
+	case !known && !stands, known && stands && Same(was.is, is):
 		return to, false, err
 	case !known:
 		o.last.Store(nil)
@@ -118,7 +120,7 @@ func (o *Output[V]) WorksOut() (to Moved[V], moved bool, err error) {
 		return to, true, err
 	}
 	to.Is = is
-	o.last.Store(&putOut[V]{is, to.At})
+	o.last.Store(&putOut[V]{is: is, at: to.At})
 	return to, true, nil
 }
 
