@@ -158,9 +158,8 @@ func given(ts []trigger, ev occurrence.Observed) (jobs []dispatch.Job) {
 const anyPart = ""
 
 type subscribers struct {
-	of         map[statustree.Node][]trigger
-	to         map[string][]trigger
-	evaluators map[statustree.Node][]trigger
+	of map[statustree.Node][]trigger
+	to map[string][]trigger
 }
 
 type subscribedTo struct {
@@ -185,7 +184,7 @@ func (s *subscribedTo) triggersOf(n statustree.Node) []trigger {
 func sameTriggers(a, b []trigger) bool { return slices.EqualFunc(a, b, trigger.is) }
 
 func (l subscribers) same(as subscribers) bool {
-	return maps.EqualFunc(l.of, as.of, sameTriggers) && maps.EqualFunc(l.evaluators, as.evaluators, sameTriggers)
+	return maps.EqualFunc(l.of, as.of, sameTriggers)
 }
 
 func (l *subscribers) without(was *subscribers) (added []trigger) {
@@ -194,11 +193,6 @@ func (l *subscribers) without(was *subscribers) (added []trigger) {
 			if was == nil || !slices.ContainsFunc(was.of[n], t.is) {
 				added = append(added, t)
 			}
-		}
-	}
-	for n, on := range l.evaluators {
-		if was == nil || was.evaluators[n] == nil {
-			added = append(added, on...)
 		}
 	}
 	return added
@@ -236,6 +230,17 @@ func (fromOutput) hears(string, occurrence.Observed) bool { return true }
 func (t fromInput) shownAs(by *runstatus.Waker)  { by.Stream = t.Name() }
 func (t fromOutput) shownAs(by *runstatus.Waker) { by.Stream = t.of.Name() }
 
-type newcomers struct{ hooks []Hook }
+type tellsEvaluators struct {
+	of        map[string][]Hook
+	each      int
+	newcomers []Hook
+}
 
-func (newcomers) same(newcomers) bool { return false }
+func (tellsEvaluators) same(tellsEvaluators) bool { return false }
+
+func (t *tellsEvaluators) whoHears(piece string) []Hook {
+	if t == nil {
+		return nil
+	}
+	return t.of[piece]
+}

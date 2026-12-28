@@ -105,13 +105,6 @@ type evaluators struct {
 
 func (es *evaluators) evaluates(is evaluates) { es.each = append(es.each, is) }
 
-func (es *evaluators) evaluatorsOn() (on []trigger) {
-	for _, e := range es.each {
-		on = append(on, e.hook.on()...)
-	}
-	return on
-}
-
 type judged struct {
 	verdict *evaluating.Output[statustree.Verdict]
 	status  *evaluating.Output[*statustree.Status]

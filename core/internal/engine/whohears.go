@@ -2,12 +2,14 @@ package engine
 
 import (
 	"context"
+	"maps"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 )
 
 type wiredAs struct {
+	by Hook
 	of evaluating.Heard
 	is evaluating.Wiring
 }
@@ -16,7 +18,7 @@ func (g *graph) wiring() []wiredAs {
 	all := make([]wiredAs, 0, len(g.exists.All())*4)
 	at := make(map[evaluating.Heard]int, cap(all))
 	for n, e := range g.evaluated {
-		w := wiredAs{of: e.puts, is: evaluating.Wiring{Along: n.tendedBy().lines.Load()}}
+		w := wiredAs{by: e.hook, of: e.puts, is: evaluating.Wiring{Along: n.tendedBy().lines.Load()}}
 		if was := e.puts.Wired(); was.Along == w.is.Along {
 			w.is.Hears = was.Hears
 		} else {
@@ -72,17 +74,51 @@ func (n *appNode) subscribesEvaluators(context.Context, *App, tryAgain) (ownChan
 	if !n.isShown() {
 		return nil, nil
 	}
-	should := slices.DeleteFunc(n.g.wiring(), func(w wiredAs) bool { return w.of.Wired().Same(w.is) })
-	if len(should) == 0 {
+	all, was := n.g.wiring(), n.tells.Load()
+	should := slices.DeleteFunc(slices.Clone(all), func(w wiredAs) bool { return w.of.Wired().Same(w.is) })
+	noneLeft := was != nil && was.each == len(all)
+	if len(should) == 0 && noneLeft {
 		return nil, nil
 	}
 	return func(n *appNode) error {
-		var came newcomers
+		now := tellsEvaluators{each: len(all)}
+		if noneLeft && !slices.ContainsFunc(should, wiredAs.hearsNewState) {
+			now.of = was.of
+		} else {
+			now.of = whoHearsState(all)
+		}
 		for _, w := range should {
+			if w.of.Wired().Step == 0 {
+				now.newcomers = append(now.newcomers, w.by)
+			}
 			for _, l := range w.of.Wires(w.is) {
-				came.hooks = append(came.hooks, l.(Hook))
+				now.newcomers = append(now.newcomers, l.(Hook))
 			}
 		}
-		return n.came.holds(came)
+		return n.tells.holds(now)
 	}, nil
+}
+
+func (w wiredAs) hearsNewState() bool {
+	return !maps.Equal(piecesOf(w.of.Wired().Hears), piecesOf(w.is.Hears))
+}
+
+func piecesOf(hears []evaluating.Trigger) map[string]bool {
+	pieces := map[string]bool{}
+	for _, in := range hears {
+		if in.Output == nil {
+			pieces[in.Piece] = true
+		}
+	}
+	return pieces
+}
+
+func whoHearsState(all []wiredAs) map[string][]Hook {
+	of := make(map[string][]Hook, len(all)*2)
+	for _, w := range all {
+		for piece := range piecesOf(w.is.Hears) {
+			of[piece] = append(of[piece], w.by)
+		}
+	}
+	return of
 }

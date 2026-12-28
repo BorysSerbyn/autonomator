@@ -20,13 +20,6 @@ func (s *subscribedTo) listeners() (out []statustree.Node) {
 	return out
 }
 
-func (s *subscribedTo) evaluatorsOf(n statustree.Node) []trigger {
-	if l := s.list.Load(); l != nil {
-		return l.evaluators[n]
-	}
-	return nil
-}
-
 func (s *subscribedTo) hasLost(g *graph) bool {
 	return slices.ContainsFunc(s.listeners(), func(n statustree.Node) bool { return g.exists.At(n.Key()) != n })
 }
@@ -47,16 +40,8 @@ func (g *graph) triggersOn(of thing, stream string) (on []trigger) {
 }
 
 func (g *graph) subscribersOf(stream string) *subscribers {
-	l := &subscribers{of: map[statustree.Node][]trigger{}, to: map[string][]trigger{}, evaluators: map[statustree.Node][]trigger{}}
+	l := &subscribers{of: map[statustree.Node][]trigger{}, to: map[string][]trigger{}}
 	for _, n := range all[thing](g) {
-		if stream == string(stateChanges) && g.theApp().isShown() {
-			if l.evaluators[n] = g.theApp().told.evaluatorsOf(n); l.evaluators[n] == nil {
-				l.evaluators[n] = n.tendedBy().evaluatorsOn()
-			}
-			for _, t := range l.evaluators[n] {
-				l.to[t.part] = append(l.to[t.part], t)
-			}
-		}
 		if on := g.triggersOn(n, stream); len(on) > 0 {
 			l.of[n] = on
 			for _, t := range on {
@@ -68,9 +53,7 @@ func (g *graph) subscribersOf(stream string) *subscribers {
 }
 
 func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...fromStateChange) {
-	listensAnew := func(n thing) bool {
-		return !sameTriggers(g.triggersOn(n, name), to(of).triggersOf(n)) || name == string(stateChanges) && g.theApp().isShown() && to(of).evaluatorsOf(n) == nil
-	}
+	listensAnew := func(n thing) bool { return !sameTriggers(g.triggersOn(n, name), to(of).triggersOf(n)) }
 	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
 		if to(of).list.Load() != nil && !slices.ContainsFunc(all[thing](g), listensAnew) && !to(of).hasLost(g) {
 			return nil, nil

@@ -41,11 +41,11 @@ func (n *automation) tend(g *graph) {
 }
 
 func (n *appNode) tend(g *graph) {
-	g.keepsSubscribers(n, string(stateChanges), does("keep the subscribers of the state change"), func(n *appNode) *subscribedTo { return &n.told }, changeToIts(n, thatItBegan), changeToIts(n, thatItStarted))
+	g.keepsSubscribers(n, string(stateChanges), does("keep the subscribers of the state change"), func(n *appNode) *subscribedTo { return &n.told }, changeToIts(n, thatItBegan))
 	g.actuator(n, does("stop the streams of what's gone"), said.Text{}, pace{}, g.stopStreamsOfWhatsGone, changeTo(n))
 	n.decider = g.builder(n, does("keep "+whatShouldExist), keepWhatShouldExist, anyThing(n.saysAnew))
 	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
-	g.builder(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
+	g.controller(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
 	n.judgesTheWhole(g)
 	g.reporter(n, does("log status changes"), toLog, outputOf(n.shown).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("notify of status changes"), g.toNotify, outputOf(n.shown).onlyWhile(evaluating.Of1(&n.running, isKept)))

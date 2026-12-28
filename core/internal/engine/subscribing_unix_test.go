@@ -21,8 +21,24 @@ func listsDiffer(g *graph) (differ []string) {
 			on[t.stream] = append(on[t.stream], t)
 		}
 	}
+	tells, pieces := g.theApp().tells.Load(), 0
 	for _, e := range g.evaluated {
-		on[string(stateChanges)] = append(on[string(stateChanges)], e.hook.on()...)
+		for _, in := range e.puts.Inputs() {
+			if in.Output != nil {
+				continue
+			}
+			if pieces++; !slices.Contains(tells.whoHears(in.Piece), Hook(e.hook)) {
+				differ = append(differ, fmt.Sprintf("%s doesn't hear %s", e.hook.Name(), in.Piece))
+			}
+		}
+	}
+	if tells != nil {
+		for _, hooks := range tells.of {
+			pieces -= len(hooks)
+		}
+	}
+	if pieces < 0 {
+		differ = append(differ, "an evaluator that's gone still hears the state")
 	}
 	for _, n := range all[thing](g) {
 		for _, s := range n.tendedBy().streams {

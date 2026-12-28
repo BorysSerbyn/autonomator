@@ -14,7 +14,7 @@ import (
 type mainLoop struct {
 	g        *graph
 	welcomed map[*subscribedTo]*subscribers
-	came     *newcomers
+	told     *tellsEvaluators
 }
 
 func (g *graph) buildsItself(boot []part) *graph {
@@ -44,43 +44,45 @@ func (g *graph) begins(ctx context.Context) (settled func(ctx context.Context) e
 
 func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(ctx context.Context) error) {
 	state := l.g.subscribedTo(string(stateChanges))
-	due := dueNow{shows: l.welcomesNewcomers()}
-	due.given(l.newOn(state), justSubscribed)
+	evaluators := l.g.theApp().tells.Load()
+	var shows []dispatch.Job
+	if evaluators != l.told {
+		l.told, shows = evaluators, dueOn(evaluators.newcomers, justSubscribed)
+	}
+	jobs := given(l.newOn(state), changed(justSubscribed))
 	var things []change
 	for _, c := range said {
+		shows = append(shows, dueOn(evaluators.whoHears(c.piece), c.piece)...)
 		of := change{c.thing(), c.to}
 		if c != of {
-			due.given(state.hearing(c.piece), c.piece)
+			jobs = append(jobs, given(state.hearing(c.piece), changed(c.piece))...)
 		}
 		if c.to != whoeverNamesIt && !slices.Contains(things, of) {
 			things = append(things, of)
 		}
 	}
 	for _, c := range things {
-		due.given(state.hearing(c.piece), c.piece)
+		jobs = append(jobs, given(state.hearing(c.piece), changed(c.piece))...)
 		if c.to == anyone {
-			due.given(state.hearing(anyPart), c.piece)
+			jobs = append(jobs, given(state.hearing(anyPart), changed(c.piece))...)
 		}
 	}
-	ended := l.g.disp.AwaitingWhatFollows(by, due.jobs...)
-	l.g.disp.Take(due.shows...)
+	ended := l.g.disp.AwaitingWhatFollows(by, jobs...)
+	l.g.disp.Take(shows...)
 	return func(ctx context.Context) error {
 		_ = ended(ctx)
 		return ctx.Err()
 	}
 }
 
-type dueNow struct{ jobs, shows []dispatch.Job }
-
-func (d *dueNow) given(on []trigger, part string) {
-	for _, t := range on {
-		j, wanted := t.given(changed(part))
-		if _, shows := t.hook.(*Evaluator); wanted && shows {
-			d.shows = append(d.shows, j)
-		} else if wanted {
-			d.jobs = append(d.jobs, j)
+func dueOn(hooks []Hook, part string) (jobs []dispatch.Job) {
+	ev := changed(part)
+	for _, h := range hooks {
+		if j, due := h.comesDue(ev); due {
+			jobs = append(jobs, j)
 		}
 	}
+	return jobs
 }
 
 func (l *mainLoop) newOn(to *subscribedTo) (added []trigger) {
@@ -95,18 +97,4 @@ func (l *mainLoop) newOn(to *subscribedTo) (added []trigger) {
 func (g *graph) stillBuilds(n statustree.Node) bool {
 	var missing errNotMadeYet
 	return g.disp.StillBuilds() || errors.As(g.needsTakenIn(n), &missing)
-}
-
-func (l *mainLoop) welcomesNewcomers() (jobs []dispatch.Job) {
-	came := l.g.theApp().came.Load()
-	if came == nil || came == l.came {
-		return nil
-	}
-	l.came = came
-	for _, h := range came.hooks {
-		if j, due := h.comesDue(changed(justSubscribed)); due {
-			jobs = append(jobs, j)
-		}
-	}
-	return jobs
 }

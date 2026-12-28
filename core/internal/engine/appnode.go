@@ -18,7 +18,7 @@ type appNode struct {
 	running   hasBegun
 	started   hasStarted
 	heardAll  namedValue[bool]
-	came      namedValue[newcomers]
+	tells     namedValue[tellsEvaluators]
 	reporters []Hook
 	topOfTheStatus
 }
