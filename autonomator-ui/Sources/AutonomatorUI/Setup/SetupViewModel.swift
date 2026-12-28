@@ -38,8 +38,9 @@ final class SetupViewModel: ObservableObject, Page {
     func load() {
         guard following == nil else { return }
         let heard = reveal.need()
-        following = Following.started(cli: cli, arguments: ["setup"]) { [weak self] in
-            self?.followed($0)
+        following = Following.started(cli: cli, arguments: ["setup"]) {
+            [weak self] (pushed: Result<Components.Schemas.SetupOutput, CLI.Failure>) in
+            self?.followed(pushed)
             heard()
         }
     }

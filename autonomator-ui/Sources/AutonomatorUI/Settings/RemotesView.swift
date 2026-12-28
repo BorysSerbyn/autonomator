@@ -21,11 +21,15 @@ final class RemotesModel: ObservableObject {
         let heard = reveal.need()
         following = Following.started(cli: cli, arguments: ["remotes", "list"]) {
             [weak self] (pushed: Result<[Remote], CLI.Failure>) in
-            switch pushed {
-            case .success(let list): (self?.remotes, self?.unlisted) = (list, nil)
-            case .failure(let failure): (self?.remotes, self?.unlisted) = ([], failure.message)
-            }
+            self?.listed(pushed)
             heard()
+        }
+    }
+
+    private func listed(_ pushed: Result<[Remote], CLI.Failure>) {
+        switch pushed {
+        case .success(let list): (remotes, unlisted) = (list, nil)
+        case .failure(let failure): (remotes, unlisted) = ([], failure.message)
         }
     }
 

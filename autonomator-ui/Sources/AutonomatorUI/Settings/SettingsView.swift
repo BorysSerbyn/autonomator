@@ -35,7 +35,8 @@ final class SettingsModel: ObservableObject, Page {
         remotes.follow(from: reveal)
         if following == nil {
             let heard = reveal.expect()
-            following = Following.started(cli: cli, arguments: ["usage"]) { [weak self] reading in
+            following = Following.started(cli: cli, arguments: ["usage"]) {
+                [weak self] (reading: Result<Components.Schemas.UsageReport, CLI.Failure>) in
                 self?.reveal.hold {
                     self?.used(reading)
                     heard()
