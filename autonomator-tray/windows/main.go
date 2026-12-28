@@ -126,14 +126,14 @@ func run(dir string, which tray.Window) error {
 			sh.UpdateStatus(&updates)
 		}
 	}, "update", "status", "--watch")
+	follow(ctx, func(line []byte) {
+		if setup, err := cli.Parse[contract.SetupOutput](line); err == nil {
+			sh.UpdateSetup(&setup)
+		}
+	}, "setup", "--watch")
 	go func() {
 		for range time.Tick(15 * time.Second) {
 			fyne.Do(func() { sh.Update(last) })
-		}
-	}()
-	go func() {
-		for range time.Tick(ui.UsageEvery) {
-			fyne.Do(sh.LoadUsage)
 		}
 	}()
 	w.SetMaster()

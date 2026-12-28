@@ -29,13 +29,6 @@ func alongWhatExists[N statustree.Node, V any](g *graph, of func(N) evaluating.I
 	})
 }
 
-func (g *graph) today() evaluating.Input[time.Time] {
-	return evaluating.Of1(g.theTime(), func(now time.Time) time.Time {
-		y, m, d := now.Local().Date()
-		return time.Date(y, m, d, 0, 0, 0, 0, time.Local)
-	})
-}
-
 func (n *appNode) remotesRows(s Store) evaluating.Input[[]Followed] {
 	return alongLines(&n.lines, func(x *remoteNode) evaluating.Input[Followed] {
 		return evaluating.Of2(&x.definition, &x.state, func(def *remoteDefinition, st *remoteState) Followed {

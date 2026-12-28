@@ -85,13 +85,7 @@ final class ManageUpdatesModel: ObservableObject, Page {
 
     func follow() {
         guard let cli else { return }
-        following = Following.output(cli: cli, arguments: ["update", "status"]) {
-            [weak self] (status: Result<Components.Schemas.UpdateStatus, CLI.Failure>) in
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.followed(status) }
-            }
-        }
-        following?.start()
+        following = Following.started(cli: cli, arguments: ["update", "status"]) { [weak self] in self?.followed($0) }
     }
 
     private func followed(_ pushed: Result<Components.Schemas.UpdateStatus, CLI.Failure>) {

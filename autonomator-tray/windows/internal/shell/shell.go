@@ -3,7 +3,6 @@ package shell
 import (
 	"fmt"
 	"image/color"
-	"reflect"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -77,7 +76,6 @@ type Shell struct {
 	unheard []func()
 
 	setupBadge string
-	setupAsked int
 
 	readingWords bool
 
@@ -194,11 +192,7 @@ func (s *Shell) Update(st *contract.RunStatus) {
 	if st == nil {
 		st = missedStatus
 	}
-	was := s.status
 	s.status = st
-	if st != missedStatus && (was == nil || was == missedStatus || !reflect.DeepEqual(cli.Reaching(was), cli.Reaching(st))) {
-		s.readSetupBadge()
-	}
 	for _, p := range s.pages {
 		if f, ok := p.View.(statusFollower); ok {
 			p.reveal.Hold(func() { f.Update(st) })
@@ -231,18 +225,9 @@ func (s *Shell) readWords(c cli.CLI, async ui.Async) {
 	})
 }
 
-func (s *Shell) readSetupBadge() {
-	s.setupAsked++
-	mine := s.setupAsked
-	s.async(func() func() {
-		out, err := s.cli.Setup(cli.SetupFlags{})
-		return func() {
-			if err == nil && mine == s.setupAsked {
-				s.setupBadge = out.Badge
-				s.drawSidebar()
-			}
-		}
-	})
+func (s *Shell) UpdateSetup(out *contract.SetupOutput) {
+	s.setupBadge = out.Badge
+	s.drawSidebar()
 }
 
 func (s *Shell) UpdateRows(rows []contract.HookView) {
@@ -270,12 +255,6 @@ func (s *Shell) hear() {
 func (s *Shell) UpdateStatus(u *contract.UpdateStatus) {
 	s.updates = u
 	s.drawSidebar()
-}
-
-func (s *Shell) LoadUsage() {
-	if p := s.pages[nav.Destination{Kind: tray.SettingsWindow}]; p != nil {
-		p.View.(*ui.Settings).LoadUsage()
-	}
 }
 
 func (s *Shell) navigate(w tray.Window, change func(*nav.State)) {
@@ -391,9 +370,9 @@ func (s *Shell) makeView(d nav.Destination, reveal *ui.Reveal) View {
 	deleted := func() { s.deleted(d) }
 	switch d.Kind {
 	case tray.SetupWindow:
-		return ui.NewSetup(c, win, async, func(t contract.RunStatusTarget) { s.Push(clicked(contract.ClickOutput{RunStatusTarget: t})) })
+		return ui.NewSetup(c, win, follow, async, func(t contract.RunStatusTarget) { s.Push(clicked(contract.ClickOutput{RunStatusTarget: t})) })
 	case tray.SettingsWindow:
-		return ui.NewSettings(c, win, async, aside, s.appName)
+		return ui.NewSettings(c, win, follow, reveal.FollowAside(s.follow), async, s.appName)
 	case tray.AutomationsWindow:
 		return ui.NewHooks(c, win, async, reveal.FollowAside(s.follow), s.status, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
 	case tray.AutomationWindow:

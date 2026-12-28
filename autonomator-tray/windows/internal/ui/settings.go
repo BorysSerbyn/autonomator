@@ -1,8 +1,8 @@
 package ui
 
 import (
+	"context"
 	"fmt"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -12,50 +12,48 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-const UsageEvery = 15 * time.Minute
-
 type Settings struct {
-	cli          cli.CLI
-	win          fyne.Window
-	async, aside Async
-	appName      string
-	now          func() time.Time
+	followsWhileShown
+	cli                 cli.CLI
+	win                 fyne.Window
+	async               Async
+	follow, followAside Follow
+	appName             string
 
-	settings                    []contract.SettingState
-	errors                      map[string]string
-	loadError                   string
-	loginItems                  *contract.LoginItemsOutput
-	loginError                  string
-	usage                       *contract.UsageReport
-	usageError                  string
-	remotes                     *remotes
-	status                      *contract.RunStatus
-	expanded                    map[string]bool
-	openedDefaults              bool
-	generation, usageGeneration int
+	settings       []contract.SettingState
+	errors         map[string]string
+	loadError      string
+	loginItems     *contract.LoginItemsOutput
+	loginError     string
+	usage          *contract.UsageReport
+	usageError     string
+	remotes        *remotes
+	expanded       map[string]bool
+	openedDefaults bool
+	generation     int
 
 	scroll *container.Scroll
 }
 
-func NewSettings(c cli.CLI, win fyne.Window, async, aside Async, appName string) *Settings {
-	s := &Settings{cli: c, win: win, async: async, aside: aside, appName: appName, now: time.Now,
+func NewSettings(c cli.CLI, win fyne.Window, follow, followAside Follow, async Async, appName string) *Settings {
+	s := &Settings{cli: c, win: win, follow: follow, followAside: followAside, async: async, appName: appName,
 		errors: map[string]string{}, expanded: map[string]bool{}}
 	s.remotes = newRemotes(c, win, async, s.refresh)
 	s.scroll = container.NewVScroll(container.NewVBox())
 	return s
 }
 
-func (s *Settings) Update(st *contract.RunStatus) {
-	changed := s.status != nil && shownChanged(s.status, st, s.now())
-	s.status = st
-	if changed {
-		s.remotes.load()
-	}
-}
-
 func (s *Settings) Content() fyne.CanvasObject { return s.scroll }
 
 func (s *Settings) Load() {
+	s.whileShown(func(ctx context.Context) {
+		s.follow(ctx, s.remotes.followed, "remotes", "list", "--watch")
+		s.followAside(ctx, s.used, "usage", "--watch")
+	})
+	s.read()
+}
+
+func (s *Settings) read() {
 	s.generation++
 	mine := s.generation
 	s.async(func() func() {
@@ -90,27 +88,15 @@ func (s *Settings) Load() {
 			s.refresh()
 		}
 	})
-	s.LoadUsage()
-	s.remotes.load()
 }
 
-func (s *Settings) LoadUsage() {
-	s.usageGeneration++
-	mine := s.usageGeneration
-	s.aside(func() func() {
-		r, err := s.cli.Usage()
-		return func() {
-			if mine != s.usageGeneration {
-				return
-			}
-			if err != nil {
-				s.usageError = err.Error()
-			} else {
-				s.usage, s.usageError = &r, ""
-			}
-			s.refresh()
-		}
-	})
+func (s *Settings) used(line []byte) {
+	r, err := cli.Parse[contract.UsageReport](line)
+	s.usageError = errText(err)
+	if err == nil {
+		s.usage = &r
+	}
+	s.refresh()
 }
 
 func (s *Settings) openDefaults() {
@@ -153,7 +139,7 @@ func (s *Settings) apply(key string, change func() error) {
 			} else {
 				delete(s.errors, key)
 			}
-			s.Load()
+			s.read()
 		}
 	})
 }

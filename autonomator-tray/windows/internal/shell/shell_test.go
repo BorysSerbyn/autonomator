@@ -28,7 +28,13 @@ func now(work func() func()) { work()() }
 
 func never(time.Duration, func()) {}
 
-func emptyLists(_ context.Context, on func([]byte), _ ...string) { on([]byte("[]")) }
+func empty(_ context.Context, on func([]byte), args ...string) {
+	if slices.Contains(args, "list") {
+		on([]byte("[]"))
+	} else {
+		on([]byte("{}"))
+	}
+}
 
 const appWords = `{"sections":[{"name":"automations","title":"Automations","subtitle":"What runs.","staleTitle":"Not responding"},{"name":"streams","title":"Streams"}]}`
 
@@ -36,7 +42,7 @@ func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'paths --json') cat '%s/words' || exit 1 ;; 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; 'automations show '*) echo '{\"name\":\"standup\",\"actions\":[{\"name\":\"turn-on\",\"label\":\"Turn On…\",\"review\":true}]}' ;; *' list '*) echo '[]' ;; *) echo '{}' ;; esac\n", log, dir)
+	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'paths --json') cat '%s/words' || exit 1 ;; 'automations show '*) echo '{\"name\":\"standup\",\"actions\":[{\"name\":\"turn-on\",\"label\":\"Turn On…\",\"review\":true}]}' ;; *' list '*) echo '[]' ;; *) echo '{}' ;; esac\n", log, dir)
 	if err := os.WriteFile(filepath.Join(dir, "words"), []byte(appWords), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +60,7 @@ func newShell(t *testing.T) (*Shell, fyne.Window, func() []string) {
 	t.Helper()
 	c, ran := fakeCLI(t)
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, never, emptyLists, "Acme")
+	s := New(c, w, now, never, empty, "Acme")
 	w.SetContent(s.Content())
 	w.Resize(fyne.NewSize(960, 760))
 	return s, w, ran
@@ -163,7 +169,7 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	var follows []context.Context
 	s.follow = func(ctx context.Context, on func([]byte), args ...string) {
 		if args[0] != "status" {
-			emptyLists(ctx, on, args...)
+			empty(ctx, on, args...)
 			return
 		}
 		asked, follows = append(asked, strings.Join(args, " ")), append(follows, ctx)
@@ -230,16 +236,9 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 }
 
 func TestTheSidebarSaysWhatWaits(t *testing.T) {
-	s, _, ran := newShell(t)
+	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
-	st := contract.RunStatus{Nodes: []contract.RunStatusNode{{Key: "core", Status: contract.RunStatusNodeStatus{Health: "error"},
-		ProblemsBelow: []contract.RunStatusReason{{Text: "digest isn't trusted", Health: "error", Setup: true}}}}}
-	s.Update(&st)
-	beat := st
-	s.Update(&beat)
-	if asked := slices.DeleteFunc(ran(), func(c string) bool { return c != "setup --json" }); len(asked) != 1 {
-		t.Errorf("asked for setup %d times while what reaches the app stayed the same", len(asked))
-	}
+	s.UpdateSetup(&contract.SetupOutput{Badge: "2 to do"})
 	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true, Badge: "New"})
 	got := texts(s.sidebar)
 	for _, want := range []string{"2 to do", "New"} {
@@ -315,7 +314,7 @@ esac
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, never, emptyLists, "Acme")
+	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, never, empty, "Acme")
 	w.SetContent(s.Content())
 	shown := func(text string) *widget.Button {
 		for _, o := range test.LaidOutObjects(s.Shown().Content()) {
@@ -374,7 +373,11 @@ func labels(o fyne.CanvasObject) []string {
 func TestTheAutomationsPageOpensTitledAndFollowsItsStreamsWhileItShows(t *testing.T) {
 	s, _, _ := newShell(t)
 	var followed []context.Context
-	s.follow = func(ctx context.Context, _ func([]byte), _ ...string) { followed = append(followed, ctx) }
+	s.follow = func(ctx context.Context, _ func([]byte), args ...string) {
+		if args[0] == "streams" {
+			followed = append(followed, ctx)
+		}
+	}
 	following := func() bool { return followed[len(followed)-1].Err() == nil }
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if got := labels(s.Shown().Content()); !slices.Contains(got, "Automations") || !slices.Contains(got, "What runs.") || slices.Contains(got, "Not responding") {
@@ -414,7 +417,7 @@ func TestWordsThatCouldntBeReadComeLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, never, emptyLists, "Acme")
+	s := New(c, w, now, never, empty, "Acme")
 	w.SetContent(s.Content())
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if err := os.Rename(away, words); err != nil {
@@ -433,8 +436,8 @@ type slow struct {
 
 func (w *slow) async(work func() func()) { w.answers = append(w.answers, work()) }
 
-func (w *slow) follow(_ context.Context, on func([]byte), _ ...string) {
-	w.answers = append(w.answers, func() { on([]byte("[]")) })
+func (w *slow) follow(ctx context.Context, on func([]byte), args ...string) {
+	w.answers = append(w.answers, func() { empty(ctx, on, args...) })
 }
 
 func (w *slow) after(_ time.Duration, do func()) { w.timers = append(w.timers, do) }

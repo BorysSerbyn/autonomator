@@ -195,7 +195,7 @@ func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 		return nil, err
 	}
 	if r := d.live.backend().usage.Load(); r != nil {
-		return r.Value, nil
+		return r.Value.Report, nil
 	}
 	return nil, errors.New("the usage isn't read yet")
 }
@@ -209,6 +209,14 @@ type setupAct struct{}
 func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	d.readLocally(ctx, d.live.permissionSystem().checker)
 	return setupOf(d.live)
+}
+
+func (c *Client) WatchSetup(ctx context.Context, each func([]SetupProblem, error)) {
+	followAll(ctx, c, askSetup, each)
+}
+
+func (c *Client) WatchUsage(ctx context.Context, each func(AsOf[usage.Report], error)) {
+	followAll(ctx, c, askUsage, each)
 }
 
 func (c *Client) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](c, &setupAct{}) }

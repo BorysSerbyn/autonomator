@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"reflect"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -22,17 +24,16 @@ type Stream struct {
 	deleted  func()
 	openHook func(string)
 
-	detail              *contract.StreamView
-	loadError           string
-	status              *contract.RunStatus
-	rows                []contract.HookView
-	signingIn           bool
-	signInError         string
-	actionError         string
-	pending             *pendingAction
-	turnOn              *turnOn
-	granter             *granter
-	watchingPermissions bool
+	detail      *contract.StreamView
+	loadError   string
+	status      *contract.RunStatus
+	rows        []contract.HookView
+	signingIn   bool
+	signInError string
+	actionError string
+	pending     *pendingAction
+	turnOn      *turnOn
+	granter     *granter
 
 	scroll *container.Scroll
 }
@@ -73,7 +74,6 @@ func (w *Stream) reload(then func()) {
 			} else {
 				w.detail, w.loadError = &d, ""
 				w.granter.saw(d.Dependencies)
-				w.watchPermissions()
 			}
 			w.refresh()
 			if then != nil {
@@ -84,11 +84,30 @@ func (w *Stream) reload(then func()) {
 }
 
 func (w *Stream) Update(s *contract.RunStatus) {
-	shown := shownChanged(w.status, s, w.now())
+	shown, changed := shownChanged(w.status, s, w.now()), w.status != nil && !reflect.DeepEqual(w.node(w.status), w.node(s))
 	w.status = s
 	if shown {
 		w.refresh()
 	}
+	if changed {
+		w.changed()
+	}
+}
+
+func (w *Stream) node(s *contract.RunStatus) *contract.RunStatusNode {
+	if s == nil {
+		return nil
+	}
+	i := slices.IndexFunc(s.Nodes, func(n contract.RunStatusNode) bool { return n.Key == "stream:"+w.name })
+	if i < 0 {
+		return nil
+	}
+	return &s.Nodes[i]
+}
+
+func (w *Stream) changed() {
+	w.Load()
+	w.turnOn.statusChanged()
 }
 
 func (w *Stream) UpdateRows(rows []contract.HookView) {
@@ -100,20 +119,8 @@ func (w *Stream) UpdateRows(rows []contract.HookView) {
 	}
 	w.rows = rows
 	if changed {
-		w.Load()
-		w.turnOn.statusChanged()
+		w.changed()
 	}
-}
-
-func (w *Stream) watchPermissions() {
-	if w.watchingPermissions || !blocked(w.detail.Dependencies) {
-		return
-	}
-	w.watchingPermissions = true
-	pollPermissions(func() bool {
-		w.watchingPermissions = w.detail != nil && blocked(w.detail.Dependencies)
-		return w.watchingPermissions
-	}, w.Load)
 }
 
 func (w *Stream) signIn() {

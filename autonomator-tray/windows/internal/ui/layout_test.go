@@ -69,7 +69,7 @@ func TestWhatTheCoreSaysFitsThePage(t *testing.T) {
 	automations.UpdateRows(rows)
 	inbox := NewStream(f.CLI, win, now, "homelab:inbox", func() {}, func(string) {})
 	inbox.UpdateRows(rows)
-	settings := NewSettings(f.CLI, win, now, now, "Acme Autonomator")
+	settings := NewSettings(f.CLI, win, f.follow, f.follow, now, "Acme Autonomator")
 	for name, page := range map[string]interface {
 		Load()
 		Content() fyne.CanvasObject

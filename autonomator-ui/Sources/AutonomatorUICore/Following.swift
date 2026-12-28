@@ -42,6 +42,18 @@ public final class Following: @unchecked Sendable {
         }
     }
 
+    @MainActor public static func started<Output: Decodable & Sendable>(
+        cli: CLI, arguments: [String], each: @escaping @MainActor (Result<Output, CLI.Failure>) -> Void
+    ) -> Following {
+        let following = output(cli: cli, arguments: arguments) { (pushed: Result<Output, CLI.Failure>) in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { each(pushed) }
+            }
+        }
+        following.start()
+        return following
+    }
+
     public func start() { queue.async { self.launch() } }
 
     public func stop() {

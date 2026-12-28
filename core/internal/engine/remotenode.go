@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -138,10 +139,12 @@ const remoteKey = "remote:"
 
 func (n *remoteNode) Key() string { return remoteKey + n.name }
 
-func (n *remoteNode) listed() runstatus.Remote {
-	r := n.remote()
-	r.Problems = problem.Reasons(statustree.Reaching(statusNow(n)))
-	return r
+func (n *remoteNode) listed() evaluating.Input[runstatus.Remote] {
+	return evaluating.Of3(&n.definition, &n.state, n.status, func(def *remoteDefinition, st *remoteState, is *statustree.Status) runstatus.Remote {
+		r := st.remoteAt(def)
+		r.Problems = problem.Reasons(statustree.Reaching(is))
+		return r
+	})
 }
 
 func (n *remoteNode) remote() runstatus.Remote {

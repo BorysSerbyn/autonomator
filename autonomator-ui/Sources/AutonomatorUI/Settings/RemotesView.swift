@@ -12,25 +12,33 @@ final class RemotesModel: ObservableObject {
     @Published var destination = ""
     @Published var command = ""
     let cli: CLI
-    private var listing = 0
+    private var following: Following?
 
     init(cli: CLI) { self.cli = cli }
 
-    func load() async {
-        listing += 1
-        let mine = listing
-        let list = await cli.background { $0.remotesList() }
-        guard mine == listing else { return }
-        switch list {
-        case .success(let list): (remotes, unlisted) = (list, nil)
-        case .failure(let failure): (remotes, unlisted) = ([], failure.message)
+    func follow(from reveal: Reveal) {
+        guard following == nil else { return }
+        let heard = reveal.need()
+        following = Following.started(cli: cli, arguments: ["remotes", "list"]) {
+            [weak self] (pushed: Result<[Remote], CLI.Failure>) in
+            switch pushed {
+            case .success(let list): (self?.remotes, self?.unlisted) = (list, nil)
+            case .failure(let failure): (self?.remotes, self?.unlisted) = ([], failure.message)
+            }
+            heard()
         }
     }
+
+    func left() {
+        following?.stop()
+        following = nil
+    }
+
+    deinit { following?.stop() }
 
     func check() {
         Task {
             guard let check = await perform({ $0.remotesCheck() }) else { return }
-            listing += 1
             (remotes, unlisted) = (check.remotes, nil)
         }
     }
@@ -45,16 +53,14 @@ final class RemotesModel: ObservableObject {
             self.name = ""
             self.destination = ""
             self.command = ""
-            await load()
         }
     }
 
     func remove(_ name: String) {
         Task {
-            let removed = await perform { cli -> Result<Void, CLI.Failure> in
+            _ = await perform { cli -> Result<Void, CLI.Failure> in
                 cli.remotesRemove(name).map { .failure($0) } ?? .success(())
             }
-            if removed != nil { await load() }
         }
     }
 

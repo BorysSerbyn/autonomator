@@ -75,6 +75,8 @@ func (f *followed[V, Q, Part]) follow(ctx context.Context, args map[string]any, 
 	}
 }
 
+func allOfIt[V any](is V, _ struct{}) (V, error) { return is, nil }
+
 func argsOf[Q any](args map[string]any) (q Q) {
 	if raw, err := json.Marshal(args); err == nil {
 		_ = json.Unmarshal(raw, &q)

@@ -204,3 +204,15 @@ type ScriptFacts struct {
 	Path     string `json:"path"`
 	Checksum string `json:"checksum,omitempty"`
 }
+
+type SetupProblem struct {
+	runstatus.Reason
+	FixSaid said.Text `json:"fixSaid"`
+}
+
+type AsOf[T any] struct {
+	Is  T         `json:"is"`
+	Day time.Time `json:"day"`
+}
+
+func asOf[T any](is T, day time.Time) *AsOf[T] { return &AsOf[T]{is, day} }

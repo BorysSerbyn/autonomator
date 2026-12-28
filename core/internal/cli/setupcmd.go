@@ -25,7 +25,7 @@ import (
 )
 
 func newSetupCmd() *cobra.Command {
-	var backendOnly bool
+	var backendOnly, watch bool
 	cmd := &cobra.Command{
 		Use:   "setup",
 		Short: "Guided setup: what only I can set up, such as the model backend, sign-ins, permissions and trusting " + edge.Nouns,
@@ -34,6 +34,11 @@ func newSetupCmd() *cobra.Command {
 			"take it, for an LLM or a frontend guiding me. Run it again any time.",
 		Args: cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			if watch {
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				client.WatchSetup(ctx, sayOrWhyNot(say, views.Setup))
+				return nil
+			}
 			if wantsJSON(cmd) {
 				ps, err := client.Setup()
 				if err != nil {
@@ -47,6 +52,7 @@ func newSetupCmd() *cobra.Command {
 			return setupInteractive(cmd, client, backendOnly)
 		}),
 	}
+	watchFlag(cmd, &watch)
 	jsonFlag(cmd.Flags(), views.SetupOutput{}).Usage = "list the setup problems and the commands that fix each, changing nothing"
 	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only choose the model backend, even when one is chosen and works (the installer runs it)")
 	return cmd

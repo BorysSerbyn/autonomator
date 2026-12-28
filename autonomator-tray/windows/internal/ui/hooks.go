@@ -17,11 +17,11 @@ import (
 )
 
 type Hooks struct {
+	followsWhileShown
 	cli        cli.CLI
 	win        fyne.Window
 	async      Async
 	follow     Follow
-	stop       context.CancelFunc
 	openHook   func(name string)
 	review     func(name string)
 	openStream func(name string)
@@ -49,18 +49,7 @@ func NewHooks(c cli.CLI, win fyne.Window, async Async, follow Follow, status *co
 func (r *Hooks) Content() fyne.CanvasObject { return r.scroll }
 
 func (r *Hooks) Load() {
-	if r.stop == nil {
-		ctx, stop := context.WithCancel(context.Background())
-		r.stop = stop
-		r.follow(ctx, r.followed, "streams", "list", "--watch")
-	}
-}
-
-func (r *Hooks) Left() {
-	if r.stop != nil {
-		r.stop()
-		r.stop = nil
-	}
+	r.whileShown(func(ctx context.Context) { r.follow(ctx, r.followed, "streams", "list", "--watch") })
 }
 
 func (r *Hooks) followed(line []byte) {

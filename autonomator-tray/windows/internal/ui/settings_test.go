@@ -2,7 +2,6 @@ package ui
 
 import (
 	"testing"
-	"time"
 
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
@@ -11,8 +10,7 @@ import (
 func newSettingsFor(t *testing.T, replies map[string]string) (*Settings, *fakeCLI) {
 	t.Helper()
 	f := newFakeCLI(t, replies)
-	s := NewSettings(f.CLI, window(t), now, now, "Acme Autonomator")
-	s.now = func() time.Time { return time.Date(2026, 11, 21, 12, 0, 0, 0, time.Local) }
+	s := NewSettings(f.CLI, window(t), f.follow, f.follow, now, "Acme Autonomator")
 	s.Load()
 	return s, f
 }

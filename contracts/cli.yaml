@@ -680,6 +680,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/remotes-list.schema.json
   - command: remotes remove
     usage: autono remotes remove <name>
@@ -821,6 +824,9 @@ commands:
       - name: --json
         type: bool
         usage: list the setup problems and the commands that fix each, changing nothing
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/setup.schema.json
   - command: start
     usage: autono start <routine> [flags]
@@ -1091,6 +1097,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/usage.schema.json
   - command: usage statusline
     usage: autono usage statusline

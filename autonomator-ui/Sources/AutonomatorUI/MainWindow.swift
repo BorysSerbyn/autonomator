@@ -21,7 +21,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     private var pages: [Destination: any Page] = [:]
     @Published private(set) var status: RunStatus?
     @Published private(set) var setupBadge: String?
-    private var readingSetupBadge: Task<Void, Never>?
+    private var followingSetup: Following?
     private var rows: [HookView]?
     @Published private(set) var words: [Components.Schemas.Section] = []
     private var readingWords: Task<Void, Never>?
@@ -204,18 +204,15 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
     }
 
-    private func readSetupBadge() {
-        readingSetupBadge?.cancel()
-        readingSetupBadge = Task {
-            guard case .success(let setup) = await cli.background({ $0.setup() }), !Task.isCancelled else { return }
-            setupBadge = setup.badge
+    private func followSetup() {
+        followingSetup = Following.started(cli: cli, arguments: ["setup"]) {
+            [weak self] (pushed: Result<Components.Schemas.SetupOutput, CLI.Failure>) in
+            if case .success(let setup) = pushed { self?.setupBadge = setup.badge }
         }
     }
 
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
-        let changed = self.status?.reaching != status?.reaching || self.status == .missed && status != .missed
         self.status = status
-        if changed && window != nil { readSetupBadge() }
         self.rows = rows
         for case let page as any RowsFollower in pages.values {
             page.reveal.hold { page.update(status, rows) }
@@ -237,7 +234,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         window.delegate = self
         self.window = window
         watchMouse()
-        readSetupBadge()
+        followSetup()
         readWords()
     }
 
@@ -262,6 +259,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             self.window = nil
             if let monitor = self.mouseMonitor { NSEvent.removeMonitor(monitor) }
             self.mouseMonitor = nil
+            self.followingSetup?.stop()
+            self.followingSetup = nil
             if let model = self.pages[.templateUpdates] as? TemplateUpdates { self.leftUndecided(model) }
             self.leavePages()
             self.keepPages([])

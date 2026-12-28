@@ -66,6 +66,13 @@ func follow[Q, Part any](ctx context.Context, c *Client, what string, which Q, s
 	l.Run(ctx)
 }
 
+func followAll[T any](ctx context.Context, c *Client, what string, each func(T, error)) {
+	follow(ctx, c, what, struct{}{}, silentUntilThereAreNews, func(why error) {
+		var none T
+		each(none, why)
+	}, func(is *T) { each(*is, nil) })
+}
+
 func (c *Client) ask(ctx context.Context, command string, args map[string]any) (*runstatus.Status, error) {
 	out, err := c.askFor(ctx, command, args, io.Discard)
 	if errors.Is(err, errDaemonDown) {

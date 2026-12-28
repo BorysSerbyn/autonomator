@@ -51,6 +51,8 @@ func (n *appNode) tend(g *graph) {
 	n.judgesTheWhole(g)
 	n.gathersNotifications(g)
 	n.lists(g)
+	n.listsRemotes(g)
+	n.saysWhatsLeftToSetUp(g)
 	g.reporter(n, does("log status changes"), toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("notify of status changes"), g.toNotify, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("show the watch"), g.toTheWatch, outputOf(n.watched))
@@ -89,6 +91,7 @@ func (n *backendNode) tend(g *graph) {
 	g.controller(n, does("heed new settings"), n.heedsSettings, changeTo(&configFile{}))
 	g.judges(n, evaluating.Of5(&n.reading, &n.outdated, &n.usage, &n.unspent.why, g.hooksGoing(n), backendJudged))
 	g.describes(n, evaluating.Of1(&n.reading, n.described))
+	n.saysWhatsUsed(g)
 }
 
 func (n *loginShell) tend(g *graph) {

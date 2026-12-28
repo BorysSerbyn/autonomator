@@ -56,10 +56,9 @@ type Hook struct {
 	accessOpen  bool
 	triggerOpen bool
 
-	turnOn              *turnOn
-	resolve             *resolve
-	granter             *granter
-	watchingPermissions bool
+	turnOn  *turnOn
+	resolve *resolve
+	granter *granter
 
 	signingIn   bool
 	signInError string
@@ -184,7 +183,6 @@ func (r *Hook) read(local, then func()) {
 				}
 				r.detail, r.loadError = &d, ""
 				r.granter.saw(d.Dependencies)
-				r.watchPermissions()
 				if cli.Can(d.Actions, "edit") && local != nil {
 					local()
 				}
@@ -395,17 +393,6 @@ func signInRow(signingIn bool, problem string, start func()) fyne.CanvasObject {
 func (r *Hook) Resolve() { r.resolve.start() }
 
 func (r *Hook) Review() { r.turnOn.startReview() }
-
-func (r *Hook) watchPermissions() {
-	if r.watchingPermissions || !blocked(r.detail.Dependencies) {
-		return
-	}
-	r.watchingPermissions = true
-	pollPermissions(func() bool {
-		r.watchingPermissions = r.detail != nil && blocked(r.detail.Dependencies)
-		return r.watchingPermissions
-	}, r.loadDetail)
-}
 
 func (r *Hook) refresh() {
 	setContent(r.scroll, padded(16, 16, 16, 16, r.render()))

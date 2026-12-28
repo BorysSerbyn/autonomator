@@ -24,6 +24,8 @@ type appNode struct {
 	topOfTheStatus
 	listsOfTheApp
 	notifications *evaluating.Output[*notifications.File]
+	toSetUp       *evaluating.Output[*[]SetupProblem]
+	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
 }
 
 const thatItBegan = "that it began"

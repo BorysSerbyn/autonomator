@@ -17,9 +17,9 @@ import (
 )
 
 type Notifications struct {
+	followsWhileShown
 	cli     cli.CLI
 	follow  Follow
-	stop    context.CancelFunc
 	async   Async
 	now     func() time.Time
 	show    func(contract.ClickOutput)
@@ -49,18 +49,7 @@ func NewNotifications(c cli.CLI, follow Follow, async Async, show func(contract.
 func (n *Notifications) Content() fyne.CanvasObject { return n.scroll }
 
 func (n *Notifications) Load() {
-	if n.stop == nil {
-		ctx, stop := context.WithCancel(context.Background())
-		n.stop = stop
-		n.follow(ctx, n.followed, "notifications", "list", "--watch")
-	}
-}
-
-func (n *Notifications) Left() {
-	if n.stop != nil {
-		n.stop()
-		n.stop = nil
-	}
+	n.whileShown(func(ctx context.Context) { n.follow(ctx, n.followed, "notifications", "list", "--watch") })
 }
 
 func (n *Notifications) followed(line []byte) {

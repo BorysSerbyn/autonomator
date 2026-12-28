@@ -3,27 +3,31 @@ package engine
 import (
 	"fmt"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
-type SetupProblem struct {
-	runstatus.Reason
-	FixSaid said.Text `json:"fixSaid"`
+func (n *appNode) saysWhatsLeftToSetUp(g *graph) {
+	n.toSetUp = g.evaluator(n, "what's left to set up", evaluating.Of1(n.whole, leftToSetUp))
+	g.letsFollow(askSetup, n, n.toSetUp, allOfIt)
 }
 
 func setupOf(g *graph) ([]SetupProblem, error) {
-	is, err := g.statusNow()
+	left, err := outputNow(g, g.theApp().toSetUp)
 	if err != nil {
 		return nil, err
 	}
-	out, top, opens := []SetupProblem{}, is.whole.all.Status, map[problem.Thing]runstatus.Target{}
+	return *left, nil
+}
+
+func leftToSetUp(is *wholeStatus) *[]SetupProblem {
+	out, top, opens := []SetupProblem{}, is.all.Status, map[problem.Thing]runstatus.Target{}
 	for _, s := range top.Below {
-		if x, ok := s.Of.(*automation); ok {
-			at := runstatus.Target{Hook: x.name, Section: x.section()}.Aimed("")
+		if x, ok := s.Shows.(automationShown); ok {
+			at := runstatus.Target{Hook: x.name, Section: x.section}.Aimed("")
 			for _, p := range s.PassedUp() {
 				if _, seen := opens[p.On]; !seen {
 					opens[p.On] = at
@@ -41,7 +45,7 @@ func setupOf(g *graph) ([]SetupProblem, error) {
 		}
 		out = append(out, SetupProblem{Reason: why, FixSaid: p.Fix})
 	}
-	return out, nil
+	return &out
 }
 
 func ChoiceLines(def settings.Setting, prefix, sep string) []string {

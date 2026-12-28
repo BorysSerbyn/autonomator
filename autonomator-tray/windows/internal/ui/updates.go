@@ -18,9 +18,9 @@ import (
 var AppName = ""
 
 type Updates struct {
+	followsWhileShown
 	cli          cli.CLI
 	follow       Follow
-	stop         context.CancelFunc
 	async, aside Async
 	now          func() time.Time
 
@@ -51,11 +51,7 @@ func NewUpdates(c cli.CLI, follow Follow, async, aside Async) *Updates {
 func (u *Updates) Content() fyne.CanvasObject { return u.scroll }
 
 func (u *Updates) Load() {
-	if u.stop == nil {
-		ctx, stop := context.WithCancel(context.Background())
-		u.stop = stop
-		u.follow(ctx, u.followed, "update", "status", "--watch")
-	}
+	u.whileShown(func(ctx context.Context) { u.follow(ctx, u.followed, "update", "status", "--watch") })
 	if u.notes == nil {
 		u.aside(func() func() {
 			n, err := u.cli.UpdateNotes("")
@@ -68,13 +64,6 @@ func (u *Updates) Load() {
 				u.refresh()
 			}
 		})
-	}
-}
-
-func (u *Updates) Left() {
-	if u.stop != nil {
-		u.stop()
-		u.stop = nil
 	}
 }
 
