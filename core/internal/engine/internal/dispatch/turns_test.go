@@ -141,6 +141,9 @@ func TestWhatAChangeSetsOffWaitsOnceForNoLongerThanTheLimitHoweverManyStepsItHas
 	t.Cleanup(func() { over.Store(true); d.Wait() })
 	d.Take(settles("one"), settles("another"))
 	for range 3 {
+		for seen := changes.Load(); changes.Load() < seen+6; {
+			time.Sleep(time.Millisecond)
+		}
 		began := time.Now()
 		d.Take(step(1))
 		select {
