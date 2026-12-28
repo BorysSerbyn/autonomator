@@ -4,6 +4,8 @@ import (
 	"math"
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/lettering"
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/routes"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views/internal/tenths"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
@@ -89,7 +91,7 @@ func (p *placedLoop) deep() float64 { return float64(p.rows-1) * framePitch }
 func measured(l *Loop) *placedLoop {
 	p := &placedLoop{Loop: l, columns: 1, rows: 1, half: thingRadius, at: map[*Element]runstatus.Point{}}
 	for _, n := range l.Things {
-		p.name = max(p.name, textWidth(l.nameOf(n), nameSize)*boldWidth)
+		p.name = max(p.name, lettering.Width(l.nameOf(n), nameSize)*lettering.Bold)
 	}
 	p.sensing = float64(len(l.Sensors)) * columnWidth
 	p.closing = float64(len(l.Actuators)) * columnWidth
@@ -341,7 +343,7 @@ func (d *Drawing) row(loops []*placedLoop, y, width float64, outside string) (bo
 		d.Each = append(d.Each, p.drawn)
 	}
 	d.Outside = append(d.Outside, runstatus.Outside{Y: tenths.Of(r.ground), Width: tenths.Of(width + 2*drawingMargin), Depth: outsideDepth,
-		Words: said([]string{outside}, wordsGap+textWidth(outside, textSize)/2, r.ground+outsideDepth/2), Hatch: tenths.Of(2*wordsGap + textWidth(outside, textSize))})
+		Words: said([]string{outside}, wordsGap+lettering.Width(outside, textSize)/2, r.ground+outsideDepth/2), Hatch: tenths.Of(2*wordsGap + lettering.Width(outside, textSize))})
 	return r.ground + outsideDepth
 }
 
@@ -392,10 +394,10 @@ func (p *placedLoop) line(arrow bool, points []runstatus.LinePoint) {
 
 func (p *placedLoop) leg(x, end float64, r loopRow) []runstatus.LinePoint {
 	if p.framed() && math.Abs(x-p.x) <= p.half {
-		return upright(x, r.things+thingRadius+nameDrop, end)
+		return routes.Upright(x, r.things+thingRadius+nameDrop, end)
 	}
 	from := runstatus.Point{X: p.x + math.Copysign(p.half, x-p.x), Y: r.things - p.deep()/2}
-	return curved(from, runstatus.Point{X: x, Y: from.Y}, runstatus.Point{X: x, Y: from.Y + 4}, runstatus.Point{X: x, Y: end})
+	return routes.Curved(from, runstatus.Point{X: x, Y: from.Y}, runstatus.Point{X: x, Y: from.Y + 4}, runstatus.Point{X: x, Y: end})
 }
 
 func (p *placedLoop) legTo(t *Element, r loopRow) {
@@ -422,11 +424,11 @@ func (p *placedLoop) markBelow(t *Element, x float64, r loopRow) (underWords flo
 }
 
 func (p *placedLoop) drawSensor(t *Element, x float64, r loopRow) {
-	p.line(true, upright(x, r.ground, p.markBelow(t, x, r)))
+	p.line(true, routes.Upright(x, r.ground, p.markBelow(t, x, r)))
 }
 
 func (p *placedLoop) drawActuator(t *Element, x float64, r loopRow) {
-	p.line(true, upright(x, p.markBelow(t, x, r), r.ground-arrowGap/2))
+	p.line(true, routes.Upright(x, p.markBelow(t, x, r), r.ground-arrowGap/2))
 }
 
 func (p *placedLoop) drawController(t *Element, fromMiddle float64, r loopRow) {
@@ -446,16 +448,16 @@ func (p *placedLoop) drawController(t *Element, fromMiddle float64, r loopRow) {
 	if t.ByItself {
 		up.Y += arrowGap
 	}
-	p.line(t.ByItself, curved(runstatus.Point{X: near - apart, Y: foot}, runstatus.Point{X: near - apart - bow, Y: middle}, runstatus.Point{X: x - apart - bow - 2, Y: middle}, up))
-	p.line(false, curved(runstatus.Point{X: x + apart + 1.5, Y: side}, runstatus.Point{X: x + apart + bow + 2, Y: middle}, runstatus.Point{X: near + apart + bow, Y: middle}, runstatus.Point{X: near + apart, Y: foot}))
+	p.line(t.ByItself, routes.Curved(runstatus.Point{X: near - apart, Y: foot}, runstatus.Point{X: near - apart - bow, Y: middle}, runstatus.Point{X: x - apart - bow - 2, Y: middle}, up))
+	p.line(false, routes.Curved(runstatus.Point{X: x + apart + 1.5, Y: side}, runstatus.Point{X: x + apart + bow + 2, Y: middle}, runstatus.Point{X: near + apart + bow, Y: middle}, runstatus.Point{X: near + apart, Y: foot}))
 }
 
 func (p *placedLoop) drawEnd(x float64, r loopRow) {
 	y := r.marks - wordsGap
 	p.line(false, p.leg(x, y-endSize/2, r))
-	why, firstWord := wrapped(p.WhyOpen, textSize, wordsRoom/boldWidth), y+endSize/2+wordsGap+lineHeight/2
+	why, firstWord := lettering.Wrapped(p.WhyOpen, textSize, wordsRoom/lettering.Bold), y+endSize/2+wordsGap+lineHeight/2
 	p.drawn.End = &runstatus.End{X: tenths.Of(x), Y: tenths.Of(y), Size: endSize, Words: said(why, x, firstWord)}
-	p.drawn.Lines = append(p.drawn.Lines, runstatus.Line{Dotted: true, Points: upright(x, firstWord+float64(len(why))*lineHeight, r.ground)})
+	p.drawn.Lines = append(p.drawn.Lines, runstatus.Line{Dotted: true, Points: routes.Upright(x, firstWord+float64(len(why))*lineHeight, r.ground)})
 }
 
 func (a loopArrow) route(r loopRow) []runstatus.LinePoint {
@@ -470,5 +472,5 @@ func (a loopArrow) route(r loopRow) []runstatus.LinePoint {
 	if a.to.framed() {
 		x = min(x, a.to.x-a.to.half-frameRadius/2)
 	}
-	return rounded([]runstatus.Point{from, {X: from.X + frameRadius/2, Y: lane}, {X: x, Y: lane}, {X: x, Y: mark.Y}, {X: mark.X - markRadius - arrowGap, Y: mark.Y}})
+	return routes.Rounded([]runstatus.Point{from, {X: from.X + frameRadius/2, Y: lane}, {X: x, Y: lane}, {X: x, Y: mark.Y}, {X: mark.X - markRadius - arrowGap, Y: mark.Y}}, frameRadius)
 }
