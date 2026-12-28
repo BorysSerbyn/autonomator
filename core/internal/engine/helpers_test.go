@@ -527,3 +527,6 @@ func addPlugin(t *testing.T, a *App, name, source string) *Plugin {
 	}
 	return a.graph.pluginNamed(name)
 }
+func (p *pipeline) prints(stream string, evs []occurrence.Observed) {
+	p.heard(stream, p.runner.Change(stream, streams.Read{At: time.Now(), Events: evs}))
+}

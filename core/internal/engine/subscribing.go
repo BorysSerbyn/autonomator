@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (s *subscribedTo) listeners() (out []statustree.Node) {
@@ -80,17 +81,27 @@ func (g *graph) subscribedTo(stream string) *subscribedTo {
 }
 
 func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (jobs int) {
-	if g.disp.OnceBuilt(ctx) != nil {
-		return g.push(g.subscribersOf(stream).to[anyPart], evs...)
-	}
-	return g.push(g.subscribedTo(stream).hearing(anyPart), evs...)
+	each := slices.Concat(g.givenOnceBuilt(ctx, stream, evs)...)
+	g.disp.Take(each...)
+	return len(each)
 }
 
-func (g *graph) push(to []trigger, evs ...occurrence.Observed) int {
-	var jobs []dispatch.Job
-	for _, ev := range evs {
-		jobs = append(jobs, given(to, ev)...)
+func (g *graph) wantedOf(stream string) streams.Wanted {
+	list := g.subscribedTo(stream).list.Load()
+	return func(ev occurrence.Observed) bool {
+		return list == nil || g.disp.StillBuilds() || len(given(list.to[anyPart], ev)) > 0
 	}
-	g.disp.Take(jobs...)
-	return len(jobs)
+}
+
+func (g *graph) givenOnceBuilt(ctx context.Context, stream string, evs []occurrence.Observed) (each [][]dispatch.Job) {
+	var to []trigger
+	if g.disp.OnceBuilt(ctx) != nil {
+		to = g.subscribersOf(stream).to[anyPart]
+	} else {
+		to = g.subscribedTo(stream).hearing(anyPart)
+	}
+	for _, ev := range evs {
+		each = append(each, given(to, ev))
+	}
+	return each
 }

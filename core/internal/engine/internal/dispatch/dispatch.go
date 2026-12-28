@@ -85,7 +85,7 @@ func (d *Dispatcher) RunsUnder(ctx context.Context) {
 func (d *Dispatcher) runsUnder() context.Context { return cmp.Or(d.ctx, context.Background()) }
 
 func (d *Dispatcher) Take(jobs ...Job) {
-	var gone, late, full []*Job
+	var gone, repeated, late, full []*Job
 	var queued []Job
 	order := make([]*Job, 0, len(jobs))
 	now := time.Now()
@@ -96,12 +96,7 @@ func (d *Dispatcher) Take(jobs ...Job) {
 			gone = append(gone, j)
 			continue
 		}
-		if !j.hook.admission.Takes(*j) {
-			j.ended(ErrDropped)
-			continue
-		}
 		j.way = j.hook.way(j.Why)
-		j.keep(j.Why)
 		if same := slices.IndexFunc(order, func(o *Job) bool { return j.Why.Empty() && o.Why.Empty() && o.Hook() == j.Hook() }); same >= 0 {
 			order[same].absorb(j)
 			continue
@@ -120,6 +115,7 @@ func (d *Dispatcher) Take(jobs ...Job) {
 		t.letsGoOf(j)
 		if has := d.has(t, j); has != nil {
 			has.awaited = append(has.awaited, j.awaited...)
+			repeated = append(repeated, j)
 			continue
 		}
 		if j.way.OnlyIdle && t.busy || d.closed() {
@@ -150,6 +146,9 @@ func (d *Dispatcher) Take(jobs ...Job) {
 	for _, j := range gone {
 		d.gone(*j)
 		j.ended(errGone)
+	}
+	for _, j := range repeated {
+		j.hook.admission.Repeated(*j)
 	}
 	for _, j := range late {
 		j.hook.admission.Late(*j)

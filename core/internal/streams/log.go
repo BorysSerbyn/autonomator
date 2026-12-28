@@ -16,10 +16,11 @@ const (
 
 type logEntry struct {
 	id      string
-	Event   string    `json:"event,omitempty"`
-	At      time.Time `json:"at"`
-	Cursor  string    `json:"cursor,omitempty"`
-	Failing *Failure  `json:"failing,omitempty"`
+	Event   string               `json:"event,omitempty"`
+	At      time.Time            `json:"at"`
+	Cursor  string               `json:"cursor,omitempty"`
+	Failing *Failure             `json:"failing,omitempty"`
+	HandsOn *occurrence.Observed `json:"handsOn,omitempty"`
 }
 
 type Failure struct {
@@ -30,16 +31,21 @@ type Failure struct {
 func (e logEntry) Filed() (string, time.Time) { return e.id, e.At }
 func (e logEntry) FiledAs(id string) logEntry { e.id = id; return e }
 
-var logKept = archive.Keep[logEntry]{Newest: MaxSeen}
+func (e logEntry) handsOn() bool { return e.HandsOn != nil }
 
-type Log struct{ a *archive.Archive[logEntry] }
+var logKept = archive.Keep[logEntry]{Newest: MaxSeen, While: logEntry.handsOn}
+
+type Log struct {
+	a        *archive.Archive[logEntry]
+	inMemory bool
+}
 
 func OpenLog(dir string) (Log, error) {
 	a, err := archive.Open(dir, logKept)
-	return Log{a}, err
+	return Log{a: a}, err
 }
 
-func InMemory() Log { return Log{archive.InMemory(archive.Keep[logEntry]{Newest: 1})} }
+func InMemory() Log { return Log{archive.InMemory(archive.Keep[logEntry]{Newest: 1}), true} }
 
 func (l Log) Tells(says func()) { l.a.Tells(says) }
 
@@ -101,7 +107,11 @@ func (l Log) rewriteNewest(at time.Time, rewrite func(*logEntry)) error {
 	return l.a.Change(is)
 }
 
-func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]occurrence.Observed, error) {
+type Wanted func(occurrence.Observed) bool
+
+func NotWanted(occurrence.Observed) bool { return false }
+
+func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, wanted Wanted) ([]occurrence.Observed, error) {
 	if l.a == nil {
 		return events, nil
 	}
@@ -114,6 +124,9 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]
 	var errs []error
 	for i, e := range fresh {
 		entry := logEntry{Event: e.ID, At: now, Cursor: l.Cursor()}
+		if !l.inMemory && wanted(e) {
+			entry.HandsOn = &e
+		}
 		if i == len(fresh)-1 {
 			entry.Cursor = cursor
 		}
@@ -123,12 +136,40 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]
 	return fresh, errors.Join(append(errs, l.MoveTo(cursor, now))...)
 }
 
+func (l Log) ToHandOn() (evs []occurrence.Observed) {
+	if l.a == nil {
+		return nil
+	}
+	for _, e := range l.a.Kept() {
+		if e.handsOn() {
+			evs = append(evs, *e.HandsOn)
+		}
+	}
+	return evs
+}
+
+func (l Log) HandsOn(event string, to func(heardAt time.Time) error) error {
+	if l.a == nil || l.inMemory {
+		return to(time.Now())
+	}
+	e, still := l.a.Newest(func(e logEntry) bool { return e.Event == event && e.handsOn() })
+	if !still {
+		return nil
+	}
+	err := to(e.At)
+	e.HandsOn = nil
+	return errors.Join(err, l.a.Change(e))
+}
+
 func (l Log) Stale(now time.Time) ([]string, error) {
 	listed, err := l.a.Listed()
-	newest := l.newest().id
+	held := map[string]bool{l.newest().id: true}
+	for _, e := range l.a.Kept() {
+		held[e.id] = held[e.id] || e.handsOn()
+	}
 	var ids []string
 	for i, f := range listed {
-		if f.ID != newest && (len(listed)-i > MaxSeen || now.Sub(f.At) > SeenFor) {
+		if !held[f.ID] && (len(listed)-i > MaxSeen || now.Sub(f.At) > SeenFor) {
 			ids = append(ids, f.ID)
 		}
 	}
