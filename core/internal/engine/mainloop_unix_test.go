@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -197,5 +199,35 @@ func TestWhatComesWhileTheGraphIsBehindWaitsForItAndRuns(t *testing.T) {
 	if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
 		runs, _ := history.List(a.Layout.History(), history.Filter{Hook: "open-meet"})
 		t.Fatalf("ran for %q: %+v", got, runs)
+	}
+}
+
+func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
+	a := testApp(t)
+	trustedProgram(t, a, "backup", "schedule: \"0 9 * * *\"\n", "true\n")
+	setEnabled(t, a, "backup", true)
+	n, p := a.graph.automation("backup"), pipelineOf(t, a)
+	p.disp.Wait()
+	runs, held := make(chan struct{}), make(chan struct{})
+	var holds atomic.Bool
+	p.disp.Hook = func(name string) *dispatch.Hook {
+		if strings.HasPrefix(name, "keep the place") && p.disp.Busy(name) && !holds.Swap(true) {
+			close(runs)
+			<-held
+		}
+		return a.graph.named(name)
+	}
+	for _, h := range n.itsHooks() {
+		if strings.HasPrefix(h.Name(), "keep the place") {
+			p.disp.Take(byHandNow(h)...)
+		}
+	}
+	<-runs
+	now := time.Now()
+	p.disp.Take(given(a.graph.subscribedTo(theClock).hearing(anyPart), occurrence.Observed{ID: "tick", Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()})...)
+	close(held)
+	p.disp.Wait()
+	if n.place().Listening == nil {
+		t.Fatal("the tick that came while it ran was dropped")
 	}
 }

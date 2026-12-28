@@ -41,7 +41,7 @@ func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d
 	}
 	of.tendedBy().hooks = append(of.tendedBy().hooks, f)
 	f.sealing(func(why occurrence.Actual) dispatch.Way {
-		return dispatch.Way{Turn: f.turn, Merges: true, Unawaited: f.unawaited, OnlyIdle: slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
+		return dispatch.Way{Turn: f.turn, Merges: true, Unawaited: f.unawaited, OnlyIdle: !f.hearsEachTick() && slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
 	}, act)
 	return f
 }
@@ -54,6 +54,10 @@ func (g *graph) sensor[T thing](of T, d deed, read changing[T], first fromOutsid
 
 func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside, more ...fromOutside) {
 	of.tendedBy().checker = g.sensor(of, d, read, first, more...)
+}
+
+func (f *flow[In, Out]) hearsEachTick() bool {
+	return slices.ContainsFunc(f.triggers(), func(t In) bool { return t.wants() == wanted{stream: theClock} })
 }
 
 func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
