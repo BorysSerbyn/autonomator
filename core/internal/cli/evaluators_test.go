@@ -51,6 +51,9 @@ func TestWatchingTheEvaluatorsShowsWhatEachChangeWentThrough(t *testing.T) {
 	if c.Quiet || c.New == "" || c.Key == "" || !strings.Contains(c.Took, " evaluators ran, in ") || !slices.Equal(c.Play.State, []string{"state of automation:standup"}) {
 		t.Fatalf("pausing it went through as %+v", c)
 	}
+	if !slices.ContainsFunc(c.Play.Ends, func(e runstatus.Arrival) bool { return e.Key == "log status changes" }) {
+		t.Errorf("the log told of it, and it's shown reaching only %+v", c.Play.Ends)
+	}
 	done := map[string]int{"state of automation:standup": 0}
 	for _, f := range c.Play.Fills {
 		done[f.Evaluator] = f.To

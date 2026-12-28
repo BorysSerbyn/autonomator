@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -387,6 +388,7 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 			})
 		}()
 		first := <-heard
+		a.graph.disp.Wait()
 		now = now.Add(30 * time.Second)
 		tick(now)
 		select {
@@ -409,7 +411,7 @@ func TestTicksDontPushOutWhatChanged(t *testing.T) {
 		now = now.Add(30 * time.Second)
 		tick(now)
 		a.graph.disp.Wait()
-		for _, w := range ok(a.graph.statusAsked(StatusQuery{Detail: runstatus.DetailEvaluators}))(t).Evaluators.Waves {
+		for _, w := range ok(a.graph.statusAsked(StatusQuery{Detail: runstatus.DetailEvaluators}))(t).Evaluators.Changes {
 			if w.Quiet {
 				quiet++
 			} else {
@@ -420,10 +422,40 @@ func TestTicksDontPushOutWhatChanged(t *testing.T) {
 	}
 	changes()
 	before, _ := changes()
-	for range 2 * wavesKept {
+	for range 2 * howManyAreKept {
 		changes()
 	}
 	if after, quiet := changes(); len(before) == 0 || !reflect.DeepEqual(after, before) || quiet != 1 {
 		t.Errorf("it remembered %d changes, and after many ticks %d and %d of the ticks, not just the last", len(before), len(after), quiet)
+	}
+}
+
+func TestRememberingAChangeBeginsNoOther(t *testing.T) {
+	a := testApp(t)
+	pipelineOf(t, a)
+	app := a.graph.theApp()
+	remembered := partOf(app.Key(), theLastChanges)
+	for _, e := range a.graph.evaluated {
+		if slices.ContainsFunc(inputsNow(e.hook), func(in evaluating.Trigger) bool { return in.Piece == remembered }) {
+			t.Fatalf("%s hears of the last changes, and each time it runs is one more of them, without end", e.puts.Name())
+		}
+	}
+	a.graph.disp.Wait()
+	follower, anyoneElse := a.graph.writer.changesTo(remembered), a.graph.writer.changes()
+	is := pointers[*evaluatedChange]{{began: time.Now()}}
+	worked(t, a.graph.writer.apply(&changeOf[*appNode]{app, func(n *appNode) error { return n.lastChanges.holds(is) }}))
+	a.graph.disp.Wait()
+	select {
+	case <-follower:
+	default:
+		t.Error("who follows the last changes didn't hear of a new one")
+	}
+	select {
+	case <-anyoneElse:
+		t.Error("it woke who follows what changes in the app")
+	default:
+	}
+	if now := app.lastChanges.Load().each(); !is.Same(now) {
+		t.Errorf("remembering one change made it %d", len(now))
 	}
 }

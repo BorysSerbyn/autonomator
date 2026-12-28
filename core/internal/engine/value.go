@@ -13,9 +13,10 @@ import (
 )
 
 type (
-	value[V any]      struct{ kept[V] }
-	ownValue[V any]   struct{ kept[V] }
-	namedValue[V any] struct{ kept[V] }
+	value[V any]         struct{ kept[V] }
+	ownValue[V any]      struct{ kept[V] }
+	namedValue[V any]    struct{ kept[V] }
+	followedValue[V any] struct{ kept[V] }
 )
 
 type kept[V any] struct {
@@ -65,6 +66,9 @@ func (f *ownValue[V]) toldBy(piece string, says func(change)) {
 }
 func (f *namedValue[V]) toldBy(piece string, says func(change)) {
 	f.tellsAs(change{piece, whoeverNamesIt}, says)
+}
+func (f *followedValue[V]) toldBy(piece string, says func(change)) {
+	f.tellsAs(change{piece, whoeverFollowsIt}, says)
 }
 
 type goesBy interface{ name() string }

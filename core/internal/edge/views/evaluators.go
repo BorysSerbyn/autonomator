@@ -374,10 +374,10 @@ func (d *evaluatorsDrawn) coloured() {
 }
 
 func (d *evaluatorsDrawn) changes() {
-	for _, w := range d.facts.Waves {
-		c := evaluatorlayout.Change{State: w.State, Told: w.Told, Ran: map[string]evaluatorlayout.Run{}}
+	for _, went := range d.facts.Changes {
+		c := evaluatorlayout.Change{State: went.State, Told: went.Told, Ran: map[string]evaluatorlayout.Run{}}
 		fresh := 0
-		for _, r := range w.Ran {
+		for _, r := range went.Ran {
 			if d.each[r.Evaluator] != nil {
 				c.Ran[r.Evaluator] = evaluatorlayout.Run{New: r.New, Health: r.Health}
 				if r.New {
@@ -388,9 +388,9 @@ func (d *evaluatorsDrawn) changes() {
 		if len(c.Ran) == 0 {
 			continue
 		}
-		name, what := d.whatChanged(w.State)
-		is := runstatus.Change{Key: w.Began.UTC().Format(time.RFC3339Nano), At: w.Began.Local().Format(time.TimeOnly), Quiet: w.Quiet,
-			Name: name, What: what, Changed: "Changed: " + what, Took: fmt.Sprintf("%d of %d evaluators ran, in %s", len(c.Ran), len(d.each), milliseconds(w.Took)), Play: d.laid.Play(c)}
+		name, what := d.whatChanged(went.State)
+		is := runstatus.Change{Key: went.Began.UTC().Format(time.RFC3339Nano), At: went.Began.Local().Format(time.TimeOnly), Quiet: went.Quiet,
+			Name: name, What: what, Changed: "Changed: " + what, Took: fmt.Sprintf("%d of %d evaluators ran, in %s", len(c.Ran), len(d.each), milliseconds(went.Took)), Play: d.laid.Play(c)}
 		if fresh > 0 {
 			is.New = fmt.Sprintf("%d worked out something new and passed it on", fresh)
 		}

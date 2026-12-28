@@ -14,6 +14,7 @@ const (
 	Settling
 	Showing
 	Acting
+	Afterwards
 )
 
 type position struct {
@@ -49,7 +50,7 @@ type goesFirst struct {
 }
 
 func (d *Dispatcher) goesFirst() goesFirst {
-	last := position{turn: Acting + 1}
+	last := position{turn: Afterwards + 1}
 	is := goesFirst{time.Now(), last, last}
 	for at := range d.going {
 		if at.before(is.all) {

@@ -9,7 +9,7 @@ import (
 type EvaluatorsFacts struct {
 	Each      []EvaluatorFacts `json:"each"`
 	Reporters []ListenerFacts  `json:"reporters"`
-	Waves     []WaveFacts      `json:"waves"`
+	Changes   []ChangeFacts    `json:"changes"`
 }
 
 type ListenerFacts struct {
@@ -25,7 +25,7 @@ type EvaluatorFacts struct {
 	Health runstatus.Health `json:"health,omitempty"`
 }
 
-type WaveFacts struct {
+type ChangeFacts struct {
 	Began time.Time     `json:"began"`
 	Took  time.Duration `json:"took"`
 	State []string      `json:"state,omitempty"`

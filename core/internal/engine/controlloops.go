@@ -46,6 +46,7 @@ func (n *appNode) tend(g *graph) {
 	n.decider = g.builder(n, does("keep "+whatShouldExist), keepWhatShouldExist, anyThing(n.saysAnew))
 	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
 	g.controller(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
+	g.controller(n, does("remember the last changes"), n.keepsTheLastChanges, changeToIts(n, aChangeOnItsWay)).turn = dispatch.Afterwards
 	n.judgesTheWhole(g)
 	g.reporter(n, does("log status changes"), toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("notify of status changes"), g.toNotify, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))

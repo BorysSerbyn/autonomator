@@ -15,7 +15,7 @@ import (
 type graph struct {
 	app        *App
 	watching   *watchers
-	waves      waves
+	onTheirWay changesOnTheirWay
 	mcp        mcpServing
 	saving     sync.Mutex
 	exists     existing.Things
@@ -49,7 +49,7 @@ type untakenStates interface {
 type writer struct {
 	g       *graph
 	mu      sync.Mutex
-	changed chan struct{}
+	changed map[string]chan struct{}
 	heard   hears
 	saying  sync.Mutex
 	said    []change
@@ -63,7 +63,12 @@ const (
 	anyone audience = iota
 	itsOwn
 	whoeverNamesIt
+	whoeverFollowsIt
 )
+
+func (to audience) hearsOfTheThing() bool { return to == anyone || to == itsOwn }
+
+func (to audience) hearsOfAnyChange() bool { return to == anyone || to == whoeverNamesIt }
 
 type change struct {
 	piece string

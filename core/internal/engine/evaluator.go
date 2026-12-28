@@ -29,7 +29,7 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 			if err = failed; err != nil {
 				logf("%s can't be worked out: %v", out.Name(), err)
 			}
-			g.waves.wentThrough(ran{out.Name(), moved, healthOf(to.Is)})
+			g.onTheirWay.set(ran{out.Name(), moved, healthOf(to.Is)})
 			if moved {
 				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to)}
 			}

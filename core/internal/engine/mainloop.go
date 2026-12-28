@@ -51,16 +51,16 @@ func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(
 	}
 	jobs := given(l.newOn(state), changed(justSubscribed))
 	var things []change
-	var heard []string
+	var pieces []string
 	for _, c := range said {
 		if set := dueOn(evaluators.whoHears(c.piece), c.piece); len(set) > 0 {
-			shows, heard = append(shows, set...), append(heard, c.piece)
+			shows, pieces = append(shows, set...), append(pieces, c.piece)
 		}
 		of := change{c.thing(), c.to}
 		if c != of {
 			jobs = append(jobs, given(state.hearing(c.piece), changed(c.piece))...)
 		}
-		if c.to != whoeverNamesIt && !slices.Contains(things, of) {
+		if c.to.hearsOfTheThing() && !slices.Contains(things, of) {
 			things = append(things, of)
 		}
 	}
@@ -71,7 +71,9 @@ func (l *mainLoop) heardChanges(by context.Context, said []change) (heeded func(
 		}
 	}
 	if len(shows) > 0 {
-		l.g.waves.sweeps(heard, !l.g.disp.AtRest(dispatch.Showing), l.g.theApp().watched.Name())
+		l.g.onTheirWay.enter(pieces, l.g.disp)
+		onItsWay := partOf(theAppsKey, aChangeOnItsWay)
+		shows = append(shows, given(state.hearing(onItsWay), changed(onItsWay))...)
 	}
 	ended := l.g.disp.AwaitingWhatFollows(by, jobs...)
 	l.g.disp.Take(shows...)

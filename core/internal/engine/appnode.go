@@ -10,16 +10,17 @@ import (
 
 type appNode struct {
 	tending
-	boot      []part
-	desired   desiredGraph
-	exists    *existing.List
-	decider   *Controller
-	told      subscribedTo
-	running   hasBegun
-	started   hasStarted
-	heardAll  namedValue[bool]
-	tells     namedValue[tellsEvaluators]
-	reporters []Hook
+	boot        []part
+	desired     desiredGraph
+	exists      *existing.List
+	decider     *Controller
+	told        subscribedTo
+	running     hasBegun
+	started     hasStarted
+	heardAll    namedValue[bool]
+	tells       namedValue[tellsEvaluators]
+	reporters   []Hook
+	lastChanges lastChanges
 	topOfTheStatus
 }
 

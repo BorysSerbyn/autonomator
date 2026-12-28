@@ -22,8 +22,8 @@ func listenerFacts(name string, to []evaluating.Trigger) ListenerFacts {
 	return l
 }
 
-func (g *graph) evaluatorsFacts(waves []WaveFacts) *EvaluatorsFacts {
-	facts := &EvaluatorsFacts{Waves: waves}
+func (g *graph) evaluatorsFacts() *EvaluatorsFacts {
+	facts := &EvaluatorsFacts{}
 	for n, e := range g.evaluated {
 		w := e.puts.Wired()
 		facts.Each = append(facts.Each, EvaluatorFacts{listenerFacts(e.puts.Name(), w.Hears), n.Key(), w.Step, e.health()})
@@ -38,15 +38,16 @@ func (g *graph) evaluatorsFacts(waves []WaveFacts) *EvaluatorsFacts {
 		}
 		facts.Reporters = append(facts.Reporters, listenerFacts(r.Name(), to))
 	}
+	for _, c := range slices.Backward(g.theApp().lastChanges.Load().each()) {
+		facts.Changes = append(facts.Changes, c.facts())
+	}
 	return facts
 }
 
 func (g *graph) partOf(is watched, v StatusQuery) (*encodedStatus, error) {
 	part, err := is.partFor(v)
 	if err == nil && v.Detail == runstatus.DetailEvaluators {
-		var waves []WaveFacts
-		g.writer.betweenChanges(func() { waves = g.waves.facts(g.theApp().watched.Name()) })
-		part.Evaluators = g.evaluatorsFacts(waves)
+		g.writer.betweenChanges(func() { part.Evaluators = g.evaluatorsFacts() })
 	}
 	return part, err
 }
@@ -60,27 +61,23 @@ func (g *graph) follows(ctx context.Context, v StatusQuery, send func(*encodedSt
 
 const evaluatorsShownEvery = 200 * time.Millisecond
 
-type watchedOnce struct {
-	shown watched
-	known bool
-	waves []WaveFacts
-	next  <-chan struct{}
-}
-
 func (g *graph) followsEvaluators(ctx context.Context, v StatusQuery, send func(*encodedStatus) error) error {
-	watched := g.theApp().watched
 	for {
-		var is watchedOnce
+		changed := g.writer.changesTo(partOf(theAppsKey, theLastChanges))
+		var shown watched
+		var known bool
+		var evaluators *EvaluatorsFacts
 		g.writer.betweenChanges(func() {
-			is.shown, _, is.known = watched.Last()
-			is.waves, is.next = g.waves.facts(watched.Name()), g.waves.onceMore()
+			if shown, _, known = g.theApp().watched.Last(); known {
+				evaluators = g.evaluatorsFacts()
+			}
 		})
-		if is.known {
-			part, err := is.shown.partFor(v)
+		if known {
+			part, err := shown.partFor(v)
 			if err != nil {
 				return err
 			}
-			part.Evaluators = g.evaluatorsFacts(is.waves)
+			part.Evaluators = evaluators
 			if err := send(part); err != nil {
 				return err
 			}
@@ -88,7 +85,7 @@ func (g *graph) followsEvaluators(ctx context.Context, v StatusQuery, send func(
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-is.next:
+		case <-changed:
 		}
 		select {
 		case <-ctx.Done():
