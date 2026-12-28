@@ -147,21 +147,14 @@ func TestACommandReturnsOnceWhatFollowsFromItIsDone(t *testing.T) {
 	if _, err := asked(a).Delete(Apps, "music"); err != nil || len(toldRed(g)) > 0 {
 		t.Fatalf("deleted, and still told of it: %q, %v", toldRed(g), err)
 	}
-	if err := errors.Join(a.change(&appSeen{g.externalApp("photos"), true}), os.Remove(p.marker)); err != nil {
-		t.Fatal(err)
+	setEnabled(t, a, "album", false)
+	if err := errors.Join(os.Remove(p.marker), ranByHand(a, g.externalApp("photos").checker)); err != nil || starts(p.starts) != 0 {
+		t.Fatalf("closed while nothing on needs it: %v, %d starts", err, starts(p.starts))
 	}
-	opened := starts(p.starts)
-	if err := a.change(&appSeen{g.externalApp("photos"), false}); err != nil || starts(p.starts) != opened+1 {
-		t.Fatalf("it returned before the app was opened again: %v", err)
+	if setEnabled(t, a, "album", true); starts(p.starts) != 1 {
+		t.Fatal("resumed, and the app it needs wasn't opened by then")
 	}
 }
-
-type appSeen struct {
-	of      *ExternalApp
-	running bool
-}
-
-func (c *appSeen) apply(*graph) error { return c.of.running.holds(c.running) }
 
 type becomesThe struct {
 	of   *automation

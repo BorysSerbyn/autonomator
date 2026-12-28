@@ -365,6 +365,8 @@ func keepAppOpen(a *App, name string) {
 		_ = ranByHand(a, e.checker)
 	}
 	read()
+	heeds, _ := e.heedsNeed(context.Background(), a, nil)
+	_ = a.graph.writer.apply(&changeOf[*ExternalApp]{e, heeds})
 	_ = ranOn(a.graph, e.keeper)
 	read()
 }

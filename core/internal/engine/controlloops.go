@@ -116,6 +116,7 @@ func (n *Plugin) tend(g *graph) {
 func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
 	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery))
+	g.controller(n, does("heed whether "+n.name+" is needed open").shortly("heed whether it's needed open"), n.heedsNeed, whateverChanges(n, n.needMoved))
 	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open"), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine, changeTo(n))
 }
 

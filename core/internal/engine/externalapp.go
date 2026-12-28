@@ -138,7 +138,7 @@ func (e *ExternalApp) wanted(a *App) (running, wants bool) {
 	case blocking(e) != nil:
 		return false, false
 	}
-	return true, closed != nil && closed.WasRunning || a.keptOpen(e)
+	return true, closed != nil && closed.WasRunning || e.isNeeded()
 }
 
 func (e *ExternalApp) trustedDefinition() (*appDefinition, *problem.Problem) {
@@ -208,6 +208,7 @@ type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
 	closed  value[closedApp]
 	running value[bool]
+	needed  value[bool]
 	claims  value[[]appClaim]
 	keeper  *Actuator
 	checks  apps.RunningChecks
@@ -310,8 +311,20 @@ func (e *ExternalApp) Offers() any {
 }
 
 func (e *ExternalApp) watched(a *App) bool {
-	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || a.keptOpen(e)
+	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || e.isNeeded()
 }
+
+func (e *ExternalApp) isNeeded() bool {
+	is := e.needed.Load()
+	return is != nil && *is
+}
+
+func (e *ExternalApp) heedsNeed(_ context.Context, a *App, _ tryAgain) (ownChange[*ExternalApp], error) {
+	is := a.keptOpen(e)
+	return func(e *ExternalApp) error { return e.needed.holds(is) }, nil
+}
+
+func (e *ExternalApp) needMoved(string) bool { return e.g.app.keptOpen(e) != e.isNeeded() }
 
 func (e *ExternalApp) streamsNeed() bool { return e.g.neededRunning(e) }
 

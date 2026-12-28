@@ -50,7 +50,7 @@ func (s *appStore) inUse(g *graph, name string) error {
 }
 
 func (n *automation) keepsOpen(e *ExternalApp) bool {
-	return n.isOn() && slices.ContainsFunc(needsBelow(n), func(nd need) bool { return nd.edge == edge{e, false} })
+	return slices.ContainsFunc(needsBelow(n), func(nd need) bool { return nd.edge == edge{e, false} }) && n.isOn()
 }
 
 func (n *automation) isOn() bool {
