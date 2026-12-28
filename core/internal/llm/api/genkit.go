@@ -21,7 +21,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -193,16 +192,6 @@ func KeyOf(protocol string) llm.Key {
 		return llm.Key{Name: APIBackend, Kind: "api-key", Key: AnthropicKey, Label: "your Anthropic API key"}
 	}
 	return llm.Key{Name: APIBackend, Kind: "api-key", Key: LocalKey, Label: "the model API's key", Optional: true}
-}
-
-func Note(url string) string {
-	switch {
-	case url == settings.OllamaURL:
-		return " (Ollama on this machine)"
-	case Protocol(url) == AnthropicProtocol:
-		return " (Anthropic's API)"
-	}
-	return ""
 }
 
 type backend struct {

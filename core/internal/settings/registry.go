@@ -56,7 +56,7 @@ var Registry = []Setting{
 		Description: "What runs your prompts.",
 		EnumHelp: map[string]string{
 			"claude-code": "Claude Code on your Claude subscription (recommended)",
-			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
+			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own, such as Ollama or (through apfel) Apple Intelligence (llm.api.url)",
 			"codex":       "OpenAI's Codex CLI (experimental, untested)",
 			"none":        "No model: only programs and streams run",
 		},

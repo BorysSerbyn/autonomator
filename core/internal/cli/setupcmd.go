@@ -2,13 +2,13 @@ package cli
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
@@ -46,7 +47,7 @@ func newSetupCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), views.SetupOutput{}).Usage = "list the setup problems and the commands that fix each, changing nothing"
-	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only choose the model backend (the installer runs it)")
+	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only choose the model backend, even when one is chosen and works (the installer runs it)")
 	return cmd
 }
 
@@ -58,7 +59,7 @@ func setupInteractive(cmd *cobra.Command, client *engine.Client, backendOnly boo
 		return err
 	}
 	fmt.Fprintln(w, "Model backend")
-	if err := setupBackend(cmd, client, p, self); err != nil || backendOnly {
+	if err := setupBackend(cmd, client, p, self, backendOnly); err != nil || backendOnly {
 		return err
 	}
 	ps, err := client.Setup()
@@ -102,14 +103,14 @@ func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.Se
 	}
 }
 
-func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string)) error {
+func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string), askAgain bool) error {
 	w := cmd.OutOrStdout()
 	b, err := client.BackendState(cmd.Context())
 	if err != nil {
 		return err
 	}
 	fmt.Fprintln(w, "  Now: "+views.Say(b.Status()))
-	if b.Chosen && b.Problem.IsZero() {
+	if b.Chosen && b.Problem.IsZero() && !askAgain {
 		return nil
 	}
 	chosen := b.Chosen
@@ -143,7 +144,7 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 		return err
 	}
 	if b.Name == api.APIBackend {
-		if err := setupAPI(cmd.Context(), client, p, self); err != nil {
+		if err := setupAPI(cmd, client, p, self); err != nil {
 			return err
 		}
 		if b, err = client.BackendState(cmd.Context()); err != nil {
@@ -158,17 +159,28 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 	return nil
 }
 
-func setupAPI(ctx context.Context, client *engine.Client, p *prompt, self func(...string)) error {
-	w := p.out
+func setupAPI(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string)) error {
+	w, ctx := p.out, cmd.Context()
 	set, err := client.GetSetting(api.URLSetting)
 	if err != nil {
 		return err
 	}
 	url := set.ValueText
+	fmt.Fprintln(w, "  Which model API?")
+	var names []string
+	for i, k := range api.KnownAPIs {
+		names = append(names, k.Name)
+		fmt.Fprintf(w, "    %d. %s\n", i+1, k.Name)
+	}
+	var known api.KnownAPI
 	for {
-		answer := p.Ask("  The model API's URL, Anthropic's or any OpenAI-compatible one [Enter keeps " + url + api.Note(url) + "]:")
+		answer := p.Pick("  Number, or the URL of any OpenAI-compatible one [Enter keeps "+url+api.Note(url)+"]:", names)
 		if answer == "" {
 			break
+		}
+		if i := slices.Index(names, answer); i >= 0 {
+			known = api.KnownAPIs[i]
+			answer = known.URL
 		}
 		if (api.OpenAICompat{BaseURL: answer}).CheckURL() != nil {
 			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, settings.OllamaURL)
@@ -187,6 +199,9 @@ func setupAPI(ctx context.Context, client *engine.Client, p *prompt, self func(.
 	if err != nil {
 		return err
 	}
+	if served, err = startKnown(cmd, client, p, known, served); err != nil {
+		return err
+	}
 	q := "  The server at %s needs an API key. Enter it now?"
 	if served.KeyRefused {
 		q = "  The server at %s refuses its API key. Enter another now?"
@@ -196,6 +211,9 @@ func setupAPI(ctx context.Context, client *engine.Client, p *prompt, self func(.
 		if served, err = client.ModelsServed(ctx); err != nil {
 			return err
 		}
+	}
+	if known.Model != "" {
+		return useKnownModel(client, p, known, served)
 	}
 	set, err = client.GetSetting(api.ModelSetting)
 	if err != nil {
@@ -231,13 +249,65 @@ func setupAPI(ctx context.Context, client *engine.Client, p *prompt, self func(.
 	return nil
 }
 
+func startKnown(cmd *cobra.Command, client *engine.Client, p *prompt, known api.KnownAPI, served llm.Served) (llm.Served, error) {
+	if known.About != "" {
+		fmt.Fprintln(p.out, "  "+known.About)
+	}
+	if len(known.Start) == 0 || served.Problem == "" || served.NeedsKey {
+		return served, nil
+	}
+	var lines []string
+	for _, args := range known.Start {
+		lines = append(lines, strings.Join(args, " "))
+	}
+	commands := "`" + strings.Join(lines, " && ") + "`"
+	if !p.Confirm("  "+known.App+" isn't running. Run "+commands+" now?", true) {
+		fmt.Fprintln(p.out, "  Start it yourself: "+commands)
+		return served, nil
+	}
+	for _, args := range known.Start {
+		if err := runCommand(cmd, args[0], args[1:]...); err != nil {
+			fmt.Fprintf(p.out, "  `%s` failed: %v. Once that's fixed, start it yourself: %s\n", strings.Join(args, " "), err, commands)
+			return served, nil
+		}
+	}
+	for deadline := time.Now().Add(startsWithin); ; {
+		served, err := client.ModelsServed(cmd.Context())
+		if err != nil || served.Problem == "" || served.NeedsKey || time.Now().After(deadline) {
+			return served, err
+		}
+		time.Sleep(startsWithin / 40)
+	}
+}
+
+const startsWithin = 20 * time.Second
+
+func useKnownModel(client *engine.Client, p *prompt, known api.KnownAPI, served llm.Served) error {
+	if _, err := client.SetSetting(api.ModelSetting, known.Model); err != nil {
+		return err
+	}
+	switch {
+	case served.Problem != "":
+		fmt.Fprintln(p.out, "  "+words.Capitalize(served.Problem)+".")
+	case served.Listed && !slices.Contains(served.Models, known.Model):
+		fmt.Fprintf(p.out, "  Another server answers at %s, without the model %s: quit it, then start %s.\n", known.URL, known.Model, known.App)
+	default:
+		fmt.Fprintf(p.out, "  %s is running: your %s run on %s.\n", known.App, edge.Nouns, known.Model)
+	}
+	return nil
+}
+
+func runCommand(cmd *cobra.Command, name string, args ...string) error {
+	c := exec.CommandContext(cmd.Context(), name, args...)
+	c.Stdin, c.Stdout, c.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
+	return c.Run()
+}
+
 func runSelf(cmd *cobra.Command, args ...string) {
 	exe, err := os.Executable()
 	config, noConfig := configPath(cmd)
 	if err = cmp.Or(err, noConfig); err == nil {
-		c := exec.Command(exe, append([]string{"--config", config}, args...)...)
-		c.Stdin, c.Stdout, c.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
-		err = c.Run()
+		err = runCommand(cmd, exe, append([]string{"--config", config}, args...)...)
 	}
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
