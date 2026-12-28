@@ -52,7 +52,13 @@ func copyOfTheData(t *testing.T, a *App) *App {
 }
 
 func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
-	catchesUp := func(t *testing.T, a *App) { caughtUpBy(t, a, "sheet") }
+	catchesUp := func(t *testing.T, a *App) {
+		pipelineOf(t, a)
+		if err := a.change(&catchUpRequested{Name: "sheet", At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		waitUntil(t, "it caught up", func() bool { return a.graph.automation("sheet").gaps.CatchingUp() == nil })
+	}
 	comesDue := func(t *testing.T, a *App) {
 		tick := ticksOf(t, a)
 		tick(hoursAgo(3).Add(-time.Minute))
@@ -63,8 +69,8 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 		gaps            int
 		goes            func(t *testing.T, a *App)
 	}{
-		"a catch-up that works": {"true\n", "100h", 2, catchesUp},
-		"a catch-up that fails": {"exit 1\n", "100h", 2, catchesUp},
+		"a catch-up that works": {"true\n", "100h", 1, catchesUp},
+		"a catch-up that fails": {"exit 1\n", "100h", 1, catchesUp},
 		"a run that works":      {"true\n", "100h", 0, comesDue},
 		"a run that fails":      {"exit 1\n", "100h", 0, comesDue},
 		"a run too late":        {"true\n", "1m", 0, comesDue},
@@ -83,6 +89,9 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 			n.automator.runs.Tells(dies)
 			n.gaps.Tells(dies)
 			c.goes(t, a)
+			if len(left) < 2 {
+				t.Fatalf("it wrote only %d times", len(left))
+			}
 			for i, b := range left {
 				t.Run("at write "+strconv.Itoa(i+1), func(t *testing.T) {
 					startDaemon(t, b, "sheet")
@@ -200,5 +209,38 @@ func TestATimeThatPassesWhileItsBlockedIsAGapAndOneWhileItsPausedIsNot(t *testin
 				t.Fatalf("it ran: %+v", run)
 			}
 		})
+	}
+}
+
+func TestAGapDismissedWhileALaterTimeWaitsStaysDismissedAfterAStop(t *testing.T) {
+	a := testApp(t)
+	photosApp(t, a)
+	addOnEvents(t, a, "sheet", "program.yaml", "executable: ./act\nwrites: false\nneeds: [photos]\neach-run: stands-alone\n"+hourly, "true\n")
+	setEnabled(t, a, "sheet", true)
+	ctx, stop := context.WithCancel(context.Background())
+	p := begun(t, newPipeline(ctx, a))
+	if err := a.graph.writer.apply(&appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}); err != nil {
+		t.Fatal(err)
+	}
+	tick := ticksOn(t, p)
+	tick(hoursAgo(3).Add(-time.Minute))
+	tick(hoursAgo(2).Add(time.Minute))
+	c := &onTheClock{t: t, a: a}
+	waitUntil(t, "the time it passed being a gap", func() bool { return slices.Equal(c.gaps(), []string{hours(3)}) })
+	if err := a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{occurrence.Key(hoursAgo(3))}, At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	p.stop()
+	a.graph.savedAtStop()
+
+	c.a = a.reloaded(t)
+	c.a.recordInterrupted()
+	c.starts()
+	c.at(hoursAgo(2).Add(2 * time.Minute))
+	c.p.disp.Wait()
+	c.has("", "")
+	if run := lastRunOf(c.a, "sheet"); run == nil || run.Outcome != runstatus.OutcomeSuccess || run.Occurrence != occurrence.Key(hoursAgo(2)) {
+		t.Fatalf("the time that waited: %+v", run)
 	}
 }
