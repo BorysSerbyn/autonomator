@@ -34,14 +34,6 @@ func TestAnObservedBatch(t *testing.T) {
 	if o := At("h", Manual, now).With(At("h", OnEvent, now)); o.Origin() != Manual {
 		t.Fatalf("a run asked for by hand that took in a scheduled one: %s", o.Origin())
 	}
-	var many []Observed
-	for i := range MaxBatch + 5 {
-		many = append(many, Observed{ID: string(rune('a' + i%26)), Stream: "w", At: now})
-	}
-	o = Of("h", OnEvent, many...)
-	if newest, rest := o.Newest(MaxBatch); o.Len() != MaxBatch+5 || newest.Len() != MaxBatch || rest.Len() != 5 {
-		t.Fatalf("a batch holds %d, its newest are %d and the rest %d", o.Len(), newest.Len(), rest.Len())
-	}
 }
 
 func TestNext(t *testing.T) {

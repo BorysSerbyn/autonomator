@@ -20,7 +20,7 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 		t.Helper()
 		now := time.Now()
 		tick := occurrence.Observed{ID: now.String(), Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()}
-		p.runner.Change(theClock, streams.Read{At: now, Events: []occurrence.Observed{tick}})
+		p.heard(theClock, p.runner.Change(theClock, streams.Read{At: now, Events: []occurrence.Observed{tick}}))
 		p.disp.Wait()
 		return len(ok(n.automator.runs.Listed())(t))
 	}

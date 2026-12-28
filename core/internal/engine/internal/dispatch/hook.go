@@ -24,21 +24,19 @@ func (h *Hook) AdmittedBy(a Admission) *Hook {
 }
 
 type Admission interface {
-	Takes(j Job) bool
 	Admits(ctx context.Context, j Job) (why occurrence.Actual, admitted bool)
+	Repeated(j Job)
 	Late(j Job)
 	Full(j Job)
-	Outnumbered(j Job)
 	Queued(j Job)
 }
 
 type open struct{}
 
-func (open) Takes(Job) bool                                            { return true }
 func (open) Admits(_ context.Context, j Job) (occurrence.Actual, bool) { return j.Why, true }
+func (open) Repeated(Job)                                              {}
 func (open) Late(Job)                                                  {}
 func (open) Full(Job)                                                  {}
-func (open) Outnumbered(Job)                                           {}
 func (open) Queued(Job)                                                {}
 
 func (h *Hook) Name() string { return h.name }
@@ -48,7 +46,6 @@ type Way struct {
 	Step       int
 	OneAtATime bool
 	Merges     bool
-	Keeps      int
 	OnlyIdle   bool
 	Unawaited  bool
 	StaleAfter time.Duration
@@ -58,8 +55,8 @@ func (w Way) awaited() bool { return w.Turn != Anytime && !w.Unawaited }
 
 type Job struct {
 	Why        occurrence.Actual
+	Kept       string
 	Ask        any
-	TakenOn    bool
 	At         time.Time
 	QueuedAt   *time.Time
 	hook       *Hook
@@ -77,19 +74,10 @@ func (j Job) Again(after time.Duration) {
 	}
 }
 
-func (j *Job) keep(why occurrence.Actual) (outnumbered occurrence.Actual) {
-	if j.way.Keeps > 0 {
-		why, outnumbered = why.Newest(j.way.Keeps)
-	}
-	j.Why = why
-	return outnumbered
-}
-
-func (j *Job) absorb(o *Job) (outnumbered occurrence.Actual) {
-	outnumbered = j.keep(j.Why.With(o.Why))
+func (j *Job) absorb(o *Job) {
+	j.Why = j.Why.With(o.Why)
 	j.awaited = append(j.awaited, o.awaited...)
 	j.waitsNoLongerThan(o.waitsUntil)
-	return outnumbered
 }
 
 func (j *Job) ended(err error) {

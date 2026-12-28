@@ -22,18 +22,6 @@ func (g *graph) streamCalled(name string) (of thing, read *stateAndLog) {
 	return nil, &stateAndLog{}
 }
 
-func (g *graph) logKeptOf(name string) streams.Log {
-	of, read := g.streamCalled(name)
-	if of == nil {
-		s, _ := g.keptIn(Streams, name).(*Stream)
-		if s == nil {
-			return streams.Log{}
-		}
-		of, read = s, &s.stateAndLog
-	}
-	return read.keptLog(g, of, name)
-}
-
 func (g *graph) streamRead(name string) streams.StreamState {
 	_, read := g.streamCalled(name)
 	return read.state()
@@ -45,9 +33,9 @@ func (g *graph) streamLog(name string) streams.Log {
 }
 
 type streamReading struct {
-	Name     string
-	Read     streams.Read
-	waitsFor func(ev occurrence.Observed, logged bool) []string
+	Name  string
+	Read  streams.Read
+	fresh []occurrence.Observed
 }
 
 func (c *streamReading) apply(g *graph) error {
@@ -56,8 +44,12 @@ func (c *streamReading) apply(g *graph) error {
 		return nil
 	}
 	read.openLog(g, of, c.Name)
+	if read.ended.Load() != nil {
+		read.ended.Store(nil)
+	}
 	is := read.state()
-	_, err := c.Read.To(&is, read.log(), func(ev occurrence.Observed) []string { return c.waitsFor(ev, !read.inMemory) })
+	var err error
+	c.fresh, err = c.Read.To(&is, read.log())
 	read.held.Store(&is)
 	return err
 }

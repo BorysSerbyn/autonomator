@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
@@ -79,19 +79,28 @@ func (g *graph) subscribedTo(stream string) *subscribedTo {
 	return &read.subscribedTo
 }
 
-func (g *graph) nowHearing(ctx context.Context, stream string) []trigger {
-	if g.disp.OnceBuilt(ctx) != nil {
-		return g.subscribersOf(stream).to[anyPart]
-	}
-	return g.subscribedTo(stream).hearing(anyPart)
+func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) (jobs int) {
+	c := g.toHandOn(ctx, stream, evs)
+	g.disp.Take(c.jobs...)
+	return len(c.jobs)
 }
 
-func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Observed) int {
-	to := g.nowHearing(ctx, stream)
-	var jobs []dispatch.Job
-	for _, ev := range evs {
-		jobs = append(jobs, given(to, ev)...)
+func (g *graph) toHandOn(ctx context.Context, stream string, evs []occurrence.Observed) *handedOn {
+	var to []trigger
+	if g.disp.OnceBuilt(ctx) != nil {
+		to = g.subscribersOf(stream).to[anyPart]
+	} else {
+		to = g.subscribedTo(stream).hearing(anyPart)
 	}
-	g.disp.Take(jobs...)
-	return len(jobs)
+	c := &handedOn{stream: stream, evs: evs}
+	for _, ev := range evs {
+		c.given = append(c.given, given(to, ev))
+	}
+	_, read := g.streamCalled(stream)
+	if !read.keepsItsLog() && !slices.ContainsFunc(slices.Concat(c.given...), g.isForAnEvent) {
+		c.jobs = g.taken(slices.Concat(c.given...), time.Now())
+	} else if err := g.writer.apply(c); err != nil {
+		logf("what waits for events of %s can't all be kept: %v", stream, err)
+	}
+	return c
 }

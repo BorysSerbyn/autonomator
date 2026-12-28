@@ -16,17 +16,11 @@ const (
 
 type logEntry struct {
 	id      string
-	Event   string    `json:"event,omitempty"`
-	At      time.Time `json:"at"`
-	Cursor  string    `json:"cursor,omitempty"`
-	Failing *Failure  `json:"failing,omitempty"`
-	Waits   *Waiting  `json:"waits,omitempty"`
-}
-
-type Waiting struct {
-	Event occurrence.Observed `json:"event"`
-	For   []string            `json:"for"`
-	Heard time.Time           `json:"-"`
+	Event   string               `json:"event,omitempty"`
+	At      time.Time            `json:"at"`
+	Cursor  string               `json:"cursor,omitempty"`
+	Failing *Failure             `json:"failing,omitempty"`
+	HandsOn *occurrence.Observed `json:"handsOn,omitempty"`
 }
 
 type Failure struct {
@@ -37,18 +31,21 @@ type Failure struct {
 func (e logEntry) Filed() (string, time.Time) { return e.id, e.At }
 func (e logEntry) FiledAs(id string) logEntry { e.id = id; return e }
 
-func (e logEntry) waits() bool { return e.Waits != nil }
+func (e logEntry) handsOn() bool { return e.HandsOn != nil }
 
-var logKept = archive.Keep[logEntry]{Newest: MaxSeen, While: logEntry.waits}
+var logKept = archive.Keep[logEntry]{Newest: MaxSeen, While: logEntry.handsOn}
 
-type Log struct{ a *archive.Archive[logEntry] }
+type Log struct {
+	a        *archive.Archive[logEntry]
+	inMemory bool
+}
 
 func OpenLog(dir string) (Log, error) {
 	a, err := archive.Open(dir, logKept)
-	return Log{a}, err
+	return Log{a: a}, err
 }
 
-func InMemory() Log { return Log{archive.InMemory(archive.Keep[logEntry]{Newest: 1})} }
+func InMemory() Log { return Log{archive.InMemory(archive.Keep[logEntry]{Newest: 1}), true} }
 
 func (l Log) Tells(says func()) { l.a.Tells(says) }
 
@@ -110,7 +107,10 @@ func (l Log) rewriteNewest(at time.Time, rewrite func(*logEntry)) error {
 	return l.a.Change(is)
 }
 
-func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, waitsFor func(occurrence.Observed) []string) ([]occurrence.Observed, error) {
+func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]occurrence.Observed, error) {
+	if l.a == nil {
+		return events, nil
+	}
 	var fresh []occurrence.Observed
 	for _, e := range events {
 		if !l.has(e.ID, now) && !slices.ContainsFunc(fresh, func(f occurrence.Observed) bool { return f.ID == e.ID }) {
@@ -120,10 +120,8 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, wai
 	var errs []error
 	for i, e := range fresh {
 		entry := logEntry{Event: e.ID, At: now, Cursor: l.Cursor()}
-		if waitsFor != nil {
-			if who := waitsFor(e); len(who) > 0 {
-				entry.Waits = &Waiting{Event: e, For: who}
-			}
+		if !l.inMemory {
+			entry.HandsOn = &e
 		}
 		if i == len(fresh)-1 {
 			entry.Cursor = cursor
@@ -134,42 +132,36 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, wai
 	return fresh, errors.Join(append(errs, l.MoveTo(cursor, now))...)
 }
 
-func (l Log) Waiting() (waiting []Waiting) {
+func (l Log) ToHandOn() (evs []occurrence.Observed) {
 	if l.a == nil {
 		return nil
 	}
 	for _, e := range l.a.Kept() {
-		if e.waits() {
-			waiting = append(waiting, Waiting{Event: e.Waits.Event, For: e.Waits.For, Heard: e.At})
+		if e.handsOn() {
+			evs = append(evs, *e.HandsOn)
 		}
 	}
-	return waiting
+	return evs
 }
 
-func (l Log) NoLongerWait(who string, events []occurrence.Observed) error {
-	if l.a == nil {
+func (l Log) HandsOn(event string, to func(heardAt time.Time) error) error {
+	if l.a == nil || l.inMemory {
+		return to(time.Now())
+	}
+	e, still := l.a.Newest(func(e logEntry) bool { return e.Event == event && e.handsOn() })
+	if !still {
 		return nil
 	}
-	var errs []error
-	for _, ev := range events {
-		e, waits := l.a.Newest(func(e logEntry) bool { return e.Event == ev.ID && e.waits() && slices.Contains(e.Waits.For, who) })
-		if !waits {
-			continue
-		}
-		still := Waiting{Event: e.Waits.Event, For: slices.DeleteFunc(slices.Clone(e.Waits.For), func(name string) bool { return name == who })}
-		if e.Waits = &still; len(still.For) == 0 {
-			e.Waits = nil
-		}
-		errs = append(errs, l.a.Change(e))
-	}
-	return errors.Join(errs...)
+	err := to(e.At)
+	e.HandsOn = nil
+	return errors.Join(err, l.a.Change(e))
 }
 
 func (l Log) Stale(now time.Time) ([]string, error) {
 	listed, err := l.a.Listed()
 	held := map[string]bool{l.newest().id: true}
 	for _, e := range l.a.Kept() {
-		held[e.id] = held[e.id] || e.waits()
+		held[e.id] = held[e.id] || e.handsOn()
 	}
 	var ids []string
 	for i, f := range listed {

@@ -12,7 +12,7 @@ type stateAndLog struct {
 	inMemory bool
 	held     ownValue[streams.StreamState]
 	opened   ownValue[streams.Log]
-	onDisk   ownValue[streams.Log]
+	ended    ownValue[bool]
 }
 
 func (n *stateAndLog) state() streams.StreamState {
@@ -33,38 +33,27 @@ func (n *stateAndLog) openLog(g *graph, of statustree.Node, stream string) {
 	if n.opened.Load() != nil {
 		return
 	}
-	opened := n.keptLog(g, of, stream)
-	if n.inMemory {
-		opened = streams.InMemory()
-		g.tellsHowFarItGoes(of, stream, opened)
+	opened := streams.InMemory()
+	if !n.inMemory {
+		var err error
+		if opened, err = streams.OpenLog(g.app.Layout.StreamLog(stream)); err != nil {
+			logf("%s: its log can't all be read: %v", stream, err)
+		}
 	}
+	g.tells(of, "how far "+logOf(stream)+" goes", opened, itsOwn)
+	g.tellsWhatMoved(of, logOf(stream), opened, anyone, opened.Failing)
 	n.opened.Store(&opened)
 }
 
-func (n *stateAndLog) keptLog(g *graph, of statustree.Node, stream string) streams.Log {
-	if kept := n.onDisk.Load(); kept != nil {
-		return *kept
-	}
-	if n.inMemory {
-		return streams.Log{}
-	}
-	kept, err := streams.OpenLog(g.app.Layout.StreamLog(stream))
-	if err != nil {
-		logf("%s: its log can't all be read: %v", stream, err)
-	}
-	g.tellsHowFarItGoes(of, stream, kept)
-	n.onDisk.Store(&kept)
-	return kept
-}
-
-func (g *graph) tellsHowFarItGoes(of statustree.Node, stream string, log streams.Log) {
-	g.tells(of, "how far "+logOf(stream)+" goes", log, itsOwn)
-	g.tellsWhatMoved(of, logOf(stream), log, anyone, log.Failing)
-}
+func (n *stateAndLog) keepsItsLog() bool { return !n.inMemory && n.opened.Load() != nil }
 
 func (n *stateAndLog) close() {
 	n.held.Store(nil)
-	n.opened.Store(nil)
+	if n.inMemory {
+		n.opened.Store(nil)
+	} else {
+		n.ended.Store(new(true))
+	}
 }
 
 type source func() (lines streams.Lines, key string, needed bool)

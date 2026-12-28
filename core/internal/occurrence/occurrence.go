@@ -139,11 +139,6 @@ func (a Actual) Covers(o Actual) bool {
 	})
 }
 
-func (a Actual) Newest(n int) (newest, rest Actual) {
-	from := max(0, len(a.events)-n)
-	return Actual{a.holding(a.events[from:])}, Actual{a.holding(a.events[:from])}
-}
-
 func (a Actual) Split(now time.Time, staleness time.Duration) (fresh, stale Actual) {
 	fresh, stale = Actual{a.holding(nil)}, Actual{a.holding(nil)}
 	for _, e := range a.events {

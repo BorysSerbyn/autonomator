@@ -99,8 +99,8 @@ func (n *automation) keepsItsPlace(_ context.Context, _ *App, j dispatch.Job) (o
 func (n *automation) file(e history.Entry) (history.Entry, error) {
 	gapped := n.noted(e)
 	filed, err := n.automator.file(e)
-	if !hasYetToBegin(e.Run) {
-		err = errors.Join(err, n.g.noLongerWait(e))
+	if e.Origin == occurrence.OnEvent && !hasYetToBegin(e.Run) && (err == nil || e.FinishedAt != nil) {
+		err = errors.Join(err, n.waits.Over(e.Occurrence))
 	}
 	return filed, errors.Join(gapped, err)
 }

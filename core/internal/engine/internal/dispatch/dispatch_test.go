@@ -273,22 +273,6 @@ func TestAskingABusyHookTwiceMoreRunsItOnceMore(t *testing.T) {
 	}
 }
 
-func TestABatchOfTheNewestKeepsOnlyIt(t *testing.T) {
-	r := newRecorder()
-	tree := func(id string) Job { return job("reactor", id, Way{Merges: true, Keeps: 1}) }
-	g := r.gate("t1")
-	r.d.Take(tree("t1"))
-	waitFor(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.started) == 1 })
-	for _, id := range []string{"t2", "t3", "t4"} {
-		r.d.Take(tree(id))
-	}
-	close(g)
-	r.d.Wait()
-	if ran, _ := r.got(); !slices.Equal(ran, []string{"t1", "t4"}) {
-		t.Fatalf("ran %v", ran)
-	}
-}
-
 func TestWhatsOnlyForAnIdleHookIsDroppedWhileItRuns(t *testing.T) {
 	r := newRecorder()
 	idle := job("sensor", "t2", Way{Merges: true, OnlyIdle: true})

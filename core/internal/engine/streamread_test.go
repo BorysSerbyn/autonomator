@@ -16,13 +16,13 @@ import (
 
 func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 	a := testApp(t)
-	read := func() (handedOn int) {
+	read := func() int {
 		t.Helper()
-		r := &streamReading{Name: appevents.Stream.Name, Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{{ID: "n1"}}}, waitsFor: func(occurrence.Observed, bool) []string { handedOn++; return nil }}
+		r := &streamReading{Name: appevents.Stream.Name, Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{{ID: "n1"}}}}
 		if err := a.graph.writer.apply(r); err != nil {
 			t.Fatal(err)
 		}
-		return handedOn
+		return len(r.fresh)
 	}
 	if read() != 1 {
 		t.Fatal("a new event isn't handed on")

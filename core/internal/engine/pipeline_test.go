@@ -116,7 +116,7 @@ func listen(t *testing.T, a *App) *pipeline {
 }
 
 func hear(p *pipeline, stream string, evs ...occurrence.Observed) {
-	p.heard(stream, evs)
+	p.prints(stream, evs)
 	p.disp.Wait()
 }
 
@@ -181,7 +181,7 @@ func TestABurstPausesItOnce(t *testing.T) {
 	for i := range burst {
 		burst[i] = event(fmt.Sprint(i), "meeting.started", time.Now())
 	}
-	q.heard("cal", burst)
+	q.prints("cal", burst)
 	if err := os.MkdirAll(b.Layout.ProgramData("open-meet"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -212,7 +212,7 @@ func TestPausingAStreamLeavesARoutineQueuedBehindItsWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := listen(t, a)
-	p.heard("inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
+	p.prints("inbox", []occurrence.Observed{{ID: "1", Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	<-m.started
 	p.disp.Take(dispatch.Job{Why: occurrence.At("standup", occurrence.OnEvent, time.Now())})
 	if _, err := asked(a).SetEnabled(Streams, "inbox", false); err != nil {
@@ -385,10 +385,10 @@ func TestBatching(t *testing.T) {
 	ev := func(id string) occurrence.Observed {
 		return occurrence.Observed{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}
 	}
-	p.heard("inbox", []occurrence.Observed{ev("1")})
+	p.prints("inbox", []occurrence.Observed{ev("1")})
 	<-m.started
-	p.heard("inbox", []occurrence.Observed{ev("2")})
-	p.heard("inbox", []occurrence.Observed{ev("3"), ev("4")})
+	p.prints("inbox", []occurrence.Observed{ev("2")})
+	p.prints("inbox", []occurrence.Observed{ev("3"), ev("4")})
 	close(m.gate)
 	p.disp.Wait()
 	m.mu.Lock()
@@ -496,8 +496,7 @@ func TestWhatEventRunsRecord(t *testing.T) {
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
 	e := listen(t, a)
 	old := occurrence.Observed{ID: "1", Type: "meeting.started", At: time.Now().Add(-2 * time.Hour), Stream: "cal"}
-	submit(e, "open-meet", old)
-	submit(e, "open-meet", old)
+	hear(e, "cal", old)
 	submit(e, "gone", occurrence.Observed{ID: "2", Type: "meeting.started", At: time.Now(), Stream: "cal"})
 	submit(e, "gone", old)
 	runs, _ := history.List(a.Layout.History(), history.Filter{})
@@ -516,9 +515,9 @@ func TestPausingOrStoppingDropsWaitingEvents(t *testing.T) {
 			defer stop()
 			p := begun(t, newPipeline(ctx, a))
 			loaded(a)
-			p.heard("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
+			p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
 			waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })
-			p.heard("cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())})
+			p.prints("cal", []occurrence.Observed{event("2", "meeting.started", time.Now()), event("3", "meeting.started", time.Now())})
 			x := Installation(&streamDefinition{Definition: w})
 			switch how {
 			case "shutdown":
@@ -585,14 +584,12 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			hangs.Store(true)
 			p.disp.Take(dispatch.Job{Why: occurrence.Of(keeper, occurrence.Manual)})
 			waitUntil(t, "its subscribers being kept", func() bool { return !hangs.Load() })
-			printing := make(chan struct{})
 			p.runner.Start(streams.Run{Stream: streams.Stream{Name: "cal", Mode: streams.ModeLive, Open: streams.Reading(func(ctx context.Context, _ string, w io.Writer) error {
-				close(printing)
 				_, err := io.WriteString(w, `{"id":"1","type":"meeting.started"}`+"\n")
 				<-ctx.Done()
 				return err
 			})}})
-			<-printing
+			waitUntil(t, "the event in its stream's log", func() bool { return a.graph.streamLog("cal").LastEventAt() != nil })
 			if how == "its stream ends" {
 				p.runner.End("cal")
 				free()
@@ -628,7 +625,7 @@ func TestARunThatNeverGetsItsTurnIsntLeftQueued(t *testing.T) {
 	askedToRun(a, "first")
 	<-m.started
 	came := func(id string) {
-		p.heard("inbox", []occurrence.Observed{{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}})
+		p.prints("inbox", []occurrence.Observed{{ID: id, Type: "email.received", At: time.Now(), Stream: "inbox"}})
 	}
 	came("1")
 	waitOutcome(t, a, "single", runstatus.OutcomeQueued)
@@ -670,7 +667,7 @@ func TestAnEventOfOneThatLostItsTrustIsDroppedWheneverItLostIt(t *testing.T) {
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n"+untilExists("go"))
 	p, n := listen(t, a), a.graph.automation("open-meet")
 	came := func(id string) {
-		p.heard("cal", []occurrence.Observed{event(id, "meeting.started", time.Now())})
+		p.prints("cal", []occurrence.Observed{event(id, "meeting.started", time.Now())})
 	}
 	came("1")
 	waitUntil(t, "the first run", func() bool { return len(gotEvents(a, "open-meet")) == 1 })

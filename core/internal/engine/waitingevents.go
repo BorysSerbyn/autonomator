@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"time"
@@ -9,151 +10,171 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
-
-func (n *automation) takesOn(ev occurrence.Observed, now time.Time) (takes, asItsOwn bool) {
-	c := n.assess().Config
-	return n.takesEvents(), c.StandsAlone || now.Sub(ev.At) <= c.Staleness
-}
-
-func (n *automation) takesEvents() bool {
-	rd := n.assess()
-	return rd.off() == "" && (rd.runs() || n.g.stillBuilds(n))
-}
-
-type handingOver struct {
-	to   []trigger
-	at   time.Time
-	jobs []dispatch.Job
-}
-
-func (h *handingOver) waitsFor(g *graph) func(ev occurrence.Observed, logged bool) []string {
-	return func(ev occurrence.Observed, logged bool) (who []string) {
-		for _, j := range given(h.to, ev) {
-			if n := g.automation(j.Hook()); n != nil && logged {
-				takes, asItsOwn := n.takesOn(ev, h.at)
-				if !takes {
-					continue
-				}
-				if j.TakenOn = asItsOwn; j.TakenOn {
-					who = append(who, n.name)
-				}
-			}
-			h.jobs = append(h.jobs, j)
-		}
-		return who
-	}
-}
 
 func hasYetToBegin(run runstatus.Run) bool {
 	return run.Outcome == runstatus.OutcomeQueued || run.Outcome == runstatus.OutcomeRunning && run.Deadline == nil
 }
 
-func (g *graph) noLongerWait(e history.Entry) error {
-	if e.Origin != occurrence.OnEvent {
+func (n *automation) waitsFor(j dispatch.Job) occurrence.Actual {
+	if r, waits := n.waits.Get(j.Kept); waits {
+		return r.For(n.name)
+	}
+	return j.Why
+}
+
+func (n *automation) keepsWaitingFor(j dispatch.Job, evs []occurrence.Observed) error {
+	r, waits := n.waits.Get(j.Kept)
+	if !waits {
 		return nil
 	}
-	of := map[string][]occurrence.Observed{}
-	for _, ev := range e.Events {
-		of[ev.Stream] = append(of[ev.Stream], ev)
+	r.Events = evs
+	return n.waits.Keep(r)
+}
+
+func (n *automation) getsInLine(j dispatch.Job) (inLine dispatch.Job, itself bool, err error) {
+	evs := j.Why.Observed()
+	if n.waits.Holds(evs[0]) {
+		return j, false, nil
 	}
+	last, waits := n.waits.Newest()
+	if def := n.runnable(); waits && def != nil && def.Config.Batch && !n.automator.letThrough(last.Key()) {
+		last.Events = append(slices.Clone(last.Events), evs...)
+		return j, false, n.waits.Keep(last)
+	}
+	r, err := n.waits.Add(evs[0], time.Now())
+	j.Kept = r.ID()
+	return j, true, err
+}
+
+func (k *keptRuns) letThrough(occurrence string) bool {
+	e, open := k.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil && e.Counted })
+	return open && e.Occurrence == occurrence
+}
+
+type handedOn struct {
+	stream string
+	evs    []occurrence.Observed
+	given  [][]dispatch.Job
+	jobs   []dispatch.Job
+}
+
+func (c *handedOn) apply(g *graph) error {
+	_, read := g.streamCalled(c.stream)
 	var errs []error
-	for stream, events := range of {
-		errs = append(errs, g.logKeptOf(stream).NoLongerWait(e.Hook, events))
+	for i, ev := range c.evs {
+		errs = append(errs, read.log().HandsOn(ev.ID, func(heardAt time.Time) error {
+			jobs, err := g.linesUp(g.taken(c.given[i], heardAt))
+			c.jobs = append(c.jobs, jobs...)
+			return err
+		}))
 	}
 	return errors.Join(errs...)
 }
 
-type waitingRead struct{ waiting whatWaits }
+func (g *graph) taken(jobs []dispatch.Job, heardAt time.Time) []dispatch.Job {
+	return slices.DeleteFunc(jobs, func(j dispatch.Job) bool {
+		n := g.automation(j.Hook())
+		return n != nil && cameByItself(j) && !n.takes(j, heardAt)
+	})
+}
 
-func (c *waitingRead) apply(g *graph) error {
-	var read []string
+func (g *graph) linesUp(jobs []dispatch.Job) (inLine []dispatch.Job, err error) {
+	var errs []error
+	for _, j := range jobs {
+		itself := true
+		if g.isForAnEvent(j) {
+			var err error
+			j, itself, err = g.automation(j.Hook()).getsInLine(j)
+			errs = append(errs, err)
+		}
+		if itself {
+			inLine = append(inLine, j)
+		}
+	}
+	return inLine, errors.Join(errs...)
+}
+
+func (g *graph) isForAnEvent(j dispatch.Job) bool {
+	return cameByItself(j) && len(j.Why.Observed()) > 0 && g.automation(j.Hook()) != nil
+}
+
+type ownLogsOpened struct{}
+
+func (ownLogsOpened) apply(g *graph) error {
 	for _, n := range all[thing](g) {
-		names := []string{}
-		if s, is := n.(*Stream); is {
-			names = append(names, s.name)
-		}
 		for _, s := range n.tendedBy().streams {
-			names = append(names, s.Name)
-		}
-		for _, name := range names {
-			if !slices.Contains(read, name) {
-				read = append(read, name)
-				c.waiting = append(c.waiting, g.logKeptOf(name).Waiting()...)
+			if !s.inMemory && s.opened.Load() == nil {
+				s.openLog(g, n, s.Name)
+				s.close()
 			}
 		}
 	}
 	return nil
 }
 
-func (g *graph) whatStillWaits() whatWaits {
-	c := &waitingRead{}
-	if err := g.writer.apply(c); err != nil {
-		logf("the events that still wait can't be read: %v", err)
+func (g *graph) whatWaits() (takeUp func(context.Context)) {
+	if err := g.writer.apply(ownLogsOpened{}); err != nil {
+		logf("the logs of the app's own streams can't be read: %v", err)
 	}
-	return c.waiting
-}
-
-type settledByHistory struct{ entry history.Entry }
-
-func (c *settledByHistory) apply(g *graph) error { return g.noLongerWait(c.entry) }
-
-func (g *graph) settlesWhatHistoryTells() {
-	waiting, since := g.whatStillWaits(), map[string]time.Time{}
-	for _, w := range waiting {
-		for _, who := range w.For {
-			from, has := since[who]
-			for _, at := range []time.Time{w.Heard, w.Event.At} {
-				if !has || at.Before(from) {
-					from, has = at, true
-				}
-			}
-			since[who] = from
-		}
-	}
-	for who, from := range since {
-		n := g.automation(who)
-		if n == nil {
-			continue
-		}
-		entries, err := n.automator.runs.From(from)
-		if err != nil {
-			logf("%s: what it ran for before the daemon started can't all be read: %v", who, err)
-		}
-		for _, e := range entries {
-			if hasYetToBegin(e.Run) || !waiting.hasSomeOf(e) {
-				continue
-			}
-			if err := g.writer.apply(&settledByHistory{e}); err != nil {
-				logf("%s: can't note what %s ran for: %v", who, e.ID, err)
-			}
-		}
-	}
-}
-
-func (g *graph) takesUpWhatStillWaits() {
 	var jobs []dispatch.Job
-	for _, w := range g.whatStillWaits() {
-		for _, who := range w.For {
-			jobs = append(jobs, dispatch.Job{Why: occurrence.Of(who, occurrence.OnEvent, w.Event), TakenOn: true})
+	for _, n := range all[*automation](g) {
+		for _, r := range n.waits.Runs() {
+			jobs = append(jobs, dispatch.Job{Why: r.For(n.name), Kept: r.ID()})
 		}
 	}
-	g.disp.Take(jobs...)
+	toHandOn := map[string][]occurrence.Observed{}
+	for _, name := range g.loggedStreams() {
+		if evs := g.streamLog(name).ToHandOn(); len(evs) > 0 {
+			toHandOn[name] = evs
+		}
+	}
+	return func(ctx context.Context) {
+		for name, evs := range toHandOn {
+			jobs = append(jobs, g.toHandOn(ctx, name, evs).jobs...)
+		}
+		g.disp.Take(jobs...)
+	}
 }
 
-type whatWaits []streams.Waiting
-
-func (w whatWaits) has(who string, ev occurrence.Observed) bool {
-	return slices.ContainsFunc(w, func(w streams.Waiting) bool {
-		return w.Event.Stream == ev.Stream && w.Event.ID == ev.ID && slices.Contains(w.For, who)
-	})
+func (g *graph) loggedStreams() (names []string) {
+	for _, n := range all[thing](g) {
+		if s, is := n.(*Stream); is {
+			names = append(names, s.name)
+		}
+		for _, s := range n.tendedBy().streams {
+			if !s.inMemory {
+				names = append(names, s.Name)
+			}
+		}
+	}
+	return names
 }
 
-func (w whatWaits) hasSomeOf(e history.Entry) bool {
-	return e.Origin == occurrence.OnEvent && slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return w.has(e.Hook, ev) })
+func (n *automation) settlesWhatRan() {
+	for _, r := range n.waits.Runs() {
+		since, err := n.automator.runs.From(r.Earliest())
+		if err != nil {
+			logf("%s: what it ran for before the daemon started can't all be read: %v", n.name, err)
+		}
+		left := r
+		for _, e := range since {
+			switch {
+			case e.Origin != occurrence.OnEvent || hasYetToBegin(e.Run):
+			case e.Occurrence == r.Key():
+				left = r.Without(r.Events)
+			default:
+				left = left.Without(e.Events)
+			}
+		}
+		if len(left.Events) < len(r.Events) {
+			n.changes(func(n *automation) error { return n.waits.Keep(left) })
+		}
+	}
 }
 
-func (w whatWaits) hasAllOf(e history.Entry) bool {
-	return w.hasSomeOf(e) && !slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return !w.has(e.Hook, ev) })
+func (n *automation) changes(to func(n *automation) error) {
+	if err := n.g.writer.apply(&changeOf[*automation]{n, func(n *automation) error { n.filed(to(n)); return nil }}); err != nil {
+		logf("%s: %v", n.name, err)
+	}
 }
