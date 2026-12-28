@@ -13,7 +13,7 @@ const theOutput = "output"
 
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(partOf(of.Key(), name), works)
-	f := &Evaluator{keptRuns: keptRuns{hook: out.Name()}, g: g, turn: dispatch.Showing, triggers: inputsOf(out)}
+	f := &Evaluator{keptRuns: keptRuns{hook: out.Name()}, g: g, turn: dispatch.Showing, triggers: inputsOf(works)}
 	f.due = func(occurrence.Observed) (dispatch.Job, bool) {
 		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent)}, true
 	}
@@ -38,17 +38,25 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 	return out
 }
 
-type inputs struct{ of func() []evaluating.Trigger }
+type inputs struct {
+	of interface{ Triggers() []evaluating.Trigger }
+}
 
-func inputsOf(out evaluating.Heard) evaluating.Input[[]fromInput] { return inputs{out.Inputs} }
+func inputsOf[V any](works evaluating.Function[V]) evaluating.Input[[]fromInput] {
+	return inputs{works}
+}
 
-func (in inputs) Triggers() []evaluating.Trigger { return in.of() }
+func (in inputs) Triggers() []evaluating.Trigger { return in.of.Triggers() }
 
-func (in inputs) Given(*evaluating.Look) (on []fromInput, known bool) {
-	for _, t := range in.of() {
-		on = append(on, fromInput{Trigger: t})
+func (in inputs) Given(*evaluating.Look) (once []fromInput, known bool) {
+	seen := map[evaluating.Trigger]bool{}
+	for _, t := range in.Triggers() {
+		if !seen[t] {
+			seen[t] = true
+			once = append(once, fromInput{Trigger: t})
+		}
 	}
-	return on, true
+	return once, true
 }
 
 func putOut[V any](name string, is evaluating.Moved[V]) occurrence.Observed {

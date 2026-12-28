@@ -12,7 +12,6 @@ type Listener interface{ Name() string }
 
 type Heard interface {
 	Name() string
-	Inputs() []Trigger
 	Wired() Wiring
 	Wires(as Wiring) (newcomers []Listener)
 }
@@ -46,17 +45,6 @@ func NewOutput[V any](name string, works Function[V]) *Output[V] {
 }
 
 func (o *Output[V]) Name() string { return o.name }
-
-func (o *Output[V]) Inputs() (once []Trigger) {
-	seen := map[Trigger]bool{}
-	for _, t := range o.works.Triggers() {
-		if !seen[t] {
-			seen[t] = true
-			once = append(once, t)
-		}
-	}
-	return once
-}
 
 func (o *Output[V]) Triggers() []Trigger { return []Trigger{{Output: o}} }
 

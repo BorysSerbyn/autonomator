@@ -22,7 +22,7 @@ func (g *graph) wiring() []wiredAs {
 		if was := e.puts.Wired(); was.Along == w.is.Along {
 			w.is.Hears = was.Hears
 		} else {
-			w.is.Hears = e.puts.Inputs()
+			w.is.Hears = inputsNow(e.hook)
 		}
 		at[e.puts] = len(all)
 		all = append(all, w)
@@ -58,6 +58,13 @@ func (g *graph) wiring() []wiredAs {
 		stepOf(i)
 	}
 	return all
+}
+
+func inputsNow(e *Evaluator) (inputs []evaluating.Trigger) {
+	for _, in := range evaluating.Now(e.triggers) {
+		inputs = append(inputs, in.Trigger)
+	}
+	return inputs
 }
 
 func (g *graph) evaluated(yield func(thing, evaluates) bool) {

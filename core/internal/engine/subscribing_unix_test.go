@@ -17,10 +17,10 @@ import (
 func evaluatorsDiffer(g *graph) (differ []string) {
 	tells, pieces := g.theApp().tells.Load(), 0
 	for _, e := range g.evaluated {
-		if !slices.Equal(e.puts.Wired().Hears, e.puts.Inputs()) {
+		if !slices.Equal(e.puts.Wired().Hears, inputsNow(e.hook)) {
 			differ = append(differ, e.hook.Name()+" is subscribed to other inputs than it has")
 		}
-		for _, in := range e.puts.Inputs() {
+		for _, in := range inputsNow(e.hook) {
 			if in.Output != nil {
 				continue
 			}
