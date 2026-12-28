@@ -34,7 +34,7 @@ func main() {
 		fmt.Println("\n" + advice)
 		os.Exit(1)
 	}
-	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app what exists; and an evaluator's function reads only its inputs")
+	fmt.Println("writes: nothing but the writer writes a node, an action hands its change over, an element's is only of its own thing, and only the app makes what exists and subscribes the evaluators; and an evaluator's function reads only its inputs")
 }
 
 const advice = `Only the writer writes (coding-standards): write a change as a Mutation's apply, or as a changing
@@ -93,7 +93,7 @@ func check(dir, pattern, writersPath, judgementsPath string) ([]string, error) {
 			add(fmt.Sprintf("%s: nothing is called that any more: say in tools/writes what took its place, or it checks nothing", name))
 		}
 		graph := programOf(l.all, p, interim)
-		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.evaluatesBeyondItsInputs(excused, excuses), makesWhatExists(p), runsBesideTheFlow(p), flowsNotInTheTable(p), bareAtomics(p)) {
+		for _, w := range slices.Concat(graph.writesBeyondItsThing(), graph.evaluatesBeyondItsInputs(excused, excuses), doesWhatOnlyTheAppDoes(p), runsBesideTheFlow(p), flowsNotInTheTable(p), bareAtomics(p)) {
 			add(w)
 		}
 		c := callsAndWrites(p)
@@ -163,19 +163,30 @@ func readExceptions(path string) ([]string, error) {
 	return names, nil
 }
 
-const makesMatch, appsElement, appsSubscriber = "Becomes", "makeWhatShouldExist", "subscribesEvaluators"
+const appsElement, appsSubscriber = "makeWhatShouldExist", "subscribesEvaluators"
 
-func makesWhatExists(p *packages.Package) (found []string) {
+var onlyTheAppCalls = []struct{ pkg, method, in, what string }{
+	{"/existing", "Becomes", appsElement, "makes what exists"},
+	{evaluating, "Subscribes", appsSubscriber, "subscribes an evaluator"},
+	{evaluating, "IsAtStep", appsSubscriber, "says when an evaluator runs"},
+}
+
+func doesWhatOnlyTheAppDoes(p *packages.Package) (found []string) {
 	for _, f := range p.Syntax {
 		for _, d := range f.Decls {
 			fn, ok := d.(*ast.FuncDecl)
-			if !ok || fn.Name.Name == appsElement {
+			if !ok {
 				continue
 			}
 			ast.Inspect(fn, func(n ast.Node) bool {
-				if id, ok := n.(*ast.Ident); ok && id.Name == makesMatch {
-					if m, ok := p.TypesInfo.Uses[id].(*types.Func); ok && strings.HasSuffix(m.Pkg().Path(), "/existing") {
-						found = append(found, fmt.Sprintf("%s: %s makes what exists: only the app decides that, in %s", p.Fset.Position(id.Pos()), funcName(fn), appsElement))
+				id, ok := n.(*ast.Ident)
+				if !ok {
+					return true
+				}
+				m, _ := p.TypesInfo.Uses[id].(*types.Func)
+				for _, only := range onlyTheAppCalls {
+					if id.Name == only.method && fn.Name.Name != only.in && isIn(m, only.pkg) {
+						found = append(found, fmt.Sprintf("%s: %s %s: only the app does that, in %s", p.Fset.Position(id.Pos()), funcName(fn), only.what, only.in))
 					}
 				}
 				return true

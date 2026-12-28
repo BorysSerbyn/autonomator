@@ -38,7 +38,14 @@ func NewOutput[V any](name string, works Function[V]) *Output[V] {
 
 func (o *Output[V]) Name() string { return o.name }
 
-func (o *Output[V]) Inputs() []Trigger { return o.works.Triggers() }
+func (o *Output[V]) Inputs() (once []Trigger) {
+	for _, t := range o.works.Triggers() {
+		if !slices.Contains(once, t) {
+			once = append(once, t)
+		}
+	}
+	return once
+}
 
 func (o *Output[V]) Triggers() []Trigger { return []Trigger{{Output: o}} }
 
