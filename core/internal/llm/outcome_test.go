@@ -176,19 +176,20 @@ func TestASmallModelIsntAskedForAnOutcome(t *testing.T) {
 		contract  Contract
 		wantErr   string
 	}{
-		"an answer":                  {model: small{output: Output{Text: "All quiet."}}},
-		"a write and no answer":      {model: small{calls: []string{"post"}}, contract: writes},
-		"without its declared write": {model: small{output: Output{Text: "Posted!"}}, contract: writes, wantErr: "post never succeeded"},
-		"a refused write":            {model: small{calls: []string{"post"}, output: Output{Text: "Posted!"}}, failPosts: 1, wantErr: "post failed: channel is externally shared"},
-		"cut off":                    {model: small{output: Output{Text: "All qu", CutOff: true}}, wantErr: "was cut off"},
-		"nothing at all":             {wantErr: "ended with no answer"},
+		"an answer":                     {model: small{output: Output{Text: "All quiet."}}},
+		"a write and no answer":         {model: small{calls: []string{"post"}}, contract: writes},
+		"without its declared write":    {model: small{output: Output{Text: "Posted!"}}, contract: writes, wantErr: "post never succeeded"},
+		"a refused write":               {model: small{calls: []string{"post"}, output: Output{Text: "Posted!"}}, failPosts: 1, wantErr: "post failed: channel is externally shared"},
+		"cut off":                       {model: small{output: Output{Text: "All qu", Unfinished: "its model ran out of room"}}, wantErr: "ran out of room"},
+		"cut off after a refused write": {model: small{calls: []string{"post"}, output: Output{Text: "All qu", Unfinished: "its model ran out of room"}}, failPosts: 1, wantErr: "post failed: channel is externally shared"},
+		"nothing at all":                {wantErr: "ended with no answer"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ag := testAgent(tc.failPosts, false, nil)
 			ag.Backend = tc.model
 			res, err := runWith(t, ag, tc.contract)
 			if tc.wantErr == "" {
-				if err != nil || res.Outcome != OutcomeDone || res.Reason != notAsked {
+				if err != nil || res.Outcome != OutcomeDone || !res.NotAsked {
 					t.Fatalf("got %q (%s), err %v", res.Outcome, res.Reason, err)
 				}
 				return

@@ -311,16 +311,22 @@ type appOffer struct {
 	heldBy []string
 }
 
+func (o appOffer) missing() bool { return o.closed && len(o.heldBy) == 0 }
+
+func (o appOffer) neededBy(what string) problem.Problem {
+	return problem.Problem{What: said.T(what + " needs the app " + o.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.name)), Severity: problem.Error}
+}
+
 func (e *ExternalApp) Offers() any {
 	r := e.running.Load()
 	return appOffer{name: e.name, closed: r != nil && !*r, heldBy: e.holders()}
 }
 
 func (e *ExternalApp) watched(a *App) bool {
-	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || a.keptOpen(e)
+	return e.claimed() || e.closed.Load() != nil || e.needed() || a.keptOpen(e)
 }
 
-func (e *ExternalApp) streamsNeed() bool { return e.g.neededRunning(e) }
+func (e *ExternalApp) needed() bool { return e.g.neededRunning(e) }
 
 func (e *ExternalApp) claim(c *appsClaimed, off bool) { c.claim(e.name, off) }
 

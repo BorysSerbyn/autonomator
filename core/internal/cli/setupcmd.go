@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
@@ -208,17 +207,13 @@ func setupAPI(cmd *cobra.Command, client *engine.Client, p *prompt, self func(..
 			return err
 		}
 		if answer != url || known.Needs() != app.ValueText {
-			if _, err := client.SetSetting(api.ModelSetting, known.Model); err != nil {
-				return err
-			}
-			if _, err := client.SetSetting(api.AppSetting, known.Needs()); err != nil {
-				return err
-			}
-			if _, err := client.SetSetting(api.ContextSetting, strconv.Itoa(known.Context)); err != nil {
-				return err
+			for _, is := range []struct{ key, value string }{{api.ModelSetting, known.Model}, {api.AppSetting, known.Needs()}, {api.ContextSetting, "0"}} {
+				if _, err := client.SetSetting(is.key, is.value); err != nil {
+					return err
+				}
 			}
 			if was := app.ValueText; was != "" {
-				fmt.Fprintf(w, "  %s may still be running, but it's no longer kept open.\n", was)
+				fmt.Fprintf(w, "  %s may still be running, but it's no longer kept open. Its stop script quits it: `%s apps show %s` says where it is.\n", was, product.Command, was)
 			}
 		}
 		url = answer

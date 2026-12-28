@@ -36,6 +36,15 @@ func knownAt(url string) (known []KnownAPI) {
 	return known
 }
 
+func knownContext(url, model string) int {
+	for _, k := range knownAt(url) {
+		if k.Model != "" && k.Model == model {
+			return k.Context
+		}
+	}
+	return 0
+}
+
 func Note(url string) string {
 	var names []string
 	for _, k := range knownAt(url) {

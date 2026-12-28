@@ -66,23 +66,19 @@ func AsksOutcome(model any) bool {
 	return !ok || s.ContextSize() <= 0 || s.ContextSize() >= contextToAskIn
 }
 
-const notAsked = "its model's context is too small to ask it how the run went"
-
-func unasked(res *Result, c Contract, section string, cutOff bool) error {
+func unasked(res *Result, c Contract, section string) error {
 	if err := toolsFailed(res); err != nil {
 		return err
 	}
 	the := said.T("the ", said.NounOf(section))
 	missing := res.missingWrites(c.Writes)
 	switch {
-	case cutOff:
-		return &RunFailedError{Says: said.T(the, "'s answer was cut off: its model ran out of room")}
 	case len(missing) > 0:
 		return &RunFailedError{Says: said.T(the, " ended, but "+strings.Join(missing, " and ")+" never succeeded (its outcome contract needs it)")}
 	case res.Output == nil && strings.TrimSpace(res.Text) == "" && len(res.succeeded) == 0:
 		return &RunFailedError{Says: said.T(the, " ended with no answer, and no tool it called worked")}
 	}
-	res.Outcome, res.Reason = OutcomeDone, notAsked
+	res.Outcome, res.NotAsked = OutcomeDone, true
 	return nil
 }
 

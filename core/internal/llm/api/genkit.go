@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"slices"
 	"strings"
@@ -154,13 +155,13 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		req.Use = append(req.Use, &ai.MiddlewareRef{Name: middleware.SoftToolErrors{}.Name()})
 	}
 	resp, err := genkit.GenerateWithRequest(ctx, g, req, nil, nil)
-	if err != nil {
+	if err != nil && (resp == nil || resp.FinishReason != ai.FinishReasonLength) {
 		if protocol == OpenAIProtocol {
 			return nil, b.Server().plainError(err)
 		}
 		return nil, err
 	}
-	out := &llm.Output{Text: resp.Text(), CutOff: resp.FinishReason == ai.FinishReasonLength}
+	out := &llm.Output{Text: resp.Text(), Unfinished: unfinished(resp)}
 	if schema := llm.OutputSchema(req); schema != nil {
 		out.Schema = schema
 		var v any
@@ -180,6 +181,18 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		}
 	}
 	return out, nil
+}
+
+func unfinished(resp *ai.ModelResponse) string {
+	switch resp.FinishReason {
+	case ai.FinishReasonLength:
+		return "its model ran out of room"
+	case ai.FinishReasonBlocked:
+		return strings.TrimSuffix("its model refused to answer: "+resp.FinishMessage, ": ")
+	case ai.FinishReasonAborted, ai.FinishReasonFailed, ai.FinishReasonInterrupted, ai.FinishReasonOther:
+		return strings.TrimSuffix("its model stopped partway: "+resp.FinishMessage, ": ")
+	}
+	return ""
 }
 
 func keepsToSchema() ai.ModelOptions {
@@ -228,6 +241,9 @@ func Load(e llm.Env) (Genkit, error) {
 		return Genkit{}, err
 	}
 	g := Genkit{URL: vals.String(URLSetting), Model: vals.String(ModelSetting), KeepAlive: vals.String(KeepAliveSetting), Context: vals.Int(ContextSetting)}
+	if g.Context == 0 {
+		g.Context = knownContext(g.URL, g.Model)
+	}
 	if g.KeepAlive != "" {
 		d, err := time.ParseDuration(g.KeepAlive)
 		if err != nil || d < 0 {
@@ -283,8 +299,25 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{Settings: []string{URLSetting, ModelSetting}, AppSetting: AppSetting, Optional: []string{ContextSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
+	return llm.Info{Settings: []string{URLSetting, ModelSetting}, Optional: []string{AppSetting, ContextSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
 		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the prompt's own"}
+}
+
+func (b *backend) App() string {
+	vals, err := b.env.Settings()
+	if err != nil || !onThisComputer(vals.String(URLSetting)) {
+		return ""
+	}
+	return vals.String(AppSetting)
+}
+
+func onThisComputer(server string) bool {
+	u, err := url.Parse(server)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 func (b *backend) AgentModel(model string) (string, error) {

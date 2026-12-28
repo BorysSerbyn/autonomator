@@ -79,7 +79,7 @@ var Registry = []Setting{
 	{
 		Key: "llm.api.context", Type: TypeInt, Default: 0, Min: ptr(0), Unit: "tokens", Backend: "api",
 		Description: "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its " +
-			"outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: not known, so it's asked.",
+			"outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked.",
 	},
 	{
 		Key: "llm.api.app", Type: TypeString, Default: "", Backend: "api",

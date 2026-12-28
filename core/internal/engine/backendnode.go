@@ -63,10 +63,7 @@ func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendN
 	b, err := a.Backend()
 	if err == nil {
 		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
-		r.reads = slices.Concat(r.settings, b.Info().Optional)
-		if key := b.Info().AppSetting; key != "" {
-			r.reads, r.app = append(r.reads, key), asked.String(key)
-		}
+		r.reads, r.app = slices.Concat(r.settings, b.Info().Optional), b.App()
 		r.chosen, err = a.backendChosen()
 	}
 	r.err, r.readFor = err, chosenIn(asked, r.reads)
@@ -77,6 +74,14 @@ func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendN
 func (n *backendNode) needs() (out Dependencies) {
 	if r := n.reading.Load(); r != nil && r.app != "" {
 		out.Add(newExternalApp(r.app), false)
+	}
+	return out
+}
+
+func (n *backendNode) Implies() []statustree.Node {
+	out := n.needs().nodes()
+	for _, x := range n.g.app.signInsOfBackends() {
+		out = append(out, &SignIn{name: x.Name})
 	}
 	return out
 }
@@ -96,9 +101,10 @@ func (n *backendNode) keepsOpen(e *ExternalApp) bool { return n.needsRunning(e.n
 
 func (n *backendNode) Combined(offered []any) []problem.Problem {
 	for _, o := range offered {
-		if app, ok := o.(appOffer); ok && app.closed && len(app.heldBy) == 0 {
-			return []problem.Problem{{What: said.T("the model backend needs the app " + app.name + " running, and it isn't"),
-				Fix: said.T(said.Cmd("apps", "open", app.name)), Severity: problem.Error, Quiet: true}}
+		if app, ok := o.(appOffer); ok && app.missing() {
+			p := app.neededBy("the model backend")
+			p.Quiet = true
+			return []problem.Problem{p}
 		}
 	}
 	return nil

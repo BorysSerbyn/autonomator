@@ -156,7 +156,7 @@
     },
     "llm.api.context": {
       "default": 0,
-      "description": "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: not known, so it's asked.",
+      "description": "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: what autonomator knows of the model, as it does of Apple's; if nothing, it's asked.",
       "minimum": 0,
       "type": "integer",
       "x-type": "int",

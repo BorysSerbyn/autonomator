@@ -12,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/secrets"
+	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 )
 
 type toolCall struct {
@@ -285,6 +287,53 @@ func TestLocalEffortAndKeepAlive(t *testing.T) {
 	f = &fakeOpenAI{t: t, badRequest: "context length exceeded"}
 	if err := runOptions(t, f, "", "1m0s"); err == nil || !strings.Contains(err.Error(), "context length exceeded") || len(f.requests) != 1 {
 		t.Errorf("another bad request: %v, %d requests", err, len(f.requests))
+	}
+}
+
+func TestAnAnswerThatIsntWholeFailsASmallModelsRun(t *testing.T) {
+	const plain, shaped = "---\nmodel: openai/small\n---\nDescribe it.", "---\nmodel: openai/small\noutput:\n  schema:\n    shows: string\n---\nDescribe it."
+	for _, tc := range []struct{ source, finish, content, want string }{
+		{plain, "content_filter", "I can't help with that", "refused to answer"},
+		{shaped, "content_filter", `{"shows":"a pa`, "refused to answer"},
+		{shaped, "length", `{"shows":"a pa`, "ran out of room"},
+		{shaped, "stop", `{"shows":"a page"}`, ""},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{
+				"message": map[string]any{"role": "assistant", "content": tc.content}, "finish_reason": tc.finish}}})
+		}))
+		ag := &llm.Agent{Backend: &Genkit{URL: srv.URL + "/v1", Context: 4096}}
+		res, err := ag.Run(context.Background(), llm.Request{Name: "r", Source: tc.source})
+		srv.Close()
+		if tc.want == "" && (err != nil || !res.NotAsked) || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("%s, %s: %v, want %q", tc.finish, tc.content, err, tc.want)
+		}
+	}
+}
+
+func TestTheServersAppAndAppleContextGoWithTheURL(t *testing.T) {
+	swapped := KnownAPIs
+	t.Cleanup(func() { KnownAPIs = swapped })
+	KnownAPIs = []KnownAPI{{URL: "http://localhost:11434/v1", Model: "built-in", Context: 4096}}
+	for _, tc := range []struct {
+		url, model, app string
+		context         int
+	}{
+		{"http://localhost:11434/v1", "built-in", "server", 4096},
+		{"http://127.0.0.1:11434/v1", "qwen3:8b", "server", 0},
+		{"https://api.openai.com/v1", "built-in", "", 0},
+		{AnthropicURL, "", "", 0},
+	} {
+		vals, err := settings.ValuesOf(settings.Registry, map[string]any{URLSetting: tc.url, ModelSetting: tc.model, AppSetting: "server"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		env := llm.Env{ReadSettings: func() (settings.Values, error) { return vals, nil }, Secrets: secrets.NewMemory()}
+		g, err := Load(env)
+		if app := New(env).App(); err != nil || app != tc.app || g.ContextSize() != tc.context {
+			t.Errorf("%s with %s: app %q, context %d, %v", tc.url, tc.model, app, g.ContextSize(), err)
+		}
 	}
 }
 

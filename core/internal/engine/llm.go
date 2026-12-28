@@ -444,8 +444,8 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 		switch {
 		case out.Outcome == llm.OutcomeNothingToDo:
 			res.Note = "nothing to do: " + out.Reason
-		case out.Outcome == llm.OutcomeDone && !llm.AsksOutcome(backend):
-			res.Note = out.Reason
+		case out.NotAsked:
+			res.Note = "its model's context is too small to ask it how the run went"
 		}
 	}
 	return res, err
