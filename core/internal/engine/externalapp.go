@@ -94,7 +94,7 @@ const scriptTimeout = 30 * time.Second
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
-func (e *ExternalApp) keepInLine(a *App) task {
+func (e *ExternalApp) keepInLine(*App) task {
 	running, wants := e.wanted()
 	if is := e.running.Load(); !wants || is != nil && *is == running {
 		return task{}
@@ -138,7 +138,7 @@ func (e *ExternalApp) wanted() (running, wants bool) {
 	case blocking(e) != nil:
 		return false, false
 	}
-	return true, closed != nil && closed.WasRunning || e.isNeeded()
+	return true, closed != nil && closed.WasRunning || len(e.neededBy()) > 0
 }
 
 func (e *ExternalApp) trustedDefinition() (*appDefinition, *problem.Problem) {
@@ -208,7 +208,7 @@ type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
 	closed  value[closedApp]
 	running value[bool]
-	needed  value[bool]
+	needing value[[]string]
 	claims  value[[]appClaim]
 	keeper  *Actuator
 	checks  apps.RunningChecks
@@ -238,7 +238,7 @@ func (*ExternalApp) dropLogs() error { return nil }
 
 func (e *ExternalApp) Implies() []string { return itself(e, e.claimed()) }
 
-func (e *ExternalApp) read(ctx context.Context, a *App, j dispatch.Job) (ownChange[*ExternalApp], error) {
+func (e *ExternalApp) read(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*ExternalApp], error) {
 	var running *bool
 	if def, p := e.trustedDefinition(); p == nil && (byHand(j) || e.watched()) {
 		r, err := e.checks.Check(ctx, def.Definition)
@@ -311,20 +311,31 @@ func (e *ExternalApp) Offers() any {
 }
 
 func (e *ExternalApp) watched() bool {
-	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || e.isNeeded()
+	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || len(e.neededBy()) > 0
 }
 
-func (e *ExternalApp) isNeeded() bool {
-	is := e.needed.Load()
-	return is != nil && *is
+func (e *ExternalApp) neededBy() []string {
+	if names := e.needing.Load(); names != nil {
+		return *names
+	}
+	return nil
 }
 
 func (e *ExternalApp) heedsNeed(_ context.Context, a *App, _ tryAgain) (ownChange[*ExternalApp], error) {
-	is := a.keptOpen(e)
-	return func(e *ExternalApp) error { return e.needed.holds(is) }, nil
+	names := a.whatKeepsOpen(e)
+	return func(e *ExternalApp) error { return e.needing.holds(names) }, nil
 }
 
-func (e *ExternalApp) needMoved(string) bool { return e.g.app.keptOpen(e) != e.isNeeded() }
+func (e *ExternalApp) needMoved(part string) bool {
+	noted := slices.Contains(e.neededBy(), part)
+	switch n := e.g.exists.At(part).(type) {
+	case nil:
+		return noted
+	case keepsOpen:
+		return noted != (e.g.app.keepsAppsOpen() && n.keepsOpen(e))
+	}
+	return !slices.Equal(e.g.app.whatKeepsOpen(e), e.neededBy())
+}
 
 func (e *ExternalApp) streamsNeed() bool { return e.g.neededRunning(e) }
 
@@ -350,11 +361,18 @@ type keepsOpen interface {
 	keepsOpen(e *ExternalApp) bool
 }
 
-func (a *App) keptOpen(e *ExternalApp) bool {
-	if !a.Settings().Bool("apps.keep-open") {
-		return false
+func (a *App) keepsAppsOpen() bool { return a.Settings().Bool("apps.keep-open") }
+
+func (a *App) whatKeepsOpen(e *ExternalApp) (names []string) {
+	if !a.keepsAppsOpen() {
+		return nil
 	}
-	return slices.ContainsFunc(installed[keepsOpen](a.graph), func(n keepsOpen) bool { return n.keepsOpen(e) })
+	for _, n := range installed[keepsOpen](a.graph) {
+		if n.keepsOpen(e) {
+			names = append(names, n.Key())
+		}
+	}
+	return names
 }
 
 type runsWithApps interface {
