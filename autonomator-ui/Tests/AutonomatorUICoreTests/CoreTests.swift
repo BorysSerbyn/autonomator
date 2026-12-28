@@ -15,7 +15,7 @@ import Testing
 
 @Test func decodesWhatTheCoreWrites() throws {
     let json = """
-        {"schemaVersion":5,"updatedAt":"2026-11-18T11:28:03.713458-05:00",
+        {"schemaVersion":5,
          "validUntil":"2026-11-18T11:29:03.713458-05:00",
          "nodes":[{"key":"core","name":"","status":{"health":"ok","idling":true},"summary":"All good","below":["automation:standup"],"target":{"action":"show-app"}},
                   {"key":"automation:standup","name":"standup","status":{"health":"ok","idling":true},"summary":"Next: tomorrow 09:20","target":{"action":"show-run","routine":"standup"}}]}
@@ -32,7 +32,7 @@ import Testing
         return try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":5,"updatedAt":"2026-11-18T09:30:00Z",\(valid)
+                {"schemaVersion":5,\(valid)
                  "nodes":[{"key":"core","name":"","status":{"health":"\(health)","idling":true},"target":{"action":"show-app"}}]}
                 """.utf8))
     }
@@ -47,10 +47,10 @@ import Testing
 
 @Test func unsupportedSchemaIsUnknown() {
     let node = #"{"key":"core","name":"","status":{"health":"ok","idling":true},"target":{"action":"show-app"}}"#
-    #expect(RunStatus.read(Data(#"{"schemaVersion":99,"updatedAt":"2026-11-18T09:31:00Z","nodes":[\#(node)]}"#.utf8)) == nil)
-    #expect(RunStatus.read(Data(#"{"schemaVersion":5,"updatedAt":"2026-11-18T09:31:00Z","nodes":[]}"#.utf8)) == nil)
+    #expect(RunStatus.read(Data(#"{"schemaVersion":99,"nodes":[\#(node)]}"#.utf8)) == nil)
+    #expect(RunStatus.read(Data(#"{"schemaVersion":5,"nodes":[]}"#.utf8)) == nil)
     #expect(RunStatus.read(Data("not json".utf8)) == nil)
-    #expect(RunStatus.read(Data(#"{"schemaVersion":5,"updatedAt":"2026-11-18T09:31:00Z","nodes":[\#(node)]}"#.utf8)) != nil)
+    #expect(RunStatus.read(Data(#"{"schemaVersion":5,"nodes":[\#(node)]}"#.utf8)) != nil)
 }
 
 @Test func cliRunsCommandsAndReportsFailure() throws {
@@ -89,7 +89,7 @@ import Testing
 
 @Test func eachReasonOpensWhatItsAbout() throws {
     let json = """
-        {"schemaVersion":5,"updatedAt":"2026-11-22T14:55:10Z",
+        {"schemaVersion":5,
          "nodes":[{"key":"core","name":"","status":{"health":"error","idling":true},"target":{"action":"show-app"},
           "problems":[{"action":"show-stream","stream":"home-key","health":"error",
                        "text":"home-key is failing: can't listen to the keyboard (home-joke and say-hi listen to it)"},
@@ -131,7 +131,7 @@ import Testing
         try RunStatus.decode(
             Data(
                 """
-                {"schemaVersion":5,"updatedAt":"2026-11-18T09:30:00Z","validUntil":"\(validUntil)",
+                {"schemaVersion":5,"validUntil":"\(validUntil)",
                  "nodes":[{"key":"core","name":"","status":{"health":"ok","idling":\(!busy)},"target":{"action":"show-app"}}]}
                 """.utf8))
     }
@@ -143,7 +143,7 @@ import Testing
 }
 
 @Test func followingSplitsLines() {
-    let one = #"{"schemaVersion":5,"updatedAt":"2026-11-18T09:30:00Z","nodes":[{"key":"core","name":"","status":{"health":"ok","idling":true},"target":{"action":"show-app"}}]}"#
+    let one = #"{"schemaVersion":5,"nodes":[{"key":"core","name":"","status":{"health":"ok","idling":true},"target":{"action":"show-app"}}]}"#
     var buffer = Data((one + "\n" + one.prefix(20)).utf8)
     let lines = Following.lines(from: &buffer)
     #expect(lines.count == 1)
@@ -541,7 +541,7 @@ private func notesJSON(_ count: Int, source: String = "system") -> String {
     let status = try RunStatus.decode(
         Data(
             """
-            {"schemaVersion":5,"updatedAt":"2026-11-23T09:00:00Z","validUntil":"2026-11-23T09:01:00Z",
+            {"schemaVersion":5,"validUntil":"2026-11-23T09:01:00Z",
              "nodes":[{"key":"core","name":"","status":{"health":"attention","idling":true},"target":{"action":"show-app"},
               "problemsBelow":[{"action":"show-notifications","text":"Needs acknowledgement","fix":"a","health":"attention"},
                                {"action":"show-run","routine":"standup","text":"standup failed","run":"standup/r1","health":"error"}]}]}
@@ -695,7 +695,7 @@ private func row(_ name: String, _ extra: String = "") throws -> HookView {
 
 @Test func remoteReasonsOpenWhatTheyreAboutThere() throws {
     let json = """
-        {"schemaVersion":5,"updatedAt":"2026-12-05T09:30:00Z",
+        {"schemaVersion":5,
          "nodes":[{"key":"core","name":"","status":{"health":"error","idling":true},"below":["remote:homelab","remote:nas"],"target":{"action":"show-app"},
                    "problemsBelow":[{"action":"show-run","routine":"standup","text":"standup failed","run":"standup/r1","health":"error"},
                     {"action":"show-remotes","remote":"homelab","text":"can't reach homelab (since 09:28): timed out","health":"error"},

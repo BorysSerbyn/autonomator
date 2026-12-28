@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -389,7 +390,6 @@ func watchedAs(t *testing.T, a *App) (shows func(v StatusQuery) *runstatus.Statu
 		a.graph.disp.Wait()
 		is, _ := a.graph.watching.shown()
 		part := ok(is.partFor(v))(t)
-		part.UpdatedAt = is.at
 		return decoded(t, part)
 	}
 }
@@ -411,7 +411,7 @@ func TestOnlyATickMovesValidUntil(t *testing.T) {
 	if err := a.graph.writer.apply(&changeOf[*clockStream]{a.graph.clock(), func(n *clockStream) error { return n.ticked.holds(tick) }}); err != nil {
 		t.Fatal(err)
 	}
-	if s := shows(StatusQuery{Detail: runstatus.DetailAll}); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !s.UpdatedAt.Equal(first.UpdatedAt) {
+	if s := shows(StatusQuery{Detail: runstatus.DetailAll}); !s.ValidUntil.Equal(tick.Add(HeartbeatTTL)) || !reflect.DeepEqual(s.Nodes, first.Nodes) {
 		t.Fatalf("after a tick: %+v", s)
 	}
 }

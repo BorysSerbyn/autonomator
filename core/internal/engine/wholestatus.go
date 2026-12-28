@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -141,19 +140,13 @@ func (w *watchers) shown() (is *pushedStatus, next <-chan struct{}) {
 }
 
 func (w *watchers) follow(ctx context.Context, v StatusQuery, send func(*encodedStatus) error) error {
-	var sent *encodedStatus
 	for {
 		is, next := w.shown()
 		if is != nil {
 			if part, err := is.partFor(v); err == nil {
-				part.UpdatedAt = is.at
-				if sent != nil && bytes.Equal(part.Nodes, sent.Nodes) {
-					part.UpdatedAt = sent.UpdatedAt
-				}
 				if err := send(part); err != nil {
 					return err
 				}
-				sent = part
 			}
 		}
 		select {

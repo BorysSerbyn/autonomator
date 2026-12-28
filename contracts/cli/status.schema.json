@@ -983,10 +983,6 @@
     "schemaVersion": {
       "type": "integer"
     },
-    "updatedAt": {
-      "type": "string",
-      "format": "date-time"
-    },
     "validUntil": {
       "type": "string",
       "format": "date-time",
@@ -1008,7 +1004,6 @@
   "type": "object",
   "required": [
     "schemaVersion",
-    "updatedAt",
     "nodes"
   ],
   "title": "autono status --json",

@@ -202,7 +202,7 @@ func setSetup(p *pipeRemote, left ...string) {
 	}
 	s := &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{head, backend, nightly}}
 	until := time.Now().Add(time.Hour)
-	s.UpdatedAt, s.ValidUntil = time.Now(), &until
+	s.ValidUntil = &until
 	p.status.Store(s)
 	p.judged.Add(1)
 }

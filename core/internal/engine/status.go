@@ -1,8 +1,8 @@
 package engine
 
 import (
-	"bytes"
 	"fmt"
+	"reflect"
 	"slices"
 	"time"
 
@@ -88,18 +88,11 @@ func (g *graph) hasHeardAll() {
 
 func changes(each func(*runstatus.Status)) func(*runstatus.Status) {
 	var last *runstatus.Status
-	until := func(s *runstatus.Status) time.Time {
-		if s.ValidUntil == nil {
-			return time.Time{}
-		}
-		return *s.ValidUntil
-	}
 	return func(s *runstatus.Status) {
-		if last != nil && s.UpdatedAt.Equal(last.UpdatedAt) && until(s).Equal(until(last)) {
-			return
+		if !reflect.DeepEqual(s, last) {
+			last = s
+			each(s)
 		}
-		last = s
-		each(s)
 	}
 }
 
@@ -108,13 +101,5 @@ func (g *graph) statusAsked(v StatusQuery) (*encodedStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	part, err := is.partFor(v)
-	if err != nil {
-		return nil, err
-	}
-	part.UpdatedAt = time.Now()
-	if last, _ := g.watching.shown(); last != nil && v.Head == "" && bytes.Equal(last.whole.all.drawn().nodes(), is.whole.all.drawn().nodes()) {
-		part.UpdatedAt = last.at
-	}
-	return part, nil
+	return is.partFor(v)
 }

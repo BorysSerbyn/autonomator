@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -363,8 +364,8 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 		tick(now)
 		select {
 		case is := <-heard:
-			if !is.UpdatedAt.Equal(first.UpdatedAt) {
-				t.Errorf("%s: only time passed, and it was updated at %s, not still %s", detail, is.UpdatedAt, first.UpdatedAt)
+			if !bytes.Equal(is.Nodes, first.Nodes) {
+				t.Errorf("%s: only time passed, and it shows %s, not still %s", detail, is.Nodes, first.Nodes)
 			}
 		case <-time.After(5 * time.Second):
 			t.Errorf("%s: a tick wasn't heard, so whoever watches takes the daemon for gone", detail)

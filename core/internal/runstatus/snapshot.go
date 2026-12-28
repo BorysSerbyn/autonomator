@@ -1,11 +1,15 @@
 package runstatus
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 type Snapshot struct {
 	Status
-	Held map[string]bool
-	Rows []Entry
+	UpdatedAt time.Time
+	Held      map[string]bool
+	Rows      []Entry
 }
 
 func (s *Snapshot) Row(name string) Entry {
