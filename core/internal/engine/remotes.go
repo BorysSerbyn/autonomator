@@ -76,7 +76,7 @@ func (c *Client) Remotes() ([]runstatus.Remote, error) {
 	return answered[[]runstatus.Remote](c, &remotesListed{})
 }
 
-func (c *Client) RemoteNames() ([]string, error) {
+func (c *Client) remoteNames() ([]string, error) {
 	remotes, err := c.Remotes()
 	out := make([]string, len(remotes))
 	for i, r := range remotes {
@@ -157,7 +157,7 @@ func (c *Client) otherApps() (bool, error) {
 }
 
 func (c *Client) AddRemote(ctx context.Context, name, destination, command string, replace bool) (RemoteAdded, error) {
-	names, err := c.RemoteNames()
+	names, err := c.remoteNames()
 	if err != nil {
 		return RemoteAdded{}, err
 	}
