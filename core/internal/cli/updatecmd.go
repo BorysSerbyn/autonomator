@@ -121,16 +121,23 @@ func releasesHelp() string {
 }
 
 func newUpdateStatusCmd() *cobra.Command {
+	var watch bool
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show where updates stand: this version, the latest release, and automatic updates",
 		Long: "This version, whether automatic updates are on (the " + engine.AutoUpdateSetting + " setting) and apply " +
 			"to this install, when the daemon last checked for a newer release and what it found, why that release " +
 			"isn't installing by itself yet, and whether an update is installing. It asks GitHub nothing: `update " +
-			"--check` does, and the daemon does every hour.",
+			"--check` does, and the daemon does every hour. --watch prints it again, one JSON line each time it changes, until " +
+			"stopped: through an update's restart of the daemon too, and an error instead while the daemon is down otherwise.",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			if watch {
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				client.WatchUpdateStatus(ctx, sayOrWhyNot(say, views.Update))
+				return nil
+			}
 			facts, err := client.UpdateStatus()
 			if err != nil {
 				return err
@@ -139,6 +146,7 @@ func newUpdateStatusCmd() *cobra.Command {
 			return emit(cmd, st, describeStatus(st))
 		}),
 	}
+	watchFlag(cmd, &watch)
 	jsonFlag(cmd.Flags(), views.UpdateStatus{})
 	return cmd
 }

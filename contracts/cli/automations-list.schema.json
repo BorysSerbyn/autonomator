@@ -503,7 +503,7 @@
             "$ref": "#/$defs/Fact"
           },
           "type": "array",
-          "description": "Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event."
+          "description": "Facts are what its list row and its window say about when it runs, in\norder: its schedule and next run, or what it acts on and its stream's\nlast event, which a list leaves out."
         },
         "triggerTitle": {
           "type": "string",
@@ -1509,7 +1509,7 @@
         "lastPollAt": {
           "type": "string",
           "format": "date-time",
-          "description": "LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event; FailedAt,\nwhile its failing is one of its problems, since when it's been failing."
+          "description": "LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event (a list leaves\nout both the last poll and the last event); FailedAt,\nwhile its failing is one of its problems, since when it's been failing."
         },
         "startedAt": {
           "type": "string",

@@ -19,16 +19,16 @@ func programDependencies(name string, p programs.Program) Dependencies {
 	return ds
 }
 
-func programView(is *SignIn, s Store, name string, p programs.Program) *ProgramFacts {
+func programView(needs []dependsOn, s Store, name string, p programs.Program) *ProgramFacts {
+	var stored map[string]bool
+	for _, n := range needs {
+		if n.is.SignIn != nil {
+			stored = n.is.SignIn.stored
+		}
+	}
 	info := &ProgramFacts{Executable: p.Executable, Checksum: p.Checksum, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecretFacts{}}
 	if info.Args == nil {
 		info.Args = []string{}
-	}
-	stored := map[string]bool{}
-	if is != nil {
-		if read := is.state.Load(); read != nil {
-			stored = read.state.Stored
-		}
 	}
 	for _, sec := range p.Secrets {
 		info.Secrets = append(info.Secrets, ProgramSecretFacts{Name: sec.Name, Env: sec.Env, Stored: stored[secretOf(s, name, sec).Key]})

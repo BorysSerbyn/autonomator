@@ -119,7 +119,7 @@ func TestWhatDoesntLoadKeepsItsTrustAndRunsOnceItDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	runs("with a stream of its name", false, `a stream named "backup" already exists`)
-	if broken := ok(asked(a).ListStreams())(t).Broken; len(broken) != 1 || !strings.Contains(broken[0].Why.String(), `a routine named "backup" already exists`) {
+	if broken := ok(asked(a).ListStreams(runstatus.Whose{}))(t).Broken; len(broken) != 1 || !strings.Contains(broken[0].Why.String(), `a routine named "backup" already exists`) {
 		t.Fatalf("the stream loads: %+v", broken)
 	}
 	if err := os.RemoveAll(filepath.Join(a.Layout.Streams(), "backup")); err != nil {
@@ -145,11 +145,11 @@ func TestARunWhoseFileIsDeletedKeepsItsRowUntilItsEndIsRecorded(t *testing.T) {
 	trustedProgram(t, a, "backup", "", "touch '"+gate+".at'\n"+untilExists(gate))
 	startDaemon(t, a, "backup")
 	row := func() (HookFacts, bool) {
-		rows := ok(asked(a).ListHooks())(t).Rows
+		rows := ok(asked(a).ListHooks(runstatus.Whose{}))(t).Rows
 		if len(rows) == 0 {
 			return HookFacts{}, false
 		}
-		return rows[0], true
+		return *rows[0], true
 	}
 	going := byDaemon(a, "backup", false)
 	eventually(t, "it never started", func() bool { return exists(gate + ".at") })

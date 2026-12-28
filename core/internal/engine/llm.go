@@ -123,7 +123,7 @@ func (a *App) WriteBuiltins(names []string) []string {
 	return out
 }
 
-func describePrompt(a *App, d *automationDefinition, v *HookFacts) {
+func describePrompt(d *automationDefinition, v *HookFacts, offered []any) {
 	r := *d.Prompt
 	v.Tools, v.Model, v.Session = append(v.Tools, r.Tools...), r.Model, "discard"
 	if lc := d.Config.LLM; d.BadSetting == nil {
@@ -132,10 +132,12 @@ func describePrompt(a *App, d *automationDefinition, v *HookFacts) {
 			v.Session = "save"
 		}
 	}
-	if b, err := a.Backend(); err == nil {
-		var err error
-		if v.AgentModel, err = b.AgentModel(r.Model); err != nil {
-			v.Warnings = append(v.Warnings, err.Error())
+	for _, o := range offered {
+		if b, is := o.(backendOffer); is {
+			var err error
+			if v.AgentModel, err = b.able.AgentModel(r.Model); err != nil {
+				v.Warnings = append(v.Warnings, err.Error())
+			}
 		}
 	}
 	if v.Effort != "default" {

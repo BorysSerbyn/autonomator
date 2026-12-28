@@ -1,8 +1,8 @@
 package ui
 
 import (
+	"context"
 	"fmt"
-	"reflect"
 	"slices"
 
 	"fyne.io/fyne/v2"
@@ -15,10 +15,12 @@ import (
 )
 
 type Setup struct {
-	cli   cli.CLI
-	win   fyne.Window
-	async Async
-	open  func(contract.RunStatusTarget)
+	followsWhileShown
+	cli    cli.CLI
+	win    fyne.Window
+	follow Follow
+	async  Async
+	open   func(contract.RunStatusTarget)
 
 	problems   []contract.SetupProblem
 	settings   []contract.SettingState
@@ -32,9 +34,9 @@ type Setup struct {
 	scroll *container.Scroll
 }
 
-func NewSetup(c cli.CLI, win fyne.Window, async Async, open func(contract.RunStatusTarget)) *Setup {
-	s := &Setup{cli: c, win: win, async: async, open: open, errors: map[string]string{}, working: map[string]bool{}}
-	s.granter = newGranter(c, async, func() { s.refresh() }, func() { s.Load() })
+func NewSetup(c cli.CLI, win fyne.Window, follow Follow, async Async, open func(contract.RunStatusTarget)) *Setup {
+	s := &Setup{cli: c, win: win, follow: follow, async: async, open: open, errors: map[string]string{}, working: map[string]bool{}}
+	s.granter = newGranter(c, async, s.refresh, func() {})
 	s.scroll = container.NewVScroll(container.NewVBox())
 	return s
 }
@@ -42,29 +44,41 @@ func NewSetup(c cli.CLI, win fyne.Window, async Async, open func(contract.RunSta
 func (s *Setup) Content() fyne.CanvasObject { return s.scroll }
 
 func (s *Setup) Load() {
+	s.whileShown(func(ctx context.Context) { s.follow(ctx, s.followed, "setup", "--watch") })
+}
+
+func (s *Setup) followed(line []byte) { s.show(cli.Parse[contract.SetupOutput](line)) }
+
+func (s *Setup) checkAgain() {
+	s.async(func() func() {
+		out, err := s.cli.Setup(cli.SetupFlags{})
+		return func() { s.show(out, err) }
+	})
+}
+
+func (s *Setup) show(out contract.SetupOutput, err error) {
+	s.loaded, s.loadError = true, errText(err)
+	if err == nil {
+		s.problems = out.Problems
+	}
+	s.refresh()
+	s.loadSettings()
+}
+
+func (s *Setup) loadSettings() {
+	if !slices.ContainsFunc(s.problems, setsASetting) {
+		return
+	}
 	s.generation++
 	mine := s.generation
 	s.async(func() func() {
-		out, err := s.cli.Setup(cli.SetupFlags{})
-		var settings []contract.SettingState
-		if err == nil && slices.ContainsFunc(out.Problems, setsASetting) {
-			settings, err = s.cli.SettingsList(cli.SettingsListFlags{Scope: "app"})
-		}
+		settings, err := s.cli.SettingsList(cli.SettingsListFlags{Scope: "app"})
 		return func() {
 			if mine != s.generation {
 				return
 			}
-			was := s.loadError
-			changed := !s.loaded || !reflect.DeepEqual(out.Problems, s.problems) || !reflect.DeepEqual(settings, s.settings)
-			if err != nil {
-				s.loadError = err.Error()
-			} else {
-				s.problems, s.settings, s.loadError = out.Problems, settings, ""
-			}
-			s.loaded = true
-			if changed || was != s.loadError {
-				s.refresh()
-			}
+			s.settings, s.loadError = settings, errText(err)
+			s.refresh()
 		}
 	})
 }
@@ -86,7 +100,7 @@ func (s *Setup) run(id string, work func() error) {
 				delete(s.errors, id)
 			}
 			s.refresh()
-			s.Load()
+			s.loadSettings()
 		}
 	})
 }
@@ -133,7 +147,7 @@ func (s *Setup) header() fyne.CanvasObject {
 	default:
 		titles.Add(secondary(fmt.Sprintf("%d things to set up.", len(s.problems))))
 	}
-	again := widget.NewButtonWithIcon("Check Again", refreshIcon(), s.Load)
+	again := widget.NewButtonWithIcon("Check Again", refreshIcon(), s.checkAgain)
 	return container.NewBorder(nil, nil, container.NewCenter(padded(0, 0, 2, 4, sized(30, icon))), container.NewCenter(again), titles)
 }
 

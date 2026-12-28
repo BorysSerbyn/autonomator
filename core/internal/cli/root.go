@@ -29,7 +29,7 @@ func NewRoot() *cobra.Command {
 	root.PersistentFlags().String("config", "", "config file (default: per-user config dir)")
 	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) { adoptLoginPath(cmd) }
 	root.AddCommand(newAutomationsCmds()...)
-	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStartCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(), newRemotesCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd())
+	root.AddCommand(newVersionCmd(), newAuthCmd(), newSettingsCmd(), newMCPCmd(), newRunCmd(), newDaemonCmd(), newPathsCmd(), newUpdateCmd(), newRunsCmd(), newTemplatesCmd(), newPluginsCmd(), newStartCmd(), newStopCmd(), newScheduleCmd(), newUsageCmd(), newSetupCmd(), newNotificationsCmd(), newStatusCmd(), newServeCmd(hookRows, streamRows), newRemotesCmd(), newMemoryCmd(), newLoginItemsCmd(), newUninstallCmd(), newGuideCmd(), newStreamsCmd(), newAppsCmd(), newPermissionsCmd())
 	root.SetContext(context.Background())
 	refuseRemoteNames(root)
 	worded(root)
@@ -78,10 +78,6 @@ func execute(root *cobra.Command) error {
 }
 
 func unknownSubcommand(cmd *cobra.Command) bool { return !cmd.Runnable() && cmd.Flags().NArg() > 0 }
-
-type ErrorOutput struct {
-	Error string `json:"error"`
-}
 
 var useLoginPath = true
 

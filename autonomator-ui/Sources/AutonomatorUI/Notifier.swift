@@ -4,10 +4,9 @@ import UserNotifications
 
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
-    private var cli: CLI?
+    private var delivery: Delivery?
+    private var following: Following?
     private var show: (Components.Schemas.ClickOutput) -> Void = { _ in }
-    private var posted: Set<String> = []
-    private var asking = false
 
     nonisolated static let acknowledgeCategory = "acknowledge"
     nonisolated static let acknowledgeAction = "acknowledge"
@@ -15,60 +14,46 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private var canNotify: Bool { Bundle.main.bundleIdentifier != nil }
 
     func setUp(cli: CLI?, show: @escaping (Components.Schemas.ClickOutput) -> Void) {
-        self.cli = cli
         self.show = show
-        guard canNotify else { return }
+        guard canNotify, let cli else { return }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         let acknowledge = UNNotificationAction(identifier: Self.acknowledgeAction, title: "Acknowledge", options: [])
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.acknowledgeCategory, actions: [acknowledge], intentIdentifiers: [])
         ])
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        let delivery = Delivery(cli: cli, allowed: Self.allowed, post: Self.post)
+        self.delivery = delivery
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in
+            Task { await delivery.tryAgain() }
+        }
+        following = Following.list(cli: cli, arguments: ["notifications", "list", "--pending"]) { (pending: Result<[CoreNotification], CLI.Failure>) in
+            guard case .success(let pending) = pending else { return }
+            Task { await delivery.deliver(pending) }
+        }
+        following?.start()
     }
 
-    func deliver() {
-        guard canNotify, let cli, !asking else { return }
-        asking = true
-        Task {
-            let result = await cli.background { $0.notificationsList(pending: true) }
-            asking = false
-            guard case .success(let pending) = result else { return }
-            posted.formIntersection(pending.map(\.id))
-            post(pending.filter { !posted.contains($0.id) }, cli: cli)
-        }
+    func tryAgain() {
+        guard let delivery else { return }
+        Task { await delivery.tryAgain() }
     }
 
-    private func post(_ fresh: [CoreNotification], cli: CLI) {
-        guard !fresh.isEmpty else { return }
-        posted.formUnion(fresh.map(\.id))
-        Task {
-            let center = UNUserNotificationCenter.current()
-            let allowed = await center.notificationSettings().authorizationStatus
-            guard allowed == .authorized || allowed == .provisional else {
-                posted.subtract(fresh.map(\.id))
-                return
-            }
-            var delivered: [String] = []
-            for note in fresh {
-                let content = UNMutableNotificationContent()
-                content.title = note.displayTitle
-                content.body = note.body ?? ""
-                content.sound = .default
-                content.userInfo = ["id": note.id]
-                if note.waiting { content.categoryIdentifier = Self.acknowledgeCategory }
-                if note.urgent == true { content.interruptionLevel = .timeSensitive }
-                do {
-                    try await center.add(UNNotificationRequest(identifier: note.id, content: content, trigger: nil))
-                    delivered.append(note.id)
-                } catch {
-                    posted.remove(note.id)
-                }
-            }
-            guard !delivered.isEmpty else { return }
-            let ids = delivered
-            await cli.background { _ = $0.notificationsDelivered(ids) }
-        }
+    private static func allowed() async -> Bool {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        return status == .authorized || status == .provisional
+    }
+
+    private static func post(_ note: CoreNotification) async -> Bool {
+        let content = UNMutableNotificationContent()
+        content.title = note.displayTitle
+        content.body = note.body ?? ""
+        content.sound = .default
+        content.userInfo = ["id": note.id]
+        if note.waiting { content.categoryIdentifier = acknowledgeCategory }
+        if note.urgent == true { content.interruptionLevel = .timeSensitive }
+        let request = UNNotificationRequest(identifier: note.id, content: content, trigger: nil)
+        return (try? await UNUserNotificationCenter.current().add(request)) != nil
     }
 
     nonisolated func userNotificationCenter(

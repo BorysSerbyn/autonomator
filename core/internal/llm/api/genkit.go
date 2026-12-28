@@ -320,14 +320,6 @@ func onThisComputer(server string) bool {
 	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
 }
 
-func (b *backend) AgentModel(model string) (string, error) {
-	g, err := Load(b.env)
-	if err != nil {
-		return "", err
-	}
-	return Model(g.URL, model, g.Model)
-}
-
 func (b *backend) Ready() (said.Text, string) {
 	if _, p, signIn := b.server(); p != nil {
 		return p.Text, signIn
@@ -339,23 +331,26 @@ type able struct {
 	llm.AbleToRunAll
 	url, model string
 	context    int
+	notReady   bool
 }
 
 func (a able) ContextSize() int { return a.context }
 
 func (b *backend) Able() llm.Able {
 	g, p, _ := b.server()
-	if p != nil {
+	if g.URL == "" {
 		return llm.NotKnown{}
 	}
-	return able{url: g.URL, model: g.Model, context: g.ContextSize()}
+	return able{url: g.URL, model: g.Model, context: g.ContextSize(), notReady: p != nil}
 }
 
+func (a able) AgentModel(model string) (string, error) { return Model(a.url, model, a.model) }
+
 func (a able) ModelProblem(model string) *llm.Problem {
-	if model == "" {
+	if model == "" || a.notReady {
 		return nil
 	}
-	if _, err := Model(a.url, model, a.model); err != nil {
+	if _, err := a.AgentModel(model); err != nil {
 		return &llm.Problem{Text: said.T(err.Error()), Fix: said.T(said.Cmd("settings", "set", ModelSetting, "<model>"))}
 	}
 	return nil

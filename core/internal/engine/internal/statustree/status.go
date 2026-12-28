@@ -126,7 +126,7 @@ func (s *Status) Snapshot(grey bool) *runstatus.Snapshot {
 	walk([]*Status{s}, func(s *Status) bool {
 		node := s.Describe()
 		if grey {
-			node.Status.Health, node.Says = runstatus.HealthNone, notCheckedYet
+			node = NotCheckedYet(node)
 		}
 		out.Nodes = append(out.Nodes, node)
 		if grey || s.busy() || s.unchecked {
@@ -138,6 +138,11 @@ func (s *Status) Snapshot(grey bool) *runstatus.Snapshot {
 		return true
 	})
 	return out
+}
+
+func NotCheckedYet(node runstatus.Node) runstatus.Node {
+	node.Status.Health, node.Says = runstatus.HealthNone, notCheckedYet
+	return node
 }
 
 func (s *Status) Describe() runstatus.Node {

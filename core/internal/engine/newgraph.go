@@ -7,7 +7,8 @@ import (
 func newGraph() *graph {
 	g := &graph{untaken: &savedUntaken{}, refused: map[string]error{}, unreadable: map[string][]string{}, stopsFor: func(error) {}}
 	g.writer = &writer{g: g, changed: make(chan struct{})}
-	g.watching = &watchers{next: make(chan struct{})}
+	g.watching = followedAs(g.watchedNow, (*pushedStatus).partFor)
+	g.followables = map[string]followable{askWatch: g.watching}
 	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, StuckOrNot: g.saysStuckOrNot}
 	return g
 }

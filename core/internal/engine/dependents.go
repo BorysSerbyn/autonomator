@@ -1,30 +1,87 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 )
 
-func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []DependencyFacts {
-	out := make([]DependencyFacts, len(ns))
-	for i, n := range ns {
-		by := make([]said.Text, len(n.users))
-		for j, d := range n.users {
-			by[j] = who(d)
+func needsOfIts(n thing) evaluating.Input[[]dependsOn] {
+	return evaluating.Each(&n.tendedBy().lines, func(along *pointers[line]) (each []evaluating.Input[dependsOn]) {
+		for _, l := range along.each() {
+			if d, is := l.to.(Dependency); is {
+				each = append(each, evaluating.Of1(d.(thing).tendedBy().description, func(is *described) dependsOn { return dependsOn{is, l.off} }))
+			}
 		}
-		d := n.to
-		out[i] = DependencyFacts{Name: d.Name(), Called: d.called(), Off: n.off, By: by,
-			TrustedToo: slices.ContainsFunc(untrusted, func(p problem.Problem) bool {
-				return slices.ContainsFunc(trustedWith(ns[i:i+1]), func(o needsTrust) bool { return p.On == problem.Thing(o) })
-			})}
-		d.describe(a, &out[i])
+		return each
+	})
+}
+
+func (g *graph) describes(d Dependency, says evaluating.Input[DependencyFacts]) {
+	n := d.(thing)
+	n.tendedBy().description = g.evaluator(n, "what it says of itself", evaluating.Of2(says, needsOfIts(n), func(is DependencyFacts, needs []dependsOn) *described {
+		is.Name, is.Called = cmp.Or(is.Name, d.Name()), cmp.Or(is.Called, d.called())
+		return &described{d, is, needs}
+	}))
+}
+
+func whatItSays(d Dependency) DependencyFacts {
+	return evaluating.Now(d.(thing).tendedBy().description).is
+}
+
+type neededBy struct {
+	dependsOn
+	users []Named
+}
+
+func allNeeded(heads []dependsOn) []neededBy {
+	says := map[edge]dependsOn{}
+	edges := func(needs []dependsOn) (es []edge) {
+		for _, n := range needs {
+			e := edge{n.of.(Dependency), n.off}
+			says[e] = n
+			es = append(es, e)
+		}
+		return es
 	}
-	return out
+	var all []neededBy
+	for _, n := range needsAlong(edges(heads), func(e edge) []edge { return edges(says[e].needs) }) {
+		all = append(all, neededBy{says[n.edge], n.users})
+	}
+	return all
+}
+
+func dependencyRows(needs []dependsOn, untrusted ...problem.Problem) []DependencyFacts {
+	rows := []DependencyFacts{}
+	for _, n := range allNeeded(needs) {
+		row := n.is
+		row.Off = n.off
+		for _, d := range n.users {
+			row.By = append(row.By, who(d))
+		}
+		row.TrustedToo = slices.ContainsFunc(untrusted, func(p problem.Problem) bool { return p.On == problem.Thing(n.of) })
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+type knowsMore interface {
+	Dependency
+	asOfNow(*DependencyFacts)
+}
+
+func (g *graph) asOfNow(rows []DependencyFacts) {
+	for _, d := range all[knowsMore](g) {
+		for i, r := range rows {
+			if r.Name == d.Name() && r.Called == d.called() {
+				d.asOfNow(&rows[i])
+			}
+		}
+	}
 }
 
 type dependent struct {

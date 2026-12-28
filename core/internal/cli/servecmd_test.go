@@ -81,15 +81,19 @@ func (c *serveClient) ask(t *testing.T, command string, args map[string]any) ser
 	}
 }
 
-func (c *serveClient) rows(t *testing.T) map[string]json.RawMessage {
+func (c *serveClient) publishes(t *testing.T) (rows map[string]json.RawMessage, status *runstatus.Status) {
 	t.Helper()
-	for {
+	for rows == nil || status == nil {
 		var m remote.Message
 		must(t, c.conn.Receive(&m))
-		if m.Type == "rows" {
-			return m.Rows
+		switch m.Type {
+		case "rows":
+			rows = m.Rows
+		case "status":
+			status = m.Status
 		}
 	}
+	return rows, status
 }
 
 func TestServeGoesOnSayingWhatEachNodeSaysOfItself(t *testing.T) {
@@ -129,7 +133,7 @@ func TestServe(t *testing.T) {
 	if h := c.hello; h.App != product.Name || h.Protocol != serve.Protocol {
 		t.Fatalf("%+v", h)
 	}
-	if rows := c.rows(t); !strings.Contains(string(rows["automations"]), `"standup"`) {
+	if rows, _ := c.publishes(t); !strings.Contains(string(rows["automations"]), `"standup"`) {
 		t.Fatalf("%s", rows["automations"])
 	}
 	if res := c.ask(t, "automations list", nil); res.ExitCode == 0 {

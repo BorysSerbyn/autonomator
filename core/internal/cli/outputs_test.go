@@ -126,14 +126,16 @@ func TestAutomationsListWatchPrintsEachChange(t *testing.T) {
 		t.Fatalf("no daemon: %+v", rows)
 	}
 	enginetest.Daemon(t, cfg)
-	if rows := next(); len(rows) != 1 || rows[0].Name != "standup" || !rows[0].Enabled {
-		t.Fatalf("first: %+v", rows)
+	if rows := next(); len(rows) != 1 || rows[0].Name != "standup" || !rows[0].Enabled || rows[0].Health == runstatus.HealthOK {
+		t.Fatalf("first, before the plan's usage turned out to be unreadable or after: %+v", rows)
 	}
 	if out, err := cli(t, cfg, "automations", "pause", "standup"); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	if rows := next(); len(rows) != 1 || rows[0].Enabled {
-		t.Fatalf("after pausing it: %+v", rows)
+	for rows := next(); rows[0].Enabled; rows = next() {
+		if rows[0].Health == runstatus.HealthOK {
+			t.Fatalf("said to be fine before everything was heard: %+v", rows)
+		}
 	}
 	was := []string{"standup"}
 	becomes := func(want ...string) {

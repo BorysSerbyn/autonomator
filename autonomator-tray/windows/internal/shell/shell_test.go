@@ -28,7 +28,13 @@ func now(work func() func()) { work()() }
 
 func never(time.Duration, func()) {}
 
-func unfollowed(context.Context, func(*contract.RunStatus), ...string) {}
+func empty(_ context.Context, on func([]byte), args ...string) {
+	if slices.Contains(args, "list") {
+		on([]byte("[]"))
+	} else {
+		on([]byte("{}"))
+	}
+}
 
 const appWords = `{"sections":[{"name":"automations","title":"Automations","subtitle":"What runs.","staleTitle":"Not responding"},{"name":"streams","title":"Streams"}]}`
 
@@ -36,7 +42,7 @@ func fakeCLI(t *testing.T) (cli.CLI, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
-	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'paths --json') cat '%s/words' || exit 1 ;; 'setup --json') echo '{\"problems\":[],\"open\":{\"action\":\"show-setup\"},\"badge\":\"2 to do\"}' ;; 'automations show '*) echo '{\"name\":\"standup\",\"actions\":[{\"name\":\"turn-on\",\"label\":\"Turn On…\",\"review\":true}]}' ;; *' list '*) echo '[]' ;; *) echo '{}' ;; esac\n", log, dir)
+	script := fmt.Sprintf("#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in 'paths --json') cat '%s/words' || exit 1 ;; 'automations show '*) echo '{\"name\":\"standup\",\"actions\":[{\"name\":\"turn-on\",\"label\":\"Turn On…\",\"review\":true}]}' ;; *' list '*) echo '[]' ;; *) echo '{}' ;; esac\n", log, dir)
 	if err := os.WriteFile(filepath.Join(dir, "words"), []byte(appWords), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +60,7 @@ func newShell(t *testing.T) (*Shell, fyne.Window, func() []string) {
 	t.Helper()
 	c, ran := fakeCLI(t)
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, never, unfollowed, "Acme")
+	s := New(c, w, now, never, empty, "Acme")
 	w.SetContent(s.Content())
 	w.Resize(fyne.NewSize(960, 760))
 	return s, w, ran
@@ -133,12 +139,12 @@ func arrows(t *testing.T, s *Shell) (back, forward *widget.Button) {
 }
 
 func TestBackGoesToTheList(t *testing.T) {
-	s, w, ran := newShell(t)
+	s, w, _ := newShell(t)
 	s.Update(nil)
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	back, forward := arrows(t, s)
-	if back.Disabled() || !forward.Disabled() || !slices.Contains(ran(), "streams list --json") {
-		t.Fatalf("no Back, or the list unread: %q", ran())
+	if back.Disabled() || !forward.Disabled() {
+		t.Fatal("no Back")
 	}
 	list := s.pages[nav.Destination{Kind: tray.AutomationsWindow}].View
 	test.Tap(back)
@@ -161,9 +167,13 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	s.UpdateRows([]contract.HookView{})
 	var asked []string
 	var follows []context.Context
-	s.follow = func(ctx context.Context, on func(*contract.RunStatus), args ...string) {
+	s.follow = func(ctx context.Context, on func([]byte), args ...string) {
+		if args[0] != "status" {
+			empty(ctx, on, args...)
+			return
+		}
 		asked, follows = append(asked, strings.Join(args, " ")), append(follows, ctx)
-		on(&contract.RunStatus{Graph: &contract.RunStatusGraph{Views: []contract.RunStatusGraphView{{Detail: "loops", RunStatusGraphKind: contract.RunStatusGraphKind{Title: "Control loops"}}}}})
+		on([]byte(`{"schemaVersion":5,"nodes":[{"key":"core","status":{"health":"ok"}}],"graph":{"views":[{"detail":"loops","title":"Control loops"}]}}`))
 	}
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	if len(s.bar.Objects) != 2 {
@@ -181,7 +191,7 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	if buttons(s.bar)["Control loops"] == nil {
 		t.Fatal("the switch to the control loops isn't in the bar")
 	}
-	if !slices.Equal(asked, []string{"--detail graph"}) {
+	if !slices.Equal(asked, []string{"status --watch --detail graph"}) {
 		t.Fatalf("the graph follows the status with %q", asked)
 	}
 	s.Push(tray.Window{Kind: tray.StreamWindow, Name: "cal"})
@@ -226,16 +236,9 @@ func TestTheSidebarChoosesASection(t *testing.T) {
 }
 
 func TestTheSidebarSaysWhatWaits(t *testing.T) {
-	s, _, ran := newShell(t)
+	s, _, _ := newShell(t)
 	s.Show(tray.Window{Kind: tray.SettingsWindow})
-	st := contract.RunStatus{Nodes: []contract.RunStatusNode{{Key: "core", Status: contract.RunStatusNodeStatus{Health: "error"},
-		ProblemsBelow: []contract.RunStatusReason{{Text: "digest isn't trusted", Health: "error", Setup: true}}}}}
-	s.Update(&st)
-	beat := st
-	s.Update(&beat)
-	if asked := slices.DeleteFunc(ran(), func(c string) bool { return c != "setup --json" }); len(asked) != 1 {
-		t.Errorf("asked for setup %d times while what reaches the app stayed the same", len(asked))
-	}
+	s.UpdateSetup(&contract.SetupOutput{Badge: "2 to do"})
 	s.UpdateStatus(&contract.UpdateStatus{UpdateAvailable: true, Badge: "New"})
 	got := texts(s.sidebar)
 	for _, want := range []string{"2 to do", "New"} {
@@ -311,7 +314,7 @@ esac
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, never, unfollowed, "Acme")
+	s := New(cli.CLI{Path: path, Command: "acme-auto"}, w, now, never, empty, "Acme")
 	w.SetContent(s.Content())
 	shown := func(text string) *widget.Button {
 		for _, o := range test.LaidOutObjects(s.Shown().Content()) {
@@ -367,23 +370,30 @@ func labels(o fyne.CanvasObject) []string {
 	return found
 }
 
-func TestTheAutomationsPageOpensTitledAndListsItsStreamsOnce(t *testing.T) {
-	s, _, ran := newShell(t)
-	listed := func() int {
-		return len(slices.DeleteFunc(ran(), func(c string) bool { return c != "streams list --json" }))
+func TestTheAutomationsPageOpensTitledAndFollowsItsStreamsWhileItShows(t *testing.T) {
+	s, _, _ := newShell(t)
+	var followed []context.Context
+	s.follow = func(ctx context.Context, _ func([]byte), args ...string) {
+		if args[0] == "streams" {
+			followed = append(followed, ctx)
+		}
 	}
+	following := func() bool { return followed[len(followed)-1].Err() == nil }
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if got := labels(s.Shown().Content()); !slices.Contains(got, "Automations") || !slices.Contains(got, "What runs.") || slices.Contains(got, "Not responding") {
 		t.Fatalf("before a status comes, the page says %q", got)
 	}
 	s.Update(&contract.RunStatus{Nodes: make([]contract.RunStatusNode, 1)})
-	if n := listed(); n != 1 {
-		t.Fatalf("the streams were listed %d times as the window opened", n)
+	if len(followed) != 1 || !following() {
+		t.Fatalf("the streams were followed %d times as the window opened", len(followed))
 	}
-	s.Select(tray.NotificationsWindow)
+	s.Select(tray.SetupWindow)
+	if following() {
+		t.Fatal("the streams are followed under another page")
+	}
 	s.Select(tray.AutomationsWindow)
-	if n := listed(); n != 2 {
-		t.Fatalf("the streams were listed %d times once the page was opened again", n)
+	if len(followed) != 2 || !following() {
+		t.Fatalf("the streams were followed %d times once the page was opened again", len(followed))
 	}
 }
 
@@ -407,7 +417,7 @@ func TestWordsThatCouldntBeReadComeLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := test.NewTempApp(t).NewWindow("Acme")
-	s := New(c, w, now, never, unfollowed, "Acme")
+	s := New(c, w, now, never, empty, "Acme")
 	w.SetContent(s.Content())
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	if err := os.Rename(away, words); err != nil {
@@ -425,6 +435,10 @@ type slow struct {
 }
 
 func (w *slow) async(work func() func()) { w.answers = append(w.answers, work()) }
+
+func (w *slow) follow(ctx context.Context, on func([]byte), args ...string) {
+	w.answers = append(w.answers, func() { empty(ctx, on, args...) })
+}
 
 func (w *slow) after(_ time.Duration, do func()) { w.timers = append(w.timers, do) }
 
@@ -451,7 +465,7 @@ func slowShell(t *testing.T) (*Shell, *slow, func() string) {
 	s.UpdateRows([]contract.HookView{})
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	slowly := &slow{}
-	s.async, s.after = slowly.async, slowly.after
+	s.async, s.after, s.follow = slowly.async, slowly.after, slowly.follow
 	return s, slowly, func() string {
 		var spinning int
 		for _, o := range test.LaidOutObjects(w.Content()) {

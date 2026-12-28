@@ -67,7 +67,7 @@ What must hold for the axioms to stay true.
 | **Actuator** | a state change | the outside | makes the outside match |
 | **Automator** | the outside | the outside | runs an automation |
 | **Evaluator** | a state change, or another's output | an output | turns its inputs into one output, for whoever listens |
-| **Reporter** | an evaluator's output | the outside | tells me what changed in the status |
+| **Reporter** | an evaluator's output | the outside | tells whoever follows what changed |
 
 - **The state change stream** (`state changes`) says which part of the state changed, and nothing else. There's one, and it's the only stream a controller or an actuator can hear. They aren't handed the event: they act on how things are now, so they look for themselves.
 - **The clock is outside**, so only sensors and automators hear it. What else depends on time is triggered by what a sensor writes down, such as the hour.
@@ -139,7 +139,7 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **A hook has a minute, unless it declares another time.** Past it, it's stuck: it isn't stopped, but its thing is red and told until it finishes.
 - **Telling of something done isn't a reporter's:** the mutation that records it files the notice.
 
-**10. The status is a tree of evaluators,** from the state at the bottom to what the watch shows at the top. An **evaluator** is a pipe: inputs go in, a pure function turns them into one output, and the output goes to whoever listens. If nothing needs the output pushed to it, there's no evaluator, only the function.
+**10. Whatever is followed is a tree of evaluators,** the status first of all, from the state at the bottom to what the watch shows at the top. An **evaluator** is a pipe: inputs go in, a pure function turns them into one output, and the output goes to whoever listens. If nothing needs the output pushed to it, there's no evaluator, only the function.
 
 - **Its triggers are the source of truth.** They're listed once, and they're its inputs: pieces of state, and the outputs of other evaluators. Its function takes exactly those, or it doesn't compile, so the same inputs always give the same output. Between things, the triggers follow the lines of the graph.
 - **Nothing pulls on it.** It's a hook and a stream in one: it runs when an input changes, keeps its last output, and pushes a new one straight to its own subscribers if it's different. When one of them runs, it's given the last output of each evaluator it listens to, and keeps no copy.
@@ -147,7 +147,7 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **It never waits.** If an input has had no output yet, the job ends without one, and the next trigger starts a new job from scratch.
 - **One controller subscribes them all,** from their triggers. An evaluator never subscribes itself.
 - **A thing's verdict is one, and its status another,** worked out from its verdict and the statuses of what's below it, which carry what those nodes offer.
-- **The watch only shows what it's pushed.** It remembers nothing, and may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
+- **The watch only shows what it's pushed.** All it keeps is the newest output, and what it last sent to each follower. It may be a split second behind. The status, asked for or watched, is grey until the app has started (the data folder has been read, and the graph is as desired) and everything at the bottom of the tree has been heard once.
 - **If an evaluator fails, there's no status.** It's the machinery the status is made of, so its failure isn't a problem of its thing. It has no output any more, so nothing above it has one either, and the status the watch last showed runs out.
 
 **What checks these rules:**

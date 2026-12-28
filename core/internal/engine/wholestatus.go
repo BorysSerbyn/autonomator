@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -17,13 +16,6 @@ type StatusQuery struct {
 	Detail runstatus.Detail `json:"detail,omitempty"`
 	Check  bool             `json:"check,omitempty"`
 	Own    bool             `json:"own,omitempty"`
-}
-
-func (v StatusQuery) normal() StatusQuery {
-	if v.Detail == "" {
-		v.Detail = runstatus.DetailTree
-	}
-	return v
 }
 
 type topOfTheStatus struct {
@@ -75,9 +67,10 @@ func (d *drawnStatus) at(when time.Time) *runstatus.Snapshot {
 type encodedStatus struct {
 	runstatus.Status
 	Nodes json.RawMessage `json:"nodes"`
+	until time.Time
 }
 
-func (w watched) partFor(v StatusQuery) (*encodedStatus, error) {
+func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 	top := w.whole.all
 	if v.Own {
 		top = w.whole.own
@@ -91,7 +84,7 @@ func (w watched) partFor(v StatusQuery) (*encodedStatus, error) {
 		is = func() *drawnStatus { return drawn(head, w.whole.grey) }
 	}
 	d := is()
-	s := &encodedStatus{Status: d.Status}
+	s := &encodedStatus{Status: d.Status, until: w.until}
 	if v.Detail == runstatus.DetailMinimum {
 		s.Nodes, _ = json.Marshal(d.Nodes[:1])
 	} else {
@@ -110,48 +103,7 @@ type watched struct {
 
 func (w watched) Same(as watched) bool { return w.whole == as.whole && w.until.Equal(as.until) }
 
-type watchers struct {
-	mu   sync.Mutex
-	last *pushedStatus
-	next chan struct{}
-}
-
 type pushedStatus struct {
 	watched
 	at time.Time
-}
-
-func (w *watchers) shows(is watched, at time.Time) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.last != nil && w.last.whole == is.whole {
-		at = w.last.at
-	}
-	w.last = &pushedStatus{is, at}
-	close(w.next)
-	w.next = make(chan struct{})
-}
-
-func (w *watchers) shown() (is *pushedStatus, next <-chan struct{}) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.last, w.next
-}
-
-func (w *watchers) follow(ctx context.Context, v StatusQuery, send func(*encodedStatus) error) error {
-	for {
-		is, next := w.shown()
-		if is != nil {
-			if part, err := is.partFor(v); err == nil {
-				if err := send(part); err != nil {
-					return err
-				}
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-next:
-		}
-	}
 }

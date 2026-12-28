@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "notifications-delivered.schema.json",
+  "properties": {
+    "delivered": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "description": "Delivered are those this marked: the others were marked already."
+    }
+  },
+  "additionalProperties": false,
+  "type": "object",
+  "required": [
+    "delivered"
+  ],
+  "title": "autono notifications delivered --json"
+}

@@ -17,7 +17,6 @@ type remotes struct {
 	redraw  func()
 	confirm func(title, message, action string, yes func())
 
-	listing  int
 	rows     *fyne.Container
 	problem  string
 	checking bool
@@ -31,17 +30,9 @@ func newRemotes(c cli.CLI, win fyne.Window, async Async, redraw func()) *remotes
 	return &remotes{cli: c, async: async, redraw: redraw, confirm: confirmDialog(win), rows: container.NewVBox()}
 }
 
-func (r *remotes) load() {
-	r.listing++
-	mine := r.listing
-	r.async(func() func() {
-		list, err := r.cli.RemotesList()
-		return func() {
-			if mine == r.listing {
-				r.show(list, errText(err))
-			}
-		}
-	})
+func (r *remotes) followed(line []byte) {
+	list, err := cli.Parse[[]contract.RunStatusRemote](line)
+	r.show(list, errText(err))
 }
 
 func (r *remotes) show(list []contract.RunStatusRemote, unlisted string) {
@@ -67,7 +58,6 @@ func (r *remotes) check() {
 		return func() {
 			r.checking, r.problem = false, errText(err)
 			if err == nil {
-				r.listing++
 				r.show(out.Remotes, "")
 			}
 			r.redraw()
@@ -85,7 +75,6 @@ func (r *remotes) add() {
 			r.adding, r.problem = false, errText(err)
 			if err == nil {
 				r.added, r.name, r.destination, r.command = &out, "", "", ""
-				r.load()
 			}
 			r.redraw()
 		}
@@ -98,9 +87,6 @@ func (r *remotes) remove(name string) {
 			err := r.cli.RemotesRemove(name)
 			return func() {
 				r.problem = errText(err)
-				if err == nil {
-					r.load()
-				}
 				r.redraw()
 			}
 		})

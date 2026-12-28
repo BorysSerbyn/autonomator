@@ -1,9 +1,11 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -54,8 +56,20 @@ func spinning(content fyne.CanvasObject) bool { return len(all[*widget.Activity]
 
 type fakeCLI struct {
 	cli.CLI
-	log     string
-	replies map[string]string
+	log       string
+	replies   map[string]string
+	followers map[string]func([]byte)
+}
+
+func (f *fakeCLI) follow(_ context.Context, on func([]byte), args ...string) {
+	asks := strings.Replace(strings.Join(args, " "), "--watch", "--json", 1)
+	f.followers[asks] = on
+	f.push(asks)
+}
+
+func (f *fakeCLI) push(asks string) {
+	line, _ := exec.Command(f.Path, strings.Fields(asks)...).Output()
+	f.followers[asks](line)
 }
 
 func appWords(t *testing.T) []contract.Section {
@@ -74,7 +88,7 @@ func appWords(t *testing.T) []contract.Section {
 func newFakeCLI(t *testing.T, replies map[string]string) *fakeCLI {
 	t.Helper()
 	dir := t.TempDir()
-	f := &fakeCLI{log: filepath.Join(dir, "log"), replies: map[string]string{}}
+	f := &fakeCLI{log: filepath.Join(dir, "log"), replies: map[string]string{}, followers: map[string]func([]byte){}}
 	var script strings.Builder
 	fmt.Fprintf(&script, "#!/bin/sh\necho \"$*\" >> '%s'\ncase \"$*\" in\n", f.log)
 	i := 0

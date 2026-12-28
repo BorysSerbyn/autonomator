@@ -39,7 +39,7 @@ struct SetupView: View {
                 }
             }
             Spacer()
-            Button(action: model.load) {
+            Button(action: model.checkAgain) {
                 Label("Check Again", systemImage: "arrow.clockwise")
             }
             .help("Read where setup stands again")

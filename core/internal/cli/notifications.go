@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/spf13/cobra"
 
@@ -29,6 +30,7 @@ func newNotificationsCmd() *cobra.Command {
 func newNotificationsListCmd() *cobra.Command {
 	var filter notifications.Filter
 	var limit int
+	var watch bool
 	var scope listScope
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -38,7 +40,8 @@ func newNotificationsListCmd() *cobra.Command {
 			"oldest first). Each has a source: system (the app's own: an " + edge.Noun + " or stream that turned red or recovered; " +
 			"a catch-up's end; an app not reopened; an update) or run (what an " + edge.Noun + " asked for in its run, through a plugin such " +
 			"as notify_me, or a program's $PA_NOTIFY); and waiting, while it waits for `notifications ack`. A remote's are " +
-			"those it sent this core since it was added, as it changed them (acknowledged, say), kept as this core keeps its own.",
+			"those it sent this core since it was added, as it changed them (acknowledged, say), kept as this core keeps its own. --watch prints the list " +
+			"again, one JSON line each time it changes, until stopped, and an error instead while the daemon is down (frontends follow it so).",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
@@ -51,17 +54,16 @@ func newNotificationsListCmd() *cobra.Command {
 			if limit < 0 {
 				return errors.New("--limit can't be negative")
 			}
-			sources, err := scope.sources(client)
+			if watch {
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				client.WatchListedNotifications(ctx, scope.Whose, filter, limit, sayOrWhyNot(say, withIcons))
+				return nil
+			}
+			list, err := client.ListNotifications(scope.Whose, filter, limit)
 			if err != nil {
 				return err
 			}
-			list, err := client.ListNotifications(sources, filter, limit)
-			if err != nil {
-				return err
-			}
-			for i := range list {
-				views.Listed(&list[i])
-			}
+			list = withIcons(list)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), list)
 			}
@@ -88,20 +90,47 @@ func newNotificationsListCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&filter.Acknowledged, "acknowledged", false, "only those I've acknowledged")
 	cmd.Flags().StringVar(&filter.Source, "source", "", "only those of a source: system (the app's own) or run (what an "+edge.Noun+" asked for)")
 	cmd.Flags().IntVar(&limit, "limit", 0, "at most this many, the first in the order listed (0: all)")
+	watchFlag(cmd, &watch)
 	scope.flags(cmd)
 	jsonFlag(cmd.Flags(), []notifications.ListedNotification{})
 	return cmd
 }
 
+func withIcons(list []notifications.ListedNotification) []notifications.ListedNotification {
+	shown := slices.Clone(list)
+	for i := range shown {
+		views.Listed(&shown[i])
+	}
+	return shown
+}
+
+type DeliveredOutput struct {
+	Delivered []string `json:"delivered" desc:"Delivered are those this marked: the others were marked already."`
+}
+
 func newNotificationsDeliveredCmd() *cobra.Command {
-	return &cobra.Command{
+	var undo bool
+	cmd := &cobra.Command{
 		Use:   "delivered <id>...",
-		Short: "Mark notifications delivered (frontends call this after showing them)",
-		Args:  cobra.MinimumNArgs(1),
-		RunE: withClient(func(_ *cobra.Command, client *engine.Client, args []string) error {
-			return client.MarkDelivered(args, time.Now())
+		Short: "Mark notifications delivered, and say which weren't yet (frontends call this before showing them)",
+		Long: "Marks notifications delivered, and gives those it marked. A frontend shows those alone, so of several frontends " +
+			"that hear of one at the same time, only the first shows it. With --undo they're pending again: it's for one that couldn't be shown.",
+		Args: cobra.MinimumNArgs(1),
+		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, args []string) error {
+			at := new(time.Now())
+			if undo {
+				at = nil
+			}
+			marked, err := client.MarkDelivered(args, at)
+			if err != nil {
+				return err
+			}
+			return emit(cmd, DeliveredOutput{Delivered: marked}, strings.Join(marked, "\n"))
 		}),
 	}
+	cmd.Flags().BoolVar(&undo, "undo", false, "mark them not delivered after all")
+	jsonFlag(cmd.Flags(), DeliveredOutput{})
+	return cmd
 }
 
 func newNotificationsOpenCmd() *cobra.Command {
@@ -182,11 +211,7 @@ func newNotificationsAckCmd() *cobra.Command {
 
 func acknowledge(cmd *cobra.Command, client *engine.Client, ids []string, all bool) ([]notifications.Notification, error) {
 	if all {
-		remotes, err := client.RemoteNames()
-		if err != nil {
-			return nil, err
-		}
-		waiting, err := client.ListNotifications(remotes, notifications.Filter{Waiting: true}, 0)
+		waiting, err := client.ListNotifications(runstatus.Whose{}, notifications.Filter{Waiting: true}, 0)
 		if err != nil {
 			return nil, err
 		}

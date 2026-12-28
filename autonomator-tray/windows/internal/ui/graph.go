@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 
+	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/tray"
 )
@@ -109,11 +110,11 @@ func (g *Graph) hear(follow Follow) {
 	ctx, stop := context.WithCancel(context.Background())
 	g.stop = stop
 	side := g.wanted
-	follow(ctx, func(s *contract.RunStatus) { g.followed(side, s) }, side.asked()...)
+	follow(ctx, func(line []byte) { g.followed(side, cli.ParseStatus(line)) }, side.asked()...)
 }
 
 func (s *graphSide) asked() []string {
-	args := []string{"--detail", s.detail}
+	args := []string{"status", "--watch", "--detail", s.detail}
 	for _, group := range slices.Sorted(maps.Keys(s.shown)) {
 		if s.shown[group] {
 			args = append(args, "--show", group)

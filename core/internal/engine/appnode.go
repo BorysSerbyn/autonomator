@@ -1,7 +1,10 @@
 package engine
 
 import (
+	"time"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -10,17 +13,21 @@ import (
 
 type appNode struct {
 	tending
-	boot      []part
-	desired   desiredGraph
-	exists    *existing.List
-	decider   *Controller
-	told      subscribedTo
-	running   hasBegun
-	started   hasStarted
-	heardAll  namedValue[bool]
-	tells     namedValue[tellsEvaluators]
-	reporters []Hook
+	boot     []part
+	desired  desiredGraph
+	exists   *existing.List
+	decider  *Controller
+	told     subscribedTo
+	running  hasBegun
+	started  hasStarted
+	heardAll namedValue[bool]
+	today    *evaluating.Output[time.Time]
+	tells    namedValue[tellsEvaluators]
 	topOfTheStatus
+	listsOfTheApp
+	notifications *evaluating.Output[*gathered]
+	toSetUp       *evaluating.Output[*[]SetupProblem]
+	remotes       *evaluating.Output[*AsOf[[]runstatus.Remote]]
 }
 
 const thatItBegan = "that it began"
@@ -28,6 +35,13 @@ const thatItBegan = "that it began"
 type hasBegun struct{ namedValue[bool] }
 
 func (*hasBegun) name() string { return thatItBegan }
+
+type linesAndWhatExists struct {
+	lines  *pointers[line]
+	exists existing.Now
+}
+
+func (n *appNode) along() any { return linesAndWhatExists{n.lines.Load(), n.exists.Now()} }
 
 func (n *appNode) begun() bool { return n.running.Load() != nil }
 

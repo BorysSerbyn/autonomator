@@ -12,8 +12,6 @@ type group struct{ section string }
 
 var autos group
 
-func (group) name() string { return edge.Tree }
-
 func (g group) shows(section string) bool { return g.section == "" || section == g.section }
 
 func (g group) in(name, section string) error {

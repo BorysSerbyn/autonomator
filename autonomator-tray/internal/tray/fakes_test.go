@@ -187,8 +187,6 @@ func newTray(t *testing.T, f *fakeCLI) (*Tray, *fakeView, *fakeNotifications, *w
 	v, n, w := &fakeView{}, newFakeNotifications(), &windows{}
 	info := app.Info{Name: "Acme Autonomator", Command: "acme-auto", CLI: f.cli.Path, Version: "2.1.0"}
 	tr := New(info, v, n, w.open, func() {})
-	t.Cleanup(tr.notifier.Wait)
-	t.Cleanup(tr.updates.Wait)
 	return tr, v, n, w
 }
 

@@ -20,6 +20,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/update"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -33,6 +36,27 @@ func drawnWhole(t *testing.T, w watched) string {
 		Until    time.Time
 		All, Own *runstatus.Snapshot
 	}{w.until, w.whole.all.drawn().Snapshot, w.whole.own.drawn().Snapshot}, "", " "))(t))
+}
+
+func everythingFollowed(t *testing.T, g *graph) (pushed, now string) {
+	t.Helper()
+	if last, _ := g.watching.shown(); last != nil {
+		pushed, now = drawnWhole(t, last.watched), drawnWhole(t, ok(g.statusNow())(t))
+	}
+	of := g.theApp()
+	hooks, hooksNow := followedNow[*RowsWithRemotes[HookFacts], runstatus.Whose, *RowsWithRemotes[HookFacts]](t, g, askAutomations, of.hookRows)
+	streams, streamsNow := followedNow[*RowsWithRemotes[StreamFacts], runstatus.Whose, *RowsWithRemotes[StreamFacts]](t, g, askStreams, of.streamRows)
+	updates, updatesNow := followedNow[*updatesStand, struct{}, *UpdateFacts](t, g, askUpdates, g.appUpdate().stands)
+	setup, setupNow := followedNow[*[]SetupProblem, struct{}, *[]SetupProblem](t, g, askSetup, g.theApp().toSetUp)
+	remotes, remotesNow := followedNow[*AsOf[[]runstatus.Remote], struct{}, *AsOf[[]runstatus.Remote]](t, g, askRemotes, g.theApp().remotes)
+	return pushed + hooks + streams + updates + setup + remotes, now + hooksNow + streamsNow + updatesNow + setupNow + remotesNow
+}
+
+func followedNow[V comparable, Q, Part any](t *testing.T, g *graph, what string, is *evaluating.Output[V]) (pushed, now string) {
+	t.Helper()
+	drawn := func(is V) string { return "\n" + what + string(ok(json.MarshalIndent(is, "", " "))(t)) }
+	last, _ := g.followables[what].(*followed[V, Q, Part]).shown()
+	return drawn(last), drawn(ok(outputNow(g, is))(t))
 }
 
 func firstDifference(a, b string) string {
@@ -73,7 +97,7 @@ func worked(t *testing.T, err error) {
 	}
 }
 
-func TestWhatsPushedToTheWatchIsWhatsWorkedOutFromTheState(t *testing.T) {
+func TestWhatsPushedIsWhatsWorkedOutFromTheState(t *testing.T) {
 	a := testApp(t)
 	tries := needed(a, &trier{})
 	p := pipelineOf(t, a)
@@ -187,14 +211,17 @@ func TestWhatsPushedToTheWatchIsWhatsWorkedOutFromTheState(t *testing.T) {
 			apply(held)
 		}},
 		{"it's let go", func() { apply(appsReleased{held}) }},
+		{"the stream prints an event", func() {
+			apply(&streamReading{Name: "events", Read: streams.Read{Events: []occurrence.Observed{{ID: "1", Type: "x", Stream: "events", At: now}}, At: now}})
+		}},
+		{"a newer release is out", func() { apply(&releaseRead{update.Reading{At: now, Latest: "v99.0.0"}}) }},
+		{"midnight passes", func() { y, m, d := now.Date(); tick(time.Date(y, m, d+1, 0, 0, 1, 0, time.Local)) }},
 		{"the automation is removed", gone(promptPath(a.Layout, "sheet", ""))},
 	} {
 		c.do()
 		var pushed, now string
 		for deadline := time.Now().Add(5 * time.Second); (pushed == was || pushed != now) && time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-			if last, _ := g.watching.shown(); last != nil {
-				pushed, now = drawnWhole(t, last.watched), drawnWhole(t, ok(g.statusNow())(t))
-			}
+			pushed, now = everythingFollowed(t, g)
 		}
 		if pushed == was {
 			t.Fatalf("%s: nothing was pushed", c.what)
@@ -293,8 +320,11 @@ func TestAChangeWorksOutOnlyWhatDependsOnIt(t *testing.T) {
 	}
 }
 
-func TestTheStatusIsGreyUntilEverythingIsHeard(t *testing.T) {
+func TestTheStatusAndTheListAreGreyUntilEverythingIsHeard(t *testing.T) {
 	a := testApp(t)
+	writePrompt(t, a, "standup", "")
+	worked(t, a.TrustNow("standup"))
+	listedAs := func() runstatus.Health { return ok(asked(a).ListHooks(runstatus.Whose{}))(t).Rows[0].Health }
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
 	greyNow := func(is *wholeStatus) bool { return is.all.drawn().Nodes[0].Status.Health == runstatus.HealthNone }
@@ -303,13 +333,13 @@ func TestTheStatusIsGreyUntilEverythingIsHeard(t *testing.T) {
 	}
 	worked(t, a.graph.begins(t.Context())(t.Context()))
 	ticksOn(t, p)(time.Now())
-	if is := ok(a.graph.statusNow())(t); !greyNow(is.whole) {
-		t.Fatal("it isn't grey before everything was heard")
+	if is := ok(a.graph.statusNow())(t); !greyNow(is.whole) || listedAs() != runstatus.HealthNone {
+		t.Fatalf("it isn't grey before everything was heard, or the list isn't: %q", listedAs())
 	}
 	shownRight(t, a, "shown grey", func(is *pushedStatus) bool { return greyNow(is.whole) })
 	a.graph.hasHeardAll()
-	if is := ok(a.graph.statusNow())(t); greyNow(is.whole) {
-		t.Fatal("it's still grey once everything was heard")
+	if is := ok(a.graph.statusNow())(t); greyNow(is.whole) || listedAs() == runstatus.HealthNone {
+		t.Fatalf("it's still grey once everything was heard, or the list is: %q", listedAs())
 	}
 	shownRight(t, a, "shown as it is", func(is *pushedStatus) bool { return !greyNow(is.whole) })
 }
@@ -367,6 +397,111 @@ func TestNothingIsWorkedOutFromAHalfFinishedChange(t *testing.T) {
 	}
 }
 
+type tellsAndStays struct{ told, stays chan struct{} }
+
+func (tellsAndStays) Name() string { return "tells" }
+
+func (m tellsAndStays) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
+	for _, tool := range j.Tools {
+		if tool.Name == NotifyTool {
+			<-m.told
+			if res, err := tool.Call(ctx, map[string]any{"title": "Halfway", "body": "there"}); err != nil || res.IsError {
+				return nil, fmt.Errorf("it couldn't notify: %+v %w", res, err)
+			}
+		}
+	}
+	<-m.stays
+	return &llm.Output{Text: "ok"}, nil
+}
+
+func TestANotificationSentDuringARunIsPushedAtOnceAndNothingElseIs(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "scout", "tools: [notify_me]\n")
+	m := tellsAndStays{told: make(chan struct{}), stays: make(chan struct{})}
+	useModel(t, a, m)
+	p := listen(t, a)
+	askedToRun(a, "scout")
+	waitOutcome(t, a, "scout", runstatus.OutcomeRunning)
+	if err := a.graph.settle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	heard := make(chan *notifications.File, 10)
+	go func() {
+		_ = a.graph.notifications.follow(t.Context(), argsFor(notifications.Which{}), func(part any, _ error) error {
+			heard <- part.(*notifications.File)
+			return nil
+		})
+	}()
+	if f := <-heard; len(f.Notifications) != 0 {
+		t.Fatalf("before it's sent: %+v", f.Notifications)
+	}
+	before := shownRight(t, a, "the run to be shown", func(is *pushedStatus) bool { return !is.whole.all.drawn().Head().Status.Idling })
+	close(m.told)
+	select {
+	case f := <-heard:
+		if len(f.Notifications) != 1 || f.Notifications[0].Title != "Halfway" {
+			t.Errorf("pushed %+v", f.Notifications)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the run goes on, and what it sent wasn't pushed")
+	}
+	if now, _ := a.graph.watching.shown(); now.whole != before.whole {
+		t.Error("the status changed too")
+	}
+	close(m.stays)
+	p.disp.Wait()
+}
+
+func TestAFollowerHearsWhyThereIsNothingAndThenOnlyWhatsNewToIt(t *testing.T) {
+	a := testApp(t)
+	pipelineOf(t, a)
+	g := a.graph
+	follows := func(what string, whose runstatus.Whose) (next func() (any, error)) {
+		heard, none := make(chan any), make(chan error)
+		go func() {
+			_ = g.followables[what].follow(t.Context(), argsFor(whose), func(part any, why error) error {
+				if why != nil {
+					none <- why
+				} else {
+					heard <- part
+				}
+				return nil
+			})
+		}()
+		return func() (any, error) {
+			t.Helper()
+			select {
+			case part := <-heard:
+				return part, nil
+			case why := <-none:
+				return nil, why
+			case <-time.After(5 * time.Second):
+				t.Fatal("nothing was pushed")
+				return nil, nil
+			}
+		}
+	}
+	theirs, own := follows(askNotifications, runstatus.Whose{Remote: "homelab"}), follows(askAutomations, runstatus.Whose{Own: true})
+	if _, why := theirs(); why == nil || !strings.Contains(why.Error(), "homelab") {
+		t.Fatalf("a remote there isn't: %v", why)
+	}
+	_ = ok(own())(t)
+	worked(t, remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}))
+	told(t, a)
+	until(t, "the lists to name the remote", func() bool {
+		last, _ := g.followables[askAutomations].(*followed[*RowsWithRemotes[HookFacts], runstatus.Whose, *RowsWithRemotes[HookFacts]]).shown()
+		return len(last.Remotes) == 1
+	})
+	writePrompt(t, a, "standup", "")
+	told(t, a)
+	if rows := ok(own())(t).(*RowsWithRemotes[HookFacts]).Rows; len(rows) != 1 {
+		t.Fatalf("its own rows came again though only a remote was added: %+v", rows)
+	}
+	if part, why := theirs(); why != nil {
+		t.Fatalf("the remote was added, and it got %v, %v", part, why)
+	}
+}
+
 func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 	a := testApp(t)
 	tick := ticksOn(t, pipelineOf(t, a))
@@ -377,9 +512,9 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		heard := make(chan *encodedStatus)
 		go func() {
-			_ = a.graph.watching.follow(ctx, StatusQuery{Detail: detail}, func(is *encodedStatus) error {
+			_ = a.graph.watching.follow(ctx, argsFor(StatusQuery{Detail: detail}), func(is any, _ error) error {
 				select {
-				case heard <- is:
+				case heard <- is.(*encodedStatus):
 				case <-ctx.Done():
 				}
 				return nil

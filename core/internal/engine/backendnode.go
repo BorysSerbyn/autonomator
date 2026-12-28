@@ -26,10 +26,11 @@ type backendNode struct {
 	tending
 	reading  value[backendReading]
 	outdated value[bool]
-	usage    value[stamped[usage.Report]]
+	usage    value[stamped[measured]]
 	spent    value[archive.Archive[spend]]
 	unspent  unsaved
 	counter  *Sensor
+	used     *evaluating.Output[*AsOf[usage.Report]]
 }
 
 func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
@@ -37,10 +38,21 @@ func (g *graph) backend() *backendNode { return known(g, &backendNode{}) }
 func (*backendNode) Name() string   { return "backend" }
 func (*backendNode) called() string { return "LLM" }
 
-func (n *backendNode) describe(_ *App, r *DependencyFacts) {
-	if is := n.reading.Load(); is != nil && is.state.Name != "" {
+func (n *backendNode) saysWhatsUsed(g *graph) {
+	n.used = g.evaluator(n, "how much is used", evaluating.Of2(&n.usage, g.theApp().today, func(read *stamped[measured], day time.Time) *AsOf[usage.Report] {
+		if read == nil {
+			return nil
+		}
+		return asOf(read.Value.Report, day)
+	}))
+	g.letsFollow(askUsage, n, n.used, allOfIt)
+}
+
+func (n *backendNode) described(is *backendReading) (r DependencyFacts) {
+	if is != nil && is.state.Name != "" {
 		r.Called, r.Name = n.Name(), is.state.Name
 	}
+	return r
 }
 
 type backendReading struct {
@@ -130,11 +142,37 @@ func (n *backendNode) awaitsReading() bool {
 	return r == nil || !evaluating.Same(r.readFor, chosenIn(n.g.app.Settings(), r.reads))
 }
 
-func (n *backendNode) dueChecks() []Hook {
+func (n *backendNode) dueChecks() (due []Hook) {
 	if n.awaitsReading() {
-		return []Hook{n.checker}
+		due = append(due, n.checker)
 	}
-	return nil
+	if n.measuredByOldSettings() {
+		due = append(due, n.counter)
+	}
+	return due
+}
+
+type usageAsked struct {
+	backend string
+	percent float64
+	budgets usage.Budgets
+}
+
+func usageAskedIn(vals settings.Values) (usageAsked, error) {
+	window, err := vals.Duration("llm.budget.window")
+	return usageAsked{vals.String("llm.backend"), vals.Float("llm.usage-limit"),
+		usage.Budgets{Window: window, WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")}}, err
+}
+
+type measured struct {
+	usage.Report
+	by usageAsked
+}
+
+func (n *backendNode) measuredByOldSettings() bool {
+	read := n.usage.Load()
+	asked, err := usageAskedIn(n.g.app.Settings())
+	return read != nil && err == nil && read.Value.by != asked
 }
 
 type BackendState struct {
@@ -162,7 +200,7 @@ func (b *backendReading) choose() said.Text {
 	return t
 }
 
-func backendJudged(b *backendReading, outdated *bool, read *stamped[usage.Report], unspent *string, hooks hooksGo) statustree.Verdict {
+func backendJudged(b *backendReading, outdated *bool, read *stamped[measured], unspent *string, hooks hooksGo) statustree.Verdict {
 	var out []problem.Problem
 	v := statustree.Verdict{DueACheck: b == nil || outdated != nil, Outcome: runstatus.OutcomeFailed, Offers: &statustree.Offer{Of: b.offers()}, Combines: backendAndItsApp{}}
 	if b != nil && b.state.SignIn != "" {
@@ -183,7 +221,7 @@ func backendJudged(b *backendReading, outdated *bool, read *stamped[usage.Report
 	}
 	var u *usage.Report
 	if read != nil {
-		u = &read.Value
+		u = &read.Value.Report
 	}
 	if u != nil && u.CantRead && b != nil && b.statusLineMissing {
 		out = append(out, setupProblem(said.T("the plan's usage can't be read: "+u.ReadError), said.T("read it from the Claude Code status line instead: `", said.Cmd("usage", "statusline", "install"), "`"), problem.Attention))

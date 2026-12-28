@@ -99,8 +99,6 @@ final class RoutineModel: ObservableObject, RowsFollower {
         }
     }
 
-    private var blocked: Bool { !(detail?.dependencies ?? []).blocking.isEmpty }
-
     private func loadDetail(withSettings: Bool = false) {
         reveal.need { await self.readDetail(withSettings: withSettings) }
     }
@@ -113,11 +111,6 @@ final class RoutineModel: ObservableObject, RowsFollower {
             if self.detail == nil, sampleEvent.isEmpty, let sample = detail.sampleEvent { sampleEvent = sample }
             self.detail = detail
             loadError = nil
-            if blocked {
-                granter.watch(
-                    every: .seconds(3), while: { [weak self] in self?.blocked == true },
-                    read: { [weak self] in await self?.readDetail() })
-            }
             if detail.can("memories"), memories == nil, memoryError == nil { loadMemories() }
             readOpenedAccess()
         case .failure(let failure):

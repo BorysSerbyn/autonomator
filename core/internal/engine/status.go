@@ -1,23 +1,24 @@
 package engine
 
 import (
-	"fmt"
-	"reflect"
 	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const HeartbeatTTL = 2 * occurrence.TickEvery
 
 func (n *appNode) judgesTheWhole(g *graph) {
 	g.judges(n, evaluating.Of2(g.hooksGoing(n), g.whatExists(), n.judged), butRemotes)
-	n.whole = g.evaluator(n, "status with the remotes", evaluating.Of4(n.status, statusesAlong(&n.lines, onlyRemotes), &n.started, &n.heardAll, n.withRemotes))
+	n.whole = g.evaluator(n, "status with the remotes", evaluating.Of3(n.status, statusesAlong(&n.lines, onlyRemotes), n.grey(), n.withRemotes))
 	n.watched = g.evaluator(n, "what the watch shows", evaluating.Of2(n.whole, g.theTime(), lastingFrom))
+}
+
+func (n *appNode) grey() evaluating.Input[bool] {
+	return evaluating.Of2(&n.started, &n.heardAll, func(started, heardAll *bool) bool { return started == nil || heardAll == nil })
 }
 
 func onlyRemotes(l line) bool {
@@ -49,24 +50,16 @@ func (n *appNode) judged(hooks hooksGo, exists []statustree.Node) statustree.Ver
 	return v
 }
 
-func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Status, started, heardAll *bool) *wholeStatus {
-	return whole(statustree.StatusOf(n, own.Verdict, slices.Concat(own.Below, remotes)), own, started == nil || heardAll == nil)
+func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Status, grey bool) *wholeStatus {
+	return whole(statustree.StatusOf(n, own.Verdict, slices.Concat(own.Below, remotes)), own, grey)
 }
 
 func lastingFrom(is *wholeStatus, ticked time.Time) watched {
 	return watched{is, ticked.Add(HeartbeatTTL)}
 }
 
-func (g *graph) statusNow() (is watched, err error) {
-	defer func() {
-		if failed := recover(); failed != nil {
-			err = fmt.Errorf("the status can't be worked out: %v", failed)
-		}
-	}()
-	g.writer.betweenChanges(func() {
-		is = evaluating.Now(evaluating.Of2(g.theApp().whole, g.theTime(), lastingFrom))
-	})
-	return is, nil
+func (g *graph) statusNow() (watched, error) {
+	return outputNow(g, g.theApp().watched)
 }
 
 func (g *graph) hasHeardAll() {
@@ -76,20 +69,7 @@ func (g *graph) hasHeardAll() {
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.heardAll.holds(true) }})
 }
 
-func changes(each func(*runstatus.Status)) func(*runstatus.Status) {
-	var last *runstatus.Status
-	return func(s *runstatus.Status) {
-		if !reflect.DeepEqual(s, last) {
-			last = s
-			each(s)
-		}
-	}
-}
-
-func (g *graph) statusAsked(v StatusQuery) (*encodedStatus, error) {
+func (g *graph) watchedNow() (*pushedStatus, error) {
 	is, err := g.statusNow()
-	if err != nil {
-		return nil, err
-	}
-	return is.partFor(v)
+	return &pushedStatus{watched: is}, err
 }

@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"testing"
-	"time"
 
 	"fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/widget"
@@ -12,22 +14,24 @@ func TestManageUpdates(t *testing.T) {
 	AppName = "Acme"
 	t.Cleanup(func() { AppName = "" })
 	f := newFakeCLI(t, map[string]string{
-		"update status --json":                     "@update-status.json",
 		"update notes --json":                      "@update-notes.json",
 		"update --check --json":                    "@update-check.json",
 		"update notes --json -- v3.0.0":            `{"tag": "v3.0.0", "notes": "- automatic updates", "url": "https://github.com/acme/app/releases/tag/v3.0.0"}`,
 		"settings set --json -- update.auto false": `{"key": "update.auto", "value": false}`,
 	})
-	u := NewUpdates(f.CLI, now, now)
-	var next []func()
-	u.after = func(d time.Duration, fn func()) {
-		if d != ProgressEvery {
-			t.Errorf("read again after %s", d)
+	var push func([]byte)
+	u := NewUpdates(f.CLI, func(_ context.Context, on func([]byte), _ ...string) { push = on }, now, now)
+	pushes := func(file string) {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("testdata", file))
+		if err != nil {
+			t.Fatal(err)
 		}
-		next = append(next, fn)
+		push(b)
 	}
 	u.now = noon
 	u.Load()
+	pushes("update-status.json")
 	w := window(t)
 	w.SetContent(u.Content())
 	mustShow(t, u.Content(), "Install updates automatically", "v3.0.0 installs automatically after today 13:00", "Version 2.9.0",
@@ -48,19 +52,15 @@ func TestManageUpdates(t *testing.T) {
 
 	f2 := newFakeCLI(t, map[string]string{
 		"update --detach --json": `{"current": "2.9.0", "latest": "v3.0.0", "updateAvailable": true, "inProgress": true, "started": true}`,
-		"update status --json":   "@update-installing.json",
 	})
 	u.cli = f2.CLI
 	test.Tap(button(t, u.Content(), "Install Now"))
 	f2.mustHaveRun(t, "update --detach --json")
+	pushes("update-installing.json")
 	mustShow(t, u.Content(), "Updating to v3.0.0", "Checking it's genuine", "shasum: OK", "You can close this window")
 	if b := button(t, u.Content(), "Check for Updates"); !b.Disabled() {
 		t.Error("Check for Updates can be pressed while it installs")
 	}
-	if len(next) != 1 {
-		t.Fatalf("%d reads scheduled", len(next))
-	}
-	u.cli = newFakeCLI(t, map[string]string{"update status --json": "@update-failed.json"}).CLI
-	next[0]()
+	pushes("update-failed.json")
 	mustShow(t, u.Content(), "The update failed: the checksum doesn't match", "Log: /home/me/.config/acme/update.log")
 }

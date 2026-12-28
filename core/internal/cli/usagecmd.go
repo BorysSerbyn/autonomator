@@ -15,6 +15,7 @@ import (
 )
 
 func newUsageCmd() *cobra.Command {
+	var watch bool
 	cmd := &cobra.Command{
 		Use:   "usage",
 		Short: "LLM usage against its limit: the Claude plan's usage (claude-code) or spend on Anthropic's API (api); none on codex",
@@ -27,6 +28,11 @@ func newUsageCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			if watch {
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				client.WatchUsage(ctx, sayOrWhyNot(say, func(is engine.AsOf[usage.Report]) views.UsageReport { return views.Usage(is.Is, is.Day) }))
+				return nil
+			}
 			r, err := client.Usage(cmd.Context())
 			if err != nil {
 				return err
@@ -49,6 +55,7 @@ func newUsageCmd() *cobra.Command {
 			return nil
 		}),
 	}
+	watchFlag(cmd, &watch)
 	jsonFlag(cmd.Flags(), views.UsageReport{})
 	cmd.AddCommand(newStatusLineCmd())
 	return cmd

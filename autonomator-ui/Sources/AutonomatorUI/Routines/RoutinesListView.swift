@@ -12,7 +12,7 @@ final class RoutinesModel: ObservableObject, RowsFollower {
     var review: (Destination) -> Void = { _ in }
     let cli: CLI
     let reveal = Reveal()
-    private var generation = 0
+    private var following: Following?
     private var turnOnChanges: [String: AnyCancellable] = [:]
 
     init(cli: CLI, status: RunStatus?, rows: [HookView]?) {
@@ -28,32 +28,37 @@ final class RoutinesModel: ObservableObject, RowsFollower {
             guard let self, let view = self.routines?.first(where: { $0.name == name }) else { return }
             self.review(view.destination)
         }
-        made.turnedOn = { [weak self] in await self?.read() }
         turnOnChanges[name] = made.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         turnOns[name] = made
     }
 
     func load() {
-        if status != nil { reveal.aside(ask, then: answered) }
+        guard following == nil else { return }
+        let come = reveal.expect()
+        following = Following.list(cli: cli, arguments: ["streams", "list"]) { [weak self] (list: Result<[StreamView], CLI.Failure>) in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.reveal.hold {
+                        self?.followed(list)
+                        come()
+                    }
+                }
+            }
+        }
+        following?.start()
     }
 
-    private func read() async { answered(await ask()) }
-
-    private typealias Answer = (asked: Int, streams: Result<[StreamView], CLI.Failure>)
-
-    private func ask() async -> Answer {
-        generation += 1
-        return (generation, await cli.background { $0.streamsList() })
+    func left() {
+        following?.stop()
+        following = nil
     }
 
-    private func answered(_ answer: Answer) {
-        guard answer.asked == generation else { return }
-        switch answer.streams {
-        case .success(let list):
-            streams = list
-            streamsError = nil
-        case .failure(let failure):
-            streamsError = failure.message
+    deinit { following?.stop() }
+
+    private func followed(_ list: Result<[StreamView], CLI.Failure>) {
+        switch list {
+        case .success(let list): (streams, streamsError) = (list, nil)
+        case .failure(let failure): streamsError = failure.message
         }
     }
 
@@ -65,10 +70,8 @@ final class RoutinesModel: ObservableObject, RowsFollower {
     }
 
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
-        let changed = self.status?.nodes != status?.nodes
         self.status = status
         if let rows, rows != routines { listed(rows) }
-        if changed { load() }
     }
 }
 

@@ -1,11 +1,14 @@
 package engine
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -57,11 +60,12 @@ const startLapses = 5 * time.Minute
 
 func decideUpdate(_ context.Context, a *App, again tryAgain) (ownChange[*appUpdate], error) {
 	now := time.Now()
-	_, plan := a.graph.updates(now)
+	n := a.graph.appUpdate()
+	plan := evaluating.Now(n.stands).plan
 	if plan.Waiting != "" {
 		again(updateWaitsEvery)
 	}
-	if plan.Install == "" {
+	if plan.Install == "" || n.starting(now, n.attempt.Load()) != nil {
 		return nil, nil
 	}
 	return (&updateStarting{Tag: plan.Install, At: now}).taken, nil
@@ -119,8 +123,43 @@ type updateAsked struct{}
 func (c *Client) UpdateStatus() (UpdateFacts, error) { return answered[UpdateFacts](c, &updateAsked{}) }
 
 func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
-	facts, _ := g.updates(time.Now())
-	return facts, nil
+	return outputNow(g, g.appUpdate().stands)
+}
+
+var backAfterAnUpdate = time.Minute
+
+func (c *Client) WatchUpdateStatus(ctx context.Context, each func(UpdateFacts, error)) {
+	type told struct {
+		is   UpdateFacts
+		none error
+	}
+	heard := make(chan told)
+	go func() {
+		defer close(heard)
+		followAll(ctx, c, askUpdates, func(is UpdateFacts, none error) {
+			select {
+			case heard <- told{is, none}:
+			case <-ctx.Done():
+			}
+		})
+	}()
+	var last told
+	var gone <-chan time.Time
+	for {
+		select {
+		case now, follows := <-heard:
+			if !follows {
+				return
+			}
+			if errors.Is(now.none, errDaemonDown) && last.is.Progress.State == update.StateInstalling {
+				last, gone = now, time.After(backAfterAnUpdate)
+				continue
+			}
+			last, gone = now, nil
+		case <-gone:
+		}
+		each(last.is, last.none)
+	}
 }
 
 const (
@@ -134,6 +173,8 @@ type appUpdate struct {
 	start   value[updateStarting]
 	release value[update.Reading]
 	attempt value[update.Attempt]
+	blocked value[string]
+	stands  *evaluating.Output[*updatesStand]
 }
 
 func (g *graph) appUpdate() *appUpdate { return known(g, &appUpdate{}) }
@@ -141,6 +182,8 @@ func (g *graph) appUpdate() *appUpdate { return known(g, &appUpdate{}) }
 func (*appUpdate) Name() string             { return "installed app" }
 func (n *appUpdate) Key() string            { return n.Name() }
 func (*appUpdate) Target() runstatus.Target { return runstatus.Target{Action: "show-updates"} }
+
+func (n *appUpdate) along() any { return linesAndWhatExists{n.lines.Load(), n.g.theApp().exists.Now()} }
 
 func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statustree.Verdict) {
 	if a != nil {
@@ -153,11 +196,14 @@ func appUpdateJudged(a *update.Attempt, now time.Time, hooks hooksGo) (v statust
 }
 
 func readUpdate(_ context.Context, a *App, _ dispatch.Job) (ownChange[*appUpdate], error) {
+	blocked := autoBlocked()
 	attempt, err := a.Layout.updateAttempt()
-	if err != nil {
-		return nil, err
-	}
-	return func(n *appUpdate) error { return n.attempt.holds(attempt) }, nil
+	return func(n *appUpdate) error {
+		if err == nil {
+			_ = n.attempt.holds(attempt)
+		}
+		return n.blocked.holds(blocked)
+	}, err
 }
 
 func fileUpdateNotice(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool], error) {
@@ -192,38 +238,45 @@ func updateNotice(p update.Progress) Notification {
 
 const watchingTheUpdate = "watch the update"
 
-func (g *graph) updates(now time.Time) (UpdateFacts, update.AutoPlan) {
-	a := g.app
-	out := UpdateFacts{Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, AutomaticBlocked: autoBlocked()}
-	out.Automatic = a.Settings().Bool(AutoUpdateSetting)
-	n := g.appUpdate()
-	r := n.release.Load()
-	if r == nil {
-		r = &update.Reading{}
-	} else {
-		out.CheckedAt, out.CheckError, out.Latest = &r.At, r.Error, r.Latest
-	}
-	out.UpdateAvailable = update.Newer(product.Version, out.Latest)
-	attempt := n.attempt.Load()
-	if attempt == nil {
-		attempt = &update.Attempt{Log: a.Layout.UpdateLog()}
-	}
-	out.Progress = progressOf(*attempt, now)
-	f := update.Facts{
-		Now: now, Enabled: out.Automatic, Current: product.Version, Latest: r.Latest, Downloadable: r.Downloadable, Blocked: out.AutomaticBlocked,
-		Installing: out.Progress.State == update.StateInstalling || n.starting(now, attempt) != nil, Busy: g.whatRuns(now), When: words.Soon,
-	}
-	f.Failed, _, f.FailedAt = attempt.Failed(now)
-	plan := update.Decide(f)
-	out.Waiting = plan.Waiting
-	return out, plan
+type updatesStand struct {
+	UpdateFacts
+	plan update.AutoPlan
 }
 
-func (g *graph) whatRuns(now time.Time) string {
-	for _, n := range installed[*automation](g) {
-		if runningNow(n.automator.LastRun(), now) {
-			return n.name + " is running"
-		}
+func (n *appUpdate) saysWhereItStands(g *graph) {
+	automatic := evaluating.State(partOf((&configFile{}).Key(), "content"), func() bool { return g.app.Settings().Bool(AutoUpdateSetting) })
+	tried := evaluating.Of2(&n.attempt, evaluating.Fixed(&update.Attempt{Log: g.app.Layout.UpdateLog()}), func(read, none *update.Attempt) *update.Attempt { return cmp.Or(read, none) })
+	n.stands = g.evaluator(n, "where updates stand", evaluating.Of6(automatic, &n.blocked, &n.release, tried, g.whatRuns(), g.theTime(), whereUpdatesStand))
+	g.letsFollow(askUpdates, n, n.stands, func(is *updatesStand, _ struct{}) (*UpdateFacts, error) { return &is.UpdateFacts, nil })
+}
+
+func whereUpdatesStand(automatic bool, blocked *string, read *update.Reading, tried *update.Attempt, runs string, now time.Time) *updatesStand {
+	is := &updatesStand{UpdateFacts: UpdateFacts{Current: product.Version, Development: Development(), Setting: AutoUpdateSetting, Automatic: automatic}}
+	if blocked != nil {
+		is.AutomaticBlocked = *blocked
 	}
-	return ""
+	if read != nil {
+		is.CheckedAt, is.CheckError, is.Latest = &read.At, read.Error, read.Latest
+	}
+	is.UpdateAvailable = update.Newer(product.Version, is.Latest)
+	is.Progress = progressOf(*tried, now)
+	f := update.Facts{
+		Now: now, Enabled: automatic && blocked != nil, Current: product.Version, Latest: is.Latest, Downloadable: read != nil && read.Downloadable, Blocked: is.AutomaticBlocked,
+		Installing: is.Progress.State == update.StateInstalling, Busy: runs, When: words.Soon,
+	}
+	f.Failed, _, f.FailedAt = tried.Failed(now)
+	is.plan = update.Decide(f)
+	is.Waiting = is.plan.Waiting
+	return is
+}
+
+func (g *graph) whatRuns() evaluating.Input[string] {
+	return evaluating.Of1(alongWhatExists(g, func(x *automation) evaluating.Input[string] {
+		return evaluating.Of1(x.runsGo, func(runs runsGo) string {
+			if runs.running {
+				return x.name + " is running"
+			}
+			return ""
+		})
+	}), func(each []string) string { return cmp.Or(each...) })
 }

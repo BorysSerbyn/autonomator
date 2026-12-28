@@ -235,11 +235,6 @@ func (*Plugin) called() string { return "plugin" }
 const pluginKey = "plugin:"
 
 func (p *Plugin) Key() string { return pluginKey + p.Name() }
-func (p *Plugin) describe(a *App, r *DependencyFacts) {
-	v := p.view(a, dependents{})
-	v.Dependencies = nil
-	r.Plugin = &v
-}
 
 func promptDependencies(r prompts.Prompt) Dependencies {
 	var ds Dependencies
@@ -250,9 +245,12 @@ func promptDependencies(r prompts.Prompt) Dependencies {
 	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 
-func (p *Plugin) view(a *App, users dependents) PluginFacts {
-	it := p.runs()
-	v := PluginFacts{Name: p.name, AccountOf: it.AccountOf, Dependents: users.on(p), Problems: problem.Reasons(statustree.Reaching(statusNow(p)))}
+func (p *Plugin) described(is *statustree.Status, file fileSays[pluginDefinition], reach *pluginReach) DependencyFacts {
+	it := plugins.Plugin{Name: p.name}
+	if file.def != nil {
+		it = file.def.Plugin()
+	}
+	v := PluginFacts{Name: p.name, AccountOf: it.AccountOf, Problems: problem.Reasons(statustree.Reaching(is))}
 	switch {
 	case it.Spec.URL != "":
 		v.Kind, v.Endpoint = "remote", it.Spec.URL
@@ -260,14 +258,18 @@ func (p *Plugin) view(a *App, users dependents) PluginFacts {
 		v.Kind, v.Endpoint, v.Args, v.Files = "local", it.Spec.Command, it.Spec.Args, it.Files
 	}
 	v.Secrets = plugins.SecretKeys(it.Spec)
-	if def := p.definition.Load(); def != nil {
-		rv := p.reviewOf(def)
-		v.FileFacts, v.Trusted, v.Changes = fileFacts(def.File), rv.Problem == nil, rv.Changes
+	if file.def != nil {
+		v.FileFacts, v.Trusted, v.Changes = fileFacts(file.def.File), file.unusable == nil, file.changes
 	}
-	if r := p.reading(); r != nil {
+	if r := reach.readFor(file.def); r != nil {
 		v.Tools, v.Warnings = r.tools, r.warnings
 	}
-	v.Dependencies = a.dependencyRows(needsBelow(p))
+	return DependencyFacts{Plugin: &v}
+}
+
+func (p *Plugin) view(users dependents) PluginFacts {
+	v := *whatItSays(p).Plugin
+	v.Dependencies, v.Dependents = dependencyRows(evaluating.Now(needsOfIts(p))), users.on(p)
 	return v
 }
 
@@ -304,8 +306,8 @@ func (p *Plugin) ownSecrets() []string {
 	return set.KeysOf(x, true)
 }
 
-func (p *Plugin) checked(a *App, since time.Time) PluginChecked {
-	c := PluginChecked{PluginFacts: p.view(a, dependents{})}
+func (p *Plugin) checked(since time.Time) PluginChecked {
+	c := PluginChecked{PluginFacts: p.view(dependents{})}
 	r, own := p.reading(), verdictNow(p).Problems
 	switch {
 	case p.unusable() != nil:
@@ -345,7 +347,7 @@ func (q *pluginsAsked) answer(_ context.Context, g *graph) (any, error) {
 	out := []PluginFacts{}
 	for _, p := range installed[*Plugin](g) {
 		if len(q.Names) == 0 || slices.Contains(q.Names, p.name) {
-			out = append(out, p.view(g.app, users))
+			out = append(out, p.view(users))
 		}
 	}
 	return out, nil

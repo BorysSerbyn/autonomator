@@ -95,7 +95,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func reload() {
         indicator.show(status, rows)
         window?.update(status, rows)
-        notifier.deliver()
     }
 
     private func followStatus() {
@@ -106,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.status = self.status ?? .missed
                 self.indicator.show(self.status, self.rows)
                 self.window?.update(self.status, self.rows)
-                if self.ticks % 4 == 0 { self.notifier.deliver() }
+                if self.ticks % 4 == 0 { self.notifier.tryAgain() }
             }
         }
         guard let cli else {
@@ -122,11 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        let rowsStream = Following.rows(cli: cli) { [weak self] rows in
+        let rowsStream = Following.list(cli: cli, arguments: ["automations", "list"]) { [weak self] (rows: Result<[HookView], CLI.Failure>) in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self else { return }
-                    self.rows = rows
+                    self.rows = try? rows.get()
                     self.reload()
                 }
             }

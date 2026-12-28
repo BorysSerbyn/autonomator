@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -194,7 +195,7 @@ func (*usageAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 		return nil, err
 	}
 	if r := d.live.backend().usage.Load(); r != nil {
-		return r.Value, nil
+		return r.Value.Report, nil
 	}
 	return nil, errors.New("the usage isn't read yet")
 }
@@ -210,12 +211,20 @@ func (*setupAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
 	return setupOf(d.live)
 }
 
+func (c *Client) WatchSetup(ctx context.Context, each func([]SetupProblem, error)) {
+	followAll(ctx, c, askSetup, each)
+}
+
+func (c *Client) WatchUsage(ctx context.Context, each func(AsOf[usage.Report], error)) {
+	followAll(ctx, c, askUsage, each)
+}
+
 func (c *Client) Setup() ([]SetupProblem, error) { return answered[[]SetupProblem](c, &setupAct{}) }
 
 type pluginsCheckAct struct{ Names []string }
 
 func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, error) {
-	a, out, names := d.live.app, []PluginChecked{}, x.Names
+	out, names := []PluginChecked{}, x.Names
 	if len(names) == 0 {
 		for _, p := range installed[*Plugin](d.live) {
 			names = append(names, p.name)
@@ -224,7 +233,7 @@ func (x *pluginsCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any,
 	since := d.live.readPlugins(ctx, names)
 	for _, name := range names {
 		if p := d.live.pluginNamed(name); p != nil {
-			out = append(out, p.checked(a, since))
+			out = append(out, p.checked(since))
 		}
 	}
 	return out, nil
@@ -255,9 +264,10 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 			return nil, err
 		}
 		rd.Check(ctx, a)
-		v := view(a, rd)
+		v := rd.view(evaluating.Now(needsOfIts(rd.node)))
+		d.live.asOfNow(v.Dependencies)
 		v.CheckedTools = rd.Tools
-		out = append(out, v)
+		out = append(out, *v)
 	}
 	return out, nil
 }

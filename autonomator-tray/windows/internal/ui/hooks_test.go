@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -43,15 +44,22 @@ func rowsFrom(t *testing.T, file string) []contract.HookView {
 	return rows
 }
 
-var listReplies = map[string]string{
-	"automations list --json": "@automations.json",
-	"streams list --json":     "@streams.json",
+func shows(line string) Follow {
+	return func(_ context.Context, on func([]byte), _ ...string) { on([]byte(line)) }
+}
+
+func streamsFrom(t *testing.T, file string) Follow {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return shows(string(b))
 }
 
 func TestTheListShowsEachAutomationAndStream(t *testing.T) {
-	f := newFakeCLI(t, listReplies)
 	var opened []string
-	r := NewHooks(f.CLI, window(t), now, now, nil, func(n string) { opened = append(opened, n) },
+	r := NewHooks(newFakeCLI(t, nil).CLI, window(t), now, streamsFrom(t, "streams.json"), nil, func(n string) { opened = append(opened, n) },
 		func(n string) { opened = append(opened, "review "+n) }, func(n string) { opened = append(opened, "stream "+n) })
 	r.now = noon
 	r.UpdateWords(appWords(t))
@@ -104,7 +112,7 @@ func TestARowTurnsOnInPlaceUnlessTurningOnAsksForAReview(t *testing.T) {
 				Command: []string{"routines", "trust", "digest", "--yes", "--resume"}})
 			f := newFakeCLI(t, map[string]string{"routines trust digest --yes --resume --json": "{}"})
 			var reviewed []string
-			r := NewHooks(f.CLI, window(t), now, now, nil, func(string) {}, func(n string) { reviewed = append(reviewed, n) },
+			r := NewHooks(f.CLI, window(t), now, shows("[]"), nil, func(string) {}, func(n string) { reviewed = append(reviewed, n) },
 				func(string) {})
 			r.Load()
 			r.UpdateRows([]contract.HookView{v})
@@ -137,12 +145,11 @@ func listView(t *testing.T, name string) contract.HookView {
 }
 
 func TestTheListSaysWhatWentWrong(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{"streams list --json": "!the streams folder can't be read"})
-	r := NewHooks(f.CLI, window(t), now, now, statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
+	c := newFakeCLI(t, nil).CLI
+	r := NewHooks(c, window(t), now, shows(`{"error":"the streams folder can't be read"}`), statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
 	r.Load()
 	mustShow(t, r.Content(), "the streams folder can't be read")
-	f2 := newFakeCLI(t, map[string]string{"streams list --json": "[]"})
-	r2 := NewHooks(f2.CLI, window(t), now, now, statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
+	r2 := NewHooks(c, window(t), now, shows("[]"), statusFrom(t, "status-routines.json"), func(string) {}, func(string) {}, func(string) {})
 	r2.UpdateWords(appWords(t))
 	r2.Load()
 	r2.UpdateRows([]contract.HookView{})

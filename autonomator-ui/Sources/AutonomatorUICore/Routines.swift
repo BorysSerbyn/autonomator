@@ -7,10 +7,6 @@ public typealias DependencyRow = Components.Schemas.DependencyRow
 
 extension HookView {
     public var destination: Destination { .automation(name) }
-
-    public static func rows(_ line: Data) -> [HookView]? {
-        (try? CoreJSON.decoder().decode([Readable<HookView>].self, from: line)).map { $0.compactMap(\.value) }
-    }
 }
 
 extension [HookView] {
