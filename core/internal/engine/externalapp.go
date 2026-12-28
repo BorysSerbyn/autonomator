@@ -96,10 +96,16 @@ var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
 func (e *ExternalApp) keepInLine(*App) task {
 	running, wants := e.wanted()
-	if is := e.running.Load(); !wants || is != nil && *is == running {
+	is := e.running.Load()
+	if !wants || is != nil && *is == running {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error {
+		if is == nil {
+			if err := e.g.run(ctx, e.checker); err != nil || e.running.Load() != nil {
+				return err
+			}
+		}
 		if err := e.bring(ctx, running); err != nil {
 			return err
 		}
@@ -328,7 +334,12 @@ func (e *ExternalApp) neededBy() []keepsOpen { return e.needing.Load().each() }
 
 func (e *ExternalApp) heedsNeed(_ context.Context, a *App, _ tryAgain) (ownChange[*ExternalApp], error) {
 	is := a.whatKeepsOpen(e)
-	return func(e *ExternalApp) error { return e.needing.holds(is) }, nil
+	return func(e *ExternalApp) error {
+		if len(e.neededBy()) == 0 && len(is) > 0 {
+			e.running.Store(nil)
+		}
+		return e.needing.holds(is)
+	}, nil
 }
 
 func (e *ExternalApp) needMoved(part string) bool {

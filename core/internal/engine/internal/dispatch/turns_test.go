@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -151,5 +152,34 @@ func TestWhoAwaitsWhatFollowsIsPassedOnOnceHoweverJobsMerge(t *testing.T) {
 	defer cancel()
 	if err := d.AwaitingWhatFollows(ctx, both(0)...)(ctx); err != nil || runs < rounds || most > 2*runs {
 		t.Fatalf("%v: %d runs, with up to %d awaiting one", err, runs, most)
+	}
+}
+
+func TestWhatAJobAlreadyRunningSetsOffIsAwaitedByWhoeverComesMeanwhile(t *testing.T) {
+	d := &Dispatcher{}
+	runs, goesOn := make(chan struct{}), make(chan struct{})
+	var first sync.Once
+	var followed atomic.Bool
+	d.Hook = func(name string) *Hook {
+		return NewHook(name, wayIn, func(ctx context.Context, _ Job) error {
+			if name == "follows" {
+				time.Sleep(30 * time.Millisecond)
+				followed.Store(true)
+				return nil
+			}
+			first.Do(func() {
+				close(runs)
+				<-goesOn
+				d.AwaitingWhatFollows(ctx, inTurn("follows", "follows", Settling))
+			})
+			return nil
+		})
+	}
+	d.Take(inTurn("settles", "first", Settling))
+	<-runs
+	ended := d.AwaitingWhatFollows(t.Context(), inTurn("settles", "second", Settling))
+	close(goesOn)
+	if err := ended(t.Context()); err != nil || !followed.Load() {
+		t.Fatalf("%v, and what the first set off was done: %v", err, followed.Load())
 	}
 }

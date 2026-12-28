@@ -50,12 +50,26 @@ func (d *Dispatcher) awaitedBy(ctx context.Context) (by []awaiting, inAJob bool)
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return j.followers(), true
+}
+
+func (j *Job) followers() (by []awaiting) {
 	for _, w := range j.awaited {
 		if once := (awaiting{waiter: w.waiter}); w.follows && !slices.Contains(by, once) {
 			by = append(by, once)
 		}
 	}
-	return by, true
+	return by
+}
+
+func (j *Job) followedBy(next *Job) {
+	already := j.followers()
+	for _, w := range next.followers() {
+		if !slices.Contains(already, w) {
+			w.begins(1)
+			j.awaited = append(j.awaited, w)
+		}
+	}
 }
 
 func (d *Dispatcher) Awaiting(by context.Context, jobs ...Job) (ended func(ctx context.Context) error) {

@@ -128,6 +128,9 @@ func (d *Dispatcher) Take(jobs ...Job) {
 			}
 		}
 		t.noLater()
+		if t.busy && !t.running.way.Unawaited {
+			t.running.followedBy(j)
+		}
 		if !t.busy && d.hasToWait(j.way.Turn) {
 			d.hold(j)
 			continue

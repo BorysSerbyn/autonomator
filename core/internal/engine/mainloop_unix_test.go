@@ -159,6 +159,13 @@ func TestACommandReturnsOnceWhatFollowsFromItIsDone(t *testing.T) {
 	if err := errors.Join(os.Remove(p.marker), ranByHand(a, g.externalApp("photos").checker)); err != nil || starts(p.starts) != 0 {
 		t.Fatalf("closed while nothing on needs it: %v, %d starts", err, starts(p.starts))
 	}
+	touch(t, p.marker)
+	if err := ranByHand(a, g.externalApp("photos").checker); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(p.marker); err != nil {
+		t.Fatal(err)
+	}
 	if setEnabled(t, a, "album", true); starts(p.starts) != 1 {
 		t.Fatal("resumed, and the app it needs wasn't opened by then")
 	}
@@ -242,6 +249,19 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 	p.disp.Wait()
 	if n.place().Listening == nil {
 		t.Fatal("the tick that came while it ran was dropped")
+	}
+}
+
+func TestAnAppThatWontOpenIsTriedOnceByWhatBeginsToNeedIt(t *testing.T) {
+	a := testApp(t)
+	shortAppWait(t)
+	log := filepath.Join(t.TempDir(), "tried")
+	addApp(t, a, "stuck", "exit 1\n", "echo >> '"+log+"'\n", true)
+	trustedProgram(t, a, "backup", "needs: [stuck]\n", "true\n")
+	setEnabled(t, a, "backup", false)
+	pipelineOf(t, a)
+	if setEnabled(t, a, "backup", true); starts(log) != 1 {
+		t.Fatalf("tried %d times", starts(log))
 	}
 }
 
