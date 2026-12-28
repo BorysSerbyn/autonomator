@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -67,7 +68,7 @@ func (n *notifyTool) tend(g *graph) {
 
 func (n *appUpdate) tend(g *graph) {
 	g.stream(n, watchingTheUpdate, always(watching(func() []string { return []string{g.app.Layout.UpdateProgress()} })))
-	g.sensor(n, does("read the latest release"), readRelease, every(time.Hour))
+	g.sensor(n, does("read the latest release").forAtMost(releaseReadTimeout+time.Minute), readRelease, every(time.Hour))
 	g.check(n, does("read the update"), readUpdate, every(updateReadEvery), onStream(watchingTheUpdate))
 	g.controller(n, does("decide when to update"), decideUpdate, changeTo(n))
 	g.actuator(n, does("install updates"), said.Text{}, pace{}, n.install, changeTo(n))
@@ -116,7 +117,7 @@ func (n *permissionSystem) tend(g *graph) {
 
 func (n *Permission) tend(g *graph) {
 	g.taker(n, does("take the answer about the "+n.id+" permission").shortly("take its answer"), &permissionSystem{}, takeAnswer)
-	g.actuator(n, does("ask for the "+n.id+" permission").shortly("ask for it"), said.Text{}, pace{}, n.ask, changeTo(n))
+	g.actuator(n, does("ask for the "+n.id+" permission").shortly("ask for it").forAtMost(followFor), said.Text{}, pace{}, n.ask, changeTo(n))
 	g.judges(n, evaluating.Of2(&n.state, g.hooksGoing(n), n.judged))
 }
 
@@ -129,7 +130,7 @@ const takeInIts = "take in what's mine"
 
 func (n *Plugin) tend(g *graph) {
 	g.tendInstalled(n)
-	g.check(n, does("check the plugin "+n.name).shortly("check it"), n.tryReaching, every(time.Minute))
+	g.check(n, does("check the plugin "+n.name).shortly("check it").forAtMost(2*plugins.TrialTimeout), n.tryReaching, every(time.Minute))
 	g.controller(n, does("heed a new sign-in to the plugin "+n.name).shortly("heed a new sign-in"), n.heedsSignIn, changeTo(&SignIn{name: n.name}))
 	g.judges(n, evaluating.Of3(n.readsItsFile(g, n), &n.reach, g.hooksGoing(n), n.judged))
 }
@@ -137,7 +138,7 @@ func (n *Plugin) tend(g *graph) {
 func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
 	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery))
-	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open"), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine, changeTo(&configFile{}), changeBelow(n, n.mayBeKeptOpenFor), changeTo(n))
+	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open").forAtMost(broughtWithin), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine, changeTo(&configFile{}), changeBelow(n, n.mayBeKeptOpenFor), changeTo(n))
 	g.judges(n, evaluating.Of4(n.readsItsFile(g, n), &n.running, &n.claims, g.hooksGoing(n), n.judged))
 }
 

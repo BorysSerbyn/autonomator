@@ -32,7 +32,7 @@ var stateWords = map[string]string{
 	"waiting":           "what I haven't acknowledged",
 	"unfiled":           "runs it couldn't file",
 	"how its hooks ran": "how its hooks ran",
-	"hanging":           "which hooks hang",
+	"stuck":             "which hooks are stuck",
 	"lines":             "what it needs",
 	"running":           "whether it's running",
 	"claims":            "who's using it",

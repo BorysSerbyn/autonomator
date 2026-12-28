@@ -8,7 +8,7 @@ func newGraph() *graph {
 	g := &graph{untaken: &savedUntaken{}, refused: map[string]error{}, unreadable: map[string][]string{}, stopsFor: func(error) {}}
 	g.writer = &writer{g: g, changed: map[string]chan struct{}{}}
 	g.watching = &watchers{next: make(chan struct{})}
-	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, Hangs: g.hangs}
+	g.disp = &dispatch.Dispatcher{Hook: g.named, Gone: g.notThere, StuckOrNot: g.saysStuckOrNot}
 	return g
 }
 

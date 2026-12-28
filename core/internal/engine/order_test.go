@@ -18,6 +18,7 @@ import (
 type tidied struct {
 	probe
 	tidies func()
+	atMost time.Duration
 	shown  *shownNow
 }
 
@@ -26,7 +27,7 @@ func (n *tidied) tend(g *graph) {
 		return hooks.shownIn(statustree.Verdict{Says: said.T(*cmp.Or(seen, new(string)))})
 	}))
 	g.evaluator(n, "what's shown", evaluating.Of1(n.verdict, func(is statustree.Verdict) bool { n.shown.add(is.Says.String()); return true }))
-	g.controller(n, does("tidy the probe"), func(context.Context, *App, tryAgain) (ownChange[*tidied], error) {
+	g.controller(n, does("tidy the probe").forAtMost(n.atMost), func(context.Context, *App, tryAgain) (ownChange[*tidied], error) {
 		if is := n.seen.Load(); is == nil || *is != "untidy" {
 			return nil, nil
 		}
@@ -44,12 +45,11 @@ func (s *shownNow) add(what string) { s.mu.Lock(); defer s.mu.Unlock(); s.is = a
 
 func (s *shownNow) all() []string { s.mu.Lock(); defer s.mu.Unlock(); return slices.Clone(s.is) }
 
-func untidied(t *testing.T, tidies func(), hangsAfter time.Duration) (*tidied, *shownNow) {
+func untidied(t *testing.T, tidies func(), atMost time.Duration) (*tidied, *shownNow) {
 	t.Helper()
 	a := testApp(t)
 	g, shown := a.graph, &shownNow{}
-	g.disp.HangsAfter = hangsAfter
-	n := needed(a, &tidied{tidies: tidies, shown: shown})
+	n := needed(a, &tidied{tidies: tidies, atMost: atMost, shown: shown})
 	pipelineOf(t, a)
 	g.disp.Wait()
 	shown.is = nil
@@ -60,7 +60,7 @@ func untidied(t *testing.T, tidies func(), hangsAfter time.Duration) (*tidied, *
 }
 
 func TestWhatAControllerIsPuttingInOrderIsntShown(t *testing.T) {
-	n, shown := untidied(t, func() { time.Sleep(300 * time.Millisecond) }, 0)
+	n, shown := untidied(t, func() { time.Sleep(300 * time.Millisecond) }, time.Minute)
 	n.g.disp.Wait()
 	if is := shown.all(); len(is) == 0 || slices.Contains(is, "untidy") {
 		t.Fatalf("shown %q", is)

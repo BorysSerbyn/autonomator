@@ -167,7 +167,7 @@ func TestWhatsPushedToTheWatchIsWhatsWorkedOutFromTheState(t *testing.T) {
 		}},
 		{"a setting is changed", func() { _, err := asked(a).SetSetting("llm.backend", "codex"); worked(t, err) }},
 		{"a sensor hangs", func() {
-			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.hanging.holds([]string{"look for changes"}) }})
+			apply(&changeOf[*dataFolder]{g.dataFolder(), func(n *dataFolder) error { return n.stuck.holds([]string{n.looker.Name()}) }})
 		}},
 		{"a hook fails", func() {
 			tries.fails = errors.New("it broke")
