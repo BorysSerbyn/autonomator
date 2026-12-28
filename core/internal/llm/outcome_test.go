@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -139,6 +140,62 @@ func TestOutcomes(t *testing.T) {
 			var failed *RunFailedError
 			if !errors.As(err, &failed) || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("err = %v, want a routine failure containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+type small struct {
+	calls  []string
+	output Output
+}
+
+func (small) Name() string     { return "small" }
+func (small) ContextSize() int { return 4096 }
+
+func (s small) Run(ctx context.Context, j Job) (*Output, error) {
+	if j.Instructions != "" {
+		return nil, errors.New("asked a small model for more than its prompt")
+	}
+	for _, t := range j.Tools {
+		if t.Name == OutcomeTool {
+			return nil, errors.New("offered a small model the outcome tool")
+		}
+		if slices.Contains(s.calls, t.Name) {
+			_, _ = t.Call(ctx, nil)
+		}
+	}
+	return &s.output, nil
+}
+
+func TestASmallModelIsntAskedForAnOutcome(t *testing.T) {
+	writes := Contract{Done: "Posted.", Writes: []string{"post"}}
+	for name, tc := range map[string]struct {
+		model     small
+		failPosts int
+		contract  Contract
+		wantErr   string
+	}{
+		"an answer":                  {model: small{output: Output{Text: "All quiet."}}},
+		"a write and no answer":      {model: small{calls: []string{"post"}}, contract: writes},
+		"without its declared write": {model: small{output: Output{Text: "Posted!"}}, contract: writes, wantErr: "post never succeeded"},
+		"a refused write":            {model: small{calls: []string{"post"}, output: Output{Text: "Posted!"}}, failPosts: 1, wantErr: "post failed: channel is externally shared"},
+		"cut off":                    {model: small{output: Output{Text: "All qu", CutOff: true}}, wantErr: "was cut off"},
+		"nothing at all":             {wantErr: "ended with no answer"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ag := testAgent(tc.failPosts, false, nil)
+			ag.Backend = tc.model
+			res, err := runWith(t, ag, tc.contract)
+			if tc.wantErr == "" {
+				if err != nil || res.Outcome != OutcomeDone || res.Reason != notAsked {
+					t.Fatalf("got %q (%s), err %v", res.Outcome, res.Reason, err)
+				}
+				return
+			}
+			var failed *RunFailedError
+			if !errors.As(err, &failed) || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
 			}
 		})
 	}

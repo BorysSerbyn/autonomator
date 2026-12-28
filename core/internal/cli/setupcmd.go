@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
@@ -211,6 +212,9 @@ func setupAPI(cmd *cobra.Command, client *engine.Client, p *prompt, self func(..
 				return err
 			}
 			if _, err := client.SetSetting(api.AppSetting, known.Needs()); err != nil {
+				return err
+			}
+			if _, err := client.SetSetting(api.ContextSetting, strconv.Itoa(known.Context)); err != nil {
 				return err
 			}
 			if was := app.ValueText; was != "" {

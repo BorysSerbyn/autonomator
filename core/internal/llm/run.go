@@ -67,7 +67,7 @@ type Result struct {
 	CostUSD      float64 `json:"costUsd,omitempty" desc:"CostUSD is the run's cost at API list prices: api runs on Anthropic's API only (agent CLI\nruns are on the CLI's own plan, and the app never works out a cost for them)."`
 	PromptSource string  `json:"promptSource" desc:"the prompt file"`
 	Output       any     `json:"output,omitempty" desc:"Output is the result in the shape the prompt declared (Dotprompt\noutput: schema), validated; absent for prompts without one."`
-	Outcome      string  `json:"outcome,omitempty" desc:"Outcome is the prompt's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."`
+	Outcome      string  `json:"outcome,omitempty" desc:"Outcome is the prompt's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why, or that its model\nwas too small to be asked: it's then done if what the app checks itself held."`
 	Reason       string  `json:"reason,omitempty"`
 	Case         string  `json:"case,omitempty" desc:"Case is the nothing-to-do case a nothing_to_do report cited (one of\nthe prompt's autonomator.outcome.nothingToDo); Evidence is what the\nreport gave as showing its outcome."`
 	Evidence     string  `json:"evidence,omitempty"`
@@ -118,6 +118,7 @@ type Output struct {
 	Schema                                  map[string]any
 	Structured                              any
 	SessionID                               string
+	CutOff                                  bool
 }
 
 type Tool struct {
@@ -142,10 +143,14 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	asks, instructions := AsksOutcome(a.Backend), ""
+	if asks {
+		tools, instructions = append(tools, outcomeTool(res, req.Contract)), req.Contract.Instructions()
+	}
 	out, err := a.Backend.Run(ctx, Job{
 		Name: req.Name, Source: req.Source, Input: req.Input,
-		Partials: req.Partials, Tools: append(tools, outcomeTool(res, req.Contract)), MaxTurns: MaxTurns,
-		Instructions: req.Contract.Instructions(), Effort: effort(req.Effort),
+		Partials: req.Partials, Tools: tools, MaxTurns: MaxTurns,
+		Instructions: instructions, Effort: effort(req.Effort),
 		Folder: req.Folder, SaveSession: req.SaveSession, SessionID: req.SessionID, BuiltinTools: req.BuiltinTools, DryRun: a.DryRun,
 	})
 	if out != nil {
@@ -165,6 +170,9 @@ func (a *Agent) Run(ctx context.Context, req Request) (*Result, error) {
 			return res, err
 		}
 		res.Output = out.Structured
+	}
+	if !asks {
+		return res, unasked(res, req.Contract, req.Section, out != nil && out.CutOff)
 	}
 	return res, verdict(res, req.Contract, req.Section)
 }

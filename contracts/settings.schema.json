@@ -154,6 +154,14 @@
       "type": "string",
       "x-type": "string"
     },
+    "llm.api.context": {
+      "default": 0,
+      "description": "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: not known, so it's asked.",
+      "minimum": 0,
+      "type": "integer",
+      "x-type": "int",
+      "x-unit": "tokens"
+    },
     "llm.api.keep-alive": {
       "default": "1m",
       "description": "How long an OpenAI-compatible server keeps the model loaded after the last request from anyone, sent with each request (Ollama's keep_alive; other servers ignore it). 0 unloads after each request; empty leaves the server's own.",
@@ -276,6 +284,7 @@
     "llm.backend",
     "llm.api.url",
     "llm.api.model",
+    "llm.api.context",
     "llm.api.app",
     "llm.api.keep-alive",
     "llm.usage-limit",

@@ -77,6 +77,11 @@ var Registry = []Setting{
 			"written openai/org/model, e.g. openai/hf.co/org/model). Empty: each prompt's own.",
 	},
 	{
+		Key: "llm.api.context", Type: TypeInt, Default: 0, Min: ptr(0), Unit: "tokens", Backend: "api",
+		Description: "How much the model holds at once, prompt and answer together. Below 16000, a run isn't asked for its " +
+			"outcome, which leaves the room to the prompt: it's done if what the app checks itself held. 0: not known, so it's asked.",
+	},
+	{
 		Key: "llm.api.app", Type: TypeString, Default: "", Backend: "api",
 		Description: "The app that serves llm.api.url on this machine (`apps list` names them): it's kept open, and the " +
 			"backend is red while it's closed. Empty: none, the server is looked after elsewhere.",

@@ -24,10 +24,11 @@ func onThisMachine() []KnownAPI {
 	}
 	folder, _ := fs.Sub(apfel, "apfel")
 	return []KnownAPI{{
-		Name:   "Apple Intelligence on this Mac, through apfel",
-		Server: "apfel",
-		URL:    settings.OllamaURL,
-		Model:  "apple-foundationmodel",
+		Name:    "Apple Intelligence on this Mac, through apfel",
+		Server:  "apfel",
+		URL:     settings.OllamaURL,
+		Model:   "apple-foundationmodel",
+		Context: 4096,
 		About: "apfel is a third-party server for the model built into macOS, installed with Homebrew (https://brew.sh). " +
 			"It's experimental and untested here. The model is small and holds 4096 or 8192 tokens in all, so it suits " +
 			"short prompts with few tools. apfel uses Ollama's port, so only one of them can run.",

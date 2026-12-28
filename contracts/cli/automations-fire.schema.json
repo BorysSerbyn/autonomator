@@ -181,7 +181,7 @@
     },
     "outcome": {
       "type": "string",
-      "description": "Outcome is the prompt's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."
+      "description": "Outcome is the prompt's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why, or that its model\nwas too small to be asked: it's then done if what the app checks itself held."
     },
     "reason": {
       "type": "string"

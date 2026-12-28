@@ -55,6 +55,7 @@ type Info struct {
 	Experimental   bool
 	Settings       []string
 	AppSetting     string
+	Optional       []string
 	ModelProviders []string
 	DefaultModel   string
 	Builtins       *BuiltinSet

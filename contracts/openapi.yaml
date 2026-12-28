@@ -138,7 +138,8 @@ components:
         outcome:
           description: |-
             Outcome is the prompt's own report when the run succeeded: done or
-            nothing_to_do (a failed report fails the run). Reason says why.
+            nothing_to_do (a failed report fails the run). Reason says why, or that its model
+            was too small to be asked: it's then done if what the app checks itself held.
           type: string
         output:
           description: |-
@@ -2307,7 +2308,8 @@ components:
         outcome:
           description: |-
             Outcome is the prompt's own report when the run succeeded: done or
-            nothing_to_do (a failed report fails the run). Reason says why.
+            nothing_to_do (a failed report fails the run). Reason says why, or that its model
+            was too small to be asked: it's then done if what the app checks itself held.
           type: string
         output:
           description: |-

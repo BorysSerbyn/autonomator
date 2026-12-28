@@ -254,6 +254,10 @@ func cantRunOn(d automations.Definition, c RunConfig, offered []any) []problem.P
 			p.What = said.T(d.Name()+": ", p.What)
 			out = append(out, *p)
 		}
+		if len(d.Prompt.Outcome.NothingToDo) > 0 && !d.Prompt.Output && !llm.AsksOutcome(b.able) {
+			out = append(out, problem.Problem{Severity: problem.Attention,
+				What: said.T(d.Name() + ": its model's context is too small to ask it how a run went, so a run with nothing to do is recorded as done; an output schema can say it")})
+		}
 	}
 	return out
 }

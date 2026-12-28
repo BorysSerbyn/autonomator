@@ -63,9 +63,9 @@ func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendN
 	b, err := a.Backend()
 	if err == nil {
 		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
-		r.reads = r.settings
+		r.reads = slices.Concat(r.settings, b.Info().Optional)
 		if key := b.Info().AppSetting; key != "" {
-			r.reads, r.app = append(slices.Clone(r.settings), key), asked.String(key)
+			r.reads, r.app = append(r.reads, key), asked.String(key)
 		}
 		r.chosen, err = a.backendChosen()
 	}

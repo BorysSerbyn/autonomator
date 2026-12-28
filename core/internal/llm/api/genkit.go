@@ -65,6 +65,14 @@ var OpenAIEfforts = []string{"none", "low", "medium", "high"}
 
 type Genkit struct {
 	URL, APIKey, Model, KeepAlive string
+	Context                       int
+}
+
+func (b *Genkit) ContextSize() int {
+	if Protocol(b.URL) == AnthropicProtocol {
+		return 0
+	}
+	return b.Context
 }
 
 func (b *Genkit) Name() string { return APIBackend }
@@ -147,7 +155,7 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		}
 		return nil, err
 	}
-	out := &llm.Output{Text: resp.Text()}
+	out := &llm.Output{Text: resp.Text(), CutOff: resp.FinishReason == ai.FinishReasonLength}
 	if schema := llm.OutputSchema(req); schema != nil {
 		out.Schema = schema
 		var v any
@@ -184,6 +192,7 @@ const (
 	ModelSetting     = "llm.api.model"
 	KeepAliveSetting = "llm.api.keep-alive"
 	AppSetting       = "llm.api.app"
+	ContextSetting   = "llm.api.context"
 	AnthropicKey     = "anthropic-api-key"
 	LocalKey         = "local-api-key"
 )
@@ -207,7 +216,7 @@ func Load(e llm.Env) (Genkit, error) {
 	if err != nil {
 		return Genkit{}, err
 	}
-	g := Genkit{URL: vals.String(URLSetting), Model: vals.String(ModelSetting), KeepAlive: vals.String(KeepAliveSetting)}
+	g := Genkit{URL: vals.String(URLSetting), Model: vals.String(ModelSetting), KeepAlive: vals.String(KeepAliveSetting), Context: vals.Int(ContextSetting)}
 	if g.KeepAlive != "" {
 		d, err := time.ParseDuration(g.KeepAlive)
 		if err != nil || d < 0 {
@@ -263,7 +272,7 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{Settings: []string{URLSetting, ModelSetting}, AppSetting: AppSetting, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
+	return llm.Info{Settings: []string{URLSetting, ModelSetting}, AppSetting: AppSetting, Optional: []string{ContextSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
 		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the prompt's own"}
 }
 
@@ -285,14 +294,17 @@ func (b *backend) Ready() (said.Text, string) {
 type able struct {
 	llm.AbleToRunAll
 	url, model string
+	context    int
 }
+
+func (a able) ContextSize() int { return a.context }
 
 func (b *backend) Able() llm.Able {
 	g, p, _ := b.server()
 	if p != nil {
 		return llm.NotKnown{}
 	}
-	return able{url: g.URL, model: g.Model}
+	return able{url: g.URL, model: g.Model, context: g.ContextSize()}
 }
 
 func (a able) ModelProblem(model string) *llm.Problem {

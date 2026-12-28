@@ -11,6 +11,7 @@ type KnownAPI struct {
 	Name, Server, URL, Model string
 	About, Install           string
 	App                      fs.FS
+	Context                  int
 }
 
 func (k KnownAPI) Needs() (app string) {
