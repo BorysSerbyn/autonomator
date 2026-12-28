@@ -18,16 +18,16 @@ var (
 	ErrDropped = errors.New("dropped before it ran")
 	errFull    = errors.New("too many wait already")
 	errLate    = errors.New("it happened too long ago")
-	ErrHangs   = errors.New("it began more than a minute ago and hasn't finished")
+	ErrStuck   = errors.New("it's stuck")
 	errGone    = errors.New("its hook isn't there any more")
 )
 
 type Dispatcher struct {
-	Hook  func(name string) *Hook
-	Gone  func(j Job)
-	Hangs func(hook string, does bool)
+	Hook       func(name string) *Hook
+	Gone       func(j Job)
+	StuckOrNot func(hook string)
 
-	WaitsAtMost, HangsAfter time.Duration
+	WaitsAtMost time.Duration
 
 	mu      sync.Mutex
 	ctx     context.Context
@@ -45,15 +45,16 @@ type Dispatcher struct {
 }
 
 type target struct {
-	running *Job
-	busy    bool
-	late    bool
-	hangs   bool
-	halt    context.CancelCauseFunc
-	idle    chan struct{}
-	queued  *Job
-	pending []*Job
-	later   chan struct{}
+	running   *Job
+	busy      bool
+	late      bool
+	stuck     bool
+	countdown *time.Timer
+	halt      context.CancelCauseFunc
+	idle      chan struct{}
+	queued    *Job
+	pending   []*Job
+	later     chan struct{}
 }
 
 func (t *target) noLater() {
@@ -111,9 +112,7 @@ func (d *Dispatcher) Take(jobs ...Job) {
 	d.mu.Lock()
 	for _, j := range order {
 		t := d.target(j.Hook())
-		if t.hangs {
-			j.letsGo()
-		}
+		t.letsGoOf(j)
 		if has := d.has(t, j); has != nil {
 			has.awaited = append(has.awaited, j.awaited...)
 			repeated = append(repeated, j)
@@ -220,8 +219,7 @@ func (d *Dispatcher) place(j *Job) (queued []Job, full bool) {
 func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {
 	t.began(d, j)
 	if !j.way.OneAtATime {
-		run := d.watchedForHanging(j, func() error { return d.runOne(j) })
-		d.runs.Go(func() { d.finished(j, run(), false) })
+		d.runs.Go(func() { d.finished(j, d.runOne(j), false) })
 		return nil
 	}
 	var waiting []Job
@@ -271,6 +269,7 @@ func (d *Dispatcher) runOne(j *Job) error {
 	if taken.Why, admitted = h.admission.Admits(ctx, taken); !admitted {
 		return nil
 	}
+	d.getsStuckAfter(taken.way.AtMost, h.name, j)
 	return h.run(ctx, taken)
 }
 
@@ -294,7 +293,9 @@ func (d *Dispatcher) work() {
 
 func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	d.mu.Lock()
-	t := d.target(j.Hook())
+	hook := j.Hook()
+	t := d.target(hook)
+	wasStuck := t.stuck
 	t.ended(d)
 	j.ended(err)
 	t.halt = nil
@@ -320,6 +321,9 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 	d.saysWhenBuilt()
 	d.mu.Unlock()
 	announce(queued)
+	if wasStuck {
+		d.stuckOrNot(hook)
+	}
 }
 
 func (d *Dispatcher) later(t *target, j Job, after time.Duration) {

@@ -135,7 +135,8 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 **9. Bad news belongs to the thing it describes.** The status shows it there, and a reporter tells me only what shouldn't wait until I look: something turning red, and its recovery. Nothing a reporter does changes what the status shows.
 
 - **Whether a problem interrupts me is the problem's to say.** One that's only shown says so (`Quiet`). Every other red one is told once, on what caused it (`StoppedBy`), not on everything it stopped.
-- **When a hook fails, its thing has the problem,** unless it's an evaluator. A sensor's or a controller's is shown and never told. An actuator's is red, told, and comes with what fixes it. A thing whose controller hangs may be out of date, so it's red and told too.
+- **When a hook fails, its thing has the problem,** unless it's an evaluator. A sensor's or a controller's is shown and never told. An actuator's is red, told, and comes with what fixes it.
+- **A hook has a minute, unless it declares another time.** Past it, it's stuck: it isn't stopped, but its thing is red and told until it finishes.
 - **Telling of something done isn't a reporter's:** the mutation that records it files the notice.
 
 **10. The status is a tree of evaluators,** from the state at the bottom to what the watch shows at the top. An **evaluator** is a pipe: inputs go in, a pure function turns them into one output, and the output goes to whoever listens. If nothing needs the output pushed to it, there's no evaluator, only the function.

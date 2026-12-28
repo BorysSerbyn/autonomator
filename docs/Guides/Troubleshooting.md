@@ -28,6 +28,7 @@ The menu lists each reason; click one to open the run it's about.
 | *routine* missed its run | The computer was asleep or off past the routine's `staleness`, or other runs took too long. Run it by hand if it still matters (`run <name>`); one whose runs stand alone has it as a gap to catch up (`automations catch-up <name>`) |
 | *routine* didn't start at *time* | Its time passed without a run: the daemon may be stuck. Check the daemon log |
 | *routine* is stuck | Its run is going past its timeout. `autono stop <name>` |
+| *something* is stuck: it began to … and hasn't finished | A part of the app is taking far longer than it should. If it was reading a secret, check that the keyring is unlocked. Otherwise restart the daemon: `autono login-items stop`, then `autono login-items start` |
 | *hook* can't run | A hook that's on, whose stream is missing, not trusted, failing (its polls fail, or, live, it keeps ending) or can't open an app it needs, or which isn't trusted. `autono automations show <name>` and `autono streams show <stream>` say which; a stream that isn't trusted is trusted with the hook (`autono automations trust <name>`, or **Turn On…** on its screen) ([[Guides/Writing a hook\|Writing a hook]]) |
 | *hook* was paused: it was due to run … | It ran far past its rate: its action may set it off again. Fix that, then `autono automations resume <name>` (it says *was skipped* until its next run); `autono automations pause <name>` keeps it off and calm |
 

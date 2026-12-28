@@ -38,10 +38,7 @@ func (d *Dispatcher) goes(at position, more int) {
 	}
 }
 
-const (
-	WaitsAtMost = time.Second
-	HangsAfter  = time.Minute
-)
+const WaitsAtMost = time.Second
 
 type goesFirst struct {
 	now         time.Time
@@ -203,7 +200,7 @@ func (d *Dispatcher) waitsAtMost() time.Duration {
 }
 
 func (t *target) began(d *Dispatcher, j *Job) {
-	t.busy, t.running, t.late, t.hangs = true, j, false, false
+	t.busy, t.running, t.late, t.stuck = true, j, false, false
 	if j.way.awaited() {
 		d.goes(j.way.position(), 1)
 	}
@@ -213,40 +210,46 @@ func (t *target) ended(d *Dispatcher) {
 	if t.busy && t.running.way.awaited() && !t.late {
 		d.goes(t.running.way.position(), -1)
 	}
-	t.busy, t.running, t.late, t.hangs = false, nil, false, false
+	if t.countdown != nil {
+		t.countdown.Stop()
+	}
+	t.busy, t.running, t.late, t.stuck, t.countdown = false, nil, false, false, nil
 }
 
-func (d *Dispatcher) watchedForHanging(j *Job, run func() error) func() error {
-	says := func(bool) {}
-	if d.Hangs != nil && (j.way.Turn == Building || j.way.Turn == Settling) {
-		says = func(does bool) { d.Hangs(j.Hook(), does) }
-	}
-	return func() error {
-		told := make(chan struct{})
-		watch := time.AfterFunc(d.hangsAfter(), func() { d.goesOnWithout(j); says(true); close(told) })
-		err := run()
-		if !watch.Stop() {
-			<-told
-			says(false)
-		}
-		return err
-	}
-}
+const sleepCountsFor = time.Second
 
-func (d *Dispatcher) hangsAfter() time.Duration {
-	if d.HangsAfter > 0 {
-		return d.HangsAfter
+func (d *Dispatcher) getsStuckAfter(atMost time.Duration, hook string, j *Job) {
+	if atMost == 0 {
+		return
 	}
-	return HangsAfter
-}
-
-func (d *Dispatcher) goesOnWithout(j *Job) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	t := d.targets[j.Hook()]
-	t.hangs = true
+	d.countsDown(atMost, hook, j)
+}
+
+func (d *Dispatcher) countsDown(left time.Duration, hook string, j *Job) {
+	step := min(left, sleepCountsFor)
+	d.targets[hook].countdown = time.AfterFunc(step, func() {
+		if d.runsOut(left-step, hook, j) {
+			d.stuckOrNot(hook)
+		}
+	})
+}
+
+func (d *Dispatcher) runsOut(left time.Duration, hook string, j *Job) (stuck bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.targets[hook]
+	switch {
+	case t.running != j:
+		return false
+	case left > 0:
+		d.countsDown(left, hook, j)
+		return false
+	}
+	t.stuck = true
 	for _, waits := range append(t.waits(), j) {
-		waits.letsGo()
+		t.letsGoOf(waits)
 	}
 	if j.way.awaited() && !t.late {
 		t.late = true
@@ -254,6 +257,20 @@ func (d *Dispatcher) goesOnWithout(j *Job) {
 	}
 	d.letGoWhatCan()
 	d.saysWhenBuilt()
+	return true
+}
+
+func (d *Dispatcher) stuckOrNot(hook string) {
+	if d.StuckOrNot != nil {
+		d.StuckOrNot(hook)
+	}
+}
+
+func (d *Dispatcher) IsStuck(hook string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.targets[hook]
+	return t != nil && t.stuck
 }
 
 func (d *Dispatcher) OnceBuilt(ctx context.Context) error {

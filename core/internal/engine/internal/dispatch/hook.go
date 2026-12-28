@@ -49,6 +49,7 @@ type Way struct {
 	OnlyIdle   bool
 	Unawaited  bool
 	StaleAfter time.Duration
+	AtMost     time.Duration
 }
 
 func (w Way) awaited() bool { return w.Turn != Anytime && !w.Unawaited }
