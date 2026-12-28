@@ -432,7 +432,7 @@ func TestANotificationSentDuringARunIsPushedAtOnceAndNothingElseIs(t *testing.T)
 	if f := <-heard; len(f.Notifications) != 0 {
 		t.Fatalf("before it's sent: %+v", f.Notifications)
 	}
-	before, _ := a.graph.watching.shown()
+	before := shownRight(t, a, "the run to be shown", func(is *pushedStatus) bool { return !is.whole.all.drawn().Head().Status.Idling })
 	close(m.told)
 	select {
 	case f := <-heard:
