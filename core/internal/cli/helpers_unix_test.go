@@ -10,7 +10,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/permissions"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/serve"
 )
 
@@ -39,15 +38,4 @@ func followSilently(t *testing.T) {
 		}
 		return asked(r, readOnly)
 	})
-}
-
-func (c *serveClient) status(t *testing.T) *runstatus.Status {
-	t.Helper()
-	for {
-		var m remote.Message
-		must(t, c.conn.Receive(&m))
-		if m.Type == "status" {
-			return m.Status
-		}
-	}
 }

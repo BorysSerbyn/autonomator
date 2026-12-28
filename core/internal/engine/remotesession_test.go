@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
@@ -26,9 +27,9 @@ type pipeRemote struct {
 	core     *App
 	program  string
 	status   atomic.Pointer[runstatus.Status]
-	judged   atomic.Uint64
 	mu       sync.Mutex
 	rows     map[string]string
+	changed  chan struct{}
 	sessions []*io.PipeWriter
 }
 
@@ -45,9 +46,23 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"automations show", "notifications ack", "run"}
 	running, _ := os.Stat(p.program)
-	s := &remote.Server{Executable: p.program, Running: running, In: fromClient, Out: toClient, Status: p.status.Load, Judgements: p.judged.Load, Notifications: asked(p.core).Notifications, Commands: commands,
-		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run, Lists: []string{"automations list", "streams list"}}
-	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
+	ctx, ended := context.WithCancel(context.Background())
+	notes := make(chan *notifications.File)
+	go asked(p.core).WatchOwnNotifications(ctx, func(f *notifications.File) {
+		select {
+		case notes <- f:
+		case <-ctx.Done():
+		}
+	})
+	s := &remote.Server{Executable: p.program, Running: running, In: fromClient, Out: toClient,
+		Status:      pushes(ctx, p, p.status.Load),
+		Automations: pushes(ctx, p, func() json.RawMessage { return json.RawMessage(p.rows["automations"]) }),
+		Streams:     pushes(ctx, p, func() json.RawMessage { return json.RawMessage(p.rows["streams"]) }), Notifications: notes, Commands: commands,
+		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run}
+	go func() {
+		defer ended()
+		_ = toClient.CloseWithError(s.Serve(ctx))
+	}()
 	return pipeConn{fromServer, toServer}, nil
 }
 
@@ -56,23 +71,45 @@ func (p *pipeRemote) run(_ context.Context, command string, _ map[string]any, _ 
 		b, err := json.Marshal(p.status.Load())
 		return remote.Ran{Stdout: b}, err
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.rows[command] == "!" {
-		return remote.Ran{ExitCode: 1, Stderr: "refused"}, nil
-	}
-	return remote.Ran{Stdout: []byte(p.rows[command])}, nil
+	return remote.Ran{Stdout: []byte("[]")}, nil
+}
+
+func pushes[V any](ctx context.Context, p *pipeRemote, now func() V) <-chan V {
+	each := make(chan V)
+	go func() {
+		for {
+			p.mu.Lock()
+			is, changed := now(), p.changed
+			p.mu.Unlock()
+			select {
+			case each <- is:
+			case <-ctx.Done():
+				return
+			}
+			select {
+			case <-changed:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return each
+}
+
+func (p *pipeRemote) hasChanged() {
+	close(p.changed)
+	p.changed = make(chan struct{})
 }
 
 type refused struct{}
 
 func (refused) Dial() (io.ReadWriteCloser, error) { return nil, errors.New("no route to host") }
 
-func (p *pipeRemote) setRows(command, rows string) {
+func (p *pipeRemote) setRows(list, rows string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.rows[command] = rows
-	p.judged.Add(1)
+	p.rows[list] = rows
+	p.hasChanged()
 }
 
 func (p *pipeRemote) replace(t *testing.T) {
@@ -92,8 +129,9 @@ func (p *pipeRemote) drop() {
 
 func useRemote(t *testing.T, there *App) *pipeRemote {
 	t.Helper()
-	p := &pipeRemote{core: there, program: filepath.Join(t.TempDir(), "autono"),
-		rows: map[string]string{"automations list": `[{"name":"nightly"}]`, "streams list": `[]`}}
+	pipelineOf(t, there)
+	p := &pipeRemote{core: there, changed: make(chan struct{}), program: filepath.Join(t.TempDir(), "autono"),
+		rows: map[string]string{"automations": `[{"name":"nightly"}]`, "streams": `[]`}}
 	p.replace(t)
 	setSetup(p)
 	was := RemoteTransport
@@ -176,7 +214,7 @@ func compact(raw json.RawMessage) string {
 	return b.String()
 }
 
-func followed(a *App) Followed {
+func publishedBy(a *App) Followed {
 	if n := a.graph.remoteNode("homelab"); n != nil {
 		return n.followed()
 	}
@@ -203,6 +241,8 @@ func setSetup(p *pipeRemote, left ...string) {
 	s := &runstatus.Status{SchemaVersion: runstatus.SchemaVersion, Nodes: []runstatus.Node{head, backend, nightly}}
 	until := time.Now().Add(time.Hour)
 	s.ValidUntil = &until
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	p.status.Store(s)
-	p.judged.Add(1)
+	p.hasChanged()
 }

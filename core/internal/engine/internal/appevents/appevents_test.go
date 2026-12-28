@@ -66,20 +66,20 @@ func status(health runstatus.Health, at time.Time, nodes ...judgedNode) *runstat
 func TestARestartPrintsWhatTheRunnerMayHaveMissedAndNoHealthItHad(t *testing.T) {
 	now := time.Now()
 	cursor := now.Add(-2 * time.Hour)
-	note := func(id string, at time.Time) notifications.Notification {
-		return notifications.Notification{ID: id, At: at, Title: id}
+	note := func(id string, at time.Time) notifications.Standing {
+		return notifications.Standing{Notification: notifications.Notification{ID: id, At: at, Title: id}}
 	}
 	red := status(runstatus.HealthError, now, node("core", runstatus.HealthError, false))
 	events, cursors := printed(t, cursor.Format(time.RFC3339Nano), now,
-		Heard{Status: red, Notifications: []notifications.Notification{
+		Heard{Status: red, Notifications: []notifications.Standing{
 			note("late", cursor.Add(-time.Minute)), note("long-before", cursor.Add(-2*Slack)), note("new", now)}},
-		Heard{Status: red, Notifications: []notifications.Notification{note("late", cursor.Add(-time.Minute)), note("new", now)}})
+		Heard{Status: red, Notifications: []notifications.Standing{note("late", cursor.Add(-time.Minute)), note("new", now)}})
 	if len(events) != 2 || events[0].ID != "late" || events[1].ID != "new" || len(cursors) != 1 {
 		t.Fatalf("events %+v, cursors %q", events, cursors)
 	}
 
 	stale := now.Add(-2 * streams.SeenFor)
-	if events, _ := printed(t, stale.Format(time.RFC3339Nano), now, Heard{Status: red, Notifications: []notifications.Notification{
+	if events, _ := printed(t, stale.Format(time.RFC3339Nano), now, Heard{Status: red, Notifications: []notifications.Standing{
 		note("forgotten", now.Add(-streams.SeenFor-time.Hour))}}); len(events) != 0 {
 		t.Fatalf("printed one older than the runner remembers: %+v", events)
 	}

@@ -186,10 +186,11 @@ func (b *backend) New() (llm.Runner, error) {
 func (*backend) Info() llm.Info {
 	return llm.Info{Experimental: true, ModelProviders: []string{llm.OpenAIProvider}, DefaultModel: "Codex's default", Builtins: Protocols.Newest().Builtins()}
 }
-func (*backend) AgentModel(model string) (string, error) { return Model(model) }
-func (*backend) Able() llm.Able                          { return able{} }
+func (*backend) Able() llm.Able { return able{} }
 
 type able struct{ llm.AbleToRunAll }
+
+func (able) AgentModel(model string) (string, error) { return Model(model) }
 
 func (able) CheckBuiltins(names []string) error { return CheckCodexBuiltins(names) }
 

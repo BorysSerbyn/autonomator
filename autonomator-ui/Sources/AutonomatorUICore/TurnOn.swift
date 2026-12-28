@@ -56,7 +56,6 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
     private var pendingChanges: AnyCancellable?
     private var signInChanges: AnyCancellable?
     public let granter: PermissionGranter
-    public var pollEvery: Duration? = .seconds(2)
 
     public init(
         name: String, cli: CLI, pending: PendingAction = PendingAction(),
@@ -96,24 +95,12 @@ public final class TurnOn<Row: Reviewable>: ObservableObject {
 
     private func show() {
         showing = true
-        Task {
-            await load()
-            watchPermissions()
-        }
-    }
-
-    private func watchPermissions() {
-        guard let every = pollEvery else { return }
-        granter.watch(
-            every: every, while: { [weak self] in self?.showing == true && self?.waitingForPermission == true },
-            read: { [weak self] in await self?.load() })
+        Task { await load() }
     }
 
     public func statusChanged() async {
         if showing { await load() }
     }
-
-    public var waitingForPermission: Bool { !(review?.rows ?? []).blocking.isEmpty }
 
     public func load() async {
         loadError = nil

@@ -391,6 +391,17 @@ components:
         - title
         - text
       type: object
+    DeliveredOutput:
+      additionalProperties: false
+      properties:
+        delivered:
+          description: 'Delivered are those this marked: the others were marked already.'
+          items:
+            type: string
+          type: array
+      required:
+        - delivered
+      type: object
     DependencyRow:
       additionalProperties: false
       description: 'DependencyRow is one thing something depends on: the thing''s own view (exactly one of app, permission, signIn, stream, plugin), what declares it, and whether it''s needed off.'
@@ -788,7 +799,7 @@ components:
           description: |-
             Facts are what its list row and its window say about when it runs, in
             order: its schedule and next run, or what it acts on and its stream's
-            last event.
+            last event, which a list leaves out.
           items:
             $ref: '#/components/schemas/Fact'
           type: array
@@ -4422,7 +4433,8 @@ components:
         lastPollAt:
           description: |-
             LastPollAt is when a poll last worked; StartedAt when a live stream
-            last started; LastEventAt when it last printed a new event; FailedAt,
+            last started; LastEventAt when it last printed a new event (a list leaves
+            out both the last poll and the last event); FailedAt,
             while its failing is one of its problems, since when it's been failing.
           format: date-time
           type: string

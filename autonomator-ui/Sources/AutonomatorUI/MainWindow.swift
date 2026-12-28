@@ -21,7 +21,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
     private var pages: [Destination: any Page] = [:]
     @Published private(set) var status: RunStatus?
     @Published private(set) var setupBadge: String?
-    private var readingSetupBadge: Task<Void, Never>?
+    private var followingSetup: Following?
     private var rows: [HookView]?
     @Published private(set) var words: [Components.Schemas.Section] = []
     private var readingWords: Task<Void, Never>?
@@ -113,9 +113,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
 
     private func apply(_ next: NavigationState, run: String? = nil, review: Bool = false, gaps: Bool = false) {
         for destination in next.open where pages[destination] == nil {
-            let page = makePage(destination)
-            pages[destination] = page
-            if destination != next.shown { load(page) }
+            pages[destination] = makePage(destination)
         }
         let turned = drawn == .nothing || next.shown != nav.shown
         nav = next
@@ -198,7 +196,6 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         var next = nav
         next.removed(destination)
         apply(next)
-        if let list = pages[.automations] { load(list) }
     }
 
     private func frontOnGrant(_ granters: PermissionGranter...) {
@@ -207,23 +204,19 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         }
     }
 
-    private func readSetupBadge() {
-        readingSetupBadge?.cancel()
-        readingSetupBadge = Task {
-            guard case .success(let setup) = await cli.background({ $0.setup() }), !Task.isCancelled else { return }
-            setupBadge = setup.badge
+    private func followSetup() {
+        followingSetup = Following.started(cli: cli, arguments: ["setup"]) {
+            [weak self] (pushed: Result<Components.Schemas.SetupOutput, CLI.Failure>) in
+            if case .success(let setup) = pushed { self?.setupBadge = setup.badge }
         }
     }
 
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
-        let changed = self.status?.reaching != status?.reaching || self.status == .missed && status != .missed
         self.status = status
-        if changed && window != nil { readSetupBadge() }
         self.rows = rows
         for case let page as any RowsFollower in pages.values {
             page.reveal.hold { page.update(status, rows) }
         }
-        if let notifications = pages[.notifications] { load(notifications) }
         guard heard else { return }
         for come in unheard { come() }
         unheard = []
@@ -241,7 +234,7 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         window.delegate = self
         self.window = window
         watchMouse()
-        readSetupBadge()
+        followSetup()
         readWords()
     }
 
@@ -266,6 +259,8 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
             self.window = nil
             if let monitor = self.mouseMonitor { NSEvent.removeMonitor(monitor) }
             self.mouseMonitor = nil
+            self.followingSetup?.stop()
+            self.followingSetup = nil
             if let model = self.pages[.templateUpdates] as? TemplateUpdates { self.leftUndecided(model) }
             self.leavePages()
             self.keepPages([])

@@ -10,7 +10,7 @@ Tests run every command in a fresh process, and the frontends live on commands t
 ## How they're run
 - Against a throwaway daemon built from the commit being checked: its own `--config` and HOME, names nobody would use for real. Never my installed app, and never my session bus, where my real secrets are: the daemon runs in a sandbox with a bus and an unlocked keyring of its own, so the app can start green
 - With the UI open before the first scenario and left open to the last. None may need it restarted
-- The UI is what the frontends read (`status --watch`, `automations list --watch`, the notifications list) and, on Linux, the tray and the window in a sandbox with a session bus of its own. The macOS app can't be opened from here: say so, each time
+- The UI is what the frontends read (`status --watch`, `automations list --watch`, `notifications list --watch`) and, on Linux, the tray and the window in a sandbox with a session bus of its own. The macOS app can't be opened from here: say so, each time
 - One that fails comes to me with what was printed. One that couldn't be run is reported as not run, never as passed
 
 ## The scenarios

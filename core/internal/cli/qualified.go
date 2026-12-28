@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -243,56 +245,28 @@ func qualify(o origin, v any) {
 	}
 }
 
-type listScope struct {
-	remote string
-	local  bool
-}
+type listScope struct{ runstatus.Whose }
 
 func (s *listScope) flags(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&s.remote, "remote", "", "only this remote's rows (as it last gave them)")
-	cmd.Flags().BoolVar(&s.local, "local", false, "only this core's rows, not its remotes'")
+	cmd.Flags().StringVar(&s.Remote, "remote", "", "only this remote's rows (as it last gave them)")
+	cmd.Flags().BoolVar(&s.Own, "local", false, "only this core's rows, not its remotes'")
 	cmd.MarkFlagsMutuallyExclusive("remote", "local")
 	keepFromMCP(cmd, "remote")
 	keepFromMCP(cmd, "local")
 }
 
-func (s listScope) sources(client *engine.Client) ([]string, error) {
-	switch {
-	case s.local:
-		return []string{""}, nil
-	case s.remote != "":
-		return []string{s.remote}, nil
-	}
-	remotes, err := client.RemoteNames()
-	return append([]string{""}, remotes...), err
-}
-
-func scoped[T any](cmd *cobra.Command, client *engine.Client, s listScope, list string, local func() ([]T, error)) ([]T, error) {
+func withRemotes[F, T any](cmd *cobra.Command, of engine.Store, all engine.RowsWithRemotes[F], worded func(f F, day time.Time) T) []T {
 	rows := []T{}
-	if s.remote == "" {
-		mine, err := local()
-		if err != nil {
-			return nil, err
-		}
-		rows = append(rows, mine...)
+	for _, f := range all.Rows {
+		rows = append(rows, worded(*f, all.Day))
 	}
-	if s.local {
-		return rows, nil
-	}
-	followed, err := client.Followed()
-	if err != nil {
-		return nil, err
-	}
-	if s.remote != "" && !slices.ContainsFunc(followed, func(f engine.Followed) bool { return f.Name == s.remote }) {
-		return nil, fmt.Errorf("no remote %q", s.remote)
-	}
-	for _, f := range followed {
-		if s.remote != "" && f.Name != s.remote || f.Rows[list] == nil {
+	for _, f := range all.Remotes {
+		if f.Rows[of.Name()] == nil {
 			continue
 		}
 		var theirs []T
-		if err := json.Unmarshal(f.Rows[list], &theirs); err != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s's %s: %v\n", f.Name, list, err)
+		if err := json.Unmarshal(f.Rows[of.Name()], &theirs); err != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "warning: %s's %s: %v\n", f.Name, of.Name(), err)
 			continue
 		}
 		for i := range theirs {
@@ -300,7 +274,22 @@ func scoped[T any](cmd *cobra.Command, client *engine.Client, s listScope, list 
 		}
 		rows = append(rows, theirs...)
 	}
-	return rows, nil
+	return rows
+}
+
+type (
+	watchesRows[F any] func(context.Context, runstatus.Whose, func(engine.RowsWithRemotes[F], error))
+	shownAs[F, T any]  func(engine.RowsWithRemotes[F]) []T
+)
+
+func (shown shownAs[F, T]) each(ctx context.Context, watch watchesRows[F], of runstatus.Whose, say func([]T)) {
+	watch(ctx, of, func(all engine.RowsWithRemotes[F], none error) {
+		if none != nil {
+			say([]T{})
+		} else {
+			say(shown(all))
+		}
+	})
 }
 
 func (o origin) gaps(gaps []runstatus.Gap) {

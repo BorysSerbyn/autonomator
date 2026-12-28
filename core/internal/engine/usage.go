@@ -9,24 +9,11 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/claudecode"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/registry"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/statusline"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
 const PlanUsageMaxAge = 10 * time.Minute
-
-type usageAsked struct {
-	backend string
-	percent float64
-	budgets usage.Budgets
-}
-
-func usageAskedIn(vals settings.Values) (usageAsked, error) {
-	window, err := vals.Duration("llm.budget.window")
-	return usageAsked{vals.String("llm.backend"), vals.Float("llm.usage-limit"),
-		usage.Budgets{Window: window, WindowUSD: vals.Float("llm.budget.window-usd"), WeeklyUSD: vals.Float("llm.budget.weekly-usd")}}, err
-}
 
 func (a *App) measuredUsage(ctx context.Context, asked usageAsked, now time.Time) (usage.Report, error) {
 	b, ok := registry.Get(asked.backend, a.LLMEnv())
@@ -121,5 +108,5 @@ func readUsage(ctx context.Context, a *App, j dispatch.Job) (ownChange[*backendN
 	if err != nil {
 		return nil, err
 	}
-	return func(n *backendNode) error { return n.usage.holds(stamped[usage.Report]{r, readFor, now}) }, nil
+	return func(n *backendNode) error { return n.usage.holds(stamped[measured]{measured{r, asked}, readFor, now}) }, nil
 }

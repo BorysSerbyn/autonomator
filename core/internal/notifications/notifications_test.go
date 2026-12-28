@@ -93,7 +93,7 @@ func TestListedInOneOrder(t *testing.T) {
 	if got := ids(f.List(Filter{Source: SourceRun}, 1)); got != "asked" {
 		t.Fatalf("run, one: %s", got)
 	}
-	f.MarkDelivered([]string{old.ID, "gone"}, t0)
+	f.MarkDelivered([]string{old.ID, "gone"}, &t0)
 	if got := ids(f.List(Filter{Pending: true}, 0)); got != "asked first second" {
 		t.Fatalf("pending: %s", got)
 	}
@@ -135,7 +135,7 @@ func TestARemotesCopy(t *testing.T) {
 	if got := ids(f.List(Filter{Pending: true}, 0)); got != "live" {
 		t.Fatalf("replayed delivered, heard pending: %s", got)
 	}
-	f.MarkDelivered([]string{live.ID}, t0)
+	f.MarkDelivered([]string{live.ID}, &t0)
 	acked := old
 	acked.Waiting = false
 	theirs := t0.Add(time.Minute)
@@ -156,7 +156,7 @@ func TestAReplayThatGoesOnFromTheSessionBeforeShowsOnlyWhatsNewer(t *testing.T) 
 	}
 	f.Replayed([]Standing{at("old", 0)}, DefaultRetention, t0)
 	f.Heard(at("heard", time.Minute), DefaultRetention, t0)
-	f.MarkDelivered([]string{"heard"}, t0)
+	f.MarkDelivered([]string{"heard"}, &t0)
 	f.WentOn([]Standing{at("old renamed", 0), at("heard renamed", time.Minute), at("new", time.Hour)}, DefaultRetention, t0.Add(time.Hour))
 	if got := ids(f.List(Filter{Pending: true}, 0)); got != "new" || len(f.Notifications) != 3 {
 		t.Fatalf("a new version that named them again pops up what was already heard: %q of %+v", got, f.Notifications)

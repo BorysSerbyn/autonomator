@@ -90,6 +90,17 @@ func statusesAlong(lines evaluating.Input[*pointers[line]], but ...func(line) bo
 	})
 }
 
+func alongLines[N statustree.Node, V any](lines evaluating.Input[*pointers[line]], of func(N) evaluating.Input[V]) evaluating.Input[[]V] {
+	return evaluating.Each(lines, func(along *pointers[line]) (each []evaluating.Input[V]) {
+		for _, l := range along.each() {
+			if x, is := l.to.(N); is {
+				each = append(each, of(x))
+			}
+		}
+		return each
+	})
+}
+
 func verdictNow(n statustree.Node) statustree.Verdict {
 	return evaluating.Now(n.(thing).tendedBy().verdict)
 }

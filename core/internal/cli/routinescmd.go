@@ -1,14 +1,9 @@
 package cli
 
 import (
-	"bytes"
 	"cmp"
-	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"slices"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -44,6 +39,14 @@ func newAutomationsCmd(use string, g group) *cobra.Command {
 	return cmd
 }
 
+func hookRows(cmd *cobra.Command) shownAs[engine.HookFacts, views.HookView] {
+	return func(all engine.RowsWithRemotes[engine.HookFacts]) []views.HookView {
+		rows := withRemotes(cmd, engine.Hooks, all, views.Hook)
+		slices.SortStableFunc(rows, func(a, b views.HookView) int { return runstatus.ByWhatMatters(a.Entry, b.Entry) })
+		return rows
+	}
+}
+
 func newRunnablesListCmd(g group) *cobra.Command {
 	var scope listScope
 	var kind string
@@ -58,25 +61,20 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			listed := func() ([]views.HookView, error) {
-				rows, err := scoped(cmd, client, scope, g.name(), func() ([]views.HookView, error) {
-					all, err := client.ListHooks()
-					if !watch {
-						warnBroken(cmd, all.Broken)
-					}
-					return hookViews(all.Rows), err
-				})
-				rows = slices.DeleteFunc(rows, func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
-				slices.SortStableFunc(rows, func(a, b views.HookView) int { return runstatus.ByWhatMatters(a.Entry, b.Entry) })
-				return rows, err
+			var listed shownAs[engine.HookFacts, views.HookView] = func(all engine.RowsWithRemotes[engine.HookFacts]) []views.HookView {
+				return slices.DeleteFunc(hookRows(cmd)(all), func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
 			}
 			if watch {
-				return watchRows(cmd.Context(), client, listed, cmd.OutOrStdout())
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				listed.each(ctx, client.WatchHooks, scope.Whose, func(rows []views.HookView) { say(rows) })
+				return nil
 			}
-			rows, err := listed()
+			all, err := client.ListHooks(scope.Whose)
 			if err != nil {
 				return err
 			}
+			warnBroken(cmd, all.Broken)
+			rows := listed(all)
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -106,8 +104,7 @@ func newRunnablesListCmd(g group) *cobra.Command {
 		}),
 	}
 	list.Flags().StringVar(&kind, "kind", "", "only this kind: llm or program (default: both)")
-	list.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
-	hideFromTools(list, "watch")
+	watchFlag(list, &watch)
 	jsonFlag(list.Flags(), []views.HookView{})
 	scope.flags(list)
 	return mcpTool(list)
@@ -148,44 +145,5 @@ func warnOf(cmd *cobra.Command, r views.HookView) {
 func warnBroken(cmd *cobra.Command, broken []installation.Broken) {
 	for _, b := range broken {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: skipping %v\n", views.Worded(b))
-	}
-}
-
-const betweenListings = time.Second
-
-func watchRows[T any](ctx context.Context, client *engine.Client, listed func() ([]T, error), w io.Writer) error {
-	judged := make(chan struct{}, 1)
-	go client.WatchJudgements(ctx, func() {
-		select {
-		case judged <- struct{}{}:
-		default:
-		}
-	})
-	var last []byte
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-judged:
-		}
-		rows, err := listed()
-		if err != nil {
-			rows = []T{}
-		}
-		b, err := json.Marshal(rows)
-		if err != nil {
-			return err
-		}
-		if !bytes.Equal(b, last) {
-			if _, err := w.Write(append(b, '\n')); err != nil {
-				return err
-			}
-			last = b
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(betweenListings):
-		}
 	}
 }

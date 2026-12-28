@@ -36,8 +36,6 @@ func Stream(f engine.StreamFacts) StreamView {
 	return v
 }
 
-func Streams(fs []engine.StreamFacts) []StreamView { return each(fs, Stream) }
-
 func App(f engine.AppFacts) AppView                { return appView(f) }
 func Apps(fs []engine.AppFacts) []AppView          { return each(fs, appView) }
 func SignIns(fs []engine.SignInFacts) []SignInView { return each(fs, signInView) }

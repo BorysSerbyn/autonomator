@@ -30,11 +30,11 @@ type Tray struct {
 	now        func() time.Time
 
 	notifier *Notifier
-	updates  *Updates
 
 	mu        sync.Mutex
 	status    *contract.RunStatus
 	rows      []contract.HookView
+	updates   *contract.UpdateStatus
 	pulse     bool
 	pulsing   chan struct{}
 	shownIcon *Frame
@@ -47,7 +47,6 @@ func New(info app.Info, view View, notifications Notifications, openWindow func(
 		openWindow: openWindow, quit: quit, now: time.Now, openURL: OpenURL,
 	}
 	t.notifier = NewNotifier(t.cli, t.desk, t.showClick, t.Alert)
-	t.updates = NewUpdates(t.cli, t.render)
 	return t
 }
 
@@ -59,9 +58,24 @@ func (t *Tray) Run(ctx context.Context) {
 	started.Go(t.startDaemon)
 	started.Go(t.offerTemplateUpdates)
 	t.render()
-	t.updates.Start(ctx.Done())
-	started.Go(func() { t.cli.Follow(ctx, t.Show, "--detail", "all") })
-	started.Go(func() { t.cli.FollowRows(ctx, t.ShowRows) })
+	follow := func(on func(line []byte), args ...string) {
+		started.Go(func() { t.cli.Follow(ctx, on, args...) })
+	}
+	follow(func(line []byte) { t.Show(cli.ParseStatus(line)) }, "status", "--watch", "--detail", "all")
+	follow(func(line []byte) {
+		rows, _ := cli.Parse[[]contract.HookView](line)
+		t.ShowRows(rows)
+	}, "automations", "list", "--watch")
+	follow(func(line []byte) {
+		if pending, err := cli.Parse[[]contract.ListedNotification](line); err == nil {
+			t.notifier.Deliver(pending)
+		}
+	}, "notifications", "list", "--watch", "--pending")
+	follow(func(line []byte) {
+		if updates, err := cli.Parse[contract.UpdateStatus](line); err == nil {
+			t.ShowUpdates(&updates)
+		}
+	}, "update", "status", "--watch")
 	tick := time.NewTicker(RefreshEvery)
 	defer tick.Stop()
 	for n := 1; ; n++ {
@@ -72,7 +86,7 @@ func (t *Tray) Run(ctx context.Context) {
 		case <-tick.C:
 			t.render()
 			if n%4 == 0 {
-				t.notifier.Deliver()
+				started.Go(t.notifier.TryAgain)
 			}
 		}
 	}
@@ -80,13 +94,9 @@ func (t *Tray) Run(ctx context.Context) {
 
 func (t *Tray) Show(s *contract.RunStatus) {
 	t.mu.Lock()
-	changed := !sameStatus(t.status, s)
 	t.status = s
 	t.mu.Unlock()
 	t.render()
-	if changed {
-		t.notifier.Deliver()
-	}
 }
 
 func (t *Tray) ShowRows(rows []contract.HookView) {
@@ -96,21 +106,16 @@ func (t *Tray) ShowRows(rows []contract.HookView) {
 	t.render()
 }
 
-func sameStatus(a, b *contract.RunStatus) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	x, y := *a, *b
-	x.ValidUntil, y.ValidUntil = nil, nil
-	return reflect.DeepEqual(x, y)
+func (t *Tray) ShowUpdates(s *contract.UpdateStatus) {
+	t.mu.Lock()
+	t.updates = s
+	t.mu.Unlock()
+	t.render()
 }
-
-func (t *Tray) MenuOpened() { t.updates.MenuOpened() }
 
 func (t *Tray) render() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	update := t.updates.MenuItem()
 	now := t.now()
 	t.setPulsingLocked(Pulsing(t.status, now))
 	frame := FrameFor(t.status, now, t.pulse)
@@ -118,7 +123,7 @@ func (t *Tray) render() {
 		t.view.SetIcon(frame)
 		t.shownIcon = &frame
 	}
-	menu := Menu(t.info.Name, t.info.Version, t.status, t.rows, now, t.pulse, update)
+	menu := Menu(t.info.Name, t.info.Version, t.status, t.rows, now, t.pulse, updatesItem(t.updates))
 	if !reflect.DeepEqual(menu, t.shownMenu) {
 		t.view.SetMenu(menu)
 		t.shownMenu = menu

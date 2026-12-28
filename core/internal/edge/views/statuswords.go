@@ -53,8 +53,8 @@ func remoteState(r runstatus.Remote, now time.Time) string {
 	return strings.Join(parts, " · ")
 }
 
-func Remote(r *runstatus.Remote) {
-	r.StateText = remoteState(*r, time.Now())
+func Remote(r *runstatus.Remote, now time.Time) {
+	r.StateText = remoteState(*r, now)
 }
 
 func catchingUp(c *runstatus.CatchingUp) {

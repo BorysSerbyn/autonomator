@@ -188,11 +188,12 @@ func (b *backend) New() (llm.Runner, error) {
 func (*backend) Info() llm.Info {
 	return llm.Info{ModelProviders: []string{llm.AnthropicProvider}, DefaultModel: "Claude Code's default", Builtins: Protocols.Newest().Builtins()}
 }
-func (*backend) AgentModel(model string) (string, error) { return ClaudeModel(model) }
-func (*backend) Able() llm.Able                          { return able{} }
-func (*backend) Usage() usage.Meter                      { return usage.PlanMeter{} }
+func (*backend) Able() llm.Able     { return able{} }
+func (*backend) Usage() usage.Meter { return usage.PlanMeter{} }
 
 type able struct{ llm.AbleToRunAll }
+
+func (able) AgentModel(model string) (string, error) { return ClaudeModel(model) }
 
 func (able) CheckBuiltins(names []string) error { return CheckClaudeBuiltins(names) }
 

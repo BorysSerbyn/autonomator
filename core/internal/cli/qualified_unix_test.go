@@ -113,11 +113,12 @@ func TestRemoteLists(t *testing.T) {
 		t.Fatalf("its remote isn't in its status: %+v", s)
 	}
 	served := startServe(t, cfg, false)
-	if rows := served.rows(t); strings.Contains(string(rows["automations"]), "homelab") {
+	rows, status := served.publishes(t)
+	if strings.Contains(string(rows["automations"]), "homelab") {
 		t.Fatalf("serve published its remotes' rows: %s", rows["automations"])
 	}
-	if s := served.status(t); fromRemotes(*s) || !s.Head().Status.Idling {
-		t.Fatalf("serve published its remotes' status: %+v", s)
+	if fromRemotes(*status) || !status.Head().Status.Idling {
+		t.Fatalf("serve published its remotes' status: %+v", status)
 	}
 	var graph runstatus.Status
 	if res := served.ask(t, "status", map[string]any{"detail": "graph"}); res.ExitCode != 0 || json.Unmarshal(res.Output, &graph) != nil || graph.Graph == nil ||

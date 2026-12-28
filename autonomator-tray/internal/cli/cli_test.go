@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -61,6 +62,7 @@ func TestCommandsRunWithTheirFlagsAndArgumentsLast(t *testing.T) {
 	c := fake(t, `echo "$*" >> '`+log+`'
 case "$*" in
   "update --check --json") echo '{"current":"1.0.0","latest":"v1.1.0","updateAvailable":true,"updated":false,"inProgress":false,"note":"It restarts."}' ;;
+  "notifications delivered --json -- n1 n2") echo '{"delivered":["n1"]}' ;;
   "notifications list --pending --json") echo '[{"id":"n1","at":"2026-11-17T08:00:00Z","title":"standup failed","body":"why","routine":"standup","run":"r1","source":"system","waiting":false}]' ;;
   *) echo '{}' ;;
 esac`)
@@ -74,14 +76,16 @@ esac`)
 		RunStatusTarget: contract.RunStatusTarget{Hook: "standup", Run: "r1"}}}}) {
 		t.Fatalf("%+v %v", n, err)
 	}
-	_ = c.NotificationsDelivered([]string{"n1", "n2"})
+	if out, err := c.NotificationsDelivered([]string{"n1", "n2"}, NotificationsDeliveredFlags{}); err != nil || !slices.Equal(out.Delivered, []string{"n1"}) {
+		t.Fatalf("%+v %v", out, err)
+	}
 	_, _ = c.RunsShow("r1", RunsShowFlags{Open: true})
 	_, _ = c.Runs("standup", RunsFlags{Limit: new(0)})
 	_, _ = c.NotificationsList(NotificationsListFlags{Source: "run", Limit: new(51)})
 	_, _ = c.MemoryAdd("- buy milk", MemoryAddFlags{Routine: "standup"})
 	_, _ = c.TemplatesInstall("digest", TemplatesInstallFlags{Set: []string{"a=1", "b=2"}})
 	b, _ := os.ReadFile(log)
-	want := "update --check --json\nnotifications list --pending --json\nnotifications delivered -- n1 n2\n" +
+	want := "update --check --json\nnotifications list --pending --json\nnotifications delivered --json -- n1 n2\n" +
 		"runs show --open --json -- r1\nruns --limit 0 --json -- standup\n" +
 		"notifications list --limit 51 --source run --json\nmemory add --routine standup --json -- - buy milk\n" +
 		"templates install --set a=1 --set b=2 --json -- digest\n"
@@ -185,14 +189,14 @@ echo 'garbage'
 	var got []*contract.RunStatus
 	done := make(chan struct{})
 	go func() {
-		c.Follow(ctx, func(s *contract.RunStatus) {
+		c.Follow(ctx, func(line []byte) {
 			mu.Lock()
 			defer mu.Unlock()
-			got = append(got, s)
+			got = append(got, ParseStatus(line))
 			if len(got) == 4 {
 				cancel()
 			}
-		}, "--detail", "all")
+		}, "status", "--watch", "--detail", "all")
 		close(done)
 	}()
 	select {

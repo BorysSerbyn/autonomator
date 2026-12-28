@@ -15,36 +15,38 @@ type wiredAs struct {
 }
 
 func (g *graph) wiring() []wiredAs {
-	all := make([]wiredAs, 0, len(g.exists.All())*4)
-	at := make(map[evaluating.Heard]int, cap(all))
+	wired := make([]wiredAs, 0, len(g.exists.All())*4)
+	at := make(map[evaluating.Heard]int, cap(wired))
 	for n, e := range g.evaluated {
-		w := wiredAs{by: e.hook, of: e.puts, is: evaluating.Wiring{Along: n.tendedBy().lines.Load()}}
+		w := wiredAs{by: e.hook, of: e.puts, is: evaluating.Wiring{Along: n.along()}}
 		if was := e.puts.Wired(); was.Along == w.is.Along {
 			w.is.Hears = was.Hears
 		} else {
 			w.is.Hears = inputsNow(e.hook)
 		}
-		at[e.puts] = len(all)
-		all = append(all, w)
+		at[e.puts] = len(wired)
+		wired = append(wired, w)
 	}
 	heard := func(to evaluating.Heard, by Hook) {
 		if i, there := at[to]; there {
-			all[i].is.HeardBy = append(all[i].is.HeardBy, by)
+			wired[i].is.HeardBy = append(wired[i].is.HeardBy, by)
 		}
 	}
 	for _, e := range g.evaluated {
-		for _, in := range all[at[e.puts]].is.Hears {
+		for _, in := range wired[at[e.puts]].is.Hears {
 			heard(in.Output, e.hook)
 		}
 	}
-	for _, h := range g.theApp().reporters {
-		for _, to := range h.listensTo() {
-			heard(to, h)
+	for _, n := range all[thing](g) {
+		for _, h := range n.tendedBy().reporters {
+			for _, to := range h.listensTo() {
+				heard(to, h)
+			}
 		}
 	}
 	var stepOf func(i int) int
 	stepOf = func(i int) int {
-		if w := &all[i]; w.is.Step == 0 {
+		if w := &wired[i]; w.is.Step == 0 {
 			w.is.Step = 1
 			for _, in := range w.is.Hears {
 				if below, there := at[in.Output]; there {
@@ -52,12 +54,12 @@ func (g *graph) wiring() []wiredAs {
 				}
 			}
 		}
-		return all[i].is.Step
+		return wired[i].is.Step
 	}
-	for i := range all {
+	for i := range wired {
 		stepOf(i)
 	}
-	return all
+	return wired
 }
 
 func inputsNow(e *Evaluator) (inputs []evaluating.Trigger) {

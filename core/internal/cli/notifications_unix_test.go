@@ -3,6 +3,10 @@
 package cli
 
 import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -24,7 +28,7 @@ func TestRemoteNotifications(t *testing.T) {
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
 	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true, Target: runstatus.Target{Hook: "open-meet"}}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
-	f := ok(there.Notifications())(t)
+	f := ok(there.Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}))(t)
 	enginetest.Daemon(t, cfg)
 	follow(t, here, f)
 	ids := func(args ...string) string {
@@ -55,7 +59,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(app)); c.Notification != q(app) || c.Action != "show-remotes" || c.Remote != "homelab" {
 		t.Errorf("a notice about their app opens %+v", c)
 	}
-	if theirs, _ := there.Notifications(); len(theirs.Waiting()) != 0 {
+	if theirs, _ := there.Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())
 	}
 	if got := waitFor(t, func() string { return ids("--waiting") }, ""); got != "" {
@@ -98,7 +102,7 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	if got := waitFor(t, waiting, ""); got != "" {
 		t.Fatalf("still waiting: %s", got)
 	}
-	if f, _ := there.Notifications(); len(f.Waiting()) != 0 || theirs == "" {
+	if f, _ := there.Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}); len(f.Waiting()) != 0 || theirs == "" {
 		t.Fatalf("not acknowledged on the remote: %+v", f.Waiting())
 	}
 }
@@ -117,4 +121,58 @@ func waitFor(t *testing.T, got func() string, want string) string {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+func TestOfTwoFrontendsFollowingOneShowsANotification(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	stop := enginetest.Daemon(t, cfg)
+	lines := make(chan string)
+	r, w := io.Pipe()
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(func() { cancel(); _ = r.Close() })
+	go func() {
+		root := NewRoot()
+		root.SetOut(w)
+		root.SetErr(io.Discard)
+		root.SetArgs([]string{"--config", cfg, "notifications", "list", "--pending", "--watch"})
+		_ = root.ExecuteContext(ctx)
+	}()
+	go func() {
+		for s := bufio.NewScanner(r); s.Scan(); {
+			lines <- s.Text()
+		}
+	}()
+	pending := func(want ...string) {
+		t.Helper()
+		select {
+		case line := <-lines:
+			var list []notifications.ListedNotification
+			must(t, json.Unmarshal([]byte(line), &list))
+			if got := names(list, func(n notifications.ListedNotification) string { return n.ID }); !slices.Equal(got, want) {
+				t.Fatalf("pending %q, not %q", got, want)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("nothing said, waiting for %q", want)
+		}
+	}
+	marks := func(args ...string) []string {
+		return cliJSON[DeliveredOutput](t, cfg, append([]string{"notifications", "delivered"}, args...)...).Delivered
+	}
+	pending()
+	id := addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "hello"}, time.Now())
+	pending(id)
+	if first, second := marks(id), marks(id); !slices.Equal(first, []string{id}) || len(second) != 0 {
+		t.Fatalf("the first may show %q, the second %q", first, second)
+	}
+	pending()
+	if undone := marks(id, "--undo"); !slices.Equal(undone, []string{id}) {
+		t.Fatalf("undone %q", undone)
+	}
+	pending(id)
+	marks(id)
+	pending()
+	stop()
+	enginetest.Daemon(t, cfg)
+	pending(addNotification(t, a, notifications.Notification{Source: notifications.SourceSystem, Title: "after a restart"}, time.Now()))
 }

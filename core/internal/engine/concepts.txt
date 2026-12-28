@@ -35,6 +35,9 @@ evaluators: evaluator.go
 what a thing judges: judged.go
 what a file says: filesays.go
 the whole status: wholestatus.go
+what's followed: followed.go
+rows: rows.go
+the lists: lists.go
 automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go
 the app's node: appnode.go desiredgraph.go realgraph.go
 the main loop: mainloop.go
@@ -62,7 +65,7 @@ a thing's secrets: thingsecrets.go
 apps: apps.go
 setup: setup.go
 templates: templates.go templateupdates.go
-notifications: runnotifications.go keepnotifications.go waitingnotices.go
+notifications: runnotifications.go keepnotifications.go followednotifications.go waitingnotices.go
 the app's own tools: owntools.go
 pausing: pausing.go
 acknowledging: acknowledging.go

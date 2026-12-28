@@ -11,6 +11,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/settings"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -41,7 +42,7 @@ func triggerApproval(d automations.Definition) *trust.Trigger {
 	return &trust.Trigger{Stream: d.On.Stream, Type: d.On.Type, Batch: d.Batch, Expect: d.Expect}
 }
 
-func describeTrigger(a *App, d automations.Definition, v *HookFacts, rd readiness) {
+func describeTrigger(d automations.Definition, v *HookFacts, rd readiness, offered []any) {
 	c := rd.Config
 	if d.On == nil {
 		v.Schedule = string(c.Schedule)
@@ -50,7 +51,9 @@ func describeTrigger(a *App, d automations.Definition, v *HookFacts, rd readines
 		}
 		return
 	}
-	v.On, v.Expect, v.Batch = a.labeledOn(triggerApproval(d)), d.Expect, d.Batch
+	prints, _ := printedBy(d.On.Stream, offered)
+	label, _ := prints.Label(d.On.Type)
+	v.On, v.Expect, v.Batch = &automations.On{Stream: d.On.Stream, Type: d.On.Type, Label: label}, d.Expect, d.Batch
 	if !rd.broken() {
 		v.Rate, v.Staleness = c.Rate, settings.DurationText(c.Staleness)
 	}
@@ -109,18 +112,22 @@ func triggerProblems(d automations.Definition, offered []any) []problem.Problem 
 	if on == nil || on.Type == "" {
 		return nil
 	}
-	b, known := builtIn(on.Stream)
-	declared := b.Events
-	for _, o := range offered {
-		if s, ok := o.(streamOffer); ok && s.name == on.Stream {
-			declared, known = s.events, s.known
-		}
-	}
+	declared, known := printedBy(on.Stream, offered)
 	if !known || declared.Prints(on.Type) {
 		return nil
 	}
 	return []problem.Problem{{What: said.T(d.Name() + ": it listens for " + on.Type + ", which its stream " + on.Stream + " doesn't print (it declares " + declaredText(declared) + ")"),
 		Fix: said.T("edit on.type in its file to one of them and `", said.Cmd(Hooks.Name(), "update", d.Name(), "--from", "<file>"), "`"), Severity: problem.Error}}
+}
+
+func printedBy(stream string, offered []any) (events streams.Events, known bool) {
+	for _, o := range offered {
+		if s, ok := o.(streamOffer); ok && s.name == stream {
+			return s.events, s.known
+		}
+	}
+	b, known := builtIn(stream)
+	return b.Events, known
 }
 
 func triggerDependencies(a *App, d automations.Definition) Dependencies {
@@ -145,14 +152,18 @@ func sampled(a *App, d automations.Definition, ev occurrence.Observed) (occurren
 	return occurrence.Of(name, occurrence.Manual, ev), nil
 }
 
+func (rd readiness) resumes() bool {
+	return !rd.enabled && (rd.def.On != nil || rd.Config.Schedule != "")
+}
+
 func turnOnOf(a *App, d automations.Definition, rd readiness) TurnOn {
-	c, name, off := rd.Config, d.Name(), !rd.node.enabled()
+	c, name := rd.Config, d.Name()
 	if d.On == nil {
-		return TurnOn{Resumes: c.Schedule != "" && off, Resume: said.T("run it on its schedule (", said.ScheduleOf(string(c.Schedule)), ")"),
+		return TurnOn{Resumes: rd.resumes(), Resume: said.T("run it on its schedule (", said.ScheduleOf(string(c.Schedule)), ")"),
 			Resumed: said.T("Resumed " + name + ": it runs on its schedule")}
 	}
 	when := a.LabeledOn(*d.On).String()
-	return TurnOn{Resumes: off, Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
+	return TurnOn{Resumes: rd.resumes(), Resume: said.T("turn it on (it runs when " + when + ")"), Resumed: said.T("Turned " + name + " on: it runs when " + when)}
 }
 
 func writeWarning(d automations.Definition, writes []string) string {

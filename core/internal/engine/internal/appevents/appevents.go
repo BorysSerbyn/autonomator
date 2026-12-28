@@ -21,7 +21,7 @@ const Slack = time.Hour
 
 type Heard struct {
 	Status        *runstatus.Snapshot
-	Notifications []notifications.Notification
+	Notifications []notifications.Standing
 }
 
 type event struct {
@@ -61,7 +61,7 @@ func Print(w io.Writer, cursor string, now time.Time, hear func(func(Heard) erro
 			if was == nil && (first || n.At.Before(since)) || was[n.ID] {
 				continue
 			}
-			if err := out.Encode(event{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339Nano), Data: n}); err != nil {
+			if err := out.Encode(event{ID: n.ID, Type: "notification", At: n.At.Format(time.RFC3339Nano), Data: n.Notification}); err != nil {
 				return err
 			}
 			if n.At.After(newest) {
