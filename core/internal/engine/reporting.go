@@ -10,6 +10,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
@@ -48,8 +49,19 @@ func (g *graph) toNotify(is evaluating.Moved[*wholeStatus]) news {
 	return news{notices: slices.DeleteFunc(told, func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
 }
 
+func toWhoFollows[V comparable, Q, Part any](what *followed[V, Q, Part]) func(evaluating.Moved[V]) news {
+	return func(is evaluating.Moved[V]) news {
+		what.shows(is.Is)
+		return news{}
+	}
+}
+
 func (g *graph) toTheWatch(is evaluating.Moved[watched]) news {
-	g.watching.shows(is.Is, is.At)
+	shows := &pushedStatus{is.Is, is.At}
+	if last, _ := g.watching.shown(); last != nil && last.whole == is.Is.whole {
+		shows.at = last.at
+	}
+	g.watching.shows(shows)
 	return news{}
 }
 
@@ -57,9 +69,10 @@ func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer)
 	return appevents.Print(out, cursor, time.Now(), func(heard func(appevents.Heard) error) error {
 		for {
 			is, next := g.watching.shown()
-			changed := g.writer.changes()
-			if is != nil {
-				if err := heard(appevents.Heard{Status: is.whole.own.drawn().at(is.at), Notifications: announced(g.notifyTool().notices().Kept())}); err != nil {
+			kept, nextKept := g.notifications.shown()
+			if is != nil && kept != nil {
+				own, _ := g.among(kept, notifications.Which{Own: true})
+				if err := heard(appevents.Heard{Status: is.whole.own.drawn().at(is.at), Notifications: own.Notifications}); err != nil {
 					return err
 				}
 			}
@@ -67,7 +80,7 @@ func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer)
 			case <-ctx.Done():
 				return nil
 			case <-next:
-			case <-changed:
+			case <-nextKept:
 			}
 		}
 	})

@@ -31,7 +31,7 @@ type Server struct {
 	Out           io.Writer
 	Status        func() *runstatus.Status
 	Judgements    func() uint64
-	Notifications func() (*notifications.File, error)
+	Notifications <-chan *notifications.File
 	ReadOnly      bool
 	ReadOnlyKey   bool
 	Commands      []string
@@ -205,6 +205,8 @@ func (s *Server) watch(ctx context.Context, w *watched) error {
 			msgs = []Message{{Type: "ping"}}
 		case <-poll.C:
 			msgs = s.changes(ctx, w)
+		case kept := <-s.Notifications:
+			msgs = w.noteMessages(kept)
 		}
 		if err := s.sendAll(msgs); err != nil {
 			return err
@@ -228,9 +230,6 @@ func (s *Server) sendAll(msgs []Message) error {
 
 func (s *Server) changes(ctx context.Context, w *watched) []Message {
 	var msgs []Message
-	if f, err := s.Notifications(); err == nil {
-		msgs = w.noteMessages(f)
-	}
 	if n := s.Judgements(); n != w.judged {
 		w.judged = n
 		rows := s.rows(ctx)

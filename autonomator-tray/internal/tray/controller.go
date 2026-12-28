@@ -62,6 +62,7 @@ func (t *Tray) Run(ctx context.Context) {
 	t.updates.Start(ctx.Done())
 	started.Go(func() { t.cli.Follow(ctx, t.Show, "--detail", "all") })
 	started.Go(func() { t.cli.FollowRows(ctx, t.ShowRows) })
+	started.Go(func() { t.cli.FollowNotifications(ctx, t.notifier.Deliver, "--pending") })
 	tick := time.NewTicker(RefreshEvery)
 	defer tick.Stop()
 	for n := 1; ; n++ {
@@ -72,7 +73,7 @@ func (t *Tray) Run(ctx context.Context) {
 		case <-tick.C:
 			t.render()
 			if n%4 == 0 {
-				t.notifier.Deliver()
+				started.Go(t.notifier.TryAgain)
 			}
 		}
 	}
@@ -80,13 +81,9 @@ func (t *Tray) Run(ctx context.Context) {
 
 func (t *Tray) Show(s *contract.RunStatus) {
 	t.mu.Lock()
-	changed := !sameStatus(t.status, s)
 	t.status = s
 	t.mu.Unlock()
 	t.render()
-	if changed {
-		t.notifier.Deliver()
-	}
 }
 
 func (t *Tray) ShowRows(rows []contract.HookView) {
@@ -94,15 +91,6 @@ func (t *Tray) ShowRows(rows []contract.HookView) {
 	t.rows = rows
 	t.mu.Unlock()
 	t.render()
-}
-
-func sameStatus(a, b *contract.RunStatus) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	x, y := *a, *b
-	x.ValidUntil, y.ValidUntil = nil, nil
-	return reflect.DeepEqual(x, y)
 }
 
 func (t *Tray) MenuOpened() { t.updates.MenuOpened() }

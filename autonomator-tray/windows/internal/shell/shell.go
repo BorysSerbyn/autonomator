@@ -404,7 +404,7 @@ func (s *Shell) makeView(d nav.Destination, async, aside ui.Async, follow ui.Fol
 	case tray.AutomationWindow:
 		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow))
 	case tray.NotificationsWindow:
-		return ui.NewNotifications(c, async, func(click contract.ClickOutput) { s.Push(clicked(click)) })
+		return ui.NewNotifications(c, ui.FollowingNotifications(c), async, func(click contract.ClickOutput) { s.Push(clicked(click)) })
 	case tray.StreamWindow:
 		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.AutomationWindow))
 	case tray.TemplateUpdatesWindow:

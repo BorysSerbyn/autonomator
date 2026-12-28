@@ -256,17 +256,6 @@ func (s *listScope) flags(cmd *cobra.Command) {
 	keepFromMCP(cmd, "local")
 }
 
-func (s listScope) sources(client *engine.Client) ([]string, error) {
-	switch {
-	case s.local:
-		return []string{""}, nil
-	case s.remote != "":
-		return []string{s.remote}, nil
-	}
-	remotes, err := client.RemoteNames()
-	return append([]string{""}, remotes...), err
-}
-
 func scoped[T any](cmd *cobra.Command, client *engine.Client, s listScope, list string, local func() ([]T, error)) ([]T, error) {
 	rows := []T{}
 	if s.remote == "" {

@@ -40,9 +40,7 @@ func (c *Client) Click(id string) (ClickOutput, error) {
 	if acked {
 		n = done[0]
 	} else {
-		var standing notifications.Standing
-		standing, err = c.notification(id)
-		n = standing.Notification
+		n, err = answered[notifications.Notification](c, &notificationAsked{ID: id})
 	}
 	return ClickOutput{Notification: n.ID, Target: n.Readable().Target, Acknowledged: acked}, err
 }

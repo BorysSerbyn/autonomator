@@ -66,12 +66,16 @@ func (f *File) Waiting() []Standing {
 	return slices.DeleteFunc(slices.Clone(f.Notifications), func(n Standing) bool { return !n.Waiting })
 }
 
-func (f *File) MarkDelivered(ids []string, now time.Time) {
+func (n Notification) Delivers(at *time.Time) bool { return (n.DeliveredAt == nil) != (at == nil) }
+
+func (f *File) MarkDelivered(ids []string, at *time.Time) (marked []string) {
 	for i, n := range f.Notifications {
-		if n.DeliveredAt == nil && slices.Contains(ids, n.ID) {
-			f.Notifications[i].DeliveredAt = &now
+		if n.Delivers(at) && slices.Contains(ids, n.ID) {
+			f.Notifications[i].DeliveredAt = at
+			marked = append(marked, n.ID)
 		}
 	}
+	return marked
 }
 
 func (f *File) Replayed(all []Standing, keep time.Duration, now time.Time) {
@@ -115,6 +119,12 @@ func (f *File) Heard(n Standing, keep time.Duration, now time.Time) {
 
 func (f *File) Prune(keep time.Duration, now time.Time) {
 	f.Notifications = slices.DeleteFunc(f.Notifications, func(n Standing) bool { return !n.Waiting && n.At.Before(now.Add(-keep)) })
+}
+
+type Which struct {
+	Own    bool   `json:"own,omitempty"`
+	Remote string `json:"remote,omitempty"`
+	Older  bool   `json:"older,omitempty"`
 }
 
 type Filter struct {

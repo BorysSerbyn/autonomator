@@ -45,9 +45,13 @@ func (p *pipeRemote) Dial() (io.ReadWriteCloser, error) {
 	p.sessions = append(p.sessions, toClient)
 	commands := []string{"automations show", "notifications ack", "run"}
 	running, _ := os.Stat(p.program)
-	s := &remote.Server{Executable: p.program, Running: running, In: fromClient, Out: toClient, Status: p.status.Load, Judgements: p.judged.Load, Notifications: asked(p.core).Notifications, Commands: commands,
+	ctx, ended := context.WithCancel(context.Background())
+	s := &remote.Server{Executable: p.program, Running: running, In: fromClient, Out: toClient, Status: p.status.Load, Judgements: p.judged.Load, Notifications: asked(p.core).OwnNotifications(ctx), Commands: commands,
 		Poll: 20 * time.Millisecond, Ping: 50 * time.Millisecond, Run: p.run, Lists: []string{"automations list", "streams list"}}
-	go func() { _ = toClient.CloseWithError(s.Serve(context.Background())) }()
+	go func() {
+		defer ended()
+		_ = toClient.CloseWithError(s.Serve(ctx))
+	}()
 	return pipeConn{fromServer, toServer}, nil
 }
 
@@ -92,6 +96,7 @@ func (p *pipeRemote) drop() {
 
 func useRemote(t *testing.T, there *App) *pipeRemote {
 	t.Helper()
+	pipelineOf(t, there)
 	p := &pipeRemote{core: there, program: filepath.Join(t.TempDir(), "autono"),
 		rows: map[string]string{"automations list": `[{"name":"nightly"}]`, "streams list": `[]`}}
 	p.replace(t)
@@ -176,7 +181,7 @@ func compact(raw json.RawMessage) string {
 	return b.String()
 }
 
-func followed(a *App) Followed {
+func publishedBy(a *App) Followed {
 	if n := a.graph.remoteNode("homelab"); n != nil {
 		return n.followed()
 	}

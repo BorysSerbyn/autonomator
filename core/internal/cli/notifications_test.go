@@ -88,7 +88,7 @@ func TestNotificationsAck(t *testing.T) {
 func TestNotificationClickAcknowledges(t *testing.T) {
 	a := enginetest.Fixture(t, map[string]string{"r": "queue"}, nil)
 	cfg := a.Layout.Config()
-	waiting := func() int { return len(ok(a.Notifications())(t).Waiting()) }
+	waiting := func() int { return len(ok(a.Notifications(notifications.Which{Own: true}))(t).Waiting()) }
 	plain := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "FYI", Target: runstatus.Target{Hook: "r", URL: "https://example.com/fyi"}}, time.Now())
 	asked := addNotification(t, a, notifications.Notification{Source: notifications.SourceRun, Title: "Ana asked for a review", Body: "b",
 		Acknowledge: true, Target: runstatus.Target{Hook: "r", URL: "https://github.com/o/r/pull/2"}}, time.Now())
@@ -99,7 +99,7 @@ func TestNotificationClickAcknowledges(t *testing.T) {
 	if got := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", asked); !got.Acknowledged || waiting() != 0 {
 		t.Fatalf("a waiting click: %+v, %d waiting", got, waiting())
 	}
-	if out := mustCLI(t, cfg, "notifications", "open", asked); strings.Contains(out, "acknowledged") || !ok(ok(a.Notifications())(t).Get(asked))(t).Acknowledged() {
+	if out := mustCLI(t, cfg, "notifications", "open", asked); strings.Contains(out, "acknowledged") || !ok(ok(a.Notifications(notifications.Which{Own: true}))(t).Get(asked))(t).Acknowledged() {
 		t.Fatalf("clicked again: %s", out)
 	}
 }
@@ -186,7 +186,7 @@ func TestAPromptNotifiesMeWithTheAppsOwnTool(t *testing.T) {
 	if _, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "tell", DryRun: true}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	if f, err := a.Notifications(); err != nil || len(f.Notifications) != 0 {
+	if f, err := a.Notifications(notifications.Which{Own: true}); err != nil || len(f.Notifications) != 0 {
 		t.Fatalf("a dry run notified: %+v %v", f, err)
 	}
 	res, err := a.RunByDaemon(context.Background(), engine.RunAsked{Name: "tell"}, io.Discard)
@@ -196,7 +196,7 @@ func TestAPromptNotifiesMeWithTheAppsOwnTool(t *testing.T) {
 	if !strings.Contains(res.Agent.Reason, "http or https URL with a host: file:///etc/passwd | Shown; it waits for me to acknowledge it.") {
 		t.Errorf("what the model was told: %s", res.Agent.Reason)
 	}
-	f, err := a.Notifications()
+	f, err := a.Notifications(notifications.Which{Own: true})
 	if err != nil || len(f.Notifications) != 1 {
 		t.Fatalf("%+v %v", f, err)
 	}

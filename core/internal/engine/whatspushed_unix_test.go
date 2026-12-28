@@ -20,6 +20,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/llm"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -367,6 +369,61 @@ func TestNothingIsWorkedOutFromAHalfFinishedChange(t *testing.T) {
 	}
 }
 
+type tellsAndStays struct{ told, stays chan struct{} }
+
+func (tellsAndStays) Name() string { return "tells" }
+
+func (m tellsAndStays) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
+	for _, tool := range j.Tools {
+		if tool.Name == NotifyTool {
+			<-m.told
+			if res, err := tool.Call(ctx, map[string]any{"title": "Halfway", "body": "there"}); err != nil || res.IsError {
+				return nil, fmt.Errorf("it couldn't notify: %+v %w", res, err)
+			}
+		}
+	}
+	<-m.stays
+	return &llm.Output{Text: "ok"}, nil
+}
+
+func TestANotificationSentDuringARunIsPushedAtOnceAndNothingElseIs(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "scout", "tools: [notify_me]\n")
+	m := tellsAndStays{told: make(chan struct{}), stays: make(chan struct{})}
+	useModel(t, a, m)
+	p := listen(t, a)
+	askedToRun(a, "scout")
+	waitOutcome(t, a, "scout", runstatus.OutcomeRunning)
+	if err := a.graph.settle(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	heard := make(chan *notifications.File, 10)
+	go func() {
+		_ = a.graph.notifications.follow(t.Context(), argsFor(notifications.Which{}), func(part any) error {
+			heard <- part.(*notifications.File)
+			return nil
+		})
+	}()
+	if f := <-heard; len(f.Notifications) != 0 {
+		t.Fatalf("before it's sent: %+v", f.Notifications)
+	}
+	before, _ := a.graph.watching.shown()
+	close(m.told)
+	select {
+	case f := <-heard:
+		if len(f.Notifications) != 1 || f.Notifications[0].Title != "Halfway" {
+			t.Errorf("pushed %+v", f.Notifications)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the run goes on, and what it sent wasn't pushed")
+	}
+	if now, _ := a.graph.watching.shown(); now.whole != before.whole {
+		t.Error("the status changed too")
+	}
+	close(m.stays)
+	p.disp.Wait()
+}
+
 func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 	a := testApp(t)
 	tick := ticksOn(t, pipelineOf(t, a))
@@ -377,9 +434,9 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		heard := make(chan *encodedStatus)
 		go func() {
-			_ = a.graph.watching.follow(ctx, StatusQuery{Detail: detail}, func(is *encodedStatus) error {
+			_ = a.graph.watching.follow(ctx, argsFor(StatusQuery{Detail: detail}), func(is any) error {
 				select {
-				case heard <- is:
+				case heard <- is.(*encodedStatus):
 				case <-ctx.Done():
 				}
 				return nil

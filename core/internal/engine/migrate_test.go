@@ -291,7 +291,7 @@ func TestRecordsFromEarlierVersionsAreCompleted(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(a.Layout.History(), "standup", "2026-11-17T092000.json")); strings.Contains(string(b), `"error"`) {
 		t.Errorf("the former error stayed: %s", b)
 	}
-	f, err := asked(a).Notifications()
+	f, err := asked(a).Notifications(notifications.Which{Own: true})
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Source != notifications.SourceRun || f.Notifications[1].Source != notifications.SourceSystem ||
 		f.Notifications[0].Action != "show-app" || f.Notifications[1].Action != "show-updates" {
 		t.Fatalf("notifications: %+v %v", f, err)
@@ -439,7 +439,7 @@ func TestAnOldFinishSetupNotificationGoes(t *testing.T) {
 	a := testApp(t)
 	writeFile(t, a.Layout.formerNotifications(), `{"schemaVersion":1,"notifications":[{"id":"20261118T092000-0000000000000005","title":"Finish setting up","action":"show-setup"},{"id":"20261118T092000-000000000000000c","title":"kept","action":"show-app"}]}`)
 	a = a.asIfEarlier(t)
-	f, err := asked(a).Notifications()
+	f, err := asked(a).Notifications(notifications.Which{Own: true})
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].Title != "kept" {
 		t.Fatalf("%+v %v", f, err)
 	}
@@ -455,15 +455,12 @@ func TestANotificationsOldWordsBecomeItsTitleAndBody(t *testing.T) {
 	if exists(a.Layout.formerState()) || exists(remote) {
 		t.Fatalf("state.json %v, a remote's copy %v", exists(a.Layout.formerState()), exists(remote))
 	}
-	for _, r := range []string{""} {
-		f, _ := asked(a).notesOf(r, false)
-		if len(f.Notifications) != 2 {
-			t.Fatalf("%+v", f)
-		}
-		w, k := f.Notifications[0], f.Notifications[1]
-		if w.Title != "standup failed" || w.Body != strings.Repeat("x", 240)+"…" || k.Title != "kept" {
-			t.Errorf("%q: %+v %+v", r, w, k)
-		}
+	f, _ := asked(a).Notifications(notifications.Which{Own: true})
+	if len(f.Notifications) != 2 {
+		t.Fatalf("%+v", f)
+	}
+	if w, k := f.Notifications[0], f.Notifications[1]; w.Title != "standup failed" || w.Body != strings.Repeat("x", 240)+"…" || k.Title != "kept" {
+		t.Errorf("%+v %+v", w, k)
 	}
 }
 
@@ -495,7 +492,7 @@ func TestRemotesKeptOnlyWhileFollowed(t *testing.T) {
 	writeFile(t, cache, `{"name":"homelab","state":"connected"}`)
 	writeFile(t, a.Layout.formerState(), `{"core":{"notifications":{"":{"notifications":[{"id":"20261118T092000-000000000000000a","title":"mine"}]},"homelab":{"notifications":[{"id":"t","title":"theirs"}]}}}}`)
 	a = a.asIfEarlier(t)
-	if f, _ := asked(a).Notifications(); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].Title != "mine" {
+	if f, _ := asked(a).Notifications(notifications.Which{Own: true}); exists(cache) || len(f.Notifications) != 1 || f.Notifications[0].Title != "mine" {
 		t.Fatalf("cache %v, %+v", exists(cache), f)
 	}
 }
@@ -681,7 +678,7 @@ func TestANotificationThatCantBeMovedIsMovedOnceWhenItCan(t *testing.T) {
 	if err := a.Layout.migrate(nil, a.graph); err != nil {
 		t.Fatal(err)
 	}
-	f, err := asked(a).notesOf("", true)
+	f, err := asked(a).Notifications(notifications.Which{Own: true, Older: true})
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].Title != "one" || f.Notifications[1].Title != "two" || len(a.Layout.LeftAsIs()) != 0 {
 		t.Fatalf("%+v %v, left %q", f, err, a.Layout.LeftAsIs())
 	}
@@ -697,7 +694,7 @@ func TestTheAppsNotificationsMoveToTheToolUnderTheirIDsAndWaitOnWhatAsked(t *tes
 		`{"id":"20261201T090000-000000000000000f","at":"2026-12-01T09:00:00Z","source":"system","title":"told","action":"show-app"},`+
 		`{"id":"20261201T090100-000000000000001a","at":"2026-12-01T09:01:00Z","source":"run","title":"asks","routine":"sheet","acknowledge":true}]}}}`)
 	a = a.asIfEarlier(t)
-	f, err := asked(a).notesOf("", true)
+	f, err := asked(a).Notifications(notifications.Which{Own: true, Older: true})
 	if err != nil || len(f.Notifications) != 2 || f.Notifications[0].ID != "20261201T090000-000000000000000f" || f.Notifications[1].ID != "20261201T090100-000000000000001a" {
 		t.Fatalf("%+v %v", f, err)
 	}

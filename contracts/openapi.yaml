@@ -391,6 +391,17 @@ components:
         - title
         - text
       type: object
+    DeliveredOutput:
+      additionalProperties: false
+      properties:
+        delivered:
+          description: 'Delivered are those this marked: the others were marked already.'
+          items:
+            type: string
+          type: array
+      required:
+        - delivered
+      type: object
     DependencyRow:
       additionalProperties: false
       description: 'DependencyRow is one thing something depends on: the thing''s own view (exactly one of app, permission, signIn, stream, plugin), what declares it, and whether it''s needed off.'

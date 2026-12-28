@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -36,15 +37,18 @@ func waitingNotes(n int) string {
 	return "[" + strings.Join(notes, ",") + "]"
 }
 
+func unchanged(context.Context, func()) {}
+
 const waiting = "notifications list --waiting --json"
 
 func TestTheNotificationsScreen(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{list: "@notifications.json", waiting: waitingNotes(73),
 		"notifications ack --all --json": "!the notifications file is locked"})
-	n := NewNotifications(f.CLI, now, nil)
+	var changed func()
+	n := NewNotifications(f.CLI, func(_ context.Context, tell func()) { changed = tell }, now, nil)
 	n.now = noon
 	n.UpdateWords(appWords(t))
-	n.Update(&contract.RunStatus{})
+	n.Load()
 	c := n.Content()
 	mustShow(t, c, "Notifications", "73 need acknowledgement. The dot stays yellow until you acknowledge them.",
 		"Needs acknowledgement", "System", "Automations",
@@ -67,7 +71,7 @@ func TestTheNotificationsScreen(t *testing.T) {
 	mustShow(t, n.Content(), "Couldn't acknowledge", "the notifications file is locked")
 
 	f.answer(t, waiting, waitingNotes(1))
-	n.Update(&contract.RunStatus{})
+	changed()
 	mustShow(t, n.Content(), "1 needs acknowledgement. The dot stays yellow until you acknowledge it.")
 	if len(buttons(n.Content(), "Acknowledge All")) != 0 {
 		t.Error("Acknowledge All for one")
@@ -81,7 +85,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 		"notifications list --limit 51 --source system --json": `[{"id":"n4","at":"2026-11-20T08:00:00Z","source":"system","title":"Updated to 5.1.0"}]`,
 		"notifications list --limit 51 --source run --json":    "[]",
 	})
-	n := NewNotifications(f.CLI, now, nil)
+	n := NewNotifications(f.CLI, unchanged, now, nil)
 	n.now = noon
 	n.UpdateWords(appWords(t))
 	n.Load()
@@ -106,11 +110,11 @@ func TestTheNotificationsFilters(t *testing.T) {
 	}
 	f.mustHaveRun(t, "notifications list --limit 51 --waiting --json", "notifications list --limit 51 --source run --json")
 
-	none := NewNotifications(newFakeCLI(t, map[string]string{list: "[]"}).CLI, now, nil)
+	none := NewNotifications(newFakeCLI(t, map[string]string{list: "[]"}).CLI, unchanged, now, nil)
 	none.UpdateWords(appWords(t))
 	none.Load()
 	mustShow(t, none.Content(), "No notifications", "What the app and your automations tell you shows here.")
-	failing := NewNotifications(newFakeCLI(t, map[string]string{list: "!the notifications file is locked"}).CLI, now, nil)
+	failing := NewNotifications(newFakeCLI(t, map[string]string{list: "!the notifications file is locked"}).CLI, unchanged, now, nil)
 	failing.UpdateWords(appWords(t))
 	failing.Load()
 	mustShow(t, failing.Content(), "Couldn't read notifications", "the notifications file is locked")
@@ -119,7 +123,7 @@ func TestTheNotificationsFilters(t *testing.T) {
 func TestAChosenFilterIsMarkedAtOnceAndItsListComesWhole(t *testing.T) {
 	system := "notifications list --limit 51 --source system --json"
 	f := newFakeCLI(t, map[string]string{list: "@notifications.json", system: `[{"id":"n4","at":"2026-11-20T08:00:00Z","source":"system","title":"Updated to 5.1.0"}]`})
-	n := NewNotifications(f.CLI, now, nil)
+	n := NewNotifications(f.CLI, unchanged, now, nil)
 	n.UpdateWords(appWords(t))
 	n.Load()
 	reads, patience := &held{}, &clock{}
@@ -158,7 +162,7 @@ func TestClickingANotification(t *testing.T) {
 	})
 	var shown []contract.ClickOutput
 	var opened []string
-	n := NewNotifications(f.CLI, now, func(c contract.ClickOutput) { shown = append(shown, c) })
+	n := NewNotifications(f.CLI, unchanged, now, func(c contract.ClickOutput) { shown = append(shown, c) })
 	n.openURL = func(u string) error { opened = append(opened, u); return nil }
 	n.now = noon
 	n.UpdateWords(appWords(t))

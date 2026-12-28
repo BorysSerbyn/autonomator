@@ -47,9 +47,11 @@ func (n *appNode) tend(g *graph) {
 	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
 	g.controller(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
 	n.judgesTheWhole(g)
+	n.gathersNotifications(g)
 	g.reporter(n, does("log status changes"), toLog, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("notify of status changes"), g.toNotify, outputOf(n.whole).onlyWhile(evaluating.Of1(&n.running, isKept)))
 	g.reporter(n, does("show the watch"), g.toTheWatch, outputOf(n.watched))
+	g.reporter(n, does("show the notifications"), toWhoFollows(g.notifications), outputOf(n.notifications))
 }
 
 func (n *configFile) tend(g *graph) {

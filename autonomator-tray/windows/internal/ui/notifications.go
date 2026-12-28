@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"time"
@@ -18,6 +19,8 @@ import (
 
 type Notifications struct {
 	cli     cli.CLI
+	follow  func(ctx context.Context, changed func())
+	stop    context.CancelFunc
 	async   Async
 	after   After
 	now     func() time.Time
@@ -43,8 +46,8 @@ type listing struct {
 
 const notificationsPage = 50
 
-func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *Notifications {
-	n := &Notifications{cli: c, async: async, after: Later, now: time.Now, show: show, openURL: openURL,
+func NewNotifications(c cli.CLI, follow func(ctx context.Context, changed func()), async Async, show func(contract.ClickOutput)) *Notifications {
+	n := &Notifications{cli: c, follow: follow, async: async, after: Later, now: time.Now, show: show, openURL: openURL,
 		wanted: listing{count: notificationsPage}, acknowledging: map[string]bool{}}
 	n.scroll = container.NewVScroll(container.NewVBox())
 	return n
@@ -52,7 +55,23 @@ func NewNotifications(c cli.CLI, async Async, show func(contract.ClickOutput)) *
 
 func (n *Notifications) Content() fyne.CanvasObject { return n.scroll }
 
-func (n *Notifications) Load() { n.async(n.asking()) }
+func (n *Notifications) Load() {
+	if n.stop == nil {
+		ctx, stop := context.WithCancel(context.Background())
+		n.stop = stop
+		n.follow(ctx, n.read)
+	}
+	n.read()
+}
+
+func (n *Notifications) Left() {
+	if n.stop != nil {
+		n.stop()
+		n.stop = nil
+	}
+}
+
+func (n *Notifications) read() { n.async(n.asking()) }
 
 func (n *Notifications) asking() func() func() {
 	asked := n.wanted
@@ -86,8 +105,6 @@ func (n *Notifications) asking() func() func() {
 	}
 }
 
-func (n *Notifications) Update(*contract.RunStatus) { n.Load() }
-
 func (n *Notifications) UpdateWords(sections []contract.Section) {
 	n.words = wordsOf(sections, "notifications")
 	n.refresh()
@@ -109,7 +126,7 @@ func (n *Notifications) choose(filter string) {
 
 func (n *Notifications) more() {
 	n.wanted.count += notificationsPage
-	n.Load()
+	n.read()
 }
 
 func (n *Notifications) acknowledge(key string, ids []string, flags cli.NotificationsAckFlags) {
@@ -124,7 +141,7 @@ func (n *Notifications) acknowledge(key string, ids []string, flags cli.Notifica
 				n.errTitle, n.err = "Couldn't acknowledge", err.Error()
 			}
 			n.refresh()
-			n.Load()
+			n.read()
 		}
 	})
 }

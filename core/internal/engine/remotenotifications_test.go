@@ -34,7 +34,7 @@ func ids(list []notifications.Standing) string {
 
 func listed(t *testing.T, a *App, pending bool) string {
 	t.Helper()
-	list, err := asked(a).ListNotifications([]string{"homelab"}, notifications.Filter{Pending: pending}, 0)
+	list, err := asked(a).ListNotifications(notifications.Which{Remote: "homelab"}, notifications.Filter{Pending: pending}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func listed(t *testing.T, a *App, pending bool) string {
 func mirrors(t *testing.T, here, there *App) func() bool {
 	return func() bool {
 		copied, ok := snapshot(t, here)
-		theirs, err := asked(there).Notifications()
+		theirs, err := asked(there).Notifications(notifications.Which{Own: true})
 		if !ok || err != nil || len(copied.Notifications) != len(theirs.Notifications) {
 			return false
 		}
@@ -99,8 +99,8 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	all := q(first) + " " + q(second) + " " + q(third)
 	waitUntil(t, "pending on both", func() bool { return listed(t, here, true) == all && listed(t, other, true) == all })
 
-	if err := asked(here).MarkDelivered([]string{q(first)}, time.Now()); err != nil {
-		t.Fatal(err)
+	if marked, err := asked(here).MarkDelivered([]string{q(first)}, new(time.Now())); err != nil || !slices.Equal(marked, []string{q(first)}) {
+		t.Fatal(marked, err)
 	}
 	if got := listed(t, here, true); got != q(second)+" "+q(third) {
 		t.Fatalf("one made at the same time still pending: %s", got)
@@ -108,7 +108,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if got := listed(t, other, true); got != all {
 		t.Fatalf("the other client's changed: %s", got)
 	}
-	if n, _ := ok(asked(there).Notifications())(t).Get(second.ID); n.DeliveredAt != nil {
+	if n, _ := ok(asked(there).Notifications(notifications.Which{Own: true}))(t).Get(second.ID); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")
 	}
 	if err := remote.Delete(here.Layout.Remotes(), "homelab"); err != nil {
@@ -152,7 +152,7 @@ func TestARemoteIsFollowed(t *testing.T) {
 	}
 	waitUntil(t, "its status and rows", func() bool {
 		_, r := statusRemote(t, here)
-		return r != nil && r.State == runstatus.RemoteConnected && compact(followed(here).Rows["automations"]) == `[{"name":"nightly"}]`
+		return r != nil && r.State == runstatus.RemoteConnected && compact(publishedBy(here).Rows["automations"]) == `[{"name":"nightly"}]`
 	})
 	if s, _ := statusRemote(t, here); fromRemote(s) {
 		t.Fatalf("connected and well, it's red: %+v", s)
@@ -173,12 +173,12 @@ func TestARemoteIsFollowed(t *testing.T) {
 	waitUntil(t, "its status, a list that can't be had empty", func() bool {
 		s, _ := statusRemote(t, here)
 		return slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasSuffix(r.Text, "again") }) &&
-			compact(followed(here).Rows["streams"]) == `[]`
+			compact(publishedBy(here).Rows["streams"]) == `[]`
 	})
 	p.setRows("streams list", `[{"name":"cal"}]`)
 	setSetup(p)
 	waitUntil(t, "the new rows", func() bool {
-		return compact(followed(here).Rows["automations"]) == `[{"name":"nightly"},{"name":"backup"}]` && compact(followed(here).Rows["streams"]) == `[{"name":"cal"}]`
+		return compact(publishedBy(here).Rows["automations"]) == `[{"name":"nightly"},{"name":"backup"}]` && compact(publishedBy(here).Rows["streams"]) == `[{"name":"cal"}]`
 	})
 
 	after := notify(t, there, "after", false, time.Now())

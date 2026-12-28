@@ -490,7 +490,7 @@ func RunDaemon(t testing.TB, cfg string, serve engine.ServeMCP) (stop func()) {
 func Notified(t *testing.T, a *engine.CommandsOwn, atLeast int) *notifications.File {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		f, err := a.Notifications()
+		f, err := a.Notifications(notifications.Which{Own: true})
 		if err != nil {
 			t.Fatal(err)
 		}

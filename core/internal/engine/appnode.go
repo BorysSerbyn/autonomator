@@ -2,8 +2,10 @@ package engine
 
 import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -21,6 +23,7 @@ type appNode struct {
 	tells     namedValue[tellsEvaluators]
 	reporters []Hook
 	topOfTheStatus
+	notifications *evaluating.Output[*notifications.File]
 }
 
 const thatItBegan = "that it began"

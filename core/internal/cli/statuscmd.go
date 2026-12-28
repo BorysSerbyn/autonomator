@@ -99,11 +99,17 @@ func newStatusCmd() *cobra.Command {
 }
 
 func watchStatus(ctx context.Context, client *engine.Client, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
+	shown := views.StatusesAt(v.Detail, h)
+	return eachOnALine(ctx, w, func(ctx context.Context, print func(any)) error {
+		return client.WatchStatus(ctx, v, func(s *runstatus.Status) { print(shown(s)) })
+	})
+}
+
+func eachOnALine(ctx context.Context, w io.Writer, watch func(ctx context.Context, print func(any)) error) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	shown := views.StatusesAt(v.Detail, h)
-	return client.WatchStatus(ctx, v, func(s *runstatus.Status) {
-		b, err := json.Marshal(shown(s))
+	return watch(ctx, func(is any) {
+		b, err := json.Marshal(is)
 		if err == nil {
 			_, err = w.Write(append(b, '\n'))
 		}

@@ -87,7 +87,7 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 	}
 	status := followStatus(ctx, client)
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], exe), Running: running, OS: servedOS(), In: in, Out: out, Status: status, Judgements: followJudgements(ctx, client), Notifications: client.Notifications, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
+		Executable: invokedAs(os.Args[0], exe), Running: running, OS: servedOS(), In: in, Out: out, Status: status, Judgements: followJudgements(ctx, client), Notifications: client.OwnNotifications(ctx), ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
 		Commands: commands, FileCommands: files,
 		Poll: time.Second, Ping: 15 * time.Second, Lists: publishedLists,
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {

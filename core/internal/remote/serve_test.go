@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
@@ -34,32 +32,23 @@ func noStatus() *runstatus.Status { return &runstatus.Status{SchemaVersion: runs
 
 func neverJudged() uint64 { return 0 }
 
-func fileNotes(path string) func() (*notifications.File, error) {
-	return func() (*notifications.File, error) {
-		f := &notifications.File{}
-		raw, err := os.ReadFile(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			return f, nil
-		}
-		if err == nil {
-			err = json.Unmarshal(raw, f)
-		}
-		return f, err
-	}
+type notes struct {
+	pushed chan *notifications.File
+	kept   []notifications.Standing
 }
 
-func changeNotes(t *testing.T, path string, change func(f *notifications.File) error) {
-	t.Helper()
-	f, err := fileNotes(path)()
-	if err == nil {
-		err = change(f)
+func keeping(kept ...notifications.Standing) *notes {
+	n := &notes{pushed: make(chan *notifications.File, 10), kept: kept}
+	n.push()
+	return n
+}
+
+func (n *notes) push(changed ...notifications.Standing) {
+	for _, c := range changed {
+		n.kept = slices.DeleteFunc(slices.Clone(n.kept), func(k notifications.Standing) bool { return k.ID == c.ID })
+		n.kept = append(n.kept, c)
 	}
-	if err == nil {
-		err = atomicfile.WriteJSON(path, f)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
+	n.pushed <- &notifications.File{Notifications: n.kept}
 }
 
 func withDefaults(t *testing.T, srv *Server) *Server {
@@ -71,7 +60,7 @@ func withDefaults(t *testing.T, srv *Server) *Server {
 		srv.Judgements = neverJudged
 	}
 	if srv.Notifications == nil {
-		srv.Notifications = fileNotes(filepath.Join(t.TempDir(), "notifications.json"))
+		srv.Notifications = keeping().pushed
 	}
 	if srv.Poll == 0 {
 		srv.Poll = 10 * time.Millisecond
@@ -156,8 +145,7 @@ func mustJSON(t *testing.T, v any) string {
 var served = []string{"automations show", "streams show", "run", "automations logs", "runs", "runs show"}
 
 func TestASession(t *testing.T) {
-	dir := t.TempDir()
-	notes := filepath.Join(dir, "notifications.json")
+	notes := keeping()
 	var status atomic.Pointer[runstatus.Status]
 	status.Store(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}}}})
 	var judged atomic.Uint64
@@ -165,7 +153,7 @@ func TestASession(t *testing.T) {
 	listed.Store(`[]`)
 	var ran []string
 	var out string
-	c := startSession(t, &Server{Status: status.Load, Judgements: judged.Load, Notifications: fileNotes(notes), Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
+	c := startSession(t, &Server{Status: status.Load, Judgements: judged.Load, Notifications: notes.pushed, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
 			if command == "automations list" {
 				return Ran{Stdout: []byte(listed.Load().(string))}, nil
@@ -215,12 +203,7 @@ func TestASession(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 
-	if err := atomicfile.WriteJSON(notes, notifications.File{Notifications: []notifications.Standing{
-		{Notification: notifications.Notification{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "t", Body: "b", Acknowledge: true}, Waiting: true},
-		{Notification: notifications.Notification{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "u"}},
-	}}); err != nil {
-		t.Fatal(err)
-	}
+	notes.push(notifications.Standing{Notification: notifications.Notification{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "t", Body: "b", Acknowledge: true}, Waiting: true})
 	c.next(t, "notification")
 	status.Store(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}}}})
 	if st := c.next(t, "status").Status; st.Nodes[0].Status.Health != runstatus.HealthError {
@@ -275,30 +258,20 @@ func TestAReadOnlySessionShowsNoSecrets(t *testing.T) {
 
 func TestEveryNotificationStreams(t *testing.T) {
 	for _, readOnly := range []bool{false, true} {
-		notes := filepath.Join(t.TempDir(), "notifications.json")
-		if err := atomicfile.WriteJSON(notes, notifications.File{Notifications: []notifications.Standing{
-			{Notification: notifications.Notification{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, Waiting: true},
-			{Notification: notifications.Notification{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "standup failed"}},
-		}}); err != nil {
-			t.Fatal(err)
-		}
-		c := startSession(t, &Server{ReadOnly: readOnly, Notifications: fileNotes(notes)})
+		asked := notifications.Standing{Notification: notifications.Notification{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "Ana asked", Body: "in #team", Acknowledge: true}, Waiting: true}
+		notes := keeping(asked, notifications.Standing{Notification: notifications.Notification{ID: "b", At: time.Now(), Source: notifications.SourceSystem, Title: "standup failed"}})
+		c := startSession(t, &Server{ReadOnly: readOnly, Notifications: notes.pushed})
 		c.next(t, "hello")
-		if m := <-c.messages; m.Type != "replay" || len(m.Replay) != 2 || m.Replay[0].ID != "a" || m.Replay[1].ID != "b" || m.Replay[0].Title == "" {
+		if m := c.next(t, "replay"); len(m.Replay) != 2 || m.Replay[0].ID != "a" || m.Replay[1].ID != "b" || m.Replay[0].Title == "" {
 			t.Fatalf("read-only %v, the replay: %+v", readOnly, m)
 		}
 		added := notifications.New(notifications.Notification{Source: notifications.SourceRun, Title: "PR reviewed"}, time.Now()).FiledAs("c")
-		changeNotes(t, notes, func(f *notifications.File) error {
-			f.Notifications = append(f.Notifications, notifications.Standing{Notification: added})
-			return nil
-		})
+		notes.push(notifications.Standing{Notification: added})
 		if m := c.next(t, "notification"); m.Notification.ID != added.ID || m.Notification.Title != "PR reviewed" {
 			t.Fatalf("read-only %v, a new one: %+v", readOnly, m)
 		}
-		changeNotes(t, notes, func(f *notifications.File) error {
-			f.Notifications[0].Waiting = false
-			return nil
-		})
+		asked.Waiting = false
+		notes.push(asked)
 		if m := c.next(t, "notification"); m.Notification.ID != "a" || m.Notification.Waiting || !m.Notification.Acknowledged() || m.Notification.Body != "in #team" {
 			t.Fatalf("read-only %v, acknowledged: %+v", readOnly, m)
 		}
@@ -365,29 +338,13 @@ func TestASessionEndsOnceItsProgramIsReplacedAndNothingIsBeingAnswered(t *testin
 }
 
 func TestWhatWasKeptBeforeTheDaemonAnsweredIsReplayedNotSentAsNew(t *testing.T) {
-	var answering atomic.Bool
 	kept := notifications.Standing{Notification: notifications.Notification{ID: "old", At: time.Now().Add(-time.Hour), Source: notifications.SourceSystem, Title: "standup failed"}}
-	c := startSession(t, &Server{Notifications: func() (*notifications.File, error) {
-		if !answering.Load() {
-			return nil, errors.New("the daemon isn't running")
-		}
-		return &notifications.File{Notifications: []notifications.Standing{kept}}, nil
-	}})
-	c.next(t, "hello")
-	time.Sleep(50 * time.Millisecond)
-	answering.Store(true)
-	for deadline := time.After(5 * time.Second); ; {
-		select {
-		case m := <-c.messages:
-			switch {
-			case m.Type == "notification" && m.Notification.ID == kept.ID:
-				t.Fatal("one the core kept before the session started came as new: every follower pops it up, pushes it or prints it")
-			case m.Type == "replay" && slices.ContainsFunc(m.Replay, func(n notifications.Standing) bool { return n.ID == kept.ID }):
-				return
-			}
-		case <-deadline:
-			t.Fatal("never replayed")
-		}
+	daemon := &notes{pushed: make(chan *notifications.File)}
+	c := startSession(t, &Server{Notifications: daemon.pushed})
+	c.next(t, "status")
+	daemon.push(kept)
+	if m := <-c.messages; m.Type != "replay" || len(m.Replay) != 1 || m.Replay[0].ID != kept.ID {
+		t.Fatalf("one the core kept before the session started didn't come as a replay: every follower pops it up, pushes it or prints it: %+v", m)
 	}
 }
 

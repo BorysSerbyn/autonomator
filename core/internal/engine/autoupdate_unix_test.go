@@ -80,7 +80,7 @@ func TestAnUpdateThatCantStartIsShownAndNotTold(t *testing.T) {
 	if rs := about(); len(rs) != 1 || rs[0].Health != runstatus.HealthAttention || rs[0].Text != "the update to v2.0.0 failed: no executable" {
 		t.Fatalf("shown: %+v", rs)
 	}
-	if told := ok(asked(a).Notifications())(t).Notifications; slices.ContainsFunc(told, func(n notifications.Standing) bool {
+	if told := ok(asked(a).Notifications(notifications.Which{Own: true}))(t).Notifications; slices.ContainsFunc(told, func(n notifications.Standing) bool {
 		return strings.Contains(n.Title, "update") || strings.Contains(n.Title, "installed app")
 	}) {
 		t.Fatalf("told: %+v", told)

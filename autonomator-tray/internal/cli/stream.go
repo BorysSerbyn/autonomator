@@ -28,6 +28,15 @@ func (c CLI) FollowRows(ctx context.Context, onRows func([]contract.HookView)) {
 	}, func() { onRows(nil) })
 }
 
+func (c CLI) FollowNotifications(ctx context.Context, onList func([]contract.ListedNotification), args ...string) {
+	c.follow(ctx, append([]string{"notifications", "list", "--watch"}, args...), func(line []byte) {
+		var list []contract.ListedNotification
+		if json.Unmarshal(line, &list) == nil {
+			onList(list)
+		}
+	}, func() {})
+}
+
 func (c CLI) follow(ctx context.Context, args []string, onLine func([]byte), failed func()) {
 	for {
 		if err := c.watch(ctx, args, onLine); err != nil {

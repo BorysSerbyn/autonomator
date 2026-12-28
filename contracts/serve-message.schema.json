@@ -1200,14 +1200,15 @@
       "$ref": "#/$defs/Response"
     },
     "status": {
-      "$ref": "#/$defs/RunStatus"
+      "$ref": "#/$defs/RunStatus",
+      "description": "Status is the core's status, and on its daemon's own socket whatever\nwas asked to be followed."
     },
     "replay": {
       "items": {
         "$ref": "#/$defs/Standing"
       },
       "type": "array",
-      "description": "Replay is every notification the core keeps (type replay), sent once:\nright after hello, or, while its daemon isn't answering, as soon as it\ndoes, before any notification."
+      "description": "Replay is every notification the core keeps (type replay), sent once:\nas soon as its daemon answers, before any notification."
     },
     "notification": {
       "$ref": "#/$defs/Standing",

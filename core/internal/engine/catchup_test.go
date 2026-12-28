@@ -76,7 +76,7 @@ func TestARunOnAnEventTheDaemonDiedBeforeEndingCanBeCaughtUp(t *testing.T) {
 
 func notificationsOf(t *testing.T, a *App) []notifications.Standing {
 	t.Helper()
-	f, err := asked(a).Notifications()
+	f, err := asked(a).Notifications(notifications.Which{Own: true})
 	if err != nil {
 		t.Fatal(err)
 	}

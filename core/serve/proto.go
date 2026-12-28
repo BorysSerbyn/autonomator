@@ -61,8 +61,8 @@ type Message[S, N any] struct {
 	Type         string                     `json:"type" jsonschema:"enum=hello,enum=response,enum=status,enum=rows,enum=replay,enum=notification,enum=ping,enum=log,enum=replaced" desc:"Type says what it carries. The last one is replaced when the core's program\nwas replaced by another version: the next session goes on from this one, so\nwhat its replay has that's newer than all this one sent is new."`
 	Hello        *Hello                     `json:"hello,omitempty"`
 	Response     *Response                  `json:"response,omitempty"`
-	Status       *S                         `json:"status,omitempty"`
-	Replay       []N                        `json:"replay,omitempty" desc:"Replay is every notification the core keeps (type replay), sent once:\nright after hello, or, while its daemon isn't answering, as soon as it\ndoes, before any notification."`
+	Status       *S                         `json:"status,omitempty" desc:"Status is the core's status, and on its daemon's own socket whatever\nwas asked to be followed."`
+	Replay       []N                        `json:"replay,omitempty" desc:"Replay is every notification the core keeps (type replay), sent once:\nas soon as its daemon answers, before any notification."`
 	Notification *N                         `json:"notification,omitempty" desc:"Notification is one notification, whole (type notification), new or\nchanged since the replay: an upsert by its ID."`
 	Rows         map[string]json.RawMessage `json:"rows,omitempty" desc:"Rows are the core's lists (type rows), each as its command prints it with\n--json, by list: automations, streams. Sent on connecting and whenever one\nchanges, before the status that goes with it."`
 	Log          string                     `json:"log,omitempty" desc:"Log is output of the run a request started (type log), sent before its\nresponse on the connection that asked."`

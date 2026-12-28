@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
 	"github.com/BorysSerbyn/autonomator/core/serve"
@@ -84,7 +83,7 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 			return
 		}
 		res := s.answer(ctx, req, connLog{conn})
-		if (req.Command == askWatch || req.Command == askJudgements) && res.ExitCode == 0 && !watching {
+		if (s.daemon.live.followables()[req.Command] != nil || req.Command == askJudgements) && res.ExitCode == 0 && !watching {
 			watching = true
 			s.answering.Go(func() { s.follow(ctx, conn, req) })
 		}
@@ -95,21 +94,16 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 }
 
 func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, req serve.Request) {
-	if req.Command == askJudgements {
-		_ = s.daemon.live.writer.eachChange(ctx, func() error { return conn.Send(remote.Message{Type: "ping"}) })
+	g := s.daemon.live
+	if what := g.followables()[req.Command]; what != nil {
+		_ = what.follow(ctx, req.Args, func(part any) error { return conn.Send(serve.Message[any, any]{Type: "status", Status: &part}) })
 		return
 	}
-	_ = s.daemon.live.watching.follow(ctx, queryOf(req.Args), func(st *encodedStatus) error {
-		return conn.Send(serve.Message[encodedStatus, notifications.Standing]{Type: "status", Status: st})
-	})
+	_ = g.writer.eachChange(ctx, func() error { return conn.Send(remote.Message{Type: "ping"}) })
 }
 
-func queryOf(args map[string]any) StatusQuery {
-	var v StatusQuery
-	if raw, err := json.Marshal(args); err == nil {
-		_ = json.Unmarshal(raw, &v)
-	}
-	return v.normal()
+func (g *graph) followables() map[string]followable {
+	return map[string]followable{askWatch: g.watching, askNotifications: g.notifications}
 }
 
 func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Writer) *serve.Response {
@@ -125,16 +119,18 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 	switch {
 	case err != nil:
 	case req.Command == askStatus:
-		q := queryOf(req.Args)
+		q := argsOf[StatusQuery](req.Args)
 		if q.Check && d.refused == nil && d.readNow(ctx) == nil {
 			d.live.hasHeardAll()
 		}
-		out, err = d.live.statusAsked(q)
+		out, err = d.live.watching.partNow(q)
 	case req.Command == askWatch:
-		_, err = d.live.statusAsked(queryOf(req.Args))
+		_, err = d.live.watching.asked(req.Args)
 	case req.Command == askJudgements:
 	case d.refused != nil:
 		err = d.refused
+	case d.live.followables()[req.Command] != nil:
+		_, err = d.live.followables()[req.Command].asked(req.Args)
 	case req.Command == askDaemon:
 		var x any
 		if x, err = requestOf(req.Args); err == nil {

@@ -9,7 +9,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const HeartbeatTTL = 2 * occurrence.TickEvery
@@ -76,9 +75,9 @@ func (g *graph) hasHeardAll() {
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.heardAll.holds(true) }})
 }
 
-func changes(each func(*runstatus.Status)) func(*runstatus.Status) {
-	var last *runstatus.Status
-	return func(s *runstatus.Status) {
+func changes[V any](each func(V)) func(V) {
+	var last V
+	return func(s V) {
 		if !reflect.DeepEqual(s, last) {
 			last = s
 			each(s)
@@ -86,10 +85,7 @@ func changes(each func(*runstatus.Status)) func(*runstatus.Status) {
 	}
 }
 
-func (g *graph) statusAsked(v StatusQuery) (*encodedStatus, error) {
+func (g *graph) watchedNow() (*pushedStatus, error) {
 	is, err := g.statusNow()
-	if err != nil {
-		return nil, err
-	}
-	return is.partFor(v)
+	return &pushedStatus{watched: is}, err
 }

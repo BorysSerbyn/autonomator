@@ -25,7 +25,7 @@ func TestANotificationWrittenByAnOlderVersionStillLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted(a)
-	list, err := asked(a).ListNotifications([]string{""}, notifications.Filter{}, 0)
+	list, err := asked(a).ListNotifications(notifications.Which{Own: true}, notifications.Filter{}, 0)
 	if err != nil || len(list) != 4 {
 		t.Fatalf("%+v %v", list, err)
 	}

@@ -26,10 +26,18 @@ func (c *clock) set(t time.Time) {
 	c.mu.Unlock()
 }
 
-func TestAStatusShowsAndDelivers(t *testing.T) {
+func TestAPushedNotificationIsShown(t *testing.T) {
 	f := newFakeCLI(t)
-	f.answer("notifications list --pending --json", pending)
-	tr, v, n, _ := newTray(t, f)
+	f.answer("notifications list --watch --pending", strings.ReplaceAll(two, "\n", "")+"\n")
+	f.marks("n1", "n2")
+	tr, _, n, _ := newTray(t, f)
+	running(t, tr)
+	eventually(t, "the notifications", func() bool { return n.count() == 2 })
+}
+
+func TestAStatusShows(t *testing.T) {
+	f := newFakeCLI(t)
+	tr, v, _, _ := newTray(t, f)
 	c := &clock{t: fresh}
 	tr.now = c.now
 
@@ -38,8 +46,6 @@ func TestAStatusShowsAndDelivers(t *testing.T) {
 	if frame != (Frame{Light: Green}) || menu[1].Text != "All good" || icons != 1 || menus != 1 {
 		t.Fatalf("%+v %+v %d %d", frame, menu, icons, menus)
 	}
-	eventually(t, "the notifications", func() bool { return n.count() == 2 })
-
 	c.set(stale)
 	tr.render()
 	frame, menu, _, _ = v.last()

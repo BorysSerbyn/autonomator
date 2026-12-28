@@ -22,3 +22,15 @@ func Following(c cli.CLI) Follow {
 		}, args...)
 	}
 }
+
+func FollowingNotifications(c cli.CLI) func(ctx context.Context, changed func()) {
+	return func(ctx context.Context, changed func()) {
+		go c.FollowNotifications(ctx, func([]contract.ListedNotification) {
+			fyne.Do(func() {
+				if ctx.Err() == nil {
+					changed()
+				}
+			})
+		})
+	}
+}
