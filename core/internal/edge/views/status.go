@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
@@ -24,17 +25,17 @@ func Entry(e *runstatus.Entry) {
 	entryWords(e)
 }
 
-func StatusAt(s *runstatus.Status, detail runstatus.Detail, h Hiding) *runstatus.Status {
+func StatusAt(s *engine.StatusFacts, detail runstatus.Detail, h HowDrawn) *runstatus.Status {
 	return StatusesAt(detail, h)(s)
 }
 
-func StatusesAt(detail runstatus.Detail, h Hiding) func(*runstatus.Status) *runstatus.Status {
+func StatusesAt(detail runstatus.Detail, h HowDrawn) func(*engine.StatusFacts) *runstatus.Status {
 	var last lastLayout
-	return func(s *runstatus.Status) *runstatus.Status {
+	return func(s *engine.StatusFacts) *runstatus.Status {
 		if s == nil {
 			return nil
 		}
-		worded := *s
+		worded := s.Status
 		worded.Nodes = slices.Clone(s.Nodes)
 		for i := range worded.Nodes {
 			n := &worded.Nodes[i]
@@ -51,6 +52,11 @@ func StatusesAt(detail runstatus.Detail, h Hiding) func(*runstatus.Status) *runs
 			draw(&worded, h, &last)
 		case runstatus.DetailLoops:
 			drawLoops(&worded, h)
+		case runstatus.DetailEvaluators:
+			drawEvaluators(&worded, s.Evaluators, h)
+		}
+		if worded.Graph != nil {
+			worded.Graph.Views = viewsWith(s.DevMode)
 		}
 		if detail != runstatus.DetailAll {
 			for i := range worded.Nodes {

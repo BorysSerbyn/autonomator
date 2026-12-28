@@ -7,6 +7,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const theOutput = "output"
@@ -28,14 +29,25 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 			if err = failed; err != nil {
 				logf("%s can't be worked out: %v", out.Name(), err)
 			}
+			g.waves.wentThrough(ran{out.Name(), moved, healthOf(to.Is)})
 			if moved {
 				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to)}
 			}
 		})
 		return is, err
 	})
-	of.tendedBy().evaluates(evaluates{f, out})
+	of.tendedBy().evaluates(evaluates{f, out, func() runstatus.Health {
+		last, _, _ := out.Last()
+		return healthOf(last)
+	}})
 	return out
+}
+
+func healthOf[V any](is V) runstatus.Health {
+	if of, has := any(is).(interface{ Health() runstatus.Health }); has {
+		return of.Health()
+	}
+	return ""
 }
 
 type inputs struct {

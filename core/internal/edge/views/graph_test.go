@@ -13,11 +13,11 @@ import (
 
 func TestANodeOfAKeyTheEdgeDoesntKnowIsInternalAndHidden(t *testing.T) {
 	status := &runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Below: []string{"config", "widget:w"}}, {Key: "config"}, {Key: "widget:w"}}}
-	s := views.StatusAt(status, runstatus.DetailGraph, views.Hiding{})
+	s := statusAt(status, runstatus.DetailGraph, views.HowDrawn{})
 	if s.Nodes[1].Drawn != nil || s.Nodes[2].Drawn != nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Word != "internal" || s.Graph.Legend[0].Shown {
 		t.Fatalf("they're drawn as %+v and %+v, in the legend %+v", s.Nodes[1].Drawn, s.Nodes[2].Drawn, s.Graph.Legend)
 	}
-	shown := views.StatusAt(status, runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
+	shown := statusAt(status, runstatus.DetailGraph, views.HowDrawn{Show: []string{"internal"}})
 	if d := shown.Nodes[1].Drawn; d == nil || d.Title != "Internal" || d.Icon != "circle" {
 		t.Fatalf("shown, the config is drawn as %+v", d)
 	}
@@ -36,7 +36,7 @@ func TestTheTreeIsDrawnInRingsAroundItsHead(t *testing.T) {
 		nodes = append(nodes, n)
 	}
 	nodes[0] = head
-	s := views.StatusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "plugin:p"})}, runstatus.DetailGraph, views.Hiding{})
+	s := statusAt(&runstatus.Status{Nodes: append(nodes, runstatus.Node{Key: "plugin:p"})}, runstatus.DetailGraph, views.HowDrawn{})
 	g, centre := s.Graph, s.Nodes[0].Drawn
 	from := func(d *runstatus.Drawn) float64 { return math.Hypot(d.X-centre.X, d.Y-centre.Y) }
 	if g.Width > 1.2*g.Height || g.Height > 1.2*g.Width {
@@ -67,7 +67,7 @@ func TestAFollowedGraphIsDrawnAsAFreshOneIs(t *testing.T) {
 		return runstatus.Node{Key: key, Status: runstatus.NodeStatus{Health: health}, UserDefined: true, Below: below}
 	}
 	a, plugin := node("automation:a", runstatus.HealthOK, "plugin:p"), node("plugin:p", runstatus.HealthOK)
-	followed := views.StatusesAt(runstatus.DetailGraph, views.Hiding{})
+	followed := statusesAt(runstatus.DetailGraph, views.HowDrawn{})
 	for i, nodes := range [][]runstatus.Node{
 		{node("core", runstatus.HealthOK, "automation:a"), a, plugin},
 		{node("core", runstatus.HealthError, "automation:a"), node("automation:a", runstatus.HealthError, "plugin:p"), plugin},
@@ -76,20 +76,20 @@ func TestAFollowedGraphIsDrawnAsAFreshOneIs(t *testing.T) {
 		{node("core", runstatus.HealthOK, "automation:a"), node("automation:a", runstatus.HealthOK)},
 	} {
 		s := &runstatus.Status{Nodes: nodes}
-		if is, fresh := followed(s), views.StatusAt(s, runstatus.DetailGraph, views.Hiding{}); !reflect.DeepEqual(is, fresh) {
+		if is, fresh := followed(s), statusAt(s, runstatus.DetailGraph, views.HowDrawn{}); !reflect.DeepEqual(is, fresh) {
 			t.Fatalf("update %d is drawn as %+v, afresh as %+v", i, is, fresh)
 		}
 	}
 }
 
 func TestWhatHiddenNodesLeadToHangsFromWhatLeadsToThem(t *testing.T) {
-	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
+	s := statusAt(&runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}, Below: []string{"tool:g", "stream:p"}},
 		{Key: "tool:g", Below: []string{"stream:p", "tool:r"}, Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Problems: []runstatus.Reason{{Text: "g failed", Health: runstatus.HealthError}}},
 		{Key: "tool:r", Below: []string{"app:x", "tool:g"}},
 		{Key: "stream:p", UserDefined: true},
 		{Key: "app:x", UserDefined: true},
-	}}, runstatus.DetailGraph, views.Hiding{})
+	}}, runstatus.DetailGraph, views.HowDrawn{})
 	var edges []string
 	for _, e := range s.Nodes[0].Drawn.Edges {
 		edges = append(edges, e.To)
@@ -131,7 +131,7 @@ func TestEachNodeKeepsItsKindsTitleAndIconWhateverItsGroup(t *testing.T) {
 		}
 		return s
 	}
-	s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{})
+	s := statusAt(status(), runstatus.DetailGraph, views.HowDrawn{})
 	var legend []string
 	for _, g := range s.Graph.Legend {
 		legend = append(legend, fmt.Sprintf("%s %s %s %t", g.Word, g.Title, g.Icon, g.Shown))
@@ -139,7 +139,7 @@ func TestEachNodeKeepsItsKindsTitleAndIconWhateverItsGroup(t *testing.T) {
 	if got := strings.Join(legend, ", "); got != "automation Automation bolt true, internal Internal gear false, shared Shared graph false, remote Remote server true" {
 		t.Fatalf("the legend is %s", got)
 	}
-	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{"internal", "shared"}})
+	s = statusAt(status(), runstatus.DetailGraph, views.HowDrawn{Show: []string{"internal", "shared"}})
 	for i, b := range below {
 		if d := s.Nodes[i+1].Drawn; d == nil || d.Group != b.group || d.Title != b.title || d.Icon != b.icon {
 			t.Fatalf("%s is drawn as %+v, not a %s, a %s in %s", b.key, d, b.title, b.icon, b.group)
@@ -154,7 +154,7 @@ func TestWhatIInstalledAndWhatOnlyItReliesOnIsAutomation(t *testing.T) {
 	installed := func(key string, below ...string) runstatus.Node {
 		return runstatus.Node{Key: key, UserDefined: true, Below: below}
 	}
-	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
+	s := statusAt(&runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "core", Below: []string{"automation:a", "tool:notify_me"}},
 		installed("automation:a", "plugin:p", "stream:cal", "tool:notify_me"),
 		{Key: "plugin:p", Below: []string{"sign-in:p", "permission:files"}},
@@ -164,7 +164,7 @@ func TestWhatIInstalledAndWhatOnlyItReliesOnIsAutomation(t *testing.T) {
 		installed("app:mail"),
 		{Key: "tool:notify_me", Below: []string{"permission:notifications"}},
 		{Key: "permission:notifications"},
-	}}, runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
+	}}, runstatus.DetailGraph, views.HowDrawn{Show: []string{"internal"}})
 	groups := map[string][]string{}
 	for _, n := range s.Nodes[1:] {
 		groups[n.Drawn.Group] = append(groups[n.Drawn.Group], n.Key)
@@ -184,7 +184,7 @@ func TestWhatEveryPromptReliesOnIsAGroupOfItsOwnHiddenAtFirst(t *testing.T) {
 		}}
 	}
 	for show, lines := range map[string]int{"internal": 2, "shared": 5} {
-		s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{show}})
+		s := statusAt(status(), runstatus.DetailGraph, views.HowDrawn{Show: []string{show}})
 		drawn := 0
 		for _, n := range s.Nodes {
 			if n.Drawn != nil {
@@ -198,10 +198,10 @@ func TestWhatEveryPromptReliesOnIsAGroupOfItsOwnHiddenAtFirst(t *testing.T) {
 }
 
 func TestTheHeadIsNeverHiddenAndHasNoLegendEntry(t *testing.T) {
-	s := views.StatusAt(&runstatus.Status{Nodes: []runstatus.Node{
+	s := statusAt(&runstatus.Status{Nodes: []runstatus.Node{
 		{Key: "stream:a", UserDefined: true, Below: []string{"app:b"}},
 		{Key: "app:b", UserDefined: true},
-	}}, runstatus.DetailGraph, views.Hiding{Hide: []string{"automation"}})
+	}}, runstatus.DetailGraph, views.HowDrawn{Hide: []string{"automation"}})
 	if s.Nodes[0].Drawn == nil || s.Nodes[1].Drawn != nil || len(s.Graph.Legend) != 1 || s.Graph.Legend[0].Shown {
 		t.Fatalf("hiding the head's group draws %+v and %+v with the legend %+v", s.Nodes[0].Drawn, s.Nodes[1].Drawn, s.Graph.Legend)
 	}
@@ -235,7 +235,7 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 			{Key: "remote:empty", Name: "empty"},
 		}}
 	}
-	s := views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Show: []string{"internal"}})
+	s := statusAt(status(), runstatus.DetailGraph, views.HowDrawn{Show: []string{"internal"}})
 	var legend []string
 	for _, g := range s.Graph.Legend {
 		legend = append(legend, g.Word)
@@ -285,13 +285,13 @@ func TestEachRemoteIsDrawnWithItsAutomationsAroundItBeyondTheFirstRing(t *testin
 		}
 	}
 
-	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Hide: []string{"automation"}})
+	s = statusAt(status(), runstatus.DetailGraph, views.HowDrawn{Hide: []string{"automation"}})
 	for _, n := range s.Nodes[1:] {
 		if n.Target.Action != "show-remotes" && n.Drawn != nil && !strings.HasPrefix(n.Key, "remote:") {
 			t.Fatalf("with automations hidden, %s is drawn: %v", n.Key, n.Drawn != nil)
 		}
 	}
-	s = views.StatusAt(status(), runstatus.DetailGraph, views.Hiding{Hide: []string{"remote"}})
+	s = statusAt(status(), runstatus.DetailGraph, views.HowDrawn{Hide: []string{"remote"}})
 	var to []string
 	for _, e := range s.Nodes[0].Drawn.Edges {
 		to = append(to, e.To)

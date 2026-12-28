@@ -1,0 +1,139 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/enginetest"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+)
+
+func TestWatchingTheEvaluatorsShowsWhatEachChangeWentThrough(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
+	r, w := io.Pipe()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_ = watchStatus(ctx, a.Client, engine.StatusQuery{Detail: runstatus.DetailEvaluators}, views.HowDrawn{}, w)
+		_ = w.Close()
+	}()
+	lines := bufio.NewReader(r)
+	paused := func() (is runstatus.Status, changes []runstatus.Change) {
+		t.Helper()
+		must(t, json.Unmarshal(ok(lines.ReadBytes('\n'))(t), &is))
+		for _, c := range is.Graph.Evaluators.Changes {
+			if c.Name == "standup" && c.What == "whether it's paused" {
+				changes = append(changes, c)
+			}
+		}
+		return is, changes
+	}
+	_, before := paused()
+	mustCLI(t, cfg, "routines", "pause", "standup")
+	var is runstatus.Status
+	var after []runstatus.Change
+	for len(after) == len(before) {
+		is, after = paused()
+	}
+	c, drawing := after[0], is.Graph.Evaluators
+	if says := drawing.Ran; says.New == "" || says.Same == "" || says.Not == "" {
+		t.Errorf("an evaluator that's pointed at says of the last change %+v", says)
+	}
+	if c.Quiet || c.New == "" || c.Key == "" || !strings.Contains(c.Took, " evaluators ran, in ") || !slices.Equal(c.Play.State, []string{"state of automation:standup"}) {
+		t.Fatalf("pausing it went through as %+v", c)
+	}
+	done := map[string]int{"state of automation:standup": 0}
+	for _, f := range c.Play.Fills {
+		done[f.Evaluator] = f.To
+	}
+	for _, s := range c.Play.Statuses {
+		done[s.Key] = s.At
+	}
+	for _, l := range c.Play.Lights {
+		line := drawing.Lines[l.Line]
+		if at, reached := done[line.From]; !reached || l.From < at || l.To <= l.From || l.To > c.Play.Took {
+			t.Errorf("a light leaves %q at %d, which was done at %d (reached: %t), and arrives at %d", line.From, l.From, at, reached, l.To)
+		}
+		if at, reached := done[line.To]; reached && at < l.To {
+			t.Errorf("%q was done at %d, before the light from %q at %d", line.To, at, line.From, l.To)
+		}
+	}
+	if done["automation:standup"] == 0 || done["core"] <= done["automation:standup"] {
+		t.Errorf("it reached the status of standup at %d and the app's at %d", done["automation:standup"], done["core"])
+	}
+}
+
+func TestTheEvaluatorsAreDrawnApartAndInPlainWords(t *testing.T) {
+	a := enginetest.Fixture(t, map[string]string{"standup": "queue"}, nil)
+	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
+	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: poll\n", "true\n", true)
+	all := cliJSON[runstatus.Status](t, cfg, "status", "--detail", "evaluators", "--show", "internal", "--show", "shared")
+	drawings := [][]string{{}, {"--tall"}, {"--hide", "automation"}}
+	for _, n := range all.Nodes[1:] {
+		drawings = append(drawings, []string{"--show", "internal", "--show", "shared", "--open", n.Key})
+	}
+	for _, how := range drawings {
+		s := cliJSON[runstatus.Status](t, cfg, append([]string{"status", "--detail", "evaluators"}, how...)...)
+		drawn := s.Graph.Evaluators
+		marks := slices.Concat(drawn.State, drawn.Each, drawn.Ends)
+		for _, m := range drawn.State {
+			if part := m.Key[strings.LastIndex(m.Key, ": ")+2:]; m.Label == part && !strings.Contains(part, " ") {
+				t.Errorf("%q has no plain name", m.Key)
+			}
+		}
+		for _, n := range s.Nodes {
+			if n.Drawn == nil {
+				t.Fatalf("%q leaves out %s", how, n.Key)
+			}
+			marks = append(marks, runstatus.Mark{Key: n.Key, X: n.Drawn.X, Y: n.Drawn.Y, Width: n.Drawn.Size, Height: n.Drawn.Size})
+		}
+		named := map[string]bool{"": true}
+		for i, m := range marks {
+			named[m.Key] = true
+			if m.X < m.Width/2 || m.Y < m.Height/2 || m.X+m.Width/2 > s.Graph.Width || m.Y+m.Height/2 > s.Graph.Height {
+				t.Errorf("%q draws %s outside", how, m.Key)
+			}
+			for _, o := range marks[i+1:] {
+				if m.Key == o.Key || max(m.X-o.X, o.X-m.X) < (m.Width+o.Width)/2 && max(m.Y-o.Y, o.Y-m.Y) < (m.Height+o.Height)/2 {
+					t.Errorf("%q draws %s over %s", how, m.Key, o.Key)
+				}
+			}
+		}
+		for _, l := range drawn.Lines {
+			if !named[l.From] || !named[l.To] {
+				t.Errorf("%q draws a line from %q to %q, which aren't both there", how, l.From, l.To)
+			}
+		}
+	}
+	cliFails(t, cfg, "goes with no name", "status", "stream:cal", "--detail", "evaluators")
+	cliFails(t, cfg, "--open and --tall go with --detail evaluators", "status", "--detail", "graph", "--tall")
+}
+
+func TestOnlyDevModeOffersTheOtherDrawings(t *testing.T) {
+	a := enginetest.Fixture(t, nil, nil)
+	cfg := a.Layout.Config()
+	enginetest.Daemon(t, cfg)
+	offered := func() (details []runstatus.Detail) {
+		for _, v := range cliJSON[runstatus.Status](t, cfg, "status", "--detail", "graph").Graph.Views {
+			details = append(details, v.Detail)
+		}
+		return details
+	}
+	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph}) {
+		t.Errorf("without it, the graph offers %q", is)
+	}
+	mustCLI(t, cfg, "settings", "set", "app.dev-mode", "true")
+	if is := offered(); !slices.Equal(is, []runstatus.Detail{runstatus.DetailGraph, runstatus.DetailLoops, runstatus.DetailEvaluators}) {
+		t.Errorf("with it, the graph offers %q", is)
+	}
+}

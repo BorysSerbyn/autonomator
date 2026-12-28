@@ -115,6 +115,17 @@ func (d *Dispatcher) SetOff(by context.Context, jobs ...Job) {
 	d.Take(jobs...)
 }
 
+func (d *Dispatcher) AtRest(turn Turn) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for at := range d.going {
+		if at.turn == turn {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(d.held, func(j *Job) bool { return j.way.Turn == turn })
+}
+
 func (d *Dispatcher) heldOf(hook string) int {
 	return slices.IndexFunc(d.held, func(h *Job) bool { return h.Hook() == hook })
 }

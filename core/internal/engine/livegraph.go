@@ -15,6 +15,7 @@ import (
 type graph struct {
 	app        *App
 	watching   *watchers
+	waves      waves
 	mcp        mcpServing
 	saving     sync.Mutex
 	exists     existing.Things

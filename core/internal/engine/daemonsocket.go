@@ -99,7 +99,7 @@ func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, req serve.R
 		_ = s.daemon.live.writer.eachChange(ctx, func() error { return conn.Send(remote.Message{Type: "ping"}) })
 		return
 	}
-	_ = s.daemon.live.watching.follow(ctx, queryOf(req.Args), func(st *encodedStatus) error {
+	_ = s.daemon.live.follows(ctx, queryOf(req.Args), func(st *encodedStatus) error {
 		return conn.Send(serve.Message[encodedStatus, notifications.Standing]{Type: "status", Status: st})
 	})
 }

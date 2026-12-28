@@ -28,6 +28,7 @@ var (
 	graphViews = []runstatus.GraphView{
 		{GraphKind: runstatus.GraphKind{Title: "Relies on", Icon: edge.IconGraph}, Detail: runstatus.DetailGraph},
 		{GraphKind: runstatus.GraphKind{Title: "Control loops", Icon: edge.IconLoop}, Detail: runstatus.DetailLoops},
+		{GraphKind: runstatus.GraphKind{Title: "Evaluators", Icon: edge.IconSliders}, Detail: runstatus.DetailEvaluators},
 	}
 )
 
@@ -351,7 +352,17 @@ func framed(at map[string]runstatus.Point, routes map[[2]string][]runstatus.Poin
 	return d
 }
 
-func draw(s *runstatus.Status, h Hiding, last *lastLayout) {
+func viewsWith(devMode *bool) []runstatus.GraphView {
+	switch {
+	case devMode == nil:
+		return []runstatus.GraphView{}
+	case *devMode:
+		return graphViews
+	}
+	return graphViews[:1]
+}
+
+func draw(s *runstatus.Status, h HowDrawn, last *lastLayout) {
 	if len(s.Nodes) == 0 {
 		return
 	}
@@ -366,7 +377,7 @@ func draw(s *runstatus.Status, h Hiding, last *lastLayout) {
 		}
 	}
 	d := last.of(keys, below)
-	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Views: graphViews, Legend: hiding.legend(groups)}
+	s.Graph = &runstatus.Graph{IconSize: iconSize, Width: d.width, Height: d.height, Legend: hiding.legend(groups)}
 	for i, n := range s.Nodes {
 		if !hidden[n.Key] {
 			s.Nodes[i].Drawn = drawnNode(n, d, below[n.Key])

@@ -13,20 +13,20 @@ import (
 
 var (
 	everyMinute = runstatus.Waker{Schedule: "@every 1m0s"}
-	everything  = views.Hiding{Show: []string{"automation", "remote"}}
+	everything  = views.HowDrawn{Show: []string{"automation", "remote"}}
 )
 
 func tends(kind runstatus.ElementKind, does string, by runstatus.Waker) runstatus.Element {
 	return runstatus.Element{Kind: kind, Name: does, Short: does, WokenBy: by}
 }
 
-func loopsDrawn(t *testing.T, h views.Hiding, below ...runstatus.Node) *runstatus.Status {
+func loopsDrawn(t *testing.T, h views.HowDrawn, below ...runstatus.Node) *runstatus.Status {
 	t.Helper()
 	head := runstatus.Node{Key: "core"}
 	for _, n := range below {
 		head.Below = append(head.Below, n.Key)
 	}
-	s := views.StatusAt(&runstatus.Status{Nodes: append([]runstatus.Node{head}, below...)}, runstatus.DetailLoops, h)
+	s := statusAt(&runstatus.Status{Nodes: append([]runstatus.Node{head}, below...)}, runstatus.DetailLoops, h)
 	if s.Graph == nil || s.Graph.Loops == nil {
 		t.Fatalf("no loops are drawn: %+v", s.Graph)
 	}
@@ -52,7 +52,7 @@ func arrowsFrom(s *runstatus.Status, key string) (arrows []runstatus.Line) {
 }
 
 func TestALoopClosesOnlyThroughAnActuatorAVerdictOrAController(t *testing.T) {
-	s := loopsDrawn(t, views.Hiding{},
+	s := loopsDrawn(t, views.HowDrawn{},
 		runstatus.Node{Key: "sensed", TendedBy: []runstatus.Element{tends(runstatus.Sensor, "look", everyMinute)}},
 		runstatus.Node{Key: "kept", TendedBy: []runstatus.Element{tends(runstatus.Sensor, "look", everyMinute), tends(runstatus.Actuator, "act", runstatus.Waker{Thing: "kept"})}},
 		runstatus.Node{Key: "judged", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "look", everyMinute)}},
@@ -79,8 +79,8 @@ func TestTheAppsBoxIsTriggeredByTheAnswersOfTheThingsItAsks(t *testing.T) {
 		{Key: "backend", JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Sensor, "check", everyMinute)}},
 		{Key: "stream:mine", UserDefined: true, JudgesItself: true, TendedBy: []runstatus.Element{tends(runstatus.Controller, "prune", everyMinute)}},
 	}
-	drawn := func(h views.Hiding) *runstatus.Status {
-		return views.StatusAt(&runstatus.Status{Nodes: slices.Clone(nodes)}, runstatus.DetailLoops, h)
+	drawn := func(h views.HowDrawn) *runstatus.Status {
+		return statusAt(&runstatus.Status{Nodes: slices.Clone(nodes)}, runstatus.DetailLoops, h)
 	}
 	s := drawn(everything)
 	if l := loopOf(s, "core"); l == nil || l.Group != "internal" || l.Open {
@@ -91,7 +91,7 @@ func TestTheAppsBoxIsTriggeredByTheAnswersOfTheThingsItAsks(t *testing.T) {
 			t.Errorf("the arrows of %s go to %+v", key, to)
 		}
 	}
-	if s := drawn(views.Hiding{Hide: []string{"internal"}, Show: []string{"automation"}}); loopOf(s, "core") != nil || loopOf(s, "stream:mine") == nil {
+	if s := drawn(views.HowDrawn{Hide: []string{"internal"}, Show: []string{"automation"}}); loopOf(s, "core") != nil || loopOf(s, "stream:mine") == nil {
 		t.Errorf("with internal hidden, drawn are %+v", s.Graph.Loops.Each)
 	}
 }
@@ -124,7 +124,7 @@ func TestWhatTriggersAnElementIsAnArrowWhileItsDrawnAndSaidOtherwise(t *testing.
 		math.Abs(math.Hypot(end.X-checked.X, end.Y-checked.Y)-s.Graph.Loops.ElementSize/2) > 4 {
 		t.Errorf("the arrow ends at %+v, and what it triggers is %+v", end, checked)
 	}
-	s = loopsDrawn(t, views.Hiding{}, config, backend)
+	s = loopsDrawn(t, views.HowDrawn{}, config, backend)
 	if loopOf(s, "stream:mine") != nil || s.Nodes[1].Drawn != nil || said(s)["check"] != "clock every 1 min, or the stream mine changes" {
 		t.Errorf("with what triggers it hidden, it says %v", said(s))
 	}
@@ -205,15 +205,15 @@ func TestTheLoopsOpenOnTheAppsOwnAndTheirLegendHasOnlyWhatIsInALoop(t *testing.T
 		}
 		return strings.Join(words, ", ")
 	}
-	s := loopsDrawn(t, views.Hiding{}, nodes...)
+	s := loopsDrawn(t, views.HowDrawn{}, nodes...)
 	if got := legend(s); got != "automation false, shared true" || len(s.Graph.Loops.Each) != 1 || s.Graph.Nothing != "" || s.Nodes[1].Drawn.Group != "shared" {
 		t.Errorf("at first the legend is %s, and drawn are %+v", got, s.Graph.Loops.Each)
 	}
-	s = loopsDrawn(t, views.Hiding{Hide: []string{"shared"}}, nodes...)
+	s = loopsDrawn(t, views.HowDrawn{Hide: []string{"shared"}}, nodes...)
 	if got := legend(s); got != "automation false, shared false" || len(s.Graph.Loops.Each) != 0 || s.Graph.Nothing != "Every group is hidden." {
 		t.Errorf("with every group hidden the legend is %s, drawn are %+v, and it says %q", got, s.Graph.Loops.Each, s.Graph.Nothing)
 	}
-	if s = loopsDrawn(t, views.Hiding{}); s.Graph.Nothing != "Nothing here is in a control loop." {
+	if s = loopsDrawn(t, views.HowDrawn{}); s.Graph.Nothing != "Nothing here is in a control loop." {
 		t.Errorf("with nothing in a loop it says %q", s.Graph.Nothing)
 	}
 }

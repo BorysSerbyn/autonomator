@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -377,7 +378,7 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		heard := make(chan *encodedStatus)
 		go func() {
-			_ = a.graph.watching.follow(ctx, StatusQuery{Detail: detail}, func(is *encodedStatus) error {
+			_ = a.graph.follows(ctx, StatusQuery{Detail: detail}, func(is *encodedStatus) error {
 				select {
 				case heard <- is:
 				case <-ctx.Done():
@@ -397,5 +398,32 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 			t.Errorf("%s: a tick wasn't heard, so whoever watches takes the daemon for gone", detail)
 		}
 		stop()
+	}
+}
+
+func TestTicksDontPushOutWhatChanged(t *testing.T) {
+	a := testApp(t)
+	tick := ticksOn(t, pipelineOf(t, a))
+	now := time.Now().Truncate(time.Second)
+	changes := func() (began []time.Time, quiet int) {
+		now = now.Add(30 * time.Second)
+		tick(now)
+		a.graph.disp.Wait()
+		for _, w := range ok(a.graph.statusAsked(StatusQuery{Detail: runstatus.DetailEvaluators}))(t).Evaluators.Waves {
+			if w.Quiet {
+				quiet++
+			} else {
+				began = append(began, w.Began)
+			}
+		}
+		return began, quiet
+	}
+	changes()
+	before, _ := changes()
+	for range 2 * wavesKept {
+		changes()
+	}
+	if after, quiet := changes(); len(before) == 0 || !reflect.DeepEqual(after, before) || quiet != 1 {
+		t.Errorf("it remembered %d changes, and after many ticks %d and %d of the ticks, not just the last", len(before), len(after), quiet)
 	}
 }

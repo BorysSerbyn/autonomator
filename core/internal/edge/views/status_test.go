@@ -6,9 +6,19 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
+
+func statusAt(s *runstatus.Status, detail runstatus.Detail, how views.HowDrawn) *runstatus.Status {
+	return statusesAt(detail, how)(s)
+}
+
+func statusesAt(detail runstatus.Detail, how views.HowDrawn) func(*runstatus.Status) *runstatus.Status {
+	shown := views.StatusesAt(detail, how)
+	return func(s *runstatus.Status) *runstatus.Status { return shown(&engine.StatusFacts{Status: *s}) }
+}
 
 func tree() *runstatus.Status {
 	return &runstatus.Status{Nodes: []runstatus.Node{
@@ -32,7 +42,7 @@ func summaries(s *runstatus.Status) []string {
 }
 
 func TestEachNodeSaysItsWorstOfItsColour(t *testing.T) {
-	s := views.StatusAt(tree(), runstatus.DetailAll, views.Hiding{})
+	s := statusAt(tree(), runstatus.DetailAll, views.HowDrawn{})
 	if got := summaries(s); !slices.Equal(got, []string{"sign in to google", "brief is slow", "Next: tomorrow 09:20", "Paused", "All good", "No automations enabled"}) {
 		t.Fatalf("summaries: %q", got)
 	}
@@ -44,7 +54,7 @@ func TestEachNodeSaysItsWorstOfItsColour(t *testing.T) {
 func TestWordingAStatusLeavesItAsItWas(t *testing.T) {
 	for _, detail := range runstatus.Details {
 		s := tree()
-		views.StatusAt(s, detail, views.Hiding{})
+		statusAt(s, detail, views.HowDrawn{})
 		if !reflect.DeepEqual(s, tree()) {
 			t.Fatalf("worded at %s, it was changed: %+v", detail, s)
 		}
@@ -52,7 +62,7 @@ func TestWordingAStatusLeavesItAsItWas(t *testing.T) {
 }
 
 func TestTheTreeKeepsOnlyStatusesAndSummaries(t *testing.T) {
-	s := views.StatusAt(tree(), runstatus.DetailTree, views.Hiding{})
+	s := statusAt(tree(), runstatus.DetailTree, views.HowDrawn{})
 	if len(s.Nodes) != 6 || len(s.Nodes[0].Below) != 2 {
 		t.Fatalf("the tree: %+v", s)
 	}
@@ -63,7 +73,7 @@ func TestTheTreeKeepsOnlyStatusesAndSummaries(t *testing.T) {
 	}
 	m := tree()
 	m.Nodes = m.Nodes[:1]
-	if s := views.StatusAt(m, runstatus.DetailMinimum, views.Hiding{}); s.Nodes[0].Summary != "sign in to google" || s.Nodes[0].Below != nil {
+	if s := statusAt(m, runstatus.DetailMinimum, views.HowDrawn{}); s.Nodes[0].Summary != "sign in to google" || s.Nodes[0].Below != nil {
 		t.Fatalf("the minimum: %+v", s.Nodes[0])
 	}
 }

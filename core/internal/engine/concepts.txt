@@ -35,6 +35,8 @@ evaluators: evaluator.go
 what a thing judges: judged.go
 what a file says: filesays.go
 the whole status: wholestatus.go
+showing the evaluators: evaluatorsshown.go
+what went through the evaluators: waves.go evaluatorfacts.go
 automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go
 the app's node: appnode.go desiredgraph.go realgraph.go
 the main loop: mainloop.go

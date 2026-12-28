@@ -173,6 +173,13 @@ func (s *Status) Same(as *Status) bool {
 
 func (s *Status) Is() runstatus.NodeStatus { return s.is }
 
+func (s *Status) Health() runstatus.Health {
+	if s == nil {
+		return runstatus.HealthNone
+	}
+	return s.is.Health
+}
+
 func (s *Status) passed() (problems []problem.Problem, below bool) {
 	if j := s.Elsewhere; j != nil {
 		return j.Passes, true

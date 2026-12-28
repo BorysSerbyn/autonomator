@@ -175,7 +175,7 @@ func TestStatusDrawsTheAppsOwnControlLoops(t *testing.T) {
 	if each := s.Graph.Loops.Each; len(each) != 2 || !slices.Equal(slices.Concat(each[0].Things, each[1].Things), []string{"automation:meet", "stream:cal"}) {
 		t.Errorf("only what I installed: %+v", each)
 	}
-	cliFails(t, cfg, "--detail graph or loops", "status", "--hide", "internal")
+	cliFails(t, cfg, "--detail graph, loops or evaluators", "status", "--hide", "internal")
 }
 
 func TestTheGraphHidesWhatIsntInstalledUnlessAsked(t *testing.T) {

@@ -130,8 +130,8 @@ func followStatus(ctx context.Context, client *engine.Client) func() *runstatus.
 	first := make(chan struct{})
 	var once sync.Once
 	go func() {
-		_ = client.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *runstatus.Status) {
-			latest.Store(views.StatusAt(s, runstatus.DetailAll, views.Hiding{}))
+		_ = client.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *engine.StatusFacts) {
+			latest.Store(views.StatusAt(s, runstatus.DetailAll, views.HowDrawn{}))
 			once.Do(func() { close(first) })
 		})
 	}()

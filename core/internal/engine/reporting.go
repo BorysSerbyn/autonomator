@@ -21,6 +21,7 @@ func (g *graph) reporter[V any](of *appNode, d deed, tells func(evaluating.Moved
 					if told, err = true, tell(n); err != nil {
 						break
 					}
+					g.writer.betweenChanges(func() { g.waves.wasTold(d.name, is.At) })
 				}
 			}
 			return told, err
