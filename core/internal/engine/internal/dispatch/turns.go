@@ -52,28 +52,28 @@ func (d *Dispatcher) goesFirst() goesFirst {
 	last := position{turn: Acting + 1}
 	is := goesFirst{time.Now(), last, last}
 	for at := range d.going {
-		is.counts(at, at.turn != Settling)
+		if at.before(is.all) {
+			is.all = at
+		}
+		if at.before(is.waited) && at.turn != Settling {
+			is.waited = at
+		}
 	}
 	for _, j := range d.held {
-		is.counts(j.way.position(), j.waitedEnough(is.now))
+		at := j.way.position()
+		if at.before(is.all) {
+			is.all = at
+		}
+		if at.before(is.waited) && j.waitedEnough(is.now) {
+			is.waited = at
+		}
 	}
 	return is
 }
 
-func (f *goesFirst) counts(at position, waited bool) {
-	if at.before(f.all) {
-		f.all = at
-	}
-	if waited && at.before(f.waited) {
-		f.waited = at
-	}
-}
-
 func (f goesFirst) goesBefore(j *Job) bool {
-	if j.waitedEnough(f.now) {
-		return f.waited.before(j.way.position())
-	}
-	return f.all.before(j.way.position())
+	at := j.way.position()
+	return f.all.before(at) && (f.waited.before(at) || !j.waitedEnough(f.now))
 }
 
 func (d *Dispatcher) hasToWait(j *Job) bool {
@@ -176,19 +176,18 @@ func (d *Dispatcher) waitedEnough(round int) {
 
 func (d *Dispatcher) letGoWhatCan() {
 	for len(d.held) > 0 {
-		var goes, held []*Job
+		var goes []*Job
 		first := d.goesFirst()
-		for _, j := range d.held {
+		d.held = slices.DeleteFunc(d.held, func(j *Job) bool {
 			if !d.closing && first.goesBefore(j) {
-				held = append(held, j)
-			} else {
-				goes = append(goes, j)
+				return false
 			}
-		}
+			goes = append(goes, j)
+			return true
+		})
 		if len(goes) == 0 {
 			return
 		}
-		d.held = held
 		for _, j := range goes {
 			d.place(j)
 		}
