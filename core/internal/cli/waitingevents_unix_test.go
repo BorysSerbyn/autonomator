@@ -56,6 +56,19 @@ func TestAnEventThatWaitsAsTheDaemonIsKilledRunsOnceAfterIt(t *testing.T) {
 		}
 	}
 
+	recorded := func(want string) {
+		t.Helper()
+		if got := waitFor(t, func() string {
+			var is []string
+			for _, r := range ok(history.List(a.Layout.History(), history.Filter{Hook: "acts"}))(t) {
+				is = append(is, r.Occurrence+" "+string(r.Outcome))
+			}
+			return strings.Join(is, ", ")
+		}, want); got != want {
+			t.Fatalf("recorded %s, want %s", got, want)
+		}
+	}
+
 	prints("a", "b", "c")
 	kill := daemon()
 	enginetest.AddStream(t, a, "cal", "executable: ./watch\nmode: live\n", "cat '"+printed+"'\nexec sleep 1000\n", true)
@@ -85,20 +98,11 @@ func TestAnEventThatWaitsAsTheDaemonIsKilledRunsOnceAfterIt(t *testing.T) {
 	must(t, os.WriteFile(goes, nil, 0o600))
 	kill = daemon()
 	says("a b c")
+	recorded("cal:c success, cal:b success, cal:a failed")
 	kill()
 	prints("a", "b", "c", "d")
 	daemon()
 	says("a b c d")
 
-	outcomes := func() string {
-		var is []string
-		for _, r := range ok(history.List(a.Layout.History(), history.Filter{Hook: "acts"}))(t) {
-			is = append(is, r.Occurrence+" "+string(r.Outcome))
-		}
-		return strings.Join(is, ", ")
-	}
-	want := "cal:d success, cal:c success, cal:b success, cal:a failed"
-	if got := waitFor(t, outcomes, want); got != want {
-		t.Fatalf("recorded %s", got)
-	}
+	recorded("cal:d success, cal:c success, cal:b success, cal:a failed")
 }

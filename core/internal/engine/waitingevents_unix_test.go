@@ -72,12 +72,13 @@ func TestWhatWaitedAtACrashAndCantRunAfterItIsLetGoOf(t *testing.T) {
 	}
 }
 
-func TestABatchInLineAtACrashRunsAfterItWithTheEventsItHeld(t *testing.T) {
+func TestWhatIsInLineAtACrashRunsAfterItForWhatItHeld(t *testing.T) {
 	a := testApp(t)
 	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
 	useModel(t, a, m)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
+	addOnEvents(t, a, "greet", "greet.prompt", "---\nautonomator.on: {stream: cal, type: guest.came}\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	writePrompt(t, a, "first", "")
 	p := listen(t, a)
 	askedToRun(a, "first")
@@ -90,9 +91,16 @@ func TestABatchInLineAtACrashRunsAfterItWithTheEventsItHeld(t *testing.T) {
 			held = append(held, id)
 		}
 	}
+	p.heard("cal", []occurrence.Observed{event("guest", "guest.came", time.Now())})
+	held = append(held[1:], "guest")
 	waitOutcome(t, a, "triage", runstatus.OutcomeQueued)
+	waitOutcome(t, a, "greet", runstatus.OutcomeQueued)
 	b := startedOnWhatACrashLeaves(t, a, "triage")
 	close(m.gate)
+	waitOutcome(t, b, "greet", runstatus.OutcomeSuccess)
+	if greeted := ok(history.List(b.Layout.History(), history.Filter{Hook: "greet"}))(t); len(greeted) != 1 {
+		t.Errorf("one guest was greeted in %d runs: %+v", len(greeted), greeted)
+	}
 	var ran []string
 	for _, r := range ok(history.List(b.Layout.History(), history.Filter{Hook: "triage"}))(t) {
 		if r.Outcome != runstatus.OutcomeSuccess {
