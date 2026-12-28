@@ -92,7 +92,10 @@ func (s *appStore) node(name string) definedByFile { return newExternalApp(name)
 
 func (s *appStore) installFix(name string) said.Text { return appInstallFix(name) }
 
-const scriptTimeout = 30 * time.Second
+const (
+	scriptTimeout = 30 * time.Second
+	broughtWithin = 3 * time.Minute
+)
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
@@ -112,7 +115,8 @@ func (e *ExternalApp) keepInLine(*App) task {
 		if err := e.bring(ctx, running); err != nil {
 			return err
 		}
-		return e.g.run(ctx, e.checker)
+		_ = e.g.run(ctx, e.checker)
+		return nil
 	}}
 }
 

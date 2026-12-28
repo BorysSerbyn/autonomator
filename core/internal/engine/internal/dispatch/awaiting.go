@@ -3,9 +3,15 @@ package dispatch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
+	"time"
 )
+
+const whatFollowsWithin = time.Minute
+
+var errStillFollows = errors.New("what follows is still going on after a minute")
 
 type waiter struct {
 	follows bool
@@ -62,13 +68,10 @@ func (j *Job) followers() (by []awaiting) {
 	return by
 }
 
-func (j *Job) letsGo() {
-	j.awaited = slices.DeleteFunc(j.awaited, func(w awaiting) bool {
-		if w.follows {
-			w.ended(ErrHangs)
-		}
-		return w.follows
-	})
+func (t *target) letsGoOf(j *Job) {
+	if t.stuck {
+		j.ended(fmt.Errorf("can't %s: %w", j.Hook(), ErrStuck))
+	}
 }
 
 func (j *Job) followedBy(next *Job) {
@@ -104,9 +107,15 @@ func (d *Dispatcher) awaiting(by context.Context, whatFollows bool, jobs []Job) 
 	}
 	d.Take(jobs...)
 	return func(ctx context.Context) error {
+		var enough <-chan time.Time
+		if w.follows {
+			enough = time.After(whatFollowsWithin)
+		}
 		select {
 		case <-w.done:
 			return errors.Join(w.errs...)
+		case <-enough:
+			return errStillFollows
 		case <-ctx.Done():
 			return ctx.Err()
 		}

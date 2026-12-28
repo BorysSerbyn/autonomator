@@ -24,8 +24,12 @@ type thing interface {
 
 type appHook interface {
 	Hook
-	failure() *problem.Problem
-	inForceAs() evaluating.Input[*runstatus.Element]
+	goes(of thing) evaluating.Input[hookGoes]
+}
+
+type hookGoes struct {
+	as    *runstatus.Element
+	wrong *problem.Problem
 }
 
 type tending struct {
@@ -37,7 +41,7 @@ type tending struct {
 	streams   []*heldStream
 	starters  []Hook
 	reporters []Hook
-	hanging   namedValue[[]string]
+	stuck     namedValue[[]string]
 	lines     value[pointers[line]]
 	evaluators
 	judged
@@ -79,9 +83,20 @@ func nodesBelow(n statustree.Node) (below []statustree.Node) {
 	return below
 }
 
-func (t *tending) hangs(hook string) bool {
-	is := t.hanging.Load()
-	return is != nil && slices.Contains(*is, hook)
+func isAmong(hook string, these *[]string) bool { return these != nil && slices.Contains(*these, hook) }
+
+func (t *tending) seesWhatsStuck() {
+	var stuck []string
+	for _, h := range t.hooks {
+		if t.g.disp.IsStuck(h.Name()) {
+			stuck = append(stuck, h.Name())
+		}
+	}
+	if stuck == nil {
+		t.stuck.Store(nil)
+		return
+	}
+	t.stuck.Store(&stuck)
 }
 
 func (t *tending) along() any { return t.lines.Load() }
