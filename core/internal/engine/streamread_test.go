@@ -16,16 +16,18 @@ import (
 
 func TestABuiltInStreamHandsAnEventOnOnceAcrossARestart(t *testing.T) {
 	a := testApp(t)
+	addOnEvents(t, a, "tells", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: app-events, type: status}\n", "true\n")
+	listen(t, a)
 	read := func() int {
 		t.Helper()
-		r := &streamReading{Name: appevents.Stream.Name, Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{{ID: "n1"}}}}
+		r := &streamReading{Name: appevents.Stream.Name, Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{{ID: "n1", Type: "status", At: time.Now()}, {ID: "n2", Type: "notification", At: time.Now()}}}}
 		if err := a.graph.writer.apply(r); err != nil {
 			t.Fatal(err)
 		}
 		return len(r.fresh)
 	}
-	if read() != 1 {
-		t.Fatal("a new event isn't handed on")
+	if read() != 1 || len(a.graph.streamLog(appevents.Stream.Name).ToHandOn()) != 1 {
+		t.Fatal("a new event isn't handed on, or one nobody asked for is")
 	}
 	restarted(a)
 	if read() != 0 {

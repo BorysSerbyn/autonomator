@@ -39,7 +39,7 @@ func (h *heard) change(name string, r streams.Read) []occurrence.Observed {
 	defer h.held.Unlock()
 	h.reads = append(h.reads, r)
 	st := h.states[name]
-	fresh, _ := r.To(&st, h.log(name))
+	fresh, _ := r.To(&st, h.log(name), streams.NotWanted)
 	h.states[name] = st
 	return fresh
 }

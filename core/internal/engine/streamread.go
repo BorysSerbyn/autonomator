@@ -2,6 +2,7 @@ package engine
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -47,10 +48,14 @@ func (c *streamReading) apply(g *graph) error {
 	if read.ended.Load() != nil {
 		read.ended.Store(nil)
 	}
-	is := read.state()
-	var err error
-	c.fresh, err = c.Read.To(&is, read.log())
+	is, wanted := read.state(), g.wantedOf(c.Name)
+	fresh, err := c.Read.To(&is, read.log(), wanted)
 	read.held.Store(&is)
+	if read.inMemory {
+		c.fresh = fresh
+	} else {
+		c.fresh = slices.DeleteFunc(fresh, func(ev occurrence.Observed) bool { return !wanted(ev) })
+	}
 	return err
 }
 

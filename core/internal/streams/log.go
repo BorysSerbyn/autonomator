@@ -107,7 +107,11 @@ func (l Log) rewriteNewest(at time.Time, rewrite func(*logEntry)) error {
 	return l.a.Change(is)
 }
 
-func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]occurrence.Observed, error) {
+type Wanted func(occurrence.Observed) bool
+
+func NotWanted(occurrence.Observed) bool { return false }
+
+func (l Log) New(events []occurrence.Observed, cursor string, now time.Time, wanted Wanted) ([]occurrence.Observed, error) {
 	if l.a == nil {
 		return events, nil
 	}
@@ -120,7 +124,7 @@ func (l Log) New(events []occurrence.Observed, cursor string, now time.Time) ([]
 	var errs []error
 	for i, e := range fresh {
 		entry := logEntry{Event: e.ID, At: now, Cursor: l.Cursor()}
-		if !l.inMemory {
+		if !l.inMemory && wanted(e) {
 			entry.HandsOn = &e
 		}
 		if i == len(fresh)-1 {

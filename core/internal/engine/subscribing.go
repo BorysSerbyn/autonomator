@@ -8,6 +8,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 func (s *subscribedTo) listeners() (out []statustree.Node) {
@@ -83,6 +84,13 @@ func (g *graph) heard(ctx context.Context, stream string, evs ...occurrence.Obse
 	each := slices.Concat(g.givenOnceBuilt(ctx, stream, evs)...)
 	g.disp.Take(each...)
 	return len(each)
+}
+
+func (g *graph) wantedOf(stream string) streams.Wanted {
+	list := g.subscribedTo(stream).list.Load()
+	return func(ev occurrence.Observed) bool {
+		return list == nil || g.disp.StillBuilds() || len(given(list.to[anyPart], ev)) > 0
+	}
 }
 
 func (g *graph) givenOnceBuilt(ctx context.Context, stream string, evs []occurrence.Observed) (each [][]dispatch.Job) {
