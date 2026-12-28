@@ -175,9 +175,6 @@ func (r *automationRun) run(ctx context.Context) error {
 	if err := r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline}); err != nil {
 		return r.refused(err)
 	}
-	if r.admitted {
-		r.outlivesAPowerCut()
-	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	err := carryOut(runCtx, r.g.app, r.context())
@@ -253,13 +250,6 @@ func (r *automationRun) record(run runstatus.Run) error {
 	defer r.mu.Unlock()
 	r.entry.ID = c.Entry.ID
 	return nil
-}
-
-func (r *automationRun) outlivesAPowerCut() {
-	id, _ := r.entry.Filed()
-	if err := r.n.automator.runs.Flush(id); err != nil {
-		logf("%s: after a power cut, it may run again %s: %v", r.n.name, r.occ.ForText(), err)
-	}
 }
 
 func (r *automationRun) finish(run runstatus.Run) {

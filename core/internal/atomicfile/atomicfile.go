@@ -39,27 +39,6 @@ func write(path string, data []byte) error {
 	return err
 }
 
-func Flush(paths ...string) error {
-	var errs []error
-	dirs := map[string]bool{}
-	for _, path := range paths {
-		dirs[filepath.Dir(path)] = true
-		f, err := os.OpenFile(path, os.O_RDWR, 0)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		errs = append(errs, f.Sync(), f.Close())
-	}
-	for dir := range dirs {
-		if d, err := os.Open(dir); err == nil {
-			_ = d.Sync()
-			_ = d.Close()
-		}
-	}
-	return errors.Join(errs...)
-}
-
 func cause(err error) error {
 	var pe *fs.PathError
 	if errors.As(err, &pe) {
