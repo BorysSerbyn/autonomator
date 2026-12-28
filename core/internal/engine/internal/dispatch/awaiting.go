@@ -51,8 +51,8 @@ func (d *Dispatcher) awaitedBy(ctx context.Context) (by []awaiting, inAJob bool)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, w := range j.awaited {
-		if w.follows {
-			by = append(by, awaiting{waiter: w.waiter})
+		if once := (awaiting{waiter: w.waiter}); w.follows && !slices.Contains(by, once) {
+			by = append(by, once)
 		}
 	}
 	return by, true

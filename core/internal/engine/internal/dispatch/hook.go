@@ -88,6 +88,7 @@ func (j *Job) ended(err error) {
 	for _, w := range j.awaited {
 		w.ended(err)
 	}
+	j.awaited = nil
 }
 
 func (j *Job) goesStaleAt() time.Time {

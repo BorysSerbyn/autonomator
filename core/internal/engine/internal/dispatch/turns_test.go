@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -124,4 +125,31 @@ func TestNothingActsWhileTheGraphIsBuiltUnlessWhatBuildsItHangs(t *testing.T) {
 	waitFor(t, func() bool { ran, _ := r.got(); return len(ran) == 10 })
 	close(stuck)
 	r.d.Wait()
+}
+
+func TestWhoAwaitsWhatFollowsIsPassedOnOnceHoweverJobsMerge(t *testing.T) {
+	d := &Dispatcher{}
+	both := func(round int) []Job {
+		return []Job{inTurn("one", strconv.Itoa(round), Settling), inTurn("another", strconv.Itoa(round), Settling)}
+	}
+	var mu sync.Mutex
+	const rounds = 45
+	var runs, most int
+	d.Hook = func(name string) *Hook {
+		return NewHook(name, wayIn, func(ctx context.Context, j Job) error {
+			mu.Lock()
+			runs, most = runs+1, max(most, len(j.awaited))
+			round := runs
+			mu.Unlock()
+			if round < rounds {
+				d.AwaitingWhatFollows(ctx, both(round)...)
+			}
+			return nil
+		})
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := d.AwaitingWhatFollows(ctx, both(0)...)(ctx); err != nil || runs < rounds || most > 2*runs {
+		t.Fatalf("%v: %d runs, with up to %d awaiting one", err, runs, most)
+	}
 }
