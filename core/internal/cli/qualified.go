@@ -245,20 +245,15 @@ func qualify(o origin, v any) {
 	}
 }
 
-type listScope struct {
-	remote string
-	local  bool
-}
+type listScope struct{ runstatus.Whose }
 
 func (s *listScope) flags(cmd *cobra.Command) {
-	cmd.Flags().StringVar(&s.remote, "remote", "", "only this remote's rows (as it last gave them)")
-	cmd.Flags().BoolVar(&s.local, "local", false, "only this core's rows, not its remotes'")
+	cmd.Flags().StringVar(&s.Remote, "remote", "", "only this remote's rows (as it last gave them)")
+	cmd.Flags().BoolVar(&s.Own, "local", false, "only this core's rows, not its remotes'")
 	cmd.MarkFlagsMutuallyExclusive("remote", "local")
 	keepFromMCP(cmd, "remote")
 	keepFromMCP(cmd, "local")
 }
-
-func (s listScope) asked() engine.ListOf { return engine.ListOf{Own: s.local, Remote: s.remote} }
 
 func withRemotes[F, T any](cmd *cobra.Command, of engine.Store, all engine.RowsWithRemotes[F], worded func(f F, day time.Time) T) []T {
 	rows := []T{}
@@ -283,11 +278,11 @@ func withRemotes[F, T any](cmd *cobra.Command, of engine.Store, all engine.RowsW
 }
 
 type (
-	watchesRows[F any] func(context.Context, engine.ListOf, func(engine.RowsWithRemotes[F], error))
+	watchesRows[F any] func(context.Context, runstatus.Whose, func(engine.RowsWithRemotes[F], error))
 	shownAs[F, T any]  func(engine.RowsWithRemotes[F]) []T
 )
 
-func (shown shownAs[F, T]) each(ctx context.Context, watch watchesRows[F], of engine.ListOf, say func([]T)) {
+func (shown shownAs[F, T]) each(ctx context.Context, watch watchesRows[F], of runstatus.Whose, say func([]T)) {
 	watch(ctx, of, func(all engine.RowsWithRemotes[F], none error) {
 		if none != nil {
 			say([]T{})

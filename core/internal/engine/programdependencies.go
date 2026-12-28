@@ -19,11 +19,11 @@ func programDependencies(name string, p programs.Program) Dependencies {
 	return ds
 }
 
-func (w whatItNeeds) programView(s Store, name string, p programs.Program) *ProgramFacts {
+func programView(needs []dependsOn, s Store, name string, p programs.Program) *ProgramFacts {
 	var stored map[string]bool
-	for _, l := range w.lines {
-		if signIn := w.are[l.to].is.SignIn; signIn != nil {
-			stored = signIn.stored
+	for _, n := range needs {
+		if n.is.SignIn != nil {
+			stored = n.is.SignIn.stored
 		}
 	}
 	info := &ProgramFacts{Executable: p.Executable, Checksum: p.Checksum, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecretFacts{}}

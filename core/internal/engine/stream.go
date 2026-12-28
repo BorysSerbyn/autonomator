@@ -178,15 +178,15 @@ func (s *Stream) reads() evaluating.Input[streamReads] {
 	})
 }
 
-func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition], paused *pause, read streamReads, needs whatItNeeds) DependencyFacts {
+func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition], paused *pause, read streamReads, needs []dependsOn) DependencyFacts {
 	v := StreamFacts{Name: s.name, Enabled: paused == nil, Node: is.Describe()}
 	if file.def == nil {
 		v.Enabled, v.Problems = true, problem.Reasons(statustree.Reaching(is))
 		return DependencyFacts{Stream: &v}
 	}
 	found, untrusted := file.def.Definition, statustree.Untrusted(is.Below...)
-	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, needs.programView(Streams, found.Name(), found.Program)
-	v.Undeclared, v.Unmet, v.Held = streamUndeclared(found), unmetWhats(statustree.Unmet(is.Below...)), needs.heldClosed()
+	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(needs, Streams, found.Name(), found.Program)
+	v.Undeclared, v.Unmet, v.Held = streamUndeclared(found), unmetWhats(statustree.Unmet(is.Below...)), heldClosed(needs)
 	for _, e := range found.Events {
 		v.Events = append(v.Events, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: []string{}})
 	}
@@ -212,12 +212,15 @@ func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition
 	return DependencyFacts{Stream: &v}
 }
 
-func (s *Stream) asRow(is *statustree.Status, file fileSays[streamDefinition], why *unloaded, of descriptions) row[StreamFacts] {
+func (s *Stream) asRow(is *statustree.Status, file fileSays[streamDefinition], why *unloaded, says *described, grey bool) row[StreamFacts] {
 	if file.def == nil {
 		return row[StreamFacts]{broken: s.brokenAs(why)}
 	}
-	v := *of[s].is.Stream
-	v.Dependencies = whatItNeeds{of[s].lines, of}.rows(statustree.Untrusted(is.Below...)...)
+	v := *says.is.Stream
+	v.Dependencies = dependencyRows(says.needs, statustree.Untrusted(is.Below...)...)
+	if grey {
+		v.Node = statustree.NotCheckedYet(v.Node)
+	}
 	return row[StreamFacts]{is: &v}
 }
 
@@ -337,11 +340,11 @@ func (s *Stream) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (s *Stream) appHeldClosed() string { return evaluating.Now(s.needed).heldClosed() }
+func (s *Stream) appHeldClosed() string { return heldClosed(evaluating.Now(needsOfIts(s))) }
 
-func (w whatItNeeds) heldClosed() string {
-	for _, n := range w.all() {
-		if app := w.are[n.to].is.App; app != nil && !n.off && len(app.HeldBy) > 0 {
+func heldClosed(needs []dependsOn) string {
+	for _, n := range allNeeded(needs) {
+		if app := n.is.App; app != nil && !n.off && len(app.HeldBy) > 0 {
 			return heldText(app.Name, app.HeldBy)
 		}
 	}

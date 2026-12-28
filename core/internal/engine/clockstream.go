@@ -65,9 +65,9 @@ func (g *graph) theTime() evaluating.Input[time.Time] {
 	})
 }
 
-func (g *graph) today() evaluating.Input[time.Time] {
-	return evaluating.Of1(g.theTime(), func(now time.Time) time.Time {
+func (n *appNode) saysWhatDayItIs(g *graph) {
+	n.today = g.evaluator(n, "what day it is", evaluating.Of1(g.theTime(), func(now time.Time) time.Time {
 		y, m, d := now.Local().Date()
 		return time.Date(y, m, d, 0, 0, 0, 0, time.Local)
-	})
+	}))
 }

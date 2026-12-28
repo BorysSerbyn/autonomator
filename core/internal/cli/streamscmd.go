@@ -51,10 +51,10 @@ func newStreamsListCmd() *cobra.Command {
 			listed := streamRows(cmd)
 			if watch {
 				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
-				listed.each(ctx, client.WatchStreams, scope.asked(), func(rows []views.StreamView) { say(rows) })
+				client.WatchStreams(ctx, scope.Whose, sayOrWhyNot(say, listed))
 				return nil
 			}
-			all, err := client.ListStreams(scope.asked())
+			all, err := client.ListStreams(scope.Whose)
 			if err != nil {
 				return err
 			}

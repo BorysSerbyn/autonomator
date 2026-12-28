@@ -31,8 +31,15 @@ func (c *Client) ListExternalApps() (Listed[AppFacts], error) {
 }
 
 func (*appsListed) answer(_ context.Context, g *graph) (any, error) {
-	users := g.dependents()
-	return listedIn(g, func(e *ExternalApp, _ Installation) AppFacts { return e.view(users) })
+	users, out := g.dependents(), Listed[AppFacts]{Rows: []AppFacts{}}
+	for _, e := range installed[*ExternalApp](g) {
+		if e.defined() != nil {
+			out.Rows = append(out.Rows, e.view(users))
+		} else {
+			out.Broken = append(out.Broken, notLoaded(e)...)
+		}
+	}
+	return out, nil
 }
 
 func (s *appStore) inUse(g *graph, name string) error {

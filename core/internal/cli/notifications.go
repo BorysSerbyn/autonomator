@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 
 	"github.com/spf13/cobra"
 
@@ -53,13 +54,12 @@ func newNotificationsListCmd() *cobra.Command {
 			if limit < 0 {
 				return errors.New("--limit can't be negative")
 			}
-			from := notifications.Which{Own: scope.local, Remote: scope.remote}
 			if watch {
 				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
-				client.WatchListedNotifications(ctx, from, filter, limit, sayOrWhyNot(say, withIcons))
+				client.WatchListedNotifications(ctx, scope.Whose, filter, limit, sayOrWhyNot(say, withIcons))
 				return nil
 			}
-			list, err := client.ListNotifications(from, filter, limit)
+			list, err := client.ListNotifications(scope.Whose, filter, limit)
 			if err != nil {
 				return err
 			}
@@ -211,7 +211,7 @@ func newNotificationsAckCmd() *cobra.Command {
 
 func acknowledge(cmd *cobra.Command, client *engine.Client, ids []string, all bool) ([]notifications.Notification, error) {
 	if all {
-		waiting, err := client.ListNotifications(notifications.Which{}, notifications.Filter{Waiting: true}, 0)
+		waiting, err := client.ListNotifications(runstatus.Whose{}, notifications.Filter{Waiting: true}, 0)
 		if err != nil {
 			return nil, err
 		}

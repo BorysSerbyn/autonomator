@@ -154,7 +154,7 @@ func TestRateLimitAndLoopPause(t *testing.T) {
 	if got := gotEvents(a, "open-meet"); len(got) != 1 {
 		t.Fatalf("it ran again: %v", got)
 	}
-	f, err := asked(a).Notifications(notifications.Which{Own: true})
+	f, err := asked(a).Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}})
 	if err != nil || len(f.Notifications) != 1 || f.Notifications[0].Hook != "open-meet" {
 		t.Fatalf("notifications %+v %v", f, err)
 	}

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 const (
@@ -122,9 +124,8 @@ func (f *File) Prune(keep time.Duration, now time.Time) {
 }
 
 type Which struct {
-	Own    bool   `json:"own,omitempty"`
-	Remote string `json:"remote,omitempty"`
-	Older  bool   `json:"older,omitempty"`
+	runstatus.Whose
+	Older bool `json:"older,omitempty"`
 }
 
 type Filter struct {

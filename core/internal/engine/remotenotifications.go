@@ -7,6 +7,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/remote"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 type notificationsAsked struct{ notifications.Which }
@@ -19,7 +20,7 @@ func (c *Client) Notifications(which notifications.Which) (*notifications.File, 
 	return answered[*notifications.File](c, &notificationsAsked{which})
 }
 
-func (c *Client) ListNotifications(from notifications.Which, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
+func (c *Client) ListNotifications(from runstatus.Whose, filter notifications.Filter, limit int) ([]notifications.ListedNotification, error) {
 	f, err := c.Notifications(toList(filter, from))
 	if err != nil {
 		return nil, err
@@ -27,14 +28,13 @@ func (c *Client) ListNotifications(from notifications.Which, filter notification
 	return listingOf(f, filter, limit), nil
 }
 
-func (c *Client) WatchListedNotifications(ctx context.Context, from notifications.Which, filter notifications.Filter, limit int, each func([]notifications.ListedNotification, error)) {
+func (c *Client) WatchListedNotifications(ctx context.Context, from runstatus.Whose, filter notifications.Filter, limit int, each func([]notifications.ListedNotification, error)) {
 	follow(ctx, c, askNotifications, toList(filter, from), silentUntilThereAreNews, func(why error) { each(nil, why) },
 		func(f *notifications.File) { each(listingOf(f, filter, limit), nil) })
 }
 
-func toList(filter notifications.Filter, from notifications.Which) notifications.Which {
-	from.Older = !filter.Pending && !filter.Waiting
-	return from
+func toList(filter notifications.Filter, from runstatus.Whose) notifications.Which {
+	return notifications.Which{Whose: from, Older: !filter.Pending && !filter.Waiting}
 }
 
 func listingOf(f *notifications.File, filter notifications.Filter, limit int) []notifications.ListedNotification {

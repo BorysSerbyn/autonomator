@@ -44,8 +44,8 @@ func everythingFollowed(t *testing.T, g *graph) (pushed, now string) {
 		pushed, now = drawnWhole(t, last.watched), drawnWhole(t, ok(g.statusNow())(t))
 	}
 	of := g.theApp()
-	hooks, hooksNow := followedNow[*RowsWithRemotes[HookFacts], ListOf, *RowsWithRemotes[HookFacts]](t, g, askAutomations, of.hookRows)
-	streams, streamsNow := followedNow[*RowsWithRemotes[StreamFacts], ListOf, *RowsWithRemotes[StreamFacts]](t, g, askStreams, of.streamRows)
+	hooks, hooksNow := followedNow[*RowsWithRemotes[HookFacts], runstatus.Whose, *RowsWithRemotes[HookFacts]](t, g, askAutomations, of.hookRows)
+	streams, streamsNow := followedNow[*RowsWithRemotes[StreamFacts], runstatus.Whose, *RowsWithRemotes[StreamFacts]](t, g, askStreams, of.streamRows)
 	updates, updatesNow := followedNow[*updatesStand, struct{}, *UpdateFacts](t, g, askUpdates, g.appUpdate().stands)
 	setup, setupNow := followedNow[*[]SetupProblem, struct{}, *[]SetupProblem](t, g, askSetup, g.theApp().toSetUp)
 	remotes, remotesNow := followedNow[*AsOf[[]runstatus.Remote], struct{}, *AsOf[[]runstatus.Remote]](t, g, askRemotes, g.theApp().remotes)
@@ -320,8 +320,11 @@ func TestAChangeWorksOutOnlyWhatDependsOnIt(t *testing.T) {
 	}
 }
 
-func TestTheStatusIsGreyUntilEverythingIsHeard(t *testing.T) {
+func TestTheStatusAndTheListAreGreyUntilEverythingIsHeard(t *testing.T) {
 	a := testApp(t)
+	writePrompt(t, a, "standup", "")
+	worked(t, a.TrustNow("standup"))
+	listedAs := func() runstatus.Health { return ok(asked(a).ListHooks(runstatus.Whose{}))(t).Rows[0].Health }
 	p := newPipeline(t.Context(), a)
 	t.Cleanup(p.stop)
 	greyNow := func(is *wholeStatus) bool { return is.all.drawn().Nodes[0].Status.Health == runstatus.HealthNone }
@@ -330,13 +333,13 @@ func TestTheStatusIsGreyUntilEverythingIsHeard(t *testing.T) {
 	}
 	worked(t, a.graph.begins(t.Context())(t.Context()))
 	ticksOn(t, p)(time.Now())
-	if is := ok(a.graph.statusNow())(t); !greyNow(is.whole) {
-		t.Fatal("it isn't grey before everything was heard")
+	if is := ok(a.graph.statusNow())(t); !greyNow(is.whole) || listedAs() != runstatus.HealthNone {
+		t.Fatalf("it isn't grey before everything was heard, or the list isn't: %q", listedAs())
 	}
 	shownRight(t, a, "shown grey", func(is *pushedStatus) bool { return greyNow(is.whole) })
 	a.graph.hasHeardAll()
-	if is := ok(a.graph.statusNow())(t); greyNow(is.whole) {
-		t.Fatal("it's still grey once everything was heard")
+	if is := ok(a.graph.statusNow())(t); greyNow(is.whole) || listedAs() == runstatus.HealthNone {
+		t.Fatalf("it's still grey once everything was heard, or the list is: %q", listedAs())
 	}
 	shownRight(t, a, "shown as it is", func(is *pushedStatus) bool { return !greyNow(is.whole) })
 }
@@ -424,7 +427,7 @@ func TestANotificationSentDuringARunIsPushedAtOnceAndNothingElseIs(t *testing.T)
 	}
 	heard := make(chan *notifications.File, 10)
 	go func() {
-		_ = a.graph.notifications.follow(t.Context(), argsFor(notifications.Which{}), func(part any) error {
+		_ = a.graph.notifications.follow(t.Context(), argsFor(notifications.Which{}), func(part any, _ error) error {
 			heard <- part.(*notifications.File)
 			return nil
 		})
@@ -449,6 +452,56 @@ func TestANotificationSentDuringARunIsPushedAtOnceAndNothingElseIs(t *testing.T)
 	p.disp.Wait()
 }
 
+func TestAFollowerHearsWhyThereIsNothingAndThenOnlyWhatsNewToIt(t *testing.T) {
+	a := testApp(t)
+	pipelineOf(t, a)
+	g := a.graph
+	follows := func(what string, whose runstatus.Whose) (next func() (any, error)) {
+		heard, none := make(chan any), make(chan error)
+		go func() {
+			_ = g.followables[what].follow(t.Context(), argsFor(whose), func(part any, why error) error {
+				if why != nil {
+					none <- why
+				} else {
+					heard <- part
+				}
+				return nil
+			})
+		}()
+		return func() (any, error) {
+			t.Helper()
+			select {
+			case part := <-heard:
+				return part, nil
+			case why := <-none:
+				return nil, why
+			case <-time.After(5 * time.Second):
+				t.Fatal("nothing was pushed")
+				return nil, nil
+			}
+		}
+	}
+	theirs, own := follows(askNotifications, runstatus.Whose{Remote: "homelab"}), follows(askAutomations, runstatus.Whose{Own: true})
+	if _, why := theirs(); why == nil || !strings.Contains(why.Error(), "homelab") {
+		t.Fatalf("a remote there isn't: %v", why)
+	}
+	_ = ok(own())(t)
+	worked(t, remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}))
+	told(t, a)
+	until(t, "the lists to name the remote", func() bool {
+		last, _ := g.followables[askAutomations].(*followed[*RowsWithRemotes[HookFacts], runstatus.Whose, *RowsWithRemotes[HookFacts]]).shown()
+		return len(last.Remotes) == 1
+	})
+	writePrompt(t, a, "standup", "")
+	told(t, a)
+	if rows := ok(own())(t).(*RowsWithRemotes[HookFacts]).Rows; len(rows) != 1 {
+		t.Fatalf("its own rows came again though only a remote was added: %+v", rows)
+	}
+	if part, why := theirs(); why != nil {
+		t.Fatalf("the remote was added, and it got %v, %v", part, why)
+	}
+}
+
 func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 	a := testApp(t)
 	tick := ticksOn(t, pipelineOf(t, a))
@@ -459,7 +512,7 @@ func TestAWatchHearsEachTickWhateverItShows(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		heard := make(chan *encodedStatus)
 		go func() {
-			_ = a.graph.watching.follow(ctx, argsFor(StatusQuery{Detail: detail}), func(is any) error {
+			_ = a.graph.watching.follow(ctx, argsFor(StatusQuery{Detail: detail}), func(is any, _ error) error {
 				select {
 				case heard <- is.(*encodedStatus):
 				case <-ctx.Done():

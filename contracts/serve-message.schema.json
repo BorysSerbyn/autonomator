@@ -1200,8 +1200,7 @@
       "$ref": "#/$defs/Response"
     },
     "status": {
-      "$ref": "#/$defs/RunStatus",
-      "description": "Status is the core's status, and on its daemon's own socket whatever\nwas asked to be followed."
+      "$ref": "#/$defs/RunStatus"
     },
     "replay": {
       "items": {
@@ -1217,7 +1216,7 @@
     "rows": {
       "additionalProperties": true,
       "type": "object",
-      "description": "Rows are the core's lists (type rows), each as its command prints it with\n--json, by list: automations, streams. Sent on connecting and whenever one\nchanges, before the status that goes with it."
+      "description": "Rows are the core's lists (type rows), each as its command prints it with\n--json, by list: automations, streams. Sent once both are known,\nand whenever one changes; the status that goes with it comes on its own."
     },
     "log": {
       "type": "string",

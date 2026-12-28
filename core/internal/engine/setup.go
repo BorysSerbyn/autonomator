@@ -20,6 +20,9 @@ func setupOf(g *graph) ([]SetupProblem, error) {
 	if err != nil {
 		return nil, err
 	}
+	if left == nil {
+		return []SetupProblem{}, nil
+	}
 	return *left, nil
 }
 
@@ -44,6 +47,9 @@ func leftToSetUp(is *wholeStatus) *[]SetupProblem {
 			why.Target = target
 		}
 		out = append(out, SetupProblem{Reason: why, FixSaid: p.Fix})
+	}
+	if is.grey && len(out) == 0 {
+		return nil
 	}
 	return &out
 }

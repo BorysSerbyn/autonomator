@@ -156,7 +156,7 @@ func TestAProgramsRun(t *testing.T) {
 	if err != nil || len(res.Program.Notified) != 20 || res.Program.Notified[0] != "would notify: Review requested" {
 		t.Fatalf("dry run: %+v %v", res, err)
 	}
-	if f, _ := a.Notifications(notifications.Which{Own: true}); len(f.Notifications) != 0 {
+	if f, _ := a.Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}); len(f.Notifications) != 0 {
 		t.Fatal("a dry run notified")
 	}
 	if res, err = run(t, a, engine.RunAsked{Name: "backup"}); err != nil {
@@ -178,7 +178,7 @@ func TestAProgramsRun(t *testing.T) {
 		!strings.Contains(p.NotifyProblems[0], "line 3") || !strings.Contains(p.NotifyProblems[2], "body is required") {
 		t.Fatalf("notified %v, problems %v", p.Notified, p.NotifyProblems)
 	}
-	f, _ := a.Notifications(notifications.Which{Own: true})
+	f, _ := a.Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}})
 	if first := f.Notifications[0]; len(f.Notifications) != 20 || first.Source != notifications.SourceRun || first.URL != "https://github.com/acme/app/pull/7" ||
 		first.Hook != "backup" || first.Run == "" || !f.Notifications[1].Waiting {
 		t.Fatalf("%+v", f.Notifications[:2])
@@ -186,7 +186,7 @@ func TestAProgramsRun(t *testing.T) {
 	if e := latest(t, a, "backup"); e.Program == nil || e.Program.Summary != "Copied 3 files" || e.Program.Checksum == "" || len(e.Program.NotifyProblems) != 4 {
 		t.Fatalf("history: %+v", e.Program)
 	}
-	if f, _ := a.Notifications(notifications.Which{Own: true}); len(f.Waiting()) != 1 {
+	if f, _ := a.Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}); len(f.Waiting()) != 1 {
 		t.Fatalf("waiting: %+v", f.Waiting())
 	}
 

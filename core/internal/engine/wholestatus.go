@@ -67,6 +67,7 @@ func (d *drawnStatus) at(when time.Time) *runstatus.Snapshot {
 type encodedStatus struct {
 	runstatus.Status
 	Nodes json.RawMessage `json:"nodes"`
+	until time.Time
 }
 
 func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
@@ -83,7 +84,7 @@ func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 		is = func() *drawnStatus { return drawn(head, w.whole.grey) }
 	}
 	d := is()
-	s := &encodedStatus{Status: d.Status}
+	s := &encodedStatus{Status: d.Status, until: w.until}
 	if v.Detail == runstatus.DetailMinimum {
 		s.Nodes, _ = json.Marshal(d.Nodes[:1])
 	} else {

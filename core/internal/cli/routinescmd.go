@@ -66,10 +66,10 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			}
 			if watch {
 				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
-				listed.each(ctx, client.WatchHooks, scope.asked(), func(rows []views.HookView) { say(rows) })
+				listed.each(ctx, client.WatchHooks, scope.Whose, func(rows []views.HookView) { say(rows) })
 				return nil
 			}
-			all, err := client.ListHooks(scope.asked())
+			all, err := client.ListHooks(scope.Whose)
 			if err != nil {
 				return err
 			}

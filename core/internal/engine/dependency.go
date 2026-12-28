@@ -37,14 +37,11 @@ type needing interface {
 }
 
 func edgesOf(n statustree.Node) (es []edge) {
-	if of, tended := n.(thing); tended {
-		es = edgesIn(of.tendedBy().goesTo())
+	of, tended := n.(thing)
+	if !tended {
+		return nil
 	}
-	return es
-}
-
-func edgesIn(lines []line) (es []edge) {
-	for _, l := range lines {
+	for _, l := range of.tendedBy().goesTo() {
 		if to, needed := l.to.(Dependency); needed {
 			es = append(es, edge{to, l.off})
 		}
@@ -64,10 +61,10 @@ type need struct {
 }
 
 func needsOf(heads []edge) []need {
-	return needsAlong(heads, func(d Dependency) []edge { return edgesOf(d) })
+	return needsAlong(heads, func(e edge) []edge { return edgesOf(e.to) })
 }
 
-func needsAlong(heads []edge, needs func(Dependency) []edge) []need {
+func needsAlong(heads []edge, needs func(edge) []edge) []need {
 	var out []need
 	at := map[edge]int{}
 	var visit func(es []edge, by Named)
@@ -83,7 +80,7 @@ func needsAlong(heads []edge, needs func(Dependency) []edge) []need {
 			}
 			if !seen {
 				by, _ := e.to.(Named)
-				visit(needs(e.to), by)
+				visit(needs(e), by)
 			}
 		}
 	}

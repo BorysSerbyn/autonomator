@@ -3,19 +3,19 @@ package engine
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (n *appNode) lists(g *graph) {
 	hooks := alongWhatExists(g, func(x *automation) evaluating.Input[row[HookFacts]] { return x.row })
-	n.hookRows = g.evaluator(n, "the automations", evaluating.Of3(hooks, n.remotesRows(Hooks), g.today(), listing[HookFacts]))
+	n.hookRows = g.evaluator(n, "the automations", evaluating.Of3(hooks, n.remotesRows(Hooks), n.today, listing[HookFacts]))
 	n.streamRows = g.evaluator(n, "the streams", evaluating.Of4(alongWhatExists(g, func(x *Stream) evaluating.Input[row[StreamFacts]] { return x.row }),
-		hooks, n.remotesRows(Streams), g.today(), streamListing))
+		hooks, n.remotesRows(Streams), n.today, streamListing))
 }
 
 func alongWhatExists[N statustree.Node, V any](g *graph, of func(N) evaluating.Input[V]) evaluating.Input[[]V] {
@@ -67,46 +67,42 @@ func streamListing(rows []row[StreamFacts], hooks []row[HookFacts], remotes []Fo
 	return out
 }
 
-func listNow[T any](g *graph, list *evaluating.Output[*RowsWithRemotes[T]], of ListOf) (*RowsWithRemotes[T], error) {
+func listNow[T any](g *graph, list *evaluating.Output[*RowsWithRemotes[T]], of runstatus.Whose) (*RowsWithRemotes[T], error) {
 	all, err := outputNow(g, list)
 	if err != nil {
 		return nil, err
 	}
-	is, err := all.part(of)
-	if of.Remote != "" && len(is.Remotes) == 0 {
-		return nil, fmt.Errorf("no remote %q", of.Remote)
-	}
-	return is, err
+	return all.part(of)
 }
 
-type hooksListed struct{ ListOf }
+type hooksListed struct{ runstatus.Whose }
 
 func (q *hooksListed) answer(_ context.Context, g *graph) (any, error) {
-	return listNow(g, g.theApp().hookRows, q.ListOf)
+	return listNow(g, g.theApp().hookRows, q.Whose)
 }
 
-func (c *Client) ListHooks(of ListOf) (RowsWithRemotes[HookFacts], error) {
+func (c *Client) ListHooks(of runstatus.Whose) (RowsWithRemotes[HookFacts], error) {
 	return answered[RowsWithRemotes[HookFacts]](c, &hooksListed{of})
 }
 
-func (c *Client) WatchHooks(ctx context.Context, of ListOf, each func(RowsWithRemotes[HookFacts], error)) {
+func (c *Client) WatchHooks(ctx context.Context, of runstatus.Whose, each func(RowsWithRemotes[HookFacts], error)) {
 	watchList(ctx, c, askAutomations, of, each)
 }
 
-type streamsListed struct{ ListOf }
+type streamsListed struct{ runstatus.Whose }
 
 func (q *streamsListed) answer(_ context.Context, g *graph) (any, error) {
-	return listNow(g, g.theApp().streamRows, q.ListOf)
+	return listNow(g, g.theApp().streamRows, q.Whose)
 }
 
-func (c *Client) ListStreams(of ListOf) (RowsWithRemotes[StreamFacts], error) {
+func (c *Client) ListStreams(of runstatus.Whose) (RowsWithRemotes[StreamFacts], error) {
 	return answered[RowsWithRemotes[StreamFacts]](c, &streamsListed{of})
 }
 
-func (c *Client) WatchStreams(ctx context.Context, of ListOf, each func(RowsWithRemotes[StreamFacts], error)) {
+func (c *Client) WatchStreams(ctx context.Context, of runstatus.Whose, each func(RowsWithRemotes[StreamFacts], error)) {
 	watchList(ctx, c, askStreams, of, each)
 }
 
-func watchList[T any](ctx context.Context, c *Client, what string, of ListOf, each func(RowsWithRemotes[T], error)) {
+func watchList[T any](ctx context.Context, c *Client, what string, of runstatus.Whose, each func(RowsWithRemotes[T], error)) {
 	follow(ctx, c, what, of, silentUntilThereAreNews, func(why error) { each(RowsWithRemotes[T]{}, why) }, func(r *RowsWithRemotes[T]) { each(*r, nil) })
 }

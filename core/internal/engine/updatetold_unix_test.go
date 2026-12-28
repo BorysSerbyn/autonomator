@@ -3,6 +3,9 @@
 package engine
 
 import (
+	"context"
+	"errors"
+	"io"
 	"slices"
 	"testing"
 	"time"
@@ -114,4 +117,42 @@ func TestAnInstallTheUpdaterDidntMakeIsTold(t *testing.T) {
 		ns := notificationsOf(t, a)
 		return len(ns) == 1 && ns[0].Title == product.Name+" updated to 2.1.0" && ns[0].Action == "show-updates"
 	})
+}
+
+type answersOnce struct {
+	inProcess
+	conn io.Closer
+}
+
+func (d *answersOnce) Dial() (io.ReadWriteCloser, error) {
+	if d.conn != nil {
+		return nil, errors.New("it isn't running")
+	}
+	conn, err := d.inProcess.Dial()
+	d.conn = conn
+	return conn, err
+}
+
+func TestADaemonThatDoesntComeBackFromAnUpdateIsSaid(t *testing.T) {
+	was := backAfterAnUpdate
+	t.Cleanup(func() { backAfterAnUpdate = was })
+	backAfterAnUpdate = 50 * time.Millisecond
+	a := testApp(t)
+	now := time.Now()
+	worked(t, atomicfile.WriteJSON(a.Layout.UpdateProgress(), update.Progress{Tag: "v2.0.0", StartedAt: now, UpdatedAt: now}))
+	readUpdateNow(t, a)
+	daemon := &answersOnce{inProcess: inProcess{&daemon{live: a.graph}}}
+	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+	var said []error
+	(&Client{daemon: daemon}).WatchUpdateStatus(ctx, func(is UpdateFacts, none error) {
+		if said = append(said, none); none != nil {
+			stop()
+		} else if is.Progress.State == update.StateInstalling {
+			_ = daemon.conn.Close()
+		}
+	})
+	if len(said) != 2 || said[0] != nil || !errors.Is(said[1], errDaemonDown) {
+		t.Fatalf("it said %v", said)
+	}
 }

@@ -180,7 +180,7 @@ func TestNamesAcrossRoutinesAndStreams(t *testing.T) {
 			t.Errorf("%s isn't taken", name)
 		}
 	}
-	all, err := a.ListHooks(engine.ListOf{})
+	all, err := a.ListHooks(runstatus.Whose{})
 	if err != nil || len(all.Rows) != 3 || slices.ContainsFunc(all.Rows, func(f *engine.HookFacts) bool { return f.Name == "cal" }) {
 		t.Fatalf("automations: %+v %v", all, err)
 	}

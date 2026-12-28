@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"fmt"
 	"slices"
 	"time"
 
@@ -18,15 +17,16 @@ func (n *appNode) gathersNotifications(g *graph) {
 		alongLines(&n.lines, func(x *remoteNode) evaluating.Input[*remoteState] { return &x.state }), notificationsWithRemotes))
 }
 
-func notificationsWithRemotes(sent []reporters.Notice, waiting []*[]string, remotes []*remoteState) *notifications.File {
-	f := standing(sent, waiting)
+func notificationsWithRemotes(sent []reporters.Notice, waiting []*[]string, remotes []*remoteState) *gathered {
+	all := &gathered{File: standing(sent, waiting)}
 	for _, r := range remotes {
 		for _, n := range r.notes.Notifications {
 			n.Qualify(r.followed.Name)
-			f.Notifications = append(f.Notifications, n)
+			all.Notifications = append(all.Notifications, n)
 		}
+		all.remotes = append(all.remotes, r.followed.Name)
 	}
-	return f
+	return all
 }
 
 func standing(sent []reporters.Notice, waiting []*[]string) *notifications.File {
@@ -45,13 +45,13 @@ func standing(sent []reporters.Notice, waiting []*[]string) *notifications.File 
 	return f
 }
 
-func (g *graph) among(kept *notifications.File, which notifications.Which) (*notifications.File, error) {
-	if which.Remote != "" && g.remoteNode(which.Remote) == nil {
-		return nil, fmt.Errorf("no remote %q", which.Remote)
+func (g *graph) among(kept *gathered, which notifications.Which) (*notifications.File, error) {
+	if which.Remote != "" && !slices.Contains(kept.remotes, which.Remote) {
+		return nil, noRemote(which.Remote)
 	}
 	out := &notifications.File{Notifications: []notifications.Standing{}}
 	for _, n := range kept.Notifications {
-		if from, _ := remote.Split(n.ID); from == which.Remote || which.Remote == "" && !which.Own {
+		if from, _ := remote.Split(n.ID); which.Includes(from) {
 			out.Notifications = append(out.Notifications, n)
 		}
 	}

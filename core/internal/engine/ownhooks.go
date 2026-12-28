@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"maps"
 	"reflect"
 	"slices"
 
@@ -127,26 +126,22 @@ type evaluators struct {
 func (es *evaluators) evaluates(is evaluates) { es.each = append(es.each, is) }
 
 type described struct {
+	of    statustree.Node
 	is    DependencyFacts
-	lines []line
+	needs []dependsOn
 }
 
-func (d described) Same(as described) bool {
-	return slices.Equal(d.lines, as.lines) && reflect.DeepEqual(d.is, as.is)
+type dependsOn struct {
+	*described
+	off bool
 }
 
-type descriptions map[statustree.Node]described
-
-func (ds descriptions) Same(as descriptions) bool { return maps.EqualFunc(ds, as, described.Same) }
-
-type whatItNeeds struct {
-	lines []line
-	are   descriptions
+func (d *described) Same(as *described) bool {
+	return d == as || d.of == as.of && slices.Equal(d.needs, as.needs) && reflect.DeepEqual(d.is, as.is)
 }
 
 type judged struct {
-	needed       evaluating.Function[whatItNeeds]
-	descriptions *evaluating.Output[descriptions]
-	verdict      *evaluating.Output[statustree.Verdict]
-	status       *evaluating.Output[*statustree.Status]
+	description *evaluating.Output[*described]
+	verdict     *evaluating.Output[statustree.Verdict]
+	status      *evaluating.Output[*statustree.Status]
 }

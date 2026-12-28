@@ -92,7 +92,7 @@ func TestNotificationsWaitingOnSeveralThingsAreAcknowledgedTogether(t *testing.T
 	if done, err := asked(a).Acknowledge(ids, false); err != nil || len(done) != 2 {
 		t.Fatalf("acknowledged %+v, %v", done, err)
 	}
-	if s := judgedStatus(t, a, time.Now()); waiting(s) != 0 || len(ok(asked(a).Notifications(notifications.Which{Own: true}))(t).Waiting()) != 0 || len(ok(asked(a).Notifications(notifications.Which{Own: true}))(t).Notifications) != 2 {
+	if s := judgedStatus(t, a, time.Now()); waiting(s) != 0 || len(ok(asked(a).Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}))(t).Waiting()) != 0 || len(ok(asked(a).Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}))(t).Notifications) != 2 {
 		t.Fatalf("still waiting: %d", waiting(s))
 	}
 }
@@ -117,7 +117,7 @@ func TestTheToolKeepsEveryRecentNotificationAndWhatWaits(t *testing.T) {
 	if err := ranNamed(b, "prune the notifications"); err != nil {
 		t.Fatal(err)
 	}
-	list, err := asked(b).ListNotifications(notifications.Which{Own: true}, notifications.Filter{}, 0)
+	list, err := asked(b).ListNotifications(runstatus.Whose{Own: true}, notifications.Filter{}, 0)
 	if err != nil || len(list) != 251 || list[0].Title != "waits" || slices.ContainsFunc(list, func(n notifications.ListedNotification) bool { return n.Title == "old" }) {
 		t.Fatalf("%d kept, %v", len(list), err)
 	}
@@ -136,13 +136,13 @@ func TestDeletingARoutineDropsWhatWaitedOnIt(t *testing.T) {
 	if _, err := asked(a).Delete(Hooks, "scout"); err != nil {
 		t.Fatal(err)
 	}
-	if list, err := asked(a).ListNotifications(notifications.Which{Own: true}, notifications.Filter{Waiting: true}, 0); err != nil || len(list) != 1 || list[0].Title != "standup" {
+	if list, err := asked(a).ListNotifications(runstatus.Whose{Own: true}, notifications.Filter{Waiting: true}, 0); err != nil || len(list) != 1 || list[0].Title != "standup" {
 		t.Fatalf("%+v %v", list, err)
 	}
-	if list, err := asked(a).ListNotifications(notifications.Which{Own: true}, notifications.Filter{Acknowledged: true}, 0); err != nil || len(list) != 0 {
+	if list, err := asked(a).ListNotifications(runstatus.Whose{Own: true}, notifications.Filter{Acknowledged: true}, 0); err != nil || len(list) != 0 {
 		t.Fatalf("what waited on a routine deleted reads as acknowledged: %+v %v", list, err)
 	}
-	if all, err := asked(a).ListNotifications(notifications.Which{Own: true}, notifications.Filter{}, 0); err != nil || len(all) != 1 {
+	if all, err := asked(a).ListNotifications(runstatus.Whose{Own: true}, notifications.Filter{}, 0); err != nil || len(all) != 1 {
 		t.Fatalf("what waited on a routine deleted is still kept: %+v %v", all, err)
 	}
 }

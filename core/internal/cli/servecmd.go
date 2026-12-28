@@ -147,7 +147,7 @@ func followed[V any](ctx context.Context, follow func(context.Context, func(V)))
 
 func followedRows[F, T any](ctx context.Context, watch watchesRows[F], shown shownAs[F, T]) <-chan json.RawMessage {
 	return followed(ctx, func(ctx context.Context, each func(json.RawMessage)) {
-		shown.each(ctx, watch, engine.ListOf{Own: true}, func(rows []T) {
+		shown.each(ctx, watch, runstatus.Whose{Own: true}, func(rows []T) {
 			if raw, err := json.Marshal(rows); err == nil {
 				each(raw)
 			}

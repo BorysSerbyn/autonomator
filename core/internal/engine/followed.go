@@ -3,13 +3,13 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"sync"
 	"time"
 )
 
 type followable interface {
-	asked(args map[string]any) (any, error)
-	follow(ctx context.Context, args map[string]any, send func(part any) error) error
+	follow(ctx context.Context, args map[string]any, send func(part any, why error) error) error
 }
 
 type followed[V comparable, Q, Part any] struct {
@@ -47,24 +47,39 @@ func (f *followed[V, Q, Part]) partNow(which Q) (part Part, err error) {
 	return f.part(is, which)
 }
 
-func (f *followed[V, Q, Part]) asked(args map[string]any) (any, error) {
-	return f.partNow(argsOf[Q](args))
+type message[Part any] struct {
+	is  Part
+	why string
 }
 
-func (f *followed[V, Q, Part]) follow(ctx context.Context, args map[string]any, send func(part any) error) error {
+func (f *followed[V, Q, Part]) partOf(is V, which Q) (to message[Part], err error) {
 	var none V
+	if is == none {
+		if is, err = f.now(); err != nil || is == none {
+			return to, err
+		}
+	}
+	to.is, err = f.part(is, which)
+	return to, err
+}
+
+func (f *followed[V, Q, Part]) follow(ctx context.Context, args map[string]any, send func(part any, why error) error) error {
 	which := argsOf[Q](args)
+	var last message[Part]
 	for {
 		is, next := f.shown()
-		if is != none {
-			if part, err := f.part(is, which); err == nil {
-				if err := send(part); err != nil {
-					return err
-				}
-				select {
-				case <-ctx.Done():
-				case <-time.After(f.pace):
-				}
+		now, why := f.partOf(is, which)
+		if why != nil {
+			now = message[Part]{why: why.Error()}
+		}
+		if !reflect.DeepEqual(now, last) {
+			if err := send(now.is, why); err != nil {
+				return err
+			}
+			last = now
+			select {
+			case <-ctx.Done():
+			case <-time.After(f.pace):
 			}
 		}
 		select {

@@ -18,8 +18,8 @@ func (n *Stream) tend(g *graph) {
 	g.starts(n, g.actuator(n, does("start and stop stream "+n.name).shortly("start and stop it"), said.Text{}, pace{}, g.startsAndStops(n, n.name, n.toRun), changeBelow(n, n.whatItRunsOn)))
 	g.prunes(n, does("prune the log of stream "+n.name).shortly("prune its log"), pruneLog(n, func(n *Stream) *stateAndLog { return &n.stateAndLog }))
 	g.judges(n, evaluating.Of5(n.readsItsFile(g, n), &n.unmoved, &n.paused, n.failing(n, n.name), g.hooksGoing(n), n.judged))
-	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, n.reads(), g.needs(n), n.described))
-	n.row = g.evaluator(n, "its row", evaluating.Of4(n.status, n.file, &n.unloaded, n.descriptions, n.asRow))
+	g.describes(n, evaluating.Of5(n.status, n.file, &n.paused, n.reads(), needsOfIts(n), n.described))
+	n.row = g.evaluator(n, "its row", evaluating.Of5(n.status, n.file, &n.unloaded, n.description, g.theApp().grey(), n.asRow))
 }
 
 func (n *appStream) tend(g *graph) {
@@ -50,6 +50,7 @@ func (n *appNode) tend(g *graph) {
 	g.builder(n, does("make "+whatShouldExist), makeWhatShouldExist, changeToIts(n, whatShouldExist))
 	g.controller(n, does("subscribe the evaluators"), n.subscribesEvaluators, changeToIts(n, whatExists), changeToIts(n, thatItStarted))
 	n.judgesTheWhole(g)
+	n.saysWhatDayItIs(g)
 	n.gathersNotifications(g)
 	n.lists(g)
 	n.listsRemotes(g)

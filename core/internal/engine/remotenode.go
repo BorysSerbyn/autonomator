@@ -115,10 +115,6 @@ func (n *remoteNode) followed() Followed {
 	return f
 }
 
-func (n *remoteNode) notes() *notifications.File {
-	return &notifications.File{Notifications: slices.Clone(n.state.Load().notes.Notifications)}
-}
-
 func (n *remoteNode) Target() runstatus.Target { return amongRemotes(n.name) }
 
 func amongRemotes(name string) runstatus.Target {

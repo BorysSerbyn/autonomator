@@ -258,6 +258,8 @@ func TestAPausedAutomationIsGreyWithItsProblemsOnIt(t *testing.T) {
 
 func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	a := testApp(t)
+	worked(t, a.graph.begins(t.Context())(t.Context()))
+	a.graph.hasHeardAll()
 	w := addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")

@@ -33,7 +33,7 @@ func (g *graph) judgesAutomation(n *automation) {
 	n.runsGo = g.evaluator(n, "how its runs go", evaluating.Of5(set, n.runsRead(), n.gapsRead(), &n.clockPlace, g.theTime(), n.howItsRunsGo))
 	facts := g.evaluator(n, "what else it knows", evaluating.Of5(set, &n.folderIs, &n.ping, &n.waiting.held, &n.unfiled.why, n.whatElseItKnows))
 	g.judges(n, evaluating.Of5(set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
-	n.row = g.evaluator(n, "its row", evaluating.Of3(n.status, &n.unloaded, g.needs(n), n.asRow))
+	n.row = g.evaluator(n, "its row", evaluating.Of4(n.status, &n.unloaded, needsOfIts(n), g.theApp().grey(), n.asRow))
 }
 
 type automationSet struct {

@@ -13,7 +13,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -155,7 +154,14 @@ func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
 	if err != nil {
 		return HookFacts{}, err
 	}
-	v := *evaluating.Now(rd.node.row).is
+	row, err := outputNow(g, rd.node.row)
+	if err != nil {
+		return HookFacts{}, err
+	}
+	if row.is == nil {
+		return HookFacts{}, said.Errorf("no %s %q", said.NounOf(""), q.Name)
+	}
+	v := *row.is
 	g.asOfNow(v.Dependencies)
 	if q.Shown {
 		v.PingURL, v.Source, v.GapList = g.app.pingURL(rd.node), rd.def.Source(), rd.node.openGaps(time.Now())
@@ -171,7 +177,7 @@ func (g *graph) readAndAssessed(name string) (readiness, error) {
 	return readiness{}, err
 }
 
-func (n *automation) asRow(is *statustree.Status, why *unloaded, needs whatItNeeds) row[HookFacts] {
+func (n *automation) asRow(is *statustree.Status, why *unloaded, needs []dependsOn, grey bool) row[HookFacts] {
 	rd := is.Shows.(automationShown).readiness(is)
 	if rd.def == nil {
 		return row[HookFacts]{broken: n.brokenAs(why)}
@@ -180,17 +186,20 @@ func (n *automation) asRow(is *statustree.Status, why *unloaded, needs whatItNee
 	if rd.broken() {
 		r.is.Warnings = append(r.is.Warnings, rd.wrong.What.String())
 	}
+	if grey {
+		r.is.Health, r.is.Node = runstatus.HealthNone, statustree.NotCheckedYet(r.is.Node)
+	}
 	if def := rd.shown.set.runnable(); def != nil {
 		r.hears = def.On
 	}
 	return r
 }
 
-func (rd readiness) view(needs whatItNeeds) *HookFacts {
+func (rd readiness) view(needs []dependsOn) *HookFacts {
 	def, offered := rd.def, statustree.Offered(rd.is.Below)
 	d := def.Definition
 	v := HookFacts{Entry: rd.entry(), Node: rd.is.Describe(), FileFacts: fileFacts(d.File), Called: calledOf(d), Tools: []string{}, BuiltinTools: []string{}}
-	v.Dependencies, v.Trusted, v.Unmet = needs.rows(rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(statustree.Unmet(rd.is.Below...))
+	v.Dependencies, v.Trusted, v.Unmet = dependencyRows(needs, rd.untrusted...), len(rd.untrusted) == 0, unmetWhats(statustree.Unmet(rd.is.Below...))
 	c := rd.Config
 	v.Timeout, v.Folder = settings.DurationText(c.Timeout), c.WorkFolder
 	v.EachRun = settings.EachRunSupersedes
@@ -200,7 +209,7 @@ func (rd readiness) view(needs whatItNeeds) *HookFacts {
 	if d.Prompt != nil {
 		describePrompt(def, &v, offered)
 	} else {
-		v.Program = needs.programView(Hooks, d.Name(), *d.Program)
+		v.Program = programView(needs, Hooks, d.Name(), *d.Program)
 	}
 	describeTrigger(d, &v, rd, offered)
 	v.Actions = actions(d, v, rd)

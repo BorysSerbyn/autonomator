@@ -3,6 +3,7 @@ package engine
 import (
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -208,6 +209,11 @@ type ScriptFacts struct {
 type SetupProblem struct {
 	runstatus.Reason
 	FixSaid said.Text `json:"fixSaid"`
+}
+
+type gathered struct {
+	*notifications.File
+	remotes []string
 }
 
 type AsOf[T any] struct {

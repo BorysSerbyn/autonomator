@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func TestANotificationWrittenByAnOlderVersionStillLists(t *testing.T) {
@@ -25,7 +26,7 @@ func TestANotificationWrittenByAnOlderVersionStillLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	restarted(a)
-	list, err := asked(a).ListNotifications(notifications.Which{Own: true}, notifications.Filter{}, 0)
+	list, err := asked(a).ListNotifications(runstatus.Whose{Own: true}, notifications.Filter{}, 0)
 	if err != nil || len(list) != 4 {
 		t.Fatalf("%+v %v", list, err)
 	}

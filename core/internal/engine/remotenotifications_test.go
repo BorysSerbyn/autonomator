@@ -20,7 +20,7 @@ func snapshot(t *testing.T, a *App) (*notifications.File, bool) {
 	if n == nil {
 		return &notifications.File{}, false
 	}
-	f := n.notes()
+	f := &n.state.Load().notes
 	return f, len(f.Notifications) > 0
 }
 
@@ -34,7 +34,7 @@ func ids(list []notifications.Standing) string {
 
 func listed(t *testing.T, a *App, pending bool) string {
 	t.Helper()
-	list, err := asked(a).ListNotifications(notifications.Which{Remote: "homelab"}, notifications.Filter{Pending: pending}, 0)
+	list, err := asked(a).ListNotifications(runstatus.Whose{Remote: "homelab"}, notifications.Filter{Pending: pending}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func listed(t *testing.T, a *App, pending bool) string {
 func mirrors(t *testing.T, here, there *App) func() bool {
 	return func() bool {
 		copied, ok := snapshot(t, here)
-		theirs, err := asked(there).Notifications(notifications.Which{Own: true})
+		theirs, err := asked(there).Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}})
 		if !ok || err != nil || len(copied.Notifications) != len(theirs.Notifications) {
 			return false
 		}
@@ -108,7 +108,7 @@ func TestRemoteNotificationsDelivered(t *testing.T) {
 	if got := listed(t, other, true); got != all {
 		t.Fatalf("the other client's changed: %s", got)
 	}
-	if n, _ := ok(asked(there).Notifications(notifications.Which{Own: true}))(t).Get(second.ID); n.DeliveredAt != nil {
+	if n, _ := ok(asked(there).Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}))(t).Get(second.ID); n.DeliveredAt != nil {
 		t.Fatal("delivered on the remote")
 	}
 	if err := remote.Delete(here.Layout.Remotes(), "homelab"); err != nil {

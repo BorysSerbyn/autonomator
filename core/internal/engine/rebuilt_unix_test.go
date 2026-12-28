@@ -208,7 +208,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 		if !slices.Equal(red, []string{"automation:backup", "plugin:cal"}) {
 			t.Fatalf("told red: %q", red)
 		}
-		if listed := ok(asked(a).Notifications(notifications.Which{Own: true}))(t).Notifications; len(listed) != 0 {
+		if listed := ok(asked(a).Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}))(t).Notifications; len(listed) != 0 {
 			t.Fatalf("what was told before is listed as %+v", listed)
 		}
 		if exists(a.Layout.formerState()) {

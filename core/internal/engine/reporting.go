@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
 func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]) news, on fromOutput) {
@@ -79,7 +80,7 @@ func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer)
 			is, next := g.watching.shown()
 			kept, nextKept := g.notifications.shown()
 			if is != nil && kept != nil {
-				own, _ := g.among(kept, notifications.Which{Own: true})
+				own, _ := g.among(kept, notifications.Which{Whose: runstatus.Whose{Own: true}})
 				if err := heard(appevents.Heard{Status: is.whole.own.drawn().at(is.at), Notifications: own.Notifications}); err != nil {
 					return err
 				}

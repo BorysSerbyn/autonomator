@@ -39,7 +39,7 @@ func (*backendNode) Name() string   { return "backend" }
 func (*backendNode) called() string { return "LLM" }
 
 func (n *backendNode) saysWhatsUsed(g *graph) {
-	n.used = g.evaluator(n, "how much is used", evaluating.Of2(&n.usage, g.today(), func(read *stamped[measured], day time.Time) *AsOf[usage.Report] {
+	n.used = g.evaluator(n, "how much is used", evaluating.Of2(&n.usage, g.theApp().today, func(read *stamped[measured], day time.Time) *AsOf[usage.Report] {
 		if read == nil {
 			return nil
 		}

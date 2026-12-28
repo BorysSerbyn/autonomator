@@ -126,16 +126,40 @@ func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 	return outputNow(g, g.appUpdate().stands)
 }
 
+var backAfterAnUpdate = time.Minute
+
 func (c *Client) WatchUpdateStatus(ctx context.Context, each func(UpdateFacts, error)) {
-	var last UpdateFacts
-	follow(ctx, c, askUpdates, struct{}{}, silentUntilThereAreNews, func(why error) {
-		if !errors.Is(why, errDaemonDown) || last.Progress.State != update.StateInstalling {
-			each(UpdateFacts{}, why)
+	type told struct {
+		is   UpdateFacts
+		none error
+	}
+	heard := make(chan told)
+	go func() {
+		defer close(heard)
+		followAll(ctx, c, askUpdates, func(is UpdateFacts, none error) {
+			select {
+			case heard <- told{is, none}:
+			case <-ctx.Done():
+			}
+		})
+	}()
+	var last told
+	var gone <-chan time.Time
+	for {
+		select {
+		case now, follows := <-heard:
+			if !follows {
+				return
+			}
+			if errors.Is(now.none, errDaemonDown) && last.is.Progress.State == update.StateInstalling {
+				last, gone = now, time.After(backAfterAnUpdate)
+				continue
+			}
+			last, gone = now, nil
+		case <-gone:
 		}
-	}, func(is *UpdateFacts) {
-		last = *is
-		each(last, nil)
-	})
+		each(last.is, last.none)
+	}
 }
 
 const (

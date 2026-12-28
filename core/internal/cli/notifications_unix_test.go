@@ -28,7 +28,7 @@ func TestRemoteNotifications(t *testing.T) {
 	app := addNotification(t, there, notifications.Notification{Source: notifications.SourceSystem, Title: "updated"}, now.Add(-time.Minute))
 	ask := addNotification(t, there, notifications.Notification{Source: notifications.SourceRun, Title: "ask", Body: "now", Acknowledge: true, Target: runstatus.Target{Hook: "open-meet"}}, now.Add(-4*time.Minute))
 	mine := addNotification(t, here, notifications.Notification{Source: notifications.SourceSystem, Title: "mine"}, now.Add(-90*time.Second))
-	f := ok(there.Notifications(notifications.Which{Own: true}))(t)
+	f := ok(there.Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}))(t)
 	enginetest.Daemon(t, cfg)
 	follow(t, here, f)
 	ids := func(args ...string) string {
@@ -59,7 +59,7 @@ func TestRemoteNotifications(t *testing.T) {
 	if c := cliJSON[engine.ClickOutput](t, cfg, "notifications", "open", q(app)); c.Notification != q(app) || c.Action != "show-remotes" || c.Remote != "homelab" {
 		t.Errorf("a notice about their app opens %+v", c)
 	}
-	if theirs, _ := there.Notifications(notifications.Which{Own: true}); len(theirs.Waiting()) != 0 {
+	if theirs, _ := there.Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}); len(theirs.Waiting()) != 0 {
 		t.Fatalf("not acknowledged on the remote: %+v", theirs.Waiting())
 	}
 	if got := waitFor(t, func() string { return ids("--waiting") }, ""); got != "" {
@@ -102,7 +102,7 @@ func TestAcknowledgingAllCoversWhatListWaitingShows(t *testing.T) {
 	if got := waitFor(t, waiting, ""); got != "" {
 		t.Fatalf("still waiting: %s", got)
 	}
-	if f, _ := there.Notifications(notifications.Which{Own: true}); len(f.Waiting()) != 0 || theirs == "" {
+	if f, _ := there.Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}}); len(f.Waiting()) != 0 || theirs == "" {
 		t.Fatalf("not acknowledged on the remote: %+v", f.Waiting())
 	}
 }

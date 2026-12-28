@@ -285,7 +285,7 @@ func newClockCheckCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				installed, err := client.ListHooks(engine.ListOf{Own: true})
+				installed, err := client.ListHooks(runstatus.Whose{Own: true})
 				if err != nil {
 					return err
 				}

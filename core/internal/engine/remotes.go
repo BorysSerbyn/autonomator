@@ -74,7 +74,7 @@ func (*remotesListed) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func (n *appNode) listsRemotes(g *graph) {
-	n.remotes = g.evaluator(n, "the remotes", evaluating.Of2(alongLines(&n.lines, (*remoteNode).listed), g.today(), asOf[[]runstatus.Remote]))
+	n.remotes = g.evaluator(n, "the remotes", evaluating.Of2(alongLines(&n.lines, (*remoteNode).listed), n.today, asOf[[]runstatus.Remote]))
 	g.letsFollow(askRemotes, n, n.remotes, allOfIt)
 }
 

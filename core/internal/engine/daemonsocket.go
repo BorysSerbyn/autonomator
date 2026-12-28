@@ -83,18 +83,23 @@ func (s *daemonSocket) serve(ctx context.Context, c net.Conn) {
 			return
 		}
 		res := s.answer(ctx, req, connLog{conn})
+		if remote.Respond(conn, res) != nil {
+			return
+		}
 		if s.daemon.live.followables[req.Command] != nil && res.ExitCode == 0 && !watching {
 			watching = true
 			s.answering.Go(func() { s.follow(ctx, conn, req) })
-		}
-		if remote.Respond(conn, res) != nil {
-			return
 		}
 	}
 }
 
 func (s *daemonSocket) follow(ctx context.Context, conn *serve.Conn, req serve.Request) {
-	_ = s.daemon.live.followables[req.Command].follow(ctx, req.Args, func(part any) error { return conn.Send(serve.Message[any, any]{Type: "status", Status: &part}) })
+	_ = s.daemon.live.followables[req.Command].follow(ctx, req.Args, func(part any, why error) error {
+		if why != nil {
+			return conn.Send(remote.Message{Type: "status", Response: &serve.Response{ID: req.ID, ExitCode: 1, Error: why.Error()}})
+		}
+		return conn.Send(serve.Message[any, any]{Type: "status", Status: &part})
+	})
 }
 
 func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Writer) *serve.Response {
@@ -116,11 +121,9 @@ func (s *daemonSocket) answer(ctx context.Context, req serve.Request, log io.Wri
 		}
 		out, err = d.live.watching.partNow(q)
 	case req.Command == askWatch:
-		_, err = d.live.watching.asked(req.Args)
 	case d.refused != nil:
 		err = d.refused
 	case d.live.followables[req.Command] != nil:
-		_, err = d.live.followables[req.Command].asked(req.Args)
 	case req.Command == askDaemon:
 		var x any
 		if x, err = requestOf(req.Args); err == nil {

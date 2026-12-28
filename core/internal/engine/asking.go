@@ -38,7 +38,7 @@ func (c *Client) WatchStatus(ctx context.Context, v StatusQuery, each func(*runs
 }
 
 func (c *Client) WatchOwnNotifications(ctx context.Context, each func(*notifications.File)) {
-	follow(ctx, c, askNotifications, notifications.Which{Own: true}, silentUntilThereAreNews, func(error) {}, each)
+	follow(ctx, c, askNotifications, notifications.Which{Whose: runstatus.Whose{Own: true}}, silentUntilThereAreNews, func(error) {}, each)
 }
 
 const (
@@ -58,7 +58,11 @@ func follow[Q, Part any](ctx context.Context, c *Client, what string, which Q, s
 			}
 		}()
 	}, func(m serve.Message[Part, any]) {
-		if m.Type == "status" && m.Status != nil {
+		switch {
+		case m.Type != "status":
+		case m.Response != nil:
+			none(m.Response.Err())
+		case m.Status != nil:
 			each(m.Status)
 		}
 	})

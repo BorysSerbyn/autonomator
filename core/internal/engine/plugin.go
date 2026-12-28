@@ -269,7 +269,7 @@ func (p *Plugin) described(is *statustree.Status, file fileSays[pluginDefinition
 
 func (p *Plugin) view(users dependents) PluginFacts {
 	v := *whatItSays(p).Plugin
-	v.Dependencies, v.Dependents = evaluating.Now(p.needed).rows(), users.on(p)
+	v.Dependencies, v.Dependents = dependencyRows(evaluating.Now(needsOfIts(p))), users.on(p)
 	return v
 }
 
