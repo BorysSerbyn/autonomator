@@ -97,7 +97,7 @@ Each left out keeps the default.
 
 ## Runs
 - **Outcomes**: success, failed, needs a sign-in, missed, skipped (over the usage limit, or its hook paused for running too often) and stopped
-- **What decides a prompt's outcome**, strongest first: the backend failed or the run timed out; a sign-in failed; a write's last try failed, whatever the model says; then the model's own report. No report is a failure
+- **What decides a prompt's outcome**, strongest first: the backend failed or the run timed out; a sign-in failed; a write's last try failed, whatever the model says; then the model's own report. No report is a failure, unless the model's context is too small to ask it: then the app's own checks decide, and history says it wasn't asked
 - **A run that lost something it depends on partway** is red until the next run or until I dismiss it; nothing clears it by itself
 - **Inspecting one**: how it ended and why, its inputs, every tool call with what came back, what it wrote and its final text
 - **Structured results**: a routine can declare the shape of its result, and history shows it as such
