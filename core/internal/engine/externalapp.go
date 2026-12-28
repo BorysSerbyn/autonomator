@@ -99,7 +99,12 @@ func (e *ExternalApp) keepInLine(a *App) task {
 	if is := e.running.Load(); !wants || is != nil && *is == running {
 		return task{}
 	}
-	return task{do: func(ctx context.Context) error { return e.bring(ctx, running) }}
+	return task{do: func(ctx context.Context) error {
+		if err := e.bring(ctx, running); err != nil {
+			return err
+		}
+		return e.g.run(ctx, e.checker)
+	}}
 }
 
 func (e *ExternalApp) bring(ctx context.Context, running bool) error {

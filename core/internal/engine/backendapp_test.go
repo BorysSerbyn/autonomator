@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,5 +65,31 @@ func TestTheBackendIsRedWhileItsAppIsClosed(t *testing.T) {
 	look()
 	if red() || a.keptOpen(a.graph.externalApp("server")) {
 		t.Fatal("no longer the backend's app, and still its problem")
+	}
+}
+
+func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
+	a := testApp(t)
+	open, log := filepath.Join(t.TempDir(), "open"), filepath.Join(t.TempDir(), "started")
+	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\necho >> '"+log+"'\n", true)
+	writePrompt(t, a, "brief", "autonomator.outcome: {done: Done, nothingToDo: []}\n")
+	for key, value := range map[string]string{"llm.backend": "api", "llm.api.url": "http://localhost:1/v1", "llm.api.app": "server"} {
+		if _, err := asked(a).SetSetting(key, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	startDaemon(t, a, "brief")
+	openAfter := func(opened int) {
+		t.Helper()
+		eventually(t, "closed, it wasn't reopened and seen to be", func() bool {
+			r := a.graph.externalApp("server").running.Load()
+			return starts(log) == opened && r != nil && *r
+		})
+	}
+	openAfter(1)
+	for closed := range 3 {
+		_ = os.Remove(open)
+		_ = a.graph.run(context.Background(), a.graph.externalApp("server").checker)
+		openAfter(closed + 2)
 	}
 }
