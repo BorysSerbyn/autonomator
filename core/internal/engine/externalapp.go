@@ -95,7 +95,7 @@ const scriptTimeout = 30 * time.Second
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
 func (e *ExternalApp) keepInLine(a *App) task {
-	running, wants := e.wanted(a)
+	running, wants := e.wanted()
 	if is := e.running.Load(); !wants || is != nil && *is == running {
 		return task{}
 	}
@@ -128,7 +128,7 @@ func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 	return fmt.Errorf("it's still running: its running script still said so %s after its stop script", appWait)
 }
 
-func (e *ExternalApp) wanted(a *App) (running, wants bool) {
+func (e *ExternalApp) wanted() (running, wants bool) {
 	closed := e.closed.Load()
 	switch {
 	case len(e.holders()) > 0:
@@ -240,7 +240,7 @@ func (e *ExternalApp) Implies() []string { return itself(e, e.claimed()) }
 
 func (e *ExternalApp) read(ctx context.Context, a *App, j dispatch.Job) (ownChange[*ExternalApp], error) {
 	var running *bool
-	if def, p := e.trustedDefinition(); p == nil && (byHand(j) || e.watched(a)) {
+	if def, p := e.trustedDefinition(); p == nil && (byHand(j) || e.watched()) {
 		r, err := e.checks.Check(ctx, def.Definition)
 		if err != nil {
 			return nil, err
@@ -310,7 +310,7 @@ func (e *ExternalApp) Offers() any {
 	return appOffer{name: e.name, closed: r != nil && !*r, heldBy: e.holders()}
 }
 
-func (e *ExternalApp) watched(a *App) bool {
+func (e *ExternalApp) watched() bool {
 	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || e.isNeeded()
 }
 
