@@ -56,6 +56,10 @@ func JSONOutputs(root *cobra.Command) map[string]any {
 	return out
 }
 
+type ErrorOutput struct {
+	Error string `json:"error"`
+}
+
 func emit(cmd *cobra.Command, v any, text string) error {
 	if wantsJSON(cmd) {
 		return writeJSON(cmd.OutOrStdout(), v)

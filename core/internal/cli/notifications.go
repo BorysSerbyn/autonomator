@@ -98,9 +98,9 @@ func newNotificationsListCmd() *cobra.Command {
 }
 
 func watchNotifications(ctx context.Context, client *engine.Client, from notifications.Which, filter notifications.Filter, limit int, w io.Writer) error {
-	return eachOnALine(ctx, w, func(ctx context.Context, print func(any)) error {
-		return client.WatchListedNotifications(ctx, from, filter, limit, func(list []notifications.ListedNotification) { print(withIcons(list)) },
-			func(err error) { print(ErrorOutput{Error: err.Error()}) })
+	return eachOnALine(ctx, w, func(ctx context.Context, say func(any)) error {
+		return client.WatchListedNotifications(ctx, from, filter, limit, func(list []notifications.ListedNotification) { say(withIcons(list)) },
+			func(err error) { say(ErrorOutput{Error: err.Error()}) })
 	})
 }
 

@@ -79,10 +79,6 @@ func execute(root *cobra.Command) error {
 
 func unknownSubcommand(cmd *cobra.Command) bool { return !cmd.Runnable() && cmd.Flags().NArg() > 0 }
 
-type ErrorOutput struct {
-	Error string `json:"error"`
-}
-
 var useLoginPath = true
 
 func adoptLoginPath(cmd *cobra.Command) {
