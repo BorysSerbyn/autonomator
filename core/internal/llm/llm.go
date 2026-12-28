@@ -54,6 +54,7 @@ func (AbleToRunAll) CheckBuiltins([]string) error { return nil }
 type Info struct {
 	Experimental   bool
 	Settings       []string
+	AppSetting     string
 	ModelProviders []string
 	DefaultModel   string
 	Builtins       *BuiltinSet

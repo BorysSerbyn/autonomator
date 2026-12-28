@@ -183,6 +183,7 @@ const (
 	URLSetting       = "llm.api.url"
 	ModelSetting     = "llm.api.model"
 	KeepAliveSetting = "llm.api.keep-alive"
+	AppSetting       = "llm.api.app"
 	AnthropicKey     = "anthropic-api-key"
 	LocalKey         = "local-api-key"
 )
@@ -262,7 +263,7 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{Settings: []string{URLSetting, ModelSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
+	return llm.Info{Settings: []string{URLSetting, ModelSetting}, AppSetting: AppSetting, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
 		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the prompt's own"}
 }
 

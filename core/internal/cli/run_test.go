@@ -210,37 +210,6 @@ func TestSetupInteractiveAPI(t *testing.T) {
 	}
 }
 
-func TestSetupStartsAKnownAPI(t *testing.T) {
-	started := filepath.Join(t.TempDir(), "started")
-	model := "apple-foundationmodel"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		if _, err := os.Stat(started); err != nil {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		_, _ = io.WriteString(w, `{"data":[{"id":"`+model+`"},{"id":"tagging"}]}`)
-	}))
-	defer srv.Close()
-	known := api.KnownAPI{Name: "Apple Intelligence", App: "apfel", URL: srv.URL + "/v1", Model: model, Start: [][]string{{"mkdir", started}}}
-	swap(t, &api.KnownAPIs, []api.KnownAPI{known})
-	cfg := filepath.Join(t.TempDir(), "config.yaml")
-	enginetest.Daemon(t, cfg)
-	setup := func(answer string) string { return setupWith(t, cfg, "api\n1\n"+answer+"\n", true) }
-	if out := setup("n"); !strings.Contains(out, "Start it yourself: `mkdir "+started+"`") {
-		t.Fatalf("declined:\n%s", out)
-	}
-	if out := setup("y"); !strings.Contains(out, "apfel is running") {
-		t.Fatalf("started:\n%s", out)
-	}
-	if m, _ := cli(t, cfg, "settings", "get", api.ModelSetting); !strings.Contains(m, model) {
-		t.Errorf("its model: %s", m)
-	}
-	model = "qwen3:8b"
-	if out := setup(""); !strings.Contains(out, "Another server answers at") {
-		t.Errorf("another server on its port:\n%s", out)
-	}
-}
-
 func TestRunsShowToolCalls(t *testing.T) {
 	a := enginetest.Fixture(t, nil, nil)
 	started := time.Now().Add(-time.Minute)

@@ -56,7 +56,7 @@ var Registry = []Setting{
 		Description: "What runs your prompts.",
 		EnumHelp: map[string]string{
 			"claude-code": "Claude Code on your Claude subscription (recommended)",
-			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own, such as Ollama or (through apfel) Apple Intelligence (llm.api.url)",
+			"api":         "A model API with your key: Anthropic's, paid per token, or any OpenAI-compatible server, hosted or your own (llm.api.url)",
 			"codex":       "OpenAI's Codex CLI (experimental, untested)",
 			"none":        "No model: only programs and streams run",
 		},
@@ -75,6 +75,11 @@ var Registry = []Setting{
 			"gpt-5.5, qwen3:8b). It replaces the model a prompt names, unless that's one named for llm.api.url's protocol " +
 			"(anthropic/<model> on Anthropic's API; openai/<model> on any other, so a model whose name has a slash is " +
 			"written openai/org/model, e.g. openai/hf.co/org/model). Empty: each prompt's own.",
+	},
+	{
+		Key: "llm.api.app", Type: TypeString, Default: "", Backend: "api",
+		Description: "The app that serves llm.api.url on this machine (`apps list` names them): it's kept open, and the " +
+			"backend is red while it's closed. Empty: none, the server is looked after elsewhere.",
 	},
 	{
 		Key: "llm.api.keep-alive", Type: TypeString, Default: "1m", Backend: "api",

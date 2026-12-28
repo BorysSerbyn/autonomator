@@ -205,9 +205,12 @@ func (c OpenAICompat) plainError(err error) error {
 }
 
 func (c OpenAICompat) hint() string {
-	url := strings.TrimSuffix(strings.Replace(c.BaseURL, "://127.0.0.1", "://localhost", 1), "/")
-	if apps := appsAt(url); apps != "" {
-		return " (is " + apps + " running?)"
+	var servers []string
+	for _, k := range knownAt(c.BaseURL) {
+		servers = append(servers, k.Server)
 	}
-	return ""
+	if len(servers) == 0 {
+		return ""
+	}
+	return " (is " + strings.Join(servers, " or ") + " running?)"
 }

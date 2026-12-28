@@ -76,7 +76,7 @@ Each left out keeps the default.
 
 ## Apps
 - **Installed and trusted once each**: its scripts run only once I trust them. One that something needs, or holds closed, can't be deleted. An app that a build ships a template for is installed from it, already trusted, when something first needs it
-- **Kept open**: the daemon opens a needed app that isn't running, and tries again every five minutes if it doesn't open, which is a problem until it does (`apps.keep-open` turns this off). A run opens what it needs first, waiting up to 20 seconds for each, and fails, saying why, when one doesn't open. An app that's merely closed isn't a problem
+- **Kept open**: the daemon opens a needed app that isn't running, and tries again every five minutes if it doesn't open, which is a problem until it does (`apps.keep-open` turns this off). A run opens what it needs first, waiting up to 20 seconds for each, and fails, saying why, when one doesn't open. An app that's merely closed isn't a problem, unless the model backend needs it
 - **Held closed**: a program can have an app quit while it runs, for work the app mustn't be open for. The app opens again after the last such run, if it was running before the first, and even if a run died. If it doesn't quit, the run fails and nothing is forced. If it can't be opened again, that's a problem until it can. A run that needs it waits, and a stream that needs it stops without turning red
 
 ## Permissions
@@ -87,7 +87,8 @@ Each left out keeps the default.
 
 ## Model backend
 - **One of four**, chosen by a setting: Claude Code on my Claude plan (`claude-code`), a model API with my key (`api`: Anthropic's, or any OpenAI-compatible one, hosted or my own), OpenAI's Codex CLI on my Codex sign-in (`codex`), or no model at all (`none`). OpenAI-compatible APIs and `codex` are experimental, and said to be where they're chosen
-- **Apple Intelligence** runs my prompts through apfel, a third-party server on my Mac. On a Mac that can have it, setup offers it, and installs and starts apfel if I agree
+- **An app can serve it**: a model server on my machine can be an app the backend needs, which is kept open like any other. The backend is red as soon as it closes, and well again once it's back
+- **Apple Intelligence** runs my prompts through apfel, a third-party server, as such an app. On a Mac that can have it, setup offers it, and installs and adds apfel if I agree
 - **Every prompt relies on it**, as on anything else it needs: the backend's problems are each prompt's too, and a run doesn't start while the backend can't work
 - **With `none`**, setup asks for no sign-in, templates offer only what needs no model, and a prompt can't be added or run. Choosing a backend later needs no reinstall
 - **Which model**: prompts name Claude models. On another API they all run on the one model I set for it, unless one names a model of that API's

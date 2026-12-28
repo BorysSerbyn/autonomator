@@ -1,5 +1,5 @@
-//go:build !(darwin && arm64)
+//go:build !darwin
 
 package api
 
-var onThisOS []KnownAPI
+func onThisMachine() []KnownAPI { return nil }
