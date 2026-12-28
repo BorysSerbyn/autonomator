@@ -75,7 +75,7 @@ func drawEvaluators(s *runstatus.Status, facts *engine.EvaluatorsFacts, h HowDra
 		return
 	}
 	if facts == nil {
-		s.Graph = &runstatus.Graph{Legend: []runstatus.LegendGroup{}, Nothing: "There's nothing to draw while the daemon doesn't answer."}
+		s.Graph = &runstatus.Graph{Legend: []runstatus.LegendGroup{}, Nothing: "There's nothing to draw until the daemon responds."}
 		return
 	}
 	d := &evaluatorsDrawn{facts: facts, nodes: byKey(s.Nodes), groups: groupsBelowHead(s.Nodes), each: map[string]*evaluatorlayout.Evaluator{}, listened: map[string][]string{}, said: stateWordsOf(facts.Each), health: map[string]runstatus.Health{}}
