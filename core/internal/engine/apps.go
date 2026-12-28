@@ -54,5 +54,5 @@ func (n *automation) keepsOpen(e *ExternalApp) bool {
 
 func (n *automation) isOn() bool {
 	rd := n.assess()
-	return !rd.broken() && n.enabled() && len(rd.untrusted) == 0
+	return !rd.broken() && rd.lacks == nil && n.enabled() && len(rd.untrusted) == 0
 }
