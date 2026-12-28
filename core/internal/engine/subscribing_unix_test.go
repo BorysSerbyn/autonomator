@@ -14,15 +14,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
-func listsDiffer(g *graph) (differ []string) {
-	on := map[string][]trigger{}
-	for h := range g.hooks {
-		for _, t := range h.on() {
-			on[t.stream] = append(on[t.stream], t)
-		}
-	}
+func evaluatorsDiffer(g *graph) (differ []string) {
 	tells, pieces := g.theApp().tells.Load(), 0
 	for _, e := range g.evaluated {
+		if !slices.Equal(e.puts.Wired().Hears, e.puts.Inputs()) {
+			differ = append(differ, e.hook.Name()+" is subscribed to other inputs than it has")
+		}
 		for _, in := range e.puts.Inputs() {
 			if in.Output != nil {
 				continue
@@ -40,6 +37,17 @@ func listsDiffer(g *graph) (differ []string) {
 	if pieces < 0 {
 		differ = append(differ, "an evaluator that's gone still hears the state")
 	}
+	return differ
+}
+
+func listsDiffer(g *graph) (differ []string) {
+	on := map[string][]trigger{}
+	for h := range g.hooks {
+		for _, t := range h.on() {
+			on[t.stream] = append(on[t.stream], t)
+		}
+	}
+	differ = evaluatorsDiffer(g)
 	for _, n := range all[thing](g) {
 		for _, s := range n.tendedBy().streams {
 			on[s.Name] = append(on[s.Name], []trigger{}...)
