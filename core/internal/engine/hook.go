@@ -122,12 +122,18 @@ func (p pace) left(last *runstatus.Run) time.Duration {
 
 type deed struct {
 	name, short string
+	atMost      time.Duration
 }
 
-func does(what string) deed { return deed{name: what, short: what} }
+func does(what string) deed { return deed{what, what, time.Minute} }
 
 func (d deed) shortly(what string) deed {
 	d.short = what
+	return d
+}
+
+func (d deed) forAtMost(this time.Duration) deed {
+	d.atMost = this
 	return d
 }
 

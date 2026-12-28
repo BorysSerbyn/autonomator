@@ -5,7 +5,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
@@ -21,9 +20,9 @@ func (v hooksGo) shownIn(is statustree.Verdict) statustree.Verdict {
 
 func (g *graph) hooksGoing(of thing) *evaluating.Output[hooksGo] {
 	t := of.tendedBy()
-	inForce := evaluating.Each(evaluating.Fixed(t), func(t *tending) (each []evaluating.Input[*runstatus.Element]) {
+	hooks := evaluating.Each(evaluating.Fixed(t), func(t *tending) (each []evaluating.Input[hookGoes]) {
 		for _, h := range t.hooks {
-			each = append(each, h.inForceAs())
+			each = append(each, h.goes(of))
 		}
 		return each
 	})
@@ -33,14 +32,7 @@ func (g *graph) hooksGoing(of thing) *evaluating.Output[hooksGo] {
 		}
 		return each
 	})
-	ran := evaluating.State(partOf(of.Key(), howItsHooksRan), func() []*problem.Problem {
-		failed := make([]*problem.Problem, len(t.hooks))
-		for i, h := range t.hooks {
-			failed[i] = h.failure()
-		}
-		return failed
-	})
-	return g.evaluator(of, "how its hooks go", evaluating.Of4(inForce, ran, &t.hanging, streams, howHooksGo))
+	return g.evaluator(of, "how its hooks go", evaluating.Of2(hooks, streams, howHooksGo))
 }
 
 func (n *stateAndLog) failing(of thing, stream string) evaluating.Input[*streams.Failure] {
@@ -48,14 +40,14 @@ func (n *stateAndLog) failing(of thing, stream string) evaluating.Input[*streams
 	return evaluating.Of2(&n.opened, says, func(_ *streams.Log, failing *streams.Failure) *streams.Failure { return failing })
 }
 
-func howHooksGo(inForce []*runstatus.Element, failed []*problem.Problem, hanging *[]string, streams []*problem.Problem) hooksGo {
+func howHooksGo(hooks []hookGoes, streams []*problem.Problem) hooksGo {
 	is := hooksGo{elements: []runstatus.Element{}}
-	for i, e := range inForce {
-		if e != nil && e.Kind != "" {
-			is.elements = append(is.elements, *e)
+	for _, h := range hooks {
+		if h.as != nil && h.as.Kind != "" {
+			is.elements = append(is.elements, *h.as)
 		}
-		if e != nil && failed[i] != nil {
-			is.problems = append(is.problems, *failed[i])
+		if h.wrong != nil {
+			is.problems = append(is.problems, *h.wrong)
 		}
 	}
 	for _, p := range streams {
@@ -63,16 +55,7 @@ func howHooksGo(inForce []*runstatus.Element, failed []*problem.Problem, hanging
 			is.problems = append(is.problems, *p)
 		}
 	}
-	if hanging != nil {
-		for _, began := range *hanging {
-			is.problems = append(is.problems, stuckAt(began))
-		}
-	}
 	return is
-}
-
-func stuckAt(began string) problem.Problem {
-	return problem.Problem{What: said.T("it's stuck, and may be out of date: it began to " + began + " more than a minute ago and hasn't finished"), Fix: restartTheDaemon(), Severity: problem.Error, PassesPause: true}
 }
 
 func (g *graph) judges(of thing, verdict evaluating.Function[statustree.Verdict], but ...func(line) bool) {
