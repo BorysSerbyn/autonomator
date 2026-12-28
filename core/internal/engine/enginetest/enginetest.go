@@ -479,7 +479,7 @@ func RunDaemon(t testing.TB, cfg string, serve engine.ServeMCP) (stop func()) {
 	}
 	stop = func() { StopDaemon(cfg) }
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if s, err := asking.Status(ctx, engine.StatusQuery{}); err == nil && s.ValidUntil != nil {
+		if s, err := asking.Status(ctx, engine.StatusQuery{}); err == nil && s.ValidUntil != nil && s.Nodes[0].Says.String() != "Not checked yet" {
 			return stop
 		}
 	}

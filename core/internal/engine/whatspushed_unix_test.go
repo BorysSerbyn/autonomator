@@ -303,11 +303,14 @@ func TestTheStatusIsGreyUntilEverythingIsHeard(t *testing.T) {
 	}
 	worked(t, a.graph.begins(t.Context())(t.Context()))
 	ticksOn(t, p)(time.Now())
-	if is := ok(a.graph.statusNow())(t); greyNow(is.whole) {
-		t.Fatal("it's still grey once the app has started")
+	if is := ok(a.graph.statusNow())(t); !greyNow(is.whole) {
+		t.Fatal("it isn't grey before everything was heard")
 	}
 	shownRight(t, a, "shown grey", func(is *pushedStatus) bool { return greyNow(is.whole) })
 	a.graph.hasHeardAll()
+	if is := ok(a.graph.statusNow())(t); greyNow(is.whole) {
+		t.Fatal("it's still grey once everything was heard")
+	}
 	shownRight(t, a, "shown as it is", func(is *pushedStatus) bool { return !greyNow(is.whole) })
 }
 

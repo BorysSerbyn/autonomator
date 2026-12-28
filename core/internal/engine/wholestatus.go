@@ -28,7 +28,6 @@ func (v StatusQuery) normal() StatusQuery {
 
 type topOfTheStatus struct {
 	whole   *evaluating.Output[*wholeStatus]
-	shown   *evaluating.Output[*wholeStatus]
 	watched *evaluating.Output[watched]
 }
 

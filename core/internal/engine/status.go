@@ -16,9 +16,8 @@ const HeartbeatTTL = 2 * occurrence.TickEvery
 
 func (n *appNode) judgesTheWhole(g *graph) {
 	g.judges(n, evaluating.Of2(g.hooksGoing(n), g.whatExists(), n.judged), butRemotes)
-	n.whole = g.evaluator(n, "status with the remotes", evaluating.Of3(n.status, statusesAlong(&n.lines, onlyRemotes), &n.started, n.withRemotes))
-	n.shown = g.evaluator(n, "what's shown of the status", evaluating.Of2(n.whole, &n.heardAll, greyUntilHeard))
-	n.watched = g.evaluator(n, "what the watch shows", evaluating.Of2(n.shown, g.theTime(), lastingFrom))
+	n.whole = g.evaluator(n, "status with the remotes", evaluating.Of4(n.status, statusesAlong(&n.lines, onlyRemotes), &n.started, &n.heardAll, n.withRemotes))
+	n.watched = g.evaluator(n, "what the watch shows", evaluating.Of2(n.whole, g.theTime(), lastingFrom))
 }
 
 func onlyRemotes(l line) bool {
@@ -50,15 +49,8 @@ func (n *appNode) judged(hooks hooksGo, exists []statustree.Node) statustree.Ver
 	return v
 }
 
-func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Status, started *bool) *wholeStatus {
-	return whole(statustree.StatusOf(n, own.Verdict, slices.Concat(own.Below, remotes)), own, started == nil)
-}
-
-func greyUntilHeard(is *wholeStatus, heardAll *bool) *wholeStatus {
-	if is.grey || heardAll != nil {
-		return is
-	}
-	return whole(is.all.Status, is.own.Status, true)
+func (n *appNode) withRemotes(own *statustree.Status, remotes []*statustree.Status, started, heardAll *bool) *wholeStatus {
+	return whole(statustree.StatusOf(n, own.Verdict, slices.Concat(own.Below, remotes)), own, started == nil || heardAll == nil)
 }
 
 func lastingFrom(is *wholeStatus, ticked time.Time) watched {
