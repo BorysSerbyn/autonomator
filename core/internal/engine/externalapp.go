@@ -213,8 +213,8 @@ type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
 	closed  value[closedApp]
 	running value[bool]
-	needing value[[]string]
-	claims  value[[]appClaim]
+	needing value[pointers[keepsOpen]]
+	claims  value[pointers[appClaim]]
 	keeper  *Actuator
 	checks  apps.RunningChecks
 }
@@ -305,52 +305,43 @@ func (e *ExternalApp) Verdict() statustree.Verdict {
 }
 
 type appOffer struct {
-	name   string
-	closed bool
-	heldBy []string
+	app          *ExternalApp
+	closed, held bool
 }
 
-func (o appOffer) missing() bool { return o.closed && len(o.heldBy) == 0 }
+func (o appOffer) missing() bool { return o.closed && !o.held }
 
 func (o appOffer) neededBy(what string) problem.Problem {
-	return problem.Problem{What: said.T(what + " needs the app " + o.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.name)), Severity: problem.Error}
+	return problem.Problem{What: said.T(what + " needs the app " + o.app.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.app.name)), Severity: problem.Error}
 }
 
 func (e *ExternalApp) Offers() any {
 	r := e.running.Load()
-	return appOffer{name: e.name, closed: r != nil && !*r, heldBy: e.holders()}
+	return appOffer{e, r != nil && !*r, len(e.holders()) > 0}
 }
 
 func (e *ExternalApp) watched() bool {
 	return e.claimed() || e.closed.Load() != nil || e.needed() || len(e.neededBy()) > 0
 }
 
-func (e *ExternalApp) neededBy() []string {
-	if names := e.needing.Load(); names != nil {
-		return *names
-	}
-	return nil
-}
+func (e *ExternalApp) neededBy() []keepsOpen { return e.needing.Load().each() }
 
 func (e *ExternalApp) heedsNeed(_ context.Context, a *App, _ tryAgain) (ownChange[*ExternalApp], error) {
-	names := a.whatKeepsOpen(e)
-	return func(e *ExternalApp) error { return e.needing.holds(names) }, nil
+	is := a.whatKeepsOpen(e)
+	return func(e *ExternalApp) error { return e.needing.holds(is) }, nil
 }
 
 func (e *ExternalApp) needMoved(part string) bool {
-	noted := slices.Contains(e.neededBy(), part)
 	switch n := e.g.exists.At(part).(type) {
 	case nil:
-		return noted
+		return false
 	case keepsOpen:
-		return noted != (e.g.app.keepsAppsOpen() && n.keepsOpen(e))
+		return slices.Contains(e.neededBy(), n) != (e.g.app.keepsAppsOpen() && n.keepsOpen(e))
 	}
 	return !slices.Equal(e.g.app.whatKeepsOpen(e), e.neededBy())
 }
 
 func (e *ExternalApp) needed() bool { return e.g.neededRunning(e) }
-
-func (e *ExternalApp) claim(c *appsClaimed, off bool) { c.claim(e.name, off) }
 
 func (a *App) installShipped(ctx context.Context, name string) error {
 	t := shippedApp(name)
@@ -374,23 +365,23 @@ type keepsOpen interface {
 
 func (a *App) keepsAppsOpen() bool { return a.Settings().Bool("apps.keep-open") }
 
-func (a *App) whatKeepsOpen(e *ExternalApp) (names []string) {
+func (a *App) whatKeepsOpen(e *ExternalApp) (by []keepsOpen) {
 	if !a.keepsAppsOpen() {
 		return nil
 	}
 	for _, n := range installed[keepsOpen](a.graph) {
 		if n.keepsOpen(e) {
-			names = append(names, n.Key())
+			by = append(by, n)
 		}
 	}
-	return names
+	return by
 }
 
 type runsWithApps interface {
 	statustree.Node
-	needsRunning(app string) bool
+	needsRunning(e *ExternalApp) bool
 }
 
 func (g *graph) neededRunning(e *ExternalApp) bool {
-	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e.name) })
+	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e) })
 }

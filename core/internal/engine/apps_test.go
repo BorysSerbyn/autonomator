@@ -312,7 +312,7 @@ func TestARunningScriptThatAnswersNeitherYesNorNoIsAnError(t *testing.T) {
 	a := testApp(t)
 	log := filepath.Join(t.TempDir(), "started")
 	addApp(t, a, "cal-app", "exit 3\n", "echo >> '"+log+"'\n", true)
-	if err := a.graph.writer.apply(&appsClaimed{ID: "x", By: "x", Use: []string{"cal-app"}}); err != nil {
+	if err := a.graph.writer.apply(&appsClaimed{use: []*ExternalApp{a.graph.externalApp("cal-app")}}); err != nil {
 		t.Fatal(err)
 	}
 	e := a.graph.externalApp("cal-app")

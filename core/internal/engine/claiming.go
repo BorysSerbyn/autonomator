@@ -4,16 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
-	"sync/atomic"
 )
-
-var claimsMade atomic.Uint64
-
-func newClaim(by string) *appsClaimed {
-	return &appsClaimed{ID: by + "#" + strconv.FormatUint(claimsMade.Add(1), 10), By: by}
-}
 
 func (g *graph) takeTurn(ctx context.Context, c *appsClaimed, waiting func(reason string)) (release func(), err error) {
 	if len(c.apps()) == 0 {
@@ -40,45 +32,39 @@ func (g *graph) takeTurn(ctx context.Context, c *appsClaimed, waiting func(reaso
 }
 
 func (g *graph) claim(ctx context.Context, c *appsClaimed) (release func(), err error) {
-	names := c.apps()
-	for _, name := range c.Use {
-		if err := g.app.installShipped(ctx, name); err != nil {
+	for _, e := range c.use {
+		if err := g.app.installShipped(ctx, e.name); err != nil {
 			return nil, err
 		}
 	}
 	if err := c.refused(g); err != nil {
 		return nil, err
 	}
-	if err := g.readApps(ctx, names); err != nil {
+	if err := g.readApps(ctx, c.apps()); err != nil {
 		return nil, err
 	}
-	release = func() { _ = g.keptApps(context.WithoutCancel(ctx), &appsReleased{ID: c.ID, Apps: names}, names) }
-	if err := g.keptApps(ctx, c, names); err != nil {
+	release = func() { _ = g.keptApps(context.WithoutCancel(ctx), appsReleased{c}, c.apps()) }
+	if err := g.keptApps(ctx, c, c.apps()); err != nil {
 		release()
 		return nil, err
 	}
 	return release, nil
 }
 
-func (g *graph) keptApps(ctx context.Context, c Mutation, names []string) error {
+func (g *graph) keptApps(ctx context.Context, c Mutation, apps []*ExternalApp) error {
 	if err := g.writer.applyAndAwait(ctx, c); err != nil {
 		return err
 	}
-	apps, err := g.externalApps(names)
-	errs := []error{err}
+	var errs []error
 	for _, e := range apps {
 		if e.keeper.failed() {
 			errs = append(errs, fmt.Errorf("%s: %s", e.name, e.keeper.LastRun().Reason))
 		}
 	}
-	return errors.Join(append(errs, g.readApps(ctx, names))...)
+	return errors.Join(append(errs, g.readApps(ctx, apps))...)
 }
 
-func (g *graph) readApps(ctx context.Context, names []string) error {
-	apps, err := g.externalApps(names)
-	if err != nil {
-		return err
-	}
+func (g *graph) readApps(ctx context.Context, apps []*ExternalApp) error {
 	hooks := make([]Hook, len(apps))
 	for i, e := range apps {
 		hooks[i] = e.checker
@@ -87,16 +73,16 @@ func (g *graph) readApps(ctx context.Context, names []string) error {
 }
 
 func (g *graph) openApps(ctx context.Context, names ...string) error {
-	c := newClaim("apps open")
-	c.Use = names
-	return g.opened(ctx, c)
-}
-
-func (g *graph) opened(ctx context.Context, c *appsClaimed) error {
-	if len(c.Use) == 0 {
-		return nil
+	for _, name := range names {
+		if err := g.app.installShipped(ctx, name); err != nil {
+			return err
+		}
 	}
-	release, err := g.claim(ctx, c)
+	apps, err := g.externalApps(names)
+	if err != nil {
+		return err
+	}
+	release, err := g.claim(ctx, &appsClaimed{use: apps})
 	var busy appBusy
 	if errors.As(err, &busy) {
 		return fmt.Errorf("%s is held closed by %s: it opens again when they're done", busy.App, strings.Join(busy.HeldBy, ", "))

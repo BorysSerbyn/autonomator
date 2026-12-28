@@ -17,27 +17,7 @@ type Dependency interface {
 	called() string
 	outcome() runstatus.Outcome
 	describe(a *App, r *DependencyFacts)
-	claim(c *appsClaimed, off bool)
 }
-
-type appsClaimed struct {
-	ID, By    string
-	Use, Hold []string
-}
-
-func (c *appsClaimed) claim(name string, off bool) {
-	if off {
-		c.Hold = append(c.Hold, name)
-	} else {
-		c.Use = append(c.Use, name)
-	}
-}
-
-func (c *appsClaimed) apps() []string { return append(slices.Clone(c.Use), c.Hold...) }
-
-type met struct{}
-
-func (met) claim(*appsClaimed, bool) {}
 
 type Named interface{ Named() said.Text }
 

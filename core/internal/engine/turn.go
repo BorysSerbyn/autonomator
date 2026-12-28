@@ -1,15 +1,21 @@
 package engine
 
-import "errors"
+import (
+	"errors"
 
-func claimFor(ns []need, by string, holds bool) (*appsClaimed, error) {
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+)
+
+func claimFor(ns []need, by statustree.Node, holds bool) (*appsClaimed, error) {
 	if stops, p := whatStops(ns); p != nil {
 		return nil, unmetError{*p, stops}
 	}
-	c := newClaim(by)
+	c := &appsClaimed{by: by}
 	for _, n := range ns {
-		if holds || !n.off {
-			n.to.claim(c, n.off)
+		if e, is := n.to.(*ExternalApp); is && !n.off {
+			c.use = append(c.use, e)
+		} else if is && holds {
+			c.hold = append(c.hold, e)
 		}
 	}
 	return c, nil

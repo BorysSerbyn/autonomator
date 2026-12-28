@@ -27,7 +27,6 @@ import (
 type Plugin struct {
 	installedWith[pluginDefinition, *pluginDefinition]
 	reach value[pluginReach]
-	met
 }
 
 func newPlugin(name string) *Plugin {
@@ -174,7 +173,7 @@ func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin
 }
 
 func (p *Plugin) signedIn() bool {
-	s := p.g.signIn(p.name)
+	s := lineTo[*SignIn](p)
 	if s == nil {
 		return false
 	}
@@ -183,11 +182,11 @@ func (p *Plugin) signedIn() bool {
 }
 
 func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string) {
-	p, s := g.pluginNamed(plugin), g.signIn(plugin)
-	if p == nil || !p.present() || s == nil {
+	p := g.pluginNamed(plugin)
+	if p == nil || !p.present() || lineTo[*SignIn](p) == nil {
 		return ""
 	}
-	_ = g.run(ctx, s.checker)
+	_ = g.run(ctx, lineTo[*SignIn](p).checker)
 	if stops, _ := whatStops(needsOf([]edge{{to: p}})); stops != nil {
 		return stops.Key()
 	}

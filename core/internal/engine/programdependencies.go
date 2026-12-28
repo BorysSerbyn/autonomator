@@ -19,13 +19,13 @@ func programDependencies(name string, p programs.Program) Dependencies {
 	return ds
 }
 
-func programView(a *App, s Store, name string, p programs.Program) *ProgramFacts {
+func programView(is *SignIn, s Store, name string, p programs.Program) *ProgramFacts {
 	info := &ProgramFacts{Executable: p.Executable, Checksum: p.Checksum, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecretFacts{}}
 	if info.Args == nil {
 		info.Args = []string{}
 	}
 	stored := map[string]bool{}
-	if is := a.graph.signIn(name); is != nil {
+	if is != nil {
 		if read := is.state.Load(); read != nil {
 			stored = read.state.Stored
 		}

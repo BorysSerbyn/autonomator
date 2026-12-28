@@ -27,24 +27,34 @@ func (a *App) dependencyRows(ns []need, untrusted ...problem.Problem) []Dependen
 	return out
 }
 
-type dependents map[Dependency][]DependentFacts
+type dependent struct {
+	by  pausable
+	off bool
+}
+
+type dependents map[Dependency][]dependent
 
 func (g *graph) dependents() dependents {
 	out := dependents{}
 	for _, x := range installed[pausable](g) {
 		for _, n := range needsBelow(x) {
-			if row := (DependentFacts{x.Name(), n.off}); !slices.Contains(out[n.to], row) {
+			if row := (dependent{x, n.off}); !slices.Contains(out[n.to], row) {
 				out[n.to] = append(out[n.to], row)
 			}
 		}
 	}
 	for _, rows := range out {
-		slices.SortStableFunc(rows, func(x, y DependentFacts) int { return strings.Compare(x.Name, y.Name) })
+		slices.SortStableFunc(rows, func(x, y dependent) int { return strings.Compare(x.by.Name(), y.by.Name()) })
 	}
 	return out
 }
 
-func (d dependents) on(thing Dependency) []DependentFacts { return d[thing] }
+func (d dependents) on(thing Dependency) (out []DependentFacts) {
+	for _, r := range d[thing] {
+		out = append(out, DependentFacts{r.by.Name(), r.off})
+	}
+	return out
+}
 
 type dependentsAsked struct{ Name string }
 

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -22,7 +21,6 @@ import (
 type backendNode struct {
 	leafOfTheApp
 	tending
-	met
 	reading value[backendReading]
 	usage   value[stamped[usage.Report]]
 	spent   value[archive.Archive[spend]]
@@ -88,9 +86,7 @@ func (n *backendNode) Implies() (names []string) {
 
 func (n *backendNode) Named() said.Text { return said.T("the model backend") }
 
-func (n *backendNode) needsRunning(app string) bool {
-	return slices.Contains(n.needs(), desired.Line{To: appKey + app})
-}
+func (n *backendNode) needsRunning(e *ExternalApp) bool { return n.hasLine(line{e, false}) }
 
 func (n *backendNode) keepsOpen(e *ExternalApp) bool { return hasBelow(n, line{e, false}) }
 

@@ -138,7 +138,7 @@ func (r *automationRun) run(ctx context.Context) error {
 		if p := r.n.folderProblem(); p != nil {
 			return r.refused(p.Err())
 		}
-		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n.name, !r.dryRun)
+		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun)
 		if err != nil {
 			return r.ended(ctx, called, err)
 		}

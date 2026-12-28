@@ -227,14 +227,15 @@ func TestAClosedAppIsReopenedOnceNoHoldRemains(t *testing.T) {
 	a := testApp(t)
 	p := photosApp(t, a)
 	keepAppOpen(a, "photos")
-	if err := a.graph.writer.apply(&appsClaimed{ID: "live", By: "live", Hold: []string{"photos"}}); err != nil {
+	held := &appsClaimed{by: newAutomation("live"), hold: []*ExternalApp{a.graph.externalApp("photos")}}
+	if err := a.graph.writer.apply(held); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
 	if starts(p.stops) != 1 || starts(p.starts) != 0 {
 		t.Fatalf("not quit once for the hold: %d stops, %d starts", starts(p.stops), starts(p.starts))
 	}
-	if err := a.graph.writer.apply(&appsReleased{ID: "live", Apps: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(appsReleased{held}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
@@ -289,11 +290,12 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 	p := photosApp(t, a)
 	touch(t, p.broken)
 	keepAppOpen(a, "photos")
-	if err := a.graph.writer.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
+	held := &appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}
+	if err := a.graph.writer.apply(held); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
-	if err := a.graph.writer.apply(&appsReleased{ID: "backup", Apps: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(appsReleased{held}); err != nil {
 		t.Fatal(err)
 	}
 	keepAppOpen(a, "photos")
@@ -406,7 +408,7 @@ func TestAStreamIsJudgedWithTheAppsItNeedsByTheWalk(t *testing.T) {
 	if _, err := asked(a).SetEnabled(Streams, w.Name(), true); err != nil {
 		t.Fatal(err)
 	}
-	app.claims.Store(&[]appClaim{{ID: "1", By: "backup", Holds: true}})
+	app.claims.Store(&pointers[appClaim]{{&appsClaimed{by: newAutomation("backup")}, true}})
 	if got := judged(); got != nil {
 		t.Fatalf("held closed, the stream's failure is the hold's: %q", got)
 	}

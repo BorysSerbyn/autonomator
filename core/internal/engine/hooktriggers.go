@@ -2,6 +2,7 @@ package engine
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"time"
 
@@ -155,7 +156,7 @@ func given(ts []trigger, ev occurrence.Observed) (jobs []dispatch.Job) {
 const anyPart = ""
 
 type subscribers struct {
-	of map[string][]trigger
+	of map[statustree.Node][]trigger
 	to map[string][]trigger
 }
 
@@ -171,31 +172,21 @@ func (s *subscribedTo) hearing(part string) []trigger {
 	return nil
 }
 
-func (s *subscribedTo) triggersOf(thing string) []trigger {
+func (s *subscribedTo) triggersOf(n statustree.Node) []trigger {
 	if l := s.list.Load(); l != nil {
-		return l.of[thing]
+		return l.of[n]
 	}
 	return nil
 }
 
 func sameTriggers(a, b []trigger) bool { return slices.EqualFunc(a, b, trigger.is) }
 
-func (l *subscribers) same(as *subscribers) bool {
-	if as == nil || len(l.of) != len(as.of) {
-		return false
-	}
-	for thing, on := range l.of {
-		if !sameTriggers(on, as.of[thing]) {
-			return false
-		}
-	}
-	return true
-}
+func (l subscribers) same(as subscribers) bool { return maps.EqualFunc(l.of, as.of, sameTriggers) }
 
 func (l *subscribers) without(was *subscribers) (added []trigger) {
-	for thing, on := range l.of {
+	for n, on := range l.of {
 		for _, t := range on {
-			if was == nil || !slices.ContainsFunc(was.of[thing], t.is) {
+			if was == nil || !slices.ContainsFunc(was.of[n], t.is) {
 				added = append(added, t)
 			}
 		}

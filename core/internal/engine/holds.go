@@ -5,11 +5,20 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 )
 
+type appsClaimed struct {
+	by        statustree.Node
+	use, hold []*ExternalApp
+}
+
+func (c *appsClaimed) apps() []*ExternalApp { return append(slices.Clone(c.use), c.hold...) }
+
 type appClaim struct {
-	ID, By string
-	Holds  bool
+	*appsClaimed
+	holds bool
 }
 
 type appBusy struct {
@@ -29,14 +38,19 @@ func (e appBusy) Error() string {
 }
 
 func (c *appsClaimed) refused(g *graph) error {
-	for _, name := range c.Use {
-		if e := g.externalApp(name); e != nil && len(e.holders()) > 0 {
-			return appBusy{App: name, HeldBy: e.holders()}
+	for _, e := range c.apps() {
+		if g.exists.At(e.Key()) != statustree.Node(e) {
+			return errAppNotInstalled(e.name)
 		}
 	}
-	for _, name := range c.Hold {
-		if e := g.externalApp(name); e != nil && e.used() {
-			return appBusy{App: name}
+	for _, e := range c.use {
+		if len(e.holders()) > 0 {
+			return appBusy{App: e.name, HeldBy: e.holders()}
+		}
+	}
+	for _, e := range c.hold {
+		if e.used() {
+			return appBusy{App: e.name}
 		}
 	}
 	return nil
@@ -46,13 +60,9 @@ func (c *appsClaimed) apply(g *graph) error {
 	if err := c.refused(g); err != nil {
 		return err
 	}
-	apps, err := g.externalApps(c.apps())
-	if err != nil {
-		return err
-	}
-	for _, e := range apps {
-		holds := slices.Contains(c.Hold, e.name)
-		e.claims.Store(new(append(e.claimsNow(), appClaim{ID: c.ID, By: c.By, Holds: holds})))
+	for _, e := range c.apps() {
+		holds := slices.Contains(c.hold, e)
+		e.claims.Store(new(pointers[appClaim](append(e.claimsNow(), appClaim{c, holds}))))
 		if r := e.running.Load(); holds && e.closed.Load() == nil {
 			e.closed.Store(&closedApp{WasRunning: r != nil && *r})
 		}
@@ -60,15 +70,12 @@ func (c *appsClaimed) apply(g *graph) error {
 	return nil
 }
 
-type appsReleased struct {
-	ID   string
-	Apps []string
-}
+type appsReleased struct{ *appsClaimed }
 
-func (c *appsReleased) apply(g *graph) error {
-	apps, _ := g.externalApps(c.Apps)
-	for _, e := range apps {
-		e.claims.Store(new(slices.DeleteFunc(e.claimsNow(), func(cl appClaim) bool { return cl.ID == c.ID })))
+func (c appsReleased) apply(*graph) error {
+	for _, e := range c.apps() {
+		left := slices.DeleteFunc(e.claimsNow(), func(cl appClaim) bool { return cl.appsClaimed == c.appsClaimed })
+		e.claims.Store(new(pointers[appClaim](left)))
 		if closed := e.closed.Load(); closed != nil && !closed.WasRunning && len(e.holders()) == 0 {
 			e.closed.Store(nil)
 		}
@@ -76,18 +83,13 @@ func (c *appsReleased) apply(g *graph) error {
 	return nil
 }
 
-func (e *ExternalApp) claimsNow() []appClaim {
-	if cs := e.claims.Load(); cs != nil {
-		return slices.Clone(*cs)
-	}
-	return nil
-}
+func (e *ExternalApp) claimsNow() []appClaim { return slices.Clone(e.claims.Load().each()) }
 
 func (e *ExternalApp) holders() []string {
 	var out []string
 	for _, c := range e.claimsNow() {
-		if c.Holds && !slices.Contains(out, c.By) {
-			out = append(out, c.By)
+		if c.holds && !slices.Contains(out, c.by.Name()) {
+			out = append(out, c.by.Name())
 		}
 	}
 	slices.Sort(out)
@@ -97,7 +99,7 @@ func (e *ExternalApp) holders() []string {
 func (e *ExternalApp) claimed() bool { return len(e.claimsNow()) > 0 }
 
 func (e *ExternalApp) used() bool {
-	return slices.ContainsFunc(e.claimsNow(), func(c appClaim) bool { return !c.Holds })
+	return slices.ContainsFunc(e.claimsNow(), func(c appClaim) bool { return !c.holds })
 }
 
 func heldText(name string, by []string) string {
@@ -108,6 +110,8 @@ type closedApp struct {
 	WasRunning bool `json:"wasRunning"`
 }
 
+func errAppNotInstalled(name string) error { return fmt.Errorf("the app %s isn't installed", name) }
+
 func (g *graph) externalApp(name string) *ExternalApp { return known(g, newExternalApp(name)) }
 
 func (g *graph) externalApps(names []string) (kept []*ExternalApp, err error) {
@@ -115,7 +119,7 @@ func (g *graph) externalApps(names []string) (kept []*ExternalApp, err error) {
 		if e, ok := made(g, newExternalApp(name)); ok {
 			kept = append(kept, e)
 		} else {
-			err = errors.Join(err, fmt.Errorf("the app %s isn't installed", name))
+			err = errors.Join(err, errAppNotInstalled(name))
 		}
 	}
 	return kept, err

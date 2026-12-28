@@ -2,30 +2,29 @@ package engine
 
 import (
 	"context"
-	"maps"
 	"slices"
+	"strings"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
-func (s *subscribedTo) listeners(g *graph) (out []statustree.Node) {
+func (s *subscribedTo) listeners() (out []statustree.Node) {
 	if l := s.list.Load(); l != nil {
-		for _, key := range slices.Sorted(maps.Keys(l.of)) {
-			if n := g.exists.At(key); n != nil {
-				out = append(out, n)
-			}
+		for n := range l.of {
+			out = append(out, n)
 		}
 	}
+	slices.SortFunc(out, func(a, b statustree.Node) int { return strings.Compare(a.Key(), b.Key()) })
 	return out
 }
 
-func (g *graph) triggersOn(n statustree.Node, stream string) (on []trigger) {
-	of, tended := n.(thing)
-	if !tended {
-		return nil
-	}
+func (s *subscribedTo) hasLost(g *graph) bool {
+	return slices.ContainsFunc(s.listeners(), func(n statustree.Node) bool { return g.exists.At(n.Key()) != n })
+}
+
+func (g *graph) triggersOn(of thing, stream string) (on []trigger) {
 	stillBuilding := stream == string(stateChanges) && !g.theApp().begun()
 	for _, h := range of.itsHooks() {
 		if stillBuilding && !h.builds() {
@@ -41,10 +40,10 @@ func (g *graph) triggersOn(n statustree.Node, stream string) (on []trigger) {
 }
 
 func (g *graph) subscribersOf(stream string) *subscribers {
-	l := &subscribers{of: map[string][]trigger{}, to: map[string][]trigger{}}
-	for _, n := range g.exists.All() {
+	l := &subscribers{of: map[statustree.Node][]trigger{}, to: map[string][]trigger{}}
+	for _, n := range all[thing](g) {
 		if on := g.triggersOn(n, stream); len(on) > 0 {
-			l.of[n.Key()] = on
+			l.of[n] = on
 			for _, t := range on {
 				l.to[t.part] = append(l.to[t.part], t)
 			}
@@ -56,17 +55,12 @@ func (g *graph) subscribersOf(stream string) *subscribers {
 func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to func(T) *subscribedTo, also ...fromStateChange) {
 	to(of).keeper = g.builder(of, called, func(context.Context, *App, tryAgain) (ownChange[T], error) {
 		return func(of T) error {
-			if is := g.subscribersOf(name); !is.same(to(of).list.Load()) {
-				to(of).list.Store(is)
-			}
+			to(of).list.Store(g.subscribersOf(name))
 			return nil
 		}, nil
 	}, anyThing(func(part string) bool {
-		var wants []trigger
-		if n := g.exists.At(part); n != nil {
-			wants = g.triggersOn(n, name)
-		}
-		return !sameTriggers(wants, to(of).triggersOf(part))
+		n, is := g.exists.At(part).(thing)
+		return is && (!sameTriggers(g.triggersOn(n, name), to(of).triggersOf(n)) || n == thing(g.theApp()) && to(of).hasLost(g))
 	}), also...)
 }
 

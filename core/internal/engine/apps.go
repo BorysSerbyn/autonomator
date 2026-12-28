@@ -36,14 +36,14 @@ func (*appsListed) answer(_ context.Context, g *graph) (any, error) {
 }
 
 func (s *appStore) inUse(g *graph, name string) error {
-	n, there := g.at(s, name).(Dependency)
+	e, there := g.at(s, name).(*ExternalApp)
 	if !there {
 		return nil
 	}
-	if g.backend().needsRunning(name) {
+	if g.backend().needsRunning(e) {
 		return said.Errorf("%s is needed by the model backend: change that first (`%s`)", name, said.Cmd("setup", "--backend"))
 	}
-	users := g.dependents().on(n)
+	users := g.dependents().on(e)
 	if by := namesOf(users, false); len(by) > 0 {
 		return fmt.Errorf("%s is needed by %s: change them first", name, strings.Join(by, ", "))
 	}

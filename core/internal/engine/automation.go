@@ -208,7 +208,7 @@ func view(a *App, rd readiness, now time.Time) HookFacts {
 	if d.Prompt != nil {
 		describePrompt(a, def, &v)
 	} else {
-		v.Program = programView(a, Hooks, d.Name(), *d.Program)
+		v.Program = programView(lineTo[*SignIn](rd.node), Hooks, d.Name(), *d.Program)
 	}
 	describeTrigger(a, d, &v, rd)
 	v.Actions = actions(d, v, rd, a.needsTurnOn(d, rd))

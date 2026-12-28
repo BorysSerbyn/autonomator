@@ -34,7 +34,7 @@ type tending struct {
 	streams  []*heldStream
 	starters []Hook
 	hanging  shownValue[[]string]
-	lines    value[[]line]
+	lines    value[pointers[line]]
 }
 
 type line struct {
@@ -48,15 +48,21 @@ func (t *tending) tendedBy() *tending { return t }
 
 func (t *tending) goTo(is []line) {
 	if !slices.Equal(t.goesTo(), is) {
-		t.lines.Store(&is)
+		t.lines.Store(new(pointers[line](is)))
 	}
 }
 
-func (t *tending) goesTo() []line {
-	if is := t.lines.Load(); is != nil {
-		return *is
+func (t *tending) goesTo() []line { return t.lines.Load().each() }
+
+func (t *tending) hasLine(l line) bool { return slices.Contains(t.goesTo(), l) }
+
+func lineTo[T statustree.Node](from thing) (to T) {
+	for _, l := range from.tendedBy().goesTo() {
+		if is, ok := l.to.(T); ok {
+			return is
+		}
 	}
-	return nil
+	return to
 }
 
 func (t *tending) Below() (below []statustree.Node) {

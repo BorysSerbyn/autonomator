@@ -661,6 +661,6 @@ func (n *automation) streamPaused() bool {
 	if def == nil || def.On == nil {
 		return false
 	}
-	s, _ := n.g.keptIn(Streams, def.On.Stream).(*Stream)
+	s := lineTo[*Stream](n)
 	return s != nil && !s.enabled()
 }

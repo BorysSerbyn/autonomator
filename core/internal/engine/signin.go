@@ -37,7 +37,6 @@ type SignIn struct {
 	tending
 	name  string
 	state value[signInReading]
-	met
 }
 
 func (s *SignIn) Name() string           { return s.name }

@@ -20,7 +20,6 @@ const failureNotificationsSetting = "runs.failure-notifications"
 
 type notifyTool struct {
 	tending
-	met
 	unsaved
 	sent value[archive.Archive[reporters.Notice]]
 }

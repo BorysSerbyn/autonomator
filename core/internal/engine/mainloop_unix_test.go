@@ -15,6 +15,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -161,6 +162,13 @@ func TestACommandReturnsOnceWhatFollowsFromItIsDone(t *testing.T) {
 	if setEnabled(t, a, "album", true); starts(p.starts) != 1 {
 		t.Fatal("resumed, and the app it needs wasn't opened by then")
 	}
+	changeSetting(t, a, "apps.keep-open", "false")
+	if err := errors.Join(os.Remove(p.marker), ranByHand(a, g.externalApp("photos").checker)); err != nil || starts(p.starts) != 1 {
+		t.Fatalf("opened with apps.keep-open off: %v, %d starts", err, starts(p.starts))
+	}
+	if changeSetting(t, a, "apps.keep-open", "true"); starts(p.starts) != 2 {
+		t.Fatal("apps are kept open again, and the one that's needed wasn't opened by then")
+	}
 }
 
 type becomesThe struct {
@@ -234,5 +242,74 @@ func TestATickThatComesWhileAPlaceIsKeptIsKeptToo(t *testing.T) {
 	p.disp.Wait()
 	if n.place().Listening == nil {
 		t.Fatal("the tick that came while it ran was dropped")
+	}
+}
+
+func pointersIn(g *graph) (to []statustree.Node) {
+	kept := []*subscribedTo{&g.theApp().told}
+	for _, n := range all[thing](g) {
+		for _, l := range n.tendedBy().goesTo() {
+			to = append(to, l.to)
+		}
+		for _, s := range n.tendedBy().streams {
+			kept = append(kept, &s.subscribedTo)
+		}
+		switch n := n.(type) {
+		case *ExternalApp:
+			for _, by := range n.neededBy() {
+				to = append(to, by)
+			}
+		case *Stream:
+			kept = append(kept, &n.subscribedTo)
+		case *appStream:
+			kept = append(kept, &n.told)
+		}
+	}
+	for _, s := range kept {
+		to = append(to, s.listeners()...)
+	}
+	return to
+}
+
+func TestWhatGoesOrIsReplacedIsPointedAtNoMore(t *testing.T) {
+	a := testApp(t)
+	photosApp(t, a)
+	pipelineOf(t, a)
+	g := a.graph
+	pointsOnlyAtWhatExists := func(after string) {
+		t.Helper()
+		if err := g.settle(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range pointersIn(g) {
+			if g.exists.At(n.Key()) != n {
+				t.Errorf("%s, and a %s that's gone is still pointed at", after, n.Key())
+			}
+		}
+	}
+	add := func() *automation {
+		t.Helper()
+		trustedProgram(t, a, "album", "needs: [photos]\non: {stream: app-events, type: status}\n", "true\n")
+		setEnabled(t, a, "album", true)
+		return g.automation("album")
+	}
+	neededBy := func(n *automation) bool { return slices.Equal(g.externalApp("photos").neededBy(), []keepsOpen{n}) }
+	was := add()
+	if !neededBy(was) {
+		t.Fatalf("the app doesn't know who needs it: %v", g.externalApp("photos").neededBy())
+	}
+	if _, err := asked(a).Delete(Hooks, "album"); err != nil {
+		t.Fatal(err)
+	}
+	pointsOnlyAtWhatExists("deleted")
+	if is := add(); is == was || !neededBy(is) {
+		t.Fatal("added again, and the app is still needed by the one that went")
+	}
+	pointsOnlyAtWhatExists("added again")
+	builtIn := g.exists.At("stream:app-events")
+	addStream(t, a, "app-events", "executable: ./watch\nmode: live\n", "sleep 60\n")
+	pointsOnlyAtWhatExists("a built-in stream replaced by a file's")
+	if s := lineTo[*Stream](g.automation("album")); s == nil || g.exists.At("stream:app-events") == builtIn {
+		t.Fatal("the automation doesn't hear the stream that took the name over")
 	}
 }

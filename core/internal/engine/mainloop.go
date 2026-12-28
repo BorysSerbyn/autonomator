@@ -25,7 +25,7 @@ func (g *graph) buildsItself(boot []part) *graph {
 	g.writer.onceWritten(loop.heardChanges)
 	keeps := n.told.keeper.on()
 	_ = g.writer.apply(&changeOf[*appNode]{n, func(n *appNode) error {
-		n.told.list.Store(&subscribers{of: map[string][]trigger{n.Key(): keeps}, to: map[string][]trigger{anyPart: keeps}})
+		n.told.list.Store(&subscribers{of: map[statustree.Node][]trigger{n: keeps}, to: map[string][]trigger{anyPart: keeps}})
 		return n.desired.holds(desired.Only(n.Key()).OnceTheySay(map[string]desired.Says{n.Key(): saidBy(n)}))
 	}})
 	return g

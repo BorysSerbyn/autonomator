@@ -147,7 +147,7 @@ func TestAServerThatAsksForASignInIsRedOnceUntilItHasOne(t *testing.T) {
 	if got, want := asked(), []string{"the plugin cal isn't signed in setup=true autono auth login cal"}; !slices.Equal(got, want) {
 		t.Fatalf("signed out: %q, want %q", got, want)
 	}
-	_, unmet := claimFor(needsBelow(a.graph.automation("agenda")), "agenda", true)
+	_, unmet := claimFor(needsBelow(a.graph.automation("agenda")), a.graph.automation("agenda"), true)
 	if run := runOutcome(time.Now(), time.Now(), unmet); run.Outcome != runstatus.OutcomeNeedsReauth {
 		t.Fatalf("a run that needs it: %+v", run)
 	}
