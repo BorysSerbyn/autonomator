@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
 type appAsked struct{ Name string }
@@ -37,6 +39,9 @@ func (s *appStore) inUse(g *graph, name string) error {
 	n, there := g.at(s, name).(Dependency)
 	if !there {
 		return nil
+	}
+	if g.backend().needsRunning(name) {
+		return said.Errorf("%s is needed by the model backend: change that first (`%s`)", name, said.Cmd("setup", "--backend"))
 	}
 	users := g.dependents().on(n)
 	if by := namesOf(users, false); len(by) > 0 {

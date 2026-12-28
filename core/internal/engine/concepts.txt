@@ -1,6 +1,7 @@
 app: app.go livegraph.go layout.go server.go
 usage: usage.go
-the backend: backend.go backendnode.go
+the model backend: backend.go
+the backend's node: backendnode.go
 the clock: clockstream.go
 the data folder: datafolder.go
 the login shell: loginshell.go

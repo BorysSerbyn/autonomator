@@ -135,6 +135,11 @@ components:
           type: string
         inputTokens:
           type: integer
+        notAsked:
+          description: |-
+            NotAsked says its model's context was too small to ask it for a report:
+            it's done because what the app checks itself held.
+          type: boolean
         outcome:
           description: |-
             Outcome is the prompt's own report when the run succeeded: done or
@@ -2304,6 +2309,11 @@ components:
           type: string
         inputTokens:
           type: integer
+        notAsked:
+          description: |-
+            NotAsked says its model's context was too small to ask it for a report:
+            it's done because what the app checks itself held.
+          type: boolean
         outcome:
           description: |-
             Outcome is the prompt's own report when the run succeeded: done or

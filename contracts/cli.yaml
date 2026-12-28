@@ -806,7 +806,7 @@ commands:
     flags:
       - name: --backend
         type: bool
-        usage: only choose the model backend (the installer runs it)
+        usage: only choose the model backend, even when one is chosen and works (the installer runs it)
       - name: --json
         type: bool
         usage: list the setup problems and the commands that fix each, changing nothing

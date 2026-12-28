@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"slices"
 	"strings"
@@ -21,7 +22,6 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
-	"github.com/BorysSerbyn/autonomator/core/internal/settings"
 	"github.com/BorysSerbyn/autonomator/core/internal/usage"
 )
 
@@ -66,6 +66,14 @@ var OpenAIEfforts = []string{"none", "low", "medium", "high"}
 
 type Genkit struct {
 	URL, APIKey, Model, KeepAlive string
+	Context                       int
+}
+
+func (b *Genkit) ContextSize() int {
+	if Protocol(b.URL) == AnthropicProtocol {
+		return 0
+	}
+	return b.Context
 }
 
 func (b *Genkit) Name() string { return APIBackend }
@@ -81,6 +89,7 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	protocol := Protocol(b.URL)
 	plugins := []api.Plugin{&middleware.Middleware{}}
 	provider := llm.OpenAIProvider
+	var compatible *compat_oai.OpenAICompatible
 	switch {
 	case protocol == AnthropicProtocol && j.Effort != "":
 		return nil, fmt.Errorf("effort %q isn't supported on Anthropic's API yet; leave it at default, or use an agent CLI backend (claude-code or codex)", j.Effort)
@@ -92,9 +101,10 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	default:
 		server := b.Server()
 		server.ReasoningEffort = j.Effort
-		plugins = append(plugins, &compat_oai.OpenAICompatible{
+		compatible = &compat_oai.OpenAICompatible{
 			Provider: llm.OpenAIProvider, BaseURL: server.BaseURL, APIKey: server.APIKey, Opts: server.requestOptions(),
-		})
+		}
+		plugins = append(plugins, compatible)
 	}
 	g := llm.NewGenkit(ctx, j, genkit.WithPlugins(plugins...))
 	for _, t := range j.Tools {
@@ -130,6 +140,9 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		return nil, err
 	}
 	req.Model = provider + "/" + id
+	if compatible != nil && len(j.Tools) == 0 {
+		genkit.RegisterAction(g, compatible.NewModel(id, keepsToSchema()))
+	}
 	if j.Instructions != "" {
 		req.Messages = withSystemText(req.Messages, j.Instructions)
 	}
@@ -142,13 +155,13 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 		req.Use = append(req.Use, &ai.MiddlewareRef{Name: middleware.SoftToolErrors{}.Name()})
 	}
 	resp, err := genkit.GenerateWithRequest(ctx, g, req, nil, nil)
-	if err != nil {
+	if err != nil && (resp == nil || resp.FinishReason != ai.FinishReasonLength) {
 		if protocol == OpenAIProtocol {
 			return nil, b.Server().plainError(err)
 		}
 		return nil, err
 	}
-	out := &llm.Output{Text: resp.Text()}
+	out := &llm.Output{Text: resp.Text(), Unfinished: unfinished(resp)}
 	if schema := llm.OutputSchema(req); schema != nil {
 		out.Schema = schema
 		var v any
@@ -170,6 +183,24 @@ func (b *Genkit) Run(ctx context.Context, j llm.Job) (*llm.Output, error) {
 	return out, nil
 }
 
+func unfinished(resp *ai.ModelResponse) string {
+	switch resp.FinishReason {
+	case ai.FinishReasonLength:
+		return "its model ran out of room"
+	case ai.FinishReasonBlocked:
+		return strings.TrimSuffix("its model refused to answer: "+resp.FinishMessage, ": ")
+	case ai.FinishReasonAborted, ai.FinishReasonFailed, ai.FinishReasonInterrupted, ai.FinishReasonOther:
+		return strings.TrimSuffix("its model stopped partway: "+resp.FinishMessage, ": ")
+	}
+	return ""
+}
+
+func keepsToSchema() ai.ModelOptions {
+	opts := compat_oai.DefaultModelOptions()
+	opts.Supports.Constrained = ai.ConstrainedSupportAll
+	return opts
+}
+
 func withSystemText(msgs []*ai.Message, text string) []*ai.Message {
 	for _, m := range msgs {
 		if m.Role == ai.RoleSystem {
@@ -184,6 +215,8 @@ const (
 	URLSetting       = "llm.api.url"
 	ModelSetting     = "llm.api.model"
 	KeepAliveSetting = "llm.api.keep-alive"
+	AppSetting       = "llm.api.app"
+	ContextSetting   = "llm.api.context"
 	AnthropicKey     = "anthropic-api-key"
 	LocalKey         = "local-api-key"
 )
@@ -193,16 +226,6 @@ func KeyOf(protocol string) llm.Key {
 		return llm.Key{Name: APIBackend, Kind: "api-key", Key: AnthropicKey, Label: "your Anthropic API key"}
 	}
 	return llm.Key{Name: APIBackend, Kind: "api-key", Key: LocalKey, Label: "the model API's key", Optional: true}
-}
-
-func Note(url string) string {
-	switch {
-	case url == settings.OllamaURL:
-		return " (Ollama on this machine)"
-	case Protocol(url) == AnthropicProtocol:
-		return " (Anthropic's API)"
-	}
-	return ""
 }
 
 type backend struct {
@@ -217,7 +240,10 @@ func Load(e llm.Env) (Genkit, error) {
 	if err != nil {
 		return Genkit{}, err
 	}
-	g := Genkit{URL: vals.String(URLSetting), Model: vals.String(ModelSetting), KeepAlive: vals.String(KeepAliveSetting)}
+	g := Genkit{URL: vals.String(URLSetting), Model: vals.String(ModelSetting), KeepAlive: vals.String(KeepAliveSetting), Context: vals.Int(ContextSetting)}
+	if g.Context == 0 {
+		g.Context = knownContext(g.URL, g.Model)
+	}
 	if g.KeepAlive != "" {
 		d, err := time.ParseDuration(g.KeepAlive)
 		if err != nil || d < 0 {
@@ -273,8 +299,25 @@ func (b *backend) New() (llm.Runner, error) {
 }
 
 func (*backend) Info() llm.Info {
-	return llm.Info{Settings: []string{URLSetting, ModelSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
+	return llm.Info{Settings: []string{URLSetting, ModelSetting}, Optional: []string{AppSetting, ContextSetting}, ModelProviders: []string{llm.AnthropicProvider, llm.OpenAIProvider},
 		DefaultModel: "llm.api.model, which also runs every model not named for llm.api.url's protocol; else the prompt's own"}
+}
+
+func (b *backend) App() string {
+	vals, err := b.env.Settings()
+	if err != nil || !onThisComputer(vals.String(URLSetting)) {
+		return ""
+	}
+	return vals.String(AppSetting)
+}
+
+func onThisComputer(server string) bool {
+	u, err := url.Parse(server)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(u.Hostname())
+	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
 }
 
 func (b *backend) AgentModel(model string) (string, error) {
@@ -295,14 +338,17 @@ func (b *backend) Ready() (said.Text, string) {
 type able struct {
 	llm.AbleToRunAll
 	url, model string
+	context    int
 }
+
+func (a able) ContextSize() int { return a.context }
 
 func (b *backend) Able() llm.Able {
 	g, p, _ := b.server()
 	if p != nil {
 		return llm.NotKnown{}
 	}
-	return able{url: g.URL, model: g.Model}
+	return able{url: g.URL, model: g.Model, context: g.ContextSize()}
 }
 
 func (a able) ModelProblem(model string) *llm.Problem {

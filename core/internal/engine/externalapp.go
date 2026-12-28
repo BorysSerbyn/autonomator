@@ -99,7 +99,12 @@ func (e *ExternalApp) keepInLine(*App) task {
 	if is := e.running.Load(); !wants || is != nil && *is == running {
 		return task{}
 	}
-	return task{do: func(ctx context.Context) error { return e.bring(ctx, running) }}
+	return task{do: func(ctx context.Context) error {
+		if err := e.bring(ctx, running); err != nil {
+			return err
+		}
+		return e.g.run(ctx, e.checker)
+	}}
 }
 
 func (e *ExternalApp) bring(ctx context.Context, running bool) error {
@@ -305,13 +310,19 @@ type appOffer struct {
 	heldBy []string
 }
 
+func (o appOffer) missing() bool { return o.closed && len(o.heldBy) == 0 }
+
+func (o appOffer) neededBy(what string) problem.Problem {
+	return problem.Problem{What: said.T(what + " needs the app " + o.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.name)), Severity: problem.Error}
+}
+
 func (e *ExternalApp) Offers() any {
 	r := e.running.Load()
 	return appOffer{name: e.name, closed: r != nil && !*r, heldBy: e.holders()}
 }
 
 func (e *ExternalApp) watched() bool {
-	return e.claimed() || e.closed.Load() != nil || e.streamsNeed() || len(e.neededBy()) > 0
+	return e.claimed() || e.closed.Load() != nil || e.needed() || len(e.neededBy()) > 0
 }
 
 func (e *ExternalApp) neededBy() []string {
@@ -337,7 +348,7 @@ func (e *ExternalApp) needMoved(part string) bool {
 	return !slices.Equal(e.g.app.whatKeepsOpen(e), e.neededBy())
 }
 
-func (e *ExternalApp) streamsNeed() bool { return e.g.neededRunning(e) }
+func (e *ExternalApp) needed() bool { return e.g.neededRunning(e) }
 
 func (e *ExternalApp) claim(c *appsClaimed, off bool) { c.claim(e.name, off) }
 

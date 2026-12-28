@@ -53,7 +53,11 @@ func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
 	a := NewApp(was.Layout, was.Plugins.Secrets)
 	g, asked, held := newGraph(), make(chan struct{}), make(chan struct{})
 	once := sync.OnceFunc(func() { close(asked) })
+	var ran sync.Map
 	g.disp.Hook = func(name string) *dispatch.Hook {
+		if g.disp.Busy(name) {
+			ran.Store(name, true)
+		}
 		if name == "make "+whatShouldExist {
 			once()
 			<-held
@@ -76,8 +80,9 @@ func TestTheAppBuildsTheRestFromItselfAlone(t *testing.T) {
 			t.Errorf("%s isn't there: %q", key, keysOf(g))
 		}
 	}
+	g.disp.Wait()
 	for h := range g.hooks {
-		if !h.builds() && h != Hook(g.dataFolder().looker) && h.(appHook).failure() != nil {
+		if _, did := ran.Load(h.Name()); did && !h.builds() && h != Hook(g.dataFolder().looker) {
 			t.Errorf("%s ran before the app began", h.Name())
 		}
 	}

@@ -283,8 +283,8 @@ func (s *Stream) Combined(offered []any) []problem.Problem {
 			continue
 		}
 		held = held || len(app.heldBy) > 0
-		if app.closed && len(app.heldBy) == 0 {
-			out = append(out, problem.Problem{What: said.T("the stream " + s.name + " needs the app " + app.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", app.name)), Severity: problem.Error})
+		if app.missing() {
+			out = append(out, app.neededBy("the stream "+s.name))
 		}
 	}
 	if failing := s.log().Failing(); failing != nil && !held {

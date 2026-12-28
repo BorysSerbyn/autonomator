@@ -57,6 +57,31 @@ func (c Contract) Instructions() string {
 	return b.String()
 }
 
+const contextToAskIn = 16_000
+
+type sized interface{ ContextSize() (tokens int) }
+
+func AsksOutcome(model any) bool {
+	s, ok := model.(sized)
+	return !ok || s.ContextSize() <= 0 || s.ContextSize() >= contextToAskIn
+}
+
+func unasked(res *Result, c Contract, section string) error {
+	if err := toolsFailed(res); err != nil {
+		return err
+	}
+	the := said.T("the ", said.NounOf(section))
+	missing := res.missingWrites(c.Writes)
+	switch {
+	case len(missing) > 0:
+		return &RunFailedError{Says: said.T(the, " ended, but "+strings.Join(missing, " and ")+" never succeeded (its outcome contract needs it)")}
+	case res.Output == nil && strings.TrimSpace(res.Text) == "" && len(res.succeeded) == 0:
+		return &RunFailedError{Says: said.T(the, " ended with no answer, and no tool it called worked")}
+	}
+	res.Outcome, res.NotAsked = OutcomeDone, true
+	return nil
+}
+
 type reported struct {
 	outcome, reason string
 	kase, evidence  string
@@ -135,7 +160,7 @@ func (e *RunFailedError) Unwrap() error {
 	return &said.Error{Text: e.Says}
 }
 
-func verdict(res *Result, c Contract, section string) error {
+func toolsFailed(res *Result) error {
 	if res.reauth != nil {
 		return res.reauth
 	}
@@ -143,6 +168,13 @@ func verdict(res *Result, c Contract, section string) error {
 		if w.err != "" {
 			return &RunFailedError{Reason: fmt.Sprintf("%s failed: %s", w.tool, w.err)}
 		}
+	}
+	return nil
+}
+
+func verdict(res *Result, c Contract, section string) error {
+	if err := toolsFailed(res); err != nil {
+		return err
 	}
 	r := res.reported
 	if r == nil && res.Output != nil {

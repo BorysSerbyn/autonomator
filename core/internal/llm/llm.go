@@ -24,6 +24,7 @@ type Backend interface {
 	Name() string
 	New() (Runner, error)
 	Info() Info
+	App() string
 	AgentModel(model string) (string, error)
 	Able() Able
 	Ready() (problem said.Text, signIn string)
@@ -54,6 +55,7 @@ func (AbleToRunAll) CheckBuiltins([]string) error { return nil }
 type Info struct {
 	Experimental   bool
 	Settings       []string
+	Optional       []string
 	ModelProviders []string
 	DefaultModel   string
 	Builtins       *BuiltinSet
@@ -191,6 +193,8 @@ func modelBackends() []string {
 type Unsupported struct{}
 
 func (Unsupported) Info() Info { return Info{} }
+
+func (Unsupported) App() string { return "" }
 
 func (Unsupported) Able() Able { return AbleToRunAll{} }
 

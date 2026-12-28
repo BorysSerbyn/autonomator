@@ -40,6 +40,7 @@ type AgentResult struct {
 	PromptSource string     `json:"promptSource"`
 	Output       any        `json:"output,omitempty"`
 	Outcome      string     `json:"outcome,omitempty"`
+	NotAsked     bool       `json:"notAsked,omitempty"`
 	Reason       string     `json:"reason,omitempty"`
 	Case         string     `json:"case,omitempty"`
 	Evidence     string     `json:"evidence,omitempty"`

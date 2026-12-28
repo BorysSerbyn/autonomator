@@ -126,7 +126,8 @@ func (g *graph) checkWhatsDue(ctx context.Context) error {
 			checks = append(checks, s.checker)
 		}
 	}
-	return g.run(ctx, checks...)
+	followed := g.disp.AwaitingWhatFollows(ctx, byHandNow(checks...)...)(ctx)
+	return errors.Join(followed, g.disp.OnceBuilt(ctx))
 }
 
 func (s *SignIn) isRead(x signin.SignIn) bool {
@@ -195,11 +196,4 @@ func (a *App) secretNameFree(s Store, name string, secrets []programs.Secret) er
 		return said.Errorf("%s is already a sign-in's name (`%s`): give a %s with secrets another name", name, said.Cmd("auth", "login", name), said.NounOf(s.section()))
 	}
 	return nil
-}
-
-func (n *backendNode) Implies() (names []string) {
-	for _, x := range n.g.app.signInsOfBackends() {
-		names = append(names, signInKey+x.Name)
-	}
-	return names
 }
