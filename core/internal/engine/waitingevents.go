@@ -24,19 +24,29 @@ func hasYetToBegin(run runstatus.Run) bool {
 	return run.Outcome == runstatus.OutcomeQueued || run.Outcome == runstatus.OutcomeRunning && run.Deadline == nil
 }
 
-func (g *graph) noLongerWait(who string, events []occurrence.Observed) error {
+func (g *graph) noLongerWait(e history.Entry) error {
+	if e.Origin != occurrence.OnEvent {
+		return nil
+	}
 	of := map[string][]occurrence.Observed{}
-	for _, ev := range events {
+	for _, ev := range e.Events {
 		of[ev.Stream] = append(of[ev.Stream], ev)
 	}
 	var errs []error
 	for stream, events := range of {
-		errs = append(errs, g.logKeptOf(stream).NoLongerWait(who, events))
+		errs = append(errs, g.logKeptOf(stream).NoLongerWait(e.Hook, events))
 	}
 	return errors.Join(errs...)
 }
 
-type waitingRead struct{ waiting []streams.Waiting }
+func (r *automationRun) outlivesAPowerCut() {
+	id, _ := r.entry.Filed()
+	if err := r.n.automator.runs.Flush(id); err != nil {
+		logf("%s: after a power cut, it may run again %s: %v", r.n.name, r.occ.ForText(), err)
+	}
+}
+
+type waitingRead struct{ waiting whatWaits }
 
 func (c *waitingRead) apply(g *graph) error {
 	var read []string
@@ -58,7 +68,7 @@ func (c *waitingRead) apply(g *graph) error {
 	return nil
 }
 
-func (g *graph) whatStillWaits() []streams.Waiting {
+func (g *graph) whatStillWaits() whatWaits {
 	c := &waitingRead{}
 	if err := g.writer.apply(c); err != nil {
 		logf("the events that still wait can't be read: %v", err)
@@ -66,25 +76,65 @@ func (g *graph) whatStillWaits() []streams.Waiting {
 	return c.waiting
 }
 
+type settledByHistory struct{ entry history.Entry }
+
+func (c *settledByHistory) apply(g *graph) error { return g.noLongerWait(c.entry) }
+
+func (g *graph) settlesWhatHistoryTells() {
+	waiting, since := g.whatStillWaits(), map[string]time.Time{}
+	for _, w := range waiting {
+		for _, who := range w.For {
+			from, has := since[who]
+			for _, at := range []time.Time{w.Heard, w.Event.At} {
+				if !has || at.Before(from) {
+					from, has = at, true
+				}
+			}
+			since[who] = from
+		}
+	}
+	for who, from := range since {
+		n := g.automation(who)
+		if n == nil {
+			continue
+		}
+		entries, err := n.automator.runs.From(from)
+		if err != nil {
+			logf("%s: what it ran for before the daemon started can't all be read: %v", who, err)
+		}
+		for _, e := range entries {
+			if hasYetToBegin(e.Run) || !waiting.hasSomeOf(e) {
+				continue
+			}
+			if err := g.writer.apply(&settledByHistory{e}); err != nil {
+				logf("%s: can't note what %s ran for: %v", who, e.ID, err)
+			}
+		}
+	}
+}
+
 func (g *graph) takesUpWhatStillWaits() {
 	var jobs []dispatch.Job
 	for _, w := range g.whatStillWaits() {
 		for _, who := range w.For {
-			why, n := occurrence.Of(who, occurrence.OnEvent, w.Event), g.automation(who)
-			if n != nil && n.assess().off() == "" && !n.hears(w.Event.Stream, w.Event.Type) {
-				recordMissed(g.app, why, droppedRun(nil, "not run: it stopped listening for it before its turn"))
-				continue
-			}
-			jobs = append(jobs, dispatch.Job{Why: why, TakenOn: true})
+			jobs = append(jobs, dispatch.Job{Why: occurrence.Of(who, occurrence.OnEvent, w.Event), TakenOn: true})
 		}
 	}
 	g.disp.Take(jobs...)
 }
 
-func stillWaits(e history.Entry, waiting []streams.Waiting) bool {
-	return e.Origin == occurrence.OnEvent && len(e.Events) > 0 && !slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool {
-		return !slices.ContainsFunc(waiting, func(w streams.Waiting) bool {
-			return w.Event.Stream == ev.Stream && w.Event.ID == ev.ID && slices.Contains(w.For, e.Hook)
-		})
+type whatWaits []streams.Waiting
+
+func (w whatWaits) has(who string, ev occurrence.Observed) bool {
+	return slices.ContainsFunc(w, func(w streams.Waiting) bool {
+		return w.Event.Stream == ev.Stream && w.Event.ID == ev.ID && slices.Contains(w.For, who)
 	})
+}
+
+func (w whatWaits) hasSomeOf(e history.Entry) bool {
+	return e.Origin == occurrence.OnEvent && slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return w.has(e.Hook, ev) })
+}
+
+func (w whatWaits) hasAllOf(e history.Entry) bool {
+	return w.hasSomeOf(e) && !slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return !w.has(e.Hook, ev) })
 }

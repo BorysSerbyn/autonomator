@@ -177,6 +177,17 @@ func (a *Archive[E]) recent(newer int, at, now time.Time) bool {
 	return newer < a.keep.Newest || a.keep.Within > 0 && now.Sub(at) < a.keep.Within
 }
 
+func (a *Archive[E]) Flush(ids ...string) error {
+	if a.dir == "" {
+		return nil
+	}
+	paths := make([]string, len(ids))
+	for i, id := range ids {
+		paths[i] = a.path(id)
+	}
+	return atomicfile.Flush(paths...)
+}
+
 func (a *Archive[E]) Drop(ids ...string) error {
 	if len(ids) == 0 {
 		return nil

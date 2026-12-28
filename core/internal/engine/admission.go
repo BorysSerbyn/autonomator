@@ -274,11 +274,13 @@ func (n *automation) way(why occurrence.Actual) dispatch.Way {
 type passedOver struct{ occ occurrence.Actual }
 
 func (c *passedOver) apply(g *graph) error {
-	n := g.automation(c.occ.Hook())
+	e := entryFor(c.occ, runstatus.Run{})
+	unsettled := g.noLongerWait(e)
+	n := g.automation(e.Hook)
 	if n == nil {
-		return g.noLongerWait(c.occ.Hook(), c.occ.Observed())
+		return unsettled
 	}
-	n.filed(n.noted(entryFor(c.occ, runstatus.Run{})))
+	n.filed(errors.Join(n.noted(e), unsettled))
 	return nil
 }
 

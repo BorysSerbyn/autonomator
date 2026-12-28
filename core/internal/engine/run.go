@@ -175,6 +175,9 @@ func (r *automationRun) run(ctx context.Context) error {
 	if err := r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline}); err != nil {
 		return r.refused(err)
 	}
+	if r.admitted {
+		r.outlivesAPowerCut()
+	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	err := carryOut(runCtx, r.g.app, r.context())
@@ -429,7 +432,7 @@ func (c *ranEnded) apply(g *graph) error {
 	}
 	n := g.automation(c.Entry.Hook)
 	if n == nil {
-		return errForgotten(c.Entry.Hook)
+		return errors.Join(errForgotten(c.Entry.Hook), g.noLongerWait(c.Entry))
 	}
 	filed, err := n.file(c.Entry)
 	c.Entry = filed

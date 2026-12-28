@@ -152,6 +152,7 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 }
 
 func (a *App) recordInterrupted() {
+	a.graph.settlesWhatHistoryTells()
 	waiting := a.graph.whatStillWaits()
 	for _, n := range all[*automation](a.graph) {
 		if c := n.gaps.CatchingUp(); c != nil && c.Left == 0 {
@@ -163,7 +164,7 @@ func (a *App) recordInterrupted() {
 				continue
 			}
 			filed, err := a.runEntry(e.ID)
-			if err == nil && stillWaits(*filed, waiting) {
+			if err == nil && waiting.hasAllOf(*filed) {
 				id, _ := e.Filed()
 				_ = a.graph.writer.apply(&changeOf[*automation]{n, func(n *automation) error { n.filed(n.dropRuns([]string{id})); return nil }})
 				continue

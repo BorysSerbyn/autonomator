@@ -26,6 +26,7 @@ type logEntry struct {
 type Waiting struct {
 	Event occurrence.Observed `json:"event"`
 	For   []string            `json:"for"`
+	Heard time.Time           `json:"-"`
 }
 
 type Failure struct {
@@ -139,7 +140,7 @@ func (l Log) Waiting() (waiting []Waiting) {
 	}
 	for _, e := range l.a.Kept() {
 		if e.waits() {
-			waiting = append(waiting, *e.Waits)
+			waiting = append(waiting, Waiting{Event: e.Waits.Event, For: e.Waits.For, Heard: e.At})
 		}
 	}
 	return waiting
@@ -150,8 +151,9 @@ func (l Log) NoLongerWait(who string, events []occurrence.Observed) error {
 		return nil
 	}
 	var errs []error
-	for _, e := range l.a.Kept() {
-		if !e.waits() || !slices.Contains(e.Waits.For, who) || !slices.ContainsFunc(events, func(ev occurrence.Observed) bool { return ev.ID == e.Event }) {
+	for _, ev := range events {
+		e, waits := l.a.Newest(func(e logEntry) bool { return e.Event == ev.ID && e.waits() && slices.Contains(e.Waits.For, who) })
+		if !waits {
 			continue
 		}
 		still := Waiting{Event: e.Waits.Event, For: slices.DeleteFunc(slices.Clone(e.Waits.For), func(name string) bool { return name == who })}

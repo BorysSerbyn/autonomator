@@ -99,6 +99,9 @@ func (n *automation) keepsItsPlace(_ context.Context, _ *App, j dispatch.Job) (o
 func (n *automation) file(e history.Entry) (history.Entry, error) {
 	gapped := n.noted(e)
 	filed, err := n.automator.file(e)
+	if !hasYetToBegin(e.Run) {
+		err = errors.Join(err, n.g.noLongerWait(e))
+	}
 	return filed, errors.Join(gapped, err)
 }
 
@@ -114,9 +117,6 @@ func (n *automation) noted(e history.Entry) error {
 		}
 	case e.Origin == occurrence.OnEvent:
 		is = is.FiledEvents(e.Events)
-		if !hasYetToBegin(e.Run) {
-			errs = append(errs, n.g.noLongerWait(n.name, e.Events))
-		}
 	}
 	n.moveTo(is)
 	return errors.Join(errs...)
