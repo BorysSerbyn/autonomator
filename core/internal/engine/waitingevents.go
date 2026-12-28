@@ -52,6 +52,18 @@ func (k *keptRuns) letThrough(occurrence string) bool {
 	return open && e.Occurrence == occurrence
 }
 
+func (g *graph) handsOn(ctx context.Context, stream string, evs []occurrence.Observed) (inLine []dispatch.Job) {
+	c := &handedOn{stream: stream, evs: evs, given: g.givenOnceBuilt(ctx, stream, evs)}
+	jobs := slices.Concat(c.given...)
+	if _, read := g.streamCalled(stream); !read.keepsItsLog() && !slices.ContainsFunc(jobs, g.isForAnEvent) {
+		return g.taken(jobs, time.Now())
+	}
+	if err := g.writer.apply(c); err != nil {
+		logf("what waits for events of %s can't all be kept: %v", stream, err)
+	}
+	return c.jobs
+}
+
 type handedOn struct {
 	stream string
 	evs    []occurrence.Observed
@@ -131,7 +143,7 @@ func (g *graph) whatWaits() (takeUp func(context.Context)) {
 	}
 	return func(ctx context.Context) {
 		for name, evs := range toHandOn {
-			jobs = append(jobs, g.toHandOn(ctx, name, evs).jobs...)
+			jobs = append(jobs, g.handsOn(ctx, name, evs)...)
 		}
 		g.disp.Take(jobs...)
 	}
