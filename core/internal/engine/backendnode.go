@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"slices"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -48,7 +49,8 @@ func (n *backendNode) outcome() runstatus.Outcome {
 
 type backendReading struct {
 	state             llm.State
-	settings          []string
+	settings, reads   []string
+	app               string
 	readFor           []any
 	able              llm.Able
 	chosen            bool
@@ -61,11 +63,51 @@ func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendN
 	b, err := a.Backend()
 	if err == nil {
 		r.state, r.settings, r.able = llm.StateOf(b), b.Info().Settings, b.Able()
+		r.reads, r.app = slices.Concat(r.settings, b.Info().Optional), b.App()
 		r.chosen, err = a.backendChosen()
 	}
-	r.err, r.readFor = err, chosenIn(asked, r.settings)
+	r.err, r.readFor = err, chosenIn(asked, r.reads)
 	r.statusLineMissing, err = a.statusLineMissing()
 	return func(n *backendNode) error { return n.reading.holds(r) }, err
+}
+
+func (n *backendNode) needs() (out Dependencies) {
+	if r := n.reading.Load(); r != nil && r.app != "" {
+		out.Add(newExternalApp(r.app), false)
+	}
+	return out
+}
+
+func (n *backendNode) Implies() []statustree.Node {
+	out := n.needs().nodes()
+	for _, x := range n.g.app.signInsOfBackends() {
+		out = append(out, &SignIn{name: x.Name})
+	}
+	return out
+}
+
+func (n *backendNode) edges() []edge { return n.g.lookup(n.needs()) }
+
+func (n *backendNode) Below() []statustree.Node { return below(n.edges()) }
+
+func (n *backendNode) Named() said.Text { return said.T("the model backend") }
+
+func (n *backendNode) needsRunning(app string) bool {
+	r := n.reading.Load()
+	return r != nil && r.app == app
+}
+
+func (n *backendNode) keepsOpen(e *ExternalApp) bool { return n.needsRunning(e.name) }
+
+func (n *backendNode) Combined(offered []any) []problem.Problem {
+	for _, o := range offered {
+		if app, ok := o.(appOffer); ok && app.missing() {
+			p := app.neededBy("the model backend")
+			p.Quiet = true
+			return []problem.Problem{p}
+		}
+	}
+	return nil
 }
 
 func chosenIn(vals settings.Values, keys []string) []any {
@@ -78,7 +120,7 @@ func chosenIn(vals settings.Values, keys []string) []any {
 
 func (n *backendNode) DueACheck() bool {
 	r := n.reading.Load()
-	return r == nil || !same(r.readFor, chosenIn(n.g.app.Settings(), r.settings))
+	return r == nil || !same(r.readFor, chosenIn(n.g.app.Settings(), r.reads))
 }
 
 type BackendState struct {

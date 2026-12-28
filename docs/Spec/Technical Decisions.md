@@ -36,6 +36,7 @@ An agent CLI changes under the app, so what the app asks of it has an implementa
 - **Only an API key**: whoever has a Claude plan would pay twice
 - **The plan's credentials used from the app**: against Anthropic's terms, and blocked
 - **A backend per model API**: which API it is is a setting, not another way to run a routine
+- **A backend of our own for Apple Intelligence**: a Swift helper to build, sign and keep up with Apple's framework, for what apfel already serves over the `api` backend's protocol, with the same small model
 
 ## Decision: a native Swift app on macOS, a Go tray and window elsewhere
 macOS gets a SwiftUI app, because every cross-platform toolkit loses what makes a menu bar app good there: dependable notification clicks, native menus, little memory. Linux and Windows get a tiny Go tray that runs all day, and a Fyne window that runs only while it's open. Drawing the same screens twice is a deliberate cost, kept low because a frontend holds no logic.

@@ -205,8 +205,12 @@ func (c OpenAICompat) plainError(err error) error {
 }
 
 func (c OpenAICompat) hint() string {
-	if strings.HasPrefix(c.BaseURL, "http://localhost:11434") || strings.HasPrefix(c.BaseURL, "http://127.0.0.1:11434") {
-		return " (is Ollama running?)"
+	var servers []string
+	for _, k := range knownAt(c.BaseURL) {
+		servers = append(servers, k.Server)
 	}
-	return ""
+	if len(servers) == 0 {
+		return ""
+	}
+	return " (is " + strings.Join(servers, " or ") + " running?)"
 }

@@ -187,8 +187,11 @@ func TestSetupBackendStep(t *testing.T) {
 	if got := setupWith(t, cfg, "9\n4\n", true); !strings.Contains(got, "9 isn't one of them") || !strings.Contains(backend(), `"value": "none"`) {
 		t.Fatalf("choosing none:\n%s\n%s", got, backend())
 	}
-	if got := setupWith(t, cfg, "", true); strings.Contains(got, "Which backend") {
+	if got := setupWith(t, cfg, "", false); strings.Contains(got, "Which backend") {
 		t.Fatalf("a backend chosen and ready was asked again:\n%s", got)
+	}
+	if got := setupWith(t, cfg, "", true); !strings.Contains(got, "[Enter keeps none]") || !strings.Contains(backend(), `"value": "none"`) {
+		t.Fatalf("asked for the backend alone, a chosen one can't be changed:\n%s\n%s", got, backend())
 	}
 }
 

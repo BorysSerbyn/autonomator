@@ -2,11 +2,12 @@ package cli
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -15,6 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/apps"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm/api"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -46,7 +48,7 @@ func newSetupCmd() *cobra.Command {
 		}),
 	}
 	jsonFlag(cmd.Flags(), views.SetupOutput{}).Usage = "list the setup problems and the commands that fix each, changing nothing"
-	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only choose the model backend (the installer runs it)")
+	cmd.Flags().BoolVar(&backendOnly, "backend", false, "only choose the model backend, even when one is chosen and works (the installer runs it)")
 	return cmd
 }
 
@@ -58,7 +60,7 @@ func setupInteractive(cmd *cobra.Command, client *engine.Client, backendOnly boo
 		return err
 	}
 	fmt.Fprintln(w, "Model backend")
-	if err := setupBackend(cmd, client, p, self); err != nil || backendOnly {
+	if err := setupBackend(cmd, client, p, self, backendOnly); err != nil || backendOnly {
 		return err
 	}
 	ps, err := client.Setup()
@@ -102,14 +104,14 @@ func fixProblem(cmd *cobra.Command, p *prompt, self func(...string), sp views.Se
 	}
 }
 
-func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string)) error {
+func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string), askAgain bool) error {
 	w := cmd.OutOrStdout()
 	b, err := client.BackendState(cmd.Context())
 	if err != nil {
 		return err
 	}
 	fmt.Fprintln(w, "  Now: "+views.Say(b.Status()))
-	if b.Chosen && b.Problem.IsZero() {
+	if b.Chosen && b.Problem.IsZero() && !askAgain {
 		return nil
 	}
 	chosen := b.Chosen
@@ -118,6 +120,11 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 	for i, line := range engine.ChoiceLines(def, "", "  ") {
 		fmt.Fprintf(w, "    %d. %s\n", i+1, line)
 	}
+	var apis []string
+	for _, k := range api.KnownAPIs {
+		apis = append(apis, k.Name)
+	}
+	fmt.Fprintf(w, "  With %s: %s, or any other by its URL.\n", api.APIBackend, strings.Join(apis, "; "))
 	enter := "[Enter keeps " + b.Name + "]"
 	if !chosen {
 		enter = "[Enter: choose later]"
@@ -143,7 +150,7 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 		return err
 	}
 	if b.Name == api.APIBackend {
-		if err := setupAPI(cmd.Context(), client, p, self); err != nil {
+		if err := setupAPI(cmd, client, p, self); err != nil {
 			return err
 		}
 		if b, err = client.BackendState(cmd.Context()); err != nil {
@@ -158,17 +165,35 @@ func setupBackend(cmd *cobra.Command, client *engine.Client, p *prompt, self fun
 	return nil
 }
 
-func setupAPI(ctx context.Context, client *engine.Client, p *prompt, self func(...string)) error {
-	w := p.out
+func setupAPI(cmd *cobra.Command, client *engine.Client, p *prompt, self func(...string)) error {
+	w, ctx := p.out, cmd.Context()
 	set, err := client.GetSetting(api.URLSetting)
 	if err != nil {
 		return err
 	}
 	url := set.ValueText
+	fmt.Fprintln(w, "  Which model API?")
+	var names []string
+	for i, k := range api.KnownAPIs {
+		names = append(names, k.Name)
+		fmt.Fprintf(w, "    %d. %s\n", i+1, k.Name)
+	}
 	for {
-		answer := p.Ask("  The model API's URL, Anthropic's or any OpenAI-compatible one [Enter keeps " + url + api.Note(url) + "]:")
+		answer := p.Pick("  Number, or the URL of any OpenAI-compatible one [Enter keeps "+url+api.Note(url)+"]:", names)
 		if answer == "" {
 			break
+		}
+		var known api.KnownAPI
+		if i := slices.Index(names, answer); i >= 0 {
+			known = api.KnownAPIs[i]
+			answer = known.URL
+		}
+		if known.App != nil {
+			if ready, err := prepareApp(cmd, client, p, known, self); err != nil {
+				return err
+			} else if !ready {
+				continue
+			}
 		}
 		if (api.OpenAICompat{BaseURL: answer}).CheckURL() != nil {
 			fmt.Fprintf(w, "  %q isn't an http(s) URL, e.g. %s\n", answer, settings.OllamaURL)
@@ -176,6 +201,20 @@ func setupAPI(ctx context.Context, client *engine.Client, p *prompt, self func(.
 		}
 		if _, err := client.SetSetting(api.URLSetting, answer); err != nil {
 			return err
+		}
+		app, err := client.GetSetting(api.AppSetting)
+		if err != nil {
+			return err
+		}
+		if answer != url || known.Needs() != app.ValueText {
+			for _, is := range []struct{ key, value string }{{api.ModelSetting, known.Model}, {api.AppSetting, known.Needs()}, {api.ContextSetting, "0"}} {
+				if _, err := client.SetSetting(is.key, is.value); err != nil {
+					return err
+				}
+			}
+			if was := app.ValueText; was != "" {
+				fmt.Fprintf(w, "  %s may still be running, but it's no longer kept open. Its stop script quits it: `%s apps show %s` says where it is.\n", was, product.Command, was)
+			}
 		}
 		url = answer
 		break
@@ -229,6 +268,57 @@ func setupAPI(ctx context.Context, client *engine.Client, p *prompt, self func(.
 		}
 	}
 	return nil
+}
+
+func prepareApp(cmd *cobra.Command, client *engine.Client, p *prompt, known api.KnownAPI, self func(...string)) (ready bool, err error) {
+	w, name := p.out, known.Needs()
+	fmt.Fprintln(w, "  "+known.About)
+	if _, missing := exec.LookPath(name); missing != nil {
+		if !p.Confirm("  "+name+" isn't installed. Run `"+known.Install+"` now?", true) {
+			return false, nil
+		}
+		if err := runShell(known.Install, cmd.InOrStdin(), w, cmd.ErrOrStderr()); err != nil {
+			fmt.Fprintf(w, "  `%s` failed: %v\n", known.Install, err)
+			return false, nil
+		}
+	}
+	if _, err := client.AppView(name); err != nil {
+		folder, err := os.MkdirTemp("", "app-")
+		if err != nil {
+			return false, err
+		}
+		defer func() { _ = os.RemoveAll(folder) }()
+		if err := unpackScripts(known.App, folder); err != nil {
+			return false, err
+		}
+		self("apps", "add", name, "--from", filepath.Join(folder, apps.File))
+	}
+	if v, err := client.AppView(name); err != nil {
+		return false, nil
+	} else if !v.Trusted {
+		self("apps", "trust", name)
+	}
+	if v, err := client.AppView(name); err != nil || !v.Trusted {
+		return false, nil
+	}
+	if err := client.OpenExternalApp(cmd.Context(), name); err != nil {
+		fmt.Fprintf(w, "  %s can't be opened: %v\n", name, err)
+		return false, nil
+	}
+	return true, nil
+}
+
+func unpackScripts(from fs.FS, folder string) error {
+	return fs.WalkDir(from, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(from, path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(folder, path), b, 0o700)
+	})
 }
 
 func runSelf(cmd *cobra.Command, args ...string) {

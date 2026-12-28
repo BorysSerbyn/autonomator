@@ -45,6 +45,7 @@ type Prompt struct {
 	Platforms []string
 	Backends  []string
 	Outcome   llm.Contract
+	Output    bool
 }
 
 type Definition struct {
@@ -317,7 +318,7 @@ func parseSource(path, name string, raw []byte) (Definition, error) {
 	if err != nil {
 		return Definition{}, err
 	}
-	r := Prompt{Servers: servers, Tools: doc.Tools, Model: doc.Model, Params: params, Platforms: platforms, Backends: backends, Outcome: contract}
+	r := Prompt{Servers: servers, Tools: doc.Tools, Model: doc.Model, Params: params, Platforms: platforms, Backends: backends, Outcome: contract, Output: doc.Raw["output"] != nil}
 	if _, err := CheckParams(params); err != nil {
 		return Definition{}, err
 	}

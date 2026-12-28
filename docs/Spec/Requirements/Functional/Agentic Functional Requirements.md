@@ -21,7 +21,7 @@ What LLM clients can do through the app, and how the agent behaves inside a run.
 - **Unattended**: no one answers questions, so the prompt says everything
 - **Judgement over rules**: quality is left to the model. No code checks its output, and no person reviews it first
 - **Lean prompts**: it sees the prompt, its inputs and its tools; the tokens used are recorded per run
-- **It reports its outcome**: done, nothing to do, or failed, and why, held to its file's outcome contract. Anything else is a failure, a tool result that looks wrong, stale or incomplete included
+- **It reports its outcome**, unless its model's context is too small to ask: done, nothing to do, or failed, and why, held to its file's outcome contract. Anything else is a failure, a tool result that looks wrong, stale or incomplete included
 
 ## Memories
 - **Short, lasting rules I add** (e.g. "Don't count cancelled meetings"), each for one prompt

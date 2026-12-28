@@ -1,0 +1,5 @@
+#!/bin/sh
+apfel=$(command -v apfel) || { echo "apfel isn't installed: brew install apfel"; exit 1; }
+[ -z "$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:11434/ | tr -d 0)" ] ||
+  { echo "another server is at port 11434 (Ollama's too): quit it first"; exit 1; }
+exec perl -MPOSIX=setsid -e 'defined(my $pid = fork) or die; exit if $pid; setsid; exec @ARGV' "$apfel" --serve </dev/null >/dev/null 2>&1

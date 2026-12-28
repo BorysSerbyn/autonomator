@@ -51,6 +51,10 @@
           "type": "string",
           "description": "Outcome is the prompt's own report when the run succeeded: done or\nnothing_to_do (a failed report fails the run). Reason says why."
         },
+        "notAsked": {
+          "type": "boolean",
+          "description": "NotAsked says its model's context was too small to ask it for a report:\nit's done because what the app checks itself held."
+        },
         "reason": {
           "type": "string"
         },

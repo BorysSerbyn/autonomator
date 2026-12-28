@@ -254,6 +254,10 @@ func cantRunOn(d automations.Definition, c RunConfig, offered []any) []problem.P
 			p.What = said.T(d.Name()+": ", p.What)
 			out = append(out, *p)
 		}
+		if len(d.Prompt.Outcome.NothingToDo) > 0 && !d.Prompt.Output && !llm.AsksOutcome(b.able) {
+			out = append(out, problem.Problem{Severity: problem.Attention,
+				What: said.T(d.Name() + ": its model's context is too small to ask it how a run went, so a run with nothing to do is recorded as done; an output schema can say it")})
+		}
 	}
 	return out
 }
@@ -437,8 +441,11 @@ func runPrompt(ctx context.Context, a *App, rc runContext) (*RunResult, error) {
 	res.Agent = out
 	if out != nil {
 		res.Line = out.Summary()
-		if out.Outcome == llm.OutcomeNothingToDo {
+		switch {
+		case out.Outcome == llm.OutcomeNothingToDo:
 			res.Note = "nothing to do: " + out.Reason
+		case out.NotAsked:
+			res.Note = "its model's context is too small to ask it how the run went"
 		}
 	}
 	return res, err
