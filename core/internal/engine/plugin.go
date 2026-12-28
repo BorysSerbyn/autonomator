@@ -183,10 +183,14 @@ func (p *Plugin) signedIn() bool {
 
 func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string) {
 	p := g.pluginNamed(plugin)
-	if p == nil || !p.present() || lineTo[*SignIn](p) == nil {
+	if p == nil || !p.present() {
 		return ""
 	}
-	_ = g.run(ctx, lineTo[*SignIn](p).checker)
+	s := lineTo[*SignIn](p)
+	if s == nil {
+		return ""
+	}
+	_ = g.run(ctx, s.checker)
 	if stops, _ := whatStops(needsOf([]edge{{to: p}})); stops != nil {
 		return stops.Key()
 	}
