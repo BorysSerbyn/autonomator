@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"regexp"
 	"strings"
 	"time"
@@ -16,13 +17,12 @@ import (
 
 var AppName = ""
 
-const ProgressEvery = 2 * time.Second
-
 type Updates struct {
+	followsWhileShown
 	cli          cli.CLI
+	follow       Follow
 	async, aside Async
 	now          func() time.Time
-	after        After
 
 	status        *contract.UpdateStatus
 	statusError   string
@@ -34,7 +34,6 @@ type Updates struct {
 	available     *contract.NotesOutput
 	availableErr  string
 	sawInstalling bool
-	following     bool
 	starting      bool
 	startError    string
 	saving        bool
@@ -43,8 +42,8 @@ type Updates struct {
 	scroll *container.Scroll
 }
 
-func NewUpdates(c cli.CLI, async, aside Async) *Updates {
-	u := &Updates{cli: c, async: async, aside: aside, now: time.Now, after: Later}
+func NewUpdates(c cli.CLI, follow Follow, async, aside Async) *Updates {
+	u := &Updates{cli: c, follow: follow, async: async, aside: aside, now: time.Now}
 	u.scroll = container.NewVScroll(container.NewVBox())
 	return u
 }
@@ -52,7 +51,7 @@ func NewUpdates(c cli.CLI, async, aside Async) *Updates {
 func (u *Updates) Content() fyne.CanvasObject { return u.scroll }
 
 func (u *Updates) Load() {
-	u.loadStatus()
+	u.whileShown(func(ctx context.Context) { u.follow(ctx, u.followed, "update", "status", "--watch") })
 	if u.notes == nil {
 		u.aside(func() func() {
 			n, err := u.cli.UpdateNotes("")
@@ -68,25 +67,14 @@ func (u *Updates) Load() {
 	}
 }
 
-func (u *Updates) loadStatus() {
-	u.async(func() func() {
-		st, err := u.cli.UpdateStatus()
-		return func() {
-			if err != nil {
-				u.statusError = err.Error()
-			} else {
-				u.status, u.statusError = &st, ""
-				if u.installing() && !u.following {
-					u.sawInstalling, u.following = true, true
-					u.after(ProgressEvery, func() {
-						u.following = false
-						u.loadStatus()
-					})
-				}
-			}
-			u.refresh()
-		}
-	})
+func (u *Updates) followed(line []byte) {
+	is, err := cli.Parse[contract.UpdateStatus](line)
+	u.statusError = errText(err)
+	if err == nil {
+		u.status = &is
+		u.sawInstalling = u.sawInstalling || u.installing()
+	}
+	u.refresh()
 }
 
 func (u *Updates) installing() bool {
@@ -117,7 +105,6 @@ func (u *Updates) check() {
 					u.available = &notes
 				}
 			}
-			u.loadStatus()
 			u.refresh()
 		}
 	})
@@ -135,7 +122,6 @@ func (u *Updates) install() {
 				u.startError = err.Error()
 			case out.Started || out.InProgress:
 				u.checked, u.available, u.sawInstalling = nil, nil, true
-				u.loadStatus()
 			default:
 				u.checked = &out
 			}
@@ -162,7 +148,7 @@ func (u *Updates) setAutomatic(on bool) {
 			if err != nil {
 				u.autoError = err.Error()
 			}
-			u.loadStatus()
+			u.refresh()
 		}
 	})
 }

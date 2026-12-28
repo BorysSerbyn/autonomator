@@ -3,7 +3,6 @@ package ui
 import (
 	"net/url"
 	"strings"
-	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -13,8 +12,6 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/cli"
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
-
-var PermissionPollEvery = 3 * time.Second
 
 type granter struct {
 	cli     cli.CLI
@@ -91,8 +88,6 @@ func blocks(p contract.PermissionView) bool { return p.Blocks }
 
 func listed(p contract.PermissionView) bool { return p.Shown }
 
-func blocked(rows []contract.DependencyRow) bool { return len(permissions(rows, blocks)) > 0 }
-
 func (g *granter) saw(rows []contract.DependencyRow) {
 	for _, r := range rows {
 		if p := r.Permission; p != nil && p.State == "granted" && g.waiting[p.Permission] {
@@ -157,16 +152,4 @@ func (g *granter) card(rows []contract.DependencyRow) fyne.CanvasObject {
 	objects := []fyne.CanvasObject{cardTitle("Permissions"), divider()}
 	objects = append(objects, g.rows(list)...)
 	return card(false, append(objects, padded(0, 6, 0, 0, container.NewHBox()))...)
-}
-
-func pollPermissions(waiting func() bool, load func()) {
-	if PermissionPollEvery <= 0 {
-		return
-	}
-	Later(PermissionPollEvery, func() {
-		if waiting() {
-			load()
-			pollPermissions(waiting, load)
-		}
-	})
 }

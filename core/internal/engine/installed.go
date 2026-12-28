@@ -117,6 +117,7 @@ type fileSays[D any] struct {
 	def            *D
 	unusable       *problem.Problem
 	untrusted      bool
+	changes        []string
 	unread         bool
 	neverInstalled bool
 }

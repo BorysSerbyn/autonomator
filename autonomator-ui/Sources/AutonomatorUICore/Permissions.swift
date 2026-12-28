@@ -13,7 +13,6 @@ public final class PermissionGranter: ObservableObject {
     public var asked: () -> Void = {}
     public var granted: (String) -> Void = { _ in }
     private var waiting: Set<String> = []
-    private var watching = false
 
     public init(cli: CLI) {
         self.cli = cli
@@ -47,22 +46,6 @@ public final class PermissionGranter: ObservableObject {
             waiting.remove(need.permission)
             notes[need.permission] = nil
             granted(need.permission)
-        }
-    }
-
-    public func watch(
-        every: Duration, while blocked: @escaping @MainActor () -> Bool,
-        read: @escaping @MainActor () async -> Void
-    ) {
-        guard !watching else { return }
-        watching = true
-        Task { [weak self] in
-            while blocked() {
-                try? await Task.sleep(for: every)
-                guard blocked() else { break }
-                await read()
-            }
-            self?.watching = false
         }
     }
 }

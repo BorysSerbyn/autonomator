@@ -25,7 +25,6 @@ type Backend interface {
 	New() (Runner, error)
 	Info() Info
 	App() string
-	AgentModel(model string) (string, error)
 	Able() Able
 	Ready() (problem said.Text, signIn string)
 	ReachModel(ctx context.Context, model string) *Problem
@@ -36,17 +35,22 @@ type Backend interface {
 }
 
 type Able interface {
+	AgentModel(model string) (string, error)
 	ModelProblem(model string) *Problem
 	CheckBuiltins(names []string) error
 }
 
 type NotKnown struct{}
 
+func (NotKnown) AgentModel(string) (string, error) { return "", nil }
+
 func (NotKnown) ModelProblem(string) *Problem { return nil }
 
 func (NotKnown) CheckBuiltins([]string) error { return nil }
 
 type AbleToRunAll struct{}
+
+func (AbleToRunAll) AgentModel(model string) (string, error) { return model, nil }
 
 func (AbleToRunAll) ModelProblem(string) *Problem { return nil }
 
@@ -214,12 +218,12 @@ type none struct{ Unsupported }
 
 type ableToRunNothing struct{ AbleToRunAll }
 
-func (ableToRunNothing) ModelProblem(string) *Problem { return &NoModel }
+func (ableToRunNothing) AgentModel(string) (string, error) { return "", NoModel.Err() }
+func (ableToRunNothing) ModelProblem(string) *Problem      { return &NoModel }
 
 func (none) Able() Able { return ableToRunNothing{} }
 
 func NewNone(Env) Backend { return none{} }
 
-func (none) Name() string                      { return NoBackend }
-func (none) New() (Runner, error)              { return nil, NoModel.Err() }
-func (none) AgentModel(string) (string, error) { return "", NoModel.Err() }
+func (none) Name() string         { return NoBackend }
+func (none) New() (Runner, error) { return nil, NoModel.Err() }

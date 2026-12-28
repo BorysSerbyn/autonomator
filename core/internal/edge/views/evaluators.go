@@ -67,6 +67,7 @@ type evaluatorsDrawn struct {
 	listened map[string][]string
 	said     map[string]string
 	health   map[string]runstatus.Health
+	shows    string
 	laid     *evaluatorlayout.Laid
 }
 
@@ -142,7 +143,7 @@ func (d *evaluatorsDrawn) drawing(nodes []runstatus.Node, closed hiddenGroups, h
 			if end, told := reporterEnds[r.Name]; told && leads[out] {
 				drawing.App.Ends = append(drawing.App.Ends, evaluatorlayout.End{Key: r.Name, Name: end.name, Hears: d.each[out]})
 			} else if r.Name == watchReporter {
-				drawing.App.Shows = d.each[out]
+				drawing.App.Shows, d.shows = d.each[out], out
 			}
 		}
 	}
@@ -375,22 +376,24 @@ func (d *evaluatorsDrawn) coloured() {
 
 func (d *evaluatorsDrawn) changes() {
 	for _, went := range d.facts.Changes {
-		c := evaluatorlayout.Change{State: went.State, Told: went.Told, Ran: map[string]evaluatorlayout.Run{}}
-		fresh := 0
+		c := evaluatorlayout.Change{State: d.drawnOf(went.State), Told: went.Told, Ran: map[string]evaluatorlayout.Run{}}
+		fresh, quiet, took := 0, true, time.Duration(0)
 		for _, r := range went.Ran {
 			if d.each[r.Evaluator] != nil {
 				c.Ran[r.Evaluator] = evaluatorlayout.Run{New: r.New, Health: r.Health}
+				took = max(took, r.After)
 				if r.New {
 					fresh++
+					quiet = quiet && r.Evaluator == d.shows
 				}
 			}
 		}
 		if len(c.Ran) == 0 {
 			continue
 		}
-		name, what := d.whatChanged(went.State)
-		is := runstatus.Change{Key: went.Began.UTC().Format(time.RFC3339Nano), At: went.Began.Local().Format(time.TimeOnly), Quiet: went.Quiet,
-			Name: name, What: what, Changed: "Changed: " + what, Took: fmt.Sprintf("%d of %d evaluators ran, in %s", len(c.Ran), len(d.each), milliseconds(went.Took)), Play: d.laid.Play(c)}
+		name, what := d.whatChanged(c.State)
+		is := runstatus.Change{Key: went.Began.UTC().Format(time.RFC3339Nano), At: went.Began.Local().Format(time.TimeOnly), Quiet: quiet,
+			Name: name, What: what, Changed: "Changed: " + what, Took: fmt.Sprintf("%d of %d evaluators ran, in %s", len(c.Ran), len(d.each), milliseconds(took)), Play: d.laid.Play(c)}
 		if fresh > 0 {
 			is.New = fmt.Sprintf("%d worked out something new and passed it on", fresh)
 		}
@@ -399,6 +402,15 @@ func (d *evaluatorsDrawn) changes() {
 		}
 		d.laid.Changes = append(d.laid.Changes, is)
 	}
+}
+
+func (d *evaluatorsDrawn) drawnOf(state []string) (drawn []string) {
+	for _, piece := range state {
+		if len(d.listened[piece]) > 0 {
+			drawn = append(drawn, piece)
+		}
+	}
+	return drawn
 }
 
 func milliseconds(took time.Duration) string {

@@ -24,7 +24,7 @@ final class SetupViewModel: ObservableObject, Page {
 
     let open: (Target) -> Void
     let changed: () -> Void
-    private var generation = 0
+    private var following: Following?
 
     init(cli: CLI, open: @escaping (Target) -> Void = { _ in }, changed: @escaping () -> Void = {}) {
         self.cli = cli
@@ -32,30 +32,41 @@ final class SetupViewModel: ObservableObject, Page {
         self.changed = changed
         granter = PermissionGranter(cli: cli)
         granter.openURL = { NSWorkspace.shared.open($0) }
-        granter.granted = { [weak self] _ in
-            self?.granted()
-            self?.load()
-        }
+        granter.granted = { [weak self] _ in self?.granted() }
     }
 
     func load() {
-        generation += 1
-        let mine = generation
-        reveal.need { [self] in
-            let result = await cli.background { $0.setup() }
-            guard mine == generation else { return }
-            switch result {
-            case .success(let output):
-                problems = output.problems
-                loadError = nil
-                if output.problems.contains(where: { $0.actions.contains { $0.setting != nil } }) { loadSettings() }
-            case .failure(let failure):
-                loadError = failure.message
-            }
+        guard following == nil else { return }
+        let heard = reveal.need()
+        following = Following.started(cli: cli, arguments: ["setup"]) {
+            [weak self] (pushed: Result<Components.Schemas.SetupOutput, CLI.Failure>) in
+            self?.followed(pushed)
+            heard()
         }
     }
 
+    func left() {
+        following?.stop()
+        following = nil
+    }
+
+    deinit { following?.stop() }
+
+    private func followed(_ pushed: Result<Components.Schemas.SetupOutput, CLI.Failure>) {
+        switch pushed {
+        case .success(let setup):
+            (problems, loadError) = (setup.problems, nil)
+            loadSettings()
+        case .failure(let failure): loadError = failure.message
+        }
+    }
+
+    func checkAgain() {
+        Task { followed(await cli.background { $0.setup() }) }
+    }
+
     private func loadSettings() {
+        guard problems.contains(where: { $0.actions.contains { $0.setting != nil } }) else { return }
         reveal.need { [self] in
             if case .success(let list) = await cli.background({ $0.settingsList(scope: "app") }) { settings = list }
         }
@@ -85,8 +96,8 @@ final class SetupViewModel: ObservableObject, Page {
             let failure = await cli.background(work)
             working.remove(id)
             errors[id] = failure?.message
+            loadSettings()
             if failure == nil { changed() }
-            load()
         }
     }
 }

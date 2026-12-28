@@ -10,6 +10,7 @@ final class StreamModel: ObservableObject, RowsFollower {
     @Published var detail: StreamView?
     @Published var loadError: String?
     @Published var rows: [HookView]?
+    private var node: StatusNode?
     @Published var signingIn = false
     @Published var signInError: String?
     @Published var actionError: String?
@@ -33,8 +34,6 @@ final class StreamModel: ObservableObject, RowsFollower {
 
     var granter: PermissionGranter { turnOn.granter }
 
-    private var blocked: Bool { !(detail?.rows ?? []).blocking.isEmpty }
-
     func load() { reveal.need(read) }
 
     private func read() async {
@@ -42,11 +41,6 @@ final class StreamModel: ObservableObject, RowsFollower {
         case .success(let detail):
             granter.saw(detail.rows.permissions)
             self.detail = detail
-            if blocked {
-                granter.watch(
-                    every: .seconds(3), while: { [weak self] in self?.blocked == true },
-                    read: { [weak self] in await self?.read() })
-            }
             loadError = nil
         case .failure(let failure):
             loadError = failure.message
@@ -55,8 +49,9 @@ final class StreamModel: ObservableObject, RowsFollower {
 
     func update(_ status: RunStatus?, _ rows: [HookView]?) {
         let listening = { [name] (rows: [HookView]?) in rows?.filter { $0.stream == name } }
-        let changed = listening(self.rows) != listening(rows)
-        self.rows = rows
+        let node = status?.node("stream:" + name)
+        let changed = listening(self.rows) != listening(rows) || self.node != node
+        (self.rows, self.node) = (rows, node)
         if changed {
             load()
             Task { await turnOn.statusChanged() }

@@ -113,19 +113,6 @@ func (c *trusted) apply(g *graph) error {
 	return nil
 }
 
-func untrustedIn(ns []need) []problem.Problem {
-	var out []problem.Problem
-	for _, o := range trustedWith(ns) {
-		if reviewOf(o).Why.IsZero() {
-			continue
-		}
-		if p := blocking(o); p != nil {
-			out = append(out, *p)
-		}
-	}
-	return out
-}
-
 func trustedWith(ns []need) []needsTrust {
 	var out []needsTrust
 	for _, n := range ns {

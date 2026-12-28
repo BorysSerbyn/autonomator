@@ -92,11 +92,6 @@ func run(dir string, open bool) error {
 		if open {
 			go t.OpenApp()
 		}
-		go func() {
-			for range systray.TrayOpenedCh {
-				t.MenuOpened()
-			}
-		}()
 	}, cancel)
 	return nil
 }

@@ -94,17 +94,3 @@ func (w *writer) whatsSaid() []change {
 type Mutation interface {
 	apply(g *graph) error
 }
-
-func (w *writer) eachChange(ctx context.Context, do func() error) error {
-	for {
-		changed := w.changes()
-		if err := do(); err != nil {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-changed:
-		}
-	}
-}

@@ -37,7 +37,12 @@ func (g *graph) hooksGoing(of thing) *evaluating.Output[hooksGo] {
 
 func (n *stateAndLog) failing(of thing, stream string) evaluating.Input[*streams.Failure] {
 	says := evaluating.State(partOf(of.Key(), logOf(stream)), func() *streams.Failure { return n.log().Failing() })
-	return evaluating.Of2(&n.opened, says, func(_ *streams.Log, failing *streams.Failure) *streams.Failure { return failing })
+	return evaluating.Of3(&n.opened, &n.ended, says, func(_ *streams.Log, ended *bool, failing *streams.Failure) *streams.Failure {
+		if ended != nil {
+			return nil
+		}
+		return failing
+	})
 }
 
 func howHooksGo(hooks []hookGoes, streams []*problem.Problem) hooksGo {
@@ -80,6 +85,17 @@ func statusesAlong(lines evaluating.Input[*pointers[line]], but ...func(line) bo
 			}
 			seen[l.to] = true
 			each = append(each, of.tendedBy().status)
+		}
+		return each
+	})
+}
+
+func alongLines[N statustree.Node, V any](lines evaluating.Input[*pointers[line]], of func(N) evaluating.Input[V]) evaluating.Input[[]V] {
+	return evaluating.Each(lines, func(along *pointers[line]) (each []evaluating.Input[V]) {
+		for _, l := range along.each() {
+			if x, is := l.to.(N); is {
+				each = append(each, of(x))
+			}
 		}
 		return each
 	})

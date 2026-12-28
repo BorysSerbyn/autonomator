@@ -334,11 +334,12 @@ extension CLI {
         return call(Components.Schemas.AckOutput.self, arguments, trailing: trailing)
     }
 
-    public func notificationsDelivered(_ ids: [String] = []) -> Failure? {
+    public func notificationsDelivered(_ ids: [String] = [], undo: Bool = false) -> Result<Components.Schemas.DeliveredOutput, Failure> {
         var arguments: [String] = ["notifications", "delivered"]
+        if undo { arguments.append("--undo") }
         var trailing: [String] = []
         trailing += ids
-        return perform(arguments, trailing: trailing)
+        return call(Components.Schemas.DeliveredOutput.self, arguments, trailing: trailing)
     }
 
     public func notificationsList(acknowledged: Bool = false, limit: Int? = nil, local: Bool = false, pending: Bool = false, remote: String? = nil, source: String? = nil, waiting: Bool = false) -> Result<[Components.Schemas.ListedNotification], Failure> {

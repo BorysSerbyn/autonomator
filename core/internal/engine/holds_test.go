@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -303,7 +304,7 @@ func TestAFailedReopenStaysAProblemUntilTheAppRuns(t *testing.T) {
 		return ok(asked(a).AppView("photos"))(t)
 	}
 	told := func() int {
-		f, err := asked(a).Notifications()
+		f, err := asked(a).Notifications(notifications.Which{Whose: runstatus.Whose{Own: true}})
 		if err != nil {
 			t.Fatal(err)
 		}

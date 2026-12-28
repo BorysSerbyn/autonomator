@@ -102,6 +102,10 @@ type Confirm struct {
 	Text  string `json:"text"`
 }
 
+type DeliveredOutput struct {
+	Delivered []string `json:"delivered"`
+}
+
 type DependencyRow struct {
 	Name           string          `json:"name"`
 	Called         string          `json:"called"`

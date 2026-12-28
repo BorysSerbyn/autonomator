@@ -10,10 +10,12 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (g *graph) reporter[V any](of *appNode, d deed, tells func(evaluating.Moved[V]) news, on fromOutput) {
+func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]) news, on fromOutput) {
 	r := own(g, of, "", d, []fromOutput{on}, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
 		return toOutside{do: func(_ context.Context, tell func(news) error) (told bool, err error) {
 			for _, is := range outputsIn[V](j) {
@@ -34,7 +36,8 @@ func (g *graph) reporter[V any](of *appNode, d deed, tells func(evaluating.Moved
 		}
 		return due(ev)
 	}
-	of.reporters = append(of.reporters, r)
+	t := of.tendedBy()
+	t.reporters = append(t.reporters, r)
 }
 
 func toLog(is evaluating.Moved[*wholeStatus]) news {
@@ -49,8 +52,26 @@ func (g *graph) toNotify(is evaluating.Moved[*wholeStatus]) news {
 	return news{notices: slices.DeleteFunc(told, func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
 }
 
+func (g *graph) letsFollow[V comparable, Q, Part any](what string, of thing, is *evaluating.Output[V], part func(V, Q) (Part, error)) *followed[V, Q, Part] {
+	who := followedAs(func() (V, error) { return outputNow(g, is) }, part)
+	g.reporter(of, does("show the "+what), toWhoFollows(who), outputOf(is))
+	g.followables[what] = who
+	return who
+}
+
+func toWhoFollows[V comparable, Q, Part any](what *followed[V, Q, Part]) func(evaluating.Moved[V]) news {
+	return func(is evaluating.Moved[V]) news {
+		what.shows(is.Is)
+		return news{}
+	}
+}
+
 func (g *graph) toTheWatch(is evaluating.Moved[watched]) news {
-	g.watching.shows(is.Is, is.At)
+	shows := &pushedStatus{watched: is.Is, at: is.At}
+	if last, _ := g.watching.shown(); last != nil && last.whole == is.Is.whole {
+		shows.at = last.at
+	}
+	g.watching.shows(shows)
 	return news{}
 }
 
@@ -58,9 +79,10 @@ func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer)
 	return appevents.Print(out, cursor, time.Now(), func(heard func(appevents.Heard) error) error {
 		for {
 			is, next := g.watching.shown()
-			changed := g.writer.changes()
-			if is != nil {
-				if err := heard(appevents.Heard{Status: is.whole.own.drawn().at(is.at), Notifications: announced(g.notifyTool().notices().Kept())}); err != nil {
+			kept, nextKept := g.notifications.shown()
+			if is != nil && kept != nil {
+				own, _ := g.among(kept, notifications.Which{Whose: runstatus.Whose{Own: true}})
+				if err := heard(appevents.Heard{Status: is.whole.own.drawn().at(is.at), Notifications: own.Notifications}); err != nil {
 					return err
 				}
 			}
@@ -68,7 +90,7 @@ func (g *graph) appEventLines(ctx context.Context, cursor string, out io.Writer)
 			case <-ctx.Done():
 				return nil
 			case <-next:
-			case <-changed:
+			case <-nextKept:
 			}
 		}
 	})

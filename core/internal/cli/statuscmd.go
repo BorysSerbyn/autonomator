@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -87,7 +86,7 @@ func newStatusCmd() *cobra.Command {
 			return failedCheck(s)
 		}),
 	}
-	cmd.Flags().BoolVar(&watch, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
+	watchFlag(cmd, &watch)
 	cmd.Flags().BoolVar(&check, "check", false, "check everything again first, and fail if a problem is an error")
 	cmd.Flags().StringVar(&detail, "detail", string(runstatus.DetailTree), "how much to show: minimum, tree, all, graph, loops or evaluators")
 	cmd.Flags().StringSliceVar(&how.Hide, "hide", nil, "with --detail graph or loops, a group not to draw, by its word in the legend, or with evaluators one to draw as a single line (repeatable)")
@@ -95,7 +94,6 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().StringVar(&how.Open, "open", "", "with --detail evaluators, the thing to draw with each of its pieces of state and evaluators by name, by its key in nodes")
 	cmd.Flags().BoolVar(&how.Tall, "tall", false, "with --detail evaluators, draw it for a narrow window, such as a phone's: its lines further apart, with larger names above them")
 	cmd.Flags().BoolVar(&local, "local", false, "only this core's own tree, not its remotes'")
-	hideFromTools(cmd, "watch")
 	keepFromMCP(cmd, "hide")
 	keepFromMCP(cmd, "show")
 	keepFromMCP(cmd, "local")
@@ -107,18 +105,9 @@ func newStatusCmd() *cobra.Command {
 }
 
 func watchStatus(ctx context.Context, client *engine.Client, v engine.StatusQuery, h views.HowDrawn, w io.Writer) error {
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
 	shown := views.StatusesAt(v.Detail, h)
-	return client.WatchStatus(ctx, v, func(s *engine.StatusFacts) {
-		b, err := json.Marshal(shown(s))
-		if err == nil {
-			_, err = w.Write(append(b, '\n'))
-		}
-		if err != nil {
-			stop()
-		}
-	})
+	ctx, say := eachOnALine(ctx, w)
+	return client.WatchStatus(ctx, v, func(s *engine.StatusFacts) { say(shown(s)) })
 }
 
 func failedCheck(s *runstatus.Status) error {

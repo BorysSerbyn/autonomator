@@ -6,8 +6,6 @@ import SwiftUI
 final class Updates: NSObject {
     private let cli: CLI?
     let model: ManageUpdatesModel
-    private var timer: Timer?
-    private var following: Timer?
     private weak var menuItem: NSMenuItem?
     var open: () -> Void = {}
 
@@ -18,21 +16,13 @@ final class Updates: NSObject {
         model.changed = { [weak self] in self?.changed() }
     }
 
-    func start() {
-        model.refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.model.refresh()
-            }
-        }
-    }
+    func start() { model.follow() }
 
     func makeMenuItem() -> NSMenuItem {
         let item = NSMenuItem(title: "Manage Updates…", action: #selector(show), keyEquivalent: "")
         item.target = self
         configure(item)
         menuItem = item
-        model.refresh()
         return item
     }
 
@@ -49,22 +39,6 @@ final class Updates: NSObject {
 
     private func changed() {
         if let menuItem { configure(menuItem) }
-        if model.installing { follow() }
-    }
-
-    private func follow() {
-        guard following == nil else { return }
-        following = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                guard self.model.installing else {
-                    self.following?.invalidate()
-                    self.following = nil
-                    return
-                }
-                self.model.refresh()
-            }
-        }
     }
 
     @objc func show() { open() }
@@ -100,7 +74,8 @@ final class ManageUpdatesModel: ObservableObject, Page {
     @Published var sawInstalling = false
     @Published var savingAutomatic = false
     @Published var automaticError: String?
-    private var generation = 0
+    private var following: Following?
+    private var come: @MainActor () -> Void = {}
 
     init(cli: CLI?) { self.cli = cli }
 
@@ -108,26 +83,25 @@ final class ManageUpdatesModel: ObservableObject, Page {
 
     var menuNote: String? { status?.note }
 
-    func refresh() {
+    func follow() {
         guard let cli else { return }
-        generation += 1
-        let mine = generation
-        reveal.need { [self] in
-            let result = await cli.background { $0.updateStatus() }
-            guard mine == generation else { return }
-            switch result {
-            case .success(let answer):
-                status = answer
-                statusError = nil
-                if answer.progress.state == .installing { sawInstalling = true }
-            case .failure(let failure): statusError = failure.message
-            }
-            changed()
+        following = Following.started(cli: cli, arguments: ["update", "status"]) { [weak self] in self?.followed($0) }
+    }
+
+    private func followed(_ pushed: Result<Components.Schemas.UpdateStatus, CLI.Failure>) {
+        switch pushed {
+        case .success(let now):
+            (status, statusError) = (now, nil)
+            if installing { sawInstalling = true }
+        case .failure(let failure): statusError = failure.message
         }
+        come()
+        come = {}
+        changed()
     }
 
     func load() {
-        refresh()
+        if cli != nil, status == nil, statusError == nil { come = reveal.need() }
         loadInstalledNotes()
     }
 
@@ -167,7 +141,6 @@ final class ManageUpdatesModel: ObservableObject, Page {
             case .success(let answer):
                 check = .upToDate(current: answer.current)
             }
-            refresh()
         }
     }
 
@@ -187,7 +160,6 @@ final class ManageUpdatesModel: ObservableObject, Page {
             case .failure(let failure):
                 startError = failure.message
             }
-            refresh()
         }
     }
 
@@ -199,7 +171,6 @@ final class ManageUpdatesModel: ObservableObject, Page {
             let result = await cli.background { $0.settingsSet(setting, value: on ? "true" : "false") }
             savingAutomatic = false
             if case .failure(let failure) = result { automaticError = failure.message }
-            refresh()
         }
     }
 }

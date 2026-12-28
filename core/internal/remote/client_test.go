@@ -3,7 +3,6 @@ package remote
 import (
 	"context"
 	"io"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -24,9 +23,8 @@ type piped struct {
 func (p pipeTo) Dial() (io.ReadWriteCloser, error) {
 	fromServer, toClient := io.Pipe()
 	fromClient, toServer := io.Pipe()
-	dir := p.t.TempDir()
 	srv := *p.srv
-	srv.In, srv.Out, srv.Status, srv.Judgements, srv.Notifications = fromClient, toClient, noStatus, neverJudged, fileNotes(filepath.Join(dir, "n.json"))
+	srv.In, srv.Out, srv.Status, srv.Notifications = fromClient, toClient, noStatus(), keeping().pushed
 	srv.Poll, srv.Ping = time.Hour, time.Hour
 	go func() {
 		_ = srv.Serve(context.Background())

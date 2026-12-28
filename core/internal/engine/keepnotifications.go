@@ -77,11 +77,10 @@ func (n *notifyTool) notRedAnymore(keys ...string) error {
 	return errors.Join(errs...)
 }
 
-func (*notifyTool) Name() string                    { return NotifyTool }
-func (*notifyTool) Key() string                     { return notifyToolKey }
-func (*notifyTool) called() string                  { return "tool" }
-func (*notifyTool) describe(*App, *DependencyFacts) {}
-func (n *notifyTool) Named() said.Text              { return said.T("its tool " + n.Name()) }
+func (*notifyTool) Name() string       { return NotifyTool }
+func (*notifyTool) Key() string        { return notifyToolKey }
+func (*notifyTool) called() string     { return "tool" }
+func (n *notifyTool) Named() said.Text { return said.T("its tool " + n.Name()) }
 
 func notifyToolJudged(unsaved *string, hooks hooksGo) statustree.Verdict {
 	out := notSaved(unsaved, "notifications can't be saved, so they're lost when the daemon stops")
@@ -103,50 +102,11 @@ func (g *graph) waiting() map[string]bool {
 	return out
 }
 
-func (g *graph) standing(ns []notifications.Notification) *notifications.File {
-	waiting := g.waiting()
-	f := &notifications.File{Notifications: make([]notifications.Standing, len(ns))}
-	for i, n := range ns {
-		f.Notifications[i] = notifications.Standing{Notification: n, Waiting: waiting[n.ID]}
-	}
-	return f
-}
+type notificationAsked struct{ ID string }
 
-type notesAsked struct {
-	Remote, ID string
-	All        bool
-}
-
-func (q *notesAsked) answer(_ context.Context, g *graph) (any, error) {
-	sent := g.notifyTool().notices()
-	switch {
-	case q.Remote != "":
-		if n := g.remoteNode(q.Remote); n != nil {
-			return n.notes(), nil
-		}
-		return nil, fmt.Errorf("no remote %q", q.Remote)
-	case q.ID != "":
-		n, err := sent.Get(q.ID)
-		return g.standing([]notifications.Notification{n.Notification}), err
-	case q.All:
-		all, err := sent.From(time.Time{})
-		return g.standing(announced(all)), err
-	}
-	return g.standing(announced(sent.Kept())), nil
-}
-
-func (c *Client) notesOf(remote string, all bool) (*notifications.File, error) {
-	return answered[*notifications.File](c, &notesAsked{Remote: remote, All: all})
-}
-
-func (c *Client) Notifications() (*notifications.File, error) { return c.notesOf("", false) }
-
-func (c *Client) notification(id string) (notifications.Standing, error) {
-	f, err := answered[*notifications.File](c, &notesAsked{ID: id})
-	if err != nil {
-		return notifications.Standing{}, err
-	}
-	return f.Notifications[0], nil
+func (q *notificationAsked) answer(_ context.Context, g *graph) (any, error) {
+	n, err := g.notifyTool().notices().Get(q.ID)
+	return n.Notification, err
 }
 
 func (n Notification) apply(g *graph) error { return n.notified().apply(g) }
@@ -249,7 +209,8 @@ func (c *acknowledged) apply(g *graph) error {
 type delivered struct {
 	Remote string
 	IDs    []string
-	At     time.Time
+	At     *time.Time
+	Marked []string
 }
 
 func (c *delivered) apply(g *graph) error {
@@ -258,14 +219,15 @@ func (c *delivered) apply(g *graph) error {
 		if n == nil {
 			return nil
 		}
-		n.change(func(st *remoteState) { st.notes.MarkDelivered(c.IDs, c.At) })
+		n.change(func(st *remoteState) { c.Marked = st.notes.MarkDelivered(c.IDs, c.At) })
 		return nil
 	}
 	sent := g.notifyTool().notices()
 	var errs []error
 	for _, n := range sent.Kept() {
-		if n.DeliveredAt == nil && slices.Contains(c.IDs, n.ID) {
-			n.DeliveredAt = &c.At
+		if n.Delivers(c.At) && slices.Contains(c.IDs, n.ID) {
+			n.DeliveredAt = c.At
+			c.Marked = append(c.Marked, n.ID)
 			errs = append(errs, sent.Change(n))
 		}
 	}

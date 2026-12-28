@@ -95,7 +95,7 @@ func TestServeAnswersMatchContracts(t *testing.T) {
 	request := contractSchema(t, contractFile(t, "serve-request.schema.json"))
 	args, outputs := serveContract(t)
 	lists := map[string]*jsonschema.Resolved{}
-	for _, list := range publishedLists {
+	for _, list := range []string{"automations list", "streams list"} {
 		lists[strings.Fields(list)[0]] = contractSchema(t, contractFile(t, filepath.Join("cli", strings.ReplaceAll(list, " ", "-")+".schema.json")))
 	}
 	rows := func(what string, v any) {

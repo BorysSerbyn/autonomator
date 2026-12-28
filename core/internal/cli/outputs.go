@@ -1,7 +1,11 @@
 package cli
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strconv"
 	"strings"
@@ -54,6 +58,10 @@ func JSONOutputs(root *cobra.Command) map[string]any {
 	}
 	walk(root)
 	return out
+}
+
+type ErrorOutput struct {
+	Error string `json:"error"`
 }
 
 func emit(cmd *cobra.Command, v any, text string) error {
@@ -141,3 +149,33 @@ func problemsSaid(ps []runstatus.Reason) string {
 }
 
 func shQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+func watchFlag(cmd *cobra.Command, v *bool) {
+	cmd.Flags().BoolVar(v, "watch", false, "print it again, as one JSON line, each time it changes (until stopped)")
+	hideFromTools(cmd, "watch")
+}
+
+func eachOnALine(ctx context.Context, w io.Writer) (context.Context, func(any)) {
+	ctx, stop := context.WithCancel(ctx)
+	var last []byte
+	return ctx, func(is any) {
+		b, err := json.Marshal(is)
+		if err == nil && !bytes.Equal(b, last) {
+			_, err = w.Write(append(b, '\n'))
+			last = b
+		}
+		if err != nil {
+			stop()
+		}
+	}
+}
+
+func sayOrWhyNot[V, S any](say func(any), shown func(V) S) func(V, error) {
+	return func(is V, why error) {
+		if why != nil {
+			say(ErrorOutput{Error: why.Error()})
+		} else {
+			say(shown(is))
+		}
+	}
+}

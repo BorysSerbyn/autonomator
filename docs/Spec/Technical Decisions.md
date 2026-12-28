@@ -258,6 +258,8 @@ An **evaluator** is a pipe: inputs go in, a function turns them into one **outpu
 
 Its list of triggers is written by hand, and it's the one place that says what it depends on: its function is given exactly those. So what makes any part of the status what it is can be read from the lists, and drawn. One controller subscribes all the evaluators, from their triggers.
 
+Everything else that's followed (the lists, notifications, setup, usage, how an update is going) comes from evaluators too, and all of it goes the same way to whoever follows. What's only asked for once stays a plain function.
+
 `status` doesn't wait for a push: it calls the same functions, down to the state. A watch only shows what it's pushed, so it can be a moment behind, about a second at most. After a start both are grey until everything has been heard once: the app doesn't say all is well before it has looked. When an evaluator fails there's no status, as what the status is made of can't be a problem on it.
 
 The app remembers the last few changes that went through its evaluators, as state on its own node, so they can be shown. No evaluator may listen to that, or it would go round without end.

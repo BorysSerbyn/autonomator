@@ -9,25 +9,29 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/existing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 )
 
 type graph struct {
-	app        *App
-	watching   *watchers
-	onTheirWay changesOnTheirWay
-	mcp        mcpServing
-	saving     sync.Mutex
-	exists     existing.Things
-	mu         sync.Mutex
-	untaken    untakenStates
-	refused    map[string]error
-	unreadable map[string][]string
-	writer     *writer
-	disp       *dispatch.Dispatcher
-	hooksNamed atomic.Pointer[hooksOf]
-	runner     atomic.Pointer[streams.Runner]
-	stopsFor   func(newer error)
+	app           *App
+	watching      *followed[*pushedStatus, StatusQuery, *encodedStatus]
+	evaluating    *followed[*pushedStatus, StatusQuery, *encodedStatus]
+	onTheirWay    changesOnTheirWay
+	notifications *followed[*gathered, notifications.Which, *notifications.File]
+	followables   map[string]followable
+	mcp           mcpServing
+	saving        sync.Mutex
+	exists        existing.Things
+	mu            sync.Mutex
+	untaken       untakenStates
+	refused       map[string]error
+	unreadable    map[string][]string
+	writer        *writer
+	disp          *dispatch.Dispatcher
+	hooksNamed    atomic.Pointer[hooksOf]
+	runner        atomic.Pointer[streams.Runner]
+	stopsFor      func(newer error)
 }
 
 type hooksOf struct {

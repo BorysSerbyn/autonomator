@@ -25,7 +25,7 @@ type Read struct {
 	Events  []occurrence.Observed
 }
 
-func (r Read) To(s *StreamState, log Log) (fresh []occurrence.Observed, err error) {
+func (r Read) To(s *StreamState, log Log, wanted Wanted) (fresh []occurrence.Observed, err error) {
 	at := r.At
 	switch {
 	case !r.Failed.IsZero():
@@ -40,7 +40,7 @@ func (r Read) To(s *StreamState, log Log) (fresh []occurrence.Observed, err erro
 	if r.Cursor != nil {
 		cursor = *r.Cursor
 	}
-	fresh, err = log.New(r.Events, cursor, at)
+	fresh, err = log.New(r.Events, cursor, at, wanted)
 	if r.Worked || len(fresh) > 0 && !r.Polled {
 		err = errors.Join(err, log.Worked(at))
 	}

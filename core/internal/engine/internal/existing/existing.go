@@ -26,6 +26,10 @@ func Only(n statustree.Node) *List {
 	return l
 }
 
+type Now struct{ is *held }
+
+func (l *List) Now() Now { return Now{l.is.Load()} }
+
 func (l *List) At(key string) statustree.Node { return l.is.Load().byKey[key] }
 
 func (l *List) All() []statustree.Node { return l.is.Load().ordered }

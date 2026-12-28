@@ -258,6 +258,8 @@ func TestAPausedAutomationIsGreyWithItsProblemsOnIt(t *testing.T) {
 
 func TestAPausedStreamIsRedAndSoIsWhatHearsIt(t *testing.T) {
 	a := testApp(t)
+	worked(t, a.graph.begins(t.Context())(t.Context()))
+	a.graph.hasHeardAll()
 	w := addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "brief", "hook.yaml", recordingHook, "true\n")
 	addOnEvents(t, a, "digest", "hook.yaml", recordingHook, "true\n")
@@ -446,7 +448,7 @@ func TestWhatsShownAndWhatsAskedForAreTheSameInEveryDetail(t *testing.T) {
 		t.Fatalf("the status in all detail: %+v", all)
 	}
 	for _, v := range []StatusQuery{{Detail: runstatus.DetailAll}, {}, {Detail: runstatus.DetailMinimum}, {Own: true}} {
-		if shown, asked := shows(v), decoded(t, ok(a.graph.statusAsked(v))(t)); !evaluating.Same(shown, asked) {
+		if shown, asked := shows(v), decoded(t, ok(a.graph.watching.partNow(v))(t)); !evaluating.Same(shown, asked) {
 			t.Errorf("%+v: shown %+v, asked for %+v", v, shown, asked)
 		}
 	}

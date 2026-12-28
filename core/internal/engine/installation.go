@@ -137,25 +137,18 @@ type Listed[T any] struct {
 	Broken []installation.Broken `json:"broken,omitempty"`
 }
 
-func listedIn[N needsTrust, T any](g *graph, row func(N, Installation) T) (any, error) {
-	out := Listed[T]{Rows: []T{}}
-	for _, n := range installed[N](g) {
-		if x := n.defined(); x != nil {
-			out.Rows = append(out.Rows, row(n, x))
-		} else {
-			out.Broken = append(out.Broken, notLoaded(n)...)
-		}
+func notLoaded(o needsTrust) []installation.Broken {
+	if b := o.fromFile().brokenAs(o.fromFile().unloaded.Load()); b != nil {
+		return []installation.Broken{*b}
 	}
-	return out, nil
+	return nil
 }
 
-func notLoaded(o needsTrust) []installation.Broken {
-	b := brokenOf(o)
-	if b == nil {
+func (f *FromFile) brokenAs(why *unloaded) *installation.Broken {
+	if why == nil {
 		return nil
 	}
-	b.Why = o.fromFile().notLoading(false).What
-	return []installation.Broken{*b}
+	return &installation.Broken{Name: f.name, Path: why.path, Why: f.notLoadingAs(why, false).What}
 }
 
 func brokenOf(o definedByFile) *installation.Broken {

@@ -340,10 +340,6 @@
           {
             "label": "Runs",
             "text": "When ..."
-          },
-          {
-            "label": "Last event",
-            "text": "None"
           }
         ],
         "tag": "Program"

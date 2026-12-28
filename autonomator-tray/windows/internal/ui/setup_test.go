@@ -14,7 +14,7 @@ func newSetupFor(t *testing.T, replies map[string]string) (*Setup, *fakeCLI, *[]
 	t.Helper()
 	f := newFakeCLI(t, replies)
 	var opened []contract.RunStatusTarget
-	s := NewSetup(f.CLI, window(t), now, func(t contract.RunStatusTarget) { opened = append(opened, t) })
+	s := NewSetup(f.CLI, window(t), f.follow, now, func(t contract.RunStatusTarget) { opened = append(opened, t) })
 	s.Load()
 	return s, f, &opened
 }

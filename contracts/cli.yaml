@@ -478,8 +478,16 @@ commands:
         usage: machine-readable output
     jsonOutput: cli/notifications-ack.schema.json
   - command: notifications delivered
-    usage: autono notifications delivered <id>...
-    summary: Mark notifications delivered (frontends call this after showing them)
+    usage: autono notifications delivered <id>... [flags]
+    summary: Mark notifications delivered, and say which weren't yet (frontends call this before showing them)
+    flags:
+      - name: --json
+        type: bool
+        usage: machine-readable output
+      - name: --undo
+        type: bool
+        usage: mark them not delivered after all
+    jsonOutput: cli/notifications-delivered.schema.json
   - command: notifications list
     usage: autono notifications list [flags]
     summary: List notifications, those waiting to be acknowledged first, then the rest, each newest first
@@ -509,6 +517,9 @@ commands:
       - name: --waiting
         type: bool
         usage: only those waiting for me to acknowledge them
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/notifications-list.schema.json
   - command: notifications open
     usage: autono notifications open <id> [flags]
@@ -669,6 +680,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/remotes-list.schema.json
   - command: remotes remove
     usage: autono remotes remove <name>
@@ -810,6 +824,9 @@ commands:
       - name: --json
         type: bool
         usage: list the setup problems and the commands that fix each, changing nothing
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/setup.schema.json
   - command: start
     usage: autono start <routine> [flags]
@@ -907,6 +924,9 @@ commands:
       - name: --remote
         type: string
         usage: only this remote's rows (as it last gave them)
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/streams-list.schema.json
   - command: streams pause
     usage: autono streams pause <stream> [flags]
@@ -1072,6 +1092,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/update-status.schema.json
   - command: usage
     usage: autono usage [flags]
@@ -1080,6 +1103,9 @@ commands:
       - name: --json
         type: bool
         usage: machine-readable output
+      - name: --watch
+        type: bool
+        usage: print it again, as one JSON line, each time it changes (until stopped)
     jsonOutput: cli/usage.schema.json
   - command: usage statusline
     usage: autono usage statusline

@@ -6,7 +6,7 @@ typealias SettingState = Components.Schemas.SettingState
 typealias LoginItems = Components.Schemas.LoginItemsOutput
 
 @MainActor
-final class SettingsModel: ObservableObject, RowsFollower {
+final class SettingsModel: ObservableObject, Page {
     @Published var settings: [SettingState] = []
     @Published var errors: [String: String] = [:]
     @Published var loadError: String?
@@ -18,7 +18,7 @@ final class SettingsModel: ObservableObject, RowsFollower {
     let cli: CLI
     let reveal = Reveal()
     let remotes: RemotesModel
-    private var status: RunStatus?
+    private var following: Following?
     private var generation = 0
     private var openedDefaults = false
 
@@ -32,15 +32,27 @@ final class SettingsModel: ObservableObject, RowsFollower {
     }
 
     func load() {
-        reveal.need { [remotes] in await remotes.load() }
+        remotes.follow(from: reveal)
+        if following == nil {
+            let heard = reveal.expect()
+            following = Following.started(cli: cli, arguments: ["usage"]) {
+                [weak self] (reading: Result<Components.Schemas.UsageReport, CLI.Failure>) in
+                self?.reveal.hold {
+                    self?.used(reading)
+                    heard()
+                }
+            }
+        }
         reload()
     }
 
-    func update(_ status: RunStatus?, _ rows: [HookView]?) {
-        let changed = self.status?.nodes != status?.nodes
-        self.status = status
-        if changed { Task { await remotes.load() } }
+    func left() {
+        remotes.left()
+        following?.stop()
+        following = nil
     }
+
+    deinit { following?.stop() }
 
     private func reload() {
         generation += 1
@@ -60,25 +72,12 @@ final class SettingsModel: ObservableObject, RowsFollower {
             }
             loginItems = try? items.get()
         }
-        loadUsage()
     }
 
-    private var usageGeneration = 0
-
-    func loadUsage() {
-        usageGeneration += 1
-        let mine = usageGeneration
-        reveal.aside { [cli] in
-            await cli.background { $0.usage() }
-        } then: { [self] result in
-            guard mine == usageGeneration else { return }
-            switch result {
-            case .success(let report):
-                usage = report
-                usageError = nil
-            case .failure(let failure):
-                usageError = failure.message
-            }
+    private func used(_ reading: Result<Components.Schemas.UsageReport, CLI.Failure>) {
+        switch reading {
+        case .success(let report): (usage, usageError) = (report, nil)
+        case .failure(let failure): usageError = failure.message
         }
     }
 
@@ -145,12 +144,6 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         SettingsCard { startAtLogin }
                         SettingsCard { UsageView(report: model.usage, error: model.usageError) }
-                            .task {
-                                while !Task.isCancelled {
-                                    try? await Task.sleep(for: .seconds(15 * 60))
-                                    if !Task.isCancelled { model.loadUsage() }
-                                }
-                            }
                         RemotesCard(model: model.remotes)
                         ForEach(KeyTree.build(model.settings) { $0.key }) { group in
                             SettingsGroupView(group: group, model: model)

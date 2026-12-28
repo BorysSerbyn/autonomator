@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge"
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -47,7 +48,7 @@ func newRemotesCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			views.Remote(&added.Remote)
+			views.Remote(&added.Remote, time.Now())
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), added)
 			}
@@ -77,17 +78,23 @@ func newRemotesCmd() *cobra.Command {
 		}),
 	}
 
+	var watch bool
 	list := &cobra.Command{
 		Use:         "list",
 		Annotations: readOnly(),
 		Short:       "List the remotes, each as the daemon last saw it (unknown until it has)",
 		Args:        cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
+			if watch {
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				client.WatchRemotes(ctx, sayOrWhyNot(say, func(is engine.AsOf[[]runstatus.Remote]) []runstatus.Remote { return remoteViews(is.Is, is.Day) }))
+				return nil
+			}
 			remotes, err := client.Remotes()
 			if err != nil {
 				return err
 			}
-			rows := remoteViews(remotes)
+			rows := remoteViews(remotes, time.Now())
 			if wantsJSON(cmd) {
 				return writeJSON(cmd.OutOrStdout(), rows)
 			}
@@ -95,6 +102,7 @@ func newRemotesCmd() *cobra.Command {
 			return nil
 		}),
 	}
+	watchFlag(list, &watch)
 	jsonFlag(list.Flags(), []runstatus.Remote{})
 
 	check := &cobra.Command{
@@ -108,7 +116,7 @@ func newRemotesCmd() *cobra.Command {
 				name = args[0]
 			}
 			out, err := client.CheckRemotes(cmd.Context(), name)
-			out.Remotes = remoteViews(out.Remotes)
+			out.Remotes = remoteViews(out.Remotes, time.Now())
 			if err != nil {
 				return err
 			}
@@ -134,9 +142,9 @@ func newRemotesCmd() *cobra.Command {
 	return cmd
 }
 
-func remoteViews(rows []runstatus.Remote) []runstatus.Remote {
+func remoteViews(rows []runstatus.Remote, now time.Time) []runstatus.Remote {
 	for i := range rows {
-		views.Remote(&rows[i])
+		views.Remote(&rows[i], now)
 	}
 	return rows
 }

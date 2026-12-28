@@ -76,6 +76,8 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
+	takeUp := live.whatWaits()
+	reading.Go(func() { takeUp(d.pl.waits) })
 	if err := live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
 	}
@@ -155,9 +157,15 @@ func (a *App) recordInterrupted() {
 		if c := n.gaps.CatchingUp(); c != nil && c.Left == 0 {
 			n.endsCatchUp()
 		}
+		n.settlesWhatRan()
 		for _, e := range n.automator.runs.Kept() {
 			run, now := e.Run, time.Now()
 			if run.Outcome != runstatus.OutcomeRunning && run.Outcome != runstatus.OutcomeQueued {
+				continue
+			}
+			if hasYetToBegin(run) && run.Origin == occurrence.OnEvent && len(n.waits.Runs()) > 0 {
+				id, _ := e.Filed()
+				n.changes(func(n *automation) error { return n.dropRuns([]string{id}) })
 				continue
 			}
 			run.Reason, run.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}

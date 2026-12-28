@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"encoding/json"
 	"image/color"
 	"math"
 	"os"
@@ -33,6 +34,13 @@ type shownGraph struct {
 	tell    func(*contract.RunStatus)
 }
 
+func statuses(on func([]byte)) func(*contract.RunStatus) {
+	return func(s *contract.RunStatus) {
+		line, _ := json.Marshal(s)
+		on(line)
+	}
+}
+
 func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 	t.Helper()
 	test.NewTempApp(t)
@@ -44,14 +52,14 @@ func showGraph(t *testing.T, size fyne.Size) *shownGraph {
 		return cli.ParseStatus(b)
 	}
 	s := &shownGraph{t: t, drawing: read("graph.json"), loops: read("loops.json")}
-	follow := func(_ context.Context, on func(*contract.RunStatus), args ...string) {
+	follow := func(_ context.Context, on func([]byte), args ...string) {
 		s.asked = append(s.asked, strings.Join(args, " "))
-		s.tell = on
-		if args[1] == "loops" {
-			on(s.loops)
+		s.tell = statuses(on)
+		if args[3] == "loops" {
+			s.tell(s.loops)
 			return
 		}
-		on(s.drawing)
+		s.tell(s.drawing)
 	}
 	g := NewGraph(follow, func(w tray.Window) { s.opened = append(s.opened, w) })
 	s.Graph = g
@@ -230,7 +238,7 @@ func TestPressingAGroupInTheLegendHidesOrShowsIt(t *testing.T) {
 	for _, group := range []string{"Shared", "Internal", "Internal"} {
 		test.TapCanvas(s.w.Canvas(), s.text(group))
 	}
-	want := []string{"--detail graph", "--detail graph --show shared", "--detail graph --hide internal --show shared", "--detail graph --show internal --show shared"}
+	want := []string{"status --watch --detail graph", "status --watch --detail graph --show shared", "status --watch --detail graph --hide internal --show shared", "status --watch --detail graph --show internal --show shared"}
 	if !slices.Equal(s.asked, want) {
 		t.Fatalf("pressing Shared, Internal and Internal again asks for %q", s.asked)
 	}
@@ -304,7 +312,7 @@ func TestTheGraphStaysUntilItsOtherSideIsRead(t *testing.T) {
 	s := showGraph(t, fyne.NewSize(900, 700))
 	patience := &clock{}
 	s.reveal.after = patience.after
-	s.follow = func(_ context.Context, on func(*contract.RunStatus), _ ...string) { s.tell = on }
+	s.follow = func(_ context.Context, on func([]byte), _ ...string) { s.tell = statuses(on) }
 	s.turn("Control loops")
 	if spinning(s.Content()) || s.side.detail != "graph" {
 		t.Fatal("the graph is gone before its other side is read")
@@ -327,7 +335,7 @@ func TestTheLoopsAndTheGraphEachKeepTheirOwnGroups(t *testing.T) {
 	test.TapCanvas(s.w.Canvas(), s.text("Internal"))
 	s.turn("Relies on")
 	s.turn("Control loops")
-	want := []string{"--detail graph", "--detail graph --hide shared", "--detail loops", "--detail loops --hide internal", "--detail graph --hide shared", "--detail loops --hide internal"}
+	want := []string{"status --watch --detail graph", "status --watch --detail graph --hide shared", "status --watch --detail loops", "status --watch --detail loops --hide internal", "status --watch --detail graph --hide shared", "status --watch --detail loops --hide internal"}
 	if !slices.Equal(s.asked, want) {
 		t.Fatalf("it asked for %q", s.asked)
 	}

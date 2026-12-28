@@ -3,6 +3,7 @@ package engine
 import (
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
@@ -111,6 +112,7 @@ type SignInFacts struct {
 	Problems   []runstatus.Reason `json:"problems,omitempty"`
 	Actions    Offers             `json:"actions,omitempty"`
 	Dependents []DependentFacts   `json:"dependents,omitempty"`
+	stored     map[string]bool
 }
 
 type StreamFacts struct {
@@ -203,3 +205,20 @@ type ScriptFacts struct {
 	Path     string `json:"path"`
 	Checksum string `json:"checksum,omitempty"`
 }
+
+type SetupProblem struct {
+	runstatus.Reason
+	FixSaid said.Text `json:"fixSaid"`
+}
+
+type gathered struct {
+	*notifications.File
+	remotes []string
+}
+
+type AsOf[T any] struct {
+	Is  T         `json:"is"`
+	Day time.Time `json:"day"`
+}
+
+func asOf[T any](is T, day time.Time) *AsOf[T] { return &AsOf[T]{is, day} }

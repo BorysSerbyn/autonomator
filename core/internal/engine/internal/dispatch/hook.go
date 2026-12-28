@@ -24,8 +24,8 @@ func (h *Hook) AdmittedBy(a Admission) *Hook {
 }
 
 type Admission interface {
-	Takes(j Job) bool
 	Admits(ctx context.Context, j Job) (why occurrence.Actual, admitted bool)
+	Repeated(j Job)
 	Late(j Job)
 	Full(j Job)
 	Queued(j Job)
@@ -33,8 +33,8 @@ type Admission interface {
 
 type open struct{}
 
-func (open) Takes(Job) bool                                            { return true }
 func (open) Admits(_ context.Context, j Job) (occurrence.Actual, bool) { return j.Why, true }
+func (open) Repeated(Job)                                              {}
 func (open) Late(Job)                                                  {}
 func (open) Full(Job)                                                  {}
 func (open) Queued(Job)                                                {}
@@ -46,7 +46,6 @@ type Way struct {
 	Step       int
 	OneAtATime bool
 	Merges     bool
-	Keeps      int
 	OnlyIdle   bool
 	Unawaited  bool
 	StaleAfter time.Duration
@@ -57,6 +56,7 @@ func (w Way) awaited() bool { return w.Turn != Anytime && !w.Unawaited }
 
 type Job struct {
 	Why        occurrence.Actual
+	Kept       string
 	Ask        any
 	At         time.Time
 	QueuedAt   *time.Time
@@ -75,15 +75,8 @@ func (j Job) Again(after time.Duration) {
 	}
 }
 
-func (j *Job) keep(why occurrence.Actual) {
-	if j.way.Keeps > 0 {
-		why = why.Newest(j.way.Keeps)
-	}
-	j.Why = why
-}
-
 func (j *Job) absorb(o *Job) {
-	j.keep(j.Why.With(o.Why))
+	j.Why = j.Why.With(o.Why)
 	j.awaited = append(j.awaited, o.awaited...)
 	j.waitsNoLongerThan(o.waitsUntil)
 }

@@ -26,7 +26,7 @@ func remoteStatus() *contract.RunStatus {
 func TestRemoteRoutinesHaveTheirOwnSection(t *testing.T) {
 	f := newFakeCLI(t, nil)
 	var opened []string
-	r := NewHooks(f.CLI, window(t), now, now, nil, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
+	r := NewHooks(f.CLI, window(t), now, shows("[]"), nil, func(n string) { opened = append(opened, n) }, func(string) {}, func(string) {})
 	r.now = noon
 	r.UpdateWords(appWords(t))
 	var rows []contract.HookView
@@ -90,11 +90,10 @@ func TestSettingsListsAddsChecksAndRemovesRemotes(t *testing.T) {
 	s.remotes.confirm = func(_, _, _ string, yes func()) { yes() }
 	c := s.Content()
 	mustShow(t, c, "Remotes", "homelab", "me@homelab", "connected · Autonomator 6.0.0 · since Today at 11:00")
-	s.Update(&contract.RunStatus{Nodes: remoteStatus().Nodes[:1]})
 	form := all[*widget.Entry](c)[0]
 	f.answer(t, "remotes list --json", `[{"name":"homelab","destination":"me@homelab","state":"unreachable","stateText":"unreachable · since Today at 12:03",
 		"problems":[{"text":"can't reach homelab (since 12:03): timed out","fix":"run ssh me@homelab yourself","health":"error","action":"show-remotes"}]}]`)
-	s.Update(remoteStatus())
+	f.push("remotes list --json")
 	c = s.Content()
 	mustShow(t, c, "unreachable · since Today at 12:03", "can't reach homelab (since 12:03): timed out", "run ssh me@homelab yourself")
 	mustNotShow(t, c, "connected · Autonomator 6.0.0 · since Today at 11:00")

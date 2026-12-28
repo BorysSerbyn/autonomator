@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -10,7 +11,9 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/waits"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 	"github.com/BorysSerbyn/autonomator/core/internal/memory"
@@ -245,7 +248,10 @@ type automation struct {
 	memories   value[memory.List]
 	paused     value[pause]
 	automator  *Automator
+	runsGo     *evaluating.Output[runsGo]
+	row        *evaluating.Output[row[HookFacts]]
 	gaps       gaps.Log
+	waits      waits.Log
 	clockPlace ownValue[occurrence.Place]
 	ping       value[pingKept]
 	pinger     *Sensor
@@ -270,6 +276,9 @@ func (n *automation) joined(g *graph) {
 	}
 	if n.gaps, err = gaps.Open(g.app.Layout.Gaps(n.name)); err != nil {
 		logf("%s: its gaps can't all be read: %v", n.name, err)
+	}
+	if n.waits, err = waits.Open(g.app.Layout.Waiting(n.name)); err != nil {
+		logf("%s: the events that wait for it can't all be read: %v", n.name, err)
 	}
 	g.tells(n, theRuns, runs, whoeverNamesIt)
 	g.tells(n, theGaps, n.gaps, whoeverNamesIt)
@@ -311,11 +320,6 @@ func (n *automation) runnable() *automationDefinition {
 }
 
 func (x *automationDefinition) runs() bool { return x != nil && x.BadSetting == nil }
-
-func (n *automation) hears(stream, eventType string) bool {
-	def := n.runnable()
-	return def != nil && def.On != nil && def.On.Stream == stream && def.On.Matches(eventType)
-}
 
 func (n *automation) pausing() *value[pause] { return &n.paused }
 
@@ -440,7 +444,7 @@ func (n *automation) staleGaps(now time.Time) ([]string, error) {
 	return n.gaps.Stale(now.Add(-def.Config.gapWindow()))
 }
 
-func (n *automation) dropLogs() error { return n.gaps.DropAll() }
+func (n *automation) dropLogs() error { return errors.Join(n.gaps.DropAll(), n.waits.DropAll()) }
 
 func (n *automation) mayRun(def *automationDefinition, dryRun bool) error {
 	if p := unusable(n.g.app, def.Definition); p != nil {

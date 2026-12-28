@@ -19,7 +19,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `plugins/<name>/` | A plugin: its `plugin.yaml`, and its code when that's in the folder | yes |
 | `remotes/<name>.yaml` | A remote | yes |
 | `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
-| `history/<name>/`, `gaps/<name>/`, `notifications/` | Runs, gaps and notifications, a JSON file each | |
+| `history/<name>/`, `gaps/<name>/`, `waiting/<name>/`, `notifications/` | Runs, gaps, events an automation still has to act on, and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
 | `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, and the template it came from), a file each, each stream's log (the events it gave, where it's read to and what it's failing of), and the week's spend | |
 | `daemon.sock` | Where commands reach the daemon | |
@@ -37,7 +37,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 ## The CLI and its contract
 - **Every command a frontend needs has `--json`**, with a stable shape. A command that fails prints `{"error": "..."}`
 - **`contracts/` is generated from the code** and committed: every command and flag, a schema for each `--json` output, every setting, run status, notifications, and the serve protocol. A test fails when it's out of date, and frontends generate their types from it
-- **`status --watch` and `automations list --watch`** print a JSON line each time what they show changes, the list at most once a second. A list that can't be had prints as empty, and the status says why. A status says until when it's valid (`validUntil`), so a daemon that hangs shows as red
+- **`--watch`** prints a JSON line each time what a command shows changes, a list at most once a second. What a frontend keeps on screen has it: the status, the lists of automations, streams, notifications and remotes, setup, usage, and how an update is going. What can't be had prints an `error`, except the list of automations, which prints as empty while the status says why. A status says until when it's valid (`validUntil`), so a daemon that hangs shows as red
 - **The daemon answers for what's installed**: a command that shows or changes automations, streams, apps, plugins, remotes, templates or settings, or shows runs, asks it, and reads none of my files itself. With it down, such a command says so and changes nothing. `paths`, `guide`, `version` and `update` need no daemon
 - **Commands find what a terminal finds**: the daemon and what a frontend starts use my login shell's `PATH`
 - **Commands' former names still work** (`routines`, `hooks`, `watchers`, `doctor`), so what I scripted goes on working
@@ -120,7 +120,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Records** keep the inputs, each tool call with its arguments and result (4 KiB a call, 64 KiB a run), tokens, the final text, or a program's output. What looks like a secret is removed before anything is saved
 - **Timeout**: 20 minutes unless it says, from when the run starts, not while it waits. One still going 5 minutes past it is shown as stuck
 - **After sleep**, nothing starts for 15 seconds, for the network
-- **Marked handled before it runs**, so a crash never runs the same occurrence twice. A run the daemon was stopped in is failed as interrupted
+- **Marked handled before it runs**, so a crash never runs the same occurrence twice. A run the daemon was stopped in is failed as interrupted. An event is handled once its run is on record as begun, so one whose run hadn't begun isn't lost
 
 ## Notifications
 - **`notify_me(title, body?, url?, urgent?, acknowledge?)`** is the tool, given to a prompt that lists it; programs use `PA_NOTIFY`

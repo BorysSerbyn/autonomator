@@ -3,7 +3,6 @@ package shell
 import (
 	"fmt"
 	"image/color"
-	"reflect"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -77,7 +76,6 @@ type Shell struct {
 	unheard []func()
 
 	setupBadge string
-	setupAsked int
 
 	readingWords bool
 
@@ -194,11 +192,7 @@ func (s *Shell) Update(st *contract.RunStatus) {
 	if st == nil {
 		st = missedStatus
 	}
-	was := s.status
 	s.status = st
-	if st != missedStatus && (was == nil || was == missedStatus || !reflect.DeepEqual(cli.Reaching(was), cli.Reaching(st))) {
-		s.readSetupBadge()
-	}
 	for _, p := range s.pages {
 		if f, ok := p.View.(statusFollower); ok {
 			p.reveal.Hold(func() { f.Update(st) })
@@ -231,18 +225,9 @@ func (s *Shell) readWords(c cli.CLI, async ui.Async) {
 	})
 }
 
-func (s *Shell) readSetupBadge() {
-	s.setupAsked++
-	mine := s.setupAsked
-	s.async(func() func() {
-		out, err := s.cli.Setup(cli.SetupFlags{})
-		return func() {
-			if err == nil && mine == s.setupAsked {
-				s.setupBadge = out.Badge
-				s.drawSidebar()
-			}
-		}
-	})
+func (s *Shell) UpdateSetup(out *contract.SetupOutput) {
+	s.setupBadge = out.Badge
+	s.drawSidebar()
 }
 
 func (s *Shell) UpdateRows(rows []contract.HookView) {
@@ -272,12 +257,6 @@ func (s *Shell) UpdateStatus(u *contract.UpdateStatus) {
 	s.drawSidebar()
 }
 
-func (s *Shell) LoadUsage() {
-	if p := s.pages[nav.Destination{Kind: tray.SettingsWindow}]; p != nil {
-		p.View.(*ui.Settings).LoadUsage()
-	}
-}
-
 func (s *Shell) navigate(w tray.Window, change func(*nav.State)) {
 	next := s.state
 	change(&next)
@@ -292,9 +271,6 @@ func (s *Shell) move(next nav.State, w tray.Window) {
 		open[d] = true
 		if s.pages[d] == nil {
 			s.pages[d] = s.makePage(d)
-			if d != next.Shown() {
-				s.pages[d].Load()
-			}
 		}
 	}
 	turned := !s.shown || next.Shown() != s.state.Shown()
@@ -364,15 +340,12 @@ func (s *Shell) deleted(d nav.Destination) {
 	next := s.state
 	next.Removed(d)
 	s.apply(next)
-	if p := s.pages[nav.Destination{Kind: tray.AutomationsWindow}]; p != nil {
-		p.Load()
-	}
 }
 
 func (s *Shell) makePage(d nav.Destination) *page {
 	p := &page{at: d}
 	p.reveal = ui.NewReveal(s.after, func(whole bool) { s.draw(p, whole) })
-	p.View = s.makeView(d, p.reveal.Async(s.async), p.reveal.Aside(s.async), p.reveal.Follow(s.follow))
+	p.View = s.makeView(d, p.reveal)
 	if f, ok := p.View.(wordsFollower); ok {
 		f.UpdateWords(s.words)
 	}
@@ -385,8 +358,9 @@ func (s *Shell) makePage(d nav.Destination) *page {
 	return p
 }
 
-func (s *Shell) makeView(d nav.Destination, async, aside ui.Async, follow ui.Follow) View {
+func (s *Shell) makeView(d nav.Destination, reveal *ui.Reveal) View {
 	c, win := s.cli, s.win
+	async, aside, follow := reveal.Async(s.async), reveal.Aside(s.async), reveal.Follow(s.follow)
 	push := func(kind tray.WindowKind) func(string) {
 		return func(name string) { s.Push(tray.Window{Kind: kind, Name: name}) }
 	}
@@ -396,15 +370,15 @@ func (s *Shell) makeView(d nav.Destination, async, aside ui.Async, follow ui.Fol
 	deleted := func() { s.deleted(d) }
 	switch d.Kind {
 	case tray.SetupWindow:
-		return ui.NewSetup(c, win, async, func(t contract.RunStatusTarget) { s.Push(clicked(contract.ClickOutput{RunStatusTarget: t})) })
+		return ui.NewSetup(c, win, follow, async, func(t contract.RunStatusTarget) { s.Push(clicked(contract.ClickOutput{RunStatusTarget: t})) })
 	case tray.SettingsWindow:
-		return ui.NewSettings(c, win, async, aside, s.appName)
+		return ui.NewSettings(c, win, follow, reveal.FollowAside(s.follow), async, s.appName)
 	case tray.AutomationsWindow:
-		return ui.NewHooks(c, win, async, aside, s.status, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
+		return ui.NewHooks(c, win, async, reveal.FollowAside(s.follow), s.status, push(tray.AutomationWindow), review(tray.AutomationWindow), push(tray.StreamWindow))
 	case tray.AutomationWindow:
 		return ui.NewHook(c, win, async, d.Name, deleted, push(tray.StreamWindow))
 	case tray.NotificationsWindow:
-		return ui.NewNotifications(c, async, func(click contract.ClickOutput) { s.Push(clicked(click)) })
+		return ui.NewNotifications(c, follow, async, func(click contract.ClickOutput) { s.Push(clicked(click)) })
 	case tray.StreamWindow:
 		return ui.NewStream(c, win, async, d.Name, deleted, push(tray.AutomationWindow))
 	case tray.TemplateUpdatesWindow:
@@ -412,7 +386,7 @@ func (s *Shell) makeView(d nav.Destination, async, aside ui.Async, follow ui.Fol
 	case tray.GraphWindow:
 		return ui.NewGraph(follow, s.Push)
 	}
-	return ui.NewUpdates(c, async, aside)
+	return ui.NewUpdates(c, follow, async, aside)
 }
 
 func (s *Shell) drawBar() {

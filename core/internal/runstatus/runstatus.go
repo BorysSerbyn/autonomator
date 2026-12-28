@@ -355,6 +355,15 @@ type Ran struct {
 	CatchingUp *CatchingUp "json:\"catchingUp,omitempty\" desc:\"CatchingUp is its catch-up while one runs (`catch-up`); absent\\notherwise.\""
 }
 
+type Whose struct {
+	Own    bool   `json:"own,omitempty"`
+	Remote string `json:"remote,omitempty"`
+}
+
+func (w Whose) Includes(remote string) bool {
+	return w.Remote == remote || w.Remote == "" && !w.Own
+}
+
 type Entry struct {
 	Name   string `json:"name"`
 	Remote string `json:"remote,omitempty" desc:"Remote is the remote it runs on, as its status last said; absent for this\ncore's own. Its name, and the names in its target and last run, are then\nqualified (<remote>:<name>)."`

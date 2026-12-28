@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"reflect"
 	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
@@ -16,6 +17,7 @@ type thing interface {
 	tend(g *graph)
 	tendedBy() *tending
 	check() Hook
+	along() any
 	itsHooks() []Hook
 }
 
@@ -30,15 +32,16 @@ type hookGoes struct {
 }
 
 type tending struct {
-	g        *graph
-	hooks    []appHook
-	sensors  []Hook
-	checker  Hook
-	taker    Hook
-	streams  []*heldStream
-	starters []Hook
-	stuck    namedValue[[]string]
-	lines    value[pointers[line]]
+	g         *graph
+	hooks     []appHook
+	sensors   []Hook
+	checker   Hook
+	taker     Hook
+	streams   []*heldStream
+	starters  []Hook
+	reporters []Hook
+	stuck     namedValue[[]string]
+	lines     value[pointers[line]]
 	evaluators
 	judged
 }
@@ -95,6 +98,8 @@ func (t *tending) seesWhatsStuck() {
 	t.stuck.Store(&stuck)
 }
 
+func (t *tending) along() any { return t.lines.Load() }
+
 func (t *tending) check() Hook { return t.checker }
 
 func (t *tending) itsHooks() []Hook {
@@ -121,7 +126,23 @@ type evaluators struct {
 
 func (es *evaluators) evaluates(is evaluates) { es.each = append(es.each, is) }
 
+type described struct {
+	of    statustree.Node
+	is    DependencyFacts
+	needs []dependsOn
+}
+
+type dependsOn struct {
+	*described
+	off bool
+}
+
+func (d *described) Same(as *described) bool {
+	return d == as || d.of == as.of && slices.Equal(d.needs, as.needs) && reflect.DeepEqual(d.is, as.is)
+}
+
 type judged struct {
-	verdict *evaluating.Output[statustree.Verdict]
-	status  *evaluating.Output[*statustree.Status]
+	description *evaluating.Output[*described]
+	verdict     *evaluating.Output[statustree.Verdict]
+	status      *evaluating.Output[*statustree.Status]
 }

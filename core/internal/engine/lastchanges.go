@@ -22,15 +22,16 @@ type lastChanges struct {
 func (*lastChanges) name() string { return theLastChanges }
 
 type evaluatedChange struct {
-	began, ended time.Time
-	of           []string
-	ran          []ran
-	told         []string
-	quiet        bool
+	began time.Time
+	of    []string
+	ran   []ran
+	told  []string
+	quiet bool
 }
 
 type ran struct {
 	evaluator string
+	at        time.Time
 	moved     bool
 	health    runstatus.Health
 }
@@ -85,7 +86,6 @@ func (cs *changesOnTheirWay) set(r ran) {
 		return
 	}
 	is := cs.each[len(cs.each)-1]
-	is.ended = time.Now()
 	if at := slices.IndexFunc(is.ran, func(was ran) bool { return was.evaluator == r.evaluator }); at < 0 {
 		is.ran = append(is.ran, r)
 	} else {
@@ -106,9 +106,9 @@ func (cs *changesOnTheirWay) reached(reporter string, at time.Time) {
 }
 
 func (c *evaluatedChange) facts() ChangeFacts {
-	is := ChangeFacts{Began: c.began, Took: max(0, c.ended.Sub(c.began)), State: c.of, Told: c.told, Quiet: c.quiet}
+	is := ChangeFacts{Began: c.began, State: c.of, Told: c.told}
 	for _, r := range c.ran {
-		is.Ran = append(is.Ran, RanFacts{Evaluator: r.evaluator, New: r.moved, Health: r.health})
+		is.Ran = append(is.Ran, RanFacts{Evaluator: r.evaluator, After: r.at.Sub(c.began), New: r.moved, Health: r.health})
 	}
 	return is
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
@@ -65,18 +66,27 @@ func (c *Client) FollowedOne(name string) Followed {
 type remotesListed struct{}
 
 func (*remotesListed) answer(_ context.Context, g *graph) (any, error) {
-	out := []runstatus.Remote{}
-	for _, n := range installed[*remoteNode](g) {
-		out = append(out, n.listed())
+	is, err := outputNow(g, g.theApp().remotes)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return is.Is, nil
+}
+
+func (n *appNode) listsRemotes(g *graph) {
+	n.remotes = g.evaluator(n, "the remotes", evaluating.Of2(alongLines(&n.lines, (*remoteNode).listed), n.today, asOf[[]runstatus.Remote]))
+	g.letsFollow(askRemotes, n, n.remotes, allOfIt)
+}
+
+func (c *Client) WatchRemotes(ctx context.Context, each func(AsOf[[]runstatus.Remote], error)) {
+	followAll(ctx, c, askRemotes, each)
 }
 
 func (c *Client) Remotes() ([]runstatus.Remote, error) {
 	return answered[[]runstatus.Remote](c, &remotesListed{})
 }
 
-func (c *Client) RemoteNames() ([]string, error) {
+func (c *Client) remoteNames() ([]string, error) {
 	remotes, err := c.Remotes()
 	out := make([]string, len(remotes))
 	for i, r := range remotes {
@@ -157,7 +167,7 @@ func (c *Client) otherApps() (bool, error) {
 }
 
 func (c *Client) AddRemote(ctx context.Context, name, destination, command string, replace bool) (RemoteAdded, error) {
-	names, err := c.RemoteNames()
+	names, err := c.remoteNames()
 	if err != nil {
 		return RemoteAdded{}, err
 	}

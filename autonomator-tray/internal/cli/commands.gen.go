@@ -577,11 +577,19 @@ func (c CLI) NotificationsAck(ids []string, f NotificationsAckFlags) (contract.A
 	return out, c.answer(&out, args, trailing)
 }
 
-func (c CLI) NotificationsDelivered(ids []string) error {
+type NotificationsDeliveredFlags struct {
+	Undo bool
+}
+
+func (c CLI) NotificationsDelivered(ids []string, f NotificationsDeliveredFlags) (contract.DeliveredOutput, error) {
 	args := []string{"notifications", "delivered"}
+	if f.Undo {
+		args = append(args, "--undo")
+	}
 	var trailing []string
 	trailing = append(trailing, ids...)
-	return c.perform(args, trailing)
+	var out contract.DeliveredOutput
+	return out, c.answer(&out, args, trailing)
 }
 
 type NotificationsListFlags struct {

@@ -26,16 +26,15 @@ type EvaluatorFacts struct {
 }
 
 type ChangeFacts struct {
-	Began time.Time     `json:"began"`
-	Took  time.Duration `json:"took"`
-	State []string      `json:"state,omitempty"`
-	Ran   []RanFacts    `json:"ran,omitempty"`
-	Told  []string      `json:"told,omitempty"`
-	Quiet bool          `json:"quiet,omitempty"`
+	Began time.Time  `json:"began"`
+	State []string   `json:"state,omitempty"`
+	Ran   []RanFacts `json:"ran,omitempty"`
+	Told  []string   `json:"told,omitempty"`
 }
 
 type RanFacts struct {
 	Evaluator string           `json:"evaluator"`
+	After     time.Duration    `json:"after"`
 	New       bool             `json:"new,omitempty"`
 	Health    runstatus.Health `json:"health,omitempty"`
 }

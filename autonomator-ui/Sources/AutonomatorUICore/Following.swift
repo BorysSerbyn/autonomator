@@ -21,11 +21,37 @@ public final class Following: @unchecked Sendable {
         Following(cli: cli, arguments: ["status", "--watch"] + arguments) { onStatus($0.flatMap(RunStatus.read)) }
     }
 
-    public static func rows(cli: CLI, onRows: @escaping @Sendable ([HookView]?) -> Void) -> Following {
-        Following(cli: cli, arguments: ["automations", "list", "--watch"]) { line in
-            guard let line else { return onRows(nil) }
-            if let rows = HookView.rows(line) { onRows(rows) }
+    public static func list<Row: Decodable & Sendable>(
+        cli: CLI, arguments: [String], onList: @escaping @Sendable (Result<[Row], CLI.Failure>) -> Void
+    ) -> Following {
+        output(cli: cli, arguments: arguments) { (list: Result<[Readable<Row>], CLI.Failure>) in
+            onList(list.map { $0.compactMap(\.value) })
         }
+    }
+
+    public static func output<Output: Decodable>(
+        cli: CLI, arguments: [String], onOutput: @escaping @Sendable (Result<Output, CLI.Failure>) -> Void
+    ) -> Following {
+        Following(cli: cli, arguments: arguments + ["--watch"]) { line in
+            guard let line else { return onOutput(.failure(CLI.Failure(message: "couldn't start \(AppInfo.command)"))) }
+            if let output = try? CoreJSON.decoder().decode(Output.self, from: line) {
+                onOutput(.success(output))
+            } else {
+                onOutput(.failure(CLI.Output(stdout: line, stderr: "", ok: false).failure))
+            }
+        }
+    }
+
+    @MainActor public static func started<Output: Decodable & Sendable>(
+        cli: CLI, arguments: [String], each: @escaping @MainActor (Result<Output, CLI.Failure>) -> Void
+    ) -> Following {
+        let following = output(cli: cli, arguments: arguments) { (pushed: Result<Output, CLI.Failure>) in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { each(pushed) }
+            }
+        }
+        following.start()
+        return following
     }
 
     public func start() { queue.async { self.launch() } }

@@ -65,7 +65,6 @@ type turnOn struct {
 	signingIn   string
 	signInError string
 	granter     *granter
-	polling     bool
 }
 
 func newTurnOn(c cli.CLI, async Async, win fyne.Window, name string, pending *pendingAction, actions func() []contract.Action,
@@ -176,28 +175,10 @@ func (t *turnOn) open() {
 	t.update()
 }
 
-func (t *turnOn) waitingForPermission() bool {
-	return t.review != nil && blocked(t.review.dependencies)
-}
-
 func (t *turnOn) statusChanged() {
 	if t.showing {
 		t.reload()
 	}
-}
-
-func (t *turnOn) poll() {
-	if t.polling {
-		return
-	}
-	t.polling = true
-	pollPermissions(func() bool {
-		if t.showing && t.waitingForPermission() {
-			return true
-		}
-		t.polling = false
-		return false
-	}, t.reload)
 }
 
 func (t *turnOn) needsReview() bool {
@@ -240,9 +221,6 @@ func (t *turnOn) reload() {
 			} else {
 				t.review = &r
 				t.granter.saw(r.dependencies)
-				if t.showing && t.waitingForPermission() {
-					t.poll()
-				}
 			}
 			t.update()
 		}

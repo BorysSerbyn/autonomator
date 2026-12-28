@@ -1,11 +1,13 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"slices"
+	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
@@ -135,6 +137,7 @@ func (s *streamStore) Read(t *templates.Template, path, text string) error {
 type Stream struct {
 	installedWith[streamDefinition, *streamDefinition]
 	paused value[pause]
+	row    *evaluating.Output[row[StreamFacts]]
 	stateAndLog
 	unmoved value[json.RawMessage]
 }
@@ -164,54 +167,61 @@ const streamKey = "stream:"
 
 func (s *Stream) Key() string { return streamKey + s.Name() }
 
-func (s *Stream) view(a *App, users dependents) StreamFacts {
-	v := StreamFacts{Name: s.name, Dependents: users.on(s), Enabled: true, Node: statusNow(s).Describe()}
-	def := s.definition.Load()
-	if def == nil {
-		v.Problems = problem.Reasons(statustree.Reaching(statusNow(s)))
-		return v
+type streamReads struct {
+	startedAt *time.Time
+	failing   *streams.Failure
+}
+
+func (s *Stream) reads() evaluating.Input[streamReads] {
+	return evaluating.Of2(&s.held, s.failing(s, s.name), func(held *streams.StreamState, failing *streams.Failure) streamReads {
+		return streamReads{cmp.Or(held, &streams.StreamState{}).StartedAt, failing}
+	})
+}
+
+func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition], paused *pause, read streamReads, needs []dependsOn) DependencyFacts {
+	v := StreamFacts{Name: s.name, Enabled: paused == nil, Node: is.Describe()}
+	if file.def == nil {
+		v.Enabled, v.Problems = true, problem.Reasons(statustree.Reaching(is))
+		return DependencyFacts{Stream: &v}
 	}
-	found := def.Definition
-	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(lineTo[*SignIn](s), Streams, found.Name(), found.Program)
-	nodes := needsBelow(s)
-	untrusted := untrustedIn(nodes)
-	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), streamUndeclared(found), unmetWhats(statustree.Unmet(statusesBelow(s)...))
-	v.Held = s.appHeldClosed()
+	found, untrusted := file.def.Definition, statustree.Untrusted(is.Below...)
+	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(needs, Streams, found.Name(), found.Program)
+	v.Undeclared, v.Unmet, v.Held = streamUndeclared(found), unmetWhats(statustree.Unmet(is.Below...)), heldClosed(needs)
+	for _, e := range found.Events {
+		v.Events = append(v.Events, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: []string{}})
+	}
 	if found.Mode == streams.ModePoll {
 		v.Interval, v.Timeout = settings.DurationText(found.Interval), settings.DurationText(found.Timeout)
 	}
-	v.Enabled = s.enabled()
-	rv := s.reviewOf(def)
-	v.Changes, v.Trusted = rv.Changes, rv.Problem == nil && len(untrusted) == 0
-	v.Problems = reasonsWithUntrusted(statustree.Reaching(statusNow(s)), untrusted)
-	st := s.state()
-	v.LastPollAt, v.StartedAt, v.LastEventAt = st.LastPollAt, st.StartedAt, s.log().LastEventAt()
-	failing := s.log().Failing()
-	if v.Held != "" {
-		failing = nil
-	}
-	if failing != nil {
-		v.FailedAt = &failing.Since
-	}
-	if len(found.Events) > 0 {
-		v.Events = a.streamEvents(found)
+	v.Changes, v.Trusted = file.changes, !file.untrusted && len(untrusted) == 0
+	v.Problems = reasonsWithUntrusted(statustree.Reaching(is), untrusted)
+	v.StartedAt = read.startedAt
+	failing := read.failing != nil && v.Held == ""
+	if failing {
+		v.FailedAt = &read.failing.Since
 	}
 	v.Actions.toggle(Streams.Name(), s.name, !v.Trusted, v.Enabled, v.Trusted)
-	if v.Program != nil && len(v.Program.Secrets) > 0 {
+	if len(v.Program.Secrets) > 0 {
 		v.Actions.add("sign-in", "", s.name)
 	}
-	if failing != nil {
+	if failing {
 		v.Actions.add("dismiss", Streams.Name(), s.name)
 	}
 	v.Actions.add("edit", Streams.Name(), s.name)
 	v.Actions.add("delete", Streams.Name(), s.name)
-	return v
+	return DependencyFacts{Stream: &v}
 }
 
-func (s *Stream) describe(a *App, r *DependencyFacts) {
-	v := s.view(a, dependents{})
-	v.Dependencies = nil
-	r.Stream = &v
+func (s *Stream) asRow(is *statustree.Status, file fileSays[streamDefinition], why *unloaded, says *described, grey bool) row[StreamFacts] {
+	if file.def == nil {
+		return row[StreamFacts]{broken: s.brokenAs(why)}
+	}
+	v := *says.is.Stream
+	v.Dependencies = dependencyRows(says.needs, statustree.Untrusted(is.Below...)...)
+	if grey {
+		v.Node = statustree.NotCheckedYet(v.Node)
+	}
+	return row[StreamFacts]{is: &v}
 }
 
 func (*Stream) called() string { return "stream" }
@@ -223,24 +233,27 @@ func (c *Client) StreamView(name string) (StreamFacts, error) {
 }
 
 func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
-	o, x, err := g.installationIn(Streams, q.Name)
+	_, x, err := g.installationIn(Streams, q.Name)
 	if err != nil {
 		return StreamFacts{}, err
 	}
-	v := o.(*Stream).view(g.app, g.dependents())
+	all, err := outputNow(g, g.theApp().streamRows)
+	if err != nil {
+		return StreamFacts{}, err
+	}
+	i := slices.IndexFunc(all.Rows, func(s *StreamFacts) bool { return s.Name == q.Name })
+	if i < 0 {
+		return StreamFacts{}, Streams.missing(g.app, q.Name, nil)
+	}
+	v := all.Rows[i]
+	g.asOfNow(v.Dependencies)
+	known(g, newStream(v.Name)).asOfNow(&DependencyFacts{Stream: v})
 	v.Source = x.Source()
-	return v, nil
+	return *v, nil
 }
 
-type streamsListed struct{}
-
-func (c *Client) ListStreams() (Listed[StreamFacts], error) {
-	return answered[Listed[StreamFacts]](c, &streamsListed{})
-}
-
-func (*streamsListed) answer(_ context.Context, g *graph) (any, error) {
-	users := g.dependents()
-	return listedIn(g, func(s *Stream, _ Installation) StreamFacts { return s.view(g.app, users) })
+func (s *Stream) asOfNow(r *DependencyFacts) {
+	r.Stream.LastPollAt, r.Stream.LastEventAt = cmp.Or(s.held.Load(), &streams.StreamState{}).LastPollAt, s.log().LastEventAt()
 }
 
 func (s *Stream) pausing() *value[pause] { return &s.paused }
@@ -327,34 +340,15 @@ func (s *Stream) restore(states atomicfile.States, key string) error {
 	return err
 }
 
-func (s *Stream) appHeldClosed() string {
-	for _, n := range needsBelow(s) {
-		if e, ok := n.to.(*ExternalApp); ok && !n.off {
-			if by := e.holders(); len(by) > 0 {
-				return heldText(e.name, by)
-			}
+func (s *Stream) appHeldClosed() string { return heldClosed(evaluating.Now(needsOfIts(s))) }
+
+func heldClosed(needs []dependsOn) string {
+	for _, n := range allNeeded(needs) {
+		if app := n.is.App; app != nil && !n.off && len(app.HeldBy) > 0 {
+			return heldText(app.Name, app.HeldBy)
 		}
 	}
 	return ""
-}
-
-func (a *App) streamEvents(parsed streams.Definition) []StreamEventFacts {
-	out := make([]StreamEventFacts, 0, len(parsed.Events))
-	for _, e := range parsed.Events {
-		hooks := []string{}
-		for _, n := range installed[hearer](a.graph) {
-			if n.hears(parsed.Name(), e.Type) {
-				hooks = append(hooks, n.Name())
-			}
-		}
-		out = append(out, StreamEventFacts{Type: e.Type, Label: e.Label, Hooks: hooks})
-	}
-	return out
-}
-
-type hearer interface {
-	statustree.Node
-	hears(stream, eventType string) bool
 }
 
 type listener interface{ checkListening() error }

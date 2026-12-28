@@ -26,7 +26,9 @@ extension RunStatus {
     }
     public var reaching: [RunStatusReason] { (head?.problems ?? []) + (head?.problemsBelow ?? []) }
 
-    public func summary(of key: String) -> String? { nodes.first { $0.key == key }?.summary }
+    public func node(_ key: String) -> StatusNode? { nodes.first { $0.key == key } }
+
+    public func summary(of key: String) -> String? { node(key)?.summary }
 
     public enum Light: Equatable, Sendable {
         case green, yellow, red, grey

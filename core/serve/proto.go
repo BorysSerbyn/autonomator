@@ -62,9 +62,9 @@ type Message[S, N any] struct {
 	Hello        *Hello                     `json:"hello,omitempty"`
 	Response     *Response                  `json:"response,omitempty"`
 	Status       *S                         `json:"status,omitempty"`
-	Replay       []N                        `json:"replay,omitempty" desc:"Replay is every notification the core keeps (type replay), sent once:\nright after hello, or, while its daemon isn't answering, as soon as it\ndoes, before any notification."`
+	Replay       []N                        `json:"replay,omitempty" desc:"Replay is every notification the core keeps (type replay), sent once:\nas soon as its daemon answers, before any notification."`
 	Notification *N                         `json:"notification,omitempty" desc:"Notification is one notification, whole (type notification), new or\nchanged since the replay: an upsert by its ID."`
-	Rows         map[string]json.RawMessage `json:"rows,omitempty" desc:"Rows are the core's lists (type rows), each as its command prints it with\n--json, by list: automations, streams. Sent on connecting and whenever one\nchanges, before the status that goes with it."`
+	Rows         map[string]json.RawMessage `json:"rows,omitempty" desc:"Rows are the core's lists (type rows), each as its command prints it with\n--json, by list: automations, streams. Sent once both are known,\nand whenever one changes; the status that goes with it comes on its own."`
 	Log          string                     `json:"log,omitempty" desc:"Log is output of the run a request started (type log), sent before its\nresponse on the connection that asked."`
 }
 

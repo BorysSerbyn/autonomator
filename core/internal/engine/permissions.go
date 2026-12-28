@@ -54,8 +54,6 @@ type permissionState struct {
 	checkedAt time.Time
 }
 
-func (p *Permission) status() permissions.Status { return p.state.Load().is() }
-
 func (s *permissionState) is() permissions.Status {
 	if s != nil {
 		return s.status
@@ -96,10 +94,6 @@ func (*Permission) called() string { return "permission" }
 const permissionKey = "permission:"
 
 func (p *Permission) Key() string { return permissionKey + p.Name() }
-func (p *Permission) describe(_ *App, r *DependencyFacts) {
-	v := p.view(dependents{})
-	r.Permission = &v
-}
 
 func (g *graph) permission(name string) *Permission { return known(g, &Permission{id: name}) }
 
@@ -136,7 +130,7 @@ func checkPermissions(_ context.Context, _ *App, _ dispatch.Job) (ownChange[*per
 func (p *Permission) learns(is *permissionsFound) bool {
 	r := p.request.Load()
 	answered := r != nil && !p.checkedSince(r.at) && !is.at.Before(r.at)
-	return answered || p.status() != is.statuses[p.id]
+	return answered || p.state.Load().is() != is.statuses[p.id]
 }
 
 func (p *Permission) toTakeIn() (string, bool) {
@@ -184,7 +178,7 @@ func (g *graph) followRequests(ctx context.Context, _ string, w io.Writer) error
 
 func (g *graph) followed(now time.Time) (latest time.Time, following bool) {
 	for _, p := range all[*Permission](g) {
-		if r := p.request.Load(); r != nil && now.Before(r.at.Add(followFor)) && (p.status() == r.was || p.status() == permissions.NotChecked) {
+		if r := p.request.Load(); r != nil && now.Before(r.at.Add(followFor)) && (p.state.Load().is() == r.was || p.state.Load().is() == permissions.NotChecked) {
 			latest, following = occurrence.Later(latest, r.at), true
 		}
 	}
@@ -224,13 +218,19 @@ type permissionRequested struct {
 
 func (c *permissionRequested) apply(g *graph) error {
 	p := g.permission(c.Name)
-	return p.request.holds(askedFor{at: c.At, was: p.status()})
+	return p.request.holds(askedFor{at: c.At, was: p.state.Load().is()})
+}
+
+func (p *Permission) described(is *statustree.Status, state *permissionState) DependencyFacts {
+	where, url := permissionPane(p.id)
+	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: problem.Reasons(statustree.Reaching(is))}
+	v.stated(state.is())
+	return DependencyFacts{Permission: &v}
 }
 
 func (p *Permission) view(users dependents) PermissionFacts {
-	where, url := permissionPane(p.id)
-	v := PermissionFacts{Permission: p.id, Label: permissions.Label(p.id), Where: where, SettingsURL: url, Fix: p.fix(), Problems: problem.Reasons(statustree.Reaching(statusNow(p))), Dependents: users.on(p)}
-	v.stated(p.status())
+	v := *whatItSays(p).Permission
+	v.Dependents = users.on(p)
 	return v
 }
 
