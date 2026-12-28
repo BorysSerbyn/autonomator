@@ -116,7 +116,7 @@ func (n *Plugin) tend(g *graph) {
 func (n *ExternalApp) tend(g *graph) {
 	g.tendInstalled(n)
 	g.check(n, does("check the app "+n.name).shortly("check it"), n.read, every(appsEvery))
-	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open"), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine, changeTo(&configFile{}), changeBelow(n, n.keptOpenFor), changeTo(n))
+	n.keeper = g.actuator(n, does("keep "+n.name+" open").shortly("keep it open"), said.T(said.Cmd("apps", "open", n.name)), pace{retryAfter: appRetry}, n.keepInLine, changeTo(&configFile{}), changeBelow(n, n.mayBeKeptOpenFor), changeTo(n))
 }
 
 func (n *remoteNode) tend(g *graph) {

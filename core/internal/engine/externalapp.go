@@ -327,6 +327,15 @@ func (e *ExternalApp) watched() bool {
 	return e.claimed() || e.closed.Load() != nil || e.needed() || len(e.keptOpenFor()) > 0
 }
 
+func (e *ExternalApp) mayBeKeptOpenFor() (by []statustree.Node) {
+	for _, n := range installed[keepsOpen](e.g) {
+		if hasBelow(n, line{e, false}) {
+			by = append(by, n)
+		}
+	}
+	return by
+}
+
 func (e *ExternalApp) keptOpenFor() (by []statustree.Node) {
 	if !e.g.app.Settings().Bool("apps.keep-open") {
 		return nil
