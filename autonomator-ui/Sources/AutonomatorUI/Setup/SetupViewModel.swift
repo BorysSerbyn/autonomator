@@ -56,7 +56,7 @@ final class SetupViewModel: ObservableObject, Page {
         switch pushed {
         case .success(let setup):
             (problems, loadError) = (setup.problems, nil)
-            if problems.contains(where: { $0.actions.contains { $0.setting != nil } }) { loadSettings() }
+            loadSettings()
         case .failure(let failure): loadError = failure.message
         }
     }
@@ -66,6 +66,7 @@ final class SetupViewModel: ObservableObject, Page {
     }
 
     private func loadSettings() {
+        guard problems.contains(where: { $0.actions.contains { $0.setting != nil } }) else { return }
         reveal.need { [self] in
             if case .success(let list) = await cli.background({ $0.settingsList(scope: "app") }) { settings = list }
         }
@@ -95,6 +96,7 @@ final class SetupViewModel: ObservableObject, Page {
             let failure = await cli.background(work)
             working.remove(id)
             errors[id] = failure?.message
+            loadSettings()
             if failure == nil { changed() }
         }
     }

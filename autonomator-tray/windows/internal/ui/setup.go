@@ -62,12 +62,13 @@ func (s *Setup) show(out contract.SetupOutput, err error) {
 		s.problems = out.Problems
 	}
 	s.refresh()
-	if slices.ContainsFunc(out.Problems, setsASetting) {
-		s.loadSettings()
-	}
+	s.loadSettings()
 }
 
 func (s *Setup) loadSettings() {
+	if !slices.ContainsFunc(s.problems, setsASetting) {
+		return
+	}
 	s.generation++
 	mine := s.generation
 	s.async(func() func() {
@@ -99,6 +100,7 @@ func (s *Setup) run(id string, work func() error) {
 				delete(s.errors, id)
 			}
 			s.refresh()
+			s.loadSettings()
 		}
 	})
 }
