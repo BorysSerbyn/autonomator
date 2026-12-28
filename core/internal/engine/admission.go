@@ -28,7 +28,7 @@ func (is admission) Takes(j dispatch.Job) bool {
 		return true
 	}
 	rd := is.n.assess()
-	return rd.off() == "" && rd.runs()
+	return rd.off() == "" && (rd.runs() || is.n.g.stillBuilds(is.n))
 }
 
 func (is admission) Admits(ctx context.Context, j dispatch.Job) (why occurrence.Actual, admitted bool) {

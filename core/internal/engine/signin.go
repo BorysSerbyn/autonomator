@@ -37,12 +37,10 @@ type SignIn struct {
 	tending
 	name  string
 	state value[signInReading]
-	met
 }
 
 func (s *SignIn) Name() string           { return s.name }
 func (*SignIn) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
-func (*SignIn) Below() []statustree.Node { return nil }
 
 func (*SignIn) called() string             { return "sign-in" }
 func (*SignIn) outcome() runstatus.Outcome { return runstatus.OutcomeNeedsReauth }
@@ -127,7 +125,8 @@ func (g *graph) checkWhatsDue(ctx context.Context) error {
 			checks = append(checks, s.checker)
 		}
 	}
-	return g.run(ctx, checks...)
+	followed := g.disp.AwaitingWhatFollows(ctx, byHandNow(checks...)...)(ctx)
+	return errors.Join(followed, g.disp.OnceBuilt(ctx))
 }
 
 func (s *SignIn) isRead(x signin.SignIn) bool {

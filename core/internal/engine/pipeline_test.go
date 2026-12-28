@@ -235,7 +235,7 @@ func TestWaitingForItsTurnAtShutdownIsMissed(t *testing.T) {
 	stopped := make(chan error, 1)
 	go func() { stopped <- a.Daemon(ctx, nil) }()
 	waitUntil(t, "the daemon's first pass", func() bool { return statusHook(a, "standup") != nil })
-	if err := a.graph.writer.apply(&appsClaimed{ID: "backup", By: "backup", Hold: []string{"photos"}}); err != nil {
+	if err := a.graph.writer.apply(&appsClaimed{by: newAutomation("backup"), hold: []*ExternalApp{a.graph.externalApp("photos")}}); err != nil {
 		t.Fatal(err)
 	}
 	ran := byDaemon(a, "standup", false)
@@ -572,7 +572,7 @@ func TestAnEventItsStreamPrintedIsHeardThoughTheStreamStopsWhileItWaits(t *testi
 			t.Cleanup(free)
 			p.disp.Hook = func(name string) *dispatch.Hook {
 				if name == keeper && hangs.Load() {
-					return dispatch.NewHook(name, func(occurrence.Actual) dispatch.Way { return dispatch.Way{} }, func(context.Context, dispatch.Job) error {
+					return dispatch.NewHook(name, func(occurrence.Actual) dispatch.Way { return dispatch.Way{Turn: dispatch.Building} }, func(context.Context, dispatch.Job) error {
 						hangs.Store(false)
 						<-kept
 						return nil

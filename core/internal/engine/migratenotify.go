@@ -61,11 +61,8 @@ func notifyTheAppsOwn(a *App, _ secrets.Store) error {
 		}
 		return errors.Join(errs...)
 	})
-	g.mu.Lock()
-	keys := slices.Sorted(maps.Keys(g.things))
-	g.mu.Unlock()
 	errs := []error{written}
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(g.untaken.all())) {
 		if strings.HasPrefix(key, automationKey) && !failed[key] {
 			if err := g.edit(key, withoutNotifyTrusted); err != nil {
 				errs = append(errs, leftAsIs(fmt.Errorf("the trust of %s: %w", strings.TrimPrefix(key, automationKey), err)))

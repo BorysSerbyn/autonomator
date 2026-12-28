@@ -1,10 +1,13 @@
 package dispatch
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -94,5 +97,115 @@ func TestASteadyStreamOfChangesHoldsTheLaterTurnsBackForNoLongerThanTheLimit(t *
 	shown := len(slices.DeleteFunc(ran, func(id string) bool { return id[0:5] != "shows" }))
 	if shown < 4 || shown > 40 {
 		t.Fatalf("shown %d times in 550ms", shown)
+	}
+}
+
+func TestNothingActsWhileTheGraphIsBuiltUnlessWhatBuildsItHangs(t *testing.T) {
+	r := newRecorder()
+	r.d.WaitsAtMost, r.d.HangsAfter = 10*time.Millisecond, 200*time.Millisecond
+	r.d.Hangs = func(string, bool) {}
+	r.also = func(id string) {
+		if id == "builds" {
+			r.d.Take(inTurn("another", "builds the rest", Building))
+		}
+	}
+	others := func() []Job {
+		return []Job{inTurn("sensor", "reads", Anytime), inTurn("controller", "settles", Settling), inTurn("actuator", "acts", Acting), job("run", "runs", beside)}
+	}
+	built, stuck := r.gate("builds"), r.gate("stuck")
+	r.d.Take(append(others(), inTurn("one", "builds", Building))...)
+	time.Sleep(50 * time.Millisecond)
+	if ran, _ := r.got(); len(ran) > 0 {
+		t.Fatalf("ran %q as the graph was built", ran)
+	}
+	close(built)
+	r.d.Wait()
+	if ran, _ := r.got(); len(ran) != 6 || !slices.Equal(ran[:2], []string{"builds", "builds the rest"}) {
+		t.Fatalf("ran %q", ran)
+	}
+	r.d.Take(append(others(), inTurn("one", "stuck", Building))...)
+	waitFor(t, func() bool { ran, _ := r.got(); return len(ran) == 10 })
+	close(stuck)
+	r.d.Wait()
+}
+
+func TestWhoAwaitsWhatFollowsIsPassedOnOnceHoweverJobsMerge(t *testing.T) {
+	d := &Dispatcher{}
+	both := func(round int) []Job {
+		return []Job{inTurn("one", strconv.Itoa(round), Settling), inTurn("another", strconv.Itoa(round), Settling)}
+	}
+	var mu sync.Mutex
+	const rounds = 45
+	var runs, most int
+	d.Hook = func(name string) *Hook {
+		return NewHook(name, wayIn, func(ctx context.Context, j Job) error {
+			mu.Lock()
+			runs, most = runs+1, max(most, len(j.awaited))
+			round := runs
+			mu.Unlock()
+			if round < rounds {
+				d.AwaitingWhatFollows(ctx, both(round)...)
+			}
+			return nil
+		})
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := d.AwaitingWhatFollows(ctx, both(0)...)(ctx); err != nil || runs < rounds || most > 2*runs {
+		t.Fatalf("%v: %d runs, with up to %d awaiting one", err, runs, most)
+	}
+}
+
+func TestWhatAJobAlreadyRunningSetsOffIsAwaitedByWhoeverComesMeanwhile(t *testing.T) {
+	d := &Dispatcher{}
+	runs, goesOn := make(chan struct{}), make(chan struct{})
+	var first sync.Once
+	var followed atomic.Bool
+	d.Hook = func(name string) *Hook {
+		return NewHook(name, wayIn, func(ctx context.Context, _ Job) error {
+			if name == "follows" {
+				time.Sleep(30 * time.Millisecond)
+				followed.Store(true)
+				return nil
+			}
+			first.Do(func() {
+				close(runs)
+				<-goesOn
+				d.AwaitingWhatFollows(ctx, inTurn("follows", "follows", Settling))
+			})
+			return nil
+		})
+	}
+	d.Take(inTurn("settles", "first", Settling))
+	<-runs
+	ended := d.AwaitingWhatFollows(t.Context(), inTurn("settles", "second", Settling))
+	close(goesOn)
+	if err := ended(t.Context()); err != nil || !followed.Load() {
+		t.Fatalf("%v, and what the first set off was done: %v", err, followed.Load())
+	}
+}
+
+func TestAHookThatHangsHoldsUpNobodyWhoWaitsForWhatFollows(t *testing.T) {
+	d := &Dispatcher{HangsAfter: 50 * time.Millisecond}
+	runs, goesOn := make(chan struct{}), make(chan struct{})
+	once := sync.OnceFunc(func() { close(runs) })
+	d.Hook = func(name string) *Hook {
+		return NewHook(name, wayIn, func(context.Context, Job) error { once(); <-goesOn; return nil })
+	}
+	t.Cleanup(func() { close(goesOn); d.Wait() })
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for _, turn := range []Turn{Anytime, Settling, Acting} {
+		name := "hangs in turn " + strconv.Itoa(int(turn))
+		first := d.AwaitingWhatFollows(t.Context(), inTurn(name, "first", turn))
+		<-runs
+		second := d.AwaitingWhatFollows(t.Context(), inTurn(name, "second", turn))
+		if one, two := first(ctx), second(ctx); !errors.Is(one, ErrHangs) || !errors.Is(two, ErrHangs) {
+			t.Fatalf("%s, and who waited got %v, and who came meanwhile %v", name, one, two)
+		}
+		began := time.Now()
+		if err := d.AwaitingWhatFollows(t.Context(), inTurn(name, "third", turn))(ctx); !errors.Is(err, ErrHangs) || time.Since(began) > 40*time.Millisecond {
+			t.Fatalf("%s, and who came once it was known to waited %s: %v", name, time.Since(began), err)
+		}
 	}
 }

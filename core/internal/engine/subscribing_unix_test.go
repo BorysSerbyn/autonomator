@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/automations"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
@@ -62,24 +61,14 @@ func TestAnEventThatComesAsATriggerChangesIsHeardAndEveryListFollows(t *testing.
 		return "executable: ./act\nwrites: false\non: {stream: " + stream + "}\n"
 	}
 	addOnEvents(t, a, "hears", automations.ProgramFile, hearing("cal"), "cat >> got.jsonl\n")
-	p := newPipeline(t.Context(), a)
-	t.Cleanup(p.stop)
-	p.disp.Hook = func(name string) *dispatch.Hook {
-		if strings.HasPrefix(name, "keep the subscribers") && p.disp.Busy(name) {
-			time.Sleep(400 * time.Millisecond)
-		}
-		return a.graph.named(name)
-	}
-	begun(t, p)
+	p := slowed(t, a, 400*time.Millisecond, "keep the subscribers")
 	path := Hooks.file(a.Layout, "hears")
 	n := a.graph.automation("hears")
 	var sent []string
 	for i, stream := range []string{"mail", "cal", "mail"} {
 		writeFile(t, path, hearing(stream))
-		if err := a.graph.run(t.Context(), a.graph.dataFolder().looker); err != nil {
-			t.Fatal(err)
-		}
-		waitUntil(t, "its file to be taken in", func() bool { return n.runnable().On.Stream == stream })
+		p.disp.Take(byHandNow(a.graph.dataFolder().looker)...)
+		waitUntil(t, "its file to be taken in", func() bool { return n.runnable().On.Stream == stream && a.graph.needsTakenIn(n) == nil })
 		x, err := a.InstalledAutomation("hears")
 		if err != nil {
 			t.Fatal(err)

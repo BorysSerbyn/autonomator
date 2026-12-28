@@ -34,7 +34,8 @@ subscribing: subscribing.go hooksnamed.go
 snapshot streams: snapshotstream.go
 the status: statussnapshot.go
 automations: automation.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go
-the app's node: appnode.go
+the app's node: appnode.go desiredgraph.go realgraph.go
+the main loop: mainloop.go
 status tree: status.go
 streams: stream.go
 streams' readings: streamread.go

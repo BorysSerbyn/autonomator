@@ -2,6 +2,7 @@ package engine
 
 import (
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -99,6 +100,17 @@ func (g *graph) tellsWhatMoved[V any](of statustree.Node, kept archived, to audi
 func same(a, b any) bool { return reflect.DeepEqual(a, b) }
 
 type compares[A any] interface{ same(as A) bool }
+
+type pointers[T comparable] []T
+
+func (ps pointers[T]) same(as pointers[T]) bool { return slices.Equal(ps, as) }
+
+func (ps *pointers[T]) each() []T {
+	if ps == nil {
+		return nil
+	}
+	return *ps
+}
 
 type stamped[T any] struct {
 	Value T

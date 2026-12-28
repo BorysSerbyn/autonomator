@@ -8,24 +8,24 @@ func programDependencies(name string, p programs.Program) Dependencies {
 	var ds Dependencies
 	for _, d := range p.Dependencies {
 		if d.Permission != "" {
-			ds.Add(&Permission{id: d.Permission}, false)
+			ds.Add(permissionKey+d.Permission, false)
 		} else {
-			ds.Add(newExternalApp(d.App), d.TurnedOff)
+			ds.Add(appKey+d.App, d.TurnedOff)
 		}
 	}
 	if len(p.Secrets) > 0 {
-		ds.Add(&SignIn{name: name}, false)
+		ds.Add(signInKey+name, false)
 	}
 	return ds
 }
 
-func programView(a *App, s Store, name string, p programs.Program) *ProgramFacts {
+func programView(is *SignIn, s Store, name string, p programs.Program) *ProgramFacts {
 	info := &ProgramFacts{Executable: p.Executable, Checksum: p.Checksum, Args: p.Args, Writes: p.Writes, Secrets: []ProgramSecretFacts{}}
 	if info.Args == nil {
 		info.Args = []string{}
 	}
 	stored := map[string]bool{}
-	if is := a.graph.signIn(name); is != nil {
+	if is != nil {
 		if read := is.state.Load(); read != nil {
 			stored = read.state.Stored
 		}

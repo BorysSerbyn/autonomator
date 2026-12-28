@@ -80,13 +80,14 @@ What must hold for the axioms to stay true.
 - **What grows without a bound is on disk**, behind an `archive.Archive`: runs, gaps, spend, notifications. What the archive can tell is never kept in memory beside it.
 - **What a person wrote is a file**, and it's the desired state: the one part of the state I write myself. The current one is the definition on its thing's node, taken in whole by that thing's own controller. Nothing else reads the file. A definition is never edited in place, so a run keeps the one it started with.
 - **A command does what a person would do by hand.** What a file says is changed by writing that file and nothing else, then taken in as a person's edit is. What no file says is changed on the thing.
-- **What changes something waits, what reads never does.** A command that makes a change returns once the app has put it into effect, or says why it couldn't. So whatever reads next, `autono status` included, returns at once and has the change in it.
+- **What changes something waits, what reads never does.** A command that makes a change returns once it's in effect, or says why it couldn't be made. In effect means the graph matches and the app has tried what follows, such as opening an app; if that fails, the command still succeeds and the status shows it. It waits a minute at most for a hook that hangs. So whatever reads next, `autono status` included, returns at once and has the change in it.
 - **What can be worked out from state isn't state,** an evaluator's output included. Two exceptions: an automation's settings and memories are applied over its definition (`settle`), so it's everything a run starts with, and the graph is written down, so a line that moves is a state change.
 
 **3. Nothing runs beside the graph.** Everything the daemon does is a hook or a stream, and each belongs to one node, so whatever can fail shows in the status, except an evaluator, which the status is made of. A hook holds no state of its own but its last few runs, which show that it failed, and an evaluator its last output. No goroutine, ticker or watcher beside them. What runs the main loop isn't beside the graph either, it's part of the app's own node: the writer, the dispatcher and the stream runner. Only the socket and the archive sit outside.
 
-- **The graph is kept by an internal control loop.** The app holds the **desired graph**: which things should exist, and the lines between them, by name. One controller keeps it to what each thing says should exist because of it (`Implies`) and what it needs. Another makes the real graph match: the nodes, and on each its lines to the nodes it needs (`Below`), which is all that anything else reads.
+- **The graph is kept by an internal control loop.** The app holds the **desired graph**: which things should exist, and the lines between them, by name. One controller keeps it to what each thing says (`Implies`): what should exist because of it, and where its lines go. Another makes the real graph match: the nodes, and on each its lines to the nodes it needs (`Below`), which is all that anything else reads. Only what's desired names a node: current state points at it, and what has a line to a node follows the line. A name stays where something is said from outside, saved, shown, or passed along the main loop.
 - **At first there's only the app.** Starting up is copying its **boot graph**, the parts it can't do without, onto the desired graph. The controllers build those, the data folder among them, and what's in the data folder is added to the desired graph in turn.
+- **Nothing begins on a thing that should no longer exist,** a run or a claim on an app included.
 - **Existing isn't being needed.** A file makes a thing exist, and nothing needs it for that.
 - **A thing that hasn't taken in its file isn't ready.** It blocks what needs it, and that's never a problem.
 
@@ -106,9 +107,9 @@ What must hold for the axioms to stay true.
 
 - **A stream is a list of subscribers and a push.** A controller of the stream's own thing keeps the list matching what the triggers ask for; the evaluators have one for all of them. A new subscriber first gets a "changed". A stream from the outside gives it nothing, and its events wait until the lists are up to date, so none is lost. When the daemon stops, they wait a second at most and go to the lists as they are.
 - **A trigger only reads.** It says whether an event is one its hook wants: which events, at which times, and only while what holds (`onlyWhile`). A hook may have several if it does the same thing whichever fires.
-- **One event is at most one job, and a job is one run,** except that one run covers all the jobs one of the app's own hooks has waiting, and those of an automation that takes batches. A sensor or a reporter is given every event. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped.
+- **One event is at most one job, and a job is one run,** except that one run covers all the jobs one of the app's own hooks has waiting, and those of an automation that takes batches. A sensor or a reporter is given every event. Whoever pushes the events decides how many there are: a trigger never adds one. A tick that comes while a sensor is busy is skipped, unless its hook has to hear every one.
 - **Only the dispatcher runs a hook,** and it alone lets one through (trust, pauses, the rate cap, staleness), asking when the job comes and again at its turn. A run that had to wait for what it needs checks again before it starts.
-- **After a change, hooks go in order,** so that what's shown and done comes from a finished state: controllers until none has anything left, then evaluators, then actuators and reporters. The later ones wait about a second at most, and have to be correct even if they didn't wait. Nothing waits for pruning.
+- **After a change, hooks go in order,** so that what's shown and done comes from a finished state: controllers until none has anything left, then evaluators, then actuators and reporters. While the graph is being built, every other hook waits, up to a minute if one that builds it hangs. For the rest, the later ones wait about a second at most, and have to be correct even if they didn't wait. Nothing waits for pruning.
 - **The stream `what's asked for` stands for a person.** Every automation's hook has a second trigger, on that stream: running by hand is one event on it, and catching up is one for each gap taken. It's the only stream in the app that an actuator pushes to, or hooks would call each other through made-up events.
 - **A tick is one event,** however long the computer was off. A schedule's trigger says whether one of its times went by, and hands over a job for the newest. The dispatcher notes how far the automation got as it lets the run through or turns it away. When there was no run to note it with, a sensor of the automation does. A time that went without a run is a **gap** if every run of the automation counts, and forgotten if only the latest does.
 - **It's bounded.** An automation runs at most its rate.
@@ -124,7 +125,7 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 - **An internal control loop has no outside,** so it's made of controllers alone, and they close it. The graph's is one: desired and current are both inside. So is a log over its cap.
 - **My automations aren't control loops.** They're my own work: an event, and then an action.
 
-**8. A controller, a sensor or an actuator tends one thing, and changes only that.** So a failure names the thing it's about. What one thing does to another is a trigger: a change to one triggers a hook of the other, which reads the first and changes its own thing. So every relation between things is declared, and drawn in the loop view. The exception is the app's controllers that build the graph and connect the evaluators: they make and drop nodes, draw the lines, and say who listens to whom, and change nothing else of another thing.
+**8. A hook changes the state of its own thing only. The app's controllers may change any thing's.** So a failure names the thing it's about. What one thing does to another is a trigger: a change to one triggers a hook of the other, which reads the first and changes its own thing. So every relation between things is declared, and drawn in the loop view.
 
 - **A thing has one check:** the sensor that reads it, on its schedule and whenever it's asked for (`g.check`). A command that changed something outside only names the things to check.
 - **A sensor never reads something only the app writes,** and the app's own write to a file doesn't come back as a change.
@@ -150,9 +151,9 @@ A reading that neither an actuator nor a verdict uses is an open loop, and it go
 
 **What checks these rules:**
 
-- **The compiler:** what each type of hook hears and puts out, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, and that only the dispatcher runs a hook.
+- **The compiler:** what each type of hook hears and puts out, that an evaluator's function takes what its triggers name, that a controller or a sensor changes only its own kind of thing, but for the app's controllers, and that only the dispatcher runs a hook.
 - **`make writes`:** that every hook is a line of the table, only the writer writes a node, a value on a node says itself that it changed, an action changes nothing itself, and a judgement reads only its own node. `writers.txt` and `judgements.txt` name the exceptions, and why.
-- **A test:** that no sensor or controller changed another thing.
+- **A test:** that no sensor or controller changed another thing, but the app's controllers.
 - **Review:** what an action reads, and that an evaluator's function uses nothing but its inputs.
 
 ## Boundaries

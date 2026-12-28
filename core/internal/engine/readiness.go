@@ -10,6 +10,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/gaps"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
@@ -178,8 +179,8 @@ func (n *automation) take(x Definition, why *unloaded) {
 	n.installedWith.take(def, why)
 }
 
-func (n *automation) written() {
-	if n.FromFile.written(); !hasFile(n) {
+func (n *automation) rewrote() {
+	if n.FromFile.rewrote(); !hasFile(n) {
 		n.paused.Store(&pause{})
 	}
 }
@@ -227,8 +228,14 @@ func (n *automation) checks(def *automationDefinition) []problem.Problem {
 	return out
 }
 
-func (n *automation) Implies() []statustree.Node {
-	return holdsItself(n, len(n.going()) > 0, n.needs())
+func (n *automation) Implies() desired.Says {
+	says := itself(n, len(n.going()) > 0).Needing(n.needs()...).Hearing(streamKey + whatsAskedFor)
+	if def := n.shown(); def != nil && def.On != nil {
+		if of, _ := n.g.streamCalled(def.On.Stream); of != nil && n.g.app.hearsBuiltIn(def.On.Stream) {
+			says = says.Hearing(of.Key())
+		}
+	}
+	return says
 }
 
 func (n *automation) needs() Dependencies {
@@ -237,19 +244,6 @@ func (n *automation) needs() Dependencies {
 		return nil
 	}
 	return dependenciesOf(n.g.app, def.Definition)
-}
-
-func (n *automation) edges() []edge { return n.g.lookup(n.needs()) }
-
-func (n *automation) Below() []statustree.Node {
-	out, def := append(below(n.edges()), known(n.g, &appStream{name: whatsAskedFor})), n.shown()
-	if def == nil || def.On == nil || !n.g.app.hearsBuiltIn(def.On.Stream) {
-		return out
-	}
-	if of, _ := n.g.streamCalled(def.On.Stream); of != nil {
-		out = append(out, of)
-	}
-	return out
 }
 
 const rateWindow = time.Hour
@@ -666,6 +660,6 @@ func (n *automation) streamPaused() bool {
 	if def == nil || def.On == nil {
 		return false
 	}
-	s, _ := n.g.keptIn(Streams, def.On.Stream).(*Stream)
+	s := lineTo[*Stream](n)
 	return s != nil && !s.enabled()
 }

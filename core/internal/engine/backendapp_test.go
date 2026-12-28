@@ -50,9 +50,7 @@ func TestTheBackendIsRedWhileItsAppIsClosed(t *testing.T) {
 	if ps := a.Assess(brief).Problems(); len(ps) != 1 || ps[0].What.String() != closed || ps[0].Blocks || !ps[0].Quiet {
 		t.Fatalf("a prompt has its backend's problem, which doesn't stop the run that opens the app: %+v", ps)
 	}
-	if err := ranOn(a.graph, a.graph.externalApp("server").keeper); err != nil {
-		t.Fatal(err)
-	}
+	keepAppOpen(a, "server")
 	look()
 	if red() {
 		t.Fatal("open again, and still red")
@@ -63,7 +61,7 @@ func TestTheBackendIsRedWhileItsAppIsClosed(t *testing.T) {
 	set("llm.api.app", "")
 	_ = os.Remove(open)
 	look()
-	if red() || a.keptOpen(a.graph.externalApp("server")) {
+	if keepAppOpen(a, "server"); red() || exists(open) {
 		t.Fatal("no longer the backend's app, and still its problem")
 	}
 }
@@ -91,5 +89,23 @@ func TestAnAppThatClosesAgainAtOnceIsReopened(t *testing.T) {
 		_ = os.Remove(open)
 		_ = a.graph.run(context.Background(), a.graph.externalApp("server").checker)
 		openAfter(closed + 2)
+	}
+}
+
+func TestTheBackendsAppIsOpenedByTheTimeItsSet(t *testing.T) {
+	a := testApp(t)
+	open := filepath.Join(t.TempDir(), "open")
+	addApp(t, a, "server", "[ -e '"+open+"' ]\n", "touch '"+open+"'\n", true)
+	if err := sensedNow(a, a.graph.backend(), readBackend); err != nil {
+		t.Fatal(err)
+	}
+	slowed(t, a, 60*time.Millisecond, "keep server open")
+	for _, set := range [][2]string{{"llm.backend", "api"}, {"llm.api.url", "http://localhost:1/v1"}, {"llm.api.app", "server"}} {
+		if _, err := asked(a).SetSetting(set[0], set[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := a.graph.externalApp("server").running.Load(); !exists(open) || r == nil || !*r {
+		t.Fatal("set as the backend's app, and not open by then")
 	}
 }

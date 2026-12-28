@@ -120,19 +120,25 @@ func (r *automationRun) run(ctx context.Context) error {
 	called, occ := time.Now(), r.occ
 	var release func()
 	for {
+		if err := r.g.disp.OnceBuilt(ctx); err != nil {
+			return r.noTurn(ctx, called, err)
+		}
+		if r.def = r.n.runnable(); r.def == nil {
+			return r.refused(r.n.notRunnable())
+		}
 		if err := r.n.mayRun(r.def, r.dryRun); err != nil {
 			return r.refused(err)
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
 		needed := actionDependencies(r.def.Definition)
 		r.checksWhatStops(ctx, needed)
-		if err := r.g.needsAre(needed, statustree.Checked); err != nil {
+		if err := needsAre(r.n, needed, statustree.Checked); err != nil {
 			return r.refused(err)
 		}
 		if p := r.n.folderProblem(); p != nil {
 			return r.refused(p.Err())
 		}
-		c, err := claimFor(needsOf(r.g.lookup(needed)), r.n.name, !r.dryRun)
+		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun)
 		if err != nil {
 			return r.ended(ctx, called, err)
 		}
@@ -140,20 +146,15 @@ func (r *automationRun) run(ctx context.Context) error {
 			if r.queuedAt == nil {
 				r.queuedAt = &called
 			}
-			r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: reason})
+			_ = r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: reason})
 		})
 		if err != nil {
 			return r.noTurn(ctx, called, err)
 		}
-		now := r.n.runnable()
-		if same(now, r.def) {
+		if same(r.n.runnable(), r.def) {
 			break
 		}
 		release()
-		if now == nil {
-			return r.refused(r.n.notRunnable())
-		}
-		r.def = now
 	}
 	defer release()
 	r.started = time.Now()
@@ -171,7 +172,9 @@ func (r *automationRun) run(ctx context.Context) error {
 	}
 	defer sysenv.KeepAwake()()
 	deadline := started.Add(r.def.Config.Timeout)
-	r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline})
+	if err := r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline}); err != nil {
+		return r.refused(err)
+	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	err := carryOut(runCtx, r.g.app, r.context())
@@ -186,7 +189,7 @@ func (r *automationRun) checksWhatStops(ctx context.Context, needed Dependencies
 	if r.n.folderUnchecked() || r.n.folderProblem() != nil {
 		checks = append(checks, r.n.checker)
 	}
-	for _, n := range needsOf(r.g.lookup(needed)) {
+	for _, n := range needsOf(edgesTo(r.n, needed)) {
 		of, tended := n.to.(thing)
 		stops := blocking(n.to) != nil
 		if !tended || !stops && statustree.Checked(n.to) {
@@ -231,21 +234,22 @@ func (r *automationRun) live(run runstatus.Run) history.Entry {
 	return e
 }
 
-func (r *automationRun) record(run runstatus.Run) {
+func (r *automationRun) record(run runstatus.Run) error {
 	defer r.ask.begin()
 	if r.dryRun {
-		return
+		return nil
 	}
 	c := &ranRun{Name: r.n.name, Entry: r.live(run)}
 	if run.Outcome == runstatus.OutcomeRunning {
 		c.with = r.def
 	}
 	if err := r.g.writer.apply(c); err != nil {
-		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
+		return err
 	}
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.entry.ID = c.Entry.ID
-	r.mu.Unlock()
+	return nil
 }
 
 func (r *automationRun) finish(run runstatus.Run) {
@@ -439,7 +443,7 @@ type ranRun struct {
 
 func (c *ranRun) apply(g *graph) error {
 	n := g.automation(c.Name)
-	if n == nil {
+	if n == nil || c.with != nil && !g.theApp().shouldExist(n) {
 		return fmt.Errorf("nothing named %q is installed", c.Name)
 	}
 	filed, err := n.file(c.Entry)

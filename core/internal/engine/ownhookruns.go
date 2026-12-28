@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -13,11 +14,15 @@ import (
 )
 
 func (g *graph) run(ctx context.Context, hooks ...Hook) error {
+	return errors.Join(g.disp.Awaiting(ctx, byHandNow(hooks...)...)(ctx), g.disp.OnceBuilt(ctx))
+}
+
+func byHandNow(hooks ...Hook) []dispatch.Job {
 	jobs := make([]dispatch.Job, len(hooks))
 	for i, h := range hooks {
 		jobs[i] = dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.Manual)}
 	}
-	return g.disp.Awaiting(jobs...)(ctx)
+	return jobs
 }
 
 func runsInMemory(hook string) keptRuns {

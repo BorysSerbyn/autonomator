@@ -2,9 +2,9 @@ package engine
 
 import (
 	"fmt"
-	"strings"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/installs"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -91,8 +91,6 @@ func (f *fromFileWith[D, P]) take(x Definition, why *unloaded) {
 	}
 }
 
-func calledByKey(key string) string { return strings.Replace(key, ":", " ", 1) }
-
 func hasFile(o definedByFile) bool { return o.says() != nil || o.fromFile().unloaded.Load() != nil }
 
 type Installed struct {
@@ -160,12 +158,11 @@ func (in *Installed) fileThere(there bool) {
 	}
 }
 
-func holdsItself(o savedThing, going bool, needs Dependencies) []statustree.Node {
-	out := needs.nodes()
+func itself(o savedThing, going bool) desired.Says {
 	if going || o.saved() != nil {
-		out = append(out, o)
+		return desired.Says{Implies: []string{o.Key()}}
 	}
-	return out
+	return desired.Says{}
 }
 
 func (g *graph) keptIn(s fileStore, name string) definedByFile {

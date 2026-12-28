@@ -12,6 +12,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -35,7 +36,6 @@ type Permission struct {
 	id      string
 	state   value[permissionState]
 	request value[askedFor]
-	met
 }
 
 type askedFor struct {
@@ -43,9 +43,11 @@ type askedFor struct {
 	was permissions.Status
 }
 
-func (p *Permission) Name() string             { return p.id }
-func (*Permission) Target() runstatus.Target   { return runstatus.Target{Action: "show-setup"} }
-func (p *Permission) Below() []statustree.Node { return []statustree.Node{p.g.permissionSystem()} }
+func (p *Permission) Name() string           { return p.id }
+func (*Permission) Target() runstatus.Target { return runstatus.Target{Action: "show-setup"} }
+func (p *Permission) Implies() desired.Says {
+	return desired.Says{}.Hearing((&permissionSystem{}).Key())
+}
 
 type permissionState struct {
 	status    permissions.Status
@@ -73,7 +75,19 @@ func (p *Permission) fix() said.Text {
 	return said.T(said.Cmd("permissions", "request", p.id))
 }
 
-func (p *Permission) check() Hook { return p.g.permissionSystem().check() }
+func (p *Permission) check() Hook {
+	if s := lineTo[*permissionSystem](p); s != nil {
+		return s.check()
+	}
+	return nil
+}
+
+func (p *Permission) found() *permissionsFound {
+	if s := lineTo[*permissionSystem](p); s != nil {
+		return s.found.Load()
+	}
+	return nil
+}
 
 func (*Permission) called() string             { return "permission" }
 func (*Permission) outcome() runstatus.Outcome { return "" }
@@ -88,8 +102,11 @@ func (p *Permission) describe(_ *App, r *DependencyFacts) {
 
 func (g *graph) permission(name string) *Permission { return known(g, &Permission{id: name}) }
 
-func (*permissionSystem) Implies() []statustree.Node {
-	return permissionsNeeded(permissions.Names()).nodes()
+func (*permissionSystem) Implies() (says desired.Says) {
+	for _, id := range permissions.Names() {
+		says.Implies = append(says.Implies, permissionKey+id)
+	}
+	return says
 }
 
 type permissionSystem struct {
@@ -123,16 +140,16 @@ func (p *Permission) learns(is *permissionsFound) bool {
 }
 
 func (p *Permission) toTakeIn() (string, bool) {
-	is := p.g.permissionSystem().found.Load()
+	is := p.found()
 	if is == nil || !p.learns(is) {
 		return "", false
 	}
 	return is.at.String(), true
 }
 
-func takeAnswer(_ context.Context, a *App, _ tryAgain) (ownChange[*Permission], error) {
-	is := a.graph.permissionSystem().found.Load()
+func takeAnswer(context.Context, *App, tryAgain) (ownChange[*Permission], error) {
 	return func(p *Permission) error {
+		is := p.found()
 		return p.state.holds(permissionState{is.statuses[p.id], is.at})
 	}, nil
 }
@@ -168,8 +185,7 @@ func (g *graph) followRequests(j judgements) streams.Lines {
 }
 
 func (g *graph) followed(now time.Time) (latest time.Time, following bool) {
-	for _, name := range permissions.Names() {
-		p := g.permission(name)
+	for _, p := range all[*Permission](g) {
 		if r := p.request.Load(); r != nil && now.Before(r.at.Add(followFor)) && (p.status() == r.was || p.status() == permissions.NotChecked) {
 			latest, following = occurrence.Later(latest, r.at), true
 		}
@@ -313,7 +329,7 @@ func (q *permissionsAsked) answer(_ context.Context, g *graph) (any, error) {
 func permissionsNeeded(names []string) Dependencies {
 	var ds Dependencies
 	for _, name := range names {
-		ds.Add(&Permission{id: name}, false)
+		ds.Add(permissionKey+name, false)
 	}
 	return ds
 }

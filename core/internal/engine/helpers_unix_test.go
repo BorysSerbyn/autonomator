@@ -5,23 +5,26 @@ package engine
 import (
 	"slices"
 	"testing"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func judgingOnChange(t *testing.T, a *App) (judge func()) {
 	t.Helper()
 	g := a.graph
 	g.judged = newJudging(g, nil)
-	if err := g.run(t.Context(), g.subscribedTo(string(theStatus)).keeper); err != nil {
+	if err := g.begins()(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	return func() {
 		t.Helper()
-		if err := g.disp.Awaiting(statusChanged())(t.Context()); err != nil {
+		if err := g.disp.Awaiting(t.Context(), statusChanged())(t.Context()); err != nil {
 			t.Error(err)
 		}
 		for h := range g.hooks {
 			if slices.ContainsFunc(h.on(), func(on trigger) bool { return on.stream == string(theStatus) }) {
-				_ = g.disp.OnceIdle(t.Context(), h.Name())
+				_ = g.disp.Awaiting(t.Context(), dispatch.Job{Why: occurrence.Of(h.Name(), occurrence.OnEvent)})(t.Context())
 			}
 		}
 	}

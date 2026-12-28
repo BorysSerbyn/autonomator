@@ -355,6 +355,7 @@ func TestWhatComesBeforeAnEditMadeByHandIsCheckedStillRuns(t *testing.T) {
 	p := pipelineOf(t, a)
 	tick, hour := ticksOn(t, p), time.Now().Truncate(time.Hour)
 	tick(hour.Add(-time.Minute))
+	p.disp.Wait()
 
 	choosesByHand(t, a, "claude-code")
 	writeFile(t, promptPath(a.Layout, "brief", brief(is)), brief(is))

@@ -23,7 +23,7 @@ type graph struct {
 	exists     existing.Things
 	mu         sync.Mutex
 	gathering  atomic.Bool
-	things     atomicfile.States
+	untaken    untakenStates
 	refused    map[string]error
 	unreadable map[string][]string
 	writer     *writer
@@ -50,14 +50,22 @@ type judgements interface {
 	appEventLines(ctx context.Context, cursor string, w io.Writer) error
 }
 
+type untakenStates interface {
+	all() atomicfile.States
+	holds(is atomicfile.States) error
+	toldBy(says func(audience))
+}
+
 type writer struct {
 	g       *graph
 	mu      sync.Mutex
 	changed chan struct{}
-	heard   func(said []change) (heeded func(context.Context) error)
+	heard   hears
 	saying  sync.Mutex
 	said    []change
 }
+
+type hears func(by context.Context, said []change) (heeded func(context.Context) error)
 
 type audience int
 

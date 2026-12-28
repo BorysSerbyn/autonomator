@@ -27,7 +27,7 @@ func TestAConfigFileWithAKeyThisVersionDoesntKnowStillLoads(t *testing.T) {
 		t.Fatalf("the settings beside the unknown key: %d %v", vals.Int("history.max-runs"), err)
 	}
 	writeFile(t, a.Layout.Config(), "settings: [\n")
-	if err := a.graph.reload(); err != nil {
+	if err := a.graph.settle(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if vals, err := a.settingsRead(); err == nil || vals.Int("history.max-runs") != 10000 {

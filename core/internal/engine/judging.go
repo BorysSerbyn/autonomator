@@ -44,7 +44,7 @@ func newJudging(live *graph, ready <-chan struct{}) *judging {
 }
 
 func (j *judging) judgeInTurn(ctx context.Context) error {
-	err := j.live.disp.Awaiting(statusChanged())(ctx)
+	err := j.live.disp.Awaiting(context.Background(), statusChanged())(ctx)
 	if errors.Is(err, dispatch.ErrDropped) && j.status.last().snap != nil {
 		return nil
 	}

@@ -1,0 +1,110 @@
+package engine
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+)
+
+type kindOfThing struct {
+	prefix string
+	named  func(name string) thing
+}
+
+var kindsOfThings []kindOfThing
+
+func makeWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
+	if a.graph.theApp().isAsDesired() {
+		return nil, nil
+	}
+	return func(n *appNode) error {
+		should, is := n.desired.Load(), map[string]statustree.Node{}
+		for name := range should.All() {
+			there, made := n.standing(name)
+			if made != nil {
+				x := made()
+				a.graph.join(x)
+				there = x
+			}
+			if there != nil {
+				is[name] = there
+			}
+		}
+		moved := n.exists.Becomes(is)
+		for _, x := range n.exists.All() {
+			if of, tended := x.(thing); tended {
+				of.tendedBy().goTo(n.linesOf(x))
+			}
+		}
+		for _, key := range moved {
+			a.graph.writer.says(key, anyone)
+		}
+		if len(moved) > 0 {
+			a.graph.writer.says(n.Key(), anyone)
+		}
+		return nil
+	}, nil
+}
+
+func (n *appNode) isAsDesired() bool {
+	stand := 0
+	for name := range n.desired.Load().All() {
+		there, made := n.standing(name)
+		if made != nil {
+			return false
+		}
+		if of, tended := there.(thing); tended && !slices.Equal(of.tendedBy().goesTo(), n.linesOf(there)) {
+			return false
+		}
+		if there != nil {
+			stand++
+		}
+	}
+	return stand == len(n.exists.All())
+}
+
+func (n *appNode) linesOf(x statustree.Node) []line {
+	says, _ := n.desired.Load().Of(x.Key())
+	return linesFor(says.Lines, n.exists.At)
+}
+
+func (n *appNode) standing(name string) (there statustree.Node, made func() thing) {
+	there = n.exists.At(name)
+	is, of := n.partNamed(name), kindNamed(name)
+	fromAFile := is == nil || of != nil && !n.desired.Load().SaidByTheAppAlone(name)
+	if _, isAFiles := there.(definedByFile); there != nil && (is == nil || isAFiles == fromAFile) {
+		return there, nil
+	}
+	if fromAFile {
+		return nil, of
+	}
+	return nil, is.made
+}
+
+func linesFor(names []desired.Line, at func(name string) statustree.Node) (is []line) {
+	for _, l := range names {
+		if to := at(l.To); to != nil {
+			is = append(is, line{to, l.Off})
+		}
+	}
+	return is
+}
+
+func (n *appNode) partNamed(name string) *part {
+	if i := slices.IndexFunc(n.boot, func(p part) bool { return p.name == name }); i >= 0 {
+		return &n.boot[i]
+	}
+	return nil
+}
+
+func kindNamed(key string) func() thing {
+	for _, k := range kindsOfThings {
+		if name, is := strings.CutPrefix(key, k.prefix); is {
+			return func() thing { return k.named(name) }
+		}
+	}
+	return nil
+}

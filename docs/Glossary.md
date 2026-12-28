@@ -49,7 +49,7 @@ The words the spec and the app use, and what each means here.
 
 ## How the app is built
 The decisions define these, each where it says why:
-- **Node**, **below**: [[Spec/Technical Decisions#Decision: the app is its graph|the app is its graph]]
+- **Node**, **below**, **desired graph**, **real graph**, **boot graph**, **internal control loop**: [[Spec/Technical Decisions#Decision: the app is its graph|the app is its graph]]
 - **Hook** (inside the app), **installation**: [[Spec/Technical Decisions#Decision: a node, a hook and an installation are three things|three things]]
 - **State**: [[Spec/Technical Decisions#Decision: each piece of state has one home|where state lives]]
 - **The writer**: [[Spec/Technical Decisions#Decision: only the writer writes|only the writer writes]]

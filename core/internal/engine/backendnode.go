@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -21,7 +22,6 @@ import (
 type backendNode struct {
 	leafOfTheApp
 	tending
-	met
 	reading value[backendReading]
 	usage   value[stamped[usage.Report]]
 	spent   value[archive.Archive[spend]]
@@ -73,31 +73,23 @@ func readBackend(_ context.Context, a *App, _ dispatch.Job) (ownChange[*backendN
 
 func (n *backendNode) needs() (out Dependencies) {
 	if r := n.reading.Load(); r != nil && r.app != "" {
-		out.Add(newExternalApp(r.app), false)
+		out.Add(appKey+r.app, false)
 	}
 	return out
 }
 
-func (n *backendNode) Implies() []statustree.Node {
-	out := n.needs().nodes()
+func (n *backendNode) Implies() (says desired.Says) {
 	for _, x := range n.g.app.signInsOfBackends() {
-		out = append(out, &SignIn{name: x.Name})
+		says.Implies = append(says.Implies, signInKey+x.Name)
 	}
-	return out
+	return says.Needing(n.needs()...)
 }
-
-func (n *backendNode) edges() []edge { return n.g.lookup(n.needs()) }
-
-func (n *backendNode) Below() []statustree.Node { return below(n.edges()) }
 
 func (n *backendNode) Named() said.Text { return said.T("the model backend") }
 
-func (n *backendNode) needsRunning(app string) bool {
-	r := n.reading.Load()
-	return r != nil && r.app == app
-}
+func (n *backendNode) needsRunning(e *ExternalApp) bool { return n.hasLine(line{e, false}) }
 
-func (n *backendNode) keepsOpen(e *ExternalApp) bool { return n.needsRunning(e.name) }
+func (n *backendNode) keepsOpen(e *ExternalApp) bool { return hasBelow(n, line{e, false}) }
 
 func (n *backendNode) Combined(offered []any) []problem.Problem {
 	for _, o := range offered {

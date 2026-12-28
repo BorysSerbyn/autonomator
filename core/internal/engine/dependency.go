@@ -3,6 +3,8 @@ package engine
 import (
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -15,27 +17,7 @@ type Dependency interface {
 	called() string
 	outcome() runstatus.Outcome
 	describe(a *App, r *DependencyFacts)
-	claim(c *appsClaimed, off bool)
 }
-
-type appsClaimed struct {
-	ID, By    string
-	Use, Hold []string
-}
-
-func (c *appsClaimed) claim(name string, off bool) {
-	if off {
-		c.Hold = append(c.Hold, name)
-	} else {
-		c.Use = append(c.Use, name)
-	}
-}
-
-func (c *appsClaimed) apps() []string { return append(slices.Clone(c.Use), c.Hold...) }
-
-type met struct{}
-
-func (met) claim(*appsClaimed, bool) {}
 
 type Named interface{ Named() said.Text }
 
@@ -46,9 +28,35 @@ func who(d Named) said.Text {
 	return d.Named()
 }
 
-type Dependencies []edge
+type Dependencies []desired.Line
 
-func (ds *Dependencies) Add(d Dependency, off bool) { *ds = append(*ds, edge{d, off}) }
+func (ds *Dependencies) Add(name string, off bool) {
+	*ds = append(*ds, desired.Line{To: name, Off: off})
+}
+
+type needing interface {
+	statustree.Node
+	needs() Dependencies
+}
+
+func edgesOf(n statustree.Node) (es []edge) {
+	of, tended := n.(thing)
+	if !tended {
+		return nil
+	}
+	for _, l := range of.tendedBy().goesTo() {
+		if to, needed := l.to.(Dependency); needed {
+			es = append(es, edge{to, l.off})
+		}
+	}
+	return es
+}
+
+func edgesTo(n statustree.Node, needed Dependencies) []edge {
+	return slices.DeleteFunc(edgesOf(n), func(e edge) bool {
+		return !slices.Contains(needed, desired.Line{To: e.to.Key(), Off: e.off})
+	})
+}
 
 type need struct {
 	edge
@@ -69,9 +77,9 @@ func needsOf(heads []edge) []need {
 			if !slices.Contains(out[i].users, by) {
 				out[i].users = append(out[i].users, by)
 			}
-			if l, ok := e.to.(linked); ok && !seen {
+			if !seen {
 				by, _ := e.to.(Named)
-				visit(l.edges(), by)
+				visit(edgesOf(e.to), by)
 			}
 		}
 	}
@@ -79,11 +87,11 @@ func needsOf(heads []edge) []need {
 	return out
 }
 
-func needsBelow(n statustree.Node) []need {
-	if l, ok := n.(linked); ok {
-		return needsOf(l.edges())
-	}
-	return nil
+func needsBelow(n statustree.Node) []need { return needsOf(edgesOf(n)) }
+
+func hasBelow(n statustree.Node, needed line) bool {
+	of, tended := n.(thing)
+	return tended && slices.ContainsFunc(of.tendedBy().goesTo(), func(l line) bool { return l == needed || hasBelow(l.to, needed) })
 }
 
 func blocks(d Dependency, p problem.Problem) problem.Problem {

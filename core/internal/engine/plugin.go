@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/atomicfile"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/signin"
@@ -27,7 +28,6 @@ import (
 type Plugin struct {
 	installedWith[pluginDefinition, *pluginDefinition]
 	reach value[pluginReach]
-	met
 }
 
 func newPlugin(name string) *Plugin {
@@ -161,20 +161,19 @@ func (p *Plugin) dueChecks() []Hook {
 }
 
 func (p *Plugin) heedsSignIn(context.Context, *App, tryAgain) (ownChange[*Plugin], error) {
-	signedIn := p.signedIn()
+	signedIn, r := p.signedIn(), p.reading()
+	if r == nil || !r.signIn || r.outdated == signedIn {
+		return nil, nil
+	}
 	return func(p *Plugin) error {
-		r := p.reach.Load()
-		if r == nil || !r.signIn {
-			return nil
-		}
-		is := *r
+		is := *p.reach.Load()
 		is.outdated = signedIn
 		return p.reach.holds(is)
 	}, nil
 }
 
 func (p *Plugin) signedIn() bool {
-	s := p.g.signIn(p.name)
+	s := lineTo[*SignIn](p)
 	if s == nil {
 		return false
 	}
@@ -183,8 +182,12 @@ func (p *Plugin) signedIn() bool {
 }
 
 func (g *graph) refusedBy(ctx context.Context, plugin string) (stoppedBy string) {
-	p, s := g.pluginNamed(plugin), g.signIn(plugin)
-	if p == nil || !p.present() || s == nil {
+	p := g.pluginNamed(plugin)
+	if p == nil || !p.present() {
+		return ""
+	}
+	s := lineTo[*SignIn](p)
+	if s == nil {
 		return ""
 	}
 	_ = g.run(ctx, s.checker)
@@ -210,15 +213,11 @@ func builtAt(found plugins.Plugin) string {
 
 func (p *Plugin) needs() Dependencies {
 	ds := permissionsNeeded(p.runs().Permissions)
-	ds.Add(&SignIn{name: p.name}, false)
+	ds.Add(signInKey+p.name, false)
 	return ds
 }
 
-func (p *Plugin) Implies() []statustree.Node { return holdsItself(p, false, p.needs()) }
-
-func (p *Plugin) edges() []edge { return p.g.lookup(p.needs()) }
-
-func (p *Plugin) Below() []statustree.Node { return below(p.edges()) }
+func (p *Plugin) Implies() desired.Says { return itself(p, false).Needing(p.needs()...) }
 
 func (p *Plugin) Verdict() statustree.Verdict {
 	if wrong := p.unusable(); wrong != nil {
@@ -258,9 +257,9 @@ func (p *Plugin) describe(a *App, r *DependencyFacts) {
 func promptDependencies(r prompts.Prompt) Dependencies {
 	var ds Dependencies
 	for _, s := range r.Servers {
-		ds.Add(newPlugin(s), false)
+		ds.Add(Plugins.key(s), false)
 	}
-	ds.Add(&backendNode{}, false)
+	ds.Add((&backendNode{}).Key(), false)
 	return append(ds, theAppsOwnTools.needs(r.Tools)...)
 }
 

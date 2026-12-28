@@ -35,13 +35,13 @@ func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d
 		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent, ev)}, true
 	}
 	g.tellsWhatMoved(of, f.runs, theStatusOnly, f.failure)
-	turn, known := turnOf[kind]
-	if !known {
-		turn = dispatch.Acting
+	var known bool
+	if f.turn, known = turnOf[kind]; !known {
+		f.turn = dispatch.Acting
 	}
 	of.tendedBy().hooks = append(of.tendedBy().hooks, f)
 	f.sealing(func(why occurrence.Actual) dispatch.Way {
-		return dispatch.Way{Turn: turn, Merges: true, Unawaited: f.unawaited, OnlyIdle: slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
+		return dispatch.Way{Turn: f.turn, Merges: true, Unawaited: f.unawaited, OnlyIdle: !f.hearsEachTick() && slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
 	}, act)
 	return f
 }
@@ -56,8 +56,18 @@ func (g *graph) check[T thing](of T, d deed, read changing[T], first fromOutside
 	of.tendedBy().checker = g.sensor(of, d, read, first, more...)
 }
 
+func (f *flow[In, Out]) hearsEachTick() bool {
+	return slices.ContainsFunc(f.triggers(), func(t In) bool { return t.wants() == wanted{stream: theClock} })
+}
+
 func (g *graph) controller[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
 	return own(g, of, runstatus.Controller, d, append([]fromStateChange{first}, more...), decide.once().of(of))
+}
+
+func (g *graph) builder[T thing](of T, d deed, decide deciding[T], first fromStateChange, more ...fromStateChange) *Controller {
+	c := g.controller(of, d, decide, first, more...)
+	c.turn = dispatch.Building
+	return c
 }
 
 type acting func(a *App) task
@@ -117,7 +127,7 @@ type takesWhatsItsOwn interface {
 
 type hasAFile interface {
 	statustree.Node
-	written()
+	rewrote()
 }
 
 type ownFile struct{ taken value[fileTaken] }
@@ -125,6 +135,7 @@ type ownFile struct{ taken value[fileTaken] }
 type fileTaken struct {
 	version string
 	again   bool
+	written bool
 }
 
 func (f *ownFile) TakenIn() bool { return f.taken.Load() != nil }
@@ -134,29 +145,36 @@ func (f *ownFile) differsFrom(there string) bool {
 	return was == nil || was.again || was.version != there
 }
 
-func (f *ownFile) written() {
+func (f *ownFile) rewrote() {
 	if was := f.taken.Load(); was != nil {
-		f.taken.Store(&fileTaken{was.version, true})
+		f.taken.Store(&fileTaken{was.version, true, true})
 	}
 }
 
-func (f *ownFile) took(was *fileTaken, version string, again bool) {
-	f.taken.Store(&fileTaken{version, again || f.taken.Load() != was})
+func (f *ownFile) rewritten(of thing) fromStateChange {
+	return fromStateChange{part: of.Key(), brings: func(string) bool {
+		is := f.taken.Load()
+		return is != nil && is.written
+	}}
 }
 
-func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take deciding[T]) {
+func (f *ownFile) took(was *fileTaken, version string, again bool) {
+	written := f.taken.Load() != was
+	f.taken.Store(&fileTaken{version, again || written, written})
+}
+
+func (g *graph) taker[T takesWhatsItsOwn](of T, d deed, from thing, take deciding[T], rewritten ...fromStateChange) {
 	var taker *Controller
 	waiting := func() bool {
 		_, there := of.toTakeIn()
 		return there
 	}
-	hears := changeTo(from)
-	hears.brings = func(string) bool { return waiting() || taker.failed() }
-	taker = g.controller(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
+	hears := changeTo(from).bringing(func(string) bool { return waiting() || taker.failed() })
+	taker = g.builder(of, d, func(ctx context.Context, a *App, again tryAgain) (ownChange[T], error) {
 		if !waiting() {
 			return nil, nil
 		}
 		return take(ctx, a, again)
-	}, hears)
+	}, hears, rewritten...)
 	of.tendedBy().taker = taker
 }

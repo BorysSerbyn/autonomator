@@ -1,0 +1,62 @@
+package engine
+
+import (
+	"context"
+	"slices"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+)
+
+const whatShouldExist = "what should exist"
+
+type desiredGraph struct{ value[desired.Graph] }
+
+func (*desiredGraph) name() string { return whatShouldExist }
+
+type implying interface {
+	statustree.Node
+	Implies() desired.Says
+}
+
+func saidBy(n statustree.Node) desired.Says {
+	if of, implies := n.(implying); implies {
+		return of.Implies()
+	}
+	return desired.Says{}
+}
+
+func (n *appNode) saysAnew(part string) bool {
+	x := n.exists.At(part)
+	if x == nil {
+		return false
+	}
+	was, _ := n.desired.Load().Of(part)
+	return !was.Same(saidBy(x))
+}
+
+func (n *appNode) shouldExist(x statustree.Node) bool {
+	_, should := n.desired.Load().Of(x.Key())
+	return should && n.exists.At(x.Key()) == x
+}
+
+func (n *appNode) decided() desired.Graph {
+	said := map[string]desired.Says{}
+	for _, x := range n.exists.All() {
+		said[x.Key()] = saidBy(x)
+	}
+	return n.desired.Load().OnceTheySay(said)
+}
+
+func keepWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
+	if app := a.graph.theApp(); !slices.ContainsFunc(app.exists.All(), func(x statustree.Node) bool { return app.saysAnew(x.Key()) }) {
+		return nil, nil
+	}
+	return func(n *appNode) error {
+		is := n.decided()
+		if changed := is.Since(*n.desired.Load()); changed != "" && n.begun() {
+			logf("what should exist changed: %s", changed)
+		}
+		return n.desired.holds(is)
+	}, nil
+}

@@ -5,20 +5,22 @@ import (
 	"slices"
 )
 
-func (w *writer) apply(ms ...Mutation) error {
-	_, err := w.applied(ms)
+func (w *writer) apply(ms ...Mutation) error { return w.applyFor(context.Background(), ms...) }
+
+func (w *writer) applyFor(by context.Context, ms ...Mutation) error {
+	_, err := w.applied(by, ms...)
 	return err
 }
 
 func (w *writer) applyAndAwait(ctx context.Context, ms ...Mutation) error {
-	heeded, err := w.applied(ms)
-	if err != nil || heeded == nil {
+	heeded, err := w.applied(ctx, ms...)
+	if err != nil {
 		return err
 	}
 	return heeded(ctx)
 }
 
-func (w *writer) applied(ms []Mutation) (heeded func(context.Context) error, err error) {
+func (w *writer) applied(by context.Context, ms ...Mutation) (heeded func(context.Context) error, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, m := range ms {
@@ -26,19 +28,20 @@ func (w *writer) applied(ms []Mutation) (heeded func(context.Context) error, err
 			break
 		}
 	}
+	heeded = func(context.Context) error { return nil }
 	said := w.whatsSaid()
 	if len(said) == 0 {
-		return nil, err
+		return heeded, err
 	}
 	close(w.changed)
 	w.changed = make(chan struct{})
 	if w.heard != nil {
-		heeded = w.heard(said)
+		heeded = w.heard(by, said)
 	}
 	return heeded, err
 }
 
-func (w *writer) onceWritten(heard func(said []change) (heeded func(context.Context) error)) {
+func (w *writer) onceWritten(heard hears) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.heard = heard

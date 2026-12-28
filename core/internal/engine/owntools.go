@@ -9,6 +9,8 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/llm"
 )
 
+const toolKey = "tool:"
+
 type ownTool struct {
 	name, description string
 	input             map[string]any
@@ -45,7 +47,7 @@ func (ts ownTools) needs(allowed []string) Dependencies {
 	var ds Dependencies
 	for _, t := range ts {
 		if slices.Contains(allowed, t.name) {
-			ds.Add(t.node(), false)
+			ds.Add(toolKey+t.name, false)
 		}
 	}
 	return ds

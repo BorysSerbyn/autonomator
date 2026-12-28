@@ -67,6 +67,9 @@ func TestAControllerThatHangsHoldsNothingBackForLongAndShowsOnItsThing(t *testin
 		})
 	}
 	until(t, "shown as it is, and that it hangs", func() bool { return slices.Contains(shown.all(), "untidy") && hangs() })
+	if err := n.g.app.change(&changeOf[*tidied]{n, func(n *tidied) error { return n.seen.holds("untidy again") }}); err != nil || !hangs() {
+		t.Fatalf("a command made while it hangs: %v", err)
+	}
 	close(ends)
 	until(t, "no longer hanging", func() bool { return !hangs() })
 	n.g.disp.Wait()

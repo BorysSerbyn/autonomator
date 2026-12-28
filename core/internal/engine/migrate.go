@@ -224,6 +224,23 @@ func joined(err error) []error {
 	return []error{err}
 }
 
+func (a *App) convertsWhatWasLeft() {
+	if err := a.Layout.migrateOnce(a.Plugins.Secrets, nil); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+	if !exists(a.Layout.MigrationLeft()) {
+		return
+	}
+	apart := NewApp(a.Layout, a.Plugins.Secrets)
+	g := apart.hold(newGraph())
+	defer g.disp.Close()
+	settled := g.settle(context.Background())
+	again := g.readSaved()
+	if err := errors.Join(settled, again, a.Layout.migrateOnce(a.Plugins.Secrets, g), g.save()); err != nil {
+		logf("migrating what an earlier version left: %v", err)
+	}
+}
+
 var errLeftForDaemon = errors.New("left for the daemon, which moves it as it next loads what's installed")
 
 var errWaitsForStart = errors.New("moved when the daemon next starts, before it loads what's installed")
@@ -383,9 +400,7 @@ func (a *App) keepFormerRecords(recs map[string]installs.Record) error {
 
 func (a *App) savedSays(what string) bool {
 	if g := a.graph; g != nil {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		for _, raw := range g.things {
+		for _, raw := range g.untaken.all() {
 			if bytes.Contains(raw, []byte(what)) {
 				return true
 			}
@@ -616,45 +631,20 @@ func editKey(text, key string, edit func(value string) string) string {
 	return text
 }
 
-func (g *graph) reload() error {
-	err := g.settle(context.Background())
-	if err := g.app.Layout.migrateOnce(g.app.Plugins.Secrets, g); err != nil {
-		logf("migrating what an earlier version left: %v", err)
-	}
-	err = errors.Join(err, g.settle(context.Background()))
-	g.letGoOfSaved()
-	return errors.Join(err, g.makeWhatShouldExist(context.Background()))
-}
-
-func (g *graph) letGoOfSaved() {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	maps.DeleteFunc(g.things, func(key string, _ json.RawMessage) bool {
-		_, taken := g.exists.At(key).(savedThing)
-		return taken
-	})
-}
-
 func (g *graph) edit(key string, change func(saved json.RawMessage) (json.RawMessage, error)) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	raw := g.things[key]
-	o, kept := g.exists.At(key).(needsTrust)
-	if kept {
-		var err error
-		if raw, err = json.Marshal(o.saved()); err != nil {
+	return g.changesSaved(func(is atomicfile.States) (err error) {
+		raw := is[key]
+		o, kept := g.exists.At(key).(needsTrust)
+		if kept {
+			if raw, err = json.Marshal(o.saved()); err != nil {
+				return err
+			}
+		}
+		if is[key], err = change(raw); err != nil || !kept {
 			return err
 		}
-	}
-	raw, err := change(raw)
-	if err != nil {
-		return err
-	}
-	g.things[key] = raw
-	if kept {
-		return o.restore(g.things, key)
-	}
-	return nil
+		return o.restore(is, key)
+	})
 }
 
 func (l Layout) isAThing(key string) bool {

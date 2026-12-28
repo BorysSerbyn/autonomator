@@ -12,6 +12,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/pings"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
@@ -94,13 +95,13 @@ func (x *streamDefinition) define(ctx context.Context, a *App, staged string, re
 	if !replace || n == nil {
 		return done, nil
 	}
-	for _, h := range a.graph.dependents().on(n) {
-		l, ok := a.graph.installedOwner(h.Name).(listener)
+	for _, h := range a.graph.dependents()[n] {
+		l, ok := h.by.(listener)
 		if !ok {
 			continue
 		}
 		if err := l.checkListening(); err != nil {
-			done.Unheard = append(done.Unheard, Unheard{h.Name, err.Error()})
+			done.Unheard = append(done.Unheard, Unheard{h.by.Name(), err.Error()})
 		}
 	}
 	return done, nil
@@ -136,7 +137,6 @@ type Stream struct {
 	paused value[pause]
 	stateAndLog
 	unmoved value[json.RawMessage]
-	met
 }
 
 func (s *Stream) joined(g *graph) {
@@ -146,7 +146,7 @@ func (s *Stream) joined(g *graph) {
 
 func (s *Stream) dropLogs() error { return s.log().DropAll() }
 
-func (s *Stream) Implies() []statustree.Node { return holdsItself(s, false, s.needs()) }
+func (s *Stream) Implies() desired.Says { return itself(s, false).Needing(s.needs()...) }
 
 func (s *Stream) needs() Dependencies {
 	if def := s.definition.Load(); def != nil {
@@ -155,9 +155,6 @@ func (s *Stream) needs() Dependencies {
 	return nil
 }
 
-func (s *Stream) edges() []edge { return s.g.lookup(s.needs()) }
-
-func (s *Stream) Below() []statustree.Node { return below(s.edges()) }
 func (s *Stream) Target() runstatus.Target { return runstatus.Target{Stream: s.name}.Aimed("") }
 func (s *Stream) Named() said.Text         { return said.T("its stream " + s.name) }
 
@@ -173,7 +170,7 @@ func (s *Stream) view(a *App, users dependents) StreamFacts {
 		return v
 	}
 	found := def.Definition
-	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(a, Streams, found.Name(), found.Program)
+	v.FileFacts, v.Mode, v.Program = fileFacts(found.File), found.Mode, programView(lineTo[*SignIn](s), Streams, found.Name(), found.Program)
 	nodes := needsBelow(s)
 	untrusted := untrustedIn(nodes)
 	v.Dependencies, v.Undeclared, v.Unmet = a.dependencyRows(nodes, untrusted...), streamUndeclared(found), unmetWhats(statustree.Unmet(s.Below()))
@@ -281,10 +278,10 @@ func (s *Stream) Combined(offered []any) []problem.Problem {
 	held := false
 	for _, o := range offered {
 		app, ok := o.(appOffer)
-		if !ok || !s.needsRunning(app.name) {
+		if !ok || !s.needsRunning(app.app) {
 			continue
 		}
-		held = held || len(app.heldBy) > 0
+		held = held || app.held
 		if app.missing() {
 			out = append(out, app.neededBy("the stream "+s.name))
 		}
@@ -376,7 +373,7 @@ func builtIn(name string) (builtInStream, bool) {
 
 func (a *App) heardBuiltIn(name string) (builtInStream, bool) {
 	s, ok := builtIn(name)
-	return s, ok && a.graph.at(Streams, name) == nil
+	return s, ok && !a.graph.dataFolder().has(streamKey+name)
 }
 
 func (a *App) hearsBuiltIn(name string) bool {
@@ -418,6 +415,4 @@ func (a *App) openProgram(parsed *streamDefinition) func() (streams.Lines, error
 	}
 }
 
-func (s *Stream) needsRunning(app string) bool {
-	return slices.ContainsFunc(s.needs(), func(e edge) bool { return !e.off && e.to.Key() == appKey+app })
-}
+func (s *Stream) needsRunning(e *ExternalApp) bool { return s.hasLine(line{e, false}) }

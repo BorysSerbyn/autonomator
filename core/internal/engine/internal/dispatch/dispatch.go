@@ -18,6 +18,7 @@ var (
 	ErrDropped = errors.New("dropped before it ran")
 	errFull    = errors.New("too many wait already")
 	errLate    = errors.New("it happened too long ago")
+	ErrHangs   = errors.New("it began more than a minute ago and hasn't finished")
 	errGone    = errors.New("its hook isn't there any more")
 )
 
@@ -38,6 +39,7 @@ type Dispatcher struct {
 	held    []*Job
 	limit   *time.Timer
 	round   int
+	built   chan struct{}
 	runs    sync.WaitGroup
 }
 
@@ -45,6 +47,7 @@ type target struct {
 	running *Job
 	busy    bool
 	late    bool
+	hangs   bool
 	halt    context.CancelCauseFunc
 	idle    chan struct{}
 	queued  *Job
@@ -112,6 +115,9 @@ func (d *Dispatcher) Take(jobs ...Job) {
 	d.mu.Lock()
 	for _, j := range order {
 		t := d.target(j.Hook())
+		if t.hangs {
+			j.letsGo()
+		}
 		if has := d.has(t, j); has != nil {
 			has.awaited = append(has.awaited, j.awaited...)
 			continue
@@ -127,6 +133,9 @@ func (d *Dispatcher) Take(jobs ...Job) {
 			}
 		}
 		t.noLater()
+		if t.busy && !t.running.way.Unawaited {
+			t.running.followedBy(j)
+		}
 		if !t.busy && d.hasToWait(j.way.Turn) {
 			d.hold(j)
 			continue
@@ -208,30 +217,10 @@ func (d *Dispatcher) place(j *Job) (queued []Job, full bool) {
 	return nil, false
 }
 
-func (d *Dispatcher) Awaiting(jobs ...Job) (ended func(ctx context.Context) error) {
-	results := make(chan error, len(jobs))
-	for i := range jobs {
-		jobs[i].awaited = []chan error{results}
-	}
-	d.Take(jobs...)
-	return func(ctx context.Context) error {
-		var errs []error
-		for range jobs {
-			select {
-			case err := <-results:
-				errs = append(errs, err)
-			case <-ctx.Done():
-				return ctx.Err()
-			}
-		}
-		return errors.Join(errs...)
-	}
-}
-
 func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {
 	t.began(d, j)
 	if !j.way.OneAtATime {
-		run := d.watchedForHanging(*j, func() error { return d.runOne(j) })
+		run := d.watchedForHanging(j, func() error { return d.runOne(j) })
 		d.runs.Go(func() { d.finished(j, run(), false) })
 		return nil
 	}
@@ -266,10 +255,13 @@ func (d *Dispatcher) StillQueued(j Job) bool {
 func (d *Dispatcher) runOne(j *Job) error {
 	d.mu.Lock()
 	taken := *j
-	ctx, halt := context.WithCancelCause(d.runsUnder())
+	ctx, halt := context.WithCancelCause(setOffBy(d.runsUnder(), j))
 	defer halt(nil)
 	d.target(j.Hook()).halt = halt
 	d.mu.Unlock()
+	if taken.way.Turn != Building {
+		_ = d.OnceBuilt(ctx)
+	}
 	h := d.Hook(taken.Hook())
 	if h == nil {
 		d.gone(taken)
@@ -325,6 +317,7 @@ func (d *Dispatcher) finished(j *Job, err error, byWorker bool) {
 		d.later(t, *j, *j.again)
 	}
 	d.letGoWhatCan()
+	d.saysWhenBuilt()
 	d.mu.Unlock()
 	announce(queued)
 }

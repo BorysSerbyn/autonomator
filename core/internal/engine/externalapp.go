@@ -9,6 +9,7 @@ import (
 
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/desired"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -94,12 +95,19 @@ const scriptTimeout = 30 * time.Second
 
 var appWait, appPoll = 20 * time.Second, 250 * time.Millisecond
 
-func (e *ExternalApp) keepInLine(a *App) task {
-	running, wants := e.wanted(a)
-	if is := e.running.Load(); !wants || is != nil && *is == running {
+func (e *ExternalApp) keepInLine(*App) task {
+	running, wants := e.wanted()
+	was := e.running.Load()
+	if !wants || e.claimed() && was != nil && *was == running {
 		return task{}
 	}
 	return task{do: func(ctx context.Context) error {
+		if err := e.g.run(ctx, e.checker); err != nil {
+			return err
+		}
+		if is := e.running.Load(); !sameValue(was, is) || is == nil || *is == running {
+			return nil
+		}
 		if err := e.bring(ctx, running); err != nil {
 			return err
 		}
@@ -113,10 +121,6 @@ func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 		return (&problem.Problem{What: said.T("the app "+e.name+" ", p.What), Fix: p.Fix}).Err()
 	}
 	d := def.Definition
-	now, err := e.checks.Check(ctx, d)
-	if err != nil || now == running {
-		return err
-	}
 	script, did := d.Start, "start"
 	if !running {
 		script, did = d.Stop, "stop"
@@ -133,7 +137,7 @@ func (e *ExternalApp) bring(ctx context.Context, running bool) error {
 	return fmt.Errorf("it's still running: its running script still said so %s after its stop script", appWait)
 }
 
-func (e *ExternalApp) wanted(a *App) (running, wants bool) {
+func (e *ExternalApp) wanted() (running, wants bool) {
 	closed := e.closed.Load()
 	switch {
 	case len(e.holders()) > 0:
@@ -143,7 +147,7 @@ func (e *ExternalApp) wanted(a *App) (running, wants bool) {
 	case blocking(e) != nil:
 		return false, false
 	}
-	return true, closed != nil && closed.WasRunning || a.keptOpen(e)
+	return true, closed != nil && closed.WasRunning || len(e.keptOpenFor()) > 0
 }
 
 func (e *ExternalApp) trustedDefinition() (*appDefinition, *problem.Problem) {
@@ -213,7 +217,7 @@ type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]
 	closed  value[closedApp]
 	running value[bool]
-	claims  value[[]appClaim]
+	claims  value[pointers[appClaim]]
 	keeper  *Actuator
 	checks  apps.RunningChecks
 }
@@ -240,11 +244,11 @@ func newExternalApp(name string) *ExternalApp {
 
 func (*ExternalApp) dropLogs() error { return nil }
 
-func (e *ExternalApp) Implies() []statustree.Node { return holdsItself(e, e.claimed(), nil) }
+func (e *ExternalApp) Implies() desired.Says { return itself(e, e.claimed()) }
 
-func (e *ExternalApp) read(ctx context.Context, a *App, j dispatch.Job) (ownChange[*ExternalApp], error) {
+func (e *ExternalApp) read(ctx context.Context, _ *App, j dispatch.Job) (ownChange[*ExternalApp], error) {
 	var running *bool
-	if def, p := e.trustedDefinition(); p == nil && (byHand(j) || e.watched(a)) {
+	if def, p := e.trustedDefinition(); p == nil && (byHand(j) || e.watched()) {
 		r, err := e.checks.Check(ctx, def.Definition)
 		if err != nil {
 			return nil, err
@@ -253,8 +257,6 @@ func (e *ExternalApp) read(ctx context.Context, a *App, j dispatch.Job) (ownChan
 	}
 	return found(running), nil
 }
-
-func (*ExternalApp) Below() []statustree.Node { return nil }
 
 func (*ExternalApp) called() string             { return "app" }
 func (*ExternalApp) outcome() runstatus.Outcome { return runstatus.OutcomeFailed }
@@ -306,29 +308,47 @@ func (e *ExternalApp) Verdict() statustree.Verdict {
 }
 
 type appOffer struct {
-	name   string
-	closed bool
-	heldBy []string
+	app          *ExternalApp
+	closed, held bool
 }
 
-func (o appOffer) missing() bool { return o.closed && len(o.heldBy) == 0 }
+func (o appOffer) missing() bool { return o.closed && !o.held }
 
 func (o appOffer) neededBy(what string) problem.Problem {
-	return problem.Problem{What: said.T(what + " needs the app " + o.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.name)), Severity: problem.Error}
+	return problem.Problem{What: said.T(what + " needs the app " + o.app.name + " running, and it isn't"), Fix: said.T(said.Cmd("apps", "open", o.app.name)), Severity: problem.Error}
 }
 
 func (e *ExternalApp) Offers() any {
 	r := e.running.Load()
-	return appOffer{name: e.name, closed: r != nil && !*r, heldBy: e.holders()}
+	return appOffer{e, r != nil && !*r, len(e.holders()) > 0}
 }
 
-func (e *ExternalApp) watched(a *App) bool {
-	return e.claimed() || e.closed.Load() != nil || e.needed() || a.keptOpen(e)
+func (e *ExternalApp) watched() bool {
+	return e.claimed() || e.closed.Load() != nil || e.needed() || len(e.keptOpenFor()) > 0
+}
+
+func (e *ExternalApp) mayBeKeptOpenFor() (by []statustree.Node) {
+	for _, n := range installed[keepsOpen](e.g) {
+		if hasBelow(n, line{e, false}) {
+			by = append(by, n)
+		}
+	}
+	return by
+}
+
+func (e *ExternalApp) keptOpenFor() (by []statustree.Node) {
+	if !e.g.app.Settings().Bool("apps.keep-open") {
+		return nil
+	}
+	for _, n := range installed[keepsOpen](e.g) {
+		if n.keepsOpen(e) {
+			by = append(by, n)
+		}
+	}
+	return by
 }
 
 func (e *ExternalApp) needed() bool { return e.g.neededRunning(e) }
-
-func (e *ExternalApp) claim(c *appsClaimed, off bool) { c.claim(e.name, off) }
 
 func (a *App) installShipped(ctx context.Context, name string) error {
 	t := shippedApp(name)
@@ -350,18 +370,11 @@ type keepsOpen interface {
 	keepsOpen(e *ExternalApp) bool
 }
 
-func (a *App) keptOpen(e *ExternalApp) bool {
-	if !a.Settings().Bool("apps.keep-open") {
-		return false
-	}
-	return slices.ContainsFunc(installed[keepsOpen](a.graph), func(n keepsOpen) bool { return n.keepsOpen(e) })
-}
-
 type runsWithApps interface {
 	statustree.Node
-	needsRunning(app string) bool
+	needsRunning(e *ExternalApp) bool
 }
 
 func (g *graph) neededRunning(e *ExternalApp) bool {
-	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e.name) })
+	return slices.ContainsFunc(installed[runsWithApps](g), func(n runsWithApps) bool { return n.needsRunning(e) })
 }

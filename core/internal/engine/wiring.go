@@ -1,10 +1,8 @@
 package engine
 
 import (
-	"slices"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/apps"
-	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/statustree"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/plugins"
 	"github.com/BorysSerbyn/autonomator/core/internal/streams"
 	"github.com/BorysSerbyn/autonomator/core/internal/templates"
@@ -27,13 +25,17 @@ func init() {
 		&dismissedGaps{}, &trusted{}, &notified{}, &delivered{}, &releaseRead{}, &updateStarting{}, &acknowledged{}, &catchUpRequested{}, &dismissedStreamError{}, &settingChanged{}, &memoryAdded{}, &memoryRemoved{}, &memoryEdited{}, &memoriesCompacted{}, &turnedOn{}, &remoteSet{},
 		&deleteAct{}, &stopAct{}, &checkAct{}, &exportAct{}, &catchUpAct{}, &permissionAct{}, &runAct{}, &appOpenAct{}, &pluginsCheckAct{}, &hooksCheckAct{}, &servedAct{}, &acknowledgeAct{}, &usageAct{}, &setupAct{}, &backendAct{}, &reachAct{}, &compactAct{}, &defineAct{}, &reviewAct{}, &templateInstallAct{}, &templatesOverrideAct{}, &templatesSkipAct{}}
 	templateOf = shippedAs
-	theAppsParts = (*graph).parts
+	for _, s := range fileStores {
+		kindsOfThings = append(kindsOfThings, kindOfThing{s.key(""), func(name string) thing { return s.node(name) }})
+	}
+	kindsOfThings = append(kindsOfThings, kindOfThing{signInKey, func(name string) thing { return &SignIn{name: name} }}, kindOfThing{permissionKey, func(name string) thing { return &Permission{id: name} }})
+	theDataFolder = part{(&dataFolder{}).Key(), func() thing { return &dataFolder{} }}
+	bootGraph = partsOf(
+		func() thing { return &notifyTool{} }, func() thing { return &backendNode{} }, func() thing { return &dataFolder{} }, func() thing { return &configFile{} }, func() thing { return &loginShell{} }, func() thing { return &clockStream{} }, func() thing { return &mcpEndpoint{} }, func() thing { return &appUpdate{} }, func() thing { return &pingAddresses{} }, func() thing { return &permissionSystem{} },
+		func() thing {
+			return &appStream{name: appevents.Stream.Name, lines: func(j judgements) streams.Lines { return j.appEventLines }}
+		},
+		func() thing { return &appStream{name: string(theStatus)} }, func() thing { return &appStream{name: whatsAskedFor} })
 	theAppsOwnTools = ownTools{notifyMe}
 	whyNotDeletable = []func(definedByFile) error{stoppedFirst}
-}
-
-func (g *graph) parts() []statustree.Node {
-	return slices.Concat(
-		[]statustree.Node{&notifyTool{}, &backendNode{}, &dataFolder{}, &configFile{}, &loginShell{}, &clockStream{}, &mcpEndpoint{}, &appUpdate{}, &pingAddresses{}, &permissionSystem{}},
-		announcements(), g.savedThings())
 }
