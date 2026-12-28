@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,9 +27,15 @@ type client struct {
 	ended    chan error
 }
 
-func noStatus() *runstatus.Status { return &runstatus.Status{SchemaVersion: runstatus.SchemaVersion} }
+func pushed[V any](first V) chan V {
+	each := make(chan V, 10)
+	each <- first
+	return each
+}
 
-func neverJudged() uint64 { return 0 }
+func noStatus() chan *runstatus.Status {
+	return pushed(&runstatus.Status{SchemaVersion: runstatus.SchemaVersion})
+}
 
 type notes struct {
 	pushed chan *notifications.File
@@ -54,10 +59,7 @@ func (n *notes) push(changed ...notifications.Standing) {
 func withDefaults(t *testing.T, srv *Server) *Server {
 	t.Helper()
 	if srv.Status == nil {
-		srv.Status = noStatus
-	}
-	if srv.Judgements == nil {
-		srv.Judgements = neverJudged
+		srv.Status = noStatus()
 	}
 	if srv.Notifications == nil {
 		srv.Notifications = keeping().pushed
@@ -146,18 +148,12 @@ var served = []string{"automations show", "streams show", "run", "automations lo
 
 func TestASession(t *testing.T) {
 	notes := keeping()
-	var status atomic.Pointer[runstatus.Status]
-	status.Store(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}}}})
-	var judged atomic.Uint64
-	var listed atomic.Value
-	listed.Store(`[]`)
+	status := pushed(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthOK, Idling: true}}}})
+	automations, streams := make(chan json.RawMessage, 1), pushed(json.RawMessage(`[]`))
 	var ran []string
 	var out string
-	c := startSession(t, &Server{Status: status.Load, Judgements: judged.Load, Notifications: notes.pushed, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"}, Lists: []string{"automations list"},
+	c := startSession(t, &Server{Status: status, Automations: automations, Streams: streams, Notifications: notes.pushed, Ping: 50 * time.Millisecond, Commands: served, FileCommands: []string{"automations logs"},
 		Run: func(_ context.Context, command string, args map[string]any, extra []string) (Ran, error) {
-			if command == "automations list" {
-				return Ran{Stdout: []byte(listed.Load().(string))}, nil
-			}
 			ran = append(ran, command+" "+mustJSON(t, args)+" "+strings.Join(extra, " "))
 			if command == "automations logs" {
 				out = strings.TrimPrefix(extra[0], "--out=")
@@ -169,11 +165,12 @@ func TestASession(t *testing.T) {
 	if h.Protocol != serve.Protocol || h.BundleID == "" || h.StartedAt.IsZero() {
 		t.Fatalf("%+v", h)
 	}
-	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != "[]" {
-		t.Fatalf("its rows on connecting: %s", rows)
-	}
 	if st := c.next(t, "status").Status; len(st.Nodes) != 1 {
 		t.Fatalf("its status on connecting: %+v", st)
+	}
+	automations <- json.RawMessage(`[]`)
+	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != "[]" {
+		t.Fatalf("its rows on connecting: %s", rows)
 	}
 	ran = nil
 	for _, cmd := range []string{"automations create", "update", "automations list --json", ""} {
@@ -205,14 +202,13 @@ func TestASession(t *testing.T) {
 
 	notes.push(notifications.Standing{Notification: notifications.Notification{ID: "a", At: time.Now(), Source: notifications.SourceRun, Title: "t", Body: "b", Acknowledge: true}, Waiting: true})
 	c.next(t, "notification")
-	status.Store(&runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}}}})
+	status <- &runstatus.Status{Nodes: []runstatus.Node{{Key: "core", Status: runstatus.NodeStatus{Health: runstatus.HealthError, Idling: true}}}}
 	if st := c.next(t, "status").Status; st.Nodes[0].Status.Health != runstatus.HealthError {
 		t.Fatalf("%+v", st)
 	}
-	listed.Store(`[{"name":"backup"}]`)
-	judged.Add(1)
-	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != `[{"name":"backup"}]` {
-		t.Fatalf("its rows after a judgement that left its status as it was: %s", rows)
+	automations <- json.RawMessage(`[{"name":"backup"}]`)
+	if rows := c.next(t, "rows").Rows; string(rows["automations"]) != `[{"name":"backup"}]` || string(rows["streams"]) != "[]" {
+		t.Fatalf("its rows once one list changed: %s", rows)
 	}
 	c.next(t, "ping")
 

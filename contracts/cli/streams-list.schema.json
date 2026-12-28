@@ -765,7 +765,7 @@
         "lastPollAt": {
           "type": "string",
           "format": "date-time",
-          "description": "LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event; FailedAt,\nwhile its failing is one of its problems, since when it's been failing."
+          "description": "LastPollAt is when a poll last worked; StartedAt when a live stream\nlast started; LastEventAt when it last printed a new event (a list leaves\nout both the last poll and the last event); FailedAt,\nwhile its failing is one of its problems, since when it's been failing."
         },
         "startedAt": {
           "type": "string",

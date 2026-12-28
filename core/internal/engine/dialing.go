@@ -25,7 +25,6 @@ const (
 	askStatus        = "status"
 	askDaemon        = "ask"
 	askWatch         = "watch"
-	askJudgements    = "judged"
 	askNotifications = "notifications"
 	askAutomations   = "automations"
 	askStreams       = "streams"

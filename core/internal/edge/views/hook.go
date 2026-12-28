@@ -31,7 +31,7 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 		v.TriggerTitle = triggerTitle
 		v.Tag = words.Capitalize(v.Called)
 		v.SampleEvent = sampleEvent(v.On)
-		v.Facts = []Fact{{Label: "Runs", Text: v.When}, {Label: "Last event", Text: lastEvent(v.Dependencies, now)}}
+		v.Facts = append([]Fact{{Label: "Runs", Text: v.When}}, lastEvent(v.Dependencies, now)...)
 	} else {
 		v.NextRunText = noNextRun
 		if v.NextRunAt != nil {
@@ -58,13 +58,13 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 	return v
 }
 
-func lastEvent(rows []DependencyRow, now time.Time) string {
+func lastEvent(rows []DependencyRow, now time.Time) []Fact {
 	for _, r := range rows {
 		if r.Stream != nil && r.Stream.LastEventAt != nil {
-			return words.When(*r.Stream.LastEventAt, now)
+			return []Fact{{Label: "Last event", Text: words.When(*r.Stream.LastEventAt, now)}}
 		}
 	}
-	return noNextRun
+	return nil
 }
 
 func wordRows(rows []DependencyRow, of string) {

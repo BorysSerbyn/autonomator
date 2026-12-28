@@ -167,15 +167,13 @@ func TestARemoteIsFollowed(t *testing.T) {
 		t.Fatalf("its own status, which it serves, has its remote's: %+v", own)
 	}
 
-	p.setRows("automations list", `[{"name":"nightly"},{"name":"backup"}]`)
-	p.setRows("streams list", "!")
+	p.setRows("automations", `[{"name":"nightly"},{"name":"backup"}]`)
 	setSetup(p, "again")
-	waitUntil(t, "its status, a list that can't be had empty", func() bool {
+	waitUntil(t, "its status", func() bool {
 		s, _ := statusRemote(t, here)
-		return slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasSuffix(r.Text, "again") }) &&
-			compact(publishedBy(here).Rows["streams"]) == `[]`
+		return slices.ContainsFunc(s.Reaching(), func(r runstatus.Reason) bool { return strings.HasSuffix(r.Text, "again") })
 	})
-	p.setRows("streams list", `[{"name":"cal"}]`)
+	p.setRows("streams", `[{"name":"cal"}]`)
 	setSetup(p)
 	waitUntil(t, "the new rows", func() bool {
 		return compact(publishedBy(here).Rows["automations"]) == `[{"name":"nightly"},{"name":"backup"}]` && compact(publishedBy(here).Rows["streams"]) == `[{"name":"cal"}]`

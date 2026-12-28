@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -125,13 +126,13 @@ func (*updateAsked) answer(_ context.Context, g *graph) (any, error) {
 	return outputNow(g, g.appUpdate().stands)
 }
 
-func (c *Client) WatchUpdateStatus(ctx context.Context, each func(UpdateFacts, error)) error {
+func (c *Client) WatchUpdateStatus(ctx context.Context, each func(UpdateFacts, error)) {
 	var last UpdateFacts
-	return follow(ctx, c, askUpdates, struct{}{}, silentUntilThereAreNews, whenDown(func() {
-		if last.Progress.State != update.StateInstalling {
-			each(UpdateFacts{}, errDaemonDown)
+	follow(ctx, c, askUpdates, struct{}{}, silentUntilThereAreNews, func(why error) {
+		if !errors.Is(why, errDaemonDown) || last.Progress.State != update.StateInstalling {
+			each(UpdateFacts{}, why)
 		}
-	}), func(is *UpdateFacts) {
+	}, func(is *UpdateFacts) {
 		last = *is
 		each(last, nil)
 	})

@@ -155,11 +155,10 @@ func watchFlag(cmd *cobra.Command, v *bool) {
 	hideFromTools(cmd, "watch")
 }
 
-func eachOnALine(ctx context.Context, w io.Writer, watch func(ctx context.Context, say func(any)) error) error {
+func eachOnALine(ctx context.Context, w io.Writer) (context.Context, func(any)) {
 	ctx, stop := context.WithCancel(ctx)
-	defer stop()
 	var last []byte
-	return watch(ctx, func(is any) {
+	return ctx, func(is any) {
 		b, err := json.Marshal(is)
 		if err == nil && !bytes.Equal(b, last) {
 			_, err = w.Write(append(b, '\n'))
@@ -168,13 +167,13 @@ func eachOnALine(ctx context.Context, w io.Writer, watch func(ctx context.Contex
 		if err != nil {
 			stop()
 		}
-	})
+	}
 }
 
-func sayUnlessDown[V, S any](say func(any), shown func(V) S) func(V, error) {
-	return func(is V, down error) {
-		if down != nil {
-			say(ErrorOutput{Error: down.Error()})
+func sayOrWhyNot[V, S any](say func(any), shown func(V) S) func(V, error) {
+	return func(is V, why error) {
+		if why != nil {
+			say(ErrorOutput{Error: why.Error()})
 		} else {
 			say(shown(is))
 		}

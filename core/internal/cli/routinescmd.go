@@ -39,6 +39,14 @@ func newAutomationsCmd(use string, g group) *cobra.Command {
 	return cmd
 }
 
+func hookRows(cmd *cobra.Command) shownAs[engine.HookFacts, views.HookView] {
+	return func(all engine.RowsWithRemotes[engine.HookFacts]) []views.HookView {
+		rows := withRemotes(cmd, engine.Hooks, all, views.Hook)
+		slices.SortStableFunc(rows, func(a, b views.HookView) int { return runstatus.ByWhatMatters(a.Entry, b.Entry) })
+		return rows
+	}
+}
+
 func newRunnablesListCmd(g group) *cobra.Command {
 	var scope listScope
 	var kind string
@@ -53,13 +61,13 @@ func newRunnablesListCmd(g group) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			listed := func(all engine.RowsWithRemotes[engine.HookFacts]) []views.HookView {
-				rows := slices.DeleteFunc(withRemotes(cmd, engine.Hooks, all, views.Hook), func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
-				slices.SortStableFunc(rows, func(a, b views.HookView) int { return runstatus.ByWhatMatters(a.Entry, b.Entry) })
-				return rows
+			var listed shownAs[engine.HookFacts, views.HookView] = func(all engine.RowsWithRemotes[engine.HookFacts]) []views.HookView {
+				return slices.DeleteFunc(hookRows(cmd)(all), func(r views.HookView) bool { return called != "" && r.Called != called || !g.shows(r.Section) })
 			}
 			if watch {
-				return watchRows(cmd, scope, client.WatchHooks, listed)
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				listed.each(ctx, client.WatchHooks, scope.asked(), func(rows []views.HookView) { say(rows) })
+				return nil
 			}
 			all, err := client.ListHooks(scope.asked())
 			if err != nil {

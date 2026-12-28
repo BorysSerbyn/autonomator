@@ -282,15 +282,18 @@ func withRemotes[F, T any](cmd *cobra.Command, of engine.Store, all engine.RowsW
 	return rows
 }
 
-func watchRows[F, T any](cmd *cobra.Command, s listScope, watch func(context.Context, engine.ListOf, func(engine.RowsWithRemotes[F], error)) error, rows func(engine.RowsWithRemotes[F]) []T) error {
-	return eachOnALine(cmd.Context(), cmd.OutOrStdout(), func(ctx context.Context, say func(any)) error {
-		return watch(ctx, s.asked(), func(all engine.RowsWithRemotes[F], down error) {
-			if down != nil {
-				say([]T{})
-			} else {
-				say(rows(all))
-			}
-		})
+type (
+	watchesRows[F any] func(context.Context, engine.ListOf, func(engine.RowsWithRemotes[F], error))
+	shownAs[F, T any]  func(engine.RowsWithRemotes[F]) []T
+)
+
+func (shown shownAs[F, T]) each(ctx context.Context, watch watchesRows[F], of engine.ListOf, say func([]T)) {
+	watch(ctx, of, func(all engine.RowsWithRemotes[F], none error) {
+		if none != nil {
+			say([]T{})
+		} else {
+			say(shown(all))
+		}
 	})
 }
 

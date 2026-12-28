@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -56,9 +55,9 @@ func newNotificationsListCmd() *cobra.Command {
 			}
 			from := notifications.Which{Own: scope.local, Remote: scope.remote}
 			if watch {
-				return eachOnALine(cmd.Context(), cmd.OutOrStdout(), func(ctx context.Context, say func(any)) error {
-					return client.WatchListedNotifications(ctx, from, filter, limit, sayUnlessDown(say, withIcons))
-				})
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				client.WatchListedNotifications(ctx, from, filter, limit, sayOrWhyNot(say, withIcons))
+				return nil
 			}
 			list, err := client.ListNotifications(from, filter, limit)
 			if err != nil {

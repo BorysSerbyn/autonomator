@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -167,19 +168,13 @@ const streamKey = "stream:"
 func (s *Stream) Key() string { return streamKey + s.Name() }
 
 type streamReads struct {
-	streams.StreamState
-	lastEventAt *time.Time
-	failing     *streams.Failure
+	startedAt *time.Time
+	failing   *streams.Failure
 }
 
 func (s *Stream) reads() evaluating.Input[streamReads] {
-	at := evaluating.State(partOf(s.Key(), howFarGoes(s.name)), func() *time.Time { return s.log().LastEventAt() })
-	return evaluating.Of4(&s.held, &s.opened, at, s.failing(s, s.name), func(held *streams.StreamState, _ *streams.Log, at *time.Time, failing *streams.Failure) streamReads {
-		r := streamReads{lastEventAt: at, failing: failing}
-		if held != nil {
-			r.StreamState = *held
-		}
-		return r
+	return evaluating.Of2(&s.held, s.failing(s, s.name), func(held *streams.StreamState, failing *streams.Failure) streamReads {
+		return streamReads{cmp.Or(held, &streams.StreamState{}).StartedAt, failing}
 	})
 }
 
@@ -200,7 +195,7 @@ func (s *Stream) described(is *statustree.Status, file fileSays[streamDefinition
 	}
 	v.Changes, v.Trusted = file.changes, !file.untrusted && len(untrusted) == 0
 	v.Problems = reasonsWithUntrusted(statustree.Reaching(is), untrusted)
-	v.LastPollAt, v.StartedAt, v.LastEventAt = read.LastPollAt, read.StartedAt, read.lastEventAt
+	v.StartedAt = read.startedAt
 	failing := read.failing != nil && v.Held == ""
 	if failing {
 		v.FailedAt = &read.failing.Since
@@ -248,9 +243,14 @@ func (q *streamAsked) answer(_ context.Context, g *graph) (any, error) {
 		return StreamFacts{}, Streams.missing(g.app, q.Name, nil)
 	}
 	v := all.Rows[i]
-	g.checksApps(v.Dependencies)
+	g.asOfNow(v.Dependencies)
+	known(g, newStream(v.Name)).asOfNow(&DependencyFacts{Stream: &v})
 	v.Source = x.Source()
 	return v, nil
+}
+
+func (s *Stream) asOfNow(r *DependencyFacts) {
+	r.Stream.LastPollAt, r.Stream.LastEventAt = cmp.Or(s.held.Load(), &streams.StreamState{}).LastPollAt, s.log().LastEventAt()
 }
 
 func (s *Stream) pausing() *value[pause] { return &s.paused }

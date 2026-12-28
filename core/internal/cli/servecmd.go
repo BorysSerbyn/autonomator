@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -11,8 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/edge/views"
@@ -29,9 +28,12 @@ import (
 
 var servedOS = prompts.Platform
 
-var publishedLists = []string{"automations list", "streams list"}
+type (
+	hooksShown   func(*cobra.Command) shownAs[engine.HookFacts, views.HookView]
+	streamsShown func(*cobra.Command) shownAs[engine.StreamFacts, views.StreamView]
+)
 
-func newServeCmd() *cobra.Command {
+func newServeCmd(hooks hooksShown, streams streamsShown) *cobra.Command {
 	var readOnly bool
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -51,7 +53,7 @@ func newServeCmd() *cobra.Command {
 			}
 			ignoreBrokenPipes()
 			k := keyOf(readOnly, os.Getenv("SSH_ORIGINAL_COMMAND"))
-			return serveSession(cmd.Context(), cmd.Root(), exe, config, cmd.InOrStdin(), cmd.OutOrStdout(), client, k)
+			return serveSession(cmd.Context(), cmd.Root(), exe, config, cmd.InOrStdin(), cmd.OutOrStdout(), client, k, hooks(cmd), streams(cmd))
 		}),
 	}
 	cmd.Flags().BoolVar(&readOnly, "read-only", false, "run only status and the list and show commands")
@@ -68,14 +70,14 @@ func keyOf(readOnly bool, asked string) sessionKey {
 	}
 }
 
-func serveSession(ctx context.Context, root *cobra.Command, exe, config string, in io.Reader, out io.Writer, client *engine.Client, k sessionKey) error {
+func serveSession(ctx context.Context, root *cobra.Command, exe, config string, in io.Reader, out io.Writer, client *engine.Client, k sessionKey, hooks shownAs[engine.HookFacts, views.HookView], streams shownAs[engine.StreamFacts, views.StreamView]) error {
 	running, err := sysenv.RunningProgram()
 	if err != nil {
 		return err
 	}
 	readOnly := k.readOnly
 	commands := servedKeys(root, readOnly)
-	tools, err := serveTools(root, append(slices.Clone(commands), publishedLists...))
+	tools, err := serveTools(root, commands)
 	if err != nil {
 		return err
 	}
@@ -85,11 +87,18 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 			files = append(files, c.Key)
 		}
 	}
-	status := followStatus(ctx, client)
 	srv := remote.Server{
-		Executable: invokedAs(os.Args[0], exe), Running: running, OS: servedOS(), In: in, Out: out, Status: status, Judgements: followJudgements(ctx, client), Notifications: client.OwnNotifications(ctx), ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
+		Executable: invokedAs(os.Args[0], exe), Running: running, OS: servedOS(), In: in, Out: out, ReadOnly: readOnly, ReadOnlyKey: k.keyReadOnly,
 		Commands: commands, FileCommands: files,
-		Poll: time.Second, Ping: 15 * time.Second, Lists: publishedLists,
+		Poll: time.Second, Ping: 15 * time.Second,
+		Status: followed(ctx, func(ctx context.Context, each func(*runstatus.Status)) {
+			_ = client.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *runstatus.Status) {
+				each(views.StatusAt(s, runstatus.DetailAll, views.Hiding{}))
+			})
+		}),
+		Automations:   followedRows(ctx, client.WatchHooks, hooks),
+		Streams:       followedRows(ctx, client.WatchStreams, streams),
+		Notifications: followed(ctx, client.WatchOwnNotifications),
 		Run: func(ctx context.Context, command string, args map[string]any, extra []string) (remote.Ran, error) {
 			t := tools[command]
 			if err := t.checkArgs(args); err != nil {
@@ -125,27 +134,25 @@ func serveSession(ctx context.Context, root *cobra.Command, exe, config string, 
 	return srv.Serve(ctx)
 }
 
-func followStatus(ctx context.Context, client *engine.Client) func() *runstatus.Status {
-	var latest atomic.Pointer[runstatus.Status]
-	first := make(chan struct{})
-	var once sync.Once
-	go func() {
-		_ = client.WatchStatus(ctx, engine.StatusQuery{Own: true, Detail: runstatus.DetailAll}, func(s *runstatus.Status) {
-			latest.Store(views.StatusAt(s, runstatus.DetailAll, views.Hiding{}))
-			once.Do(func() { close(first) })
-		})
-	}()
-	select {
-	case <-first:
-	case <-ctx.Done():
-	}
-	return latest.Load
+func followed[V any](ctx context.Context, follow func(context.Context, func(V))) <-chan V {
+	each := make(chan V)
+	go follow(ctx, func(is V) {
+		select {
+		case each <- is:
+		case <-ctx.Done():
+		}
+	})
+	return each
 }
 
-func followJudgements(ctx context.Context, client *engine.Client) func() uint64 {
-	var n atomic.Uint64
-	go client.WatchJudgements(ctx, func() { n.Add(1) })
-	return n.Load
+func followedRows[F, T any](ctx context.Context, watch watchesRows[F], shown shownAs[F, T]) <-chan json.RawMessage {
+	return followed(ctx, func(ctx context.Context, each func(json.RawMessage)) {
+		shown.each(ctx, watch, engine.ListOf{Own: true}, func(rows []T) {
+			if raw, err := json.Marshal(rows); err == nil {
+				each(raw)
+			}
+		})
+	})
 }
 
 func serveTools(root *cobra.Command, commands []string) (map[string]cliTool, error) {

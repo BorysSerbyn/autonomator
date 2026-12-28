@@ -95,8 +95,8 @@ func (c *Client) ListHooks(of ListOf) (RowsWithRemotes[HookFacts], error) {
 	return answered[RowsWithRemotes[HookFacts]](c, &hooksListed{of})
 }
 
-func (c *Client) WatchHooks(ctx context.Context, of ListOf, each func(RowsWithRemotes[HookFacts], error)) error {
-	return watchList(ctx, c, askAutomations, of, each)
+func (c *Client) WatchHooks(ctx context.Context, of ListOf, each func(RowsWithRemotes[HookFacts], error)) {
+	watchList(ctx, c, askAutomations, of, each)
 }
 
 type streamsListed struct{ ListOf }
@@ -109,10 +109,10 @@ func (c *Client) ListStreams(of ListOf) (RowsWithRemotes[StreamFacts], error) {
 	return answered[RowsWithRemotes[StreamFacts]](c, &streamsListed{of})
 }
 
-func (c *Client) WatchStreams(ctx context.Context, of ListOf, each func(RowsWithRemotes[StreamFacts], error)) error {
-	return watchList(ctx, c, askStreams, of, each)
+func (c *Client) WatchStreams(ctx context.Context, of ListOf, each func(RowsWithRemotes[StreamFacts], error)) {
+	watchList(ctx, c, askStreams, of, each)
 }
 
-func watchList[T any](ctx context.Context, c *Client, what string, of ListOf, each func(RowsWithRemotes[T], error)) error {
-	return follow(ctx, c, what, of, silentUntilThereAreNews, whenDown(func() { each(RowsWithRemotes[T]{}, errDaemonDown) }), func(r *RowsWithRemotes[T]) { each(*r, nil) })
+func watchList[T any](ctx context.Context, c *Client, what string, of ListOf, each func(RowsWithRemotes[T], error)) {
+	follow(ctx, c, what, of, silentUntilThereAreNews, func(why error) { each(RowsWithRemotes[T]{}, why) }, func(r *RowsWithRemotes[T]) { each(*r, nil) })
 }

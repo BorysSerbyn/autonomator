@@ -221,13 +221,7 @@ func (e *ExternalApp) checkedNow(v *AppFacts) {
 	}
 }
 
-func (g *graph) checksApps(rows []DependencyFacts) {
-	for _, r := range rows {
-		if r.App != nil {
-			g.externalApp(r.Name).checkedNow(r.App)
-		}
-	}
-}
+func (e *ExternalApp) asOfNow(r *DependencyFacts) { e.checkedNow(r.App) }
 
 type ExternalApp struct {
 	installedWith[appDefinition, *appDefinition]

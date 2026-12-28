@@ -799,7 +799,7 @@ components:
           description: |-
             Facts are what its list row and its window say about when it runs, in
             order: its schedule and next run, or what it acts on and its stream's
-            last event.
+            last event, which a list leaves out.
           items:
             $ref: '#/components/schemas/Fact'
           type: array
@@ -4433,7 +4433,8 @@ components:
         lastPollAt:
           description: |-
             LastPollAt is when a poll last worked; StartedAt when a live stream
-            last started; LastEventAt when it last printed a new event; FailedAt,
+            last started; LastEventAt when it last printed a new event (a list leaves
+            out both the last poll and the last event); FailedAt,
             while its failing is one of its problems, since when it's been failing.
           format: date-time
           type: string

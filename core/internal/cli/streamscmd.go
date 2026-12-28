@@ -33,6 +33,12 @@ func newStreamsCmd() *cobra.Command {
 	return cmd
 }
 
+func streamRows(cmd *cobra.Command) shownAs[engine.StreamFacts, views.StreamView] {
+	return func(all engine.RowsWithRemotes[engine.StreamFacts]) []views.StreamView {
+		return withRemotes(cmd, engine.Streams, all, func(f engine.StreamFacts, _ time.Time) views.StreamView { return views.Stream(f) })
+	}
+}
+
 func newStreamsListCmd() *cobra.Command {
 	var scope listScope
 	var watch bool
@@ -42,11 +48,11 @@ func newStreamsListCmd() *cobra.Command {
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
-			listed := func(all engine.RowsWithRemotes[engine.StreamFacts]) []views.StreamView {
-				return withRemotes(cmd, engine.Streams, all, func(f engine.StreamFacts, _ time.Time) views.StreamView { return views.Stream(f) })
-			}
+			listed := streamRows(cmd)
 			if watch {
-				return watchRows(cmd, scope, client.WatchStreams, listed)
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				listed.each(ctx, client.WatchStreams, scope.asked(), func(rows []views.StreamView) { say(rows) })
+				return nil
 			}
 			all, err := client.ListStreams(scope.asked())
 			if err != nil {

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"math"
-	"sync/atomic"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
@@ -23,28 +22,23 @@ func (c *Client) Status(ctx context.Context, v StatusQuery) (*runstatus.Status, 
 }
 
 func (c *Client) WatchStatus(ctx context.Context, v StatusQuery, each func(*runstatus.Status)) error {
-	return follow(ctx, c, askWatch, v, aHangingDaemonIsDown, whenDown(func() { each(daemonDown()) }), each)
-}
-
-func (c *Client) OwnNotifications(ctx context.Context) <-chan *notifications.File {
-	each := make(chan *notifications.File)
-	go func() {
-		_ = follow(ctx, c, askNotifications, notifications.Which{Own: true}, silentUntilThereAreNews, func(bool) {}, func(f *notifications.File) {
-			select {
-			case each <- f:
-			case <-ctx.Done():
-			}
-		})
-	}()
-	return each
-}
-
-func (c *Client) WatchJudgements(ctx context.Context, each func()) {
-	_ = hearFrom(ctx, c, askJudgements, nil, aHangingDaemonIsDown, whenDown(each), func(m serve.Message[any, any]) {
-		if m.Type == "ping" {
-			each()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	follow(ctx, c, askWatch, v, aHangingDaemonIsDown, func(why error) {
+		if errors.Is(why, errDaemonDown) {
+			each(daemonDown())
+		} else {
+			stop(why)
 		}
-	})
+	}, each)
+	if why := context.Cause(ctx); !errors.Is(why, context.Canceled) {
+		return why
+	}
+	return nil
+}
+
+func (c *Client) WatchOwnNotifications(ctx context.Context, each func(*notifications.File)) {
+	follow(ctx, c, askNotifications, notifications.Which{Own: true}, silentUntilThereAreNews, func(error) {}, each)
 }
 
 const (
@@ -52,46 +46,24 @@ const (
 	silentUntilThereAreNews = time.Duration(math.MaxInt64)
 )
 
-func whenDown(do func()) func(connected bool) {
-	return func(connected bool) {
-		if !connected {
-			do()
+func follow[Q, Part any](ctx context.Context, c *Client, what string, which Q, silence time.Duration, none func(why error), each func(*Part)) {
+	l := serve.NewLink(c.daemon, nil, func(st serve.LinkState[Part, any]) {
+		if st.State != serve.Connected {
+			none(errDaemonDown)
+			return
 		}
-	}
-}
-
-func follow[Q, Part any](ctx context.Context, c *Client, what string, which Q, silence time.Duration, moved func(connected bool), each func(*Part)) error {
-	return hearFrom(ctx, c, what, argsFor(which), silence, moved, func(m serve.Message[Part, any]) {
+		go func() {
+			if res, err := st.Client.Do(ctx, what, argsFor(which)); err == nil && res.Err() != nil {
+				none(res.Err())
+			}
+		}()
+	}, func(m serve.Message[Part, any]) {
 		if m.Type == "status" && m.Status != nil {
 			each(m.Status)
 		}
 	})
-}
-
-func hearFrom[Part any](ctx context.Context, c *Client, asked string, args map[string]any, silence time.Duration, moved func(connected bool), hears func(serve.Message[Part, any])) error {
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	var refused atomic.Pointer[error]
-	l := serve.NewLink(c.daemon, nil, func(st serve.LinkState[Part, any]) {
-		connected := st.State == serve.Connected
-		moved(connected)
-		if !connected {
-			return
-		}
-		go func() {
-			if res, err := st.Client.Do(ctx, asked, args); err == nil && res.Err() != nil {
-				err = res.Err()
-				refused.Store(&err)
-				stop()
-			}
-		}()
-	}, hears)
 	l.Silence, l.MinBackoff, l.MaxBackoff = silence, watchRetry, watchRetry
 	l.Run(ctx)
-	if err := refused.Load(); err != nil {
-		return *err
-	}
-	return nil
 }
 
 func (c *Client) ask(ctx context.Context, command string, args map[string]any) (*runstatus.Status, error) {

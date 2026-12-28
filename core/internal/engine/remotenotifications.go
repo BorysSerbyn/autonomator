@@ -27,8 +27,8 @@ func (c *Client) ListNotifications(from notifications.Which, filter notification
 	return listingOf(f, filter, limit), nil
 }
 
-func (c *Client) WatchListedNotifications(ctx context.Context, from notifications.Which, filter notifications.Filter, limit int, each func([]notifications.ListedNotification, error)) error {
-	return follow(ctx, c, askNotifications, toList(filter, from), silentUntilThereAreNews, whenDown(func() { each(nil, errDaemonDown) }),
+func (c *Client) WatchListedNotifications(ctx context.Context, from notifications.Which, filter notifications.Filter, limit int, each func([]notifications.ListedNotification, error)) {
+	follow(ctx, c, askNotifications, toList(filter, from), silentUntilThereAreNews, func(why error) { each(nil, why) },
 		func(f *notifications.File) { each(listingOf(f, filter, limit), nil) })
 }
 

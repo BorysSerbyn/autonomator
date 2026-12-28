@@ -98,9 +98,8 @@ func newStatusCmd() *cobra.Command {
 
 func watchStatus(ctx context.Context, client *engine.Client, v engine.StatusQuery, h views.Hiding, w io.Writer) error {
 	shown := views.StatusesAt(v.Detail, h)
-	return eachOnALine(ctx, w, func(ctx context.Context, say func(any)) error {
-		return client.WatchStatus(ctx, v, func(s *runstatus.Status) { say(shown(s)) })
-	})
+	ctx, say := eachOnALine(ctx, w)
+	return client.WatchStatus(ctx, v, func(s *runstatus.Status) { say(shown(s)) })
 }
 
 func failedCheck(s *runstatus.Status) error {

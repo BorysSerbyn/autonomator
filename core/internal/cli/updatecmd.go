@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -135,9 +134,9 @@ func newUpdateStatusCmd() *cobra.Command {
 		Args:        cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
 			if watch {
-				return eachOnALine(cmd.Context(), cmd.OutOrStdout(), func(ctx context.Context, say func(any)) error {
-					return client.WatchUpdateStatus(ctx, sayUnlessDown(say, views.Update))
-				})
+				ctx, say := eachOnALine(cmd.Context(), cmd.OutOrStdout())
+				client.WatchUpdateStatus(ctx, sayOrWhyNot(say, views.Update))
+				return nil
 			}
 			facts, err := client.UpdateStatus()
 			if err != nil {

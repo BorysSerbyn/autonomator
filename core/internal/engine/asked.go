@@ -257,7 +257,7 @@ func (x *hooksCheckAct) act(ctx context.Context, d *daemon, _ io.Writer) (any, e
 		}
 		rd.Check(ctx, a)
 		v := rd.view(evaluating.Now(rd.node.needed))
-		d.live.checksApps(v.Dependencies)
+		d.live.asOfNow(v.Dependencies)
 		v.CheckedTools = rd.Tools
 		out = append(out, *v)
 	}

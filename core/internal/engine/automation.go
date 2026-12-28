@@ -156,7 +156,7 @@ func (q *hookAsked) answer(_ context.Context, g *graph) (any, error) {
 		return HookFacts{}, err
 	}
 	v := *evaluating.Now(rd.node.row).is
-	g.checksApps(v.Dependencies)
+	g.asOfNow(v.Dependencies)
 	if q.Shown {
 		v.PingURL, v.Source, v.GapList = g.app.pingURL(rd.node), rd.def.Source(), rd.node.openGaps(time.Now())
 	}
