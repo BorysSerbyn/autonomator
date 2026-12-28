@@ -203,7 +203,7 @@ func (d *Dispatcher) waitsAtMost() time.Duration {
 }
 
 func (t *target) began(d *Dispatcher, j *Job) {
-	t.busy, t.running, t.late, t.hangs = true, j, false, false
+	t.busy, t.running, t.late, t.hangs, t.stuck = true, j, false, false, false
 	if j.way.awaited() {
 		d.goes(j.way.position(), 1)
 	}
@@ -213,24 +213,47 @@ func (t *target) ended(d *Dispatcher) {
 	if t.busy && t.running.way.awaited() && !t.late {
 		d.goes(t.running.way.position(), -1)
 	}
-	t.busy, t.running, t.late, t.hangs = false, nil, false, false
+	t.busy, t.running, t.late, t.hangs, t.stuck = false, nil, false, false, false
+}
+
+func ifItTakes(longerThan time.Duration, then func(), run func() error) (tookLonger bool, err error) {
+	done := make(chan struct{})
+	watch := time.AfterFunc(longerThan, func() { then(); close(done) })
+	err = run()
+	if watch.Stop() {
+		return false, err
+	}
+	<-done
+	return true, err
 }
 
 func (d *Dispatcher) watchedForHanging(j *Job, run func() error) func() error {
-	says := func(bool) {}
-	if d.Hangs != nil && (j.way.Turn == Building || j.way.Turn == Settling) {
-		says = func(does bool) { d.Hangs(j.Hook(), does) }
-	}
 	return func() error {
-		told := make(chan struct{})
-		watch := time.AfterFunc(d.hangsAfter(), func() { d.goesOnWithout(j); says(true); close(told) })
-		err := run()
-		if !watch.Stop() {
-			<-told
-			says(false)
-		}
+		_, err := ifItTakes(d.hangsAfter(), func() { d.goesOnWithout(j) }, run)
 		return err
 	}
+}
+
+func (d *Dispatcher) watchedForBeingStuck(hook string, atMost time.Duration, run func() error) error {
+	if atMost == 0 {
+		return run()
+	}
+	wasStuck, err := ifItTakes(atMost, func() {
+		d.Stuck(hook, true)
+		d.nobodyWaitsFor(hook)
+	}, run)
+	if wasStuck {
+		d.Stuck(hook, false)
+	}
+	return err
+}
+
+func (d *Dispatcher) nobodyWaitsFor(hook string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.targets[hook]
+	t.stuck = true
+	t.letsGoOfAll()
 }
 
 func (d *Dispatcher) hangsAfter() time.Duration {
@@ -245,9 +268,7 @@ func (d *Dispatcher) goesOnWithout(j *Job) {
 	defer d.mu.Unlock()
 	t := d.targets[j.Hook()]
 	t.hangs = true
-	for _, waits := range append(t.waits(), j) {
-		waits.letsGo()
-	}
+	t.letsGoOfAll()
 	if j.way.awaited() && !t.late {
 		t.late = true
 		d.goes(j.way.position(), -1)

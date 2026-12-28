@@ -25,7 +25,7 @@ var (
 type Dispatcher struct {
 	Hook  func(name string) *Hook
 	Gone  func(j Job)
-	Hangs func(hook string, does bool)
+	Stuck func(hook string, is bool)
 
 	WaitsAtMost, HangsAfter time.Duration
 
@@ -49,6 +49,7 @@ type target struct {
 	busy    bool
 	late    bool
 	hangs   bool
+	stuck   bool
 	halt    context.CancelCauseFunc
 	idle    chan struct{}
 	queued  *Job
@@ -116,9 +117,7 @@ func (d *Dispatcher) Take(jobs ...Job) {
 	d.mu.Lock()
 	for _, j := range order {
 		t := d.target(j.Hook())
-		if t.hangs {
-			j.letsGo()
-		}
+		t.letsGoOf(j)
 		if has := d.has(t, j); has != nil {
 			has.awaited = append(has.awaited, j.awaited...)
 			continue
@@ -272,7 +271,7 @@ func (d *Dispatcher) runOne(j *Job) error {
 	if taken.Why, admitted = h.admission.Admits(ctx, taken); !admitted {
 		return nil
 	}
-	return h.run(ctx, taken)
+	return d.watchedForBeingStuck(h.name, taken.way.AtMost, func() error { return h.run(ctx, taken) })
 }
 
 func (d *Dispatcher) work() {

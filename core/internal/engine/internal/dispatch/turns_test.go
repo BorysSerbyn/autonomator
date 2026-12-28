@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -53,17 +54,9 @@ func TestWhatWaitedBehindItsOwnRunWaitsForAnEarlierTurnToo(t *testing.T) {
 	}
 }
 
-func TestAHookThatHangsHoldsTheLaterTurnsBackOnceAndIsSaidToHang(t *testing.T) {
+func TestAHookThatHangsHoldsTheLaterTurnsBackOnce(t *testing.T) {
 	r := newRecorder()
-	r.d.WaitsAtMost, r.d.HangsAfter = 100*time.Millisecond, 150*time.Millisecond
-	var mu sync.Mutex
-	var said []bool
-	r.d.Hangs = func(_ string, does bool) {
-		mu.Lock()
-		defer mu.Unlock()
-		said = append(said, does)
-	}
-	hangs := func() []bool { mu.Lock(); defer mu.Unlock(); return slices.Clone(said) }
+	r.d.WaitsAtMost = 100 * time.Millisecond
 	stuck := r.gate("stuck")
 	r.d.Take(inTurn("one", "stuck", Settling), inTurn("shows", "first", Showing))
 	began := time.Now()
@@ -77,9 +70,8 @@ func TestAHookThatHangsHoldsTheLaterTurnsBackOnceAndIsSaidToHang(t *testing.T) {
 	if waited := time.Since(began); waited > 80*time.Millisecond {
 		t.Fatalf("it waited for the one that hangs again: %s", waited)
 	}
-	waitFor(t, func() bool { return slices.Equal(hangs(), []bool{true}) })
 	close(stuck)
-	waitFor(t, func() bool { return slices.Equal(hangs(), []bool{true, false}) })
+	r.d.Wait()
 }
 
 func TestASteadyStreamOfChangesHoldsTheLaterTurnsBackForNoLongerThanTheLimit(t *testing.T) {
@@ -160,7 +152,6 @@ func TestWhatAChangeSetsOffWaitsOnceForNoLongerThanTheLimitHoweverManyStepsItHas
 func TestNothingActsWhileTheGraphIsBuiltUnlessWhatBuildsItHangs(t *testing.T) {
 	r := newRecorder()
 	r.d.WaitsAtMost, r.d.HangsAfter = 10*time.Millisecond, 200*time.Millisecond
-	r.d.Hangs = func(string, bool) {}
 	r.also = func(id string) {
 		if id == "builds" {
 			r.d.Take(inTurn("another", "builds the rest", Building))
@@ -265,4 +256,51 @@ func TestAHookThatHangsHoldsUpNobodyWhoWaitsForWhatFollows(t *testing.T) {
 			t.Fatalf("%s, and who came once it was known to waited %s: %v", name, time.Since(began), err)
 		}
 	}
+}
+
+func TestAHookIsStuckPastItsOwnTimeAndWhatFollowsIsAwaitedForAMinute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecorder()
+		var mu sync.Mutex
+		var stuck []bool
+		r.d.Stuck = func(_ string, is bool) { mu.Lock(); defer mu.Unlock(); stuck = append(stuck, is) }
+		began := time.Now()
+		after := func(at time.Duration, what string, is ...bool) {
+			t.Helper()
+			time.Sleep(time.Until(began.Add(at)))
+			synctest.Wait()
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(stuck, is) {
+				t.Fatalf("%s: said %v, not %v", what, stuck, is)
+			}
+		}
+		ended := func(wait func(context.Context) error) func() (time.Duration, error) {
+			var at time.Duration
+			var err error
+			go func() { err = wait(t.Context()); at = time.Since(began) }()
+			return func() (time.Duration, error) { return at, err }
+		}
+		builds, reads := r.gate("builds"), r.gate("reads")
+		r.d.Take(inTurn("one", "builds", Building))
+		hook := Way{Merges: true, Turn: Anytime, AtMost: 3 * time.Minute}
+		command := ended(r.d.AwaitingWhatFollows(t.Context(), job("sensor", "reads", hook)))
+		check := ended(r.d.Awaiting(t.Context(), job("sensor", "reads", hook)))
+		time.Sleep(50 * time.Second)
+		close(builds)
+		after(3*time.Minute+49*time.Second, "within its time")
+		if at, err := command(); at != time.Minute || !errors.Is(err, ErrHangs) {
+			t.Fatalf("a command waited %s for what follows: %v", at, err)
+		}
+		after(3*time.Minute+51*time.Second, "past its time", true)
+		if at, err := check(); at != 3*time.Minute+50*time.Second || !errors.Is(err, ErrHangs) {
+			t.Fatalf("whoever asked for the check waited %s: %v", at, err)
+		}
+		if err := r.d.Awaiting(t.Context(), job("sensor", "again", hook))(t.Context()); !errors.Is(err, ErrHangs) || time.Since(began) != 3*time.Minute+51*time.Second {
+			t.Fatalf("whoever asks once it's stuck waits until %s: %v", time.Since(began), err)
+		}
+		close(reads)
+		r.d.Wait()
+		after(4*time.Minute, "once it finished", true, false)
+	})
 }

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -37,6 +38,32 @@ func (f *flow[In, Out]) inForceAs() evaluating.Input[*runstatus.Element] {
 
 const howItsHooksRan = "how its hooks ran"
 
+func (f *flow[In, Out]) goes(of thing) evaluating.Input[hookGoes] {
+	ran := evaluating.State(partOf(of.Key(), howItsHooksRan), f.failure)
+	return evaluating.Of3(f.inForceAs(), ran, &of.tendedBy().stuck, func(as *runstatus.Element, failed *problem.Problem, stuck *[]string) hookGoes {
+		switch {
+		case isAmong(f.hook, stuck):
+			return hookGoes{as, f.stuck()}
+		case as == nil:
+			return hookGoes{}
+		}
+		return hookGoes{as, failed}
+	})
+}
+
+func (f *flow[In, Out]) stuck() *problem.Problem {
+	var out Out
+	return &problem.Problem{What: said.T(out.whenStuck() + ": it began to " + f.hook + " more than " + minutes(f.does.atMost) + " ago and hasn't finished"),
+		Fix: restartTheDaemon(), Severity: problem.Error, PassesPause: true}
+}
+
+func minutes(d time.Duration) string {
+	if d == time.Minute {
+		return "a minute"
+	}
+	return fmt.Sprintf("%g minutes", d.Minutes())
+}
+
 var turnOf = map[runstatus.ElementKind]dispatch.Turn{runstatus.Sensor: dispatch.Anytime, runstatus.Controller: dispatch.Settling}
 
 func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d deed, on []In, act action[Out]) *flow[In, Out] {
@@ -55,7 +82,7 @@ func own[In input, Out output](g *graph, of thing, kind runstatus.ElementKind, d
 	}
 	of.tendedBy().hooks = append(of.tendedBy().hooks, f)
 	f.sealing(func(why occurrence.Actual) dispatch.Way {
-		return dispatch.Way{Turn: f.turn, Merges: true, Unawaited: f.unawaited, OnlyIdle: !f.hearsEachTick() && slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
+		return dispatch.Way{Turn: f.turn, Merges: true, Unawaited: f.unawaited, AtMost: d.atMost, OnlyIdle: !f.hearsEachTick() && slices.ContainsFunc(why.Observed(), func(ev occurrence.Observed) bool { return ev.Stream == theClock })}
 	}, act)
 	return f
 }

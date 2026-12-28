@@ -100,7 +100,7 @@ func (f *flow[In, Out]) acts(ctx context.Context, j dispatch.Job, act action[Out
 	if err = errors.Join(err, failed); err != nil && f.pace.retryAfter > 0 {
 		j.Again(f.pace.retryAfter)
 	}
-	if f.recorded && (did || err != nil || f.failed()) {
+	if waitedInVain := errors.Is(err, dispatch.ErrHangs); f.recorded && !waitedInVain && (did || err != nil || f.failed()) {
 		run := taskOutcome(started, time.Now(), err)
 		run.Occurrence = asked
 		f.record(run)
@@ -122,24 +122,32 @@ func (p pace) left(last *runstatus.Run) time.Duration {
 
 type deed struct {
 	name, short string
+	atMost      time.Duration
 }
 
-func does(what string) deed { return deed{name: what, short: what} }
+func does(what string) deed { return deed{what, what, time.Minute} }
 
 func (d deed) shortly(what string) deed {
 	d.short = what
 	return d
 }
 
+func (d deed) forAtMost(this time.Duration) deed {
+	d.atMost = this
+	return d
+}
+
 type output interface {
 	toState | toOutside | toWhoListens
 	asked() string
+	whenStuck() string
 	putOut(ctx context.Context, g *graph) (did bool, err error)
 }
 
 type toState struct{ change Mutation }
 
-func (toState) asked() string { return "" }
+func (toState) asked() string     { return "" }
+func (toState) whenStuck() string { return "it's stuck, and may be out of date" }
 
 func (s toState) putOut(ctx context.Context, g *graph) (did bool, err error) {
 	if s.change == nil {
@@ -153,7 +161,8 @@ type toOutside struct {
 	do      func(ctx context.Context, tell func(news) error) (did bool, err error)
 }
 
-func (o toOutside) asked() string { return o.request }
+func (o toOutside) asked() string   { return o.request }
+func (toOutside) whenStuck() string { return "it's stuck" }
 
 func (o toOutside) putOut(ctx context.Context, g *graph) (did bool, err error) {
 	if o.do == nil {
@@ -221,7 +230,8 @@ type toWhoListens struct {
 	is occurrence.Observed
 }
 
-func (toWhoListens) asked() string { return "" }
+func (toWhoListens) asked() string     { return "" }
+func (toWhoListens) whenStuck() string { return "it's stuck" }
 
 func (o toWhoListens) putOut(ctx context.Context, g *graph) (did bool, err error) {
 	jobs := make([]dispatch.Job, 0, len(o.to))

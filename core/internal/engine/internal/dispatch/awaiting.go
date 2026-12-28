@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 )
@@ -62,13 +63,20 @@ func (j *Job) followers() (by []awaiting) {
 	return by
 }
 
-func (j *Job) letsGo() {
+func (t *target) letsGoOf(j *Job) {
 	j.awaited = slices.DeleteFunc(j.awaited, func(w awaiting) bool {
-		if w.follows {
-			w.ended(ErrHangs)
+		goesOn := t.stuck || t.hangs && w.follows
+		if goesOn {
+			w.ended(fmt.Errorf("can't %s: %w", j.Hook(), ErrHangs))
 		}
-		return w.follows
+		return goesOn
 	})
+}
+
+func (t *target) letsGoOfAll() {
+	for _, waits := range append(t.waits(), t.running) {
+		t.letsGoOf(waits)
+	}
 }
 
 func (j *Job) followedBy(next *Job) {
