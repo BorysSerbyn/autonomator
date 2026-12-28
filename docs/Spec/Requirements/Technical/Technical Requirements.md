@@ -21,7 +21,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
 | `history/<name>/`, `gaps/<name>/`, `notifications/` | Runs, gaps and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
-| `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, and the template it came from), a file each, each stream's log (the events it gave, where it's read to and what it's failing of), and the week's spend | |
+| `state/`, `seen/`, `spent/` | What the daemon must know after a restart: what it keeps of each thing I installed (its trust, pause, settings and memories, and the template it came from), a file each, each stream's log (the events it gave, which automations still have to act on one, where it's read to and what it's failing of), and the week's spend | |
 | `daemon.sock` | Where commands reach the daemon | |
 | `secrets.json` | A server's secrets; a desktop keeps them in the OS's store | |
 | `mcp.json` | Where the daemon serves MCP, and its token | |
@@ -120,7 +120,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 - **Records** keep the inputs, each tool call with its arguments and result (4 KiB a call, 64 KiB a run), tokens, the final text, or a program's output. What looks like a secret is removed before anything is saved
 - **Timeout**: 20 minutes unless it says, from when the run starts, not while it waits. One still going 5 minutes past it is shown as stuck
 - **After sleep**, nothing starts for 15 seconds, for the network
-- **Marked handled before it runs**, so a crash never runs the same occurrence twice. A run the daemon was stopped in is failed as interrupted
+- **Marked handled before it runs**, so a crash never runs the same occurrence twice. A run the daemon was stopped in is failed as interrupted. An event is handled once its run is on record as begun, so one whose run hadn't begun isn't lost
 
 ## Notifications
 - **`notify_me(title, body?, url?, urgent?, acknowledge?)`** is the tool, given to a prompt that lists it; programs use `PA_NOTIFY`
