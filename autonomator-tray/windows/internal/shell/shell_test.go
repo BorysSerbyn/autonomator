@@ -28,7 +28,7 @@ func now(work func() func()) { work()() }
 
 func never(time.Duration, func()) {}
 
-func unfollowed(context.Context, func(*contract.RunStatus), ...string) {}
+func unfollowed(context.Context, func([]byte), ...string) {}
 
 const appWords = `{"sections":[{"name":"automations","title":"Automations","subtitle":"What runs.","staleTitle":"Not responding"},{"name":"streams","title":"Streams"}]}`
 
@@ -161,9 +161,9 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	s.UpdateRows([]contract.HookView{})
 	var asked []string
 	var follows []context.Context
-	s.follow = func(ctx context.Context, on func(*contract.RunStatus), args ...string) {
+	s.follow = func(ctx context.Context, on func([]byte), args ...string) {
 		asked, follows = append(asked, strings.Join(args, " ")), append(follows, ctx)
-		on(&contract.RunStatus{Graph: &contract.RunStatusGraph{Views: []contract.RunStatusGraphView{{Detail: "loops", RunStatusGraphKind: contract.RunStatusGraphKind{Title: "Control loops"}}}}})
+		on([]byte(`{"schemaVersion":5,"nodes":[{"key":"core","status":{"health":"ok"}}],"graph":{"views":[{"detail":"loops","title":"Control loops"}]}}`))
 	}
 	s.Show(tray.Window{Kind: tray.AutomationWindow, Name: "standup"})
 	if len(s.bar.Objects) != 2 {
@@ -181,7 +181,7 @@ func TestTheGraphOpensFromTheAutomationsBar(t *testing.T) {
 	if buttons(s.bar)["Control loops"] == nil {
 		t.Fatal("the switch to the control loops isn't in the bar")
 	}
-	if !slices.Equal(asked, []string{"--detail graph"}) {
+	if !slices.Equal(asked, []string{"status --watch --detail graph"}) {
 		t.Fatalf("the graph follows the status with %q", asked)
 	}
 	s.Push(tray.Window{Kind: tray.StreamWindow, Name: "cal"})
@@ -426,6 +426,10 @@ type slow struct {
 
 func (w *slow) async(work func() func()) { w.answers = append(w.answers, work()) }
 
+func (w *slow) follow(_ context.Context, on func([]byte), _ ...string) {
+	w.answers = append(w.answers, func() { on([]byte("[]")) })
+}
+
 func (w *slow) after(_ time.Duration, do func()) { w.timers = append(w.timers, do) }
 
 func (w *slow) answer(n int) {
@@ -451,7 +455,7 @@ func slowShell(t *testing.T) (*Shell, *slow, func() string) {
 	s.UpdateRows([]contract.HookView{})
 	s.Show(tray.Window{Kind: tray.AutomationsWindow})
 	slowly := &slow{}
-	s.async, s.after = slowly.async, slowly.after
+	s.async, s.after, s.follow = slowly.async, slowly.after, slowly.follow
 	return s, slowly, func() string {
 		var spinning int
 		for _, o := range test.LaidOutObjects(w.Content()) {

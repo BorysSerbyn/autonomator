@@ -28,6 +28,20 @@ public final class Following: @unchecked Sendable {
         }
     }
 
+    public static func notifications(
+        cli: CLI, arguments: [String] = [],
+        onList: @escaping @Sendable (Result<[CoreNotification], CLI.Failure>) -> Void
+    ) -> Following {
+        Following(cli: cli, arguments: ["notifications", "list", "--watch"] + arguments) { line in
+            guard let line else { return onList(.failure(CLI.Failure(message: "couldn't start \(AppInfo.command)"))) }
+            if let list = try? CoreJSON.decoder().decode([Readable<CoreNotification>].self, from: line) {
+                onList(.success(list.compactMap(\.value)))
+            } else {
+                onList(.failure(CLI.Output(stdout: line, stderr: "", ok: false).failure))
+            }
+        }
+    }
+
     public func start() { queue.async { self.launch() } }
 
     public func stop() {

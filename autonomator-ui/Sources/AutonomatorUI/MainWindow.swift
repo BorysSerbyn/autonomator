@@ -223,7 +223,6 @@ final class MainWindow: NSObject, NSWindowDelegate, ObservableObject {
         for case let page as any RowsFollower in pages.values {
             page.reveal.hold { page.update(status, rows) }
         }
-        if let notifications = pages[.notifications] { load(notifications) }
         guard heard else { return }
         for come in unheard { come() }
         unheard = []

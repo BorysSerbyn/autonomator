@@ -189,14 +189,14 @@ echo 'garbage'
 	var got []*contract.RunStatus
 	done := make(chan struct{})
 	go func() {
-		c.Follow(ctx, func(s *contract.RunStatus) {
+		c.Follow(ctx, func(line []byte) {
 			mu.Lock()
 			defer mu.Unlock()
-			got = append(got, s)
+			got = append(got, ParseStatus(line))
 			if len(got) == 4 {
 				cancel()
 			}
-		}, "--detail", "all")
+		}, "status", "--watch", "--detail", "all")
 		close(done)
 	}()
 	select {

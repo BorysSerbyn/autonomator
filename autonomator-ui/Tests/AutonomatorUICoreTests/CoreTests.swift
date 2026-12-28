@@ -242,7 +242,7 @@ func scriptedCLI(_ replies: [String: String]) throws -> (CLI, URL) {
         let file = dir.appending(path: "reply\(index)")
         let failing = reply.hasPrefix("!")
         let body = failing ? #"{"error":"\#(reply.dropFirst())"}"# : reply
-        try body.write(to: file, atomically: true, encoding: .utf8)
+        try (body + "\n").write(to: file, atomically: true, encoding: .utf8)
         cases += "  '\(args)') cat '\(file.path)'; exit \(failing ? 1 : 0) ;;\n"
     }
     let script = dir.appending(path: "autono")
@@ -565,72 +565,100 @@ private func notificationWords() throws -> Components.Schemas.Section {
 }
 
 @MainActor
-@Test func notificationsLoadAPageAndShowMore() async throws {
-    let (cli, log) = try scriptedCLI([
-        "notifications list --limit 51 --json": notesJSON(51),
-        "notifications list --limit 101 --json": notesJSON(60),
-        "notifications list --waiting --json": notesJSON(2),
-    ])
+private func opened(_ list: String) async throws -> NotificationsModel {
+    let (cli, log) = try scriptedCLI(["notifications list --watch": list])
     let model = NotificationsModel(cli: cli, words: try notificationWords())
-    await model.load()
-    #expect(model.waitingCount == 2)
+    model.load()
+    let given = ContinuousClock.now + .seconds(20)
+    while !model.loaded, ContinuousClock.now < given { try await Task.sleep(for: .milliseconds(10)) }
+    model.left()
+    #expect(model.loaded && ran(log) == ["notifications list --watch"])
+    return model
+}
+
+@MainActor
+@Test func notificationsShowAPageAndThenMore() async throws {
+    let model = try await opened(notesJSON(60))
     #expect(model.notes.count == 50 && model.more && model.notes.first?.id == "n1")
-    await model.showMore()
+    model.showMore()
     #expect(model.notes.count == 60 && !model.more)
-    #expect(
-        ran(log) == [
-            "notifications list --limit 51 --json", "notifications list --waiting --json",
-            "notifications list --limit 101 --json", "notifications list --waiting --json",
-        ])
 }
 
 @MainActor
 @Test func aNotificationTheAppCantReadIsLeftOutNotTheList() async throws {
     let unreadable =
         #"{"id":"bad","at":"2026-11-23T09:00:00Z","action":"","title":"Autonomator updated to 7.0.0","source":"","icon":"gear","waiting":false}"#
-    let list = notesJSON(2).replacingOccurrences(of: "},{", with: "},\(unreadable),{")
-    let (cli, _) = try scriptedCLI([
-        "notifications list --limit 51 --json": list,
-    ])
-    let model = NotificationsModel(cli: cli, words: try notificationWords())
-    await model.load()
+    let model = try await opened(notesJSON(2).replacingOccurrences(of: "},{", with: "},\(unreadable),{"))
     #expect(model.notes.map(\.id) == ["n1", "n2"])
 }
 
 @MainActor
 @Test func aPillFiltersAndChosenAgainShowsEveryOne() async throws {
-    let (cli, log) = try scriptedCLI([
-        "notifications list --limit 51 --json": notesJSON(3),
-        "notifications list --limit 51 --waiting --json": waitingNote,
-        "notifications list --limit 51 --source system --json": notesJSON(2),
-        "notifications list --limit 51 --source run --json": "[]",
-    ])
-    let model = NotificationsModel(cli: cli, words: try notificationWords())
-    await model.load()
-    await model.choose(.waiting)
+    let model = try await opened(
+        String(waitingNote.dropLast()).replacingOccurrences(of: "\n", with: "") + "," + String(notesJSON(3).dropFirst()))
+    #expect(model.waitingCount == 1)
+    model.choose(.waiting)
     #expect(model.filter == .waiting && model.notes.map(\.id) == ["n7"])
-    await model.choose(.system)
-    #expect(model.filter == .system && model.notes.count == 2)
-    await model.choose(.run)
-    #expect(model.filter == .run && model.notes.isEmpty && model.loaded)
     #expect(model.title(.run) == "From runs" && model.words(.run).title == "None from runs")
     #expect(model.words(nil).title == "No notifications" && model.words(.waiting).text == "Nothing waits.")
-    await model.choose(.run)
-    #expect(model.filter == nil && model.notes.count == 3)
+    model.choose(.waiting)
+    #expect(model.filter == nil && model.notes.count == 4)
+}
+
+@MainActor
+@Test func theNotificationsSayWhyTheyCantBeRead() async throws {
+    let model = try await opened(#"{"error":"the daemon isn't running"}"#)
+    #expect(model.loadError == "the daemon isn't running")
+}
+
+@MainActor
+@Test func onlyNotificationsThisAppMarkedAreShownAndWhatCouldntBeIsPutBack() async throws {
+    let (cli, log) = try scriptedCLI([
+        "notifications delivered --json -- n1 n2 n3": #"{"delivered":["n1","n3"]}"#,
+        "notifications delivered --undo --json -- n3": #"{"delivered":["n3"]}"#,
+        "notifications delivered --json -- n3": #"{"delivered":["n3"]}"#,
+    ])
+    var (shown, broken) = ([String](), true)
+    let delivery = Delivery(cli: cli, allowed: { true }) { note in
+        guard !(broken && note.id == "n3") else { return false }
+        shown.append(note.id)
+        return true
+    }
+    let pending = try CoreJSON.decoder().decode([CoreNotification].self, from: Data(notesJSON(3).utf8))
+    await delivery.deliver(pending)
+    #expect(shown == ["n1"])
+    await delivery.deliver([pending[2]])
+    #expect(shown == ["n1"])
+    broken = false
+    await delivery.tryAgain()
+    #expect(shown == ["n1", "n3"])
     #expect(
         ran(log) == [
-            "notifications list --limit 51 --json", "notifications list --waiting --json",
-            "notifications list --limit 51 --waiting --json", "notifications list --waiting --json",
-            "notifications list --limit 51 --source system --json", "notifications list --waiting --json",
-            "notifications list --limit 51 --source run --json", "notifications list --waiting --json",
-            "notifications list --limit 51 --json", "notifications list --waiting --json",
+            "notifications delivered --json -- n1 n2 n3", "notifications delivered --undo --json -- n3",
+            "notifications delivered --json -- n3",
         ])
+}
+
+@MainActor
+@Test func notificationsWaitUntilTheAppMayShowThem() async throws {
+    let (cli, log) = try scriptedCLI([
+        "notifications delivered --json -- n1": #"{"delivered":["n1"]}"#
+    ])
+    var (shown, may) = ([String](), false)
+    let delivery = Delivery(cli: cli, allowed: { may }) { note in
+        shown.append(note.id)
+        return true
+    }
+    await delivery.deliver(try CoreJSON.decoder().decode([CoreNotification].self, from: Data(notesJSON(1).utf8)))
+    #expect(shown.isEmpty && ran(log).isEmpty)
+    may = true
+    await delivery.tryAgain()
+    #expect(shown == ["n1"])
 }
 
 @MainActor
 @Test func acknowledgingAndClickingRunTheCoresCommands() async throws {
     let (cli, log) = try scriptedCLI([
-        "notifications list --limit 51 --json": waitingNote,
         "notifications ack --json -- n7": "!the notifications file is locked",
         "notifications ack --all --json": "!the notifications file is locked",
         "notifications open --json -- n7":
@@ -645,10 +673,7 @@ private func notificationWords() throws -> Components.Schemas.Section {
     #expect(click?.action == .show_hyphen_run && click?.routine == "marco-scout" && model.error == nil)
     #expect(
         ran(log) == [
-            "notifications ack --json -- n7", "notifications list --limit 51 --json",
-            "notifications list --waiting --json", "notifications ack --all --json",
-            "notifications list --limit 51 --json", "notifications list --waiting --json",
-            "notifications open --json -- n7",
+            "notifications ack --json -- n7", "notifications ack --all --json", "notifications open --json -- n7",
         ])
 }
 

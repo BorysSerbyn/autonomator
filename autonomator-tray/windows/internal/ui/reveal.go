@@ -6,8 +6,6 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
-
-	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
 const Patience = 250 * time.Millisecond
@@ -163,10 +161,10 @@ func (r *Reveal) Aside(async Async) Async {
 }
 
 func (r *Reveal) Follow(follow Follow) Follow {
-	return func(ctx context.Context, on func(*contract.RunStatus), args ...string) {
+	return func(ctx context.Context, on func(line []byte), args ...string) {
 		met := r.need()
-		follow(ctx, func(s *contract.RunStatus) {
-			on(s)
+		follow(ctx, func(line []byte) {
+			on(line)
 			met()
 		}, args...)
 	}

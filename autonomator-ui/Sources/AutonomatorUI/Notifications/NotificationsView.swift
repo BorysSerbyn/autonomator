@@ -18,7 +18,7 @@ struct NotificationsView: View {
                         title: model.words?.errorTitle ?? "", message: error, systemImage: "xmark.octagon.fill",
                         tint: .red)
                 } else if model.loaded && model.notes.isEmpty {
-                    NotificationsEmpty(filter: model.shownFilter, words: model.words(model.shownFilter))
+                    NotificationsEmpty(filter: model.filter, words: model.words(model.filter))
                 } else if !model.notes.isEmpty {
                     list
                 } else {
@@ -71,7 +71,7 @@ struct NotificationsView: View {
         HStack(spacing: 8) {
             ForEach(NotificationFilter.allCases, id: \.self) { pill in
                 Pill(title: model.title(pill), selected: model.filter == pill) {
-                    Task { await model.choose(pill) }
+                    model.choose(pill)
                 }
             }
         }
@@ -94,7 +94,7 @@ struct NotificationsView: View {
             }
             if model.more {
                 Button {
-                    Task { await model.showMore() }
+                    model.showMore()
                 } label: {
                     Label("Show More", systemImage: "chevron.down").labelStyle(.titleAndIcon)
                 }

@@ -2,7 +2,6 @@ package ui
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"time"
 
@@ -19,36 +18,30 @@ import (
 
 type Notifications struct {
 	cli     cli.CLI
-	follow  func(ctx context.Context, changed func())
+	follow  Follow
 	stop    context.CancelFunc
 	async   Async
-	after   After
 	now     func() time.Time
 	show    func(contract.ClickOutput)
 	openURL func(string) error
 
-	wanted, shown listing
+	filter        string
+	count         int
 	list          []contract.ListedNotification
 	loaded        bool
 	loadError     string
 	errTitle, err string
-	waiting       int
 	acknowledging map[string]bool
 	words         contract.Section
 
 	scroll *container.Scroll
 }
 
-type listing struct {
-	filter string
-	count  int
-}
-
 const notificationsPage = 50
 
-func NewNotifications(c cli.CLI, follow func(ctx context.Context, changed func()), async Async, show func(contract.ClickOutput)) *Notifications {
-	n := &Notifications{cli: c, follow: follow, async: async, after: Later, now: time.Now, show: show, openURL: openURL,
-		wanted: listing{count: notificationsPage}, acknowledging: map[string]bool{}}
+func NewNotifications(c cli.CLI, follow Follow, async Async, show func(contract.ClickOutput)) *Notifications {
+	n := &Notifications{cli: c, follow: follow, async: async, now: time.Now, show: show, openURL: openURL,
+		count: notificationsPage, acknowledging: map[string]bool{}}
 	n.scroll = container.NewVScroll(container.NewVBox())
 	return n
 }
@@ -59,9 +52,8 @@ func (n *Notifications) Load() {
 	if n.stop == nil {
 		ctx, stop := context.WithCancel(context.Background())
 		n.stop = stop
-		n.follow(ctx, n.read)
+		n.follow(ctx, n.followed, "notifications", "list", "--watch")
 	}
-	n.read()
 }
 
 func (n *Notifications) Left() {
@@ -71,38 +63,27 @@ func (n *Notifications) Left() {
 	}
 }
 
-func (n *Notifications) read() { n.async(n.asking()) }
+func (n *Notifications) followed(line []byte) {
+	list, err := cli.ParseList[contract.ListedNotification](line)
+	n.loaded, n.loadError = true, errText(err)
+	if err == nil {
+		n.list = list
+	}
+	n.refresh()
+}
 
-func (n *Notifications) asking() func() func() {
-	asked := n.wanted
-	limit := asked.count + 1
-	flags := cli.NotificationsListFlags{Limit: &limit}
+func (n *Notifications) passing(filter string) (list []contract.ListedNotification) {
 	for _, f := range n.words.Filters {
-		if f.Filter == asked.filter {
-			flags.Waiting, flags.Source = f.Waiting, f.Source
-		}
-	}
-	return func() func() {
-		list, err := n.cli.NotificationsList(flags)
-		waiting, werr := n.cli.NotificationsList(cli.NotificationsListFlags{Waiting: true})
-		return func() {
-			changed := false
-			if werr == nil && len(waiting) != n.waiting {
-				n.waiting, changed = len(waiting), true
-			}
-			if asked == n.wanted {
-				problem := errText(err)
-				if err != nil {
-					list = n.list
+		if f.Filter == filter {
+			for _, note := range n.list {
+				if (!f.Waiting || note.Waiting) && (f.Source == "" || note.Source == f.Source) {
+					list = append(list, note)
 				}
-				changed = changed || !n.loaded || asked != n.shown || problem != n.loadError || !reflect.DeepEqual(list, n.list)
-				n.shown, n.loaded, n.loadError, n.list = asked, true, problem, list
 			}
-			if changed {
-				n.refresh()
-			}
+			return list
 		}
 	}
+	return n.list
 }
 
 func (n *Notifications) UpdateWords(sections []contract.Section) {
@@ -111,22 +92,16 @@ func (n *Notifications) UpdateWords(sections []contract.Section) {
 }
 
 func (n *Notifications) choose(filter string) {
-	if n.wanted.filter == filter {
+	if n.filter == filter {
 		filter = ""
 	}
-	n.wanted = listing{filter: filter, count: notificationsPage}
+	n.filter, n.count = filter, notificationsPage
 	n.refresh()
-	patiently(n.async, n.after, func() {
-		if n.shown != n.wanted {
-			n.shown, n.loaded, n.loadError, n.list = n.wanted, false, "", nil
-			n.refresh()
-		}
-	}, n.asking())
 }
 
 func (n *Notifications) more() {
-	n.wanted.count += notificationsPage
-	n.read()
+	n.count += notificationsPage
+	n.refresh()
 }
 
 func (n *Notifications) acknowledge(key string, ids []string, flags cli.NotificationsAckFlags) {
@@ -141,7 +116,6 @@ func (n *Notifications) acknowledge(key string, ids []string, flags cli.Notifica
 				n.errTitle, n.err = "Couldn't acknowledge", err.Error()
 			}
 			n.refresh()
-			n.read()
 		}
 	})
 }
@@ -173,7 +147,13 @@ func (n *Notifications) refresh() {
 
 func (n *Notifications) render() fyne.CanvasObject {
 	subtitle := n.words.Subtitle
-	switch w := n.waiting; {
+	waiting := 0
+	for _, note := range n.list {
+		if note.Waiting {
+			waiting++
+		}
+	}
+	switch w := waiting; {
 	case w == 1:
 		subtitle = "1 needs acknowledgement. The dot stays yellow until you acknowledge it."
 	case w > 1:
@@ -181,7 +161,7 @@ func (n *Notifications) render() fyne.CanvasObject {
 	}
 	title := lines(pageTitle("Notifications"), secondary(subtitle))
 	var all fyne.CanvasObject = container.NewHBox()
-	if n.waiting > 1 {
+	if waiting > 1 {
 		b := widget.NewButton("Acknowledge All", func() { n.acknowledge("*", nil, cli.NotificationsAckFlags{All: true}) })
 		if n.acknowledging["*"] {
 			b.Disable()
@@ -192,13 +172,14 @@ func (n *Notifications) render() fyne.CanvasObject {
 	if n.err != "" {
 		box.Add(banner(n.errTitle, n.err))
 	}
+	passing := n.passing(n.filter)
 	switch {
 	case n.loadError != "":
 		box.Add(banner("Couldn't read notifications", n.loadError))
-	case n.loaded && len(n.list) == 0:
+	case n.loaded && len(passing) == 0:
 		box.Add(n.empty())
 	case n.loaded:
-		shown := n.list[:min(n.shown.count, len(n.list))]
+		shown := passing[:min(n.count, len(passing))]
 		var rows []fyne.CanvasObject
 		for i, note := range shown {
 			if i > 0 {
@@ -207,7 +188,7 @@ func (n *Notifications) render() fyne.CanvasObject {
 			rows = append(rows, n.row(note))
 		}
 		box.Add(card(false, rows...))
-		if len(n.list) > len(shown) {
+		if len(passing) > len(shown) {
 			b := widget.NewButtonWithIcon("Show More", theme.MenuExpandIcon(), n.more)
 			b.Importance = widget.LowImportance
 			box.Add(container.NewCenter(b))
@@ -222,7 +203,7 @@ func (n *Notifications) pills() fyne.CanvasObject {
 	row := container.NewHBox()
 	for _, f := range n.words.Filters {
 		filter := f.Filter
-		row.Add(newPill(f.Title, n.wanted.filter == filter, func() { n.choose(filter) }))
+		row.Add(newPill(f.Title, n.filter == filter, func() { n.choose(filter) }))
 	}
 	return padded(4, 4, 0, 0, row)
 }
@@ -230,7 +211,7 @@ func (n *Notifications) pills() fyne.CanvasObject {
 func (n *Notifications) empty() fyne.CanvasObject {
 	title, hint := n.words.EmptyTitle, n.words.Empty
 	for _, f := range n.words.Filters {
-		if f.Filter == n.shown.filter {
+		if f.Filter == n.filter {
 			title, hint = f.EmptyTitle, f.Empty
 		}
 	}

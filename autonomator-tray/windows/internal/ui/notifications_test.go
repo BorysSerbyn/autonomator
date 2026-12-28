@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -14,7 +15,23 @@ import (
 	"github.com/BorysSerbyn/autonomator/autonomator-tray/internal/contract"
 )
 
-const list = "notifications list --limit 51 --json"
+func fromTestdata(t *testing.T) []byte {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/notifications.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func following(t *testing.T, f *fakeCLI, show func(contract.ClickOutput)) (n *Notifications, push func(line []byte)) {
+	t.Helper()
+	n = NewNotifications(f.CLI, func(_ context.Context, on func([]byte), _ ...string) { push = on }, now, show)
+	n.now = noon
+	n.UpdateWords(appWords(t))
+	n.Load()
+	return n, push
+}
 
 func notificationRows(n *Notifications) []*linkRow { return all[*linkRow](n.Content()) }
 
@@ -37,20 +54,15 @@ func waitingNotes(n int) string {
 	return "[" + strings.Join(notes, ",") + "]"
 }
 
-func unchanged(context.Context, func()) {}
-
-const waiting = "notifications list --waiting --json"
-
 func TestTheNotificationsScreen(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{list: "@notifications.json", waiting: waitingNotes(73),
-		"notifications ack --all --json": "!the notifications file is locked"})
-	var changed func()
-	n := NewNotifications(f.CLI, func(_ context.Context, tell func()) { changed = tell }, now, nil)
-	n.now = noon
-	n.UpdateWords(appWords(t))
-	n.Load()
+	f := newFakeCLI(t, map[string]string{"notifications ack --all --json": "!the notifications file is locked"})
+	n, push := following(t, f, nil)
+	if !spinning(n.Content()) {
+		t.Fatal("nothing was heard yet, and it doesn't say that it's read")
+	}
+	push(fromTestdata(t))
 	c := n.Content()
-	mustShow(t, c, "Notifications", "73 need acknowledgement. The dot stays yellow until you acknowledge them.",
+	mustShow(t, c, "Notifications", "2 need acknowledgement. The dot stays yellow until you acknowledge them.",
 		"Needs acknowledgement", "System", "Automations",
 		"Door open", "Scout found a match", "**3** new listings <b>now</b>", "standup failed", "tracker: token expired",
 		"PR reviewed", "Updated to 5.1.0", "Today at", "Yesterday at")
@@ -70,103 +82,64 @@ func TestTheNotificationsScreen(t *testing.T) {
 	f.mustHaveRun(t, "notifications ack --json -- n8", "notifications ack --all --json")
 	mustShow(t, n.Content(), "Couldn't acknowledge", "the notifications file is locked")
 
-	f.answer(t, waiting, waitingNotes(1))
-	changed()
+	push([]byte(waitingNotes(1)))
 	mustShow(t, n.Content(), "1 needs acknowledgement. The dot stays yellow until you acknowledge it.")
 	if len(buttons(n.Content(), "Acknowledge All")) != 0 {
 		t.Error("Acknowledge All for one")
 	}
+
+	push([]byte(waitingNotes(notificationsPage + 3)))
+	if got := len(notificationRows(n)); got != notificationsPage {
+		t.Fatalf("%d rows at first", got)
+	}
+	test.Tap(button(t, n.Content(), "Show More"))
+	if got := len(notificationRows(n)); got != notificationsPage+3 || len(buttons(n.Content(), "Show More")) != 0 {
+		t.Fatalf("%d rows after Show More", got)
+	}
 }
 
 func TestTheNotificationsFilters(t *testing.T) {
-	f := newFakeCLI(t, map[string]string{
-		list: "@notifications.json",
-		"notifications list --limit 51 --waiting --json":       "[]",
-		"notifications list --limit 51 --source system --json": `[{"id":"n4","at":"2026-11-20T08:00:00Z","source":"system","title":"Updated to 5.1.0"}]`,
-		"notifications list --limit 51 --source run --json":    "[]",
-	})
-	n := NewNotifications(f.CLI, unchanged, now, nil)
-	n.now = noon
-	n.UpdateWords(appWords(t))
-	n.Load()
+	n, push := following(t, newFakeCLI(t, nil), nil)
+	push(fromTestdata(t))
 	test.Tap(pillNamed(t, n, "System"))
-	f.mustHaveRun(t, "notifications list --limit 51 --source system --json")
 	if !pillNamed(t, n, "System").chosen || pillNamed(t, n, "Automations").chosen {
 		t.Fatal("System not the one chosen")
 	}
-	mustShow(t, n.Content(), "Updated to 5.1.0")
+	mustShow(t, n.Content(), "standup failed", "Updated to 5.1.0")
 	mustNotShow(t, n.Content(), "Door open")
-	test.Tap(pillNamed(t, n, "System"))
-	if f.count(list) != 2 || pillNamed(t, n, "System").chosen {
-		t.Fatalf("tapped again, not all of them: %v", f.ran())
+	test.Tap(pillNamed(t, n, "Needs acknowledgement"))
+	mustShow(t, n.Content(), "Door open", "Scout found a match")
+	mustNotShow(t, n.Content(), "PR reviewed")
+	test.Tap(pillNamed(t, n, "Needs acknowledgement"))
+	if pillNamed(t, n, "Needs acknowledgement").chosen {
+		t.Fatal("still chosen when tapped again")
 	}
 	mustShow(t, n.Content(), "Door open", "Updated to 5.1.0")
+
+	push([]byte(`{"error":"the daemon isn't running"}`))
+	mustShow(t, n.Content(), "Couldn't read notifications", "the daemon isn't running")
+	push([]byte("[]"))
+	mustNotShow(t, n.Content(), "Couldn't read notifications")
+	mustShow(t, n.Content(), "No notifications", "What the app and your automations tell you shows here.")
 	for name, empty := range map[string]string{
 		"Needs acknowledgement": "All caught up", "Automations": "No notifications from automations",
 	} {
 		test.Tap(pillNamed(t, n, name))
 		mustShow(t, n.Content(), empty)
-		test.Tap(pillNamed(t, n, name))
 	}
-	f.mustHaveRun(t, "notifications list --limit 51 --waiting --json", "notifications list --limit 51 --source run --json")
-
-	none := NewNotifications(newFakeCLI(t, map[string]string{list: "[]"}).CLI, unchanged, now, nil)
-	none.UpdateWords(appWords(t))
-	none.Load()
-	mustShow(t, none.Content(), "No notifications", "What the app and your automations tell you shows here.")
-	failing := NewNotifications(newFakeCLI(t, map[string]string{list: "!the notifications file is locked"}).CLI, unchanged, now, nil)
-	failing.UpdateWords(appWords(t))
-	failing.Load()
-	mustShow(t, failing.Content(), "Couldn't read notifications", "the notifications file is locked")
-}
-
-func TestAChosenFilterIsMarkedAtOnceAndItsListComesWhole(t *testing.T) {
-	system := "notifications list --limit 51 --source system --json"
-	f := newFakeCLI(t, map[string]string{list: "@notifications.json", system: `[{"id":"n4","at":"2026-11-20T08:00:00Z","source":"system","title":"Updated to 5.1.0"}]`})
-	n := NewNotifications(f.CLI, unchanged, now, nil)
-	n.UpdateWords(appWords(t))
-	n.Load()
-	reads, patience := &held{}, &clock{}
-	n.async, n.after = reads.async, patience.after
-	choose := func() {
-		test.Tap(pillNamed(t, n, "System"))
-		mustShow(t, n.Content(), "Door open")
-	}
-	choose()
-	if !pillNamed(t, n, "System").chosen {
-		t.Fatal("the click isn't marked")
-	}
-	reads.drain()
-	mustNotShow(t, n.Content(), "Door open")
-	mustShow(t, n.Content(), "Updated to 5.1.0")
-
-	test.Tap(pillNamed(t, n, "System"))
-	reads.drain()
-	choose()
-	patience.pass()
-	mustNotShow(t, n.Content(), "Door open")
-	reads.drain()
-	if !spinning(n.Content()) {
-		t.Fatal("it said that it's read for a moment only")
-	}
-	patience.pass()
-	mustShow(t, n.Content(), "Updated to 5.1.0")
 }
 
 func TestClickingANotification(t *testing.T) {
 	f := newFakeCLI(t, map[string]string{
-		list:                              "@notifications.json",
 		"notifications open --json -- n6": `{"notification":"n6","action":"show-run","routine":"standup","run":"standup/2026-11-21T110000"}`,
 		"notifications open --json -- n5": `{"notification":"n5","action":"open-url","url":"https://github.com/o/r/pull/1"}`,
 		"notifications open --json -- n4": "!no notification n4",
 	})
 	var shown []contract.ClickOutput
 	var opened []string
-	n := NewNotifications(f.CLI, unchanged, now, func(c contract.ClickOutput) { shown = append(shown, c) })
+	n, push := following(t, f, func(c contract.ClickOutput) { shown = append(shown, c) })
 	n.openURL = func(u string) error { opened = append(opened, u); return nil }
-	n.now = noon
-	n.UpdateWords(appWords(t))
-	n.Load()
+	push(fromTestdata(t))
 	rows := notificationRows(n)
 	test.Tap(rows[2])
 	if len(shown) != 1 || shown[0].Action != "show-run" || shown[0].Hook != "standup" || shown[0].Run != "standup/2026-11-21T110000" {

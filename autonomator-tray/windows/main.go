@@ -115,17 +115,14 @@ func run(dir string, which tray.Window) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var last *contract.RunStatus
-	follow(ctx, func(s *contract.RunStatus) {
-		last = s
-		sh.Update(s)
-	}, "--detail", "all")
-	go c.FollowRows(ctx, func(rows []contract.HookView) {
-		fyne.Do(func() {
-			if ctx.Err() == nil {
-				sh.UpdateRows(rows)
-			}
-		})
-	})
+	follow(ctx, func(line []byte) {
+		last = cli.ParseStatus(line)
+		sh.Update(last)
+	}, "status", "--watch", "--detail", "all")
+	follow(ctx, func(line []byte) {
+		rows, _ := cli.ParseList[contract.HookView](line)
+		sh.UpdateRows(rows)
+	}, "automations", "list", "--watch")
 	go func() {
 		for range time.Tick(15 * time.Second) {
 			fyne.Do(func() { sh.Update(last) })

@@ -42,7 +42,7 @@ func newNotificationsListCmd() *cobra.Command {
 			"a catch-up's end; an app not reopened; an update) or run (what an " + edge.Noun + " asked for in its run, through a plugin such " +
 			"as notify_me, or a program's $PA_NOTIFY); and waiting, while it waits for `notifications ack`. A remote's are " +
 			"those it sent this core since it was added, as it changed them (acknowledged, say), kept as this core keeps its own. --watch prints the list " +
-			"again, one JSON line each time it changes and once the daemon is back, until stopped (frontends follow it so).",
+			"again, one JSON line each time it changes, until stopped, and an error instead while the daemon is down (frontends follow it so).",
 		Annotations: readOnly(),
 		Args:        cobra.NoArgs,
 		RunE: withClient(func(cmd *cobra.Command, client *engine.Client, _ []string) error {
@@ -99,7 +99,8 @@ func newNotificationsListCmd() *cobra.Command {
 
 func watchNotifications(ctx context.Context, client *engine.Client, from notifications.Which, filter notifications.Filter, limit int, w io.Writer) error {
 	return eachOnALine(ctx, w, func(ctx context.Context, print func(any)) error {
-		return client.WatchListedNotifications(ctx, from, filter, limit, func(list []notifications.ListedNotification) { print(withIcons(list)) })
+		return client.WatchListedNotifications(ctx, from, filter, limit, func(list []notifications.ListedNotification) { print(withIcons(list)) },
+			func(err error) { print(ErrorOutput{Error: err.Error()}) })
 	})
 }
 

@@ -60,9 +60,19 @@ func (t *Tray) Run(ctx context.Context) {
 	started.Go(t.offerTemplateUpdates)
 	t.render()
 	t.updates.Start(ctx.Done())
-	started.Go(func() { t.cli.Follow(ctx, t.Show, "--detail", "all") })
-	started.Go(func() { t.cli.FollowRows(ctx, t.ShowRows) })
-	started.Go(func() { t.cli.FollowNotifications(ctx, t.notifier.Deliver, "--pending") })
+	follow := func(on func(line []byte), args ...string) {
+		started.Go(func() { t.cli.Follow(ctx, on, args...) })
+	}
+	follow(func(line []byte) { t.Show(cli.ParseStatus(line)) }, "status", "--watch", "--detail", "all")
+	follow(func(line []byte) {
+		rows, _ := cli.ParseList[contract.HookView](line)
+		t.ShowRows(rows)
+	}, "automations", "list", "--watch")
+	follow(func(line []byte) {
+		if pending, err := cli.ParseList[contract.ListedNotification](line); err == nil {
+			t.notifier.Deliver(pending)
+		}
+	}, "notifications", "list", "--watch", "--pending")
 	tick := time.NewTicker(RefreshEvery)
 	defer tick.Stop()
 	for n := 1; ; n++ {

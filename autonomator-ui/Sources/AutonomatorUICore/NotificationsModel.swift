@@ -10,30 +10,33 @@ extension CoreNotification {
     public var textLines: Int { waiting ? 4 : 2 }
 }
 
-private struct Listing: Equatable {
-    var filter: NotificationFilter?
-    var count = NotificationsModel.page
-}
-
 @MainActor
 public final class NotificationsModel: ObservableObject {
     let cli: CLI
     public let reveal = Reveal()
-    @Published public private(set) var notes: [CoreNotification] = []
-    @Published public private(set) var more = false
+    @Published private var all: [CoreNotification] = []
+    @Published private var count = page
+    @Published public private(set) var filter: NotificationFilter?
     @Published public private(set) var loaded = false
     @Published public private(set) var loadError: String?
-    @Published private var wanted = Listing()
-    @Published private var shown = Listing()
-    @Published public private(set) var waitingCount = 0
     @Published public private(set) var acknowledging: Set<String> = []
     @Published public private(set) var error: String?
     @Published public var words: Components.Schemas.Section?
 
+    private var following: Following?
+
     public nonisolated static let page = 50
 
-    public var filter: NotificationFilter? { wanted.filter }
-    public var shownFilter: NotificationFilter? { shown.filter }
+    public var notes: [CoreNotification] { Array(passing.prefix(count)) }
+    public var more: Bool { passing.count > count }
+    public var waitingCount: Int { all.filter(\.waiting).count }
+
+    private var passing: [CoreNotification] {
+        guard let flags = words?.filters?.first(where: { $0.filter.rawValue == filter?.rawValue }) else { return all }
+        return all.filter {
+            (flags.waiting != true || $0.waiting) && (flags.source == nil || $0.source.rawValue == flags.source)
+        }
+    }
 
     public init(cli: CLI, words: Components.Schemas.Section?) {
         self.cli = cli
@@ -50,54 +53,40 @@ public final class NotificationsModel: ObservableObject {
         words?.filters?.first { $0.filter.rawValue == filter.rawValue }?.title ?? ""
     }
 
-    public func load() async {
-        let asked = wanted
-        answered(asked, await read(asked))
-    }
-
-    private typealias Notes = Result<[CoreNotification], CLI.Failure>
-
-    private func read(_ asked: Listing) async -> (notes: Notes, waiting: Notes) {
-        let flags = words?.filters?.first { $0.filter.rawValue == asked.filter?.rawValue }
-        let notes = await cli.background {
-            $0.notificationsList(limit: asked.count + 1, source: flags?.source, waiting: flags?.waiting == true)
+    public func load() {
+        guard following == nil else { return }
+        let heard = reveal.need()
+        following = Following.notifications(cli: cli) { [weak self] list in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self?.followed(list)
+                    heard()
+                }
+            }
         }
-        return (notes, await cli.background { $0.notificationsList(waiting: true) })
+        following?.start()
     }
 
-    private func answered(_ asked: Listing, _ answer: (notes: Notes, waiting: Notes)) {
-        if case .success(let list) = answer.waiting, list.count != waitingCount { waitingCount = list.count }
-        guard asked == wanted else { return }
-        if shown != asked { shown = asked }
-        switch answer.notes {
-        case .success(let list):
-            let page = Array(list.prefix(asked.count))
-            if page != notes { notes = page }
-            if more != (list.count > asked.count) { more = list.count > asked.count }
-            if loadError != nil { loadError = nil }
-        case .failure(let failure):
-            loadError = failure.message
+    public func left() {
+        following?.stop()
+        following = nil
+    }
+
+    deinit { following?.stop() }
+
+    private func followed(_ list: Result<[CoreNotification], CLI.Failure>) {
+        switch list {
+        case .success(let list): (all, loadError) = (list, nil)
+        case .failure(let failure): loadError = failure.message
         }
-        if !loaded { loaded = true }
+        loaded = true
     }
 
-    public func choose(_ pill: NotificationFilter) async {
-        let asked = Listing(filter: filter == pill ? nil : pill)
-        wanted = asked
-        await patiently {
-            await self.read(asked)
-        } late: { [self] in
-            guard asked == wanted, asked != shown else { return }
-            (shown, notes, more, loaded, loadError) = (asked, [], false, false, nil)
-        } then: {
-            self.answered(asked, $0)
-        }
+    public func choose(_ pill: NotificationFilter) {
+        (filter, count) = (filter == pill ? nil : pill, Self.page)
     }
 
-    public func showMore() async {
-        wanted.count += Self.page
-        await load()
-    }
+    public func showMore() { count += Self.page }
 
     public func acknowledge(_ id: String) async {
         await ack(id) { $0.notificationsAck([id]).map { _ in () } }
@@ -123,6 +112,5 @@ public final class NotificationsModel: ObservableObject {
         let result = await cli.background(work)
         acknowledging.remove(key)
         if case .failure(let failure) = result { error = failure.message }
-        await load()
     }
 }
