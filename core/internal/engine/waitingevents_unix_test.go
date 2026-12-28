@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
@@ -62,6 +63,10 @@ func TestWhatWaitedAtACrashAndCantRunAfterItIsLetGoOf(t *testing.T) {
 				time.Sleep(2 * time.Second)
 			} else {
 				setEnabled(t, a, "open-meet", false)
+				p.prints("cal", []occurrence.Observed{event("4", "meeting.started", time.Now())})
+				if left := len(a.graph.automation("open-meet").waits.Runs()); left != 2 {
+					t.Fatalf("%d wait, once one came while it's paused", left)
+				}
 				waitUntil(t, "its pause saved", func() bool {
 					return strings.Contains(mustRead(t, a.Layout.StateOf("automation:open-meet")), `"paused"`)
 				})
@@ -143,16 +148,68 @@ func TestABatchThatBeganBeforeACrashIsntRunAgainHoweverBig(t *testing.T) {
 }
 
 func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
+	for how, c := range map[string]struct {
+		stream, staleness string
+		handedOn          bool
+		want              runstatus.Outcome
+	}{
+		"to no one yet":                {"cal", "1h", false, runstatus.OutcomeSuccess},
+		"by a stream of the app's own": {"app-events", "1h", false, runstatus.OutcomeSuccess},
+		"once it went stale":           {"cal", "1s", false, runstatus.OutcomeMissed},
+		"to one who has it already":    {"cal", "1h", true, runstatus.OutcomeSuccess},
+	} {
+		t.Run(how, func(t *testing.T) {
+			a := testApp(t)
+			addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+			addOnEvents(t, a, "acts", "routine.yaml", "executable: ./act\nwrites: false\non: {stream: "+c.stream+", type: status}\nstaleness: "+c.staleness+"\n", "cat >> got.jsonl\n")
+			p := listen(t, a)
+			evs := []occurrence.Observed{{ID: "1", Type: "status", At: time.Now(), Stream: c.stream}}
+			must(t, a.graph.writer.apply(&streamReading{Name: c.stream, Read: streams.Read{At: time.Now(), Events: evs}}))
+			b := whatACrashLeaves(t, a)
+			if c.handedOn {
+				must(t, a.graph.writer.apply(&handedOn{stream: c.stream, evs: evs, given: [][]dispatch.Job{given(a.graph.subscribersOf(c.stream).to[anyPart], evs[0])}}))
+				must(t, os.CopyFS(b.Layout.Waiting("acts"), os.DirFS(a.Layout.Waiting("acts"))))
+			}
+			p.disp.Wait()
+			if c.want == runstatus.OutcomeMissed {
+				time.Sleep(time.Second)
+			}
+			startDaemon(t, b, "acts")
+			waitOutcome(t, b, "acts", c.want)
+			waitUntil(t, "nothing waiting", func() bool { return len(b.graph.automation("acts").waits.Runs()) == 0 && !b.graph.disp.Busy("acts") })
+			if outcomes, ran := ranFor(t, b, "acts"); outcomes[c.want] != 1 || !slices.Equal(ran, []string{"1"}) {
+				t.Fatalf("%v for %v", outcomes, ran)
+			}
+		})
+	}
+}
+
+func TestAnEventForAnAutomationThatAlreadyActsWaitsBesideItsRunOrNotAtAll(t *testing.T) {
 	a := testApp(t)
+	useModel(t, a, &fakeModel{})
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
-	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
+	addOnEvents(t, a, "triage", "triage.prompt", "---\nautonomator.on: {stream: cal}\nautonomator.batch: true\nautonomator.outcome: {done: It is done, nothingToDo: []}\n---\nGo.\n", "")
 	listen(t, a)
-	must(t, a.graph.writer.apply(&streamReading{Name: "cal", Read: streams.Read{At: time.Now(), Events: []occurrence.Observed{event("1", "meeting.started", time.Now())}}}))
-	b := whatACrashLeaves(t, a)
-	startDaemon(t, b, "open-meet")
-	waitOutcome(t, b, "open-meet", runstatus.OutcomeSuccess)
-	if _, ran := ranFor(t, b, "open-meet"); !slices.Equal(ran, []string{"1"}) {
-		t.Fatalf("ran for %v", ran)
+	n := a.graph.automation("triage")
+	waits := func(ev occurrence.Observed) []dispatch.Job {
+		c := &handedOn{evs: []occurrence.Observed{ev}, given: [][]dispatch.Job{{{Why: occurrence.Of("triage", occurrence.OnEvent, ev)}}}}
+		must(t, a.graph.writer.apply(c))
+		return c.jobs
+	}
+	first := waits(event("1", "meeting.started", time.Now()))
+	if _, admitted := (admission{n}).Admits(t.Context(), first[0]); !admitted {
+		t.Fatal("the first wasn't let through")
+	}
+	second := waits(event("2", "meeting.started", time.Now()))
+	if len(second) != 1 || len(n.waits.Runs()) != 2 {
+		t.Fatalf("an event joined a run already let through: %d waiting", len(n.waits.Runs()))
+	}
+	if again := waits(event("2", "meeting.started", time.Now())); len(again) != 0 || len(n.waits.Runs()[1].Events) != 1 {
+		t.Fatalf("an event waits twice: %+v", n.waits.Runs())
+	}
+	admission{n}.Repeated(second[0])
+	if left := n.waits.Runs(); len(left) != 1 || left[0].Key() != "cal:1" {
+		t.Fatalf("what a run already has still waits: %+v", left)
 	}
 }
 
