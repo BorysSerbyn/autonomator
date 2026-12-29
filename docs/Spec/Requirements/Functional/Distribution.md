@@ -26,8 +26,8 @@ Back to [[Home]]. See also [[Spec/Requirements/Technical/Distribution|Technical:
 - **Every install is a known version** (major.minor.patch), shown in the menu and by the CLI
 
 ## First-run setup
-- **The installer asks for the model backend**, `none` included, with setup's own question, and says what the choice still needs. It then offers the templates, when there are any. With no terminal, or on an update, it asks nothing
-- **Setup is what only I can do**: choose a backend that works, sign in, grant permissions, and trust what's new. Each is a problem of the status, so it shows until it's done, and each asks before it changes anything. One I paused after turning it on isn't setup
+- **The installer asks what runs my prompts**, nothing at all included, with setup's own question, and says what the choice still needs. It then offers the templates, when there are any. With no terminal, or on an update, it asks nothing
+- **Setup is what only I can do**: choose a provider that works, sign in, grant permissions, and trust what's new. Each is a problem of the status, so it shows until it's done, and each asks before it changes anything. One I paused after turning it on isn't setup
 - **Usable with nothing installed**, which isn't a problem
 
 ## Installing through an LLM

@@ -18,6 +18,7 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 | `streams/<name>/`, `apps/<name>/` | A stream's `stream.yaml` or an app's `app.yaml`, and the app's copies of what they run | yes |
 | `plugins/<name>/` | A plugin: its `plugin.yaml`, and its code when that's in the folder | yes |
 | `remotes/<name>.yaml` | A remote | yes |
+| `providers/<name>.yaml` | A provider | yes |
 | `program-data/<name>/`, `stream-data/<name>/` | Where a program or a stream works | |
 | `history/<name>/`, `gaps/<name>/`, `waiting/<name>/`, `notifications/` | Runs, gaps, events and times an automation still has to act on, and notifications, a JSON file each | |
 | `session-folders/<name>/`, `reports/` | Where a prompt that saves its session works, and runs written out to read | |
@@ -107,7 +108,8 @@ Everything the app keeps is in the per-user config folder (`~/Library/Applicatio
 ## Model backends
 - **`claude-code` and `codex` run the CLI I have installed**, without its own setup: none of my MCP servers, hooks, memory or project settings, and no API key from the environment
 - **CLI versions**: one too old to work with is a problem that says how to update it; what the app knows of a CLI is kept per version, so a newer one goes on working as the last it knows
-- **`api` keys** are stored per protocol, so a key is only ever sent to its own kind of API. An OpenAI-compatible server needs none unless it asks
+- **In `providers/<name>.yaml`**: for a model API, its `url`, and optionally the `model` prompts run on, the `context` it holds, the `app` that serves it, how long it keeps the model loaded (`keep-alive`) and a `description`. `claude-code` and `codex` hold only a description
+- **A model API's key** is stored for its provider and its server's address, so it's only ever sent there. An OpenAI-compatible server needs none unless it asks
 - **Effort, folder instructions and structured results** work on each backend as far as it supports them; what one doesn't support is a problem before the run, or said in its settings
 - **A tool call may take an hour**; the run's timeout is what ends it. Ending a run ends its CLI, what the CLI started, and its calls
 

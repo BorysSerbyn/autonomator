@@ -10,8 +10,9 @@ The words the spec and the app use, and what each means here.
 - **App**, as something an automation needs: software outside autono, with scripts that say whether it's running, open it and quit it. "The app" is Autonomator itself
 - **Plugin**: an MCP server I add for prompts to use. An **account** is the same plugin again, signed in as someone else
 - **Template**: an automation, a stream or an app to install a copy of
-- **Sign-in**: anything that has secrets of its own, by its name: a model backend, a plugin, a program or a stream
-- **Model backend**: what runs prompts: Claude Code, a model API, Codex, or none
+- **Sign-in**: anything that has secrets of its own, by its name: a provider, a plugin, a program or a stream
+- **Model backend**: what runs prompts: Claude Code, a model API or Codex
+- **Provider**: a model backend I've set up, by its name: `claude-code`, `codex`, or a model API of mine such as `ollama`
 - **Memory**: a short, lasting rule I give one prompt, or all of them
 - **Trust**: my approval of what a thing can reach or run
 - **Setup**: what only I can do before the app can do its job: choose a backend, sign in, grant a permission, trust something new

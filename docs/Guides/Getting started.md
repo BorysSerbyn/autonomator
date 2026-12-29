@@ -5,7 +5,7 @@ Autonomator runs **routines**: prompt files that a model (Claude) runs on a sche
 
 - **Routines** are prompt files (or programs) in a routines folder on your machine; **hooks**, run when something happens, are kept the same way in a hooks folder. You write them ([[Guides/Writing a routine|Writing a routine]]), install them from templates your team shares, or ask Claude to write them
 - **Plugins** are MCP servers that give routines their tools: any server you add ([[Guides/Adding a plugin|Adding a plugin]], [[Guides/Plugins and sign-ins|Plugins and sign-ins]]); none ships with the app. A routine notifies you with the app's own tool, `notify_me` ([[Guides/Writing a routine|Writing a routine]])
-- **The model backend** runs routines: `claude-code` (Claude Code on your Claude plan), `api` (a model API with your key: Anthropic's, paid per token, or any OpenAI-compatible one, hosted or your own such as Ollama; experimental, untested) or `codex` (OpenAI's Codex CLI on your Codex sign-in; experimental, untested)
+- **The model backend** runs routines: `claude-code` (Claude Code on your Claude plan), a model API with your key (Anthropic's, paid per token, or any OpenAI-compatible one, hosted or your own such as Ollama; experimental, untested) or `codex` (OpenAI's Codex CLI on your Codex sign-in; experimental, untested)
 - **The daemon** starts at login and runs enabled routines on their schedules
 - **The `autono` CLI** does everything; every command has `--help`
 - **The menu bar app** (macOS) shows whether all is well and lets you manage routines without a terminal; on Linux and Windows, **the tray** shows the same status, menu and notifications ([[Guides/The menu bar app|The menu bar app]])
@@ -13,7 +13,7 @@ Autonomator runs **routines**: prompt files that a model (Claude) runs on a sche
 
 ## Requirements
 - macOS 14 or later on a Mac with Apple silicon (Intel Macs aren't supported), Linux (x86-64 or ARM64), or, experimental, Windows 10 (1809 or later) or 11 (x64; on Windows on Arm it runs emulated)
-- What your model backend needs: once installed, the installer asks which one routines run on (`claude-code`, `api`, `codex`, or `none` for a machine that only runs programs, program hooks and streams), as setup does, and says what it still needs, such as [Claude Code](https://claude.com/claude-code) or the Codex CLI at a version the app works with. With `--yes` or no terminal, or on an update, it asks nothing: setup chooses later
+- What your model backend needs: once installed, the installer asks which one routines run on (Claude Code, a model API, Codex, or none for a machine that only runs programs, program hooks and streams), as setup does, and says what it still needs, such as [Claude Code](https://claude.com/claude-code) or the Codex CLI at a version the app works with. With `--yes` or no terminal, or on an update, it asks nothing: setup chooses later
 - Linux only: `secret-tool` (package `libsecret-tools`) to keep sign-ins, and a systemd user session to start the daemon at login. The tray needs a desktop with a system tray (StatusNotifierItem): on GNOME, the AppIndicator extension, which Ubuntu enables by default
 
 ## Install
@@ -77,7 +77,7 @@ Tell Claude Code (or another coding agent) to "find the autonomator repo and ins
 On a first install with a terminal, the installer asks which model backend runs your routines, then offers the templates: if any are made for particular projects, which projects you work on; then which templates to install. None are picked by default.
 
 Setup then lists what only you can set up, each with what's wrong and how to fix it:
-- **The model backend**, while none is chosen or the one chosen doesn't work: `claude-code`, `api`, `codex` or `none`, and its sign-in; on `api`, the model API's URL and, on a server other than Anthropic's, which of its models to run ([[Guides/Plugins and sign-ins#Model backend|Model backend]])
+- **The model backend**, while none is chosen or the one chosen doesn't work: Claude Code, a model API, Codex or none, and its sign-in; for a model API, its URL and, on a server other than Anthropic's, which of its models to run ([[Guides/Plugins and sign-ins#Model backend|Model backend]])
 - **Plan usage**, only if the app can't read your Claude plan's usage from Claude Code: reading it from your Claude Code status line instead ([[Guides/Settings#Usage limit|Usage limit]])
 - **An earlier version's files** that couldn't be converted after an update, and what failed
 - **Sign-ins and permissions**: each server your routines and hooks sign in to (one that needs something set up first shows it on the sign-in page), and each permission the OS must allow ([[Guides/Plugins and sign-ins|Plugins and sign-ins]])
