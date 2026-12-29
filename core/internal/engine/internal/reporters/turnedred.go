@@ -117,12 +117,11 @@ func redBelow(n runstatus.Node) (red []string) {
 }
 
 func nodesOf(s *runstatus.Snapshot) map[string]runstatus.Node {
-	if s == nil {
-		return nil
-	}
-	nodes := make(map[string]runstatus.Node, len(s.Nodes))
-	for _, n := range s.Nodes {
-		nodes[n.Key] = n
+	nodes := map[string]runstatus.Node{}
+	if s != nil {
+		for _, n := range s.Nodes {
+			nodes[n.Key] = n
+		}
 	}
 	return nodes
 }
