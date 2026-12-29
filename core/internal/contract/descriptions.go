@@ -57,7 +57,7 @@ var typeDescriptions = map[reflect.Type]string{
 	reflect.TypeFor[cli.StartOutput]():                  "StartOutput is a run started in the background: `start --json` gives it, and `" + edge.Tree + " fire --detach --json` as RunOutput.started.",
 	reflect.TypeFor[cli.StopOutput]():                   "StopOutput is `stop --json`: how the stopped run ended.",
 	reflect.TypeFor[cli.VersionOutput]():                "VersionOutput is `version --json`.",
-	reflect.TypeFor[views.ExternalAppScript]():          "ExternalAppScript is an app's start or stop script, by its checksum.",
+	reflect.TypeFor[views.ExternalAppScript]():          "ExternalAppScript is a script of an app or a dataset, by its checksum.",
 	reflect.TypeFor[engine.Added]():                     "Added is one thing installing a template added.",
 	reflect.TypeFor[engine.ClickOutput]():               "ClickOutput is `notifications open --json`: what clicking a notification shows.",
 	reflect.TypeFor[views.DatasetView]():                "DatasetView is a dataset: what it keeps and where, whether it's trusted, and what relies on it.",

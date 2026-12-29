@@ -23,9 +23,11 @@ files:
 func TestAFileThatPromisesWhatNothingDoesIsRefused(t *testing.T) {
 	for _, c := range []struct{ was, is, why string }{
 		{"version: 1", "", "version is required"},
-		{"keep: forever", "keep: 30d", "nothing deletes"},
+		{"keep: forever", "keep: 30m", "at least 1h"},
+		{"keep: forever", "keep: a while", "such as 14d"},
 		{"    keep: forever\n    schema: {type: object}\n", "    schema: {type: object}\n", "keep"},
-		{"version: 1", "version: 1\nmigrate: ./migrate", "migrate"},
+		{"version: 1", "version: 1\nmigrate: ./migrate", "none before version 1"},
+		{"version: 1", "version: 2\nmigrate: ./dataset.yaml", "can't be called"},
 		{"path: reports/*.json", "path: notes/2026-*/late-*.json", "could be both"},
 		{"path: reports/*.json", "path: Notes/today/*.json", "could be both"},
 		{"path: reports/*.json", "path: reports/**.json", "at most one *"},

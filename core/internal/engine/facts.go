@@ -176,6 +176,7 @@ type DatasetFacts struct {
 	Source     string             `json:"source,omitempty"`
 	Version    int                `json:"version,omitempty"`
 	Kinds      []datasets.Kind    `json:"kinds,omitempty"`
+	Migrate    *ScriptFacts       `json:"migrate,omitempty"`
 	Folder     string             `json:"folder,omitempty"`
 	Trusted    bool               `json:"trusted"`
 	Changes    []string           `json:"changes,omitempty"`

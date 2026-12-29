@@ -120,6 +120,7 @@ type DatasetView struct {
 	Source      string             `json:"source,omitempty" desc:"Source is its dataset.yaml as written (datasets show)."`
 	Version     int                `json:"version,omitempty" desc:"Version is the version of the dataset its dataset.yaml describes."`
 	Keeps       []Fact             `json:"keeps,omitempty" desc:"Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they're kept."`
+	Migrate     *ExternalAppScript `json:"migrate,omitempty" desc:"Migrate is its copy of the script that converts the files of an earlier version; it runs only once it's trusted."`
 	Folder      string             `json:"folder,omitempty" desc:"Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there."`
 	Trusted     bool               `json:"trusted" desc:"Trusted is whether its dataset.yaml is what I trusted; until it is, nothing in it can be read or written."`
 	Changes     []string           `json:"changes,omitempty" desc:"Changes since it was last trusted."`

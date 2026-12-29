@@ -15,25 +15,11 @@ func (g *graph) usableDataset(ctx context.Context, name string) (*Dataset, *data
 	if !is {
 		return nil, nil, g.missing(Datasets, name)
 	}
-	if n.files.Load() == nil {
+	if _, err := n.usable(); err != nil {
 		_ = g.run(ctx, n.check())
 	}
 	def, err := n.usable()
 	return n, def, err
-}
-
-func (n *Dataset) usable() (*datasetDefinition, error) {
-	file, files := evaluating.Now(n.file), n.files.Load()
-	if file.unusable != nil {
-		return nil, blocks(n, *file.unusable).Err()
-	}
-	if files == nil {
-		return nil, errors.New("the dataset " + n.name + " hasn't been looked at yet: try again")
-	}
-	if p := files.ofAnotherVersion(file.def); p != nil {
-		return nil, blocks(n, *p).Err()
-	}
-	return file.def, nil
 }
 
 type datasetFilesListed struct{ Dataset, Like string }
@@ -127,5 +113,5 @@ func (c *datasetFileMoved) apply(*graph) error {
 	} else if !evaluating.Same(def, c.by) {
 		return errors.New("the dataset " + c.in.name + " changed meanwhile: try again")
 	}
-	return c.move()
+	return c.in.moves(c.move)
 }

@@ -176,6 +176,7 @@ func datasetView(f engine.DatasetFacts) DatasetView {
 		Source:      f.Source,
 		Version:     f.Version,
 		Keeps:       whatItKeeps(f.Kinds),
+		Migrate:     scriptPtr(f.Migrate),
 		Folder:      f.Folder,
 		Trusted:     f.Trusted,
 		Changes:     f.Changes,

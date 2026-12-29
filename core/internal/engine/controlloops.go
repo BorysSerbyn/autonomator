@@ -184,8 +184,12 @@ func (n *ExternalApp) tend(g *graph) {
 
 func (n *Dataset) tend(g *graph) {
 	g.tendInstalled(n)
-	g.check(n, does("check the dataset "+n.name).shortly("check it"), n.checkFiles, every(time.Minute))
-	g.judges(n, evaluating.Of3(n.readsItsFile(g, n), &n.files, g.hooksGoing(n), n.judged))
+	g.check(n, does("check the dataset "+n.name).shortly("check it").forAtMost(looksWithin), n.checkFiles, every(time.Minute))
+	g.actuator(n, does("convert what's in the dataset "+n.name).shortly("convert what's in it").forAtMost(ConvertsWithin+time.Minute).blockingWhenItFails(), n.convertFix(), pace{}, n.converts, changeTo(n))
+	letItWrite := said.T("let the app write there, and it's tried again by itself")
+	g.actuator(n, does("delete what's past its time in the dataset "+n.name).shortly("delete what's past its time"), letItWrite, pace{retryAfter: tidiesAgain}, n.deletesWhatsOverdue, changeTo(n))
+	g.actuator(n, does("set aside what doesn't fit the dataset "+n.name).shortly("set aside what doesn't fit"), letItWrite, pace{retryAfter: tidiesAgain}, n.setsAsideWhatDoesntFit, changeTo(n))
+	g.judges(n, evaluating.Of4(n.readsItsFile(g, n), &n.files, &n.letInBy, g.hooksGoing(n), n.judged))
 	g.describes(n, evaluating.Of3(n.status, n.file, &n.files, n.described))
 }
 

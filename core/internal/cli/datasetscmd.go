@@ -31,6 +31,7 @@ func newDatasetsCmd() *cobra.Command {
 		Short: "Datasets: files that " + edge.Nouns + " share, each kind with its own rules for what fits",
 		Long: "A dataset is described by its dataset.yaml: each kind of file it keeps, where it goes, what fits in it and how long " +
 			"it's kept. It's used only through `" + product.Command + " datasets files`, which refuses what doesn't fit, whoever asks. " +
+			"The rest it does by itself, once trusted: it deletes what's past its time, converts what's in it to a new version, and sets aside what got around it. " +
 			"How to write one, and how a program or a plugin uses it: `" + product.Command + " guide datasets`.",
 	}
 	files := &cobra.Command{
@@ -101,12 +102,13 @@ func newDatasetsAddCmd(update bool) *cobra.Command {
 	var from string
 	use, short := "add <dataset>", "Add a dataset from its dataset.yaml; it can be used once trusted"
 	if update {
-		use, short = "update <dataset>", "Replace a dataset's dataset.yaml, leaving its files as they are; it needs trusting again"
+		use, short = "update <dataset>", "Replace a dataset's dataset.yaml and migrate script; it needs trusting again"
 	}
 	cmd := &cobra.Command{
 		Use:   use,
 		Short: short,
-		Long: "--from is the dataset's description file, dataset.yaml, which is copied into the app's datasets folder. Its files are " +
+		Long: "--from is the dataset's description file, dataset.yaml, which is copied into the app's datasets folder, with its migrate " +
+			"script if it has one. Its files are " +
 			"kept elsewhere (`" + product.Command + " datasets show <dataset>` says where), so replacing or removing its description " +
 			"never deletes them. Nothing can read or write it until it's trusted (`" + product.Command + " datasets trust <dataset>`). " +
 			"Only you add a dataset, from a terminal.",
@@ -162,7 +164,7 @@ func newDatasetsTrustCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "trust <dataset>",
 		Short: "Review what a dataset keeps, and trust it",
-		Long: "Shows each kind of file it keeps, where and for how long, and what changed since you last trusted it, then asks. " +
+		Long: "Shows each kind of file it keeps, where and for how long, its migrate script (its checksum), and what changed since you last trusted it, then asks. " +
 			"Any change to its dataset.yaml takes the trust away. Trusting what uses it (a program, or an " + edge.Noun +
 			" with a plugin that does) trusts it too.",
 		Args: cobra.ExactArgs(1),
@@ -198,6 +200,9 @@ func describeDataset(w io.Writer, out views.DatasetView) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, f := range out.Keeps {
 		fmt.Fprintf(tw, "  %s\t%s\n", f.Label, f.Text)
+	}
+	if m := out.Migrate; m != nil {
+		fmt.Fprintf(tw, "  migrate\t%s, which converts the files of an earlier version\n  sha-256\t%s\n", m.Path, m.Checksum)
 	}
 	fmt.Fprintf(tw, "  as\t%s\n", out.Path)
 	_ = tw.Flush()

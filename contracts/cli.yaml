@@ -424,7 +424,7 @@ commands:
     jsonOutput: cli/datasets-trust.schema.json
   - command: datasets update
     usage: autono datasets update <dataset> [flags]
-    summary: Replace a dataset's dataset.yaml, leaving its files as they are; it needs trusting again
+    summary: Replace a dataset's dataset.yaml and migrate script; it needs trusting again
     example: autono datasets add notes --from ./notes/dataset.yaml
     flags:
       - name: --from

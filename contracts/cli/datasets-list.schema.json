@@ -29,6 +29,10 @@
           "type": "array",
           "description": "Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they're kept."
         },
+        "migrate": {
+          "$ref": "#/$defs/ExternalAppScript",
+          "description": "Migrate is its copy of the script that converts the files of an earlier version; it runs only once it's trusted."
+        },
         "folder": {
           "type": "string",
           "description": "Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there."
@@ -83,6 +87,23 @@
         "name"
       ],
       "description": "DependentRow is one automation or stream that depends on a thing, and whether it holds it off."
+    },
+    "ExternalAppScript": {
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "checksum": {
+          "type": "string",
+          "description": "Checksum is its SHA-256 (trust is keyed to it)."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "path"
+      ],
+      "description": "ExternalAppScript is a script of an app or a dataset, by its checksum."
     },
     "Fact": {
       "properties": {

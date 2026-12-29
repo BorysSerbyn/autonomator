@@ -115,17 +115,18 @@ type DatasetFileChange struct {
 }
 
 type DatasetView struct {
-	Name        string            `json:"name"`
-	Path        string            `json:"path,omitempty"`
-	Description string            `json:"description,omitempty"`
-	Source      string            `json:"source,omitempty"`
-	Version     int               `json:"version,omitempty"`
-	Keeps       []Fact            `json:"keeps,omitempty"`
-	Folder      string            `json:"folder,omitempty"`
-	Trusted     bool              `json:"trusted"`
-	Changes     []string          `json:"changes,omitempty"`
-	Problems    []RunStatusReason `json:"problems,omitempty"`
-	Dependents  []DependentRow    `json:"dependents,omitempty"`
+	Name        string             `json:"name"`
+	Path        string             `json:"path,omitempty"`
+	Description string             `json:"description,omitempty"`
+	Source      string             `json:"source,omitempty"`
+	Version     int                `json:"version,omitempty"`
+	Keeps       []Fact             `json:"keeps,omitempty"`
+	Migrate     *ExternalAppScript `json:"migrate,omitempty"`
+	Folder      string             `json:"folder,omitempty"`
+	Trusted     bool               `json:"trusted"`
+	Changes     []string           `json:"changes,omitempty"`
+	Problems    []RunStatusReason  `json:"problems,omitempty"`
+	Dependents  []DependentRow     `json:"dependents,omitempty"`
 }
 
 type DeliveredOutput struct {

@@ -220,6 +220,10 @@
           "type": "array",
           "description": "Keeps is each kind of file it keeps, by name: where files of that kind go, and how long they're kept."
         },
+        "migrate": {
+          "$ref": "#/$defs/ExternalAppScript",
+          "description": "Migrate is its copy of the script that converts the files of an earlier version; it runs only once it's trusted."
+        },
         "folder": {
           "type": "string",
           "description": "Folder is where its files are, apart from its dataset.yaml: updating or removing the dataset leaves them there."
@@ -374,7 +378,7 @@
       "required": [
         "path"
       ],
-      "description": "ExternalAppScript is an app's start or stop script, by its checksum."
+      "description": "ExternalAppScript is a script of an app or a dataset, by its checksum."
     },
     "ExtraView": {
       "properties": {

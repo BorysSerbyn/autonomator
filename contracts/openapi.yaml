@@ -451,6 +451,9 @@ components:
           items:
             $ref: '#/components/schemas/Fact'
           type: array
+        migrate:
+          $ref: '#/components/schemas/ExternalAppScript'
+          description: Migrate is its copy of the script that converts the files of an earlier version; it runs only once it's trusted.
         name:
           type: string
         path:
@@ -658,7 +661,7 @@ components:
       type: object
     ExternalAppScript:
       additionalProperties: false
-      description: ExternalAppScript is an app's start or stop script, by its checksum.
+      description: ExternalAppScript is a script of an app or a dataset, by its checksum.
       properties:
         checksum:
           description: Checksum is its SHA-256 (trust is keyed to it).

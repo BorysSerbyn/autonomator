@@ -151,6 +151,12 @@ struct DatasetReviewRows: View {
         ForEach(Array((dataset.keeps ?? []).enumerated()), id: \.offset) { _, fact in
             InfoRow(label: fact.label) { Text(fact.text) }
         }
+        if let script = dataset.migrate {
+            InfoRow(label: "Migrate") {
+                PathText(path: script.path)
+                ChecksumLine(checksum: script.checksum ?? "")
+            }
+        }
         ChangedRow(changes: dataset.changes ?? [])
     }
 }

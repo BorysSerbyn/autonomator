@@ -43,7 +43,7 @@ func Dataset(f engine.DatasetFacts) DatasetView       { return datasetView(f) }
 func Datasets(fs []engine.DatasetFacts) []DatasetView { return each(fs, datasetView) }
 
 func whatItKeeps(kinds []datasets.Kind) []Fact {
-	return each(kinds, func(k datasets.Kind) Fact { return Fact{k.Name, k.Path + ", kept " + k.Keep} })
+	return each(kinds, func(k datasets.Kind) Fact { return Fact{k.Name, k.Path + ", kept " + k.KeptFor()} })
 }
 
 func SignIns(fs []engine.SignInFacts) []SignInView { return each(fs, signInView) }
