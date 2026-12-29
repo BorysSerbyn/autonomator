@@ -297,6 +297,7 @@ type HookView struct {
 	CheckedTools  []Tool          `json:"checkedTools,omitempty"`
 	ToolsError    string          `json:"toolsError,omitempty"`
 	Dependencies  []DependencyRow `json:"dependencies"`
+	Review        *ReviewView     `json:"review,omitempty"`
 	Warnings      []string        `json:"warnings,omitempty"`
 }
 
@@ -552,6 +553,13 @@ type ReportOutput struct {
 	Body   string      `json:"body"`
 	Logs   *LogsOutput `json:"logs,omitempty"`
 	Opened bool        `json:"opened"`
+}
+
+type ReviewView struct {
+	TrustsTitle string            `json:"trustsTitle,omitempty"`
+	Trusts      []DependencyRow   `json:"trusts,omitempty"`
+	UnmetTitle  string            `json:"unmetTitle,omitempty"`
+	Unmet       []RunStatusReason `json:"unmet,omitempty"`
 }
 
 type RunOutput struct {
@@ -1263,6 +1271,7 @@ type StreamView struct {
 	ModeText     string            `json:"modeText,omitempty"`
 	Summary      string            `json:"summary,omitempty"`
 	Health       string            `json:"health,omitempty"`
+	Review       *ReviewView       `json:"review,omitempty"`
 	WontRun      string            `json:"wontRun,omitempty"`
 }
 

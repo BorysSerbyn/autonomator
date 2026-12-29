@@ -51,7 +51,7 @@ func Hook(f engine.HookFacts, now time.Time) HookView {
 			v.Dependencies[i].Automation = new(Hook(*d.Automation, now))
 		}
 	}
-	wordRows(v.Dependencies, v.Name)
+	wordRows(v.Dependencies)
 	for i, ac := range v.Actions {
 		v.Actions[i].Help = actionHelp(onEvents, ac.Name, v.Trusted)
 		switch {
@@ -80,11 +80,8 @@ func lastEvent(rows []DependencyRow, now time.Time) []Fact {
 	return nil
 }
 
-func wordRows(rows []DependencyRow, of string) {
+func wordRows(rows []DependencyRow) {
 	for i, r := range rows {
 		rows[i].Title = "Its " + r.Called + ", " + r.Name
-		if r.TrustedToo {
-			rows[i].TrustedTooText = trustedTooText(r, of)
-		}
 	}
 }

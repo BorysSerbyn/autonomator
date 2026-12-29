@@ -5,8 +5,9 @@ import (
 	"io"
 	"time"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
-
 	"github.com/BorysSerbyn/autonomator/core/internal/trust"
 )
 
@@ -15,7 +16,7 @@ type TrustReview struct {
 	Changes   []string
 	Also      []string
 	TurnOn    TurnOn
-	Unmet     []said.Text
+	Unmet     []runstatus.Reason
 	Approval  trust.Approval
 	Approvals map[string]trust.Approval
 }
@@ -63,13 +64,7 @@ func (g *graph) review(s Store, name string) (any, error) {
 	if !rv.Trusted {
 		r.Approvals[o.Key()] = rv.Approval
 	}
-	for _, p := range whatStopsAbove(statusesBelow(o)) {
-		if p.Fix.IsZero() {
-			r.Unmet = append(r.Unmet, p.What)
-		} else {
-			r.Unmet = append(r.Unmet, said.T(p.What, " (fix: ", p.Fix, ")"))
-		}
-	}
+	r.Unmet = problem.Reasons(append(t.Unfit, whatStopsOnceTrusted(statusesBelow(o))...))
 	for _, y := range trustedWith(needsBelow(o)) {
 		if rv := reviewOf(y); !rv.Why.IsZero() {
 			r.Approvals[y.Key()], r.Also = rv.Approval, append(r.Also, calledByKey(y.Key()))
@@ -108,7 +103,11 @@ func (c *Client) ApplyTrust(s Store, name string, r *TrustReview, resume bool) (
 		return said.Text{}, err
 	}
 	for _, unmet := range after.Unmet {
-		done = append(done, said.T("Before it runs, ", unmet))
+		before := "Before it runs, " + unmet.Text
+		if unmet.Fix != "" {
+			before += " (fix: " + unmet.Fix + ")"
+		}
+		done = append(done, said.T(before))
 	}
 	return said.T(said.Join(". ", done...), "."), nil
 }

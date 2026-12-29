@@ -288,11 +288,11 @@
         },
         "title": {
           "type": "string",
-          "description": "Title names it as what it is to what depends on it (\"Its stream, cal\"),\nto head its details."
+          "description": "Title names it as what it is to what depends on it (\"Its stream, cal\"), or\nby itself in a review (\"The stream cal\"), to head its details."
         },
         "trustedTooText": {
           "type": "string",
-          "description": "TrustedTooText says, while TrustedToo, what trusting it with what\ndepends on it means (\"Its stream, cal, is trusted with it: …\")."
+          "description": "TrustedTooText says, in a review's trusts, what uses it and what trusting it means."
         },
         "app": {
           "$ref": "#/$defs/AppView"
@@ -757,6 +757,10 @@
           "type": "array",
           "description": "Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins, and\nthe automations it relies on, each with its own."
         },
+        "review": {
+          "$ref": "#/$defs/ReviewView",
+          "description": "Review is what to weigh before saying yes, in a trust review (trust\n--check) only."
+        },
         "warnings": {
           "items": {
             "type": "string"
@@ -1061,6 +1065,34 @@
         "secrets"
       ],
       "description": "ProgramView is a program: the copy of its executable the app runs, and what its description file declares."
+    },
+    "ReviewView": {
+      "properties": {
+        "trustsTitle": {
+          "type": "string",
+          "description": "TrustsTitle heads Trusts."
+        },
+        "trusts": {
+          "items": {
+            "$ref": "#/$defs/DependencyRow"
+          },
+          "type": "array",
+          "description": "Trusts are what the same yes trusts beside it, itself or through\nanother, each once however many use it. An automation's own dependencies\nare still in it, but those that are trusted too are rows of this list."
+        },
+        "unmetTitle": {
+          "type": "string",
+          "description": "UnmetTitle heads Unmet."
+        },
+        "unmet": {
+          "items": {
+            "$ref": "#/$defs/RunStatusReason"
+          },
+          "type": "array",
+          "description": "Unmet is what will still keep it from running once it's trusted and\nturned on, each with its fix: never what the yes itself settles."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     },
     "RunStatusCatchingUp": {
       "properties": {
@@ -1668,6 +1700,10 @@
             "none"
           ]
         },
+        "review": {
+          "$ref": "#/$defs/ReviewView",
+          "description": "Review is what to weigh before saying yes, in a trust review (trust\n--check) only."
+        },
         "wontRun": {
           "type": "string",
           "description": "WontRun says, while something it needs keeps it from running (a\npermission, a sign-in, an app, a stream), that it won't run, and why."
@@ -2055,6 +2091,10 @@
       },
       "type": "array",
       "description": "Dependencies are everything it depends on, its own and those of what it\ndepends on (its plugins, its stream), each once, as its graph is walked:\nthe stream it listens to, its plugins, apps, permissions and sign-ins, and\nthe automations it relies on, each with its own."
+    },
+    "review": {
+      "$ref": "#/$defs/ReviewView",
+      "description": "Review is what to weigh before saying yes, in a trust review (trust\n--check) only."
     },
     "warnings": {
       "items": {

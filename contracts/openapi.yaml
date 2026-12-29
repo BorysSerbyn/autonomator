@@ -541,8 +541,8 @@ components:
             the same list, by them.
         title:
           description: |-
-            Title names it as what it is to what depends on it ("Its stream, cal"),
-            to head its details.
+            Title names it as what it is to what depends on it ("Its stream, cal"), or
+            by itself in a review ("The stream cal"), to head its details.
           type: string
         trustedToo:
           description: |-
@@ -550,9 +550,7 @@ components:
             trusts it too (a trust review then shows an app's scripts by checksum).
           type: boolean
         trustedTooText:
-          description: |-
-            TrustedTooText says, while TrustedToo, what trusting it with what
-            depends on it means ("Its stream, cal, is trusted with it: …").
+          description: TrustedTooText says, in a review's trusts, what uses it and what trusting it means.
           type: string
       required:
         - name
@@ -1051,6 +1049,11 @@ components:
         resumed:
           description: Resumed is true when trusting with --resume turned it on.
           type: boolean
+        review:
+          $ref: '#/components/schemas/ReviewView'
+          description: |-
+            Review is what to weigh before saying yes, in a trust review (trust
+            --check) only.
         running:
           description: |-
             Running is true while a run of it is going (not stuck): frontends
@@ -2435,6 +2438,31 @@ components:
         - title
         - body
         - opened
+      type: object
+    ReviewView:
+      additionalProperties: false
+      properties:
+        trusts:
+          description: |-
+            Trusts are what the same yes trusts beside it, itself or through
+            another, each once however many use it. An automation's own dependencies
+            are still in it, but those that are trusted too are rows of this list.
+          items:
+            $ref: '#/components/schemas/DependencyRow'
+          type: array
+        trustsTitle:
+          description: TrustsTitle heads Trusts.
+          type: string
+        unmet:
+          description: |-
+            Unmet is what will still keep it from running once it's trusted and
+            turned on, each with its fix: never what the yes itself settles.
+          items:
+            $ref: '#/components/schemas/RunStatusReason'
+          type: array
+        unmetTitle:
+          description: UnmetTitle heads Unmet.
+          type: string
       type: object
     RunOutput:
       additionalProperties: false
@@ -5600,6 +5628,11 @@ components:
             - unreachable
             - incompatible
           type: string
+        review:
+          $ref: '#/components/schemas/ReviewView'
+          description: |-
+            Review is what to weigh before saying yes, in a trust review (trust
+            --check) only.
         source:
           description: Source is its file as written (streams show).
           type: string

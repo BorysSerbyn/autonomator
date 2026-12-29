@@ -3,6 +3,7 @@ package engine
 import (
 	"slices"
 
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/problem"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 )
 
@@ -35,4 +36,5 @@ type TurnOn struct {
 	Resumes bool
 	Resume  said.Text
 	Resumed said.Text
+	Unfit   []problem.Problem
 }

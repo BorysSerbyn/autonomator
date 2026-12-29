@@ -250,8 +250,12 @@ func (a automationAndItsNeeds) Combined(offered []any) []problem.Problem {
 	if a.def == nil {
 		return nil
 	}
+	return append(a.unfit(offered), reliesOnNoSupply(a.name, offered)...)
+}
+
+func (a automationAndItsNeeds) unfit(offered []any) []problem.Problem {
 	_, notAllowed := allowed(a.name, a.def.Prompt, offeredIn(offered))
-	return slices.Concat(cantRunOn(a.def.Definition, a.def.Config, offered), triggerProblems(a.def.Definition, offered), notAllowed, reliesOnNoSupply(a.name, offered))
+	return slices.Concat(cantRunOn(a.def.Definition, a.def.Config, offered), triggerProblems(a.def.Definition, offered), notAllowed)
 }
 
 type automationShown struct {
@@ -294,6 +298,11 @@ func (a automationShown) readiness(is *statustree.Status) readiness {
 	rd.heldBack = append(rd.heldBack, whatHoldsBack(is.Below)...)
 	rd.blocked = append(rd.blocked, rd.heldBack...)
 	return rd
+}
+
+func (rd readiness) unfitOnceTrusted() []problem.Problem {
+	unfit := automationAndItsNeeds{rd.shown.name, rd.def}.unfit(statustree.Offered(rd.is.Below))
+	return slices.DeleteFunc(problem.Errors(rd.is.ItsOwn(append(slices.Clone(rd.shown.own), unfit...))), func(p problem.Problem) bool { return p.Setup })
 }
 
 func (rd readiness) entry() runstatus.Entry {
