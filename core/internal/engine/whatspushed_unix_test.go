@@ -45,7 +45,7 @@ func drawnWhole(t *testing.T, w watched) string {
 
 func everythingFollowed(t *testing.T, g *graph) (pushed, now string) {
 	t.Helper()
-	if last, _ := g.watching.shown(); last != nil {
+	if last, _ := g.watching.last(); last != nil {
 		pushed, now = drawnWhole(t, last.watched), drawnWhole(t, ok(g.statusNow())(t))
 	}
 	of := g.theApp()
@@ -60,7 +60,7 @@ func everythingFollowed(t *testing.T, g *graph) (pushed, now string) {
 func followedNow[V comparable, Q, Part any](t *testing.T, g *graph, what string, is *evaluating.Output[V]) (pushed, now string) {
 	t.Helper()
 	drawn := func(is V) string { return "\n" + what + string(ok(json.MarshalIndent(is, "", " "))(t)) }
-	last, _ := g.followables[what].(*followed[V, Q, Part]).shown()
+	last, _ := g.followables[what].(*followed[V, Q, Part]).last()
 	return drawn(last), drawn(ok(outputNow(g, is))(t))
 }
 
@@ -243,7 +243,7 @@ func shownRight(t *testing.T, a *App, what string, is func(*pushedStatus) bool) 
 	t.Helper()
 	var last *pushedStatus
 	until(t, what, func() bool {
-		last, _ = a.graph.watching.shown()
+		last, _ = a.graph.watching.last()
 		return last != nil && is(last)
 	})
 	return last
@@ -274,7 +274,7 @@ func TestAStatusThatCantBeWorkedOutIsShownNoMoreUntilItCan(t *testing.T) {
 	validFor := func(at time.Time) func(*pushedStatus) bool {
 		return func(is *pushedStatus) bool { return is.until.Equal(at.Add(HeartbeatTTL)) }
 	}
-	last := shownRight(t, a, "shown", validFor(now))
+	shownRight(t, a, "shown", validFor(now))
 	fails := func(why, asSaid error) {
 		tries.breaks, tries.fails = why, asSaid
 		_ = ranByHand(a, tries.hooks[0])
@@ -283,7 +283,7 @@ func TestAStatusThatCantBeWorkedOutIsShownNoMoreUntilItCan(t *testing.T) {
 	fails(errors.New("a bug"), errors.New("it broke"))
 	tick(now.Add(time.Minute))
 	a.graph.disp.Wait()
-	if is, _ := a.graph.watching.shown(); is != last {
+	if is, still := a.graph.watching.last(); still {
 		t.Fatalf("a status was still shown, valid until %s", is.until)
 	}
 	if _, err := asked(a).Status(t.Context(), StatusQuery{}); err == nil || !strings.Contains(err.Error(), "a bug") {
@@ -450,7 +450,7 @@ func TestANotificationSentDuringARunIsPushedAtOnceAndNothingElseIs(t *testing.T)
 	case <-time.After(5 * time.Second):
 		t.Error("the run goes on, and what it sent wasn't pushed")
 	}
-	if now, _ := a.graph.watching.shown(); now.whole != before.whole {
+	if now, _ := a.graph.watching.last(); now.whole != before.whole {
 		t.Error("the status changed too")
 	}
 	close(m.stays)
@@ -494,7 +494,7 @@ func TestAFollowerHearsWhyThereIsNothingAndThenOnlyWhatsNewToIt(t *testing.T) {
 	worked(t, remote.Write(a.Layout.Remotes(), "homelab", remote.Address{Destination: "me@homelab", Command: "autono"}))
 	told(t, a)
 	until(t, "the lists to name the remote", func() bool {
-		last, _ := g.followables[askAutomations].(*followed[*RowsWithRemotes[HookFacts], runstatus.Whose, *RowsWithRemotes[HookFacts]]).shown()
+		last, _ := g.followables[askAutomations].(*followed[*RowsWithRemotes[HookFacts], runstatus.Whose, *RowsWithRemotes[HookFacts]]).last()
 		return len(last.Remotes) == 1
 	})
 	writePrompt(t, a, "standup", "")
@@ -504,6 +504,30 @@ func TestAFollowerHearsWhyThereIsNothingAndThenOnlyWhatsNewToIt(t *testing.T) {
 	}
 	if part, why := theirs(); why != nil {
 		t.Fatalf("the remote was added, and it got %v, %v", part, why)
+	}
+}
+
+func TestTheAppKnowsWhoFollowsUntilTheyLeave(t *testing.T) {
+	a := testApp(t)
+	follow := func() int { return len(a.graph.theApp().followers.Load().each()) }
+	ctx, leave := context.WithCancel(t.Context())
+	heard, left := make(chan struct{}, 2), make(chan struct{}, 2)
+	for _, what := range []string{askWatch, askNotifications} {
+		go func() {
+			_ = a.graph.followables[what].follow(ctx, nil, func(any, error) error { heard <- struct{}{}; return nil })
+			left <- struct{}{}
+		}()
+	}
+	<-heard
+	<-heard
+	if n := follow(); n != 2 {
+		t.Errorf("%d follow, not 2", n)
+	}
+	leave()
+	<-left
+	<-left
+	if n := follow(); n != 0 {
+		t.Errorf("%d still follow once they left", n)
 	}
 }
 
@@ -649,9 +673,9 @@ func TestChangesAtTheSameTimeAreRememberedApartAndNoneWaitsForWhatHangs(t *testi
 		}
 	}
 	until(t, "telling", func() bool { return n.tells.Load() > 0 })
-	moved, _ := g.lastChange.shown()
+	moved, _ := g.lastChange.now()
 	close(n.until)
-	until(t, "what was told late to be pushed", func() bool { now, _ := g.lastChange.shown(); return now.After(moved) })
+	until(t, "what was told late to be pushed", func() bool { now, _ := g.lastChange.now(); return now.After(moved) })
 	g.disp.Wait()
 	for _, name := range []string{"digest", "standup"} {
 		if _, told := ranFor(name); !told {
@@ -688,7 +712,7 @@ func TestAChangeThatLeavesTheStatusAsItWasIsToldOnce(t *testing.T) {
 			t.Fatal("a tick wasn't told of")
 		}
 	}
-	a.graph.lastChange.shows(last)
+	a.graph.showsNext(askLastChange)
 	select {
 	case began := <-heard:
 		t.Errorf("the change of %s was told of again", began)

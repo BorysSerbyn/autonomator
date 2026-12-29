@@ -392,7 +392,7 @@ func watchedAs(t *testing.T, a *App) (shows func(v StatusQuery) *runstatus.Statu
 	return func(v StatusQuery) *runstatus.Status {
 		t.Helper()
 		a.graph.disp.Wait()
-		is, _ := a.graph.watching.shown()
+		is, _ := a.graph.watching.last()
 		part := ok(is.partFor(v))(t)
 		return decoded(t, part)
 	}

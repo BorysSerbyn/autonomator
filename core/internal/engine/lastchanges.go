@@ -51,10 +51,12 @@ func (c *changesTold) apply(g *graph) error {
 
 func showTheLastChanges(a *App) task {
 	return task{do: func(context.Context) error {
-		a.graph.evaluating.shows(nil)
-		a.graph.lastChange.shows(a.graph.lastChangesMoved())
+		a.graph.showsNext(askEvaluators)
+		a.graph.showsNext(askLastChange)
 		return nil
 	}}
 }
 
-func (g *graph) lastChangesMoved() time.Time { return g.theApp().lastChanges.Load().MovedAt() }
+func (g *graph) lastChangesMoved() (time.Time, error) {
+	return g.theApp().lastChanges.Load().MovedAt(), nil
+}

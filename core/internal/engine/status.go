@@ -78,6 +78,16 @@ func (g *graph) hasHeardAll() {
 	_ = g.writer.apply(&changeOf[*appNode]{g.theApp(), func(n *appNode) error { return n.heardAll.holds(true) }})
 }
 
+func (g *graph) lastWatched() (*pushedStatus, bool) {
+	n := g.theApp()
+	is, _, known := n.watched.Last()
+	if !known {
+		return nil, false
+	}
+	_, at, _ := n.whole.Last()
+	return &pushedStatus{watched: is, at: at}, true
+}
+
 func (g *graph) watchedNow() (*pushedStatus, error) {
 	is, err := g.statusNow()
 	return &pushedStatus{watched: is}, err
