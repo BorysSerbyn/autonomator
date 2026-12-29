@@ -17,6 +17,8 @@ import (
 func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 	ctx, done := daemonContext(ctx, a)
 	defer done()
+	ctx, stops := context.WithCancel(ctx)
+	defer stops()
 	unlock, err := lockAlone(ctx, a.Layout.DaemonLock())
 	if err != nil {
 		return errors.New("another " + product.Command + " daemon is already running")
@@ -75,6 +77,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		return nil
 	case err := <-outdated:
 		logf("daemon: stopping, so that it starts again as the version that converted it, or refuses: %v", err)
+		stops()
 		shutdown(d.pl)
 		return err
 	}

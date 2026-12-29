@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
@@ -49,6 +50,8 @@ func (p *pipeline) ended(stream string) {
 }
 
 func (p *pipeline) stop() {
-	p.runner.Stop()
-	p.disp.Close()
+	var stopped sync.WaitGroup
+	stopped.Go(p.runner.Stop)
+	stopped.Go(p.disp.Close)
+	stopped.Wait()
 }
