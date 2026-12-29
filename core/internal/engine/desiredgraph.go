@@ -31,11 +31,15 @@ func saidBy(n statustree.Node) desired.Says {
 }
 
 func (n *appNode) saysAnew(part string) bool {
-	x := n.exists.At(part)
-	if x == nil {
-		return false
+	if part == n.Key() {
+		return slices.ContainsFunc(n.exists.All(), n.saysOther)
 	}
-	was, _ := n.desired.Load().Of(part)
+	x := n.exists.At(part)
+	return x != nil && n.saysOther(x)
+}
+
+func (n *appNode) saysOther(x statustree.Node) bool {
+	was, _ := n.desired.Load().Of(x.Key())
 	return !was.Same(saidBy(x))
 }
 
@@ -53,7 +57,7 @@ func (n *appNode) decided() desired.Graph {
 }
 
 func keepWhatShouldExist(_ context.Context, a *App, _ tryAgain) (ownChange[*appNode], error) {
-	if app := a.graph.theApp(); !slices.ContainsFunc(app.exists.All(), func(x statustree.Node) bool { return app.saysAnew(x.Key()) }) {
+	if app := a.graph.theApp(); !slices.ContainsFunc(app.exists.All(), app.saysOther) {
 		return nil, nil
 	}
 	return func(n *appNode) error {

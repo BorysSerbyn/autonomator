@@ -19,6 +19,13 @@ type Run struct {
 func (r Run) Filed() (string, time.Time) { return r.id, r.Since }
 func (r Run) FiledAs(id string) Run      { r.id = id; return r }
 
+func For(why occurrence.Actual, since time.Time) Run {
+	if why.IsATime() {
+		return Run{Since: since, Time: new(why.At())}
+	}
+	return Run{Since: since, Events: why.Observed()}
+}
+
 func (r Run) ID() string { return r.id }
 
 func (r Run) For(hook string) occurrence.Actual {

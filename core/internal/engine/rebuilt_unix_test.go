@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -62,7 +63,8 @@ func TestARestartMissesWhatCameDueWhileItWasDownAndNothingTwice(t *testing.T) {
 	for _, f := range filed {
 		ids = append(ids, f.ID)
 	}
-	if err := a.change(&changeOf[*automation]{a.graph.automation("sheet"), func(n *automation) error { return n.dropRuns(ids) }}); err != nil {
+	n := a.graph.automation("sheet")
+	if err := errors.Join(decidedNow(a, n, n.prune), n.history().runs.Drop(ids...)); err != nil {
 		t.Fatal(err)
 	}
 	a = a.reloaded(t)
@@ -187,7 +189,7 @@ func TestWhatStateHeldThatIsRecordedElsewhereMovesThere(t *testing.T) {
 	}
 	ticked := time.Now().Add(-6 * time.Hour).Truncate(time.Second)
 	due := ticked.Add(-time.Hour)
-	recordRan(t, a, "sheet", runstatus.Run{Origin: occurrence.StoredClock, For: &due, StartedAt: due, Outcome: runstatus.OutcomeRunning})
+	recordRan(t, a, "sheet", runstatus.Run{Origin: occurrence.StoredClock, For: &due, StartedAt: due, Outcome: runstatus.OutcomeRunning, Deadline: &due})
 	formerState(t, a, "", map[string]string{
 		"stream:the clock":                  fmt.Sprintf(`{"ticked": %q}`, ticked.Format(time.RFC3339)),
 		"reporter:notify of status changes": `{"told": ["automation:backup", "plugin:cal"]}`,

@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"slices"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
@@ -12,36 +11,42 @@ import (
 func (is gapsRead) catchesUp() bool { return is.catchingUp != nil }
 
 func (n *automation) asksToCatchUp(*App) task {
-	var evs []occurrence.Observed
-	for _, gap := range n.gaps.Taken() {
-		evs = append(evs, askingToCatchUp(n.name, gap))
-	}
-	if len(evs) == 0 {
+	if n.history().cantBeSaved() {
 		return task{}
 	}
-	return task{do: func(ctx context.Context) error {
-		n.g.heard(ctx, whatsAskedFor, evs...)
-		return nil
-	}}
+	var evs []occurrence.Observed
+	for _, gap := range n.gaps.Taken() {
+		if owed, _ := n.stillOwed(gap); owed {
+			evs = append(evs, askingToCatchUp(n.name, gap))
+		}
+	}
+	if n.hasCaughtUp() {
+		evs = append(evs, askingToCatchUp(n.name, runstatus.Gap{}))
+	}
+	return n.asksFor(evs)
 }
 
-func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *automationDefinition, gap runstatus.Gap, still bool) {
+func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *automationDefinition, gap runstatus.Gap, owed bool, unread error) {
 	def = n.runnable()
 	if def == nil || needsAre(n, actionDependencies(def.Definition), takenIn) != nil {
 		_ = n.g.settle(ctx)
 		def = n.runnable()
 	}
-	taken := n.gaps.Taken()
-	asked, _ := j.Ask.(runstatus.Gap)
-	i := slices.IndexFunc(taken, func(g runstatus.Gap) bool { return g.Occurrence == asked.Occurrence })
-	if ctx.Err() != nil || i < 0 {
-		return def, gap, false
-	}
-	if def == nil {
+	gap, _ = j.Ask.(runstatus.Gap)
+	owed, unread = n.stillOwed(gap)
+	switch {
+	case ctx.Err() != nil || n.gaps.CatchingUp() == nil || n.history().cantBeSaved():
+		return def, gap, false, nil
+	case def == nil || n.hasCaughtUp():
 		n.endsCatchUp()
-		return def, gap, false
+		return def, gap, false, nil
 	}
-	return def, taken[i], true
+	return def, gap, owed, unread
+}
+
+func (n *automation) hasCaughtUp() bool {
+	c := n.gaps.CatchingUp()
+	return c != nil && c.Left == 0
 }
 
 func (n *automation) endsCatchUp() {

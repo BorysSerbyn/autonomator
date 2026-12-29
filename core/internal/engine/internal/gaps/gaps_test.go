@@ -84,10 +84,9 @@ func TestACatchUpsProgressIsOnTheGapsItTook(t *testing.T) {
 	if c := l.CatchingUp(); c == nil || c.Left != 2 || !c.StartedAt.Equal(hour(5)) || len(l.Taken()) != 2 {
 		t.Fatalf("taken: %+v", c)
 	}
-	for _, err := range []error{
-		l.Ended(ran(hour(0), occurrence.CatchUp, runstatus.OutcomeSuccess)),
-		l.Ended(ran(hour(1), occurrence.CatchUp, runstatus.OutcomeFailed)),
-	} {
+	worked, failed := ran(hour(0), occurrence.CatchUp, runstatus.OutcomeSuccess), ran(hour(1), occurrence.CatchUp, runstatus.OutcomeFailed)
+	worked.StartedAt, failed.StartedAt = hour(5), hour(6)
+	for _, err := range []error{l.Ended(worked), l.Ended(failed)} {
 		if err != nil {
 			t.Fatal(err)
 		}

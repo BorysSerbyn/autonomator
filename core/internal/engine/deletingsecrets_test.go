@@ -96,8 +96,7 @@ func TestARefusedDeleteLeavesEverySecret(t *testing.T) {
 			return nil
 		},
 		"it starts running meanwhile": func(a *App, _ string) error {
-			_, err := a.graph.automation("backup").automator.file(history.Entry{Run: runstatus.Run{Origin: occurrence.Manual, StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}})
-			return err
+			return a.change(&ranRun{Name: "backup", Entry: history.Entry{Run: runstatus.Run{Origin: occurrence.Manual, StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning}}})
 		},
 	} {
 		t.Run(how, func(t *testing.T) {

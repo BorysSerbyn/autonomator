@@ -42,22 +42,32 @@ func (n *automation) listener() occurrence.Listener {
 }
 
 func (n *automation) resumes(since time.Time) time.Time {
-	last, ok, err := n.automator.runs.NewestSince(since, func(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil })
+	last, ran, err := n.history().runs.NewestSince(since, isATimesRun)
 	if err != nil {
 		logf("%s: its runs since %s can't all be read, for the times it missed: %v", n.name, since.Format(time.RFC3339), err)
 	}
-	if !ok {
-		return since
+	if ran {
+		since = occurrence.Later(since, *last.For)
 	}
-	return occurrence.Later(since, *last.For)
+	for _, t := range n.itsTurns() {
+		if isATimesRun(t.Entry) {
+			since = occurrence.Later(since, *t.For)
+		}
+	}
+	for _, r := range n.waits.Runs() {
+		if r.Time != nil {
+			since = occurrence.Later(since, *r.Time)
+		}
+	}
+	return since
 }
 
 func (n *automation) recorded(missed occurrence.Observed, opened time.Time) bool {
-	since, err := n.automator.runs.From(opened)
+	since, err := n.ranSince(opened)
 	if err != nil {
 		logf("%s: its runs since %s can't all be read, for what it was told it missed: %v", n.name, opened.Format(time.RFC3339), err)
 	}
-	return slices.ContainsFunc(since, func(e history.Entry) bool {
+	return n.waits.Holds(missed) || slices.ContainsFunc(since, func(e history.Entry) bool {
 		return slices.ContainsFunc(e.Events, func(ev occurrence.Observed) bool { return ev.Stream == missed.Stream && ev.ID == missed.ID })
 	})
 }
@@ -96,23 +106,6 @@ func (n *automation) keepsItsPlace(_ context.Context, _ *App, j dispatch.Job) (o
 		}
 		return nil
 	}, nil
-}
-
-func (n *automation) file(e history.Entry) (history.Entry, error) {
-	errs := []error{n.noted(e)}
-	e, isNew := n.automator.named(e)
-	switch aTime := e.Origin == occurrence.StoredClock && e.For != nil; {
-	case !stillOpen(e.Run):
-		errs = append(errs, n.gapRan(e.Run))
-	case aTime && e.Outcome == runstatus.OutcomeQueued:
-		_, err := n.waits.AddTime(*e.For, e.StartedAt)
-		errs = append(errs, err)
-	}
-	filed, err := n.automator.put(e, isNew)
-	if !hasYetToBegin(e.Run) && (err == nil || e.FinishedAt != nil) && (e.Origin == occurrence.OnEvent || e.Origin == occurrence.StoredClock) {
-		err = errors.Join(err, n.waits.Over(e.Occurrence))
-	}
-	return filed, errors.Join(append(errs, err)...)
 }
 
 func (n *automation) noted(e history.Entry) error {

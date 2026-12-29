@@ -268,6 +268,42 @@ func recordRan(t testing.TB, a *App, name string, run runstatus.Run) {
 	if err := a.change(&ranRun{Name: name, Entry: history.Entry{Run: run}}); err != nil {
 		t.Fatal(err)
 	}
+	hearsWhatRan(a, name)
+}
+
+func recordRun(a *App, occ occurrence.Actual, run runstatus.Run) {
+	if occ.Origin() == occurrence.OnEvent {
+		waitsInLine(a, dispatch.Job{Why: occ})
+	}
+	ends(a, entryFor(occ, run))
+	hearsWhatRan(a, occ.Hook())
+}
+
+func recordMissed(a *App, j dispatch.Job, run runstatus.Run) {
+	a.graph.automation(j.Hook()).turnsAway(waitsInLine(a, j), run)
+	hearsWhatRan(a, j.Hook())
+}
+
+func waitsInLine(a *App, j dispatch.Job) dispatch.Job {
+	a.graph.automation(j.Hook()).changes(func(*automation) error {
+		jobs, err := a.graph.linesUp([]dispatch.Job{j})
+		if len(jobs) > 0 {
+			j = jobs[0]
+		}
+		return err
+	})
+	return j
+}
+
+func hearsWhatRan(a *App, name string) {
+	n := a.graph.automation(name)
+	if n == nil {
+		return
+	}
+	its := n.history()
+	_ = decidedNow(a, its, its.writesDown)
+	_ = decidedNow(a, n, n.settlesWhatRan)
+	_ = decidedNow(a, n, n.letsGoOfWhatsWritten)
 }
 
 func started(a *App, stream string) streams.Log {
@@ -277,7 +313,7 @@ func started(a *App, stream string) streams.Log {
 
 func lastRunOf(a *App, name string) *runstatus.Run {
 	if n := a.graph.automation(name); n != nil {
-		return n.automator.LastRun()
+		return n.lastRun()
 	}
 	return nil
 }

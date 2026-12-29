@@ -110,7 +110,7 @@ func (w listening) checks(things ...statustree.Node) {
 func (w listening) stopped(name, by string, outcome runstatus.Outcome) {
 	w.t.Helper()
 	err := w.runs(name)
-	if run := w.a.graph.automation(name).automator.LastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
+	if run := w.a.graph.automation(name).lastRun(); err == nil || run.StoppedBy != by || run.Outcome != outcome {
 		w.t.Fatalf("%s: %v, recorded as %+v", name, err, run)
 	}
 }

@@ -155,7 +155,7 @@ type runsPageAsked struct {
 }
 
 func (q *runsPageAsked) answer(_ context.Context, g *graph) (any, error) {
-	page, err := history.ListPage(g.app.Layout.History(), q.Filter, q.Before)
+	page, err := history.ListPage(g.app.Layout.History(), q.Filter, q.Before, g.runsNow()...)
 	dismissed := map[string]map[string]bool{}
 	for i, r := range page.Runs {
 		if dismissed[r.Hook] == nil {
@@ -204,5 +204,5 @@ func (c *dismissedGaps) apply(g *graph) error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(n.gaps.Dismiss(c.Occurrences, c.At), n.caughtUp())
+	return n.gaps.Dismiss(c.Occurrences, c.At)
 }

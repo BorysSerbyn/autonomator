@@ -64,7 +64,7 @@ func Read(runs *archive.Archive[Entry], id string) (*Entry, error) {
 	case err != nil:
 		return nil, err
 	}
-	e = e.shown()
+	e = e.Shown()
 	return &e, nil
 }
 
@@ -88,14 +88,14 @@ func (p *RunsPage) Qualify(remote string) {
 	p.Next = runstatus.Qualified(remote, p.Next)
 }
 
-func List(dir string, f Filter) ([]Summary, error) {
-	p, err := ListPage(dir, f, "")
+func List(dir string, f Filter, held ...Entry) ([]Summary, error) {
+	p, err := ListPage(dir, f, "", held...)
 	return p.Runs, err
 }
 
-func ListPage(dir string, f Filter, before string) (RunsPage, error) {
+func ListPage(dir string, f Filter, before string, held ...Entry) (RunsPage, error) {
 	page := RunsPage{Runs: []Summary{}}
-	filed, err := filedSince(dir, f)
+	filed, err := filedSince(dir, f, held)
 	if err != nil {
 		return page, err
 	}
@@ -109,27 +109,27 @@ func ListPage(dir string, f Filter, before string) (RunsPage, error) {
 		filed = filed[:cut]
 	}
 	for _, r := range slices.Backward(filed) {
-		_, id, _ := strings.Cut(r.id, "/")
-		e, unread := r.runs.Get(id)
+		e, unread := r.read()
 		switch {
 		case unread != nil || e.StartedAt.Before(f.Since):
 		case f.Limit > 0 && len(page.Runs) == f.Limit:
 			page.More, page.Next = true, page.Runs[f.Limit-1].ID
 			return page, nil
 		default:
-			page.Runs = append(page.Runs, e.shown().summary())
+			page.Runs = append(page.Runs, e.Shown().summary())
 		}
 	}
 	return page, nil
 }
 
-func filedSince(dir string, f Filter) ([]runFiled, error) {
+func filedSince(dir string, f Filter, held []Entry) ([]runFiled, error) {
 	hooks := []string{f.Hook}
 	var err error
 	if f.Hook == "" {
 		hooks, err = Hooks(dir)
 	}
 	var filed []runFiled
+	since := f.Since.Truncate(time.Second)
 	for _, hook := range hooks {
 		runs, err := Runs(dir, hook, archive.Keep[Entry]{})
 		if err != nil {
@@ -140,9 +140,16 @@ func filedSince(dir string, f Filter) ([]runFiled, error) {
 			return nil, err
 		}
 		for _, l := range listed {
-			if !l.At.Before(f.Since.Truncate(time.Second)) {
-				filed = append(filed, runFiled{hook + "/" + l.ID, l.At, runs})
+			id := hook + "/" + l.ID
+			if !l.At.Before(since) && !slices.ContainsFunc(held, func(e Entry) bool { return e.ID == id }) {
+				filed = append(filed, runFiled{id, l.At, func() (Entry, error) { return runs.Get(l.ID) }})
 			}
+		}
+	}
+	for _, e := range held {
+		_, id, _ := strings.Cut(e.ID, "/")
+		if at, _ := archive.Stamped(id); !at.Before(since) && (f.Hook == "" || f.Hook == e.Hook) {
+			filed = append(filed, runFiled{e.ID, at, func() (Entry, error) { return e, nil }})
 		}
 	}
 	slices.SortFunc(filed, runFiled.order)
@@ -152,7 +159,7 @@ func filedSince(dir string, f Filter) ([]runFiled, error) {
 type runFiled struct {
 	id   string
 	at   time.Time
-	runs *archive.Archive[Entry]
+	read func() (Entry, error)
 }
 
 func (r runFiled) order(o runFiled) int {

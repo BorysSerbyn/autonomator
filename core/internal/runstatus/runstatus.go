@@ -418,6 +418,12 @@ type Run struct {
 	Health       Health     `json:"health,omitempty" jsonschema:"enum=ok,enum=error,enum=none" desc:"Health is its outcome's: error for one that didn't succeed (failed,\nneeded a sign-in, missed, skipped), ok otherwise; frontends colour by it\nalone."`
 }
 
+func (r Run) Ended() bool { return r.Outcome != OutcomeRunning && r.Outcome != OutcomeQueued }
+
+func (r Run) Began() bool {
+	return r.Outcome != OutcomeQueued && (r.Outcome != OutcomeRunning || r.Deadline != nil)
+}
+
 func (r Run) WhileRunning(what string) string {
 	if r.Outcome != OutcomeRunning || r.Reason == "" {
 		return what

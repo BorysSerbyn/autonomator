@@ -95,7 +95,7 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 				defer copying.Unlock()
 				left = append(left, copyOfTheData(t, a))
 			}
-			n.automator.runs.Tells(dies)
+			n.history().runs.Tells(dies)
 			n.gaps.Tells(dies)
 			c.goes(t, a)
 			copying.Lock()
@@ -106,11 +106,11 @@ func TestWhereverTheDaemonDiesATimeRunsOnceAndItsGapStays(t *testing.T) {
 			}
 			for i, b := range dead {
 				t.Run("at write "+strconv.Itoa(i+1), func(t *testing.T) {
-					yetToBegin := slices.ContainsFunc(ok(history.List(b.Layout.History(), history.Filter{Hook: "sheet"}))(t), func(r history.Summary) bool { return hasYetToBegin(r.Run) })
+					yetToBegin := slices.ContainsFunc(ok(history.List(b.Layout.History(), history.Filter{Hook: "sheet"}))(t), func(r history.Summary) bool { return !r.Began() })
 					startDaemon(t, b, "sheet")
 					n := b.graph.automation("sheet")
 					waitUntil(t, "nothing left to do", func() bool {
-						return n.gaps.CatchingUp() == nil && !b.graph.disp.Busy("sheet") && !slices.ContainsFunc(n.automator.runs.Kept(), func(e history.Entry) bool { return stillOpen(e.Run) })
+						return n.gaps.CatchingUp() == nil && !b.graph.disp.Busy("sheet") && !slices.ContainsFunc(n.history().runs.Kept(), func(e history.Entry) bool { return !e.Ended() })
 					})
 					ran := map[string]int{}
 					written, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("sheet"), "ran"))
@@ -182,13 +182,16 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				t.Fatal(err)
 			}
 		}},
+		"what it ran since can't be read": {only: "an event a time", off: func(t *testing.T, a *App) {
+			writeFile(t, filepath.Join(a.Layout.History(), "acts", time.Now().UTC().Format("2006-01-02T150405Z")+".json"), "{")
+		}},
 		"it has another schedule": {only: "a time", off: func(t *testing.T, a *App) {
 			changeSetting(t, a, "automations.acts.schedule", "59 23 31 12 *")
 		}, runs: true},
 		"its old runs were pruned": {only: "an event a time", waiting: func(t *testing.T, a *App) {
 			old := time.Now().AddDate(-1, 0, 0)
 			recordRun(a, occurrence.At("acts", occurrence.Manual, old), runstatus.Run{StartedAt: old, FinishedAt: &old, Outcome: runstatus.OutcomeSuccess})
-			if err := decidedNow(a, a.graph.automation("acts"), a.graph.automation("acts").prune); err != nil {
+			if err := decidedNow(a, a.graph.automation("acts").history(), a.graph.automation("acts").history().prune); err != nil {
 				t.Fatal(err)
 			}
 		}, runs: true},
@@ -213,7 +216,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				}
 				k.comes(t, p)
 				waitUntil(t, "it waiting for its turn", func() bool {
-					return slices.ContainsFunc(a.graph.automation("acts").automator.runs.Kept(), func(e history.Entry) bool { return e.Outcome == runstatus.OutcomeQueued })
+					return a.graph.automation("acts").hasTurn(func(t *turn) bool { return t.Outcome == runstatus.OutcomeQueued })
 				})
 				if waits := a.graph.automation("acts").waits.Runs(); (len(waits) == 1) == (kind == "a catch-up") {
 					t.Fatalf("what waits, on record: %+v", waits)
@@ -238,7 +241,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 							its = append(its, r)
 						}
 					}
-					return len(its) == 1 && !stillOpen(its[0].Run) && (its[0].Outcome == runstatus.OutcomeSuccess) == c.runs
+					return len(its) == 1 && its[0].Ended() && (its[0].Outcome == runstatus.OutcomeSuccess) == c.runs
 				})
 				ran, _ := os.ReadFile(filepath.Join(b.Layout.ProgramData("acts"), "ran"))
 				left := ok(gaps.Open(b.Layout.Gaps("acts")))(t)
@@ -282,11 +285,11 @@ func TestATimeStopsWaitingOnlyOnceALaterOneReplacesIt(t *testing.T) {
 	waitUntil(t, "the first run", func() bool { return len(c.ran()) == 1 })
 	c.at(hoursAgo(4).Add(time.Minute))
 	n.changes(func(n *automation) error { _, err := n.timeGetsInLine(hoursAgo(3)); return err })
-	if got := waiting(); got != hours(4, 3) || len(c.gaps()) != 0 {
+	if got := waiting(); got != hours(5, 4, 3) || len(c.gaps()) != 0 {
 		t.Fatalf("before the later one is handed over, %q wait, and its gaps are %v", got, c.gaps())
 	}
 	c.at(hoursAgo(2).Add(time.Minute))
-	if got := waiting(); got != hours(3, 2) || !slices.Equal(c.gaps(), []string{hours(4)}) {
+	if got := waiting(); got != hours(5, 3, 2) || !slices.Equal(c.gaps(), []string{hours(4)}) {
 		t.Fatalf("once a later one replaced it, %q wait, and its gaps are %v", got, c.gaps())
 	}
 	c.goes()
@@ -299,27 +302,27 @@ func TestATimeThatComesAsTheDaemonStopsWaitsOnRecord(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	stop()
 	n := a.graph.automation("acts")
-	_, admitted := admission{n}.Admits(ctx, dispatch.Job{Why: occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))})
+	_, admitted := admission{n}.Admits(ctx, waitsInLine(a, dispatch.Job{Why: occurrence.At("acts", occurrence.OnEvent, hoursAgo(0))}))
 	if waits := n.waits.Runs(); admitted || len(waits) != 1 || !waits[0].Time.Equal(hoursAgo(0)) {
 		t.Fatalf("admitted: %v, on record: %+v", admitted, waits)
 	}
 }
 
-func TestARunThatStillWaitsIsntPruned(t *testing.T) {
+func TestARunStillGoingIsntPruned(t *testing.T) {
 	a := testApp(t)
 	writePrompt(t, a, "backup", "")
 	changeSetting(t, a, "history.max-runs", "100")
 	began := time.Now()
-	recordRan(t, a, "backup", runstatus.Run{StartedAt: began, Outcome: runstatus.OutcomeQueued})
+	recordRan(t, a, "backup", runstatus.Run{StartedAt: began, Outcome: runstatus.OutcomeRunning, Deadline: new(began.Add(time.Hour))})
 	for i := range 101 {
 		at := began.Add(time.Duration(i+1) * time.Second)
 		recordRun(a, occurrence.At("backup", occurrence.Manual, at), runstatus.Run{StartedAt: at, FinishedAt: &at, Outcome: runstatus.OutcomeSuccess})
 	}
-	if err := decidedNow(a, a.graph.automation("backup"), a.graph.automation("backup").prune); err != nil {
+	if err := decidedNow(a, a.graph.automation("backup").history(), a.graph.automation("backup").history().prune); err != nil {
 		t.Fatal(err)
 	}
 	runs := ok(history.List(a.Layout.History(), history.Filter{Hook: "backup"}))(t)
-	if len(runs) != 101 || !slices.ContainsFunc(runs, func(r history.Summary) bool { return stillOpen(r.Run) }) {
+	if len(runs) != 101 || !slices.ContainsFunc(runs, func(r history.Summary) bool { return !r.Ended() }) {
 		t.Fatalf("%d left", len(runs))
 	}
 }

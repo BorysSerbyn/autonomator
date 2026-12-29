@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/archive"
@@ -83,13 +84,20 @@ func (l Log) Opened(e Entry) error {
 	return err
 }
 
-func (l Log) ClosedBy(run runstatus.Run) (at time.Time, closed bool) {
+func (l Log) wasClosedAfter(run runstatus.Run) bool {
 	since, _ := l.a.From(*cmp.Or(run.For, &run.StartedAt))
-	i := slices.IndexFunc(since, func(e Entry) bool { return !e.Open() && !e.Dismissed && e.Run == run.ID })
-	if i < 0 {
-		return at, false
-	}
-	return *since[i].Closed, true
+	return slices.ContainsFunc(since, func(e Entry) bool { return !e.Open() && e.Run == run.ID })
+}
+
+func (l Log) Lacks(run runstatus.Run) bool {
+	e, open := l.open(run.Occurrence)
+	return open && filedAt(e.Run).Before(filedAt(run.ID))
+}
+
+func filedAt(run string) time.Time {
+	_, id, _ := strings.Cut(run, "/")
+	at, _ := archive.Stamped(id)
+	return at
 }
 
 func (l Log) Ended(run runstatus.Run) error {
@@ -99,13 +107,13 @@ func (l Log) Ended(run runstatus.Run) error {
 	e, open := l.open(run.Occurrence)
 	switch {
 	case open:
-	case run.Outcome == runstatus.OutcomeSuccess, run.Origin == occurrence.Manual, occurrence.CatchesUp(run.Origin):
+	case run.Outcome == runstatus.OutcomeSuccess, run.Origin == occurrence.Manual, occurrence.CatchesUp(run.Origin), l.wasClosedAfter(run):
 		return nil
 	default:
 		e = Missed(*cmp.Or(run.For, &run.StartedAt), run.Origin)
 		e.Occurrence = run.Occurrence
 	}
-	if e.CatchUp != nil && occurrence.CatchesUp(run.Origin) {
+	if e.CatchUp != nil && occurrence.CatchesUp(run.Origin) && !run.StartedAt.Before(e.CatchUp.StartedAt) {
 		e.CatchUp = &CatchUp{StartedAt: e.CatchUp.StartedAt, Ran: true}
 	}
 	if run.Outcome == runstatus.OutcomeSuccess {

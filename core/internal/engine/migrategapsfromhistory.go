@@ -89,9 +89,7 @@ func (a *App) weekOfSpendFromHistory(g *graph, now time.Time) error {
 		errs = append(errs, err)
 		for _, e := range week {
 			s := spentOn(e)
-			if s == nil || slices.ContainsFunc(had, func(h spend) bool {
-				return h.StartedAt.Equal(s.StartedAt) && h.CostUSD == s.CostUSD && h.Backend == s.Backend
-			}) {
+			if s == nil || slices.ContainsFunc(had, s.isFor) {
 				continue
 			}
 			_, err := spends.Append(*s)
@@ -126,7 +124,7 @@ func (a *App) gapsFromHistory(g *graph, n *automation, on formerListening, ticke
 		errs = append(errs, scratch.Opened(gaps.Missed(at, occurrence.Backfill)))
 		from = occurrence.Earlier(from, at)
 	}
-	ran, err := n.automator.runs.From(from)
+	ran, err := n.history().runs.From(from)
 	errs = append(errs, err)
 	for _, e := range ran {
 		errs = append(errs, scratch.Ended(e.Run))

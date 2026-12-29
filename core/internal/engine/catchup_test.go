@@ -54,23 +54,13 @@ func caughtUpBy(t *testing.T, a *App, name string) (told string) {
 }
 
 func TestARunOnAnEventTheDaemonDiedBeforeEndingCanBeCaughtUp(t *testing.T) {
-	for died, leave := range map[string]func(a *App, occ occurrence.Actual){
-		"during it": func(a *App, occ occurrence.Actual) {
-			recordRun(a, occ, runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning})
-		},
-		"while it waited": func(a *App, occ occurrence.Actual) {
-			recordRun(a, occ, runstatus.Run{StartedAt: time.Now(), QueuedAt: new(time.Now()), Outcome: runstatus.OutcomeQueued})
-		},
-	} {
-		t.Run(died, func(t *testing.T) {
-			a := testApp(t)
-			addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
-			leave(a, occurrence.Of("notes", occurrence.OnEvent, event("m1", "meeting.started", time.Now())))
-			caughtUpBy(t, a, "notes")
-			if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1"}) {
-				t.Fatalf("caught up with %+v", got)
-			}
-		})
+	a := testApp(t)
+	addOnEvents(t, a, "notes", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
+	recordRun(a, occurrence.Of("notes", occurrence.OnEvent, event("m1", "meeting.started", time.Now())), runstatus.Run{StartedAt: time.Now(), Outcome: runstatus.OutcomeRunning, Deadline: new(time.Now())})
+	a = a.reloaded(t)
+	caughtUpBy(t, a, "notes")
+	if got := gotEvents(a, "notes"); !slices.Equal(got, []string{"m1"}) {
+		t.Fatalf("caught up with %+v", got)
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/said"
 	"github.com/BorysSerbyn/autonomator/core/internal/words"
@@ -13,14 +12,6 @@ import (
 const stuckGrace = 5 * time.Minute
 
 const maxRunDuration = 25 * time.Minute
-
-func stillOpen(run runstatus.Run) bool {
-	return run.Outcome == runstatus.OutcomeRunning || run.Outcome == runstatus.OutcomeQueued
-}
-
-func hasYetToBegin(run runstatus.Run) bool {
-	return run.Outcome == runstatus.OutcomeQueued || run.Outcome == runstatus.OutcomeRunning && run.Deadline == nil
-}
 
 func stuck(run runstatus.Run, now time.Time) bool {
 	if run.Outcome != runstatus.OutcomeRunning {
@@ -37,7 +28,7 @@ func runningNow(run *runstatus.Run, now time.Time) bool {
 }
 
 func busy(r runstatus.Ran) bool {
-	return r.LastRun != nil && stillOpen(*r.LastRun)
+	return r.LastRun != nil && !r.LastRun.Ended()
 }
 
 func runTrouble(name string, last *runstatus.Run, now time.Time) (what said.Text, run string) {
@@ -121,7 +112,7 @@ func stoppedFirst(o definedByFile) error {
 }
 
 func (n *automation) busyWith() string {
-	_, open := n.automator.runs.Newest(func(e history.Entry) bool { return e.FinishedAt == nil })
+	open := n.hasTurn(func(t *turn) bool { return !t.Ended() })
 	switch {
 	case n.gaps.CatchingUp() != nil:
 		return n.name + " is catching up"

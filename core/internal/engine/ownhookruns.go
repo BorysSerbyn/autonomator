@@ -45,13 +45,8 @@ func (f *flow[In, Out]) record(run runstatus.Run) {
 }
 
 type ranOwn struct {
-	hook interface {
-		file(e history.Entry) (history.Entry, error)
-	}
-	run runstatus.Run
+	hook interface{ file(run runstatus.Run) error }
+	run  runstatus.Run
 }
 
-func (c *ranOwn) apply(*graph) error {
-	_, err := c.hook.file(history.Entry{Run: c.run})
-	return err
-}
+func (c *ranOwn) apply(*graph) error { return c.hook.file(c.run) }

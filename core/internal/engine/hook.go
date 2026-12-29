@@ -179,39 +179,17 @@ func (k *keptRuns) LastRun() *runstatus.Run {
 	if k.runs == nil {
 		return nil
 	}
-	e, ok := k.runs.Newest(func(e history.Entry) bool { return !occurrence.CatchesUp(e.Origin) })
+	e, ok := k.runs.Newest(func(history.Entry) bool { return true })
 	if !ok {
 		return nil
 	}
 	return &e.Run
 }
 
-func (k *keptRuns) open(run runstatus.Run) history.Entry {
-	e, _ := k.runs.Newest(func(e history.Entry) bool {
-		waited := run.QueuedAt != nil && e.QueuedAt != nil && e.QueuedAt.Equal(*run.QueuedAt)
-		return e.FinishedAt == nil && (waited || run.OccurrenceID != "" && e.OccurrenceID == run.OccurrenceID)
-	})
-	return e
-}
-
-func (k *keptRuns) named(e history.Entry) (named history.Entry, isNew bool) {
-	e.Hook = k.hook
-	if e.ID == "" {
-		e.ID = k.open(e.Run).ID
-	}
-	if e.ID == "" {
-		return k.runs.Named(e), true
-	}
-	return e, false
-}
-
-func (k *keptRuns) file(e history.Entry) (history.Entry, error) { return k.put(k.named(e)) }
-
-func (k *keptRuns) put(named history.Entry, isNew bool) (history.Entry, error) {
-	if isNew {
-		return k.runs.Append(named)
-	}
-	return named, k.runs.Change(named)
+func (k *keptRuns) file(run runstatus.Run) error {
+	run.Hook = k.hook
+	_, err := k.runs.Append(history.Entry{Run: run})
+	return err
 }
 
 func (k *keptRuns) failed() bool {

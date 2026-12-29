@@ -276,9 +276,34 @@ func (n *backendNode) joined(g *graph) {
 
 func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
 
-func (n *backendNode) spend(s spend) {
-	_, err := n.spends().Append(s)
-	n.unspent.saved("what a run cost", err)
+func (n *backendNode) uncounted() (more []spend) {
+	counted := n.spending()
+	for _, h := range all[*runHistory](n.g) {
+		for _, e := range h.runs.Kept() {
+			s := spentOn(e)
+			if s != nil && time.Since(s.StartedAt) < usage.Week && !slices.ContainsFunc(counted, s.isFor) {
+				more = append(more, *s)
+			}
+		}
+	}
+	return more
+}
+
+func (s spend) isFor(as spend) bool {
+	return s.StartedAt.Equal(as.StartedAt) && s.CostUSD == as.CostUSD && s.Backend == as.Backend
+}
+
+func (n *backendNode) countsWhatRunsCost(context.Context, *App, tryAgain) (ownChange[*backendNode], error) {
+	if len(n.uncounted()) == 0 {
+		return nil, nil
+	}
+	return func(n *backendNode) error {
+		for _, s := range n.uncounted() {
+			_, err := n.spends().Append(s)
+			n.unspent.saved("what a run cost", err)
+		}
+		return nil
+	}, nil
 }
 
 func (n *backendNode) spending() []spend { return n.spends().Kept() }

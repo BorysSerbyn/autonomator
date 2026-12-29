@@ -22,10 +22,10 @@ func TestWhatIsPastItsKeepingGoesWhenTheHourChanges(t *testing.T) {
 		tick := occurrence.Observed{ID: now.String(), Type: occurrence.Ticked, At: now, Stream: theClock, Data: occurrence.Tick{At: now}.Data()}
 		p.heard(theClock, p.runner.Change(theClock, streams.Read{At: now, Events: []occurrence.Observed{tick}}))
 		p.disp.Wait()
-		return len(ok(n.automator.runs.Listed())(t))
+		return len(ok(n.history().runs.Listed())(t))
 	}
 	left()
-	if _, err := n.automator.file(history.Entry{Run: runstatus.Run{StartedAt: long, FinishedAt: &long, Outcome: runstatus.OutcomeSuccess}}); err != nil {
+	if _, err := n.history().runs.Append(history.Entry{Run: runstatus.Run{StartedAt: long, FinishedAt: &long, Outcome: runstatus.OutcomeSuccess}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.graph.writer.apply(&changeOf[*clockStream]{clock, func(n *clockStream) error { return n.woke.holds(time.Now()) }}); err != nil {

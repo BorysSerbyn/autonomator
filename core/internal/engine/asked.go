@@ -35,7 +35,9 @@ func (p *pipeline) runAsked(ctx context.Context, q RunAsked, log io.Writer) (*Ru
 	if !q.Detach {
 		ask := newRunAsk(ctx, occ, q.DryRun, q.Extra, log)
 		a.graph.asks(ctx, ask)
-		return ask.wait(ctx)
+		ran, err := ask.wait(ctx)
+		_ = a.graph.settle(ctx)
+		return ran, err
 	}
 	ask := newRunAsk(p.ctx, occ, q.DryRun, q.Extra, logWriter{d.Name()})
 	a.graph.asks(ctx, ask)
@@ -75,7 +77,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	if catching {
 		return Stopped{Outcome: runstatus.OutcomeStopped, Reason: "its catch-up stopped; the gaps it didn't run stay gaps"}, nil
 	}
-	if run := x.automator.LastRun(); run != nil && !cmp.Or(run.QueuedAt, &run.StartedAt).After(asked) {
+	if run := x.lastRun(); run != nil && !cmp.Or(run.QueuedAt, &run.StartedAt).After(asked) {
 		return Stopped{Outcome: run.Outcome, Reason: run.Reason}, nil
 	}
 	return Stopped{Outcome: runstatus.OutcomeStopped}, nil

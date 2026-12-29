@@ -65,7 +65,7 @@ func TestWhatWaitedAtACrashAndCantRunAfterItIsLetGoOf(t *testing.T) {
 			} else {
 				setEnabled(t, a, "open-meet", false)
 				p.prints("cal", []occurrence.Observed{event("4", "meeting.started", time.Now())})
-				if left := len(a.graph.automation("open-meet").waits.Runs()); left != 2 {
+				if left := len(a.graph.automation("open-meet").waits.Runs()); left != 3 {
 					t.Fatalf("%d wait, once one came while it's paused", left)
 				}
 				waitUntil(t, "its pause saved", func() bool {
@@ -229,21 +229,27 @@ func TestAnEventForAnAutomationThatAlreadyActsWaitsBesideItsRunOrNotAtAll(t *tes
 	if again := waits(event("2", "meeting.started", time.Now())); len(again) != 0 || len(n.waits.Runs()[1].Events) != 1 {
 		t.Fatalf("an event waits twice: %+v", n.waits.Runs())
 	}
-	admission{n}.Repeated(second[0])
-	if left := n.waits.Runs(); len(left) != 1 || left[0].Key() != "cal:1" {
-		t.Fatalf("what a run already has still waits: %+v", left)
-	}
 }
 
-func TestARunThatCantBePutOnRecordDoesntBegin(t *testing.T) {
+func TestWhileItsHistoryCantBeSavedARunGoesOnToItsEndOnceAndWhatComesAfterItWaits(t *testing.T) {
 	a := testApp(t)
 	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
 	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook, "cat >> got.jsonl\n")
-	p := listen(t, a)
-	writeFile(t, filepath.Join(a.Layout.History(), "open-meet"), "")
-	p.prints("cal", []occurrence.Observed{event("1", "meeting.started", time.Now())})
-	p.disp.Wait()
-	if got := gotEvents(a, "open-meet"); len(got) != 0 {
-		t.Fatalf("it ran for %v", got)
+	p, n := listen(t, a), a.graph.automation("open-meet")
+	its := n.history()
+	inTheWay := filepath.Join(a.Layout.History(), "open-meet")
+	writeFile(t, inTheWay, "")
+	for i, id := range []string{"1", "2"} {
+		p.prints("cal", []occurrence.Observed{event(id, "meeting.started", time.Now())})
+		waitUntil(t, "its history not being saved", func() bool { return its.cantBeSaved() && len(n.waits.Runs()) == i && !p.disp.Busy("open-meet") })
+		if got := gotEvents(a, "open-meet"); !slices.Equal(got, []string{"1"}) {
+			t.Fatalf("it ran for %v", got)
+		}
+	}
+	must(t, os.Remove(inTheWay))
+	must(t, decidedNow(a, its, its.writesDown))
+	waitUntil(t, "both written down", func() bool { return len(n.waits.Runs())+len(n.itsTurns()) == 0 })
+	if outcomes, ran := ranFor(t, a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"1", "2"}) {
+		t.Fatalf("once it can be saved: %v for %v", outcomes, ran)
 	}
 }

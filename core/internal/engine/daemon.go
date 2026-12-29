@@ -1,21 +1,16 @@
 package engine
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sync"
 	"time"
-
-	"github.com/BorysSerbyn/autonomator/core/internal/said"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/filelock"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/product"
 	"github.com/BorysSerbyn/autonomator/core/internal/programs"
-	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 	"github.com/BorysSerbyn/autonomator/core/internal/sysenv"
 )
 
@@ -61,7 +56,6 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		logf("loading what's installed: %v", err)
 	}
 	d.pl = newPipeline(ctx, a)
-	a.recordInterrupted()
 	settled := live.begins(ctx)
 	if err := live.run(ctx, live.mcpEndpoint().server); err != nil {
 		logf("can't serve MCP: %v", err)
@@ -77,7 +71,7 @@ func (a *App) Daemon(ctx context.Context, serve ServeMCP) error {
 		reading.Wait()
 	}()
 
-	takeUp := live.whatWaits()
+	takeUp := live.streamsToHandOn()
 	reading.Go(func() { takeUp(d.pl.waits) })
 	if err := live.runStreams(ctx, d.pl.runner); err != nil {
 		logf("starting the streams: %v", err)
@@ -151,48 +145,6 @@ func lockAlone(ctx context.Context, path string) (func(), error) {
 			return unlock, err
 		}
 	}
-}
-
-func (a *App) recordInterrupted() {
-	for _, n := range all[*automation](a.graph) {
-		if c := n.gaps.CatchingUp(); c != nil && c.Left == 0 {
-			n.endsCatchUp()
-		}
-		n.settlesWhatWaits()
-		for _, e := range n.automator.runs.Kept() {
-			run, now := e.Run, time.Now()
-			if !stillOpen(run) {
-				continue
-			}
-			if hasYetToBegin(run) && n.catchesUpAgain(run) {
-				id, _ := e.Filed()
-				n.changes(func(n *automation) error { return n.automator.runs.Drop(id) })
-				continue
-			}
-			if at, closed := n.gaps.ClosedBy(run); closed {
-				run.FinishedAt, run.Outcome = &at, runstatus.OutcomeSuccess
-			} else {
-				run.Reason, run.ReasonSays = "interrupted: the daemon stopped during the run", said.Text{}
-				if run.Outcome == runstatus.OutcomeQueued {
-					run.Reason = "interrupted: the daemon stopped while the run waited for its turn"
-				}
-				run.FinishedAt, run.Outcome = &now, runstatus.OutcomeFailed
-				logf("%s: %s", n.name, run.Reason)
-			}
-			run.Origin = cmp.Or(run.Origin, occurrence.StoredClock)
-			filed, err := a.runEntry(e.ID)
-			if err != nil {
-				logf("%s: what its run was for is lost: %v", e.ID, err)
-				filed = &e
-			}
-			filed.Run = run
-			fileRun(a, *filed)
-		}
-	}
-}
-
-func (n *automation) catchesUpAgain(run runstatus.Run) bool {
-	return occurrence.CatchesUp(run.Origin) && slices.ContainsFunc(n.gaps.Taken(), func(g runstatus.Gap) bool { return g.Occurrence == run.Occurrence })
 }
 
 func shutdown(pl *pipeline) {
