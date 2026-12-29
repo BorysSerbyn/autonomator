@@ -45,6 +45,7 @@ type followedView struct {
 	turnedTo    int
 	stage       *followedStage
 	legend      *fyne.Container
+	rows        []*followedLegendRow
 	changes     *followedChanges
 	zooming     *fyne.Container
 	behindZoom  *canvas.Rectangle
@@ -279,7 +280,15 @@ type followedLegendRow struct {
 	as    string
 	hit   string
 	dim   bool
+	under bool
 	back  *canvas.Rectangle
+}
+
+func newFollowedLegendRow(v *followedView) *followedLegendRow {
+	r := &followedLegendRow{v: v, back: canvas.NewRectangle(color.Transparent)}
+	r.back.CornerRadius = 6
+	r.ExtendBaseWidget(r)
+	return r
 }
 
 func (v *followedView) legendOf() {
@@ -288,13 +297,15 @@ func (v *followedView) legendOf() {
 	back.Resize(size)
 	rule := canvas.NewRectangle(v.colours["rule"])
 	v.legend.Objects = []fyne.CanvasObject{back, rule}
-	rows := make([]*followedLegendRow, 0, len(v.now.Graphs))
+	for len(v.rows) < len(v.now.Graphs) {
+		v.rows = append(v.rows, newFollowedLegendRow(v))
+	}
+	rows := v.rows[:len(v.now.Graphs)]
 	wide := float32(0)
-	for _, g := range v.now.Graphs {
-		r := &followedLegendRow{v: v, graph: g, as: v.now.Page.As, back: canvas.NewRectangle(color.Transparent)}
-		r.back.CornerRadius = 6
-		r.ExtendBaseWidget(r)
-		rows = append(rows, r)
+	for i, g := range v.now.Graphs {
+		r := rows[i]
+		r.graph, r.as, r.hit, r.dim = g, v.now.Page.As, "", false
+		r.Refresh()
 		wide += r.MinSize().Width
 		v.legend.Objects = append(v.legend.Objects, r)
 	}
@@ -370,17 +381,15 @@ func (r *followedLegendRow) Tapped(*fyne.PointEvent) {
 
 func (r *followedLegendRow) Cursor() desktop.Cursor { return desktop.PointerCursor }
 
-func (r *followedLegendRow) MouseIn(*desktop.MouseEvent) { r.over(r.v.colours["hover"]) }
+func (r *followedLegendRow) MouseIn(*desktop.MouseEvent) { r.over(true) }
 
 func (r *followedLegendRow) MouseMoved(*desktop.MouseEvent) {}
 
-func (r *followedLegendRow) MouseOut() { r.over(color.Transparent) }
+func (r *followedLegendRow) MouseOut() { r.over(false) }
 
-func (r *followedLegendRow) over(c color.Color) {
-	if !r.graph.Here {
-		r.back.FillColor = c
-		r.back.Refresh()
-	}
+func (r *followedLegendRow) over(under bool) {
+	r.under = under
+	r.Refresh()
 }
 
 func (r *followedLegendRow) CreateRenderer() fyne.WidgetRenderer {
@@ -408,6 +417,7 @@ func (w *followedLegendRenderer) Layout(size fyne.Size) {
 
 func (w *followedLegendRenderer) Refresh() {
 	w.draw(w.r.Size().Width)
+	w.r.back.Refresh()
 	w.inside.Refresh()
 }
 
@@ -418,8 +428,13 @@ func (w *followedLegendRenderer) draw(width float32) (wide float32) {
 	if r.dim {
 		alpha = 0.3
 	}
-	if r.back.FillColor = color.Transparent; r.graph.Here {
+	switch {
+	case r.graph.Here:
 		r.back.FillColor = seeThrough(c["accent"], 0.15)
+	case r.under:
+		r.back.FillColor = c["hover"]
+	default:
+		r.back.FillColor = color.Transparent
 	}
 	put := func(o fyne.CanvasObject, x, middle float32, size fyne.Size) float32 {
 		o.Resize(size)

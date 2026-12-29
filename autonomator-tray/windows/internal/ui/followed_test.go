@@ -124,6 +124,19 @@ func TestAnyOfTheLatestChangesCanBePlayedAgain(t *testing.T) {
 	}
 }
 
+func TestAPressLandsThoughAChangeComesWhileTheButtonIsDown(t *testing.T) {
+	s, _, _ := showFollowed(t)
+	under := func() any {
+		o := test.LaidOutObjects(s.w.Content())
+		return o[slices.IndexFunc(o, func(o fyne.CanvasObject) bool { r, is := o.(*followedLegendRow); return is && r.graph.Word == "status" })]
+	}
+	pressed := under()
+	s.tell(s.answer())
+	if under() != pressed {
+		t.Error("the button comes up over another Status than it went down on")
+	}
+}
+
 type lightDesktop struct{ fyne.Theme }
 
 func (d lightDesktop) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
