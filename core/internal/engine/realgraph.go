@@ -10,8 +10,20 @@ import (
 )
 
 type kindOfThing struct {
-	prefix string
-	named  func(name string) thing
+	prefix  string
+	named   func(name string) thing
+	comesTo string
+	folder  func(Layout) string
+	state   string
+}
+
+func whatComesTo(kind string) (prefixes []string) {
+	for _, k := range kindsOfThings {
+		if k.comesTo == kind {
+			prefixes = append(prefixes, k.prefix)
+		}
+	}
+	return prefixes
 }
 
 const whatExists = "what exists"

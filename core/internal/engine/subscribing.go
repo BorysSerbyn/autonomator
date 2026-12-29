@@ -83,7 +83,7 @@ func (g *graph) keepsSubscribers[T thing](of T, name string, called deed, to fun
 func (g *graph) withItsParts(key string) (all []thing) {
 	keys := []string{key}
 	if kind, name, named := strings.Cut(key, ":"); named {
-		for _, too := range aFileAsksForToo[kind+":"] {
+		for _, too := range whatComesTo(kind + ":") {
 			keys = append(keys, too+name)
 		}
 	}

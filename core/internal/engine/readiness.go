@@ -196,7 +196,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 
 func (n *automation) Implies() desired.Says {
 	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.needs()...).Hearing(streamKey + whatsAskedFor)
-	for _, part := range aFileAsksForToo[automationKey] {
+	for _, part := range whatComesTo(automationKey) {
 		says = says.Needing(desired.Line{To: part + n.name})
 	}
 	if def := n.shown(); def != nil && def.On != nil {

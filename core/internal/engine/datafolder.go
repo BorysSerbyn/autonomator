@@ -47,13 +47,17 @@ func (n *dataFolder) joined(g *graph) {
 	n.untaken = g.untaken
 	n.untaken.toldBy(partOf(n.Key(), "untaken"), g.writer.says)
 	var parts []string
-	for key, in := range keepsAFolderOfItsOwn {
-		names, err := history.Hooks(in(g.app.Layout))
+	for _, k := range kindsOfThings {
+		if k.folder == nil {
+			continue
+		}
+		in := k.folder(g.app.Layout)
+		names, err := history.Hooks(in)
 		if err != nil {
-			logf("what's in %s can't be read: %v", in(g.app.Layout), err)
+			logf("what's in %s can't be read: %v", in, err)
 		}
 		for _, name := range names {
-			parts = append(parts, key+name)
+			parts = append(parts, k.prefix+name)
 		}
 	}
 	n.partsLeft.Store(&parts)
@@ -150,16 +154,11 @@ func (n *dataFolder) storesHaving(like fileStore, name string) []fileStore {
 	return slices.DeleteFunc(namesakes(like), func(s fileStore) bool { return is[s.key(name)] == "" })
 }
 
-var (
-	aFileAsksForToo      map[string][]string
-	keepsAFolderOfItsOwn map[string]func(Layout) string
-)
-
 func (n *dataFolder) Implies() desired.Says {
 	names := slices.AppendSeq(slices.Collect(maps.Keys(n.untaken.all())), maps.Keys(n.onDisk().things))
 	for key := range n.onDisk().things {
 		kind, name, _ := strings.Cut(key, ":")
-		for _, too := range aFileAsksForToo[kind+":"] {
+		for _, too := range whatComesTo(kind + ":") {
 			names = append(names, too+name)
 		}
 	}
