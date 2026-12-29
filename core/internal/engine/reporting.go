@@ -4,18 +4,21 @@ import (
 	"context"
 	"io"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/appevents"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/reporters"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/stories"
 	"github.com/BorysSerbyn/autonomator/core/internal/notifications"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]) news, on fromOutput) {
+func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V], []passing.Change) news, on fromOutput) {
 	r := own(g, of, "", d, []fromOutput{on}, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
 		return toOutside{do: func(_ context.Context, tell func(news) error) (told bool, err error) {
 			for _, ev := range j.Why.Observed() {
@@ -23,12 +26,11 @@ func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]
 				if !there {
 					continue
 				}
-				n := tells(is)
-				if len(n.lines)+len(n.notices) == 0 {
-					continue
+				n := tells(is, changesSoFar(ev))
+				if len(n.lines)+len(n.notices) > 0 {
+					told, n.noting = true, &changesTold{changesOf(causesOf(ev)), d.name}
 				}
-				n.noting = &changesTold{changesOf(causesOf(ev)), d.name}
-				if told, err = true, tell(n); err != nil {
+				if err = tell(n); err != nil {
 					break
 				}
 			}
@@ -46,14 +48,43 @@ func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]
 	t.reporters = append(t.reporters, r)
 }
 
-func toLog(is evaluating.Moved[*wholeStatus]) news {
-	if is.Was == nil || is.Was.grey {
+func (g *graph) toLog(is evaluating.Moved[*wholeStatus], through []passing.Change) news {
+	if is.Is.grey {
 		return news{}
 	}
-	return news{lines: reporters.Logged(is.Was.all.drawn().Snapshot, is.Is.all.drawn().Snapshot)}
+	var was *runstatus.Snapshot
+	var since time.Time
+	if is.Was == nil || is.Was.grey {
+		through = g.whatTurnedThemRed()
+	} else {
+		was, since = is.Was.all.drawn().Snapshot, is.WasAt
+	}
+	now, statuses := is.Is.all.drawn().Snapshot, sync.OnceValue(g.statuses)
+	red := reporters.WhatTurnedRed(was, now, func(key string) bool { return statuses()[key] != nil })
+	lines := reporters.Logged(was, now, red)
+	return news{lines: append(lines, stories.Of(red, since, through, func(key string) evaluating.Tree { return evaluating.TreeOf(statuses()[key]) })...)}
 }
 
-func (g *graph) toNotify(is evaluating.Moved[*wholeStatus]) news {
+func (g *graph) statuses() map[string]evaluating.Heard {
+	of := map[string]evaluating.Heard{}
+	for n, e := range g.evaluated {
+		if e.puts.Name() == partOf(n.Key(), TheStatus) {
+			of[n.Key()] = e.puts
+		}
+	}
+	return of
+}
+
+func (g *graph) whatTurnedThemRed() (changes []passing.Change) {
+	for _, e := range g.evaluated {
+		if by, _ := e.puts.With().([]passing.Change); e.health() == runstatus.HealthError {
+			changes = passing.Longest(changes, by)
+		}
+	}
+	return changes
+}
+
+func (g *graph) toNotify(is evaluating.Moved[*wholeStatus], _ []passing.Change) news {
 	told := reporters.Told(is.Is.all.drawn().at(is.At), g.notifyTool().told())
 	return news{notices: slices.DeleteFunc(told, func(n reporters.Notice) bool { return n.Red && !g.app.failureNotifications() })}
 }
@@ -65,14 +96,14 @@ func (g *graph) letsFollow[V comparable, Q, Part any](what string, of thing, is 
 	return who
 }
 
-func toWhoFollows[V comparable, Q, Part any](what *followed[V, Q, Part]) func(evaluating.Moved[V]) news {
-	return func(is evaluating.Moved[V]) news {
+func toWhoFollows[V comparable, Q, Part any](what *followed[V, Q, Part]) func(evaluating.Moved[V], []passing.Change) news {
+	return func(is evaluating.Moved[V], _ []passing.Change) news {
 		what.shows(is.Is)
 		return news{}
 	}
 }
 
-func (g *graph) toTheWatch(is evaluating.Moved[watched]) news {
+func (g *graph) toTheWatch(is evaluating.Moved[watched], _ []passing.Change) news {
 	shows := &pushedStatus{watched: is.Is, at: is.At}
 	if last, _ := g.watching.shown(); last != nil && last.whole == is.Is.whole {
 		shows.at = last.at

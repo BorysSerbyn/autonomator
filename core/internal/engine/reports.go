@@ -355,19 +355,25 @@ func (c *collected) logsFrom() time.Time {
 }
 
 func (c *collected) logLines(log string, since time.Time) string {
-	var kept []string
-	keep := false
+	var kept, entry []string
+	timely, about := false, false
+	ends := func() {
+		if timely && about {
+			kept = append(kept, entry...)
+		}
+		entry, about = nil, false
+	}
 	sc := bufio.NewScanner(strings.NewReader(log))
 	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	for sc.Scan() {
 		line := sc.Text()
 		if t, ok := lineTime(line); ok {
-			keep = !t.Before(since) && (c.duringRun(t) || strings.Contains(line, c.Name))
+			ends()
+			timely, about = !t.Before(since), c.duringRun(t)
 		}
-		if keep {
-			kept = append(kept, line)
-		}
+		entry, about = append(entry, line), about || strings.Contains(line, c.Name)
 	}
+	ends()
 	if len(kept) > logLinesMax {
 		kept = append([]string{fmt.Sprintf("(%d earlier lines left out)", len(kept)-logLinesMax)}, kept[len(kept)-logLinesMax:]...)
 	}
