@@ -46,37 +46,56 @@ func whatLed(changes []*passing.Change, ledTo evaluating.Led) []*passing.Change 
 	return led
 }
 
-func whatDidIt(red reporters.TurnedRed, changes []*passing.Change, ledTo evaluating.Led) string {
-	var each []string
-	for _, c := range changes {
-		each = append(each, whatChanged(red, c, ledTo))
-	}
-	if len(each) == 1 {
-		return each[0]
-	}
-	return some(each, " or ") + ", or more than one of these"
+type didIt struct {
+	of    []string
+	parts map[string][]string
+	began time.Time
 }
 
-func whatChanged(red reporters.TurnedRed, c *passing.Change, ledTo evaluating.Led) string {
-	at := " at " + c.Began.Format("15:04:05.000")
-	var things []string
-	parts := map[string][]string{}
-	for _, piece := range c.Of {
-		if ledTo[piece] {
-			thing, part := cutLast(piece)
-			if parts[thing] == nil {
-				things = append(things, thing)
-			}
-			parts[thing] = append(parts[thing], part)
+func whatDidIt(red reporters.TurnedRed, changes []*passing.Change, ledTo evaluating.Led) string {
+	var each []*didIt
+	for _, c := range changes {
+		is := &didIt{parts: map[string][]string{}, began: c.Began}
+		is.changed(c.Of, ledTo)
+		if last := len(each) - 1; last >= 0 && slices.Equal(each[last].of, is.of) {
+			each[last].changed(c.Of, ledTo)
+		} else {
+			each = append(each, is)
 		}
 	}
+	var said []string
+	for _, is := range each {
+		said = append(said, is.says(red.AtTheStart))
+	}
+	if len(said) == 1 {
+		return said[0]
+	}
+	return some(said, " or ") + ", or more than one of these"
+}
+
+func (d *didIt) changed(pieces []string, ledTo evaluating.Led) {
+	for _, piece := range pieces {
+		thing, part := cutLast(piece)
+		if !ledTo[piece] || slices.Contains(d.parts[thing], part) {
+			continue
+		}
+		if !slices.Contains(d.of, thing) {
+			d.of = append(d.of, thing)
+		}
+		d.parts[thing] = append(d.parts[thing], part)
+	}
+}
+
+func (d *didIt) says(atTheStart bool) string {
+	at := " at " + d.began.Format("15:04:05.000")
 	switch {
-	case len(things) > 0:
-		for i, thing := range things {
-			things[i] = thing + ": " + strings.Join(parts[thing], ", ")
+	case len(d.of) > 0:
+		var things []string
+		for _, thing := range d.of {
+			things = append(things, thing+": "+strings.Join(d.parts[thing], ", "))
 		}
 		return some(things, "; ") + " changed" + at
-	case red.AtTheStart:
+	case atTheStart:
 		return "the app started" + at
 	}
 	return "what the app is made of changed" + at
