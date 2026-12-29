@@ -74,7 +74,7 @@ How it runs (its interval and timeout, when polled), when it last polled or star
 What only you can set up, each with what's wrong, how to fix it and a button for each fix: the model backend (its choice and, on `api`, its URL and model, as Settings shows them; **Sign In** stores the key for that URL's API), **Install** for plan usage, **Allow…** for a permission, **Sign In** for a sign-in (it opens your browser), and **Review and Trust…**, which opens the review of the routine or hook that needs it, where **Trust and Turn On** trusts it and what it needs. **Check Again** re-reads where setup stands. See [[Guides/Getting started#Set it up|Set it up]].
 
 ## Settings
-**Start at login**, the **LLM usage** card, then every app-wide setting as a tree (`llm` › `budget` › …), each with a control for its type and **Reset** to go back to the default. Changes apply at once. See [[Guides/Settings|Settings]].
+**Start at login**, the **LLM usage** card, your **Remotes** (folded to a line that says how many there are and what's wrong), then every app-wide setting as a tree (`llm` › `budget` › …), each with a control for its type and **Reset** to go back to the default. Changes apply at once. See [[Guides/Settings|Settings]].
 
 ## Notifications
 Every notification the app keeps, in one list: the ones waiting for you to acknowledge first, then the rest, newest first.
