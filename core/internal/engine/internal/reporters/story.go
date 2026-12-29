@@ -1,0 +1,148 @@
+package reporters
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/passing"
+	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
+)
+
+func (r TurnedRed) Story(changes []*passing.Change, ledTo evaluating.Led) string {
+	changes = whatLed(changes, ledTo)
+	lines := []string{"turned red: " + strings.Join(r.Itself, ", ")}
+	if len(changes) > 0 {
+		lines[0] += ", once " + r.whatChanged(changes[0], ledTo)
+	}
+	if len(r.already) > 0 {
+		lines = append(lines, "red already, and needed by it: "+strings.Join(r.already, ", "))
+	}
+	if len(r.WithIt) > 0 {
+		lines = append(lines, "with it: "+strings.Join(r.WithIt, ", "))
+	}
+	for i, c := range changes {
+		if i > 0 {
+			lines = append(lines, "then "+r.whatChanged(c, ledTo))
+		}
+	}
+	steps, others := r.steps(changes, ledTo)
+	for _, s := range steps {
+		lines = append(lines, s.after(changes[0].Began))
+	}
+	if others > 0 {
+		lines = append(lines, fmt.Sprintf("%d more ran, and turned nothing red", others))
+	}
+	return strings.Join(append(lines, "notifications: on a line of their own, once they're known"), "\n    ")
+}
+
+func whatLed(changes []*passing.Change, ledTo evaluating.Led) []*passing.Change {
+	led := slices.DeleteFunc(slices.Clone(changes), func(c *passing.Change) bool {
+		return !slices.ContainsFunc(c.Ran, func(ran passing.Ran) bool { return ran.Moved && ledTo[ran.Evaluator] })
+	})
+	if len(led) == 0 {
+		led = slices.Clone(changes)
+	}
+	slices.SortFunc(led, func(a, b *passing.Change) int { return a.Began.Compare(b.Began) })
+	return led
+}
+
+func (r TurnedRed) whatChanged(c *passing.Change, ledTo evaluating.Led) string {
+	at := " at " + c.Began.Format("15:04:05.000")
+	var things []string
+	parts := map[string][]string{}
+	for _, piece := range c.Of {
+		if ledTo[piece] {
+			thing, part := cutLast(piece)
+			if parts[thing] == nil {
+				things = append(things, thing)
+			}
+			parts[thing] = append(parts[thing], part)
+		}
+	}
+	switch {
+	case len(things) > 0:
+		for i, thing := range things {
+			things[i] = thing + ": " + strings.Join(parts[thing], ", ")
+		}
+		return some(things, "; ") + " changed" + at
+	case r.atTheStart:
+		return "the app started" + at
+	}
+	return "what the app is made of changed" + at
+}
+
+type step struct {
+	part, made  string
+	of          []string
+	first, last time.Time
+}
+
+func (r TurnedRed) steps(changes []*passing.Change, ledTo evaluating.Led) (steps []*step, others int) {
+	all, led := &passing.Change{}, map[string]bool{}
+	for _, c := range changes {
+		aPieceLed := slices.ContainsFunc(c.Of, func(piece string) bool { return ledTo[piece] })
+		for _, ran := range c.Ran {
+			all.Through(ran)
+			thing, _ := cutLast(ran.Evaluator)
+			if ran.Moved && (ran.Health == runstatus.HealthError || ledTo[ran.Evaluator] && (aPieceLed || r.has(thing))) {
+				led[ran.Evaluator] = true
+			}
+		}
+	}
+	slices.SortStableFunc(all.Ran, func(a, b passing.Ran) int { return a.At.Compare(b.At) })
+	for _, ran := range all.Ran {
+		if led[ran.Evaluator] {
+			steps = with(steps, ran)
+		}
+	}
+	return steps, len(all.Ran) - len(led)
+}
+
+func with(steps []*step, ran passing.Ran) []*step {
+	thing, part := cutLast(ran.Evaluator)
+	made := cmp.Or(colours[ran.Health], "something new")
+	at := slices.IndexFunc(steps, func(s *step) bool { return s.part == part && s.made == made })
+	if at < 0 {
+		return append(steps, &step{part, made, []string{thing}, ran.At, ran.At})
+	}
+	s := steps[at]
+	s.of, s.last = append(s.of, thing), ran.At
+	return steps
+}
+
+func (s *step) after(began time.Time) string {
+	took := func(at time.Time) string {
+		return fmt.Sprintf("%.1f", float64(at.Sub(began))/float64(time.Millisecond))
+	}
+	when := "+" + took(s.first)
+	if took(s.last) != took(s.first) {
+		when += " to " + took(s.last)
+	}
+	return fmt.Sprintf("%-17s %s: %s → %s", when+" ms", some(s.of, ", "), s.part, s.made)
+}
+
+var colours = map[runstatus.Health]string{
+	runstatus.HealthError:     "red",
+	runstatus.HealthAttention: "yellow",
+	runstatus.HealthOK:        "green",
+	runstatus.HealthNone:      "grey",
+}
+
+const atMostNamed = 5
+
+func some(all []string, between string) string {
+	if more := len(all) - atMostNamed + 1; more > 1 {
+		return strings.Join(all[:len(all)-more], between) + fmt.Sprintf(" and %d more", more)
+	}
+	return strings.Join(all, between)
+}
+
+func cutLast(name string) (thing, part string) {
+	at := strings.LastIndex(name, ": ")
+	return name[:at], name[at+2:]
+}
+

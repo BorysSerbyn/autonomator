@@ -59,7 +59,8 @@ func TestRoutineLogs(t *testing.T) {
 		"slack said invalid_auth for token=xoxb-1234567890-abcdefghij in "+home+"/notes")
 	latest := saveRun(t, a, "standup", now.Add(-time.Hour), runstatus.OutcomeSuccess, "")
 	during := now.Add(-2*time.Hour + 10*time.Second)
-	withDaemonLog(t, logTime(now.Add(-4*time.Hour))+" standup: before the runs asked for\n"+logTime(during)+" other: running alongside it\n")
+	withDaemonLog(t, logTime(now.Add(-4*time.Hour))+" standup: before the runs asked for\n"+logTime(during)+" other: running alongside it\n"+
+		logTime(now)+" turned red: plugin:cal\n    with it: automation:other, automation:standup\n"+logTime(now)+" turned red: plugin:mail\n    with it: automation:other\n")
 
 	enginetest.Daemon(t, cfg)
 	res := cliJSON[engine.LogsOutput](t, cfg, "routines", "logs", "standup", "--runs", "2")
@@ -77,6 +78,9 @@ func TestRoutineLogs(t *testing.T) {
 	}
 	if strings.Contains(all, "xoxb-1234567890") || strings.Contains(all, home) || !strings.Contains(all, "[redacted]") || !strings.Contains(all, "~/notes") {
 		t.Errorf("a token or the home folder isn't hidden:\n%s", all)
+	}
+	if logged := files["logs/daemon.log"]; !strings.Contains(logged, "plugin:cal\n    with it: automation:other, automation:standup\n") || strings.Contains(logged, "plugin:mail") {
+		t.Errorf("what it turned red with is there whole, and what it had no part in isn't:\n%s", logged)
 	}
 	cliFails(t, cfg, "", "routines", "logs", "nobody")
 }

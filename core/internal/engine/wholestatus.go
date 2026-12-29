@@ -45,6 +45,16 @@ func whole(all, own *statustree.Status, grey bool) *wholeStatus {
 	return &wholeStatus{drawnOnce(all), drawnOnce(own), grey}
 }
 
+func (w *wholeStatus) beneathTheGrey() *runstatus.Snapshot {
+	switch {
+	case w == nil:
+		return nil
+	case w.grey:
+		return w.all.Snapshot(false)
+	}
+	return w.all.drawn().Snapshot
+}
+
 func (w *wholeStatus) Health() runstatus.Health {
 	if w == nil || w.grey {
 		return runstatus.HealthNone

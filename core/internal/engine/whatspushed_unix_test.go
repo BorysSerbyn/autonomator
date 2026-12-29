@@ -602,7 +602,7 @@ func (n *hangs) tend(g *graph) {
 		}
 		return nil, nil
 	}, changeTo(n))
-	g.reporter(n, does("tell"), func(evaluating.Moved[*wholeStatus]) news {
+	g.reporter(n, does("tell"), func(evaluating.Moved[*wholeStatus], []*dispatch.Cause) news {
 		if n.begins.Load() == nil {
 			return news{}
 		}

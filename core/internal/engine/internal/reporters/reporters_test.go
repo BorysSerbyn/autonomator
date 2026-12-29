@@ -90,10 +90,35 @@ func TestEachChangeInAVerdictIsLogged(t *testing.T) {
 	var logged []string
 	var was *runstatus.Snapshot
 	for _, is := range []*runstatus.Snapshot{tree(), tree(fine, failing("standup")), tree(fine, failing("standup")), holding(tree(fine), "automation:standup")} {
-		logged = append(logged, Logged(was, is)...)
+		lines, _ := Logged(was, is, false)
+		logged = append(logged, lines...)
 		was = is
 	}
 	if want := []string{"status: automation:standup new → error; appeared: standup failed"}; !slices.Equal(logged, want) {
 		t.Fatalf("logged %q, want %q", logged, want)
+	}
+}
+
+func TestWhatTurnedRedIsWhatIsNewlySo(t *testing.T) {
+	plugin, needsIt := failing("cal"), runstatus.Node{Key: "automation:standup", Name: "standup", Status: runstatus.NodeStatus{Health: runstatus.HealthError}, Below: []string{"automation:cal"}}
+	needsIt.ProblemsBelow = plugin.Problems
+	fine := runstatus.Node{Key: needsIt.Key, Name: "standup", Status: runstatus.NodeStatus{Health: runstatus.HealthOK}}
+	otherwise := failing("cal")
+	otherwise.Problems[0].Text = "cal failed otherwise"
+	twice := failing("cal")
+	twice.Problems = append(twice.Problems, otherwise.Problems...)
+	for what, c := range map[string]struct {
+		was, is              *runstatus.Snapshot
+		itself, with, needed []string
+	}{
+		"a plugin, and what needs it": {tree(fine), tree(plugin, needsIt), []string{"automation:cal"}, []string{"automation:standup"}, nil},
+		"what needs a red one":        {tree(plugin, fine), tree(plugin, needsIt), []string{"automation:standup"}, nil, []string{"automation:cal"}},
+		"a second problem":            {tree(plugin), tree(twice), []string{"automation:cal"}, nil, nil},
+		"the same one, said anew":     {tree(plugin), tree(otherwise), nil, nil, nil},
+		"red before the start":        {nil, tree(plugin), []string{"automation:cal"}, nil, nil},
+	} {
+		if r := WhatTurnedRed(c.was, c.is); !slices.Equal(r.Itself, c.itself) || !slices.Equal(r.WithIt, c.with) || !slices.Equal(r.already, c.needed) {
+			t.Errorf("%s: %+v", what, r)
+		}
 	}
 }

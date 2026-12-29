@@ -47,6 +47,39 @@ func TestWhatTurnsRedAndRecoversAtOnceIsToldBoth(t *testing.T) {
 	}
 }
 
+func TestTheLogSaysWhatTurnedEachOneRed(t *testing.T) {
+	logged := theLog(t)
+	a := testApp(t)
+	for _, name := range []string{"one", "two"} {
+		trustedProgram(t, a, name, "", "true\n")
+	}
+	p := pipelineOf(t, a)
+	ended := func(name string, outcome runstatus.Outcome) string {
+		p.disp.Wait()
+		before, now := len(logged()), time.Now()
+		recordRun(a, occurrence.At(name, occurrence.OnEvent, now), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: outcome})
+		p.disp.Wait()
+		return logged()[before:]
+	}
+	for _, name := range []string{"one", "two"} {
+		said, at := ended(name, runstatus.OutcomeFailed), 0
+		for _, next := range []string{"status: automation:" + name, "turned red: automation:" + name + ", once automation:" + name + ": runs", " changed at ",
+			"\n    +", ": how its runs go → something new\n", ": verdict → something new\n", ": status → red\n", ": status with the remotes → red\n"} {
+			found := strings.Index(said[at:], next)
+			if found < 0 {
+				t.Fatalf("%s failed, and %q isn't there, or not in its place:\n%s", name, next, said)
+			}
+			at += found
+		}
+		if !strings.Contains(said, "notifications: automation:"+name+" is red\n") {
+			t.Errorf("which notifications it reached isn't there:\n%s", said)
+		}
+	}
+	if said := ended("one", runstatus.OutcomeSuccess); strings.Contains(said, "turned red") || !strings.Contains(said, "notifications: automation:one recovered\n") {
+		t.Errorf("one recovered:\n%s", said)
+	}
+}
+
 func TestAReporterThatFailsShowsOnTheAppAlone(t *testing.T) {
 	for _, telling := range []string{"true", "false"} {
 		a := testApp(t)

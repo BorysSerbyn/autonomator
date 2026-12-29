@@ -2,6 +2,7 @@ package passing
 
 import (
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
@@ -14,6 +15,8 @@ type Change struct {
 	Ran   []Ran
 	Told  []string
 	Quiet bool
+
+	noting sync.Mutex
 }
 
 type Ran struct {
@@ -24,6 +27,8 @@ type Ran struct {
 }
 
 func (c *Change) Through(r Ran) {
+	c.noting.Lock()
+	defer c.noting.Unlock()
 	if at := slices.IndexFunc(c.Ran, func(was Ran) bool { return was.Evaluator == r.Evaluator }); at < 0 {
 		c.Ran = append(c.Ran, r)
 	} else {
@@ -33,6 +38,8 @@ func (c *Change) Through(r Ran) {
 }
 
 func (c *Change) Tells(reporter string) {
+	c.noting.Lock()
+	defer c.noting.Unlock()
 	if !slices.Contains(c.Told, reporter) {
 		c.Told = append(c.Told, reporter)
 	}
@@ -41,6 +48,8 @@ func (c *Change) Tells(reporter string) {
 const Remembered = 20
 
 func (c *Change) in(t evaluating.Tree) *Change {
+	c.noting.Lock()
+	defer c.noting.Unlock()
 	part := &Change{Began: c.Began, Told: slices.Clone(c.Told), Quiet: true}
 	for _, piece := range c.Of {
 		if t.Has[piece] {
@@ -79,10 +88,10 @@ func Told(kept []*Change, c *Change, by string) []*Change {
 	if at < 0 {
 		return kept
 	}
-	told := *kept[at]
-	told.Told = slices.Clone(told.Told)
+	is := kept[at]
+	told := &Change{Began: is.Began, Of: is.Of, Ran: is.Ran, Told: slices.Clone(is.Told), Quiet: is.Quiet}
 	told.Tells(by)
 	kept = slices.Clone(kept)
-	kept[at] = &told
+	kept[at] = told
 	return kept
 }

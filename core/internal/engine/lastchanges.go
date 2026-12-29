@@ -13,6 +13,14 @@ func (g *graph) remembers(c *passing.Change) {
 	}})
 }
 
+func (g *graph) partsOf(causes []*dispatch.Cause) []*passing.Change {
+	changes := make([]*passing.Change, len(causes))
+	for i, c := range causes {
+		changes[i] = c.Is.(*passing.Change)
+	}
+	return passing.Within(g.theApp().leadsToTheStatus(), changes)
+}
+
 type changesTold struct {
 	causes []*dispatch.Cause
 	by     string

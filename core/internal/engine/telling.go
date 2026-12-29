@@ -8,15 +8,27 @@ type news struct {
 	notices []reporters.Notice
 	lines   []string
 	noting  Mutation
+	settled string
 }
 
 func (g *graph) tell(n news) error {
 	for _, line := range n.lines {
 		logf("%s", line)
 	}
-	ms := make([]Mutation, len(n.notices))
-	for i, notice := range n.notices {
-		ms[i] = Notification{notice}
+	var ms []Mutation
+	for _, notice := range n.notices {
+		ms = append(ms, Notification{notice})
 	}
-	return g.writer.apply(append(ms, n.noting)...)
+	if n.noting != nil {
+		ms = append(ms, n.noting)
+	}
+	if len(ms) > 0 {
+		if err := g.writer.apply(ms...); err != nil {
+			return err
+		}
+	}
+	if n.settled != "" {
+		logf("%s", n.settled)
+	}
+	return nil
 }

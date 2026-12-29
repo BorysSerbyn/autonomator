@@ -83,17 +83,10 @@ func Told(heard *runstatus.Snapshot, told Memory) []Notice {
 	return out
 }
 
-func Logged(was, is *runstatus.Snapshot) []string {
-	if was == nil {
-		return nil
-	}
-	before := map[string]runstatus.Node{}
-	for _, n := range was.Nodes {
-		before[n.Key] = n
-	}
-	var lines []string
+func Logged(was, is *runstatus.Snapshot, starting bool) (lines []string, red TurnedRed) {
+	red, before := WhatTurnedRed(was, is), nodesOf(was)
 	for _, n := range is.Nodes {
-		if is.Held[n.Key] {
+		if (starting || is.Held[n.Key]) && !red.has(n.Key) {
 			continue
 		}
 		old, known := before[n.Key]
@@ -101,7 +94,7 @@ func Logged(was, is *runstatus.Snapshot) []string {
 			lines = append(lines, changeLine(old, n, known))
 		}
 	}
-	return lines
+	return lines, red
 }
 
 func off(n runstatus.Node) bool { return n.Status.Health == runstatus.HealthNone }
