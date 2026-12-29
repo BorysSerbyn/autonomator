@@ -152,6 +152,37 @@ func TestABatchThatBeganBeforeACrashIsntRunAgainHoweverBig(t *testing.T) {
 	}
 }
 
+func TestWhatWaitedAtACrashRunsThoughTheCatchUpHasNothingLeft(t *testing.T) {
+	a := testApp(t)
+	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
+	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
+	missedAt(t, a, "open-meet", hoursAgo(3))
+	must(t, a.change(&catchUpRequested{Name: "open-meet", At: time.Now()}))
+	now, items := time.Now(), a.graph.toDo("open-meet").items
+	gap := items.Due()[0]
+	caughtUp := entryFor(gap.For("open-meet"), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}).FiledAs(archive.Stamp(now))
+	ok(items.Ran(gap, &caughtUp, true))(t)
+	must(t, items.Add(todo.ForEvent(event("1", "meeting.started", now), now)))
+	b := whatACrashLeaves(t, a)
+	startedAgain(t, b, "open-meet")
+	waitUntil(t, "its catch-up over", func() bool { return !b.graph.toDo("open-meet").catchesUp() })
+	if got := gotEvents(b, "open-meet"); !slices.Equal(got, []string{"1"}) {
+		t.Fatalf("it ran for %v", got)
+	}
+	timesToldItsOver := func() (times int) {
+		for _, n := range notificationsOf(t, b) {
+			if n.Title == "open-meet: Caught up 1 of 1" {
+				times++
+			}
+		}
+		return times
+	}
+	waitUntil(t, "told that the catch-up is over", func() bool { return timesToldItsOver() > 0 })
+	if times := timesToldItsOver(); times != 1 {
+		t.Fatalf("told %d times that the catch-up is over", times)
+	}
+}
+
 func TestAnEventLoggedBeforeACrashIsHandedOnAfterIt(t *testing.T) {
 	for how, c := range map[string]struct {
 		stream, staleness string
@@ -253,25 +284,6 @@ func TestWhileItsHistoryCantBeSavedARunGoesOnToItsEndOnceAndWhatComesAfterItWait
 	waitUntil(t, "both written down", func() bool { return len(n.toDo().items.Waiting())+len(n.itsUnwritten()) == 0 })
 	if outcomes, ran := ranFor(t, a, "open-meet"); outcomes[runstatus.OutcomeSuccess] != 2 || !slices.Equal(ran, []string{"1", "2"}) {
 		t.Fatalf("once it can be saved: %v for %v", outcomes, ran)
-	}
-}
-
-func TestACatchUpWithNothingLeftHoldsBackNothingThatWaits(t *testing.T) {
-	a := testApp(t)
-	addStream(t, a, "cal", "executable: ./watch\nmode: live\n", "true\n")
-	addOnEvents(t, a, "open-meet", "routine.yaml", recordingHook+"each-run: stands-alone\n", "cat >> got.jsonl\n")
-	missedAt(t, a, "open-meet", hoursAgo(3))
-	must(t, a.change(&catchUpRequested{Name: "open-meet", At: time.Now()}))
-	now, items := time.Now(), a.graph.toDo("open-meet").items
-	gap := items.Due()[0]
-	caughtUp := entryFor(gap.For("open-meet"), runstatus.Run{StartedAt: now, FinishedAt: &now, Outcome: runstatus.OutcomeSuccess}).FiledAs(archive.Stamp(now))
-	ok(items.Ran(gap, &caughtUp, true))(t)
-	must(t, items.Add(todo.ForEvent(event("1", "meeting.started", now), now)))
-	b := whatACrashLeaves(t, a)
-	startedAgain(t, b, "open-meet")
-	waitUntil(t, "its catch-up over", func() bool { return !b.graph.toDo("open-meet").catchesUp() })
-	if got := gotEvents(b, "open-meet"); !slices.Equal(got, []string{"1"}) {
-		t.Fatalf("it ran for %v", got)
 	}
 }
 
