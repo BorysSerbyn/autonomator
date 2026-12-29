@@ -111,7 +111,8 @@ func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 		is = func() *drawnStatus { return drawn(head, w.whole.grey) }
 	}
 	d := is()
-	s := &encodedStatus{Status: d.Status, forTheDrawings: forTheDrawings{&w.devMode, w.evaluators}, until: w.until}
+	devMode, until := w.devMode, w.until
+	s := &encodedStatus{Status: runstatus.Status{SchemaVersion: d.SchemaVersion}, forTheDrawings: forTheDrawings{&devMode, w.evaluators}, until: until}
 	switch {
 	case v.Detail == runstatus.DetailMinimum:
 		s.Nodes, _ = json.Marshal(d.Nodes[:1])
@@ -121,7 +122,7 @@ func (w *pushedStatus) partFor(v StatusQuery) (*encodedStatus, error) {
 		s.Nodes = d.thatSpeak()
 	}
 	if !v.Detail.Drawn() {
-		s.ValidUntil = &w.until
+		s.ValidUntil = &until
 	}
 	return s, nil
 }
