@@ -158,13 +158,13 @@ func (a *App) recordInterrupted() {
 		if c := n.gaps.CatchingUp(); c != nil && c.Left == 0 {
 			n.endsCatchUp()
 		}
-		n.settlesWhatRan()
+		n.settlesWhatWaits()
 		for _, e := range n.automator.runs.Kept() {
 			run, now := e.Run, time.Now()
 			if !stillOpen(run) {
 				continue
 			}
-			if hasYetToBegin(run) && n.comesAgain(run) {
+			if hasYetToBegin(run) && n.catchesUpAgain(run) {
 				id, _ := e.Filed()
 				n.changes(func(n *automation) error { return n.automator.runs.Drop(id) })
 				continue
@@ -191,15 +191,8 @@ func (a *App) recordInterrupted() {
 	}
 }
 
-func (n *automation) comesAgain(run runstatus.Run) bool {
-	def := n.runnable()
-	switch {
-	case occurrence.CatchesUp(run.Origin):
-		return slices.ContainsFunc(n.gaps.Taken(), func(g runstatus.Gap) bool { return g.Occurrence == run.Occurrence })
-	case run.Origin == occurrence.OnEvent:
-		return len(n.waits.Runs()) > 0
-	}
-	return run.Origin == occurrence.StoredClock && run.For != nil && n.enabled() && def != nil && n.place().ComesAgain(def.Config.Schedule, *run.For)
+func (n *automation) catchesUpAgain(run runstatus.Run) bool {
+	return occurrence.CatchesUp(run.Origin) && slices.ContainsFunc(n.gaps.Taken(), func(g runstatus.Gap) bool { return g.Occurrence == run.Occurrence })
 }
 
 func shutdown(pl *pipeline) {

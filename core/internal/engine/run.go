@@ -120,13 +120,10 @@ func (n *automation) notRunnable() error {
 
 func (r *automationRun) run(ctx context.Context) error {
 	occ := r.occ
-	release, instead := r.turn(ctx, time.Now())
-	switch {
-	case r.waitsForNextStart(ctx):
-		release()
-		return errNextStart
-	case instead != nil:
-		return instead()
+	called := time.Now()
+	release, err := r.turn(ctx, called)
+	if err != nil {
+		return r.neverBegan(ctx, called, err)
 	}
 	defer release()
 	r.started = time.Now()
@@ -149,38 +146,36 @@ func (r *automationRun) run(ctx context.Context) error {
 	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
-	err := carryOut(runCtx, r.g.app, r.context())
+	err = carryOut(runCtx, r.g.app, r.context())
 	if err != nil && ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		err = fmt.Errorf("timed out after %s (%s): %w", settings.DurationText(r.def.Config.Timeout), r.def.Key("timeout"), err)
 	}
 	return r.ended(ctx, started, err)
 }
 
-func (r *automationRun) turn(ctx context.Context, called time.Time) (release func(), instead func() error) {
-	none := func() {}
-	refused := func(err error) (func(), func() error) { return none, func() error { return r.refused(err) } }
+func (r *automationRun) turn(ctx context.Context, called time.Time) (release func(), err error) {
 	for {
 		if err := r.g.disp.OnceBuilt(ctx); err != nil {
-			return none, func() error { return r.noTurn(ctx, called, err) }
+			return nil, err
 		}
 		if r.def = r.n.runnable(); r.def == nil {
-			return refused(r.n.notRunnable())
+			return nil, refusal{r.n.notRunnable()}
 		}
 		if err := r.n.mayRun(r.def, r.dryRun); err != nil {
-			return refused(err)
+			return nil, refusal{err}
 		}
 		r.entry.Folder, r.entry.Extra = r.def.Config.WorkFolder, r.extra
 		needed := actionDependencies(r.def.Definition)
 		r.checksWhatStops(ctx, needed)
 		if err := needsAre(r.n, needed, isChecked); err != nil {
-			return refused(err)
+			return nil, refusal{err}
 		}
 		if p := r.n.folderProblem(); p != nil {
-			return refused(p.Err())
+			return nil, refusal{p.Err()}
 		}
 		c, err := claimFor(needsOf(edgesTo(r.n, needed)), r.n, !r.dryRun)
 		if err != nil {
-			return none, func() error { return r.ended(ctx, called, err) }
+			return nil, err
 		}
 		release, err = r.g.takeTurn(ctx, c, func(reason string) {
 			if r.queuedAt == nil {
@@ -189,9 +184,13 @@ func (r *automationRun) turn(ctx context.Context, called time.Time) (release fun
 			_ = r.record(runstatus.Run{StartedAt: *r.queuedAt, Outcome: runstatus.OutcomeQueued, Reason: reason})
 		})
 		if err != nil {
-			return none, func() error { return r.noTurn(ctx, called, err) }
+			return nil, err
 		}
-		if evaluating.Same(r.n.runnable(), r.def) {
+		switch err := ctx.Err(); {
+		case err != nil:
+			release()
+			return nil, err
+		case evaluating.Same(r.n.runnable(), r.def):
 			return release, nil
 		}
 		release()
@@ -225,19 +224,25 @@ func daemonStops(ctx context.Context) bool {
 	return ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped)
 }
 
-func (r *automationRun) waitsForNextStart(ctx context.Context) bool {
-	return daemonStops(ctx) && !r.dryRun && (r.admitted || r.occ.CatchesUp())
-}
-
 var errNextStart = errors.New("not run: the daemon stopped before its turn, and it runs at the next start")
 
-func (r *automationRun) noTurn(ctx context.Context, called time.Time, err error) error {
-	if !daemonStops(ctx) {
-		return r.ended(ctx, called, err)
+type refusal struct{ error }
+
+func (r refusal) Unwrap() error { return r.error }
+
+func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err error) error {
+	var no refusal
+	switch itself := r.admitted || r.occ.CatchesUp(); {
+	case daemonStops(ctx) && itself && !r.dryRun:
+		return errNextStart
+	case errors.As(err, &no):
+		return r.refused(no.error)
+	case daemonStops(ctx):
+		now := time.Now()
+		r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
+		return errors.New("missed: " + notStartedReason)
 	}
-	now := time.Now()
-	r.finish(runstatus.Run{StartedAt: called, FinishedAt: &now, Outcome: runstatus.OutcomeMissed, Reason: notStartedReason})
-	return errors.New("missed: " + notStartedReason)
+	return r.ended(ctx, called, err)
 }
 
 func (r *automationRun) refused(err error) error {

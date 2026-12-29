@@ -27,14 +27,15 @@ func listeningTo(t *testing.T, trigger Trigger, resumes time.Time) *listening {
 	return x
 }
 
-func (x *listening) hears(now time.Time) (due Actual) {
+func (x *listening) hears(now time.Time) Actual {
 	x.t.Helper()
-	x.place, due, x.held = x.l.Hears(Tick{Since: x.last, At: now}, x.place)
-	if again, _, _ := x.l.Hears(Tick{Since: now, At: now}, x.place); again != x.place {
-		x.t.Fatalf("at %s, a tick that brought nothing changed %+v to %+v", now, x.place, again)
+	is := x.l.Hears(Tick{Since: x.last, At: now}, x.place)
+	x.place, x.held = is.Place, is.Passed
+	if again := x.l.Hears(Tick{Since: now, At: now}, x.place); again.Place != x.place {
+		x.t.Fatalf("at %s, a tick that brought nothing changed %+v to %+v", now, x.place, again.Place)
 	}
 	x.last = now
-	return due
+	return is.Due
 }
 
 func (x *listening) files(occ Actual) Actual {
@@ -45,7 +46,7 @@ func (x *listening) files(occ Actual) Actual {
 	} else if !occ.Empty() {
 		x.place, x.passed = x.l.FiledTime(occ.At(), x.place)
 	}
-	if _, again, _ := x.l.Hears(Tick{Since: x.last, At: x.last}, x.place); !occ.Empty() && !again.Empty() {
+	if again := x.l.Hears(Tick{Since: x.last, At: x.last}, x.place).Due; !occ.Empty() && !again.Empty() {
 		x.t.Fatalf("at %s, what's filed already comes due again: %v", x.last, again)
 	}
 	return occ

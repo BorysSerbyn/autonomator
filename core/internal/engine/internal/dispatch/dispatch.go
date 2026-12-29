@@ -224,7 +224,9 @@ func (d *Dispatcher) start(t *target, j *Job, ownTurn bool) []Job {
 	}
 	var waiting []Job
 	if d.working && !ownTurn || len(d.queue) > 0 {
-		j.QueuedAt = new(time.Now())
+		if j.QueuedAt == nil {
+			j.QueuedAt = new(time.Now())
+		}
 		waiting = append(waiting, *j)
 	}
 	t.queued = j

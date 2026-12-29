@@ -229,7 +229,7 @@ func (n *automation) needs() Dependencies {
 
 const rateWindow = time.Hour
 
-var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, As: func(e history.Entry) history.Entry {
+var automationRuns = archive.Keep[history.Entry]{Newest: 3, Within: rateWindow, Until: func(e history.Entry) bool { return !stillOpen(e.Run) }, As: func(e history.Entry) history.Entry {
 	kept := history.Entry{Run: e.Run, Unpriced: e.Unpriced, Counted: e.Counted}
 	if r := e.Result; r != nil {
 		kept.Result = &llm.Result{Backend: r.Backend, CostUSD: r.CostUSD}
@@ -422,7 +422,7 @@ func (n *automation) standsAlone() (RunConfig, bool) {
 }
 
 func (n *automation) gapRan(run runstatus.Run) error {
-	if _, alone := n.standsAlone(); !alone {
+	if _, alone := n.standsAlone(); !alone && n.runnable() != nil {
 		return nil
 	}
 	return n.gaps.Ended(run)

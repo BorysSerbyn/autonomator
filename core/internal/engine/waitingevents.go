@@ -7,20 +7,21 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/dispatch"
+	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/waits"
 	"github.com/BorysSerbyn/autonomator/core/internal/history"
 	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 )
 
 func (n *automation) waitsFor(j dispatch.Job) occurrence.Actual {
-	if r, waits := n.waits.Get(j.Kept); waits {
+	if r, waiting := n.waits.Get(j.Kept); waiting {
 		return r.For(n.name)
 	}
 	return j.Why
 }
 
 func (n *automation) keepsWaitingFor(j dispatch.Job, evs []occurrence.Observed) error {
-	r, waits := n.waits.Get(j.Kept)
-	if !waits {
+	r, waiting := n.waits.Get(j.Kept)
+	if !waiting {
 		return nil
 	}
 	r.Events = evs
@@ -32,8 +33,8 @@ func (n *automation) getsInLine(j dispatch.Job) (inLine dispatch.Job, itself boo
 	if n.waits.Holds(evs[0]) {
 		return j, false, nil
 	}
-	last, waits := n.waits.Newest()
-	if def := n.runnable(); waits && def != nil && def.Config.Batch && !n.automator.letThrough(last.Key()) {
+	last, waiting := n.waits.NewestForEvents()
+	if def := n.runnable(); waiting && def != nil && def.Config.Batch && !n.automator.letThrough(last.Key()) {
 		last.Events = append(slices.Clone(last.Events), evs...)
 		return j, false, n.waits.Keep(last)
 	}
@@ -127,7 +128,7 @@ func (g *graph) whatWaits() (takeUp func(context.Context)) {
 	var jobs []dispatch.Job
 	for _, n := range all[*automation](g) {
 		for _, r := range n.waits.Runs() {
-			jobs = append(jobs, dispatch.Job{Why: r.For(n.name), Kept: r.ID()})
+			jobs = append(jobs, dispatch.Job{Why: r.For(n.name), Kept: r.ID(), QueuedAt: &r.Since})
 		}
 	}
 	toHandOn := map[string][]occurrence.Observed{}
@@ -137,10 +138,10 @@ func (g *graph) whatWaits() (takeUp func(context.Context)) {
 		}
 	}
 	return func(ctx context.Context) {
-		for name, evs := range toHandOn {
-			jobs = append(jobs, g.handsOn(ctx, name, evs)...)
-		}
 		g.disp.Take(jobs...)
+		for name, evs := range toHandOn {
+			g.disp.Take(g.handsOn(ctx, name, evs)...)
+		}
 	}
 }
 
@@ -158,26 +159,46 @@ func (g *graph) loggedStreams() (names []string) {
 	return names
 }
 
-func (n *automation) settlesWhatRan() {
+func (n *automation) settlesWhatWaits() {
+	for _, e := range n.automator.runs.Kept() {
+		if e.Origin == occurrence.StoredClock && e.For != nil && hasYetToBegin(e.Run) {
+			n.changes(func(n *automation) error { return n.waits.AddTime(*e.For, e.StartedAt) })
+		}
+	}
 	for _, r := range n.waits.Runs() {
 		since, err := n.automator.runs.From(r.Earliest())
 		if err != nil {
 			logf("%s: what it ran for before the daemon started can't all be read: %v", n.name, err)
 		}
-		left := r
-		for _, e := range since {
-			switch {
-			case e.Origin != occurrence.OnEvent || hasYetToBegin(e.Run):
-			case e.Occurrence == r.Key():
-				left = r.Without(r.Events)
-			default:
-				left = left.Without(e.Events)
+		n.changes(func(n *automation) error { return n.settles(r, since) })
+	}
+}
+
+func (n *automation) settles(r waits.Run, since []history.Entry) error {
+	left, ran := r, false
+	var inLine []string
+	for _, e := range since {
+		isIt := e.Occurrence == r.Key()
+		switch id, _ := e.Filed(); {
+		case e.Origin != occurrence.OnEvent && e.Origin != occurrence.StoredClock:
+		case hasYetToBegin(e.Run):
+			if isIt || r.Full() || len(r.Without(e.Events).Events) < len(r.Events) {
+				inLine = append(inLine, id)
 			}
-		}
-		if len(left.Events) < len(r.Events) {
-			n.changes(func(n *automation) error { return n.waits.Keep(left) })
+		case isIt:
+			ran = true
+		default:
+			left = left.Without(e.Events)
 		}
 	}
+	err := n.dropRuns(inLine)
+	if ran || r.Time == nil && len(left.Events) == 0 {
+		return errors.Join(err, n.waits.Drop(r))
+	}
+	if len(left.Events) < len(r.Events) {
+		err = errors.Join(err, n.waits.Keep(left))
+	}
+	return err
 }
 
 func (n *automation) changes(to func(n *automation) error) {

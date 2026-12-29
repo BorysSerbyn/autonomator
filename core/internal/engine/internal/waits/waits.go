@@ -12,7 +12,8 @@ import (
 type Run struct {
 	id     string
 	Since  time.Time             `json:"since"`
-	Events []occurrence.Observed `json:"events"`
+	Time   *time.Time            `json:"time,omitempty"`
+	Events []occurrence.Observed `json:"events,omitempty"`
 }
 
 func (r Run) Filed() (string, time.Time) { return r.id, r.Since }
@@ -21,6 +22,9 @@ func (r Run) FiledAs(id string) Run      { r.id = id; return r }
 func (r Run) ID() string { return r.id }
 
 func (r Run) For(hook string) occurrence.Actual {
+	if r.Time != nil {
+		return occurrence.At(hook, occurrence.OnEvent, *r.Time)
+	}
 	return occurrence.Of(hook, occurrence.OnEvent, r.Events...)
 }
 
@@ -31,6 +35,8 @@ func (r Run) Earliest() time.Time { return occurrence.Earlier(r.Since, r.For("")
 func (r Run) holds(ev occurrence.Observed) bool {
 	return slices.ContainsFunc(r.Events, func(is occurrence.Observed) bool { return is.Stream == ev.Stream && is.ID == ev.ID })
 }
+
+func (r Run) Full() bool { return len(r.Events) == occurrence.MaxBatch }
 
 func (r Run) Without(done []occurrence.Observed) Run {
 	r.Events = slices.DeleteFunc(slices.Clone(r.Events), Run{Events: done}.holds)
@@ -52,7 +58,9 @@ func (l Log) Get(id string) (Run, bool) {
 	return l.a.Newest(func(r Run) bool { return r.id == id })
 }
 
-func (l Log) Newest() (Run, bool) { return l.a.Newest(func(Run) bool { return true }) }
+func (l Log) NewestForEvents() (Run, bool) {
+	return l.a.Newest(func(r Run) bool { return r.Time == nil })
+}
 
 func (l Log) Holds(ev occurrence.Observed) bool {
 	_, holds := l.a.Newest(func(r Run) bool { return r.holds(ev) })
@@ -63,6 +71,15 @@ func (l Log) Add(ev occurrence.Observed, now time.Time) (Run, error) {
 	return l.a.Append(Run{Since: now, Events: []occurrence.Observed{ev}})
 }
 
+func (l Log) AddTime(at, since time.Time) error {
+	r := Run{Since: since, Time: &at}
+	if _, waits := l.a.Newest(func(is Run) bool { return is.Key() == r.Key() }); waits {
+		return nil
+	}
+	_, err := l.a.Append(r)
+	return err
+}
+
 func (l Log) Keep(r Run) error {
 	if len(r.Events) == 0 {
 		return l.a.Drop(r.id)
@@ -70,6 +87,8 @@ func (l Log) Keep(r Run) error {
 	r.Events = r.Events[max(0, len(r.Events)-occurrence.MaxBatch):]
 	return l.a.Change(r)
 }
+
+func (l Log) Drop(r Run) error { return l.a.Drop(r.id) }
 
 func (l Log) Over(key string) error {
 	var errs []error

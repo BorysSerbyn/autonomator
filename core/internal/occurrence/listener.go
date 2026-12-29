@@ -41,10 +41,6 @@ func (p Place) PastItsRuns(resumes func(since time.Time) time.Time) Place {
 	return p
 }
 
-func (p Place) ComesAgain(s Schedule, at time.Time) bool {
-	return p.Listening != nil && p.Listening.Schedule == s && at.After(p.Listening.Since)
-}
-
 func (p Place) Overdue(hook string, s Schedule, now time.Time, grace time.Duration) (time.Time, bool) {
 	if p.Listening == nil || p.Listening.Schedule != s || p.UpTo.IsZero() {
 		return time.Time{}, false
@@ -79,22 +75,29 @@ type Listener struct {
 	Keeps    int
 }
 
-func (l Listener) Hears(t Tick, p Place) (is Place, due Actual, passed []time.Time) {
-	p, missed := l.expecting(t, p)
-	if p, due, passed = l.scheduled(t, p); due.Empty() {
-		due = missed
-	}
-	return p, due, passed
+type Heard struct {
+	Place  Place
+	Due    Actual
+	Passed []time.Time
 }
 
-func (l Listener) scheduled(t Tick, p Place) (is Place, due Actual, passed []time.Time) {
+func (l Listener) Hears(t Tick, p Place) Heard {
+	p, missed := l.expecting(t, p)
+	is := l.scheduled(t, p)
+	if is.Due.Empty() {
+		is.Due = missed
+	}
+	return is
+}
+
+func (l Listener) scheduled(t Tick, p Place) Heard {
 	s := l.Trigger.Schedule
 	switch {
 	case s == "" || s.Check() != nil:
-		return p.nowhere(), Actual{}, nil
+		return Heard{Place: p.nowhere()}
 	case p.Listening == nil || p.Listening.Schedule != s:
 		if l.Standing() == Off {
-			return p.nowhere(), Actual{}, nil
+			return Heard{Place: p.nowhere()}
 		}
 		if p = p.at(s, t.Since); t.Since.IsZero() {
 			p = p.at(s, t.At)
@@ -105,18 +108,18 @@ func (l Listener) scheduled(t Tick, p Place) (is Place, due Actual, passed []tim
 	}
 	latest, comes := s.Latest(l.Name, p.UpTo, t.At)
 	if !comes {
-		return p, Actual{}, nil
+		return Heard{Place: p}
 	}
 	switch l.Standing() {
 	case Off:
-		return p.nowhere(), Actual{}, nil
+		return Heard{Place: p.nowhere()}
 	case Held:
-		passed = l.passed(p.UpTo, t.At)
+		passed := l.passed(p.UpTo, t.At)
 		p = p.at(s, t.At)
 		p.UpTo = t.At
-		return p, Actual{}, passed
+		return Heard{Place: p, Passed: passed}
 	}
-	return p, latest.Act(OnEvent), nil
+	return Heard{Place: p, Due: latest.Act(OnEvent)}
 }
 
 func (l Listener) FiledTime(at time.Time, p Place) (is Place, passed []time.Time) {
