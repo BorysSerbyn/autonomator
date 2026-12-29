@@ -17,7 +17,7 @@ const (
 
 var stateWords = map[string]string{
 	"runs":              "its runs",
-	"inFlight":          "what it's running now",
+	"turns":             "what it's running now",
 	"paused":            "whether it's paused",
 	"definition":        "what's in its file",
 	"unloaded":          "why its file doesn't load",
@@ -29,7 +29,7 @@ var stateWords = map[string]string{
 	"folderIs":          "whether its folder is there",
 	"ping":              "its ping address",
 	"waiting":           "what I haven't acknowledged",
-	"unfiled":           "runs it couldn't file",
+	"unfiled":           "what of it couldn't be saved",
 	"how its hooks ran": "how its hooks ran",
 	"stuck":             "which hooks are stuck",
 	"lines":             "what it needs",
@@ -55,7 +55,7 @@ var stateWords = map[string]string{
 
 var heardElsewhere = map[string]string{"config: content": "the settings"}
 
-var firstSaid = []string{"runs", "inFlight", "paused", "definition", "unloaded", "taken"}
+var firstSaid = []string{"runs", "turns", "paused", "definition", "unloaded", "taken"}
 
 var stateOfKind = map[string]string{
 	remotePrefix: "what was last heard of it",
