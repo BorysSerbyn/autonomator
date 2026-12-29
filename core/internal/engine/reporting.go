@@ -18,12 +18,18 @@ import (
 func (g *graph) reporter[V any](of thing, d deed, tells func(evaluating.Moved[V]) news, on fromOutput) {
 	r := own(g, of, "", d, []fromOutput{on}, func(_ context.Context, _ *App, j dispatch.Job) (toOutside, error) {
 		return toOutside{do: func(_ context.Context, tell func(news) error) (told bool, err error) {
-			for _, is := range outputsIn[V](j) {
-				if n := tells(is); len(n.lines)+len(n.notices) > 0 {
-					if told, err = true, tell(n); err != nil {
-						break
-					}
-					g.writer.betweenChanges(func() { g.onTheirWay.Reached(d.name, is.At) })
+			for _, ev := range j.Why.Observed() {
+				is, there := outputIn[V](ev)
+				if !there {
+					continue
+				}
+				n := tells(is)
+				if len(n.lines)+len(n.notices) == 0 {
+					continue
+				}
+				n.noting = &changesTold{changesOf(causesOf(ev)), d.name}
+				if told, err = true, tell(n); err != nil {
+					break
 				}
 			}
 			return told, err

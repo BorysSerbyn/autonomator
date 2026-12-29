@@ -204,6 +204,56 @@ func TestWhoAwaitsWhatFollowsIsPassedOnOnceHoweverJobsMerge(t *testing.T) {
 	}
 }
 
+func TestACauseIsOverOnceNothingItSetOffIsLeftHoweverItEnded(t *testing.T) {
+	r := newRecorder()
+	sets := func(why string, jobs ...Job) Cause {
+		c := r.d.NewCause(why, inTurn("remembers", why+" is over", Anytime))
+		for i := range jobs {
+			jobs[i] = jobs[i].CausedBy(c)
+		}
+		r.d.Take(jobs...)
+		return c
+	}
+	thatAreOver := func(ran []string) (over []string) {
+		for _, each := range ran {
+			for one := range strings.SplitSeq(each, "+") {
+				if why, is := strings.CutSuffix(one, " is over"); is {
+					over = append(over, why)
+				}
+			}
+		}
+		return slices.Sorted(slices.Values(over))
+	}
+	areOver := func(is ...string) func() bool {
+		return func() bool { ran, _ := r.got(); return slices.Equal(thatAreOver(ran), is) }
+	}
+	hangs, runs := r.gate("hangs"), r.gate("first")
+	r.d.WaitsAtMost = time.Minute
+	r.d.Take(inTurn("another", "hangs", Settling))
+	dropped := sets("dropped", inTurn("deleted", "held", Showing))
+	if dropped.IsOver() {
+		t.Fatal("it's over while what it set off is held")
+	}
+	r.d.Drop("deleted")
+	waitFor(t, areOver("dropped"))
+	r.d.Take(inTurn("busy", "first", Anytime))
+	sets("merged", inTurn("busy", "second", Anytime))
+	sets("merged too", inTurn("busy", "third", Anytime))
+	close(runs)
+	waitFor(t, areOver("dropped", "merged", "merged too"))
+	sets("held as it closes", inTurn("shows", "held", Showing))
+	go func() { waitFor(t, areOver("dropped", "held as it closes", "merged", "merged too")); close(hangs) }()
+	r.d.Close()
+	if late := sets("came too late", inTurn("shows", "late", Showing)); !late.IsOver() {
+		t.Error("what came too late isn't over")
+	}
+	r.d.Wait()
+	ran, _ := r.got()
+	if ran = slices.DeleteFunc(ran, func(one string) bool { return strings.HasSuffix(one, " is over") }); !slices.Equal(ran, []string{"first", "second+third", "held", "hangs"}) {
+		t.Fatalf("ran %q", ran)
+	}
+}
+
 func TestWhatAJobAlreadyRunningSetsOffIsAwaitedByWhoeverComesMeanwhile(t *testing.T) {
 	d := &Dispatcher{}
 	runs, goesOn := make(chan struct{}), make(chan struct{})

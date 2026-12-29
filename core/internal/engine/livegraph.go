@@ -20,9 +20,9 @@ type graph struct {
 	watching      *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	evaluating    *followed[*pushedStatus, StatusQuery, *encodedStatus]
 	lastChange    *followed[time.Time, struct{}, time.Time]
-	onTheirWay    passing.OnTheirWay
 	notifications *followed[*gathered, notifications.Which, *notifications.File]
 	followables   map[string]followable
+	underWay      passing.UnderWay
 	mcp           mcpServing
 	saving        sync.Mutex
 	exists        existing.Things

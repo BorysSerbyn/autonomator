@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/BorysSerbyn/autonomator/core/internal/engine/internal/evaluating"
+	"github.com/BorysSerbyn/autonomator/core/internal/occurrence"
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
@@ -23,58 +24,25 @@ type Ran struct {
 	Health    runstatus.Health
 }
 
-type OnTheirWay struct{ each []*Change }
-
-func (o *OnTheirWay) Enter(pieces []string, allThrough bool) {
-	if len(o.each) == 0 || allThrough {
-		o.each = append(o.each, &Change{Began: time.Now()})
-	}
-	is := o.each[len(o.each)-1]
-	for _, piece := range pieces {
-		if !slices.Contains(is.Of, piece) {
-			is.Of = append(is.Of, piece)
-		}
-	}
-}
-
-func (o *OnTheirWay) Through(r Ran) {
-	if len(o.each) == 0 {
-		return
-	}
-	is := o.each[len(o.each)-1]
-	if at := slices.IndexFunc(is.Ran, func(was Ran) bool { return was.Evaluator == r.Evaluator }); at < 0 {
-		is.Ran = append(is.Ran, r)
+func (c *Change) Through(r Ran) {
+	if at := slices.IndexFunc(c.Ran, func(was Ran) bool { return was.Evaluator == r.Evaluator }); at < 0 {
+		c.Ran = append(c.Ran, r)
 	} else {
-		r.Moved = r.Moved || is.Ran[at].Moved
-		is.Ran[at] = r
+		r.Moved = r.Moved || c.Ran[at].Moved
+		c.Ran[at] = r
 	}
 }
 
-func (o *OnTheirWay) Reached(reporter string, at time.Time) {
-	for _, c := range slices.Backward(o.each) {
-		if !c.Began.After(at) {
-			if !slices.Contains(c.Told, reporter) {
-				c.Told = append(c.Told, reporter)
-			}
-			return
-		}
+func (c *Change) Tells(reporter string) {
+	if !slices.Contains(c.Told, reporter) {
+		c.Told = append(c.Told, reporter)
 	}
-}
-
-func (o *OnTheirWay) Leave(allThrough bool) []*Change {
-	through := len(o.each)
-	if through > 0 && !allThrough {
-		through--
-	}
-	left := o.each[:through]
-	o.each = slices.Clone(o.each[through:])
-	return left
 }
 
 const Remembered = 20
 
-func (c *Change) in(t evaluating.Tree) *Change {
-	part := &Change{Began: c.Began, Told: c.Told, Quiet: true}
+func (c *Change) in(t evaluating.Tree) (part *Change, shows bool) {
+	part = &Change{Began: c.Began, Told: slices.Clone(c.Told), Quiet: true}
 	for _, piece := range c.Of {
 		if t.Has[piece] {
 			part.Of = append(part.Of, piece)
@@ -86,25 +54,69 @@ func (c *Change) in(t evaluating.Tree) *Change {
 			part.Quiet = part.Quiet && (!r.Moved || r.Evaluator == t.Top)
 		}
 	}
-	return part
+	whatChangedIsGone := len(c.Of) > 0 && len(part.Of) == 0
+	return part, len(part.Ran) > 0 && !whatChangedIsGone
 }
 
-func Within(t evaluating.Tree, changes []*Change) (parts []*Change) {
-	for _, c := range changes {
-		part := c.in(t)
-		if whatChangedIsGone := len(c.Of) > 0 && len(part.Of) == 0; len(part.Ran) > 0 && !whatChangedIsGone {
-			parts = append(parts, part)
+func Last(t evaluating.Tree, changes []*Change) (last, parts []*Change) {
+	changes = slices.SortedStableFunc(slices.Values(changes), func(a, b *Change) int { return a.Began.Compare(b.Began) })
+	for _, c := range slices.Backward(changes) {
+		if part, shows := c.in(t); shows && (len(last) == 0 || !part.Quiet) && len(last) < Remembered {
+			last, parts = append(last, c), append(parts, part)
 		}
 	}
-	return parts
+	slices.Reverse(last)
+	slices.Reverse(parts)
+	return last, parts
 }
 
-func Last(were, through []*Change) (last []*Change) {
-	for _, c := range slices.Concat(were, through) {
-		if newest := len(last) - 1; newest >= 0 && last[newest].Quiet {
-			last = last[:newest]
-		}
-		last = append(last, c)
+type Kept struct {
+	each []*Change
+	at   time.Time
+}
+
+func (k *Kept) All() []*Change {
+	if k == nil {
+		return nil
 	}
-	return slices.Clone(last[max(0, len(last)-Remembered):])
+	return k.each
+}
+
+func (k *Kept) MovedAt() (at time.Time) {
+	if k != nil {
+		at = k.at
+	}
+	return at
+}
+
+func (k *Kept) Now(each []*Change) Kept {
+	return Kept{each, occurrence.Later(time.Now(), k.MovedAt().Add(1))}
+}
+
+func (k Kept) Same(as Kept) bool { return k.at.Equal(as.at) }
+
+type UnderWay struct{ each []underWay }
+
+type underWay struct {
+	is     *Change
+	isOver func() bool
+}
+
+func (u underWay) over() bool { return u.isOver() }
+
+func (w *UnderWay) Begins(c *Change, isOver func() bool) {
+	w.each = append(w.each, underWay{c, isOver})
+}
+
+func (w *UnderWay) AnyOver() bool { return slices.ContainsFunc(w.each, underWay.over) }
+
+func (w *UnderWay) TakesOutWhatsOver() (over []*Change) {
+	w.each = slices.DeleteFunc(w.each, func(u underWay) bool {
+		if u.over() {
+			over = append(over, u.is)
+			return true
+		}
+		return false
+	})
+	return over
 }

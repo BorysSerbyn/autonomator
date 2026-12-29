@@ -12,13 +12,29 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-const theOutput = "output"
+const (
+	theOutput = "output"
+	theCauses = "causes"
+)
+
+func causesOf(ev occurrence.Observed) []dispatch.Cause {
+	causes, _ := ev.Data[theCauses].([]dispatch.Cause)
+	return causes
+}
+
+func changesOf(causes []dispatch.Cause) []*passing.Change {
+	changes := make([]*passing.Change, len(causes))
+	for i, c := range causes {
+		changes[i] = c.Is().(*passing.Change)
+	}
+	return changes
+}
 
 func (g *graph) evaluator[V any](of thing, name string, works evaluating.Function[V]) *evaluating.Output[V] {
 	out := evaluating.NewOutput(partOf(of.Key(), name), works)
 	f := &Evaluator{keptRuns: keptRuns{hook: out.Name()}, g: g, turn: dispatch.Showing, triggers: inputsOf(works)}
-	f.due = func(occurrence.Observed) (dispatch.Job, bool) {
-		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent)}, true
+	f.due = func(ev occurrence.Observed) (dispatch.Job, bool) {
+		return dispatch.Job{Why: occurrence.Of(f.hook, occurrence.OnEvent)}.CausedBy(causesOf(ev)...), true
 	}
 	f.sealing(func(occurrence.Actual) dispatch.Way {
 		return dispatch.Way{Turn: f.turn, Step: out.Wired().Step, Merges: true}
@@ -31,9 +47,12 @@ func (g *graph) evaluator[V any](of thing, name string, works evaluating.Functio
 			if err = failed; err != nil {
 				logf("%s can't be worked out: %v", out.Name(), err)
 			}
-			g.onTheirWay.Through(passing.Ran{Evaluator: out.Name(), At: time.Now(), Moved: moved, Health: healthOf(to.Is)})
+			ran, causes := passing.Ran{Evaluator: out.Name(), At: time.Now(), Moved: moved, Health: healthOf(to.Is)}, g.disp.CausesOf(ctx)
+			for _, c := range changesOf(causes) {
+				c.Through(ran)
+			}
 			if moved {
-				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to)}
+				is = toWhoListens{out.Wired().HeardBy, putOut(out.Name(), to, causes)}
 			}
 		})
 		return is, err
@@ -83,15 +102,11 @@ func (in inputs) Given(*evaluating.Look) (once []fromInput, known bool) {
 	return once, true
 }
 
-func putOut[V any](name string, is evaluating.Moved[V]) occurrence.Observed {
-	return occurrence.Observed{ID: is.At.Format(time.RFC3339Nano), At: is.At, Stream: name, Data: map[string]any{theOutput: is}}
+func putOut[V any](name string, is evaluating.Moved[V], causes []dispatch.Cause) occurrence.Observed {
+	return occurrence.Observed{ID: is.At.Format(time.RFC3339Nano), At: is.At, Stream: name, Data: map[string]any{theOutput: is, theCauses: causes}}
 }
 
-func outputsIn[V any](j dispatch.Job) (all []evaluating.Moved[V]) {
-	for _, ev := range j.Why.Observed() {
-		if is, of := ev.Data[theOutput].(evaluating.Moved[V]); of && !is.Gone {
-			all = append(all, is)
-		}
-	}
-	return all
+func outputIn[V any](ev occurrence.Observed) (is evaluating.Moved[V], there bool) {
+	is, there = ev.Data[theOutput].(evaluating.Moved[V])
+	return is, there && !is.Gone
 }

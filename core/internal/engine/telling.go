@@ -7,6 +7,7 @@ type Notification struct{ reporters.Notice }
 type news struct {
 	notices []reporters.Notice
 	lines   []string
+	noting  Mutation
 }
 
 func (g *graph) tell(n news) error {
@@ -17,5 +18,5 @@ func (g *graph) tell(n news) error {
 	for i, notice := range n.notices {
 		ms[i] = Notification{notice}
 	}
-	return g.writer.apply(ms...)
+	return g.writer.apply(append(ms, n.noting)...)
 }
