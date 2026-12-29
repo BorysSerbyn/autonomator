@@ -30,17 +30,16 @@ func pruneNotices(_ context.Context, a *App, _ tryAgain) (ownChange[*notifyTool]
 func (n *runHistory) prune(_ context.Context, a *App, _ tryAgain) (ownChange[*runHistory], error) {
 	vals, now := a.Settings(), time.Now()
 	keep := history.Retention{Before: now.AddDate(0, 0, -vals.Int("history.retention-days")), Most: vals.Int("history.max-runs")}
-	var resumesFrom string
 	if of := n.whose(); of != nil {
-		keep.CatchUpFrom, resumesFrom = of.stillReads(now)
+		keep.NeededFrom = of.needsItsHistoryFrom(now)
 	}
 	aged, err := history.Pruned(n.runs, keep)
 	if len(aged) == 0 {
 		return nil, err
 	}
-	stays := map[string]bool{resumesFrom: true}
+	stays := map[string]bool{}
 	for _, e := range n.runs.Kept() {
-		stays[e.ID] = !n.isDoneWith(e) || e.ID == resumesFrom
+		stays[e.ID] = !n.isDoneWith(e)
 	}
 	aged = slices.DeleteFunc(aged, func(id string) bool { return stays[n.name+"/"+id] })
 	if len(aged) == 0 {

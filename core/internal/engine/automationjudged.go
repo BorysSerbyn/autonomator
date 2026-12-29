@@ -27,7 +27,7 @@ const (
 )
 
 func (g *graph) judgesAutomation(n *automation) {
-	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.turns, &n.trusted, &n.paused, n.howItsSet))
+	set := g.evaluator(n, HowItsSet, evaluating.Of5(&n.definition, &n.unloaded, &n.unwritten, &n.trusted, &n.paused, n.howItsSet))
 	n.runsGo = g.evaluator(n, HowItsRunsGo, evaluating.Of5(set, n.runsRead(), n.gapsRead(), &n.clockPlace, g.theTime(), n.howItsRunsGo))
 	facts := g.evaluator(n, WhatElseItKnows, evaluating.Of5(set, &n.folderIs, &n.ping, &n.waiting.held, &n.unfiled.why, n.whatElseItKnows))
 	g.judges(n, evaluating.Of5(set, n.runsGo, facts, &n.taken, g.hooksGoing(n), n.judged))
@@ -52,8 +52,8 @@ func (is automationSet) runnable() *automationDefinition {
 	return is.def
 }
 
-func (n *automation) howItsSet(def *automationDefinition, why *unloaded, turns *pointers[*turn], rec *trust.Record, paused *pause) automationSet {
-	going := goingAmong(turns.each())
+func (n *automation) howItsSet(def *automationDefinition, why *unloaded, unwritten *pointers[*unwrittenRun], rec *trust.Record, paused *pause) automationSet {
+	going := goingAmong(unwritten.each())
 	there := def != nil || why != nil
 	is := automationSet{gone: !there && len(going) > 0, enabled: there && paused == nil, neverTrusted: rec == nil, outdated: map[string]string{}}
 	is.def = shownOf(def, is.gone, going)

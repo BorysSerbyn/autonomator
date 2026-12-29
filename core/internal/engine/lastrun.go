@@ -112,7 +112,7 @@ func stoppedFirst(o definedByFile) error {
 }
 
 func (n *automation) busyWith() string {
-	open := n.hasTurn(func(t *turn) bool { return !t.Ended() })
+	open := n.hasUnwritten(func(r *unwrittenRun) bool { return !r.Ended() })
 	switch {
 	case n.gaps.CatchingUp() != nil:
 		return n.name + " is catching up"

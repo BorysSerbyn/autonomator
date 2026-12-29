@@ -19,7 +19,7 @@ type runAsk struct {
 	begun                chan struct{}
 	done                 chan struct{}
 	beginning, answering sync.Once
-	settled              func(ctx context.Context) error
+	recorded             func(ctx context.Context) error
 	res                  *RunResult
 	err                  error
 }
@@ -52,8 +52,8 @@ func (q *runAsk) answer(res *RunResult, err error) {
 func (q *runAsk) wait(ctx context.Context) (*RunResult, error) {
 	select {
 	case <-q.done:
-		if q.settled != nil {
-			_ = q.settled(ctx)
+		if q.recorded != nil {
+			_ = q.recorded(ctx)
 		}
 		return q.res, q.err
 	case <-ctx.Done():

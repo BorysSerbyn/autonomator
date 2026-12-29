@@ -20,16 +20,11 @@ func (n *automation) toCatchUpOn(ctx context.Context, j dispatch.Job) (def *auto
 	switch {
 	case ctx.Err() != nil || n.gaps.CatchingUp() == nil || n.history().cantBeSaved():
 		return def, gap, false, nil
-	case def == nil || n.hasCaughtUp():
+	case def == nil:
 		n.endsCatchUp()
 		return def, gap, false, nil
 	}
 	return def, gap, owed, unread
-}
-
-func (n *automation) hasCaughtUp() bool {
-	c := n.gaps.CatchingUp()
-	return c != nil && c.Left == 0
 }
 
 func (n *automation) endsCatchUp() {

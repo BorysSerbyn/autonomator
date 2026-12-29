@@ -115,13 +115,13 @@ func (n *automation) belowTheApp() placeBelowTheApp { return amongMyAutomations.
 
 func (n *automation) gone() bool { return !hasFile(n) && len(n.going()) > 0 }
 
-func (n *automation) going() map[string]*automationDefinition { return goingAmong(n.itsTurns()) }
+func (n *automation) going() map[string]*automationDefinition { return goingAmong(n.itsUnwritten()) }
 
-func goingAmong(turns []*turn) map[string]*automationDefinition {
+func goingAmong(runs []*unwrittenRun) map[string]*automationDefinition {
 	going := map[string]*automationDefinition{}
-	for _, t := range turns {
-		if t.with != nil && !t.Ended() {
-			going[t.ID] = t.with
+	for _, r := range runs {
+		if r.with != nil && !r.Ended() {
+			going[r.ID] = r.with
 		}
 	}
 	return going
@@ -200,7 +200,7 @@ func (n *automation) wrongAs(def *automationDefinition, why *unloaded, present b
 }
 
 func (n *automation) Implies() desired.Says {
-	says := itself(n, len(n.itsTurns()) > 0).Needing(n.needs()...).Needing(desired.Line{To: historyKey + n.name}).Hearing(streamKey + whatsAskedFor)
+	says := itself(n, len(n.itsUnwritten()) > 0).Needing(n.needs()...).Needing(desired.Line{To: historyKey + n.name}).Hearing(streamKey + whatsAskedFor)
 	if def := n.shown(); def != nil && def.On != nil {
 		if of, _ := n.g.streamCalled(def.On.Stream); of != nil && n.g.app.hearsBuiltIn(def.On.Stream) {
 			says = says.Hearing(of.Key())
@@ -223,7 +223,7 @@ func keepsTime(def *automationDefinition) bool {
 
 type automation struct {
 	installedWith[automationDefinition, *automationDefinition]
-	turns      value[pointers[*turn]]
+	unwritten  namedValue[pointers[*unwrittenRun]]
 	settings   value[map[string]string]
 	memories   value[memory.List]
 	paused     value[pause]
@@ -263,8 +263,8 @@ func (n *automation) joined(g *graph) {
 }
 
 func (a *App) runsOf(name string) (*archive.Archive[history.Entry], error) {
-	if n := a.graph.automation(name); n != nil {
-		return n.history().runs, nil
+	if n := known(a.graph, &runHistory{name: name}); n != nil {
+		return n.runs, nil
 	}
 	return history.Runs(a.Layout.History(), name, archive.Keep[history.Entry]{})
 }
@@ -282,9 +282,9 @@ func (a *App) runEntry(id string) (*history.Entry, error) {
 		return nil, err
 	}
 	if n := a.graph.automation(hook); n != nil {
-		for _, t := range n.itsTurns() {
-			if t.ID == id {
-				return new(t.Shown()), nil
+		for _, r := range n.itsUnwritten() {
+			if r.ID == id {
+				return new(r.Shown()), nil
 			}
 		}
 	}

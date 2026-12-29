@@ -49,9 +49,9 @@ func (n *automation) resumes(since time.Time) time.Time {
 	if ran {
 		since = occurrence.Later(since, *last.For)
 	}
-	for _, t := range n.itsTurns() {
-		if isATimesRun(t.Entry) {
-			since = occurrence.Later(since, *t.For)
+	for _, r := range n.itsUnwritten() {
+		if isATimesRun(r.Entry) {
+			since = occurrence.Later(since, *r.For)
 		}
 	}
 	for _, r := range n.waits.Runs() {

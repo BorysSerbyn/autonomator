@@ -28,7 +28,7 @@ func (n *automation) getsInLine(j dispatch.Job) (inLine dispatch.Job, itself boo
 }
 
 func (n *automation) hadItsTurn(r waits.Run) bool {
-	if n.hasTurn(func(t *turn) bool { return t.Occurrence == r.Key() && (t.Counted || t.Ended()) }) {
+	if n.hasUnwritten(func(u *unwrittenRun) bool { return u.Occurrence == r.Key() && (u.Counted || u.Ended()) }) {
 		return true
 	}
 	_, due, _ := n.stillDue(r)

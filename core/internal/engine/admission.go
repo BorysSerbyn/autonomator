@@ -82,7 +82,7 @@ func (c *turnTaken) apply(g *graph) error {
 	if err != nil {
 		return err
 	}
-	if n.history().cantBeSaved() {
+	if c.Not == nil && n.history().cantBeSaved() {
 		c.why = "waits until its run history can be saved: " + c.Job.Why.ForText()
 		n.forgetsItWaits(c.Job)
 		return nil
@@ -143,6 +143,16 @@ func (n *automation) turnsAway(j dispatch.Job, run runstatus.Run) {
 	(&turnTaken{Job: j, Not: &run}).taken(n)
 }
 
+func (n *automation) turnsAwayWhatWaits(why string) (turnedAway int) {
+	for _, r := range n.waits.Runs() {
+		if left, due, _ := n.stillDue(r); due {
+			n.turnsAway(jobAsked(askingForWhatWaits(n.name, left)), stoppedWaiting(&r.Since, why))
+			turnedAway++
+		}
+	}
+	return turnedAway
+}
+
 func (n *automation) puts(occ occurrence.Actual, e history.Entry) {
 	e.Run, e.Events = forOccurrence(e.Run, occ), occ.Observed()
 	n.filed(n.noted(e))
@@ -158,11 +168,11 @@ func (n *automation) counted(now time.Time) (attempts, started int) {
 			}
 		}
 	}
-	for _, t := range n.itsTurns() {
-		count(&t.Entry)
+	for _, r := range n.itsUnwritten() {
+		count(&r.Entry)
 	}
 	n.history().runs.EachKept(func(e *history.Entry) {
-		if !n.hasTurn(func(t *turn) bool { return t.ID == e.ID }) {
+		if !n.hasUnwritten(func(r *unwrittenRun) bool { return r.ID == e.ID }) {
 			count(e)
 		}
 	})

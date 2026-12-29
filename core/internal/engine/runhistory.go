@@ -20,10 +20,7 @@ import (
 const (
 	historyKey   = "history:"
 	theRuns      = "runs"
-	theTurns     = "turns"
-	whatRunsCost = "what its runs cost"
-
-	thatItCantBeSaved = "unfiled"
+	theUnwritten = "unwritten"
 
 	fileAgain  = time.Minute
 	rateWindow = time.Hour
@@ -35,12 +32,13 @@ type runHistory struct {
 	of      string
 	runs    *archive.Archive[history.Entry]
 	unfiled unsaved
+	costing value[string]
 }
 
 type whatRuns interface {
 	present() bool
 	runsNow() []*history.Entry
-	stillReads(now time.Time) (since time.Time, resumesFrom string)
+	needsItsHistoryFrom(now time.Time) time.Time
 }
 
 func (n *runHistory) Name() string { return n.name }
@@ -81,15 +79,11 @@ func (n *runHistory) joined(g *graph) {
 		logf("%s: its runs can't all be read: %v", n.name, err)
 	}
 	g.tells(n, theRuns, n.runs, whoeverNamesIt)
-	g.tellsWhatMoved(n, whatRunsCost, n.runs, anyone, func() string {
-		e, _ := n.runs.Newest(costMoney)
-		return e.ID
-	})
 }
 
-func isAHistory(key string) bool { return strings.HasPrefix(key, historyKey) }
+func costMoney(e *history.Entry) bool { return e.Result != nil && e.Result.CostUSD > 0 }
 
-func costMoney(e history.Entry) bool { return e.Result != nil && e.Result.CostUSD > 0 }
+func isAHistory(key string) bool { return strings.HasPrefix(key, historyKey) }
 
 func (n *runHistory) isDoneWith(e history.Entry) bool {
 	return e.Ended() && !n.isHeld(e)
@@ -129,13 +123,18 @@ func (n *runHistory) lacks(e *history.Entry) bool {
 
 func (n *runHistory) hasItsEnd(e *history.Entry) bool { return e.Ended() && !n.lacks(e) }
 
-func (n *runHistory) cantBeSaved() bool { return n.unfiled.why.Load() != nil }
+func (n *runHistory) cantBeSaved() bool { return !n.g.has(n.Key()) || n.unfiled.why.Load() != nil }
 
 func (n *runHistory) writesDown(_ context.Context, _ *App, again tryAgain) (ownChange[*runHistory], error) {
 	if !slices.ContainsFunc(n.itsRuns(), n.lacks) && len(n.cutOff()) == 0 {
 		return nil, nil
 	}
 	return func(n *runHistory) error {
+		for _, e := range n.itsRuns() {
+			if costMoney(e) {
+				n.costing.Store(&e.ID)
+			}
+		}
 		for _, e := range n.itsRuns() {
 			if n.lacks(e) && n.files(*e) != nil {
 				again(fileAgain)

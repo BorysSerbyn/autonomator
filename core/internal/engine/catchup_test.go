@@ -242,3 +242,23 @@ func TestACatchUpTheDaemonStoppedInGoesOnWhenItStarts(t *testing.T) {
 		t.Fatalf("after: %+v", h)
 	}
 }
+
+func TestACatchUpIsOverWithItsLastGapWhateverElseRuns(t *testing.T) {
+	a := testApp(t)
+	writePrompt(t, a, "sheet", "autonomator.schedule: \"0 * * * *\"\nautonomator.each-run: stands-alone\n")
+	writePrompt(t, a, "other", "")
+	m := &fakeModel{gate: make(chan struct{}), started: make(chan struct{})}
+	useModel(t, a, m)
+	hourlyGaps(t, a, "sheet", 1)
+	listen(t, a)
+	defer close(m.gate)
+	askedToRun(a, "other")
+	<-m.started
+	x := a.graph.automation("sheet")
+	must(t, a.requestCatchUp("sheet", nil))
+	must(t, a.change(&dismissedGaps{Name: "sheet", Occurrences: []string{x.gaps.Taken()[0].Occurrence}, At: time.Now()}))
+	waitUntil(t, "its end", func() bool { return x.gaps.CatchingUp() == nil })
+	if told := notificationsOf(t, a); len(told) != 1 || !strings.Contains(told[0].Title, "Caught up 0 of ") {
+		t.Fatalf("told %+v", told)
+	}
+}

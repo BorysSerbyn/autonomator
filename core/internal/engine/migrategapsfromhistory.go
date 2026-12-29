@@ -88,7 +88,7 @@ func (a *App) weekOfSpendFromHistory(g *graph, now time.Time) error {
 		}
 		errs = append(errs, err)
 		for _, e := range week {
-			s := spentOn(e)
+			s := spentOn(&e)
 			if s == nil || slices.ContainsFunc(had, s.isFor) {
 				continue
 			}

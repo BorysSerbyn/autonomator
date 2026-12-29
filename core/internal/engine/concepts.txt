@@ -41,7 +41,7 @@ what's told of the evaluators: evaluatorfacts.go
 remembering the last changes: lastchanges.go
 rows: rows.go
 the lists: lists.go
-automations: automation.go itsturns.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go
+automations: automation.go unwrittenruns.go pingid.go hookstore.go runconfig.go trigger.go llm.go program.go readiness.go lastrun.go automationjudged.go
 the app's node: appnode.go desiredgraph.go realgraph.go
 the main loop: mainloop.go
 the status: status.go
@@ -59,7 +59,7 @@ runs: run.go runask.go admission.go turn.go
 an automation's history: runhistory.go
 what's asked for: whatsaskedfor.go
 gaps: gaps.go catchup.go
-what an automation does next: hearing.go catchingup.go settling.go
+what an automation does next: hearing.go catchingup.go crossingoff.go
 trust: trust.go
 permissions: permissions.go
 wakes: wakes.go

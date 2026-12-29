@@ -14,7 +14,7 @@ import (
 	"github.com/BorysSerbyn/autonomator/core/internal/runstatus"
 )
 
-type turn struct {
+type unwrittenRun struct {
 	history.Entry
 	with *automationDefinition
 }
@@ -26,15 +26,15 @@ func (n *automation) history() *runHistory {
 	return &runHistory{name: n.name, tending: tending{g: n.g}, runs: archive.InMemory(archive.Keep[history.Entry]{})}
 }
 
-func (n *automation) itsTurns() []*turn { return n.turns.Load().each() }
+func (n *automation) itsUnwritten() []*unwrittenRun { return n.unwritten.Load().each() }
 
-func (n *automation) hasTurn(is func(t *turn) bool) bool {
-	return slices.ContainsFunc(n.itsTurns(), is)
+func (n *automation) hasUnwritten(is func(t *unwrittenRun) bool) bool {
+	return slices.ContainsFunc(n.itsUnwritten(), is)
 }
 
 func (n *automation) runsNow() (now []*history.Entry) {
-	for _, t := range n.itsTurns() {
-		now = append(now, &t.Entry)
+	for _, r := range n.itsUnwritten() {
+		now = append(now, &r.Entry)
 	}
 	return now
 }
@@ -48,11 +48,11 @@ func (g *graph) runsNow() (now []history.Entry) {
 	return now
 }
 
-func (n *automation) openTurn(run runstatus.Run) *turn {
-	for _, t := range n.itsTurns() {
-		waited := run.QueuedAt != nil && t.QueuedAt != nil && t.QueuedAt.Equal(*run.QueuedAt)
-		if !t.Ended() && (waited || run.OccurrenceID != "" && t.OccurrenceID == run.OccurrenceID) {
-			return t
+func (n *automation) openRun(run runstatus.Run) *unwrittenRun {
+	for _, r := range n.itsUnwritten() {
+		waited := run.QueuedAt != nil && r.QueuedAt != nil && r.QueuedAt.Equal(*run.QueuedAt)
+		if !r.Ended() && (waited || run.OccurrenceID != "" && r.OccurrenceID == run.OccurrenceID) {
+			return r
 		}
 	}
 	return nil
@@ -60,33 +60,40 @@ func (n *automation) openTurn(run runstatus.Run) *turn {
 
 func (n *automation) notes(e history.Entry, with *automationDefinition) history.Entry {
 	e.Hook = n.name
-	now := slices.Clone(n.itsTurns())
-	i := slices.IndexFunc(now, func(t *turn) bool { return t.ID == e.ID })
-	if was := n.openTurn(e.Run); e.ID == "" && was != nil {
+	now := slices.Clone(n.itsUnwritten())
+	i := slices.IndexFunc(now, func(r *unwrittenRun) bool { return r.ID == e.ID })
+	if was := n.openRun(e.Run); e.ID == "" && was != nil {
 		i = slices.Index(now, was)
 	}
 	if i >= 0 {
 		e.ID = now[i].ID
 		id, _ := e.Filed()
 		e = e.FiledAs(id)
-		now[i] = &turn{e, cmp.Or(with, now[i].with)}
+		now[i] = &unwrittenRun{e, cmp.Or(with, now[i].with)}
 	} else {
 		e = n.history().runs.Named(e, func(id string) bool {
-			return n.hasTurn(func(t *turn) bool { return t.ID == n.name+"/"+id })
+			return n.hasUnwritten(func(r *unwrittenRun) bool { return r.ID == n.name+"/"+id })
 		})
-		now = append(now, &turn{e, with})
+		now = append(now, &unwrittenRun{e, with})
 	}
-	n.turns.Store(new(pointers[*turn](now)))
+	n.hasNow(now)
 	return e
 }
 
-func (n *automation) forgetsItWaits(j dispatch.Job) {
-	waits := n.openTurn(runstatus.Run{QueuedAt: j.QueuedAt, OccurrenceID: j.Why.ID()})
-	n.forgetsTurns(func(t *turn) bool { return t == waits })
+func (n *automation) hasNow(runs []*unwrittenRun) {
+	n.unwritten.Store(new(pointers[*unwrittenRun](runs)))
+	if !hasFile(n) {
+		n.g.writer.says(change{n.Key(), anyone})
+	}
 }
 
-func (n *automation) forgetsTurns(these func(t *turn) bool) {
-	n.turns.Store(new(pointers[*turn](slices.DeleteFunc(slices.Clone(n.itsTurns()), these))))
+func (n *automation) forgetsItWaits(j dispatch.Job) {
+	waits := n.openRun(runstatus.Run{QueuedAt: j.QueuedAt, OccurrenceID: j.Why.ID()})
+	n.forgetsRuns(func(r *unwrittenRun) bool { return r == waits })
+}
+
+func (n *automation) forgetsRuns(these func(t *unwrittenRun) bool) {
+	n.hasNow(slices.DeleteFunc(slices.Clone(n.itsUnwritten()), these))
 }
 
 type runsRead struct {
@@ -104,45 +111,72 @@ func (n *runHistory) runsRead() evaluating.Input[runsRead] {
 }
 
 func (n *automation) runsRead() evaluating.Input[runsRead] {
-	return evaluating.Of2(&n.turns, alongLines(&n.lines, (*runHistory).runsRead), latestOf)
+	return evaluating.Of2(&n.unwritten, alongLines(&n.lines, (*runHistory).runsRead), latestOf)
 }
 
-func latestOf(turns *pointers[*turn], recorded []runsRead) (is runsRead) {
+func latestOf(unwritten *pointers[*unwrittenRun], recorded []runsRead) (is runsRead) {
 	for _, r := range recorded {
 		is = r
 	}
-	for _, t := range turns.each() {
-		if isALastRun(t.Entry) && (is.last == nil || t.ID == is.last.ID || !t.StartedAt.Before(is.last.StartedAt)) {
-			is.last = &t.Run
+	for _, r := range unwritten.each() {
+		if isALastRun(r.Entry) && (is.last == nil || r.ID == is.last.ID || !r.StartedAt.Before(is.last.StartedAt)) {
+			is.last = &r.Run
 		}
-		if t.Result != nil && !t.StartedAt.Before(is.priced.StartedAt) {
-			is.priced = t.Entry
+		if r.Result != nil && !r.StartedAt.Before(is.priced.StartedAt) {
+			is.priced = r.Entry
 		}
 	}
 	return is
 }
 
 func (n *automation) lastRun() *runstatus.Run {
-	return latestOf(n.turns.Load(), []runsRead{n.history().read()}).last
+	return latestOf(n.unwritten.Load(), []runsRead{n.history().read()}).last
 }
 
 func (n *automation) ranSince(at time.Time, each func(*history.Entry)) error {
-	for _, t := range n.itsTurns() {
-		if t.Began() && !t.StartedAt.Before(at) {
-			each(&t.Entry)
+	for _, r := range n.itsUnwritten() {
+		if r.Began() && !r.StartedAt.Before(at) {
+			each(&r.Entry)
 		}
 	}
 	return n.history().runs.Since(at, each)
 }
 
-func (n *automation) stillDue(r waits.Run) (left waits.Run, due bool, err error) {
-	left, due = r, true
-	err = n.ranSince(r.Earliest(), func(e *history.Entry) {
-		if due {
-			left, due = leftBy(left, e)
+type whatsLeft struct {
+	waited, left waits.Run
+	since        time.Time
+	due          bool
+	by           []runstatus.Run
+}
+
+func whatsLeftOf(waiting []waits.Run, ran func(since time.Time, each func(*history.Entry)) error) (all []whatsLeft, err error) {
+	if len(waiting) == 0 {
+		return nil, nil
+	}
+	since := waiting[0].Earliest()
+	for _, r := range waiting {
+		is := whatsLeft{waited: r, left: r, since: r.Earliest(), due: true}
+		all, since = append(all, is), occurrence.Earlier(since, is.since)
+	}
+	return all, ran(since, func(e *history.Entry) {
+		for i := range all {
+			all[i].after(e)
 		}
 	})
-	return left, due, err
+}
+
+func (is *whatsLeft) after(e *history.Entry) {
+	if !is.due || e.StartedAt.Before(is.since) {
+		return
+	}
+	if left, due := leftBy(is.left, e); !due || len(left.Events) < len(is.left.Events) {
+		is.left, is.due, is.by = left, due, append(is.by, e.Run)
+	}
+}
+
+func (n *automation) stillDue(r waits.Run) (left waits.Run, due bool, err error) {
+	is, err := whatsLeftOf([]waits.Run{r}, n.ranSince)
+	return is[0].left, is[0].due, err
 }
 
 func (n *automation) itsDue(j dispatch.Job) (r waits.Run, due bool, err error) {
@@ -178,7 +212,7 @@ func (n *automation) stillOwed(gap runstatus.Gap) (owed bool, err error) {
 	return !caughtUp, err
 }
 
-func (n *automation) stillReads(now time.Time) (since time.Time, resumesFrom string) {
+func (n *automation) needsItsHistoryFrom(now time.Time) (since time.Time) {
 	earliest := func(at time.Time) {
 		if since.IsZero() || at.Before(since) {
 			since = at
@@ -195,10 +229,10 @@ func (n *automation) stillReads(now time.Time) (since time.Time, resumesFrom str
 	}
 	if on := n.place().Listening; on != nil {
 		if e, ran, _ := n.history().runs.NewestSince(on.Since, isATimesRun); ran && e.For.After(on.Since) {
-			resumesFrom = e.ID
+			earliest(e.StartedAt.Truncate(time.Second))
 		}
 	}
-	return since, resumesFrom
+	return since
 }
 
 func isATimesRun(e history.Entry) bool { return e.Origin == occurrence.StoredClock && e.For != nil }

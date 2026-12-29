@@ -255,8 +255,8 @@ type spend struct {
 func (s spend) Filed() (string, time.Time) { return s.ID, s.StartedAt }
 func (s spend) FiledAs(id string) spend    { s.ID = id; return s }
 
-func spentOn(e history.Entry) *spend {
-	if r := e.Result; r != nil && r.CostUSD > 0 {
+func spentOn(e *history.Entry) *spend {
+	if r := e.Result; costMoney(e) {
 		return &spend{Run: usage.Run{StartedAt: e.StartedAt, CostUSD: r.CostUSD}, Backend: cmp.Or(r.Backend, e.Backend)}
 	}
 	return nil
@@ -278,13 +278,17 @@ func (n *backendNode) spends() *archive.Archive[spend] { return n.spent.Load() }
 
 func (n *backendNode) uncounted() (more []spend) {
 	counted := n.spending()
+	count := func(e *history.Entry) {
+		s := spentOn(e)
+		if s != nil && time.Since(s.StartedAt) < usage.Week && !slices.ContainsFunc(counted, s.isFor) && !slices.ContainsFunc(more, s.isFor) {
+			more = append(more, *s)
+		}
+	}
 	for _, h := range all[*runHistory](n.g) {
-		h.runs.EachKept(func(e *history.Entry) {
-			s := spentOn(*e)
-			if s != nil && time.Since(s.StartedAt) < usage.Week && !slices.ContainsFunc(counted, s.isFor) {
-				more = append(more, *s)
-			}
-		})
+		h.runs.EachKept(count)
+		for _, e := range h.itsRuns() {
+			count(e)
+		}
 	}
 	return more
 }

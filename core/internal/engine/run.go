@@ -76,8 +76,8 @@ func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
 	}
 	if cameByItself(j) {
 		r.admitted = true
-		if t := n.openTurn(runstatus.Run{OccurrenceID: r.occ.ID(), QueuedAt: j.QueuedAt}); t != nil {
-			r.entry = t.Entry
+		if u := n.openRun(runstatus.Run{OccurrenceID: r.occ.ID(), QueuedAt: j.QueuedAt}); u != nil {
+			r.entry = u.Entry
 		}
 	}
 	switch {
@@ -101,7 +101,7 @@ func (n *automation) carriesOut(ctx context.Context, j dispatch.Job) error {
 	switch {
 	case errors.Is(err, ErrStopped):
 		logf("%s: stopped", name)
-	case errors.Is(err, errNextStart), errors.Is(err, errWaitsForItsHistory):
+	case errors.Is(err, errNextStart):
 		logf("%s: %v", name, err)
 	case err != nil:
 		logf("%s: failed: %v", name, err)
@@ -145,10 +145,7 @@ func (r *automationRun) run(ctx context.Context) error {
 	}
 	defer sysenv.KeepAwake()()
 	deadline := started.Add(r.def.Config.Timeout)
-	switch err := r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline}); {
-	case errors.Is(err, errWaitsForItsHistory):
-		return err
-	case err != nil:
+	if err := r.record(runstatus.Run{StartedAt: started, Outcome: runstatus.OutcomeRunning, Deadline: &deadline}); err != nil {
 		return r.refused(err)
 	}
 	runCtx, cancel := context.WithDeadline(ctx, deadline)
@@ -231,10 +228,7 @@ func daemonStops(ctx context.Context) bool {
 	return ctx.Err() != nil && !errors.Is(context.Cause(ctx), ErrStopped)
 }
 
-var (
-	errNextStart          = errors.New("not run: the daemon stopped before its turn, and it runs at the next start")
-	errWaitsForItsHistory = errors.New("not run: it waits until its run history can be saved")
-)
+var errNextStart = errors.New("not run: the daemon stopped before its turn, and it runs at the next start")
 
 type refusal struct{ error }
 
@@ -243,9 +237,9 @@ func (r refusal) Unwrap() error { return r.error }
 func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err error) error {
 	var no refusal
 	switch {
-	case daemonStops(ctx) && r.cameByItself() && !r.dryRun:
+	case daemonStops(ctx) && (r.admitted || r.occ.CatchesUp()) && !r.dryRun:
 		r.n.changes(func(n *automation) error {
-			n.forgetsTurns(func(t *turn) bool { return t.ID == r.entry.ID })
+			n.forgetsRuns(func(u *unwrittenRun) bool { return u.ID == r.entry.ID })
 			return nil
 		})
 		return errNextStart
@@ -258,8 +252,6 @@ func (r *automationRun) neverBegan(ctx context.Context, called time.Time, err er
 	}
 	return r.ended(ctx, called, err)
 }
-
-func (r *automationRun) cameByItself() bool { return r.admitted || r.occ.CatchesUp() }
 
 func (r *automationRun) refused(err error) error {
 	if r.entry.ID != "" || r.occ.CatchesUp() {
@@ -284,7 +276,7 @@ func (r *automationRun) record(run runstatus.Run) error {
 	if r.dryRun {
 		return nil
 	}
-	c := &ranRun{Name: r.n.name, Entry: r.live(run), itself: r.cameByItself()}
+	c := &ranRun{Name: r.n.name, Entry: r.live(run)}
 	if run.Outcome == runstatus.OutcomeRunning {
 		c.with = r.def
 	}
@@ -299,8 +291,8 @@ func (r *automationRun) finish(run runstatus.Run) {
 	if r.dryRun {
 		return
 	}
-	if settled := ends(r.g.app, r.live(run)); r.ask != nil {
-		r.ask.settled = settled
+	if recorded := ends(r.g.app, r.live(run)); r.ask != nil {
+		r.ask.recorded = recorded
 	}
 }
 
@@ -377,11 +369,11 @@ func (c *runChanged) apply(g *graph) error {
 	if n == nil {
 		return errForgotten(c.Hook)
 	}
-	for _, t := range n.itsTurns() {
-		if t.ID != c.ID || t.Ended() {
+	for _, r := range n.itsUnwritten() {
+		if r.ID != c.ID || r.Ended() {
 			continue
 		}
-		e := t.Entry
+		e := r.Entry
 		e.Backend, e.SessionID = cmp.Or(c.Backend, e.Backend), cmp.Or(c.SessionID, e.SessionID)
 		if res := c.Produced; res != nil {
 			e.Inputs, e.Result, e.Program = res.Inputs, res.Agent, res.Program
@@ -416,15 +408,15 @@ func entryFor(occ occurrence.Actual, run runstatus.Run) history.Entry {
 	return history.Entry{Run: forOccurrence(run, occ), Events: occ.Observed()}
 }
 
-func ends(a *App, e history.Entry) (settled func(ctx context.Context) error) {
+func ends(a *App, e history.Entry) (recorded func(ctx context.Context) error) {
 	if r := e.Result; r != nil {
 		e.Unpriced = r.Unpriced()
 	}
-	settled, err := a.graph.writer.applied(context.Background(), &ranEnded{e})
+	recorded, err := a.graph.writer.applied(context.Background(), &ranEnded{e})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "warning: could not record run status:", err)
 	}
-	return settled
+	return recorded
 }
 
 func runOutcome(started, finished time.Time, runErr error) runstatus.Run {
@@ -467,20 +459,15 @@ func (c *ranEnded) apply(g *graph) error {
 func errForgotten(name string) error { return fmt.Errorf("%s was deleted while it ran", name) }
 
 type ranRun struct {
-	Name   string
-	Entry  history.Entry
-	with   *automationDefinition
-	itself bool
+	Name  string
+	Entry history.Entry
+	with  *automationDefinition
 }
 
 func (c *ranRun) apply(g *graph) error {
 	n := g.automation(c.Name)
 	if n == nil || c.with != nil && !g.theApp().shouldExist(n) {
 		return fmt.Errorf("nothing named %q is installed", c.Name)
-	}
-	if c.with != nil && c.itself && n.history().cantBeSaved() {
-		n.forgetsTurns(func(t *turn) bool { return t.ID == c.Entry.ID })
-		return errWaitsForItsHistory
 	}
 	c.Entry = n.notes(c.Entry, c.with)
 	return nil

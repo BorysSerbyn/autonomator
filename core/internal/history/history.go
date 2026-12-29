@@ -167,16 +167,16 @@ func (r runFiled) order(o runFiled) int {
 }
 
 type Retention struct {
-	Before      time.Time
-	Most        int
-	CatchUpFrom time.Time
+	Before     time.Time
+	Most       int
+	NeededFrom time.Time
 }
 
 func Pruned(runs *archive.Archive[Entry], r Retention) ([]string, error) {
 	listed, err := runs.Listed()
 	var drops []string
 	for i, f := range listed {
-		if (f.At.Before(r.Before) || i < len(listed)-r.Most) && (r.CatchUpFrom.IsZero() || f.At.Before(r.CatchUpFrom)) {
+		if (f.At.Before(r.Before) || i < len(listed)-r.Most) && (r.NeededFrom.IsZero() || f.At.Before(r.NeededFrom)) {
 			drops = append(drops, f.ID)
 		}
 	}

@@ -216,7 +216,7 @@ func TestWhatWaitedAsTheDaemonStoppedRunsOnceOrIsRecordedWithItsGapWhateverChang
 				}
 				k.comes(t, p)
 				waitUntil(t, "it waiting for its turn", func() bool {
-					return a.graph.automation("acts").hasTurn(func(t *turn) bool { return t.Outcome == runstatus.OutcomeQueued })
+					return a.graph.automation("acts").hasUnwritten(func(r *unwrittenRun) bool { return r.Outcome == runstatus.OutcomeQueued })
 				})
 				if waits := a.graph.automation("acts").waits.Runs(); (len(waits) == 1) == (kind == "a catch-up") {
 					t.Fatalf("what waits, on record: %+v", waits)

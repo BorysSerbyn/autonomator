@@ -64,7 +64,7 @@ func (p *pipeline) stopAsked(ctx context.Context, name string) (Stopped, error) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, stopWait+p.stopGrace(name))
 	defer cancel()
-	waiting := p.a.graph.drop(name, stoppedWhileWaiting) > 0
+	waiting := p.a.graph.drop(name, stoppedWhileWaiting)+x.turnsAwayWhatWaits(stoppedWhileWaiting) > 0
 	running := p.disp.Stop(ctx, name, ErrStopped)
 	if !waiting && !running && !catching {
 		return Stopped{}, errors.New(name + " isn't running")

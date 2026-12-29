@@ -35,8 +35,8 @@ func (n *automation) tend(g *graph) {
 	n.automates(g)
 	g.tendInstalled(n)
 	itsHistory := &runHistory{name: n.name}
-	g.controller(n, does("settle what automation "+n.name+" ran").shortly("settle what it ran"), n.settlesWhatRan, changeToIts(itsHistory, theRuns))
-	g.actuator(n, does("ask for what's left for automation "+n.name+" to run").shortly("ask for what's left to run"), said.Text{}, pace{}, n.asksForWhatsLeft, changeToIts(itsHistory, thatItCantBeSaved), changeTo(n).onlyWhile(evaluating.Of1(n.gapsRead(), gapsRead.catchesUp)))
+	g.controller(n, does("cross off what automation "+n.name+" ran").shortly("cross off what it ran"), n.crossesOffWhatRan, changeToIts(itsHistory, theRuns))
+	g.actuator(n, does("ask for what's left for automation "+n.name+" to run").shortly("ask for what's left to run"), said.Text{}, pace{}, n.asksForWhatsLeft, changeTo(itsHistory), changeTo(n).onlyWhile(evaluating.Of1(n.gapsRead(), gapsRead.catchesUp)))
 	g.prunes(n, does("prune the gaps of automation "+n.name).shortly("prune its gaps"), n.prune)
 	g.sensor(n, does("keep the place of automation "+n.name+" on the clock").shortly("keep its place on the clock"), n.keepsItsPlace, onStream(theClock)).triggers = evaluating.Of1(&n.definition, n.movesItsPlace)
 	n.pinger = g.sensor(n, does("read the ping address of automation "+n.name).shortly("read its ping address"), n.readPing, every(time.Minute).onlyWhile(evaluating.Of1(&n.definition, (*automationDefinition).hearsPings)))
@@ -46,7 +46,7 @@ func (n *automation) tend(g *graph) {
 }
 
 func (n *runHistory) tend(g *graph) {
-	g.controller(n, does("write down what automation "+n.name+" ran").shortly("write down what it ran"), n.writesDown, fromStateChange{part: partOf(n.of, theTurns), of: n.of})
+	g.controller(n, does("write down what automation "+n.name+" ran").shortly("write down what it ran"), n.writesDown, fromStateChange{part: partOf(n.of, theUnwritten), of: n.of})
 	g.prunes(n, does("prune the history of automation "+n.name).shortly("prune it"), n.prune)
 	g.judges(n, evaluating.Of2(&n.unfiled.why, g.hooksGoing(n), n.judged))
 }
